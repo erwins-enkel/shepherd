@@ -9664,5 +9664,14 @@
   "buildqueue_plan_stalled_hint": "Startet nach der Planfreigabe.",
   "feat_plan_gate_bar_title": "Gestoppter Plan: eine Leiste mit allen Entscheidungen",
   "feat_plan_gate_bar_body": "Hat die Planprüfung ihr Rundenlimit erreicht, zeigt die Session jetzt eine Leiste über dem Terminal: was passiert ist, die offenen Befunde des Prüfers und alle Aktionen an einem Ort – Befunde senden, Plan erneut prüfen, Nachricht an den Agenten, Plan öffnen oder selbst übernehmen. Unter den Aktionen steht, was jede bewirkt.",
-  "drain_config_fetch_failing": "Repo-Regeln: Abruf des Default-Branch ist {failures}-mal in Folge fehlgeschlagen. Nächster Versuch um {time}."
+  "drain_config_fetch_failing": "Repo-Regeln: Abruf des Default-Branch ist {failures}-mal in Folge fehlgeschlagen. Nächster Versuch um {time}.",
+  "artifactrow_label": "Artefakt",
+  "artifactrow_version": "Fassung {n}",
+  "artifactrow_updated": "aktualisiert {when}",
+  "artifactrow_copy": "Link kopieren",
+  "artifactrow_copied": "Link kopiert",
+  "artifactrow_open": "Öffnen ↗",
+  "artifactrow_aria": "Artefakt dieser Sitzung",
+  "feat_artifact_row_title": "Artefakte über der Steer-Leiste",
+  "feat_artifact_row_body": "Veröffentlicht der Agent ein Artefakt auf claude.ai und hat die Sitzung noch keinen PR, erscheint das neueste über der Steer-Leiste. Du öffnest es in einem neuen Tab oder kopierst den Link, ohne im Chat zu scrollen."
 }

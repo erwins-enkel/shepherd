@@ -9664,5 +9664,14 @@
   "buildqueue_plan_stalled_hint": "Starts once the plan is approved.",
   "feat_plan_gate_bar_title": "Stopped plan: one bar with every decision",
   "feat_plan_gate_bar_body": "When plan review hits its round limit, the session now shows a bar above the terminal: what happened, the reviewer's open findings, and every action in one place – send findings, review the plan again, message the agent, open the plan, or take over. Below the actions it says what each one does.",
-  "drain_config_fetch_failing": "Repository rules: fetching the default branch failed {failures} times in a row. Next attempt at {time}."
+  "drain_config_fetch_failing": "Repository rules: fetching the default branch failed {failures} times in a row. Next attempt at {time}.",
+  "artifactrow_label": "Artifact",
+  "artifactrow_version": "Version {n}",
+  "artifactrow_updated": "updated {when}",
+  "artifactrow_copy": "Copy link",
+  "artifactrow_copied": "Link copied",
+  "artifactrow_open": "Open ↗",
+  "artifactrow_aria": "Artifact of this session",
+  "feat_artifact_row_title": "Artifacts above the steer bar",
+  "feat_artifact_row_body": "When the agent publishes an artifact on claude.ai and the session has no PR yet, the newest one appears above the steer bar. Open it in a new tab or copy its link without scrolling the chat."
 }

@@ -9700,5 +9700,14 @@
   "hold_automerge_held": "Voll-Auto-Merge wartet auf dich: {reason}",
   "hold_automerge_held_generic": "Voll-Auto-Merge wartet auf dich.",
   "feat_automerge_held_hold_title": "Voll-Auto-Merge sagt, wenn es auf dich wartet",
-  "feat_automerge_held_hold_body": "Hält der Merge-Train einen Voll-Auto-PR wegen etwas an, das nur du lösen kannst – keine CI-Checks für den PR, Branch-Schutz, eine fehlende Freigabe –, sagt die Zeile der Sitzung das jetzt samt Grund, und du bekommst eine Push-Benachrichtigung. Der Hinweis verschwindet, sobald der Train weitermacht."
+  "feat_automerge_held_hold_body": "Hält der Merge-Train einen Voll-Auto-PR wegen etwas an, das nur du lösen kannst – keine CI-Checks für den PR, Branch-Schutz, eine fehlende Freigabe –, sagt die Zeile der Sitzung das jetzt samt Grund, und du bekommst eine Push-Benachrichtigung. Der Hinweis verschwindet, sobald der Train weitermacht.",
+  "artifactrow_label": "Artefakt",
+  "artifactrow_version": "Fassung {n}",
+  "artifactrow_updated": "aktualisiert {when}",
+  "artifactrow_copy": "Link kopieren",
+  "artifactrow_copied": "Link kopiert",
+  "artifactrow_open": "Öffnen ↗",
+  "artifactrow_aria": "Artefakt dieser Sitzung",
+  "feat_artifact_row_title": "Artefakte über der Steer-Leiste",
+  "feat_artifact_row_body": "Veröffentlicht der Agent ein Artefakt auf claude.ai und hat die Sitzung noch keinen PR, erscheint das neueste über der Steer-Leiste. Du öffnest es in einem neuen Tab oder kopierst den Link, ohne im Chat zu scrollen."
 }

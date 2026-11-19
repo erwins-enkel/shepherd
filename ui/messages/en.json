@@ -9700,5 +9700,14 @@
   "hold_automerge_held": "Full auto-merge is waiting for you: {reason}",
   "hold_automerge_held_generic": "Full auto-merge is waiting for you.",
   "feat_automerge_held_hold_title": "Full auto-merge says when it waits for you",
-  "feat_automerge_held_hold_body": "When the merge train holds a full-auto PR on something only you can resolve – no CI checks for the PR, branch protection, a missing sign-off – the session's row now says so and names the reason, and you get one push notification. The line clears once the train moves on."
+  "feat_automerge_held_hold_body": "When the merge train holds a full-auto PR on something only you can resolve – no CI checks for the PR, branch protection, a missing sign-off – the session's row now says so and names the reason, and you get one push notification. The line clears once the train moves on.",
+  "artifactrow_label": "Artifact",
+  "artifactrow_version": "Version {n}",
+  "artifactrow_updated": "updated {when}",
+  "artifactrow_copy": "Copy link",
+  "artifactrow_copied": "Link copied",
+  "artifactrow_open": "Open ↗",
+  "artifactrow_aria": "Artifact of this session",
+  "feat_artifact_row_title": "Artifacts above the steer bar",
+  "feat_artifact_row_body": "When the agent publishes an artifact on claude.ai and the session has no PR yet, the newest one appears above the steer bar. Open it in a new tab or copy its link without scrolling the chat."
 }

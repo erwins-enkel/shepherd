@@ -68,6 +68,7 @@ import type {
 import type { VisualBlock } from "./visual-blocks";
 import type { SteeringReport } from "./steering-core";
 import type { ManualStep } from "./manual-steps";
+import type { SessionArtifact } from "./session-artifacts";
 import type { PromptBlockMeasure } from "./prompt-budget";
 import type { TaskAmendment } from "./task-amendments";
 import type {
@@ -1001,7 +1002,7 @@ const COLS = `id, desig, name, prompt, repoPath, baseBranch, branch, worktreePat
  * `COLS` also keeps that constant aligned with `create()`'s placeholder list.
  */
 const READ_COLS = `${COLS}, runtimeModel, runtimeEffort, codexSpeedObservedJson, codexStandardBlocked, contextTokens, coldResumeAt, resumeCostUnits, settledAt,
-  claudeAiConnectors, ingressStamp, shelved, artifactEnabled, usagePauseJson, ghGrantsJson, scheduleId, goalCondition, goalState,
+  claudeAiConnectors, ingressStamp, shelved, artifactEnabled, usagePauseJson, ghGrantsJson, artifactsJson, scheduleId, goalCondition, goalState,
   (SELECT name FROM schedules WHERE schedules.id = sessions.scheduleId) AS scheduleName,
   (bootstrapStackJson IS NOT NULL OR bootstrapPhase IS NOT NULL) AS bootstrap`;
 
@@ -1155,6 +1156,7 @@ type SessionRow = {
   artifactEnabled: number;
   usagePauseJson: string | null;
   ghGrantsJson: string | null;
+  artifactsJson: string | null;
   launchMetadataJson: string | null;
   codexLaunchId: string | null;
 };
@@ -1450,6 +1452,28 @@ function parseGhGrantsJson(raw: string | null | undefined): GhGrant[] {
       typeof g.grantedAt === "number" &&
       typeof g.grantedBy === "string",
   );
+}
+
+/** Tolerantly parse the persisted artifacts JSON back to SessionArtifact[] (never throws). #3875. */
+function parseArtifactsJson(raw: string | null | undefined): SessionArtifact[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (a): a is SessionArtifact =>
+        !!a &&
+        typeof a === "object" &&
+        typeof a.url === "string" &&
+        typeof a.title === "string" &&
+        typeof a.versions === "number" &&
+        typeof a.firstSeenAt === "number" &&
+        typeof a.updatedAt === "number" &&
+        (typeof a.toolUseId === "string" || a.toolUseId === null),
+    );
+  } catch {
+    return [];
+  }
 }
 
 /** Tolerantly parse the persisted manualSteps JSON back to ManualStep[] (never throws). #1059. */
@@ -4844,6 +4868,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       manualSteps: [],
       manualStepsAckedAt: null,
       ghGrants: [],
+      artifacts: [],
       experimentId: null,
       experimentRole: null,
       spawnTerminalId: null, // stamped post-create by persistSpawnIdentity
@@ -7507,6 +7532,11 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       .all(sessionId) as GhGrantLogRow[];
   }
 
+      Date.now(),
+      id,
+    ]);
+  }
+
   /** Acknowledge a session's manual operator steps (#1060): stamp `manualStepsAckedAt`, clearing
    *  the auto-merge gate. Ack = "operator owns these" (acknowledged-will-do, mirrors
    *  {@link ackEpicMigrations}) — NOT an assertion the steps are done. Idempotent: `COALESCE`
@@ -8534,6 +8564,9 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // #4119: the opt-in gh permissions the operator granted this session (JSON GhGrant[]); null =
     // none. Written only via setGhGrants; the audit trail lives in gh_grant_log.
     add("ghGrantsJson", `ghGrantsJson TEXT`);
+    // #3875: the artifacts the agent published (JSON SessionArtifact[]), written only via
+    // setSessionArtifacts. Nullable: NULL reads as none.
+    add("artifactsJson", `artifactsJson TEXT`);
     add("scheduleBudgetJson", `scheduleBudgetJson TEXT`);
     add("scheduleBudgetEnded", `scheduleBudgetEnded INTEGER NOT NULL DEFAULT 0`);
     add("usagePauseOptOut", `usagePauseOptOut INTEGER NOT NULL DEFAULT 0`);
@@ -9517,6 +9550,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       launchMetadataJson,
       usagePauseJson,
       ghGrantsJson,
+      artifactsJson,
       codexSpeed,
       codexSpeedLaunchJson,
       codexSpeedObservedJson,
@@ -9599,6 +9633,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       shelved: !!r.shelved,
       artifactEnabled: !!r.artifactEnabled,
       usagePause: safeJsonParse<UsagePause | null>(usagePauseJson, null),
+      artifacts: parseArtifactsJson(artifactsJson),
     } as Session;
   }
 

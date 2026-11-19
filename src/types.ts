@@ -4,6 +4,7 @@ import type { SandboxProfile } from "./sandbox";
 import type { GhGrant } from "./agent-gh-env";
 import type { VisualBlock } from "./visual-blocks";
 import type { ManualStep } from "./manual-steps";
+import type { SessionArtifact } from "./session-artifacts";
 import type { PromptBlockMeasure } from "./prompt-budget";
 import type { TaskAmendment } from "./task-amendments";
 import type { Capability } from "./remote-instances/capabilities";
@@ -295,6 +296,9 @@ export interface Session {
   manualStepsAckedAt: number | null;
   /** Opt-in gh permissions the operator granted this session (#4119); [] when none. */
   ghGrants?: GhGrant[];
+  /** Artifacts the agent published with Claude Code's `Artifact` tool (#3875), first-seen order.
+   *  Every stored row carries the list (`[]` when none); absent only on a session built elsewhere. */
+  artifacts?: SessionArtifact[];
   /** Comparison-experiment group id this session belongs to; null = not part of an experiment.
    *  All variants of one task + their comparison session share this id. */
   experimentId: string | null;

@@ -5,6 +5,11 @@ import {
   gateBrowserView,
   inputCommand,
   openBrowserView,
+  POLL_MAX_MS,
+  POLL_MIN_MS,
+  PROBE_EVERY_MS,
+  PROBE_GUARD_MS,
+  STALL_MS,
   viewportOverride,
 } from "../src/browser-view";
 
@@ -17,7 +22,34 @@ const page = (targetId: string, url = `http://localhost:5173/${targetId}`, title
   title,
 });
 
+/** Manual clock: `tick(ms)` fires due timers in order; `pending()` lists live delays. */
+function fakeTimers() {
+  let now = 0;
+  let seq = 0;
+  const timers = new Map<number, { at: number; ms: number; fn: () => void }>();
+  return {
+    setTimeout: (fn: () => void, ms: number) => {
+      timers.set(++seq, { at: now + ms, ms, fn });
+      return seq;
+    },
+    clearTimeout: (h: unknown) => void timers.delete(h as number),
+    tick(ms: number) {
+      const end = now + ms;
+      for (;;) {
+        const due = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        timers.delete(due[0]);
+        now = due[1].at;
+        due[1].fn();
+      }
+      now = end;
+    },
+    pending: () => [...timers.values()].map((t) => t.ms),
+  };
+}
+
 function harness(opts: { preferred?: string | null } = {}) {
+  const clock = fakeTimers();
   const toUi: Json[] = [];
   const sinkClosed: { code?: number; reason?: string }[] = [];
   const toCdp: Json[] = [];
@@ -28,6 +60,8 @@ function harness(opts: { preferred?: string | null } = {}) {
       close: (code, reason) => sinkClosed.push({ code, reason }),
     },
     preferredTarget: () => opts.preferred ?? null,
+    setTimeout: clock.setTimeout,
+    clearTimeout: clock.clearTimeout,
   });
   const client: CdpPipeClient = {
     receive: (t) => toCdp.push(JSON.parse(t)),
@@ -55,6 +89,7 @@ function harness(opts: { preferred?: string | null } = {}) {
     event,
     ui,
     lastTargets,
+    clock,
     detached: () => detached,
   };
 }
@@ -424,4 +459,187 @@ test("openBrowserView: a socket closed before attach resolves detaches the late 
   resolve({ receive: () => {}, detach: () => detached++, ready: Promise.resolve() });
   await Bun.sleep(0);
   expect(detached).toBe(1);
+});
+
+// --- Screenshot fallback: a headful tab on a sleeping display stops painting ---
+
+type H = ReturnType<typeof harness>;
+const frames = (h: H) => h.toUi.filter((m) => m.type === "frame");
+const shot = (h: H, data: string, nth: number) => h.reply("Page.captureScreenshot", { data }, nth);
+const probes = (h: H) => h.sent("Runtime.evaluate");
+const probe = (h: H, painting: boolean, nth: number) =>
+  h.reply("Runtime.evaluate", { result: { type: "boolean", value: painting } }, nth);
+
+/** Attached with a viewport; the screencast stayed silent and the probe found no painting. */
+function polling() {
+  const h = attached();
+  h.ui(VIEWPORT);
+  h.clock.tick(STALL_MS);
+  probe(h, false, 0);
+  return h;
+}
+
+test("fallback: silent screencast → rAF probe on the tab; not painting → screenshots", () => {
+  const h = attached();
+  h.ui(VIEWPORT);
+  h.clock.tick(STALL_MS - 1);
+  expect(probes(h)).toHaveLength(0);
+  h.clock.tick(1);
+  expect(probes(h)).toEqual([
+    expect.objectContaining({
+      sessionId: "C1",
+      params: expect.objectContaining({ awaitPromise: true, returnByValue: true }),
+    }),
+  ]);
+  expect(h.sent("Page.captureScreenshot")).toHaveLength(0);
+  probe(h, false, 0);
+  expect(h.sent("Page.captureScreenshot")).toEqual([
+    expect.objectContaining({ sessionId: "C1", params: { format: "jpeg", quality: 70 } }),
+  ]);
+  shot(h, "S1", 0);
+  expect(frames(h)).toEqual([{ type: "frame", data: "S1", width: 800, height: 600 }]);
+});
+
+test("fallback: a painting (static) page keeps the screencast", () => {
+  const h = attached();
+  h.clock.tick(STALL_MS);
+  probe(h, true, 0);
+  h.clock.tick(PROBE_EVERY_MS * 4);
+  expect(h.sent("Page.captureScreenshot")).toHaveLength(0);
+  expect(h.clock.pending()).toEqual([]);
+});
+
+test("fallback: a probe with no reply counts as not painting", () => {
+  const h = attached();
+  h.ui(VIEWPORT);
+  h.clock.tick(STALL_MS + PROBE_GUARD_MS);
+  expect(h.sent("Page.captureScreenshot")).toHaveLength(1);
+  probe(h, true, 0); // late reply: ignored
+  shot(h, "S1", 0);
+  expect(frames(h)).toHaveLength(1);
+});
+
+test("fallback: screenshots wait for frameAck; a hidden window pauses them", () => {
+  const h = polling();
+  shot(h, "S1", 0);
+  h.clock.tick(POLL_MAX_MS * 4);
+  expect(h.sent("Page.captureScreenshot")).toHaveLength(1);
+  h.ui({ type: "frameAck" });
+  expect(h.sent("Page.screencastFrameAck")).toHaveLength(0);
+  h.clock.tick(POLL_MIN_MS);
+  expect(h.sent("Page.captureScreenshot")).toHaveLength(2);
+});
+
+test("fallback: no probe while the screencast delivers frames", () => {
+  const h = attached();
+  h.event("Page.screencastFrame", { data: "A", sessionId: 1, metadata: {} }, "C1");
+  h.clock.tick(STALL_MS * 4);
+  expect(probes(h)).toHaveLength(0);
+  expect(h.clock.pending()).toEqual([]);
+});
+
+test("fallback: a silence after acked frames is probed too", () => {
+  const h = attached();
+  h.event("Page.screencastFrame", { data: "A", sessionId: 1, metadata: {} }, "C1");
+  h.ui({ type: "frameAck" });
+  expect(h.clock.pending()).toEqual([STALL_MS]);
+  h.clock.tick(STALL_MS);
+  expect(probes(h)).toHaveLength(1);
+});
+
+test("fallback: screencast frames while polling are acked unseen; polling continues", () => {
+  const h = polling();
+  shot(h, "S1", 0);
+  h.event("Page.screencastFrame", { data: "A", sessionId: 9, metadata: {} }, "C1");
+  expect(frames(h).map((f) => f.data)).toEqual(["S1"]);
+  expect(h.sent("Page.screencastFrameAck")[0]!.params).toEqual({ sessionId: 9 });
+  h.ui({ type: "frameAck" });
+  h.clock.tick(POLL_MIN_MS);
+  expect(h.sent("Page.captureScreenshot")).toHaveLength(2);
+});
+
+test("fallback: re-probes while polling; painting again returns to the screencast", () => {
+  const h = polling();
+  let n = 0;
+  while (probes(h).length === 1) {
+    shot(h, `S${n}`, n++);
+    h.ui({ type: "frameAck" });
+    h.clock.tick(POLL_MIN_MS);
+  }
+  expect(n).toBe(Math.ceil(PROBE_EVERY_MS / POLL_MIN_MS));
+  probe(h, true, 1);
+  h.clock.tick(PROBE_EVERY_MS * 4);
+  expect(h.sent("Page.captureScreenshot")).toHaveLength(n);
+  h.event("Page.screencastFrame", { data: "A", sessionId: 3, metadata: {} }, "C1");
+  expect(frames(h).at(-1)!.data).toBe("A");
+});
+
+test("fallback: unchanged captures are not resent and back off; input resets the delay", () => {
+  const h = polling();
+  shot(h, "S1", 0);
+  h.ui({ type: "frameAck" });
+  const delays: number[] = [];
+  for (let i = 1; i <= 3; i++) {
+    delays.push(h.clock.pending()[0]!);
+    h.clock.tick(delays.at(-1)!);
+    shot(h, "S1", i);
+  }
+  delays.push(h.clock.pending()[0]!);
+  expect(delays).toEqual([POLL_MIN_MS, 500, 1000, POLL_MAX_MS]);
+  expect(frames(h)).toHaveLength(1);
+  h.ui({ type: "key", action: "down", key: "a", code: "KeyA" });
+  expect(h.clock.pending()).toEqual([POLL_MIN_MS]);
+});
+
+test("fallback: page-changing input re-arms the stall check; moves do not", () => {
+  const h = attached();
+  h.clock.tick(STALL_MS);
+  probe(h, true, 0); // static page
+  h.ui({ type: "mouse", action: "move", x: 1, y: 1, button: "none", clickCount: 0 });
+  expect(h.clock.pending()).toEqual([]);
+  h.ui({ type: "mouse", action: "down", x: 1, y: 1, button: "left", clickCount: 1 });
+  expect(h.clock.pending()).toEqual([STALL_MS]);
+  h.clock.tick(STALL_MS);
+  expect(probes(h)).toHaveLength(2);
+});
+
+test("fallback: without a viewport the frame size comes from the layout metrics", () => {
+  const h = attached();
+  h.clock.tick(STALL_MS);
+  probe(h, false, 0);
+  expect(h.sent("Page.captureScreenshot")).toHaveLength(0);
+  expect(h.sent("Page.getLayoutMetrics")[0]!.sessionId).toBe("C1");
+  h.reply("Page.getLayoutMetrics", { cssVisualViewport: { clientWidth: 1024, clientHeight: 700 } });
+  shot(h, "S1", 0);
+  expect(frames(h)).toEqual([{ type: "frame", data: "S1", width: 1024, height: 700 }]);
+});
+
+test("fallback: tab switch and close clear timers; late replies are dropped", () => {
+  const h = polling();
+  h.ui({ type: "select", targetId: "T2" });
+  shot(h, "OLD", 0);
+  expect(frames(h)).toHaveLength(0);
+  expect(h.clock.pending()).toEqual([]);
+  h.reply("Target.attachToTarget", { sessionId: "C2" }, 1);
+  expect(h.clock.pending()).toEqual([STALL_MS]);
+  h.clock.tick(STALL_MS);
+  h.view.close();
+  expect(h.clock.pending()).toEqual([]);
+  probe(h, false, 1);
+  expect(h.sent("Page.captureScreenshot")).toHaveLength(1);
+});
+
+test("fallback: a stall armed before polling began never probes over a capture", () => {
+  const h = attached();
+  h.ui(VIEWPORT);
+  h.clock.tick(STALL_MS); // first probe in flight
+  h.ui({ type: "mouse", action: "down", x: 1, y: 1, button: "left", clickCount: 1 }); // re-arms
+  probe(h, false, 0); // polling starts, capture in flight
+  h.clock.tick(STALL_MS * 2);
+  expect(probes(h)).toHaveLength(1);
+  shot(h, "S1", 0);
+  expect(frames(h).map((f) => f.data)).toEqual(["S1"]);
+  h.ui({ type: "frameAck" });
+  h.clock.tick(POLL_MIN_MS);
+  expect(h.sent("Page.captureScreenshot")).toHaveLength(2);
 });

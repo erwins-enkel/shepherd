@@ -77,7 +77,9 @@ Open a session on the repo and switch to its **Browser** tab (the Browser
 View). It shows a live picture of the Shared Browser: click and type into it,
 use the address bar, reload, or open a new tab. For passwords, use the
 **Paste** field: the text is typed into the page's focused field and never
-stored.
+stored. While the host's display is asleep, the browser window doesn't paint,
+so the view falls back to screenshots after about a second and a half. The
+picture then updates at a few frames per second at most until the display wakes.
 
 For more room, press **Pop out**. The same view opens full-window in a new
 browser tab, with the same controls, and it works remotely too. Only one view of

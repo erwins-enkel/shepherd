@@ -418,6 +418,15 @@ export const ANTHROPIC_EGRESS_HOSTS: readonly string[] = [
   "statsig.anthropic.com",
 ] as const;
 
+/**
+ * Hosts Claude Code's `Artifact` tool reaches when it publishes or reads a claude.ai artifact: a
+ * per-artifact `<uuid>.frame.claudeusercontent.com` (a fresh label for every artifact, so an exact
+ * entry never carries over) and `bridge.claudeusercontent.com`. Always allowlisted — the tool can
+ * already publish arbitrary content through `api.anthropic.com`, so this opens no new channel.
+ * Kept out of {@link ANTHROPIC_EGRESS_HOSTS}, the minimal set the backend self-test probes with.
+ */
+export const CLAUDE_ARTIFACT_EGRESS_HOSTS: readonly string[] = ["*.claudeusercontent.com"] as const;
+
 /** The host Claude Code reaches the claude.ai account connectors through. */
 export const CLAUDEAI_CONNECTOR_EGRESS_HOST = "mcp-proxy.anthropic.com";
 
@@ -600,6 +609,7 @@ function normalizeDedupeSort(raw: string[]): string[] {
  * agent spawn.
  *
  *   - Anthropic base set: always included.
+ *   - Claude artifact hosts ({@link CLAUDE_ARTIFACT_EGRESS_HOSTS}): always included.
  *   - Forge hosts: every map KEY (the host); for `type === "github"` entries the
  *     GitHub well-known set is also added; for a `baseUrl`, its host (with a non-443 port).
  *     When `forges` is EMPTY (no entries), the GitHub well-known set is added as the
@@ -610,7 +620,7 @@ function normalizeDedupeSort(raw: string[]): string[] {
  */
 export function buildEgressAllowlist(opts: { forges: ForgeMap; extraHosts?: string[] }): string[] {
   const { forges, extraHosts = [] } = opts;
-  const raw: string[] = [...ANTHROPIC_EGRESS_HOSTS];
+  const raw: string[] = [...ANTHROPIC_EGRESS_HOSTS, ...CLAUDE_ARTIFACT_EGRESS_HOSTS];
 
   const entries = Object.entries(forges);
   if (entries.length === 0) {

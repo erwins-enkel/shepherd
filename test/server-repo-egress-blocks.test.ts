@@ -98,6 +98,7 @@ test("GET drops hosts the effective allowlist now covers", async () => {
     "global.example.com",
     "api.github.com", // built-in forge host
     "mcp-proxy.anthropic.com", // connector proxy once the repo opts in
+    "e55142d2-ecc8-46ff-9160-19b542892403.frame.claudeusercontent.com", // built-in artifact host
     "evil.example.net",
     "_ldap._tcp.example.net", // SRV name: no allowlist entry can hold it
     "localhost", // single label

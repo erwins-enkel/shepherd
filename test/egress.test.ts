@@ -1,6 +1,7 @@
 import { test, expect, describe, beforeEach } from "bun:test";
 import {
   ANTHROPIC_EGRESS_HOSTS,
+  CLAUDE_ARTIFACT_EGRESS_HOSTS,
   CLAUDEAI_CONNECTOR_EGRESS_HOST,
   GITHUB_EGRESS_HOSTS,
   buildEgressAllowlist,
@@ -83,6 +84,24 @@ describe("buildEgressAllowlist", () => {
     const list = buildEgressAllowlist({ forges: {} });
     for (const h of ANTHROPIC_EGRESS_HOSTS) {
       expect(list).toContain(h);
+    }
+  });
+
+  test("Claude artifact hosts always present, outside the Anthropic probe set", () => {
+    expect(CLAUDE_ARTIFACT_EGRESS_HOSTS).toEqual(["*.claudeusercontent.com"]);
+    expect(ANTHROPIC_EGRESS_HOSTS).not.toContain("*.claudeusercontent.com");
+    const forges: ForgeMap = { "gitea.corp": { type: "gitea", token: "t" } };
+    for (const list of [buildEgressAllowlist({ forges: {} }), buildEgressAllowlist({ forges })]) {
+      expect(list).toContain("*.claudeusercontent.com");
+      expect(
+        hostMatchesAllowlist(
+          "e55142d2-ecc8-46ff-9160-19b542892403.frame.claudeusercontent.com",
+          list,
+        ),
+      ).toBe(true);
+      expect(hostMatchesAllowlist("bridge.claudeusercontent.com", list)).toBe(true);
+      expect(hostMatchesAllowlist("claudeusercontent.com", list)).toBe(false);
+      expect(hostMatchesAllowlist("evilclaudeusercontent.com", list)).toBe(false);
     }
   });
 

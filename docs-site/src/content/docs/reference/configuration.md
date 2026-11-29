@@ -747,6 +747,11 @@ fetch CI logs and artifacts with Shepherd's `ci_download` tool, which downloads 
 into the session's worktree (`.shepherd-ci/`). Entries for those hosts you added before can be
 removed.
 
+Claude artifact hosts are built in: Claude Code's `Artifact` tool reaches a fresh
+`<uuid>.frame.claudeusercontent.com` for every artifact (plus `bridge.claudeusercontent.com`), so
+every Autonomous session allows `*.claudeusercontent.com`. Per-artifact entries you added to a
+repo's Extra allowed hosts before can be removed.
+
 **Blocked hosts.** Each host the `autonomous` egress firewall blocks shows once as a toast
 (**Review** opens the list) and lands in the repo settings under Agent environment › **Blocked
 hosts**: host, how often, how many sessions hit it and when, for the last 60 days. **Allow for this

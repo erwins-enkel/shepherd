@@ -279,6 +279,8 @@ export class BrowserViewSession {
   #pollTimer: unknown = null;
   #pollDelay = POLL_MIN_MS;
   #capturing = false;
+  /** Bumped per capture and when polling ends: only the current capture's replies count. */
+  #captureSeq = 0;
   #pollAwaitingAck = false;
   #probing = false;
   #probeTimer: unknown = null;
@@ -551,7 +553,7 @@ export class BrowserViewSession {
     const generation = this.#generation;
     this.#stallTimer = this.#setTimeout(() => {
       this.#stallTimer = null;
-      if (generation === this.#generation && !this.#closed) this.#probe();
+      if (generation === this.#generation && !this.#closed && !this.#polling) this.#probe();
     }, STALL_MS);
   }
 
@@ -586,6 +588,8 @@ export class BrowserViewSession {
     if (!this.#polling) {
       this.#polling = true;
       this.#pollDelay = POLL_MIN_MS;
+      this.#clearTimer(this.#stallTimer);
+      this.#stallTimer = null;
     }
     this.#capture();
   }
@@ -594,6 +598,8 @@ export class BrowserViewSession {
     this.#clearTimer(this.#pollTimer);
     this.#pollTimer = null;
     this.#polling = false;
+    this.#capturing = false;
+    this.#captureSeq++; // a reply still in flight is stale now
     this.#pollAwaitingAck = false;
     this.#pollDelay = POLL_MIN_MS;
     this.#sinceProbe = 0;
@@ -607,7 +613,6 @@ export class BrowserViewSession {
     this.#stallTimer = null;
     this.#probeTimer = null;
     this.#probing = false;
-    this.#capturing = false;
     this.#endPolling();
   }
 
@@ -634,10 +639,11 @@ export class BrowserViewSession {
     const child = this.#child;
     if (!this.#polling || !child || this.#capturing || this.#probing) return;
     this.#capturing = true;
-    const generation = this.#generation;
+    const seq = ++this.#captureSeq;
+    const current = () => seq === this.#captureSeq && this.#polling;
     const shoot = (size: FrameSize) =>
       this.#command("Page.captureScreenshot", { ...SCREENSHOT }, child, (reply) => {
-        if (generation === this.#generation && this.#polling) this.#onCapture(reply, size);
+        if (current()) this.#onCapture(reply, size);
       });
     const vp = this.#viewport;
     if (vp) {
@@ -645,7 +651,7 @@ export class BrowserViewSession {
       return;
     }
     this.#command("Page.getLayoutMetrics", {}, child, (reply) => {
-      if (generation !== this.#generation || !this.#polling) return;
+      if (!current()) return;
       const css = obj(obj(reply.result)?.cssVisualViewport) ?? {};
       shoot({
         width: num(css.clientWidth, 0, MAX_COORD),

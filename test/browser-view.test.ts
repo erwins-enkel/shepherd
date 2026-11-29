@@ -628,3 +628,18 @@ test("fallback: tab switch and close clear timers; late replies are dropped", ()
   probe(h, false, 1);
   expect(h.sent("Page.captureScreenshot")).toHaveLength(1);
 });
+
+test("fallback: a stall armed before polling began never probes over a capture", () => {
+  const h = attached();
+  h.ui(VIEWPORT);
+  h.clock.tick(STALL_MS); // first probe in flight
+  h.ui({ type: "mouse", action: "down", x: 1, y: 1, button: "left", clickCount: 1 }); // re-arms
+  probe(h, false, 0); // polling starts, capture in flight
+  h.clock.tick(STALL_MS * 2);
+  expect(probes(h)).toHaveLength(1);
+  shot(h, "S1", 0);
+  expect(frames(h).map((f) => f.data)).toEqual(["S1"]);
+  h.ui({ type: "frameAck" });
+  h.clock.tick(POLL_MIN_MS);
+  expect(h.sent("Page.captureScreenshot")).toHaveLength(2);
+});

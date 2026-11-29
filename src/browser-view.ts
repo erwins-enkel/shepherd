@@ -16,6 +16,13 @@
  * `viewport` is the panel's CSS size: the selected tab is laid out at it via
  * `Emulation.setDeviceMetricsOverride` (last writer wins against an agent's own override), so the
  * page renders ~1:1 whatever the host window's size. Cleared when the view leaves the tab.
+ *
+ * A headful tab whose display is asleep (DPMS off) stops painting, so the screencast goes silent.
+ * When no screencast frame follows a (re)start, an ack or page-changing input within `STALL_MS`,
+ * a double-`requestAnimationFrame` probe tells a static page (rAF fires: keep screencasting) from
+ * one that is not painting. Then frames come from `Page.captureScreenshot`, behind the same
+ * `frameAck` backpressure, and screencast frames (a capture forces a short burst) are acked
+ * unseen. A probe every `PROBE_EVERY_MS` of polling returns to the screencast once rAF fires.
  */
 import type { CdpClient, CdpPipeClient } from "./cdp-pipe";
 import { isWebTargetUrl } from "./cdp-pipe";
@@ -74,6 +81,20 @@ const MIN_VIEWPORT = 100;
 const MAX_VIEWPORT = 10_000;
 const MIN_DPR = 0.5;
 const MAX_DPR = 4;
+/** No screencast frame this long after a (re)start, ack or input → probe whether the tab paints. */
+export const STALL_MS = 1500;
+/** Screenshot fallback: delay after an ack, doubled per unchanged capture up to the max. */
+export const POLL_MIN_MS = 250;
+export const POLL_MAX_MS = 2000;
+const SCREENSHOT = { format: "jpeg", quality: 70 } as const;
+/** Re-probe while polling after this much poll delay, to notice the display waking. */
+export const PROBE_EVERY_MS = 3000;
+/** No probe reply this long → treat the tab as not painting (busy or paused page). */
+export const PROBE_GUARD_MS = 1000;
+/** Two frames: a sleeping display still lets one buffered rAF through. */
+const RAF_PROBE =
+  "new Promise((r) => { const t = setTimeout(() => r(false), 300);" +
+  " requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(true); })); })";
 
 const MOUSE_TYPES: Record<string, string> = {
   down: "mousePressed",
@@ -220,6 +241,13 @@ export interface BrowserViewDeps {
   sink: ViewSink;
   /** The session's own tab (from the operator "Open"), preferred as the initial selection. */
   preferredTarget: () => string | null;
+  setTimeout?: (fn: () => void, ms: number) => unknown;
+  clearTimeout?: (handle: unknown) => void;
+}
+
+interface FrameSize {
+  width: number;
+  height: number;
 }
 
 /** One operator view on one repo's Shared Browser. Wire `cdp` into `attach`, then `start`. */
@@ -242,6 +270,22 @@ export class BrowserViewSession {
   #listed = false;
   /** The panel's last valid `viewport`, applied to every tab the view attaches. */
   #viewport: Json | null = null;
+  readonly #setTimeout: (fn: () => void, ms: number) => unknown;
+  readonly #clearTimeout: (handle: unknown) => void;
+  /** Fires when the screencast stays silent: static page, or a tab that is not painting. */
+  #stallTimer: unknown = null;
+  /** Screenshot fallback active (see the module doc). */
+  #polling = false;
+  #pollTimer: unknown = null;
+  #pollDelay = POLL_MIN_MS;
+  #capturing = false;
+  #pollAwaitingAck = false;
+  #probing = false;
+  #probeTimer: unknown = null;
+  /** Poll delay scheduled since the last probe; at `PROBE_EVERY_MS` the next tick probes. */
+  #sinceProbe = 0;
+  /** Last screenshot sent: an identical capture is skipped and backs the poll off. */
+  #lastPolled: string | null = null;
 
   /** Pass to `SharedBrowserManager.attach`: the browser's messages for this view. */
   readonly cdp: CdpClient;
@@ -249,6 +293,9 @@ export class BrowserViewSession {
   constructor(deps: BrowserViewDeps) {
     this.#sink = deps.sink;
     this.#preferred = deps.preferredTarget;
+    this.#setTimeout = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
+    this.#clearTimeout =
+      deps.clearTimeout ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
     this.cdp = {
       send: (text) => this.#onCdp(text),
       close: (code, reason) => {
@@ -300,6 +347,11 @@ export class BrowserViewSession {
       this.#ack();
       return;
     }
+    this.#input(msg);
+  }
+
+  /** A UI input message → its CDP command on the selected tab. */
+  #input(msg: Json): void {
     const cmd = inputCommand(msg);
     if (!cmd || !this.#child) return;
     const report = cmd.method === "Page.navigate" || cmd.method === "Page.reload";
@@ -309,12 +361,15 @@ export class BrowserViewSession {
       this.#child,
       report ? (r) => this.#reportError(r) : undefined,
     );
+    if (msg.type !== "mouse" || msg.action === "down" || msg.action === "wheel")
+      this.#onPageInput();
   }
 
   /** The operator's socket closed: release the browser session (and with it the screencast). */
   close(): void {
     if (this.#closed && !this.#client) return;
     this.#closed = true;
+    this.#stopFrameFallback();
     if (this.#child) this.#command("Emulation.clearDeviceMetricsOverride", {}, this.#child);
     const client = this.#client;
     this.#client = null;
@@ -379,8 +434,8 @@ export class BrowserViewSession {
         }
         return;
       case "Page.screencastFrame":
-        if (msg.sessionId !== this.#child) return;
-        this.#onFrame(params);
+        if (this.#child && msg.sessionId === this.#child)
+          this.#onScreencastFrame(this.#child, params);
         return;
     }
   }
@@ -402,6 +457,17 @@ export class BrowserViewSession {
       return;
     }
     this.#broadcastTargets();
+  }
+
+  /** While polling, a screencast frame is a capture's paint burst: acked unseen. */
+  #onScreencastFrame(child: string, params: Json): void {
+    if (this.#polling) {
+      this.#command("Page.screencastFrameAck", { sessionId: params.sessionId }, child);
+      return;
+    }
+    this.#clearTimer(this.#stallTimer);
+    this.#stallTimer = null;
+    this.#onFrame(params);
   }
 
   #onFrame(params: Json): void {
@@ -432,10 +498,16 @@ export class BrowserViewSession {
   }
 
   #ack(): void {
+    if (this.#pollAwaitingAck) {
+      this.#pollAwaitingAck = false;
+      this.#schedulePoll(this.#pollDelay);
+    }
     if (this.#pendingAck === null || !this.#child) return;
     const sessionId = this.#pendingAck;
     this.#pendingAck = null;
     this.#command("Page.screencastFrameAck", { sessionId }, this.#child);
+    // A sleeping display can let a few frames through, then stop: watch for the next one too.
+    this.#armStall();
   }
 
   /** Adds/updates a viewable tab; false when `info` is not one. */
@@ -459,6 +531,145 @@ export class BrowserViewSession {
     this.#selected = null;
     this.#child = null;
     this.#pendingAck = null;
+    this.#stopFrameFallback();
+  }
+
+  /** Page-changing input: a silent screencast now means the tab is not painting. */
+  #onPageInput(): void {
+    if (!this.#polling) {
+      this.#armStall();
+      return;
+    }
+    this.#pollDelay = POLL_MIN_MS;
+    if (!this.#capturing && !this.#probing && !this.#pollAwaitingAck)
+      this.#schedulePoll(POLL_MIN_MS);
+  }
+
+  #armStall(): void {
+    if (this.#polling || !this.#child) return;
+    this.#clearTimer(this.#stallTimer);
+    const generation = this.#generation;
+    this.#stallTimer = this.#setTimeout(() => {
+      this.#stallTimer = null;
+      if (generation === this.#generation && !this.#closed) this.#probe();
+    }, STALL_MS);
+  }
+
+  /** Is the tab painting? Double rAF in the page, bounded by `PROBE_GUARD_MS`. */
+  #probe(): void {
+    const child = this.#child;
+    if (!child || this.#probing) return;
+    this.#probing = true;
+    const generation = this.#generation;
+    const done = (painting: boolean) => {
+      if (!this.#probing || generation !== this.#generation || this.#closed) return;
+      this.#probing = false;
+      this.#clearTimer(this.#probeTimer);
+      this.#probeTimer = null;
+      this.#onProbe(painting);
+    };
+    this.#probeTimer = this.#setTimeout(() => done(false), PROBE_GUARD_MS);
+    this.#command(
+      "Runtime.evaluate",
+      { expression: RAF_PROBE, awaitPromise: true, returnByValue: true },
+      child,
+      (reply) => done(obj(obj(reply.result)?.result)?.value === true),
+    );
+  }
+
+  #onProbe(painting: boolean): void {
+    if (painting) {
+      // A static page (or the display woke): the screencast is fine.
+      if (this.#polling) this.#endPolling();
+      return;
+    }
+    if (!this.#polling) {
+      this.#polling = true;
+      this.#pollDelay = POLL_MIN_MS;
+    }
+    this.#capture();
+  }
+
+  #endPolling(): void {
+    this.#clearTimer(this.#pollTimer);
+    this.#pollTimer = null;
+    this.#polling = false;
+    this.#pollAwaitingAck = false;
+    this.#pollDelay = POLL_MIN_MS;
+    this.#sinceProbe = 0;
+    this.#lastPolled = null;
+  }
+
+  /** Back to screencast frames only: clears the stall check, any probe and any polling. */
+  #stopFrameFallback(): void {
+    this.#clearTimer(this.#stallTimer);
+    this.#clearTimer(this.#probeTimer);
+    this.#stallTimer = null;
+    this.#probeTimer = null;
+    this.#probing = false;
+    this.#capturing = false;
+    this.#endPolling();
+  }
+
+  #clearTimer(handle: unknown): void {
+    if (handle !== null) this.#clearTimeout(handle);
+  }
+
+  #schedulePoll(ms: number): void {
+    this.#clearTimer(this.#pollTimer);
+    this.#sinceProbe += ms;
+    this.#pollTimer = this.#setTimeout(() => {
+      this.#pollTimer = null;
+      if (this.#sinceProbe < PROBE_EVERY_MS) {
+        this.#capture();
+        return;
+      }
+      this.#sinceProbe = 0;
+      this.#probe();
+    }, ms);
+  }
+
+  /** One fallback frame: the page's CSS size (for input mapping), then a screenshot. */
+  #capture(): void {
+    const child = this.#child;
+    if (!this.#polling || !child || this.#capturing || this.#probing) return;
+    this.#capturing = true;
+    const generation = this.#generation;
+    const shoot = (size: FrameSize) =>
+      this.#command("Page.captureScreenshot", { ...SCREENSHOT }, child, (reply) => {
+        if (generation === this.#generation && this.#polling) this.#onCapture(reply, size);
+      });
+    const vp = this.#viewport;
+    if (vp) {
+      shoot({ width: num(vp.width, 0, MAX_COORD), height: num(vp.height, 0, MAX_COORD) });
+      return;
+    }
+    this.#command("Page.getLayoutMetrics", {}, child, (reply) => {
+      if (generation !== this.#generation || !this.#polling) return;
+      const css = obj(obj(reply.result)?.cssVisualViewport) ?? {};
+      shoot({
+        width: num(css.clientWidth, 0, MAX_COORD),
+        height: num(css.clientHeight, 0, MAX_COORD),
+      });
+    });
+  }
+
+  #onCapture(reply: Json, size: FrameSize): void {
+    this.#capturing = false;
+    const data = obj(reply.result)?.data;
+    if (typeof data !== "string") {
+      this.#schedulePoll(POLL_MAX_MS);
+      return;
+    }
+    if (data === this.#lastPolled) {
+      this.#pollDelay = Math.min(this.#pollDelay * 2, POLL_MAX_MS);
+      this.#schedulePoll(this.#pollDelay);
+      return;
+    }
+    this.#lastPolled = data;
+    this.#pollDelay = POLL_MIN_MS;
+    this.#pollAwaitingAck = true;
+    this.#send({ type: "frame", data, ...size });
   }
 
   #select(targetId: string): void {
@@ -487,6 +698,7 @@ export class BrowserViewSession {
       this.#command("Page.enable", {}, child);
       this.#applyViewport();
       this.#command("Page.startScreencast", { ...SCREENCAST }, child);
+      this.#armStall();
     });
   }
 }

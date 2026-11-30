@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   fenceUntrusted,
   isTrustedAssociation,
+  isTrustedAuthor,
   randomFenceToken,
   scanForInjection,
   scrubFenceTokens,
@@ -37,6 +38,21 @@ describe("isTrustedAssociation", () => {
   });
   it("exposes the exact trusted set", () => {
     expect([...TRUSTED_ASSOCIATIONS].sort()).toEqual(["COLLABORATOR", "MEMBER", "OWNER"]);
+  });
+});
+
+describe("isTrustedAuthor", () => {
+  it("trusts a repo-standing association regardless of id", () => {
+    expect(isTrustedAuthor("OWNER", undefined, null)).toBe(true);
+  });
+  it("trusts the agent App bot by numeric id", () => {
+    expect(isTrustedAuthor("NONE", 360272673, 360272673)).toBe(true);
+  });
+  it("fails closed on id mismatch or a missing id", () => {
+    expect(isTrustedAuthor("NONE", 1, 360272673)).toBe(false);
+    expect(isTrustedAuthor("NONE", undefined, 360272673)).toBe(false);
+    expect(isTrustedAuthor("NONE", 360272673, null)).toBe(false);
+    expect(isTrustedAuthor(null, null, null)).toBe(false);
   });
 });
 

@@ -73,6 +73,19 @@ test("drops [bot] authors", () => {
   expect(block).not.toContain("bump dep");
 });
 
+test("keeps the agent App bot's comments by numeric id; other bots stay out (#4305)", () => {
+  const comments = [
+    c({ author: "shepherd-workers[bot]", authorId: 42, authorAssociation: "NONE", body: "app" }),
+    c({ author: "other[bot]", authorId: 43, authorAssociation: "NONE", body: "other" }),
+    c({ author: "shepherd-workers", authorId: 44, authorAssociation: "NONE", body: "squatter" }),
+  ];
+  const block = composeIssueCommentsBlock(1, comments, 42);
+  expect(block).toContain("app");
+  expect(block).not.toContain("other");
+  expect(block).not.toContain("squatter");
+  expect(composeIssueCommentsBlock(1, comments, null)).toBe("");
+});
+
 test("scopes to repo-standing authorAssociation (drops NONE / CONTRIBUTOR)", () => {
   const block = composeIssueCommentsBlock(1, [
     c({ author: "owner", authorAssociation: "OWNER", body: "owner-says" }),
@@ -118,32 +131,70 @@ test("handles a missing author / createdAt without throwing", () => {
 
 // ── GithubForge.listIssueComments (parse) ─────────────────────────────────────
 
-test("listIssueComments parses gh JSON incl. authorAssociation", async () => {
+test("listIssueComments parses paginated REST JSON incl. author_association + id", async () => {
   const runner = async (args: string[]) => {
-    expect(args).toEqual(["issue", "view", "5", "--repo", "o/r", "--json", "comments"]);
-    return JSON.stringify({
-      comments: [
+    expect(args).toEqual(["api", "--paginate", "--slurp", "repos/o/r/issues/5/comments"]);
+    return JSON.stringify([
+      [
         {
-          author: { login: "alice" },
-          authorAssociation: "MEMBER",
+          user: { login: "alice", id: 7 },
+          author_association: "MEMBER",
           body: "hi",
-          createdAt: "2026-06-20T10:00:00Z",
+          created_at: "2026-06-20T10:00:00Z",
         },
-        { author: null, body: "anon" }, // missing fields default safely
       ],
-    });
+      [
+        {
+          user: { login: "shepherd-workers[bot]", id: 360272673 },
+          author_association: "NONE",
+          body: "bot",
+          created_at: "2026-06-21T10:00:00Z",
+        },
+        { user: null, body: "anon" }, // missing fields default safely
+      ],
+    ]);
   };
   const forge = new GithubForge("o/r", {}, runner);
   const comments = await forge.listIssueComments(5);
   expect(comments).toEqual([
     {
       author: "alice",
+      authorId: 7,
       authorAssociation: "MEMBER",
       body: "hi",
       createdAt: Date.parse("2026-06-20T10:00:00Z"),
     },
+    {
+      author: "shepherd-workers[bot]",
+      authorId: 360272673,
+      authorAssociation: "NONE",
+      body: "bot",
+      createdAt: Date.parse("2026-06-21T10:00:00Z"),
+    },
     { author: "", authorAssociation: "NONE", body: "anon", createdAt: 0 },
   ]);
+});
+
+test("getIssue carries the author's numeric id (GraphQL Bot.databaseId)", async () => {
+  const forge = new GithubForge("o/r", {}, async (args: string[]) => {
+    expect(args.join(" ")).toContain("...on Bot{databaseId}");
+    return JSON.stringify({
+      data: {
+        repository: {
+          issue: {
+            number: 3,
+            title: "t",
+            url: "https://github.com/o/r/issues/3",
+            author: { login: "shepherd-workers", databaseId: 360272673 },
+            authorAssociation: "NONE",
+          },
+        },
+      },
+    });
+  });
+  const issue = await forge.getIssue(3);
+  expect(issue?.authorId).toBe(360272673);
+  expect(issue?.authorAssociation).toBe("NONE");
 });
 
 test("listIssueComments tolerates empty output", async () => {

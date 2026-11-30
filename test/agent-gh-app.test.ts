@@ -637,3 +637,79 @@ describe("makeAgentGhAppToken", () => {
     expect(await source.releaseSession("s1")).toEqual({ ok: true, revoked: 2 });
   });
 });
+
+describe("App bot user id (#4305)", () => {
+  const bot = { login: "shepherd-workers[bot]", id: 360272673, type: "Bot" };
+  const routes = (user: () => Response = () => json(200, bot)) => ({
+    "GET /app": () => json(200, { slug: "shepherd-workers", id: 12345 }),
+    "GET /users/shepherd-workers%5Bbot%5D": user,
+  });
+  const appEnv = () => ({
+    [AGENT_GH_APP_ID_ENV]: "12345",
+    [AGENT_GH_APP_KEY_FILE_ENV]: writeFile("app.pem", pem, 0o600),
+  });
+
+  test("minter: App slug -> bot user id; /users sent unauthenticated; cached", async () => {
+    const gh = fakeGithub(routes());
+    const m = new GithubAppTokenMinter({
+      appId: "12345",
+      loadKey: async () => privateKey,
+      fetch: gh.fetchFn,
+      now: () => NOW,
+    });
+    const [a, b] = await Promise.all([m.botUserId(), m.botUserId()]);
+    expect([a, b]).toEqual([360272673, 360272673]);
+    expect(await m.botUserId()).toBe(360272673);
+    expect(gh.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      "GET https://api.github.com/app",
+      "GET https://api.github.com/users/shepherd-workers%5Bbot%5D",
+    ]);
+    expect(decodeJwt(gh.calls[0]!.headers.Authorization!.split(" ")[1]!).valid).toBe(true);
+    expect(gh.calls[1]!.headers.Authorization).toBeUndefined();
+  });
+
+  test("minter: a non-Bot, login mismatch or bad id is refused", async () => {
+    for (const body of [
+      { ...bot, type: "User" },
+      { ...bot, login: "shepherd-workers" },
+      { ...bot, id: "360272673" },
+      { ...bot, id: 0 },
+    ]) {
+      const gh = fakeGithub(routes(() => json(200, body)));
+      const m = new GithubAppTokenMinter({
+        appId: "12345",
+        loadKey: async () => privateKey,
+        fetch: gh.fetchFn,
+      });
+      await expect(m.botUserId()).rejects.toThrow("unexpected response");
+    }
+  });
+
+  test("source: App mode off -> null, no request", async () => {
+    const noFetch = (async () => {
+      throw new Error("no request expected");
+    }) as unknown as typeof fetch;
+    expect(await makeAgentGhAppToken({ env: {}, fetch: noFetch }).botUserId()).toBeNull();
+    const half = { [AGENT_GH_APP_ID_ENV]: "12345" };
+    expect(await makeAgentGhAppToken({ env: half, fetch: noFetch }).botUserId()).toBeNull();
+  });
+
+  test("source: resolves the id; a failure answers null and retries after 5 min", async () => {
+    let appStatus = 401;
+    const gh = fakeGithub({
+      ...routes(),
+      "GET /app": () => json(appStatus, { slug: "shepherd-workers", message: "Bad credentials" }),
+    });
+    const clock = { now: NOW };
+    const source = makeAgentGhAppToken({ env: appEnv(), fetch: gh.fetchFn, now: () => clock.now });
+    expect(await source.botUserId()).toBeNull();
+    appStatus = 200;
+    clock.now += 4 * MIN;
+    expect(await source.botUserId()).toBeNull(); // negative-cached
+    expect(gh.calls).toHaveLength(1);
+    clock.now += 2 * MIN;
+    expect(await source.botUserId()).toBe(360272673);
+    expect(await source.botUserId()).toBe(360272673);
+    expect(gh.calls).toHaveLength(3);
+  });
+});

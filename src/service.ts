@@ -296,6 +296,7 @@ import {
   UNTRUSTED_CONTENT_DIRECTIVE,
   fenceUntrusted,
   isTrustedAssociation,
+  isTrustedAuthor,
   scanForInjection,
 } from "./untrusted";
 import type { GitForge, GitState, IssueComment } from "./forge/types";
@@ -645,6 +646,9 @@ export interface ServiceDeps {
    *  thread into the prompt (see composePromptArg). Absent (tests) or a host without
    *  listIssueComments → the spawn prompt stays body-only. */
   resolveForge?: (repoPath: string) => GitForge | null;
+  /** Numeric user id of the agent GitHub App's bot user (App mode, #4305): issues and comments it
+   *  authored count as trusted. Null/absent → no bot trust (fail closed). */
+  agentAppBotUserId?: () => Promise<number | null>;
 }
 
 /**
@@ -3064,22 +3068,28 @@ function renderIssueComment(c: IssueComment): string {
 
 /**
  * Build the out-of-band issue-comment block appended to a task spawned from an issue.
- * Filters Shepherd's own workflow notes, [bot] authors, and untrusted-authorship comments;
+ * Filters Shepherd's own workflow notes, [bot] authors, and untrusted-authorship comments — except
+ * the agent GitHub App's own bot user, matched on `trustedBotId` (#4305);
  * keeps the NEWEST comments within ISSUE_COMMENTS_CHAR_BUDGET (issue threads put the refined
  * decision at the end), rendered chronologically with each body line blockquoted. When the
  * budget drops older comments, a leading note names how many (and which end) were omitted.
  * Returns "" when nothing survives the filter. Pure + exported for tests.
  */
-export function composeIssueCommentsBlock(issueNumber: number, comments: IssueComment[]): string {
+export function composeIssueCommentsBlock(
+  issueNumber: number,
+  comments: IssueComment[],
+  trustedBotId: number | null = null,
+): string {
   const kept = comments.filter(
     (c) =>
       c.body.trim().length > 0 &&
-      !c.author.endsWith("[bot]") &&
+      !isShepherdIssueLogNote(c.body) &&
       // Comments can come from any GitHub user (unlike the issue body, which has a single
-      // operator-vetted author), so only accounts with repo standing are trusted to appear in a
-      // spawned task's prompt — this bounds the prompt-injection surface.
-      isTrustedAssociation(c.authorAssociation) &&
-      !isShepherdIssueLogNote(c.body),
+      // operator-vetted author), so only accounts with repo standing — or the agent App's own bot
+      // user, by id — are trusted to appear in a spawned task's prompt; this bounds the
+      // prompt-injection surface. Other [bot] authors stay out.
+      (isTrustedAuthor(null, c.authorId, trustedBotId) ||
+        (!c.author.endsWith("[bot]") && isTrustedAssociation(c.authorAssociation))),
   );
   if (kept.length === 0) return "";
   const chrono = [...kept].sort((a, b) => a.createdAt - b.createdAt);
@@ -3519,7 +3529,12 @@ export class SessionService {
       const forge = this.deps.resolveForge?.(repoPath);
       if (!forge?.listIssueComments) return "";
       const comments = await forge.listIssueComments(issueNumber);
-      return composeIssueCommentsBlock(issueNumber, comments);
+      // Resolve the App bot id only when a comment would otherwise be dropped for its author.
+      const needsBotId = comments.some(
+        (c) => c.authorId != null && !isTrustedAssociation(c.authorAssociation),
+      );
+      const botId = needsBotId ? ((await this.deps.agentAppBotUserId?.()) ?? null) : null;
+      return composeIssueCommentsBlock(issueNumber, comments, botId);
     } catch (err) {
       console.warn(
         `[service] listIssueComments failed for issue #${issueNumber} in ${repoPath}: ${(err as Error)?.message ?? String(err)}`,
@@ -6005,23 +6020,32 @@ export class SessionService {
    *  (incl. an absent field, a null read, a host without getIssue, or a fetch error) is refused.
    *  Escape hatch (#1429): `config.trustIssueAuthors` lets an operator treat authors as trusted on a
    *  forge that structurally cannot supply an authorAssociation (non-GitHub — Gitea/local), so
-   *  autonomous drain isn't silently disabled there; GitHub is never relaxed by the flag. Signals the
+   *  autonomous drain isn't silently disabled there; GitHub is never relaxed by the flag. On GitHub,
+   *  an issue authored by the agent App's own bot user (App mode, matched on numeric id) is trusted
+   *  too (#4305) — Shepherd's agents file drainable issues under that identity. Signals the
    *  untrusted_author store/event ONCE per (repoPath, issue) per process — the drain retries a
    *  refused issue on a cooldown, which would otherwise append a new signal on every retry. */
   private async assertIssueAuthorTrusted(input: StandardCreateInput): Promise<void> {
     if (!input.auto || !input.issueRef) return;
     const n = input.issueRef.number;
-    let association: string | null;
+    let association: string | null = null;
     let forgeKind: GitForge["kind"] | undefined;
+    let trusted = false;
     try {
       const forge = this.deps.resolveForge?.(issueTrackerRepo(input));
       forgeKind = forge?.kind;
       const fresh = await forge?.getIssue?.(n);
       association = fresh?.authorAssociation ?? null;
+      trusted = isTrustedAssociation(association);
+      // The App bot lookup runs only on a miss, and only where ids are GitHub user ids.
+      if (!trusted && forgeKind === "github" && fresh?.authorId != null) {
+        const botId = (await this.deps.agentAppBotUserId?.()) ?? null;
+        trusted = isTrustedAuthor(association, fresh.authorId, botId);
+      }
     } catch {
-      association = null; // fail closed
+      // best-effort: a failed read fails closed — `trusted` stays false
     }
-    if (isTrustedAssociation(association)) return;
+    if (trusted) return;
     // Escape hatch (#1429): a forge that structurally cannot supply an author association
     // (non-GitHub — Gitea/local) would ALWAYS fail closed here, silently disabling autonomous drain
     // on that host. When the operator opts in via SHEPHERD_TRUST_ISSUE_AUTHORS, treat authors on such

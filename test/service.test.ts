@@ -2644,6 +2644,105 @@ test("createSession: allows an autonomous spawn from a trusted-author issue", as
   ).resolves.toBeTruthy();
 });
 
+// #4305: App-mode agents author issues as the App's bot user (association NONE); the gate trusts
+// that bot by numeric id only.
+function appBotGateService(opts: {
+  kind?: string;
+  authorId?: number;
+  association?: string;
+  botId?: (() => Promise<number | null>) | undefined;
+}) {
+  const store = new SessionStore(":memory:");
+  let botLookups = 0;
+  const service = new SessionService({
+    store,
+    namer: async () => "repo-x",
+    worktree: {
+      ensureBaseRef: async () => {},
+      branchExists: () => false,
+      create: () => ({ worktreePath: "/wt/x", branch: "shepherd/x", isolated: true }),
+      remove: () => {},
+    } as any,
+    herdr: {
+      start: async () => ({ terminalId: "t", cwd: "/wt/x", agentStatus: "working" }),
+      listAsync: async () => [],
+    } as any,
+    resolveForge: () =>
+      ({
+        kind: opts.kind ?? "github",
+        getIssue: async () => ({
+          number: 9,
+          title: "t",
+          body: "b",
+          url: "https://x/9",
+          labels: [],
+          createdAt: 0,
+          assignees: [],
+          author: "shepherd-workers",
+          authorAssociation: opts.association ?? "NONE",
+          ...(opts.authorId === undefined ? {} : { authorId: opts.authorId }),
+        }),
+      }) as any,
+    ...(opts.botId
+      ? {
+          agentAppBotUserId: async () => {
+            botLookups++;
+            return opts.botId!();
+          },
+        }
+      : {}),
+  });
+  const create = () =>
+    service.create({
+      repoPath: "/repo",
+      baseBranch: "main",
+      prompt: "drain task",
+      model: null,
+      images: [],
+      auto: true,
+      issueRef: { number: 9, url: "https://x/9", title: "t", body: "b" },
+    });
+  return { store, create, botLookups: () => botLookups };
+}
+
+test("createSession: trusts an autonomous spawn from an issue authored by the agent App bot (#4305)", async () => {
+  const t = appBotGateService({ authorId: 360272673, botId: async () => 360272673 });
+  await expect(t.create()).resolves.toBeTruthy();
+  expect(t.store.listSignals("/repo").filter((s) => s.kind === "untrusted_author")).toEqual([]);
+});
+
+test("createSession: App-bot trust fails closed (id mismatch, no bot id, no dep, no author id, non-GitHub)", async () => {
+  const cases = [
+    { authorId: 1, botId: async () => 360272673 },
+    { authorId: 360272673, botId: async () => null },
+    { authorId: 360272673, botId: undefined },
+    { authorId: undefined, botId: async () => 360272673 },
+    { kind: "gitea", authorId: 360272673, botId: async () => 360272673 },
+    {
+      authorId: 360272673,
+      botId: async (): Promise<number | null> => {
+        throw new Error("boom");
+      },
+    },
+  ];
+  for (const c of cases) {
+    const err = await appBotGateService(c)
+      .create()
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(UntrustedIssueAuthorError);
+  }
+});
+
+test("createSession: a trusted association never looks up the App bot id", async () => {
+  const t = appBotGateService({
+    association: "OWNER",
+    authorId: 5,
+    botId: async () => 360272673,
+  });
+  await expect(t.create()).resolves.toBeTruthy();
+  expect(t.botLookups()).toBe(0);
+});
+
 test("createSession: does NOT gate an operator-initiated (auto=false) spawn regardless of author", async () => {
   const store = new SessionStore(":memory:");
   const service = new SessionService({

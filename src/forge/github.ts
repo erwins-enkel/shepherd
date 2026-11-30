@@ -312,9 +312,10 @@ const OPEN_PR_FIELDS =
   "number,url,title,state,author,createdAt,isDraft,mergeable,mergeStateStatus,statusCheckRollup,reviews,reviewRequests,headRefName,headRefOid,baseRefName,labels,headRepositoryOwner,updatedAt";
 
 /** Issue fields of the GraphQL single-issue reads ({@link GithubForge.getIssue}, the epic
- *  parent). Carries the author's authorAssociation for the autonomous-spawn author trust gate. */
+ *  parent). Carries the author's authorAssociation and numeric id for the autonomous-spawn author
+ *  trust gate (the id matches the agent App's bot user, #4305). */
 const GQL_ISSUE_FIELDS =
-  "number title state body url createdAt author{login} authorAssociation labels(first:50){nodes{name}} assignees(first:20){nodes{login}}";
+  "number title state body url createdAt author{login ...on User{databaseId} ...on Bot{databaseId}} authorAssociation labels(first:50){nodes{name}} assignees(first:20){nodes{login}}";
 
 interface GqlIssue {
   number: number;
@@ -323,7 +324,7 @@ interface GqlIssue {
   body?: string;
   url: string;
   createdAt?: string;
-  author?: { login?: string } | null;
+  author?: { login?: string; databaseId?: number | null } | null;
   authorAssociation?: string | null;
   labels?: { nodes?: Array<{ name: string }> };
   assignees?: { nodes?: Array<{ login: string }> };
@@ -340,6 +341,7 @@ function mapGqlIssue(i: GqlIssue): Issue {
     createdAt: Number.isFinite(ts) ? ts : Date.now(),
     assignees: (i.assignees?.nodes ?? []).map((a) => a.login),
     author: i.author?.login,
+    ...(typeof i.author?.databaseId === "number" ? { authorId: i.author.databaseId } : {}),
     authorAssociation: i.authorAssociation ?? undefined,
     ...issueStateField(i.state),
   };
@@ -1155,7 +1157,7 @@ interface RestIssue {
   state?: string | null;
   author_association?: string | null;
   assignees?: Array<{ login?: string | null }> | null;
-  user?: { login?: string | null } | null;
+  user?: { login?: string | null; id?: number | null } | null;
   pull_request?: unknown;
 }
 
@@ -1501,6 +1503,7 @@ export class GithubForge implements GitForge {
         .map((a) => a.login ?? undefined)
         .filter((login): login is string => !!login),
       author: i.user?.login ?? undefined,
+      ...(typeof i.user?.id === "number" ? { authorId: i.user.id } : {}),
       authorAssociation: i.author_association ?? undefined,
     };
   }
@@ -1969,31 +1972,27 @@ export class GithubForge implements GitForge {
   }
 
   async listIssueComments(issueNumber: number): Promise<IssueComment[]> {
-    // `gh issue view <n> --json comments` returns the thread oldest-first. authorAssociation
-    // rides in the same payload (no extra call) so the spawn filter can scope to repo-standing
-    // authors. Parse mirrors listPrComments.
+    // REST, oldest-first. author_association and the author's numeric id ride in the same payload
+    // (no extra call) so the spawn filter can scope to repo-standing authors and the agent App's
+    // bot user (#4305; `gh issue view --json comments` carries no author id).
     const out = await this.run([
-      "issue",
-      "view",
-      String(issueNumber),
-      "--repo",
-      this.slug,
-      "--json",
-      "comments",
+      "api",
+      "--paginate",
+      "--slurp",
+      `repos/${this.slug}/issues/${issueNumber}/comments`,
     ]);
-    const parsed = JSON.parse(out || "{}") as {
-      comments?: {
-        author?: { login?: string } | null;
-        authorAssociation?: string | null;
-        body?: string | null;
-        createdAt?: string | null;
-      }[];
-    };
-    return (parsed.comments ?? []).map((c) => ({
-      author: c.author?.login ?? "",
-      authorAssociation: c.authorAssociation ?? "NONE",
+    const pages = JSON.parse(out || "[]") as {
+      user?: { login?: string | null; id?: number | null } | null;
+      author_association?: string | null;
+      body?: string | null;
+      created_at?: string | null;
+    }[][];
+    return pages.flat().map((c) => ({
+      author: c.user?.login ?? "",
+      ...(typeof c.user?.id === "number" ? { authorId: c.user.id } : {}),
+      authorAssociation: c.author_association ?? "NONE",
       body: c.body ?? "",
-      createdAt: c.createdAt ? Date.parse(c.createdAt) : 0,
+      createdAt: c.created_at ? Date.parse(c.created_at) : 0,
     }));
   }
 

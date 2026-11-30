@@ -19,6 +19,19 @@ export function isTrustedAssociation(assoc: string | null | undefined): boolean 
   return assoc != null && TRUSTED_ASSOCIATIONS.has(assoc);
 }
 
+/** True when an author is trusted: a repo-standing association, or — #4305 — the configured agent
+ *  GitHub App's bot user, matched on its numeric user id (never the login: GraphQL drops the
+ *  `[bot]` suffix, and a plain user account could register the bare name). A null/absent
+ *  `trustedBotId` or `authorId` never matches (fail closed). */
+export function isTrustedAuthor(
+  assoc: string | null | undefined,
+  authorId: number | null | undefined,
+  trustedBotId: number | null | undefined,
+): boolean {
+  if (isTrustedAssociation(assoc)) return true;
+  return trustedBotId != null && authorId != null && authorId === trustedBotId;
+}
+
 /** A short random nonce used to make a fence's delimiters unforgeable by the fenced content. */
 export function randomFenceToken(): string {
   return randomUUID().replace(/-/g, "").slice(0, 12);

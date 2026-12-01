@@ -752,6 +752,17 @@ execution controls below, Shepherd bounds the injection surface at ingestion
   would otherwise be silently disabled; an operator can opt back in with
   `SHEPHERD_TRUST_ISSUE_AUTHORS=1` (scoped to non-GitHub — a GitHub miss or
   untrusted author still refuses).
+  In GitHub App mode (`SHEPHERD_AGENT_GH_APP_ID`) agents file issues and
+  comments as the App's bot user (`<slug>[bot]`, association `NONE`). An issue
+  authored by **that** bot is trusted too, and its comments pass the spawn
+  prompt's comment filter (which otherwise keeps only `OWNER` / `MEMBER` /
+  `COLLABORATOR` and drops every `[bot]`). The match is on the bot's numeric
+  user id — resolved host-side via the App JWT (`GET /app` → slug →
+  `GET /users/<slug>[bot]`), cached — never on the login, which GraphQL shows
+  without `[bot]` and a normal account could register. A failed lookup means no
+  bot trust, retried after 5 min. This matches operator-token mode, where an
+  agent's issues are `OWNER`: an agent steered by hostile content it read can
+  still file an issue that drains autonomously.
 - **Advisory injection scan.** Issue content is scanned against a conservative
   signature set (`scanForInjection`); a hit is **advisory only** — it records an
   `injection_detected` signal and toasts the operator to eyeball the session, but

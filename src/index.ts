@@ -1244,6 +1244,8 @@ const service = new SessionService({
   worktree,
   herdr,
   resolveForge,
+  // App-mode agents author issues/comments as the App's bot user (#4305): trusted by id.
+  agentAppBotUserId: () => agentGhAppTokenFromEnv.botUserId(),
   // Plugin onSpawn hooks fire from prepareSpawn (create + resume); no-op until loadAll.
   runSpawnHooks: (d) => pluginRegistry.runSpawnHooks(d),
   agentIngressPort: () => agentIngressState.port,

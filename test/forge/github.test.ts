@@ -799,7 +799,7 @@ test("GithubForge.getIssue: fetches via GraphQL and maps author + authorAssociat
   expect(calls[0]).toContain("num=5");
   const queryArg = calls[0]![calls[0]!.indexOf("-f") + 1] ?? "";
   expect(queryArg).toContain("authorAssociation");
-  expect(queryArg).toContain("author{login}");
+  expect(queryArg).toContain("author{login ...on User{databaseId} ...on Bot{databaseId}}");
 });
 
 test("GithubForge.getIssue: REST fallback during GraphQL backoff maps authorAssociation", async () => {

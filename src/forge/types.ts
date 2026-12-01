@@ -54,6 +54,9 @@ export interface Issue {
    *  getIssue path; absent elsewhere (Gitea has no equivalent). Drives the autonomous-spawn author
    *  trust gate — an absent value fails closed. */
   authorAssociation?: string;
+  /** Numeric forge user id of the issue's author (GitHub `getIssue`). The author-trust gate matches
+   *  it against the agent GitHub App's bot user (#4305) — never the login. */
+  authorId?: number;
   /** Numbers of the issue's still-OPEN blockers (GitHub issue dependencies). Populated only by
    *  consumers that attach it (Up Next, /api/issues) via listBlockedByOpen — absent/empty means
    *  not blocked. NOT fetched by listIssues (which has no dependency data). */
@@ -179,6 +182,9 @@ export interface PrComment {
  *  otherwise widen from the single issue author to any GitHub commenter. */
 export interface IssueComment {
   author: string;
+  /** Numeric forge user id of the comment's author, matched against the agent App's bot user
+   *  (#4305). Absent when the forge doesn't supply one. */
+  authorId?: number;
   authorAssociation: string;
   body: string;
   createdAt: number; // epoch ms

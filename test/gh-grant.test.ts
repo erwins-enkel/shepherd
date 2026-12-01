@@ -53,6 +53,7 @@ function setup(
         order.push("release");
         return opts.release ? opts.release() : { ok: true, revoked: 1 };
       },
+      botUserId: async () => null,
     },
   ) as AgentGhAppTokenSource;
   const refresher = {

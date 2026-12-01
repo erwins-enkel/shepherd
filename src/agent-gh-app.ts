@@ -35,6 +35,9 @@ const API_TIMEOUT_MS = 10_000;
  *  always starts with ≥ 20 min, and `GhHostsRefresher`'s 5-min ticks re-mint before a live
  *  membrane's token gets within 15 min of expiry. */
 const TOKEN_REFRESH_MARGIN_MS = 20 * 60_000;
+/** After a failed App bot-user lookup, how long {@link AgentGhAppTokenSource.botUserId} answers
+ *  null before asking GitHub again — the drain re-checks a refused issue on a cooldown. */
+const BOT_ID_RETRY_MS = 5 * 60_000;
 
 /** What a task agent's token may do: push + PRs + issues, read CI. Nothing org- or admin-level. */
 export const AGENT_GH_APP_PERMISSIONS = {
@@ -221,7 +224,57 @@ export class GithubAppTokenMinter {
     { keys: Set<string>; minted: AgentGhAppToken[] }
   >();
 
+  /** The App's bot user id once resolved; the in-flight lookup while one runs. */
+  private botId: number | null = null;
+  private botIdInflight: Promise<number> | null = null;
+
   constructor(private readonly deps: GithubAppMinterDeps) {}
+
+  /**
+   * The numeric user id of the App's bot user (`<slug>[bot]`), which authors every issue and comment
+   * an agent writes in App mode (#4305). App JWT → `GET /app` (slug) → `GET /users/<slug>[bot]`
+   * (public, sent unauthenticated: an App JWT only works on `/app` endpoints). Cached for the
+   * minter's life; concurrent callers share one lookup. Throws on any failure.
+   */
+  async botUserId(): Promise<number> {
+    if (this.botId !== null) return this.botId;
+    this.botIdInflight ??= this.lookupBotUserId().finally(() => {
+      this.botIdInflight = null;
+    });
+    return this.botIdInflight;
+  }
+
+  private async lookupBotUserId(): Promise<number> {
+    const key = await this.deps.loadKey();
+    const jwt = githubAppJwt(this.deps.appId, key, (this.deps.now ?? Date.now)());
+    const signal = AbortSignal.timeout(this.deps.timeoutMs ?? API_TIMEOUT_MS);
+    const app = await this.api("/app", jwt, signal, "lookup");
+    if (app.status !== 200) throw httpError("GitHub App lookup", app);
+    const slug = (app.json as { slug?: unknown } | null)?.slug;
+    if (typeof slug !== "string" || !/^[a-z0-9-]+$/.test(slug)) {
+      throw new Error("GitHub App lookup: malformed response");
+    }
+    const login = `${slug}[bot]`;
+    const user = await this.api(
+      `/users/${encodeURIComponent(login)}`,
+      null,
+      signal,
+      "bot user lookup",
+    );
+    if (user.status !== 200) throw httpError(`GitHub App bot user lookup for ${login}`, user);
+    const u = user.json as { id?: unknown; login?: unknown; type?: unknown } | null;
+    if (
+      u?.type !== "Bot" ||
+      u.login !== login ||
+      typeof u.id !== "number" ||
+      !Number.isSafeInteger(u.id) ||
+      u.id <= 0
+    ) {
+      throw new Error(`GitHub App bot user lookup for ${login}: unexpected response`);
+    }
+    this.botId = u.id;
+    return u.id;
+  }
 
   async token(repo: GithubRepo, opts: AgentGhAppTokenOptions = {}): Promise<AgentGhAppToken> {
     const extra = normalizeExtra(opts.extra);
@@ -358,10 +411,11 @@ export class GithubAppTokenMinter {
     return id;
   }
 
-  /** One API call authenticated with `bearer` (the App JWT, or the token being revoked). */
+  /** One API call authenticated with `bearer` (the App JWT, or the token being revoked); `null`
+   *  sends it unauthenticated. */
   private async api(
     path: string,
-    bearer: string,
+    bearer: string | null,
     signal: AbortSignal,
     what: string,
     opts: { body?: object; method?: string } = {},
@@ -372,7 +426,7 @@ export class GithubAppTokenMinter {
         method: opts.method ?? (body ? "POST" : "GET"),
         headers: {
           Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${bearer}`,
+          ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
           "X-GitHub-Api-Version": "2022-11-28",
           "User-Agent": "Shepherd",
           ...(body ? { "Content-Type": "application/json" } : {}),
@@ -415,6 +469,9 @@ export type AgentGhAppTokenSource = ((
   opts?: AgentGhAppTokenOptions,
 ) => Promise<AgentGhAppToken | null>) & {
   releaseSession: (sessionId: string) => Promise<ReleaseSessionResult>;
+  /** The configured App's bot user id (#4305), or null when App mode is off, misconfigured, or the
+   *  lookup failed (then retried after {@link BOT_ID_RETRY_MS}). Never throws. */
+  botUserId: () => Promise<number | null>;
 };
 
 /**
@@ -429,8 +486,9 @@ export function makeAgentGhAppToken(deps: AgentGhAppDeps = {}): AgentGhAppTokenS
   /** Minters an App-config change replaced: their widened tokens are still revocable (a revoke
    *  authenticates with the token itself, not the App key). */
   const retired: GithubAppTokenMinter[] = [];
-  const source = async (repoPath: string, opts?: AgentGhAppTokenOptions) => {
-    const env = deps.env ?? process.env;
+  /** The minter for the configured App (replacing it on a config change); null when App mode is
+   *  off. Throws {@link GithubAppConfigError} on a half config or a non-numeric App ID. */
+  const minterFor = (env: NodeJS.ProcessEnv): GithubAppTokenMinter | null => {
     if (!agentGhAppConfigured(env)) return null;
     const appId = env[AGENT_GH_APP_ID_ENV]?.trim() ?? "";
     const keyFile = env[AGENT_GH_APP_KEY_FILE_ENV]?.trim() ?? "";
@@ -441,12 +499,6 @@ export function makeAgentGhAppToken(deps: AgentGhAppDeps = {}): AgentGhAppTokenS
     }
     if (!/^\d+$/.test(appId)) {
       throw new GithubAppConfigError(`${AGENT_GH_APP_ID_ENV} is not a numeric App ID`);
-    }
-    const repo = (deps.githubRepo ?? githubOriginRepo)(repoPath);
-    if (!repo) {
-      throw new GithubAppConfigError(
-        `${repoPath} has no github.com origin remote (GitHub App mode)`,
-      );
     }
     if (current?.appId !== appId || current.keyFile !== keyFile) {
       if (current) retired.push(current.minter);
@@ -462,8 +514,21 @@ export function makeAgentGhAppToken(deps: AgentGhAppDeps = {}): AgentGhAppTokenS
         }),
       };
     }
-    return current.minter.token(repo, opts);
+    return current.minter;
   };
+  const source = async (repoPath: string, opts?: AgentGhAppTokenOptions) => {
+    const minter = minterFor(deps.env ?? process.env);
+    if (!minter) return null;
+    const repo = (deps.githubRepo ?? githubOriginRepo)(repoPath);
+    if (!repo) {
+      throw new GithubAppConfigError(
+        `${repoPath} has no github.com origin remote (GitHub App mode)`,
+      );
+    }
+    return minter.token(repo, opts);
+  };
+  /** A failed bot-id lookup: which minter, and when to ask again. */
+  let botIdFailure: { minter: GithubAppTokenMinter; retryAt: number } | null = null;
   return Object.assign(source, {
     releaseSession: async (sessionId: string): Promise<ReleaseSessionResult> => {
       const minters = [...retired, ...(current ? [current.minter] : [])];
@@ -471,6 +536,26 @@ export function makeAgentGhAppToken(deps: AgentGhAppDeps = {}): AgentGhAppTokenS
       const failures = results.flatMap((r) => (r.ok ? [] : [r.failure]));
       if (failures.length > 0) return { ok: false, failure: failures.join("; ") };
       return { ok: true, revoked: results.reduce((n, r) => n + (r.ok ? r.revoked : 0), 0) };
+    },
+    botUserId: async (): Promise<number | null> => {
+      let minter: GithubAppTokenMinter | null;
+      try {
+        minter = minterFor(deps.env ?? process.env);
+      } catch {
+        return null; // misconfigured App mode: no bot trust (the token path reports the error)
+      }
+      if (!minter) return null;
+      const now = (deps.now ?? Date.now)();
+      if (botIdFailure?.minter === minter && now < botIdFailure.retryAt) return null;
+      try {
+        return await minter.botUserId();
+      } catch (err) {
+        botIdFailure = { minter, retryAt: now + BOT_ID_RETRY_MS };
+        console.warn(
+          `[agent-gh-app] App bot user lookup failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return null;
+      }
     },
   });
 }

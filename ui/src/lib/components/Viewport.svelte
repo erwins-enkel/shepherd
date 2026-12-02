@@ -53,6 +53,7 @@
     getVoiceStatus,
     scratchpadDownloadUrl,
     replySession,
+    ApiError,
     locateSessionFile,
   } from "#lib/api.js";
   import { imageFilesFromItems } from "#lib/clipboard.js";
@@ -676,7 +677,10 @@
     if (conn && viewReport) conn.view(JSON.stringify(viewReport));
     return replySession(session.id, text).then(
       () => true,
-      () => false,
+      (error: unknown) => {
+        if (error instanceof ApiError && error.code === "reply_pasted_not_submitted") throw error;
+        return false;
+      },
     );
   }
   /** The Chat's composer: always the reply route, which delivers server-side. The terminal socket

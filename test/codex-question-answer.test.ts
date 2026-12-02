@@ -11,7 +11,9 @@ import type { Session } from "../src/types";
 const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/codex-questions/${name}`, import.meta.url), "utf8");
 
-async function rig(opts: { dismissAfter?: string } = {}) {
+async function rig(
+  opts: { dismissAfter?: string; rejectFirstWrite?: boolean; wrapFooter?: boolean } = {},
+) {
   const dir = await mkdtemp(join(tmpdir(), "codex-answer-"));
   const path = join(dir, "rollout.jsonl");
   const rows = fixture("async-roundtrip.jsonl").trim().split("\n");
@@ -37,7 +39,12 @@ async function rig(opts: { dismissAfter?: string } = {}) {
         read: async () => screen,
         send: async (key) => {
           writes.push(key);
-          if (key === "\x1b[1;2D") screen = fixture("color-screen.txt");
+          if (opts.rejectFirstWrite && writes.length === 1)
+            throw new Error("transport closed after write");
+          if (key === "\x1b[1;2D") {
+            screen = fixture("color-screen.txt");
+            if (opts.wrapFooter) screen = screen.replace("   shift+→", "\n  shift+→");
+          }
           if (key === "2") {
             await appendFile(path, rows[3] + "\n");
             screen = fixture("note-screen.txt");
@@ -67,19 +74,22 @@ async function rig(opts: { dismissAfter?: string } = {}) {
   };
 }
 
-test("Codex answer roundtrip verifies each async reply by original id", async () => {
-  const r = await rig();
-  try {
-    const out = await r.svc.answer("s", "probe-async", [
-      { blockId: "probe-async", questionId: "0", optionIndices: [1] },
-      { blockId: "probe-async", questionId: "1", text: "QPROBE-TEXT" },
-    ]);
-    expect(out).toEqual({ ok: true, result: "verified" });
-    expect(r.writes).toEqual(["\x1b[1;2D", "2", "\x1b[200~QPROBE-TEXT\x1b[201~", "\r"]);
-  } finally {
-    await r.cleanup();
-  }
-});
+test.each([false, true])(
+  "Codex answer roundtrip verifies each async reply by original id (wrapped footer: %s)",
+  async (wrapFooter) => {
+    const r = await rig({ wrapFooter });
+    try {
+      const out = await r.svc.answer("s", "probe-async", [
+        { blockId: "probe-async", questionId: "0", optionIndices: [1] },
+        { blockId: "probe-async", questionId: "1", text: "QPROBE-TEXT" },
+      ]);
+      expect(out).toEqual({ ok: true, result: "verified" });
+      expect(r.writes).toEqual(["\x1b[1;2D", "2", "\x1b[200~QPROBE-TEXT\x1b[201~", "\r"]);
+    } finally {
+      await r.cleanup();
+    }
+  },
+);
 
 test("Codex answer never types into an unrelated or already dismissed pane", async () => {
   const r = await rig();
@@ -105,6 +115,21 @@ test("#4219: Codex answer cut short after a key reached the pane reports ask_int
     ]);
     expect(out).toEqual({ ok: false, status: 409, error: "ask_interrupted" });
     expect(r.writes.length).toBeGreaterThan(0);
+  } finally {
+    await r.cleanup();
+  }
+});
+
+test("Codex answer interrupts when the first key may have reached the pane", async () => {
+  const r = await rig({ rejectFirstWrite: true });
+  try {
+    expect(
+      await r.svc.answer("s", "probe-async", [
+        { blockId: "probe-async", questionId: "0", optionIndices: [1] },
+        { blockId: "probe-async", questionId: "1", text: "hello" },
+      ]),
+    ).toEqual({ ok: false, status: 409, error: "ask_interrupted" });
+    expect(r.writes).toEqual(["\x1b[1;2D"]);
   } finally {
     await r.cleanup();
   }

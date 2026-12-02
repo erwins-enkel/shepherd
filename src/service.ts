@@ -18,6 +18,7 @@ import { findCodexRolloutById } from "./codex-session-id";
 import { readCodexResumeIdentity } from "./codex-activity";
 import { codexHome } from "./codex-usage";
 import { CodexFamilyModelError } from "./codex-account";
+import { codexComposer } from "./codex-question-screen";
 import {
   affectsCodexFamilyContext,
   codexFamilyLaunchContext,
@@ -379,6 +380,14 @@ export class OperatorAssistantSessionError extends Error {
   constructor(verb: string) {
     super(`${verb} is not available for the operator assistant`);
     this.name = "OperatorAssistantSessionError";
+  }
+}
+
+/** The Codex composer received the paste, and the reply stopped before Enter. */
+export class ReplyPastedNotSubmittedError extends Error {
+  constructor() {
+    super("Reply pasted into the terminal but not submitted");
+    this.name = "ReplyPastedNotSubmittedError";
   }
 }
 
@@ -9786,12 +9795,8 @@ export class SessionService {
         read: async () => ((await valid()) ? this.#readVisible(s.herdrAgentId) : null),
         send: async (key) => {
           if (!(await valid())) return false;
-          try {
-            await this.deps.herdr.send(s.herdrAgentId, key);
-            return true;
-          } catch {
-            return false;
-          }
+          await this.deps.herdr.send(s.herdrAgentId, key);
+          return true;
         },
       });
     });
@@ -9931,18 +9936,67 @@ export class SessionService {
           if (!(await prelude(s))) return false;
         }
         if (!operator && !this.usagePauseAllows(s.id, opts)) return false;
-        signal();
-        if (
-          this.isProviderHandoffHeld(s.id) &&
-          !this.providerHandoffAccess(s.id, opts.providerHandoff)
-        )
-          return false;
-        await this.deps.herdr.send(s.herdrAgentId, `${PASTE_START}${safe}${PASTE_END}`);
-        await this.deps.herdr.send(s.herdrAgentId, "\r");
+        if (!(await this.writeSteer(current, safe, opts, operator, signal))) return false;
         this.finishUsagePauseSteer(s.id, opts, operator);
         return true;
       }),
     );
+  }
+
+  /** Send against the resolved target while the caller holds its steer lock. */
+  private async writeSteer(
+    s: Session,
+    text: string,
+    opts: SteerOpts,
+    operator: boolean,
+    signal: () => void,
+  ): Promise<boolean> {
+    if (operator && isOperatorAssistant(s) && s.agentProvider === "codex") {
+      if (!(await this.sendCodexAssistantReply(s, text, opts))) return false;
+      signal();
+      return true;
+    }
+    signal();
+    if (this.isProviderHandoffHeld(s.id) && !this.providerHandoffAccess(s.id, opts.providerHandoff))
+      return false;
+    await this.deps.herdr.send(s.herdrAgentId, `${PASTE_START}${text}${PASTE_END}`);
+    await this.deps.herdr.send(s.herdrAgentId, "\r");
+    return true;
+  }
+
+  /** Called with the steer lock held across both writes and the intervening terminal read. */
+  private async sendCodexAssistantReply(
+    s: Session,
+    safe: string,
+    opts: SteerOpts,
+  ): Promise<boolean> {
+    const readComposer = async () => {
+      const visible = await this.#readVisible(s.herdrAgentId);
+      const live = this.deps.store.get(s.id);
+      const sameTarget =
+        live?.herdrAgentId === s.herdrAgentId &&
+        live.providerSessionId === s.providerSessionId &&
+        live.agentProvider === "codex" &&
+        live.status !== "archived" &&
+        !this.isClosing(s.id) &&
+        (!this.isProviderHandoffHeld(s.id) ||
+          this.providerHandoffAccess(s.id, opts.providerHandoff));
+      return sameTarget && visible !== null ? codexComposer(visible) : null;
+    };
+    if ((await readComposer()) !== "empty") return false;
+    await this.deps.herdr.send(s.herdrAgentId, `${PASTE_START}${safe}${PASTE_END}`);
+
+    // Acknowledging a paste can beat Codex's paint. A partial frame can settle, but a question,
+    // a missing pane read or a changed identity ends the check immediately.
+    const deadline = Date.now() + 500;
+    let composer = await readComposer();
+    while ((composer === "empty" || composer === "unknown") && Date.now() < deadline) {
+      await sleep(50);
+      composer = await readComposer();
+    }
+    if (composer !== "draft") throw new ReplyPastedNotSubmittedError();
+    await this.deps.herdr.send(s.herdrAgentId, "\r");
+    return true;
   }
 
   private finishUsagePauseSteer(id: string, opts: SteerOpts, operator: boolean): void {
@@ -9983,13 +10037,14 @@ export class SessionService {
     }
     // Claim the one-shot BEFORE the await, not after: the send is async now (#1567), so two
     // concurrent epic-intent steers to one session would both see an unmarked set and inject the
-    // notice twice. Roll the claim back if delivery throws, preserving "mark only on success".
+    // notice twice. Roll the claim back on any unsuccessful delivery.
     this.#epicNoticeSteered.add(s.id);
+    let delivered = false;
     try {
-      return await this.sendSteerTo(s, combined, signalPayload, undefined, {}, true);
-    } catch (err) {
-      this.#epicNoticeSteered.delete(s.id);
-      throw err;
+      delivered = await this.sendSteerTo(s, combined, signalPayload, undefined, {}, true);
+      return delivered;
+    } finally {
+      if (!delivered) this.#epicNoticeSteered.delete(s.id);
     }
   }
 

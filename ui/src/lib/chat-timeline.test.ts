@@ -22,13 +22,11 @@ describe("chatTimeline", () => {
       [msg("user", "go", 10), msg("assistant", "done", 50)],
       [call("a", 5), call("b", 20), call("c", 30), call("d", 60)],
     );
-    expect(rows.map((r) => (r.kind === "tools" ? r.calls.map((c) => c.summary) : r.text))).toEqual([
-      ["a"],
-      "go",
-      ["b", "c"],
-      "done",
-      ["d"],
-    ]);
+    expect(
+      rows.map((r) =>
+        "text" in r ? r.text : r.kind === "tools" ? r.calls.map((c) => c.summary) : r.question,
+      ),
+    ).toEqual([["a"], "go", ["b", "c"], "done", ["d"]]);
   });
 
   it("puts the message before a tool call with the same stamp", () => {
@@ -49,6 +47,29 @@ describe("chatTimeline", () => {
     );
     expect(after.slice(0, 2).map((r) => r.key)).toEqual(before.map((r) => r.key));
     expect(new Set(after.map((r) => r.key)).size).toBe(after.length);
+  });
+
+  it("interleaves recorded confirmations and keys same-text answers by their native identities", () => {
+    const rows = chatTimeline(
+      [msg("assistant", "Before", 10), msg("assistant", "After", 30)],
+      [call("before answer", 15), call("after answer", 25)],
+      [
+        { id: "request-1", question: "Proceed?", answer: ["Yes"], ts: 20 },
+        { id: "request-2", question: "Proceed?", answer: ["No"], ts: 20 },
+      ],
+    );
+    expect(rows.map((r) => r.kind)).toEqual([
+      "assistant",
+      "tools",
+      "answered-question",
+      "answered-question",
+      "tools",
+      "assistant",
+    ]);
+    expect(rows.slice(2, 4).map((r) => r.key)).toEqual([
+      "answered:request-1",
+      "answered:request-2",
+    ]);
   });
 
   it("disambiguates rows sharing a stamp", () => {

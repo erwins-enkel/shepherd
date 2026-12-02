@@ -6,11 +6,13 @@
   const drafts = new SvelteMap<string, string>();
   // Sessions whose send failed after its Chat may have unmounted: the next one on screen says so.
   const failedSends = new SvelteSet<string>();
+  const terminalDrafts = new SvelteSet<string>();
 
   /** Drop every kept draft (a test's fresh start). */
   export function forgetChatDrafts() {
     drafts.clear();
     failedSends.clear();
+    terminalDrafts.clear();
   }
 </script>
 
@@ -28,7 +30,7 @@
     FileTarget,
   } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
-  import { answerAsk, getCommands, getSessionMessages, uploadFile } from "#lib/api.js";
+  import { answerAsk, ApiError, getCommands, getSessionMessages, uploadFile } from "#lib/api.js";
   import {
     askOutcomeText,
     classifyAskFailure,
@@ -55,8 +57,8 @@
   } from "#lib/assistant-chat.js";
   import { blockCard, chatTimeline, ledger, waitingSlots } from "#lib/chat-timeline.js";
   import { steers } from "#lib/steers.svelte.js";
-  import { askToQuestionForm } from "#lib/askForm.js";
-  import QuestionFormBlock from "../blocks/QuestionFormBlock.svelte";
+  import ChatConfirmation from "./ChatConfirmation.svelte";
+  import ChatReplyStatus from "./ChatReplyStatus.svelte";
   import MarkdownBody from "../MarkdownBody.svelte";
   import AttachmentChips, { type Attachment } from "../assistant-chat/AttachmentChips.svelte";
   import AttachButton from "../assistant-chat/AttachButton.svelte";
@@ -212,11 +214,22 @@
         answer = null;
     });
   });
-  const composerLocked = $derived(sending || !!ask || answer?.result === "sending");
+  const codexAssistant = $derived(variant === "assistant" && agentProvider === "codex");
+  const rechecking = $derived(
+    codexAssistant && !!ask && !!block?.recheckAsks?.some((q) => q.toolUseId === ask.toolUseId),
+  );
+  const composerLocked = $derived(
+    sending || (!!ask && !rechecking) || answer?.result === "sending",
+  );
+  const terminalDraft = $derived(codexAssistant && terminalDrafts.has(sessionId));
   const uploadingAny = $derived(attachments.some((a) => a.path === null && !a.failed));
   const failedAny = $derived(attachments.some((a) => a.failed));
   const canSend = $derived(
-    (!!draft.trim() || attachments.length > 0) && !uploadingAny && !failedAny && !composerLocked,
+    (!!draft.trim() || attachments.length > 0) &&
+      !uploadingAny &&
+      !failedAny &&
+      !composerLocked &&
+      !terminalDraft,
   );
   // Enter during an upload: the draft to send once uploads finish. A different draft by then means
   // the operator kept writing, and a failed upload is caught by submit()'s canSend.
@@ -239,14 +252,24 @@
   const answerWarning = $derived(!!answer && !["sending", "verified"].includes(answer.result));
 
   async function submitAnswer(answers: RawAnswer[]) {
-    if (!ask || (answer?.sessionId === sessionId && answer.toolUseId === ask.toolUseId)) return;
+    if (
+      !ask ||
+      (answer?.sessionId === sessionId &&
+        answer.toolUseId === ask.toolUseId &&
+        !(codexAssistant && answer.result === "stale"))
+    )
+      return;
     answer = { sessionId, toolUseId: ask.toolUseId, result: "sending", ref: newAskRequestId() };
     const request = answer;
     try {
       const result = await answerAsk(request.sessionId, request.toolUseId, answers, request.ref);
       if (answer === request) request.result = result;
     } catch (e) {
-      if (answer === request) request.result = classifyAskFailure(e);
+      if (answer === request) {
+        request.result = classifyAskFailure(e);
+        if (codexAssistant && request.result === "stale" && ask?.toolUseId === request.toolUseId)
+          return false;
+      }
     }
   }
 
@@ -257,13 +280,20 @@
     if (next !== pending) pending = next;
   });
   const waiting = $derived(pending.filter((p) => p.echoTs === undefined));
-  const rows = $derived(chatTimeline(entries, tools ? (data?.tools ?? []) : []));
+  const rows = $derived(
+    chatTimeline(entries, tools ? (data?.tools ?? []) : [], data?.answeredQuestions),
+  );
   const marks = $derived(ledger(rows));
   // An unlogged send sits above what the agent wrote after it, even when its echo never matches.
   const slots = $derived(waitingSlots(rows, waiting));
   const lastRow = $derived(rows.at(-1));
   const latest = $derived(
-    rows.filter((row) => row.kind === "assistant" || row.kind === "user").at(-1),
+    rows
+      .filter(
+        (row) =>
+          row.kind === "assistant" || row.kind === "user" || row.kind === "answered-question",
+      )
+      .at(-1),
   );
   // The block card this prompt gets; an `ask` has its own form.
   const card = $derived(blocked && !ask ? blockCard(block) : null);
@@ -309,6 +339,8 @@
     !working &&
       !blocked &&
       !composerLocked &&
+      !terminalDraft &&
+      !ask &&
       waiting.length === 0 &&
       questionKey !== answeredKey &&
       questions.length > 0,
@@ -519,7 +551,13 @@
   }
 
   function send(text: string, match?: string): boolean {
+    if (terminalDraft) return false;
     return track(text, onsend(text), match);
+  }
+
+  function keepTerminalDraft(error: unknown, id: string) {
+    if (error instanceof ApiError && error.code === "reply_pasted_not_submitted")
+      terminalDrafts.add(id);
   }
 
   /** Show `text` as sent until the transcript logs it; false when it was not sent. */
@@ -539,7 +577,14 @@
         pending = pending.filter((p) => p.at !== at || p.text !== text);
         sendFailed = true;
       };
-      sent.then((ok) => ok || drop(), drop);
+      const id = sessionId;
+      sent.then(
+        (ok) => ok || drop(),
+        (error: unknown) => {
+          keepTerminalDraft(error, id);
+          drop();
+        },
+      );
     }
     return true;
   }
@@ -554,12 +599,13 @@
     const text = assistantChatMessage(typed, paths);
     const match = paths.length > 0 ? typed : undefined;
     if (variant === "assistant") {
+      const id = sessionId;
       sending = true;
       let delivered = false;
       try {
         delivered = await onsend(text);
-      } catch {
-        /* leave draft and attachments for retry */
+      } catch (error) {
+        keepTerminalDraft(error, id);
       } finally {
         sending = false;
       }
@@ -622,7 +668,7 @@
     // newline; the Send button sends there.
     if (e.key === "Enter" && !e.shiftKey && !mobile && !touch) {
       e.preventDefault();
-      if (uploadingAny && !failedAny && !composerLocked) queuedDraft = draft;
+      if (uploadingAny && !failedAny && !composerLocked && !terminalDraft) queuedDraft = draft;
       else submit();
     } else if (e.key === "Escape" && working) {
       e.preventDefault();
@@ -688,6 +734,20 @@
       </div>
     </div>
   </div>
+{/snippet}
+
+{#snippet confirmation(following?: Snippet)}
+  <ChatConfirmation
+    {sessionId}
+    {ask}
+    {rechecking}
+    fixed={codexAssistant}
+    {answerText}
+    {answerWarning}
+    onanswer={submitAnswer}
+    {onterminal}
+    notices={following}
+  />
 {/snippet}
 
 <!-- The whole panel takes a dropped image, thread included, not just the composer. -->
@@ -770,6 +830,11 @@
                 {/if}
               </div>
             </div>
+          {:else if e.kind === "answered-question"}
+            <div class="ac-msg ac-recorded-answer">
+              <strong>{e.question}</strong>
+              <p>{m.assistant_chat_recorded_answer({ answer: e.answer.join(", ") })}</p>
+            </div>
           {:else if e.kind === "tools"}
             <ToolRun calls={e.calls} live={working && e === lastRow} />
           {:else}
@@ -786,26 +851,13 @@
           <span>{m.assistant_chat_working()}</span>
         </p>
       {/if}
-      {#if ask}
-        {#key `${sessionId}:${ask.toolUseId}`}
-          <div class="ac-question">
-            <QuestionFormBlock block={askToQuestionForm(ask)} onanswer={submitAnswer} />
-          </div>
-        {/key}
-      {/if}
       {#if card && block}
         <BlockAnswer {block} {card} {sessionId} {onkeys} {onterminal} />
       {/if}
-      {@render notices?.()}
-      {#if answerText}
-        <div class="ac-notice" role={answerWarning ? "alert" : "status"}>
-          <p>{answerText}</p>
-          {#if answerWarning}
-            <button type="button" class="gbtn primary" onclick={onterminal}>
-              {m.assistant_chat_open_terminal()}
-            </button>
-          {/if}
-        </div>
+      {#if codexAssistant}
+        {@render notices?.()}
+      {:else}
+        {@render confirmation(notices)}
       {/if}
       {#if blocked && !ask && !card && !answerWarning && answer?.result !== "sending"}
         <div class="ac-notice" role="status">
@@ -817,6 +869,10 @@
       {/if}
     </div>
   </div>
+
+  {#if codexAssistant}
+    {@render confirmation()}
+  {/if}
 
   <form
     class="ac-composer"
@@ -869,17 +925,16 @@
       onpick={pickCommand}
       onhover={(i) => (slashIndex = i)}
     />
-    {#if composerLocked}
-      <p class="ac-hint">{m.assistant_chat_answer_question()}</p>
-    {:else if failedAny}
-      <p class="ac-error" role="alert">{m.assistant_chat_attachment_failed()}</p>
-    {:else if sendFailed}
-      <p class="ac-error" role="alert">{copy.sendFailed()}</p>
-    {:else if queuedDraft === draft}
-      <p class="ac-hint" role="status">{m.assistant_chat_send_queued()}</p>
-    {:else if !mobile && !touch}
-      <p class="ac-hint">{m.assistant_chat_keys()}</p>
-    {/if}
+    <ChatReplyStatus
+      {terminalDraft}
+      {composerLocked}
+      {failedAny}
+      sendError={sendFailed ? copy.sendFailed() : null}
+      queued={queuedDraft === draft}
+      showKeys={!mobile && !touch}
+      {onterminal}
+      onresolve={() => terminalDrafts.delete(sessionId)}
+    />
   </form>
 </div>
 
@@ -1050,11 +1105,9 @@
     font-size: var(--fs-meta);
     align-items: center;
   }
-  .ac-question {
-    padding: 12px;
-    border: 1px solid var(--wash-assistant-edge);
-    border-radius: var(--radius-chip);
+  .ac-recorded-answer {
     overflow-wrap: anywhere;
+    white-space: pre-wrap;
   }
   .ac :global(.ac-notice) {
     display: flex;
@@ -1127,18 +1180,7 @@
   .ac-field textarea::placeholder {
     color: var(--color-muted);
   }
-  .ac-hint,
-  .ac-error {
-    margin: 0;
-    font-size: var(--fs-micro);
-    letter-spacing: 0.04em;
-  }
-  .ac-hint {
-    color: var(--color-muted);
-  }
-  .ac-error {
-    color: var(--color-red);
-  }
+
   /* Button + notice recipes (/design-system .gbtn), shared with the cards rendered inside. */
   .ac :global(.gbtn) {
     flex: none;

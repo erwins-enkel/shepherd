@@ -31,6 +31,8 @@ export interface BlockReason {
   ask?: PendingAsk;
   /** Codex can queue multiple requests while its turn continues. `ask` mirrors the first. */
   asks?: PendingAsk[];
+  /** Previously confirmed async assistant questions awaiting fresh terminal evidence. */
+  recheckAsks?: PendingAsk[];
   /** #2779: the ExitPlanMode approval dialog on screen, as data from the PreToolUse hook — its plan
    *  text for display; the options above still come from the PTY. Attached by `emitBlock`. */
   plan?: PendingPlan;

@@ -4884,6 +4884,7 @@ const appDeps: AppDeps = {
   ownsPr,
   activity: { snapshot: () => poller.activitySnapshot() },
   blocks: { snapshot: () => poller.blockSnapshot() },
+  codexQuestions,
   claudeAlive: { snapshot: () => poller.claudeAliveSnapshot() },
   stranded: { ids: () => poller.strandedIds() },
   workingBlocked: { snapshot: () => poller.workingBlockedSnapshot() },

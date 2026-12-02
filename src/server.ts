@@ -62,6 +62,7 @@ import {
   PREVIEW_SETUP_STEER,
   readEnabledPluginIds,
   readSkillNames,
+  ReplyPastedNotSubmittedError,
   RestoreError,
   TerminalExistsError,
   TerminalSessionError,
@@ -1056,6 +1057,7 @@ export interface AppDeps {
    *  `session:block` event. Lets a fresh page load / push-then-open surface a live block
    *  (incl. an MCP-auth `authUrl`) that was edge-emitted before the client connected. */
   blocks?: { snapshot(): Record<string, BlockReason> };
+  codexQuestions?: Pick<import("./codex-questions").CodexQuestionTracker, "answered">;
   /** Live preview port per session, for client bootstrap; absent until PreviewService is wired (Task 2+).
    *  `session:preview` events are emitted via PreviewService.onChange in index.ts. */
   preview?: {
@@ -6496,7 +6498,14 @@ async function sessionMessagesRead(id: string, url: URL, deps: AppDeps): Promise
   const flag = (name: string) => ["1", "true"].includes(url.searchParams.get(name) ?? "");
   const q = { limit, includeUser: flag("includeUser"), includeTools: flag("includeTools") };
   const block = deps.blocks?.snapshot()[id];
-  return json(await sessionMessages(s, path, q, block?.asks ?? (block?.ask ? [block.ask] : [])));
+  const tracker = deps.codexQuestions;
+  const loadAnswers =
+    path && tracker && s.operatorAssistant && s.agentProvider === "codex"
+      ? () => tracker.answered(s, path)
+      : undefined;
+  return json(
+    await sessionMessages(s, path, q, block?.asks ?? (block?.ask ? [block.ask] : []), loadAnswers),
+  );
 }
 
 async function sessionDiffRead(id: string, url: URL, deps: AppDeps): Promise<Response> {
@@ -7127,8 +7136,14 @@ async function handleSessionReply({
   // first because Codex exits after each turn. The boundary also injects the epic-authoring notice
   // once per session when the message signals epic intent (#1405). Internal steers keep calling
   // service.reply() directly, so they never trip that path.
-  const ok = await deps.service.operatorReply(parts[2], (body as { text: string }).text);
-  if (!ok) return json({ error: "not found" }, 404);
+  try {
+    if (!(await deps.service.operatorReply(parts[2], (body as { text: string }).text)))
+      return json({ error: "not found" }, 404);
+  } catch (error) {
+    if (error instanceof ReplyPastedNotSubmittedError)
+      return json({ error: error.message, code: "reply_pasted_not_submitted" }, 409);
+    throw error;
+  }
   // A reply to an approved planning session is the go-ahead given in chat (#2586) — from the
   // operator only. A skip-auth caller (the agent ingress, the Operator Assistant's in-process
   // session_steer) may steer but never release: plan_release and queue_approve are gated apart.

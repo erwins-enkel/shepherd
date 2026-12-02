@@ -289,6 +289,10 @@ test("Codex tracker invalidates an answered snapshot before another terminal pai
     };
     await tracker.refresh(session);
     expect(tracker.observe(session, footer)).toHaveLength(1);
+    expect(tracker.observe(session, "› Ask Codex to do anything")).toEqual([]);
+    expect(tracker.pending("s")).toEqual([]);
+    expect(tracker.recheck(session)?.asks).toHaveLength(1);
+    expect(tracker.recheck({ ...session, herdrAgentId: "replacement" })).toBeNull();
     await appendFile(
       path,
       rows
@@ -298,6 +302,7 @@ test("Codex tracker invalidates an answered snapshot before another terminal pai
     );
     await tracker.refresh(session);
     expect(tracker.get(session, "probe-async")).toBeNull();
+    expect(tracker.recheck(session)).toBeNull();
     expect(tracker.pending("s")).toEqual([]);
     expect(tracker.answer(session, "probe-async", 0)).toEqual(["Blue"]);
     expect(tracker.get({ ...session, herdrAgentId: "replacement" }, "probe-async")).toBeNull();

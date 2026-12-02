@@ -44,8 +44,8 @@ export class CodexQuestionAnswerService {
     return (
       (await this.deps.withTerminal(id, s.providerSessionId, async (terminal) => {
         let activeIndex: number | null = null;
-        let sent = 0;
-        const stop = () => (sent > 0 ? interrupted() : closed());
+        let keysMayHaveLanded = false;
+        const stop = () => (keysMayHaveLanded ? interrupted() : closed());
         const read = async () => {
           const live = this.deps.session(id);
           if (
@@ -71,10 +71,15 @@ export class CodexQuestionAnswerService {
         const io = {
           read,
           send: async (key: string) => {
-            const ok = await terminal.send(key);
-            if (ok) sent++;
+            try {
+              if (!(await terminal.send(key))) return false;
+            } catch {
+              keysMayHaveLanded = true;
+              return false;
+            }
+            keysMayHaveLanded = true;
             await sleep(this.deps.gapMs ?? 180);
-            return ok;
+            return true;
           },
         };
         for (const [i, answer] of answers.entries()) {

@@ -784,6 +784,7 @@ export interface BlockReason {
    *  native answer dialog; absent without hooks. Mirrors server `PendingAsk`. */
   ask?: PendingAsk;
   asks?: PendingAsk[];
+  recheckAsks?: PendingAsk[];
   /** The ExitPlanMode approval dialog on screen, as data from the PreToolUse hook (#2779). Its
    *  plan is shown above the terminal; approval stays in the terminal. Mirrors server `PendingPlan`. */
   plan?: PendingPlan;
@@ -2580,10 +2581,19 @@ export interface AgentMessage {
   initial?: true;
 }
 
+/** A recorded native question and its verified transcript reply. */
+export interface AnsweredQuestion {
+  id: string;
+  question: string;
+  answer: string[];
+  ts: number;
+}
+
 /** Mirrors server `SessionMessages` (GET /api/sessions/:id/messages). */
 export interface SessionMessages {
   /** Oldest first. */
   messages: AgentMessage[];
+  answeredQuestions?: AnsweredQuestion[];
   awaitingInput: boolean;
   pendingQuestion: string | null;
   unavailable: "no-transcript" | "file-missing" | null;

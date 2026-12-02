@@ -45,6 +45,7 @@ import {
   type CodexRolloutResolver,
   type CodexCompletedTurn,
 } from "./codex-activity";
+import { planningQuestionSteer } from "./codex-question-prompt";
 import { effectiveAutopilot, hasTaskConversation } from "./effective-autopilot";
 import { resolveAuxPatch, assembleAuxSpawn, type MembraneSeams } from "./spawn-membrane";
 import { spawnBudget } from "./spawn-budget";
@@ -2000,7 +2001,10 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
    *  — the core "rework does nothing" cause. Mirrors autopilot.sendSteer via the shared helper.
    *  Returns whether the steer reached the agent. */
   private steerFindings(sessionId: string, findings: string[]): Promise<boolean> {
-    return resumeThenSteer(sessionId, planSteerText(findings), {
+    const session = this.deps.store.get(sessionId);
+    const text = planSteerText(findings);
+    const steer = session ? planningQuestionSteer(text, session, this.deps.store) : text;
+    return resumeThenSteer(sessionId, steer, {
       paneAlive: this.deps.paneAlive,
       deferSteer: this.deps.deferSteer,
       resume: this.deps.resume,

@@ -12609,3 +12609,29 @@ test("Codex family starts preserve proxy and CA settings without putting proxy c
     rmSync(secretDir, { recursive: true, force: true });
   }
 });
+
+test.each([
+  ["manual", false, null, true, true],
+  ["drain", true, null, false, false],
+  ["attended schedule", false, "scheduled", false, true],
+  ["autopilot schedule", false, "scheduled", true, false],
+] as const)(
+  "Codex handoff preserves %s planning questions",
+  async (_, auto, scheduleId, autopilot, attended) => {
+    const store = new SessionStore(":memory:");
+    store.setRepoConfig("/repo", { ...store.getRepoConfig("/repo"), autopilotEnabled: true });
+    const { service, calls } = relaunchHarness(store);
+    const s = originalSession(store, {
+      auto,
+      scheduleId,
+      agentProvider: "claude",
+      planPhase: "planning",
+    });
+    store.setAutopilotState(s.id, { enabled: autopilot });
+    await service.replaceAgent(s.id, { agentProvider: "codex", model: null });
+    const text = calls.delivered[0]!;
+    expect(text.includes("request_user_input_async")).toBe(attended);
+    expect(text.includes("running unattended (no human to ask)")).toBe(!attended);
+    expect(calls.started[0]!.argv.join(" ")).not.toContain("request_user_input_async");
+  },
+);

@@ -17,6 +17,7 @@
  */
 import { homedir } from "node:os";
 import { basename } from "node:path";
+import { CODEX_QUESTION_PROMPT } from "./codex-question-prompt";
 import { credentialMirrorRoot } from "./credential-mirror-path";
 import { effortForSpawn } from "./default-effort";
 import { OPERATOR_DIAG_TOOL_NAMES, shepherdToolRule } from "./operator-assistant-permissions";
@@ -176,6 +177,7 @@ You are the Operator Assistant for ONE repo: ${name} (${repo}). herd_status and 
  * src/argv-limit.ts).
  */
 export function operatorAssistantBrief(opts: {
+  agentProvider?: Session["agentProvider"];
   installRoot: string;
   assistantDir: string;
   language: OperatorLanguage;
@@ -223,8 +225,12 @@ shepherd_issue_create({title, body}) files a bug or feature request about Shephe
 A new session's coding CLI (Claude or Codex) is the first set of: a running or paused epic's own CLI (for its children), the repo's agentProvider, the global default (Settings → Coding CLI). Model and effort follow the same order; a repo defaultModel or defaultEffort that CLI can't run is skipped. Running sessions never switch CLI: a change applies from the next start. repo_automation shows each repo's agentProvider, defaultModel, defaultEffort and nextDrainStart (the CLI, where it comes from, model and effort; null = the CLI's own default). repo_automation_set changes them: a model or effort of the other CLI is refused, and switching agentProvider resets a stored one it can't run to inherit. Asked to work a repo with Codex: repo_automation_set({repo, agentProvider:"codex", autoDrainEnabled:true}), then show repo_automation's nextDrainStart as proof.
 
 ## Operator decisions
-- Ask every decision or confirmation through AskUserQuestion, not as a prose-only question. For a yes/no decision provide two options in the operator's language (Ja/Nein in German, Yes/No in English), with multiSelect: false.
-- For multiple decisions, put each in its own question in AskUserQuestion; split into further calls if the tool's question limit is reached. Wait for the answers before acting. A request for confirmation never authorizes the action by itself.
+${
+  opts.agentProvider === "codex"
+    ? CODEX_QUESTION_PROMPT
+    : `- Ask every decision or confirmation through AskUserQuestion, not as a prose-only question. For a yes/no decision provide two options in the operator's language (Ja/Nein in German, Yes/No in English), with multiSelect: false.
+- For multiple decisions, put each in its own question in AskUserQuestion; split into further calls if the tool's question limit is reached. Wait for the answers before acting. A request for confirmation never authorizes the action by itself.`
+}
 
 ## Symptom → evidence
 1. Herds "just stop": herd_status. Sessions in planPhase "planning" waiting for the operator, or blocked ones, fill the auto slots (maxAuto), so nothing new starts. Fix: answer or approve those sessions' plans (plan_answer, plan_release on request), or raise maxAuto (repo_automation_set).

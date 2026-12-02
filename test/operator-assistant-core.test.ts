@@ -290,6 +290,18 @@ test("brief requires structured decision questions in both languages (#3179)", (
   }
 });
 
+test("Codex assistant uses the sequential question tool for confirmations", () => {
+  const text = operatorAssistantBrief({
+    installRoot: "/install",
+    assistantDir: "/assistant",
+    language: "de",
+    agentProvider: "codex",
+  });
+  expect(text).toContain("request_user_input_async");
+  expect(text).toContain("exactly one question");
+  expect(text).not.toContain("AskUserQuestion");
+});
+
 test("brief teaches a session's CLI and model: precedence, the Codex recipe, no live switch (#3442)", () => {
   const b = brief();
   expect(b).toContain("## A session's CLI and model");

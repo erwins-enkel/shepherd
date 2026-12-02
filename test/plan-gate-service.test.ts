@@ -1236,6 +1236,7 @@ test("codex planner exited (pane dead) → resume THEN steer, findings land, rou
   let alive = false; // Codex exits after writing the plan → pane is not a live agent
   const h = harness({
     cap: 5,
+    store: { get: () => ({ ...planningSession(), agentProvider: "codex" }) },
     readVerdict: () => ({
       decision: "request-changes",
       summary: "no",
@@ -1258,6 +1259,7 @@ test("codex planner exited (pane dead) → resume THEN steer, findings land, rou
   expect(resumed).toEqual(["s1"]); // the exited pane was resumed FIRST
   expect(steers.length).toBe(1); // then the findings were steered into the revived agent
   expect(steers[0]).toContain("fix A");
+  expect(steers[0]).toContain("request_user_input_async");
   expect(h.store.gate.round).toBe(1); // delivered → round advanced (the plan can now be revised)
 });
 test("codex planner exited but resume refused (non-isolated) → no steer, round held, escalates", async () => {

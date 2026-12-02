@@ -296,10 +296,10 @@ test("bootstrapDirective: web-UI scaffolds ship head metadata, not as a must-hav
     stack: RESOLVED as Extract<HouseStackResolution, { ok: true }>,
     agentProvider: "codex",
   });
-  expect(codex).toContain("if the design has no mark, ask the operator in chat");
+  expect(codex).toContain("if the design has no mark, use the interactive question instructions");
 });
 
-test("bootstrapDirective: codex asks in chat; a missing stack fails closed", () => {
+test("bootstrapDirective: codex uses the interactive question instructions; a missing stack fails closed", () => {
   const codex = bootstrapDirective({
     stack: RESOLVED as Extract<HouseStackResolution, { ok: true }>,
     agentProvider: "codex",
@@ -342,7 +342,10 @@ test("bootstrapP3Directive: gap sweep, one numbered grill, no orphans, design op
       "robots/indexing, sitemap.",
   );
   expect(text).not.toMatch(/\d+\.\d+\.\d+/);
-  expect(bootstrapP3Directive({ agentProvider: "codex" })).toContain("ask the operator in chat");
+  expect(bootstrapP3Directive({ agentProvider: "codex" })).not.toContain("ONE numbered list");
+  expect(bootstrapP3Directive({ agentProvider: "codex" })).toContain(
+    "use the interactive question instructions",
+  );
 });
 
 test("bootstrapDirective: a Swift stack carries its pins, .swift-version and checklist", () => {

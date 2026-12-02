@@ -1,4 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { createHash } from "node:crypto";
+import type { CodexModelFamily } from "./types";
 import { createInterface } from "node:readline";
 import type { LimitWindow } from "./usage-limits";
 import type { CodexFastAvailability, CodexSpeedTarget } from "./codex-speed";
@@ -18,6 +20,24 @@ export type CodexResetOutcome = "reset" | "alreadyRedeemed" | "nothingToReset" |
 export interface CodexResetRequest {
   idempotencyKey: string;
   creditId?: string;
+}
+
+export class CodexFamilyModelError extends Error {
+  constructor(
+    family: CodexModelFamily,
+    readonly reason: "missing" | "context" | "catalog",
+    detail: string,
+  ) {
+    super(`Codex ${family[0]!.toUpperCase()}${family.slice(1)}: ${detail}`);
+  }
+}
+
+function versionIsNewer(candidate: bigint[], selected: bigint[]): boolean {
+  for (let i = 0; i < Math.max(candidate.length, selected.length); i++) {
+    const difference = (candidate[i] ?? 0n) - (selected[i] ?? 0n);
+    if (difference !== 0n) return difference > 0n;
+  }
+  return false;
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -215,22 +235,91 @@ export class CodexAccountClient {
     provider: string,
     model: string | null | undefined,
   ): Promise<CodexFastAvailability> {
+    for await (const entry of this.catalogModels(provider)) {
+      if (model == null ? entry.isDefault === true : entry.model === model || entry.id === model)
+        return catalogFastTier(entry);
+    }
+    return { reason: "model" };
+  }
+
+  private async *catalogModels(provider: string): AsyncGenerator<Record<string, unknown>> {
     let cursor: string | undefined;
     const visited = new Set<string>();
     do {
       const page = record(await this.request("model/list", { modelProvider: provider, cursor }));
-      if (!Array.isArray(page.data)) return { reason: "unknown" };
-      const row = page.data
-        .map(record)
-        .find((entry) =>
-          model == null ? entry.isDefault === true : entry.model === model || entry.id === model,
-        );
-      if (row) return catalogFastTier(row);
-      cursor = typeof page.nextCursor === "string" ? page.nextCursor : undefined;
-      if (cursor && visited.has(cursor)) return { reason: "unknown" };
-      if (cursor) visited.add(cursor);
+      if (!Array.isArray(page.data)) throw new Error("Invalid Codex model catalog");
+      yield* page.data.map(record);
+      if (page.nextCursor == null) return;
+      if (typeof page.nextCursor !== "string" || visited.has(page.nextCursor))
+        throw new Error("Invalid Codex model catalog cursor");
+      cursor = page.nextCursor;
+      visited.add(cursor);
     } while (cursor);
-    return { reason: "model" };
+  }
+
+  async readFamilyConfig(cwd: string, family: CodexModelFamily): Promise<string> {
+    await this.connect();
+    const response = record(await this.request("config/read", { cwd, includeLayers: true }));
+    const config = record(response.config);
+    if (!Array.isArray(response.layers)) throw new Error("Missing Codex configuration layers");
+    if (
+      (config.model_provider != null && config.model_provider !== "openai") ||
+      record(config.model_providers ?? {}).openai != null ||
+      (config.openai_base_url != null &&
+        !["https://api.openai.com/v1", "https://api.openai.com/v1/"].includes(
+          String(config.openai_base_url),
+        )) ||
+      (config.chatgpt_base_url != null &&
+        !["https://chatgpt.com/backend-api", "https://chatgpt.com/backend-api/"].includes(
+          String(config.chatgpt_base_url),
+        )) ||
+      config.model_catalog_json != null
+    ) {
+      throw new CodexFamilyModelError(
+        family,
+        "context",
+        "configured provider, endpoint or catalog differs from the built-in OpenAI configuration. Choose a fixed model version.",
+      );
+    }
+    const normalized = JSON.stringify(response, (_, value: unknown) =>
+      value && typeof value === "object" && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+        : value,
+    );
+    return createHash("sha256").update(normalized).digest("hex");
+  }
+
+  async readLatestModel(
+    cwd: string,
+    family: CodexModelFamily,
+  ): Promise<{ model: string; fingerprint: string }> {
+    const fingerprint = await this.readFamilyConfig(cwd, family);
+    const account = record(await this.request("account/read", { refreshToken: false })).account;
+    if (!account) {
+      throw new CodexFamilyModelError(
+        family,
+        "context",
+        "no stored Codex login. Sign in to Codex or choose a fixed model version.",
+      );
+    }
+    const pattern = new RegExp(`^gpt-([0-9]+(?:\\.[0-9]+)*)-${family}$`);
+    let selected: { model: string; version: bigint[] } | undefined;
+    for await (const row of this.catalogModels("openai")) {
+      const model = row.model ?? row.id;
+      if (row.hidden === true || typeof model !== "string") continue;
+      const match = pattern.exec(model);
+      if (!match?.[1]) continue;
+      const version = match[1].split(".").map(BigInt);
+      if (!selected || versionIsNewer(version, selected.version)) selected = { model, version };
+    }
+    if (!selected) {
+      throw new CodexFamilyModelError(
+        family,
+        "missing",
+        "no matching model in the Codex catalog. Choose a fixed model version.",
+      );
+    }
+    return { model: selected.model, fingerprint };
   }
 
   async consumeReset(params: CodexResetRequest): Promise<CodexResetOutcome> {

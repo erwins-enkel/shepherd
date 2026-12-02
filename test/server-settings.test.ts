@@ -813,20 +813,27 @@ test("PUT /api/settings rejects an unknown defaultModel value", async () => {
   expect(config.defaultModel).toBe("auto"); // unchanged on failure
 });
 
-test.each(["gpt-5.4", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra"])(
-  "PUT /api/settings persists Codex default %s",
-  async (model) => {
-    const { app, store } = harness();
-    config.defaultCodexModel = "gpt-5.5";
-    const res = await put(app, { defaultCodexModel: model });
-    expect(res.status).toBe(200);
-    expect((await res.json()).defaultCodexModel).toBe(model);
-    expect(config.defaultCodexModel).toBe(model);
-    expect(store.getSetting("defaultCodexModel")).toBe(model);
-    const got = await (await app.fetch(new Request("http://x/api/settings"))).json();
-    expect(got.defaultCodexModel).toBe(model);
-  },
-);
+test.each([
+  "gpt-5.4",
+  "gpt-6.1-sol",
+  "gpt-6.1-terra",
+  "gpt-6.2-sol",
+  "gpt-6.2-astra",
+  "codex-latest-sol",
+  "codex-latest-astra",
+  "codex-latest-terra",
+  "codex-latest-luna",
+])("PUT /api/settings persists Codex default %s", async (model) => {
+  const { app, store } = harness();
+  config.defaultCodexModel = "gpt-5.5";
+  const res = await put(app, { defaultCodexModel: model });
+  expect(res.status).toBe(200);
+  expect((await res.json()).defaultCodexModel).toBe(model);
+  expect(config.defaultCodexModel).toBe(model);
+  expect(store.getSetting("defaultCodexModel")).toBe(model);
+  const got = await (await app.fetch(new Request("http://x/api/settings"))).json();
+  expect(got.defaultCodexModel).toBe(model);
+});
 
 test("PUT /api/settings accepts provider default and rejects invalid Codex models", async () => {
   const { app } = harness();

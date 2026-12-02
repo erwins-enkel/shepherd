@@ -1,3 +1,4 @@
+import type { SpawnPatch } from "../src/plugins/types";
 import { ingressConfig } from "../scripts/heavy-slot.mjs";
 import { codexLaunchMarker } from "../src/codex-session-id";
 import { describe, test, expect, spyOn } from "bun:test";
@@ -12430,4 +12431,101 @@ test("playwright relay env: absent for a non-confined spawn or without a signer"
   expect(standard.env?.PLAYWRIGHT_DOWNLOAD_HOST).toBeUndefined();
   const unsigned = await playwrightSpawn({ profile: "autonomous" });
   expect(setenvValue(unsigned.argv, "PLAYWRIGHT_DOWNLOAD_HOST")).toBeUndefined();
+});
+
+test("a fresh Codex relaunch follows the family while a pin or explicit default wins", async () => {
+  const store = new SessionStore(":memory:");
+  const alias = "codex-latest-sol";
+  let model = "gpt-6.2-sol";
+  const probed: string[] = [];
+  const { service, calls } = relaunchHarness(store, "chatgpt", {
+    codexSpeedBinary: () => "/test/codex",
+    probeCodexFamily: async (context) => {
+      expect(context.env.OPENAI_API_KEY).toBeUndefined();
+      expect(context.unsetEnv).toContain("OPENAI_API_KEY");
+      expect(context.env.CODEX_HOME).toBe(context.overlay.CODEX_HOME);
+      probed.push(context.cwd);
+      return { model, fingerprint: "config" };
+    },
+  });
+  const previous = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "test-key-not-for-probe";
+  try {
+    const first = await service.create({
+      repoPath: "/repo",
+      baseBranch: "main",
+      prompt: "fresh",
+      agentProvider: "codex",
+      model: alias,
+      images: [],
+    });
+    expect(first.model).toBe("gpt-6.2-sol");
+    expect(store.get(first.id)?.launchMetadata?.submittedChoices.model).toBe(alias);
+    expect(first.launchMetadata?.agent.model).toBe(first.model);
+    expect(calls.started[0]?.argv.slice(0, 1)).toEqual(["/test/codex"]);
+    expect(calls.started[0]?.argv).toContain("gpt-6.2-sol");
+
+    model = "gpt-6.3-sol";
+    store.setProviderSessionId(first.id, "first-conversation");
+    expect(await service.resume(first.id)).not.toBeNull();
+    expect(calls.started[1]?.argv.slice(0, 3)).toEqual(["codex", "resume", "first-conversation"]);
+    expect(calls.started[1]?.argv).toContain("gpt-6.2-sol");
+
+    const second = await service.relaunch(first.id);
+    expect(second.model).toBe("gpt-6.3-sol");
+    expect(second.launchMetadata?.submittedChoices.model).toBe(alias);
+    expect(calls.started[2]?.argv).toContain("gpt-6.3-sol");
+    const pin = await service.relaunch(second.id, undefined, { model: "gpt-6.2-sol" });
+    expect(pin.model).toBe("gpt-6.2-sol");
+    const defaulted = await service.relaunch(pin.id, undefined, { model: null });
+    expect(defaulted.model).toBeNull();
+    expect(probed).toEqual([first.worktreePath, second.worktreePath]);
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previous;
+  }
+});
+
+test.each<SpawnPatch>([
+  { env: { CODEX_HOME: "/other" } },
+  { env: { PATH: "/other" } },
+  { extraArgs: ["-c", 'model_provider="other"'] },
+])("rejects a Codex family launch when a plugin changes its catalog context", async (patch) => {
+  const store = new SessionStore(":memory:");
+  const { service, calls } = relaunchHarness(store, "chatgpt", {
+    runSpawnHooks: async () => patch,
+    probeCodexFamily: async () => {
+      throw new Error("must not query the catalog");
+    },
+  });
+  await expect(
+    service.create({
+      repoPath: "/repo",
+      baseBranch: "main",
+      prompt: "fresh",
+      agentProvider: "codex",
+      model: "codex-latest-sol",
+      images: [],
+    }),
+  ).rejects.toThrow("differ from the catalog context");
+  expect(calls.started).toEqual([]);
+  expect(calls.removed).toHaveLength(1);
+});
+
+test("the Codex Fast settings preview checks the concrete model for a family", async () => {
+  const { service } = relaunchHarness(new SessionStore(":memory:"), "chatgpt", {
+    codexSpeedBinary: () => "/test/codex",
+    probeCodexFamily: async (_context, family) => {
+      expect(family).toBe("terra");
+      return { model: "gpt-6.1-terra", fingerprint: "config" };
+    },
+    probeCodexFast: async (binary, target) => {
+      expect(binary).toBe("/test/codex");
+      expect(target).toMatchObject({ cwd: "/repo", model: "gpt-6.1-terra" });
+      return { tier: "priority" };
+    },
+  });
+  expect(await service.codexFastAvailability("/repo", "codex-latest-terra")).toEqual({
+    tier: "priority",
+  });
 });

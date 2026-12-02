@@ -17,6 +17,13 @@ import { jsonlPathFor } from "./usage";
 import { findCodexRolloutById } from "./codex-session-id";
 import { readCodexResumeIdentity } from "./codex-activity";
 import { codexHome } from "./codex-usage";
+import { CodexFamilyModelError } from "./codex-account";
+import {
+  affectsCodexFamilyContext,
+  codexFamilyLaunchContext,
+  type CodexFamilyLaunchContext,
+} from "./codex-family-launch";
+import { codexModelFamily, codexRelaunchFamilyModel, type CodexModelFamily } from "./types";
 import {
   CODEX_STANDARD_SANDBOXED,
   CODEX_STANDARD_UNAVAILABLE,
@@ -441,6 +448,11 @@ function usedBaseCommit(input: StandardCreateInput, wt: WorktreeResult): string 
 }
 
 export interface ServiceDeps {
+  probeCodexFamily?: (
+    context: CodexFamilyLaunchContext,
+    family: CodexModelFamily,
+    configOnly?: boolean,
+  ) => Promise<{ model?: string; fingerprint: string }>;
   probeCodexFast?: (binary: string, target: CodexSpeedTarget) => Promise<CodexFastAvailability>;
   codexSpeedBinary?: () => string | null;
   codexStandardSupported?: typeof codexStandardSupported;
@@ -2952,12 +2964,12 @@ function carriedEpicParent(
  *  provider default; an EXPLICIT incompatible override model is a hard error. */
 function reconcileRelaunchModel(
   overrideModel: string | null | undefined,
-  originalModel: string | null,
+  original: Session,
   provider: AgentProvider,
   authMode: CodexAuthMode,
   authPolicy: "error" | "clamp" = "error",
 ): string | null {
-  const model = pickOverride(overrideModel, originalModel);
+  const model = pickOverride(overrideModel, codexRelaunchFamilyModel(original) ?? original.model);
   if (!modelCompatibleWithProvider(model, provider)) {
     if (overrideModel != null && overrideModel !== "default")
       throw new Error(`model "${overrideModel}" is not valid for provider ${provider}`);
@@ -3027,7 +3039,12 @@ type SpawnSuccess = {
    *  ~/.claude/projects/. */
   spawnAccountDir: string | null;
   codexSpeedLaunch?: CodexSpeedLaunch;
+  resolvedFamilyModel?: string;
 };
+function persistedSpawnModel(outcome: SpawnSuccess, model: string | null): string | null {
+  return outcome.resolvedFamilyModel ?? model;
+}
+
 type SpawnOutcome =
   | SpawnSuccess
   | {
@@ -3854,7 +3871,7 @@ export class SessionService {
     };
   }
 
-  /** {@link runSpawnHookPatch}, then (unless it held) {@link prepareAgentSecrets}. */
+  /** Apply spawn hooks and secrets before resolving the Codex model and speed. */
   private async runSpawnHookAndSecrets(
     innerArgv: string[],
     ctx: Parameters<SessionService["prepareSpawn"]>[1],
@@ -3866,6 +3883,8 @@ export class SessionService {
         finalInnerArgv: string[];
         secrets: AgentSecretsPrep;
         codexSpeedLaunch?: CodexSpeedLaunch;
+        family?: Awaited<ReturnType<SessionService["prepareFamilyArgv"]>>;
+        codexEnv: Record<string, string>;
       }
     | Omit<Extract<SpawnOutcome, { ok: false }>, "ok">
   > {
@@ -3873,18 +3892,29 @@ export class SessionService {
     if ("holdReason" in hook) return hook;
     const secrets = await this.prepareAgentSecrets(ctx, postgresHost);
     if ("holdReason" in secrets) return secrets;
-    const prepared = await this.prepareCodexSpawnSpeed(
+    const slotShimEnv = await this.slotShimEnv(ctx.agentProvider);
+    const family = await this.prepareFamilyArgv(
       innerArgv,
       { ...hook, secrets },
       ctx,
       envParts.willWrap,
+      slotShimEnv.PATH,
     );
-    if ("holdReason" in prepared) return prepared;
+    const speed = await this.prepareCodexSpawnSpeed(
+      family?.argv ?? innerArgv,
+      { ...hook, secrets, finalInnerArgv: family?.argv ?? hook.finalInnerArgv },
+      ctx,
+      envParts.willWrap,
+      family?.context,
+    );
+    if ("holdReason" in speed) return speed;
     return {
       patchEnv: hook.patchEnv,
-      finalInnerArgv: prepared.argv,
+      finalInnerArgv: speed.argv,
       secrets,
-      codexSpeedLaunch: prepared.launch,
+      codexSpeedLaunch: speed.launch,
+      family,
+      codexEnv: { ...slotShimEnv, ...family?.context.overlay },
     };
   }
 
@@ -4084,6 +4114,68 @@ export class SessionService {
     return this.deps.codexSpeedBinary ? this.deps.codexSpeedBinary() : (Bun.which("codex") ?? null);
   }
 
+  private async probeFamily(
+    context: CodexFamilyLaunchContext,
+    family: CodexModelFamily,
+    configOnly = false,
+  ) {
+    try {
+      if (!this.deps.probeCodexFamily) throw new Error("Missing Codex catalog probe");
+      return await this.deps.probeCodexFamily(context, family, configOnly);
+    } catch (error) {
+      if (error instanceof CodexFamilyModelError) throw error;
+      throw new CodexFamilyModelError(
+        family,
+        "catalog",
+        "could not read the Codex catalog. Try again or choose a fixed model version.",
+      );
+    }
+  }
+
+  private async prepareFamilyArgv(
+    argv: string[],
+    hook: { finalInnerArgv: string[]; patchEnv: Record<string, string>; secrets: AgentSecretsPrep },
+    ctx: Parameters<SessionService["prepareSpawn"]>[1],
+    willWrap: boolean,
+    slotPath?: string,
+  ) {
+    const family = ctx.codexFamily;
+    if (!family) return;
+    if (
+      willWrap ||
+      hook.finalInnerArgv.length !== argv.length ||
+      [...Object.keys(hook.patchEnv), ...hook.secrets.names].some(affectsCodexFamilyContext)
+    ) {
+      throw new CodexFamilyModelError(
+        family,
+        "context",
+        "launch arguments, environment or sandbox differ from the catalog context. Choose a fixed model version.",
+      );
+    }
+    const context = codexFamilyLaunchContext(
+      family,
+      ctx.worktreePath,
+      argv,
+      slotPath ?? process.env.PATH ?? "",
+      this.deps.codexSpeedBinary,
+    );
+    if (!context) {
+      throw new CodexFamilyModelError(family, "catalog", "could not find the local Codex CLI.");
+    }
+    const { model, fingerprint } = await this.probeFamily(context, family);
+    if (!model) {
+      throw new CodexFamilyModelError(
+        family,
+        "missing",
+        "no matching model in the Codex catalog. Choose a fixed model version.",
+      );
+    }
+    const resolvedArgv = [...argv];
+    resolvedArgv[0] = context.binary;
+    resolvedArgv[argv.indexOf("--model") + 1] = model;
+    return { family, context, model, fingerprint, argv: resolvedArgv };
+  }
+
   async codexFastAvailability(
     cwd: string,
     model: string | null,
@@ -4091,12 +4183,16 @@ export class SessionService {
       threadId,
       resolvedBinary,
       probeCwd = cwd,
+      familyContext,
     }: {
       threadId?: string;
       resolvedBinary?: string;
       probeCwd?: string;
+      familyContext?: CodexFamilyLaunchContext;
     } = {},
   ): Promise<CodexFastAvailability> {
+    const family = codexModelFamily(model);
+    if (family) return this.codexFamilyFastAvailability(cwd, probeCwd, family);
     const binary = resolvedBinary ?? this.speedBinary();
     if (!binary || (!resolvedBinary && !codexNoDaemonArgs(this.deps.readCodexHelp).length))
       return { reason: "version" };
@@ -4107,8 +4203,41 @@ export class SessionService {
         cwd: probeCwd,
         provider: retained?.provider,
         model: model ?? retained?.model,
+        ...(familyContext && { env: familyContext.env, configArgs: familyContext.configArgs }),
       }) ?? { reason: "unknown" }
     );
+  }
+
+  private async codexFamilyFastAvailability(
+    cwd: string,
+    probeCwd: string,
+    family: CodexModelFamily,
+  ): Promise<CodexFastAvailability> {
+    if (!codexNoDaemonArgs(this.deps.readCodexHelp).length) return { reason: "version" };
+    try {
+      const context = codexFamilyLaunchContext(
+        family,
+        probeCwd,
+        [],
+        process.env.PATH ?? "",
+        this.deps.codexSpeedBinary,
+      );
+      if (!context) return { reason: "version" };
+      const resolved = await this.probeFamily(context, family);
+      if (!resolved.model) return { reason: "model" };
+      return await this.codexFastAvailability(cwd, resolved.model, {
+        resolvedBinary: context.binary,
+        familyContext: context,
+        probeCwd,
+      });
+    } catch (error) {
+      return {
+        reason:
+          error instanceof CodexFamilyModelError && error.reason === "missing"
+            ? "model"
+            : "unknown",
+      };
+    }
   }
 
   sessionCodexSpeedSandboxed(s: Session): boolean {
@@ -4149,6 +4278,7 @@ export class SessionService {
     hook: { finalInnerArgv: string[]; patchEnv: Record<string, string>; secrets: AgentSecretsPrep },
     ctx: Parameters<SessionService["prepareSpawn"]>[1],
     willWrap: boolean,
+    familyContext?: CodexFamilyLaunchContext,
   ): Promise<{ argv: string[]; launch?: CodexSpeedLaunch } | Extract<SpawnOutcome, { ok: false }>> {
     const { codexSpeed: speed, worktreePath } = ctx;
     const { finalInnerArgv, patchEnv, secrets } = hook;
@@ -4166,7 +4296,10 @@ export class SessionService {
       finalInnerArgv.length === innerArgv.length &&
       finalInnerArgv.every((arg, index) => arg === innerArgv[index]);
     const changedEnv = [...Object.keys(patchEnv), ...secrets.names];
-    const binary = unchangedArgv && innerArgv.includes("--no-daemon") ? this.speedBinary() : null;
+    const binary =
+      unchangedArgv && innerArgv.includes("--no-daemon")
+        ? (familyContext?.binary ?? this.speedBinary())
+        : null;
     if (speed === "standard") {
       const affectsStartup = changedEnv.some((key) =>
         /^(?:PATH$|HOME$|XDG_|CODEX_|LD_|DYLD_)/i.test(key),
@@ -4174,13 +4307,24 @@ export class SessionService {
       if (
         !binary ||
         affectsStartup ||
-        !(this.deps.codexStandardSupported ?? codexStandardSupported)(binary, worktreePath)
+        !(this.deps.codexStandardSupported ?? codexStandardSupported)(
+          binary,
+          worktreePath,
+          familyContext?.env,
+        )
       )
         return { ok: false, holdReason: CODEX_STANDARD_UNAVAILABLE, standardRefused: true };
       launch.applied = "standard";
       return { argv: [binary, "-c", 'service_tier="default"', ...innerArgv.slice(1)], launch };
     }
-    return this.prepareCodexFastArgv(binary, changedEnv, finalInnerArgv, worktreePath, launch);
+    return this.prepareCodexFastArgv(
+      binary,
+      familyContext ? [] : changedEnv,
+      finalInnerArgv,
+      worktreePath,
+      launch,
+      familyContext,
+    );
   }
 
   private async prepareCodexFastArgv(
@@ -4189,6 +4333,7 @@ export class SessionService {
     argv: string[],
     cwd: string,
     launch: CodexSpeedLaunch,
+    familyContext?: CodexFamilyLaunchContext,
   ) {
     if (!binary || changedEnv.length) {
       launch.reason = argv.includes("--no-daemon") ? "unknown" : "version";
@@ -4198,7 +4343,11 @@ export class SessionService {
     const result = await this.codexFastAvailability(
       cwd,
       modelIndex < 0 ? null : (argv[modelIndex + 1] ?? null),
-      { threadId: argv[1] === "resume" ? argv[2] : undefined, resolvedBinary: binary },
+      {
+        threadId: argv[1] === "resume" ? argv[2] : undefined,
+        resolvedBinary: binary,
+        familyContext,
+      },
     );
     if ("reason" in result) {
       launch.reason = result.reason;
@@ -4220,6 +4369,7 @@ export class SessionService {
       profileOverride?: string | null;
       /** For the plugin onSpawn descriptor (issue #1124); advisory, never mutated. */
       model?: string | null;
+      codexFamily?: CodexModelFamily;
       agentProvider?: string;
       /** Operator cancellation, checked inside herdr's auto-detect poll loop. Interactive
        *  create only — resume/drain/relaunch pass none and behave exactly as before. */
@@ -4308,7 +4458,7 @@ export class SessionService {
       postgresHost,
     );
     if ("holdReason" in hook) return { ...hook, ok: false };
-    const { patchEnv, finalInnerArgv, secrets, codexSpeedLaunch } = hook;
+    const { patchEnv, finalInnerArgv, secrets, codexSpeedLaunch, family, codexEnv } = hook;
 
     const membrane: MembraneInputs = willWrap
       ? {
@@ -4368,7 +4518,6 @@ export class SessionService {
       connectorHosts: connectorEgressHosts(repoConfig.claudeAiConnectorsEnabled, ctx),
       agentProvider: ctx.agentProvider,
     });
-    const slotShimEnv = await this.slotShimEnv(ctx.agentProvider);
     // api-key passthrough (trusted, or a sandboxed profile degraded to no-backend):
     // no membrane to mask the credential in place, so point the spawn at the
     // credential-less mirror dir. The membrane case masks creds in place (keeping
@@ -4391,9 +4540,9 @@ export class SessionService {
       [AGENT_API_ORIGIN_ENV]: agentApiOrigin,
       ...ingressEnv,
       ...browserEnv,
-      ...slotShimEnv,
+      ...codexEnv,
     };
-    const agent = await this.startPreparedSpawn(ctx, wrapped, spawnEnv, codexSpeedLaunch);
+    const agent = await this.startPreparedSpawn(ctx, wrapped, spawnEnv, codexSpeedLaunch, family);
     this.startGhHostsRefresh(ctx, membrane);
     this.recordAgentSecretInjection(ctx.sessionId, secrets.repoKey, secrets.operatorNames);
     // Start the egress drop-watcher AFTER herdr.start (the agent is now running).
@@ -4414,6 +4563,7 @@ export class SessionService {
       egressDegraded,
       spawnAccountDir: patchEnv.CLAUDE_CONFIG_DIR ?? null,
       codexSpeedLaunch,
+      resolvedFamilyModel: family?.model,
     };
   }
 
@@ -4422,15 +4572,29 @@ export class SessionService {
     argv: string[],
     env: Record<string, string>,
     speed?: CodexSpeedLaunch,
+    family?: Awaited<ReturnType<SessionService["prepareFamilyArgv"]>>,
   ): Promise<HerdrAgent> {
     ctx.resumeAllowed?.();
     if (ctx.beforeStart) {
       await ctx.beforeStart();
       ctx.resumeAllowed?.();
     }
-    if (speed?.applied === "fast") env.CODEX_HOME = codexHome();
+    if (family && ctx.beforeStart) {
+      const current = await this.probeFamily(family.context, family.family, true);
+      if (current.fingerprint !== family.fingerprint) {
+        throw new CodexFamilyModelError(
+          family.family,
+          "context",
+          "Codex configuration changed while stopping the source agent. Retry the replacement or choose a fixed model version.",
+        );
+      }
+    }
+    if (!family && speed?.applied === "fast") env.CODEX_HOME = codexHome();
     if (speed) speed.startedAt = Date.now();
-    return this.deps.herdr.start(ctx.name, ctx.worktreePath, argv, env, { signal: ctx.signal });
+    return this.deps.herdr.start(ctx.name, ctx.worktreePath, argv, env, {
+      signal: ctx.signal,
+      ...(family && { unsetEnv: family.context.unsetEnv }),
+    });
   }
 
   /**
@@ -4848,7 +5012,7 @@ export class SessionService {
   ): Promise<SpawnSuccess> {
     const outcome = await this.prepareSpawn(innerArgv, ctx);
     if (!outcome.ok) {
-      if (!outcome.standardRefused) await ctx.beforeStart?.();
+      if (!outcome.standardRefused && !ctx.codexFamily) await ctx.beforeStart?.();
       throw new SandboxAutoRefused(outcome.holdReason, outcome.abortCause);
     }
     return outcome;
@@ -6280,6 +6444,7 @@ export class SessionService {
           auto: spawnInput.auto,
           profileOverride,
           model: spawnInput.model,
+          codexFamily: codexModelFamily(spawnInput.model),
           agentProvider,
           plain: spawnInput.plain,
           signal: phases.signal,
@@ -6299,6 +6464,7 @@ export class SessionService {
         });
         throw new SpawnCanceled();
       }
+      const model = persistedSpawnModel(outcome, resolvedInput.model);
       const session = this.deps.store.create({
         id: sessionId,
         name,
@@ -6317,7 +6483,7 @@ export class SessionService {
         egressDegraded: outcome.egressDegraded,
         ...launchIdentity,
         agentProvider,
-        model: resolvedInput.model,
+        model,
         effort: spawnInput.effort ?? null,
         codexSpeed,
         codexSpeedLaunch: outcome.codexSpeedLaunch,
@@ -6346,7 +6512,7 @@ export class SessionService {
         mergeTrainPrs: spawnInput.mergeTrainPrs,
         launchMetadata: this.buildLaunchMetadata({
           input,
-          spawnInput: resolvedInput,
+          spawnInput: { ...resolvedInput, model },
           attachments,
           branch: wt.branch,
           agentProvider,
@@ -7269,7 +7435,7 @@ export class SessionService {
     const agentProvider = overrides?.agentProvider ?? original.agentProvider ?? "claude";
     const model = reconcileRelaunchModel(
       overrides?.model,
-      original.model,
+      original,
       agentProvider,
       this.codexAuthMode(),
       authPolicy,
@@ -7692,7 +7858,7 @@ export class SessionService {
     ctx: Parameters<SessionService["prepareSpawn"]>[1],
     stopSource: () => Promise<void>,
   ): Promise<SpawnSuccess> {
-    if (ctx.codexSpeed === "standard") {
+    if (ctx.codexSpeed === "standard" || ctx.codexFamily) {
       try {
         return await this.prepareSpawnOrThrow(argv, { ...ctx, beforeStart: stopSource });
       } catch (error) {
@@ -7803,6 +7969,7 @@ export class SessionService {
           auto: false,
           profileOverride: launch.profileOverride,
           model: launch.spawnInput.model,
+          codexFamily: codexModelFamily(launch.spawnInput.model),
           agentProvider,
           plain: s.plain,
           codexSpeed,
@@ -7920,6 +8087,39 @@ export class SessionService {
   }
 
   /** Persist a replaceAgent spawn onto the reused row; stop the new agent if that fails. */
+  private replacementLaunchMetadata(
+    session: Session,
+    launch: Awaited<ReturnType<SessionService["resolveCreateLaunch"]>>,
+    outcome: SpawnSuccess,
+  ): SessionLaunchMetadata | undefined {
+    if (!outcome.resolvedFamilyModel && !codexRelaunchFamilyModel(session)) return;
+    const input = launch.resolvedInput;
+    const model = persistedSpawnModel(outcome, input.model);
+    const metadata =
+      session.launchMetadata ??
+      this.buildLaunchMetadata({
+        input,
+        spawnInput: input,
+        attachments: [],
+        branch: session.branch,
+        agentProvider: launch.agentProvider,
+        repoConfig: launch.repoConfig,
+        planGateOn: launch.planGateOn,
+        outcome,
+      });
+    return {
+      ...metadata,
+      submittedChoices: { ...metadata.submittedChoices, model: input.model },
+      resolvedLaunch: { ...metadata.resolvedLaunch, storedModel: model },
+      agent: {
+        ...metadata.agent,
+        provider: launch.agentProvider,
+        model,
+        effort: input.effort ?? null,
+      },
+    };
+  }
+
   private async persistReplacementOrStop(
     s: Session,
     agentProvider: AgentProvider,
@@ -7929,6 +8129,7 @@ export class SessionService {
     codexSpeed: CodexSpeed | undefined,
   ): Promise<void> {
     try {
+      const launchMetadata = this.replacementLaunchMetadata(s, launch, outcome);
       const persist = () => {
         this.deps.store.update(s.id, {
           herdrAgentId: outcome.terminalId,
@@ -7937,7 +8138,8 @@ export class SessionService {
           // poller resolves the new launch marker, never an earlier conversation for this task.
           providerSessionId: "",
           agentProvider,
-          model: launch.resolvedInput.model,
+          model: persistedSpawnModel(outcome, launch.resolvedInput.model),
+          ...(launchMetadata && { launchMetadata }),
           // Mirror the create path (#1418): persist the effort actually spawned with, so a later
           // resume of this same row (post-crash) re-emits the effort the operator chose here rather
           // than reverting to whatever was stored before the replace.

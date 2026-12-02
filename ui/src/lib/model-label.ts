@@ -94,6 +94,14 @@ export function runtimeModelLabel(model: string): string {
  */
 export function configuredModelLabel(alias: string): string {
   switch (alias) {
+    case "codex-latest-astra":
+      return m.model_configured_codex_astra_latest();
+    case "codex-latest-luna":
+      return m.model_configured_codex_luna_latest();
+    case "codex-latest-sol":
+      return m.model_configured_codex_sol_latest();
+    case "codex-latest-terra":
+      return m.model_configured_codex_terra_latest();
     case "fable":
       return m.model_configured_fable_latest();
     case "opus":

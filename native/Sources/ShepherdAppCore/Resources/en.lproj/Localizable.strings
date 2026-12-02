@@ -802,6 +802,10 @@
 "mobile_pull_search" = "Pull to search";
 "mobile_release_reload" = "Release to reload";
 "mobile_release_search" = "Release to search";
+"model_configured_codex_astra_latest" = "Astra (latest)";
+"model_configured_codex_luna_latest" = "Luna (latest)";
+"model_configured_codex_sol_latest" = "Sol (latest)";
+"model_configured_codex_terra_latest" = "Terra (latest)";
 "model_configured_fable_latest" = "Fable (latest)";
 "model_configured_opus_1m_latest" = "Opus (latest, 1M context)";
 "model_configured_opus_latest" = "Opus (latest)";
@@ -843,6 +847,7 @@
 "model_guidance_codex_6_astra" = "Most capable Codex model for complex, multi-step coding, research, and document work.";
 "model_guidance_codex_6_luna" = "Fast and affordable GPT-6 model for focused coding and clear, repeatable tasks.";
 "model_guidance_codex_6_sol" = "GPT-6 model for everyday work and complex coding, with lower token costs than GPT-5.6 Sol.";
+"model_guidance_codex_latest" = "Uses the newest version of this family listed by Codex when the session starts.";
 "model_guidance_codex_o3" = "Reasoning-heavy option. Good for analysis, expensive for routine coding.";
 "model_guidance_default" = "Provider default. Use it when you want the CLI vendor to choose the current baseline.";
 "model_guidance_inherit" = "Inherits the global default for this repo or role.";

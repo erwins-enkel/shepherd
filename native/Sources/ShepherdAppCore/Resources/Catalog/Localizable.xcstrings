@@ -13809,6 +13809,74 @@
         }
       }
     },
+    "model_configured_codex_astra_latest": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Astra (neuestes)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Astra (latest)"
+          }
+        }
+      }
+    },
+    "model_configured_codex_luna_latest": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luna (neuestes)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luna (latest)"
+          }
+        }
+      }
+    },
+    "model_configured_codex_sol_latest": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sol (neuestes)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sol (latest)"
+          }
+        }
+      }
+    },
+    "model_configured_codex_terra_latest": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terra (neuestes)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terra (latest)"
+          }
+        }
+      }
+    },
     "model_configured_fable_latest": {
       "extractionState": "manual",
       "localizations": {
@@ -14502,6 +14570,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "GPT-6 model for everyday work and complex coding, with lower token costs than GPT-5.6 Sol."
+          }
+        }
+      }
+    },
+    "model_guidance_codex_latest": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzt beim Start die neueste Version dieser Familie aus dem Codex-Katalog."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses the newest version of this family listed by Codex when the session starts."
           }
         }
       }

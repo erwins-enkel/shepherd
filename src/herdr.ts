@@ -712,9 +712,15 @@ export { posixShellJoin };
  * systemd-run execs in place (no extra process layer). Gate closed (macOS, unprovisioned host,
  * cold) ⇒ byte-identical argv.
  */
-export function buildWrappedArgv(argv: string[], env?: Record<string, string>): string[] {
+export function buildWrappedArgv(
+  argv: string[],
+  env?: Record<string, string>,
+  unsetEnv: readonly string[] = [],
+): string[] {
+  const unset = new Set(unsetEnv);
   const envTokens = env
     ? Object.entries(env)
+        .filter(([name]) => !unset.has(name))
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([k, v]) => `${k}=${v}`)
     : [];
@@ -734,6 +740,7 @@ export function buildWrappedArgv(argv: string[], env?: Record<string, string>): 
     "env",
     "-u",
     "SHEPHERD_TOKEN",
+    ...unsetEnv.flatMap((name) => ["-u", name]),
     ...tmpTokens,
     `NODE_COMPILE_CACHE=${compileCacheDir()}`,
     ...(callerSetRenderer ? [] : ["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1"]),
@@ -1010,6 +1017,7 @@ export async function stopViaRecordedTab(
  */
 export interface HerdrStartOptions {
   signal?: AbortSignal;
+  unsetEnv?: readonly string[];
 }
 
 /**
@@ -1299,7 +1307,7 @@ export class HerdrDriver implements IHerdrDriver {
       // external-registration path instead (#1890). ≤0.7.4 keeps the byte-identical legacy path.
       herdrUsesExternalRegistrationSpawn()
         ? this.startImpl075(name, cwd, argv, env, opts)
-        : this.startImpl(name, cwd, argv, env),
+        : this.startImpl(name, cwd, argv, env, opts),
     );
   }
 
@@ -1361,7 +1369,7 @@ export class HerdrDriver implements IHerdrDriver {
       const paneId = rootPaneId;
       if (!paneId) throw new Error(`herdr: tab create returned no root pane for ${name}`);
       recordPowerPane(paneId);
-      const wrapped = buildWrappedArgv(argv, env);
+      const wrapped = buildWrappedArgv(argv, env, opts?.unsetEnv);
       await this.runInReadyPane(paneId, wrapped);
       // Second defined checkpoint. It matters most for the SANDBOXED branch below, which resolves
       // through a quick registration rather than a poll loop and would otherwise hand back a live
@@ -1554,6 +1562,7 @@ export class HerdrDriver implements IHerdrDriver {
     cwd: string,
     argv: string[],
     env?: Record<string, string>,
+    opts?: HerdrStartOptions,
   ): Promise<HerdrAgent> {
     // herdr needs an active workspace before any tab can be created — guarantee one.
     await this.ensureWorkspace(cwd);
@@ -1566,7 +1575,7 @@ export class HerdrDriver implements IHerdrDriver {
     // claude in it.
     try {
       // Byte-identical spawn to the socket path — see `buildWrappedArgv`.
-      const wrapped = buildWrappedArgv(argv, env);
+      const wrapped = buildWrappedArgv(argv, env, opts?.unsetEnv);
       // Collision-breaker: if herdr rejects with `agent_name_taken` (a stale same-named
       // agent is still registered — e.g. shepherd restarted while an interactive `claude`
       // was running), resolve the squatter(s) by name from `list()`, close their tabs

@@ -627,6 +627,37 @@ describe("Settings default coding environment", () => {
       expect(mockPutQuickStart).toHaveBeenCalledTimes(3);
     });
 
+    it("offers localized Codex family presets and saves the alias", async () => {
+      mockPutQuickStart.mockClear();
+      mockGetSettings.mockResolvedValue(
+        settings({
+          upnextQuickStarts: {
+            codex: { enabled: true, model: "codex-latest-astra", effort: "max" },
+          },
+        }),
+      );
+      await mountCodingAgents();
+      await expect.element(qsModel(codex())).toHaveValue("codex-latest-astra");
+      for (const label of [
+        m.model_configured_codex_astra_latest(),
+        m.model_configured_codex_luna_latest(),
+        m.model_configured_codex_sol_latest(),
+        m.model_configured_codex_terra_latest(),
+      ]) {
+        await expect
+          .element(qsModel(codex()).getByRole("option", { name: label }))
+          .toBeInTheDocument();
+      }
+      await qsModel(codex()).selectOptions("codex-latest-sol");
+      await vi.waitFor(() =>
+        expect(mockPutQuickStart).toHaveBeenLastCalledWith("codex", {
+          enabled: true,
+          model: "codex-latest-sol",
+          effort: "max",
+        }),
+      );
+    });
+
     it("resets an effort the new model does not offer, in the same save", async () => {
       mockPutQuickStart.mockClear();
       mockGetSettings.mockResolvedValue(

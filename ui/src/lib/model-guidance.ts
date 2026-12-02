@@ -1,7 +1,7 @@
 import { configuredModelLabel } from "#lib/model-label.js";
 import { isFableModel } from "#lib/provider-models.js";
 import { m } from "#lib/paraglide/messages.js";
-import type { AgentProvider } from "#lib/types.js";
+import { isCodexFamilyModel, type AgentProvider } from "#lib/types.js";
 
 export type ModelGuidanceContext =
   "task" | "default" | "repo" | "role" | "classifier" | "downgrade";
@@ -231,6 +231,16 @@ export function modelGuidance(
   model: string,
   context: ModelGuidanceContext = "task",
 ): ModelGuidance {
+  if (provider === "codex" && isCodexFamilyModel(model)) {
+    return {
+      costTier: "standard",
+      costLabel: "",
+      costMark: "",
+      tag: "",
+      detail: m.model_guidance_codex_latest(),
+      contextNote: contextNote(context),
+    };
+  }
   const base = baseGuidance(provider, model);
   return {
     costTier: base.costTier,
@@ -250,6 +260,7 @@ export function modelGuidanceAlias(model: string, fableAvailable: boolean): stri
  *  choice for a run that hasn't happened), so the floating `opus` row reads "Opus
  *  (latest)" and is distinguishable from the pinned "Opus 5" row beside it. */
 export function modelOptionLabel(provider: AgentProvider, model: string): string {
+  if (provider === "codex" && isCodexFamilyModel(model)) return configuredModelLabel(model);
   const g = modelGuidance(provider, model);
   return `${configuredModelLabel(model)} · ${g.tag} · ${g.costMark}`;
 }

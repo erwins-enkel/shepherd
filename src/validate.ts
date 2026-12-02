@@ -6,6 +6,7 @@ import { timingSafeEqual, randomUUID } from "node:crypto";
 import {
   AGENT_PROVIDERS,
   CODEX_MODELS,
+  codexModelFamily,
   MODELS,
   EFFORTS,
   type AgentProvider,
@@ -136,7 +137,8 @@ function validateModel(value: unknown, agentProvider?: AgentProvider): Field<str
   }
   if (
     (MODELS as readonly string[]).includes(value) ||
-    (CODEX_MODELS as readonly string[]).includes(value)
+    (CODEX_MODELS as readonly string[]).includes(value) ||
+    codexModelFamily(value)
   ) {
     return field(value);
   }

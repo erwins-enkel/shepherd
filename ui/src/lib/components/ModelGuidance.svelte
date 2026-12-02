@@ -26,8 +26,12 @@
 </script>
 
 <div class={className} role="note">
-  <span class="mg-cost">{guidance.costLabel} · {guidance.costMark}</span>
-  <span class="mg-tag">{guidance.tag}</span>
+  {#if guidance.costMark}
+    <span class="mg-cost">{guidance.costLabel} · {guidance.costMark}</span>
+  {/if}
+  {#if guidance.tag}
+    <span class="mg-tag">{guidance.tag}</span>
+  {/if}
   <span class="mg-detail">{guidance.detail}</span>
   {#if guidance.contextNote}
     <span class="mg-note">{guidance.contextNote}</span>

@@ -16,6 +16,8 @@
 import {
   AGENT_PROVIDERS,
   CODEX_MODELS,
+  CODEX_FAMILY_MODELS,
+  codexModelFamily,
   CODEX_MODEL_RE,
   type AgentProvider,
   MODELS,
@@ -24,15 +26,20 @@ import {
 import { normalizeEffort } from "./default-effort";
 
 const SETTING_VALUES = new Set<string>(["auto", "default", ...MODELS]);
-const CODEX_SETTING_VALUES = new Set<string>(["default", ...CODEX_MODELS]);
+const CODEX_SETTING_VALUES = new Set<string>(["default", ...CODEX_MODELS, ...CODEX_FAMILY_MODELS]);
 const CLAUDE_MODEL_VALUES = new Set<string>(MODELS);
-const CODEX_MODEL_VALUES = new Set<string>(CODEX_MODELS);
+const CODEX_MODEL_VALUES = new Set<string>([...CODEX_MODELS, ...CODEX_FAMILY_MODELS]);
 
 // The per-repo override space is the global space plus an "inherit" sentinel,
 // which means "no repo override — fall back to the global default setting" — plus the curated
 // Codex aliases, for a repo whose coding CLI is Codex (#3441). A model the spawn's CLI cannot run
 // is ignored at resolve time (resolveProviderDefaultModelSetting).
-const REPO_SETTING_VALUES = new Set<string>(["inherit", ...SETTING_VALUES, ...CODEX_MODELS]);
+const REPO_SETTING_VALUES = new Set<string>([
+  "inherit",
+  ...SETTING_VALUES,
+  ...CODEX_MODELS,
+  ...CODEX_FAMILY_MODELS,
+]);
 
 /**
  * Normalize an arbitrary value (env var, DB row, request body) to a valid
@@ -100,7 +107,10 @@ export function modelCompatibleWithProvider(
   if (model === null) return true;
   if (provider === "claude") return CLAUDE_MODEL_VALUES.has(model);
   return (
-    CODEX_MODEL_VALUES.has(model) || (CODEX_MODEL_RE.test(model) && !CLAUDE_MODEL_VALUES.has(model))
+    CODEX_MODEL_VALUES.has(model) ||
+    (!model.startsWith("codex-latest-") &&
+      CODEX_MODEL_RE.test(model) &&
+      !CLAUDE_MODEL_VALUES.has(model))
   );
 }
 
@@ -266,7 +276,9 @@ export function resolveRoleEnvironment(
     const model = spawnModelForAvailability(drainSpawnModel(globalModelSetting), fableAvailable);
     return {
       provider: globalProvider,
-      model: clampCodexModelForAuth(model, globalProvider, codexAuthMode),
+      model: codexModelFamily(model)
+        ? null
+        : clampCodexModelForAuth(model, globalProvider, codexAuthMode),
       effort,
     };
   }

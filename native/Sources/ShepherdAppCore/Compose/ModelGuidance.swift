@@ -100,6 +100,10 @@ public struct ModelGuidance {
     static func configuredModelLabel(_ model: String) -> String {
         switch model {
         case "default": L.t("newtask_model_default")
+        case "codex-latest-astra": L.t("model_configured_codex_astra_latest")
+        case "codex-latest-luna": L.t("model_configured_codex_luna_latest")
+        case "codex-latest-sol": L.t("model_configured_codex_sol_latest")
+        case "codex-latest-terra": L.t("model_configured_codex_terra_latest")
         case "fable": L.t("model_configured_fable_latest")
         case "opus": L.t("model_configured_opus_latest")
         case "opus[1m]": L.t("model_configured_opus_1m_latest")
@@ -119,6 +123,7 @@ public struct ModelGuidance {
     }
 
     public static func optionLabel(provider: AgentProvider, model: String) -> String {
+        if provider == .codex && ComposeRunConfig.codexFamilyModels.contains(model) { return configuredModelLabel(model) }
         let guidance = value(provider: provider, model: model)
         return "\(configuredModelLabel(model)) · \(guidance.tag.label) · \(guidance.costMark)"
     }

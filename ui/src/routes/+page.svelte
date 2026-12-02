@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { relaunchOverrides } from "./relaunch-payload";
+  import { relaunchFamilyModel, relaunchOverrides } from "./relaunch-payload";
   import { amendTargetState } from "./amend-target";
   import { cleanTerminalCreateInput } from "#lib/format.js";
 </script>
@@ -3253,7 +3253,9 @@
     // null model = "claude default": map to the literal "default" so the composer's
     // model select shows Default and submits null back (preserving the original's model
     // exactly). `?? undefined` would wrongly fall back to the operator default.
-    composeModel = s.model ?? "default";
+    const family = relaunchFamilyModel(s);
+    composeModel = family ?? s.model ?? "default";
+    if (family) composeAgentProvider = "codex";
     // Mirror the null-model handling: null effort → literal "default" so the picker shows Default
     // and submits it, preserving the original's effort exactly (server keeps it via pickOverride).
     composeEffort = s.effort ?? "default";

@@ -8,6 +8,8 @@ export interface CodexSpeedTarget {
   cwd: string;
   model?: string | null;
   provider?: string;
+  env?: NodeJS.ProcessEnv;
+  configArgs?: string[];
 }
 
 export interface CodexSpeedLaunch {
@@ -26,10 +28,15 @@ export function isCodexSpeed(value: unknown): value is CodexSpeed {
 }
 
 /** The tagged 0.172 CLI explicitly applies the Standard sentinel on start and resume. */
-export function codexStandardSupported(binary: string, cwd: string): boolean {
+export function codexStandardSupported(
+  binary: string,
+  cwd: string,
+  env?: NodeJS.ProcessEnv,
+): boolean {
   try {
     const version = execFileSync(binary, ["--version"], {
       cwd,
+      env,
       encoding: "utf8",
       timeout: 2_000,
       stdio: ["ignore", "pipe", "ignore"],

@@ -8,7 +8,7 @@
  *   - A patch replaces each CLI it names as a whole entry and leaves the others alone.
  */
 import { effortsForProvider } from "./default-effort";
-import { AGENT_PROVIDERS, MODELS_BY_PROVIDER, type AgentProvider } from "./types";
+import { AGENT_PROVIDERS, MODELS_BY_PROVIDER, codexModelFamily, type AgentProvider } from "./types";
 
 export const UPNEXT_QUICK_STARTS_SETTING = "upnextQuickStarts";
 
@@ -40,7 +40,9 @@ function parseEntry(provider: AgentProvider, raw: unknown): Parsed<UpNextQuickSt
   const model = raw.model ?? null;
   if (
     model !== null &&
-    (typeof model !== "string" || !MODELS_BY_PROVIDER[provider].includes(model))
+    (typeof model !== "string" ||
+      (!MODELS_BY_PROVIDER[provider].includes(model) &&
+        !(provider === "codex" && codexModelFamily(model))))
   ) {
     return { ok: false, error: `${at}.model must be null or a known ${provider} model` };
   }

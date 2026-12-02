@@ -77,7 +77,7 @@ extension MacSeamTests {
         #expect(ModelPicker(model: m).options == ["default", "claude-mythos-5-2"] + Array(ComposeRunConfig.claudeModels.dropFirst(5)))
         #expect(EffortPicker(model: m).options == ["default", "low", "medium", "high", "xhigh", "max"])
         m.provider = .codex; m.model = "gpt-6-astra"
-        #expect(ModelPicker(model: m).options == ["default"] + ComposeRunConfig.codexModels)
+        #expect(ModelPicker(model: m).options == ["default"] + ComposeRunConfig.codexModels + ComposeRunConfig.codexFamilyModels)
         #expect(EffortPicker(model: m).options.last == "ultra")
     }
 

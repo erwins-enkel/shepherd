@@ -48,7 +48,7 @@
   );
   function models(provider: AgentProvider): string[] {
     const current = runtime?.[provider].model;
-    const values = pickerModels(provider, current).filter((model) =>
+    const values = pickerModels(provider, current, false).filter((model) =>
       modelAvailableForProvider(provider, model, payload?.fableAvailable ?? true),
     );
     return current && !values.includes(current) ? [current, ...values] : [...values];
@@ -105,17 +105,18 @@
     {query}
   >
     {#snippet control()}
-      <span class="set-select"
-        ><select
+      <span class="set-select">
+        <select
           bind:value={runtime!.preferredProvider}
           aria-label={m.settings_assistant_runtime_provider()}
           disabled={busy}
           onchange={save}
         >
-          {#each providers as provider (provider)}<option value={provider}>{name(provider)}</option
-            >{/each}
-        </select><span class="set-chev" aria-hidden="true">▾</span></span
-      >
+          {#each providers as provider (provider)}<option value={provider}>
+              {name(provider)}
+            </option>{/each}
+        </select><span class="set-chev" aria-hidden="true">▾</span>
+      </span>
     {/snippet}
   </SettingRow>
   {@render providerRows(runtime.preferredProvider, false)}
@@ -143,8 +144,10 @@
     {#snippet control()}<button
         class="gbtn"
         disabled={busy || switching || !runtime!.enabled}
-        onclick={applyNow}>{m.settings_assistant_runtime_switch()}</button
-      >{/snippet}
+        onclick={applyNow}
+      >
+        {m.settings_assistant_runtime_switch()}
+      </button>{/snippet}
     {#snippet below()}
       <div class="runtime-status" aria-live="polite">
         {#each assistants as assistant (assistant.id)}
@@ -184,25 +187,25 @@
     : m.settings_assistant_runtime_effort({ provider: name(provider) })}
   <SettingRow title={modelTitle} {query}>
     {#snippet control()}
-      <span class="set-select"
-        ><select
+      <span class="set-select">
+        <select
           bind:value={runtime![provider].model}
           aria-label={modelTitle}
           disabled={busy}
           onchange={save}
         >
           <option value={null}>{m.settings_assistant_runtime_default()}</option>
-          {#each models(provider) as model (model)}<option value={model}
-              >{modelOptionLabel(provider, model)}</option
-            >{/each}
-        </select><span class="set-chev" aria-hidden="true">▾</span></span
-      >
+          {#each models(provider) as model (model)}<option value={model}>
+              {modelOptionLabel(provider, model)}
+            </option>{/each}
+        </select><span class="set-chev" aria-hidden="true">▾</span>
+      </span>
     {/snippet}
   </SettingRow>
   <SettingRow title={effortTitle} {query}>
     {#snippet control()}
-      <span class="set-select"
-        ><select
+      <span class="set-select">
+        <select
           bind:value={runtime![provider].effort}
           aria-label={effortTitle}
           disabled={busy}
@@ -210,10 +213,12 @@
         >
           <option value={null}>{m.settings_assistant_runtime_default()}</option>
           {#each [...new Set( [...(runtime![provider].effort ? [runtime![provider].effort!] : []), ...providerEfforts(provider, runtime![provider].model)] )] as effort (effort)}<option
-              value={effort}>{effortLabel(effort)}</option
-            >{/each}
-        </select><span class="set-chev" aria-hidden="true">▾</span></span
-      >
+              value={effort}
+            >
+              {effortLabel(effort)}
+            </option>{/each}
+        </select><span class="set-chev" aria-hidden="true">▾</span>
+      </span>
     {/snippet}
   </SettingRow>
 {/snippet}

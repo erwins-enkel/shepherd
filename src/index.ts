@@ -1219,9 +1219,31 @@ const postgres = new PostgresService({
 
 const assistantView = new AssistantViewRegistry();
 const service = new SessionService({
+  probeCodexFamily: async (context, family, configOnly) => {
+    const client = new CodexAccountClient({
+      spawn: () =>
+        spawn(context.binary, [...context.configArgs, "app-server", "--stdio"], {
+          cwd: context.cwd,
+          env: context.env,
+          stdio: "pipe",
+        }),
+    });
+    try {
+      return configOnly
+        ? { fingerprint: await client.readFamilyConfig(context.cwd, family) }
+        : await client.readLatestModel(context.cwd, family);
+    } finally {
+      client.close();
+    }
+  },
   probeCodexFast: async (binary, target) => {
     const client = new CodexAccountClient({
-      spawn: () => spawn(binary, ["app-server", "--stdio"], { cwd: target.cwd, stdio: "pipe" }),
+      spawn: () =>
+        spawn(binary, [...(target.configArgs ?? []), "app-server", "--stdio"], {
+          cwd: target.cwd,
+          env: target.env,
+          stdio: "pipe",
+        }),
     });
     try {
       return await client.readFastTier(target);

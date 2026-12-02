@@ -18,6 +18,19 @@ extension CoreSeamTests {
         #expect(fields.first {$0.id == "prReviewCyclesCap"}?.patch("not a number") == nil)
     }
 
+    @Test func codexDefaultOffersLocalizedFamiliesAndSavesTheirAliases() throws {
+        let field = try #require(SettingsFields.all.first { $0.id == "defaultCodexModel" })
+        #expect(field.choices.first == "default")
+        #expect(field.choices.contains("gpt-6.2-sol"))
+        #expect(field.choices.suffix(4) == ArraySlice(ComposeRunConfig.codexFamilyModels))
+        for alias in ComposeRunConfig.codexFamilyModels {
+            #expect(field.choiceLabel(alias) != alias)
+            let patch = try #require(field.patch(alias))
+            let body = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(patch)) as? [String: String])
+            #expect(body == ["defaultCodexModel": alias])
+        }
+    }
+
     @Test func numericFieldsRejectNonFiniteInputAndPreserveFiniteValues() throws {
         for field in SettingsFields.all where field.kind == .number {
             for input in ["", "not a number", "nan", "inf", "-inf", "1e999"] {

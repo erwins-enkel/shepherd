@@ -1424,6 +1424,14 @@
       });
   });
 
+  /** The read is still out ("pending"), or its question unanswered ("unclear"): the task can start
+   *  regardless — on this machine, without the automatic choice. submit() then makes "this
+   *  machine" the pick. Null while this Shepherd is unknown: the start waits as before. */
+  const earlyStart = $derived.by((): "pending" | "unclear" | null => {
+    if (self === null) return null;
+    return requirementsUnclear ? "unclear" : requirementsPending ? "pending" : null;
+  });
+
   // ── readiness: the footer line + CTA disabled-state + submit guard all derive from
   //    this single presentation-layer model (new-task/readiness.ts) ──
   const readiness = $derived(
@@ -1440,10 +1448,12 @@
       // A machine judges its own usage hold (#2763); this one's forecast says nothing about it.
       holdLikely: holdLikely && remoteTarget === null,
       provider: agentProvider,
-      requirementsPending,
-      requirementsUnclear,
+      requirementsPending: requirementsPending && earlyStart === null,
+      requirementsUnclear: requirementsUnclear && earlyStart === null,
     }),
   );
+  /** The start on offer is the early one: every other gate passed, only the read is open. */
+  const startsEarly = $derived(readiness.blocker === null ? earlyStart : null);
   const showDualCta = $derived(readiness.advisories.includes("hold_likely"));
 
   // New Project's "Create & start": the seeded composer submits itself once the repo's branches
@@ -1455,7 +1465,8 @@
   $effect(() => {
     if (!autostart || autostarted) return;
     if (branches.length === 0 || upstreamLoading || upstream === null) return;
-    if (!readiness.canSubmit || showDualCta) return;
+    // It starts where Automatic puts it, so it waits for the read rather than starting here early.
+    if (!readiness.canSubmit || showDualCta || earlyStart !== null) return;
     autostarted = true;
     void submit(new Event("submit"));
   });
@@ -2378,6 +2389,8 @@
   async function submit(e: Event, force = false) {
     e.preventDefault();
     if (!readiness.canSubmit) return;
+    // Started before the requirements were read or the question answered: it runs here.
+    if (earlyStart !== null && self) runOnId = self.instanceId;
     const expectedUploadRevision = uploadQueueRevision;
     // A mid-recording submit sends the prompt as it stands: stop the mic and discard
     // the clip so nothing is uploaded while (or after) the task spawns.
@@ -3375,6 +3388,16 @@
             {#if readiness.blocker}
               <span class="r-blocked" aria-hidden="true">·</span>
               {blockerCopy(readiness.blocker)}
+            {:else if startsEarly && self}
+              <span class="r-wait" aria-hidden="true">·</span>
+              {startsEarly === "unclear"
+                ? m.newtask_readiness_requirements_unclear()
+                : m.newtask_readiness_requirements_pending()}
+              <span class="r-hint">
+                {startsEarly === "unclear"
+                  ? m.newtask_readiness_early_unclear_hint({ machine: self.name })
+                  : m.newtask_readiness_early_hint({ machine: self.name })}
+              </span>
             {:else}
               <span class="r-ok" aria-hidden="true">✓</span>
               {m.newtask_readiness_ready()} ·
@@ -3432,21 +3455,27 @@
         {:else}
           <button
             class="run"
+            class:run-early={startsEarly === "pending"}
+            class:run-anyway={startsEarly === "unclear"}
             type="submit"
             aria-keyshortcuts={shortcutAttr("submit")}
             disabled={!readiness.canSubmit}
             title={coarse.current ? undefined : isMac ? "⌘ + Enter" : "Ctrl + Enter"}
           >
             <span>
-              {editHeld
-                ? submitting
-                  ? m.newtask_edit_held_saving()
-                  : m.newtask_edit_held_submit()
-                : submitting
-                  ? m.newtask_spawning()
-                  : selectedRepoName && !mobile
-                    ? m.newtask_submit_in_repo({ repo: selectedRepoName })
-                    : m.newtask_submit()}
+              {startsEarly && self
+                ? startsEarly === "unclear"
+                  ? m.newtask_submit_here_anyway({ machine: self.name })
+                  : m.newtask_submit_here_now({ machine: self.name })
+                : editHeld
+                  ? submitting
+                    ? m.newtask_edit_held_saving()
+                    : m.newtask_edit_held_submit()
+                  : submitting
+                    ? m.newtask_spawning()
+                    : selectedRepoName && !mobile
+                      ? m.newtask_submit_in_repo({ repo: selectedRepoName })
+                      : m.newtask_submit()}
             </span>
             {#if held}
               <Keycap id="submit" ctx={keymapCtx} flash={hold.flash === "submit"} />
@@ -4472,6 +4501,14 @@
   .readiness .r-blocked {
     color: var(--color-faint);
   }
+  .readiness .r-wait {
+    color: var(--color-amber);
+  }
+  .readiness .r-hint {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .readiness .r-cap {
     font-variant-numeric: tabular-nums;
   }
@@ -4541,6 +4578,36 @@
     color: var(--color-faint);
     border-color: var(--color-line);
     box-shadow: none;
+  }
+  /* The start is on offer while the requirements are still being read: the sweep says so. */
+  .run-early {
+    position: relative;
+    overflow: hidden;
+  }
+  .run-early::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 35%;
+    height: 2px;
+    background: var(--color-amber);
+    animation: run-early-sweep 1.4s linear infinite;
+  }
+  @keyframes run-early-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(286%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .run-early::after {
+      animation: none;
+      width: 100%;
+      opacity: 0.5;
+    }
   }
   .run-dual {
     margin-left: auto;

@@ -81,3 +81,27 @@ it("does not navigate to unsafe forge URL schemes", async () => {
   await expect.element(page.getByText("#133 Calendar", { exact: true })).toBeVisible();
   expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
 });
+
+it("scopes claims, focus and cleared findings to the clicked checkout", async () => {
+  vi.stubGlobal("fetch", async () =>
+    json([
+      {
+        repoPath: "/a/app",
+        claimDiagnostics: [{ ...row, title: "A" }],
+        claimDiagnosticsFailed: true,
+      },
+      { repoPath: "/b/app", claimDiagnostics: [{ ...row, title: "B" }] },
+    ]),
+  );
+  const view = await render(DrainClaimDiagnostics, {
+    claimTarget: { repoPath: "/b/app", issue: 133 },
+  });
+  await expect.element(page.getByRole("link", { name: "#133 B" })).toBeVisible();
+  expect(page.getByRole("link", { name: "#133 A" }).query()).toBeNull();
+  expect(page.getByRole("alert").query()).toBeNull();
+  await expect.poll(() => document.activeElement?.classList.contains("target-claim")).toBe(true);
+  await view.rerender({ claimTarget: { repoPath: "/b/app", issue: 134 } });
+  await expect.element(page.getByText(m.notice_claim_clear())).toBeVisible();
+  await view.rerender({ claimTarget: null });
+  await expect.element(page.getByRole("link", { name: "#133 A" })).toBeVisible();
+});

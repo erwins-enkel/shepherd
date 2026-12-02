@@ -17,6 +17,7 @@
 
   let {
     chips,
+    onnotice,
     repoFilter,
     pinnedRepo = null,
     onrepofilter,
@@ -28,6 +29,7 @@
     mobile = false,
   }: {
     chips: RepoChip[];
+    onnotice?: (drain: NonNullable<RepoChip["drain"]>) => void;
     // selected repo full paths; empty = showing every repo. Shift+click combines several.
     repoFilter: ReadonlySet<string>;
     // locally pinned repo, shown first when its live chip exists
@@ -408,9 +410,9 @@
             }}
             onclick={(e) => onChipClick(e, chip)}
           >
-            <span class="rs-glyph" aria-hidden="true"
-              >{projectIcons.iconFor(chip.repoPath) ?? "▣"}</span
-            >
+            <span class="rs-glyph" aria-hidden="true">
+              {projectIcons.iconFor(chip.repoPath) ?? "▣"}
+            </span>
             <span class="rs-name">{repoLabel(chip)}</span>
             {#if pinned}
               <span class="rs-pin-mark" aria-hidden="true">⌖</span>
@@ -429,13 +431,13 @@
 
     {#if activeChip}
       {#key activeChip.repoPath}
-        <RepoChipTelemetry chip={activeChip} />
+        <RepoChipTelemetry {onnotice} chip={activeChip} />
       {/key}
     {/if}
   </div>
 {:else if loneChip && !mobile}
   <div class="rs">
-    <RepoChipTelemetry chip={loneChip} />
+    <RepoChipTelemetry {onnotice} chip={loneChip} />
   </div>
 {/if}
 
@@ -464,8 +466,9 @@
         tabindex="-1"
         onclick={commitRepoAssistant}
       >
-        <span class="rs-menu-icon" aria-hidden="true"><AssistantGlyph size="1em" /></span
-        >{assistantRepos.has(menu.chip.repoPath)
+        <span class="rs-menu-icon" aria-hidden="true">
+          <AssistantGlyph size="1em" />
+        </span>{assistantRepos.has(menu.chip.repoPath)
           ? m.repo_chip_assistant_open()
           : m.repo_chip_assistant_start()}
       </button>

@@ -5,8 +5,32 @@
   import { basename } from "#lib/basename.js";
   import { m } from "#lib/paraglide/messages.js";
 
-  let { refreshToken = 0 }: { refreshToken?: number } = $props();
+  let {
+    refreshToken = 0,
+    claimTarget = null,
+  }: {
+    refreshToken?: number;
+    claimTarget?: import("#lib/components/repo-switcher/drain-notice.js").ClaimTarget | null;
+  } = $props();
   let statuses = $state<DrainStatus[]>([]);
+  const scoped = $derived(
+    claimTarget ? statuses.filter((s) => s.repoPath === claimTarget?.repoPath) : statuses,
+  );
+  const checkFailed = $derived(scoped.some((s) => s.claimDiagnosticsFailed));
+  let loaded = $state(false);
+  let section = $state<HTMLElement>();
+  let focused = $state<typeof claimTarget>(null);
+  $effect(() => {
+    if (!claimTarget) {
+      focused = null;
+      return;
+    }
+    if (!loaded || !section || focused === claimTarget) return;
+    focused = claimTarget;
+    const target = section.querySelector<HTMLElement>(".target-claim") ?? section;
+    target.focus();
+    target.scrollIntoView({ block: "nearest" });
+  });
   let error = $state("");
   let busy = $state(false);
   let confirming = $state<{
@@ -16,7 +40,7 @@
   } | null>(null);
   let readVersion = 0;
   const rows = $derived(
-    statuses.flatMap((s) =>
+    scoped.flatMap((s) =>
       (s.claimDiagnostics ?? []).map((claim) => ({ repoPath: s.repoPath, claim })),
     ),
   );
@@ -31,6 +55,8 @@
       }
     } catch {
       if (version === readVersion) error = m.drain_claims_load_failed();
+    } finally {
+      if (version === readVersion) loaded = true;
     }
   }
 
@@ -62,20 +88,27 @@
   }
 </script>
 
-{#if rows.length || error || statuses.some((s) => s.claimDiagnosticsFailed)}
-  <section class="claims" aria-label={m.drain_claims_title()}>
+{#if claimTarget || rows.length || error || checkFailed}
+  <section bind:this={section} tabindex="-1" class="claims" aria-label={m.drain_claims_title()}>
     <h3>{m.drain_claims_title()}</h3>
+    {#if claimTarget}<p>
+        {claimTarget.repoPath}{claimTarget.issue ? ` · #${claimTarget.issue}` : ""}
+      </p>{/if}
     <p>{m.drain_claims_summary()}</p>
-    {#if statuses.some((s) => s.claimDiagnosticsFailed)}<p role="alert">
+    {#if claimTarget && loaded && !error && !checkFailed && (claimTarget.issue ? !rows.some((r) => r.claim.number === claimTarget?.issue) : !rows.length)}
+      <p>{m.notice_claim_clear()}</p>
+    {/if}
+    {#if checkFailed}<p role="alert">
         {m.drain_claims_load_failed()}
       </p>{/if}
     {#each rows as { repoPath, claim } (`${repoPath}:${claim.number}`)}
-      <div class="claim">
+      <div class="claim" class:target-claim={claim.number === claimTarget?.issue} tabindex="-1">
         <span class="repo">{basename(repoPath)}</span>
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external forge URL -->
-        <a href={firstSafeHttpUrl(claim.url) ?? undefined} target="_blank" rel="noreferrer"
-          >#{claim.number} {claim.title}</a
-        >
+        <a href={firstSafeHttpUrl(claim.url) ?? undefined} target="_blank" rel="noreferrer">
+          #{claim.number}
+          {claim.title}
+        </a>
         <p>{m.drain_claims_ownership()}</p>
         {#if claim.evidence === "unknown"}
           <p>{m.drain_claims_unverified()}</p>
@@ -85,9 +118,9 @@
               <span>{m.drain_claims_merged()}:</span>
               {#each claim.mergedPrs as pr (pr.url)}
                 <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external forge URL -->
-                <a href={firstSafeHttpUrl(pr.url) ?? undefined} target="_blank" rel="noreferrer"
-                  >#{pr.number}</a
-                >
+                <a href={firstSafeHttpUrl(pr.url) ?? undefined} target="_blank" rel="noreferrer">
+                  #{pr.number}
+                </a>
               {/each}
             </div>
           {/if}
@@ -99,8 +132,10 @@
               onclick={() => {
                 confirming = { repoPath, claim, action: "release" };
                 error = "";
-              }}>{m.drain_claims_release()}</button
+              }}
             >
+              {m.drain_claims_release()}
+            </button>
             {#if claim.mergedPrs.length}
               <button
                 type="button"
@@ -109,8 +144,10 @@
                 onclick={() => {
                   confirming = { repoPath, claim, action: "close" };
                   error = "";
-                }}>{m.drain_claims_close()}</button
+                }}
               >
+                {m.drain_claims_close()}
+              </button>
             {/if}
           </div>
           {#if confirming?.repoPath === repoPath && confirming.claim.number === claim.number}
@@ -121,17 +158,19 @@
                   : m.drain_claims_confirm_close()}
               </p>
               <div class="actions">
-                <button type="button" class="gbtn primary" disabled={busy} onclick={resolve}
-                  >{busy ? m.common_loading() : m.drain_claims_confirm()}</button
-                >
+                <button type="button" class="gbtn primary" disabled={busy} onclick={resolve}>
+                  {busy ? m.common_loading() : m.drain_claims_confirm()}
+                </button>
                 <button
                   type="button"
                   class="gbtn"
                   disabled={busy}
                   onclick={() => {
                     confirming = null;
-                  }}>{m.common_cancel()}</button
+                  }}
                 >
+                  {m.common_cancel()}
+                </button>
               </div>
             </div>
           {/if}
@@ -164,6 +203,10 @@
     border-top: 1px solid var(--color-line);
     padding-top: 12px;
     overflow-wrap: anywhere;
+  }
+  .target-claim {
+    border-inline-start: 2px solid var(--color-amber);
+    padding-inline-start: 8px;
   }
   .repo {
     color: var(--color-faint);

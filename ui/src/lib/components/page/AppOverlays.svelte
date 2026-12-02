@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DrainNoticeDialog from "../repo-switcher/DrainNoticeDialog.svelte";
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
   import type { ClearMergedProbes } from "#lib/components/clear-merged-scope.js";
   import { setContext, type ComponentProps } from "svelte";
@@ -144,6 +145,9 @@
     settingsMobileView = "list",
     focusPluginId = null,
     focusSteerId = null,
+    drainDialog = null,
+    focusCredits = false,
+    claimTarget = null,
     focusWorkspace = null,
     showPairing = false,
     onsettingsclose,
@@ -293,6 +297,9 @@
     settingsMobileView?: "list" | "detail";
     focusPluginId?: string | null;
     focusSteerId?: string | null;
+    drainDialog?: Omit<ComponentProps<typeof DrainNoticeDialog>, "store"> | null;
+    focusCredits?: boolean;
+    claimTarget?: import("#lib/components/repo-switcher/drain-notice.js").ClaimTarget | null;
     focusWorkspace?: "repo-overrides" | null;
     showPairing?: boolean;
     onsettingsclose: () => void;
@@ -664,6 +671,10 @@
   </div>
 {/if}
 
+{#if drainDialog}
+  <DrainNoticeDialog {...drainDialog} {store} />
+{/if}
+
 {#if showSettings}
   <LazyMount load={loadSettings} onerror={onsettingsclose}>
     {#snippet children(Settings)}
@@ -680,6 +691,8 @@
         onpluginschanged={async () => store.setPlugins(await getPlugins())}
         {focusPluginId}
         {focusSteerId}
+        {focusCredits}
+        {claimTarget}
         {focusWorkspace}
         onclose={onsettingsclose}
         herdrUpdate={store.herdrUpdate}

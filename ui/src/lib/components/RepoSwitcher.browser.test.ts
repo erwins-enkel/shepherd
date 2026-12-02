@@ -741,3 +741,23 @@ describe("RepoSwitcher — no-PR-CI mark (#3305)", () => {
     expect(repoSettingsWindow.target).toMatchObject({ repoPath: "/repo/alpha", section: "merge" });
   });
 });
+
+it.each([true, false])(
+  "opens notices for the exact checkout from either telemetry layout (alone: %s)",
+  async (alone) => {
+    const path = "/b/app";
+    const active = chip({
+      repoPath: path,
+      drain: drain({ repoPath: path, paused: true, reason: "config_refresh_failed" }),
+    });
+    const onnotice = vi.fn();
+    render(RepoSwitcher, {
+      chips: alone ? [active] : [chip({ repoPath: "/a/app" }), active],
+      repoFilter: new Set(alone ? [] : [path]),
+      onrepofilter: vi.fn(),
+      onnotice,
+    });
+    await page.getByRole("button", { name: m.drain_paused_generic(), exact: true }).click();
+    expect(onnotice).toHaveBeenCalledWith(active.drain);
+  },
+);

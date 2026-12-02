@@ -10,11 +10,21 @@
 
   let {
     chip,
+    onnotice,
   }: {
     chip: RepoChip;
+    onnotice?: (d: DrainStatus) => void;
   } = $props();
 
   const d = $derived(chip.drain);
+
+  const claimReason = $derived(
+    d?.claimDiagnosticsFailed
+      ? "claim_check_failed"
+      : d?.claimDiagnostics?.length
+        ? "orphaned_claims"
+        : null,
+  );
 
   // ── inline queue expansion (mirrors QueueStrip toggle/loading/failed) ───────
   // At most one repo's queue is expanded at a time, fetched fresh on open.
@@ -83,13 +93,21 @@
     {/if}
   {/if}
 
-  {#if d?.claimDiagnosticsFailed}
-    <span class="rs-pause">{m.drain_claims_load_failed()}</span>
-  {:else if d?.claimDiagnostics?.length}
-    <span class="rs-pause">{m.drain_claims_status()}</span>
+  {#if d && claimReason}
+    {@const claimNotice = { ...d, reason: claimReason, detail: null, epicParent: null }}
+    <button
+      type="button"
+      class="rs-pause"
+      aria-haspopup="dialog"
+      onclick={() => onnotice?.(claimNotice)}
+    >
+      {pausedText(claimNotice)}
+    </button>
   {/if}
-  {#if d?.paused}
-    <span class="rs-pause" title={pausedText(d)}>{pausedText(d)}</span>
+  {#if d?.paused && (!claimReason || d.reason !== claimReason)}
+    <button type="button" class="rs-pause" aria-haspopup="dialog" onclick={() => onnotice?.(d)}>
+      {pausedText(d)}
+    </button>
     {#if d.reason === "usage" && d.epicParent != null}
       {@const epic = d.epicParent}
       <button type="button" class="rs-text-btn" onclick={() => setIgnoreCeiling(d, epic, true)}>
@@ -189,6 +207,12 @@
   }
   /* a paused drain is the loud thing in the detail line: red, reason inline */
   .rs-pause {
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+    text-align: start;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
     color: var(--color-red);
     background: color-mix(in oklab, var(--color-red) 12%, transparent);
     padding: 1px 6px;
@@ -266,6 +290,7 @@
   /* Coarse pointers: ≥44px tap targets on the inline action buttons
      (mirrors the QueueStrip / TopBar coarse-pointer pattern). */
   @media (pointer: coarse) {
+    .rs-pause,
     .rs-queued-btn,
     .rs-text-btn {
       min-height: 44px;

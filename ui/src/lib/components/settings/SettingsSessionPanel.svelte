@@ -34,12 +34,14 @@
   // section's guidance and therefore lives in Settings.svelte.
   let {
     payload,
+    focusCredits = false,
     query = "",
     fableAvailable,
     fableAvailableBusy,
     onToggleFable,
   }: {
     payload: Settings | null;
+    focusCredits?: boolean;
     query?: string;
     fableAvailable: boolean;
     fableAvailableBusy: boolean;
@@ -490,6 +492,9 @@
     <input
       class="set-num"
       type="number"
+      {@attach (node) => {
+        if (focusCredits) node.scrollIntoView({ block: "center" });
+      }}
       min="0"
       step="1"
       disabled={extraCreditsBusy}

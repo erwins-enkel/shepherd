@@ -831,6 +831,9 @@
 <div class="issues-panel" class:mobile {@attach escapeKey}>
   <div class="list-col">
     <div class="issues-list">
+      {#if !loading && loadError && expandEpic}
+        <p>{m.notice_epic_load_failed({ repo: repoPath, number: expandEpic })}</p>
+      {/if}
       {#if loading}
         <div class="muted">{m.common_loading()}</div>
       {:else if loadError && isRateLimited(loadAttempts)}
@@ -885,8 +888,10 @@
             type="button"
             class="sort-chip"
             aria-label={m.issuespanel_oldest_first_clear()}
-            onclick={() => (oldestFirst = false)}>{m.issuespanel_oldest_first()} ×</button
+            onclick={() => (oldestFirst = false)}
           >
+            {m.issuespanel_oldest_first()} ×
+          </button>
         {/if}
         <!-- Only surface an empty-state reason when the rendered list is truly empty: a
              force-included navigated-to epic keeps it non-empty, so a "hidden by filter"
@@ -957,9 +962,9 @@
     >
       {#if mobile}
         <div class="detail-top">
-          <button class="back-btn" type="button" onclick={() => select(null)}
-            >‹ {m.issuedetail_back()}</button
-          >
+          <button class="back-btn" type="button" onclick={() => select(null)}>
+            ‹ {m.issuedetail_back()}
+          </button>
         </div>
       {/if}
       {#if selection}

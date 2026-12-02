@@ -79,6 +79,8 @@
     onpluginschanged,
     focusPluginId = null,
     focusSteerId = null,
+    focusCredits = false,
+    claimTarget = null,
     focusWorkspace = null,
     connected = false,
     showPairing = false,
@@ -119,6 +121,8 @@
     focusPluginId?: string | null;
     /** Steer id to expand + focus in the steers editor on open. */
     focusSteerId?: string | null;
+    focusCredits?: boolean;
+    claimTarget?: import("#lib/components/repo-switcher/drain-notice.js").ClaimTarget | null;
     /** Workspace group to expand + scroll into view on open (#3020). */
     focusWorkspace?: "repo-overrides" | null;
     /** WS liveness for the rail footer's ● live/offline dot. */
@@ -572,6 +576,7 @@
         hidden={active !== "session"}
       >
         <SettingsSessionPanel
+          focusCredits={active === "session" && focusCredits}
           {payload}
           {query}
           {fableAvailable}
@@ -706,6 +711,7 @@
         hidden={active !== "diagnose"}
       >
         <SettingsDiagnosePanel
+          {claimTarget}
           {initialDiagnostics}
           {query}
           onherdrupdate={() => onherdrupdate?.()}

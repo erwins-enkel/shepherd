@@ -120,6 +120,25 @@ function harness(provider: AgentProvider, shell = false) {
   return { svc, store, target, sibling, starts, sent, stopped, failSend };
 }
 
+test.each(["review", "edit"])(
+  "automatic Go ends questions until a %s returns Codex to planning",
+  async (reason) => {
+    rollout("native-target", "target");
+    const h = harness("codex");
+    const id = h.target.id;
+    expect(await h.svc.releasePlanGate(id, { automatic: true })).toBe(true);
+    expect(h.sent.map((part) => part.text).join("")).toContain("interactive question rule ends");
+    h.store.putPlanGate({ ...h.store.getPlanGate(id)!, approved: false });
+    const result =
+      reason === "review"
+        ? await h.svc.regatePlanGate(id)
+        : await h.svc.regateForPlanEdit(id, "Operator edit");
+    expect(result).toBe(true);
+    expect(h.sent.map((part) => part.text).join("")).toContain("request_user_input_async");
+    expect(h.starts).toHaveLength(1);
+  },
+);
+
 for (const provider of ["claude", "codex"] as const) {
   for (const shell of [false, true]) {
     test(`shared-cwd ${provider}: approval revives ${shell ? "shell husk" : "exited planner"} and leaves siblings alone`, async () => {

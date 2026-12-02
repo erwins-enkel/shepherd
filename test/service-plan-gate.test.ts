@@ -355,3 +355,18 @@ test("#1947 the density budget states no numeric size cap", () => {
     expect(budget.toLowerCase()).not.toContain("no more than");
   }
 });
+
+test("Codex delivers one question directive across attended task modes", () => {
+  for (const opts of [
+    {},
+    { planGate: "interactive" as const },
+    { research: true },
+    { epicAuthoring: "shape" },
+  ]) {
+    const prompt = composeSystemPrompt(false, { agentProvider: "codex", ...opts });
+    expect(prompt.match(/request_user_input_async/g)).toHaveLength(1);
+  }
+  expect(composeSystemPrompt(true, { agentProvider: "codex" })).not.toContain(
+    "request_user_input_async",
+  );
+});

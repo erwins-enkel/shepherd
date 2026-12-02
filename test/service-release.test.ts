@@ -100,6 +100,21 @@ function harness(opts: {
   return { svc, setPhaseCalls, emitted, sent, approvals, goals };
 }
 
+test.each([true, false])(
+  "automatic Codex Go ends questions with queue enabled=%s",
+  async (buildQueueEnabled) => {
+    const h = harness({
+      session: sess({ agentProvider: "codex" }),
+      gate: { approved: true },
+      buildQueueEnabled,
+    });
+    expect(await h.svc.releasePlanGate("s1", { automatic: true })).toBe(true);
+    const text = h.sent.map((s) => s.text).join("");
+    expect(text).toContain("interactive question rule ends");
+    expect(text).not.toContain("only the user can make, ask");
+  },
+);
+
 test("releasePlanGate flips phase + steers ONLY when approved and planning", async () => {
   // not yet approved → no-op
   const notApproved = harness({ session: sess(), gate: { approved: false } });

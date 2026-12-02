@@ -120,7 +120,7 @@ export function bootstrapDirective(args: {
   if (!args.stack) return `You are running as an attended BOOTSTRAP task.\n${NO_STACK}`;
   const ask =
     args.agentProvider === "codex"
-      ? "ask the operator in chat and wait for the answer"
+      ? "use the interactive question instructions"
       : "use AskUserQuestion";
   return [
     "You are running as an attended BOOTSTRAP task (P1+P2): turn the PRD and the design export " +
@@ -220,7 +220,7 @@ export function bootstrapP3Directive(args: {
 }): string {
   const ask =
     args.agentProvider === "codex"
-      ? "ask the operator in chat and wait for the answer"
+      ? "use the interactive question instructions"
       : "use AskUserQuestion";
   return [
     "You are running as an attended BOOTSTRAP task, phase P3: sweep the PRD against the design " +
@@ -253,11 +253,15 @@ export function bootstrapP3Directive(args: {
     indent(POSTGRES_APP_CONTRACT),
     postgresStatusLine(args.postgres ?? POSTGRES_UNKNOWN),
     "",
-    "## Grill — one numbered round",
-    "Post ALL open decisions as ONE numbered list in chat. Each item: the question, your proposed " +
-      "default, and the PRD section or screen it comes from. Do not use AskUserQuestion for this " +
-      "list (it caps at four questions). The operator answers by number or accepts the defaults; " +
-      "ask follow-ups only for answers that open new questions.",
+    args.agentProvider === "codex"
+      ? "## Grill — one decision at a time"
+      : "## Grill — one numbered round",
+    args.agentProvider === "codex"
+      ? "Use the interactive question instructions for each open decision. Give your proposed default and the PRD section or screen it comes from."
+      : "Post ALL open decisions as ONE numbered list in chat. Each item: the question, your proposed " +
+        "default, and the PRD section or screen it comes from. Do not use AskUserQuestion for this " +
+        "list (it caps at four questions). The operator answers by number or accepts the defaults; " +
+        "ask follow-ups only for answers that open new questions.",
     "",
     "## Deliverable (one PR)",
     "- `docs/decisions/0002-product-decisions.md`: the numbered decisions (question, answer, " +

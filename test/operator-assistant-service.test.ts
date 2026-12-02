@@ -578,6 +578,10 @@ test.skipIf(!Bun.which("codex"))(
         `CODEX_HOME=${join(dir, ".codex-runtime", session.id)}`,
       );
       const runtimeConfig = join(dir, ".codex-runtime", session.id, "config.toml");
+      const brief = () =>
+        (Bun.TOML.parse(readFileSync(runtimeConfig, "utf8")) as { developer_instructions: string })
+          .developer_instructions;
+      expect(brief()).toContain("request_user_input_async");
       expect(
         (Bun.TOML.parse(readFileSync(runtimeConfig, "utf8")) as any).mcp_servers.shepherd
           .default_tools_approval_mode,
@@ -599,6 +603,7 @@ test.skipIf(!Bun.which("codex"))(
         (Bun.TOML.parse(readFileSync(runtimeConfig, "utf8")) as any).mcp_servers.shepherd
           .default_tools_approval_mode,
       ).toBe("approve");
+      expect(brief()).toContain("request_user_input_async");
       expect(calls.starts[1]!.argv).toContain("native-fixture");
       expect(calls.starts[1]!.argv).toContain("gpt-6-astra");
       codexMissing = true;

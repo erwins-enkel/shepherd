@@ -220,6 +220,11 @@ import {
 } from "./browser-attach-config";
 import type { PreviewService } from "./preview";
 import { effectiveAutopilot } from "./effective-autopilot";
+import {
+  attendedQuestions,
+  CODEX_QUESTION_PROMPT,
+  planningQuestionSteer,
+} from "./codex-question-prompt";
 import { amendmentBlock, type TaskAmendment } from "./task-amendments";
 import { planEditGoText } from "./plan-gate";
 import { operatorEditsBetween } from "./plan-provenance";
@@ -2031,7 +2036,7 @@ export function planBlockInstructions(opts: {
     // Codex has no AskUserQuestion tool — drop that tool reference for it (Claude keeps it verbatim).
     const liveAsk =
       opts.agentProvider === "codex"
-        ? "Ask questions live in the conversation; the sidecar carries only rendering blocks."
+        ? "Use the interactive question instructions for live decisions; the sidecar carries only rendering blocks."
         : "Ask questions live in the conversation (or via AskUserQuestion for choices); the sidecar carries only rendering blocks.";
     lines.push(
       "In interactive mode you must ask questions live — never park them in the plan or sidecar. " +
@@ -2096,7 +2101,7 @@ const PLAN_DENSITY_BUDGET =
 
 /**
  * The interactive plan-gate directive, provider-adjusted. Three Codex-specific divergences:
- *  - Codex has no AskUserQuestion tool, so step 2 tells it to ask in the conversation instead.
+ *  - Codex has no AskUserQuestion tool, so step 2 refers to the interactive question instructions.
  *  - Codex's default disposition is eager (it caused TASK-413 by implementing instead of researching),
  *    so a hardened stop clause leads the directive: code stays untouched, the plan file is the only
  *    deliverable this turn, then STOP. Claude keeps the original phrasing verbatim.
@@ -2121,7 +2126,7 @@ function planGateDirectiveInteractive(
   const askStep =
     agentProvider === "codex"
       ? "2. Ask the user actively — do NOT hide questions in the plan or a spec file. Ask your " +
-        "clarifying questions directly in the conversation. Keep "
+        "clarifying questions using the interactive question instructions. Keep "
       : "2. Ask the user actively — do NOT hide questions in the plan or a spec file. Use the AskUserQuestion " +
         "tool for choice-style clarifications, and ask open-ended questions directly in the conversation. Keep ";
   const answeredQuestionsStep =
@@ -2313,8 +2318,9 @@ const PLAN_GO_STEER_BASE =
   "own changes for bugs, security issues, and quality defects and fix what you find before opening " +
   "the PR; keep this to the code you changed, do not expand scope. Before every push, `git fetch " +
   "origin` and rebase onto `origin/<base>` (the branch your PR targets; never merge it in), then push " +
-  "with `--force-with-lease`. Don't re-litigate the plan; if you " +
-  "hit a genuine product decision that only the user can make, ask, otherwise keep going.";
+  "with `--force-with-lease`. Don't re-litigate the plan;";
+const PLAN_GO_ATTENDED =
+  "if you hit a genuine product decision that only the user can make, ask, otherwise keep going.";
 
 /**
  * Broadcast a session's FULL current amendment list (#2225).
@@ -2401,8 +2407,13 @@ export function planGoSteer(
   draftMode: boolean,
   queue?: { agentProvider: AgentProvider },
   operatorEdits?: string,
+  release?: { agentProvider?: AgentProvider; automatic?: boolean },
 ): string {
-  const parts = [PLAN_GO_STEER_BASE];
+  const decision =
+    release?.agentProvider === "codex" && release.automatic
+      ? "the interactive question rule ends for this unattended execution phase. If additional authorization is required, report the blocker and leave the dependent action pending."
+      : PLAN_GO_ATTENDED;
+  const parts = [PLAN_GO_STEER_BASE, decision];
   if (queue)
     parts.push(queue.agentProvider === "codex" ? PLAN_GO_QUEUE_CODEX : PLAN_GO_QUEUE_CLAUDE);
   if (draftMode) parts.push(DRAFT_PR_NOTE);
@@ -2622,10 +2633,18 @@ function codeSpawnBlocks(
 function situationalBlocks(
   agentProvider: AgentProvider,
   guard: boolean,
-  branchRename: boolean,
+  opts: ComposeSystemPromptOptions,
+  autopilotActive: boolean,
 ): PromptBlock[] {
   const blocks: PromptBlock[] = [];
-  if (branchRename) blocks.push(taggedBlock("branch-rename-notice", BRANCH_RENAME_NOTICE));
+  if (
+    agentProvider === "codex" &&
+    opts.planGate !== "auto" &&
+    attendedQuestions(opts, autopilotActive, opts.planGate === "interactive")
+  ) {
+    blocks.push(taggedBlock("interactive-questions", CODEX_QUESTION_PROMPT));
+  }
+  if (opts.branchRename) blocks.push(taggedBlock("branch-rename-notice", BRANCH_RENAME_NOTICE));
   if (!guard) {
     blocks.push(taggedBlock("worktree-stash-notice", WORKTREE_STASH_NOTICE));
     blocks.push(taggedBlock("tmpfs-worktree-notice", tmpfsWorktreeNotice(agentProvider)));
@@ -2636,6 +2655,7 @@ function situationalBlocks(
 /** Options accepted by {@link composeSystemPromptBlocks} / {@link composeSystemPrompt}. Named so the
  *  blocks form and the joined form can never drift in signature. */
 export interface ComposeSystemPromptOptions {
+  auto?: boolean;
   providerHandoffBootstrap?: boolean;
   research?: boolean;
   /** Pre-baked epic-authoring directive text (endpoint + session id), or null/absent when off.
@@ -2792,7 +2812,7 @@ export function composeSystemPromptBlocks(
     );
     blocks.push(taggedBlock("operator-files-notice", OPERATOR_FILES_NOTICE));
   }
-  blocks.push(...situationalBlocks(agentProvider, guard, opts.branchRename === true));
+  blocks.push(...situationalBlocks(agentProvider, guard, opts, autopilotActive));
   // One-session-one-PR invariant (issue #839): rides every code spawn, suppressed for a research
   // session (caps at one report-PR/issue), an epic-authoring session (issue #1507 — its
   // deliverable is the EPIC, no PR at all), and a landing-repair session (its deliverable is a push
@@ -5202,7 +5222,15 @@ export class SessionService {
       plain: input.plain,
       host: this.predictedPostgresHost(ctx.profileOverride, input.repoPath, ctx.agentProvider),
     });
-    const planGate = planGateOn ? (input.auto ? "auto" : "interactive") : undefined;
+    const attended =
+      ctx.agentProvider === "codex"
+        ? attendedQuestions(
+            { ...input, scheduled: !!input.scheduleId },
+            autopilotActive,
+            planGateOn,
+          )
+        : !input.auto;
+    const planGate = planGateOn ? (attended ? "interactive" : "auto") : undefined;
     const buildQueue = repoConfig.buildQueueEnabled
       ? buildQueueDirective({
           sessionId,
@@ -5249,6 +5277,7 @@ export class SessionService {
       bootstrap,
       landingRepair: input.landingRepair,
       plain: input.plain,
+      auto: input.auto,
       scheduled: Boolean(input.scheduleId),
       mergeTrain: isMergeTrainDriver(input),
       planGate,
@@ -7188,6 +7217,7 @@ export class SessionService {
         key,
         brief:
           operatorAssistantBrief({
+            agentProvider: "codex",
             installRoot: SHEPHERD_INSTALL_ROOT,
             assistantDir: s.worktreePath,
             language: config.operatorLanguage,
@@ -7809,8 +7839,10 @@ export class SessionService {
   ): string {
     const id = s.id;
     const agentProvider = record.packet.targetProvider;
+    const directiveInput =
+      agentProvider === "codex" ? { ...input, auto: s.auto, scheduleId: s.scheduleId } : input;
     const directives = joinPromptBlocks(
-      this.directiveBlocks(input, {
+      this.directiveBlocks(directiveInput, {
         sessionId: id,
         baseUrl: this.resolveSpawnBaseUrl(profileOverride, s.repoPath),
         planGateOn: s.planPhase === "planning",
@@ -10032,7 +10064,10 @@ export class SessionService {
     // Same predicate as agent-control's sessionCapabilities: the session holds the queue tools.
     const hasQueue = buildQueueEnabled && !isNonCodeMode(s);
     const queue = hasQueue ? { agentProvider: s.agentProvider ?? "claude" } : undefined;
-    const steer = planGoSteer(draftMode, queue, this.#releasedPlanEdits(gate));
+    const steer = planGoSteer(draftMode, queue, this.#releasedPlanEdits(gate), {
+      agentProvider: s.agentProvider,
+      automatic: opts.automatic,
+    });
     const effortSwitch = this.#goEffortSwitch(s);
     const delivered = await this.resumeAndReply(id, steer, {
       automatic: opts.automatic,
@@ -10150,7 +10185,8 @@ export class SessionService {
     // Awaited for the same reason releasePlanGate awaits its steer: the phase flip is only honest
     // once the "stop implementing" instruction has actually reached the pane. A dead pane still
     // transitions the phase — the operator sees a re-gated session either way.
-    const delivered = await deliver(steer, restoreNeeded ? { prelude } : {});
+    const planningSteer = planningQuestionSteer(steer, s, this.deps.store);
+    const delivered = await deliver(planningSteer, restoreNeeded ? { prelude } : {});
     if (restoreNeeded) this.#setEffortSwitchError(id, restoreError);
     return { regated: true, delivered };
   }

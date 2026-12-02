@@ -85,6 +85,70 @@ async function answer(result: AnswerAskResult | Error, toolUseId = `toolu_${++se
 }
 
 describe("AskQuestionDialog", () => {
+  it("shows a nearby Codex message separately without resetting the chosen answer", async () => {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    await page.viewport(360, 500);
+    try {
+      const entry = {
+        session: session("s1", { agentProvider: "codex" }),
+        ask: ask("codex_nearby", "Should I do this now?"),
+      };
+      const { container, rerender, onclose } = await mountWithRerender([entry]);
+      const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+      await page.elementLocator(radios[1]!).click();
+
+      const nearbyMessage = "The tests are still running.\n\n<em>Log:</em> " + "x".repeat(220);
+      await rerender({
+        entries: [{ ...entry, ask: { ...entry.ask, nearbyMessage } }],
+        focusId: "s1",
+        onclose,
+      });
+
+      const notice = page.getByText(
+        /Relation to the question unconfirmed|Bezug zur Frage unbestätigt/,
+      );
+      await expect.element(notice).toBeInTheDocument();
+      const section = notice.element().closest("aside");
+      const form = container.querySelector(".qf-form")!;
+      expect(section?.textContent).toContain(nearbyMessage);
+      expect(section?.querySelector("em")).toBeNull();
+      expect(form.textContent).not.toContain("The tests are still running.");
+      expect(section?.nextElementSibling).toBe(form);
+      const detail = container.querySelector(".detail")!;
+      expect(detail.scrollWidth).toBe(detail.clientWidth);
+      expect(detail.scrollHeight).toBeGreaterThan(detail.clientHeight);
+
+      await expect.element(page.elementLocator(radios[1]!)).toBeChecked();
+      await page
+        .elementLocator(container.querySelector<HTMLButtonElement>("button.primary")!)
+        .click();
+      expect(answerAsk).toHaveBeenCalledWith(
+        "s1",
+        "codex_nearby",
+        [{ blockId: "codex_nearby", questionId: "0", optionIndices: [1] }],
+        expect.any(String),
+      );
+    } finally {
+      await page.viewport(viewport.width, viewport.height);
+    }
+  });
+
+  it("preserves the full Claude question and option descriptions with their paragraphs", async () => {
+    const pending = ask("claude_paragraphs", "First line.\n\nWhich option do you want?");
+    const description = "First paragraph.\n\nSecond paragraph, with the full description.";
+    pending.questions[0]!.options[0]!.description = description;
+    const { container } = await mount([
+      { session: session("s1", { agentProvider: "claude" }), ask: pending },
+    ]);
+    const prompt = container.querySelector(".qf-prompt")!;
+    const option = container.querySelector(".qf-option-desc")!;
+    expect(prompt.textContent).toBe(pending.questions[0]!.question);
+    expect(option.textContent).toBe(description);
+    expect(getComputedStyle(prompt).whiteSpace).toBe("pre-wrap");
+    expect(getComputedStyle(option).whiteSpace).toBe("pre-wrap");
+    expect(container.querySelector("aside")).toBeNull();
+  });
+
   it("posts the answers keyed to the tool_use id, closes, and toasts the verified result", async () => {
     const onclose = await answer("verified", "toolu_9");
     expect(onclose).toHaveBeenCalledTimes(1);

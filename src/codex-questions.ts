@@ -19,7 +19,11 @@ interface Entry {
 }
 
 function publicCodexAsk(ask: CodexAsk): PendingAsk {
-  return { toolUseId: ask.toolUseId, questions: ask.questions };
+  return {
+    toolUseId: ask.toolUseId,
+    questions: ask.questions,
+    ...(ask.nearbyMessage === undefined ? {} : { nearbyMessage: ask.nearbyMessage }),
+  };
 }
 
 /** Incremental, read-only observer of the proven conversation. No cwd/latest-file fallback. */

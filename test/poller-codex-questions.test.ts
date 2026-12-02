@@ -75,6 +75,19 @@ test("Codex poller publishes queued questions while working and clears native re
   expect(poller.blockSnapshot()[s.id]?.ask).toEqual(ASK);
   await poller.tick();
   expect(blocks.filter(Boolean)).toHaveLength(1);
+
+  const updated = { ...ASK, nearbyMessage: "The tests are still running." };
+  asks = [updated];
+  await poller.tick();
+  expect(blocks.at(-1)?.asks).toEqual([updated]);
+  expect(blocks.at(-1)?.ask).toEqual(updated);
+  asks = [ASK];
+  await poller.tick();
+  expect(blocks.at(-1)?.asks).toEqual([ASK]);
+  expect(blocks.at(-1)?.ask).toEqual(ASK);
+  await poller.tick();
+  expect(blocks.filter(Boolean)).toHaveLength(3);
+
   readFailed = true;
   now += 5000;
   await poller.tick();

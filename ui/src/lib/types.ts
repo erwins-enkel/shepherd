@@ -804,6 +804,7 @@ export interface AskQuestion {
 export interface PendingAsk {
   toolUseId: string;
   questions: AskQuestion[];
+  nearbyMessage?: string;
 }
 
 /** Mirrors server `PendingPlan` (src/plan-approval.ts). `plan` is untrusted agent text: plain text only. */

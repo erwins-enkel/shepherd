@@ -19,6 +19,14 @@ interface Request {
   nativeIds: string[];
   answers: Map<number, string[]>;
   closed: boolean;
+  nearbyMessage?: string;
+}
+
+interface NearbyMessageSearch {
+  turnId: string;
+  requestId: string;
+  /** Keep the finished search for this turn so a duplicate event cannot reopen it. */
+  phase: "call" | "waiting" | "finished";
 }
 
 const object = (v: unknown): Record<string, unknown> | null =>
@@ -92,13 +100,20 @@ function parseOptions(value: unknown, mode: Request["mode"]): AskQuestion["optio
 /** Rollout evidence only. A candidate is not actionable until corroborated by the live TUI. */
 export class CodexQuestionState {
   private requests = new Map<string, Request>();
+  private nearbySearch?: NearbyMessageSearch;
 
   ingest(raw: unknown): void {
     const record = object(raw);
     const p = object(record?.payload);
     if (!p) return;
-    if (record?.type === "response_item") this.response(p);
-    if (record?.type === "event_msg") this.event(p);
+    if (record?.type === "response_item") {
+      this.response(p);
+      this.observeNearbyResponse(p);
+    }
+    if (record?.type === "event_msg") {
+      this.event(p);
+      this.observeNearbyEvent(p);
+    }
   }
 
   private event(p: Record<string, unknown>): void {
@@ -129,6 +144,97 @@ export class CodexQuestionState {
     } else if (p.type === "function_call_output" && typeof p.call_id === "string") {
       this.syncReply(p.call_id, p.output);
     } else if (p.type === "message" && p.role === "user") this.userContent(p.content);
+  }
+
+  private observeNearbyEvent(p: Record<string, unknown>): void {
+    if (p.type === "task_started") {
+      this.nearbySearch = undefined;
+      return;
+    }
+    const turnId = p.turn_id;
+    if (typeof turnId === "string" && turnId !== this.nearbySearch?.turnId)
+      this.finishNearbySearch();
+    if (p.type === "task_complete" || p.type === "turn_aborted") this.finishNearbySearch();
+    if (p.type !== "item_completed") return;
+    const item = object(p.item);
+    if (item?.type === "UserMessage") this.finishNearbySearch();
+    if (item?.type !== "AgentMessage") return;
+    if (item.delivery === "async") this.recordAsyncQuestion(turnId, item.id, true);
+    else this.captureNearbyMessage(turnId, item);
+  }
+
+  private observeNearbyResponse(p: Record<string, unknown>): void {
+    if (p.type === "function_call" && p.name === "request_user_input_async") {
+      const turnId = object(p.internal_chat_message_metadata_passthrough)?.turn_id;
+      this.recordAsyncQuestion(turnId, p.call_id, false);
+      return;
+    }
+    if (p.type === "function_call_output" && p.call_id === this.nearbySearch?.requestId) return;
+    if (
+      p.type === "function_call" ||
+      p.type === "function_call_output" ||
+      p.type === "custom_tool_call" ||
+      p.type === "custom_tool_call_output" ||
+      (p.type === "message" && p.role === "user")
+    )
+      this.finishNearbySearch();
+  }
+
+  private finishNearbySearch(): void {
+    if (this.nearbySearch) this.nearbySearch.phase = "finished";
+  }
+
+  private recordAsyncQuestion(turnId: unknown, requestId: unknown, native: boolean): void {
+    if (typeof turnId !== "string" || !turnId || typeof requestId !== "string" || !requestId) {
+      this.finishNearbySearch();
+      return;
+    }
+    if (this.nearbySearch?.turnId !== turnId)
+      this.nearbySearch = { turnId, requestId, phase: "call" };
+    const search = this.nearbySearch;
+    if (search.requestId !== requestId) {
+      const first = this.requests.get(search.requestId);
+      if (first) delete first.nearbyMessage;
+      this.finishNearbySearch();
+      return;
+    }
+    if (!native || search.phase !== "call") return;
+    const [request, another] = this.openAsyncQuestions();
+    search.phase =
+      request?.id === requestId && !another && request.questions.length === 1
+        ? "waiting"
+        : "finished";
+  }
+
+  private openAsyncQuestions(): Request[] {
+    return [...this.requests.values()].filter(
+      (r) => r.mode === "async" && !r.closed && r.answers.size < r.questions.length,
+    );
+  }
+
+  private captureNearbyMessage(turnId: unknown, item: Record<string, unknown>): void {
+    const search = this.nearbySearch;
+    if (!search) return;
+    const waiting = search.phase === "waiting";
+    this.finishNearbySearch();
+    if (
+      !waiting ||
+      turnId !== search.turnId ||
+      item.phase !== "commentary" ||
+      !Array.isArray(item.content)
+    )
+      return;
+    const [request, another] = this.openAsyncQuestions();
+    if (request?.id !== search.requestId || another) return;
+    const text = item.content
+      .flatMap((raw: unknown) => {
+        const block = object(raw);
+        return block?.type === "Text" && typeof block.text === "string" && block.text.trim()
+          ? [block.text]
+          : [];
+      })
+      .join("\n\n");
+    if (text) request.nearbyMessage = text;
   }
 
   private syncReply(id: string, output: unknown): void {
@@ -207,6 +313,7 @@ export class CodexQuestionState {
                 indices,
                 nativeIds: indices.map((i) => r.nativeIds[i]!),
                 questions: indices.map((i) => r.questions[i]!),
+                ...(r.nearbyMessage === undefined ? {} : { nearbyMessage: r.nearbyMessage }),
               },
             ]
           : [];

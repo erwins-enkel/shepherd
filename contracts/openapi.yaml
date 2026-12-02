@@ -1504,6 +1504,9 @@ components:
         questions:
           type: array
           items: { $ref: "#/components/schemas/AskQuestion" }
+        nearbyMessage:
+          type: string
+          description: Adjacent untrusted chat text with no confirmed relation to the question.
     AskQuestion:
       type: object
       additionalProperties: true

@@ -6928,6 +6928,7 @@
   "ask_center_open_session": "Session öffnen",
   "ask_center_waiting": "wartet seit {age}",
   "ask_center_prompt_label": "Prompt",
+  "ask_center_nearby_message_label": "Benachbarte Chatnachricht · Bezug zur Frage unbestätigt",
   "ask_center_position": "Frage {index} von {count}",
   "feat_ask_center_title": "Fragen zeigen, wer fragt",
   "feat_ask_center_body": "Wenn Claude eine Frage stellt, nennt der Antwortdialog jetzt Repo, Task und Session, dazu Agent, Modell, Branch und den ursprünglichen Prompt. Offene Fragen anderer Sessions stehen daneben, nach Repo gruppiert, und lassen sich nacheinander beantworten.",

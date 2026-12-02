@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { shepherdRuntimeDir } from "../src/runtime-dir";
 import { SessionStore } from "../src/store";
-import { buildWrappedArgv, sanitizeHerdrAgentName } from "../src/herdr";
+import { buildWrappedArgv, sanitizeHerdrAgentName, type HerdrStartOptions } from "../src/herdr";
 import { readFile as readFileAsync, stat as statAsync } from "node:fs/promises";
 import {
   SessionService,
@@ -12462,7 +12462,7 @@ test("a fresh Codex relaunch follows the family while a pin or explicit default 
     expect(first.model).toBe("gpt-6.2-sol");
     expect(store.get(first.id)?.launchMetadata?.submittedChoices.model).toBe(alias);
     expect(first.launchMetadata?.agent.model).toBe(first.model);
-    expect(calls.started[0]?.argv.slice(0, 1)).toEqual(["/test/codex"]);
+    expect(calls.started[0]?.argv).toContain("/test/codex");
     expect(calls.started[0]?.argv).toContain("gpt-6.2-sol");
 
     model = "gpt-6.3-sol";
@@ -12528,4 +12528,84 @@ test("the Codex Fast settings preview checks the concrete model for a family", a
   expect(await service.codexFastAvailability("/repo", "codex-latest-terra")).toEqual({
     tier: "priority",
   });
+});
+
+test("Codex family starts preserve proxy and CA settings without putting proxy credentials in argv", async () => {
+  const values = {
+    HTTPS_PROXY: "http://test-user:test-proxy-password@proxy.example:8080",
+    NO_PROXY: "localhost",
+    SSL_CERT_FILE: "/test/company-ca.pem",
+  };
+  const secretDir = mkdtempSync(join(tmpdir(), "shepherd-family-proxy-"));
+  const previous = Object.fromEntries(
+    [...Object.keys(values), "SSL_CERT_DIR"].map((name) => [name, process.env[name]]),
+  );
+  Object.assign(process.env, values);
+  delete process.env.SSL_CERT_DIR;
+  try {
+    let checkedAgent = false;
+    const { service } = relaunchHarness(new SessionStore(":memory:"), "chatgpt", {
+      agentSpawnDir: secretDir,
+      codexSpeedBinary: () => "/test/codex",
+      probeCodexFamily: async (context) => {
+        expect(context.env).toMatchObject(values);
+        expect(context.env.SSL_CERT_DIR).toBeUndefined();
+        return { model: "gpt-6.2-sol", fingerprint: "config" };
+      },
+      herdr: {
+        listAsync: async () => [],
+        start: async (
+          _name: string,
+          _cwd: string,
+          argv: string[],
+          env?: Record<string, string>,
+          opts?: HerdrStartOptions,
+        ) => {
+          const index = argv.indexOf("/test/codex");
+          expect(index).toBeGreaterThan(0);
+          expect(opts?.unsetEnv).not.toContain("HTTPS_PROXY");
+          expect(opts?.unsetEnv).toContain("SSL_CERT_DIR");
+          const wrapped = buildWrappedArgv(
+            [
+              ...argv.slice(0, index),
+              "/bin/sh",
+              "-c",
+              'test -z "${SSL_CERT_DIR+x}" && printf "%s\\n" "$HTTPS_PROXY" "$NO_PROXY" "$SSL_CERT_FILE"',
+            ],
+            env,
+            opts?.unsetEnv,
+          );
+          expect(wrapped.join(" ")).not.toContain("test-proxy-password");
+          const child = Bun.spawnSync(wrapped.slice(wrapped.indexOf("env")), {
+            env: {
+              ...process.env,
+              HTTPS_PROXY: "http://different-proxy",
+              NO_PROXY: "",
+              SSL_CERT_FILE: "",
+              SSL_CERT_DIR: "/different-ca-directory",
+            },
+          });
+          expect(child.exitCode).toBe(0);
+          expect(child.stdout.toString().trim().split("\n")).toEqual(Object.values(values));
+          checkedAgent = true;
+          return { terminalId: "family", agentStatus: "working" } as never;
+        },
+      } as never,
+    });
+    await service.create({
+      repoPath: "/repo",
+      baseBranch: "main",
+      prompt: "fresh",
+      agentProvider: "codex",
+      model: "codex-latest-sol",
+      images: [],
+    });
+    expect(checkedAgent).toBe(true);
+  } finally {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(secretDir, { recursive: true, force: true });
+  }
 });

@@ -22,16 +22,18 @@ const AUTH_ENV = [
   "OPENAI_ACCESS_TOKEN",
   "CODEX_AUTH_TOKEN",
 ] as const;
-const NETWORK_ENV = [
-  "OPENAI_BASE_URL",
-  "CHATGPT_BASE_URL",
+const ENDPOINT_ENV = ["OPENAI_BASE_URL", "CHATGPT_BASE_URL"] as const;
+const PROXY_ENV = new Set([
   "HTTP_PROXY",
   "HTTPS_PROXY",
   "ALL_PROXY",
-  "NO_PROXY",
   "http_proxy",
   "https_proxy",
   "all_proxy",
+]);
+const NETWORK_ENV = [
+  ...PROXY_ENV,
+  "NO_PROXY",
   "no_proxy",
   "SSL_CERT_FILE",
   "SSL_CERT_DIR",
@@ -44,12 +46,13 @@ export interface CodexFamilyLaunchContext {
   configArgs: string[];
   env: NodeJS.ProcessEnv;
   overlay: Record<string, string>;
+  proxyEnv: Record<string, string>;
   unsetEnv: string[];
 }
 
 export function affectsCodexFamilyContext(name: string): boolean {
   return (
-    [...CONFIG_ENV, ...AUTH_ENV, ...NETWORK_ENV].some((key) => key === name) ||
+    [...CONFIG_ENV, ...AUTH_ENV, ...ENDPOINT_ENV, ...NETWORK_ENV].some((key) => key === name) ||
     /^(?:CODEX_|OPENAI_|XDG_|LD_|DYLD_)/.test(name)
   );
 }
@@ -75,17 +78,19 @@ export function codexFamilyLaunchContext(
     HOME: process.env.HOME || homedir(),
     CODEX_HOME: resolve(cwd, codexHome()),
   };
-  // The pane can inherit a different login or network override than the server.
-  const unsetEnv: string[] = [...AUTH_ENV, ...NETWORK_ENV];
-  for (const key of CONFIG_ENV.slice(3)) {
+  // Keep the server's network configuration. Proxy URLs can carry credentials, so pass them
+  // through the session's secret launcher instead of the env assignments in herdr argv.
+  const proxyEnv: Record<string, string> = {};
+  const unsetEnv: string[] = [...AUTH_ENV, ...ENDPOINT_ENV];
+  for (const key of [...CONFIG_ENV.slice(3), ...NETWORK_ENV]) {
     const value = process.env[key];
     if (value === undefined) unsetEnv.push(key);
-    else overlay[key] = value;
+    else (PROXY_ENV.has(key) ? proxyEnv : overlay)[key] = value;
   }
-  const env = { ...process.env, ...overlay };
+  const env = { ...process.env, ...overlay, ...proxyEnv };
   for (const name of unsetEnv) delete env[name];
   const configArgs = argv
     .slice(0, -1)
     .flatMap((arg, i) => (arg === "-c" ? [arg, argv[i + 1]!] : []));
-  return { binary: resolve(cwd, binary), cwd, configArgs, env, overlay, unsetEnv };
+  return { binary: resolve(cwd, binary), cwd, configArgs, env, overlay, proxyEnv, unsetEnv };
 }

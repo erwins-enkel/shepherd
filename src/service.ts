@@ -3890,15 +3890,24 @@ export class SessionService {
   > {
     const hook = await this.runSpawnHookPatch(innerArgv, ctx, envParts);
     if ("holdReason" in hook) return hook;
-    const secrets = await this.prepareAgentSecrets(ctx, postgresHost);
-    if ("holdReason" in secrets) return secrets;
     const slotShimEnv = await this.slotShimEnv(ctx.agentProvider);
+    const context = ctx.codexFamily
+      ? codexFamilyLaunchContext(
+          ctx.codexFamily,
+          ctx.worktreePath,
+          innerArgv,
+          slotShimEnv.PATH ?? process.env.PATH ?? "",
+          this.deps.codexSpeedBinary,
+        )
+      : null;
+    const secrets = await this.prepareAgentSecrets(ctx, postgresHost, context?.proxyEnv);
+    if ("holdReason" in secrets) return secrets;
     const family = await this.prepareFamilyArgv(
       innerArgv,
       { ...hook, secrets },
       ctx,
       envParts.willWrap,
-      slotShimEnv.PATH,
+      context,
     );
     const speed = await this.prepareCodexSpawnSpeed(
       family?.argv ?? innerArgv,
@@ -4137,14 +4146,14 @@ export class SessionService {
     hook: { finalInnerArgv: string[]; patchEnv: Record<string, string>; secrets: AgentSecretsPrep },
     ctx: Parameters<SessionService["prepareSpawn"]>[1],
     willWrap: boolean,
-    slotPath?: string,
+    context: CodexFamilyLaunchContext | null,
   ) {
     const family = ctx.codexFamily;
     if (!family) return;
     if (
       willWrap ||
       hook.finalInnerArgv.length !== argv.length ||
-      [...Object.keys(hook.patchEnv), ...hook.secrets.names].some(affectsCodexFamilyContext)
+      [...Object.keys(hook.patchEnv), ...hook.secrets.operatorNames].some(affectsCodexFamilyContext)
     ) {
       throw new CodexFamilyModelError(
         family,
@@ -4152,13 +4161,6 @@ export class SessionService {
         "launch arguments, environment or sandbox differ from the catalog context. Choose a fixed model version.",
       );
     }
-    const context = codexFamilyLaunchContext(
-      family,
-      ctx.worktreePath,
-      argv,
-      slotPath ?? process.env.PATH ?? "",
-      this.deps.codexSpeedBinary,
-    );
     if (!context) {
       throw new CodexFamilyModelError(family, "catalog", "could not find the local Codex CLI.");
     }
@@ -4683,12 +4685,13 @@ export class SessionService {
 
   /** This task spawn's per-repo agent secret dir (#4122): written fresh (or a stale one removed)
    *  from the repo's current secrets, plus the session's Postgres env when Shepherd injects it
-   *  (#4238; its values win over same-named operator secrets). The Operator Assistant never gets
-   *  them. Values never leave the 0600 files — a write failure holds the spawn with a value-free
-   *  reason. */
+   *  (#4238; its values win over same-named operator secrets). Codex family launches also pass the
+   *  catalog probe's proxy settings through this launcher. The Operator Assistant never gets these
+   *  files. A write failure holds the spawn with a value-free reason. */
   private async prepareAgentSecrets(
     ctx: { sessionId: string; repoPath: string; operatorAssistant?: boolean; plain?: boolean },
     postgresHost: string | null = null,
+    proxyEnv?: Record<string, string>,
   ): Promise<AgentSecretsPrep | { holdReason: string }> {
     if (ctx.operatorAssistant)
       return { dir: undefined, names: [], operatorNames: [], repoKey: ctx.repoPath };
@@ -4703,7 +4706,7 @@ export class SessionService {
         `[agent-secrets] ${ctx.sessionId}: Postgres env shadows secret(s) ${shadowed.join(", ")}`,
       );
     const operatorNames = Object.keys(operator).filter((n) => !(n in pgEnv));
-    const entries = { ...operator, ...pgEnv };
+    const entries = { ...proxyEnv, ...operator, ...pgEnv };
     try {
       const dir = await writeSessionSecretDir(this.agentSecretBaseDir(), ctx.sessionId, entries);
       return dir

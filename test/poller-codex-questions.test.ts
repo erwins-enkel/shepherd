@@ -30,8 +30,10 @@ test("Codex poller publishes queued questions while working and clears native re
     herdrSession: "s",
     herdrAgentId: "t",
     agentProvider: "codex",
+    operatorAssistant: true,
   });
   let asks = [ASK];
+  let recheck: PendingAsk[] = [ASK];
   let visible = asks;
   const blocks: (BlockReason | null)[] = [];
   let readFailed = false;
@@ -68,6 +70,7 @@ test("Codex poller publishes queued questions while working and clears native re
     refresh: async () => {},
     observe: () => (visible = asks),
     pending: () => visible,
+    recheck: () => (recheck.length ? { asks: recheck, asynchronous: true } : null),
     prune: () => {},
   };
   await poller.tick();
@@ -94,9 +97,26 @@ test("Codex poller publishes queued questions while working and clears native re
   expect(poller.blockSnapshot()[s.id]?.ask).toEqual(ASK);
   readFailed = false;
   asks = [];
+  recheck = [ASK];
   await poller.tick();
   expect(poller.blockSnapshot()[s.id]?.ask).toEqual(ASK);
   now += 2001;
+  await poller.tick();
+  expect(poller.blockSnapshot()[s.id]?.ask).toBeUndefined();
+  expect(poller.blockSnapshot()[s.id]?.recheckAsks).toEqual([ASK]);
+
+  // A local skip leaves the rollout unchanged and the block non-interactive.
+  await poller.tick();
+  expect(poller.blockSnapshot()[s.id]?.asks).toBeUndefined();
+  expect(poller.blockSnapshot()[s.id]?.recheckAsks).toEqual([ASK]);
+
+  asks = [ASK];
+  await poller.tick();
+  expect(poller.blockSnapshot()[s.id]?.ask).toEqual(ASK);
+  expect(poller.blockSnapshot()[s.id]?.recheckAsks).toBeUndefined();
+
+  asks = [];
+  recheck = [];
   await poller.tick();
   expect(poller.blockSnapshot()[s.id]?.ask).toBeUndefined();
 });

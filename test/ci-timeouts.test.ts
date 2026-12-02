@@ -14,6 +14,13 @@ describe("ci.yml timeouts", () => {
     expect(minutes as number).toBeGreaterThan(0);
   });
 
+  test("root shards budget dependency setup separately from test execution", () => {
+    const job = ci.jobs["test-root"]!;
+    const testStep = job.steps.find((step) => step.run?.includes("bun test --shard="));
+    expect(testStep?.["timeout-minutes"]).toBe(10);
+    expect(job["timeout-minutes"] as number).toBeGreaterThan(10);
+  });
+
   test("Playwright install steps have their own timeout", () => {
     const installs = Object.values(ci.jobs).flatMap((job) =>
       job.steps.filter(

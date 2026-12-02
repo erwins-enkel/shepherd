@@ -12,12 +12,20 @@ export interface CodexAsk extends PendingAsk {
   nativeIds: string[];
 }
 
+export interface CodexRecordedAnswer {
+  id: string;
+  index: number;
+  question: string;
+  answer: string[];
+  ts: number;
+}
+
 interface Request {
   id: string;
   mode: "sync" | "async";
   questions: AskQuestion[];
   nativeIds: string[];
-  answers: Map<number, string[]>;
+  answers: Map<number, Pick<CodexRecordedAnswer, "answer" | "ts">>;
   closed: boolean;
   nearbyMessage?: string;
 }
@@ -106,17 +114,18 @@ export class CodexQuestionState {
     const record = object(raw);
     const p = object(record?.payload);
     if (!p) return;
+    const ts = typeof record?.timestamp === "string" ? Date.parse(record.timestamp) || 0 : 0;
     if (record?.type === "response_item") {
-      this.response(p);
+      this.response(p, ts);
       this.observeNearbyResponse(p);
     }
     if (record?.type === "event_msg") {
-      this.event(p);
+      this.event(p, ts);
       this.observeNearbyEvent(p);
     }
   }
 
-  private event(p: Record<string, unknown>): void {
+  private event(p: Record<string, unknown>, ts: number): void {
     if (p.type === "task_started") {
       // A new native turn replaces the previous TUI turn's question controls. A user message
       // delivered into a running turn is not task_started and does not clear its requests.
@@ -129,10 +138,10 @@ export class CodexQuestionState {
     const item = object(p.item);
     if (item?.type === "AgentMessage" && item.delivery === "async")
       this.add(item.id, item.questions, "async");
-    if (item?.type === "UserMessage") this.userContent(item.content);
+    if (item?.type === "UserMessage") this.userContent(item.content, ts);
   }
 
-  private response(p: Record<string, unknown>): void {
+  private response(p: Record<string, unknown>, ts: number): void {
     if (p.type === "function_call") {
       const mode =
         p.name === "request_user_input_async"
@@ -142,8 +151,8 @@ export class CodexQuestionState {
             : null;
       if (mode) this.add(p.call_id, object(json(p.arguments))?.questions, mode);
     } else if (p.type === "function_call_output" && typeof p.call_id === "string") {
-      this.syncReply(p.call_id, p.output);
-    } else if (p.type === "message" && p.role === "user") this.userContent(p.content);
+      this.syncReply(p.call_id, p.output, ts);
+    } else if (p.type === "message" && p.role === "user") this.userContent(p.content, ts);
   }
 
   private observeNearbyEvent(p: Record<string, unknown>): void {
@@ -237,13 +246,14 @@ export class CodexQuestionState {
     if (text) request.nearbyMessage = text;
   }
 
-  private syncReply(id: string, output: unknown): void {
+  private syncReply(id: string, output: unknown, ts: number): void {
     const r = this.requests.get(id);
     if (!r || r.mode !== "sync") return; // async accepted is only acknowledgement
     const answers = object(object(json(output))?.answers) ?? {};
     for (const [index, questionId] of r.nativeIds.entries()) {
       const a = object(answers[questionId])?.answers;
-      if (Array.isArray(a) && a.every((v) => typeof v === "string")) r.answers.set(index, a);
+      if (Array.isArray(a) && a.every((v) => typeof v === "string"))
+        r.answers.set(index, { answer: a, ts });
     }
     r.closed = true; // a native sync result, including cancellation, ends its dialog
   }
@@ -254,7 +264,7 @@ export class CodexQuestionState {
     if (parsed) this.requests.set(id, { id, mode, ...parsed, answers: new Map(), closed: false });
   }
 
-  private userContent(content: unknown): void {
+  private userContent(content: unknown, ts: number): void {
     if (!Array.isArray(content)) return;
     for (const block of content) {
       const b = object(block);
@@ -265,11 +275,11 @@ export class CodexQuestionState {
           b.text,
         );
       const replies = m ? json(m[1]) : null;
-      if (Array.isArray(replies)) for (const reply of replies) this.asyncReply(reply);
+      if (Array.isArray(replies)) for (const reply of replies) this.asyncReply(reply, ts);
     }
   }
 
-  private asyncReply(raw: unknown): void {
+  private asyncReply(raw: unknown, ts: number): void {
     const reply = object(raw);
     const key = json(reply?.questionItemId);
     if (!reply || !Array.isArray(key) || key.length !== 3 || key[0] !== "request_user_input_async")
@@ -285,17 +295,17 @@ export class CodexQuestionState {
       typeof reply.answer !== "string"
     )
       return;
-    r.answers.set(index, [reply.answer]);
+    r.answers.set(index, { answer: [reply.answer], ts });
   }
 
-  /** Recorded answers for context transfer; never grants authority or reopens a dialog. */
-  answered(): { id: string; index: number; question: string; answer: string[] }[] {
+  /** Recorded answers for history and context transfer. */
+  answered(): CodexRecordedAnswer[] {
     return [...this.requests.values()].flatMap((r) =>
       [...r.answers].map(([index, answer]) => ({
         id: r.id,
         index,
         question: r.questions[index]!.question,
-        answer,
+        ...answer,
       })),
     );
   }
@@ -321,7 +331,7 @@ export class CodexQuestionState {
   }
 
   answer(id: string, index: number): string[] | null {
-    return this.requests.get(id)?.answers.get(index) ?? null;
+    return this.requests.get(id)?.answers.get(index)?.answer ?? null;
   }
 
   visible(text: string): CodexAsk[] {

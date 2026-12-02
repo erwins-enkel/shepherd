@@ -287,8 +287,10 @@
             stroke-width="2"
             stroke-linecap="round"
             stroke-linejoin="round"
-            aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg
+            aria-hidden="true"
           >
+            <path d="m15 18-6-6 6-6" />
+          </svg>
         </button>
       {/if}
       <AssistantMark {repo} />
@@ -296,9 +298,9 @@
         <h2 class="oap-title">{title}</h2>
         <AssistantRuntimeStatus {session} {runtimeSwitch} {runtimePreference} {fallbackReason} />
         {#if viewReport || scopeText}
-          <span class="oap-sees"
-            >{[scopeText, viewReport ? seesText : null].filter(Boolean).join(" · ")}</span
-          >
+          <span class="oap-sees">
+            {[scopeText, viewReport ? seesText : null].filter(Boolean).join(" · ")}
+          </span>
         {/if}
       </div>
       <!-- New conversation: a glyph at rest; armed, it spells out the question it asks. -->
@@ -319,8 +321,9 @@
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
-          ><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg
         >
+          <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+        </svg>
         {#if resetArmed}<span>{m.operator_assistant_new_confirm()}</span>{/if}
       </button>
       {#if repo && onend}
@@ -340,8 +343,10 @@
             stroke="currentColor"
             stroke-width="2"
             stroke-linejoin="round"
-            aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1.5" /></svg
+            aria-hidden="true"
           >
+            <rect x="5" y="5" width="14" height="14" rx="1.5" />
+          </svg>
           {#if endArmed}<span>{m.operator_assistant_end_confirm()}</span>{/if}
         </button>
       {/if}
@@ -358,8 +363,10 @@
             stroke="currentColor"
             stroke-width="2"
             stroke-linecap="round"
-            aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg
+            aria-hidden="true"
           >
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
         </button>
       {/if}
     </div>
@@ -384,17 +391,17 @@
         </button>
       {/if}
       {#if model}<span class="badge">{model}</span>{/if}
-      {#if repo}<span class="badge oap-scope"
-          >{m.operator_assistant_scope_badge({ repo: title })}</span
-        >{/if}
+      {#if repo}<span class="badge oap-scope">
+          {m.operator_assistant_scope_badge({ repo: title })}
+        </span>{/if}
       {#if view === "live"}
         <div class="oap-switch" role="group" aria-label={m.operator_assistant_view_aria()}>
-          <button type="button" aria-pressed={shown === "chat"} onclick={() => show("chat")}
-            >{m.operator_assistant_view_chat()}</button
-          >
-          <button type="button" aria-pressed={shown === "term"} onclick={() => show("term")}
-            >{m.viewport_terminal_tab()}</button
-          >
+          <button type="button" aria-pressed={shown === "chat"} onclick={() => show("chat")}>
+            {m.operator_assistant_view_chat()}
+          </button>
+          <button type="button" aria-pressed={shown === "term"} onclick={() => show("term")}>
+            {m.viewport_terminal_tab()}
+          </button>
         </div>
       {/if}
     </div>
@@ -408,6 +415,7 @@
           bind:this={chat}
           sessionId={session.id}
           status={session.status}
+          agentProvider={session.agentProvider === "codex" ? "codex" : "claude"}
           herd={chatHerd}
           {onnavigate}
           {block}
@@ -453,13 +461,13 @@
       <p>{unavailableText}</p>
       <p class="oap-hint">{m.operator_assistant_unavailable_hint()}</p>
       <div class="oap-actions">
-        <button type="button" class="gbtn primary" onclick={ondiagnose}
-          >{m.operator_assistant_open_diagnose()}</button
-        >
+        <button type="button" class="gbtn primary" onclick={ondiagnose}>
+          {m.operator_assistant_open_diagnose()}
+        </button>
         {#if reason}
-          <button type="button" class="gbtn" disabled={pending !== null} onclick={onretry}
-            >{m.operator_assistant_check_again()}</button
-          >
+          <button type="button" class="gbtn" disabled={pending !== null} onclick={onretry}>
+            {m.operator_assistant_check_again()}
+          </button>
         {/if}
       </div>
     </div>

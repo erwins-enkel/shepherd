@@ -10989,6 +10989,8 @@ test("#1144: a mid-batch throw still sweeps the ids already archived in that bat
  *  `agents` is what herdr.listAsync() resolves (or a thrower); `send` defaults to recording. */
 function interruptHarness(opts: {
   agents: unknown[] | (() => never);
+  operatorAssistant?: boolean;
+  readAsync?: () => Promise<string>;
   send?: (target: string, text: string) => Promise<void>;
 }) {
   const sent: { target: string; text: string }[] = [];
@@ -11004,6 +11006,7 @@ function interruptHarness(opts: {
     isolated: true,
     herdrSession: "default",
     herdrAgentId: "term_a",
+    operatorAssistant: opts.operatorAssistant,
   });
   const service = new SessionService({
     store,
@@ -11019,6 +11022,7 @@ function interruptHarness(opts: {
       start: async () => ({}) as any,
       listAsync: async () => (typeof opts.agents === "function" ? opts.agents() : opts.agents),
       stop: async () => {},
+      readAsync: opts.readAsync,
       send:
         opts.send ??
         (async (target: string, text: string) => {
@@ -11617,6 +11621,118 @@ test("Codex question transaction stops writing when its provider thread changes"
   );
   expect(result).toEqual({ ok: true, result: "unverified" });
   expect(h.sent).toEqual([{ target: "term_a", text: "2" }]);
+});
+
+test("Codex question transaction propagates an unacknowledged first write", async () => {
+  const h = interruptHarness({
+    agents: [liveAgent("term_a", "blocked")],
+    send: async () => {
+      throw new Error("transport closed after write");
+    },
+  });
+  h.store.update(h.session.id, { agentProvider: "codex", providerSessionId: "thread" });
+  await expect(
+    h.service.withQuestionTerminal(h.session.id, "thread", async (terminal) => {
+      await terminal.send("2");
+      return { ok: true, result: "verified" };
+    }),
+  ).rejects.toThrow("transport closed after write");
+});
+
+const assistantComposer = (draft = "Ask Codex to do anything") =>
+  `› ${draft}\n\n  GPT-6.2-Sol default · ~/\n  projects/assistant`;
+const assistantDialog = () =>
+  readFileSync(new URL("./fixtures/codex-questions/color-screen.txt", import.meta.url), "utf8");
+
+function codexAssistantReplyHarness() {
+  let screen = assistantComposer();
+  let afterPaste = "› pasted text\n\n  tab to queue message";
+  const writes: string[] = [];
+  let stalePaint = false;
+  const h = interruptHarness({
+    agents: [liveAgent("term_a")],
+    operatorAssistant: true,
+    readAsync: async () => {
+      if (!stalePaint || !writes.length || screen !== afterPaste) return screen;
+      stalePaint = false;
+      return assistantComposer();
+    },
+    send: async (_id, text) => {
+      writes.push(text);
+      screen = text === "\r" ? assistantComposer() : afterPaste;
+    },
+  });
+  h.store.update(h.session.id, {
+    agentProvider: "codex",
+    providerSessionId: "thread",
+    codexLaunchId: "launch",
+  });
+  return {
+    ...h,
+    writes,
+    deferPaint: () => {
+      stalePaint = true;
+    },
+    show: (text: string) => {
+      screen = text;
+    },
+    afterPaste: (text: string) => {
+      afterPaste = text;
+    },
+  };
+}
+
+test.each([assistantDialog(), ""])(
+  "Codex assistant reply stops after paste when the composer becomes unsafe (%p)",
+  async (changed) => {
+    const previous = config.assistantRuntime;
+    config.assistantRuntime = { ...previous, enabled: true };
+    try {
+      const h = codexAssistantReplyHarness();
+      h.afterPaste(changed);
+      await expect(h.service.operatorReply(h.session.id, "Hello")).rejects.toMatchObject({
+        name: "ReplyPastedNotSubmittedError",
+      });
+      expect(h.writes).toHaveLength(1);
+      expect(h.store.listSignals("/r")).toEqual([]);
+
+      h.show(assistantComposer("Hello"));
+      expect(await h.service.operatorReply(h.session.id, "Hello")).toBe(false);
+      expect(h.writes).toHaveLength(1);
+      h.show(assistantComposer());
+      h.afterPaste(assistantComposer("Hello"));
+      expect(await h.service.operatorReply(h.session.id, "Hello")).toBe(true);
+      expect(h.writes).toHaveLength(3);
+      expect(h.writes.at(-1)).toBe("\r");
+    } finally {
+      config.assistantRuntime = previous;
+    }
+  },
+);
+
+test("Codex assistant reply preserves its epic notice after a blocked composer and sends it once after skip", async () => {
+  const previous = config.assistantRuntime;
+  config.assistantRuntime = { ...previous, enabled: true };
+  try {
+    const h = codexAssistantReplyHarness();
+    const text = "Create an epic with child issues for this work";
+    h.show(assistantDialog());
+    expect(await h.service.operatorReply(h.session.id, text)).toBe(false);
+    h.show("");
+    expect(await h.service.operatorReply(h.session.id, text)).toBe(false);
+    expect(h.writes).toEqual([]);
+    expect(h.store.listSignals("/r")).toEqual([]);
+
+    h.show(assistantComposer() + " · Context 5% used\n  ← for agents · ? for shortcuts");
+    h.deferPaint();
+    expect(await h.service.operatorReply(h.session.id, text)).toBe(true);
+    expect(await h.service.operatorReply(h.session.id, text)).toBe(true);
+    expect(h.writes.filter((write) => write.includes("<epic-authoring-notice>"))).toHaveLength(1);
+    expect(h.writes[0]).toContain("<epic-authoring-notice>");
+    expect(h.writes.filter((write) => write === "\r")).toHaveLength(2);
+  } finally {
+    config.assistantRuntime = previous;
+  }
 });
 
 test("scheduled usage stop disables native Claude auto-continue only when enabled", () => {

@@ -1,5 +1,5 @@
 import { test, expect, describe } from "bun:test";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -10,6 +10,8 @@ import {
   awaitingInput,
   stripEpicNotice,
 } from "../src/agent-messages";
+import { CodexQuestionTracker } from "../src/codex-questions";
+import { CodexTranscriptLocator } from "../src/codex-activity";
 import { composeEpicSteer } from "../src/service";
 import { unwrapPasted } from "../src/steer-log";
 import type { SessionStatus } from "../src/types";
@@ -712,6 +714,63 @@ test("handoff-only native question answers survive while normal Chat remains unc
     expect(
       codex.messages.some((m) => m.text.includes("Keep company fixed?") && m.text.includes("Yes")),
     ).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("assistant history resolves the answer after its call leaves the message tail", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "assistant-questions-"));
+  const path = join(dir, "rollout.jsonl");
+  const fixture = readFileSync(
+    new URL("./fixtures/codex-questions/async-roundtrip.jsonl", import.meta.url),
+    "utf8",
+  );
+  const records = fixture
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  const [call, anchor, ack, ...answers] = records;
+  const ts = Date.parse(TS);
+  const old = "x".repeat(1024 * 1024);
+  const session = {
+    id: "assistant",
+    status: "done",
+    agentProvider: "codex",
+    operatorAssistant: true,
+    providerSessionId: "thread",
+    herdrAgentId: "terminal",
+  } as const;
+  const locator = new CodexTranscriptLocator();
+  locator.pathFor = () => path;
+  const tracker = new CodexQuestionTracker(locator);
+  try {
+    writeFileSync(
+      path,
+      jsonl(
+        call,
+        anchor,
+        ack,
+        ...Array.from({ length: 17 }, () => ({
+          type: "response_item",
+          payload: { type: "function_call_output", output: old },
+        })),
+        { ...codexMessage("assistant", "Please choose."), timestamp: TS },
+        ...answers.map((answer) => ({ ...answer, timestamp: new Date(ts + 1).toISOString() })),
+      ),
+    );
+    const result = await sessionMessages(session, path, { limit: 1, includeUser: true }, [], () =>
+      tracker.answered(session, path),
+    );
+    expect(result.messages.map((message) => message.text)).toEqual(["Please choose."]);
+    expect(result.answeredQuestions).toEqual([
+      expect.objectContaining({
+        ts: ts + 1,
+        question: expect.any(String),
+        answer: expect.any(Array),
+        id: expect.any(String),
+      }),
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

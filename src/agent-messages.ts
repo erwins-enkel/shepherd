@@ -1,4 +1,4 @@
-import { CodexQuestionState } from "./codex-question-state";
+import { CodexQuestionState, type CodexRecordedAnswer } from "./codex-question-state";
 import { normalizeAskAnswers } from "./ask-user-question";
 /**
  * An agent's last text messages, and whether its turn ended on a question (issue #2585).
@@ -41,7 +41,10 @@ export interface AgentMessage {
  *  resolved, but gone. */
 export type MessagesUnavailable = "no-transcript" | "file-missing";
 
+type AnsweredQuestion = Omit<CodexRecordedAnswer, "index">;
+
 export interface SessionMessages {
+  answeredQuestions?: AnsweredQuestion[];
   /** Bounds of the parsed source window; absent on legacy adapters. */
   coverage?: { complete: boolean; sourceBytes: number; readBytes: number; omittedMessages: number };
   /** Oldest first. */
@@ -409,7 +412,7 @@ async function readMessagesWindow(
   }
 }
 
-/** Native dialogs are hidden from normal Chat, but their recorded answers matter to a handoff. */
+/** Record native dialog evidence in the provider handoff format. */
 function handoffNativeContext(
   objs: unknown[],
   provider?: AgentProvider | null,
@@ -486,6 +489,36 @@ function messagesCoverage(
   };
 }
 
+function visibleMessages(kept: AgentMessage[], limit: number, whole: boolean): AgentMessage[] {
+  if (limit <= 0) return [];
+  const messages = kept.slice(-limit).map(withSteer);
+  // Mark the initial operator prompt when the transcript's start is still in view.
+  const first = messages[0];
+  if (whole && kept.length <= limit && first?.role === "user" && !first.steer)
+    messages[0] = { ...first, initial: true };
+  return messages;
+}
+
+async function chatQuestionHistory(
+  q: MessagesQuery,
+  totalMessages: number,
+  firstMessageAt: number | undefined,
+  loadAnswers?: () => Promise<CodexRecordedAnswer[]>,
+): Promise<AnsweredQuestion[] | undefined> {
+  if (!loadAnswers || !q.includeUser || q.limit <= 0) return;
+  const oldest = totalMessages >= q.limit ? (firstMessageAt ?? 0) : 0;
+  return (await loadAnswers())
+    .filter(({ answer, ts }) => answer.length && ts >= oldest)
+    .sort((a, b) => a.ts - b.ts)
+    .slice(-q.limit)
+    .map(({ id, index, question, answer, ts }) => ({
+      id: JSON.stringify([id, index]),
+      question,
+      answer,
+      ts,
+    }));
+}
+
 /**
  * Read a session's transcript at `path` (resolved by the caller — the server owns the per-provider
  * path ladder) and answer its messages and open question. Never throws: an unreadable file reads
@@ -496,6 +529,7 @@ export async function sessionMessages(
   path: string | null,
   q: MessagesQuery,
   pendingAsks: PendingAsk[] = [],
+  loadAnswers?: () => Promise<CodexRecordedAnswer[]>,
 ): Promise<SessionMessages> {
   if (!path) return unavailable("no-transcript");
   const tail = await readMessagesWindow(s.agentProvider, path, q);
@@ -510,11 +544,8 @@ export async function sessionMessages(
   const question =
     structured || native.question || (q.handoff || AT_REST.has(s.status) ? parsed.question : null);
   const kept = keptMessages(parsed, q);
-  const messages = q.limit > 0 ? kept.slice(-q.limit).map(withSteer) : [];
-  // The session's initial prompt: the transcript's first message, the operator's, still in view.
+  const messages = visibleMessages(kept, q.limit, whole);
   const first = messages[0];
-  if (whole && kept.length <= q.limit && first?.role === "user" && !first.steer)
-    messages[0] = { ...first, initial: true };
   messages.push(...native.answers);
   const result: SessionMessages = {
     messages,
@@ -523,6 +554,8 @@ export async function sessionMessages(
     unavailable: null,
     coverage: messagesCoverage(tail, kept.length, q.limit),
   };
+  const answers = await chatQuestionHistory(q, kept.length, first?.ts, loadAnswers);
+  if (answers) result.answeredQuestions = answers;
   if (q.includeTools) {
     const oldest = messages.length < kept.length ? (messages[0]?.ts ?? Infinity) : null;
     result.tools = windowTools(objs, s.agentProvider, oldest);

@@ -386,7 +386,10 @@ export class StatusPoller {
    *  while held keeps the ask: the pane redrawing under our own keys is not the dialog ending. */
   private askHolds = new Map<string, string>();
   private codexQuestionsMissingSince = new Map<string, number>();
-  codexQuestions?: Pick<CodexQuestionTracker, "refresh" | "observe" | "pending" | "prune">;
+  codexQuestions?: Pick<
+    CodexQuestionTracker,
+    "refresh" | "observe" | "pending" | "recheck" | "prune"
+  >;
   /** #2779: the ExitPlanMode approval dialog each session's agent is waiting on, from the
    *  PreToolUse hook — same lifecycle as `pendingAsk`, attached as `plan`. A rejected plan sends no
    *  PostToolUse, so it ends with the clear of the block that carried it or a Stop/SessionEnd. */
@@ -1296,34 +1299,58 @@ export class StatusPoller {
   private async reconcileCodexQuestions(s: Session): Promise<boolean> {
     if (s.agentProvider !== "codex" || !this.codexQuestions) return false;
     await this.codexQuestions.refresh(s);
-    // best-effort: unreadable pane keeps the last known ask state (polled every tick)
+    // best-effort: an unreadable pane supplies no fresh evidence for the question.
     const visible = await this.herdr.readAsync(s.herdrAgentId, "visible").catch(() => null);
-    if (visible === null) return !!this.lastBlockReason.get(s.id)?.asks;
-    const asks = this.codexQuestions.observe(s, visible);
-    if (!asks.length) {
-      if (this.lastBlockReason.get(s.id)?.asks) {
-        // A repaint or opening the native queue can briefly hide its footer. Require a second
-        // stable observation before withdrawing the form; answer authorization still reads fresh.
-        const since = this.codexQuestionsMissingSince.get(s.id);
-        if (since === undefined) this.codexQuestionsMissingSince.set(s.id, this.now());
-        if (since === undefined || this.now() - since < 2000) return true;
-        this.clearBlock(s.id);
-      }
-      return false;
+    const asks = visible === null ? [] : this.codexQuestions.observe(s, visible);
+    if (asks.length) {
+      this.codexQuestionsMissingSince.delete(s.id);
+      this.publishCodexQuestions(s.id, asks, { ask: asks[0], asks });
+      return true;
+    }
+    return this.reconcileUnseenCodexQuestions(s, visible === null);
+  }
+
+  private reconcileUnseenCodexQuestions(s: Session, paneUnreadable: boolean): boolean {
+    const previous = this.lastBlockReason.get(s.id);
+    if (!previous?.asks && !previous?.recheckAsks) return false;
+    if (!s.operatorAssistant && paneUnreadable) return true;
+
+    const recheck = s.operatorAssistant ? this.codexQuestions?.recheck(s) : null;
+    const unchanged = recheck
+      ? JSON.stringify(previous.asks) === JSON.stringify(recheck.asks)
+      : !s.operatorAssistant;
+    if (previous.asks && unchanged && this.inCodexQuestionGracePeriod(s.id)) return true;
+
+    if (recheck?.asynchronous) {
+      this.publishCodexQuestions(s.id, recheck.asks, { recheckAsks: recheck.asks });
+      return true;
     }
     this.codexQuestionsMissingSince.delete(s.id);
-    const sig = `codex-questions:${JSON.stringify(asks)}`;
-    if (this.lastSig.get(s.id) !== sig) {
-      this.lastSig.set(s.id, sig);
-      this.emitBlock(s.id, {
-        shape: "awaiting-input",
-        options: [],
-        tail: asks.flatMap((a) => a.questions.map((q) => q.question)),
-        ask: asks[0],
-        asks,
-      });
-    }
+    this.clearBlock(s.id);
+    return false;
+  }
+
+  private inCodexQuestionGracePeriod(id: string): boolean {
+    const since = this.codexQuestionsMissingSince.get(id);
+    if (since !== undefined) return this.now() - since < 2000;
+    this.codexQuestionsMissingSince.set(id, this.now());
     return true;
+  }
+
+  private publishCodexQuestions(
+    id: string,
+    questions: PendingAsk[],
+    fields: Pick<BlockReason, "ask" | "asks" | "recheckAsks">,
+  ): void {
+    const sig = `codex-questions:${JSON.stringify(fields)}`;
+    if (this.lastSig.get(id) === sig) return;
+    this.lastSig.set(id, sig);
+    this.emitBlock(id, {
+      shape: "awaiting-input",
+      options: [],
+      tail: questions.flatMap((a) => a.questions.map((q) => q.question)),
+      ...fields,
+    });
   }
 
   private pushCodexQuestionState(s: Session, status: Session["status"]): void {

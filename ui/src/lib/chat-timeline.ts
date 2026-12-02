@@ -1,10 +1,11 @@
 import type { ChatEntry, PendingSend } from "./assistant-chat";
-import type { ActivityEntry, BlockReason } from "./types";
+import type { ActivityEntry, AnsweredQuestion, BlockReason } from "./types";
 import { clock } from "./activity";
 
 /** One row of a session's Chat: a conversation row, or a run of tool calls between two of them. */
 export type TimelineRow =
   | (ChatEntry & { key: string })
+  | (AnsweredQuestion & { kind: "answered-question"; key: string })
   | { kind: "tools"; calls: ActivityEntry[]; ts: number; key: string };
 
 /**
@@ -16,6 +17,7 @@ export type TimelineRow =
 export function chatTimeline(
   entries: readonly ChatEntry[],
   tools: readonly ActivityEntry[] = [],
+  answers: readonly AnsweredQuestion[] = [],
 ): TimelineRow[] {
   const rows: TimelineRow[] = [];
   const seen: Record<string, number> = {};
@@ -25,16 +27,29 @@ export function chatTimeline(
     return `${base}:${n}`;
   };
   let t = 0;
+  let a = 0;
   const pushTool = (call: ActivityEntry) => {
     const last = rows.at(-1);
     if (last?.kind === "tools") last.calls.push(call);
     else rows.push({ kind: "tools", calls: [call], ts: call.ts, key: keyOf(`tools:${call.ts}`) });
   };
+  const pushBefore = (ts: number) => {
+    while (true) {
+      const toolAt = tools[t]?.ts ?? Infinity;
+      const answerAt = answers[a]?.ts ?? Infinity;
+      if (Math.min(toolAt, answerAt) >= ts) return;
+      if (toolAt <= answerAt) pushTool(tools[t++]!);
+      else {
+        const answer = answers[a++]!;
+        rows.push({ ...answer, kind: "answered-question", key: `answered:${answer.id}` });
+      }
+    }
+  };
   for (const e of entries) {
-    while (e.ts > 0 && t < tools.length && tools[t].ts < e.ts) pushTool(tools[t++]);
+    if (e.ts > 0) pushBefore(e.ts);
     rows.push({ ...e, key: keyOf(`${e.kind}:${e.ts}`) });
   }
-  while (t < tools.length) pushTool(tools[t++]);
+  pushBefore(Infinity);
   return rows;
 }
 

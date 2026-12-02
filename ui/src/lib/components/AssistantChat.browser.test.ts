@@ -108,6 +108,71 @@ describe("AssistantChat", () => {
     await expect.element(page.getByText(m.ask_result_verified())).toBeVisible();
   });
 
+  it("lets a Codex confirmation be retried after a definite no-write conflict", async () => {
+    mockAnswer.mockRejectedValueOnce(new ApiError(409, "ask_not_open", "ask_not_open", true));
+    const p = props({
+      agentProvider: "codex",
+      ask,
+      block: { shape: "awaiting-input", tail: [], options: [], recheckAsks: [ask] },
+    });
+    const view = await render(AssistantChat, p);
+    await composer().fill("keep this draft");
+    const option = page.getByRole("radio", { name: "Yes Close both issues" });
+    await option.click();
+    const submit = page.getByRole("button", { name: m.qform_submit(), exact: true });
+    await submit.click();
+    await expect.element(page.getByText(m.ask_result_stale())).toBeVisible();
+    await expect.element(composer()).toHaveValue("keep this draft");
+    await expect.element(option).toBeChecked();
+    await view.rerender({
+      ...p,
+      block: { shape: "awaiting-input", tail: [], options: [], ask, asks: [ask] },
+    });
+    await expect.element(option).toBeChecked();
+    await expect.element(submit).toBeEnabled();
+    await submit.click();
+    await expect.element(page.getByText(m.ask_result_verified())).toBeVisible();
+    expect(mockAnswer).toHaveBeenCalledTimes(2);
+    expect(mockAnswer.mock.calls[0]?.slice(0, 3)).toEqual(mockAnswer.mock.calls[1]?.slice(0, 3));
+  });
+
+  it.each([
+    new ApiError(409, "ask_interrupted", "ask_interrupted", true),
+    new TypeError("response lost"),
+  ])("locks a Codex confirmation when a key may have landed (%s)", async (error) => {
+    mockAnswer.mockRejectedValueOnce(error);
+    render(AssistantChat, props({ agentProvider: "codex", ask }));
+    await page.getByRole("radio", { name: "Yes Close both issues" }).click();
+    const submit = page.getByRole("button", { name: m.qform_submit(), exact: true });
+    await submit.click();
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(submit).toBeDisabled();
+    expect(mockAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a pasted draft and requires explicit clearance before sending again", async () => {
+    const onsend = vi
+      .fn<() => Promise<boolean>>()
+      .mockRejectedValueOnce(
+        new ApiError(409, "reply_pasted_not_submitted", "reply_pasted_not_submitted", true),
+      )
+      .mockResolvedValue(true);
+    render(AssistantChat, props({ agentProvider: "codex", onsend }));
+    await composer().fill("keep this draft");
+    const submit = page.getByRole("button", { name: m.assistant_chat_send(), exact: true });
+    await submit.click();
+    await expect.element(composer()).toHaveValue("keep this draft");
+    await expect.element(submit).toBeDisabled();
+    (submit.element() as HTMLButtonElement).click();
+    await composer().click();
+    await userEvent.keyboard("{Enter}");
+    expect(onsend).toHaveBeenCalledTimes(1);
+    await page.getByRole("button", { name: "Terminal draft resolved" }).click();
+    expect(onsend).toHaveBeenCalledTimes(1);
+    await submit.click();
+    expect(onsend).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps a draft and blocks Enter while a question or answer is pending", async () => {
     let finish!: (result: AnswerAskResult) => void;
     mockAnswer.mockImplementationOnce(
@@ -436,6 +501,66 @@ async function reload(messages: SessionMessages["messages"]) {
 }
 
 describe("AssistantChat scroll following", () => {
+  it("keeps a Codex form outside scrollback and renders recorded answers after reopening", async () => {
+    const p = { agentProvider: "codex", ask };
+    const view = await mountHistory(p);
+    await atBottom(view.thread);
+    const option = page.getByRole("radio", { name: "Yes Close both issues" });
+    await option.click();
+    await page.getByRole("log").wheel({ delta: { y: -500 } });
+    await expect
+      .poll(() => view.thread.scrollHeight - view.thread.clientHeight - view.thread.scrollTop)
+      .toBeGreaterThan(100);
+    await expect.element(option).toBeVisible();
+    await page.getByRole("log").wheel({ delta: { y: 800 } });
+    await atBottom(view.thread);
+    expect(view.thread.querySelector("input[type=radio]")).toBeNull();
+    refresh!();
+    await expect.element(option).toBeChecked();
+    await page.getByRole("button", { name: m.qform_submit(), exact: true }).click();
+    expect(mockAnswer).toHaveBeenCalledTimes(1);
+    const recorded = {
+      ...reply(history()),
+      answeredQuestions: [
+        { id: "answer", ts: 99, question: ask.questions[0].question, answer: ["Yes"] },
+      ],
+    };
+    mockMessages.mockResolvedValue(recorded);
+    await view.rerender({ ...props(p), ask: null });
+    refresh!();
+    await expect.element(page.getByText(ask.questions[0].question, { exact: true })).toBeVisible();
+    await expect.element(page.getByText("Answer: Yes", { exact: true })).toBeVisible();
+    await view.unmount();
+    render(AssistantChat, props({ agentProvider: "codex" }));
+    await expect.element(page.getByText(ask.questions[0].question, { exact: true })).toBeVisible();
+    await expect.element(page.getByText("Answer: Yes", { exact: true })).toBeVisible();
+  });
+
+  it("keeps an uncertain question reachable without blocking the normal reply after skip", async () => {
+    const onsend = vi
+      .fn<() => Promise<boolean>>()
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    render(
+      AssistantChat,
+      props({
+        agentProvider: "codex",
+        ask,
+        onsend,
+        block: { shape: "awaiting-input", tail: [], options: [], recheckAsks: [ask] },
+      }),
+    );
+    await expect.element(page.getByRole("radio", { name: "Yes Close both issues" })).toBeVisible();
+    await composer().fill("normal reply");
+    const submit = page.getByRole("button", { name: m.assistant_chat_send(), exact: true });
+    await submit.click();
+    await expect.element(page.getByText(m.assistant_chat_send_failed())).toBeVisible();
+    await expect.element(composer()).toHaveValue("normal reply");
+    await submit.click();
+    await expect.element(composer()).toHaveValue("");
+    expect(onsend).toHaveBeenCalledTimes(2);
+  });
+
   it("follows a delayed initial transcript and reopening", async () => {
     const first = await mountHistory({}, true);
     await atBottom(first.thread);

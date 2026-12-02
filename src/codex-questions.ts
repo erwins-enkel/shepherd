@@ -1,7 +1,11 @@
 import { open } from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
 import { CodexTranscriptLocator } from "./codex-activity";
-import { CodexQuestionState, type CodexAsk } from "./codex-question-state";
+import {
+  CodexQuestionState,
+  type CodexAsk,
+  type CodexRecordedAnswer,
+} from "./codex-question-state";
 import type { PendingAsk } from "./ask-user-question";
 import type { Session } from "./types";
 
@@ -16,6 +20,7 @@ interface Entry {
   decoder: StringDecoder;
   state: CodexQuestionState;
   visible: CodexAsk[];
+  lastObserved: CodexAsk[];
 }
 
 function publicCodexAsk(ask: CodexAsk): PendingAsk {
@@ -74,6 +79,7 @@ export class CodexQuestionTracker {
           decoder: new StringDecoder("utf8"),
           state: new CodexQuestionState(),
           visible: [],
+          lastObserved: [],
         };
         this.entries.delete(s.id); // never publish half a replay
       }
@@ -93,7 +99,7 @@ export class CodexQuestionTracker {
       }
       entry.mtime = stat.mtimeMs;
       const pending = entry.state.candidates();
-      entry.visible = entry.visible.flatMap((old) => {
+      const stillOpen = (old: CodexAsk) => {
         const current = pending.find((r) => r.toolUseId === old.toolUseId);
         if (!current) return [];
         const positions = current.indices
@@ -109,7 +115,9 @@ export class CodexQuestionTracker {
               },
             ]
           : [];
-      });
+      };
+      entry.visible = entry.visible.flatMap(stillOpen);
+      entry.lastObserved = entry.lastObserved.flatMap(stillOpen);
       this.entries.set(s.id, entry);
     } catch {
       this.entries.delete(s.id); // unreadable/invalid evidence must never authorize an answer
@@ -125,11 +133,24 @@ export class CodexQuestionTracker {
       return [];
     }
     entry.visible = entry.state.visible(visible);
+    if (entry.visible.length) entry.lastObserved = entry.visible;
     return entry.visible.map(publicCodexAsk);
   }
 
   pending(id: string): PendingAsk[] {
     return (this.entries.get(id)?.visible ?? []).map(publicCodexAsk);
+  }
+
+  recheck(s: QuestionSession): { asks: PendingAsk[]; asynchronous: boolean } | null {
+    const last = this.entry(s)?.lastObserved;
+    if (!last?.length) return null;
+    return { asks: last.map(publicCodexAsk), asynchronous: last[0]!.mode === "async" };
+  }
+
+  async answered(s: QuestionSession, path: string): Promise<CodexRecordedAnswer[]> {
+    await this.refresh(s);
+    const entry = this.entry(s);
+    return entry?.path === path ? entry.state.answered() : [];
   }
 
   get(s: QuestionSession, requestId: string): CodexAsk | null {

@@ -31,11 +31,37 @@ export function readCodexQuestionScreen(text: string): CodexQuestionScreen | nul
   const start = text.lastIndexOf("Queued follow-up inputs");
   if (start < 0) return null;
   const async =
-    /^\s*(?:(\d+) of (\d+)\s*\n)?([\s\S]*?)\n\s*enter submit\s+\^\] skip[^\n]*\s*$/.exec(
+    /^\s*(?:(\d+) of (\d+)\s*\n)?([\s\S]*?)\n\s*enter submit\s+\^\] skip[^\n]*(?:\n[ \t]*shift\+[→←] (?:main prompt|next question|previous question)[^\n]*)*\s*$/.exec(
       text.slice(start + "Queued follow-up inputs".length).trim(),
     );
   if (!async) return null;
   return screen("async", Number(async[2] ?? 1), Number(async[1] ?? 1) - 1, async[3]!);
+}
+
+/** Match the active composer and its status line together, including after a bracketed paste. */
+export function codexComposer(text: string): "empty" | "draft" | "unknown" | null {
+  if (codexQuestionHint(text) || readCodexQuestionScreen(text)) return null;
+  const lines = text.trimEnd().split(/\r?\n/);
+  const queueHint = lines.at(-1) === "  tab to queue message";
+  if (queueHint || /^ {2}(?:← for agents · )?\? for shortcuts$/.test(lines.at(-1) ?? ""))
+    lines.pop();
+  // Codex can show the queue hint alone while a bracketed paste is being painted.
+  const input = lines.findLastIndex((line) => line.startsWith("› "));
+  if (input < 0) return "unknown";
+  const status = lines.findLastIndex(
+    (line, i) =>
+      i > input &&
+      /^ {2}\S[^·]*\b(?:default|none|minimal|low|medium|high|xhigh|max|ultra)(?: fast)? · \S/i.test(
+        line,
+      ),
+  );
+  if (status < 0 && !queueHint) return "unknown";
+  if (status >= 0 && lines.slice(status + 1).some((line) => !/^ {2}\S.*[/…]/.test(line)))
+    return "unknown";
+  const composer = lines.slice(input, status < 0 ? undefined : status);
+  if (composer.slice(1).some((line) => /^\S/.test(line))) return "unknown";
+  const draft = composer.join("\n").trim().slice(1).trim();
+  return draft === "Ask Codex to do anything" ? "empty" : draft ? "draft" : "unknown";
 }
 
 function screen(

@@ -1965,7 +1965,8 @@
     return session ? (store.blocks[session.id]?.reason ?? null) : null;
   }
   function assistantAsk(session: Session | null) {
-    return session ? (store.blocks[session.id]?.reason.ask ?? null) : null;
+    const block = assistantBlock(session);
+    return block?.ask ?? block?.recheckAsks?.[0] ?? null;
   }
 
   function assistantActionRequest(session: Session | null) {

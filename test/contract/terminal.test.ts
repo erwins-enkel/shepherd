@@ -1,4 +1,5 @@
-import { describe, expect, test, beforeAll, afterAll } from "bun:test";
+import { describe, expect, test, beforeAll, afterAll, spyOn } from "bun:test";
+import { ReplyPastedNotSubmittedError } from "../../src/service";
 import { RESIZE_PREFIX } from "../../src/operator-activity";
 import { VIEW_PREFIX } from "../../src/operator-assistant-view";
 import { PTY_GONE_CODE, PTY_SUPERSEDED_CODE } from "../../src/server";
@@ -56,6 +57,21 @@ describe("POST /api/sessions/{id}/reply", () => {
     const res = await reply(created.id, { text: "keep going" });
     expect(res.status).toBe(200);
     await validateResponse("POST", "/api/sessions/{id}/reply", res);
+  });
+
+  test("a reply pasted without Enter has a distinct conflict code", async () => {
+    const replySpy = spyOn(s.deps.service, "operatorReply").mockRejectedValueOnce(
+      new ReplyPastedNotSubmittedError(),
+    );
+    try {
+      const res = await reply("assistant", { text: "hello" });
+      expect(res.status).toBe(409);
+      expect(await validateResponse("POST", "/api/sessions/{id}/reply", res)).toMatchObject({
+        code: "reply_pasted_not_submitted",
+      });
+    } finally {
+      replySpy.mockRestore();
+    }
   });
 
   test("an unknown id is a contract-shaped 404", async () => {

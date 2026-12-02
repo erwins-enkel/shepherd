@@ -1,3 +1,4 @@
+import { CodexFamilyModelError } from "./codex-account";
 import {
   POSTGRES_MODES,
   POSTGRES_SETTING,
@@ -5547,9 +5548,20 @@ function modelSettingUnavailable(value: string, deps: Ctx["deps"]): Response | n
   return modelUnavailableJson(new ModelUnavailableError(value));
 }
 
+function codexFamilyErrorJson(e: CodexFamilyModelError): Response {
+  return json(
+    {
+      error: e.message,
+      code: `codex_family_${e.reason}`,
+    },
+    e.reason === "catalog" ? 502 : 422,
+  );
+}
+
 /** The response for a failed relaunch/replace/variant spawn: 422 for a model the account lacks,
  *  otherwise a 502 carrying the real cause (or `fallback` when the throw had no message). */
 function spawnFailureJson(e: unknown, fallback: string): Response {
+  if (e instanceof CodexFamilyModelError) return codexFamilyErrorJson(e);
   if (e instanceof ModelUnavailableError) return modelUnavailableJson(e);
   return json({ error: e instanceof Error ? e.message : fallback }, 502);
 }
@@ -5569,6 +5581,7 @@ function createErrorResponse(e: unknown): Response {
   if (e instanceof SpawnCanceled) return json({ error: e.message, code: "spawn_canceled" }, 409);
   if (e instanceof SandboxAutoRefused) return json({ error: e.holdReason }, 403);
   if (e instanceof WorktreeMissingBaseError) return json({ error: e.message }, 422);
+  if (e instanceof CodexFamilyModelError) return codexFamilyErrorJson(e);
   if (e instanceof ModelUnavailableError) return modelUnavailableJson(e);
   // Another session is checked out at the path this name resolves to. Name selection normally
   // steps around that, so this is a conflict the operator resolves by retrying (which re-runs

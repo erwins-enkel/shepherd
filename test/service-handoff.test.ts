@@ -1,6 +1,7 @@
 import { test, expect } from "bun:test";
 import { SessionStore } from "../src/store";
 import { SessionService } from "../src/service";
+import { CodexFamilyModelError } from "../src/codex-account";
 import { HandoffGitError, HandoffRefusedError } from "../src/session-handoff";
 import type { SessionContinuation } from "../src/types";
 import { inlineSpawnFiles } from "./helpers/spawn-files";
@@ -209,4 +210,102 @@ test("abortHandoff releases the hold and resumes", async () => {
   await service.abortHandoff(s.id);
   expect(service.handoffHeld(s.id)).toBe(false);
   expect(calls.resumed).toEqual([s.id]);
+});
+
+test.each([
+  ["fast", "catalog"],
+  ["codex", "catalog"],
+  ["fast", "missing"],
+  ["codex", "missing"],
+  ["fast", "changed"],
+  ["codex", "changed"],
+  ["fast", "success"],
+  ["codex", "success"],
+  ["standard", "success"],
+] as const)("family handoff with %s speed handles %s in spawn order", async (speed, outcome) => {
+  const store = new SessionStore(":memory:");
+  const session = source(store, {
+    agentProvider: "codex",
+    codexSpeed: speed,
+    model: "gpt-6.2-sol",
+    codexLaunchId: "source-launch",
+  });
+  const order: string[] = [];
+  let stopped = false;
+  let configuration = "original";
+  const service = new SessionService({
+    store,
+    worktree: {} as never,
+    namer: async () => "handoff",
+    readCodexHelp: () => "      --no-daemon\n",
+    codexSpeedBinary: () => "/test/codex",
+    codexStandardSupported: () => true,
+    probeCodexFast: async (_binary, target) => {
+      expect(target.model).toBe("gpt-6.2-sol");
+      return { tier: "priority" };
+    },
+    probeCodexFamily: async (_context, family, configOnly) => {
+      order.push(configOnly ? "config" : "catalog");
+      if (outcome === "catalog") throw new Error("catalog unavailable");
+      if (outcome === "missing")
+        throw new CodexFamilyModelError(family, "missing", "no family in catalog");
+      return { fingerprint: configuration, ...(configOnly ? {} : { model: "gpt-6.2-sol" }) };
+    },
+    providerHandoffGit: async () => null,
+    providerHandoffMessages: async () => ({
+      messages: [],
+      awaitingInput: false,
+      pendingQuestion: null,
+      unavailable: null,
+    }),
+    providerHandoffDeliver: async () => true,
+    herdr: {
+      listAsync: async () =>
+        stopped ? [] : [{ terminalId: session.herdrAgentId, agentStatus: "idle" }],
+      stop: async () => {
+        order.push("stop");
+        stopped = true;
+        if (outcome === "changed") configuration = "edited by source";
+      },
+      start: async () => {
+        order.push("start");
+        return { terminalId: "target" };
+      },
+    } as never,
+  });
+
+  const replacement = service.replaceAgent(session.id, {
+    agentProvider: "codex",
+    model: "codex-latest-sol",
+  });
+  if (outcome === "success") {
+    await expect(replacement).resolves.toMatchObject({
+      herdrAgentId: "target",
+      model: "gpt-6.2-sol",
+      launchMetadata: { submittedChoices: { model: "codex-latest-sol" } },
+    });
+    expect(order).toEqual(["catalog", "stop", "config", "start"]);
+    if (speed === "codex") {
+      const completed = store.getProviderHandoff(session.id)!;
+      store.putProviderHandoff({ ...completed, phase: "observed" });
+      const pinned = await service.replaceAgent(session.id, {
+        agentProvider: "codex",
+        model: "gpt-6.2-sol",
+      });
+      expect(pinned.launchMetadata?.submittedChoices.model).toBe("gpt-6.2-sol");
+      expect(pinned.launchMetadata?.agent.model).toBe("gpt-6.2-sol");
+      expect(order.slice(4)).toEqual(["stop", "start"]);
+    }
+  } else {
+    await expect(replacement).rejects.toThrow(
+      outcome === "changed" ? "configuration changed" : "catalog",
+    );
+    expect(order).toEqual(outcome === "changed" ? ["catalog", "stop", "config"] : ["catalog"]);
+    expect(store.get(session.id)).toMatchObject({
+      model: session.model,
+      codexLaunchId: session.codexLaunchId,
+      herdrAgentId: session.herdrAgentId,
+      status: outcome === "changed" ? "blocked" : session.status,
+    });
+  }
 });

@@ -29,7 +29,11 @@ struct ModelPicker: View {
                 }
                 .accessibilityIdentifier("compose.model")
             }
-            ModelGuidanceView(guidance: .value(provider: model.provider, model: model.model))
+            if model.provider == .codex && ComposeRunConfig.codexFamilyModels.contains(model.model) {
+                Text(L.t("model_guidance_codex_latest")).font(.caption).foregroundStyle(.secondary)
+            } else {
+                ModelGuidanceView(guidance: .value(provider: model.provider, model: model.model))
+            }
         }
     }
 }

@@ -1,7 +1,7 @@
 /** HUD runtime preferences are independent of coding defaults. */
 import { clampCodexModelForAuth, modelCompatibleWithProvider } from "./default-model";
 import { effortsForProvider } from "./default-effort";
-import type { AgentProvider } from "./types";
+import { codexModelFamily, type AgentProvider } from "./types";
 import type { UsageLimits } from "./usage-limits";
 
 export interface AssistantProviderSettings {
@@ -25,6 +25,10 @@ export interface AssistantRuntimeResolution {
   fallback: AssistantRuntimeBlock | null;
 }
 
+function assistantModelCompatible(model: string | null, provider: AgentProvider): boolean {
+  return !codexModelFamily(model) && modelCompatibleWithProvider(model, provider);
+}
+
 export function normalizeStoredAssistantRuntime(
   raw: string | null,
   seed: AssistantProviderSettings = { model: null, effort: null },
@@ -34,7 +38,7 @@ export function normalizeStoredAssistantRuntime(
     preferredProvider: "claude",
     automaticFallback: true,
     claude: {
-      model: modelCompatibleWithProvider(seed.model, "claude") ? seed.model : null,
+      model: assistantModelCompatible(seed.model, "claude") ? seed.model : null,
       effort:
         seed.effort && effortsForProvider("claude").includes(seed.effort) ? seed.effort : null,
     },
@@ -66,7 +70,7 @@ function parseProviderSettings(
     if (value !== null && typeof value !== "string") return null;
     switch (field) {
       case "model":
-        if (!modelCompatibleWithProvider(value, provider)) return null;
+        if (!assistantModelCompatible(value, provider)) return null;
         out.model = value;
         break;
       case "effort":

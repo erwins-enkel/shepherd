@@ -1,3 +1,4 @@
+import type { SpawnPatch } from "../src/plugins/types";
 import { ingressConfig } from "../scripts/heavy-slot.mjs";
 import { codexLaunchMarker } from "../src/codex-session-id";
 import { describe, test, expect, spyOn } from "bun:test";
@@ -17,7 +18,7 @@ import { join } from "node:path";
 import { Database } from "bun:sqlite";
 import { shepherdRuntimeDir } from "../src/runtime-dir";
 import { SessionStore } from "../src/store";
-import { buildWrappedArgv, sanitizeHerdrAgentName } from "../src/herdr";
+import { buildWrappedArgv, sanitizeHerdrAgentName, type HerdrStartOptions } from "../src/herdr";
 import { readFile as readFileAsync, stat as statAsync } from "node:fs/promises";
 import {
   SessionService,
@@ -12430,4 +12431,181 @@ test("playwright relay env: absent for a non-confined spawn or without a signer"
   expect(standard.env?.PLAYWRIGHT_DOWNLOAD_HOST).toBeUndefined();
   const unsigned = await playwrightSpawn({ profile: "autonomous" });
   expect(setenvValue(unsigned.argv, "PLAYWRIGHT_DOWNLOAD_HOST")).toBeUndefined();
+});
+
+test("a fresh Codex relaunch follows the family while a pin or explicit default wins", async () => {
+  const store = new SessionStore(":memory:");
+  const alias = "codex-latest-sol";
+  let model = "gpt-6.2-sol";
+  const probed: string[] = [];
+  const { service, calls } = relaunchHarness(store, "chatgpt", {
+    codexSpeedBinary: () => "/test/codex",
+    probeCodexFamily: async (context) => {
+      expect(context.env.OPENAI_API_KEY).toBeUndefined();
+      expect(context.unsetEnv).toContain("OPENAI_API_KEY");
+      expect(context.env.CODEX_HOME).toBe(context.overlay.CODEX_HOME);
+      probed.push(context.cwd);
+      return { model, fingerprint: "config" };
+    },
+  });
+  const previous = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = "test-key-not-for-probe";
+  try {
+    const first = await service.create({
+      repoPath: "/repo",
+      baseBranch: "main",
+      prompt: "fresh",
+      agentProvider: "codex",
+      model: alias,
+      images: [],
+    });
+    expect(first.model).toBe("gpt-6.2-sol");
+    expect(store.get(first.id)?.launchMetadata?.submittedChoices.model).toBe(alias);
+    expect(first.launchMetadata?.agent.model).toBe(first.model);
+    expect(calls.started[0]?.argv).toContain("/test/codex");
+    expect(calls.started[0]?.argv).toContain("gpt-6.2-sol");
+
+    model = "gpt-6.3-sol";
+    store.setProviderSessionId(first.id, "first-conversation");
+    expect(await service.resume(first.id)).not.toBeNull();
+    expect(calls.started[1]?.argv.slice(0, 3)).toEqual(["codex", "resume", "first-conversation"]);
+    expect(calls.started[1]?.argv).toContain("gpt-6.2-sol");
+
+    const second = await service.relaunch(first.id);
+    expect(second.model).toBe("gpt-6.3-sol");
+    expect(second.launchMetadata?.submittedChoices.model).toBe(alias);
+    expect(calls.started[2]?.argv).toContain("gpt-6.3-sol");
+    const pin = await service.relaunch(second.id, undefined, { model: "gpt-6.2-sol" });
+    expect(pin.model).toBe("gpt-6.2-sol");
+    const defaulted = await service.relaunch(pin.id, undefined, { model: null });
+    expect(defaulted.model).toBeNull();
+    expect(probed).toEqual([first.worktreePath, second.worktreePath]);
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previous;
+  }
+});
+
+test.each<SpawnPatch>([
+  { env: { CODEX_HOME: "/other" } },
+  { env: { PATH: "/other" } },
+  { extraArgs: ["-c", 'model_provider="other"'] },
+])("rejects a Codex family launch when a plugin changes its catalog context", async (patch) => {
+  const store = new SessionStore(":memory:");
+  const { service, calls } = relaunchHarness(store, "chatgpt", {
+    runSpawnHooks: async () => patch,
+    probeCodexFamily: async () => {
+      throw new Error("must not query the catalog");
+    },
+  });
+  await expect(
+    service.create({
+      repoPath: "/repo",
+      baseBranch: "main",
+      prompt: "fresh",
+      agentProvider: "codex",
+      model: "codex-latest-sol",
+      images: [],
+    }),
+  ).rejects.toThrow("differ from the catalog context");
+  expect(calls.started).toEqual([]);
+  expect(calls.removed).toHaveLength(1);
+});
+
+test("the Codex Fast settings preview checks the concrete model for a family", async () => {
+  const { service } = relaunchHarness(new SessionStore(":memory:"), "chatgpt", {
+    codexSpeedBinary: () => "/test/codex",
+    probeCodexFamily: async (_context, family) => {
+      expect(family).toBe("terra");
+      return { model: "gpt-6.1-terra", fingerprint: "config" };
+    },
+    probeCodexFast: async (binary, target) => {
+      expect(binary).toBe("/test/codex");
+      expect(target).toMatchObject({ cwd: "/repo", model: "gpt-6.1-terra" });
+      return { tier: "priority" };
+    },
+  });
+  expect(await service.codexFastAvailability("/repo", "codex-latest-terra")).toEqual({
+    tier: "priority",
+  });
+});
+
+test("Codex family starts preserve proxy and CA settings without putting proxy credentials in argv", async () => {
+  const values = {
+    HTTPS_PROXY: "http://test-user:test-proxy-password@proxy.example:8080",
+    NO_PROXY: "localhost",
+    SSL_CERT_FILE: "/test/company-ca.pem",
+  };
+  const secretDir = mkdtempSync(join(tmpdir(), "shepherd-family-proxy-"));
+  const previous = Object.fromEntries(
+    [...Object.keys(values), "SSL_CERT_DIR"].map((name) => [name, process.env[name]]),
+  );
+  Object.assign(process.env, values);
+  delete process.env.SSL_CERT_DIR;
+  try {
+    let checkedAgent = false;
+    const { service } = relaunchHarness(new SessionStore(":memory:"), "chatgpt", {
+      agentSpawnDir: secretDir,
+      codexSpeedBinary: () => "/test/codex",
+      probeCodexFamily: async (context) => {
+        expect(context.env).toMatchObject(values);
+        expect(context.env.SSL_CERT_DIR).toBeUndefined();
+        return { model: "gpt-6.2-sol", fingerprint: "config" };
+      },
+      herdr: {
+        listAsync: async () => [],
+        start: async (
+          _name: string,
+          _cwd: string,
+          argv: string[],
+          env?: Record<string, string>,
+          opts?: HerdrStartOptions,
+        ) => {
+          const index = argv.indexOf("/test/codex");
+          expect(index).toBeGreaterThan(0);
+          expect(opts?.unsetEnv).not.toContain("HTTPS_PROXY");
+          expect(opts?.unsetEnv).toContain("SSL_CERT_DIR");
+          const wrapped = buildWrappedArgv(
+            [
+              ...argv.slice(0, index),
+              "/bin/sh",
+              "-c",
+              'test -z "${SSL_CERT_DIR+x}" && printf "%s\\n" "$HTTPS_PROXY" "$NO_PROXY" "$SSL_CERT_FILE"',
+            ],
+            env,
+            opts?.unsetEnv,
+          );
+          expect(wrapped.join(" ")).not.toContain("test-proxy-password");
+          const child = Bun.spawnSync(wrapped.slice(wrapped.indexOf("env")), {
+            env: {
+              ...process.env,
+              HTTPS_PROXY: "http://different-proxy",
+              NO_PROXY: "",
+              SSL_CERT_FILE: "",
+              SSL_CERT_DIR: "/different-ca-directory",
+            },
+          });
+          expect(child.exitCode).toBe(0);
+          expect(child.stdout.toString().trim().split("\n")).toEqual(Object.values(values));
+          checkedAgent = true;
+          return { terminalId: "family", agentStatus: "working" } as never;
+        },
+      } as never,
+    });
+    await service.create({
+      repoPath: "/repo",
+      baseBranch: "main",
+      prompt: "fresh",
+      agentProvider: "codex",
+      model: "codex-latest-sol",
+      images: [],
+    });
+    expect(checkedAgent).toBe(true);
+  } finally {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(secretDir, { recursive: true, force: true });
+  }
 });

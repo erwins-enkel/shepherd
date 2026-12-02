@@ -591,3 +591,13 @@ test("Codex role environments preserve explicit and inherited ultra", () => {
     ).toMatchObject({ provider: "codex", effort: "ultra" });
   }
 });
+
+test.each(["sol", "astra", "terra", "luna"])(
+  "accepts the Codex %s alias for task defaults",
+  (family) => {
+    const model = `codex-latest-${family}`;
+    expect(normalizeDefaultCodexModelSetting(model)).toBe(model);
+    expect(normalizeRepoDefaultModelSetting(model)).toBe(model);
+    expect(resolveRoleEnvironment("inherit", null, "codex", model, true, null).model).toBeNull();
+  },
+);

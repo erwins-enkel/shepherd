@@ -1,5 +1,6 @@
 import {
   MODELS_BY_PROVIDER,
+  isCodexFamilyModel,
   type AgentProvider,
   type ProviderTokenConstraint,
 } from "#lib/types.js";
@@ -38,7 +39,8 @@ export function modelSettingFor(
   return repoOverride !== "inherit" &&
     (repoOverride === "auto" ||
       repoOverride === "default" ||
-      MODELS_BY_PROVIDER[provider].includes(repoOverride))
+      MODELS_BY_PROVIDER[provider].includes(repoOverride) ||
+      (provider === "codex" && isCodexFamilyModel(repoOverride)))
     ? repoOverride
     : setting;
 }

@@ -9607,5 +9607,12 @@
   "newtask_readiness_early_hint": "Jetzt starten = auf {machine}, ohne automatische Rechnerwahl",
   "newtask_readiness_early_unclear_hint": "Oder starte ohne Antwort auf {machine}",
   "feat_newtask_early_start_title": "Aufgabe starten, bevor ihre Anforderungen gelesen sind",
-  "feat_newtask_early_start_body": "Neue Aufgabe sperrt Erstellen & Starten nicht mehr, während die Anforderungen aus der Aufgabe gelesen werden – mit Screenshots dauert das eine Weile. Startest du sofort, läuft die Aufgabe auf diesem Rechner, ohne automatische Rechnerwahl; wartest du das Lesen ab, wählt Automatisch den Rechner wie bisher."
+  "feat_newtask_early_start_body": "Neue Aufgabe sperrt Erstellen & Starten nicht mehr, während die Anforderungen aus der Aufgabe gelesen werden – mit Screenshots dauert das eine Weile. Startest du sofort, läuft die Aufgabe auf diesem Rechner, ohne automatische Rechnerwahl; wartest du das Lesen ab, wählt Automatisch den Rechner wie bisher.",
+  "feat_codex_latest_family_title": "Die neueste Codex-Modellversion automatisch verwenden",
+  "feat_codex_latest_family_body": "Wähle Sol, Astra, Terra oder Luna (neuestes) in der Codex-Modellauswahl oder speichere die Familie als Standard oder Schnellstart. Jede neue Sitzung nutzt die neueste Version dieser Familie aus dem lokalen Codex-Katalog.",
+  "model_configured_codex_astra_latest": "Astra (neuestes)",
+  "model_configured_codex_luna_latest": "Luna (neuestes)",
+  "model_configured_codex_sol_latest": "Sol (neuestes)",
+  "model_configured_codex_terra_latest": "Terra (neuestes)",
+  "model_guidance_codex_latest": "Nutzt beim Start die neueste Version dieser Familie aus dem Codex-Katalog."
 }

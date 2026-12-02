@@ -1,3 +1,4 @@
+import { toasts } from "#lib/toasts.svelte.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
@@ -127,6 +128,36 @@ describe("UpNextPreview — quick-start chips", () => {
       effort: "medium",
     });
     expect(page.getByRole("dialog").query()).toBeNull();
+  });
+
+  it("passes the family alias to the server and shows a catalog failure", async () => {
+    const model = "codex-latest-sol";
+    const error = "Codex Sol: could not read the Codex catalog.";
+    vi.mocked(startUpNext).mockResolvedValueOnce({
+      created: [],
+      held: [],
+      errors: [{ number: 7, error }],
+    });
+    await renderAt(
+      1200,
+      ctx({ upnextQuickStarts: { codex: { enabled: true, model, effort: null } } }),
+    );
+    const codex = chip("Codex");
+    await expect
+      .element(codex)
+      .toHaveAttribute(
+        "aria-label",
+        expect.stringContaining(m.model_configured_codex_sol_latest()),
+      );
+    await codex.click();
+    await expect
+      .poll(() => vi.mocked(startUpNext).mock.calls[0]?.[1])
+      .toEqual({
+        agentProvider: "codex",
+        model,
+        effort: null,
+      });
+    await expect.poll(() => toasts.items.some((item) => item.text === error)).toBe(true);
   });
 
   it("keeps Start… as before: it opens the CLI picker with two CLIs ready", async () => {

@@ -1806,3 +1806,18 @@ describe("buildWrappedArgv: agent scope", () => {
     expect(w.slice(-4)).toEqual(["bwrap", "--new-session", "--", "claude"]);
   });
 });
+
+test("buildWrappedArgv unsets Codex keys inherited from the pane or passed in the overlay", () => {
+  const unset = ["OPENAI_API_KEY", "CODEX_API_KEY"];
+  const secret = "test-key-not-for-argv";
+  const wrapped = buildWrappedArgv(
+    ["/bin/sh", "-c", 'test -z "${OPENAI_API_KEY+x}${CODEX_API_KEY+x}"'],
+    { CODEX_API_KEY: secret },
+    unset,
+  );
+  expect(wrapped.join(" ")).not.toContain(secret);
+  const envArgv = wrapped.slice(wrapped.indexOf("env"));
+  expect(Bun.spawnSync(envArgv, { env: { ...process.env, OPENAI_API_KEY: secret } }).exitCode).toBe(
+    0,
+  );
+});

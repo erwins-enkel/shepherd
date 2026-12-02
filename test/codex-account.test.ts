@@ -234,3 +234,81 @@ test.each([
     }
   },
 );
+
+test("reads every visible page for the latest Codex family using numeric versions", async () => {
+  const c =
+    client(`require('node:readline').createInterface({input:process.stdin}).on('line', l => {
+    const {id, method, params} = JSON.parse(l);
+    if (!id) return;
+    let result = {};
+    if (method === "account/read") result = {account:{type:"chatgpt"}};
+    if (method === "config/read") result = {config:{model_provider:"openai"},layers:[]};
+    if (method === "model/list") result = params.cursor
+      ? {data:[{model:"gpt-6.10-sol"},{model:"gpt-7-astra"},{model:"gpt-999-sol-preview"}]}
+      : {data:[{model:"gpt-6.2-sol"}],nextCursor:"next"};
+    console.log(JSON.stringify({id,result}));
+  });`);
+  try {
+    expect(await c.readLatestModel("/task", "sol")).toMatchObject({ model: "gpt-6.10-sol" });
+  } finally {
+    c.close();
+  }
+});
+
+test.each([
+  ["astra", "gpt-6.2-astra"],
+  ["terra", "gpt-6.1-terra"],
+  ["luna", "gpt-6-luna"],
+] as const)(
+  "resolves the Codex %s family without selecting a hidden model",
+  async (family, model) => {
+    const c =
+      client(`require('node:readline').createInterface({input:process.stdin}).on('line', l => {
+    const {id, method} = JSON.parse(l);
+    if (!id) return;
+    const responses = {
+      "config/read": {config:{},layers:[]},
+      "account/read": {account:{type:"chatgpt"}},
+      "model/list": {data:[{model:"gpt-999-${family}",hidden:true},{model:${JSON.stringify(model)}}]},
+    };
+    console.log(JSON.stringify({id,result:responses[method] ?? {}}));
+  });`);
+    try {
+      expect(await c.readLatestModel("/task", family)).toMatchObject({ model });
+    } finally {
+      c.close();
+    }
+  },
+);
+
+test.each(["missing", "cursor", "RPC"])(
+  "family catalog reports %s distinctly",
+  async (scenario) => {
+    const page = scenario === "cursor" ? { data: [], nextCursor: "loop" } : { data: [] };
+    const c =
+      client(`require('node:readline').createInterface({input:process.stdin}).on('line', l => {
+    const {id, method} = JSON.parse(l);
+    if (!id) return;
+    if (method === "model/list" && "${scenario}" === "RPC") {
+      return console.log(JSON.stringify({id,error:{code:-1,message:"catalog failed"}}));
+    }
+    const responses = {
+      "config/read": {config:{},layers:[]},
+      "account/read": {account:{type:"chatgpt"}},
+      "model/list": ${JSON.stringify(page)},
+    };
+    console.log(JSON.stringify({id,result:responses[method] ?? {}}));
+  });`);
+    try {
+      await expect(c.readLatestModel("/task", "sol")).rejects.toThrow(
+        scenario === "missing"
+          ? "no matching model"
+          : scenario === "cursor"
+            ? "catalog cursor"
+            : "Codex account RPC failed",
+      );
+    } finally {
+      c.close();
+    }
+  },
+);

@@ -57,3 +57,11 @@ test("stored reader: missing and corrupt rows read {}, stale entries drop", () =
   const stale = JSON.stringify({ claude, codex: { enabled: true, model: "gone", effort: null } });
   expect(storedUpNextQuickStarts(stale)).toEqual({ claude });
 });
+
+test.each(["sol", "astra", "terra", "luna"])("round-trips the Codex %s family preset", (family) => {
+  const preset = { enabled: true, model: `codex-latest-${family}`, effort: "max" };
+  const expected = { codex: preset };
+  expect(parseUpNextQuickStartsPatch(expected, {})).toEqual({ ok: true, value: expected });
+  expect(storedUpNextQuickStarts(JSON.stringify(expected))).toEqual(expected);
+  expect(parseUpNextQuickStartsPatch({ claude: preset }, {}).ok).toBe(false);
+});

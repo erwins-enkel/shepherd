@@ -9607,5 +9607,12 @@
   "newtask_readiness_early_hint": "Starting now runs it on {machine}, without the automatic machine choice",
   "newtask_readiness_early_unclear_hint": "Or start without an answer, on {machine}",
   "feat_newtask_early_start_title": "Start a task before its requirements are read",
-  "feat_newtask_early_start_body": "New Task no longer blocks Create & Run while it reads the task's requirements, which takes a while with screenshots. Start right away and the task runs on this machine, without the automatic machine choice; wait for the read and Automatic picks the machine as before."
+  "feat_newtask_early_start_body": "New Task no longer blocks Create & Run while it reads the task's requirements, which takes a while with screenshots. Start right away and the task runs on this machine, without the automatic machine choice; wait for the read and Automatic picks the machine as before.",
+  "feat_codex_latest_family_title": "Follow the latest Codex model",
+  "feat_codex_latest_family_body": "Choose Sol, Astra, Terra, or Luna (latest) in the Codex model picker or save it as a default or Quick Start. Each fresh session uses the newest version in the local Codex catalog for that family.",
+  "model_configured_codex_astra_latest": "Astra (latest)",
+  "model_configured_codex_luna_latest": "Luna (latest)",
+  "model_configured_codex_sol_latest": "Sol (latest)",
+  "model_configured_codex_terra_latest": "Terra (latest)",
+  "model_guidance_codex_latest": "Uses the newest version of this family listed by Codex when the session starts."
 }

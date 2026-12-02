@@ -1797,3 +1797,16 @@ test.each(["gpt-6.2-sol", "gpt-6.2-astra"])("validateCreate preserves %s with ul
     expect(result.value.effort).toBe("ultra");
   }
 });
+
+test.each(["sol", "astra", "terra", "luna"])(
+  "validates the Codex %s family with the effective provider",
+  (family) => {
+    const model = `codex-latest-${family}`;
+    const input = { repoPath: "~", baseBranch: "main", prompt: "go", model };
+    for (const agentProvider of [undefined, "codex"]) {
+      const result = validateCreate({ ...input, agentProvider }, homedir());
+      expect(result).toMatchObject({ ok: true, value: { model } });
+    }
+    expect(validateCreate({ ...input, agentProvider: "claude" }, homedir()).ok).toBe(false);
+  },
+);

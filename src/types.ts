@@ -655,6 +655,33 @@ export const MODELS = CLAUDE_MODELS;
  *  "default" (settings) / null (session) = no flag. Keep the server and UI mirrors aligned. */
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"] as const;
 
+const CODEX_MODEL_FAMILIES = ["sol", "astra", "terra", "luna"] as const;
+export type CodexModelFamily = (typeof CODEX_MODEL_FAMILIES)[number];
+export const CODEX_FAMILY_MODELS = CODEX_MODEL_FAMILIES.map(
+  (family) => `codex-latest-${family}` as const,
+);
+
+export function codexModelFamily(model: string | null | undefined): CodexModelFamily | undefined {
+  return CODEX_MODEL_FAMILIES.find((family) => model === `codex-latest-${family}`);
+}
+
+export function codexRelaunchFamilyModel(
+  session: Pick<Session, "agentProvider" | "model" | "launchMetadata">,
+): string | undefined {
+  const metadata = session.launchMetadata;
+  const submitted = metadata?.submittedChoices?.model;
+  if (
+    session.agentProvider === "codex" &&
+    session.model &&
+    metadata?.agent?.provider === "codex" &&
+    metadata.agent.model === session.model &&
+    metadata.resolvedLaunch?.storedModel === session.model &&
+    submitted &&
+    codexModelFamily(submitted)
+  )
+    return submitted;
+}
+
 /** Curated Codex CLI model aliases shown in the task dialog. The server accepts any safe Codex
  *  model alias because the installed Codex CLI may learn new names before Shepherd does. */
 export const CODEX_MODELS = [

@@ -12453,6 +12453,7 @@
     "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/IsolatedCleanupTests.swift\",\"MacSeamTests.IsolatedCleanupTests\",\"suppliedTokenNeverAuthenticatesOrRevokesEvenOnFailure() async throws\"]"
   ],
   "featureAdded": [
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/SettingsFieldsTests.swift\",\"CoreSeamTests.SettingsFieldsTests\",\"codexDefaultOffersLocalizedFamiliesAndSavesTheirAliases() throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ServerEventTests.swift\",\"ServerEventTests\",\"codexSpeedEvent() throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientSettingsTests.swift\",\"ShepherdClientSettingsTests\",\"patchSettingsMapsForbiddenAndConflict() async throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/UsageMeterTests.swift\",\"CoreSeamTests.UsageMeterTests\",\"warningNamesTheAgentAndAddsTheResetOnlyWhenItIsAhead()\"]",

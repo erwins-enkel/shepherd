@@ -5205,6 +5205,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         | "codexLaunchId"
         | "agentProvider"
         | "model"
+        | "launchMetadata"
         | "effort"
         | "executionEffort"
         | "activeEffort"
@@ -5232,7 +5233,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         ? (cur.settledAt ?? null)
         : next.updatedAt;
     this.db.run(
-      `UPDATE sessions SET name=?, status=?, lastState=?, branch=?, herdrAgentId=?, claudeSessionId=?, providerSessionId=?, codexLaunchId=?, agentProvider=?, model=?, effort=?, executionEffort=?, activeEffort=?, readyToMerge=?, mergingSince=?, mergingTrainId=?, mergingPrNumber=?, planGateEnabled=?, planPhase=?, settledAt=?, updatedAt=? WHERE id=?`,
+      `UPDATE sessions SET name=?, status=?, lastState=?, branch=?, herdrAgentId=?, claudeSessionId=?, providerSessionId=?, codexLaunchId=?, agentProvider=?, model=?, launchMetadataJson=CASE WHEN ? THEN ? ELSE launchMetadataJson END, effort=?, executionEffort=?, activeEffort=?, readyToMerge=?, mergingSince=?, mergingTrainId=?, mergingPrNumber=?, planGateEnabled=?, planPhase=?, settledAt=?, updatedAt=? WHERE id=?`,
       [
         next.name,
         next.status,
@@ -5244,6 +5245,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         strOrEmpty(next.codexLaunchId),
         next.agentProvider ?? "claude",
         next.model,
+        patch.launchMetadata !== undefined,
+        launchMetadataJson(patch.launchMetadata),
         next.effort,
         next.executionEffort ?? null,
         next.activeEffort ?? null,

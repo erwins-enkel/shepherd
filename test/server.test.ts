@@ -1,3 +1,4 @@
+import { CodexFamilyModelError } from "../src/codex-account";
 import { test, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import { DISABLED_HEAVY_SLOT } from "../src/heavy-slot-snapshot";
 import {
@@ -922,6 +923,31 @@ test("POST /api/sessions maps a model the account lacks to 422 model_unavailable
   const body = await res.json();
   expect(body.code).toBe("model_unavailable");
   expect(body.error).toContain("claude-mythos-5-1");
+});
+
+test.each([
+  ["missing", 422, "codex_family_missing"],
+  ["context", 422, "codex_family_context"],
+  ["catalog", 502, "codex_family_catalog"],
+] as const)("POST /api/sessions surfaces the %s family error", async (reason, status, code) => {
+  const deps = makeDeps();
+  deps.service = {
+    create: async () => {
+      throw new CodexFamilyModelError("sol", reason, "choose a fixed version");
+    },
+  } as never;
+  const response = await postSessions(makeApp(deps), {
+    repoPath: validRepo,
+    baseBranch: "main",
+    prompt: "go",
+    agentProvider: "codex",
+    model: "codex-latest-sol",
+  });
+  expect(response.status).toBe(status);
+  expect(await response.json()).toMatchObject({
+    code,
+    error: "Codex Sol: choose a fixed version",
+  });
 });
 
 test("POST /api/sessions returns 422 when the selected base does not resolve to a commit", async () => {

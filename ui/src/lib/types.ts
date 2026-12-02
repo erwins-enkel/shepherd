@@ -4401,6 +4401,17 @@ export const RETIRED_PICKER_MODELS: readonly string[] = ["claude-mythos-5-1", "c
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"] as const;
 
 /** Curated Codex CLI model aliases shown in the task dialog. */
+export const CODEX_FAMILY_MODELS = [
+  "codex-latest-sol",
+  "codex-latest-astra",
+  "codex-latest-terra",
+  "codex-latest-luna",
+] as const;
+
+export function isCodexFamilyModel(model: string | null | undefined): boolean {
+  return typeof model === "string" && (CODEX_FAMILY_MODELS as readonly string[]).includes(model);
+}
+
 export const CODEX_MODELS = [
   "gpt-6.2-sol",
   "gpt-6.2-astra",

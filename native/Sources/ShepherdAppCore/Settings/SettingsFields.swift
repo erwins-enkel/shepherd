@@ -13,6 +13,7 @@ public struct SettingsField: Identifiable {
 
     public var choices: [String] {
         switch id {
+        case "defaultCodexModel": ["default"] + ComposeRunConfig.providerModels(.codex)
         case "defaultAgentProvider": ["claude", "codex"]
         case "authMode": ["subscription", "api-key"]
         case "operatorLanguage": ["en", "de"]
@@ -20,7 +21,8 @@ public struct SettingsField: Identifiable {
         }
     }
     public func choiceLabel(_ value: String) -> String {
-        switch value {
+        if id == "defaultCodexModel" { return ModelGuidance.configuredModelLabel(value) }
+        return switch value {
         case "": L.t("newtask_model_default")
         case "claude": "Claude Code"
         case "codex": "Codex"
@@ -55,7 +57,7 @@ public struct SettingsField: Identifiable {
         .init(id:"usageDowngradePct", title:"native_settings_field_usagedowngradepct", kind:.number, value:{ String($0.usageDowngradePct ?? 0) }, patch:{ value in guard let n = Double(value), n.isFinite else { return nil }; return .init(usageDowngradePct: n) }, cli:false),
         .init(id:"judgeDailyUsd", title:"native_settings_field_judgedailyusd", kind:.number, value:{ String($0.judgeDailyUsd ?? 0) }, patch:{ value in guard let n = Double(value), n.isFinite else { return nil }; return .init(judgeDailyUsd: n) }, cli:false),
         .init(id:"defaultModel", title:"native_settings_field_defaultmodel", kind:.text, value:{ $0.defaultModel }, patch:{ .init(defaultModel: $0) }, cli:true),
-        .init(id:"defaultCodexModel", title:"native_settings_field_defaultcodexmodel", kind:.text, value:{ $0.defaultCodexModel ?? "" }, patch:{ .init(defaultCodexModel: $0) }, cli:true),
+        .init(id:"defaultCodexModel", title:"native_settings_field_defaultcodexmodel", kind:.text, value:{ $0.defaultCodexModel ?? "default" }, patch:{ .init(defaultCodexModel: $0) }, cli:true),
         .init(id:"defaultEffort", title:"native_settings_field_defaulteffort", kind:.text, value:{ $0.defaultEffort }, patch:{ .init(defaultEffort: $0) }, cli:true),
         .init(id:"defaultAgentProvider", title:"native_settings_field_defaultagentprovider", kind:.text, value:{ $0.defaultAgentProvider.rawValue }, patch:{ .init(defaultAgentProvider: $0) }, cli:true),
         .init(id:"authMode", title:"native_settings_field_authmode", kind:.text, value:{ $0.authMode.rawValue }, patch:{ .init(authMode: $0) }, cli:true),

@@ -1,3 +1,4 @@
+import { isCodexFamilyModel } from "./types";
 import type {
   AgentProvider,
   Issue,
@@ -190,7 +191,11 @@ export class UpNextStarter {
       }
       if (res.errors.length > 0) {
         // Failure surfaced as a 12s alert — tone-namespaced dedupe key so repeats collapse.
-        toasts.info(m.upnext_start_failed({ count: res.errors.length }), {
+        const detail =
+          res.errors.length === 1 && isCodexFamilyModel(choice?.model)
+            ? res.errors[0]?.error
+            : undefined;
+        toasts.info(detail ?? m.upnext_start_failed({ count: res.errors.length }), {
           key: "upnext-start-failed",
           alert: true,
         });

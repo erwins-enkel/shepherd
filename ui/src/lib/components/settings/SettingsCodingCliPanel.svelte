@@ -29,6 +29,7 @@
     AGENT_PROVIDERS,
     EFFORTS,
     MODELS_BY_PROVIDER,
+    isCodexFamilyModel,
     PREMIUM_MODELS,
     type AgentProvider,
     type Settings,
@@ -268,7 +269,7 @@
   }
   function roleModelOptions(role: RoleBase): readonly string[] {
     const cli = roleCli[role];
-    return cli === "claude" || cli === "codex" ? pickerModels(cli, roleModelV[role]) : [];
+    return cli === "claude" || cli === "codex" ? pickerModels(cli, roleModelV[role], false) : [];
   }
   // Client-side mirror of the server's resolveRoleEnvironment for the effective
   // line and model guidance. inherit → global provider+model; "default"/"auto"
@@ -292,7 +293,7 @@
     }
     let model: string;
     let modelLbl: string;
-    if (token === "auto" || token === "default") {
+    if (token === "auto" || token === "default" || isCodexFamilyModel(token)) {
       model = "default";
       modelLbl = m.settings_role_model_effective_provider_default();
     } else {

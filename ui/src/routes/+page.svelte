@@ -208,6 +208,9 @@
     RESULT_REFRESH_MS,
     slotEnabled,
   } from "#lib/components/heavy-slot/heavy-slot.js";
+  import type DrainNoticeDialog from "#lib/components/repo-switcher/DrainNoticeDialog.svelte";
+  import type { ClaimTarget } from "#lib/components/repo-switcher/drain-notice.js";
+  import type { DrainStatus } from "#lib/types.js";
   import RepoSwitcher from "#lib/components/RepoSwitcher.svelte";
   import {
     nextRepoFilter,
@@ -2127,7 +2130,47 @@
     requestedRepoAssistants = requestedRepoAssistants.filter((r) => r !== repo);
     if (assistantScopePick === repo) pickAssistantScope(null);
   }
+  let drainNotice = $state<DrainStatus | null>(null);
+  let focusCredits = $state(false);
+  let claimTarget = $state<ClaimTarget | null>(null);
+  const drainDialog = $derived<Omit<
+    import("svelte").ComponentProps<typeof DrainNoticeDialog>,
+    "store"
+  > | null>(
+    drainNotice && {
+      drain: drainNotice,
+      onclose: () => (drainNotice = null),
+      onbacklog: openDrainBacklog,
+      onsession: jumpToSession,
+      onclaims: (target) => {
+        openDiagnose();
+        claimTarget = target;
+      },
+      onsettings: (tab) => {
+        focusCredits = tab === "session";
+        settingsTab = tab;
+        settingsDeepLink = true;
+        showSettings = true;
+      },
+    },
+  );
+
+  function openDrainBacklog(payload: BacklogPayload, path: string, epic?: number) {
+    backlog = payload;
+    backlogSelectPath = path;
+    if (epic) openEpicInBacklog(path, epic);
+    else showBacklog = true;
+  }
+
+  $effect(() => {
+    if (!showSettings) {
+      claimTarget = null;
+      focusCredits = false;
+    }
+  });
+
   function openDiagnose() {
+    claimTarget = null;
     settingsTab = "diagnose";
     settingsDeepLink = true;
     showSettings = true;
@@ -2675,7 +2718,7 @@
 
   // if the selected unit disappears while in mobile detail, fall back to the list
   $effect(() => {
-    if (mobile.current && mobileScreen === "detail" && !selected) {
+    if (mobile.current && mobileScreen === "detail" && !selected && !selectedRemote) {
       mobileScreen = "list";
     }
   });
@@ -3953,6 +3996,7 @@
 {#snippet repoRail(show: boolean)}
   {#if show}
     <RepoSwitcher
+      onnotice={(d) => (drainNotice = d)}
       chips={repoChips}
       {repoFilter}
       {pinnedRepo}
@@ -4672,6 +4716,7 @@
 </div>
 
 <AppOverlays
+  {drainDialog}
   {store}
   {settings}
   mobile={mobile.current}
@@ -4784,6 +4829,8 @@
   {settingsMobileView}
   {focusPluginId}
   {focusSteerId}
+  {focusCredits}
+  {claimTarget}
   {focusWorkspace}
   onsettingsclose={() => {
     showSettings = false;

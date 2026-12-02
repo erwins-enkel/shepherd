@@ -1912,6 +1912,35 @@ describe("IssuesPanel expandEpic", () => {
     };
   }
 
+  it.each([false, true])(
+    "retains the targeted epic through a listing error (rate limited: %s)",
+    async (limited) => {
+      const response = { slug: "acme/repo", webUrl: null, issues: [issue(327)], viewer: null };
+      mockIssues
+        .mockResolvedValueOnce({
+          ...response,
+          issues: [],
+          error: "fetch_failed",
+          attempts: limited ? [{ transport: "rest", reason: "rate_limit", detail: "" }] : [],
+        })
+        .mockResolvedValue(response);
+      mockEpics.mockResolvedValue({ epics: [summary(327)], subIssues: [] });
+      render(IssuesPanel, { repoPath: "/repo", onnewtask: noop, expandEpic: 327 });
+      await expect
+        .element(page.getByText(m.notice_epic_load_failed({ repo: "/repo", number: 327 })))
+        .toBeVisible();
+      await page
+        .getByRole("button", {
+          name: limited ? m.issues_ratelimit_retry_now() : m.common_retry(),
+          exact: true,
+        })
+        .click();
+      await expect
+        .poll(() => document.querySelector(".epic-toggle")?.getAttribute("aria-expanded"))
+        .toBe("true");
+    },
+  );
+
   it("auto-expands the targeted epic's badge (aria-expanded=true)", async () => {
     mockIssues.mockResolvedValue({
       slug: "acme/repo",

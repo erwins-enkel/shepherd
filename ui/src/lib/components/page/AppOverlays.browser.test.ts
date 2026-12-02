@@ -18,7 +18,7 @@ import { steers } from "#lib/steers.svelte.js";
 import { repos } from "#lib/repos.svelte.js";
 import { steersSettingsOpen } from "../../../routes/steers-settings-open";
 import { m } from "#lib/paraglide/messages.js";
-import { ApiError, restartHerdrServer, uploadFile } from "#lib/api.js";
+import { ApiError, getDrain, restartHerdrServer, uploadFile } from "#lib/api.js";
 import { repoSettingsWindow } from "#lib/repo-settings-window.svelte.js";
 
 // Overlays mount lazily (#3233). Warm every chunk up front so a cold dev-server transform
@@ -52,6 +52,7 @@ vi.mock("#lib/api.js", async (original) => ({
     hasUpstream: true,
     localExists: true,
   })),
+  getDrain: vi.fn(async () => []),
   getRepoConfig: vi.fn(async () => ({
     automationConfirmed: true,
     automationRowExists: true,
@@ -703,4 +704,44 @@ describe("AppOverlays — repo settings window (#3443)", () => {
     await expect.element(dialog).not.toBeInTheDocument();
     expect(repoSettingsWindow.target).toBeNull();
   });
+});
+
+it("passes the checkout through Diagnose and clears the scope on normal reopen", async () => {
+  const data = ["/one/app", "/two/app"].map(
+    (repoPath): Awaited<ReturnType<typeof getDrain>>[number] => ({
+      repoPath,
+      enabled: true,
+      paused: false,
+      reason: null,
+      detail: null,
+      epicParent: null,
+      inFlight: 0,
+      queued: 0,
+      max: 1,
+      claimDiagnostics: [
+        {
+          number: 8,
+          title: repoPath,
+          url: "https://example.test/8",
+          ownership: "unknown",
+          evidence: "unknown",
+          mergedPrs: [],
+        },
+      ],
+    }),
+  );
+  vi.mocked(getDrain).mockResolvedValue(data);
+  const props = {
+    ...baseProps(),
+    store: new HerdStore(),
+    showSettings: true,
+    settingsTab: "diagnose" as const,
+    claimTarget: { repoPath: "/two/app" },
+  };
+  const view = await render(AppOverlays, props);
+  await expect.element(page.getByRole("link", { name: "#8 /two/app" })).toBeVisible();
+  expect(page.getByRole("link", { name: "#8 /one/app" }).query()).toBeNull();
+  await view.rerender({ showSettings: false, claimTarget: null });
+  await view.rerender({ showSettings: true });
+  await expect.element(page.getByRole("link", { name: "#8 /one/app" })).toBeVisible();
 });

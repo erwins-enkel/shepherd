@@ -232,8 +232,10 @@
             onclick={() => {
               query = "";
               searchInput?.focus();
-            }}>{m.reposettings_search_clear()}</button
+            }}
           >
+            {m.reposettings_search_clear()}
+          </button>
         {/if}
       </div>
     </div>
@@ -270,9 +272,9 @@
                       : entry.name}
                   >
                     <span class="result-name">{entry.name}</span>
-                    {#if entry.section}<span class="result-section"
-                        >{sectionLabel(entry.section)}</span
-                      >{/if}
+                    {#if entry.section}<span class="result-section">
+                        {sectionLabel(entry.section)}
+                      </span>{/if}
                     {#if entry.description}<span class="result-desc">{entry.description}</span>{/if}
                   </button>
                 </li>
@@ -294,13 +296,13 @@
                 </a>
                 <!-- eslint-enable svelte/no-navigation-without-resolve -->
                 {#if Object.hasOwn(repoConfig.pendingRules[repoPath]!.changes, "leitrechner")}
-                  <span
-                    >{m.reposettings_pending_leader({
+                  <span>
+                    {m.reposettings_pending_leader({
                       value:
                         repoConfig.pendingRules[repoPath]!.changes.leitrechner ??
                         m.reposettings_pending_none(),
-                    })}</span
-                  >
+                    })}
+                  </span>
                 {/if}
               </p>
             {/if}
@@ -308,6 +310,15 @@
             {#if sectionView}
               {@render sectionView(active)}
             {:else}
+              {#if variant === "window" && active === "autonomy" && (drain?.reason === "config_refresh_failed" || drain?.leitrechnerStatus?.pauseReason === "config_refresh_failed")}
+                <div data-field="leitrechner">
+                  <strong>
+                    {m.automation_layers_leader()}
+                    {drain.leitrechnerStatus?.name ?? ""}
+                  </strong>
+                  <p>{m.automation_layers_refresh_failed()}</p>
+                </div>
+              {/if}
               <RepoSettingsSection
                 section={active}
                 {repoPath}

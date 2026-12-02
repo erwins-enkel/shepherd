@@ -21,12 +21,14 @@
   };
 
   let {
+    claimTarget = null,
     initialDiagnostics = null,
     query = "",
     onherdrupdate,
     onaskassistant,
   }: {
     /** Pre-seeded diagnostics checks from the store; loaded fresh on tab open if absent. */
+    claimTarget?: import("#lib/components/repo-switcher/drain-notice.js").ClaimTarget | null;
     initialDiagnostics?: DiagnosticCheck[] | null;
     /** Active settings-search query — highlights the panel\'s indexed labels. */
     query?: string;
@@ -120,7 +122,7 @@
 <!-- Client-only: install/standalone state can't come from /api/diagnostics, so this
      row renders independently of the server snapshot's load/fail/empty state. -->
 <PwaInstallRow />
-<DrainClaimDiagnostics refreshToken={claimRefreshToken} />
+<DrainClaimDiagnostics {claimTarget} refreshToken={claimRefreshToken} />
 {#if diagError}
   <p class="hint err">{diagError}</p>
 {/if}

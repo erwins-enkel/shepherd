@@ -4,6 +4,10 @@ import { page, userEvent } from "vitest/browser";
 import { tick } from "svelte";
 import "../../../app.css";
 import { repoSettingsSearchEntries } from "./search";
+import { HerdStore } from "#lib/store.svelte.js";
+import { repoSettingsWindow } from "#lib/repo-settings-window.svelte.js";
+import RepoChipTelemetry from "../repo-switcher/RepoChipTelemetry.svelte";
+import DrainNoticeDialog from "../repo-switcher/DrainNoticeDialog.svelte";
 import RepoSettingsWindow from "./RepoSettingsWindow.svelte";
 import { sectionLabel } from "./sections";
 import { m } from "#lib/paraglide/messages.js";
@@ -1024,4 +1028,61 @@ it("shows pending rules beside affected rows, preserves effective switches, and 
   await repoConfig.reload(repo);
   await expect.element(sw(m.automation_critic_name())).not.toBeChecked();
   expect(document.querySelector(".rs-proposal")).toBeNull();
+});
+
+it("reveals the clicked repository's refresh failure inside its settings window", async () => {
+  mockApi();
+  const d = {
+    repoPath: repo,
+    paused: true,
+    reason: "config_refresh_failed",
+    enabled: true,
+    detail: "Laptop",
+    queued: 0,
+    inFlight: 0,
+    max: 1,
+    epicParent: null,
+  } satisfies DrainStatus;
+  const store = new HerdStore();
+  store.drain = {
+    [repo]: d,
+    ["/other" + repo]: { ...d, repoPath: "/other" + repo, reason: null, paused: false },
+  };
+  render(RepoChipTelemetry, {
+    chip: { repoPath: repo, count: 1, drain: d },
+    onnotice: async (notice) => {
+      const view = await render(DrainNoticeDialog, {
+        drain: notice,
+        store,
+        onclose: () => void view.unmount(),
+        onsettings: vi.fn(),
+        onsession: vi.fn(),
+        onbacklog: vi.fn(),
+        onclaims: vi.fn(),
+      });
+    },
+  });
+  await page.getByRole("button", { name: m.drain_paused_generic(), exact: true }).click();
+  await page.getByRole("button", { name: m.reposettings_menu_open() }).click();
+  const target = repoSettingsWindow.target!;
+  expect(target).toMatchObject({ repoPath: repo, section: "autonomy", field: "leitrechner" });
+  render(RepoSettingsWindow, {
+    ...target,
+    drain: store.drain[target.repoPath],
+    onclose: () => repoSettingsWindow.close(),
+  });
+  const modal = page.getByRole("dialog", {
+    name: m.reposettings_dialog_label({ repo: repo.split("/").pop()! }),
+  });
+  await expect.element(modal.getByText(m.automation_layers_refresh_failed())).toBeVisible();
+  await expect
+    .poll(() => {
+      const row = modal
+        .element()
+        .querySelector('[data-field="leitrechner"]')
+        ?.getBoundingClientRect();
+      return !!row && row.top >= 0 && row.bottom <= window.innerHeight;
+    })
+    .toBe(true);
+  repoSettingsWindow.close();
 });

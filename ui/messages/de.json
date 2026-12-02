@@ -9600,5 +9600,11 @@
   "automation_layers_draft": "Ungespeicherter Entwurf · noch nicht committet",
   "automation_layers_saved_value": "Gespeichert: {field} {value}",
   "feat_repo_rules_save_bar_title": "Ausstehende Repo-Regeln sehen und speichern",
-  "feat_repo_rules_save_bar_body": "Unter Backlog → Einstellungen bleiben Regeländerungen jetzt sichtbar, bis du sie speicherst. Eine Leiste am unteren Rand zählt ungespeicherte Änderungen und bietet in jedem Abschnitt „Änderungen prüfen und speichern“. Geänderte Einstellungen zeigen ihren gespeicherten Wert, und die Leiste bestätigt danach den Commit oder Pull Request."
+  "feat_repo_rules_save_bar_body": "Unter Backlog → Einstellungen bleiben Regeländerungen jetzt sichtbar, bis du sie speicherst. Eine Leiste am unteren Rand zählt ungespeicherte Änderungen und bietet in jedem Abschnitt „Änderungen prüfen und speichern“. Geänderte Einstellungen zeigen ihren gespeicherten Wert, und die Leiste bestätigt danach den Commit oder Pull Request.",
+  "newtask_submit_here_now": "Jetzt starten auf {machine}",
+  "newtask_submit_here_anyway": "Trotzdem starten auf {machine}",
+  "newtask_readiness_early_hint": "Jetzt starten = auf {machine}, ohne automatische Rechnerwahl",
+  "newtask_readiness_early_unclear_hint": "Oder starte ohne Antwort auf {machine}",
+  "feat_newtask_early_start_title": "Aufgabe starten, bevor ihre Anforderungen gelesen sind",
+  "feat_newtask_early_start_body": "Neue Aufgabe sperrt Erstellen & Starten nicht mehr, während die Anforderungen aus der Aufgabe gelesen werden – mit Screenshots dauert das eine Weile. Startest du sofort, läuft die Aufgabe auf diesem Rechner, ohne automatische Rechnerwahl; wartest du das Lesen ab, wählt Automatisch den Rechner wie bisher."
 }

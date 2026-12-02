@@ -9600,5 +9600,11 @@
   "automation_layers_draft": "Unsaved draft · not committed yet",
   "automation_layers_saved_value": "Saved: {field} {value}",
   "feat_repo_rules_save_bar_title": "See and save pending repo rules",
-  "feat_repo_rules_save_bar_body": "In Backlog → Settings, rule changes now stay visible until you save them. A bar at the bottom counts unsaved changes and offers Review and save changes on every section. Changed settings show their saved value, and the bar confirms the commit or pull request afterwards."
+  "feat_repo_rules_save_bar_body": "In Backlog → Settings, rule changes now stay visible until you save them. A bar at the bottom counts unsaved changes and offers Review and save changes on every section. Changed settings show their saved value, and the bar confirms the commit or pull request afterwards.",
+  "newtask_submit_here_now": "Start now on {machine}",
+  "newtask_submit_here_anyway": "Start anyway on {machine}",
+  "newtask_readiness_early_hint": "Starting now runs it on {machine}, without the automatic machine choice",
+  "newtask_readiness_early_unclear_hint": "Or start without an answer, on {machine}",
+  "feat_newtask_early_start_title": "Start a task before its requirements are read",
+  "feat_newtask_early_start_body": "New Task no longer blocks Create & Run while it reads the task's requirements, which takes a while with screenshots. Start right away and the task runs on this machine, without the automatic machine choice; wait for the read and Automatic picks the machine as before."
 }

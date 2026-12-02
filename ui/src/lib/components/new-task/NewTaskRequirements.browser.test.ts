@@ -176,8 +176,13 @@ async function typePrompt(text: string) {
 
 const runButton = () => document.querySelector<HTMLButtonElement>("button.run")!;
 
+/** The start on offer is the early one, on this machine: the read is out or its question open. */
+const startsEarly = () =>
+  runButton().classList.contains("run-early") || runButton().classList.contains("run-anyway");
+
+/** Starts once the read is in: the task goes where Automatic puts it. */
 async function submit() {
-  await expect.poll(() => runButton().disabled).toBe(false);
+  await expect.poll(() => !runButton().disabled && !startsEarly()).toBe(true);
   runButton().click();
 }
 
@@ -204,7 +209,6 @@ async function addRequirement(id: string) {
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-const settle = (ms = 1_300) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The read starts a second after the last edit, so its answer needs longer than a poll's default. */
 const READ = { timeout: 4_000 };
 
@@ -248,7 +252,7 @@ describe("requirements read from the task (#2773)", () => {
     expect(onsubmit.mock.calls[0]![0].requirements).toEqual(["android-sdk", "xcode"]);
   });
 
-  it("asks when the description is unclear, and nothing starts before the answer", async () => {
+  it("asks when the description is unclear; Automatic waits for the answer", async () => {
     vi.mocked(deriveRequirements).mockResolvedValue({
       status: "unclear",
       options: [["xcode"], []],
@@ -256,11 +260,8 @@ describe("requirements read from the task (#2773)", () => {
     const onsubmit = open();
     await typePrompt("Passe die App an das neue Logo an");
     await expect.element(page.getByText(m.newtask_derive_question()).first(), READ).toBeVisible();
-    expect(runButton().disabled).toBe(true);
     expect(readinessText()).toContain(m.newtask_readiness_requirements_unclear());
-    runButton().click();
-    await settle(300);
-    expect(onsubmit).not.toHaveBeenCalled();
+    expect(runButton().textContent).toContain(m.newtask_submit_here_anyway({ machine: self.name }));
 
     await page.getByRole("button", { name: m.newtask_derive_option_none() }).click();
     await submit();
@@ -284,7 +285,40 @@ describe("requirements read from the task (#2773)", () => {
     expect(onsubmit.mock.calls[0]![0].requirements).toEqual(["xcode"]);
   });
 
-  it("does not start while it is still reading", async () => {
+  it("an unanswered question can be skipped: the task starts on this machine", async () => {
+    vi.mocked(deriveRequirements).mockResolvedValue({
+      status: "unclear",
+      options: [["xcode"], []],
+    });
+    const onsubmit = open();
+    await typePrompt("Passe die App an das neue Logo an");
+    await expect.element(page.getByText(m.newtask_derive_question()).first(), READ).toBeVisible();
+    expect(readinessText()).toContain(
+      m.newtask_readiness_early_unclear_hint({ machine: self.name }),
+    );
+    runButton().click();
+    await expect.poll(() => onsubmit.mock.calls.length).toBe(1);
+    expect(onsubmit.mock.calls[0]![0].target).toEqual({ instanceId: self.instanceId });
+    expect(onsubmit.mock.calls[0]![0].requirements).toBeUndefined();
+  });
+
+  it("started while it is still reading, the task runs on this machine", async () => {
+    vi.mocked(deriveRequirements).mockImplementation(() => new Promise(() => {}));
+    const onsubmit = open();
+    await typePrompt("Ändere die Android-App");
+    await expect.poll(deriveText).toBe(m.newtask_derive_tag_pending());
+    await expect
+      .poll(() => runButton().textContent)
+      .toContain(m.newtask_submit_here_now({ machine: self.name }));
+    expect(runButton().disabled).toBe(false);
+    expect(readinessText()).toContain(m.newtask_readiness_early_hint({ machine: self.name }));
+    runButton().click();
+    await expect.poll(() => onsubmit.mock.calls.length).toBe(1);
+    expect(onsubmit.mock.calls[0]![0].target).toEqual({ instanceId: self.instanceId });
+    expect(onsubmit.mock.calls[0]![0].requirements).toBeUndefined();
+  });
+
+  it("waiting for the read leaves the machine to Automatic", async () => {
     let answer: (value: RequirementsDerivation) => void = () => {};
     vi.mocked(deriveRequirements).mockImplementation(
       () => new Promise((resolve) => (answer = resolve)),
@@ -292,13 +326,13 @@ describe("requirements read from the task (#2773)", () => {
     const onsubmit = open();
     await typePrompt("Ändere die Android-App");
     await expect.poll(deriveText).toBe(m.newtask_derive_tag_pending());
-    expect(runButton().disabled).toBe(true);
     expect(readinessText()).toContain(m.newtask_readiness_requirements_pending());
     await expect.poll(() => vi.mocked(deriveRequirements).mock.calls.length, READ).toBe(1);
     answer({ status: "derived", requirements: ["android-sdk"] });
     await submit();
     await expect.poll(() => onsubmit.mock.calls.length).toBe(1);
     expect(onsubmit.mock.calls[0]![0].requirements).toEqual(["android-sdk"]);
+    expect(onsubmit.mock.calls[0]![0].target).toBeUndefined();
   });
 
   it("a failed read derives nothing and says so; the task can still start", async () => {
@@ -335,7 +369,7 @@ describe("requirements read from the task (#2773)", () => {
     expect(onsubmit.mock.calls[0]![0].requirements).toEqual(["xcode"]);
   });
 
-  it("does not start before the Automatic preview says whether reading can matter", async () => {
+  it("Automatic does not start before its preview says whether reading can matter", async () => {
     let answer: (value: PlacementPreview) => void = () => {};
     vi.mocked(previewPlacement).mockImplementation(
       () => new Promise((resolve) => (answer = resolve)),
@@ -344,7 +378,7 @@ describe("requirements read from the task (#2773)", () => {
     const onsubmit = open();
     await typePrompt("Erweitere die native macOS-App");
     await expect.poll(() => vi.mocked(previewPlacement).mock.calls.length, READ).toBeGreaterThan(0);
-    expect(runButton().disabled).toBe(true);
+    expect(startsEarly()).toBe(true);
     expect(readinessText()).toContain(m.newtask_readiness_requirements_pending());
 
     // It cannot matter: the task starts while the read is still out.

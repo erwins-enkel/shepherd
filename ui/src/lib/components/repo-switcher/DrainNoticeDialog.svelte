@@ -171,7 +171,7 @@
         <!-- eslint-disable svelte/no-navigation-without-resolve -- verified external forge link -->
         <a
           class="gbtn primary"
-          href={link.url}
+          href={firstSafeHttpUrl(link.url) ?? undefined}
           target="_blank"
           rel="noopener noreferrer"
           onclick={onclose}

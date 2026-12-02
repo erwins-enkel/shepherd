@@ -184,12 +184,12 @@
             <span class="am-glyph" aria-hidden="true"></span>
             <span class="am-text">
               <span class="am-title">{a.title}</span>
-              <span class="am-facts"
-                >{m.artifactrow_menu_facts({
+              <span class="am-facts">
+                {m.artifactrow_menu_facts({
                   n: a.versions,
                   when: relativeTimeAgo(a.updatedAt, clock.current, getLocale()),
-                })}</span
-              >
+                })}
+              </span>
             </span>
             <span class="am-go">{m.artifactrow_open()}</span>
           </a>
@@ -201,8 +201,9 @@
             tabindex="-1"
             aria-label={copied === a.url ? m.artifactrow_copied() : m.artifactrow_copy()}
             onclick={() => copy(a.url)}
-            ><span aria-hidden="true">{copied === a.url ? "✓" : "⧉"}</span></button
           >
+            <span aria-hidden="true">{copied === a.url ? "✓" : "⧉"}</span>
+          </button>
           {#if onshowinchat}
             <button
               class="am-item am-icon"
@@ -211,8 +212,9 @@
               tabindex="-1"
               aria-label={m.artifactrow_show_in_chat()}
               onclick={() => pick(() => onshowinchat(a.toolUseId))}
-              ><span aria-hidden="true">↳</span></button
             >
+              <span aria-hidden="true">↳</span>
+            </button>
           {/if}
         </div>
       {/each}
@@ -225,8 +227,9 @@
       tabindex="-1"
       data-am-row
       onclick={() => pick(() => onshowinchat(first.toolUseId))}
-      >{m.artifactrow_show_in_chat()}</button
     >
+      {m.artifactrow_show_in_chat()}
+    </button>
   {/if}
   {#if onhide}
     <button
@@ -235,8 +238,10 @@
       role="menuitem"
       tabindex="-1"
       data-am-row
-      onclick={() => pick(onhide)}>{m.artifactrow_hide()}</button
+      onclick={() => pick(onhide)}
     >
+      {m.artifactrow_hide()}
+    </button>
   {/if}
 </div>
 <span class="am-status" role="status">{copied ? m.artifactrow_copied() : ""}</span>

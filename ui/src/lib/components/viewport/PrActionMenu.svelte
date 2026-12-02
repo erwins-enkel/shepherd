@@ -146,8 +146,9 @@
       title={ready ? m.gitrail_ready_on_title() : m.gitrail_ready_off_title()}
       onclick={() => pick(onready)}
     >
-      <span class="pm-icon" class:on={ready} aria-hidden="true">{ready ? "✓" : "□"}</span
-      >{m.prrow_menu_mark_ready()}
+      <span class="pm-icon" class:on={ready} aria-hidden="true">
+        {ready ? "✓" : "□"}
+      </span>{m.prrow_menu_mark_ready()}
     </button>
   {/if}
   {#if showRequestReview}
@@ -181,8 +182,10 @@
       href={prHref}
       target="_blank"
       rel="noopener"
-      onclick={onclose}>{m.prbadge_open_pr()}</a
+      onclick={onclose}
     >
+      {m.prbadge_open_pr()}
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   {/if}
   {#if issueHref}
@@ -194,8 +197,10 @@
       href={issueHref}
       target="_blank"
       rel="noopener"
-      onclick={onclose}>{m.gitrail_open_issue()}</a
+      onclick={onclose}
     >
+      {m.gitrail_open_issue()}
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   {/if}
   {#if showFindings}

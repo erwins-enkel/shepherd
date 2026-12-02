@@ -82,6 +82,23 @@ struct ShepherdClientTerminalTests {
     }
   }
 
+  @Test("409 carries the code for a reply pasted without Enter")
+  func pastedWithoutEnter() async throws {
+    let server = FakeShepherdServer()
+    defer { server.tearDown() }
+    let body = #"{"error":"Reply pasted into the terminal but not submitted","code":"reply_pasted_not_submitted"}"#
+    server.stub("POST", "/api/sessions/s1/reply", status: 409, json: Data(body.utf8))
+    let client = try makeClient(server)
+
+    await #expect(
+      throws: ShepherdError.conflict(
+        code: "reply_pasted_not_submitted",
+        message: "Reply pasted into the terminal but not submitted")
+    ) {
+      try await client.replySession(id: "s1", text: "go ahead")
+    }
+  }
+
   @Test("415 is a contract mismatch, not a bad request — the client always sends JSON")
   func unsupportedMediaType() async throws {
     let server = FakeShepherdServer()

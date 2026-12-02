@@ -34,6 +34,7 @@ extension ShepherdClient {
       case .badRequest(let bad): throw ShepherdError.badRequest(try bad.body.json.error)
       case .unauthorized: throw ShepherdError.unauthenticated
       case .notFound: throw ShepherdError.notFound
+      case .conflict(let conflict): throw ShepherdError.fromConflict(try conflict.body.json)
       case .unsupportedMediaType:
         // The generated client always sends `application/json`, so a 415 says
         // something between it and herdr disagrees about the contract — a proxy

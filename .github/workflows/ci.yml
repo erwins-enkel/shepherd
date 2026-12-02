@@ -216,7 +216,8 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && !(startsWith(github.head_ref, 'release-please--') && (github.event.pull_request.user.login == 'shepherd-release-please[bot]' || github.event.pull_request.user.login == 'github-actions[bot]')) && (needs.changes.result != 'success' || needs.changes.outputs.test == 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Cold installs for the three packages share this job budget.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -248,6 +249,7 @@ jobs:
           working-directory: extension
 
       - name: Test (root, shard ${{ matrix.shard }}/2)
+        timeout-minutes: 10
         # server.test.ts creates its temp repo inside repoRoot (default
         # $HOME/Work, absent on the runner). Point it at a writable temp dir.
         # The GIT_* identity vars let tests that author real commits (e.g.

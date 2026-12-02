@@ -48,6 +48,8 @@ export interface AskQuestion {
 export interface PendingAsk {
   toolUseId: string;
   questions: AskQuestion[];
+  /** Adjacent chat text with no confirmed relation to the question. */
+  nearbyMessage?: string;
 }
 
 /** One question's validated answer: chosen option indices (ascending) and/or the Other text. */

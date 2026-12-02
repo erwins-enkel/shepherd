@@ -11,6 +11,142 @@ const feed = (state: CodexQuestionState, rows: unknown[]) => {
   for (const row of rows) state.ingest(row);
 };
 const footer = "? 2 questions · 18s\n shift+← to answer";
+const singleFooter = "? 1 question\n shift+← to answer";
+const completed = (item: unknown, turnId: string | null = "turn") => ({
+  type: "event_msg",
+  payload: { type: "item_completed", turn_id: turnId, item },
+});
+const commentary = (text: string, turnId?: string) =>
+  completed(
+    { type: "AgentMessage", phase: "commentary", content: [{ type: "Text", text }] },
+    turnId,
+  );
+const asyncQuestion = (
+  id = "call",
+  questions = [{ title: "Should I do this now?", options: ["OK", "NO"] }],
+  turnId: string | null = "turn",
+) => [
+  {
+    type: "response_item",
+    payload: {
+      type: "function_call",
+      name: "request_user_input_async",
+      call_id: id,
+      arguments: JSON.stringify({ questions }),
+      internal_chat_message_metadata_passthrough: { turn_id: turnId },
+    },
+  },
+  completed({ type: "AgentMessage", id, delivery: "async", questions }, turnId),
+  { type: "response_item", payload: { type: "function_call_output", call_id: id, output: "{}" } },
+];
+
+describe("Codex adjacent chat messages", () => {
+  test.each([
+    "I recommend saving the handoff.\n\nThat would let the review continue.",
+    "The tests are still running.",
+  ])("exposes %j separately from the native question", (text) => {
+    const state = new CodexQuestionState();
+    const [call, anchor, acknowledgement] = asyncQuestion();
+    feed(state, [call, anchor, anchor, acknowledgement, completed({ type: "Reasoning" })]);
+    const [original] = state.visible(singleFooter);
+    expect(original?.questions[0]).toMatchObject({
+      question: "Should I do this now?",
+      options: [
+        { label: "OK", description: "" },
+        { label: "NO", description: "" },
+      ],
+    });
+    expect(original).not.toHaveProperty("nearbyMessage");
+    feed(state, [
+      completed({
+        type: "AgentMessage",
+        phase: "commentary",
+        content: [
+          { type: "Text", text },
+          { type: "Text", text: "A second block." },
+        ],
+      }),
+      anchor,
+      commentary("A later message."),
+    ]);
+    expect(state.visible(singleFooter)).toEqual([
+      { ...original!, nearbyMessage: text + "\n\nA second block." },
+    ]);
+    expect(state.visible("› Ask Codex to do anything")).toEqual([]);
+    const reply = [
+      {
+        questionItemId: JSON.stringify(["request_user_input_async", "call", 0]),
+        question: "Should I do this now?",
+        answer: "OK",
+      },
+    ];
+    state.ingest(
+      completed({
+        type: "UserMessage",
+        content: [
+          {
+            type: "text",
+            text: `<send_user_message_question_reply>${JSON.stringify(reply)}</send_user_message_question_reply>`,
+          },
+        ],
+      }),
+    );
+    expect(state.answer("call", 0)).toEqual(["OK"]);
+    expect(state.visible(singleFooter)).toEqual([]);
+  });
+
+  test.each([
+    ["a foreign turn", commentary("Unrelated.", "different-turn")],
+    [
+      "another tool",
+      {
+        type: "response_item",
+        payload: { type: "function_call", name: "exec_command", call_id: "other" },
+      },
+    ],
+    [
+      "a custom tool",
+      {
+        type: "response_item",
+        payload: { type: "custom_tool_call", name: "exec", call_id: "other" },
+      },
+    ],
+    ["turn completion", { type: "event_msg", payload: { type: "task_complete", turn_id: "turn" } }],
+    ["a user message", completed({ type: "UserMessage", content: [] })],
+    ["an empty commentary", commentary("  ")],
+    ["a final message", completed({ type: "AgentMessage", phase: "final_answer" })],
+  ])("does not capture text after %s", (_boundary, row) => {
+    const state = new CodexQuestionState();
+    const rows = asyncQuestion();
+    feed(state, [...rows, row, rows[1], commentary("Too late.")]);
+    expect(state.visible(singleFooter)).toHaveLength(1);
+    expect(state.visible(singleFooter)[0]).not.toHaveProperty("nearbyMessage");
+  });
+
+  test("requires a turn ID and exactly one question and open request", () => {
+    const state = new CodexQuestionState();
+    feed(state, [...asyncQuestion("old", undefined, null), commentary("Other turn.")]);
+    expect(state.visible(singleFooter)[0]).not.toHaveProperty("nearbyMessage");
+    feed(state, [...asyncQuestion("second"), commentary("Two open requests.")]);
+    expect(state.visible(footer).map((ask) => ask.nearbyMessage)).toEqual([undefined, undefined]);
+
+    const multi = new CodexQuestionState();
+    const questions = [
+      { title: "First?", options: ["OK"] },
+      { title: "Second?", options: ["OK"] },
+    ];
+    feed(multi, [...asyncQuestion("multi", questions), commentary("Two questions.")]);
+    expect(multi.visible(footer)[0]).not.toHaveProperty("nearbyMessage");
+  });
+
+  test("withdraws an adjacent message if a second async request appears in the turn", () => {
+    const state = new CodexQuestionState();
+    feed(state, [...asyncQuestion(), commentary("Initially nearby.")]);
+    expect(state.visible(singleFooter)[0]).toHaveProperty("nearbyMessage", "Initially nearby.");
+    feed(state, [...asyncQuestion("second"), commentary("Two requests in one turn.")]);
+    expect(state.visible(footer).map((ask) => ask.nearbyMessage)).toEqual([undefined, undefined]);
+  });
+});
 
 describe("Codex native question lifecycle", () => {
   test("accepted and duplicate AgentMessage do not answer an async request", () => {
@@ -96,6 +232,39 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CodexTranscriptLocator } from "../src/codex-activity";
 import { CodexQuestionTracker } from "../src/codex-questions";
+
+test("Codex tracker publishes a late adjacent message through the public ask", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "codex-nearby-message-"));
+  const path = join(dir, "rollout.jsonl");
+  try {
+    await writeFile(
+      path,
+      asyncQuestion()
+        .map((row) => JSON.stringify(row) + "\n")
+        .join(""),
+    );
+    const tracker = new CodexQuestionTracker(
+      new CodexTranscriptLocator({ find: () => path, now: () => 0 }),
+    );
+    const session = {
+      id: "s",
+      agentProvider: "codex" as const,
+      providerSessionId: "thread",
+      herdrAgentId: "terminal",
+    };
+    await tracker.refresh(session);
+    const [original] = tracker.observe(session, singleFooter);
+    expect(original?.toolUseId).toBe("call");
+    const text = "The tests are still running.";
+    await appendFile(path, JSON.stringify(commentary(text)) + "\n");
+    await tracker.refresh(session);
+    const expected = { ...original!, nearbyMessage: text };
+    expect(tracker.pending(session.id)).toEqual([expected]);
+    expect(tracker.observe(session, singleFooter)).toEqual([expected]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test("Codex tracker invalidates an answered snapshot before another terminal paint", async () => {
   const dir = await mkdtemp(join(tmpdir(), "codex-questions-"));

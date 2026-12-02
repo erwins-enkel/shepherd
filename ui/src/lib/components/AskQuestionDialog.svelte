@@ -199,6 +199,12 @@
             {/if}
           </div>
           <p class="hint">{m.ask_center_hint({ task: s.desig })}</p>
+          {#if current.ask.nearbyMessage}
+            <aside class="nearby-message" aria-label={m.ask_center_nearby_message_label()}>
+              <p class="meta">{m.ask_center_nearby_message_label()}</p>
+              <p class="nearby-text">{current.ask.nearbyMessage}</p>
+            </aside>
+          {/if}
           {#key `${askEntryKey(current)}:${current.ask.questions.map((q, i) => q.id ?? i).join(",")}`}
             {@const key = askEntryKey(current)}
             <QuestionFormBlock
@@ -440,6 +446,19 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .nearby-message {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 12px;
+    border-left: 2px solid var(--color-line-bright);
+    background: var(--color-panel-2);
+  }
+  .nearby-text {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .foot {
     display: flex;

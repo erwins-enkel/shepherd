@@ -59,17 +59,17 @@
 </script>
 
 {#snippet chip()}
-  <span class="tr-chip"
-    ><span class="tr-chip-glyph" aria-hidden="true"></span>{m.artifactrow_chat_chip()}</span
-  >
+  <span class="tr-chip">
+    <span class="tr-chip-glyph" aria-hidden="true"></span>{m.artifactrow_chat_chip()}
+  </span>
 {/snippet}
 
 <div class="tr" class:tr-live={live}>
   <button type="button" class="tr-head" aria-expanded={open} onclick={() => (open = !open)}>
     <span class="tr-caret" aria-hidden="true">{open ? "▾" : "▸"}</span>
-    <span class="tr-count"
-      >{calls.length === 1 ? m.chat_tools_one() : m.chat_tools_many({ count: calls.length })}</span
-    >
+    <span class="tr-count">
+      {calls.length === 1 ? m.chat_tools_one() : m.chat_tools_many({ count: calls.length })}
+    </span>
     {#if failed > 0}<span class="tr-failed">{m.chat_tools_failed({ count: failed })}</span>{/if}
     {#if !open}<span class="tr-latest">{latest.summary}</span>{/if}
     {#if !open && hasMarked}{@render chip()}{/if}

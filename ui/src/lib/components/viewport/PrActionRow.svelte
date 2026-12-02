@@ -458,10 +458,11 @@
           aria-expanded={!!artMenuAnchor}
           use:coachTarget={"artifact-menu"}
           onclick={toggleArtifactMenu}
-          ><span class="art-glyph" aria-hidden="true"></span>{m.artifactrow_pr_many({
-            n: artifacts.length,
-          })}<span aria-hidden="true">▴</span></button
         >
+          <span class="art-glyph" aria-hidden="true"></span>{m.artifactrow_pr_many({
+            n: artifacts.length,
+          })}<span aria-hidden="true">▴</span>
+        </button>
       {:else if artifact}
         <!-- eslint-disable svelte/no-navigation-without-resolve -- external claude.ai URL, not an app route -->
         <a
@@ -472,8 +473,9 @@
           aria-label={m.prrow_artifact_aria({ title: artifact.title })}
           use:statusTip={artifactTip}
           use:coachTarget={"artifact-link-pr-row"}
-          ><span class="art-glyph" aria-hidden="true"></span>{m.prrow_artifact_link()}</a
         >
+          <span class="art-glyph" aria-hidden="true"></span>{m.prrow_artifact_link()}
+        </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
       {/if}
       {#if logsLink}

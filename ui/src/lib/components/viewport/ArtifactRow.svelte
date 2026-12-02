@@ -98,8 +98,9 @@
       aria-expanded={!!menuAnchor}
       use:coachTarget={"artifact-menu"}
       onclick={toggleMenu}
-      >{m.artifactrow_all({ n: count })}<span class="art-caret" aria-hidden="true">▴</span></button
     >
+      {m.artifactrow_all({ n: count })}<span class="art-caret" aria-hidden="true">▴</span>
+    </button>
   {:else if menuMode === "single"}
     <button
       bind:this={menuBtn}
@@ -108,8 +109,10 @@
       aria-label={m.artifactrow_more_aria()}
       aria-haspopup="menu"
       aria-expanded={!!menuAnchor}
-      onclick={toggleMenu}>⋯</button
+      onclick={toggleMenu}
     >
+      ⋯
+    </button>
   {/if}
 {/snippet}
 
@@ -127,22 +130,30 @@
     <p class="art-facts">
       {#if count > 1}<span>{m.artifactrow_newest_of({ n: count })}</span><span
           class="art-dot"
-          aria-hidden="true">·</span
-        >{/if}<span>{m.artifactrow_version({ n: artifact.versions })}</span><span
+          aria-hidden="true"
+        >
+          ·
+        </span>{/if}<span>{m.artifactrow_version({ n: artifact.versions })}</span><span
         class="art-dot"
-        aria-hidden="true">·</span
-      ><span>{m.artifactrow_updated({ when: updated })}</span>{#if count === 1}<span
+        aria-hidden="true"
+      >
+        ·
+      </span><span>{m.artifactrow_updated({ when: updated })}</span>{#if count === 1}<span
           class="art-dot"
-          aria-hidden="true">·</span
-        ><span class="art-url" title={artifact.url}>{shortArtifactUrl(artifact.url)}</span>{/if}
+          aria-hidden="true"
+        >
+          ·
+        </span><span class="art-url" title={artifact.url}>
+          {shortArtifactUrl(artifact.url)}
+        </span>{/if}
     </p>
   </div>
   <div class="art-actions">
     <!-- the phone leads its action row with the menu trigger, as the merge row does with ⋯ -->
     {#if mobile}{@render menuTrigger()}{/if}
-    <button class="gbtn" type="button" aria-live="polite" onclick={copyLink}
-      >{copied ? m.artifactrow_copied() : m.artifactrow_copy()}</button
-    >
+    <button class="gbtn" type="button" aria-live="polite" onclick={copyLink}>
+      {copied ? m.artifactrow_copied() : m.artifactrow_copy()}
+    </button>
     {#if !mobile}{@render menuTrigger()}{/if}
     <span class="art-sep" aria-hidden="true"></span>
     <!-- eslint-disable svelte/no-navigation-without-resolve -- external claude.ai URL, not an app route -->
@@ -150,8 +161,10 @@
       class="gbtn primary"
       href={isArtifactUrl(artifact.url) ? artifact.url : undefined}
       target="_blank"
-      rel="noopener">{m.artifactrow_open()}</a
+      rel="noopener"
     >
+      {m.artifactrow_open()}
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   </div>
 </section>

@@ -190,8 +190,10 @@
         class="qf-link"
         href={seg.href}
         target="_blank"
-        rel="noopener noreferrer">{seg.text}</a
-      >{:else}{seg.text}{/if}{/each}
+        rel="noopener noreferrer"
+      >
+        {seg.text}
+      </a>{:else}{seg.text}{/if}{/each}
 {/snippet}
 <!-- eslint-enable svelte/no-navigation-without-resolve -->
 

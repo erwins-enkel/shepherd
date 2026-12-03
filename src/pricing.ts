@@ -105,6 +105,22 @@ const TABLE: { match: RegExp; w: ModelWeights }[] = [
 
 const DEFAULT: ModelWeights = SONNET_WEIGHTS;
 
+/** A transcript record's `message.usage.speed`: `fast` when the turn ran in Claude Code's Fast
+ *  mode, `standard` otherwise (also for older records that carry no field). */
+export type Speed = "standard" | "fast";
+
+/** Fast-mode price relative to standard, for EVERY token class (#4252). Every model that supports
+ *  Fast — Fable 5.2, Mythos 5.2, Opus 5.5, Opus 5, Opus 4.8 — publishes a Fast input/output rate
+ *  of exactly twice its standard rate ($16/$80, $8/$40, $10/$50), and "prompt caching multipliers
+ *  apply on top of fast mode pricing", so cache reads and both cache-write TTLs double too. The
+ *  CLI's own cost tables agree (`additionalModelCostsCache` `fast` entries and its built-in
+ *  fallbacks). A future model whose Fast rate is not 2× needs its own override here. */
+const FAST_PRICE_MULTIPLIER = 2;
+
+function speedFactor(speed: Speed | undefined): number {
+  return speed === "fast" ? FAST_PRICE_MULTIPLIER : 1;
+}
+
 const warned = new Set<string>();
 
 function weightsFor(model: string): ModelWeights {
@@ -128,7 +144,8 @@ export function cacheWriteUnits(
   return (c.cacheWrite5m * w.cacheWrite5m + c.cacheWrite1h * w.cacheWrite1h) / 1_000_000;
 }
 
-/** Weighted "limit units" for one usage record, in arbitrary (per-Mtok) units. */
+/** Weighted "limit units" for one usage record, in arbitrary (per-Mtok) units. A `fast` record
+ *  is priced at the Fast rate ({@link FAST_PRICE_MULTIPLIER}); absent `speed` means standard. */
 export function weightedUnits(
   c: {
     input: number;
@@ -136,17 +153,19 @@ export function weightedUnits(
     cacheRead: number;
     cacheWrite5m: number;
     cacheWrite1h: number;
+    speed?: Speed;
   },
   model: string,
 ): number {
   const w = weightsFor(model);
   return (
-    (c.input * w.input +
+    ((c.input * w.input +
       c.output * w.output +
       c.cacheRead * w.cacheRead +
       c.cacheWrite5m * w.cacheWrite5m +
       c.cacheWrite1h * w.cacheWrite1h) /
-    1_000_000
+      1_000_000) *
+    speedFactor(c.speed)
   );
 }
 
@@ -170,17 +189,19 @@ export function dollars(
     cacheRead: number;
     cacheWrite5m: number;
     cacheWrite1h: number;
+    speed?: Speed;
   },
   model: string,
 ): number {
   const w = weightsFor(model);
   return (
-    (c.input * w.input +
+    ((c.input * w.input +
       c.output * w.output +
       c.cacheRead * w.cacheRead +
       c.cacheWrite5m * w.cacheWrite5m +
       c.cacheWrite1h * w.cacheWrite1h) /
-    1_000_000
+      1_000_000) *
+    speedFactor(c.speed)
   );
 }
 

@@ -11,7 +11,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dashify } from "./claude-trust";
 import { config } from "./config";
-import { coldResumeUnits, weightedUnits, type CacheTtl } from "./pricing";
+import { coldResumeUnits, weightedUnits, type CacheTtl, type Speed } from "./pricing";
 
 /** The claude projects dir a session's transcript lives under. When the agent was spawned
  *  into a swap/pool account (`spawnAccountDir` set — claude-swap sets CLAUDE_CONFIG_DIR to it),
@@ -65,6 +65,8 @@ export interface ParsedRecord {
   cacheRead: number;
   cacheWrite5m: number;
   cacheWrite1h: number;
+  /** `message.usage.speed`: `fast` for a Fast-mode turn; anything else or absent ⇒ `standard`. */
+  speed: Speed;
 }
 
 /** Parse one JSONL line into a usage record, or null if it carries no assistant usage. */
@@ -92,6 +94,7 @@ export function parseLine(line: string): ParsedRecord | null {
         cache_read_input_tokens?: number;
         cache_creation_input_tokens?: number;
         cache_creation?: { ephemeral_5m_input_tokens?: number; ephemeral_1h_input_tokens?: number };
+        speed?: unknown;
       };
     };
   };
@@ -109,6 +112,7 @@ export function parseLine(line: string): ParsedRecord | null {
     // when the 5m/1h split is absent, attribute the legacy field to the 5m bucket
     cacheWrite5m: cc.ephemeral_5m_input_tokens ?? u.cache_creation_input_tokens ?? 0,
     cacheWrite1h: cc.ephemeral_1h_input_tokens ?? 0,
+    speed: u.speed === "fast" ? "fast" : "standard",
   };
 }
 
@@ -299,7 +303,14 @@ function accumulateCostRecord(
   cost.weightedByModel[r.model] = (cost.weightedByModel[r.model] ?? 0) + wu;
   // isolate cacheRead-only units using the public weightedUnits (do not expose private weightsFor)
   cost.cacheReadUnits += weightedUnits(
-    { input: 0, output: 0, cacheRead: r.cacheRead, cacheWrite5m: 0, cacheWrite1h: 0 },
+    {
+      input: 0,
+      output: 0,
+      cacheRead: r.cacheRead,
+      cacheWrite5m: 0,
+      cacheWrite1h: 0,
+      speed: r.speed,
+    },
     r.model,
   );
 }
@@ -419,7 +430,8 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Indexes every JSONL under ~/.claude/projects, incrementally (only appended bytes are re-read).
- * Holds one weighted-unit record per assistant message, pruned to the last ~7 days.
+ * Holds one weighted-unit record per standard-speed assistant message (Fast turns are skipped —
+ * see appendChunk), pruned to the last ~7 days.
  */
 export class AccountUsageIndex {
   private files = new Map<string, FileState>();
@@ -469,6 +481,11 @@ export class AccountUsageIndex {
     for (const line of parts) {
       const r = parseLine(line);
       if (!r || !r.ts) continue;
+      // Fast turns bill usage credits, not plan limits ("not included in the subscription rate
+      // limits"), so they must not feed the limit-% calibration this index exists for (#4252).
+      // Their spend is still counted: /usage prices them at the Fast rate (sessionCost, the
+      // bucket fold, SessionUsageRollup), and the drain sees them in the scraped credits panel.
+      if (r.speed === "fast") continue;
       st.records.push({ ts: r.ts, units: weightedUnits(r, r.model) });
     }
   }
@@ -551,7 +568,14 @@ export function foldSessionBuckets(lines: Iterable<string>): SessionFold {
     b.byModel[r.model] = (b.byModel[r.model] ?? 0) + wu;
 
     const cru = weightedUnits(
-      { input: 0, output: 0, cacheRead: r.cacheRead, cacheWrite5m: 0, cacheWrite1h: 0 },
+      {
+        input: 0,
+        output: 0,
+        cacheRead: r.cacheRead,
+        cacheWrite5m: 0,
+        cacheWrite1h: 0,
+        speed: r.speed,
+      },
       r.model,
     );
     b.cacheReadUnits += cru;
@@ -778,7 +802,14 @@ export class SessionUsageRollup {
 
       const wu = weightedUnits(r, r.model);
       const cru = weightedUnits(
-        { input: 0, output: 0, cacheRead: r.cacheRead, cacheWrite5m: 0, cacheWrite1h: 0 },
+        {
+          input: 0,
+          output: 0,
+          cacheRead: r.cacheRead,
+          cacheWrite5m: 0,
+          cacheWrite1h: 0,
+          speed: r.speed,
+        },
         r.model,
       );
       const cw = r.cacheWrite5m + r.cacheWrite1h;

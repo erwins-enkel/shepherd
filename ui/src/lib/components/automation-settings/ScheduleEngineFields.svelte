@@ -31,12 +31,12 @@
   <fieldset class="field">
     <legend>{m.schedules_mode()}</legend>
     <div class="segment">
-      <button type="button" aria-pressed={!research} onclick={() => (research = false)}
-        >{m.schedules_mode_code()}</button
-      >
-      <button type="button" aria-pressed={research} onclick={() => (research = true)}
-        >{m.schedules_mode_research()}</button
-      >
+      <button type="button" aria-pressed={!research} onclick={() => (research = false)}>
+        {m.schedules_mode_code()}
+      </button>
+      <button type="button" aria-pressed={research} onclick={() => (research = true)}>
+        {m.schedules_mode_research()}
+      </button>
     </div>
   </fieldset>
   <fieldset class="field">
@@ -52,42 +52,43 @@
           aria-pressed={effectiveProvider === row.provider}
           onclick={() => onproviderchange(row.provider)}
         >
-          <span class="engine-name"
-            >{row.provider === "claude" ? m.agent_provider_claude() : m.agent_provider_codex()}
-            {#if !provider && defaultProvider === row.provider}<span class="badge"
-                >{m.schedules_default()}</span
-              >{/if}
+          <span class="engine-name">
+            {row.provider === "claude" ? m.agent_provider_claude() : m.agent_provider_codex()}
+            {#if !provider && defaultProvider === row.provider}<span class="badge">
+                {m.schedules_default()}
+              </span>{/if}
           </span>
-          <span class="usage"
-            >{row.available
+          <span class="usage">
+            {row.available
               ? m.schedules_usage({
                   week: week?.usedPct ?? "—",
                   fiveh: fiveh?.usedPct ?? "—",
                 })
-              : m.schedules_usage_unknown()}</span
-          >
+              : m.schedules_usage_unknown()}
+          </span>
         </button>
       {/each}
     </div>
-    <button type="button" class="text-link default-link" onclick={() => onproviderchange("")}
-      >{m.schedules_use_default()}</button
-    >
+    <button type="button" class="text-link default-link" onclick={() => onproviderchange("")}>
+      {m.schedules_use_default()}
+    </button>
   </fieldset>
   <label class="field">
     <span>{m.schedules_field_model()}</span>
     <select bind:value={model}>
       <option value="">{m.schedules_default()}</option>
-      {#each pickerModels(effectiveProvider, model) as id (id)}<option value={id}>{id}</option
-        >{/each}
+      {#each pickerModels(effectiveProvider, model) as id (id)}<option value={id}>
+          {id}
+        </option>{/each}
     </select>
   </label>
   <label class="field">
     <span>{m.schedules_field_effort()}</span>
     <select bind:value={effort}>
       <option value="">{m.schedules_default()}</option>
-      {#each providerEfforts(effectiveProvider, model || null) as id (id)}<option value={id}
-          >{effortLabel(id)}</option
-        >{/each}
+      {#each providerEfforts(effectiveProvider, model || null) as id (id)}<option value={id}>
+          {effortLabel(id)}
+        </option>{/each}
     </select>
   </label>
 </div>

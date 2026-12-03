@@ -378,7 +378,7 @@ test("classifyStop: codex provider spawns headless `codex exec` (no claude flags
     readVerdict: () => ({ kind: "gate", summary: "x" }),
   });
   await classifyStop(["Ready to start? (y/n)"], "task", deps, "l");
-  expect(calls.started.argv.slice(0, 13)).toEqual([
+  expect(calls.started.argv.slice(0, 17)).toEqual([
     "codex",
     "exec",
     "--sandbox",
@@ -390,6 +390,10 @@ test("classifyStop: codex provider spawns headless `codex exec` (no claude flags
     "--ignore-rules",
     "-c",
     'project_doc_fallback_filenames=["CLAUDE.md"]',
+    "-c",
+    "features.fast_mode=false",
+    "-c",
+    "features.ultrafast_mode=false",
     "-m",
     "gpt-5.5",
   ]);

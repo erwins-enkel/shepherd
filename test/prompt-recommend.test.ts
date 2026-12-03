@@ -178,6 +178,30 @@ test("recommendPrompt: older codex without --no-daemon still starts", async () =
   expect(calls.started.argv).not.toContain("--no-daemon");
 });
 
+// #4245: the recommender reads the operator's Codex config, so a persisted `/fast` or `/ultrafast`
+// would otherwise carry over. The Standard pin precedes `--model` with or without `--no-daemon`.
+test("recommendPrompt: the codex spawn pins Fast and Ultrafast off (#4245)", async () => {
+  for (const help of ["      --no-daemon\n", "      --no-alt-screen\n"]) {
+    const { deps, calls } = makeDeps({
+      readSuggestion: () => ({ prompt: "x" }),
+      readCodexHelp: () => help,
+    });
+    await recommendPrompt(args({ provider: "codex", model: "gpt-5.5" }), deps);
+    const argv: string[] = calls.started.argv;
+    const model = argv.indexOf("--model");
+    expect(argv.slice(model - 4, model)).toEqual([
+      "-c",
+      "features.fast_mode=false",
+      "-c",
+      "features.ultrafast_mode=false",
+    ]);
+  }
+  const { deps, calls } = makeDeps({ readSuggestion: () => ({ prompt: "x" }) });
+  await recommendPrompt(args(), deps);
+  expect(calls.started.argv[0]).toBe("claude");
+  expect(calls.started.argv.some((a: string) => a.startsWith("features."))).toBe(false);
+});
+
 test("recommendPrompt: empty history short-circuits with no spawn", async () => {
   const { deps, calls } = makeDeps({ readSuggestion: () => ({ prompt: "x" }) });
   const r = await recommendPrompt(args({ tail: ["   ", "", "\t"] }), deps);

@@ -54,6 +54,12 @@ pub enum Command {
     Status,
     /// Sessions parked by a hold, and why
     Holds,
+    /// Fetch one JSON snapshot for 1–32 known session UUIDs from an explicit profile
+    Attention {
+        /// Full session UUID, repeat for each session
+        #[arg(long = "session", required = true, value_name = "UUID")]
+        sessions: Vec<String>,
+    },
     /// Every session's cached pull-request state; with a session, also its live worktree state
     /// (base, behind/ahead, unpushed commits, dirty; needs a `full` token)
     Git {

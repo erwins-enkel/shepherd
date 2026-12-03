@@ -3542,6 +3542,105 @@ components:
           type: string
         status:
           $ref: "#/components/schemas/SteeringReportStatus"
+    SessionAttentionUuid:
+      type: string
+      minLength: 36
+      maxLength: 36
+      pattern: ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$
+    SessionAttentionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - sessionIds
+      properties:
+        sessionIds:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/SessionAttentionUuid"
+    SessionAttentionSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - backend
+        - sessions
+      properties:
+        backend:
+          type: object
+          additionalProperties: false
+          required:
+            - instanceId
+            - name
+          properties:
+            instanceId:
+              type: string
+              description: Stable ID of the backend serving the snapshot.
+            name:
+              type: string
+        sessions:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/CurrentSessionAttention"
+              - $ref: "#/components/schemas/UnavailableSessionAttention"
+    CurrentSessionAttention:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - availability
+        - title
+        - repoPath
+        - machine
+        - observedAt
+        - attention
+      properties:
+        id:
+          $ref: "#/components/schemas/SessionAttentionUuid"
+        availability:
+          type: string
+          enum:
+            - current
+        title:
+          type: string
+          description: Full stored session name.
+        repoPath:
+          type: string
+          description: Repository path on the backend.
+        machine:
+          type: string
+          description: Name of the local Shepherd instance.
+        observedAt:
+          type: integer
+          description: Snapshot time in Unix milliseconds on the backend.
+        attention:
+          type: string
+          enum:
+            - none
+            - halted
+        haltReason:
+          type: string
+          enum:
+            - operator
+            - usage_limit
+            - error
+          description: Present only with halted attention.
+    UnavailableSessionAttention:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - availability
+      properties:
+        id:
+          $ref: "#/components/schemas/SessionAttentionUuid"
+        availability:
+          type: string
+          enum:
+            - unavailable
     TerminalClientInfo:
       type: object
       additionalProperties: false
@@ -13659,6 +13758,46 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: Fast is unavailable for the default Codex model.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/attention:
+    post:
+      operationId: getSessionAttention
+      description: Read-only snapshot for known session UUIDs on this backend. Accepts Read scope and applies the token's repository grant before reading session metadata. Returns one entry per input, preserving order and duplicates and normalizing UUIDs to lowercase. Unavailable entries also cover unknown, out-of-grant, archived and remote sessions. A turn ending alone has no effect on attention. Request bodies are limited to 4096 bytes.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionAttentionRequest"
+      responses:
+        "200":
+          description: Local attention snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionAttentionSnapshot"
+        "400":
+          description: Invalid JSON or UUID batch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          description: Request body exceeds the byte limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          description: Expected application/json.
           content:
             application/json:
               schema:

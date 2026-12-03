@@ -111,7 +111,7 @@ A token's scope, set when it is minted, limits what the CLI can do:
 
 | Scope    | Commands                                                                                                                                                                                                                                                                                                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `read`   | `sessions list`, `sessions show` (active sessions), `status`, `holds`, `git` (all sessions), `reviews`, `events tail`, `wait` (active sessions), `login`                                                                                                                                                                                                                                   |
+| `read`   | `sessions list`, `sessions show` (active sessions), `status`, `holds`, `attention`, `git` (all sessions), `reviews`, `events tail`, `wait` (active sessions), `login`                                                                                                                                                                                                                      |
 | `submit` | everything `read` can, plus `new`, `held list\|spawn\|discard` and `train launch`                                                                                                                                                                                                                                                                                                          |
 | `full`   | everything else, including `steer`, `interrupt`, `archive`, `resume`, `merge`, `merge-pr`, `go`, `halt`, `retry`, `epics`, `schedule`, `drain`, `up-next`, `settings`, `repo-config`, `diagnose`, `messages`, `git <session>`, `diff`, `cat`, `sessions list --all`, `sessions show` or `wait` of an archived session, and the `awaitingInput`/`pendingQuestion` fields of `sessions show` |
 
@@ -126,6 +126,7 @@ The server's `403` doesn't say which scope was missing. The CLI names it for you
 - **JSON** when stdout is not a terminal, or when you pass `--json`. Each command prints one
   JSON document; list commands such as `sessions list` print one array.
 - **NDJSON** from `events tail`, always.
+- **JSON** from `attention`, also on a terminal.
 - Errors and warnings go to **stderr** only, so stdout stays machine-readable.
 
 The CLI never prompts. It reads stdin only when you pass `-` as the text argument of `new`,
@@ -193,6 +194,31 @@ a token below `full`, both fields are `null` and a warning goes to stderr.
 shepherd --json sessions show TASK-07 | jq '{awaitingInput, pendingQuestion}'
 shepherd messages TASK-07 -n 3 --include-user
 ```
+
+**Attention for known session UUIDs.** Use an explicit profile and repeat `--session` for
+1–32 IDs. Pass full hyphenated UUIDs. The batch preserves input order and duplicates, counts
+every flag toward the limit, and normalizes UUIDs to lowercase.
+
+```bash
+shepherd --profile work attention \
+  --session abcd0000-0000-4000-8000-000000000001 \
+  --session abcd0000-0000-4000-8000-000000000002
+```
+
+The command uses the selected profile's backend URL. It ignores `SHEPHERD_URL` and rejects
+`--url`. As with other commands, `SHEPHERD_TOKEN` takes precedence over the stored token.
+A repository-restricted Read token is sufficient. The command sends one request and prints
+one JSON document with `backend` (`instanceId`, `name`) and `sessions`.
+
+- A `current` row includes `id`, the full `title`, `repoPath`, the `machine` name and
+  `observedAt` in Unix milliseconds. `attention` is `halted` with a `haltReason` of
+  `operator`, `usage_limit` or `error` for a stored halt, and `none` otherwise. A plain turn
+  end is `none`.
+- An `unavailable` row contains only `id` and `availability`. Unknown, out-of-grant,
+  archived, mirrored and Operator Assistant sessions share this outcome.
+
+Exit 0 means the backend delivered a snapshot, including snapshots with unavailable rows.
+An unreachable backend exits 7 and leaves stdout empty.
 
 ### Worktree state
 

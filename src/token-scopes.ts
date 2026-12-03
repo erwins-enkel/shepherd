@@ -45,11 +45,12 @@ export function isTokenScope(raw: unknown): raw is TokenScope {
  * this scope; their verdict parents `GET /api/reviews` / `GET /api/plan-gates` stay `full`-only.
  * Matching is exact, so listing a child grants nothing at the parent. The bar a further entry must
  * clear: a status fact about a session the token can already enumerate through `GET
- * /api/sessions`, with no verdict, no finding, no diff and no new identifier. Per-route rationale:
+ * /api/sessions`, with no verdict, no finding, no diff and no new session identifier. Per-route rationale:
  * `docs/external-task-api.md#recommended-setup-for-a-remote-agent`.
  */
 const READ_ROUTES: ReadonlySet<string> = new Set([
   "GET /api/sessions",
+  "POST /api/attention",
   "GET /api/repos",
   "GET /api/repo-config/project",
   "GET /api/repo-config/machine",

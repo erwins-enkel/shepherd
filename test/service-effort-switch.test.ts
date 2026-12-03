@@ -44,7 +44,7 @@ function sess(over: Record<string, unknown> = {}) {
 
 function harness(opts: {
   session: Record<string, unknown>;
-  gate: Record<string, unknown> | null;
+  gate: { approved: boolean; effortSwitchError?: string | null } | null;
   /** The pane renders confirmations (false = the CLI never confirms). */
   confirms?: boolean;
   agentStatus?: string;
@@ -67,7 +67,7 @@ function harness(opts: {
   initialScreen?: string;
 }) {
   const session = opts.session;
-  let gate = opts.gate;
+  let gate = opts.gate && { ...opts.gate, planHash: "fixture-plan" };
   const sent: string[] = [];
   const emitted: { event: string; data: any }[] = [];
   const phases: string[] = [];
@@ -80,6 +80,8 @@ function harness(opts: {
     get: () => session,
     list: () => [session],
     getPlanGate: () => gate,
+    getPlanGateApproval: () =>
+      gate?.approved ? { occurrence: "legacy:1", planHash: gate.planHash } : null,
     setPlanPhase: (_id: string, phase: string) => {
       phases.push(phase);
       session.planPhase = phase;

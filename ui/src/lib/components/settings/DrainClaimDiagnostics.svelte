@@ -73,9 +73,10 @@
       <div class="claim">
         <span class="repo">{basename(repoPath)}</span>
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external forge URL -->
-        <a href={firstSafeHttpUrl(claim.url) ?? undefined} target="_blank" rel="noreferrer"
-          >#{claim.number} {claim.title}</a
-        >
+        <a href={firstSafeHttpUrl(claim.url) ?? undefined} target="_blank" rel="noreferrer">
+          #{claim.number}
+          {claim.title}
+        </a>
         <p>{m.drain_claims_ownership()}</p>
         {#if claim.evidence === "unknown"}
           <p>{m.drain_claims_unverified()}</p>
@@ -85,9 +86,9 @@
               <span>{m.drain_claims_merged()}:</span>
               {#each claim.mergedPrs as pr (pr.url)}
                 <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external forge URL -->
-                <a href={firstSafeHttpUrl(pr.url) ?? undefined} target="_blank" rel="noreferrer"
-                  >#{pr.number}</a
-                >
+                <a href={firstSafeHttpUrl(pr.url) ?? undefined} target="_blank" rel="noreferrer">
+                  #{pr.number}
+                </a>
               {/each}
             </div>
           {/if}
@@ -99,8 +100,10 @@
               onclick={() => {
                 confirming = { repoPath, claim, action: "release" };
                 error = "";
-              }}>{m.drain_claims_release()}</button
+              }}
             >
+              {m.drain_claims_release()}
+            </button>
             {#if claim.mergedPrs.length}
               <button
                 type="button"
@@ -109,8 +112,10 @@
                 onclick={() => {
                   confirming = { repoPath, claim, action: "close" };
                   error = "";
-                }}>{m.drain_claims_close()}</button
+                }}
               >
+                {m.drain_claims_close()}
+              </button>
             {/if}
           </div>
           {#if confirming?.repoPath === repoPath && confirming.claim.number === claim.number}
@@ -121,17 +126,19 @@
                   : m.drain_claims_confirm_close()}
               </p>
               <div class="actions">
-                <button type="button" class="gbtn primary" disabled={busy} onclick={resolve}
-                  >{busy ? m.common_loading() : m.drain_claims_confirm()}</button
-                >
+                <button type="button" class="gbtn primary" disabled={busy} onclick={resolve}>
+                  {busy ? m.common_loading() : m.drain_claims_confirm()}
+                </button>
                 <button
                   type="button"
                   class="gbtn"
                   disabled={busy}
                   onclick={() => {
                     confirming = null;
-                  }}>{m.common_cancel()}</button
+                  }}
                 >
+                  {m.common_cancel()}
+                </button>
               </div>
             </div>
           {/if}

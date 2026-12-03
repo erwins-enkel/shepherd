@@ -125,9 +125,9 @@
   <div class={["rs-row", { disabled: off, indent }]} data-field={field} use:coachTarget={coach}>
     <div class="rs-meta">
       <div class="rs-name">
-        {#if icon || glyph}<span class="rs-glyph" aria-hidden="true"
-            >{#if icon}{@render icon()}{:else}{glyph}{/if}</span
-          >{/if}{name}
+        {#if icon || glyph}<span class="rs-glyph" aria-hidden="true">
+            {#if icon}{@render icon()}{:else}{glyph}{/if}
+          </span>{/if}{name}
         {#if detail}
           <AutomationInfoTip
             id={detail.id}
@@ -148,8 +148,10 @@
           <a
             href={firstSafeHttpUrl(proposal()!.url) ?? undefined}
             target="_blank"
-            rel="noopener noreferrer">{m.reposettings_pending_status()} · #{proposal()!.number}</a
+            rel="noopener noreferrer"
           >
+            {m.reposettings_pending_status()} · #{proposal()!.number}
+          </a>
           <!-- eslint-enable svelte/no-navigation-without-resolve -->
           {#each ruleChanges as [key, value] (key)}
             <div>

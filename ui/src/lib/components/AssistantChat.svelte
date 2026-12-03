@@ -110,9 +110,9 @@
           })}
         </p>
         {#if Object.keys(actionRequest.args).length > 0}
-          <code class="ac-args" aria-label={m.assistant_action_request_args()}
-            >{JSON.stringify(actionRequest.args)}</code
-          >
+          <code class="ac-args" aria-label={m.assistant_action_request_args()}>
+            {JSON.stringify(actionRequest.args)}
+          </code>
         {/if}
         {#if deciding === "failed"}
           <p>{m.assistant_action_request_failed()}</p>
@@ -122,14 +122,18 @@
             type="button"
             class="gbtn"
             disabled={deciding === "sending"}
-            onclick={() => decide("denied")}>{m.assistant_action_request_deny()}</button
+            onclick={() => decide("denied")}
           >
+            {m.assistant_action_request_deny()}
+          </button>
           <button
             type="button"
             class="gbtn primary"
             disabled={deciding === "sending"}
-            onclick={() => decide("approved")}>{m.assistant_action_request_approve()}</button
+            onclick={() => decide("approved")}
           >
+            {m.assistant_action_request_approve()}
+          </button>
         </div>
       </div>
     {/if}

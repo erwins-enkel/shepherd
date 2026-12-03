@@ -408,9 +408,9 @@
             }}
             onclick={(e) => onChipClick(e, chip)}
           >
-            <span class="rs-glyph" aria-hidden="true"
-              >{projectIcons.iconFor(chip.repoPath) ?? "▣"}</span
-            >
+            <span class="rs-glyph" aria-hidden="true">
+              {projectIcons.iconFor(chip.repoPath) ?? "▣"}
+            </span>
             <span class="rs-name">{repoLabel(chip)}</span>
             {#if pinned}
               <span class="rs-pin-mark" aria-hidden="true">⌖</span>
@@ -464,8 +464,9 @@
         tabindex="-1"
         onclick={commitRepoAssistant}
       >
-        <span class="rs-menu-icon" aria-hidden="true"><AssistantGlyph size="1em" /></span
-        >{assistantRepos.has(menu.chip.repoPath)
+        <span class="rs-menu-icon" aria-hidden="true">
+          <AssistantGlyph size="1em" />
+        </span>{assistantRepos.has(menu.chip.repoPath)
           ? m.repo_chip_assistant_open()
           : m.repo_chip_assistant_start()}
       </button>

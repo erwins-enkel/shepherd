@@ -147,7 +147,9 @@ by a success. Only background work waits for the backoff: the drain's leader che
 rules-PR poller and settings reads. Saves, explicit refreshes and startup always try. From
 the third consecutive failure, the repository's tile in the repository grid shows the failure
 count and the next attempt's time, also when the drain is off. While the drain runs, the
-repository chip shows the same line.
+repository chip shows the same line. The line disappears after a success, or once its retry
+time has passed by two minutes without a new attempt (for example after failed saves, which
+only another save retries).
 
 GET and successful PUT responses include:
 

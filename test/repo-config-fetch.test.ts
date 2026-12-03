@@ -319,3 +319,36 @@ test("backoff doubles from one minute to a 30-minute cap; the notice starts at t
   await fetchRepoConfigDefault(r.b, { background: true });
   expect(repoConfigFetchFailure(r.b)).toBeNull();
 });
+
+test("an option-looking origin URL never becomes a fetch option in the shallow read", async () => {
+  const r = laggingRepo();
+  const marker = join(r.dir, "pwned");
+  process.env.SHEPHERD_TEST_MARKER = marker;
+  cleanups.push(() => delete process.env.SHEPHERD_TEST_MARKER);
+  // The raw URL reads as `--upload-pack=…`; insteadOf maps it to the real origin for transports.
+  const hostile = "--upload-pack=touch $SHEPHERD_TEST_MARKER;:x";
+  git(r.b, "config", "remote.origin.url", hostile);
+  git(r.b, "config", `url.${r.origin}.insteadOf`, hostile);
+  expect(await fetchRepoConfigDefault(r.b)).toMatchObject({ commit: remoteTip(r) });
+  expect(existsSync(marker)).toBe(false);
+}, 15_000);
+
+test("the notice drops a streak nothing retries and shows it again while a retry runs", async () => {
+  const r = laggingRepo();
+  git(r.b, "remote", "set-url", "origin", join(r.dir, "missing.git"));
+  // Three failed saves: only another save retries this full-mode streak.
+  for (let i = 0; i < 3; i++)
+    await expect(fetchRepoConfigRef(r.b, MAIN, TRACKING)).rejects.toThrow();
+  const notice = repoConfigFetchFailure(r.b);
+  expect(notice?.failures).toBe(3);
+  setSystemTime(new Date(notice!.retryAt + 2 * 60_000 + 1));
+  expect(repoConfigFetchFailure(r.b)).toBeNull();
+  git(r.b, "remote", "set-url", "origin", r.origin);
+  slow(r, true);
+  const retry = fetchRepoConfigRef(r.b, MAIN, TRACKING, { timeoutMs: 1000 }).catch(
+    (e: unknown) => e,
+  );
+  expect(repoConfigFetchFailure(r.b)?.failures).toBe(3);
+  expect(await retry).toMatchObject({ killed: true });
+  expect(repoConfigFetchFailure(r.b)?.failures).toBe(4);
+}, 15_000);

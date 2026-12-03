@@ -472,7 +472,8 @@ function forgetCachedFiles(dir: string, key: string): void {
 // proposal needs, and one ref's success must not hide another's failures.
 
 type FetchMode = "read" | "full";
-type FetchState = { failures: number; timeouts: number; retryAt: number };
+/** `attempting`: a retry of this streak is running right now. */
+type FetchState = { failures: number; timeouts: number; retryAt: number; attempting?: boolean };
 const fetchStates = new Map<string, FetchState>();
 /** Attempt time limit = first limit × factor[consecutive timeouts]: 20 s → 60 s → 180 s → 600 s. */
 const FETCH_TIMEOUT_MS = 20_000;
@@ -481,6 +482,10 @@ const BACKOFF_BASE_MS = 60_000;
 const BACKOFF_CAP_MS = 30 * 60_000;
 /** Consecutive failures from which the operator sees a notice. */
 const NOTICE_FAILURES = 3;
+/** How long past `retryAt` a streak still shows without a retry starting: longer than the
+ *  background callers' cadence (drain 30 s, proposal poller 60 s). A streak only an operator
+ *  action retries (a failed save) would otherwise promise a "next attempt" that never comes. */
+const NOTICE_GRACE_MS = 2 * 60_000;
 
 export class RepoConfigFetchBackoffError extends Error {
   constructor(readonly retryAt: number) {
@@ -489,13 +494,16 @@ export class RepoConfigFetchBackoffError extends Error {
   }
 }
 
-/** The repo's worst fetch failure streak, once it is long enough to show the operator. */
+/** The repo's worst fetch failure streak, once it is long enough to show the operator — and only
+ *  while it is being retried or due for a retry. */
 export function repoConfigFetchFailure(dir: string): { failures: number; retryAt: number } | null {
   const key = repoConfigGitContext(dir)?.key;
   if (!key) return null;
   let worst: FetchState | null = null;
   for (const [stateKey, state] of fetchStates) {
-    if (stateKey.startsWith(`${key}\0`) && state.failures > (worst?.failures ?? 0)) worst = state;
+    const current = state.attempting || Date.now() <= state.retryAt + NOTICE_GRACE_MS;
+    if (stateKey.startsWith(`${key}\0`) && current && state.failures > (worst?.failures ?? 0))
+      worst = state;
   }
   return worst && worst.failures >= NOTICE_FAILURES
     ? { failures: worst.failures, retryAt: worst.retryAt }
@@ -517,6 +525,7 @@ async function trackedFetch<T>(
     throw new RepoConfigFetchBackoffError(previous.retryAt);
   const factor = TIMEOUT_FACTORS[Math.min(previous?.timeouts ?? 0, TIMEOUT_FACTORS.length - 1)]!;
   const timeout = (opts.timeoutMs ?? FETCH_TIMEOUT_MS) * factor;
+  if (previous) previous.attempting = true;
   try {
     const result = await work(timeout);
     fetchStates.delete(key);
@@ -723,6 +732,8 @@ async function shallowRead(
         ...ISOLATED_FLAGS,
         "--depth",
         "1",
+        // The URL comes from the shared (agent-writable) config: never let it parse as an option.
+        "--",
         url,
         `+refs/heads/${context.branch}:refs/shepherd/read`,
       ],

@@ -571,6 +571,7 @@ import {
 import { pushDeviceId, type PushService } from "./push";
 import type { Presence } from "./presence";
 import type { StatusPoller } from "./poller";
+import { projectNativeQuestions } from "./session-attention";
 import type { SessionActivity } from "./activity-signal";
 import type { DrainStatus, QueuedItem } from "./drain";
 import { ACTIVE_LABEL, PRIORITY_LABEL } from "./drain-core";
@@ -1094,7 +1095,10 @@ export interface AppDeps {
    *  `hooksSignals` is on, as the Phase-1 signal sink the index.ts onSignal closure feeds
    *  push events to (`ingestActivity` / `ingestNotification` — issue #704). The route
    *  itself never calls the ingest methods; the onSignal closure in index.ts does. */
-  poller?: Pick<StatusPoller, "acknowledgeStall" | "ingestActivity" | "ingestNotification">;
+  poller?: Pick<
+    StatusPoller,
+    "acknowledgeStall" | "ingestActivity" | "ingestNotification" | "currentNativeAsks"
+  >;
   /** Phase-0 hook ingest ring buffer (issue #704); absent in tests/envs that skip it.
    *  `record` is observe-only here — it forwards to signals only when Task 3 wires
    *  `onSignal` (the `hooksSignals` flag). */
@@ -2659,6 +2663,10 @@ async function handleSessionAttention({ req, url, deps, token }: Ctx): Promise<R
     const session = deps.store.getSessionAttention(id, repoPath);
     if (!session) return unavailable;
     const { haltReason } = session;
+    const native = deps.poller?.currentNativeAsks(id);
+    const nativeQuestions = native
+      ? projectNativeQuestions(instanceId, id, native.provider, native.asks)
+      : [];
     const current = {
       id,
       availability: "current",
@@ -2666,6 +2674,7 @@ async function handleSessionAttention({ req, url, deps, token }: Ctx): Promise<R
       repoPath,
       machine: name,
       observedAt,
+      ...(nativeQuestions.length ? { nativeQuestions } : {}),
     };
     return haltReason && haltReason !== "completed"
       ? { ...current, attention: "halted", haltReason }

@@ -67,6 +67,19 @@ async fn attention_queries_two_uuids_once_on_the_named_profile_and_prints_json_o
             "availability": "current",
             "attention": "halted",
             "haltReason": "operator",
+            "nativeQuestions": [{
+                "decisionRef": "a".repeat(64),
+                "provider": "claude",
+                "question": "Welche Farbe?",
+                "kind": "single",
+                "options": ["Rot", "Blau"]
+            }, {
+                "decisionRef": "b".repeat(64),
+                "provider": "codex",
+                "question": "Welche Größe?",
+                "kind": "freeform",
+                "options": []
+            }],
             "title": "Überprüfung der Entscheidung zum nächsten aufgeschobenen Arbeitsschritt",
             "repoPath": "/repo/example",
             "machine": "Hofrechner",

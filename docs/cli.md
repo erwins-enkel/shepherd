@@ -214,6 +214,11 @@ one JSON document with `backend` (`instanceId`, `name`) and `sessions`.
   `observedAt` in Unix milliseconds. `attention` is `halted` with a `haltReason` of
   `operator`, `usage_limit` or `error` for a stored halt, and `none` otherwise. A plain turn
   end is `none`.
+- When confirmed Claude or Codex questions are open, a `current` row also includes `nativeQuestions`.
+  Each entry carries `decisionRef`, `provider`, `question`, `kind` (`single`, `multi` or `freeform`)
+  and display labels in `options`. Use the opaque `decisionRef` to recognize the same question
+  across CLI calls and reconnections. A later question gets its own reference even if the wording
+  is identical. Answered or dismissed questions drop out of the snapshot.
 - An `unavailable` row contains only `id` and `availability`. Unknown, out-of-grant,
   archived, mirrored and Operator Assistant sessions share this outcome.
 

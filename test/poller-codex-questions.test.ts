@@ -76,6 +76,7 @@ test("Codex poller publishes queued questions while working and clears native re
   await poller.tick();
   expect(poller.blockSnapshot()[s.id]?.asks).toEqual([ASK]);
   expect(poller.blockSnapshot()[s.id]?.ask).toEqual(ASK);
+  expect(poller.currentNativeAsks(s.id)).toEqual({ provider: "codex", asks: [ASK] });
   await poller.tick();
   expect(blocks.filter(Boolean)).toHaveLength(1);
 
@@ -104,6 +105,7 @@ test("Codex poller publishes queued questions while working and clears native re
   await poller.tick();
   expect(poller.blockSnapshot()[s.id]?.ask).toBeUndefined();
   expect(poller.blockSnapshot()[s.id]?.recheckAsks).toEqual([ASK]);
+  expect(poller.currentNativeAsks(s.id)).toBeNull();
 
   // A local skip leaves the rollout unchanged and the block non-interactive.
   await poller.tick();
@@ -115,8 +117,16 @@ test("Codex poller publishes queued questions while working and clears native re
   expect(poller.blockSnapshot()[s.id]?.ask).toEqual(ASK);
   expect(poller.blockSnapshot()[s.id]?.recheckAsks).toBeUndefined();
 
+  const second = { ...ASK, toolUseId: "q2", questions: [{ ...ASK.questions[0]!, id: "1" }] };
+  asks = [ASK, second];
+  await poller.tick();
+  expect(poller.currentNativeAsks(s.id)?.asks).toEqual([ASK, second]);
+  visible = [second]; // A reply arrives before the published display block is repainted.
+  expect(poller.currentNativeAsks(s.id)?.asks).toEqual([second]);
+
   asks = [];
   recheck = [];
   await poller.tick();
   expect(poller.blockSnapshot()[s.id]?.ask).toBeUndefined();
+  expect(poller.currentNativeAsks(s.id)).toBeNull();
 });

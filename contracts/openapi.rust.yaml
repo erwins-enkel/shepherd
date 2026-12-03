@@ -3255,6 +3255,40 @@ components:
             - usage_limit
             - error
           description: Present only with halted attention.
+        nativeQuestions:
+          type: array
+          minItems: 1
+          description: Confirmed open native questions. Omitted when none are confirmed.
+          items:
+            $ref: "#/components/schemas/NativeAttentionQuestion"
+    NativeAttentionQuestion:
+      type: object
+      additionalProperties: false
+      required:
+        - decisionRef
+        - provider
+        - question
+        - kind
+        - options
+      properties:
+        decisionRef:
+          type: string
+          description: Opaque occurrence reference stable across observations of this open question.
+        provider:
+          $ref: "#/components/schemas/AgentProvider"
+        question:
+          type: string
+        kind:
+          type: string
+          enum:
+            - single
+            - multi
+            - freeform
+        options:
+          type: array
+          description: Display labels in provider order.
+          items:
+            type: string
     UnavailableSessionAttention:
       type: object
       additionalProperties: false
@@ -12703,7 +12737,7 @@ paths:
   /api/attention:
     post:
       operationId: getSessionAttention
-      description: Read-only snapshot for known session UUIDs on this backend. Accepts Read scope and applies the token's repository grant before reading session metadata. Returns one entry per input, preserving order and duplicates and normalizing UUIDs to lowercase. Unavailable entries also cover unknown, out-of-grant, archived and remote sessions. A turn ending alone has no effect on attention. Request bodies are limited to 4096 bytes.
+      description: Read-only snapshot for known session UUIDs on this backend. Accepts Read scope and applies the token's repository grant before reading session metadata. Returns one entry per input, preserving order and duplicates and normalizing UUIDs to lowercase. Unavailable entries also cover unknown, out-of-grant, archived and remote sessions. A turn ending alone has no effect on attention. Current entries include any confirmed open native questions. Request bodies are limited to 4096 bytes.
       security:
         - bearerAuth: []
         - cookieAuth: []

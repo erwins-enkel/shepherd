@@ -74,7 +74,10 @@ export class RepoLeitrechnerService {
         running = (async () => {
           let ok = false;
           try {
-            await (this.deps.fetch ?? refreshRepoConfigFile)(repo);
+            // Periodic (drain pump): respects the repo's fetch backoff (#4303).
+            await (this.deps.fetch ?? ((dir) => refreshRepoConfigFile(dir, { background: true })))(
+              repo,
+            );
             ok = true;
           } catch {
             // best-effort: known ownership fails closed on fetch errors (ok=false); never disclose Git credentials.

@@ -67,6 +67,13 @@ async fn attention_queries_two_uuids_once_on_the_named_profile_and_prints_json_o
             "availability": "current",
             "attention": "halted",
             "haltReason": "operator",
+            "planApprovals": [{
+                "source": "native",
+                "decisionRef": "c".repeat(64)
+            }, {
+                "source": "shepherd",
+                "decisionRef": "d".repeat(64)
+            }],
             "nativeQuestions": [{
                 "decisionRef": "a".repeat(64),
                 "provider": "claude",

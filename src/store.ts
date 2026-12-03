@@ -4990,10 +4990,25 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     return row?.repoPath ?? null;
   }
 
-  getSessionAttention(id: string, repoPath: string): Pick<Session, "name" | "haltReason"> | null {
+  getSessionAttention(id: string, repoPath: string) {
     return this.db
-      .query<Pick<Session, "name" | "haltReason">, [string, string]>(
-        `SELECT name, haltReason FROM sessions
+      .query<
+        Pick<
+          Session,
+          | "name"
+          | "haltReason"
+          | "planPhase"
+          | "agentProvider"
+          | "model"
+          | "claudeSessionId"
+          | "providerSessionId"
+          | "codexLaunchId"
+        > &
+          Pick<SessionRow, "auto" | "autopilotEnabled" | "autopilotPaused" | "usagePauseJson">,
+        [string, string]
+      >(
+        `SELECT name, haltReason, planPhase, agentProvider, model, claudeSessionId, providerSessionId,
+                codexLaunchId, auto, autopilotEnabled, autopilotPaused, usagePauseJson FROM sessions
          WHERE id = ? AND repoPath = ? AND status != 'archived' AND operatorAssistant = 0`,
       )
       .get(id, repoPath);
@@ -6135,10 +6150,37 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     return r ? this.hydratePlanGate(r) : null;
   }
 
-  putPlanGate(g: PlanGate): void {
+  /** Approved verdict metadata for attention reads and the Go delivery guard. */
+  getPlanGateApproval(sessionId: string) {
+    const row = this.db
+      .query<
+        Pick<
+          PlanGateRow,
+          "planHash" | "livePlanHash" | "round" | "dismissed" | "approvedAt" | "updatedAt"
+        > & { approvalRunId: string | null },
+        [string]
+      >(
+        `SELECT planHash, livePlanHash, round, dismissed, approvedAt, updatedAt, approvalRunId
+         FROM plan_gates WHERE sessionId = ? AND approved = 1`,
+      )
+      .get(sessionId);
+    if (!row) return null;
+    return {
+      occurrence: row.approvalRunId
+        ? `review:${row.approvalRunId}`
+        : `legacy:${row.approvedAt ?? row.updatedAt}`,
+      legacy: row.approvalRunId === null,
+      planHash: row.planHash ?? "",
+      livePlanHash: row.livePlanHash,
+      round: row.round ?? 0,
+      dismissed: Boolean(row.dismissed),
+    };
+  }
+
+  putPlanGate(g: PlanGate, approvalRunId?: string): void {
     this.db.run(
-      `INSERT INTO plan_gates (sessionId, planHash, decision, summary, summaryCode, body, findings, round, cap, approved, plan, updatedAt, blocks, answeredQuestionKeys, reviewerProvider, reviewerModel, reviewerEffort, finalRoundPending, dismissed, livePlanHash, approvedAt, effortSwitchError, operatorReleaseRevision, operatorReleaseFrom, operatorReleaseAt)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      `INSERT INTO plan_gates (sessionId, planHash, decision, summary, summaryCode, body, findings, round, cap, approved, plan, updatedAt, blocks, answeredQuestionKeys, reviewerProvider, reviewerModel, reviewerEffort, finalRoundPending, dismissed, livePlanHash, approvedAt, effortSwitchError, operatorReleaseRevision, operatorReleaseFrom, operatorReleaseAt, approvalRunId)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CASE WHEN ? THEN ? END)
        ON CONFLICT(sessionId) DO UPDATE SET planHash=excluded.planHash, decision=excluded.decision,
          summary=excluded.summary, summaryCode=excluded.summaryCode, body=excluded.body, findings=excluded.findings,
          round=excluded.round, cap=excluded.cap, approved=excluded.approved,
@@ -6151,7 +6193,9 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          effortSwitchError=excluded.effortSwitchError,
          operatorReleaseRevision=excluded.operatorReleaseRevision,
          operatorReleaseFrom=excluded.operatorReleaseFrom,
-         operatorReleaseAt=excluded.operatorReleaseAt`,
+         operatorReleaseAt=excluded.operatorReleaseAt,
+         approvalRunId=CASE WHEN excluded.approved = 1
+           THEN COALESCE(excluded.approvalRunId, plan_gates.approvalRunId) ELSE NULL END`,
       [
         g.sessionId,
         g.planHash ?? "",
@@ -6176,6 +6220,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         orNull(g.approvedAt),
         orNull(g.effortSwitchError),
         ...operatorReleaseColumns(g.operatorRelease),
+        Number(g.approved),
+        orNull(approvalRunId),
       ],
     );
   }
@@ -8904,6 +8950,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // approved", which is exactly how an unmigrated gate should read: not edited, not re-gated.
     add("livePlanHash", `livePlanHash TEXT`);
     add("approvedAt", `approvedAt INTEGER`);
+    add("approvalRunId", `approvalRunId TEXT`);
     // effortSwitchError (#3434): why the last mid-session effort switch didn't happen; NULL = none.
     add("effortSwitchError", `effortSwitchError TEXT`);
     // operatorRelease (#3518): the operator released this plan with edits; NULL = a reviewer's plain approval.

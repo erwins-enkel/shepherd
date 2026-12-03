@@ -2008,20 +2008,21 @@ if (hookSignalsWanted && !config.hooksIngest) {
   // (which sends no PostToolUse). #2779: ExitPlanMode's plan rides the same lifecycle (a rejected
   // plan sends no PostToolUse either), and either PreToolUse arms the block edge early.
   const routeDialogOpen = (id: string, ev: HookEvent): void => {
-    poller.ingestDialogOpen(id);
+    poller.ingestDialogOpen(id, ev.toolUseId);
     if (!ev.toolUseId) return;
     if (ev.ask) poller.ingestAsk(id, { toolUseId: ev.toolUseId, questions: ev.ask });
-    if (ev.plan) poller.ingestPlan(id, { toolUseId: ev.toolUseId, ...ev.plan });
+    if (ev.toolName === "ExitPlanMode") poller.ingestPlan(id, ev.toolUseId, ev.plan);
   };
   const routeDialogHook = (id: string, ev: HookEvent): void => {
     if (ev.event === "PreToolUse") {
       routeDialogOpen(id, ev);
     } else if ((ev.event === "PostToolUse" || ev.event === "PostToolUseFailure") && ev.toolUseId) {
       if (ev.toolName === "AskUserQuestion" || ev.toolName === "ExitPlanMode") {
-        poller.ingestDialogClosed(id);
+        poller.ingestDialogClosed(id, ev.toolUseId);
       }
       poller.resolveAsk(id, ev.toolUseId, ev.event === "PostToolUse" ? ev.askAnswers : null);
-      poller.resolvePlan(id, ev.toolUseId);
+      if (ev.toolName === "ExitPlanMode")
+        poller.resolvePlan(id, ev.toolUseId, ev.event === "PostToolUse" && ev.status === "ok");
       askAnswers.onPostToolUse(id, ev.toolUseId, ev.askAnswers ?? null);
     } else if (ev.event === "Stop" || ev.event === "SessionEnd") {
       poller.ingestDialogClosed(id);
@@ -2501,8 +2502,8 @@ const planGate = new PlanGateService({
   deferSteer: (id) => service.shouldDeferSteer(id),
   // Discards releasePlanGate's boolean: the plan-gate DI contract is "release it", not "was it
   // releasable" — a no-op release (not planning / not approved) is not an error here.
-  release: async (id) => {
-    await service.releasePlanGate(id, { automatic: true });
+  release: async (id, approval) => {
+    await service.releasePlanGate(id, { automatic: true, approval });
   },
   // Mirror of `release` for the re-gate direction (#2224): discards the boolean for the same reason
   // — the contract is "re-gate it", not "was it re-gatable".
@@ -4168,7 +4169,7 @@ async function resumeCapacityOwner(intent: CapacityIntent, s: Session | null): P
       break;
     case "planFindings":
     case "planRelease":
-      await planGate.resumeCapacity(s!, intent.fingerprint);
+      await planGate.resumeCapacity(s!, intent.fingerprint, intent.owner);
       break;
     case "review": {
       const git = prPoller.get(s!.id);
@@ -4930,11 +4931,14 @@ const appDeps: AppDeps = {
     },
   },
   planGate: {
+    isReviewing: (id) => planGate.isReviewing(id),
+    isRetryingRelease: (id, approval) => planGate.isRetryingRelease(id, approval),
     consider: (s, opts) => planGate.consider(s, opts),
     resume: (s) => planGate.resume(s),
     dismiss: (s) => planGate.dismiss(s),
     cancel: (id) => planGate.cancel(id),
   },
+  planReleaseIntents: () => codexCapacity.pending(),
   // Critic and plan review are never in flight together, so each action goes to whichever holds it.
   reviewControl: {
     hold: (id, held) =>

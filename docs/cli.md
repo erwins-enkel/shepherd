@@ -219,6 +219,10 @@ one JSON document with `backend` (`instanceId`, `name`) and `sessions`.
   and display labels in `options`. Use the opaque `decisionRef` to recognize the same question
   across CLI calls and reconnections. A later question gets its own reference even if the wording
   is identical. Answered or dismissed questions drop out of the snapshot.
+- When a plan approval is open, a `current` row includes `planApprovals`. Each entry contains
+  `source` (`native` for the agent dialog or `shepherd` for the gate waiting for operator Go)
+  and an opaque `decisionRef`. The reference survives reconnects and changes for a new round
+  with identical plan text. The snapshot excludes plan text, reviewer notes and terminal data.
 - An `unavailable` row contains only `id` and `availability`. Unknown, out-of-grant,
   archived, mirrored and Operator Assistant sessions share this outcome.
 

@@ -126,6 +126,58 @@ export function spawnGit(args: readonly string[], opts: SpawnOptions = {}): Chil
   return spawn("git", safeGitArgs(args), opts);
 }
 
+/** Rejection of {@link execGitGroup}: the same fields an `execFile` error carries. */
+export type GitGroupError = Error & {
+  stdout: string;
+  stderr: string;
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  killed: boolean;
+};
+
+/** Hardened async git in its own session and process group. At `timeout` the whole group —
+ *  `git fetch` together with `git-remote-https`, `index-pack` and any stopped helper — gets
+ *  SIGKILL; the promise settles once they are gone. `execFile` only SIGTERMs its direct child. */
+export function execGitGroup(
+  args: readonly string[],
+  opts: { env?: NodeJS.ProcessEnv; timeout: number },
+): Promise<{ stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawnGit(args, {
+      env: opts.env,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    let killed = false;
+    child.stdout!.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+    child.stderr!.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+    const timer = setTimeout(() => {
+      killed = true;
+      try {
+        process.kill(-child.pid!, "SIGKILL");
+      } catch {
+        // best-effort: the group already exited between the timer and the kill
+      }
+    }, opts.timeout);
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on("close", (code, signal) => {
+      clearTimeout(timer);
+      if (code === 0 && !killed) return resolve({ stdout, stderr });
+      // Subcommand only: arguments can carry a remote URL with credentials.
+      const sub = args[subcommandIndex(args)] ?? "";
+      const message = killed
+        ? `git ${sub} timed out after ${opts.timeout}ms`
+        : `git ${sub} failed (${code ?? signal})`;
+      reject(Object.assign(new Error(message), { stdout, stderr, code, signal, killed }));
+    });
+  });
+}
+
 /** The worktree's `.git` gitfile can't be trusted to name its admin dir, and no admin dir under
  *  the repo's common dir claims it. Fail closed: the caller treats it as any git failure. */
 export class UntrustedGitDirError extends Error {

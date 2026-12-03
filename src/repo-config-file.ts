@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { execGit, execGitSync } from "./safe-git";
+import { execGitGroup, execGitSync } from "./safe-git";
 import type { RepoConfig } from "./store";
 import { normalizeRepoDefaultModelSetting } from "./default-model";
 import { normalizeRepoDefaultEffortSetting } from "./default-effort";
@@ -272,8 +272,7 @@ export async function repoConfigGit(
   env: Record<string, string> = {},
   timeout = 10_000,
 ): Promise<string> {
-  const { stdout } = await execGit(["-C", dir, ...args], {
-    encoding: "utf8",
+  const { stdout } = await execGitGroup(["-C", dir, ...args], {
     timeout,
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...env },
   });

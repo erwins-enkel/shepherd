@@ -169,6 +169,7 @@ test("attention bounds UUID lookups and only loads metadata for granted reposito
       nativeLookups.push(id);
       return null;
     },
+    currentNativePlanApproval: () => null,
     acknowledgeStall: () => false,
     ingestActivity: () => {},
     ingestNotification: () => {},

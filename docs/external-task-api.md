@@ -148,7 +148,11 @@ the poller confirms open Claude or Codex questions, each with `provider`, `quest
 display labels in `options` and an opaque `decisionRef`. The reference identifies a question
 occurrence in its session and survives repeated reads and reconnects. A new occurrence with the
 same wording gets a different reference. A question disappears once Shepherd observes its answer
-or dismissal. Prompts, transcripts and terminal data are outside this snapshot.
+or dismissal. `planApprovals` appears when a native approval dialog is open or a Shepherd plan
+gate is waiting for operator Go. Each entry contains `source` (`native` or `shepherd`) and an
+opaque `decisionRef`. The reference survives reconnects and changes for a new approval round
+even when the plan text is identical. The snapshot excludes plan text, reviewer notes,
+prompts, transcripts and terminal data.
 
 ### Copy instructions for another agent
 

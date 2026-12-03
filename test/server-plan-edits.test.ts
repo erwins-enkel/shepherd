@@ -111,7 +111,10 @@ function harness(
   const agents: HerdrAgent[] = opts.paneLive ? [agent("target-pane")] : [];
   const starts: string[][] = [];
   const sent: { terminal: string; text: string }[] = [];
-  const sendControl: { fail: boolean; hold: Promise<void> | null } = { fail: false, hold: null };
+  const sendControl: { fail: boolean; hold: Promise<void> | null; entered?: () => void } = {
+    fail: false,
+    hold: null,
+  };
   const considered: string[] = [];
   const service = new SessionService({
     transcriptExists: () => true,
@@ -132,6 +135,7 @@ function harness(
       paneForegroundProcs: async () => [provider],
       send: async (terminal: string, text: string) => {
         if (sendControl.fail) throw new Error("pane gone");
+        sendControl.entered?.();
         await sendControl.hold;
         sent.push({ terminal, text });
       },
@@ -450,12 +454,38 @@ describe('POST plan-edits with mode "go" releases the plan with the edits (#3518
 
   test("a failed delivery keeps the release, and plain Go hands the edits over once", async () => {
     const h = harness("claude", { paneLive: true });
-    h.sendControl.fail = true;
-    const res = await h.post(go());
+    const snapshot = async () => {
+      const response = await h.app.fetch(
+        new Request("http://x/api/attention", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ sessionIds: [h.s.id] }),
+        }),
+      );
+      expect(response.status).toBe(200);
+      return (await response.json()).sessions[0].planApprovals;
+    };
+    const before = await snapshot();
+    expect(before).toEqual([
+      { source: "shepherd", decisionRef: expect.stringMatching(/^[a-f0-9]{64}$/) },
+    ]);
+    const entered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const sending = h.sendControl;
+    sending.hold = finish.promise;
+    sending.entered = entered.resolve;
+    const request = h.post(go());
+    await entered.promise;
+    const during = await snapshot();
+    finish.reject(new Error("pane gone"));
+    sending.hold = null;
+    const res = await request;
+    expect(during).toBeUndefined();
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, delivered: false, revision: 2 });
     expect(h.store.get(h.s.id)?.planPhase).toBe("planning");
     expect(h.store.getPlanGate(h.s.id)).toMatchObject({ approved: true, planHash: EDITED_HASH });
+    expect(await snapshot()).toEqual(before);
     h.sendControl.fail = false;
     const retry = await h.app.fetch(
       new Request(`http://x/api/sessions/${h.s.id}/go`, { method: "POST" }),
@@ -464,6 +494,7 @@ describe('POST plan-edits with mode "go" releases the plan with the edits (#3518
     expect(h.store.get(h.s.id)?.planPhase).toBe("executing");
     expect(h.steers()).toHaveLength(1);
     expect(h.steers()[0]!.text).toContain("+ Reuse the column.");
+    expect(await snapshot()).toBeUndefined();
   });
 
   describe("a Go that never reached the agent leaves its edits pending", () => {

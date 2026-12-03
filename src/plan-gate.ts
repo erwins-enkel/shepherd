@@ -47,6 +47,11 @@ import {
 } from "./codex-activity";
 import { planningQuestionSteer } from "./codex-question-prompt";
 import { effectiveAutopilot, hasTaskConversation } from "./effective-autopilot";
+import {
+  planReleaseFingerprint,
+  samePlanApproval,
+  type PlanApprovalIdentity,
+} from "./plan-approval";
 import { resolveAuxPatch, assembleAuxSpawn, type MembraneSeams } from "./spawn-membrane";
 import { spawnBudget } from "./spawn-budget";
 import {
@@ -591,6 +596,7 @@ export interface PlanGateServiceDeps extends MembraneSeams {
   store: Pick<
     SessionStore,
     | "getPlanGate"
+    | "getPlanGateApproval"
     | "listActiveTaskAmendments"
     | "putPlanGate"
     | "dropPlanGate"
@@ -635,7 +641,7 @@ export interface PlanGateServiceDeps extends MembraneSeams {
   deferSteer?: (sessionId: string) => Promise<boolean>;
   /** Release an APPROVED autonomous (auto/autopilot) session into execution (SessionService.releasePlanGate).
    *  Async since #1567: the release steers the agent, so it resolves once that steer has landed. */
-  release: (sessionId: string) => Promise<void>;
+  release: (sessionId: string, approval: PlanApprovalIdentity) => Promise<void>;
   /** Return an EXECUTING session to the planning phase because a re-review of its edited plan
    *  requested changes (SessionService.regatePlanGate, #2224). Its guard reads the STORE, so the
    *  revoking verdict must already be persisted when this is called — see applyChangesRequested. */
@@ -754,6 +760,7 @@ function reviewerProviderFromSpawn(
 }
 
 export class PlanGateService extends ReviewerRuns<PlanInFlight> {
+  private readonly capacityReleases = new Map<string, PlanApprovalIdentity>();
   // `inflight` / `starting` live on ReviewerRuns. `starting` matters here because begin() awaits
   // the plan hash before claiming `inflight`: without it a second consider() would pass the
   // inflight guard and double-spawn, orphaning the first run's worktree + terminal.
@@ -1920,10 +1927,16 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
     }
   }
 
-  async resumeCapacity(session: Session, fingerprint?: string): Promise<void> {
+  async resumeCapacity(
+    session: Session,
+    fingerprint?: string,
+    owner: "planRelease" | "planFindings" = "planFindings",
+  ): Promise<void> {
+    if (owner === "planRelease") return this.resumeReleaseCapacity(session, fingerprint);
     const gate = this.deps.store.getPlanGate(session.id);
     if (
       !gate ||
+      gate.approved ||
       session.status === "archived" ||
       session.autopilotPaused ||
       gate.dismissed ||
@@ -1932,24 +1945,11 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
       return;
     const plan = (this.readPlan(session.worktreePath) ?? "").trim();
     if ((await PlanGateService.hashPlan(plan)) !== gate.planHash) return;
-    if (gate.approved) {
-      const enabled = effectiveAutopilot(
-        session,
-        this.deps.store.getRepoConfig(session.repoPath).autopilotEnabled,
-      );
-      if (
-        session.planPhase === "planning" &&
-        (session.auto || enabled) &&
-        (await this.taskCapacity(session, gate, "planRelease"))
-      )
-        await this.deps.release(session.id);
-      return;
-    }
     if (
       session.planPhase !== "planning" ||
       gate.round >= this.cap ||
       !gate.findings.length ||
-      !(await this.taskCapacity(session, gate, "planFindings"))
+      !(await this.taskCapacity(session, `${gate.planHash}:${gate.round}`, "planFindings"))
     )
       return;
     if (await this.steerFindings(session.id, gate.findings)) {
@@ -1960,26 +1960,73 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
     }
   }
 
+  private async resumeReleaseCapacity(session: Session, fingerprint?: string): Promise<void> {
+    const id = session.id;
+    const approval = this.deps.store.getPlanGateApproval(id);
+    if (
+      !approval ||
+      planReleaseFingerprint(approval) !== fingerprint ||
+      approval.dismissed ||
+      session.status === "archived" ||
+      session.planPhase !== "planning" ||
+      session.autopilotPaused ||
+      !(
+        session.auto ||
+        effectiveAutopilot(
+          session,
+          this.deps.store.getRepoConfig(session.repoPath).autopilotEnabled,
+        )
+      )
+    )
+      return;
+    this.capacityReleases.set(id, approval);
+    try {
+      const plan = (this.readPlan(session.worktreePath) ?? "").trim();
+      if ((await PlanGateService.hashPlan(plan)) !== approval.planHash) return;
+      await this.releaseWhenAdmitted(session, approval);
+    } finally {
+      if (this.capacityReleases.get(id) === approval) this.capacityReleases.delete(id);
+    }
+  }
+
+  private async releaseWhenAdmitted(
+    session: Session,
+    approval: PlanApprovalIdentity & { legacy: boolean; round: number },
+  ): Promise<void> {
+    const fingerprint = planReleaseFingerprint(approval);
+    // A slow admission must not overwrite a newer verdict's deferred intent.
+    const key = approval.legacy ? undefined : `planRelease:${session.id}:${fingerprint}`;
+    if (!(await this.taskCapacity(session, fingerprint, "planRelease", key))) return;
+    const current = this.deps.store.get(session.id);
+    if (
+      current?.planPhase === "planning" &&
+      current.status !== "archived" &&
+      samePlanApproval(this.deps.store.getPlanGateApproval(session.id), approval)
+    )
+      await this.deps.release(session.id, approval);
+  }
+
   private taskCapacity(
     s: Session,
-    gate: PlanGate,
+    fingerprint: string,
     owner: "planFindings" | "planRelease",
+    key = `${owner}:${s.id}`,
   ): Promise<boolean> {
     return (
       this.deps.capacity?.({
         owner,
-        key: `${owner}:${s.id}`,
+        key,
         target: s.id,
         provider: s.agentProvider ?? "claude",
         model: s.model,
-        fingerprint: `${gate.planHash}:${gate.round}`,
+        fingerprint,
       }) ?? Promise.resolve(true)
     );
   }
 
   /** Approval releases only an autonomous session with an attributable conversation. */
   private async applyApproved(f: PlanInFlight, gate: PlanGate): Promise<void> {
-    this.deps.store.putPlanGate(gate);
+    this.deps.store.putPlanGate(gate, f.reviewerSessionId);
     this.deps.onChange(f.sessionId, gate);
     const s = this.deps.store.get(f.sessionId);
     if (!s) return;
@@ -1987,12 +2034,14 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
       s,
       this.deps.store.getRepoConfig(s.repoPath).autopilotEnabled,
     );
-    if (
-      (s.auto || enabled) &&
-      (this.deps.hasConversation ?? hasTaskConversation)(s) &&
-      (await this.taskCapacity(s, gate, "planRelease"))
-    )
-      await this.deps.release(f.sessionId);
+    if ((s.auto || enabled) && (this.deps.hasConversation ?? hasTaskConversation)(s)) {
+      await this.releaseWhenAdmitted(s, {
+        occurrence: `review:${f.reviewerSessionId}`,
+        planHash: gate.planHash,
+        legacy: false,
+        round: gate.round,
+      });
+    }
   }
 
   /** Deliver the reviewer's findings to the planning agent, RESUMING an exited pane first so the
@@ -2055,7 +2104,10 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
         // resume-before-steer: revive an exited (Codex) planner so the findings actually land.
         const task = this.deps.store.get(f.sessionId);
         gate.round = priorRound;
-        if (task && (await this.taskCapacity(task, gate, "planFindings")))
+        if (
+          task &&
+          (await this.taskCapacity(task, `${gate.planHash}:${gate.round}`, "planFindings"))
+        )
           delivered = await this.steerFindings(f.sessionId, gate.findings);
       } catch (err) {
         console.warn(`[plan-gate] steer failed for ${f.sessionId}:`, err);
@@ -2290,6 +2342,14 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
   /** Session ids with a plan review currently in flight (for client bootstrap). */
   reviewingIds(): string[] {
     return [...this.inflight.keys()];
+  }
+
+  isReviewing(id: string): boolean {
+    return this.starting.has(id) || this.inflight.has(id);
+  }
+
+  isRetryingRelease(id: string, approval: PlanApprovalIdentity): boolean {
+    return samePlanApproval(this.capacityReleases.get(id) ?? null, approval);
   }
 
   protected runDeps() {

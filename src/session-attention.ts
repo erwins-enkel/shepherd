@@ -9,6 +9,11 @@ export interface NativeAttentionQuestion {
   options: string[];
 }
 
+export interface AttentionPlanApproval {
+  source: "native" | "shepherd";
+  decisionRef: string;
+}
+
 function decisionReference(
   instanceId: string,
   sessionId: string,
@@ -18,6 +23,18 @@ function decisionReference(
   return createHash("sha256")
     .update(JSON.stringify([instanceId, sessionId, kind, ...occurrence]))
     .digest("hex");
+}
+
+export function projectPlanApproval(
+  instanceId: string,
+  sessionId: string,
+  source: AttentionPlanApproval["source"],
+  occurrence: string,
+): AttentionPlanApproval {
+  return {
+    source,
+    decisionRef: decisionReference(instanceId, sessionId, "plan_approval", [source, occurrence]),
+  };
 }
 
 export function projectNativeQuestions(

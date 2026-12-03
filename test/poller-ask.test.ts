@@ -12,6 +12,7 @@ import type { PendingAsk } from "../src/ask-user-question";
 import type { PendingPlan } from "../src/plan-approval";
 import type { HerdrState } from "../src/types";
 import { config } from "../src/config";
+import { validateHookEvent } from "../src/hooks-ingest";
 
 const MENU = "Pick a color?\n❯ 1. Red\n  2. Blue\nEnter to select · Esc to cancel";
 const ASK: PendingAsk = {
@@ -390,9 +391,55 @@ const PLAN_MENU =
   "Would you like to proceed?\n❯ 1. Yes, and use auto mode\n  2. Yes, manually approve edits\n" +
   "  3. Tell Claude what to change";
 
+test("revalidates a payload-free native plan while herdr stays working", () =>
+  withHookSignals(async () => {
+    const r = rig("Preparing the plan");
+    r.setStatus("working");
+    const open = validateHookEvent({
+      hook_event_name: "PreToolUse",
+      session_id: "claude",
+      tool_name: "ExitPlanMode",
+      tool_use_id: "plan-a",
+    })!;
+    expect(open.plan).toBeUndefined();
+    r.poller.ingestDialogOpen(r.id, open.toolUseId);
+    r.poller.ingestPlan(r.id, open.toolUseId!, open.plan);
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBeNull();
+    r.setScreen(PLAN_MENU);
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBe("plan-a");
+    expect(r.blocks.at(-1)?.plan).toBeUndefined();
+    r.setScreen("Interrupted · What should Claude do instead?");
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBeNull();
+  }));
+
+test("a late predecessor completion preserves a working successor's paint trigger", () =>
+  withHookSignals(async () => {
+    const r = rig(PLAN_MENU);
+    r.setStatus("working");
+    r.poller.ingestDialogOpen(r.id, "plan-a");
+    r.poller.ingestPlan(r.id, "plan-a");
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBe("plan-a");
+
+    r.poller.ingestDialogOpen(r.id, "plan-b");
+    r.poller.ingestPlan(r.id, "plan-b");
+    r.poller.ingestDialogClosed(r.id, "plan-a");
+    r.poller.resolvePlan(r.id, "plan-a", true);
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBeNull();
+    r.setScreen("❯\n? for shortcuts");
+    await r.tick(3000);
+    r.setScreen(PLAN_MENU);
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBe("plan-b");
+  }));
+
 test("a plan rides the announced menu; resolve by id, then Stop, clear it", async () => {
   const r = rig(PLAN_MENU);
-  r.poller.ingestPlan(r.id, PLAN);
+  r.poller.ingestPlan(r.id, PLAN.toolUseId, PLAN);
   await r.tick();
   expect(r.blocks.at(-1)?.shape).toBe("menu");
   expect(r.blocks.at(-1)?.plan).toEqual(PLAN);
@@ -404,7 +451,7 @@ test("a plan rides the announced menu; resolve by id, then Stop, clear it", asyn
   expect(r.blocks.at(-1)?.shape).toBe("menu");
   expect(r.blocks.at(-1)?.plan).toBeUndefined();
 
-  r.poller.ingestPlan(r.id, { ...PLAN, toolUseId: "toolu_q" });
+  r.poller.ingestPlan(r.id, "toolu_q", PLAN);
   expect(r.blocks.at(-1)?.plan?.toolUseId).toBe("toolu_q");
   r.poller.resolvePlan(r.id); // Stop / SessionEnd
   expect(r.blocks.at(-1)?.plan).toBeUndefined();
@@ -412,13 +459,15 @@ test("a plan rides the announced menu; resolve by id, then Stop, clear it", asyn
 
 test("a rejected plan (no PostToolUse) is dropped with its block — no ride on a later menu", async () => {
   const r = rig(PLAN_MENU);
-  r.poller.ingestPlan(r.id, PLAN);
+  r.poller.ingestPlan(r.id, PLAN.toolUseId, PLAN);
   await r.tick();
   expect(r.blocks.at(-1)?.plan).toEqual(PLAN);
   r.setStatus("working"); // "Tell Claude what to change" → the agent just carries on
+  r.setScreen("❯\n? for shortcuts");
   await r.tick();
   expect(r.blocks.at(-1)).toBeNull();
   r.setStatus("blocked");
+  r.setScreen(MENU);
   await r.tick();
   expect(r.blocks.at(-1)?.shape).toBe("menu");
   expect(r.blocks.at(-1)?.plan).toBeUndefined();
@@ -431,7 +480,7 @@ test("a chrome-less numbered run is a menu only while a hooked dialog is pending
   expect(bare.blocks.at(-1)?.shape).toBe("awaiting-input"); // #2281: prose until proven otherwise
 
   const hooked = rig(painting);
-  hooked.poller.ingestPlan(hooked.id, PLAN);
+  hooked.poller.ingestPlan(hooked.id, PLAN.toolUseId, PLAN);
   await hooked.tick();
   expect(hooked.blocks.at(-1)?.shape).toBe("menu");
   expect(hooked.blocks.at(-1)?.options.map((o) => o.send)).toEqual(["1", "2"]);
@@ -566,7 +615,7 @@ test("a resting herdr status keeps the plan approval's block and its plan", () =
     const r = rig(PLAN_MENU);
     r.setStatus("idle");
     r.poller.ingestDialogOpen(r.id);
-    r.poller.ingestPlan(r.id, PLAN);
+    r.poller.ingestPlan(r.id, PLAN.toolUseId, PLAN);
     await r.tick();
     expect(r.blocks.at(-1)?.plan).toEqual(PLAN);
     await r.tick();

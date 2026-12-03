@@ -79,8 +79,15 @@ function harness(over: any = {}) {
     getPlanGate: () => null,
     // #2225: no amendments by default — the ordinary un-amended session.
     listActiveTaskAmendments: () => [],
-    putPlanGate(g: any) {
+    putPlanGate(g: any, approvalRunId?: string) {
       (store as any).gate = g;
+      (store as any).approvalRunId = approvalRunId;
+    },
+    getPlanGateApproval() {
+      const state = store as any;
+      return state.gate?.approved
+        ? { occurrence: `review:${state.approvalRunId}`, planHash: state.gate.planHash }
+        : null;
     },
     dropPlanGate() {},
     snapshotPlanGates: () => ({}),
@@ -95,6 +102,11 @@ function harness(over: any = {}) {
     listPlanRevisions: () => [],
     dropPlanRevisions() {},
     ...(over.store ?? {}),
+  };
+  const get = store.get;
+  store.get = (...args: any[]) => {
+    const row = get(...args);
+    return row && { planPhase: "planning", ...row };
   };
   const deps: any = {
     store,
@@ -1035,6 +1047,7 @@ test("approve on an interactive session does NOT auto-release", async () => {
   await h.svc.consider(planningSession() as any);
   await h.svc.tick();
   expect(h.store.gate.approved).toBe(true);
+  expect(h.store.approvalRunId).toBe(h.recordedSpawns[0].reviewerSessionId);
   expect(released).toEqual([]);
 });
 test("approve → autopilot override ON (non-drain) auto-releases", async () => {
@@ -4180,6 +4193,32 @@ test("Codex capacity: pending plan findings revalidate hash and round before one
   expect(gate.round).toBe(2);
   await h.svc.resumeCapacity(s, "old-hash:2");
   expect(delivered).toBe(1);
+});
+
+test("Codex capacity: a same-text approval supersedes Go awaiting admission", async () => {
+  const hash = planHashOf("PLAN TEXT");
+  const session = { ...planningSession(), auto: true } as any;
+  const gate = { sessionId: session.id, planHash: hash, round: 0, approved: true };
+  let approval = { ...gate, occurrence: "legacy:1", legacy: true, dismissed: false };
+  const pending = Promise.withResolvers<void>();
+  const admitted = Promise.withResolvers<boolean>();
+  const releases: string[] = [];
+  const h = harness({
+    capacity: () => {
+      pending.resolve();
+      return admitted.promise;
+    },
+    store: { get: () => session, getPlanGate: () => gate, getPlanGateApproval: () => approval },
+    release: (id: string) => releases.push(id),
+  });
+  const retry = h.svc.resumeCapacity(session, `${hash}:0`, "planRelease");
+  await pending.promise;
+  expect(h.svc.isRetryingRelease(session.id, approval)).toBe(true);
+  approval = { ...approval, occurrence: "review:second", legacy: false };
+  admitted.resolve(true);
+  await retry;
+  expect(releases).toEqual([]);
+  expect(h.svc.isRetryingRelease(session.id, approval)).toBe(false);
 });
 
 test("Codex capacity: an interrupted plan helper is reaped without an error verdict", async () => {

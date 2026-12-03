@@ -27,7 +27,8 @@
     onbootstrap: (q: BuildQueue) => void;
     sessionStatus?: Session["status"];
     planPhase?: Session["planPhase"];
-    planReview?: "reviewing" | "available" | null;
+    /** "stalled": PlanGateBar above carries the plan decision, so the queue only says it waits. */
+    planReview?: "reviewing" | "stalled" | "available" | null;
     terminalEnded?: boolean;
     folded?: boolean;
     /** Phone layout (Viewport `mobile`): collapsed two-line bar by default, the
@@ -88,6 +89,13 @@
   const awaiting = $derived(!approved && steps.length > 0);
   const planning = $derived(planPhase === "planning");
   const reviewBlocked = $derived(planning && planReview !== null);
+  const reviewNotice = $derived(
+    planReview === "reviewing"
+      ? m.buildqueue_plan_reviewing()
+      : planReview === "stalled"
+        ? m.buildqueue_plan_stalled_hint()
+        : m.buildqueue_plan_review_hint(),
+  );
   const canApprove = $derived(
     awaiting && !reviewBlocked && !terminalEnded && sessionStatus !== "archived",
   );
@@ -331,8 +339,10 @@
         stroke="currentColor"
         stroke-width="3"
         stroke-linecap="round"
-        stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg
+        stroke-linejoin="round"
       >
+        <path d="M20 6 9 17l-5-5" />
+      </svg>
     {:else if step.status === "skipped"}
       <span class="bqp-dash"></span>
     {:else}
@@ -444,23 +454,29 @@
       disabled={i === 0}
       onclick={() => moveStep(step.id, -1)}
       aria-label={m.buildqueue_move_up_aria()}
-      title={m.buildqueue_move_up_aria()}>▲</button
+      title={m.buildqueue_move_up_aria()}
     >
+      ▲
+    </button>
     <button
       type="button"
       class="bqp-btn bqp-move"
       disabled={i === steps.length - 1}
       onclick={() => moveStep(step.id, 1)}
       aria-label={m.buildqueue_move_down_aria()}
-      title={m.buildqueue_move_down_aria()}>▼</button
+      title={m.buildqueue_move_down_aria()}
     >
+      ▼
+    </button>
     <button
       type="button"
       class="bqp-btn bqp-remove"
       onclick={() => removeStep(step.id)}
       aria-label={m.buildqueue_remove_aria()}
-      title={m.buildqueue_remove_aria()}>✕</button
+      title={m.buildqueue_remove_aria()}
     >
+      ✕
+    </button>
   </div>
 {/snippet}
 
@@ -485,8 +501,10 @@
         type="button"
         class="bqp-btn bqp-edit-toggle"
         onclick={() => (editMode = true)}
-        use:coachTarget={"build-queue-edit"}>{m.buildqueue_edit()}</button
+        use:coachTarget={"build-queue-edit"}
       >
+        {m.buildqueue_edit()}
+      </button>
     </div>
   {:else}
     {@render curationList()}
@@ -508,8 +526,9 @@
             <span class="bqp-num" aria-hidden="true">{stepNum(i)}</span>
             <span class="bqp-step-title">{step.title}</span>
             {#if badged(step.status)}
-              <span class={["bqp-badge", statusClass(step.status)]}>{statusLabel(step.status)}</span
-              >
+              <span class={["bqp-badge", statusClass(step.status)]}>
+                {statusLabel(step.status)}
+              </span>
             {/if}
           </div>
           {#if step.detail}
@@ -526,7 +545,7 @@
 {#snippet bannerAction()}
   {#if reviewBlocked && steps.length > 0}
     <p class="bqp-notice">
-      {planReview === "reviewing" ? m.buildqueue_plan_reviewing() : m.buildqueue_plan_review_hint()}
+      {reviewNotice}
     </p>
   {:else if phoneHint}
     <p class="bqp-hint">{actionHint}</p>
@@ -544,9 +563,9 @@
 <!-- Phone: the one action sits in the thumb zone, full width, below the steps it
      approves. While editing, "Done" takes the slot — approve after editing. -->
 {#snippet doneButton()}
-  <button type="button" class="bqp-btn bqp-edit-done" onclick={() => (editMode = false)}
-    >{m.buildqueue_edit_done()}</button
-  >
+  <button type="button" class="bqp-btn bqp-edit-done" onclick={() => (editMode = false)}>
+    {m.buildqueue_edit_done()}
+  </button>
 {/snippet}
 
 {#if visible}
@@ -581,8 +600,9 @@
           {#if steps.length > 0}{@render meter()}{/if}
           {#if approved && steps.length > 0}
             <span class="bqp-sep" aria-hidden="true">·</span>
-            <span class={["bqp-approved", `bqp-run-${runState}`]}>{approvalLabel} · {runLabel}</span
-            >
+            <span class={["bqp-approved", `bqp-run-${runState}`]}>
+              {approvalLabel} · {runLabel}
+            </span>
           {:else if canApprove}
             <!-- Needs-you chip: mirrors the approved chip's slot so the header always
                  narrates queue status. Lives in the always-rendered header, so the

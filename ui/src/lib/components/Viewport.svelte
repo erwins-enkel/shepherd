@@ -102,6 +102,9 @@
   import ComposeBar from "#lib/components/ComposeBar.svelte";
   import LeftoverDialog from "#lib/components/LeftoverDialog.svelte";
   import BuildQueuePanel from "#lib/components/BuildQueuePanel.svelte";
+  import PlanGateBar from "#lib/components/PlanGateBar.svelte";
+  import { planGateStalledNow } from "#lib/components/plan-gate-badge.js";
+  import { clock } from "#lib/now.svelte.js";
   import EpicDraftPanel from "#lib/components/EpicDraftPanel.svelte";
   import EpicDraftModal from "#lib/components/EpicDraftModal.svelte";
   import AskQuestionDialog from "#lib/components/AskQuestionDialog.svelte";
@@ -1216,6 +1219,11 @@
   const prAttention = $derived(!prRowShown && railHue === "attention");
   const prClear = $derived(!prRowShown && railHue === "clear");
   const planGate = $derived(planGates.map[session.id]);
+  // The plan gate is stopped at its round cap and waits for the operator: PlanGateBar carries the
+  // decision, so the header badge and the build queue only name the state instead of pointing away.
+  const planStalled = $derived(
+    planGateStalledNow(session, planGate, planGates.isReviewing(session.id), clock.current),
+  );
   // The git strip holds the Review-plan action during planning; flag the collapsed
   // desktop disclosure when the gate is in the stuck state the re-kick is FOR — a
   // latched REVIEW ERR — so the operator is cued to expand it and reach the button.
@@ -3396,7 +3404,11 @@
          plan (issue #809). Self-hides outside the plan phase. Unlike the session-list cards
          (UnitRow, which passes allowView={false}), the focused view surfaces the
          executing read-only chip — it is its home. -->
-      <PlanGateBadge {session} pulseReady />
+      <PlanGateBadge
+        {session}
+        pulseReady
+        labelOverride={planStalled ? m.unitrow_quota_plan() : null}
+      />
       {#if session.ghGrants?.length}
         <!-- #4119: opt-in gh permissions granted to this sandboxed session; Revoke lives here. -->
         <GhGrantBadge {session} coach />
@@ -3507,6 +3519,10 @@
       <div class="vp-git-disclosure" class:closed={!gitOpen}>{@render gitStrip()}</div>
     {/if}
 
+    <!-- Outside the header fold for the same reason as the queue below: a stopped plan needs the
+         operator, and its actions must stay reachable. -->
+    <PlanGateBar {session} />
+
     <!-- Keep approval/start actions reachable even with the compact header folded. -->
     <BuildQueuePanel
       sessionId={session.id}
@@ -3514,7 +3530,13 @@
       queue={buildQueue ?? null}
       sessionStatus={session.status}
       planPhase={session.planPhase}
-      planReview={planGates.isReviewing(session.id) ? "reviewing" : planGate ? "available" : null}
+      planReview={planGates.isReviewing(session.id)
+        ? "reviewing"
+        : planStalled
+          ? "stalled"
+          : planGate
+            ? "available"
+            : null}
       terminalEnded={ended}
       folded={chromeFolded}
       phone={mobile}

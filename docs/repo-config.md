@@ -117,11 +117,37 @@ configuration file is read or created.
 ## Reading and saving
 
 Reads use the committed `origin/<default>` tip, falling back to the local default branch
-only if the remote-tracking ref cannot be resolved. A missing or invalid file at the remote
-tip does not reactivate an older local file. The default branch is discovered from
-`origin/HEAD`, falling back to `main`. GET never fetches. After fetching on another machine,
-allow up to 60 seconds for the read cache to expire. Successful writes refresh the cache
-immediately.
+only if the remote-tracking ref cannot be resolved. When a refresh read the remote tip without
+fetching it into the repository (see below), that read applies until `origin/<default>`
+moves. A missing or invalid file at the remote tip does not reactivate an older local file.
+The default branch is discovered from `origin/HEAD`, falling back to `main`. GET never
+fetches. After fetching on another machine, allow up to 60 seconds for the read cache to
+expire. Successful writes refresh the cache immediately.
+
+### Fetching the default branch
+
+Every fetch first asks origin for the tip (`git ls-remote`). Nothing is downloaded when the
+tip is already local.
+
+- **Rule refreshes** (startup, the drain's leader check, `POST /api/repo-config/refresh`,
+  a merged rules PR) never download history the repository lacks. A missing tip is read
+  with a depth-1 fetch into a throwaway repository that borrows the checkout's objects and
+  configuration. The checkout never becomes shallow and gains no objects;
+  `origin/<default>` stays where it was. The same tip is not downloaded twice.
+- **Saves and rules-PR rebases** need the full history. They fetch into a private object
+  directory under `.git/objects/`. Only complete packs are moved into the shared store,
+  then `origin/<default>` is updated with a compare-and-swap.
+
+A fetch runs in its own process group. At its time limit the whole group is killed and its
+partial download deleted, so no `tmp_pack_*` files are left behind. The limit starts at
+20 seconds and grows to 60 s, 180 s and at most 600 s after consecutive timeouts.
+
+Failures back off per ref and per fetch kind: one minute, doubling up to 30 minutes, reset
+by a success. Only background work waits for the backoff: the drain's leader check, the
+rules-PR poller and settings reads. Saves, explicit refreshes and startup always try. From
+the third consecutive failure, the repository's tile in the repository grid shows the failure
+count and the next attempt's time, also when the drain is off. While the drain runs, the
+repository chip shows the same line.
 
 GET and successful PUT responses include:
 

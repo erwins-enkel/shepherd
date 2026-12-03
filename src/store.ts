@@ -4983,6 +4983,22 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     return r ? this.hydrate(r) : null;
   }
 
+  getSessionRepoPath(id: string): string | null {
+    const row = this.db
+      .query<{ repoPath: string }, [string]>("SELECT repoPath FROM sessions WHERE id = ?")
+      .get(id);
+    return row?.repoPath ?? null;
+  }
+
+  getSessionAttention(id: string, repoPath: string): Pick<Session, "name" | "haltReason"> | null {
+    return this.db
+      .query<Pick<Session, "name" | "haltReason">, [string, string]>(
+        `SELECT name, haltReason FROM sessions
+         WHERE id = ? AND repoPath = ? AND status != 'archived' AND operatorAssistant = 0`,
+      )
+      .get(id, repoPath);
+  }
+
   /** The stamped epic parent of the session that owns `branch` as its WORK branch, or null when no
    *  such session exists (or it carries no stamp). The single read seam for callers that hold a PR
    *  but no session — the standalone PR critic — so they can answer epic-childness from the same

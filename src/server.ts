@@ -214,6 +214,7 @@ import { isGhOptInPermission } from "./agent-gh-env";
 import {
   instanceIdentity,
   instancePlatform,
+  isSingleKeyBody,
   parseInstanceNamePatch,
   setInstanceName,
 } from "./remote-instances/identity";
@@ -2617,6 +2618,60 @@ function handleHoldsSnapshot({ req, parts, deps, token }: Ctx): Response | null 
     return json(tokenMap(token, deps, deps.holds?.snapshot() ?? {}));
   }
   return null;
+}
+
+const ATTENTION_MAX_SESSIONS = 32;
+
+function isAttentionBatch(body: unknown): body is { sessionIds: string[] } {
+  return (
+    isSingleKeyBody(body, "sessionIds") &&
+    Array.isArray(body.sessionIds) &&
+    body.sessionIds.length > 0 &&
+    body.sessionIds.length <= ATTENTION_MAX_SESSIONS &&
+    body.sessionIds.every(
+      (id: unknown) => typeof id === "string" && id.length === 36 && SESSION_ID_RE.test(id),
+    )
+  );
+}
+
+async function handleSessionAttention({ req, url, deps, token }: Ctx): Promise<Response | null> {
+  if (req.method !== "POST" || url.pathname !== "/api/attention") return null;
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const text = await readCappedText(req, 4096);
+  if (text === null) return json({ error: "payload too large" }, 413);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return json({ error: "invalid json" }, 400);
+  }
+  if (!isAttentionBatch(body))
+    return json({ error: `sessionIds must contain 1–${ATTENTION_MAX_SESSIONS} UUIDs` }, 400);
+
+  const { instanceId, name } = instanceIdentity(deps.store);
+  const observedAt = Date.now();
+  const sessions = body.sessionIds.map((uuid) => {
+    const id = uuid.toLowerCase();
+    const unavailable = { id, availability: "unavailable" };
+    const repoPath = deps.store.getSessionRepoPath(id);
+    if (repoPath === null || !tokenRepoAllowed(token, repoPath)) return unavailable;
+    const session = deps.store.getSessionAttention(id, repoPath);
+    if (!session) return unavailable;
+    const { haltReason } = session;
+    const current = {
+      id,
+      availability: "current",
+      title: session.name,
+      repoPath,
+      machine: name,
+      observedAt,
+    };
+    return haltReason && haltReason !== "completed"
+      ? { ...current, attention: "halted", haltReason }
+      : { ...current, attention: "none" };
+  });
+  return json({ backend: { instanceId, name }, sessions }, 200, { "Cache-Control": "no-store" });
 }
 
 function handleSubagentsSnapshot({ req, parts, deps }: Ctx): Response | null {
@@ -16265,6 +16320,7 @@ const ROUTE_HANDLERS = [
   handleBackgroundBusySnapshot,
   handleBlocksSnapshot,
   handleHoldsSnapshot,
+  handleSessionAttention,
   handleSubagentsSnapshot,
   handlePreviewSnapshot,
   handleQueuesSnapshot,

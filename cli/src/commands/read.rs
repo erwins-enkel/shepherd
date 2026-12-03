@@ -1,4 +1,4 @@
-//! Read verbs: `sessions list|show`, `status`, `holds`, `git`, `reviews`, `messages`.
+//! Read verbs: `sessions list|show`, `status`, `holds`, `attention`, `git`, `reviews`, `messages`.
 
 use std::collections::BTreeMap;
 
@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::{VersionCheck, label, list_sessions, warn_mismatch};
 use crate::api::Client;
-use crate::api::types::{Session, SessionMessages};
+use crate::api::types::{Session, SessionAttentionRequest, SessionMessages};
 use crate::error::{CliError, Exit, Op, Result, Scope, api_error};
 use crate::output::{self, Mode, ago, or_dash};
 use crate::{CLI_VERSION, Ctx, resolve};
@@ -20,6 +20,8 @@ const SHOW: Op = Op::new("sessions show", Scope::Read);
 const SHOW_BY_ID: Op = Op::new("sessions show", Scope::Full);
 const STATUS: Op = Op::new("status", Scope::Read);
 const HOLDS: Op = Op::new("holds", Scope::Read);
+const ATTENTION: Op = Op::new("attention", Scope::Read);
+const ATTENTION_MAX_SESSIONS: usize = 32;
 const GIT: Op = Op::new("git", Scope::Read);
 const REVIEWS: Op = Op::new("reviews", Scope::Read);
 /// `GET /api/sessions/{id}/messages` is transcript text, so `full` only.
@@ -32,6 +34,36 @@ fn repo_name(path: &str) -> &str {
         .rsplit('/')
         .next()
         .unwrap_or(path)
+}
+
+pub async fn attention(ctx: &mut Ctx<'_>, sessions: &[String]) -> Result<()> {
+    if !(1..=ATTENTION_MAX_SESSIONS).contains(&sessions.len()) {
+        return Err(CliError::new(
+            Exit::Usage,
+            format!("pass --session 1–{ATTENTION_MAX_SESSIONS} times"),
+        ));
+    }
+    let session_ids = sessions
+        .iter()
+        .map(|session| {
+            session.to_ascii_lowercase().parse().map_err(|_| {
+                CliError::new(Exit::Usage, format!("invalid session UUID: {session:?}"))
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+
+    ctx.guard()?;
+    let snapshot = match ctx
+        .client
+        .get_session_attention()
+        .body(SessionAttentionRequest { session_ids })
+        .send()
+        .await
+    {
+        Ok(response) => response.into_inner(),
+        Err(error) => return Err(api_error(error, ATTENTION).await),
+    };
+    output::json(&mut ctx.io.stdout, &snapshot)
 }
 
 pub async fn sessions_list(ctx: &mut Ctx<'_>, all: bool) -> Result<()> {

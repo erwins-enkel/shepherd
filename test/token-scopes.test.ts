@@ -23,6 +23,7 @@ const MATRIX: readonly {
 }[] = [
   // read surfaces
   { method: "GET", path: "/api/sessions", allowed: ["read", "submit", "full"] },
+  { method: "POST", path: "/api/attention", allowed: ["read", "submit", "full"] },
   { method: "GET", path: "/api/holds", allowed: ["read", "submit", "full"] },
   { method: "GET", path: "/api/git", allowed: ["read", "submit", "full"] },
   { method: "GET", path: "/api/me", allowed: ["read", "submit", "full"] },

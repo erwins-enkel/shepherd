@@ -110,6 +110,10 @@ fn profile_token(env: &HashMap<String, String>) -> bool {
 }
 
 pub fn http_client(target: &Target) -> Result<api::Client> {
+    build_http_client(target, reqwest::Client::builder())
+}
+
+fn build_http_client(target: &Target, builder: reqwest::ClientBuilder) -> Result<api::Client> {
     let mut headers = HeaderMap::new();
     if let Some(token) = &target.token {
         let mut value = HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| {
@@ -118,7 +122,7 @@ pub fn http_client(target: &Target) -> Result<api::Client> {
         value.set_sensitive(true);
         headers.insert(AUTHORIZATION, value);
     }
-    let http = reqwest::Client::builder()
+    let http = builder
         .default_headers(headers)
         .user_agent(concat!("shepherd-cli/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(10))
@@ -166,12 +170,31 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
             .await
             .map(|()| Exit::Ok.code());
     }
+    let attention_profile = if matches!(cli.command, Command::Attention { .. }) {
+        let profile = cli
+            .profile
+            .as_deref()
+            .ok_or_else(|| CliError::new(Exit::Usage, "attention requires --profile"))?;
+        if cli.url.is_some() {
+            return Err(CliError::new(
+                Exit::Usage,
+                "choose the attention backend with --profile",
+            ));
+        }
+        Some(profile)
+    } else {
+        None
+    };
     let path = config::config_path(&io.env);
     let cfg = match &path {
         Some(p) => config::load(p)?,
         None => config::ConfigFile::default(),
     };
-    let mut target = config::resolve(&cfg, &io.env, cli.url.as_deref(), cli.profile.as_deref())?;
+    let mut target = if let Some(profile) = attention_profile {
+        config::resolve_profile(&cfg, &io.env, profile)?
+    } else {
+        config::resolve(&cfg, &io.env, cli.url.as_deref(), cli.profile.as_deref())?
+    };
     if target.withheld_token {
         io.warn(&format!(
             "warning: not sending profile '{}' token to {} (a different server); \
@@ -187,7 +210,14 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
             target.profile, target.url
         ));
     }
-    let client = http_client(&target)?;
+    let client = if attention_profile.is_some() {
+        build_http_client(
+            &target,
+            reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()),
+        )?
+    } else {
+        http_client(&target)?
+    };
     let has_token = target.token.is_some();
     let url = target.url.clone();
     let mut ctx = Ctx {
@@ -206,6 +236,7 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
         }
         Command::Status => commands::read::status(&mut ctx).await,
         Command::Holds => commands::read::holds(&mut ctx).await,
+        Command::Attention { sessions } => commands::read::attention(&mut ctx, &sessions).await,
         Command::Git { session: None } => commands::read::git(&mut ctx).await,
         Command::Git {
             session: Some(session),

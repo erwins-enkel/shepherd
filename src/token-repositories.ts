@@ -125,6 +125,7 @@ function collectionRoutePolicy(
   if (
     [
       "POST /api/sessions",
+      "POST /api/attention",
       "POST /api/issues",
       "POST /api/placement",
       "POST /api/requirements/derive",

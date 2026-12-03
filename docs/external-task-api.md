@@ -80,8 +80,8 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
      lifetime. **Read** covers `GET /api/repos`, `/api/branches`, `/api/sessions`, `/api/holds`, `/api/git`,
      `/api/me`, `POST /api/ping`, the `/events` stream, and the two in-flight
      review probes `GET /api/reviews/inflight` and
-     `GET /api/plan-gates/inflight`. Nothing in it mutates: `POST /api/ping` is a
-     no-op reachability probe that is a POST only so it reproduces the CSRF 403 a
+     `GET /api/plan-gates/inflight`, plus `POST /api/attention` for a known UUID batch.
+     `POST /api/ping` is a no-op reachability probe that is a POST only so it reproduces the CSRF 403 a
      real capture POST would hit, and `/events` is the status bus, not a terminal
      (agent bytes ride `/pty/:id`). The two probes each return one row per run currently in
      flight: the session id plus that run's reviewer env (`provider`, `model`,
@@ -108,7 +108,7 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
      task would run; `shepherd new --on` resolves a machine name with it).
      Everything else — steering a live
      session (`/reply`, `/interrupt`, `/relaunch`), archiving, the `/pty/:id`
-     terminal, and every per-session read — needs **Full**. The policy is an
+     terminal, and the per-session detail routes — needs **Full**. The policy is an
      allowlist (`src/token-scopes.ts`), matched exactly on method and path, so a
      route it doesn't name requires `full`. A driver like Hermes that both
      submits and steers wants **Full**; a dashboard that only watches wants
@@ -134,6 +134,17 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
    a selection or an explicit **All repositories (including future ones)**. Use
    **Edit repositories** on an existing token to change its grant without changing
    its secret, scope or expiry. Removing every selection grants no repository access.
+
+**Read an attention snapshot.** Send `POST /api/attention` with
+`Content-Type: application/json` and a body such as
+`{"sessionIds":["abcd0000-0000-4000-8000-000000000001"]}`. Use 1–32 full
+hyphenated UUIDs and a body of at most 4096 bytes. The response carries the local backend's
+identity and one row per supplied UUID in input order. A repository grant is applied before
+session metadata is read. An unavailable row contains only the requested ID and
+`availability: "unavailable"`, covering unknown, out-of-grant, archived, mirrored and
+Operator Assistant rows. Current rows include the full title, repository path, machine,
+observation time and a separate attention value for a stored halt. Prompts, transcripts
+and terminal data are outside this snapshot.
 
 ### Copy instructions for another agent
 

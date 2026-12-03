@@ -142,6 +142,29 @@ pub fn resolve(
     url_flag: Option<&str>,
     profile_flag: Option<&str>,
 ) -> Result<Target> {
+    resolve_target(
+        cfg,
+        env,
+        profile_flag,
+        override_url(env, url_flag).as_deref(),
+    )
+}
+
+/// Resolves a named profile without applying URL overrides.
+pub fn resolve_profile(
+    cfg: &ConfigFile,
+    env: &HashMap<String, String>,
+    profile: &str,
+) -> Result<Target> {
+    resolve_target(cfg, env, Some(profile), None)
+}
+
+fn resolve_target(
+    cfg: &ConfigFile,
+    env: &HashMap<String, String>,
+    profile_flag: Option<&str>,
+    url_override: Option<&str>,
+) -> Result<Target> {
     let profile = profile_name(cfg, profile_flag);
     let stored = cfg.profiles.get(&profile).cloned().unwrap_or_default();
     if profile_flag.is_some() && !cfg.profiles.contains_key(&profile) {
@@ -151,8 +174,8 @@ pub fn resolve(
         ));
     }
     let profile_url = validate_url(stored.url.as_deref().unwrap_or(DEFAULT_URL))?;
-    let url = match override_url(env, url_flag) {
-        Some(u) => validate_url(&u)?,
+    let url = match url_override {
+        Some(u) => validate_url(u)?,
         None => profile_url.clone(),
     };
     let env_token = env.get("SHEPHERD_TOKEN").filter(|t| !t.is_empty()).cloned();

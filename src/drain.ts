@@ -378,6 +378,9 @@ export interface DrainStatus {
   runSummary?: RunSummary;
   claimDiagnostics?: ClaimDiagnostic[];
   claimDiagnosticsFailed?: boolean;
+  /** #4303: the repo-rules fetch failed this many times in a row; next background attempt at
+   *  `retryAt` (epoch ms). Absent below the notice threshold. */
+  configFetchFailing?: { failures: number; retryAt: number };
   /** #3016: integrated children of this repo whose session on the machine that ran them is still
    *  to settle there, and why — also once the epic's record is gone. Optional on the wire. */
   remoteSettle?: RemoteSettlePending[];
@@ -460,6 +463,8 @@ export interface QueuedItem {
 
 export interface DrainDeps {
   leitrechner?: Pick<RepoLeitrechnerService, "refresh" | "status">;
+  /** #4303: the repo's repo-rules fetch failure streak worth showing, or null. */
+  configFetchFailure?: (repoPath: string) => { failures: number; retryAt: number } | null;
   capacity?: CapacityCheck;
   store: Pick<
     SessionStore,
@@ -831,6 +836,8 @@ export class DrainService {
   private claimDecidedAt = new Map<string, number>();
   // #3016: repos whose last emitted status listed an open remote settle (see owesSettlePicture).
   private settleShown = new Set<string>();
+  // #4303: repos whose last emitted status showed a failing repo-rules fetch.
+  private configFetchShown = new Set<string>();
   /** #3245: (repoPath#issue) keys already reported as naming an unregistered target repo. */
   private unregisteredTargetSignaled = new Set<string>();
   /** #790: `${repoPath}#${issueNumber}` → last spawn failure; throttles re-spawn of an issue whose
@@ -2797,6 +2804,7 @@ export class DrainService {
           : this.labelModeReason(repoPath, state, hold?.code ?? null),
       claimDiagnostics: state.claimDiagnostics ?? [],
       claimDiagnosticsFailed: this.claimListingFailed.has(repoPath),
+      ...this.configFetchStatus(repoPath),
       detail: epicBlocker !== undefined ? String(epicBlocker) : (hold?.detail ?? null),
       queued,
       inFlight: slotHolders(state.autoSessions).length,
@@ -6640,6 +6648,17 @@ export class DrainService {
     else this.remoteSettle.delete(repoPath);
   }
 
+  /** #4303: the repo's rules fetch keeps failing (shown even with the drain off), or the clients
+   *  still show it failing and need the status that clears it. */
+  private owesConfigFetchPicture(repoPath: string): boolean {
+    return !!this.deps.configFetchFailure?.(repoPath) || this.configFetchShown.has(repoPath);
+  }
+
+  private configFetchStatus(repoPath: string): Pick<DrainStatus, "configFetchFailing"> {
+    const failing = this.deps.configFetchFailure?.(repoPath);
+    return failing ? { configFetchFailing: failing } : {};
+  }
+
   /** #3016: a repo the tick does not pump still owes a status while a remote settle is open or the
    *  clients last saw one — so the herd learns of it, and of its end, with the epic long done. */
   private owesSettlePicture(repoPath: string): boolean {
@@ -6875,6 +6894,8 @@ export class DrainService {
   private emitStatus(status: DrainStatus): void {
     if (status.remoteSettle?.length) this.settleShown.add(status.repoPath);
     else this.settleShown.delete(status.repoPath);
+    if (status.configFetchFailing) this.configFetchShown.add(status.repoPath);
+    else this.configFetchShown.delete(status.repoPath);
     const summary = status.runSummary;
     const live = !!summary && (summary.leadingEpic != null || summary.windingDown.length > 0);
     const child =
@@ -6984,7 +7005,11 @@ export class DrainService {
         // Switched off while it waited to start: it no longer holds a place in the queue.
         this.deps.startGate?.forgetStart(drainStartKey(repoPath));
         // #3016: an open remote settle keeps its repo's status current, and its end is published.
-        if (this.owesRunPicture(repoPath, er, epicChildRepos) || this.owesSettlePicture(repoPath))
+        if (
+          this.owesRunPicture(repoPath, er, epicChildRepos) ||
+          this.owesSettlePicture(repoPath) ||
+          this.owesConfigFetchPicture(repoPath)
+        )
           await this.refreshRunPicture(repoPath);
       }
       // #4025: after the pump, which recorded this repo's orphan-blocked epic children.
@@ -7065,7 +7090,8 @@ export class DrainService {
         !(er?.status === "running" || er?.status === "paused") &&
         !epicChildRepos.has(repoPath) &&
         !(await this.claimDiagnostics(repoPath)).length &&
-        !this.claimListingFailed.has(repoPath)
+        !this.claimListingFailed.has(repoPath) &&
+        !this.deps.configFetchFailure?.(repoPath)
       )
         continue;
       const { state } = await this.buildState(repoPath);

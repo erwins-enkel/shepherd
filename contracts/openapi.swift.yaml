@@ -3634,6 +3634,29 @@ components:
           description: Confirmed open native questions. Omitted when none are confirmed.
           items:
             $ref: "#/components/schemas/NativeAttentionQuestion"
+        planApprovals:
+          type: array
+          minItems: 1
+          maxItems: 2
+          description: Open native and Shepherd plan approvals. Omitted when none are pending.
+          items:
+            $ref: "#/components/schemas/AttentionPlanApproval"
+    AttentionPlanApproval:
+      type: object
+      additionalProperties: false
+      required:
+        - source
+        - decisionRef
+      properties:
+        source:
+          type: string
+          enum:
+            - native
+            - shepherd
+          description: Native agent dialog or Shepherd's gate waiting for operator Go.
+        decisionRef:
+          type: string
+          description: Opaque occurrence reference stable across observations of this approval.
     NativeAttentionQuestion:
       type: object
       additionalProperties: false
@@ -13799,7 +13822,7 @@ paths:
   /api/attention:
     post:
       operationId: getSessionAttention
-      description: Read-only snapshot for known session UUIDs on this backend. Accepts Read scope and applies the token's repository grant before reading session metadata. Returns one entry per input, preserving order and duplicates and normalizing UUIDs to lowercase. Unavailable entries also cover unknown, out-of-grant, archived and remote sessions. A turn ending alone has no effect on attention. Current entries include any confirmed open native questions. Request bodies are limited to 4096 bytes.
+      description: Read-only snapshot for known session UUIDs on this backend. Accepts Read scope and applies the token's repository grant before reading session metadata. Returns one entry per input, preserving order and duplicates and normalizing UUIDs to lowercase. Unavailable entries also cover unknown, out-of-grant, archived and remote sessions. A turn ending alone has no effect on attention. Current entries include any confirmed open native questions and pending native or Shepherd plan approvals. Request bodies are limited to 4096 bytes.
       security:
         - bearerAuth: []
         - cookieAuth: []

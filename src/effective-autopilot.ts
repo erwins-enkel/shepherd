@@ -15,7 +15,9 @@ export function effectiveAutopilot(
 }
 
 /** Both providers need an exact conversation before unattended steering/resume. */
-export function hasTaskConversation(s: Session): boolean {
+export function hasTaskConversation(
+  s: Pick<Session, "agentProvider" | "codexLaunchId" | "providerSessionId" | "claudeSessionId">,
+): boolean {
   return !!((s.agentProvider ?? "claude") === "codex"
     ? s.codexLaunchId && s.providerSessionId
     : s.claudeSessionId);

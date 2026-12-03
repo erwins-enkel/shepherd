@@ -346,6 +346,39 @@ export function matchesClaudeAskMenu(
   return undefined;
 }
 
+/** Physical row of the native plan menu, used to anchor its occurrence in pane history. */
+export function matchesClaudePlanMenu(visible: string, reason: BlockReason): number | undefined {
+  if (reason.shape !== "menu") return undefined;
+  const rows = claudePaneRows(visible);
+  const footer = rows
+    .slice(-FOOTER_ANCHOR_LINES)
+    .findIndex(({ text }) => DIALOG_FOOTER_RE.test(text));
+  const end = footer < 0 ? rows.length : rows.length - FOOTER_ANCHOR_LINES + footer;
+  const choices = rows.slice(0, end);
+  const first = choices.findLastIndex(({ text }) => OPTION_RE.exec(text)?.[1] === "1");
+  if (first < 0) return undefined;
+  const menu = choices.slice(first);
+  const options = captureOptionRun(menu.map(({ text }) => text));
+  if (
+    (footer >= 0 || menu.some(({ text }) => CARET_OPTION_RE.test(text))) &&
+    /^Yes\b/i.test(options[0]?.label ?? "") &&
+    /^Tell Claude what to change\b/i.test(options.at(-1)?.label ?? "") &&
+    /^Tell Claude what to change\b/i.test(OPTION_RE.exec(menu.at(-1)!.text)?.[3] ?? "")
+  )
+    return menu[0]?.row;
+  return undefined;
+}
+
+export function hasClaudePlanDeparture(visible: string, succeeded = false): boolean {
+  const rows = claudePaneRows(visible);
+  return rows.some(
+    ({ text }, i) =>
+      /^Interrupted · What should Claude do instead\?$/.test(text) ||
+      (succeeded && text === "Exited plan mode") ||
+      (text === "❯" && /\? for shortcuts/.test(rows[i + 1]?.text ?? "")),
+  );
+}
+
 function claudePromptRow(
   rows: ReturnType<typeof claudePaneRows>,
   prompt: string,

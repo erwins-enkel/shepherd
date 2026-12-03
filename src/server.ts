@@ -571,7 +571,10 @@ import {
 import { pushDeviceId, type PushService } from "./push";
 import type { Presence } from "./presence";
 import type { StatusPoller } from "./poller";
-import { projectNativeQuestions } from "./session-attention";
+import { projectNativeQuestions, projectPlanApproval } from "./session-attention";
+import { hasTaskConversation, effectiveAutopilot } from "./effective-autopilot";
+import { planReleaseFingerprint } from "./plan-approval";
+import type { CapacityIntent } from "./codex-capacity";
 import type { SessionActivity } from "./activity-signal";
 import type { DrainStatus, QueuedItem } from "./drain";
 import { ACTIVE_LABEL, PRIORITY_LABEL } from "./drain-core";
@@ -1097,7 +1100,11 @@ export interface AppDeps {
    *  itself never calls the ingest methods; the onSignal closure in index.ts does. */
   poller?: Pick<
     StatusPoller,
-    "acknowledgeStall" | "ingestActivity" | "ingestNotification" | "currentNativeAsks"
+    | "acknowledgeStall"
+    | "ingestActivity"
+    | "ingestNotification"
+    | "currentNativeAsks"
+    | "currentNativePlanApproval"
   >;
   /** Phase-0 hook ingest ring buffer (issue #704); absent in tests/envs that skip it.
    *  `record` is observe-only here — it forwards to signals only when Task 3 wires
@@ -1160,6 +1167,8 @@ export interface AppDeps {
    *  Wired to PlanGateService.consider in index.ts; absent in tests that don't exercise it. */
   planGate?: {
     consider: import("./plan-gate").PlanGateService["consider"];
+    isReviewing?: import("./plan-gate").PlanGateService["isReviewing"];
+    isRetryingRelease?: import("./plan-gate").PlanGateService["isRetryingRelease"];
     /** Reset the plan-gate round so the quota block clears, re-delivering findings to the agent.
      *  Async since #1567 — resolves true when the re-delivered steer reached the live pane. */
     resume?(session: Session): Promise<boolean>;
@@ -1169,6 +1178,7 @@ export interface AppDeps {
      *  (#3514) supersedes the text under review. */
     cancel?(sessionId: string): Promise<"cancelled" | "skipped" | "none">;
   };
+  planReleaseIntents?: () => readonly CapacityIntent[];
   /** Operator hold / cancel of whichever review (critic or plan gate) is in flight for a session
    *  (the POST /review-hold and /review-cancel routes). Wired in index.ts; absent in tests that
    *  don't exercise it. `hold` returns the kind it acted on, or null when nothing is in flight. */
@@ -2638,6 +2648,66 @@ function isAttentionBatch(body: unknown): body is { sessionIds: string[] } {
   );
 }
 
+function hasDeferredPlanRelease(
+  deps: AppDeps,
+  id: string,
+  repoPath: string,
+  session: NonNullable<ReturnType<AppDeps["store"]["getSessionAttention"]>>,
+  approval: NonNullable<ReturnType<AppDeps["store"]["getPlanGateApproval"]>>,
+): boolean {
+  if (
+    approval.dismissed ||
+    session.autopilotPaused ||
+    session.usagePauseJson ||
+    (approval.livePlanHash && approval.livePlanHash !== approval.planHash)
+  )
+    return false;
+  const fingerprint = planReleaseFingerprint(approval);
+  const provider = session.agentProvider ?? "claude";
+  const deferred = deps
+    .planReleaseIntents?.()
+    .some(
+      (intent) =>
+        intent.owner === "planRelease" &&
+        intent.target === id &&
+        intent.provider === provider &&
+        intent.model === session.model &&
+        intent.fingerprint === fingerprint,
+    );
+  if (!deferred || (deps.readCodexAuthMode ?? readCodexAuthMode)() === "apikey") return false;
+  if (deps.service.isProviderHandoffHeld(id) || deps.store.providerHandoffAutomationHeld(id))
+    return false;
+  return (
+    Boolean(session.auto) ||
+    effectiveAutopilot(
+      {
+        autopilotEnabled:
+          session.autopilotEnabled === null ? null : Boolean(session.autopilotEnabled),
+      },
+      deps.store.getRepoConfig(repoPath).autopilotEnabled,
+    )
+  );
+}
+
+function waitingShepherdApproval(
+  deps: AppDeps,
+  id: string,
+  repoPath: string,
+  session: NonNullable<ReturnType<AppDeps["store"]["getSessionAttention"]>>,
+): string | null {
+  if (session.planPhase !== "planning" || !hasTaskConversation(session)) return null;
+  const approval = deps.store.getPlanGateApproval(id);
+  if (
+    !approval ||
+    deps.planGate?.isReviewing?.(id) ||
+    deps.planGate?.isRetryingRelease?.(id, approval) ||
+    deps.service.isPlanReleaseInFlight(id, approval) ||
+    hasDeferredPlanRelease(deps, id, repoPath, session, approval)
+  )
+    return null;
+  return approval.occurrence;
+}
+
 async function handleSessionAttention({ req, url, deps, token }: Ctx): Promise<Response | null> {
   if (req.method !== "POST" || url.pathname !== "/api/attention") return null;
   const ctErr = requireJsonContentType(req);
@@ -2667,6 +2737,12 @@ async function handleSessionAttention({ req, url, deps, token }: Ctx): Promise<R
     const nativeQuestions = native
       ? projectNativeQuestions(instanceId, id, native.provider, native.asks)
       : [];
+    const nativePlan = deps.poller?.currentNativePlanApproval(id);
+    const shepherdPlan = waitingShepherdApproval(deps, id, repoPath, session);
+    const planApprovals = [];
+    if (nativePlan) planApprovals.push(projectPlanApproval(instanceId, id, "native", nativePlan));
+    if (shepherdPlan)
+      planApprovals.push(projectPlanApproval(instanceId, id, "shepherd", shepherdPlan));
     const current = {
       id,
       availability: "current",
@@ -2675,6 +2751,7 @@ async function handleSessionAttention({ req, url, deps, token }: Ctx): Promise<R
       machine: name,
       observedAt,
       ...(nativeQuestions.length ? { nativeQuestions } : {}),
+      ...(planApprovals.length ? { planApprovals } : {}),
     };
     return haltReason && haltReason !== "completed"
       ? { ...current, attention: "halted", haltReason }

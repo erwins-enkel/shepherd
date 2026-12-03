@@ -18,6 +18,11 @@ import { StatusPoller } from "../../src/poller";
 import type { PendingAsk } from "../../src/ask-user-question";
 import type { PositionedPaneHistory } from "../../src/herdr";
 import type { NativeAttentionQuestion } from "../../src/session-attention";
+import { validateHookEvent } from "../../src/hooks-ingest";
+import { CodexCapacityGate } from "../../src/codex-capacity";
+import { planReleaseFingerprint } from "../../src/plan-approval";
+import { collectProviderHandoff } from "../../src/provider-handoff";
+import { gate as approvedGate } from "./plan-fixtures";
 import type {
   RemoteCancelResult,
   RemoteDispatchView,
@@ -2185,6 +2190,288 @@ describe("contract structure", () => {
 
 describe("session attention", () => {
   const path = "/api/attention";
+
+  function planSession(
+    name: string,
+    repoPath = s.validRepo,
+    provider: "claude" | "codex" = "claude",
+  ) {
+    return s.deps.store.create({
+      name,
+      repoPath,
+      prompt: "PRIVATE_PROMPT",
+      baseBranch: "main",
+      branch: null,
+      worktreePath: join(repoPath, name),
+      isolated: false,
+      herdrSession: "default",
+      herdrAgentId: name,
+      agentProvider: provider,
+      claudeSessionId: `claude-${name}`,
+      codexLaunchId: provider === "codex" ? "PRIVATE_LAUNCH" : undefined,
+      planPhase: "planning",
+    });
+  }
+
+  function planSnapshot(sessionIds: string[]) {
+    const read = s.deps.accessTokens!.mint("attention plans", null, "read", [s.validRepo]).token;
+    return async () => {
+      const response = await fetch(s.baseUrl + path, {
+        method: "POST",
+        headers: { ...bearer(read), "content-type": "application/json", connection: "close" },
+        body: JSON.stringify({ sessionIds }),
+      });
+      expect(response.status).toBe(200);
+      return (await validateResponse("POST", path, response)) as {
+        sessions: Array<{
+          id: string;
+          availability: string;
+          planApprovals?: Array<{ source: string; decisionRef: string }>;
+        }>;
+      };
+    };
+  }
+
+  test("projects both plan approval sources and binds successors to positioned outcomes", async () => {
+    const approved = planSession("history-approved");
+    const failed = planSession("history-failed");
+    const gate = planSession("gate-attention");
+    const foreign = planSession("gate-foreign", join(s.validRepo, "other"));
+    const verdict = (sessionId: string) => ({
+      ...approvedGate,
+      sessionId,
+      plan: "PRIVATE_PLAN",
+      body: "PRIVATE_BODY",
+    });
+    const menu =
+      "PRIVATE_PANE\nWould you like to proceed?\n❯ 1. Yes, and use auto mode\n  2. Tell Claude what to change";
+    let pane = "Writing the plan";
+    let clock = 50_000;
+    let boundary = 100;
+    let appended = "";
+    const poller = new StatusPoller(
+      s.deps.store,
+      {
+        listAsync: async () =>
+          [approved, failed].map((row) => ({
+            agent: "claude",
+            agentStatus: "working",
+            terminalId: row.herdrAgentId,
+            cwd: row.worktreePath,
+            paneId: row.herdrAgentId,
+            tabId: row.herdrAgentId,
+            workspaceId: "fixture",
+            name: row.name,
+          })),
+        readAsync: async () => pane,
+        readRecentHistory: async (id, _visible, _row, previousBoundary) => ({
+          paneId: id,
+          terminalId: id,
+          width: 100,
+          boundary,
+          origin: "origin",
+          preceding: "before",
+          previous: previousBoundary === undefined ? null : { preceding: "before", appended },
+        }),
+        reportAgentState: async () => {},
+      },
+      () => {},
+      () => {},
+      1000,
+      3000,
+      undefined,
+      () => clock,
+    );
+    const tick = async () => {
+      clock += 3000;
+      await poller.tick();
+    };
+    const originals = { poller: s.deps.poller, planGate: s.deps.planGate };
+    const priorSignals = config.hooksSignals;
+    s.deps.poller = poller;
+    config.hooksSignals = true;
+    let reviewing = false;
+    s.deps.planGate = {
+      consider: async () => "skipped",
+      isReviewing: (id) => reviewing && id === gate.id,
+    };
+    const snapshot = planSnapshot([approved.id, failed.id, gate.id, foreign.id]);
+    try {
+      expect((await snapshot()).sessions[2]?.planApprovals).toBeUndefined();
+      s.deps.store.putPlanGate({ ...verdict(gate.id), approved: false });
+      expect((await snapshot()).sessions[2]?.planApprovals).toBeUndefined();
+      s.deps.store.putPlanGate(verdict(gate.id), "gate-first");
+      s.deps.store.putPlanGate(verdict(foreign.id), "foreign");
+      for (const row of [approved, failed]) {
+        poller.ingestDialogOpen(row.id, "PRIVATE_FIRST");
+        poller.ingestPlan(row.id, "PRIVATE_FIRST", {
+          plan: "PRIVATE_NATIVE_PLAN",
+          truncated: false,
+        });
+      }
+      await tick();
+      expect((await snapshot()).sessions[0]?.planApprovals).toBeUndefined();
+      pane = menu;
+      await tick();
+      const first = await snapshot();
+      const native = first.sessions[0]?.planApprovals?.[0]?.decisionRef ?? "";
+      const shepherd = first.sessions[2]?.planApprovals?.[0]?.decisionRef ?? "";
+      expect(native).toMatch(/^[a-f0-9]{64}$/);
+      expect(shepherd).toMatch(/^[a-f0-9]{64}$/);
+      expect(first.sessions[0]?.planApprovals).toEqual([{ source: "native", decisionRef: native }]);
+      expect(first.sessions[2]?.planApprovals).toEqual([
+        { source: "shepherd", decisionRef: shepherd },
+      ]);
+      expect(first.sessions[3]).toEqual({ id: foreign.id, availability: "unavailable" });
+      expect(JSON.stringify(first)).not.toContain("PRIVATE_");
+      expect((await snapshot()).sessions.map((row) => row.planApprovals)).toEqual(
+        first.sessions.map((row) => row.planApprovals),
+      );
+      reviewing = true;
+      expect((await snapshot()).sessions[2]?.planApprovals).toBeUndefined();
+      reviewing = false;
+      for (const row of [approved, failed]) {
+        poller.ingestDialogOpen(row.id, "PRIVATE_NEXT");
+        poller.ingestPlan(row.id, "PRIVATE_NEXT");
+        const event = validateHookEvent({
+          hook_event_name: row.id === approved.id ? "PostToolUse" : "PostToolUseFailure",
+          tool_use_id: "PRIVATE_FIRST",
+          tool_name: "ExitPlanMode",
+          session_id: "claude",
+        })!;
+        poller.ingestDialogClosed(row.id, event.toolUseId);
+        poller.resolvePlan(
+          row.id,
+          event.toolUseId,
+          event.event === "PostToolUse" && event.status === "ok",
+        );
+      }
+      await tick();
+      expect((await snapshot()).sessions[0]?.planApprovals).toBeUndefined();
+      boundary += 4;
+      appended = "Unrelated output";
+      await tick();
+      expect((await snapshot()).sessions[0]?.planApprovals).toBeUndefined();
+      appended = "Exited plan mode";
+      s.deps.store.putPlanGate(verdict(gate.id), "gate-next");
+      await tick();
+      const next = await snapshot();
+      expect(next.sessions[0]?.planApprovals?.[0]?.decisionRef).toMatch(/^[a-f0-9]{64}$/);
+      expect(next.sessions[0]?.planApprovals?.[0]?.decisionRef).not.toBe(native);
+      expect(next.sessions[1]?.planApprovals).toBeUndefined();
+      expect(next.sessions[2]?.planApprovals?.[0]?.decisionRef).toMatch(/^[a-f0-9]{64}$/);
+      expect(next.sessions[2]?.planApprovals?.[0]?.decisionRef).not.toBe(shepherd);
+      s.deps.store.setPlanPhase(gate.id, "executing");
+      expect((await snapshot()).sessions[2]?.planApprovals).toBeUndefined();
+    } finally {
+      Object.assign(s.deps, originals);
+      config.hooksSignals = priorSignals;
+      for (const row of [approved, failed, gate, foreign]) s.deps.store.archive(row.id);
+    }
+  });
+
+  test("only a live automatic continuation suppresses an approved gate", async () => {
+    const row = planSession("capacity-gate", s.validRepo, "codex");
+    s.deps.store.setProviderSessionId(row.id, "PRIVATE_CONVERSATION");
+    s.deps.store.setAutopilotState(row.id, { enabled: true });
+    const gate = { ...approvedGate, sessionId: row.id };
+    s.deps.store.putPlanGate(gate, "first");
+    const fingerprint = planReleaseFingerprint(s.deps.store.getPlanGateApproval(row.id)!);
+    const deps = {
+      store: s.deps.store,
+      reset: {
+        ensureCapacity: async () => {},
+        canRun: () => false,
+        currentAccountId: () => "account",
+        setWaitingCount: () => {},
+      },
+    };
+    new CodexCapacityGate(deps).defer({
+      owner: "planRelease",
+      key: `planRelease:${row.id}`,
+      target: row.id,
+      provider: "codex",
+      model: row.model,
+      fingerprint,
+    });
+    const persisted = new CodexCapacityGate(deps);
+    const originals = {
+      readCodexAuthMode: s.deps.readCodexAuthMode,
+      planReleaseIntents: s.deps.planReleaseIntents,
+      planGate: s.deps.planGate,
+    };
+    let auth: "chatgpt" | "apikey" = "chatgpt";
+    let activeRetry = false;
+    s.deps.readCodexAuthMode = () => auth;
+    s.deps.planReleaseIntents = () => persisted.pending();
+    s.deps.planGate = {
+      consider: async () => "skipped",
+      isRetryingRelease: (id, approval) =>
+        activeRetry && id === row.id && approval.occurrence === "review:next",
+    };
+    const snapshot = planSnapshot([row.id]);
+    try {
+      expect((await snapshot()).sessions[0]?.planApprovals).toBeUndefined();
+      auth = "apikey";
+      const opened = (await snapshot()).sessions[0]?.planApprovals?.[0]?.decisionRef;
+      expect(opened).toMatch(/^[a-f0-9]{64}$/);
+      expect(persisted.pending()).toHaveLength(1);
+      auth = "chatgpt";
+      s.deps.store.putPlanGate(gate, "next");
+      const next = (await snapshot()).sessions[0]?.planApprovals?.[0]?.decisionRef;
+      expect(next).toMatch(/^[a-f0-9]{64}$/);
+      expect(next).not.toBe(opened);
+      persisted.forget(row.id);
+      activeRetry = true;
+      expect((await snapshot()).sessions[0]?.planApprovals).toBeUndefined();
+      activeRetry = false;
+      expect((await snapshot()).sessions[0]?.planApprovals?.[0]?.decisionRef).toBe(next);
+
+      const current = s.deps.store.get(row.id)!;
+      const packet = collectProviderHandoff({
+        session: current,
+        id: "observed-handoff",
+        targetProvider: "codex",
+        now: 1,
+        messages: {
+          messages: [],
+          awaitingInput: false,
+          pendingQuestion: null,
+          unavailable: "no-transcript",
+        },
+        queue: s.deps.store.getBuildQueue(row.id),
+      });
+      s.deps.store.putProviderHandoff({
+        id: packet.id,
+        sessionId: row.id,
+        requestId: "request",
+        choice: "codex",
+        phase: "observed",
+        targetRun: null,
+        packet,
+        updatedAt: 1,
+        waitingForOperator: true,
+      });
+      const approval = s.deps.store.getPlanGateApproval(row.id)!;
+      persisted.defer({
+        owner: "planRelease",
+        key: `planRelease:${row.id}`,
+        target: row.id,
+        provider: "codex",
+        model: current.model,
+        fingerprint: planReleaseFingerprint(approval),
+      });
+      expect(await s.deps.service.releasePlanGate(row.id, { automatic: true, approval })).toBe(
+        false,
+      );
+      expect(s.deps.store.getPlanGate(row.id)?.effortSwitchError).toBeNull();
+      expect((await snapshot()).sessions[0]?.planApprovals?.[0]?.decisionRef).toBe(next);
+    } finally {
+      Object.assign(s.deps, originals);
+      persisted.forget(row.id);
+      s.deps.store.archive(row.id);
+    }
+  });
 
   test("reports only confirmed native occurrences through separate Read connections", async () => {
     const makeSession = (agentProvider: "claude" | "codex", tag: string) =>

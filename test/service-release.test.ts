@@ -33,12 +33,13 @@ function sess(over: Record<string, unknown> = {}) {
  */
 function harness(opts: {
   session: ReturnType<typeof sess> | null;
-  gate: { approved: boolean } | null;
+  gate: { approved: boolean; planHash?: string; occurrence?: string } | null;
   paneLive?: boolean;
   transcriptExists?: boolean;
   draftMode?: boolean;
   /** Supersede the plan approval while the steer is in flight (release must then not commit). */
   revokeOnSend?: boolean;
+  onSend?: () => Promise<void>;
   /** Repo has buildQueueEnabled; `queue` is the session's stored queue state. */
   buildQueueEnabled?: boolean;
   queue?: { steps: unknown[]; approved: boolean; approvalKind?: "auto" | "operator" };
@@ -62,6 +63,10 @@ function harness(opts: {
     get: () => opts.session,
     list: () => (opts.session ? [opts.session] : []),
     getPlanGate: () => opts.gate,
+    getPlanGateApproval: () =>
+      opts.gate?.approved
+        ? { occurrence: opts.gate.occurrence ?? "legacy:1", planHash: opts.gate.planHash }
+        : null,
     setPlanPhase: (id: string, phase: string) => setPhaseCalls.push({ id, phase }),
     addSignal: () => {},
     getRepoConfig: () =>
@@ -93,6 +98,7 @@ function harness(opts: {
         }
         sent.push({ target, text });
         if (opts.revokeOnSend) opts.gate = { approved: false };
+        await opts.onSend?.();
       },
     } as any,
     events: { emit: (event, data) => emitted.push({ event, data }) },
@@ -262,6 +268,28 @@ test("releasePlanGate writes no queue approval when the release does not commit"
   });
   expect(await h.svc.releasePlanGate("s1")).toBe(false);
   expect(h.approvals).toHaveLength(0);
+});
+
+test("Go in flight cannot finish a newer approval for the same plan hash", async () => {
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const gate = { approved: true, planHash: "same", occurrence: "review:first" };
+  const h = harness({
+    session: sess(),
+    gate,
+    buildQueueEnabled: true,
+    onSend: async () => {
+      started.resolve();
+      await finish.promise;
+    },
+  });
+  const go = h.svc.releasePlanGate("s1");
+  await started.promise;
+  gate.occurrence = "review:second";
+  finish.resolve();
+  expect(await go).toBe(false);
+  expect(h.setPhaseCalls).toEqual([]);
+  expect(h.approvals).toEqual([]);
 });
 
 test("plan Go reaches a live Claude pane without a persisted transcript", async () => {

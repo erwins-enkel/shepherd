@@ -45,6 +45,20 @@ test("plan_gate CRUD round-trips + snapshot", () => {
   expect(s.getPlanGate("s1")).toBeNull();
 });
 
+test("plan approval identity follows the approving run, including same-text rounds", () => {
+  const store = new SessionStore(":memory:");
+  const gate = g({ approved: true, decision: "approved", approvedAt: 1 });
+  store.putPlanGate(gate);
+  expect(store.getPlanGateApproval(gate.sessionId)?.occurrence).toBe("legacy:1");
+  store.putPlanGate(gate, "first");
+  store.putPlanGate({ ...gate, livePlanHash: "edited" });
+  expect(store.getPlanGateApproval(gate.sessionId)?.occurrence).toBe("review:first");
+  store.putPlanGate({ ...gate, approved: false });
+  expect(store.getPlanGateApproval(gate.sessionId)).toBeNull();
+  store.putPlanGate(gate, "second");
+  expect(store.getPlanGateApproval(gate.sessionId)?.occurrence).toBe("review:second");
+});
+
 test("plan_gate round-trips finalRoundPending + dismissed (legacy rows default false)", () => {
   const s = new SessionStore(":memory:");
   // A fresh in-loop gate omits both → hydrate treats absent as falsy.

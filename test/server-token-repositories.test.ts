@@ -163,6 +163,16 @@ test("attention bounds UUID lookups and only loads metadata for granted reposito
 
   const repo = spyOn(deps.store, "getSessionRepoPath");
   const metadata = spyOn(deps.store, "getSessionAttention");
+  const nativeLookups: string[] = [];
+  deps.poller = {
+    currentNativeAsks: (id) => {
+      nativeLookups.push(id);
+      return null;
+    },
+    acknowledgeStall: () => false,
+    ingestActivity: () => {},
+    ingestNotification: () => {},
+  };
   const list = spyOn(deps.store, "list");
   const get = spyOn(deps.store, "get");
   for (const ids of [[], [own.id, "TASK-01"], [own.id + "\n"], Array(33).fill(own.id)]) {
@@ -170,10 +180,12 @@ test("attention bounds UUID lookups and only loads metadata for granted reposito
   }
   expect(repo).not.toHaveBeenCalled();
   expect(metadata).not.toHaveBeenCalled();
+  expect(nativeLookups).toEqual([]);
 
   expect((await batch([own.id, foreign.id, missing])).status).toBe(200);
   expect(repo.mock.calls).toEqual([[own.id], [foreign.id], [missing]]);
   expect(metadata.mock.calls).toEqual([[own.id, a]]);
+  expect(nativeLookups).toEqual([own.id]);
   expect(list).not.toHaveBeenCalled();
   expect(get).not.toHaveBeenCalled();
 });

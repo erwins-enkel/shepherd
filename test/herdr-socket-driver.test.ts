@@ -76,6 +76,66 @@ describe("SocketHerdrDriver — socket-backed async reads", () => {
     });
   });
 
+  it("re-reads the original absolute rows outside the recent window and rejects a raced sample", async () => {
+    let revisionCalls = 0;
+    let raced = false;
+    const client = fakeClient((method, raw) => {
+      const params = raw as {
+        anchor?: { row: number };
+        cursor?: { row: number };
+        content_revision?: number;
+      };
+      switch (method) {
+        case "agent.list":
+          return agentBody;
+        case "pane.get":
+          return {
+            type: "pane_info",
+            pane: {
+              terminal_id: "t1",
+              scroll: {
+                max_offset_from_bottom: 1200,
+                offset_from_bottom: 0,
+                viewport_rows: 24,
+              },
+            },
+          };
+        case "pane.layout":
+          return {
+            type: "pane_layout",
+            layout: { panes: ["p1", "t1"].map((pane_id) => ({ pane_id, rect: { width: 100 } })) },
+          };
+        case "agent.read":
+          return {
+            type: "pane_read",
+            read: {
+              pane_id: "pane_id" in params ? params.pane_id : (raw as { target: string }).target,
+              text: "same menu",
+            },
+          };
+        case "pane.copy_motion":
+          return {
+            type: "pane_copy_motion",
+            cursor: { row: params.cursor!.row, col: 10 },
+            content_revision: params.content_revision ?? (raced && ++revisionCalls > 1 ? 12 : 10),
+          };
+        case "pane.selection.read":
+          return {
+            type: "pane_selection",
+            text: `rows ${params.anchor!.row}–${params.cursor!.row}`,
+          };
+        default:
+          throw new Error(method);
+      }
+    });
+    const driver = new SocketHerdrDriver(client, fakeCli() as unknown as HerdrDriver);
+    const history = await driver.readRecentHistory("t1", "same menu", 15, 1100);
+    expect(history?.boundary).toBe(1215);
+    expect(history?.previous).toEqual({ preceding: "rows 1092–1099", appended: "rows 1100–1214" });
+    raced = true;
+    expect(await driver.readRecentHistory("t1", "same menu", 15, 1100)).toBeNull();
+  });
+
   it("paneForegroundProcs(p) requests pane.process_info and returns process names", async () => {
     const client = fakeClient(() => ({
       process_info: { foreground_processes: [{ name: "claude" }, { name: "zsh" }] },

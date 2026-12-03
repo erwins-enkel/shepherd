@@ -2020,7 +2020,7 @@ if (hookSignalsWanted && !config.hooksIngest) {
       if (ev.toolName === "AskUserQuestion" || ev.toolName === "ExitPlanMode") {
         poller.ingestDialogClosed(id);
       }
-      poller.resolveAsk(id, ev.toolUseId);
+      poller.resolveAsk(id, ev.toolUseId, ev.event === "PostToolUse" ? ev.askAnswers : null);
       poller.resolvePlan(id, ev.toolUseId);
       askAnswers.onPostToolUse(id, ev.toolUseId, ev.askAnswers ?? null);
     } else if (ev.event === "Stop" || ev.event === "SessionEnd") {

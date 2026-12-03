@@ -14,6 +14,10 @@ import { AGENT_PROVIDERS, DISPATCH_STATES, EFFORTS } from "../../src/types";
 import { WorktreeMissingBaseError } from "../../src/worktree";
 import { CiRestartHolds } from "../../src/ci-restart-hold";
 import { steeringTrend, type SteeringReport } from "../../src/steering-core";
+import { StatusPoller } from "../../src/poller";
+import type { PendingAsk } from "../../src/ask-user-question";
+import type { PositionedPaneHistory } from "../../src/herdr";
+import type { NativeAttentionQuestion } from "../../src/session-attention";
 import type {
   RemoteCancelResult,
   RemoteDispatchView,
@@ -2181,6 +2185,178 @@ describe("contract structure", () => {
 
 describe("session attention", () => {
   const path = "/api/attention";
+
+  test("reports only confirmed native occurrences through separate Read connections", async () => {
+    const makeSession = (agentProvider: "claude" | "codex", tag: string) =>
+      s.deps.store.create({
+        name: `Native question ${tag}`,
+        prompt: "private prompt",
+        repoPath: s.validRepo,
+        baseBranch: "main",
+        branch: null,
+        worktreePath: join(s.validRepo, tag),
+        isolated: false,
+        herdrSession: "default",
+        herdrAgentId: tag,
+        agentProvider,
+      });
+    const claude = makeSession("claude", "ask-a");
+    const other = makeSession("claude", "ask-b");
+    const codex = makeSession("codex", "ask-c");
+    const sessions = [claude, other, codex];
+    const ask: PendingAsk = {
+      toolUseId: "PRIVATE_TOOL_ID",
+      nearbyMessage: "PRIVATE_NEARBY",
+      questions: [
+        {
+          question: "Pick a color?",
+          header: "Color",
+          multiSelect: true,
+          options: [
+            { label: "Red", description: "PRIVATE_DESCRIPTION", preview: "PRIVATE_PREVIEW" },
+            { label: "Blue", description: "" },
+          ],
+        },
+      ],
+    };
+    const menu =
+      "PRIVATE_TAIL\nPick a color?\n❯ 1. Red\n  2. Blue\nEnter to select · Esc to cancel";
+    let pane = menu.replace("Pick a color?", "Allow the command?");
+    let clock = 50_000;
+    const receipt = "● User answered Claude's questions:\n  ⎿ · Pick a color? → Blue";
+    let history: PositionedPaneHistory = {
+      paneId: "ask-a",
+      terminalId: "ask-a",
+      width: 100,
+      boundary: 1000,
+      origin: "first rows",
+      preceding: "original boundary",
+      previous: null,
+    };
+    const poller = new StatusPoller(
+      s.deps.store,
+      {
+        listAsync: async () =>
+          sessions.map((session) => ({
+            agent: session.agentProvider ?? "claude",
+            agentStatus: "working",
+            terminalId: session.herdrAgentId,
+            cwd: session.worktreePath,
+            paneId: session.herdrAgentId,
+            tabId: session.herdrAgentId,
+            workspaceId: "fixture",
+            name: session.name,
+          })),
+        readAsync: async (id) => (id === claude.herdrAgentId ? pane : menu),
+        readRecentHistory: async () => history,
+        reportAgentState: async () => {},
+      },
+      () => {},
+      () => {},
+      1000,
+      3000,
+      undefined,
+      () => clock,
+    );
+    const tick = async () => {
+      clock += 5000;
+      await poller.tick();
+    };
+    const codexAsk: PendingAsk = {
+      ...ask,
+      questions: [0, 1].map((id) => ({ ...ask.questions[0]!, id: String(id), kind: "single" })),
+    };
+    let visibleCodex = [codexAsk];
+    poller.codexQuestions = {
+      refresh: async () => {},
+      observe: () => visibleCodex,
+      pending: () => visibleCodex,
+      recheck: () => null,
+      prune: () => {},
+    };
+    const previousPoller = s.deps.poller;
+    const previousSignals = config.hooksSignals;
+    s.deps.poller = poller;
+    config.hooksSignals = true;
+    try {
+      const read = s.deps.accessTokens!.mint("attention native", null, "read", [s.validRepo]).token;
+      const snapshot = async () => {
+        const response = await fetch(s.baseUrl + path, {
+          method: "POST",
+          headers: { ...bearer(read), "content-type": "application/json", connection: "close" },
+          body: JSON.stringify({ sessionIds: sessions.map(({ id }) => id) }),
+        });
+        expect(response.status).toBe(200);
+        return (await validateResponse("POST", path, response)) as {
+          sessions: { nativeQuestions?: NativeAttentionQuestion[] }[];
+        };
+      };
+      await tick();
+      for (const id of [claude.id, other.id]) {
+        poller.ingestDialogOpen(id);
+        poller.ingestAsk(id, ask);
+      }
+      await tick();
+      expect((await snapshot()).sessions[0]?.nativeQuestions).toBeUndefined();
+      pane = "Pick a color?\n1. Red\n2. Blue\nPaste authentication code\nEsc to cancel";
+      poller.ingestNotification(claude.id, "permission_prompt");
+      await tick();
+      expect((await snapshot()).sessions[0]?.nativeQuestions).toBeUndefined();
+      pane = menu;
+      poller.ingestNotification(claude.id, "permission_prompt");
+      await tick();
+      const first = await snapshot();
+      const ref = first.sessions[0]?.nativeQuestions?.[0]?.decisionRef ?? "";
+      expect(ref).toMatch(/^[a-f0-9]{64}$/);
+      expect(first.sessions[0]?.nativeQuestions).toEqual([
+        {
+          decisionRef: ref,
+          provider: "claude",
+          question: "Pick a color?",
+          kind: "multi",
+          options: ["Red", "Blue"],
+        },
+      ]);
+      expect(first.sessions[1]?.nativeQuestions?.[0]?.decisionRef).not.toBe(ref);
+      expect(first.sessions[2]?.nativeQuestions).toHaveLength(2);
+      const secondCodexRef = first.sessions[2]?.nativeQuestions?.[1]?.decisionRef;
+      expect(secondCodexRef).not.toBe(first.sessions[2]?.nativeQuestions?.[0]?.decisionRef);
+      expect(JSON.stringify(first)).not.toContain("PRIVATE_");
+      visibleCodex = [{ ...codexAsk, questions: [codexAsk.questions[1]!] }];
+      pane =
+        "Review your answers\n│ ● Pick a color?\n→ PRIVATE_ANSWER\nReady to submit your answers?\n❯ 1. Submit answers\n  2. Cancel";
+      await tick();
+      const review = await snapshot();
+      expect(review.sessions[0]?.nativeQuestions?.[0]?.decisionRef).toBe(ref);
+      expect(review.sessions[2]?.nativeQuestions?.[0]?.decisionRef).toBe(secondCodexRef);
+      expect(JSON.stringify(review)).not.toContain("PRIVATE_");
+      poller.ingestDialogClosed(claude.id);
+      poller.resolveAsk(claude.id, ask.toolUseId, { "Pick a color?": "Blue" });
+      poller.ingestDialogOpen(claude.id);
+      poller.ingestAsk(claude.id, { ...ask, toolUseId: "PRIVATE_NEXT_ID" });
+      pane = `${receipt}\n${menu}`;
+      history = { ...history, previous: { preceding: history.preceding, appended: "" } };
+      await tick();
+      expect((await snapshot()).sessions[0]?.nativeQuestions).toBeUndefined();
+      history = {
+        ...history,
+        boundary: 1002,
+        previous: { preceding: history.preceding, appended: receipt },
+      };
+      await tick();
+      const next = (await snapshot()).sessions[0]?.nativeQuestions?.[0]?.decisionRef;
+      expect(next).toMatch(/^[a-f0-9]{64}$/);
+      expect(next).not.toBe(ref);
+      pane = "Interrupted · What should Claude do instead?";
+      await tick();
+      expect((await snapshot()).sessions[0]?.nativeQuestions).toBeUndefined();
+    } finally {
+      delete s.deps.poller;
+      if (previousPoller) s.deps.poller = previousPoller;
+      config.hooksSignals = previousSignals;
+      for (const session of sessions) s.deps.store.archive(session.id);
+    }
+  });
 
   test("returns an ordered, bounded projection for a repo-restricted Read token", async () => {
     const makeSession = (name: string, repoPath: string) =>

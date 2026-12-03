@@ -1050,6 +1050,12 @@ export interface IHerdrDriver {
    *  sequence (bracket-paste then CR) must serialize the pair — see `SessionService.sendSteerTo`. */
   send(target: string, text: string): Promise<void>;
   readAsync(target: string, source?: "visible" | "recent", lines?: number): Promise<string>;
+  readRecentHistory?(
+    target: string,
+    visible: string,
+    menuRow: number,
+    previousBoundary?: number,
+  ): Promise<PositionedPaneHistory | null>;
   stop(terminalId: string): Promise<void>;
   relabel(terminalId: string, newName: string): Promise<void>;
   /** Close a tab, declining when it is the last in its workspace unless `allowLastTab` —
@@ -1063,6 +1069,17 @@ export interface IHerdrDriver {
    *  root pane IS an interactive shell at `cwd`; callers attach via the pane-level socket
    *  transport (`terminal session control <paneId>`), never `agent attach`. */
   startShellTab(cwd: string, label: string, env?: Record<string, string>): Promise<HerdrShellTab>;
+}
+
+/** Read-only evidence tied to absolute rows in a single pane. Never part of an API response. */
+export interface PositionedPaneHistory {
+  paneId: string;
+  terminalId: string;
+  width: number;
+  boundary: number;
+  origin: string;
+  preceding: string;
+  previous: { preceding: string; appended: string } | null;
 }
 
 /** The result of a clean-terminal `tab create` — the root pane IS the shell. `cwd` echoes what

@@ -9663,5 +9663,6 @@
   "plangatebar_reviewing_body": "Du musst gerade nichts tun. Verlangt der Prüfer erneut Änderungen, meldet sich diese Leiste wieder.",
   "buildqueue_plan_stalled_hint": "Startet nach der Planfreigabe.",
   "feat_plan_gate_bar_title": "Gestoppter Plan: eine Leiste mit allen Entscheidungen",
-  "feat_plan_gate_bar_body": "Hat die Planprüfung ihr Rundenlimit erreicht, zeigt die Session jetzt eine Leiste über dem Terminal: was passiert ist, die offenen Befunde des Prüfers und alle Aktionen an einem Ort – Befunde senden, Plan erneut prüfen, Nachricht an den Agenten, Plan öffnen oder selbst übernehmen. Unter den Aktionen steht, was jede bewirkt."
+  "feat_plan_gate_bar_body": "Hat die Planprüfung ihr Rundenlimit erreicht, zeigt die Session jetzt eine Leiste über dem Terminal: was passiert ist, die offenen Befunde des Prüfers und alle Aktionen an einem Ort – Befunde senden, Plan erneut prüfen, Nachricht an den Agenten, Plan öffnen oder selbst übernehmen. Unter den Aktionen steht, was jede bewirkt.",
+  "drain_config_fetch_failing": "Repo-Regeln: Abruf des Default-Branch ist {failures}-mal in Folge fehlgeschlagen. Nächster Versuch um {time}."
 }

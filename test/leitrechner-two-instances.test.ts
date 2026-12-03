@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { join } from "node:path";
 import { DrainService } from "../src/drain";
 import { SessionStore } from "../src/store";
@@ -6,7 +6,7 @@ import { RepoConfigService } from "../src/repo-config-service";
 import { RepoLeitrechnerService } from "../src/repo-leitrechner";
 import { instanceIdentity } from "../src/remote-instances/identity";
 import { configRepo, git } from "./helpers/repo-config-git";
-import { invalidateRepoConfigFile } from "../src/repo-config-file";
+import { invalidateRepoConfigFile, readRepoConfigFile } from "../src/repo-config-file";
 import type { GitForge, Issue } from "../src/forge/types";
 import type { StandardCreateInput } from "../src/types";
 import { StandalonePrCriticService } from "../src/standalone-critic";
@@ -14,6 +14,7 @@ import { __setApiKeyConfigDirProvisionForTest } from "../src/spawn-auth";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
+  setSystemTime();
   for (const close of cleanup.splice(0)) close();
   __setApiKeyConfigDirProvisionForTest(null);
 });
@@ -255,7 +256,8 @@ test("manual switch is fetched before a returning owner starts; persisted instan
     remote: (id) => (id === b.identity.instanceId ? { name: "B", status: "connected" } : null),
   });
   expect((await returning.refresh(a.repo)).allowed).toBe(false);
-  expect(git(a.repo, "rev-parse", "origin/main")).toBe(git(r.origin, "rev-parse", "main"));
+  // #4303: a's tracking ref lags, so the rules come from a shallow read of the remote tip.
+  expect(readRepoConfigFile(a.repo)?.commit).toBe(git(r.origin, "rev-parse", "main"));
   expect(instanceIdentity(a.store).instanceId).toBe(a.identity.instanceId);
 });
 
@@ -270,6 +272,8 @@ test("known local owner pauses on a failed startup fetch and recovers", async ()
   expect(b.cfg.read(b.repo).leitrechnerStatus.pauseReason).toBe("config_refresh_failed");
   git(b.repo, "remote", "set-url", "origin", r.origin);
   advance();
+  // #4303: the drain's fetch retries only after its one-minute backoff.
+  setSystemTime(new Date(Date.now() + 61_000));
   await b.drain.pump(b.repo);
   expect(b.creates).toHaveLength(1);
   expect(b.cfg.read(b.repo).leitrechnerStatus).toMatchObject({ role: "local", allowed: true });

@@ -1,13 +1,15 @@
 import type { GitForge, PrStatus } from "./forge/types";
 import {
   buildRepoConfigCommit,
-  fetchRepoConfigDefault,
+  fetchRepoConfigBase,
+  fetchRepoConfigRef,
   pushRepoConfigDefault,
   readRepoConfigAtCommit,
   repoConfigGit,
   repoConfigGitContext,
   REPO_RULE_DEFAULTS,
   sameRuleValue,
+  type RepoConfigFetchOptions,
   type RepoConfigFile,
   type RepoRules,
 } from "./repo-config-file";
@@ -54,12 +56,14 @@ function remoteRejection(error: unknown): boolean {
 }
 
 /** Discover remote truth even on a clone that never opened the proposal. Caller holds the lock. */
-export async function readRepoConfigProposal(dir: string, forge: GitForge) {
+export async function readRepoConfigProposal(
+  dir: string,
+  forge: GitForge,
+  opts: RepoConfigFetchOptions = {},
+) {
   if (forge.isFork) return null;
-  const remote = await repoConfigGit(dir, ["ls-remote", "--heads", "origin", HEAD], {}, 20_000);
-  if (!remote) return null;
-  await repoConfigGit(dir, ["fetch", "origin", `+${HEAD}:${TRACKING}`], {}, 20_000);
-  const commit = await repoConfigGit(dir, ["rev-parse", TRACKING]);
+  const commit = await fetchRepoConfigRef(dir, HEAD, TRACKING, opts);
+  if (!commit) return null;
   const pr = await forge.prStatus(REPO_CONFIG_PR_BRANCH);
   const file = readRepoConfigAtCommit(dir, commit);
   if (!file) throw new Error("Invalid repository rules proposal. Check the PR before retrying.");
@@ -159,10 +163,9 @@ export async function saveRepoConfigRules(
   update: (file: RepoConfigFile | null) => Rules,
   fallback: RepoRules = REPO_RULE_DEFAULTS,
 ): Promise<RepoRulesSave> {
-  const effective = await fetchRepoConfigDefault(dir);
+  const { tip: base, file: effective } = await fetchRepoConfigBase(dir);
   const before = effective ? rules(effective) : { ...fallback, leitrechner: null };
   const context = repoConfigGitContext(dir)!;
-  const base = await repoConfigGit(dir, ["rev-parse", `refs/remotes/origin/${context.branch}`]);
   const proposal = await readRepoConfigProposal(dir, forge);
   // A pushed branch without a PR is a recoverable interrupted publication.
   const hasDraft = proposal && (proposal.pr.state === "open" || proposal.pr.state === "none");

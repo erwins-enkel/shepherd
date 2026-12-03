@@ -119,8 +119,20 @@ export function chipHasTelemetry(chip: RepoChip): boolean {
       d.queued > 0 ||
       d.paused ||
       !!d.claimDiagnostics?.length ||
-      !!d.claimDiagnosticsFailed)
+      !!d.claimDiagnosticsFailed ||
+      !!d.configFetchFailing)
   );
+}
+
+/** #4303: the repo's rules fetch keeps failing — how often, and when it is retried. */
+export function configFetchText(d: DrainStatus): string | null {
+  const failing = d.configFetchFailing;
+  if (!failing) return null;
+  const time = new Date(failing.retryAt).toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return m.drain_config_fetch_failing({ failures: failing.failures, time });
 }
 
 /** Selected repos that no longer have any live session (no chip) — a filter on a vanished

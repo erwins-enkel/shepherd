@@ -4,6 +4,7 @@ import {
   activeMergeTrain,
   chipHasTelemetry,
   chipRailVisible,
+  configFetchText,
   enabledDrains,
   mergeTrainIsAttention,
   mergeTrainLabel,
@@ -502,6 +503,11 @@ describe("chipHasTelemetry", () => {
     expect(chipHasTelemetry(chip({ drain: drain({}) }))).toBe(false);
   });
 
+  it("true when the repo-rules fetch keeps failing (#4303)", () => {
+    const failing = { failures: 3, retryAt: 0 };
+    expect(chipHasTelemetry(chip({ drain: drain({ configFetchFailing: failing }) }))).toBe(true);
+  });
+
   it("true when drain has agents in flight", () => {
     expect(chipHasTelemetry(chip({ drain: drain({ inFlight: 1 }) }))).toBe(true);
   });
@@ -782,4 +788,21 @@ it("flags stacked as attention", () => {
 
 it("returns non-empty string for stacked", () => {
   expect(mergeTrainLabel("stacked").length).toBeGreaterThan(0);
+});
+
+describe("configFetchText (#4303)", () => {
+  it("is null without a failing fetch", () => {
+    expect(configFetchText(drain({}))).toBeNull();
+  });
+
+  it("names the failure streak and the next attempt's local time", () => {
+    const retryAt = new Date(2026, 10, 29, 14, 5).getTime();
+    const time = new Date(retryAt).toLocaleTimeString(undefined, {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    expect(configFetchText(drain({ configFetchFailing: { failures: 4, retryAt } }))).toBe(
+      m.drain_config_fetch_failing({ failures: 4, time }),
+    );
+  });
 });

@@ -1,5 +1,5 @@
-import { afterEach, expect, test, spyOn } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { afterEach, expect, setSystemTime, test, spyOn } from "bun:test";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { configRepo, git } from "./helpers/repo-config-git";
 import { configForge } from "./helpers/repo-config-forge";
@@ -10,6 +10,7 @@ import { REPO_CONFIG_PR_BRANCH } from "../src/repo-config-pr";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
+  setSystemTime();
   for (const close of cleanups.splice(0)) close();
 });
 function fixture(seed = true) {
@@ -130,6 +131,8 @@ test("transient forge lookup and failed merge fetch retain last known pending st
   expect(svc.read(r.b)).toMatchObject({ criticEnabled: true, pendingRepoConfig: { number: 41 } });
   git(r.b, "remote", "set-url", "origin", r.origin);
   git(r.origin, "update-ref", "refs/heads/main", git(r.origin, "rev-parse", REPO_CONFIG_PR_BRANCH));
+  // #4303: the failed fetch backs off for a minute before the next background attempt.
+  setSystemTime(new Date(Date.now() + 61_000));
   await svc.refreshPending(r.b, true);
   expect(svc.read(r.b)).toMatchObject({ criticEnabled: false, pendingRepoConfig: null });
 });
@@ -276,4 +279,27 @@ test("a failed cold check does not consume the first successful merge notificati
   now += 60_000;
   expect(await restarted.refreshPending(r.b)).toBe(true);
   expect(await restarted.refreshPending(r.b, true)).toBe(false);
+});
+
+test("#4303: a backing-off proposal fetch makes refreshPending skip git and the forge", async () => {
+  const { r, svc, forge } = fixture();
+  await svc.patch(r.b, { criticEnabled: false });
+  git(r.b, "remote", "set-url", "origin", join(r.dir, "missing.git"));
+  expect(await svc.refreshPending(r.b, true)).toBe(false);
+  git(r.b, "remote", "set-url", "origin", r.origin);
+  const contacts = join(r.dir, "contacts");
+  const wrapper = join(r.dir, "upload-pack.sh");
+  writeFileSync(wrapper, `#!/bin/sh\necho x >> "${contacts}"\nexec git upload-pack "$@"\n`, {
+    mode: 0o755,
+  });
+  git(r.b, "config", "remote.origin.uploadpack", wrapper);
+  const lookups = spyOn(forge, "prStatus");
+  expect(await svc.refreshPending(r.b, true)).toBe(false);
+  expect(lookups).not.toHaveBeenCalled();
+  expect(existsSync(contacts)).toBe(false);
+  expect(svc.read(r.b).pendingRepoConfig).toMatchObject({ number: 41 });
+  setSystemTime(new Date(Date.now() + 61_000));
+  await svc.refreshPending(r.b, true);
+  expect(lookups).toHaveBeenCalled();
+  expect(existsSync(contacts)).toBe(true);
 });

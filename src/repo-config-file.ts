@@ -1,7 +1,17 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { execGit, execGitSync } from "./safe-git";
+import { isAbsolute, join, resolve } from "node:path";
+import { execGitGroup, execGitSync } from "./safe-git";
 import type { RepoConfig } from "./store";
 import { normalizeRepoDefaultModelSetting } from "./default-model";
 import { normalizeRepoDefaultEffortSetting } from "./default-effort";
@@ -175,6 +185,22 @@ const git = (dir: string, args: string[]): string =>
 type GitContext = { key: string; branch: string };
 const contexts = new Map<string, { value: GitContext | null; at: number }>();
 const files = new Map<string, { value: RepoConfigFile | null; at: number }>();
+/** Shallow reads of a remote tip the main repo lacks, per (Git storage, default branch).
+ *  `tracking` is the tracking ref when it was read, `tip` the remote commit that was read. */
+const shallowReads = new Map<
+  string,
+  { tracking: string; tip: string; value: RepoConfigFile | null }
+>();
+const shallowKey = (context: GitContext) => `${context.key}\0${context.branch}`;
+
+/** The default branch's tracking ref, or "" when it does not exist. */
+function trackingRefSync(dir: string, branch: string): string {
+  try {
+    return git(dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${branch}`]);
+  } catch {
+    return ""; // best-effort: absent ref — same "" as the fetch's captured value
+  }
+}
 
 /** Local, network-free origin/default lookup. Negative results expire too. */
 export function repoConfigGitContext(dir: string): GitContext | null {
@@ -228,7 +254,12 @@ export function readRepoConfigFile(dir: string): RepoConfigFile | null {
   if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
   const context = repoConfigGitContext(dir);
   let value: RepoConfigFile | null = null;
-  if (context) {
+  // A shallow read stays authoritative until the tracking ref moves away from where it was.
+  const shallow = context ? shallowReads.get(shallowKey(context)) : undefined;
+  if (context && shallow && shallow.tracking === trackingRefSync(dir, context.branch))
+    value = shallow.value;
+  else if (context) {
+    if (shallow) shallowReads.delete(shallowKey(context));
     for (const ref of [`refs/remotes/origin/${context.branch}`, `refs/heads/${context.branch}`]) {
       let commit: string;
       try {
@@ -272,8 +303,7 @@ export async function repoConfigGit(
   env: Record<string, string> = {},
   timeout = 10_000,
 ): Promise<string> {
-  const { stdout } = await execGit(["-C", dir, ...args], {
-    encoding: "utf8",
+  const { stdout } = await execGitGroup(["-C", dir, ...args], {
     timeout,
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C", ...env },
   });
@@ -286,12 +316,8 @@ export async function writeRepoConfigFile(
   dir: string,
   update: (file: RepoConfigFile | null) => RepoRules & { leitrechner?: string | null },
 ): Promise<RepoConfigFile> {
-  const context = repoConfigGitContext(dir);
-  if (!context) throw new Error("repository has no origin");
-  const ref = `refs/remotes/origin/${context.branch}`;
-  await repoConfigGit(dir, ["fetch", "origin", `refs/heads/${context.branch}:${ref}`], {}, 20_000);
-  const base = await repoConfigGit(dir, ["rev-parse", "--verify", `${ref}^{commit}`]);
-  const value = await buildRepoConfigCommit(dir, base, update(readRepoConfigAtCommit(dir, base)));
+  const { tip: base, file } = await fetchRepoConfigBase(dir);
+  const value = await buildRepoConfigCommit(dir, base, update(file));
   await pushRepoConfigDefault(dir, value, base);
   return value;
 }
@@ -362,26 +388,377 @@ export async function pushRepoConfigDefault(
   files.set(dir, { value, at: Date.now() });
 }
 
+/** `background`: a periodic caller that must respect the backoff. `timeoutMs`: the first
+ *  attempt's time limit; later attempts after timeouts scale it (tests pass a short one). */
+export type RepoConfigFetchOptions = { background?: boolean; timeoutMs?: number };
+
 /** Fetch only the default ref; never modifies the checkout or index. */
-export async function refreshRepoConfigFile(dir: string): Promise<RepoConfigFile | null> {
-  return withRepoConfigLock(dir, () => fetchRepoConfigDefault(dir));
+export async function refreshRepoConfigFile(
+  dir: string,
+  opts: RepoConfigFetchOptions = {},
+): Promise<RepoConfigFile | null> {
+  return withRepoConfigLock(dir, () => fetchRepoConfigDefault(dir, opts));
 }
 
-/** Caller holds the config lock. Refreshes only the authoritative default ref. */
-export async function fetchRepoConfigDefault(dir: string): Promise<RepoConfigFile | null> {
+/** Caller holds the config lock. Reads the rules at the remote default tip without downloading
+ *  history the repo lacks: a missing tip is read shallowly outside the repo (#4303). */
+export async function fetchRepoConfigDefault(
+  dir: string,
+  opts: RepoConfigFetchOptions = {},
+): Promise<RepoConfigFile | null> {
   const context = repoConfigGitContext(dir);
   if (!context) return null;
-  await repoConfigGit(
-    dir,
-    ["fetch", "origin", `refs/heads/${context.branch}:refs/remotes/origin/${context.branch}`],
-    {},
-    20_000,
+  const remoteRef = `refs/heads/${context.branch}`;
+  await trackedFetch(dir, context.key, remoteRef, "read", opts, (timeout) =>
+    syncDefaultForRead(dir, context, timeout),
   );
+  forgetCachedFiles(dir, context.key);
+  return readRepoConfigFile(dir);
+}
+
+/** Caller holds the config lock. The default tip with full history in the repo — for building
+ *  commits on it or comparing against it. The tracking ref equals `tip` on return. */
+export async function fetchRepoConfigBase(
+  dir: string,
+  opts: RepoConfigFetchOptions = {},
+): Promise<{ tip: string; file: RepoConfigFile | null }> {
+  const context = repoConfigGitContext(dir);
+  if (!context) throw new Error("repository has no origin");
+  const remoteRef = `refs/heads/${context.branch}`;
+  const tip = await fetchRepoConfigRef(
+    dir,
+    remoteRef,
+    `refs/remotes/origin/${context.branch}`,
+    opts,
+  );
+  if (!tip) throw new Error(`origin has no ${remoteRef}`);
+  forgetCachedFiles(dir, context.key);
+  return { tip, file: readRepoConfigAtCommit(dir, tip) };
+}
+
+/** Caller holds the config lock. Brings `remoteRef`'s tip with full history into the repo and
+ *  points `localRef` at it; partial downloads never reach the shared object store. Returns the
+ *  tip, or null when origin has no such ref. */
+export async function fetchRepoConfigRef(
+  dir: string,
+  remoteRef: string,
+  localRef: string,
+  opts: RepoConfigFetchOptions = {},
+): Promise<string | null> {
+  const context = repoConfigGitContext(dir);
+  if (!context) throw new Error("repository has no origin");
+  return trackedFetch(dir, context.key, remoteRef, "full", opts, async (timeout) => {
+    for (let pass = 0; pass < 2; pass++) {
+      const expected = await refValue(dir, localRef);
+      const tip = await remoteTip(dir, remoteRef);
+      if (!tip) return null;
+      if (tip !== expected && !(await hasCommit(dir, tip)))
+        await fetchQuarantined(dir, context.key, remoteRef, tip, timeout);
+      if (await casRef(dir, localRef, tip, expected)) return tip;
+    }
+    throw new Error(`${localRef} moved concurrently`);
+  });
+}
+
+function forgetCachedFiles(dir: string, key: string): void {
   for (const [path, hit] of contexts) {
-    if (hit.value?.key === context.key) files.delete(path);
+    if (hit.value?.key === key) files.delete(path);
   }
   files.delete(dir);
-  return readRepoConfigFile(dir);
+}
+
+// ── Failure tracking (#4303) ──────────────────────────────────────────────────────────────
+// Per (Git storage, remote ref, mode): a shallow read succeeding must not reset the full fetch a
+// proposal needs, and one ref's success must not hide another's failures.
+
+type FetchMode = "read" | "full";
+/** `attempting`: a retry of this streak is running right now. */
+type FetchState = { failures: number; timeouts: number; retryAt: number; attempting?: boolean };
+const fetchStates = new Map<string, FetchState>();
+/** Attempt time limit = first limit × factor[consecutive timeouts]: 20 s → 60 s → 180 s → 600 s. */
+const FETCH_TIMEOUT_MS = 20_000;
+const TIMEOUT_FACTORS = [1, 3, 9, 30] as const;
+const BACKOFF_BASE_MS = 60_000;
+const BACKOFF_CAP_MS = 30 * 60_000;
+/** Consecutive failures from which the operator sees a notice. */
+const NOTICE_FAILURES = 3;
+/** How long past `retryAt` a streak still shows without a retry starting: longer than the
+ *  background callers' cadence (drain 30 s, proposal poller 60 s). A streak only an operator
+ *  action retries (a failed save) would otherwise promise a "next attempt" that never comes. */
+const NOTICE_GRACE_MS = 2 * 60_000;
+
+export class RepoConfigFetchBackoffError extends Error {
+  constructor(readonly retryAt: number) {
+    super(`repository rules fetch is backing off until ${new Date(retryAt).toISOString()}`);
+    this.name = "RepoConfigFetchBackoffError";
+  }
+}
+
+/** The repo's worst fetch failure streak, once it is long enough to show the operator — and only
+ *  while it is being retried or due for a retry. */
+export function repoConfigFetchFailure(dir: string): { failures: number; retryAt: number } | null {
+  const key = repoConfigGitContext(dir)?.key;
+  if (!key) return null;
+  let worst: FetchState | null = null;
+  for (const [stateKey, state] of fetchStates) {
+    const current = state.attempting || Date.now() <= state.retryAt + NOTICE_GRACE_MS;
+    if (stateKey.startsWith(`${key}\0`) && current && state.failures > (worst?.failures ?? 0))
+      worst = state;
+  }
+  return worst && worst.failures >= NOTICE_FAILURES
+    ? { failures: worst.failures, retryAt: worst.retryAt }
+    : null;
+}
+
+/** Gate (background callers only), escalate the time limit, record the outcome. */
+async function trackedFetch<T>(
+  dir: string,
+  storage: string,
+  remoteRef: string,
+  mode: FetchMode,
+  opts: RepoConfigFetchOptions,
+  work: (timeout: number) => Promise<T>,
+): Promise<T> {
+  const key = `${storage}\0${remoteRef}\0${mode}`;
+  const previous = fetchStates.get(key);
+  if (opts.background && previous && Date.now() < previous.retryAt)
+    throw new RepoConfigFetchBackoffError(previous.retryAt);
+  const factor = TIMEOUT_FACTORS[Math.min(previous?.timeouts ?? 0, TIMEOUT_FACTORS.length - 1)]!;
+  const timeout = (opts.timeoutMs ?? FETCH_TIMEOUT_MS) * factor;
+  if (previous) previous.attempting = true;
+  try {
+    const result = await work(timeout);
+    fetchStates.delete(key);
+    return result;
+  } catch (err) {
+    const timedOut = (err as { killed?: unknown }).killed === true;
+    const failures = (previous?.failures ?? 0) + 1;
+    const backoff = Math.min(BACKOFF_BASE_MS * 2 ** (failures - 1), BACKOFF_CAP_MS);
+    const state = {
+      failures,
+      timeouts: (previous?.timeouts ?? 0) + (timedOut ? 1 : 0),
+      retryAt: Date.now() + backoff,
+    };
+    fetchStates.set(key, state);
+    // Never log git's output or the remote URL: either can carry credentials.
+    console.warn(
+      `[repo-config] ${mode} fetch of ${remoteRef} failed for ${dir} ` +
+        `(${timedOut ? `timed out after ${timeout / 1000}s` : "git error"}); ` +
+        `${failures} in a row, next background attempt after ${new Date(state.retryAt).toISOString()}`,
+    );
+    throw err;
+  }
+}
+
+// ── Fetch steps ───────────────────────────────────────────────────────────────────────────
+
+const LS_REMOTE_TIMEOUT_MS = 20_000;
+/** No auto-gc or commit-graph writes against a quarantine, no tags or submodules (their refs
+ *  would point at objects outside the shared store), no FETCH_HEAD and no opportunistic
+ *  remote-tracking update (`--refmap=`). */
+const ISOLATED_CONFIG = [
+  "-c",
+  "gc.auto=0",
+  "-c",
+  "maintenance.auto=false",
+  "-c",
+  "fetch.writeCommitGraph=false",
+];
+const ISOLATED_FLAGS = [
+  "--no-tags",
+  "--no-recurse-submodules",
+  "--no-write-fetch-head",
+  "--refmap=",
+];
+const QUARANTINE_PREFIX = "shepherd-fetch-";
+const QUARANTINE_STALE_MS = 60 * 60_000;
+
+/** A ref's value, or "" when it does not exist. */
+async function refValue(dir: string, ref: string): Promise<string> {
+  try {
+    return await repoConfigGit(dir, ["rev-parse", "--verify", "-q", ref]);
+  } catch {
+    return ""; // best-effort: absent ref — "" is also update-ref's "must not exist" old value
+  }
+}
+
+async function remoteTip(dir: string, remoteRef: string): Promise<string | null> {
+  const out = await repoConfigGit(
+    dir,
+    ["ls-remote", "origin", remoteRef],
+    {},
+    LS_REMOTE_TIMEOUT_MS,
+  );
+  for (const line of out.split("\n")) {
+    const [sha, name] = line.split("\t");
+    if (name === remoteRef && sha) return sha;
+  }
+  return null;
+}
+
+async function hasCommit(dir: string, sha: string): Promise<boolean> {
+  try {
+    await repoConfigGit(dir, ["cat-file", "-e", `${sha}^{commit}`]);
+    return true;
+  } catch {
+    return false; // best-effort: missing object — the caller fetches it
+  }
+}
+
+/** Compare-and-swap `ref` from `expected` ("" = must not exist) to `tip`. True when the ref now
+ *  equals `tip`; false on a confirmed conflict (it moved elsewhere); throws on a write failure. */
+async function casRef(dir: string, ref: string, tip: string, expected: string): Promise<boolean> {
+  if (tip === expected) return (await refValue(dir, ref)) === expected;
+  try {
+    await repoConfigGit(dir, ["update-ref", ref, tip, expected]);
+    return true;
+  } catch (err) {
+    const observed = await refValue(dir, ref);
+    if (observed === tip) return true;
+    if (observed === expected) throw err; // nothing moved it: the write itself failed
+    return false;
+  }
+}
+
+/** Full fetch into a private object directory; only complete packs reach the shared store. */
+async function fetchQuarantined(
+  dir: string,
+  storage: string,
+  remoteRef: string,
+  tip: string,
+  timeout: number,
+): Promise<void> {
+  const objects = join(storage, "objects");
+  sweepStaleQuarantines(objects);
+  const quarantine = mkdtempSync(join(objects, QUARANTINE_PREFIX));
+  try {
+    mkdirSync(join(quarantine, "info"));
+    writeFileSync(join(quarantine, "info", "alternates"), `${objects}\n`);
+    const env = { GIT_OBJECT_DIRECTORY: quarantine };
+    await repoConfigGit(
+      dir,
+      [
+        ...ISOLATED_CONFIG,
+        "-c",
+        "fetch.unpackLimit=1",
+        "-c",
+        "transfer.unpackLimit=1",
+        "fetch",
+        ...ISOLATED_FLAGS,
+        "origin",
+        remoteRef,
+      ],
+      env,
+      timeout,
+    );
+    await repoConfigGit(dir, ["cat-file", "-e", `${tip}^{commit}`], env);
+    migratePacks(join(quarantine, "pack"), join(objects, "pack"));
+  } finally {
+    rmSync(quarantine, { recursive: true, force: true });
+  }
+}
+
+/** Packs first, indexes last: a reader never sees an index without its pack. */
+function migratePacks(from: string, to: string): void {
+  if (!existsSync(from)) return;
+  const rank = (name: string) => (name.endsWith(".pack") ? 0 : name.endsWith(".idx") ? 2 : 1);
+  const names = readdirSync(from)
+    .filter((name) => name.startsWith("pack-") && !name.endsWith(".keep"))
+    .sort((a, b) => rank(a) - rank(b));
+  for (const name of names) {
+    if (!existsSync(join(to, name))) renameSync(join(from, name), join(to, name));
+  }
+}
+
+/** Quarantines a crashed server left behind; older than any attempt's time limit. */
+function sweepStaleQuarantines(objects: string): void {
+  for (const name of readdirSync(objects)) {
+    if (!name.startsWith(QUARANTINE_PREFIX)) continue;
+    const path = join(objects, name);
+    try {
+      if (Date.now() - statSync(path).mtimeMs > QUARANTINE_STALE_MS)
+        rmSync(path, { recursive: true, force: true });
+    } catch {
+      // best-effort: another sweep removed it first
+    }
+  }
+}
+
+/** Read mode: tracking ref or local tip when possible; else the previous shallow read of the
+ *  same tip; else a new shallow read. */
+async function syncDefaultForRead(dir: string, context: GitContext, timeout: number) {
+  const remoteRef = `refs/heads/${context.branch}`;
+  const localRef = `refs/remotes/origin/${context.branch}`;
+  const key = shallowKey(context);
+  for (let pass = 0; pass < 2; pass++) {
+    const expected = await refValue(dir, localRef);
+    const tip = await remoteTip(dir, remoteRef);
+    if (!tip) throw new Error(`origin has no ${remoteRef}`);
+    if (tip === expected || (await hasCommit(dir, tip))) {
+      if (!(await casRef(dir, localRef, tip, expected))) continue;
+      shallowReads.delete(key);
+      return;
+    }
+    const previous = shallowReads.get(key);
+    if (previous?.tracking === expected && previous.tip === tip) return;
+    shallowReads.set(key, { tracking: expected, ...(await shallowRead(dir, context, timeout)) });
+    return;
+  }
+  throw new Error(`${localRef} moved concurrently`);
+}
+
+/** Depth-1 fetch into a throwaway bare repo that borrows the repo's objects and config: the
+ *  repo itself never becomes shallow and gains no objects. */
+async function shallowRead(
+  dir: string,
+  context: GitContext,
+  timeout: number,
+): Promise<{ tip: string; value: RepoConfigFile | null }> {
+  const url = await originFetchUrl(dir);
+  const format = await repoConfigGit(dir, ["rev-parse", "--show-object-format"]);
+  const temp = mkdtempSync(join(tmpdir(), "shepherd-config-read-"));
+  try {
+    await repoConfigGit(temp, ["init", "--bare", "-q", `--object-format=${format}`]);
+    writeFileSync(join(temp, "objects", "info", "alternates"), `${join(context.key, "objects")}\n`);
+    // The repo's config first, so the throwaway repo's own core/extension settings win.
+    const config = join(temp, "config");
+    const quoted = join(context.key, "config").replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    writeFileSync(config, `[include]\n\tpath = "${quoted}"\n${readFileSync(config, "utf8")}`);
+    await repoConfigGit(
+      temp,
+      [
+        ...ISOLATED_CONFIG,
+        "fetch",
+        ...ISOLATED_FLAGS,
+        "--depth",
+        "1",
+        // The URL comes from the shared (agent-writable) config: never let it parse as an option.
+        "--",
+        url,
+        `+refs/heads/${context.branch}:refs/shepherd/read`,
+      ],
+      {},
+      timeout,
+    );
+    const tip = await repoConfigGit(temp, ["rev-parse", "--verify", "refs/shepherd/read^{commit}"]);
+    return { tip, value: readRepoConfigAtCommit(temp, tip) };
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+/** origin's fetch URL as the repo resolves it: a relative local path is relative to the
+ *  checkout, not to the throwaway repo. */
+async function originFetchUrl(dir: string): Promise<string> {
+  const url = (await repoConfigGit(dir, ["config", "--get-all", "remote.origin.url"])).split(
+    "\n",
+  )[0]!;
+  const colon = url.indexOf(":");
+  const slash = url.indexOf("/");
+  const remote =
+    /^[a-z][a-z0-9+.-]*:\/\//i.test(url) || (colon > 0 && (slash < 0 || colon < slash));
+  if (remote || isAbsolute(url)) return url;
+  return resolve(await repoConfigGit(dir, ["rev-parse", "--show-toplevel"]), url);
 }
 
 /** Refresh at most four repositories at once, isolating each failure from the others. */

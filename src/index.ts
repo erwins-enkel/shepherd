@@ -88,7 +88,7 @@ import { attachMirrorPush } from "./remote-instances/push-relay";
 import { startRemoteDispatcher, waitingAttachments } from "./remote-instances/dispatch";
 import { safeRepoDir } from "./validate";
 import { AgentSecretStore, sweepOrphanSecretDirs } from "./agent-secrets";
-import { refreshRepoConfigsAtStartup } from "./repo-config-file";
+import { refreshRepoConfigsAtStartup, repoConfigFetchFailure } from "./repo-config-file";
 import { instanceIdentity, instancePlatform } from "./remote-instances/identity";
 import { hostLoadReport, readHostLoad } from "./remote-instances/load";
 import { drainMachinePort } from "./drain-machines";
@@ -3478,6 +3478,7 @@ function onBootstrapAdvance(repoPath: string, phase: number, sessionId: string):
 // core (computeNext) with side effects here; driven off the same poller events.
 const drain = new DrainService({
   leitrechner: repoLeitrechner,
+  configFetchFailure: repoConfigFetchFailure,
   capacity: capacityCheck,
   startGate: heavySlot,
   bootstrapMustHaves: (repoPath) => greenfield.mustHavesMissing(repoPath),

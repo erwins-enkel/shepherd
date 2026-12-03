@@ -223,3 +223,24 @@ it("keeps keyboard focus in the dialog while a remote PR is loading", async () =
   await userEvent.keyboard("{Escape}");
   await expect.element(modal).not.toBeInTheDocument();
 });
+
+it("shows a failing repo-rules fetch next to a config_refresh_failed pause (#4303)", async () => {
+  const retryAt = new Date(2026, 10, 29, 14, 5).getTime();
+  render(RepoChipTelemetry, {
+    chip: chip(
+      drain({
+        paused: true,
+        reason: "config_refresh_failed",
+        configFetchFailing: { failures: 3, retryAt },
+      }),
+    ),
+  });
+  const time = new Date(retryAt).toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  await expect
+    .element(page.getByText(m.drain_config_fetch_failing({ failures: 3, time })))
+    .toBeVisible();
+  await expect.element(page.getByRole("button", { name: m.drain_paused_generic() })).toBeVisible();
+});

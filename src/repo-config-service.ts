@@ -4,10 +4,10 @@ import {
   effectiveRepoConfig,
   isRepoRuleKey,
   repoConfigGitContext,
-  repoConfigGit,
   repoRulesFromConfig,
   repoRuleValidationError,
   withRepoConfigLock,
+  fetchRepoConfigBase,
   fetchRepoConfigDefault,
   writeRepoConfigFile,
   readRepoConfigFile,
@@ -150,24 +150,22 @@ export class RepoConfigService {
     return forge?.kind === "local" ? null : forge;
   }
 
+  /** Background work: every fetch here respects the repo's fetch backoff (#4303). */
   private async reconcileProposal(
     dir: string,
     forge: GitForge,
     previous: PendingRepoConfig | null,
   ) {
-    const proposal = await readRepoConfigProposal(dir, forge);
+    const background = { background: true };
+    const proposal = await readRepoConfigProposal(dir, forge, background);
     const pr = proposal?.pr ?? (previous ? await forge.prStatus(REPO_CONFIG_PR_BRANCH) : null);
     if (pr?.state === "merged") {
-      await fetchRepoConfigDefault(dir);
+      await fetchRepoConfigDefault(dir, background);
       return { pending: null, merged: true };
     }
     if (pr?.state === "closed") return { pending: null, merged: false };
     if (pr?.state !== "open" || !proposal) return { pending: previous, merged: false };
-    const file = await fetchRepoConfigDefault(dir);
-    const base = await repoConfigGit(dir, [
-      "rev-parse",
-      `refs/remotes/origin/${repoConfigGitContext(dir)!.branch}`,
-    ]);
+    const { tip: base, file } = await fetchRepoConfigBase(dir, background);
     const pending = pendingRepoConfig(
       pr,
       file,

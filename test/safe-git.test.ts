@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   execGit,
+  execGitGroup,
+  type GitGroupError,
   resolveWorktreePin,
   resolveWorktreePinSync,
   safeGitArgs,
@@ -68,6 +70,46 @@ test("execGit ignores repo hooks and fsmonitor", async () => {
   writeFileSync(join(f.repo, "README.md"), "changed\n");
   await execGit(["status", "--porcelain"], { cwd: f.repo });
   expect(markerLines(f.marker)).toEqual([]);
+});
+
+test("execGitGroup resolves stdout and keeps the hardening config", async () => {
+  f = makeFixture();
+  plantScript(join(f.repo, ".git", "fsmon.sh"), f.marker, "FSMON");
+  g(f.repo, "config", "core.fsmonitor", join(f.repo, ".git", "fsmon.sh"));
+  writeFileSync(join(f.repo, "README.md"), "changed\n");
+  const { stdout } = await execGitGroup(["-C", f.repo, "status", "--porcelain"], {
+    timeout: 10_000,
+  });
+  expect(stdout).toContain("README.md");
+  expect(markerLines(f.marker)).toEqual([]);
+});
+
+test("execGitGroup rejects a failing command with stderr, exit code and no arguments", async () => {
+  f = makeFixture();
+  const err = (await execGitGroup(
+    ["-C", f.repo, "rev-parse", "--verify", "https://user:secret@example.test/x"],
+    { timeout: 10_000 },
+  ).catch((e: unknown) => e)) as GitGroupError;
+  expect(err).toBeInstanceOf(Error);
+  expect(err.killed).toBe(false);
+  expect(err.code).not.toBe(0);
+  expect(err.stderr).toContain("fatal");
+  expect(err.message).toBe(`git rev-parse failed (${err.code})`);
+});
+
+test("execGitGroup kills the whole process group at its timeout", async () => {
+  f = makeFixture();
+  const pidFile = join(f.root, "child.pid");
+  const started = Date.now();
+  const err = (await execGitGroup(
+    ["-C", f.repo, "-c", `alias.hang=!sh -c 'sleep 30 & echo $! > "${pidFile}"; wait'`, "hang"],
+    { timeout: 500 },
+  ).catch((e: unknown) => e)) as GitGroupError;
+  expect(err.killed).toBe(true);
+  expect(err.message).toBe("git hang timed out after 500ms");
+  expect(Date.now() - started).toBeLessThan(5_000);
+  const child = Number(readFileSync(pidFile, "utf8").trim());
+  expect(() => process.kill(child, 0)).toThrow();
 });
 
 test("resolveWorktreePin finds the admin dir from the trusted repo path", async () => {

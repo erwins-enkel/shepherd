@@ -211,7 +211,7 @@ export const DOCS_PAGES: readonly DocsPage[] = [
     title: "Shared repository rules",
     path: "/repo-config/",
     keywords:
-      "share repository rules, choose a leitrechner and keep machine settings local — setup, protected branches and manual ownership changes. the three settings layers set up shared rules fields and precedence reading and saving protected default branches connected machines leitrechner (repository job owner) change the leitrechner by hand web save boundaries two-machine acceptance",
+      "share repository rules, choose a leitrechner and keep machine settings local — setup, protected branches and manual ownership changes. the three settings layers set up shared rules fields and precedence reading and saving fetching the default branch protected default branches connected machines leitrechner (repository job owner) change the leitrechner by hand web save boundaries two-machine acceptance",
   },
   {
     title: "Scheduled prompts",

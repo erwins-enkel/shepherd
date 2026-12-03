@@ -188,6 +188,7 @@ function makeHarness(
     originUrl?: ConstructorParameters<typeof DrainService>[0]["originUrl"];
     startGate?: ConstructorParameters<typeof DrainService>[0]["startGate"];
     leitrechner?: ConstructorParameters<typeof DrainService>[0]["leitrechner"];
+    configFetchFailure?: ConstructorParameters<typeof DrainService>[0]["configFetchFailure"];
     machines?: ConstructorParameters<typeof DrainService>[0]["machines"];
   } = {},
 ): Harness {
@@ -334,6 +335,7 @@ function makeHarness(
   const drain = new DrainService({
     now: opts.now,
     leitrechner: opts.leitrechner,
+    configFetchFailure: opts.configFetchFailure,
     machines: opts.machines,
     capacity: opts.capacity,
     bootstrapMustHaves: opts.bootstrapMustHaves,
@@ -3729,6 +3731,45 @@ const OTHER_LEITRECHNER = {
   allowed: false,
   pauseReason: "leitrechner_unreachable",
 } as const;
+test("#4303: a failing rules fetch reaches the clients with the drain off, and its end does too", async () => {
+  let failing: { failures: number; retryAt: number } | null = { failures: 3, retryAt: 1_000 };
+  const h = makeHarness({ autoDrainEnabled: false, configFetchFailure: () => failing });
+  expect((await h.drain.snapshot()).map((s) => s.configFetchFailing)).toEqual([failing]);
+  await h.drain.tick();
+  expect(h.statuses.at(-1)).toMatchObject({ repoPath: REPO, configFetchFailing: failing });
+  failing = null;
+  await h.drain.tick();
+  expect(h.statuses.at(-1)?.configFetchFailing).toBeUndefined();
+  const emitted = h.statuses.length;
+  await h.drain.tick();
+  expect(h.statuses).toHaveLength(emitted);
+  expect(await h.drain.snapshot()).toEqual([]);
+});
+
+test("#4303: a config_refresh_failed hold carries the failing fetch alongside the pause", async () => {
+  const failed = {
+    instanceId: "self",
+    name: "Self",
+    role: "local",
+    reachable: true,
+    allowed: false,
+    pauseReason: "config_refresh_failed",
+  } as const;
+  const failing = { failures: 4, retryAt: 2_000 };
+  const h = makeHarness({
+    issues: [issue(1)],
+    leitrechner: { refresh: async () => failed, status: () => failed },
+    configFetchFailure: () => failing,
+  });
+  await h.drain.pump(REPO);
+  expect(h.creates).toHaveLength(0);
+  expect(h.statuses.at(-1)).toMatchObject({
+    paused: true,
+    reason: "config_refresh_failed",
+    configFetchFailing: failing,
+  });
+});
+
 test("non-leitrechner never lists or claims label issues and exposes its pause", async () => {
   const h = makeHarness({
     issues: [issue(1)],

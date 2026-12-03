@@ -10,6 +10,7 @@ import { EventHub } from "../src/events";
 import { makeApp, serve, type AppDeps } from "../src/server";
 import type { TokenScope } from "../src/token-scopes";
 import { PtyBridge, type PtySocket } from "../src/pty-bridge";
+import { instanceIdentity, setInstanceName } from "../src/remote-instances/identity";
 import { stagingDir } from "../src/uploads";
 
 let root: string, a: string, b: string;
@@ -74,6 +75,108 @@ function request(token: string, path: string, method = "GET", body?: unknown) {
     }),
   );
 }
+
+test("attention authorizes each requested UUID before reading its session metadata", async () => {
+  const own = sessions[0]!;
+  const foreign = sessions[1]!;
+  const missing = "00000000-0000-4000-8000-000000000001";
+  const unrequested = deps.store.create({
+    name: "unrequested",
+    prompt: "unrequested private prompt",
+    repoPath: a,
+    baseBranch: "main",
+    branch: null,
+    worktreePath: a,
+    isolated: false,
+    herdrSession: "default",
+    herdrAgentId: "unrequested terminal",
+  });
+  deps.store.setHaltReason(own.id, "operator", Date.now());
+  deps.store.update(foreign.id, { status: "done" });
+  setInstanceName(deps.store, "Fixture backend");
+  const { instanceId, name } = instanceIdentity(deps.store);
+  const query = { sessionIds: [own.id, foreign.id, missing] };
+
+  const res = await request(mint("read").token, "/api/attention", "POST", query);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  const halted = {
+    id: own.id,
+    availability: "current",
+    title: own.name,
+    repoPath: a,
+    machine: name,
+    observedAt: expect.any(Number),
+    attention: "halted",
+    haltReason: "operator",
+  };
+  expect(await res.json()).toEqual({
+    backend: { instanceId, name },
+    sessions: [
+      halted,
+      { id: foreign.id, availability: "unavailable" },
+      { id: missing, availability: "unavailable" },
+    ],
+  });
+
+  const full = mint("full", null).token;
+  const fullRes = await request(full, "/api/attention", "POST", query);
+  expect(fullRes.status).toBe(200);
+  const snapshot = await fullRes.json();
+  expect(snapshot).toEqual({
+    backend: { instanceId, name },
+    sessions: [
+      halted,
+      {
+        id: foreign.id,
+        availability: "current",
+        title: foreign.name,
+        repoPath: b,
+        machine: name,
+        observedAt: snapshot.sessions[0].observedAt,
+        attention: "none",
+      },
+      { id: missing, availability: "unavailable" },
+    ],
+  });
+  expect(JSON.stringify(snapshot)).not.toContain(unrequested.id);
+
+  deps.store.archive(foreign.id);
+  const mirror = spyOn({ has: () => true }, "has");
+  deps.remoteSessions = { has: mirror } as never;
+  const unavailable = await request(full, "/api/attention", "POST", {
+    sessionIds: [foreign.id, missing],
+  });
+  expect((await unavailable.json()).sessions).toEqual([
+    { id: foreign.id, availability: "unavailable" },
+    { id: missing, availability: "unavailable" },
+  ]);
+  expect(mirror).not.toHaveBeenCalled();
+});
+
+test("attention bounds UUID lookups and only loads metadata for granted repositories", async () => {
+  const own = sessions[0]!;
+  const foreign = sessions[1]!;
+  const missing = "00000000-0000-4000-8000-000000000001";
+  const { token } = mint("read");
+  const batch = (sessionIds: string[]) => request(token, "/api/attention", "POST", { sessionIds });
+
+  const repo = spyOn(deps.store, "getSessionRepoPath");
+  const metadata = spyOn(deps.store, "getSessionAttention");
+  const list = spyOn(deps.store, "list");
+  const get = spyOn(deps.store, "get");
+  for (const ids of [[], [own.id, "TASK-01"], [own.id + "\n"], Array(33).fill(own.id)]) {
+    expect((await batch(ids)).status).toBe(400);
+  }
+  expect(repo).not.toHaveBeenCalled();
+  expect(metadata).not.toHaveBeenCalled();
+
+  expect((await batch([own.id, foreign.id, missing])).status).toBe(200);
+  expect(repo.mock.calls).toEqual([[own.id], [foreign.id], [missing]]);
+  expect(metadata.mock.calls).toEqual([[own.id, a]]);
+  expect(list).not.toHaveBeenCalled();
+  expect(get).not.toHaveBeenCalled();
+});
 
 test("repo boundary: filters discovery, snapshots and held tasks without foreign IDs", async () => {
   const ids = sessions.map((s) => s.id);

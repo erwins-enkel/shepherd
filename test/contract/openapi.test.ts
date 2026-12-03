@@ -2179,6 +2179,93 @@ describe("contract structure", () => {
   });
 });
 
+describe("session attention", () => {
+  const path = "/api/attention";
+
+  test("returns an ordered, bounded projection for a repo-restricted Read token", async () => {
+    const makeSession = (name: string, repoPath: string) =>
+      s.deps.store.create({
+        name,
+        prompt: "private prompt",
+        repoPath,
+        baseBranch: "main",
+        branch: null,
+        worktreePath: repoPath,
+        isolated: false,
+        herdrSession: "default",
+        herdrAgentId: "private terminal",
+      });
+    const own = makeSession("Complete title with spaces", s.validRepo);
+    const foreign = makeSession("Foreign title", join(s.validRepo, "other"));
+    const missing = "00000000-0000-4000-8000-000000000001";
+    try {
+      s.deps.store.setHaltReason(own.id, "usage_limit", Date.now());
+      const minted = await fetch(`${s.baseUrl}/api/access-tokens`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ name: "attention", scope: "read", repoPaths: [s.validRepo] }),
+      });
+      expect(minted.status).toBe(201);
+      const { token: read } = (await minted.json()) as { token: string };
+      const batch = {
+        sessionIds: [own.id.toUpperCase(), foreign.id, ...Array<string>(29).fill(missing), own.id],
+      };
+      validateRequest("POST", path, batch);
+      const before = Date.now();
+      const res = await fetch(s.baseUrl + path, {
+        method: "POST",
+        headers: { ...bearer(read), "content-type": "application/json" },
+        body: JSON.stringify(batch),
+      });
+      expect(res.status).toBe(200);
+      const body = (await validateResponse("POST", path, res)) as {
+        backend: { instanceId: string; name: string };
+        sessions: Array<Record<string, unknown> & { observedAt?: number }>;
+      };
+      expect(body.sessions).toHaveLength(32);
+      const observedAt = body.sessions[0]?.observedAt ?? 0;
+      expect(observedAt).toBeGreaterThanOrEqual(before);
+      expect(observedAt).toBeLessThanOrEqual(Date.now());
+      expect(body.sessions[0]).toEqual({
+        id: own.id,
+        availability: "current",
+        title: own.name,
+        repoPath: s.validRepo,
+        machine: body.backend.name,
+        observedAt,
+        attention: "halted",
+        haltReason: "usage_limit",
+      });
+      expect(body.sessions[1]).toEqual({ id: foreign.id, availability: "unavailable" });
+      expect(body.sessions[2]).toEqual({ id: missing, availability: "unavailable" });
+      expect(body.sessions[31]).toEqual(body.sessions[0]!);
+    } finally {
+      s.deps.store.archive(own.id);
+      s.deps.store.archive(foreign.id);
+    }
+  });
+
+  test("rejects malformed, oversized and non-JSON attention requests", async () => {
+    const uuid = "00000000-0000-4000-8000-000000000001";
+    const invalid = { sessionIds: Array<string>(33).fill(uuid) };
+    expect(() => validateRequest("POST", path, invalid)).toThrow();
+    for (const [status, contentType, body] of [
+      [400, "application/json", JSON.stringify(invalid)],
+      [400, "application/json", "{ malformed"],
+      [413, "application/json", JSON.stringify({ sessionIds: ["x".repeat(4096)] })],
+      [415, "text/plain", JSON.stringify({ sessionIds: [uuid] })],
+    ] as const) {
+      const res = await fetch(s.baseUrl + path, {
+        method: "POST",
+        headers: { ...bearer(token), "content-type": contentType },
+        body,
+      });
+      expect(res.status).toBe(status);
+      await validateResponse("POST", path, res);
+    }
+  });
+});
+
 // Sits directly before the coverage gate: it exercises every secured operation once, without
 // credentials, and records the 401 coverage the gate then checks for.
 describe("unauthenticated sweep", () => {

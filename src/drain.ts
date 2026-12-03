@@ -1382,6 +1382,10 @@ export class DrainService {
    * weekly reset boundary moves, so repeated per-repo calls in one pump (and the read-path
    * snapshot()/queue()) can't drift it, and it never flaps — a credit pause holds until the weekly
    * window actually resets rather than clearing the instant spawning stops.
+   *
+   * Fast-mode turns (#4252) are the exception to "only while a window is exhausted": they bill
+   * usage credits even with plan headroom. That spend lands in the same scraped total, rises above
+   * the anchor and counts here like any other credit spend — no headroom shortcut may skip it.
    */
   private effectiveCreditSpent(limits: UsageLimits): number {
     const credits = limits.credits;

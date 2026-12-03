@@ -25,6 +25,7 @@ function asst(opts: {
   cacheRead?: number;
   w5m?: number;
   w1h?: number;
+  speed?: string;
 }): string {
   return JSON.stringify({
     type: "assistant",
@@ -40,6 +41,7 @@ function asst(opts: {
           ephemeral_5m_input_tokens: opts.w5m ?? 0,
           ephemeral_1h_input_tokens: opts.w1h ?? 0,
         },
+        ...(opts.speed !== undefined ? { speed: opts.speed } : {}),
       },
     },
   });
@@ -1619,4 +1621,68 @@ test("satellite: a spawn's 1h cache writes price at the 1h rate, the rest at 5m 
       model,
     ),
   );
+});
+
+// ── Fast mode (#4252) ────────────────────────────────────────────────────────
+
+// Opus 5.5 at $4/$20 standard, $8/$40 Fast: the standard turn is (1000·4 + 500·20)/1e6 = 0.014,
+// the Fast turn (1000·8 + 500·40)/1e6 = 0.028.
+test("Fast turns count in spend at the Fast rate: API-key $ and subscription units", async () => {
+  const rollupDir = join(
+    tmpdir(),
+    `fast-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
+  try {
+    const store = new SessionStore(":memory:");
+    const claudeSessionId = "fast-live-csid";
+    const worktreePath = "/wt/fast-live";
+    const model = "claude-opus-5-5";
+    const lines = [
+      asst({
+        requestId: "std",
+        ts: NOW - 2000,
+        model,
+        input: 1000,
+        output: 500,
+        speed: "standard",
+      }),
+      asst({ requestId: "fast", ts: NOW - 1000, model, input: 1000, output: 500, speed: "fast" }),
+    ];
+    writeJsonl(worktreePath, claudeSessionId, lines); // re-parse fallback path
+    writeRollupJsonl(rollupDir, claudeSessionId, lines); // rollup path
+    const sessId = createLiveSession(store, {
+      worktreePath,
+      claudeSessionId,
+      repoPath: "/repos/fast",
+    });
+    const expected = 0.014 + 0.028;
+
+    for (const usageRollup of [new TestRollup(rollupDir), undefined]) {
+      // API key: the org pays the Fast rate, so `$` carries it at every level.
+      const paid = await buildUsageBreakdown({
+        store,
+        range: "all",
+        now: NOW,
+        apiKey: true,
+        usageRollup,
+      });
+      const task = paid.repos.flatMap((r) => r.tasks).find((t) => t.sessionId === sessId)!;
+      expect(task.authoringUnits).toBeCloseTo(expected, 12);
+      expect(task.dollars).toBeCloseTo(expected, 12);
+      expect(paid.dollars).toBeCloseTo(expected, 12);
+
+      // Subscription: the Fast turn bills usage credits — it stays in spend at the Fast rate.
+      const sub = await buildUsageBreakdown({
+        store,
+        range: "all",
+        now: NOW,
+        apiKey: false,
+        usageRollup,
+      });
+      expect(sub.totalUnits).toBeCloseTo(expected, 12);
+      expect(sub.dollars).toBeNull();
+    }
+  } finally {
+    rmSync(rollupDir, { recursive: true, force: true });
+  }
 });

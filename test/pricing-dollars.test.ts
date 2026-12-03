@@ -22,3 +22,16 @@ test("Sonnet 2M output tokens → $30.00", () => {
   expect(dollars(c, "claude-sonnet-4-6")).toBe(2 * 15); // 30
   expect(dollars(c, "claude-sonnet-4-6")).toBe(weightedUnits(c, "claude-sonnet-4-6"));
 });
+
+test("Fast Opus 5.5 1M input + 1M output → $48.00, identical to weightedUnits (#4252)", () => {
+  const c = {
+    input: 1_000_000,
+    output: 1_000_000,
+    cacheRead: 0,
+    cacheWrite5m: 0,
+    cacheWrite1h: 0,
+    speed: "fast" as const,
+  };
+  expect(dollars(c, "claude-opus-5-5")).toBe(8 + 40); // 2× the $4/$20 standard rate
+  expect(dollars(c, "claude-opus-5-5")).toBe(weightedUnits(c, "claude-opus-5-5"));
+});

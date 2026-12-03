@@ -11,6 +11,7 @@ import {
   dominantModelOf,
   foldSessionBuckets,
   SessionUsageRollup,
+  AccountUsageIndex,
   resumeSignalFrom,
   type RollupSession,
 } from "../src/usage";
@@ -26,6 +27,8 @@ function asst(opts: {
   w5m?: number;
   w1h?: number;
   sidechain?: boolean;
+  /** `message.usage.speed`; omitted from the record when undefined (pre-Fast transcripts). */
+  speed?: string;
 }): string {
   return JSON.stringify({
     type: "assistant",
@@ -42,6 +45,7 @@ function asst(opts: {
           ephemeral_5m_input_tokens: opts.w5m ?? 0,
           ephemeral_1h_input_tokens: opts.w1h ?? 0,
         },
+        ...(opts.speed !== undefined ? { speed: opts.speed } : {}),
       },
     },
   });
@@ -910,4 +914,103 @@ test("spawnCacheCounts prices the recorded 1h share at 1h and the rest at 5m (#2
       cacheWrite1hTokens: null,
     }),
   ).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 });
+});
+
+// ── Fast mode (#4252) ────────────────────────────────────────────────────────
+
+test("parseLine reads usage.speed: fast, standard, absent and unknown values", () => {
+  expect(parseLine(asst({ speed: "fast" }))!.speed).toBe("fast");
+  expect(parseLine(asst({ speed: "standard" }))!.speed).toBe("standard");
+  // Older transcripts carry no speed field — they ran at standard speed.
+  expect(parseLine(asst({}))!.speed).toBe("standard");
+  // Anything the CLI might add later is not priced as Fast.
+  expect(parseLine(asst({ speed: "turbo" }))!.speed).toBe("standard");
+});
+
+// Opus 5.5: standard $4 in / $20 out / $0.20 cache read / $5 5m write / $8 1h write per Mtok;
+// Fast is 2× in every class. Standard record = (1000·4 + 500·20 + 10000·0.2 + 2000·8)/1e6 = 0.032
+// (cache read 0.002); Fast record = (1000·8 + 500·40 + 10000·0.4 + 2000·10)/1e6 = 0.052 (cache
+// read 0.004).
+const FAST_MIX = [
+  asst({
+    requestId: "std-1",
+    model: "claude-opus-5-5",
+    input: 1000,
+    output: 500,
+    cacheRead: 10_000,
+    w1h: 2000,
+    speed: "standard",
+    ts: TS_A,
+  }),
+  asst({
+    requestId: "fast-1",
+    model: "claude-opus-5-5",
+    input: 1000,
+    output: 500,
+    cacheRead: 10_000,
+    w5m: 2000,
+    speed: "fast",
+    ts: TS_B,
+  }),
+];
+const STD_UNITS = 0.032;
+const FAST_UNITS = 0.052;
+const STD_CACHE_READ_UNITS = 0.002;
+const FAST_CACHE_READ_UNITS = 0.004;
+
+test("sessionCost prices a Fast record at the Fast rate, cache-read units included", () => {
+  const sc = sessionCost(FAST_MIX);
+  expect(sc.weightedUnits).toBeCloseTo(STD_UNITS + FAST_UNITS, 12);
+  expect(sc.cacheReadUnits).toBeCloseTo(STD_CACHE_READ_UNITS + FAST_CACHE_READ_UNITS, 12);
+  expect(sc.weightedByModel["claude-opus-5-5"]).toBeCloseTo(STD_UNITS + FAST_UNITS, 12);
+});
+
+test("foldSessionBuckets prices the Fast record's hour at the Fast rate", () => {
+  const fold = foldSessionBuckets(FAST_MIX);
+  const hourA = fold.buckets.get(HOUR_A_FLOOR)!;
+  const hourB = fold.buckets.get(HOUR_A_FLOOR + HOUR_MS)!;
+  expect(hourA.weightedUnits).toBeCloseTo(STD_UNITS, 12);
+  expect(hourA.cacheReadUnits).toBeCloseTo(STD_CACHE_READ_UNITS, 12);
+  expect(hourB.weightedUnits).toBeCloseTo(FAST_UNITS, 12);
+  expect(hourB.cacheReadUnits).toBeCloseTo(FAST_CACHE_READ_UNITS, 12);
+  expect(hourB.byModel["claude-opus-5-5"]).toBeCloseTo(FAST_UNITS, 12);
+});
+
+test("SessionUsageRollup prices a Fast record at the Fast rate (aggregate, window and hours)", async () => {
+  const dir = makeTmpDir();
+  try {
+    const sessionId = "sess-fast";
+    writeFileSync(join(dir, `${sessionId}.jsonl`), FAST_MIX.join("\n") + "\n");
+    const r = new TestRollup(dir);
+    await r.refresh([makeSession(dir, sessionId)], NOW);
+
+    const all = r.windowedAccum(sessionId, 0)!;
+    expect(all.weightedUnits).toBeCloseTo(STD_UNITS + FAST_UNITS, 12);
+    expect(all.cacheReadUnits).toBeCloseTo(STD_CACHE_READ_UNITS + FAST_CACHE_READ_UNITS, 12);
+
+    const windowed = r.windowedAccum(sessionId, HOUR_A_FLOOR + HOUR_MS)!; // hour B only
+    expect(windowed.weightedUnits).toBeCloseTo(FAST_UNITS, 12);
+    expect(windowed.cacheReadUnits).toBeCloseTo(FAST_CACHE_READ_UNITS, 12);
+
+    const hours = r.hourlyUnits(sessionId, 0);
+    expect(hours.get(HOUR_A_FLOOR)).toBeCloseTo(STD_UNITS, 12);
+    expect(hours.get(HOUR_A_FLOOR + HOUR_MS)).toBeCloseTo(FAST_UNITS, 12);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("AccountUsageIndex leaves Fast records out of the limit-% units", async () => {
+  const projectsDir = makeTmpDir();
+  try {
+    mkdirSync(join(projectsDir, "proj-a"));
+    writeFileSync(join(projectsDir, "proj-a", "sess.jsonl"), FAST_MIX.join("\n") + "\n");
+    const idx = new AccountUsageIndex(projectsDir);
+    await idx.refresh(NOW);
+    // Only the standard record draws down plan limits; the Fast one bills usage credits.
+    expect(idx.windowSum(0, NOW)).toBeCloseTo(STD_UNITS, 12);
+    expect(idx.windowSum(HOUR_A_FLOOR + HOUR_MS, NOW)).toBe(0); // hour B holds only the Fast turn
+  } finally {
+    rmSync(projectsDir, { recursive: true, force: true });
+  }
 });

@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   parseUsageFrame,
@@ -1203,4 +1204,68 @@ test("observations tolerate minute-resolution reset labels at the start of a new
     resetAt: now + 5 * 3600_000 + 30_000,
     scrapedAt: now,
   });
+});
+
+// ── Fast mode (#4252) ────────────────────────────────────────────────────────
+
+/** A local-time `/usage` reset label for `ms`, e.g. "Jun 2 at 6:30pm" — built from the same local
+ *  clock parseResetLabel reads, so the windows land where the test expects in any time zone. */
+function resetLabel(ms: number, withDate: boolean): string {
+  const d = new Date(ms);
+  const h = d.getHours();
+  const time = `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${h < 12 ? "am" : "pm"}`;
+  if (!withDate) return time;
+  const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${mon[d.getMonth()]} ${d.getDate()} at ${time}`;
+}
+
+function opus55(ts: number, requestId: string, speed: "fast" | "standard", output: number): string {
+  return JSON.stringify({
+    type: "assistant",
+    timestamp: new Date(ts).toISOString(),
+    requestId,
+    message: {
+      model: "claude-opus-5-5",
+      usage: { input_tokens: 1000, output_tokens: output, speed },
+    },
+  });
+}
+
+test("subscription: Fast turns feed neither the cap calibration nor the live limit %", async () => {
+  const prior = config.authMode;
+  const projectsDir = mkdtempSync(join(tmpdir(), "fast-calibration-"));
+  try {
+    config.authMode = "subscription";
+    const H = 3_600_000;
+    const file = join(projectsDir, "proj", "sess.jsonl");
+    mkdirSync(join(projectsDir, "proj"));
+    // Standard: (1000·$4 + 500·$20)/1e6 = 0.014 units. The Fast turn is 20× bigger — if it leaked
+    // into the index, every number below would move.
+    const std = opus55(NOW - 30 * 60_000, "std", "standard", 500);
+    const fast = opus55(NOW - 20 * 60_000, "fast", "fast", 10_000);
+    writeFileSync(file, `${std}\n${fast}\n`);
+
+    const index = new AccountUsageIndex(projectsDir);
+    const caps = new MemCaps();
+    const raw =
+      `Current session\n10% used\nResets ${resetLabel(NOW + 2 * H, false)} (x)\n` +
+      `Current week\n20% used\nResets ${resetLabel(NOW + 3 * 24 * H, true)} (x)`;
+    const svc = new UsageLimitsService(index, caps, new StubProbe(raw), new MemCredits());
+    expect(await svc.calibrate(NOW, () => index.refresh(NOW))).toBe(true);
+
+    // Caps invert from the standard turn alone: 0.014 at 10% / 20%.
+    expect(caps.rows.get("session5h")!.cap).toBeCloseTo(0.14, 10);
+    expect(caps.rows.get("week")!.cap).toBeCloseTo(0.07, 10);
+
+    // A later Fast turn draws on usage credits, so the live % stays at the scraped value.
+    const later = NOW + 10 * 60_000;
+    writeFileSync(file, `${std}\n${fast}\n${opus55(later - 60_000, "fast-2", "fast", 10_000)}\n`);
+    await index.refresh(later);
+    const limits = svc.limits(later);
+    expect(limits.session5h!.pct).toBe(10);
+    expect(limits.week!.pct).toBe(20);
+  } finally {
+    config.authMode = prior;
+    rmSync(projectsDir, { recursive: true, force: true });
+  }
 });

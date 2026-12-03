@@ -300,3 +300,70 @@ test("Mythos 5.1 prices like Fable 5.1: $10 in / $50 out / $0.25 cache read per 
     expect(cacheWriteUnits({ cacheWrite5m: 0, cacheWrite1h: 1_000_000 }, id)).toBe(20);
   }
 });
+
+// ── Fast mode (#4252) ────────────────────────────────────────────────────────
+// Published $/Mtok for every Fast-capable model, per token class. Fast is 2× standard input/output
+// (code.claude.com/docs/en/fast-mode, platform pricing page), and "prompt caching multipliers apply
+// on top of fast mode pricing" — the CLI's `fast` cost tables carry the same cache numbers. The
+// expected values are the absolute published rates, NOT 2× the table, so a drifted multiplier or a
+// model whose Fast rate stops being 2× fails here.
+type TokenClass = "input" | "output" | "cacheRead" | "cacheWrite5m" | "cacheWrite1h";
+const CLASSES: TokenClass[] = ["input", "output", "cacheRead", "cacheWrite5m", "cacheWrite1h"];
+const RATES: {
+  model: string;
+  standard: Record<TokenClass, number>;
+  fast: Record<TokenClass, number>;
+}[] = [
+  {
+    model: "claude-opus-5-5",
+    standard: { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 },
+    fast: { input: 8, output: 40, cacheRead: 0.4, cacheWrite5m: 10, cacheWrite1h: 16 },
+  },
+  {
+    model: "claude-opus-5",
+    standard: { input: 5, output: 25, cacheRead: 0.5, cacheWrite5m: 6.25, cacheWrite1h: 10 },
+    fast: { input: 10, output: 50, cacheRead: 1, cacheWrite5m: 12.5, cacheWrite1h: 20 },
+  },
+  {
+    model: "claude-opus-4-8",
+    standard: { input: 5, output: 25, cacheRead: 0.5, cacheWrite5m: 6.25, cacheWrite1h: 10 },
+    fast: { input: 10, output: 50, cacheRead: 1, cacheWrite5m: 12.5, cacheWrite1h: 20 },
+  },
+  {
+    model: "claude-fable-5-2",
+    standard: { input: 8, output: 40, cacheRead: 0.2, cacheWrite5m: 10, cacheWrite1h: 16 },
+    fast: { input: 16, output: 80, cacheRead: 0.4, cacheWrite5m: 20, cacheWrite1h: 32 },
+  },
+  {
+    model: "claude-mythos-5-2",
+    standard: { input: 8, output: 40, cacheRead: 0.2, cacheWrite5m: 10, cacheWrite1h: 16 },
+    fast: { input: 16, output: 80, cacheRead: 0.4, cacheWrite5m: 20, cacheWrite1h: 32 },
+  },
+];
+
+/** 1M tokens of one class, nothing else. */
+function oneMtok(cls: TokenClass) {
+  return { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0, [cls]: 1_000_000 };
+}
+
+for (const { model, standard, fast } of RATES) {
+  for (const cls of CLASSES) {
+    test(`Fast ${model} ${cls} costs the published Fast rate ($${fast[cls]}/Mtok)`, () => {
+      expect(weightedUnits({ ...oneMtok(cls), speed: "fast" }, model)).toBeCloseTo(fast[cls], 10);
+    });
+
+    test(`Standard ${model} ${cls} is unchanged ($${standard[cls]}/Mtok), with or without speed`, () => {
+      expect(weightedUnits(oneMtok(cls), model)).toBeCloseTo(standard[cls], 10);
+      expect(weightedUnits({ ...oneMtok(cls), speed: "standard" }, model)).toBe(
+        weightedUnits(oneMtok(cls), model),
+      );
+    });
+  }
+}
+
+test("Fast pricing follows the wire model id (date suffix / cloud prefix), not just the alias", () => {
+  for (const id of ["claude-opus-5-5-20260922", "us.anthropic.claude-opus-5-5"]) {
+    expect(weightedUnits({ ...oneMtok("output"), speed: "fast" }, id)).toBeCloseTo(40, 10);
+    expect(weightedUnits({ ...oneMtok("cacheRead"), speed: "fast" }, id)).toBeCloseTo(0.4, 10);
+  }
+});

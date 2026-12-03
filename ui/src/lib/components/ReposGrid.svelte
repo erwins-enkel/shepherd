@@ -10,7 +10,7 @@
   import { coldRepoExplanation } from "#lib/tooltips/explanations.js";
   import AddRepoButton from "./AddRepoButton.svelte";
   import RepoMark from "./RepoMark.svelte";
-  import { pausedText } from "./queue-strip";
+  import { configFetchText, pausedText } from "./queue-strip";
   import {
     filterProjects,
     groupRepos,
@@ -102,9 +102,19 @@
       : m.repos_grid_counts_actions({ issues, prs, actions: p.workflows });
   }
 
+  /** The drain's line, with a failing rules fetch (#4303) appended — never hidden behind it. */
   function runLine(p: BacklogProject): { text: string; paused: boolean } | null {
     const d = drain?.[p.path];
     if (!d) return null;
+    const line = drainLine(d);
+    const fetch = configFetchText(d);
+    if (!fetch) return line;
+    return line?.text
+      ? { text: `${line.text} · ${fetch}`, paused: line.paused }
+      : { text: fetch, paused: false };
+  }
+
+  function drainLine(d: DrainStatus): { text: string; paused: boolean } | null {
     const s = repoRunState(d);
     if (s?.kind === "paused") return { text: pausedText(d), paused: true };
     if (d?.claimDiagnosticsFailed) return { text: m.drain_claims_load_failed(), paused: false };
@@ -181,8 +191,10 @@
       text: coldRepoExplanation(),
       stopClickPropagation: false,
       pinOnClick: false,
-    }}>{m.repos_grid_cold()}</span
+    }}
   >
+    {m.repos_grid_cold()}
+  </span>
 {/snippet}
 
 <!-- Cold leads the age line, not the title row: in the title it squeezed the repo name out. -->
@@ -239,8 +251,10 @@
           onclick={() => {
             query = "";
             searchEl?.focus();
-          }}>×</button
+          }}
         >
+          ×
+        </button>
       {/if}
     </div>
     <select class="rg-sort" bind:value={sort} aria-label={m.repos_grid_sort_aria()}>
@@ -311,8 +325,9 @@
               <span class="rg-small-counts">
                 <span class="rg-small-counts-text" title={smallCounts}>{smallCounts}</span>
                 {#if held(project)}
-                  <span class="rg-hold-mark" role="img" aria-label={m.repos_grid_no_pr_ci()}>⚠</span
-                  >
+                  <span class="rg-hold-mark" role="img" aria-label={m.repos_grid_no_pr_ci()}>
+                    ⚠
+                  </span>
                 {/if}
               </span>
             </span>

@@ -9663,5 +9663,6 @@
   "plangatebar_reviewing_body": "Nothing to do right now. If the reviewer requests changes again, this bar comes back.",
   "buildqueue_plan_stalled_hint": "Starts once the plan is approved.",
   "feat_plan_gate_bar_title": "Stopped plan: one bar with every decision",
-  "feat_plan_gate_bar_body": "When plan review hits its round limit, the session now shows a bar above the terminal: what happened, the reviewer's open findings, and every action in one place – send findings, review the plan again, message the agent, open the plan, or take over. Below the actions it says what each one does."
+  "feat_plan_gate_bar_body": "When plan review hits its round limit, the session now shows a bar above the terminal: what happened, the reviewer's open findings, and every action in one place – send findings, review the plan again, message the agent, open the plan, or take over. Below the actions it says what each one does.",
+  "drain_config_fetch_failing": "Repository rules: fetching the default branch failed {failures} times in a row. Next attempt at {time}."
 }

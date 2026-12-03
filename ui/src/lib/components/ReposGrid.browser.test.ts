@@ -364,6 +364,50 @@ it("keeps a blocked-session reason ahead of claim diagnostics", async () => {
     .toBeVisible();
 });
 
+describe("ReposGrid failing repo-rules fetch (#4303)", () => {
+  const retryAt = new Date(2026, 10, 29, 14, 5).getTime();
+  const fetchText = m.drain_config_fetch_failing({
+    failures: 3,
+    time: new Date(retryAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
+  });
+
+  it("shows the notice for a repo whose drain is off", async () => {
+    await render(
+      ReposGrid,
+      props({
+        drain: {
+          "/r/alpha": drainOf({
+            enabled: false,
+            inFlight: 0,
+            epicParent: null,
+            runSummary: undefined,
+            configFetchFailing: { failures: 3, retryAt },
+          }),
+        },
+      }),
+    );
+    await expect.element(page.getByRole("button", { name: fetchText, exact: false })).toBeVisible();
+  });
+
+  it("shows the notice next to a config_refresh_failed pause instead of behind it", async () => {
+    await render(
+      ReposGrid,
+      props({
+        drain: {
+          "/r/alpha": drainOf({
+            paused: true,
+            reason: "config_refresh_failed",
+            configFetchFailing: { failures: 3, retryAt },
+          }),
+        },
+      }),
+    );
+    const run = qa(".rg-run").find((el) => el.textContent?.includes(fetchText));
+    expect(run?.textContent).toContain(m.drain_paused_generic());
+    expect(run?.classList.contains("paused")).toBe(true);
+  });
+});
+
 describe("ReposGrid no-PR-CI hold (#3305)", () => {
   const held = () =>
     projects().map((p) =>

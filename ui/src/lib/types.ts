@@ -1644,6 +1644,9 @@ export interface DrainStatus {
   runSummary?: DrainRunSummary;
   claimDiagnostics?: ClaimDiagnostic[];
   claimDiagnosticsFailed?: boolean;
+  /** #4303: the repo-rules fetch failed this many times in a row; next background attempt at
+   *  `retryAt` (epoch ms). Absent below the notice threshold and from older servers. */
+  configFetchFailing?: { failures: number; retryAt: number };
   /** #3016: integrated children whose session on the machine that ran them is still to settle
    *  there — also once the epic's record is gone. Absent from older servers. */
   remoteSettle?: RemoteSettlePending[];

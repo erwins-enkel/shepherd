@@ -6,7 +6,7 @@
   import { getDrainQueue, updateEpic } from "#lib/api.js";
   import { toasts } from "#lib/toasts.svelte.js";
   import { basename } from "#lib/basename.js";
-  import { queueOpenable, pausedText } from "../queue-strip";
+  import { configFetchText, queueOpenable, pausedText } from "../queue-strip";
 
   let {
     chip,
@@ -114,6 +114,9 @@
         {m.drain_usage_ignore({ epic })}
       </button>
     {/if}
+  {/if}
+  {#if d && configFetchText(d)}
+    <span class="rs-pause">{configFetchText(d)}</span>
   {/if}
   {#if d?.usageCeilingIgnored && d.epicParent != null}
     {@const epic = d.epicParent}

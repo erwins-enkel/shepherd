@@ -143,8 +143,12 @@ identity and one row per supplied UUID in input order. A repository grant is app
 session metadata is read. An unavailable row contains only the requested ID and
 `availability: "unavailable"`, covering unknown, out-of-grant, archived, mirrored and
 Operator Assistant rows. Current rows include the full title, repository path, machine,
-observation time and a separate attention value for a stored halt. Prompts, transcripts
-and terminal data are outside this snapshot.
+observation time and a separate attention value for a stored halt. `nativeQuestions` appears when
+the poller confirms open Claude or Codex questions, each with `provider`, `question`, `kind`,
+display labels in `options` and an opaque `decisionRef`. The reference identifies a question
+occurrence in its session and survives repeated reads and reconnects. A new occurrence with the
+same wording gets a different reference. A question disappears once Shepherd observes its answer
+or dismissal. Prompts, transcripts and terminal data are outside this snapshot.
 
 ### Copy instructions for another agent
 

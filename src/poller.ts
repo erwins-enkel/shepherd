@@ -2352,7 +2352,14 @@ export class StatusPoller {
 
   private awaitingClaudeSuccessor(id: string, toolUseId: string): boolean {
     const previous = this.lastClaudeAsk.get(id);
-    return !!previous && previous.ask.toolUseId !== toolUseId;
+    // Keep a successor through a block clear only while its hook is still awaiting paint
+    // and the last confirmed predecessor has not visibly departed.
+    return (
+      !!previous &&
+      !previous.departed &&
+      previous.ask.toolUseId !== toolUseId &&
+      this.waitingForClaudeAskPaint(id)
+    );
   }
 
   private confirmedClaudeAsk(id: string): PendingAsk | null {

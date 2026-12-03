@@ -92,8 +92,8 @@ function rig(screen = MENU) {
         run();
       }),
     setStatus: (v: HerdrState) => (status = v),
-    tick: async () => {
-      clock += 5000;
+    tick: async (elapsed = 5000) => {
+      clock += elapsed;
       await poller.tick();
     },
   };
@@ -293,6 +293,42 @@ test("the clear of the block that carried the ask drops it — no ride on a late
   expect(r.blocks.at(-1)?.shape).toBe("menu");
   expect(r.blocks.at(-1)?.ask).toBeUndefined();
 });
+
+test.each([
+  ["predecessor departed during paint grace", 3000, "\n❯\n? for shortcuts"],
+  ["paint grace expired without a prompt", 5000, ""],
+] as const)(
+  "a cancelled unconfirmed successor stays off a permission menu (%s)",
+  (label, elapsed, prompt) =>
+    withHookSignals(async () => {
+      const r = rig();
+      r.poller.ingestDialogOpen(r.id);
+      r.poller.ingestAsk(r.id, ASK);
+      await r.tick();
+      expect(r.poller.currentNativeAsks(r.id)?.asks).toEqual([ASK]);
+      r.poller.ingestDialogClosed(r.id);
+      r.poller.resolveAsk(r.id, ASK.toolUseId, { "Pick a color?": "Blue" });
+
+      const next = { ...ASK, toolUseId: "toolu_cancelled_successor" };
+      r.poller.ingestDialogOpen(r.id);
+      r.poller.ingestAsk(r.id, next);
+      await r.tick(); // The outgoing menu still matches the successor's text.
+      expect(r.poller.currentNativeAsks(r.id)).toBeNull();
+      expect(r.poller.askStillOpen(r.id, next.toolUseId)).toBe(true);
+
+      // Esc sends no matching close hook. Resumed work clears the announced block.
+      r.setScreen(`Interrupted · What should Claude do instead?\n✶ Thinking… (1s)${prompt}`);
+      await r.tick(elapsed);
+      expect(r.blocks.at(-1)).toBeNull();
+
+      r.setScreen(MENU.replace("Pick a color?", "Allow the command?"));
+      await r.tick();
+      expect(r.blocks.at(-1)?.shape).toBe("menu");
+      expect(r.blocks.at(-1)?.ask, label).toBeUndefined();
+      expect(r.poller.currentAsk(r.id)).toBeNull();
+      expect(r.poller.askStillOpen(r.id, next.toolUseId)).toBe(false);
+    }),
+);
 
 test("#4219: a block clear while the answer holds the ask keeps it open; release drops it", async () => {
   const r = rig();

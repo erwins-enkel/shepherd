@@ -17,7 +17,8 @@ import { readFileSync } from "node:fs";
 import { codexLaunchMarker, rolloutHeaders } from "./codex-session-id";
 import { operatorAssistantPermissions } from "./operator-assistant-core";
 import { config } from "./config";
-import { execFileAsync } from "./instrument";
+import { codexStrictStandardPin } from "./codex-speed";
+import { execFileAsync, execFileSync } from "./instrument";
 
 export const assistantCodexHome = (cwd: string, id: string) => join(cwd, ".codex-runtime", id);
 
@@ -129,6 +130,13 @@ export function prepareCodexAssistant(opts: {
   return home;
 }
 
+const readCodexVersion = (): string =>
+  execFileSync(config.codexBin, ["--version"], {
+    encoding: "utf8",
+    timeout: 2_000,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+
 export function buildCodexAssistantArgv(opts: {
   home: string;
   resumeId?: string | null;
@@ -136,10 +144,14 @@ export function buildCodexAssistantArgv(opts: {
   model: string | null;
   effort: string | null;
   prompt?: string;
+  /** `codex --version` output, probed per launch; injectable for tests. */
+  readCodexVersion?: () => string;
 }): string[] {
   const argv = ["env", `CODEX_HOME=${opts.home}`, config.codexBin];
   if (opts.resumeId) argv.push("resume", opts.resumeId);
   argv.push("--no-alt-screen", "--no-daemon", "--strict-config");
+  // Never Fast (#4245). Throws on an unreadable version, failing the launch closed.
+  argv.push(...codexStrictStandardPin((opts.readCodexVersion ?? readCodexVersion)()));
   if (opts.model) argv.push("--model", opts.model);
   if (opts.effort) argv.push("-c", `model_reasoning_effort=${opts.effort}`);
   if (!opts.resumeId && opts.prompt) argv.push(`${codexLaunchMarker(opts.launchId)}${opts.prompt}`);

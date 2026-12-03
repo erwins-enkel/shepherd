@@ -1186,7 +1186,7 @@ test("generate: codex provider spawns headless `codex exec` (no claude flags)", 
     "--output-schema",
     CODEX_ROLE_OUTPUT_SCHEMAS.recap,
   ]);
-  expect(argv.slice(0, 13)).toEqual([
+  expect(argv.slice(0, 17)).toEqual([
     "codex",
     "exec",
     "--sandbox",
@@ -1198,6 +1198,10 @@ test("generate: codex provider spawns headless `codex exec` (no claude flags)", 
     "--ignore-rules",
     "-c",
     'project_doc_fallback_filenames=["CLAUDE.md"]',
+    "-c",
+    "features.fast_mode=false",
+    "-c",
+    "features.ultrafast_mode=false",
     "-m",
     "gpt-5.5",
   ]);

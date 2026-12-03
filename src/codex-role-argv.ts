@@ -25,10 +25,17 @@
  * `--dangerously-bypass-hook-trust` are deliberately NOT used. Per-kind rationale, why each flag is
  * needed, and the accepted residuals: docs/sandbox-security.md#r4--prompt-injection-posture.
  *
+ * SPEED PIN (unconditional, every kind): {@link CODEX_STANDARD_PIN} keeps every role at Standard.
+ * `--ignore-user-config` already drops a persisted `service_tier`, but Codex's managed Fast default
+ * still applies without the pin (#4245).
+ *
  * VERSION: verified against codex-cli 0.152.0. The flag names, the trust precondition and the
  * `project_doc_fallback_filenames` key are CLI surface no unit test can assert — re-verify them on a
  * codex upgrade, exactly as the Claude side re-verifies its `tui` and `--safe-mode` gate-clearing.
+ * The pin's `features.fast_mode` / `features.ultrafast_mode` keys were verified on codex-cli
+ * 0.144.1–0.173.0 (persisted Fast config → Standard, no prompt sent).
  */
+import { CODEX_STANDARD_PIN } from "./codex-speed";
 import { effortForSpawn } from "./default-effort";
 
 export function codexRoleArgv(
@@ -54,6 +61,7 @@ export function codexRoleArgv(
     "--ignore-rules",
     "-c",
     'project_doc_fallback_filenames=["CLAUDE.md"]',
+    ...CODEX_STANDARD_PIN,
   ];
   if (model) argv.push("-m", model);
   const tier = effortForSpawn(effort);

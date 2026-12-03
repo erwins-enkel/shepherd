@@ -476,6 +476,11 @@ const CODEX_PREFIX = [
   "--ignore-rules",
   "-c",
   'project_doc_fallback_filenames=["CLAUDE.md"]',
+  // The Standard speed pin (#4245): never Fast or Ultrafast, whatever the config or managed default.
+  "-c",
+  "features.fast_mode=false",
+  "-c",
+  "features.ultrafast_mode=false",
 ];
 
 // The `-o` last-message file lets Codex write its final message to a file even when the agent answers
@@ -662,9 +667,10 @@ test("codex: never --ephemeral, never a dangerously-bypass flag, for any kind", 
 });
 
 // A Claude role reads the repo's CLAUDE.md; re-asserting the fallback keeps the Codex role at parity
-// instead of trading one asymmetry for another. `-c` is repeatable, so this must not collide with the
-// effort override — and the re-assert must come FIRST so the optional tail keeps its relative order.
-test("codex: both -c uses coexist, project-doc re-assert before the effort override", () => {
+// instead of trading one asymmetry for another. `-c` is repeatable, so neither it nor the Standard
+// pin may collide with the effort override — and both sit in the leading block, ahead of `-m`, so
+// the optional `-m`/effort tail keeps its relative order.
+test("codex: every -c use coexists — project-doc and speed pin lead, effort follows -m", () => {
   const { argv } = buildTransientAgentArgv("reviewer", {
     provider: "codex",
     model: "gpt-5.5",
@@ -672,12 +678,52 @@ test("codex: both -c uses coexist, project-doc re-assert before the effort overr
     effort: "high",
   });
   const cIdx = argv.reduce<number[]>((acc, a, i) => (a === "-c" ? [...acc, i] : acc), []);
-  expect(cIdx).toHaveLength(2);
-  expect(argv[cIdx[0]! + 1]).toBe('project_doc_fallback_filenames=["CLAUDE.md"]');
-  expect(argv[cIdx[1]! + 1]).toBe("model_reasoning_effort=high");
-  expect(cIdx[0]!).toBeLessThan(argv.indexOf("-m"));
+  expect(cIdx.map((i) => argv[i + 1])).toEqual([
+    'project_doc_fallback_filenames=["CLAUDE.md"]',
+    "features.fast_mode=false",
+    "features.ultrafast_mode=false",
+    "model_reasoning_effort=high",
+  ]);
+  const m = argv.indexOf("-m");
+  expect(cIdx[2]!).toBeLessThan(m);
+  expect(cIdx[3]!).toBeGreaterThan(m);
   // The prompt stays the trailing positional — the one hard ordering rule on the Codex side.
   expect(argv.at(-1)).toBe("p");
+});
+
+// #4245: no Codex role ever runs Fast or Ultrafast. Every build carries both disables exactly once,
+// ahead of the whole optional tail, whatever the kind or the options.
+test("codex: every build carries the Standard pin once, ahead of the optional tail", () => {
+  for (const kind of ALL_KINDS) {
+    for (const model of [null, "gpt-5.5"]) {
+      for (const effort of [null, "high"]) {
+        for (const captureLastMessage of [false, true]) {
+          for (const outputSchemaFile of [undefined, "/trusted/schema.json"]) {
+            const { argv } = buildTransientAgentArgv(kind, {
+              provider: "codex",
+              model,
+              prompt: "p",
+              effort,
+              captureLastMessage,
+              outputSchemaFile,
+            });
+            for (const key of ["features.fast_mode=false", "features.ultrafast_mode=false"]) {
+              const i = argv.indexOf(key);
+              expect(argv[i - 1]).toBe("-c");
+              expect(argv.lastIndexOf(key)).toBe(i);
+              for (const flag of ["-m", "-o", "--output-schema"]) {
+                if (argv.includes(flag)) expect(i).toBeLessThan(argv.indexOf(flag));
+              }
+              expect(i).toBeLessThan(argv.length - 1);
+            }
+            const effortIdx = argv.indexOf(`model_reasoning_effort=${effort}`);
+            if (effort)
+              expect(argv.indexOf("features.ultrafast_mode=false")).toBeLessThan(effortIdx);
+          }
+        }
+      }
+    }
+  }
 });
 
 // The uniformity itself is the invariant: a future per-kind carve-out has to break this test on

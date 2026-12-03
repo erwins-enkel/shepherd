@@ -18,6 +18,7 @@ import {
 import { UNTRUSTED_CONTENT_DIRECTIVE, fenceUntrusted } from "./untrusted";
 import type { OperatorLanguage } from "./operator-language";
 import { codexNoDaemonArgs } from "./codex-cli-capabilities";
+import { CODEX_STANDARD_PIN } from "./codex-speed";
 import { config } from "./config";
 
 /** The file the recommender agent writes its suggestion JSON to, in its temp cwd. */
@@ -160,7 +161,8 @@ function claudeRecommenderArgv(model: string, prompt: string): string[] {
 /**
  * The `codex` argv for the recommender spawn — mirrors service.buildCodexSpawnArgv: no
  * alt-screen so the temp PTY stays line-buffered, bypass approvals/sandbox so the agent
- * can write the suggestion file in its temp cwd, then the positional prompt.
+ * can write the suggestion file in its temp cwd, then the positional prompt. It reads the
+ * operator's config, so the Standard pin overrides a persisted Fast/Ultrafast tier (#4245).
  */
 function codexRecommenderArgv(
   model: string,
@@ -172,6 +174,7 @@ function codexRecommenderArgv(
     "--no-alt-screen",
     "--dangerously-bypass-approvals-and-sandbox",
     ...codexNoDaemonArgs(readCodexHelp),
+    ...CODEX_STANDARD_PIN,
     "--model",
     model,
     prompt,

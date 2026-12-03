@@ -766,7 +766,9 @@ project_doc_fallback_filenames=["CLAUDE.md"]` (`src/codex-role-argv.ts`), which
   drops `$CODEX_HOME/config.toml` — MCP servers, connector apps, hooks, exec
   policy and the model/effort defaults — while re-asserting the one inheritance
   a Claude role also has, the repo's `CLAUDE.md`. Auth still resolves via
-  `CODEX_HOME`, and `-m` / `-c` overrides (model, effort) still apply on top.
+  `CODEX_HOME`, and `-m` / `-c` overrides (model, effort) still apply on top, as
+  does the Standard speed pin `-c features.fast_mode=false -c
+features.ultrafast_mode=false` that keeps every role off Fast and Ultrafast.
   The `CLAUDE.md` fallback buys back no attack surface: it is a filename mapping
   carrying no MCP servers, hooks, connectors or exec policy, and `AGENTS.md`
   loads either way.

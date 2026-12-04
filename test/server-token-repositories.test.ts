@@ -1,4 +1,4 @@
-import { test, expect, beforeEach, afterEach, spyOn } from "bun:test";
+import { test, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -106,6 +106,7 @@ test("attention authorizes each requested UUID before reading its session metada
     title: own.name,
     repoPath: a,
     machine: name,
+    machineInstanceId: instanceId,
     observedAt: expect.any(Number),
     attention: "halted",
     haltReason: "operator",
@@ -133,6 +134,7 @@ test("attention authorizes each requested UUID before reading its session metada
         title: foreign.name,
         repoPath: b,
         machine: name,
+        machineInstanceId: instanceId,
         observedAt: snapshot.sessions[0].observedAt,
         attention: "none",
       },
@@ -142,8 +144,8 @@ test("attention authorizes each requested UUID before reading its session metada
   expect(JSON.stringify(snapshot)).not.toContain(unrequested.id);
 
   deps.store.archive(foreign.id);
-  const mirror = spyOn({ has: () => true }, "has");
-  deps.remoteSessions = { has: mirror } as never;
+  const route = mock<(id: string) => null>(() => null);
+  deps.remoteSessions = { route } as never;
   const unavailable = await request(full, "/api/attention", "POST", {
     sessionIds: [foreign.id, missing],
   });
@@ -151,7 +153,40 @@ test("attention authorizes each requested UUID before reading its session metada
     { id: foreign.id, availability: "unavailable" },
     { id: missing, availability: "unavailable" },
   ]);
-  expect(mirror).not.toHaveBeenCalled();
+  expect(route.mock.calls).toEqual([[missing]]);
+});
+
+test("attention checks the live peer grant after reading its request", async () => {
+  const { entry, token } = mint("full", null);
+  const read = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      read.resolve();
+      await release.promise;
+      controller.enqueue(
+        new TextEncoder().encode(JSON.stringify({ sessionIds: [sessions[0]!.id] })),
+      );
+      controller.close();
+    },
+  });
+  const lookup = spyOn(deps.store, "getSessionRepoPath");
+  try {
+    const pending = makeApp(deps).fetch(
+      new Request("http://localhost/api/attention?host=local", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body,
+      }),
+    );
+    await read.promise;
+    deps.accessTokens!.updateRepositories(entry.id, [a]);
+    release.resolve();
+    expect((await pending).status).toBe(403);
+    expect(lookup).not.toHaveBeenCalled();
+  } finally {
+    lookup.mockRestore();
+  }
 });
 
 test("attention bounds UUID lookups and only loads metadata for granted repositories", async () => {

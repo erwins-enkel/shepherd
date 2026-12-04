@@ -2191,6 +2191,131 @@ describe("contract structure", () => {
 describe("session attention", () => {
   const path = "/api/attention";
 
+  test("requires an unrestricted Full bearer for peer-local attention", async () => {
+    const body = JSON.stringify({ sessionIds: ["abcd0000-0000-4000-8000-000000000001"] });
+    for (const grant of [
+      s.deps.accessTokens!.mint("restricted Full", null, "full", [s.validRepo]),
+      s.deps.accessTokens!.mint("unrestricted Read", null, "read", null),
+    ]) {
+      try {
+        const res = await fetch(`${s.baseUrl}${path}?host=local`, {
+          method: "POST",
+          headers: { ...bearer(grant.token), "content-type": "application/json" },
+          body,
+        });
+        expect(res.status).toBe(403);
+        await validateResponse("POST", path, res);
+      } finally {
+        s.deps.accessTokens!.revoke(grant.entry.id);
+      }
+    }
+  });
+
+  test("projects valid peer data and keeps a malformed peer row local to its UUID", async () => {
+    const instanceId = "abcd0000-0000-4000-8000-000000000043";
+    const first = "abcd0000-0000-4000-8000-000000000001";
+    const second = "abcd0000-0000-4000-8000-000000000002";
+    const name = "Fixture execution host";
+    const identity = {
+      title: "Synthetic",
+      repoPath: "/peer/repo",
+      machine: name,
+      observedAt: 1796313600000,
+    };
+    const question = {
+      provider: "claude",
+      decisionRef: "a".repeat(64),
+      question: "Proceed?",
+      kind: "freeform",
+      options: [],
+    };
+    const report = { resultRef: "b".repeat(64), url: "https://github.com/example/repo/pull/42" };
+    let rows: Record<string, unknown>[] = [
+      {
+        ...identity,
+        id: first,
+        availability: "current",
+        machineInstanceId: instanceId,
+        attention: "none",
+        nativeQuestions: [{ ...question, prompt: "PRIVATE_PROMPT" }],
+        planApprovals: [{ source: "native", decisionRef: "c".repeat(64) }],
+        result: { ...report, transcript: "PRIVATE_TRANSCRIPT" },
+        extra: "PRIVATE_EXTRA",
+      },
+      {
+        ...identity,
+        id: second,
+        availability: "current",
+        machineInstanceId: instanceId,
+        attention: "none",
+        observedAt: NaN,
+      },
+    ];
+    const peer = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => Response.json({ backend: { instanceId, name }, sessions: rows }),
+    });
+    const target = { url: peer.url.origin, token: "fixture-peer-token" };
+    const previous = s.deps.remoteSessions;
+    s.deps.store.insertRemoteInstance({
+      ...target,
+      instanceId,
+      label: null,
+      reportedName: name,
+      createdAt: Date.now(),
+    });
+    s.deps.remoteSessions = {
+      ...previous,
+      route: (id) =>
+        id === first || id === second
+          ? { host: { instanceId, name, platform: "linux" }, target }
+          : null,
+    } as AppDeps["remoteSessions"];
+    const read = async () => {
+      const res = await fetch(s.baseUrl + path, {
+        method: "POST",
+        headers: { ...bearer(token), "content-type": "application/json" },
+        body: JSON.stringify({ sessionIds: [first, second] }),
+      });
+      expect(res.status).toBe(200);
+      return validateResponse("POST", path, res);
+    };
+    try {
+      const error = {
+        id: second,
+        availability: "host_error",
+        machine: name,
+        machineInstanceId: instanceId,
+        reason: "query_failed",
+      };
+      const response = await read();
+      expect(response).toMatchObject({
+        sessions: [
+          {
+            ...identity,
+            id: first,
+            availability: "current",
+            machineInstanceId: instanceId,
+            attention: "none",
+            nativeQuestions: [question],
+            result: report,
+          },
+          error,
+        ],
+      });
+      expect(JSON.stringify(response)).not.toContain("PRIVATE_");
+      rows = [{ ...identity, id: first, availability: "current", attention: "none" }, rows[1]!];
+      expect(await read()).toMatchObject({
+        sessions: [{ id: first, availability: "unavailable" }, error],
+      });
+    } finally {
+      s.deps.remoteSessions = previous;
+      s.deps.store.deleteRemoteInstance(instanceId);
+      peer.stop(true);
+    }
+  });
+
   function planSession(
     name: string,
     repoPath = s.validRepo,
@@ -2229,6 +2354,7 @@ describe("session attention", () => {
           title?: string;
           repoPath?: string;
           machine?: string;
+          machineInstanceId?: string;
           observedAt?: number;
           result?: { resultRef: string; url: string };
           planApprovals?: Array<{ source: string; decisionRef: string }>;
@@ -2274,6 +2400,7 @@ describe("session attention", () => {
         title: report.name,
         repoPath: report.repoPath,
         machine: current?.machine,
+        machineInstanceId: current?.machineInstanceId,
         observedAt: expect.any(Number),
         result,
       });
@@ -2748,6 +2875,7 @@ describe("session attention", () => {
         title: own.name,
         repoPath: s.validRepo,
         machine: body.backend.name,
+        machineInstanceId: body.backend.instanceId,
         observedAt,
         attention: "halted",
         haltReason: "usage_limit",

@@ -89,7 +89,8 @@ async fn attention_queries_two_uuids_once_on_the_named_profile_and_prints_json_o
             }],
             "title": "Überprüfung der Entscheidung zum nächsten aufgeschobenen Arbeitsschritt",
             "repoPath": "/repo/example",
-            "machine": "Hofrechner",
+            "machine": "Builder",
+            "machineInstanceId": "00000000-0000-4000-8000-000000000043",
             "observedAt": 1796313600000_i64
         }, {
             "id": ATTENTION_SECOND,
@@ -101,7 +102,8 @@ async fn attention_queries_two_uuids_once_on_the_named_profile_and_prints_json_o
             },
             "title": "Vollständiger Titel der zweiten Sitzung mit langen Unicode-Wörtern",
             "repoPath": "/repo/example",
-            "machine": "Hofrechner",
+            "machine": "Researcher",
+            "machineInstanceId": "00000000-0000-4000-8000-000000000044",
             "observedAt": 1796313600000_i64
         }]
     });
@@ -137,6 +139,55 @@ async fn attention_queries_two_uuids_once_on_the_named_profile_and_prints_json_o
     assert_eq!(h.json(), snapshot);
     assert_eq!(backend.received_requests().await.unwrap().len(), 1);
     assert!(other.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn attention_prints_a_fresh_row_and_a_host_error_with_exit_zero() {
+    let backend = MockServer::start().await;
+    let snapshot = json!({
+        "backend": {"instanceId": "00000000-0000-4000-8000-000000000042", "name": "Coordinator"},
+        "sessions": [{
+            "id": ATTENTION_FIRST,
+            "availability": "current",
+            "title": "Synthetic question",
+            "repoPath": "/repo/example",
+            "machine": "Builder",
+            "machineInstanceId": "00000000-0000-4000-8000-000000000043",
+            "observedAt": 1796313600000_i64,
+            "attention": "none",
+            "planApprovals": [{"source": "shepherd", "decisionRef": "d".repeat(64)}]
+        }, {
+            "id": ATTENTION_SECOND,
+            "availability": "host_error",
+            "machine": "Researcher",
+            "machineInstanceId": "00000000-0000-4000-8000-000000000044",
+            "reason": "disconnected"
+        }]
+    });
+    Mock::given(method("POST"))
+        .and(path(ATTENTION_PATH))
+        .and(body_json(
+            json!({"sessionIds": [ATTENTION_FIRST, ATTENTION_SECOND]}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&snapshot))
+        .expect(1)
+        .mount(&backend)
+        .await;
+    let h = attention_profile(&backend.uri());
+    assert_eq!(
+        h.run(&[
+            "--profile",
+            "herd",
+            "attention",
+            "--session",
+            ATTENTION_FIRST,
+            "--session",
+            ATTENTION_SECOND,
+        ])
+        .await,
+        0
+    );
+    assert_eq!(h.json(), snapshot);
 }
 
 #[tokio::test]

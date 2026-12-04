@@ -3212,6 +3212,7 @@ components:
           items:
             oneOf:
               - $ref: "#/components/schemas/CurrentSessionAttention"
+              - $ref: "#/components/schemas/ArchivedSessionAttention"
               - $ref: "#/components/schemas/UnavailableSessionAttention"
     CurrentSessionAttention:
       type: object
@@ -3268,6 +3269,53 @@ components:
           description: Open native and Shepherd plan approvals. Omitted when none are pending.
           items:
             $ref: "#/components/schemas/AttentionPlanApproval"
+        result:
+          $ref: "#/components/schemas/AttentionResearchResult"
+    ArchivedSessionAttention:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - availability
+        - title
+        - repoPath
+        - machine
+        - observedAt
+        - result
+      properties:
+        id:
+          $ref: "#/components/schemas/SessionAttentionUuid"
+        availability:
+          type: string
+          enum:
+            - archived
+        title:
+          type: string
+          description: Full stored session name.
+        repoPath:
+          type: string
+          description: Repository path on the backend.
+        machine:
+          type: string
+          description: Name of the local Shepherd instance.
+        observedAt:
+          type: integer
+          description: Snapshot time in Unix milliseconds on the backend.
+        result:
+          $ref: "#/components/schemas/AttentionResearchResult"
+    AttentionResearchResult:
+      type: object
+      additionalProperties: false
+      required:
+        - resultRef
+        - url
+      properties:
+        resultRef:
+          type: string
+          description: Opaque reference stable across observations and archival of the session.
+        url:
+          type: string
+          description: URL of the verified Research publication.
     AttentionPlanApproval:
       type: object
       additionalProperties: false
@@ -12760,7 +12808,7 @@ paths:
   /api/attention:
     post:
       operationId: getSessionAttention
-      description: Read-only snapshot for known session UUIDs on this backend. Accepts Read scope and applies the token's repository grant before reading session metadata. Returns one entry per input, preserving order and duplicates and normalizing UUIDs to lowercase. Unavailable entries also cover unknown, out-of-grant, archived and remote sessions. A turn ending alone has no effect on attention. Current entries include any confirmed open native questions and pending native or Shepherd plan approvals. Request bodies are limited to 4096 bytes.
+      description: Read-only snapshot for known session UUIDs on this backend. Accepts Read scope and applies the token's repository grant before reading session metadata. Returns one entry per input, preserving order and duplicates and normalizing UUIDs to lowercase. Unavailable entries cover unknown, out-of-grant and remote sessions, and archived sessions without a verified result. Current entries include any confirmed open native questions and pending native or Shepherd plan approvals. A verified Research result is available on current and archived entries. A turn ending alone has no effect on attention or results. Request bodies are limited to 4096 bytes.
       security:
         - bearerAuth: []
         - cookieAuth: []

@@ -493,7 +493,8 @@ export interface ServiceDeps {
     | "gitCommonDir"
     | "restoreExisting"
     | "createOnBranch"
-  >;
+  > &
+    Partial<Pick<WorktreeMgr, "currentHead">>;
   herdr: Pick<
     HerdrDriver,
     | "start"
@@ -6431,6 +6432,14 @@ export class SessionService {
     return input.issueRef ? withIssueNumber(slug, input.issueRef.number, ISSUE_NAME_MAX) : slug;
   }
 
+  private async researchStart(research: boolean | undefined, wt: WorktreeResult, repoPath: string) {
+    if (!research || !wt.isolated) return {};
+    return {
+      researchStartHead: await this.deps.worktree.currentHead?.(wt.worktreePath, repoPath),
+      researchStartedAt: Date.now(),
+    };
+  }
+
   private async createAgentSession(
     input: StandardCreateInput,
     phases: SpawnPhaseTracker,
@@ -6477,6 +6486,7 @@ export class SessionService {
         this.resolveCreateLaunch(input, wt, promptArg, sessionId, claudeSessionId),
       );
       const codexSpeed = agentProvider === "codex" ? config.defaultCodexSpeed : undefined;
+      const researchStart = await this.researchStart(spawnInput.research, wt, input.repoPath);
       // Auto-refuse surfaces as a throw so the create() caller (route 4xx / drain catch) sees it.
       // The longest phase by far: `herdr.start` waits for herdr to auto-detect a trusted agent,
       // which in practice means waiting out the agent CLI's own startup (bounded at 30s). The
@@ -6552,6 +6562,7 @@ export class SessionService {
         autopilotEnabled: spawnInput.autopilotEnabled ?? null,
         planPhase: planGateOn ? "planning" : null,
         research: spawnInput.research ?? false,
+        ...researchStart,
         epicAuthoring: spawnInput.epicAuthoring ?? false,
         landingRepair: spawnInput.landingRepair ?? false,
         plain: spawnInput.plain ?? false,

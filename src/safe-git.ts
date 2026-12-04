@@ -87,16 +87,25 @@ function safeEnv(env: NodeJS.ProcessEnv | undefined, pin: GitPin | null | undefi
 
 /** Hardened async git. Same options/result as `promisify(execFile)`; stdout is a string unless
  *  the caller asks for a buffer encoding. */
+export function execGit(
+  args: readonly string[],
+  opts: ExecFileOptions & SafeGitOptions & { encoding: "buffer" },
+): Promise<{ stdout: Buffer; stderr: Buffer }>;
+export function execGit(
+  args: readonly string[],
+  opts?: ExecFileOptions & SafeGitOptions & { encoding?: BufferEncoding },
+): Promise<{ stdout: string; stderr: string }>;
 export async function execGit(
   args: readonly string[],
-  opts: ExecFileOptions & SafeGitOptions & { encoding?: BufferEncoding } = {},
-): Promise<{ stdout: string; stderr: string }> {
+  opts: ExecFileOptions & SafeGitOptions = {},
+): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> {
   const { pin, config, ...rest } = opts;
   const r = await execFileP("git", safeGitArgs(args, config), {
     encoding: "utf8",
     ...rest,
     env: safeEnv(rest.env, pin),
   });
+  if (opts.encoding === "buffer") return r;
   return { stdout: String(r.stdout), stderr: String(r.stderr) };
 }
 

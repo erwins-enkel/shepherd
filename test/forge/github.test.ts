@@ -5057,3 +5057,68 @@ test("hasWriteAccess: answers and 404s cache per login for 1h; other errors don'
     setSystemTime();
   }
 });
+
+test("research reports use GraphQL file metadata and include known PRs beyond the branch page", async () => {
+  const branch = "shepherd/report";
+  const report = {
+    number: 31,
+    url: "https://github.com/o/r/pull/31",
+    state: "OPEN",
+    isDraft: false,
+    createdAt: ISSUE_CREATED_AT,
+    headRefName: branch,
+    headRefOid: "a".repeat(40),
+    headRepository: { nameWithOwner: "fork/r" },
+    changedFiles: 1,
+    files: { totalCount: 1, nodes: [{ path: "docs/research/report.md", changeType: "ADDED" }] },
+  };
+  const entry = (number: number, patch: object) => ({
+    ...report,
+    number,
+    url: `https://github.com/o/r/pull/${number}`,
+    ...patch,
+  });
+  const nodes = [
+    entry(42, { headRepository: { nameWithOwner: "foreign/r" } }),
+    entry(41, { changedFiles: 2 }),
+    entry(40, { files: { totalCount: 2, nodes: report.files.nodes } }),
+    entry(39, { files: { totalCount: 1, nodes: [] } }),
+    entry(38, { files: { totalCount: 1, nodes: [{ path: "docs/research/report.md" }] } }),
+    ...["DELETED", "RENAMED"].map((changeType, i) =>
+      entry(37 - i, {
+        files: { totalCount: 1, nodes: [{ path: "docs/research/report.md", changeType }] },
+      }),
+    ),
+    entry(35, { isDraft: true }),
+    entry(34, { headRefName: "another" }),
+    entry(33, { state: "CLOSED" }),
+    entry(32, { createdAt: "2023-01-01T00:00:00Z", state: "MERGED" }),
+  ];
+  const { run, calls } = fakeRunner({
+    "api graphql": JSON.stringify({
+      data: {
+        repository: { pullRequests: { nodes }, known0: report, known1: nodes.at(-1), known2: null },
+        rateLimit: { cost: 1, remaining: 100 },
+      },
+    }),
+  });
+  const forge = new GithubForge("o/r", {}, run, "fork/r");
+
+  expect(await forge.prResearchReportCandidates(branch, [31, 32, 99, 100])).toEqual(
+    [report, nodes.at(-1)!].map((node) => ({
+      url: node.url,
+      headBranch: branch,
+      headSha: node.headRefOid,
+      createdAt: Date.parse(node.createdAt),
+      path: "docs/research/report.md",
+    })),
+  );
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toContain(`head=${branch}`);
+  expect(calls[0]).toContain("n0=31");
+  expect(calls[0]).not.toContain("n3=100");
+  const query = calls[0]!.find((arg) => arg.startsWith("query="))!;
+  expect(query).toContain("first:30");
+  expect(query).toContain("nodes{path changeType}");
+  expect(query).not.toMatch(/\b(?:body|patch|text)\b/);
+});

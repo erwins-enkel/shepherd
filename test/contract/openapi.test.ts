@@ -2226,11 +2226,64 @@ describe("session attention", () => {
         sessions: Array<{
           id: string;
           availability: string;
+          title?: string;
+          repoPath?: string;
+          machine?: string;
+          observedAt?: number;
+          result?: { resultRef: string; url: string };
           planApprovals?: Array<{ source: string; decisionRef: string }>;
         }>;
       };
     };
   }
+
+  test("session attention projects a report beside a pending decision and keeps it after archive", async () => {
+    const report = s.deps.store.create({
+      name: "Research report",
+      repoPath: s.validRepo,
+      prompt: "PRIVATE_REPORT_PROMPT",
+      baseBranch: "main",
+      branch: "shepherd/report",
+      worktreePath: join(s.validRepo, "report"),
+      isolated: true,
+      herdrSession: "default",
+      herdrAgentId: "report",
+      research: true,
+    });
+    const waiting = planSession("Report decision");
+    const reportUrl = "https://github.com/o/r/pull/42";
+    const snapshot = planSnapshot([report.id, waiting.id, report.id]);
+    try {
+      s.deps.store.recordResearchResultUrl(report.id, report.repoPath, report.branch!, reportUrl);
+      s.deps.store.putPlanGate({ ...approvedGate, sessionId: waiting.id }, "report-next");
+      const first = await snapshot();
+      const current = first.sessions[0];
+      const result = current?.result;
+      expect(result?.resultRef).toMatch(/^[a-f0-9]{64}$/);
+      expect(result).toEqual({ resultRef: expect.any(String), url: reportUrl });
+      expect(current?.availability).toBe("current");
+      expect(first.sessions[1]?.planApprovals?.[0]?.decisionRef).toMatch(/^[a-f0-9]{64}$/);
+      expect(first.sessions[2]).toEqual(current);
+
+      s.deps.store.archive(report.id);
+      expect(s.deps.store.getSessionGitCache(report.id)).toBeNull();
+      const archived = await snapshot();
+      expect(archived.sessions[0]).toEqual({
+        id: report.id,
+        availability: "archived",
+        title: report.name,
+        repoPath: report.repoPath,
+        machine: current?.machine,
+        observedAt: expect.any(Number),
+        result,
+      });
+      expect(archived.sessions[2]).toEqual(archived.sessions[0]);
+      expect(archived.sessions[1]?.planApprovals).toEqual(first.sessions[1]?.planApprovals);
+    } finally {
+      s.deps.store.archive(report.id);
+      s.deps.store.archive(waiting.id);
+    }
+  });
 
   test("projects both plan approval sources and binds successors to positioned outcomes", async () => {
     const approved = planSession("history-approved");

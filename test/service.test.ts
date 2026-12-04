@@ -140,7 +140,7 @@ test("createSession: names, makes worktree, starts herdr, persists", async () =>
 
 /** A create-path service whose worktree reports `head` as the new worktree's HEAD, recording
  *  every worktree call so a test can see which base was used and whether anything was rolled back. */
-function baseCommitHarness(head: string | null) {
+function baseCommitHarness(head: string | null, onSpawn?: () => void) {
   const store = new SessionStore(":memory:");
   const calls = { ensureBaseRef: 0, ensureCommit: [] as string[], createBase: "", removed: 0 };
   const service = new SessionService({
@@ -164,20 +164,24 @@ function baseCommitHarness(head: string | null) {
           baseCommit: head,
         };
       },
+      currentHead: async () => head,
       remove: () => {
         calls.removed++;
       },
     } as any,
     herdr: {
-      start: async (_name: string, cwd: string) => ({
-        terminalId: "term_b",
-        cwd,
-        agent: "claude",
-        agentStatus: "working",
-        paneId: "p",
-        tabId: "t",
-        workspaceId: "w",
-      }),
+      start: async (_name: string, cwd: string) => {
+        onSpawn?.();
+        return {
+          terminalId: "term_b",
+          cwd,
+          agent: "claude",
+          agentStatus: "working",
+          paneId: "p",
+          tabId: "t",
+          workspaceId: "w",
+        };
+      },
       listAsync: async () => [],
     } as any,
   });
@@ -199,6 +203,26 @@ test("createSession: records the worktree's HEAD as the session's base commit (#
   expect(calls.createBase).toBe("f".repeat(40)); // the freshened upstream tip, as before
   expect(s.baseCommit).toBe(head);
   expect(store.get(s.id)?.baseCommit).toBe(head);
+});
+
+test("research report start is recorded before an agent can publish during spawn", async () => {
+  const startedAt = 1_800_000_000_000;
+  const publishedAt = startedAt + 2_000;
+  let now = startedAt;
+  const clock = spyOn(Date, "now").mockImplementation(() => now);
+  try {
+    const head = "c".repeat(40);
+    const { store, service, input } = baseCommitHarness(head, () => {
+      now += 5_000;
+    });
+    const s = await service.create({ ...input, research: true });
+    const proof = store.getResearchResultState(s.id);
+    expect(proof).toEqual({ startedAt, startHead: head, url: null });
+    expect(proof!.startedAt!).toBeLessThan(publishedAt);
+    expect(s.createdAt).toBeGreaterThan(publishedAt);
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 test("createSession: an explicit base commit is used as-is, never freshened (#2761)", async () => {

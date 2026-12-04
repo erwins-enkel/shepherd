@@ -1333,7 +1333,11 @@ const service = new SessionService({
     store.setSetting(`codexCapacityResume:${s.id}`, "");
     // A scheduled no-op run's paper trail is its run-history summary (#3469): no recap spawn.
     const recap = reason === "noop" ? null : recapService.considerForArchive(s);
-    return Promise.all([recap, snapshotSessionUsage(s, store)]).then(() => {});
+    const report =
+      s.research && s.isolated && !store.getResearchResultState(s.id)?.url
+        ? prPoller.pollNow(s.id, { forceResearchReport: true })
+        : null;
+    return Promise.allSettled([recap, report, snapshotSessionUsage(s, store)]).then(() => {});
   },
 });
 // A live assistant spawned by an older build re-reads this file mid-session: bring its rules up to
@@ -2159,7 +2163,7 @@ const prFreshness = (path: string): string | null => {
 };
 // #3831: shared by the poller and the on-demand /git read, so a PR is re-run at most once.
 const ciStartupFailure = new CiStartupFailureService();
-const prPoller = new PrPoller(
+const prPoller: PrPoller = new PrPoller(
   store,
   resolveForge,
   (id, git) => events.emit("session:git", { id, git }),
@@ -2183,6 +2187,7 @@ const prPoller = new PrPoller(
   () => fingerprint.belowReserve(), // below the GraphQL reserve: background PR polling pauses
   (repoPath) => repoWarmth.isWarmPath(repoPath), // full sweep skips sessions in cold repos (#2837)
   ciStartupFailure, // #3831: a CI run that failed before any job is re-run once, then reads red
+  worktree,
 );
 deferredStarts.push(() => {
   labelGhCalls("pr-poller:full");

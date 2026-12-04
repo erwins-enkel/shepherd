@@ -17,7 +17,7 @@
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
 import { OwnerOnlyFileError, readOwnerOnlyFile } from "./owner-only-file";
 import { remoteUrl } from "./forge";
-import { parseRemote } from "./forge/remote";
+import { parseGithubSlug, parseRemote, type GithubRepo } from "./forge/remote";
 import {
   AGENT_GH_APP_ID_ENV,
   AGENT_GH_APP_KEY_FILE_ENV,
@@ -27,6 +27,7 @@ import {
 } from "./agent-gh-env";
 
 export { AGENT_GH_APP_ID_ENV, AGENT_GH_APP_KEY_FILE_ENV, type GhOptInPermission };
+export { parseGithubSlug, type GithubRepo } from "./forge/remote";
 
 const GITHUB_API = "https://api.github.com";
 /** One deadline for all API calls of a single mint, so a GitHub outage delays a spawn ≤ this. */
@@ -61,11 +62,6 @@ export interface AgentGhAppTokenOptions {
  *  or why one could not be (it then stays valid until it expires, ≤ 1 h). */
 export type ReleaseSessionResult = { ok: true; revoked: number } | { ok: false; failure: string };
 
-export interface GithubRepo {
-  owner: string;
-  name: string;
-}
-
 /** A minted installation token and when GitHub expires it (epoch ms). */
 export interface AgentGhAppToken {
   token: string;
@@ -92,16 +88,6 @@ export class GithubAppConfigError extends Error {
 
 /** HTTP statuses that mean the App/installation itself is refused (see GithubAppConfigError). */
 const CONFIG_STATUSES = new Set([401, 404, 422]);
-
-/** `owner/name` → its parts when both are valid GitHub names (they land in API paths); else null. */
-export function parseGithubSlug(slug: string): GithubRepo | null {
-  const [owner, name, ...rest] = slug.split("/");
-  if (rest.length > 0 || !owner || !name) return null;
-  if (!/^[A-Za-z0-9-]+$/.test(owner) || !/^[A-Za-z0-9._-]+$/.test(name) || /^\.+$/.test(name)) {
-    return null;
-  }
-  return { owner, name };
-}
 
 /**
  * The GitHub repo of `repoPath`'s `origin` remote, or null when origin is absent or not on

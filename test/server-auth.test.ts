@@ -1,4 +1,4 @@
-import { test, expect, beforeEach, afterEach } from "bun:test";
+import { test, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import { SessionStore } from "../src/store";
 import { SessionService } from "../src/service";
 import { EventHub } from "../src/events";
@@ -10,6 +10,7 @@ import type { TokenScope } from "../src/token-scopes";
 import { BrowserTokenSigner } from "../src/browser-token";
 import { ASSISTANT_INGRESS_HEADER } from "../src/assistant-ingress";
 import { loopbackV6Available } from "../src/preview";
+import { defaultInstanceName } from "../src/remote-instances/identity";
 
 const SECRET = "test-cookie-signing-secret";
 const PASSWORD = "operator-password";
@@ -73,13 +74,20 @@ afterEach(() => {
 
 // ── gate: cookie OR token, else 401 ─────────────────────────────────────────
 
-test("gate: a valid session cookie passes (GET /api/me → 200 authenticated)", async () => {
-  const app = makeApp(makeDeps());
+test("gate: a valid cookie reads /api/me without initializing the instance ID", async () => {
+  const deps = makeDeps();
+  const write = spyOn(deps.store, "setSetting");
+  const app = makeApp(deps);
   const res = await app.fetch(
     new Request("http://x/api/me", { headers: cookieHeader(signCookie(SECRET)) }),
   );
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ authenticated: true });
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  expect(await res.json()).toEqual({
+    authenticated: true,
+    backend: { name: defaultInstanceName() },
+  });
+  expect(write).not.toHaveBeenCalled();
 });
 
 test("herdr recovery mutations require operator authentication and an allowed origin", async () => {

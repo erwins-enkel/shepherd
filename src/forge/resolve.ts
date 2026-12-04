@@ -16,6 +16,8 @@ export interface ForgeResolverDeps {
   makeLocalForge: (dir: string) => LocalForge;
 }
 
+export type ResolveForge = (dir: string, opts?: { fresh?: boolean }) => GitForge | null;
+
 /** Default window before a negative (null) forge result is re-probed. */
 const DEFAULT_NEGATIVE_TTL_MS = 30_000;
 
@@ -81,11 +83,11 @@ export function makeForgeMemo(
  *  - `forgeMemo`: detectForge memoization — positives cached for the process
  *    lifetime, negatives re-probed after a TTL (see `makeForgeMemo`).
  */
-export function makeForgeResolver(deps: ForgeResolverDeps): (dir: string) => GitForge | null {
+export function makeForgeResolver(deps: ForgeResolverDeps): ResolveForge {
   const localForgeCache = new Map<string, LocalForge>();
   const forgeMemo = makeForgeMemo(deps.detectForge);
 
-  return (dir: string): GitForge | null => {
+  return (dir, opts) => {
     const { repoMode } = deps.getRepoConfig(dir);
 
     if (repoMode === "lightweight") {
@@ -98,19 +100,20 @@ export function makeForgeResolver(deps: ForgeResolverDeps): (dir: string) => Git
     }
 
     // forge mode — memoized detectForge (positives permanent, negatives TTL-bounded)
-    return forgeMemo(dir);
+    return opts?.fresh ? deps.detectForge(dir) : forgeMemo(dir);
   };
 }
 
 /**
  * Wire `makeForgeResolver` for production use (index.ts).
- * Returns the same `(dir) => GitForge | null` shape the rest of the app expects.
+ * The ordinary resolver call uses the memo. Publishing report content requests fresh detection
+ * without changing the memoized adapter.
  */
 export function makeProductionForgeResolver(
   store: ForgeResolverStore,
   forges: ForgeMap,
   deps?: ForgeDeps,
-): (dir: string) => GitForge | null {
+): ResolveForge {
   return makeForgeResolver({
     getRepoConfig: (dir) => store.getRepoConfig(dir),
     detectForge: (dir) => detectForge(dir, forges, deps),

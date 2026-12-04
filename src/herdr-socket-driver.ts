@@ -26,6 +26,7 @@ import {
   type HerdrStartOptions,
   type HerdrTab,
   type IHerdrDriver,
+  type PositionedPaneHistory,
 } from "./herdr";
 import type { RequestPaneAgentState } from "./generated/herdr-protocol";
 import { config, HERDR_SOCKET_SUPPORTED_PROTOCOLS } from "./config";
@@ -89,6 +90,107 @@ export class SocketHerdrDriver implements IHerdrDriver {
     return parseReadText(
       await this.client.request("agent.read", { target: resolved, source, lines, format: "text" }),
     );
+  }
+
+  async readRecentHistory(
+    target: string,
+    visible: string,
+    menuRow: number,
+    previousBoundary?: number,
+  ): Promise<PositionedPaneHistory | null> {
+    const paneId = await this.resolveTarget(target);
+    if (!paneId) return null;
+    const revision = await this.paneHistoryRevision(paneId, 0);
+    const frame = await this.paneHistoryGeometry(paneId);
+    if (!frame || frame.scroll.offset_from_bottom !== 0 || menuRow >= frame.scroll.viewport_rows)
+      return null;
+    const snapshot = await this.client.request("agent.read", {
+      target: paneId,
+      source: "visible",
+      format: "text",
+    });
+    if (
+      snapshot.type !== "pane_read" ||
+      snapshot.read.pane_id !== paneId ||
+      snapshot.read.text !== visible
+    )
+      return null;
+    const boundary = frame.scroll.max_offset_from_bottom + menuRow;
+    const start = previousBoundary ?? boundary;
+    if (start < 1 || boundary < start || boundary - start > 200) return null;
+    const select = (from: number, until: number) =>
+      this.readPaneHistoryRows(paneId, revision, from, until);
+    const [origin, preceding, previous] = await Promise.all([
+      select(0, 1),
+      select(Math.max(0, boundary - 8), boundary),
+      previousBoundary === undefined
+        ? null
+        : Promise.all([select(Math.max(0, start - 8), start), select(start, boundary)]),
+    ]);
+    const finalFrame = await this.paneHistoryGeometry(paneId);
+    const finalRevision = await this.paneHistoryRevision(paneId, 0);
+    if (
+      !origin.trim() ||
+      !preceding.trim() ||
+      revision !== finalRevision ||
+      JSON.stringify(frame) !== JSON.stringify(finalFrame)
+    )
+      return null;
+    return {
+      paneId,
+      terminalId: frame.terminalId,
+      width: frame.width,
+      boundary,
+      origin,
+      preceding,
+      previous: previous ? { preceding: previous[0], appended: previous[1] } : null,
+    };
+  }
+
+  private async paneHistoryGeometry(paneId: string) {
+    const info = await this.client.request("pane.get", { pane_id: paneId });
+    const layout = await this.client.request("pane.layout", { pane_id: paneId });
+    if (info.type !== "pane_info" || !info.pane.scroll || layout.type !== "pane_layout")
+      return null;
+    const pane = layout.layout.panes.find((candidate) => candidate.pane_id === paneId);
+    return pane
+      ? { terminalId: info.pane.terminal_id, scroll: info.pane.scroll, width: pane.rect.width }
+      : null;
+  }
+
+  private async paneHistoryRevision(paneId: string, row: number): Promise<number> {
+    const result = await this.client.request("pane.copy_motion", {
+      pane_id: paneId,
+      cursor: { row, col: 0 },
+      motion: "line_end",
+    });
+    if (result.type !== "pane_copy_motion") throw new Error("invalid pane revision");
+    return result.content_revision;
+  }
+
+  private async readPaneHistoryRows(
+    paneId: string,
+    revision: number,
+    from: number,
+    until: number,
+  ): Promise<string> {
+    if (from === until) return "";
+    const last = await this.client.request("pane.copy_motion", {
+      pane_id: paneId,
+      content_revision: revision,
+      cursor: { row: until - 1, col: 0 },
+      motion: "line_end",
+    });
+    if (last.type !== "pane_copy_motion" || last.cursor.row !== until - 1)
+      throw new Error("invalid pane history boundary");
+    const result = await this.client.request("pane.selection.read", {
+      pane_id: paneId,
+      content_revision: revision,
+      anchor: { row: from, col: 0 },
+      cursor: last.cursor,
+    });
+    if (result.type !== "pane_selection") throw new Error("invalid pane history selection");
+    return result.text;
   }
 
   /**

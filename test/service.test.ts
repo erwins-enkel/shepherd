@@ -140,7 +140,7 @@ test("createSession: names, makes worktree, starts herdr, persists", async () =>
 
 /** A create-path service whose worktree reports `head` as the new worktree's HEAD, recording
  *  every worktree call so a test can see which base was used and whether anything was rolled back. */
-function baseCommitHarness(head: string | null) {
+function baseCommitHarness(head: string | null, onSpawn?: () => void) {
   const store = new SessionStore(":memory:");
   const calls = { ensureBaseRef: 0, ensureCommit: [] as string[], createBase: "", removed: 0 };
   const service = new SessionService({
@@ -164,20 +164,24 @@ function baseCommitHarness(head: string | null) {
           baseCommit: head,
         };
       },
+      currentHead: async () => head,
       remove: () => {
         calls.removed++;
       },
     } as any,
     herdr: {
-      start: async (_name: string, cwd: string) => ({
-        terminalId: "term_b",
-        cwd,
-        agent: "claude",
-        agentStatus: "working",
-        paneId: "p",
-        tabId: "t",
-        workspaceId: "w",
-      }),
+      start: async (_name: string, cwd: string) => {
+        onSpawn?.();
+        return {
+          terminalId: "term_b",
+          cwd,
+          agent: "claude",
+          agentStatus: "working",
+          paneId: "p",
+          tabId: "t",
+          workspaceId: "w",
+        };
+      },
       listAsync: async () => [],
     } as any,
   });
@@ -199,6 +203,26 @@ test("createSession: records the worktree's HEAD as the session's base commit (#
   expect(calls.createBase).toBe("f".repeat(40)); // the freshened upstream tip, as before
   expect(s.baseCommit).toBe(head);
   expect(store.get(s.id)?.baseCommit).toBe(head);
+});
+
+test("research report start is recorded before an agent can publish during spawn", async () => {
+  const startedAt = 1_800_000_000_000;
+  const publishedAt = startedAt + 2_000;
+  let now = startedAt;
+  const clock = spyOn(Date, "now").mockImplementation(() => now);
+  try {
+    const head = "c".repeat(40);
+    const { store, service, input } = baseCommitHarness(head, () => {
+      now += 5_000;
+    });
+    const s = await service.create({ ...input, research: true });
+    const proof = store.getResearchResultState(s.id);
+    expect(proof).toEqual({ startedAt, startHead: head, url: null });
+    expect(proof!.startedAt!).toBeLessThan(publishedAt);
+    expect(s.createdAt).toBeGreaterThan(publishedAt);
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 test("createSession: an explicit base commit is used as-is, never freshened (#2761)", async () => {
@@ -512,6 +536,8 @@ test("createSession: codex + research → inline research directive, codex varia
   const prompt = codexPrompt(calls.start.argv);
   expect(prompt).toContain("<research-directive>");
   expect(prompt).toContain("attended RESEARCH task");
+  expect(prompt).toContain("$SHEPHERD_SESSION_ID/research-report-issue");
+  expect(prompt).toContain('-H @"$SHEPHERD_INGRESS_HEADER_FILE"');
   expect(prompt).not.toContain("sub-agents");
   // research suppresses the single-PR + autopilot blocks, same as the Claude path.
   expect(prompt).not.toContain("<single-pr-invariant>");
@@ -9507,10 +9533,23 @@ test("composeSystemPrompt: research is the highest-priority directive (suppresse
     buildQueue: "QUEUE",
   });
   expect(sp).toContain("<research-directive>");
+  expect(sp).toContain("$SHEPHERD_SESSION_ID/research-report-issue");
+  expect(sp).toContain('-H @"$SHEPHERD_INGRESS_HEADER_FILE"');
   expect(sp).not.toContain("<autopilot-directive>");
   expect(sp).not.toContain("<plan-gate-directive>");
   expect(sp).not.toContain("<build-queue>");
 });
+
+test.each(["claude", "codex"] as const)(
+  "composeSystemPrompt: %s Research keeps direct issue publication as a safe fallback",
+  (agentProvider) => {
+    const prompt = composeSystemPrompt(false, { research: true, agentProvider });
+    expect(prompt).toContain("GitHub Enterprise or Gitea");
+    expect(prompt).toContain("on 422 or 503");
+    expect(prompt).toContain("On 400 fix the request and retry");
+    expect(prompt).toContain("On 409 or 502, or if the response is lost, retry only this endpoint");
+  },
+);
 
 test("composeSystemPrompt: a non-research call with the same opts still carries plan-gate + build-queue", () => {
   const sp = composeSystemPrompt(true, {

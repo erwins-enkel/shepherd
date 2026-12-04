@@ -221,6 +221,7 @@ import {
 } from "./browser-attach-config";
 import type { PreviewService } from "./preview";
 import { effectiveAutopilot } from "./effective-autopilot";
+import { samePlanApproval, type PlanApprovalIdentity } from "./plan-approval";
 import {
   attendedQuestions,
   CODEX_QUESTION_PROMPT,
@@ -492,7 +493,8 @@ export interface ServiceDeps {
     | "gitCommonDir"
     | "restoreExisting"
     | "createOnBranch"
-  >;
+  > &
+    Partial<Pick<WorktreeMgr, "currentHead">>;
   herdr: Pick<
     HerdrDriver,
     | "start"
@@ -1713,8 +1715,7 @@ export const MANUAL_STEPS_NOTICE =
  * Provider-adjusted: Claude can fan out work to sub-agents (the Task tool); Codex has no sub-agent
  * capability, so its variant drops the "sub-agents" phrasing and tells it to research directly via
  * web search / fetch. The deliverable (report-PR or issue) and the no-code / attended rules are
- * identical across providers. `researchDirective("claude")` is byte-identical to the prior
- * `RESEARCH_DIRECTIVE` constant — keep it that way (Claude regression).
+ * identical across providers.
  */
 function researchDirective(agentProvider: AgentProvider): string {
   const head =
@@ -1730,8 +1731,16 @@ function researchDirective(agentProvider: AgentProvider): string {
     head +
     "- Deliver exactly ONE of: (a) a markdown report written to `docs/research/<slug>.md` and " +
     "opened as a report-only PR — that report file is the ENTIRE diff, no code changes; or (b) a " +
-    "GitHub issue capturing the findings and recommendation. Choose (a) for reference material, " +
+    "tracker issue capturing the findings and recommendation. Choose (a) for reference material, " +
     "(b) for actionable follow-up work.\n" +
+    "- For a github.com tracker, publish (b) via " +
+    "`POST $SHEPHERD_AGENT_API_URL/api/sessions/$SHEPHERD_SESSION_ID/research-report-issue` with " +
+    "JSON `title` and `body` (the Markdown report). " +
+    "With curl, use `-H @\"$SHEPHERD_INGRESS_HEADER_FILE\" -H 'Content-Type: application/json' " +
+    "--data-binary @-` and pass the JSON on stdin. Report the verified URL. " +
+    "Use the tracker's normal issue creation for GitHub Enterprise or Gitea, or on 422 or 503. " +
+    "On 400 fix the request and retry. On 409 or 502, or if the response is lost, " +
+    "retry only this endpoint and report any unresolved error.\n" +
     "- Do NOT open a code pull request and do NOT modify product code. Once your deliverable " +
     "(report PR or issue) is up, you are done.\n" +
     "- You are attended: ask the user on a genuine product/requirements decision; otherwise keep going."
@@ -3342,7 +3351,13 @@ export class SessionService {
   /** #4126: when a steer last set off toward each session (stamped before any await), so the
    *  review-feedback steer can wait until the agent has taken a turn since. In-memory only. */
   readonly #lastSteerAt = new Map<string, number>();
-  private readonly planReleaseInFlight = new Map<string, Promise<boolean>>();
+  private readonly planReleaseInFlight = new Map<
+    string,
+    {
+      approval: PlanApprovalIdentity;
+      result: Promise<boolean>;
+    }
+  >();
 
   /**
    * MCP capabilities of Claude spawns whose store row does not exist yet. `create` pre-generates
@@ -6424,6 +6439,14 @@ export class SessionService {
     return input.issueRef ? withIssueNumber(slug, input.issueRef.number, ISSUE_NAME_MAX) : slug;
   }
 
+  private async researchStart(research: boolean | undefined, wt: WorktreeResult, repoPath: string) {
+    if (!research || !wt.isolated) return {};
+    return {
+      researchStartHead: await this.deps.worktree.currentHead?.(wt.worktreePath, repoPath),
+      researchStartedAt: Date.now(),
+    };
+  }
+
   private async createAgentSession(
     input: StandardCreateInput,
     phases: SpawnPhaseTracker,
@@ -6470,6 +6493,7 @@ export class SessionService {
         this.resolveCreateLaunch(input, wt, promptArg, sessionId, claudeSessionId),
       );
       const codexSpeed = agentProvider === "codex" ? config.defaultCodexSpeed : undefined;
+      const researchStart = await this.researchStart(spawnInput.research, wt, input.repoPath);
       // Auto-refuse surfaces as a throw so the create() caller (route 4xx / drain catch) sees it.
       // The longest phase by far: `herdr.start` waits for herdr to auto-detect a trusted agent,
       // which in practice means waiting out the agent CLI's own startup (bounded at 30s). The
@@ -6545,6 +6569,7 @@ export class SessionService {
         autopilotEnabled: spawnInput.autopilotEnabled ?? null,
         planPhase: planGateOn ? "planning" : null,
         research: spawnInput.research ?? false,
+        ...researchStart,
         epicAuthoring: spawnInput.epicAuthoring ?? false,
         landingRepair: spawnInput.landingRepair ?? false,
         plain: spawnInput.plain ?? false,
@@ -10087,33 +10112,46 @@ export class SessionService {
    */
   async releasePlanGate(
     id: string,
-    opts: { automatic?: boolean; skipEffortSwitch?: boolean } = {},
+    opts: { automatic?: boolean; skipEffortSwitch?: boolean; approval?: PlanApprovalIdentity } = {},
   ): Promise<boolean> {
     if (
       this.isProviderHandoffHeld(id) ||
       (opts.automatic && this.deps.store.providerHandoffAutomationHeld(id))
     )
       return false;
+    const approval = this.deps.store.getPlanGateApproval(id);
+    if (!approval || (opts.approval && !samePlanApproval(approval, opts.approval))) return false;
     const pending = this.planReleaseInFlight.get(id);
-    if (pending) return pending;
+    if (pending) return samePlanApproval(pending.approval, approval) && pending.result;
+    const s = this.deps.store.get(id);
     // "Go at planning effort" (#3434): drop the execution selection, then a plain Go.
-    if (opts.skipEffortSwitch && this.deps.store.get(id)?.executionEffort)
+    if (opts.skipEffortSwitch && s?.executionEffort)
       this.deps.store.update(id, { executionEffort: null });
-    const release = this.releasePlanGateInner(id, opts)
+    if (s?.planPhase !== "planning") return false;
+    const release = this.releasePlanGateInner(id, approval, opts)
       .then((released) => {
         if (released && !opts.automatic) this.releaseHandoffSummary(id);
         return released;
       })
-      .finally(() => this.planReleaseInFlight.delete(id));
-    this.planReleaseInFlight.set(id, release);
+      .finally(() => {
+        this.planReleaseInFlight.delete(id);
+        if (this.deps.store.get(id)?.planPhase === "planning")
+          this.deps.events?.emit("session:attention-changed", { id });
+      });
+    this.planReleaseInFlight.set(id, { approval, result: release });
+    this.deps.events?.emit("session:attention-changed", { id });
     return release;
   }
 
-  private async releasePlanGateInner(id: string, opts: { automatic?: boolean }): Promise<boolean> {
+  private async releasePlanGateInner(
+    id: string,
+    approval: PlanApprovalIdentity,
+    opts: { automatic?: boolean },
+  ): Promise<boolean> {
     const s = this.deps.store.get(id);
     if (!s || s.planPhase !== "planning") return false;
     const gate = this.deps.store.getPlanGate(id);
-    if (!gate?.approved) return false;
+    if (!gate?.approved || gate.planHash !== approval.planHash) return false;
     if (!this.hasConversation(s)) return false;
     const { draftMode, buildQueueEnabled } = this.deps.store.getRepoConfig(s.repoPath);
     // Same predicate as agent-control's sessionCapabilities: the session holds the queue tools.
@@ -10124,6 +10162,7 @@ export class SessionService {
       automatic: opts.automatic,
     });
     const effortSwitch = this.#goEffortSwitch(s);
+    if (!samePlanApproval(this.deps.store.getPlanGateApproval(id), approval)) return false;
     const delivered = await this.resumeAndReply(id, steer, {
       automatic: opts.automatic,
       prelude: this.#withGoalArm(s, effortSwitch.prelude),
@@ -10132,15 +10171,13 @@ export class SessionService {
     if (!delivered) return false;
     // A re-review, archive or agent replacement during delivery must keep its newer state.
     const current = this.deps.store.get(id);
-    const currentGate = this.deps.store.getPlanGate(id);
     if (
       !current ||
       current.status === "archived" ||
       current.planPhase !== "planning" ||
       current.codexLaunchId !== s.codexLaunchId ||
       current.claudeSessionId !== s.claudeSessionId ||
-      !currentGate?.approved ||
-      currentGate.planHash !== gate.planHash
+      !samePlanApproval(this.deps.store.getPlanGateApproval(id), approval)
     )
       return false;
     this.#enterExecution(id);
@@ -10162,8 +10199,9 @@ export class SessionService {
   }
 
   /** A Go steer is on its way to the agent: an edit landing now would race it. */
-  isPlanReleaseInFlight(id: string): boolean {
-    return this.planReleaseInFlight.has(id);
+  isPlanReleaseInFlight(id: string, approval?: PlanApprovalIdentity): boolean {
+    const release = this.planReleaseInFlight.get(id);
+    return !!release && (!approval || samePlanApproval(release.approval, approval));
   }
 
   /** Go approves the session's build queue — the approved plan is the reviewed artifact, and

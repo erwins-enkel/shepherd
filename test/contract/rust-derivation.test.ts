@@ -91,6 +91,12 @@ const CLI_V7_OPERATIONS = ["getSessionWorktreeStatus", "getSessionDiff", "getSes
 /** Operator schedules: `schedule ls|add|run` (#3472). */
 const CLI_V8_OPERATIONS = ["listSchedules", "createSchedule", "runScheduleNow"];
 
+/** Attention snapshot for known UUIDs (#4354). */
+const CLI_V9_OPERATIONS = ["getSessionAttention"];
+
+/** Profile connection diagnosis (#4361). */
+const CLI_V10_OPERATIONS = ["getAuthenticatedIdentity", "listRepos"];
+
 function nodes(root: unknown): { path: string; node: Obj }[] {
   const out: { path: string; node: Obj }[] = [];
   const walk = (v: unknown, path: string): void => {
@@ -181,6 +187,8 @@ describe("progenitor (OpenAPI 3.0) derivation", () => {
       ...CLI_V6_OPERATIONS,
       ...CLI_V7_OPERATIONS,
       ...CLI_V8_OPERATIONS,
+      ...CLI_V9_OPERATIONS,
+      ...CLI_V10_OPERATIONS,
     ]) {
       expect(ids).toContain(id);
       expect(RUST_EXCLUDED_OPERATIONS).not.toHaveProperty(id);

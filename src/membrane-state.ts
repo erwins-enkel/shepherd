@@ -306,6 +306,14 @@ async function agentTokenFor(
   return null;
 }
 
+/** Use the membrane's GitHub authentication sources for a repo-bound server-side write. */
+export async function restrictedGhToken(repoPath: string): Promise<string | null> {
+  const token = await agentTokenFor(repoPath, {}, undefined);
+  if (token !== undefined) return token;
+  const stored = (await defaultGhToken()).trim();
+  return GH_TOKEN_RE.test(stored) ? stored : null;
+}
+
 /** The operator's own token for a host file without one (keyring-stored); null — no override —
  *  when the host file already holds a token or none can be read. */
 async function operatorTokenFor(raw: string, deps: MembraneGhDeps): Promise<string | null> {

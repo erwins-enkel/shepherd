@@ -37,6 +37,9 @@ test("repository policy: canonical aliases are exact grants and missing roots fa
 test("repository policy: method and full leaf must match, including normalized separators", () => {
   const policy = (method: string, path: string) =>
     repositoryRoutePolicy(method, new URL(`http://localhost${path}`));
+  expect(policy("POST", "/api/attention")).toEqual({ kind: "body" });
+  expect(policy("GET", "/api/attention")).toBeNull();
+  expect(policy("POST", "/api/attention/extra")).toBeNull();
   expect(policy("GET", "/api//sessions/abc/activity/")).toEqual({ kind: "session", id: "abc" });
   expect(policy("GET", "/api/sessions/abc/worktree/status")).toEqual({
     kind: "session",

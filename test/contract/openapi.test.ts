@@ -14,12 +14,21 @@ import { AGENT_PROVIDERS, DISPATCH_STATES, EFFORTS } from "../../src/types";
 import { WorktreeMissingBaseError } from "../../src/worktree";
 import { CiRestartHolds } from "../../src/ci-restart-hold";
 import { steeringTrend, type SteeringReport } from "../../src/steering-core";
+import { StatusPoller } from "../../src/poller";
+import type { PendingAsk } from "../../src/ask-user-question";
+import type { PositionedPaneHistory } from "../../src/herdr";
+import type { NativeAttentionQuestion } from "../../src/session-attention";
+import { validateHookEvent } from "../../src/hooks-ingest";
+import { CodexCapacityGate } from "../../src/codex-capacity";
+import { planReleaseFingerprint } from "../../src/plan-approval";
+import { collectProviderHandoff } from "../../src/provider-handoff";
+import { gate as approvedGate } from "./plan-fixtures";
 import type {
   RemoteCancelResult,
   RemoteDispatchView,
   RemoteOutcome,
 } from "../../src/remote-instances/dispatch";
-import { FEDERATION_API_VERSION } from "../../src/remote-instances/identity";
+import { FEDERATION_API_VERSION, instanceIdentity } from "../../src/remote-instances/identity";
 import type { Placement } from "../../src/remote-instances/placement";
 import type {
   RemoteInstanceService,
@@ -258,13 +267,16 @@ describe("auth", () => {
     expect(viaBearer.status).toBe(403);
   });
 
-  test("GET /api/me returns current token grants without secrets", async () => {
+  test("GET /api/me returns backend identity and current token grants without secrets", async () => {
+    const { instanceId, name } = instanceIdentity(s.deps.store);
     for (const headers of [bearer(token), { cookie }]) {
       const res = await fetch(`${s.baseUrl}/api/me`, { headers });
       const body = (await validateResponse("GET", "/api/me", res)) as {
+        backend: { instanceId: string; name: string };
         access?: { tokenId: string; repoPaths: string[] | null };
       };
       expect(res.status).toBe(200);
+      expect(body.backend).toEqual({ instanceId, name });
       if ("cookie" in headers) expect(body.access).toBeUndefined();
       else expect(body.access).toMatchObject({ tokenId, repoPaths: null });
     }
@@ -2175,6 +2187,735 @@ describe("contract structure", () => {
     const text = JSON.stringify(c);
     for (const name of Object.keys(c.components.schemas)) {
       expect(text.includes(`#/components/schemas/${name}"`), `unused schema ${name}`).toBe(true);
+    }
+  });
+});
+
+describe("session attention", () => {
+  const path = "/api/attention";
+
+  test("requires an unrestricted Full bearer for peer-local attention", async () => {
+    const body = JSON.stringify({ sessionIds: ["abcd0000-0000-4000-8000-000000000001"] });
+    for (const grant of [
+      s.deps.accessTokens!.mint("restricted Full", null, "full", [s.validRepo]),
+      s.deps.accessTokens!.mint("unrestricted Read", null, "read", null),
+    ]) {
+      try {
+        const res = await fetch(`${s.baseUrl}${path}?host=local`, {
+          method: "POST",
+          headers: { ...bearer(grant.token), "content-type": "application/json" },
+          body,
+        });
+        expect(res.status).toBe(403);
+        await validateResponse("POST", path, res);
+      } finally {
+        s.deps.accessTokens!.revoke(grant.entry.id);
+      }
+    }
+  });
+
+  test("projects valid peer data and keeps a malformed peer row local to its UUID", async () => {
+    const instanceId = "abcd0000-0000-4000-8000-000000000043";
+    const first = "abcd0000-0000-4000-8000-000000000001";
+    const second = "abcd0000-0000-4000-8000-000000000002";
+    const name = "Fixture execution host";
+    const identity = {
+      title: "Synthetic",
+      repoPath: "/peer/repo",
+      machine: name,
+      observedAt: 1796313600000,
+    };
+    const question = {
+      provider: "claude",
+      decisionRef: "a".repeat(64),
+      question: "Proceed?",
+      kind: "freeform",
+      options: [],
+    };
+    const report = { resultRef: "b".repeat(64), url: "https://github.com/example/repo/pull/42" };
+    let rows: Record<string, unknown>[] = [
+      {
+        ...identity,
+        id: first,
+        availability: "current",
+        machineInstanceId: instanceId,
+        attention: "none",
+        nativeQuestions: [{ ...question, prompt: "PRIVATE_PROMPT" }],
+        planApprovals: [{ source: "native", decisionRef: "c".repeat(64) }],
+        result: { ...report, transcript: "PRIVATE_TRANSCRIPT" },
+        extra: "PRIVATE_EXTRA",
+      },
+      {
+        ...identity,
+        id: second,
+        availability: "current",
+        machineInstanceId: instanceId,
+        attention: "none",
+        observedAt: NaN,
+      },
+    ];
+    const peer = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: () => Response.json({ backend: { instanceId, name }, sessions: rows }),
+    });
+    const target = { url: peer.url.origin, token: "fixture-peer-token" };
+    const previous = s.deps.remoteSessions;
+    s.deps.store.insertRemoteInstance({
+      ...target,
+      instanceId,
+      label: null,
+      reportedName: name,
+      createdAt: Date.now(),
+    });
+    s.deps.remoteSessions = {
+      ...previous,
+      route: (id) =>
+        id === first || id === second
+          ? { host: { instanceId, name, platform: "linux" }, target }
+          : null,
+    } as AppDeps["remoteSessions"];
+    const read = async () => {
+      const res = await fetch(s.baseUrl + path, {
+        method: "POST",
+        headers: { ...bearer(token), "content-type": "application/json" },
+        body: JSON.stringify({ sessionIds: [first, second] }),
+      });
+      expect(res.status).toBe(200);
+      return validateResponse("POST", path, res);
+    };
+    try {
+      const error = {
+        id: second,
+        availability: "host_error",
+        machine: name,
+        machineInstanceId: instanceId,
+        reason: "query_failed",
+      };
+      const response = await read();
+      expect(response).toMatchObject({
+        sessions: [
+          {
+            ...identity,
+            id: first,
+            availability: "current",
+            machineInstanceId: instanceId,
+            attention: "none",
+            nativeQuestions: [question],
+            result: report,
+          },
+          error,
+        ],
+      });
+      expect(JSON.stringify(response)).not.toContain("PRIVATE_");
+      rows = [{ ...identity, id: first, availability: "current", attention: "none" }, rows[1]!];
+      expect(await read()).toMatchObject({
+        sessions: [{ id: first, availability: "unavailable" }, error],
+      });
+    } finally {
+      s.deps.remoteSessions = previous;
+      s.deps.store.deleteRemoteInstance(instanceId);
+      peer.stop(true);
+    }
+  });
+
+  function planSession(
+    name: string,
+    repoPath = s.validRepo,
+    provider: "claude" | "codex" = "claude",
+  ) {
+    return s.deps.store.create({
+      name,
+      repoPath,
+      prompt: "PRIVATE_PROMPT",
+      baseBranch: "main",
+      branch: null,
+      worktreePath: join(repoPath, name),
+      isolated: false,
+      herdrSession: "default",
+      herdrAgentId: name,
+      agentProvider: provider,
+      claudeSessionId: `claude-${name}`,
+      codexLaunchId: provider === "codex" ? "PRIVATE_LAUNCH" : undefined,
+      planPhase: "planning",
+    });
+  }
+
+  function planSnapshot(sessionIds: string[]) {
+    const read = s.deps.accessTokens!.mint("attention plans", null, "read", [s.validRepo]).token;
+    return async () => {
+      const response = await fetch(s.baseUrl + path, {
+        method: "POST",
+        headers: { ...bearer(read), "content-type": "application/json", connection: "close" },
+        body: JSON.stringify({ sessionIds }),
+      });
+      expect(response.status).toBe(200);
+      return (await validateResponse("POST", path, response)) as {
+        sessions: Array<{
+          id: string;
+          availability: string;
+          title?: string;
+          repoPath?: string;
+          machine?: string;
+          machineInstanceId?: string;
+          observedAt?: number;
+          result?: { resultRef: string; url: string };
+          planApprovals?: Array<{ source: string; decisionRef: string }>;
+        }>;
+      };
+    };
+  }
+
+  test("session attention projects a report beside a pending decision and keeps it after archive", async () => {
+    const report = s.deps.store.create({
+      name: "Research report",
+      repoPath: s.validRepo,
+      prompt: "PRIVATE_REPORT_PROMPT",
+      baseBranch: "main",
+      branch: "shepherd/report",
+      worktreePath: join(s.validRepo, "report"),
+      isolated: true,
+      herdrSession: "default",
+      herdrAgentId: "report",
+      research: true,
+    });
+    const waiting = planSession("Report decision");
+    const reportUrl = "https://github.com/o/r/pull/42";
+    const snapshot = planSnapshot([report.id, waiting.id, report.id]);
+    try {
+      s.deps.store.recordResearchResultUrl(report.id, report.repoPath, report.branch!, reportUrl);
+      s.deps.store.putPlanGate({ ...approvedGate, sessionId: waiting.id }, "report-next");
+      const first = await snapshot();
+      const current = first.sessions[0];
+      const result = current?.result;
+      expect(result?.resultRef).toMatch(/^[a-f0-9]{64}$/);
+      expect(result).toEqual({ resultRef: expect.any(String), url: reportUrl });
+      expect(current?.availability).toBe("current");
+      expect(first.sessions[1]?.planApprovals?.[0]?.decisionRef).toMatch(/^[a-f0-9]{64}$/);
+      expect(first.sessions[2]).toEqual(current);
+
+      s.deps.store.archive(report.id);
+      expect(s.deps.store.getSessionGitCache(report.id)).toBeNull();
+      const archived = await snapshot();
+      expect(archived.sessions[0]).toEqual({
+        id: report.id,
+        availability: "archived",
+        title: report.name,
+        repoPath: report.repoPath,
+        machine: current?.machine,
+        machineInstanceId: current?.machineInstanceId,
+        observedAt: expect.any(Number),
+        result,
+      });
+      expect(archived.sessions[2]).toEqual(archived.sessions[0]);
+      expect(archived.sessions[1]?.planApprovals).toEqual(first.sessions[1]?.planApprovals);
+    } finally {
+      s.deps.store.archive(report.id);
+      s.deps.store.archive(waiting.id);
+    }
+  });
+
+  test("projects both plan approval sources and binds successors to positioned outcomes", async () => {
+    const approved = planSession("history-approved");
+    const failed = planSession("history-failed");
+    const gate = planSession("gate-attention");
+    const foreign = planSession("gate-foreign", join(s.validRepo, "other"));
+    const verdict = (sessionId: string) => ({
+      ...approvedGate,
+      sessionId,
+      plan: "PRIVATE_PLAN",
+      body: "PRIVATE_BODY",
+    });
+    const menu =
+      "PRIVATE_PANE\nWould you like to proceed?\n❯ 1. Yes, and use auto mode\n  2. Tell Claude what to change";
+    let pane = "Writing the plan";
+    let clock = 50_000;
+    let boundary = 100;
+    let appended = "";
+    const poller = new StatusPoller(
+      s.deps.store,
+      {
+        listAsync: async () =>
+          [approved, failed].map((row) => ({
+            agent: "claude",
+            agentStatus: "working",
+            terminalId: row.herdrAgentId,
+            cwd: row.worktreePath,
+            paneId: row.herdrAgentId,
+            tabId: row.herdrAgentId,
+            workspaceId: "fixture",
+            name: row.name,
+          })),
+        readAsync: async () => pane,
+        readRecentHistory: async (id, _visible, _row, previousBoundary) => ({
+          paneId: id,
+          terminalId: id,
+          width: 100,
+          boundary,
+          origin: "origin",
+          preceding: "before",
+          previous: previousBoundary === undefined ? null : { preceding: "before", appended },
+        }),
+        reportAgentState: async () => {},
+      },
+      () => {},
+      () => {},
+      1000,
+      3000,
+      undefined,
+      () => clock,
+    );
+    const tick = async () => {
+      clock += 3000;
+      await poller.tick();
+    };
+    const originals = { poller: s.deps.poller, planGate: s.deps.planGate };
+    const priorSignals = config.hooksSignals;
+    s.deps.poller = poller;
+    config.hooksSignals = true;
+    let reviewing = false;
+    s.deps.planGate = {
+      consider: async () => "skipped",
+      isReviewing: (id) => reviewing && id === gate.id,
+    };
+    const snapshot = planSnapshot([approved.id, failed.id, gate.id, foreign.id]);
+    try {
+      expect((await snapshot()).sessions[2]?.planApprovals).toBeUndefined();
+      s.deps.store.putPlanGate({ ...verdict(gate.id), approved: false });
+      expect((await snapshot()).sessions[2]?.planApprovals).toBeUndefined();
+      s.deps.store.putPlanGate(verdict(gate.id), "gate-first");
+      s.deps.store.putPlanGate(verdict(foreign.id), "foreign");
+      for (const row of [approved, failed]) {
+        poller.ingestDialogOpen(row.id, "PRIVATE_FIRST");
+        poller.ingestPlan(row.id, "PRIVATE_FIRST", {
+          plan: "PRIVATE_NATIVE_PLAN",
+          truncated: false,
+        });
+      }
+      await tick();
+      expect((await snapshot()).sessions[0]?.planApprovals).toBeUndefined();
+      pane = menu;
+      await tick();
+      const first = await snapshot();
+      const native = first.sessions[0]?.planApprovals?.[0]?.decisionRef ?? "";
+      const shepherd = first.sessions[2]?.planApprovals?.[0]?.decisionRef ?? "";
+      expect(native).toMatch(/^[a-f0-9]{64}$/);
+      expect(shepherd).toMatch(/^[a-f0-9]{64}$/);
+      expect(first.sessions[0]?.planApprovals).toEqual([{ source: "native", decisionRef: native }]);
+      expect(first.sessions[2]?.planApprovals).toEqual([
+        { source: "shepherd", decisionRef: shepherd },
+      ]);
+      expect(first.sessions[3]).toEqual({ id: foreign.id, availability: "unavailable" });
+      expect(JSON.stringify(first)).not.toContain("PRIVATE_");
+      expect((await snapshot()).sessions.map((row) => row.planApprovals)).toEqual(
+        first.sessions.map((row) => row.planApprovals),
+      );
+      reviewing = true;
+      expect((await snapshot()).sessions[2]?.planApprovals).toBeUndefined();
+      reviewing = false;
+      for (const row of [approved, failed]) {
+        poller.ingestDialogOpen(row.id, "PRIVATE_NEXT");
+        poller.ingestPlan(row.id, "PRIVATE_NEXT");
+        const event = validateHookEvent({
+          hook_event_name: row.id === approved.id ? "PostToolUse" : "PostToolUseFailure",
+          tool_use_id: "PRIVATE_FIRST",
+          tool_name: "ExitPlanMode",
+          session_id: "claude",
+        })!;
+        poller.ingestDialogClosed(row.id, event.toolUseId);
+        poller.resolvePlan(
+          row.id,
+          event.toolUseId,
+          event.event === "PostToolUse" && event.status === "ok",
+        );
+      }
+      await tick();
+      expect((await snapshot()).sessions[0]?.planApprovals).toBeUndefined();
+      boundary += 4;
+      appended = "Unrelated output";
+      await tick();
+      expect((await snapshot()).sessions[0]?.planApprovals).toBeUndefined();
+      appended = "Exited plan mode";
+      s.deps.store.putPlanGate(verdict(gate.id), "gate-next");
+      await tick();
+      const next = await snapshot();
+      expect(next.sessions[0]?.planApprovals?.[0]?.decisionRef).toMatch(/^[a-f0-9]{64}$/);
+      expect(next.sessions[0]?.planApprovals?.[0]?.decisionRef).not.toBe(native);
+      expect(next.sessions[1]?.planApprovals).toBeUndefined();
+      expect(next.sessions[2]?.planApprovals?.[0]?.decisionRef).toMatch(/^[a-f0-9]{64}$/);
+      expect(next.sessions[2]?.planApprovals?.[0]?.decisionRef).not.toBe(shepherd);
+      s.deps.store.setPlanPhase(gate.id, "executing");
+      expect((await snapshot()).sessions[2]?.planApprovals).toBeUndefined();
+    } finally {
+      Object.assign(s.deps, originals);
+      config.hooksSignals = priorSignals;
+      for (const row of [approved, failed, gate, foreign]) s.deps.store.archive(row.id);
+    }
+  });
+
+  test("only a live automatic continuation suppresses an approved gate", async () => {
+    const row = planSession("capacity-gate", s.validRepo, "codex");
+    s.deps.store.setProviderSessionId(row.id, "PRIVATE_CONVERSATION");
+    s.deps.store.setAutopilotState(row.id, { enabled: true });
+    const gate = { ...approvedGate, sessionId: row.id };
+    s.deps.store.putPlanGate(gate, "first");
+    const fingerprint = planReleaseFingerprint(s.deps.store.getPlanGateApproval(row.id)!);
+    const deps = {
+      store: s.deps.store,
+      reset: {
+        ensureCapacity: async () => {},
+        canRun: () => false,
+        currentAccountId: () => "account",
+        setWaitingCount: () => {},
+      },
+    };
+    new CodexCapacityGate(deps).defer({
+      owner: "planRelease",
+      key: `planRelease:${row.id}`,
+      target: row.id,
+      provider: "codex",
+      model: row.model,
+      fingerprint,
+    });
+    const persisted = new CodexCapacityGate(deps);
+    const originals = {
+      readCodexAuthMode: s.deps.readCodexAuthMode,
+      planReleaseIntents: s.deps.planReleaseIntents,
+      planGate: s.deps.planGate,
+    };
+    let auth: "chatgpt" | "apikey" = "chatgpt";
+    let activeRetry = false;
+    s.deps.readCodexAuthMode = () => auth;
+    s.deps.planReleaseIntents = () => persisted.pending();
+    s.deps.planGate = {
+      consider: async () => "skipped",
+      isRetryingRelease: (id, approval) =>
+        activeRetry && id === row.id && approval.occurrence === "review:next",
+    };
+    const snapshot = planSnapshot([row.id]);
+    try {
+      expect((await snapshot()).sessions[0]?.planApprovals).toBeUndefined();
+      auth = "apikey";
+      const opened = (await snapshot()).sessions[0]?.planApprovals?.[0]?.decisionRef;
+      expect(opened).toMatch(/^[a-f0-9]{64}$/);
+      expect(persisted.pending()).toHaveLength(1);
+      auth = "chatgpt";
+      s.deps.store.putPlanGate(gate, "next");
+      const next = (await snapshot()).sessions[0]?.planApprovals?.[0]?.decisionRef;
+      expect(next).toMatch(/^[a-f0-9]{64}$/);
+      expect(next).not.toBe(opened);
+      persisted.forget(row.id);
+      activeRetry = true;
+      expect((await snapshot()).sessions[0]?.planApprovals).toBeUndefined();
+      activeRetry = false;
+      expect((await snapshot()).sessions[0]?.planApprovals?.[0]?.decisionRef).toBe(next);
+
+      const current = s.deps.store.get(row.id)!;
+      const packet = collectProviderHandoff({
+        session: current,
+        id: "observed-handoff",
+        targetProvider: "codex",
+        now: 1,
+        messages: {
+          messages: [],
+          awaitingInput: false,
+          pendingQuestion: null,
+          unavailable: "no-transcript",
+        },
+        queue: s.deps.store.getBuildQueue(row.id),
+      });
+      s.deps.store.putProviderHandoff({
+        id: packet.id,
+        sessionId: row.id,
+        requestId: "request",
+        choice: "codex",
+        phase: "observed",
+        targetRun: null,
+        packet,
+        updatedAt: 1,
+        waitingForOperator: true,
+      });
+      const approval = s.deps.store.getPlanGateApproval(row.id)!;
+      persisted.defer({
+        owner: "planRelease",
+        key: `planRelease:${row.id}`,
+        target: row.id,
+        provider: "codex",
+        model: current.model,
+        fingerprint: planReleaseFingerprint(approval),
+      });
+      expect(await s.deps.service.releasePlanGate(row.id, { automatic: true, approval })).toBe(
+        false,
+      );
+      expect(s.deps.store.getPlanGate(row.id)?.effortSwitchError).toBeNull();
+      expect((await snapshot()).sessions[0]?.planApprovals?.[0]?.decisionRef).toBe(next);
+    } finally {
+      Object.assign(s.deps, originals);
+      persisted.forget(row.id);
+      s.deps.store.archive(row.id);
+    }
+  });
+
+  test("reports only confirmed native occurrences through separate Read connections", async () => {
+    const makeSession = (agentProvider: "claude" | "codex", tag: string) =>
+      s.deps.store.create({
+        name: `Native question ${tag}`,
+        prompt: "private prompt",
+        repoPath: s.validRepo,
+        baseBranch: "main",
+        branch: null,
+        worktreePath: join(s.validRepo, tag),
+        isolated: false,
+        herdrSession: "default",
+        herdrAgentId: tag,
+        agentProvider,
+      });
+    const claude = makeSession("claude", "ask-a");
+    const other = makeSession("claude", "ask-b");
+    const codex = makeSession("codex", "ask-c");
+    const sessions = [claude, other, codex];
+    const ask: PendingAsk = {
+      toolUseId: "PRIVATE_TOOL_ID",
+      nearbyMessage: "PRIVATE_NEARBY",
+      questions: [
+        {
+          question: "Pick a color?",
+          header: "Color",
+          multiSelect: true,
+          options: [
+            { label: "Red", description: "PRIVATE_DESCRIPTION", preview: "PRIVATE_PREVIEW" },
+            { label: "Blue", description: "" },
+          ],
+        },
+      ],
+    };
+    const menu =
+      "PRIVATE_TAIL\nPick a color?\n❯ 1. Red\n  2. Blue\nEnter to select · Esc to cancel";
+    let pane = menu.replace("Pick a color?", "Allow the command?");
+    let clock = 50_000;
+    const receipt = "● User answered Claude's questions:\n  ⎿ · Pick a color? → Blue";
+    let history: PositionedPaneHistory = {
+      paneId: "ask-a",
+      terminalId: "ask-a",
+      width: 100,
+      boundary: 1000,
+      origin: "first rows",
+      preceding: "original boundary",
+      previous: null,
+    };
+    const poller = new StatusPoller(
+      s.deps.store,
+      {
+        listAsync: async () =>
+          sessions.map((session) => ({
+            agent: session.agentProvider ?? "claude",
+            agentStatus: "working",
+            terminalId: session.herdrAgentId,
+            cwd: session.worktreePath,
+            paneId: session.herdrAgentId,
+            tabId: session.herdrAgentId,
+            workspaceId: "fixture",
+            name: session.name,
+          })),
+        readAsync: async (id) => (id === claude.herdrAgentId ? pane : menu),
+        readRecentHistory: async () => history,
+        reportAgentState: async () => {},
+      },
+      () => {},
+      () => {},
+      1000,
+      3000,
+      undefined,
+      () => clock,
+    );
+    const tick = async () => {
+      clock += 5000;
+      await poller.tick();
+    };
+    const codexAsk: PendingAsk = {
+      ...ask,
+      questions: [0, 1].map((id) => ({ ...ask.questions[0]!, id: String(id), kind: "single" })),
+    };
+    let visibleCodex = [codexAsk];
+    poller.onNativeAttentionChanged = (id) =>
+      s.deps.events.emit("session:attention-changed", { id });
+    poller.codexQuestions = {
+      refresh: async () => {},
+      observe: () => visibleCodex,
+      pending: () => visibleCodex,
+      recheck: () => null,
+      prune: () => {},
+    };
+    const previousPoller = s.deps.poller;
+    const previousSignals = config.hooksSignals;
+    s.deps.poller = poller;
+    config.hooksSignals = true;
+    try {
+      const read = s.deps.accessTokens!.mint("attention native", null, "read", [s.validRepo]).token;
+      const snapshot = async () => {
+        const response = await fetch(s.baseUrl + path, {
+          method: "POST",
+          headers: { ...bearer(read), "content-type": "application/json", connection: "close" },
+          body: JSON.stringify({ sessionIds: sessions.map(({ id }) => id) }),
+        });
+        expect(response.status).toBe(200);
+        return (await validateResponse("POST", path, response)) as {
+          sessions: { nativeQuestions?: NativeAttentionQuestion[] }[];
+        };
+      };
+      await tick();
+      for (const id of [claude.id, other.id]) {
+        poller.ingestDialogOpen(id);
+        poller.ingestAsk(id, ask);
+      }
+      await tick();
+      expect((await snapshot()).sessions[0]?.nativeQuestions).toBeUndefined();
+      pane = "Pick a color?\n1. Red\n2. Blue\nPaste authentication code\nEsc to cancel";
+      poller.ingestNotification(claude.id, "permission_prompt");
+      await tick();
+      expect((await snapshot()).sessions[0]?.nativeQuestions).toBeUndefined();
+      pane = menu;
+      poller.ingestNotification(claude.id, "permission_prompt");
+      const frames = await collectEvents(s, read, tick);
+      const invalidations = frames.filter((frame) => frame.event === "session:attention-changed");
+      expect(invalidations).toEqual([
+        { event: "session:attention-changed", data: { id: claude.id } },
+      ]);
+      validateEvent("session:attention-changed", invalidations[0]!.data);
+      const first = await snapshot();
+      const ref = first.sessions[0]?.nativeQuestions?.[0]?.decisionRef ?? "";
+      expect(ref).toMatch(/^[a-f0-9]{64}$/);
+      expect(first.sessions[0]?.nativeQuestions).toEqual([
+        {
+          decisionRef: ref,
+          provider: "claude",
+          question: "Pick a color?",
+          kind: "multi",
+          options: ["Red", "Blue"],
+        },
+      ]);
+      expect(first.sessions[1]?.nativeQuestions?.[0]?.decisionRef).not.toBe(ref);
+      expect(first.sessions[2]?.nativeQuestions).toHaveLength(2);
+      const secondCodexRef = first.sessions[2]?.nativeQuestions?.[1]?.decisionRef;
+      expect(secondCodexRef).not.toBe(first.sessions[2]?.nativeQuestions?.[0]?.decisionRef);
+      expect(JSON.stringify(first)).not.toContain("PRIVATE_");
+      visibleCodex = [{ ...codexAsk, questions: [codexAsk.questions[1]!] }];
+      pane =
+        "Review your answers\n│ ● Pick a color?\n→ PRIVATE_ANSWER\nReady to submit your answers?\n❯ 1. Submit answers\n  2. Cancel";
+      await tick();
+      const review = await snapshot();
+      expect(review.sessions[0]?.nativeQuestions?.[0]?.decisionRef).toBe(ref);
+      expect(review.sessions[2]?.nativeQuestions?.[0]?.decisionRef).toBe(secondCodexRef);
+      expect(JSON.stringify(review)).not.toContain("PRIVATE_");
+      poller.ingestDialogClosed(claude.id);
+      poller.resolveAsk(claude.id, ask.toolUseId, { "Pick a color?": "Blue" });
+      poller.ingestDialogOpen(claude.id);
+      poller.ingestAsk(claude.id, { ...ask, toolUseId: "PRIVATE_NEXT_ID" });
+      pane = `${receipt}\n${menu}`;
+      history = { ...history, previous: { preceding: history.preceding, appended: "" } };
+      await tick();
+      expect((await snapshot()).sessions[0]?.nativeQuestions).toBeUndefined();
+      history = {
+        ...history,
+        boundary: 1002,
+        previous: { preceding: history.preceding, appended: receipt },
+      };
+      await tick();
+      const next = (await snapshot()).sessions[0]?.nativeQuestions?.[0]?.decisionRef;
+      expect(next).toMatch(/^[a-f0-9]{64}$/);
+      expect(next).not.toBe(ref);
+      pane = "Interrupted · What should Claude do instead?";
+      await tick();
+      expect((await snapshot()).sessions[0]?.nativeQuestions).toBeUndefined();
+    } finally {
+      delete s.deps.poller;
+      if (previousPoller) s.deps.poller = previousPoller;
+      config.hooksSignals = previousSignals;
+      for (const session of sessions) s.deps.store.archive(session.id);
+    }
+  });
+
+  test("returns an ordered, bounded projection for a repo-restricted Read token", async () => {
+    const makeSession = (name: string, repoPath: string) =>
+      s.deps.store.create({
+        name,
+        prompt: "private prompt",
+        repoPath,
+        baseBranch: "main",
+        branch: null,
+        worktreePath: repoPath,
+        isolated: false,
+        herdrSession: "default",
+        herdrAgentId: "private terminal",
+      });
+    const own = makeSession("Complete title with spaces", s.validRepo);
+    const foreign = makeSession("Foreign title", join(s.validRepo, "other"));
+    const missing = "00000000-0000-4000-8000-000000000001";
+    try {
+      s.deps.store.setHaltReason(own.id, "usage_limit", Date.now());
+      const minted = await fetch(`${s.baseUrl}/api/access-tokens`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ name: "attention", scope: "read", repoPaths: [s.validRepo] }),
+      });
+      expect(minted.status).toBe(201);
+      const { token: read } = (await minted.json()) as { token: string };
+      const batch = {
+        sessionIds: [own.id.toUpperCase(), foreign.id, ...Array<string>(29).fill(missing), own.id],
+      };
+      validateRequest("POST", path, batch);
+      const before = Date.now();
+      const res = await fetch(s.baseUrl + path, {
+        method: "POST",
+        headers: { ...bearer(read), "content-type": "application/json" },
+        body: JSON.stringify(batch),
+      });
+      expect(res.status).toBe(200);
+      const body = (await validateResponse("POST", path, res)) as {
+        backend: { instanceId: string; name: string };
+        sessions: Array<Record<string, unknown> & { observedAt?: number }>;
+      };
+      expect(body.sessions).toHaveLength(32);
+      const observedAt = body.sessions[0]?.observedAt ?? 0;
+      expect(observedAt).toBeGreaterThanOrEqual(before);
+      expect(observedAt).toBeLessThanOrEqual(Date.now());
+      expect(body.sessions[0]).toEqual({
+        id: own.id,
+        availability: "current",
+        title: own.name,
+        repoPath: s.validRepo,
+        machine: body.backend.name,
+        machineInstanceId: body.backend.instanceId,
+        observedAt,
+        attention: "halted",
+        haltReason: "usage_limit",
+      });
+      expect(body.sessions[1]).toEqual({ id: foreign.id, availability: "unavailable" });
+      expect(body.sessions[2]).toEqual({ id: missing, availability: "unavailable" });
+      expect(body.sessions[31]).toEqual(body.sessions[0]!);
+    } finally {
+      s.deps.store.archive(own.id);
+      s.deps.store.archive(foreign.id);
+    }
+  });
+
+  test("rejects malformed, oversized and non-JSON attention requests", async () => {
+    const uuid = "00000000-0000-4000-8000-000000000001";
+    const invalid = { sessionIds: Array<string>(33).fill(uuid) };
+    expect(() => validateRequest("POST", path, invalid)).toThrow();
+    for (const [status, contentType, body] of [
+      [400, "application/json", JSON.stringify(invalid)],
+      [400, "application/json", "{ malformed"],
+      [413, "application/json", JSON.stringify({ sessionIds: ["x".repeat(4096)] })],
+      [415, "text/plain", JSON.stringify({ sessionIds: [uuid] })],
+    ] as const) {
+      const res = await fetch(s.baseUrl + path, {
+        method: "POST",
+        headers: { ...bearer(token), "content-type": contentType },
+        body,
+      });
+      expect(res.status).toBe(status);
+      await validateResponse("POST", path, res);
     }
   });
 });

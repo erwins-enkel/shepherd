@@ -3,7 +3,7 @@ mod common;
 use common::{EVIL, Harness};
 use serde_json::json;
 use shepherd_cli::test_support::session_json;
-use wiremock::matchers::{header, method, path, query_param};
+use wiremock::matchers::{body_json, header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 async fn server() -> MockServer {
@@ -28,6 +28,302 @@ async fn with_sessions(s: &MockServer) {
         ])))
         .mount(s)
         .await;
+}
+
+const ATTENTION_FIRST: &str = "abcd0000-0000-4000-8000-000000000001";
+const ATTENTION_SECOND: &str = "abcd0000-0000-4000-8000-000000000002";
+const ATTENTION_PATH: &str = "/api/attention";
+
+fn attention_profile(url: &str) -> Harness {
+    let mut h = Harness::new();
+    h.env.remove("SHEPHERD_TOKEN");
+    let path = h.config_home.path().join("shepherd").join("config.toml");
+    shepherd_cli::config::save(
+        &path,
+        &shepherd_cli::config::ConfigFile {
+            default_profile: Some("herd".into()),
+            profiles: [(
+                "herd".into(),
+                shepherd_cli::config::Profile {
+                    url: Some(url.into()),
+                    token: Some("shp_read_fixture".into()),
+                },
+            )]
+            .into(),
+        },
+    )
+    .unwrap();
+    h
+}
+
+#[tokio::test]
+async fn attention_queries_two_uuids_once_on_the_named_profile_and_prints_json_on_tty() {
+    let backend = MockServer::start().await;
+    let other = MockServer::start().await;
+    let snapshot = json!({
+        "backend": {"instanceId": "00000000-0000-4000-8000-000000000042", "name": "Hofrechner"},
+        "sessions": [{
+            "id": ATTENTION_FIRST,
+            "availability": "current",
+            "attention": "halted",
+            "haltReason": "operator",
+            "planApprovals": [{
+                "source": "native",
+                "decisionRef": "c".repeat(64)
+            }, {
+                "source": "shepherd",
+                "decisionRef": "d".repeat(64)
+            }],
+            "nativeQuestions": [{
+                "decisionRef": "a".repeat(64),
+                "provider": "claude",
+                "question": "Welche Farbe?",
+                "kind": "single",
+                "options": ["Rot", "Blau"]
+            }, {
+                "decisionRef": "b".repeat(64),
+                "provider": "codex",
+                "question": "Welche Größe?",
+                "kind": "freeform",
+                "options": []
+            }],
+            "title": "Überprüfung der Entscheidung zum nächsten aufgeschobenen Arbeitsschritt",
+            "repoPath": "/repo/example",
+            "machine": "Builder",
+            "machineInstanceId": "00000000-0000-4000-8000-000000000043",
+            "observedAt": 1796313600000_i64
+        }, {
+            "id": ATTENTION_SECOND,
+            "availability": "current",
+            "attention": "none",
+            "result": {
+                "resultRef": "e".repeat(64),
+                "url": "https://github.com/example/repo/issues/42"
+            },
+            "title": "Vollständiger Titel der zweiten Sitzung mit langen Unicode-Wörtern",
+            "repoPath": "/repo/example",
+            "machine": "Researcher",
+            "machineInstanceId": "00000000-0000-4000-8000-000000000044",
+            "observedAt": 1796313600000_i64
+        }]
+    });
+    Mock::given(method("POST"))
+        .and(path(ATTENTION_PATH))
+        .and(header("authorization", "Bearer shp_read_fixture"))
+        .and(body_json(
+            json!({"sessionIds": [ATTENTION_FIRST, ATTENTION_SECOND]}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&snapshot))
+        .expect(1)
+        .mount(&backend)
+        .await;
+
+    let mut h = attention_profile(&backend.uri());
+    h.env.insert("SHEPHERD_URL".into(), other.uri());
+    h.tty = true;
+    assert_eq!(
+        h.run(&[
+            "--profile",
+            "herd",
+            "attention",
+            "--session",
+            &ATTENTION_FIRST.to_uppercase(),
+            "--session",
+            ATTENTION_SECOND,
+        ])
+        .await,
+        0,
+        "{}",
+        h.err.text()
+    );
+    assert_eq!(h.json(), snapshot);
+    assert_eq!(backend.received_requests().await.unwrap().len(), 1);
+    assert!(other.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn attention_prints_a_fresh_row_and_a_host_error_with_exit_zero() {
+    let backend = MockServer::start().await;
+    let snapshot = json!({
+        "backend": {"instanceId": "00000000-0000-4000-8000-000000000042", "name": "Coordinator"},
+        "sessions": [{
+            "id": ATTENTION_FIRST,
+            "availability": "current",
+            "title": "Synthetic question",
+            "repoPath": "/repo/example",
+            "machine": "Builder",
+            "machineInstanceId": "00000000-0000-4000-8000-000000000043",
+            "observedAt": 1796313600000_i64,
+            "attention": "none",
+            "planApprovals": [{"source": "shepherd", "decisionRef": "d".repeat(64)}]
+        }, {
+            "id": ATTENTION_SECOND,
+            "availability": "host_error",
+            "machine": "Researcher",
+            "machineInstanceId": "00000000-0000-4000-8000-000000000044",
+            "reason": "disconnected"
+        }]
+    });
+    Mock::given(method("POST"))
+        .and(path(ATTENTION_PATH))
+        .and(body_json(
+            json!({"sessionIds": [ATTENTION_FIRST, ATTENTION_SECOND]}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&snapshot))
+        .expect(1)
+        .mount(&backend)
+        .await;
+    let h = attention_profile(&backend.uri());
+    assert_eq!(
+        h.run(&[
+            "--profile",
+            "herd",
+            "attention",
+            "--session",
+            ATTENTION_FIRST,
+            "--session",
+            ATTENTION_SECOND,
+        ])
+        .await,
+        0
+    );
+    assert_eq!(h.json(), snapshot);
+}
+
+#[tokio::test]
+async fn attention_keeps_archived_results_and_minimal_unavailable_rows() {
+    let backend = MockServer::start().await;
+    let snapshot = json!({
+        "backend": {"instanceId": "00000000-0000-4000-8000-000000000042", "name": "backend"},
+        "sessions": [{
+            "id": ATTENTION_FIRST,
+            "availability": "archived",
+            "title": "Archived report",
+            "repoPath": "/repo/example",
+            "machine": "backend",
+            "observedAt": 1796313600000_i64,
+            "result": {"resultRef": "e".repeat(64), "url": "https://github.com/example/repo/pull/42"}
+        }, {"id": ATTENTION_SECOND, "availability": "unavailable"}]
+    });
+    Mock::given(method("POST"))
+        .and(path(ATTENTION_PATH))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&snapshot))
+        .mount(&backend)
+        .await;
+    let h = attention_profile(&backend.uri());
+    assert_eq!(
+        h.run(&[
+            "attention",
+            "--profile",
+            "herd",
+            "--session",
+            ATTENTION_FIRST,
+            "--session",
+            ATTENTION_SECOND
+        ])
+        .await,
+        0,
+        "{}",
+        h.err.text()
+    );
+    assert_eq!(h.json(), snapshot);
+}
+
+#[tokio::test]
+async fn attention_rejects_invalid_input_before_http() {
+    let backend = MockServer::start().await;
+    let mut too_many = vec!["--profile", "herd", "attention"];
+    too_many.extend((0..33).flat_map(|_| ["--session", ATTENTION_FIRST]));
+    let url = backend.uri();
+    for args in [
+        &["attention", "--session", ATTENTION_FIRST][..],
+        &[
+            "--profile",
+            "unknown",
+            "attention",
+            "--session",
+            ATTENTION_FIRST,
+        ],
+        &["--profile", "herd", "attention"],
+        &["--profile", "herd", "attention", "--session", "TASK-07"],
+        &[
+            "--profile",
+            "herd",
+            "attention",
+            "--session",
+            "abcd0000000040008000000000000001",
+        ],
+        &[
+            "--profile",
+            "herd",
+            "--url",
+            &url,
+            "attention",
+            "--session",
+            ATTENTION_FIRST,
+        ],
+        &too_many,
+    ] {
+        let h = attention_profile(&url);
+        assert_eq!(h.run(args).await, 2, "{args:?}");
+        assert!(h.out.text().is_empty());
+    }
+    let h = attention_profile(&url);
+    std::fs::write(h.config_home.path().join("shepherd/config.toml"), "[").unwrap();
+    assert_eq!(h.run(&["attention", "--session", ATTENTION_FIRST]).await, 2);
+    assert!(h.out.text().is_empty());
+    assert!(backend.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn attention_transport_failure_has_no_snapshot() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    let h = attention_profile(&url);
+    assert_eq!(
+        h.run(&[
+            "--profile",
+            "herd",
+            "attention",
+            "--session",
+            ATTENTION_FIRST
+        ])
+        .await,
+        7
+    );
+    assert!(h.out.text().is_empty());
+    assert!(!h.err.text().is_empty());
+}
+
+#[tokio::test]
+async fn attention_does_not_follow_backend_redirects() {
+    let backend = MockServer::start().await;
+    let redirect = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path(ATTENTION_PATH))
+        .respond_with(
+            ResponseTemplate::new(307)
+                .insert_header("location", format!("{}{ATTENTION_PATH}", redirect.uri())),
+        )
+        .expect(1)
+        .mount(&backend)
+        .await;
+    let h = attention_profile(&backend.uri());
+    assert_ne!(
+        h.run(&[
+            "--profile",
+            "herd",
+            "attention",
+            "--session",
+            ATTENTION_FIRST
+        ])
+        .await,
+        0
+    );
+    assert!(h.out.text().is_empty());
+    assert!(!h.err.text().is_empty());
+    assert!(redirect.received_requests().await.unwrap().is_empty());
 }
 
 #[tokio::test]

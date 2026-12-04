@@ -109,6 +109,7 @@ import type { LandingManualStep } from "./epic-landing";
 import { epicParentFromBranch } from "./epic-branch";
 import { BOOTSTRAP_OFF, type BootstrapSessionPhase, type RepoBootstrap } from "./bootstrap";
 import type { GitState, PrFeedbackItem, WorkflowJob } from "./forge/types";
+import type { ResearchIssueReceipt } from "./forge/github";
 import { REVIEW_FEEDBACK_PRESET_BOTS, type ReviewFeedbackMode } from "./review-feedback-core";
 import { isPostgresMode, type PostgresMode } from "./postgres-core";
 import type {
@@ -942,6 +943,8 @@ type NewSession = Omit<
   | "launchMetadata"
 > & {
   id?: string;
+  researchStartedAt?: number;
+  researchStartHead?: string | null;
   model?: string | null;
   effort?: string | null;
   claudeSessionId?: string;
@@ -4850,7 +4853,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     };
   }
 
-  create({ scheduleRun, ...input }: NewSession): Session {
+  create({ scheduleRun, researchStartedAt, researchStartHead, ...input }: NewSession): Session {
     return this.db.transaction(() => {
       const now = Date.now();
       const seq = this.nextDesignationSeq();
@@ -4934,9 +4937,19 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
           codexSpeedLaunchJson(s.codexSpeedLaunch),
         ],
       );
+      this.setResearchStart(s.id, researchStartedAt, researchStartHead);
       this.setBootstrap(s.id, input);
       return this.setSchedule(s, scheduleRun);
     })();
+  }
+
+  private setResearchStart(id: string, startedAt?: number, head?: string | null): void {
+    if (startedAt === undefined) return;
+    this.db.run("UPDATE sessions SET researchStartedAt = ?, researchStartHead = ? WHERE id = ?", [
+      startedAt,
+      head ?? null,
+      id,
+    ]);
   }
 
   /** The House Stack a bootstrap session (#3109) was spawned with; null for every other session. */
@@ -4981,6 +4994,136 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       .query(`SELECT ${READ_COLS} FROM sessions WHERE id = ?`)
       .get(id) as SessionRow | null;
     return r ? this.hydrate(r) : null;
+  }
+
+  getSessionRepoPath(id: string): string | null {
+    const row = this.db
+      .query<{ repoPath: string }, [string]>("SELECT repoPath FROM sessions WHERE id = ?")
+      .get(id);
+    return row?.repoPath ?? null;
+  }
+
+  getResearchResultState(id: string) {
+    return this.db
+      .query<{ startedAt: number | null; startHead: string | null; url: string | null }, [string]>(
+        `SELECT researchStartedAt AS startedAt, researchStartHead AS startHead, researchResultUrl AS url
+         FROM sessions WHERE id = ? AND research = 1`,
+      )
+      .get(id);
+  }
+
+  /** One verified publication per session. A retry or cache refresh cannot replace it. */
+  recordResearchResultUrl(id: string, repoPath: string, branch: string, url: string): boolean {
+    return (
+      this.db.run(
+        `UPDATE sessions SET researchResultUrl = ?
+       WHERE id = ? AND repoPath = ? AND branch = ? AND research = 1
+         AND status != 'archived' AND researchResultUrl IS NULL`,
+        [url, id, repoPath, branch],
+      ).changes === 1
+    );
+  }
+
+  getResearchIssuePublication(
+    id: string,
+    repoPath: string,
+  ): { url: string | null; publication: "creating" | ResearchIssueReceipt | null } | null {
+    const row = this.db
+      .query<{ url: string | null; publication: string | null }, [string, string]>(
+        `SELECT researchResultUrl AS url, researchIssuePublication AS publication
+         FROM sessions WHERE id = ? AND repoPath = ? AND research = 1`,
+      )
+      .get(id, repoPath);
+    if (!row) return null;
+    if (row.publication === null) return { url: row.url, publication: null };
+    const receipt = safeJsonParse<ResearchIssueReceipt | null>(row.publication, null);
+    return { url: row.url, publication: receipt?.host === "github.com" ? receipt : "creating" };
+  }
+
+  /** Reserve before the external write so a concurrent or ambiguous attempt cannot create twice. */
+  reserveResearchIssue(id: string, repoPath: string): boolean {
+    return (
+      this.db.run(
+        `UPDATE sessions SET researchIssuePublication = 'creating'
+       WHERE id = ? AND repoPath = ? AND research = 1 AND status != 'archived'
+         AND operatorAssistant = 0 AND terminal = 0
+         AND researchResultUrl IS NULL AND researchIssuePublication IS NULL`,
+        [id, repoPath],
+      ).changes === 1
+    );
+  }
+
+  releaseResearchIssue(id: string, repoPath: string): void {
+    this.db.run(
+      `UPDATE sessions SET researchIssuePublication = NULL
+       WHERE id = ? AND repoPath = ? AND research = 1 AND researchIssuePublication = 'creating'`,
+      [id, repoPath],
+    );
+  }
+
+  recordResearchIssueReceipt(id: string, repoPath: string, receipt: ResearchIssueReceipt): boolean {
+    return (
+      this.db.run(
+        `UPDATE sessions SET researchIssuePublication = ?
+       WHERE id = ? AND repoPath = ? AND research = 1 AND researchIssuePublication = 'creating'`,
+        [JSON.stringify(receipt), id, repoPath],
+      ).changes === 1
+    );
+  }
+
+  /** An accepted publication can finish during archive. An earlier verified PR still wins. */
+  confirmResearchIssue(
+    id: string,
+    repoPath: string,
+    receipt: ResearchIssueReceipt,
+    url: string,
+  ): { url: string; changed: boolean } | null {
+    const encoded = JSON.stringify(receipt);
+    const row = this.db
+      .query<{ url: string }, [string, string, string, string]>(
+        `UPDATE sessions SET researchResultUrl = ?
+         WHERE id = ? AND repoPath = ? AND research = 1 AND researchIssuePublication = ?
+           AND researchResultUrl IS NULL
+         RETURNING researchResultUrl AS url`,
+      )
+      .get(url, id, repoPath, encoded);
+    if (row) return { url: row.url, changed: true };
+    const existing = this.db
+      .query<{ url: string }, [string, string, string]>(
+        `SELECT researchResultUrl AS url FROM sessions
+         WHERE id = ? AND repoPath = ? AND research = 1 AND researchIssuePublication = ?
+           AND researchResultUrl IS NOT NULL`,
+      )
+      .get(id, repoPath, encoded);
+    return existing ? { url: existing.url, changed: false } : null;
+  }
+
+  getSessionAttention(id: string, repoPath: string) {
+    return this.db
+      .query<
+        Pick<
+          Session,
+          | "name"
+          | "status"
+          | "haltReason"
+          | "planPhase"
+          | "agentProvider"
+          | "model"
+          | "claudeSessionId"
+          | "providerSessionId"
+          | "codexLaunchId"
+        > &
+          Pick<SessionRow, "auto" | "autopilotEnabled" | "autopilotPaused" | "usagePauseJson"> & {
+            researchResultUrl: string | null;
+          },
+        [string, string]
+      >(
+        `SELECT name, status, haltReason, planPhase, agentProvider, model, claudeSessionId, providerSessionId,
+                codexLaunchId, auto, autopilotEnabled, autopilotPaused, usagePauseJson, researchResultUrl
+         FROM sessions WHERE id = ? AND repoPath = ? AND operatorAssistant = 0
+         AND (status != 'archived' OR (research = 1 AND researchResultUrl IS NOT NULL))`,
+      )
+      .get(id, repoPath);
   }
 
   /** The stamped epic parent of the session that owns `branch` as its WORK branch, or null when no
@@ -6119,10 +6262,37 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     return r ? this.hydratePlanGate(r) : null;
   }
 
-  putPlanGate(g: PlanGate): void {
+  /** Approved verdict metadata for attention reads and the Go delivery guard. */
+  getPlanGateApproval(sessionId: string) {
+    const row = this.db
+      .query<
+        Pick<
+          PlanGateRow,
+          "planHash" | "livePlanHash" | "round" | "dismissed" | "approvedAt" | "updatedAt"
+        > & { approvalRunId: string | null },
+        [string]
+      >(
+        `SELECT planHash, livePlanHash, round, dismissed, approvedAt, updatedAt, approvalRunId
+         FROM plan_gates WHERE sessionId = ? AND approved = 1`,
+      )
+      .get(sessionId);
+    if (!row) return null;
+    return {
+      occurrence: row.approvalRunId
+        ? `review:${row.approvalRunId}`
+        : `legacy:${row.approvedAt ?? row.updatedAt}`,
+      legacy: row.approvalRunId === null,
+      planHash: row.planHash ?? "",
+      livePlanHash: row.livePlanHash,
+      round: row.round ?? 0,
+      dismissed: Boolean(row.dismissed),
+    };
+  }
+
+  putPlanGate(g: PlanGate, approvalRunId?: string): void {
     this.db.run(
-      `INSERT INTO plan_gates (sessionId, planHash, decision, summary, summaryCode, body, findings, round, cap, approved, plan, updatedAt, blocks, answeredQuestionKeys, reviewerProvider, reviewerModel, reviewerEffort, finalRoundPending, dismissed, livePlanHash, approvedAt, effortSwitchError, operatorReleaseRevision, operatorReleaseFrom, operatorReleaseAt)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      `INSERT INTO plan_gates (sessionId, planHash, decision, summary, summaryCode, body, findings, round, cap, approved, plan, updatedAt, blocks, answeredQuestionKeys, reviewerProvider, reviewerModel, reviewerEffort, finalRoundPending, dismissed, livePlanHash, approvedAt, effortSwitchError, operatorReleaseRevision, operatorReleaseFrom, operatorReleaseAt, approvalRunId)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CASE WHEN ? THEN ? END)
        ON CONFLICT(sessionId) DO UPDATE SET planHash=excluded.planHash, decision=excluded.decision,
          summary=excluded.summary, summaryCode=excluded.summaryCode, body=excluded.body, findings=excluded.findings,
          round=excluded.round, cap=excluded.cap, approved=excluded.approved,
@@ -6135,7 +6305,9 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          effortSwitchError=excluded.effortSwitchError,
          operatorReleaseRevision=excluded.operatorReleaseRevision,
          operatorReleaseFrom=excluded.operatorReleaseFrom,
-         operatorReleaseAt=excluded.operatorReleaseAt`,
+         operatorReleaseAt=excluded.operatorReleaseAt,
+         approvalRunId=CASE WHEN excluded.approved = 1
+           THEN COALESCE(excluded.approvalRunId, plan_gates.approvalRunId) ELSE NULL END`,
       [
         g.sessionId,
         g.planHash ?? "",
@@ -6160,6 +6332,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         orNull(g.approvedAt),
         orNull(g.effortSwitchError),
         ...operatorReleaseColumns(g.operatorRelease),
+        Number(g.approved),
+        orNull(approvalRunId),
       ],
     );
   }
@@ -8368,6 +8542,10 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // The commit the worktree was actually created from (#2761). Nullable, no default: legacy rows
     // never recorded one, and NULL means "unknown", never "no base".
     add("baseCommit", `baseCommit TEXT`);
+    add("researchStartedAt", `researchStartedAt INTEGER`);
+    add("researchStartHead", `researchStartHead TEXT`);
+    add("researchResultUrl", `researchResultUrl TEXT`);
+    add("researchIssuePublication", `researchIssuePublication TEXT`);
     // Settled clock (#1156): when the session last stopped working. Written ONLY by `update()`
     // (which derives it from the status transition) and `setSettledAt`. Nullable — null means
     // "never settled", never "settled at epoch 0".
@@ -8888,6 +9066,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // approved", which is exactly how an unmigrated gate should read: not edited, not re-gated.
     add("livePlanHash", `livePlanHash TEXT`);
     add("approvedAt", `approvedAt INTEGER`);
+    add("approvalRunId", `approvalRunId TEXT`);
     // effortSwitchError (#3434): why the last mid-session effort switch didn't happen; NULL = none.
     add("effortSwitchError", `effortSwitchError TEXT`);
     // operatorRelease (#3518): the operator released this plan with edits; NULL = a reviewer's plain approval.

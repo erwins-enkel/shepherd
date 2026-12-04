@@ -283,6 +283,18 @@ components:
       properties:
         authenticated:
           type: boolean
+        backend:
+          description: The backend that answered this request. Absent on older servers.
+          type: object
+          required:
+            - name
+          properties:
+            name:
+              type: string
+              description: Display name of the backend.
+            instanceId:
+              type: string
+              description: Stable instance ID once initialized. Absent until the ID is persisted.
         access:
           description: Present only for a minted bearer token, with its current permissions.
           type: object
@@ -1160,7 +1172,7 @@ components:
         - instanceId
         - name
         - platform
-      description: "Set only on a session mirrored from a connected machine. Absent on this instance's own sessions. A `session:*` frame about a mirrored session carries the same `host` and `connection`. Its actions and reads under `/api/sessions/{id}` are forwarded to the machine when they are on the forwarded list (reply, interrupt, archive and its leftovers, go, answer-plan-questions, the plan and its edits, answer-ask, rename, amendments, autopilot, automerge, ready, diff and its annotations, messages, activity, usage, worktree and scratchpad listings, downloads and upload, and the preview: its start, stop and where it opens, a URL on the machine's own host); any other route answers 409 `remote_unsupported`, an id more than one machine reports 409 `remote_ambiguous`, and a machine that gives no usable answer 502 `machine_unreachable`, `machine_timeout` or `machine_unauthorized`."
+      description: "Set only on a session mirrored from a connected machine. Absent on this instance's own sessions. Mirrored session updates carry the same `host` and `connection`. Its actions and reads under `/api/sessions/{id}` are forwarded to the machine when they are on the forwarded list (reply, interrupt, archive and its leftovers, go, answer-plan-questions, the plan and its edits, answer-ask, rename, amendments, autopilot, automerge, ready, diff and its annotations, messages, activity, usage, worktree and scratchpad listings, downloads and upload, and the preview: its start, stop and where it opens, a URL on the machine's own host); any other route answers 409 `remote_unsupported`, an id more than one machine reports 409 `remote_ambiguous`, and a machine that gives no usable answer 502 `machine_unreachable`, `machine_timeout` or `machine_unauthorized`."
       properties:
         instanceId:
           type: string
@@ -3542,6 +3554,246 @@ components:
           type: string
         status:
           $ref: "#/components/schemas/SteeringReportStatus"
+    SessionAttentionUuid:
+      type: string
+      minLength: 36
+      maxLength: 36
+      pattern: ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$
+    SessionAttentionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - sessionIds
+      properties:
+        sessionIds:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/SessionAttentionUuid"
+    SessionAttentionSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - backend
+        - sessions
+      properties:
+        backend:
+          type: object
+          additionalProperties: false
+          required:
+            - instanceId
+            - name
+          properties:
+            instanceId:
+              type: string
+              description: Stable ID of the backend serving the snapshot.
+            name:
+              type: string
+        sessions:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            oneOf:
+              - $ref: "#/components/schemas/CurrentSessionAttention"
+              - $ref: "#/components/schemas/ArchivedSessionAttention"
+              - $ref: "#/components/schemas/UnavailableSessionAttention"
+              - $ref: "#/components/schemas/HostErrorSessionAttention"
+    CurrentSessionAttention:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - availability
+        - title
+        - repoPath
+        - machine
+        - observedAt
+        - attention
+      properties:
+        id:
+          $ref: "#/components/schemas/SessionAttentionUuid"
+        availability:
+          type: string
+          enum:
+            - current
+        title:
+          type: string
+          description: Full stored session name.
+        repoPath:
+          type: string
+          description: Repository path on the execution host.
+        machine:
+          type: string
+          description: Name of the execution host.
+        machineInstanceId:
+          type: string
+          description: Stable ID of the execution host.
+        observedAt:
+          type: integer
+          description: Observation time in Unix milliseconds on the execution host.
+        attention:
+          type: string
+          enum:
+            - none
+            - halted
+        haltReason:
+          type: string
+          enum:
+            - operator
+            - usage_limit
+            - error
+          description: Present only with halted attention.
+        nativeQuestions:
+          type: array
+          minItems: 1
+          description: Confirmed open native questions. Omitted when none are confirmed.
+          items:
+            $ref: "#/components/schemas/NativeAttentionQuestion"
+        planApprovals:
+          type: array
+          minItems: 1
+          maxItems: 2
+          description: Open native and Shepherd plan approvals. Omitted when none are pending.
+          items:
+            $ref: "#/components/schemas/AttentionPlanApproval"
+        result:
+          $ref: "#/components/schemas/AttentionResearchResult"
+    ArchivedSessionAttention:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - availability
+        - title
+        - repoPath
+        - machine
+        - observedAt
+        - result
+      properties:
+        id:
+          $ref: "#/components/schemas/SessionAttentionUuid"
+        availability:
+          type: string
+          enum:
+            - archived
+        title:
+          type: string
+          description: Full stored session name.
+        repoPath:
+          type: string
+          description: Repository path on the execution host.
+        machine:
+          type: string
+          description: Name of the execution host.
+        machineInstanceId:
+          type: string
+          description: Stable ID of the execution host.
+        observedAt:
+          type: integer
+          description: Observation time in Unix milliseconds on the execution host.
+        result:
+          $ref: "#/components/schemas/AttentionResearchResult"
+    AttentionResearchResult:
+      type: object
+      additionalProperties: false
+      required:
+        - resultRef
+        - url
+      properties:
+        resultRef:
+          type: string
+          description: Opaque reference stable across observations and archival of the session.
+        url:
+          type: string
+          description: URL of the verified Research publication.
+    AttentionPlanApproval:
+      type: object
+      additionalProperties: false
+      required:
+        - source
+        - decisionRef
+      properties:
+        source:
+          type: string
+          enum:
+            - native
+            - shepherd
+          description: Native agent dialog or Shepherd's gate waiting for operator Go.
+        decisionRef:
+          type: string
+          description: Opaque occurrence reference stable across observations of this approval.
+    NativeAttentionQuestion:
+      type: object
+      additionalProperties: false
+      required:
+        - decisionRef
+        - provider
+        - question
+        - kind
+        - options
+      properties:
+        decisionRef:
+          type: string
+          description: Opaque occurrence reference stable across observations of this open question.
+        provider:
+          $ref: "#/components/schemas/AgentProvider"
+        question:
+          type: string
+        kind:
+          type: string
+          enum:
+            - single
+            - multi
+            - freeform
+        options:
+          type: array
+          description: Display labels in provider order.
+          items:
+            type: string
+    UnavailableSessionAttention:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - availability
+      properties:
+        id:
+          $ref: "#/components/schemas/SessionAttentionUuid"
+        availability:
+          type: string
+          enum:
+            - unavailable
+    HostErrorSessionAttention:
+      type: object
+      additionalProperties: false
+      description: A known authorized host did not provide a usable observation for this session.
+      required:
+        - id
+        - availability
+        - machine
+        - machineInstanceId
+        - reason
+      properties:
+        id:
+          $ref: "#/components/schemas/SessionAttentionUuid"
+        availability:
+          type: string
+          enum:
+            - host_error
+        machine:
+          type: string
+          description: Name of the execution host as known to the backend.
+        machineInstanceId:
+          type: string
+          description: Stable ID of the execution host.
+        reason:
+          type: string
+          enum:
+            - disconnected
+            - query_failed
+          description: The mirror link was down, or the targeted query failed.
     TerminalClientInfo:
       type: object
       additionalProperties: false
@@ -13663,6 +13915,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/attention:
+    post:
+      operationId: getSessionAttention
+      description: Read-only snapshot for known session UUIDs. Accepts Read scope and applies local repository grants before reading metadata. A caller with access to all repositories can also read fresh observations from the connected hosts that own the requested UUIDs. Returns one entry per input, preserving order and duplicates and normalizing UUIDs to lowercase. A failed query to a known authorized host is reported per entry. Unknown, out-of-grant, unowned and unauthorized entries have the same minimal unavailable shape. Current entries include confirmed native questions and pending native or Shepherd plan approvals. Verified Research results are available on current and archived entries. Request bodies are limited to 4096 bytes.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: host
+          description: Restrict a peer query to this host. Requires an unrestricted Full bearer.
+          schema:
+            type: string
+            enum:
+              - local
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionAttentionRequest"
+      responses:
+        "200":
+          description: Attention snapshot with one outcome per requested UUID, including partial failures.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionAttentionSnapshot"
+        "400":
+          description: Invalid JSON or UUID batch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The peer query requires an unrestricted Full bearer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: Request body exceeds the byte limit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          description: Expected application/json.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/sessions:
     get:
       operationId: listSessions
@@ -20719,6 +21025,16 @@ x-shepherd-events:
   session:archived:
     schema:
       $ref: "#/components/schemas/SessionArchivedEvent"
+  session:attention-changed:
+    description: Re-read the authorized attention snapshot for this UUID. Sent after a decision or result changes without a sufficient status event. Local and mirrored frames carry the UUID alone.
+    schema:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+      properties:
+        id:
+          $ref: "#/components/schemas/SessionAttentionUuid"
   session:block:
     description: Agent is waiting on the operator (block != null) or unblocked (null).
     schema:

@@ -214,7 +214,9 @@ import { isGhOptInPermission } from "./agent-gh-env";
 import {
   instanceIdentity,
   instancePlatform,
+  isSingleKeyBody,
   parseInstanceNamePatch,
+  readBackendIdentity,
   setInstanceName,
 } from "./remote-instances/identity";
 import { type Capability, describeMissing } from "./remote-instances/capabilities";
@@ -277,6 +279,7 @@ import {
   parseConnectRequest,
   parseLabelPatch,
   type ConnectError,
+  type RemoteInstanceRow,
   type SelfUpdateCall,
 } from "./remote-instances/service";
 import {
@@ -296,6 +299,7 @@ import {
 } from "./remote-instances/dispatch";
 import {
   isRecord,
+  lostReach,
   postRemoteJson,
   requestRemote,
   type RemoteTarget,
@@ -570,6 +574,16 @@ import {
 import { pushDeviceId, type PushService } from "./push";
 import type { Presence } from "./presence";
 import type { StatusPoller } from "./poller";
+import {
+  parsePeerAttention,
+  projectNativeQuestions,
+  projectPlanApproval,
+  projectResearchResult,
+  unavailableAttention,
+} from "./session-attention";
+import { hasTaskConversation, effectiveAutopilot } from "./effective-autopilot";
+import { planReleaseFingerprint } from "./plan-approval";
+import type { CapacityIntent } from "./codex-capacity";
 import type { SessionActivity } from "./activity-signal";
 import type { DrainStatus, QueuedItem } from "./drain";
 import { ACTIVE_LABEL, PRIORITY_LABEL } from "./drain-core";
@@ -641,6 +655,8 @@ import { parseEpicBody } from "./epic-parse";
 import { countDefinedWorkflows, type CountsService, type RepoCounts } from "./backlog";
 import { invalidateIssuePeek, peekIssue } from "./issue-peek";
 import { createIssueWithLabels, issueForgeGap } from "./issue-create";
+import { publishResearchReportIssue } from "./research-report-issue";
+import type { ResolveForge } from "./forge/resolve";
 import { redactSecretText } from "./redact";
 import { SNAPSHOT_TTL_MS, type OpenPrSnapshotService } from "./open-pr-snapshot";
 import { landingPrCache } from "./landing-pr-cache";
@@ -932,7 +948,9 @@ export interface AppDeps {
    *  its `github` block reads null. */
   githubBackoff?: () => GithubBackoff;
   /** Resolve the git forge for a repo dir; null when none is configured. */
-  resolveForge?: (repoDir: string) => GitForge | null;
+  resolveForge?: ResolveForge;
+  /** Override the Research publication credential source in integration tests. */
+  researchIssueToken?: (session: Session) => Promise<string | null>;
   /** Forge for Shepherd's own repo (SHEPHERD_REPO_SLUG), filed into without a registered clone
    *  (#4003); absent → POST /api/feedback/issues 503s. */
   resolveShepherdForge?: () => GitForge | null;
@@ -1093,7 +1111,14 @@ export interface AppDeps {
    *  `hooksSignals` is on, as the Phase-1 signal sink the index.ts onSignal closure feeds
    *  push events to (`ingestActivity` / `ingestNotification` — issue #704). The route
    *  itself never calls the ingest methods; the onSignal closure in index.ts does. */
-  poller?: Pick<StatusPoller, "acknowledgeStall" | "ingestActivity" | "ingestNotification">;
+  poller?: Pick<
+    StatusPoller,
+    | "acknowledgeStall"
+    | "ingestActivity"
+    | "ingestNotification"
+    | "currentNativeAsks"
+    | "currentNativePlanApproval"
+  >;
   /** Phase-0 hook ingest ring buffer (issue #704); absent in tests/envs that skip it.
    *  `record` is observe-only here — it forwards to signals only when Task 3 wires
    *  `onSignal` (the `hooksSignals` flag). */
@@ -1155,6 +1180,8 @@ export interface AppDeps {
    *  Wired to PlanGateService.consider in index.ts; absent in tests that don't exercise it. */
   planGate?: {
     consider: import("./plan-gate").PlanGateService["consider"];
+    isReviewing?: import("./plan-gate").PlanGateService["isReviewing"];
+    isRetryingRelease?: import("./plan-gate").PlanGateService["isRetryingRelease"];
     /** Reset the plan-gate round so the quota block clears, re-delivering findings to the agent.
      *  Async since #1567 — resolves true when the re-delivered steer reached the live pane. */
     resume?(session: Session): Promise<boolean>;
@@ -1164,6 +1191,7 @@ export interface AppDeps {
      *  (#3514) supersedes the text under review. */
     cancel?(sessionId: string): Promise<"cancelled" | "skipped" | "none">;
   };
+  planReleaseIntents?: () => readonly CapacityIntent[];
   /** Operator hold / cancel of whichever review (critic or plan gate) is in flight for a session
    *  (the POST /review-hold and /review-cancel routes). Wired in index.ts; absent in tests that
    *  don't exercise it. `hold` returns the kind it acted on, or null when nothing is in flight. */
@@ -2046,22 +2074,27 @@ function handleLogout({ req, parts }: Ctx): Response | null {
   return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
 }
 
-function handleMe({ req, parts, token }: Ctx): Response | null {
+function handleMe({ req, parts, deps, token }: Ctx): Response | null {
   if (req.method !== "GET" || parts[0] !== "api" || parts[1] !== "me" || parts[2]) return null;
   // Only reachable when checkAuth already passed — an unauthed /api/me 401s at the gate.
-  return json({
-    authenticated: true,
-    ...(token
-      ? {
-          access: {
-            tokenId: token.id,
-            scope: token.scope,
-            repoPaths: token.repoPaths,
-            expiresAt: token.expiresAt,
-          },
-        }
-      : {}),
-  });
+  return json(
+    {
+      authenticated: true,
+      backend: readBackendIdentity(deps.store),
+      ...(token
+        ? {
+            access: {
+              tokenId: token.id,
+              scope: token.scope,
+              repoPaths: token.repoPaths,
+              expiresAt: token.expiresAt,
+            },
+          }
+        : {}),
+    },
+    200,
+    NO_STORE,
+  );
 }
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -2617,6 +2650,286 @@ function handleHoldsSnapshot({ req, parts, deps, token }: Ctx): Response | null 
     return json(tokenMap(token, deps, deps.holds?.snapshot() ?? {}));
   }
   return null;
+}
+
+const ATTENTION_MAX_SESSIONS = 32;
+
+function isAttentionBatch(body: unknown): body is { sessionIds: string[] } {
+  return (
+    isSingleKeyBody(body, "sessionIds") &&
+    Array.isArray(body.sessionIds) &&
+    body.sessionIds.length > 0 &&
+    body.sessionIds.length <= ATTENTION_MAX_SESSIONS &&
+    body.sessionIds.every(
+      (id: unknown) => typeof id === "string" && id.length === 36 && SESSION_ID_RE.test(id),
+    )
+  );
+}
+
+function hasDeferredPlanRelease(
+  deps: AppDeps,
+  id: string,
+  repoPath: string,
+  session: NonNullable<ReturnType<AppDeps["store"]["getSessionAttention"]>>,
+  approval: NonNullable<ReturnType<AppDeps["store"]["getPlanGateApproval"]>>,
+): boolean {
+  if (
+    approval.dismissed ||
+    session.autopilotPaused ||
+    session.usagePauseJson ||
+    (approval.livePlanHash && approval.livePlanHash !== approval.planHash)
+  )
+    return false;
+  const fingerprint = planReleaseFingerprint(approval);
+  const provider = session.agentProvider ?? "claude";
+  const deferred = deps
+    .planReleaseIntents?.()
+    .some(
+      (intent) =>
+        intent.owner === "planRelease" &&
+        intent.target === id &&
+        intent.provider === provider &&
+        intent.model === session.model &&
+        intent.fingerprint === fingerprint,
+    );
+  if (!deferred || (deps.readCodexAuthMode ?? readCodexAuthMode)() === "apikey") return false;
+  if (deps.service.isProviderHandoffHeld(id) || deps.store.providerHandoffAutomationHeld(id))
+    return false;
+  return (
+    Boolean(session.auto) ||
+    effectiveAutopilot(
+      {
+        autopilotEnabled:
+          session.autopilotEnabled === null ? null : Boolean(session.autopilotEnabled),
+      },
+      deps.store.getRepoConfig(repoPath).autopilotEnabled,
+    )
+  );
+}
+
+function waitingShepherdApproval(
+  deps: AppDeps,
+  id: string,
+  repoPath: string,
+  session: NonNullable<ReturnType<AppDeps["store"]["getSessionAttention"]>>,
+): string | null {
+  if (session.planPhase !== "planning" || !hasTaskConversation(session)) return null;
+  const approval = deps.store.getPlanGateApproval(id);
+  if (
+    !approval ||
+    deps.planGate?.isReviewing?.(id) ||
+    deps.planGate?.isRetryingRelease?.(id, approval) ||
+    deps.service.isPlanReleaseInFlight(id, approval) ||
+    hasDeferredPlanRelease(deps, id, repoPath, session, approval)
+  )
+    return null;
+  return approval.occurrence;
+}
+
+function localSessionAttention(
+  deps: AppDeps,
+  token: Ctx["token"],
+  id: string,
+  repoPath: string,
+  backend: { instanceId: string; name: string },
+  observedAt: number,
+) {
+  if (!tokenRepoAllowed(token, repoPath)) return unavailableAttention(id);
+  const session = deps.store.getSessionAttention(id, repoPath);
+  if (!session) return unavailableAttention(id);
+  const identity = {
+    id,
+    title: session.name,
+    repoPath,
+    machine: backend.name,
+    machineInstanceId: backend.instanceId,
+    observedAt,
+  };
+  const result = session.researchResultUrl
+    ? projectResearchResult(backend.instanceId, id, session.researchResultUrl)
+    : undefined;
+  if (session.status === "archived")
+    return result ? { ...identity, availability: "archived", result } : unavailableAttention(id);
+
+  const { haltReason } = session;
+  const native = deps.poller?.currentNativeAsks(id);
+  const nativeQuestions = native
+    ? projectNativeQuestions(backend.instanceId, id, native.provider, native.asks)
+    : [];
+  const nativePlan = deps.poller?.currentNativePlanApproval(id);
+  const shepherdPlan = waitingShepherdApproval(deps, id, repoPath, session);
+  const planApprovals = [];
+  if (nativePlan)
+    planApprovals.push(projectPlanApproval(backend.instanceId, id, "native", nativePlan));
+  if (shepherdPlan)
+    planApprovals.push(projectPlanApproval(backend.instanceId, id, "shepherd", shepherdPlan));
+  const current = {
+    ...identity,
+    availability: "current",
+    ...(result ? { result } : {}),
+    ...(nativeQuestions.length ? { nativeQuestions } : {}),
+    ...(planApprovals.length ? { planApprovals } : {}),
+  };
+  return haltReason && haltReason !== "completed"
+    ? { ...current, attention: "halted", haltReason }
+    : { ...current, attention: "none" };
+}
+
+function attentionHostAllowed(deps: AppDeps, instanceId: string): boolean {
+  const host = remoteInstances(deps).get(instanceId);
+  return !!host && host.status !== "unauthorized" && host.status !== "identity_mismatch";
+}
+
+function attentionHostError(
+  id: string,
+  host: SessionHost,
+  reason: "disconnected" | "query_failed",
+) {
+  return {
+    id,
+    availability: "host_error",
+    machine: host.name,
+    machineInstanceId: host.instanceId,
+    reason,
+  };
+}
+
+/** Absence means the known host failed to answer. A refusal is an explicit unavailable row. */
+async function fetchPeerAttention(
+  instances: RemoteInstanceService,
+  registration: RemoteInstanceRow,
+  ids: string[],
+): Promise<Map<string, object>> {
+  const rows = new Map<string, object>();
+  const answer = await postRemoteJson(
+    registration,
+    "/api/attention?host=local",
+    JSON.stringify({ sessionIds: ids }),
+  );
+  if (answer.kind === "no_answer") return rows;
+  const failure = lostReach(answer.status);
+  if (failure?.status === "unauthorized") {
+    instances.noteTrustLoss(registration, failure);
+    return new Map(ids.map((id) => [id, unavailableAttention(id)]));
+  }
+  const { body } = answer;
+  if (answer.status !== 200 || !isRecord(body) || !isRecord(body.backend)) return rows;
+  const { instanceId } = registration;
+  const peerId = body.backend.instanceId;
+  if (typeof peerId === "string" && peerId !== instanceId) {
+    instances.noteTrustLoss(registration, { status: "identity_mismatch" });
+    return new Map(ids.map((id) => [id, unavailableAttention(id)]));
+  }
+  if (peerId !== instanceId || !Array.isArray(body.sessions) || body.sessions.length !== ids.length)
+    return rows;
+  for (const [index, id] of ids.entries()) {
+    const row: unknown = body.sessions[index];
+    if (!isRecord(row) || row.id !== id) return new Map();
+    const parsed = parsePeerAttention(row, id, instanceId);
+    if (parsed) rows.set(id, parsed);
+  }
+  return rows;
+}
+
+interface AttentionPeer {
+  route: MachineRoute;
+  ids: string[];
+}
+
+function assignAttentionRequests(
+  { deps, token, url, agentIngress }: Ctx,
+  ids: string[],
+  backend: { instanceId: string; name: string },
+) {
+  const observedAt = Date.now();
+  const rows = new Map<string, object>();
+  const peers = new Map<string, AttentionPeer>();
+  const relay = !agentIngress && reachesMachines(url, token);
+  for (const id of new Set(ids)) {
+    const repoPath = deps.store.getSessionRepoPath(id);
+    if (repoPath !== null) {
+      rows.set(id, localSessionAttention(deps, token, id, repoPath, backend, observedAt));
+      continue;
+    }
+    const route = relay ? deps.remoteSessions?.route(id) : null;
+    if (!route || !attentionHostAllowed(deps, route.host.instanceId)) continue;
+    const peer = peers.get(route.host.instanceId);
+    if (peer) peer.ids.push(id);
+    else peers.set(route.host.instanceId, { route, ids: [id] });
+  }
+  return { rows, peers };
+}
+
+async function collectPeerAttention(
+  deps: AppDeps,
+  peers: Iterable<AttentionPeer>,
+  rows: Map<string, object>,
+) {
+  const answers = await Promise.all(
+    [...peers].map(async ({ route, ids: peerIds }) => {
+      const registration = deps.store.getRemoteInstance(route.host.instanceId);
+      const observed =
+        route.target && registration
+          ? await fetchPeerAttention(remoteInstances(deps), registration, peerIds)
+          : undefined;
+      return { route, peerIds, registration, observed };
+    }),
+  );
+  for (const { route, peerIds, registration, observed } of answers) {
+    const peerId = route.host.instanceId;
+    const current = deps.store.getRemoteInstance(peerId);
+    if (
+      !registration ||
+      !current ||
+      current.createdAt !== registration.createdAt ||
+      current.url !== registration.url ||
+      current.token !== registration.token ||
+      !attentionHostAllowed(deps, peerId)
+    )
+      continue;
+    for (const id of peerIds) {
+      if (deps.remoteSessions?.route(id)?.host.instanceId !== peerId) continue;
+      rows.set(
+        id,
+        observed?.get(id) ??
+          attentionHostError(id, route.host, observed ? "query_failed" : "disconnected"),
+      );
+    }
+  }
+}
+
+function allowsPeerAttention({ req, deps, token }: Ctx): boolean {
+  if (!token)
+    return config.token !== null && isAuthorized(req.headers.get("authorization"), config.token);
+  const grant = accessTokens(deps).current(token.id);
+  return grant?.scope === "full" && grant.repoPaths === null;
+}
+
+async function handleSessionAttention(ctx: Ctx): Promise<Response | null> {
+  const { req, url, deps } = ctx;
+  if (req.method !== "POST" || url.pathname !== "/api/attention") return null;
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const text = await readCappedText(req, 4096);
+  if (text === null) return json({ error: "payload too large" }, 413);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return json({ error: "invalid json" }, 400);
+  }
+  if (!isAttentionBatch(body))
+    return json({ error: `sessionIds must contain 1–${ATTENTION_MAX_SESSIONS} UUIDs` }, 400);
+  if (url.searchParams.get("host") === "local" && !allowsPeerAttention(ctx))
+    return json({ error: "insufficient_scope" }, 403);
+
+  const { instanceId, name } = instanceIdentity(deps.store);
+  const backend = { instanceId, name };
+  const ids = body.sessionIds.map((uuid) => uuid.toLowerCase());
+  const { rows, peers } = assignAttentionRequests(ctx, ids, backend);
+  await collectPeerAttention(deps, peers.values(), rows);
+  const sessions = ids.map((id) => rows.get(id) ?? unavailableAttention(id));
+  return json({ backend, sessions }, 200, { "Cache-Control": "no-store" });
 }
 
 function handleSubagentsSnapshot({ req, parts, deps }: Ctx): Response | null {
@@ -8184,6 +8497,38 @@ function runHeavySlotOp(
   return HEAVY_SLOT_OPS[op]!(slot, id, body);
 }
 
+async function handleResearchReportIssue({ req, parts, deps, agentIngress }: Ctx) {
+  const [, , id, leaf, extra] = parts;
+  if (req.method !== "POST" || leaf !== "research-report-issue" || !id || extra) return null;
+  if (!agentIngress || !SESSION_ID_RE.test(id)) return json({ error: "not found" }, 404);
+  if (!ingressKeyAllowed(deps, id, leaf, req)) return json({ error: "unauthorized" }, 401);
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const text = await readCappedText(req, 100_000);
+  if (text === null) return json({ error: "payload too large" }, 413);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return json({ error: "invalid json" }, 400);
+  }
+  if (!isRecord(body) || Object.keys(body).length !== 2)
+    return json({ error: "expected title and body" }, 400);
+  const inputErr = issueCreateInputError(body.title, body.body);
+  if (
+    inputErr ||
+    typeof body.title !== "string" ||
+    typeof body.body !== "string" ||
+    !body.body.trim()
+  )
+    return json({ error: inputErr ?? "report body must be non-empty" }, 400);
+  const outcome = await publishResearchReportIssue(deps, id, {
+    title: body.title.trim(),
+    body: body.body,
+  });
+  return json(outcome.body, outcome.status);
+}
+
 // POST /api/sessions/:id/rename — rename a session (display name + git branch).
 // An open PR makes it display-only: the branch stays put so the PR survives.
 async function handleSessionRename({ req, parts, deps }: Ctx): Promise<Response | null> {
@@ -10298,6 +10643,7 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handlePreviewStop,
     handlePreviewReach,
     handleSessionRename,
+    handleResearchReportIssue,
     handleSessionHeavySlot,
     handleSessionResume,
     handleSessionArtifact,
@@ -16265,6 +16611,7 @@ const ROUTE_HANDLERS = [
   handleBackgroundBusySnapshot,
   handleBlocksSnapshot,
   handleHoldsSnapshot,
+  handleSessionAttention,
   handleSubagentsSnapshot,
   handlePreviewSnapshot,
   handleQueuesSnapshot,
@@ -16563,6 +16910,8 @@ const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 export function isAgentIngressRoute(method: string, parts: string[]): boolean {
   if (!(parts[0] === "api" && parts[1] === "sessions" && parts[2])) return false;
   const sub = parts[3] ?? "";
+  if (sub === "research-report-issue")
+    return method === "POST" && !parts[4] && SESSION_ID_RE.test(parts[2]);
   // The bare self-read `GET /api/sessions/<uuid>` — GET-only, UUID-gated (see SESSION_ID_RE).
   if (!sub) return method === "GET" && SESSION_ID_RE.test(parts[2]);
   // Exact `…/<sub>` routes (nothing after the sub-segment).
@@ -16874,7 +17223,8 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // steer ahead of it on the serializer), then waits up to 10 s for the verifying PostToolUse.
   if (/^\/api\/sessions\/[^/]+\/answer-ask$/.test(url.pathname)) return 60;
   // browser_request_login long-polls up to LOGIN_WAIT_MS (50s) inside one MCP call (#2882).
-  if (/^\/api\/sessions\/[^/]+\/mcp$/.test(url.pathname)) return 60;
+  // Research publication resolves a credential, creates the issue and verifies it in GitHub.
+  if (/^\/api\/sessions\/[^/]+\/(?:mcp|research-report-issue\/?)$/.test(url.pathname)) return 60;
   if (/^\/api\/sessions\/[^/]+\/epic-draft\/approve$/.test(url.pathname)) return 255;
   // /api/shape spawns a transient shaping agent and polls it for up to 180s (task-shape.ts); on the
   // 10s default Bun severs the socket mid-round and the New Task card reports a failure for a round

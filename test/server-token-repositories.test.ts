@@ -1,4 +1,4 @@
-import { test, expect, beforeEach, afterEach, spyOn } from "bun:test";
+import { test, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { EventHub } from "../src/events";
 import { makeApp, serve, type AppDeps } from "../src/server";
 import type { TokenScope } from "../src/token-scopes";
 import { PtyBridge, type PtySocket } from "../src/pty-bridge";
+import { instanceIdentity, setInstanceName } from "../src/remote-instances/identity";
 import { stagingDir } from "../src/uploads";
 
 let root: string, a: string, b: string;
@@ -75,8 +76,173 @@ function request(token: string, path: string, method = "GET", body?: unknown) {
   );
 }
 
+test("attention authorizes each requested UUID before reading its session metadata", async () => {
+  const own = sessions[0]!;
+  const foreign = sessions[1]!;
+  const missing = "00000000-0000-4000-8000-000000000001";
+  const unrequested = deps.store.create({
+    name: "unrequested",
+    prompt: "unrequested private prompt",
+    repoPath: a,
+    baseBranch: "main",
+    branch: null,
+    worktreePath: a,
+    isolated: false,
+    herdrSession: "default",
+    herdrAgentId: "unrequested terminal",
+  });
+  deps.store.setHaltReason(own.id, "operator", Date.now());
+  deps.store.update(foreign.id, { status: "done" });
+  setInstanceName(deps.store, "Fixture backend");
+  const { instanceId, name } = instanceIdentity(deps.store);
+  const query = { sessionIds: [own.id, foreign.id, missing] };
+
+  const res = await request(mint("read").token, "/api/attention", "POST", query);
+  expect(res.status).toBe(200);
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  const halted = {
+    id: own.id,
+    availability: "current",
+    title: own.name,
+    repoPath: a,
+    machine: name,
+    machineInstanceId: instanceId,
+    observedAt: expect.any(Number),
+    attention: "halted",
+    haltReason: "operator",
+  };
+  expect(await res.json()).toEqual({
+    backend: { instanceId, name },
+    sessions: [
+      halted,
+      { id: foreign.id, availability: "unavailable" },
+      { id: missing, availability: "unavailable" },
+    ],
+  });
+
+  const full = mint("full", null).token;
+  const fullRes = await request(full, "/api/attention", "POST", query);
+  expect(fullRes.status).toBe(200);
+  const snapshot = await fullRes.json();
+  expect(snapshot).toEqual({
+    backend: { instanceId, name },
+    sessions: [
+      halted,
+      {
+        id: foreign.id,
+        availability: "current",
+        title: foreign.name,
+        repoPath: b,
+        machine: name,
+        machineInstanceId: instanceId,
+        observedAt: snapshot.sessions[0].observedAt,
+        attention: "none",
+      },
+      { id: missing, availability: "unavailable" },
+    ],
+  });
+  expect(JSON.stringify(snapshot)).not.toContain(unrequested.id);
+
+  deps.store.archive(foreign.id);
+  const route = mock<(id: string) => null>(() => null);
+  deps.remoteSessions = { route } as never;
+  const unavailable = await request(full, "/api/attention", "POST", {
+    sessionIds: [foreign.id, missing],
+  });
+  expect((await unavailable.json()).sessions).toEqual([
+    { id: foreign.id, availability: "unavailable" },
+    { id: missing, availability: "unavailable" },
+  ]);
+  expect(route.mock.calls).toEqual([[missing]]);
+});
+
+test("attention checks the live peer grant after reading its request", async () => {
+  const { entry, token } = mint("full", null);
+  const read = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      read.resolve();
+      await release.promise;
+      controller.enqueue(
+        new TextEncoder().encode(JSON.stringify({ sessionIds: [sessions[0]!.id] })),
+      );
+      controller.close();
+    },
+  });
+  const lookup = spyOn(deps.store, "getSessionRepoPath");
+  try {
+    const pending = makeApp(deps).fetch(
+      new Request("http://localhost/api/attention?host=local", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body,
+      }),
+    );
+    await read.promise;
+    deps.accessTokens!.updateRepositories(entry.id, [a]);
+    release.resolve();
+    expect((await pending).status).toBe(403);
+    expect(lookup).not.toHaveBeenCalled();
+  } finally {
+    lookup.mockRestore();
+  }
+});
+
+test("attention bounds UUID lookups and only loads metadata for granted repositories", async () => {
+  const own = sessions[0]!;
+  const foreign = sessions[1]!;
+  const missing = "00000000-0000-4000-8000-000000000001";
+  const { token } = mint("read");
+  const batch = (sessionIds: string[]) => request(token, "/api/attention", "POST", { sessionIds });
+
+  const repo = spyOn(deps.store, "getSessionRepoPath");
+  const metadata = spyOn(deps.store, "getSessionAttention");
+  const nativeLookups: string[] = [];
+  deps.poller = {
+    currentNativeAsks: (id) => {
+      nativeLookups.push(id);
+      return null;
+    },
+    currentNativePlanApproval: () => null,
+    acknowledgeStall: () => false,
+    ingestActivity: () => {},
+    ingestNotification: () => {},
+  };
+  const list = spyOn(deps.store, "list");
+  const get = spyOn(deps.store, "get");
+  for (const ids of [[], [own.id, "TASK-01"], [own.id + "\n"], Array(33).fill(own.id)]) {
+    expect((await batch(ids)).status).toBe(400);
+  }
+  expect(repo).not.toHaveBeenCalled();
+  expect(metadata).not.toHaveBeenCalled();
+  expect(nativeLookups).toEqual([]);
+
+  expect((await batch([own.id, foreign.id, missing])).status).toBe(200);
+  expect(repo.mock.calls).toEqual([[own.id], [foreign.id], [missing]]);
+  expect(metadata.mock.calls).toEqual([[own.id, a]]);
+  expect(nativeLookups).toEqual([own.id]);
+  expect(list).not.toHaveBeenCalled();
+  expect(get).not.toHaveBeenCalled();
+});
+
 test("repo boundary: filters discovery, snapshots and held tasks without foreign IDs", async () => {
   const ids = sessions.map((s) => s.id);
+  setInstanceName(deps.store, "Fixture backend");
+  const { instanceId, name } = instanceIdentity(deps.store);
+  const mirrors = spyOn(
+    {
+      list: () => [
+        {
+          ...sessions[0]!,
+          id: "mirrored-session",
+          host: { instanceId: "remote", name: "Fixture remote", platform: "linux" },
+        },
+      ],
+    },
+    "list",
+  );
+  deps.remoteSessions = { list: mirrors } as never;
   deps.holds = {
     snapshot: () => Object.fromEntries(ids.map((id) => [id, { reason: id }])),
   } as never;
@@ -85,7 +251,14 @@ test("repo boundary: filters discovery, snapshots and held tasks without foreign
       ids.map((id) => ({ id, env: { provider: "claude", model: "opus", effort: "high" } })),
   } as never;
   for (const scope of ["read", "submit", "full"] as const) {
-    const { token } = mint(scope);
+    const { entry, token } = mint(scope);
+    const me = await request(token, "/api/me");
+    expect(me.status).toBe(200);
+    expect(await me.json()).toEqual({
+      authenticated: true,
+      backend: { instanceId, name },
+      access: { tokenId: entry.id, scope, repoPaths: [a], expiresAt: null },
+    });
     const repos = await request(token, "/api/repos");
     expect(repos.status).toBe(200);
     expect((await repos.json()).repos.map((r: { path: string }) => r.path)).toEqual([a]);
@@ -96,6 +269,7 @@ test("repo boundary: filters discovery, snapshots and held tasks without foreign
     expect(await (await request(token, "/api/reviews/inflight")).json()).toHaveLength(1);
     expect((await request(token, `/api/branches?repo=${encodeURIComponent(b)}`)).status).toBe(403);
   }
+  expect(mirrors).not.toHaveBeenCalled();
 });
 
 test("repo boundary: direct, task, socket, query and global routes cannot reach another repo", async () => {
@@ -296,12 +470,15 @@ test("repo boundary: live events filter foreign payloads and disconnect on a cha
     });
     await socketEvent(ws, "open");
     deps.events.emit("session:status", { id: sessions[1]!.id, secret: "other repo" });
+    deps.events.emit("session:attention-changed", { id: sessions[1]!.id });
+    deps.events.emit("session:attention-changed", { id: sessions[0]!.id });
     deps.events.emit("unknown:event", { id: sessions[0]!.id, secret: "global" });
     deps.events.emit("held:changed", { count: 100 });
     deps.events.emit("session:status", { id: sessions[0]!.id, marker: "last" });
     await delivered;
     expect(messages).toEqual([
       { event: "terminal:owners", data: { owners: {} } },
+      { event: "session:attention-changed", data: { id: sessions[0]!.id } },
       { event: "held:changed", data: { count: 0 } },
       { event: "session:status", data: { id: sessions[0]!.id, marker: "last" } },
     ]);
@@ -683,4 +860,58 @@ test("repo boundary: a repo-restricted token cannot file into Shepherd's own rep
   expect(await res.json()).toEqual({ error: "insufficient_scope" });
   expect(created).toEqual([]);
   expect((await file(mint("full", null).token)).status).toBe(201);
+});
+
+test("attention report references respect repository grants without Forge or write access", async () => {
+  const report = (repoPath: string) => {
+    const s = deps.store.create({
+      name: "report",
+      prompt: "PRIVATE_REPORT_PROMPT",
+      repoPath,
+      baseBranch: "main",
+      branch: "report",
+      worktreePath: repoPath,
+      isolated: true,
+      herdrSession: "default",
+      herdrAgentId: repoPath,
+      research: true,
+    });
+    deps.store.recordResearchResultUrl(s.id, repoPath, s.branch!, "https://github.com/o/r/pull/42");
+    deps.store.archive(s.id);
+    return s.id;
+  };
+  const own = report(a);
+  const foreign = report(b);
+  const missing = "00000000-0000-4000-8000-000000000001";
+  const lookup = spyOn(
+    {
+      resolve: () => {
+        throw new Error("snapshot called the forge");
+      },
+    },
+    "resolve",
+  );
+  deps.resolveForge = lookup;
+  const { token } = mint("read");
+  const response = await request(token, "/api/attention", "POST", {
+    sessionIds: [own, foreign, missing],
+  });
+  expect(response.status).toBe(200);
+  expect((await response.json()).sessions).toEqual([
+    expect.objectContaining({
+      id: own,
+      availability: "archived",
+      result: {
+        resultRef: expect.stringMatching(/^[a-f0-9]{64}$/),
+        url: "https://github.com/o/r/pull/42",
+      },
+    }),
+    { availability: "unavailable", id: foreign },
+    { availability: "unavailable", id: missing },
+  ]);
+  expect(lookup).not.toHaveBeenCalled();
+  expect((await request(token, `/api/sessions/${own}/messages`)).status).toBe(403);
+  expect(
+    (await request(token, `/api/sessions/${own}/reply`, "POST", { text: "private" })).status,
+  ).toBe(403);
 });

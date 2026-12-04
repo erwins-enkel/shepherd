@@ -42,6 +42,7 @@ import {
 } from "./rate-limit";
 import {
   graphqlSpend,
+  RATE_LIMIT_SELECTION,
   parseInQueryRateLimit,
   porcelainCost,
   restWriteSpend,
@@ -63,6 +64,7 @@ import { Semaphore } from "../semaphore";
 import { backoffDelay, sleep as defaultSleep } from "../async";
 import type { GithubCacheEntry, GithubReadCache, IssueRelations } from "../github-read-cache";
 import { bodyWithIssueLink } from "./issue-link";
+import { parseGithubSlug } from "./remote";
 import {
   CRITIC_REVIEW_MARKER,
   EmptyDiffError,
@@ -100,6 +102,7 @@ import type {
   PrComment,
   PrReviewerState,
   PrReviewMeta,
+  ResearchReportCandidate,
   PrFeedback,
   PrStatus,
   PullRequest,
@@ -114,6 +117,42 @@ import type {
   WorkflowJob,
   WorkflowRun,
 } from "./types";
+
+export interface ResearchIssueReceipt {
+  host: "github.com";
+  slug: string;
+  id: number;
+  number: number;
+}
+
+const GITHUB_API_VERSION = "2026-03-10";
+
+type ResearchIssueObject = {
+  id?: number;
+  number?: number;
+  html_url?: string;
+  repository_url?: string;
+  pull_request?: unknown;
+};
+
+function isPositiveIssueId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function researchIssueObject(data: ResearchIssueObject | null, slug: string, repoUrl: string) {
+  if (
+    !data ||
+    !isPositiveIssueId(data.id) ||
+    !isPositiveIssueId(data.number) ||
+    data.pull_request !== undefined ||
+    typeof data.repository_url !== "string" ||
+    data.repository_url.toLowerCase() !== repoUrl ||
+    typeof data.html_url !== "string" ||
+    data.html_url.toLowerCase() !== `https://github.com/${slug}/issues/${data.number}`
+  )
+    return null;
+  return { id: data.id, number: data.number, url: data.html_url };
+}
 
 type ClaimReferenceSubject = { __typename: string; number?: number; url?: string; state?: string };
 type ClaimReferenceTimeline = {
@@ -1354,6 +1393,52 @@ export async function listBacklogCountsBatch(
   return result;
 }
 
+interface ResearchReportNode {
+  number?: number;
+  url?: string;
+  state?: string;
+  isDraft?: boolean;
+  createdAt?: string;
+  headRefName?: string;
+  headRefOid?: string;
+  headRepository?: { nameWithOwner?: string } | null;
+  changedFiles?: number;
+  files?: { totalCount?: number; nodes?: Array<{ path?: string; changeType?: string } | null> };
+}
+
+function reportFile(node: ResearchReportNode): string | null {
+  const file = node.files?.nodes?.[0];
+  if (node.changedFiles !== 1 || node.files?.totalCount !== 1 || node.files.nodes?.length !== 1)
+    return null;
+  if (file?.changeType !== "ADDED" && file?.changeType !== "MODIFIED") return null;
+  return file.path && /^docs\/research\/[^/\0\r\n]+\.md(?![\s\S])/.test(file.path)
+    ? file.path
+    : null;
+}
+
+function reportCandidate(
+  node: ResearchReportNode,
+  headBranch: string,
+  originSlug: string,
+  webUrl: string,
+): ResearchReportCandidate | null {
+  if (node.state !== "MERGED" && !(node.state === "OPEN" && node.isDraft === false)) return null;
+  if (node.headRepository?.nameWithOwner?.toLowerCase() !== originSlug.toLowerCase()) return null;
+  if (
+    node.headRefName !== headBranch ||
+    !node.headRefOid ||
+    !/^(?:[a-f0-9]{40}|[a-f0-9]{64})(?![\s\S])/.test(node.headRefOid)
+  )
+    return null;
+  if (!node.number || !Number.isSafeInteger(node.number) || node.number < 1 || !node.url)
+    return null;
+  if (node.url.toLowerCase() !== `${webUrl}/pull/${node.number}`.toLowerCase()) return null;
+  const createdAt = Date.parse(node.createdAt ?? "");
+  const path = reportFile(node);
+  if (!path || !Number.isFinite(createdAt)) return null;
+  return { url: node.url, headBranch, headSha: node.headRefOid, createdAt, path };
+}
+
 /** GitHub forge driven through the `gh` CLI (operator's existing auth). */
 export class GithubForge implements GitForge {
   readonly kind = "github" as const;
@@ -1435,6 +1520,8 @@ export class GithubForge implements GitForge {
     /** Injected only so tests can drive the merge-async poll loop without real delays. */
     private readonly sleep: (ms: number) => Promise<void> = defaultSleep,
     private readonly readCache?: GithubReadCache,
+    /** The actual issue tracker remote chosen by forgeFor/detectForge. */
+    private readonly tracker?: { host: string; fetchFn?: typeof fetch },
   ) {
     this.mergeMethod = cfg.mergeMethod ?? "squash";
     this.deployWorkflow = cfg.deployWorkflow ?? null;
@@ -2904,6 +2991,77 @@ export class GithubForge implements GitForge {
     return this.mapGhPr(pr, deployConfigured);
   }
 
+  async prResearchReportCandidates(
+    headBranch: string,
+    knownNumbers: readonly number[],
+  ): Promise<ResearchReportCandidate[]> {
+    if (graphRateLimit.blocked()) throw new Error("graphql rate limit backoff");
+    const [owner = "", name = ""] = this.slug.split("/");
+    const numbers = [
+      ...new Set(knownNumbers.filter((n) => Number.isSafeInteger(n) && n > 0 && n <= 2147483647)),
+    ].slice(0, 3);
+    const args = [
+      "api",
+      "graphql",
+      "-f",
+      `owner=${owner}`,
+      "-f",
+      `name=${name}`,
+      "-f",
+      `head=${headBranch}`,
+    ];
+    const vars = ["$owner:String!", "$name:String!", "$head:String!"];
+    const lookups = numbers.map((number, i) => {
+      vars.push(`$n${i}:Int!`);
+      args.push("-F", `n${i}=${number}`);
+      return `known${i}:pullRequest(number:$n${i}){...report}`;
+    });
+    const query = `query(${vars.join(",")}){repository(owner:$owner,name:$name){
+      pullRequests(headRefName:$head,first:30,states:[OPEN,MERGED],orderBy:{field:CREATED_AT,direction:DESC}){
+        nodes{...report}
+      } ${lookups.join(" ")}
+    } ${RATE_LIMIT_SELECTION}} fragment report on PullRequest{
+      number url state isDraft createdAt headRefName headRefOid headRepository{nameWithOwner}
+      changedFiles files(first:1){totalCount nodes{path changeType}}
+    }`;
+    let output: string;
+    try {
+      output = await this.run([...args, "-f", `query=${query}`]);
+    } catch (error) {
+      // An absent number may error independently of the branch connection.
+      const partial = (error as { stdout?: string }).stdout;
+      if (!partial) throw error;
+      output = partial;
+    }
+    return this.mapResearchReports(output, headBranch, numbers);
+  }
+
+  private mapResearchReports(output: string, headBranch: string, numbers: number[]) {
+    const repo = (
+      JSON.parse(output) as {
+        data?: {
+          repository?: { pullRequests?: { nodes?: Array<ResearchReportNode | null> } } & Partial<
+            Record<`known${number}`, ResearchReportNode | null>
+          >;
+        };
+      }
+    ).data?.repository;
+    const nodes = repo?.pullRequests?.nodes;
+    if (!repo || !Array.isArray(nodes)) throw new Error("research PR lookup unavailable");
+    const reports = new Map<number, ResearchReportCandidate>();
+    const known = numbers.map((n, i) =>
+      repo[`known${i}`]?.number === n ? repo[`known${i}`] : null,
+    );
+    for (const node of [...nodes.slice(0, 30), ...known]) {
+      if (!node?.number) continue;
+      const report = reportCandidate(node, headBranch, this.originSlug, this.webUrl);
+      if (report) reports.set(node.number, report);
+    }
+    return [...reports]
+      .sort(([a, first], [b, second]) => second.createdAt - first.createdAt || b - a)
+      .map(([, report]) => report);
+  }
+
   /** {@link prStatus} for many heads through the shared {@link headBatcherFor} (#2743): lookups
    *  from every forge in the same macrotask share one aliased query per 20 heads. Empty in fork
    *  mode (the batch can't pick our fork's PR out of same-named heads) and under the GraphQL
@@ -3630,6 +3788,88 @@ export class GithubForge implements GitForge {
     return { number: n, url };
   }
 
+  get trackerHost(): string | null {
+    return this.tracker?.host.toLowerCase() ?? null;
+  }
+
+  get researchIssueSlug(): string | null {
+    return this.trackerHost === "github.com" && parseGithubSlug(this.slug)
+      ? this.slug.toLowerCase()
+      : null;
+  }
+
+  async createResearchIssue(
+    token: string,
+    report: { title: string; body: string },
+  ): Promise<
+    { kind: "created"; receipt: ResearchIssueReceipt } | { kind: "rejected" | "uncertain" }
+  > {
+    const slug = this.researchIssueSlug;
+    if (!slug) return { kind: "rejected" };
+    try {
+      const { status, issue } = await this.researchIssueRequest(slug, token, undefined, report);
+      if (issue) {
+        return {
+          kind: "created",
+          receipt: { host: "github.com", slug, id: issue.id, number: issue.number },
+        };
+      }
+      if ((status >= 300 && status < 400) || [400, 401, 403, 404, 410, 422, 429].includes(status))
+        return { kind: "rejected" };
+    } catch {
+      // best-effort: the caller keeps the reservation because the write may have reached GitHub.
+    }
+    return { kind: "uncertain" };
+  }
+
+  async verifyResearchIssue(token: string, receipt: ResearchIssueReceipt): Promise<string | null> {
+    const slug = this.researchIssueSlug;
+    if (
+      !slug ||
+      receipt.host !== "github.com" ||
+      receipt.slug !== slug ||
+      !isPositiveIssueId(receipt.number)
+    )
+      return null;
+    try {
+      const { issue } = await this.researchIssueRequest(slug, token, receipt.number);
+      return issue?.id === receipt.id && issue.number === receipt.number ? issue.url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async researchIssueRequest(
+    slug: string,
+    token: string,
+    number?: number,
+    report?: { title: string; body: string },
+  ) {
+    const repoUrl = `https://api.github.com/repos/${slug}`;
+    const url = `${repoUrl}/issues${number === undefined ? "" : `/${number}`}`;
+    const response = await (this.tracker?.fetchFn ?? fetch)(url, {
+      method: report ? "POST" : "GET",
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${token}`,
+        "X-GitHub-Api-Version": GITHUB_API_VERSION,
+        ...(report && { "Content-Type": "application/json" }),
+      },
+      body: report && JSON.stringify(report),
+    });
+    const { status } = response;
+    if (report && status === 201) this.invalidateIssues();
+    if (status !== (report ? 201 : 200)) {
+      void response.body?.cancel().catch(() => {}); // best-effort: the status already determines the outcome
+      return { status, issue: null };
+    }
+    const data = (await response.json()) as ResearchIssueObject | null;
+    return { status, issue: researchIssueObject(data, slug, repoUrl) };
+  }
+
   /** Land a PR. Resolving means exactly one thing: it merged. Every other outcome throws —
    *  see {@link MergeNotCompletedError} for the ones that are not failures.
    *
@@ -4281,7 +4521,7 @@ export class GithubForge implements GitForge {
     }
   }
 
-  private readonly apiVersion = ["-H", "X-GitHub-Api-Version: 2026-03-10"];
+  private readonly apiVersion = ["-H", `X-GitHub-Api-Version: ${GITHUB_API_VERSION}`];
 
   /**
    * The epic's structure in ONE GraphQL query (#2807) instead of N + 2 calls. Cached per parent

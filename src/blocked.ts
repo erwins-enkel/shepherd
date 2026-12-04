@@ -305,6 +305,177 @@ export function classifyBlocked(text: string): BlockReason {
   return { shape: "awaiting-input", options: [], tail };
 }
 
+const CLAUDE_MENU_RULE = /^[\s│|─]+$/;
+const CLAUDE_SELECT_MARK = /^(?:\[[ xX✓]\]|[☐☑☒])\s+/;
+
+function claudePaneRows(visible: string) {
+  return visible.split("\n").flatMap((raw, row) => {
+    const text = raw.replace(ANSI_RE, "").trim();
+    return text && !CLAUDE_MENU_RULE.test(text) ? [{ text, row }] : [];
+  });
+}
+
+function claudeDialogText(value: string): string {
+  return value
+    .replace(/^[\s│|]+/gm, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Absolute addresses use the physical viewport row, including empty and border rows. */
+export function matchesClaudeAskMenu(
+  visible: string,
+  reason: BlockReason,
+  ask: PendingAsk,
+): number | undefined {
+  if (reason.shape !== "menu") return undefined;
+  const rows = claudePaneRows(visible);
+  const footer = rows
+    .slice(-FOOTER_ANCHOR_LINES)
+    .findIndex(({ text }) => SELECTING_FOOTER_RE.test(text));
+  const body =
+    footer < 0 ? rows : rows.slice(0, Math.max(0, rows.length - FOOTER_ANCHOR_LINES) + footer);
+  const first = body.findLastIndex(({ text }) => OPTION_RE.exec(text)?.[1] === "1");
+  if (first < 1) return undefined;
+  const choices = body.slice(first).map(({ text }) => text);
+  for (const question of ask.questions) {
+    if (!matchesClaudeChoices(choices, question.options, footer >= 0)) continue;
+    const row = claudePromptRow(body.slice(0, first), claudeDialogText(question.question));
+    if (row !== undefined) return row;
+  }
+  return undefined;
+}
+
+/** Physical row of the native plan menu, used to anchor its occurrence in pane history. */
+export function matchesClaudePlanMenu(visible: string, reason: BlockReason): number | undefined {
+  if (reason.shape !== "menu") return undefined;
+  const rows = claudePaneRows(visible);
+  const footer = rows
+    .slice(-FOOTER_ANCHOR_LINES)
+    .findIndex(({ text }) => DIALOG_FOOTER_RE.test(text));
+  const end = footer < 0 ? rows.length : rows.length - FOOTER_ANCHOR_LINES + footer;
+  const choices = rows.slice(0, end);
+  const first = choices.findLastIndex(({ text }) => OPTION_RE.exec(text)?.[1] === "1");
+  if (first < 0) return undefined;
+  const menu = choices.slice(first);
+  const options = captureOptionRun(menu.map(({ text }) => text));
+  if (
+    (footer >= 0 || menu.some(({ text }) => CARET_OPTION_RE.test(text))) &&
+    /^Yes\b/i.test(options[0]?.label ?? "") &&
+    /^Tell Claude what to change\b/i.test(options.at(-1)?.label ?? "") &&
+    /^Tell Claude what to change\b/i.test(OPTION_RE.exec(menu.at(-1)!.text)?.[3] ?? "")
+  )
+    return menu[0]?.row;
+  return undefined;
+}
+
+export function hasClaudePlanDeparture(visible: string, succeeded = false): boolean {
+  const rows = claudePaneRows(visible);
+  return rows.some(
+    ({ text }, i) =>
+      /^Interrupted · What should Claude do instead\?$/.test(text) ||
+      (succeeded && text === "Exited plan mode") ||
+      (text === "❯" && /\? for shortcuts/.test(rows[i + 1]?.text ?? "")),
+  );
+}
+
+function claudePromptRow(
+  rows: ReturnType<typeof claudePaneRows>,
+  prompt: string,
+): number | undefined {
+  let observed = "";
+  for (const { text, row } of rows.toReversed()) {
+    observed = `${claudeDialogText(text)} ${observed}`.trim();
+    if (observed === prompt) return row;
+    if (observed.length >= prompt.length) break;
+  }
+  return undefined;
+}
+
+function matchesClaudeChoices(
+  rows: string[],
+  options: PendingAsk["questions"][number]["options"],
+  hasFooter: boolean,
+): boolean {
+  if (!hasFooter && !rows.some((line) => CARET_OPTION_RE.test(line))) return false;
+  let count = 0;
+  let description = "";
+  for (const line of rows) {
+    const option = OPTION_RE.exec(line);
+    if (!option) {
+      const part = claudeDialogText(line);
+      if (description !== part && !description.startsWith(`${part} `)) return false;
+      description = description.slice(part.length).trim();
+      continue;
+    }
+    if (Number(option[1]) !== ++count) return false;
+    const label = claudeDialogText(option[3]!.replace(CLAUDE_SELECT_MARK, ""));
+    const native = options[count - 1];
+    if (!matchesClaudeOption(label, native)) return false;
+    description = claudeDialogText(native?.description ?? "");
+  }
+  return count >= options.length;
+}
+
+function matchesClaudeOption(
+  label: string,
+  option: PendingAsk["questions"][number]["options"][number] | undefined,
+): boolean {
+  return option
+    ? claudeDialogText(option.label) === label
+    : /^(?:Type something\.?|Chat about this)$/.test(label);
+}
+
+export function matchesClaudeAskReview(visible: string, ask: PendingAsk): boolean {
+  if (ask.questions.length === 1 && !ask.questions[0]?.multiSelect) return false;
+  const rows = claudePaneRows(visible).map(({ text }) => claudeDialogText(text));
+  const [submit, cancel] = rows.slice(-2);
+  if (
+    !/^(?:[❯>]\s*)?1\. Submit answers$/.test(submit ?? "") ||
+    !/^(?:[❯>]\s*)?2\. Cancel$/.test(cancel ?? "") ||
+    ![submit, cancel].some((line) => CARET_OPTION_RE.test(line ?? "")) ||
+    rows.at(-3) !== "Ready to submit your answers?"
+  )
+    return false;
+  const heading = rows.lastIndexOf("Review your answers");
+  if (heading < 0) return false;
+  const summary = rows.slice(heading + 1, -3).join("\n");
+  const questions = [...summary.matchAll(/^●\s+([^\n]*(?:\n(?![●→])[^\n]+)*)\n→ /gm)];
+  return (
+    questions.length === ask.questions.length &&
+    questions.every(
+      (match, index) =>
+        claudeDialogText(match[1]!) === claudeDialogText(ask.questions[index]!.question),
+    )
+  );
+}
+
+/** Completion receipts are allowed only in the positioned output after the predecessor's menu. */
+export function matchesClaudeAskReceipt(visible: string, answers: Record<string, string>): boolean {
+  const rows = claudePaneRows(visible).map(({ text }) => text);
+  const expected = Object.entries(answers).map(([question, answer]) =>
+    claudeDialogText(`${question} → ${answer}`),
+  );
+  if (!expected.length) return false;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i] !== "● User answered Claude's questions:") continue;
+    const receipt: string[] = [];
+    for (const row of rows.slice(i + 1)) {
+      const answer = /^(?:⎿\s*)?·\s+(.+)$/.exec(row);
+      if (!answer) break;
+      receipt.push(claudeDialogText(answer[1]!));
+    }
+    if (receipt.length === expected.length && expected.every((answer) => receipt.includes(answer)))
+      return true;
+  }
+  return false;
+}
+
+export function hasClaudeNormalPrompt(visible: string): boolean {
+  const [prompt, hints] = claudePaneRows(visible).slice(-2);
+  return prompt?.text === "❯" && /\? for shortcuts/.test(hints?.text ?? "");
+}
+
 /**
  * Pure detector: decides whether an idle session is quota-exhausted and which kind.
  * Returns a `BlockReason` of `shape: "quota"` with the matching `quotaKind` and

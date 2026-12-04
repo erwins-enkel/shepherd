@@ -22,7 +22,7 @@ use std::time::Duration;
 use clap::Parser;
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
 
-use crate::cli::{Cli, Command, EventsCmd, SessionsCmd, SlotCmd};
+use crate::cli::{Cli, Command, EventsCmd, ProfilesCmd, SessionsCmd, SlotCmd};
 use crate::config::Target;
 use crate::error::{CliError, Exit, Result};
 use crate::output::Mode;
@@ -110,6 +110,10 @@ fn profile_token(env: &HashMap<String, String>) -> bool {
 }
 
 pub fn http_client(target: &Target) -> Result<api::Client> {
+    build_http_client(target, reqwest::Client::builder())
+}
+
+fn build_http_client(target: &Target, builder: reqwest::ClientBuilder) -> Result<api::Client> {
     let mut headers = HeaderMap::new();
     if let Some(token) = &target.token {
         let mut value = HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| {
@@ -118,7 +122,7 @@ pub fn http_client(target: &Target) -> Result<api::Client> {
         value.set_sensitive(true);
         headers.insert(AUTHORIZATION, value);
     }
-    let http = reqwest::Client::builder()
+    let http = builder
         .default_headers(headers)
         .user_agent(concat!("shepherd-cli/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(10))
@@ -166,30 +170,81 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
             .await
             .map(|()| Exit::Ok.code());
     }
+    let attention_profile = if matches!(cli.command, Command::Attention { .. }) {
+        let profile = cli
+            .profile
+            .as_deref()
+            .ok_or_else(|| CliError::new(Exit::Usage, "attention requires --profile"))?;
+        if cli.url.is_some() {
+            return Err(CliError::new(
+                Exit::Usage,
+                "choose the attention backend with --profile",
+            ));
+        }
+        Some(profile)
+    } else {
+        None
+    };
+    let profile_diagnosis = matches!(cli.command, Command::Profiles(ProfilesCmd::Diagnose));
+    if profile_diagnosis && cli.profile.is_none() {
+        return Err(CliError::new(
+            Exit::Usage,
+            "profiles diagnose requires --profile",
+        ));
+    }
     let path = config::config_path(&io.env);
     let cfg = match &path {
         Some(p) => config::load(p)?,
         None => config::ConfigFile::default(),
     };
-    let mut target = config::resolve(&cfg, &io.env, cli.url.as_deref(), cli.profile.as_deref())?;
+    if matches!(cli.command, Command::Profiles(ProfilesCmd::List)) {
+        return commands::profiles::list(io, mode, &cfg).map(|()| Exit::Ok.code());
+    }
+    let mut target = if let Some(profile) = attention_profile {
+        config::resolve_profile(&cfg, &io.env, profile)?
+    } else {
+        config::resolve(&cfg, &io.env, cli.url.as_deref(), cli.profile.as_deref())?
+    };
+    // The diagnostic identifies the resolved endpoint without displaying any URL credentials.
+    let url = if profile_diagnosis {
+        reqwest::Url::parse(&target.url)
+            .map_err(|_| CliError::new(Exit::Usage, "invalid server URL"))?
+            .origin()
+            .ascii_serialization()
+    } else {
+        target.url.clone()
+    };
     if target.withheld_token {
         io.warn(&format!(
-            "warning: not sending profile '{}' token to {} (a different server); \
+            "warning: not sending profile '{}' token to {url} (a different server); \
              set SHEPHERD_TOKEN to authenticate there",
-            target.profile, target.url
+            target.profile
         ));
     }
     if profile_token(&io.env) && target.token.is_some() && (io.foreign_listener)(&target.url) {
         target.token = None;
         io.warn(&format!(
-            "warning: not sending profile '{}' token to {}: the local listener on that port \
+            "warning: not sending profile '{}' token to {url}: the local listener on that port \
              belongs to another user",
-            target.profile, target.url
+            target.profile
         ));
     }
-    let client = http_client(&target)?;
+    let client = if attention_profile.is_some() || profile_diagnosis {
+        build_http_client(
+            &target,
+            reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()),
+        )
+        .map_err(|e| {
+            if profile_diagnosis && e.exit == Exit::Failure {
+                CliError::new(e.exit, format!("cannot build HTTP client for {url}"))
+            } else {
+                e
+            }
+        })?
+    } else {
+        http_client(&target)?
+    };
     let has_token = target.token.is_some();
-    let url = target.url.clone();
     let mut ctx = Ctx {
         io,
         mode,
@@ -198,6 +253,10 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
     };
     let mut exit = Exit::Ok.code();
     let result = match cli.command {
+        Command::Profiles(ProfilesCmd::List) => unreachable!("handled above"),
+        Command::Profiles(ProfilesCmd::Diagnose) => {
+            commands::profiles::diagnose(&mut ctx, &url).await
+        }
         Command::Sessions(SessionsCmd::List { all }) => {
             commands::read::sessions_list(&mut ctx, all).await
         }
@@ -206,6 +265,7 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
         }
         Command::Status => commands::read::status(&mut ctx).await,
         Command::Holds => commands::read::holds(&mut ctx).await,
+        Command::Attention { sessions } => commands::read::attention(&mut ctx, &sessions).await,
         Command::Git { session: None } => commands::read::git(&mut ctx).await,
         Command::Git {
             session: Some(session),

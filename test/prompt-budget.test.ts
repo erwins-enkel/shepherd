@@ -134,11 +134,12 @@ test("#1999 reproduces the epic's measured spawn-payload baseline (chars)", () =
   // Shepherd already tracks), and 134 chars / 134 bytes more when it said deploy runs stay watchable.
   // Every shape then gained 329 chars / 329 bytes for the operator-files notice (#3997: agents
   // linked reports saved outside the worktree/scratchpad, which the operator cannot open).
+  // Research gained 568 chars / 568 bytes for verified GitHub publishing and its fallback (#4358).
   const baseline: [string, number, string][] = [
     ["attended Claude", 4353, "4399"],
     ["+ autopilot", 5439, "5489"],
     ["plan-gate interactive", 9656, "9746"],
-    ["research", 5162, "5212"],
+    ["research", 5730, "5780"],
   ];
   const payloads = [
     composeSystemPrompt(false),

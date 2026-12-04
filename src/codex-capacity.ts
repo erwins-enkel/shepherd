@@ -49,6 +49,7 @@ export class CodexCapacityGate {
         CodexResetCoordinator,
         "ensureCapacity" | "canRun" | "currentAccountId" | "setWaitingCount"
       >;
+      onPlanReleaseChanged?: (id: string) => void;
     },
   ) {
     this.intents = JSON.parse(deps.store.getSetting(KEY) ?? "[]") as PendingIntent[];
@@ -57,6 +58,18 @@ export class CodexCapacityGate {
   private save(): void {
     this.deps.store.setSetting(KEY, JSON.stringify(this.intents));
     this.deps.reset.setWaitingCount(this.intents.length);
+  }
+  private removeIntents(remove: (intent: PendingIntent) => boolean): void {
+    const removed: PendingIntent[] = [];
+    this.intents = this.intents.filter((intent) => {
+      if (!remove(intent)) return true;
+      removed.push(intent);
+      return false;
+    });
+    if (!removed.length) return;
+    this.save();
+    for (const id of new Set(removed.filter((i) => i.owner === "planRelease").map((i) => i.target)))
+      this.deps.onPlanReleaseChanged?.(id);
   }
   pending(): readonly PendingIntent[] {
     return this.intents;
@@ -68,10 +81,7 @@ export class CodexCapacityGate {
     const existing = this.intents.find((i) => i.key === intent.key);
     const accountId = this.deps.reset.currentAccountId();
     if (this.deps.reset.canRun() && (!existing?.accountId || existing.accountId === accountId)) {
-      if (existing) {
-        this.intents = this.intents.filter((i) => i !== existing);
-        this.save();
-      }
+      if (existing) this.removeIntents((i) => i === existing);
       return true;
     }
     if (existing)
@@ -80,6 +90,12 @@ export class CodexCapacityGate {
       );
     else if (this.intents.length < 1024) this.intents.push({ ...intent, accountId });
     this.save();
+    if (
+      intent.owner === "planRelease" &&
+      !existing &&
+      this.intents.some((i) => i.key === intent.key)
+    )
+      this.deps.onPlanReleaseChanged?.(intent.target);
     return false;
   }
   defer(intent: CapacityIntent): void {
@@ -88,18 +104,14 @@ export class CodexCapacityGate {
     if (this.intents.length < 1024)
       this.intents.push({ ...intent, accountId: this.deps.reset.currentAccountId() });
     this.save();
+    if (intent.owner === "planRelease" && this.intents.some((i) => i.key === intent.key))
+      this.deps.onPlanReleaseChanged?.(intent.target);
   }
   forget(target: string): void {
-    const next = this.intents.filter((i) => i.target !== target);
-    if (next.length === this.intents.length) return;
-    this.intents = next;
-    this.save();
+    this.removeIntents((i) => i.target === target);
   }
   prune(valid: (intent: CapacityIntent) => boolean): void {
-    const next = this.intents.filter(valid);
-    if (next.length === this.intents.length) return;
-    this.intents = next;
-    this.save();
+    this.removeIntents((i) => !valid(i));
   }
   async reconcile(run: (intent: CapacityIntent) => Promise<boolean>): Promise<void> {
     if (this.reconciling || !this.intents.length) return;
@@ -114,10 +126,7 @@ export class CodexCapacityGate {
         await this.deps.reset.ensureCapacity(true, intent.accountId);
         if (!this.deps.reset.canRun()) break;
         count++;
-        if (await run(intent)) {
-          this.intents = this.intents.filter((i) => i !== intent);
-          this.save();
-        }
+        if (await run(intent)) this.removeIntents((i) => i === intent);
       }
     } finally {
       this.reconciling = false;

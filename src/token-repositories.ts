@@ -125,6 +125,7 @@ function collectionRoutePolicy(
   if (
     [
       "POST /api/sessions",
+      "POST /api/attention",
       "POST /api/issues",
       "POST /api/placement",
       "POST /api/requirements/derive",
@@ -190,6 +191,7 @@ export function repositoryRoutePolicy(method: string, url: URL): RepositoryRoute
 const SESSION_EVENTS = new Set([
   "session:new",
   "session:status",
+  "session:attention-changed",
   "session:archived",
   "session:renamed",
   "session:block",

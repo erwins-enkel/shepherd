@@ -17,6 +17,27 @@ export interface PendingPlan {
   truncated: boolean;
 }
 
+/** Internal identity of an approved Shepherd verdict and its current release artifact. */
+export interface PlanApprovalIdentity {
+  occurrence: string;
+  planHash: string;
+}
+
+export function samePlanApproval(
+  current: PlanApprovalIdentity | null,
+  expected: PlanApprovalIdentity,
+): boolean {
+  return current?.occurrence === expected.occurrence && current.planHash === expected.planHash;
+}
+
+export function planReleaseFingerprint(
+  approval: PlanApprovalIdentity & { legacy: boolean; round: number },
+): string {
+  return approval.legacy
+    ? `${approval.planHash}:${approval.round}`
+    : JSON.stringify([approval.occurrence, approval.planHash]);
+}
+
 /**
  * Validate an untrusted ExitPlanMode `tool_input`. Needs a non-blank string `plan`; `planFilePath`
  * (a host path) and any other field are dropped. Never throws.

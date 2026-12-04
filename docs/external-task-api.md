@@ -80,8 +80,8 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
      lifetime. **Read** covers `GET /api/repos`, `/api/branches`, `/api/sessions`, `/api/holds`, `/api/git`,
      `/api/me`, `POST /api/ping`, the `/events` stream, and the two in-flight
      review probes `GET /api/reviews/inflight` and
-     `GET /api/plan-gates/inflight`. Nothing in it mutates: `POST /api/ping` is a
-     no-op reachability probe that is a POST only so it reproduces the CSRF 403 a
+     `GET /api/plan-gates/inflight`, plus `POST /api/attention` for a known UUID batch.
+     `POST /api/ping` is a no-op reachability probe that is a POST only so it reproduces the CSRF 403 a
      real capture POST would hit, and `/events` is the status bus, not a terminal
      (agent bytes ride `/pty/:id`). The two probes each return one row per run currently in
      flight: the session id plus that run's reviewer env (`provider`, `model`,
@@ -108,7 +108,7 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
      task would run; `shepherd new --on` resolves a machine name with it).
      Everything else — steering a live
      session (`/reply`, `/interrupt`, `/relaunch`), archiving, the `/pty/:id`
-     terminal, and every per-session read — needs **Full**. The policy is an
+     terminal, and the per-session detail routes — needs **Full**. The policy is an
      allowlist (`src/token-scopes.ts`), matched exactly on method and path, so a
      route it doesn't name requires `full`. A driver like Hermes that both
      submits and steers wants **Full**; a dashboard that only watches wants
@@ -134,6 +134,98 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
    a selection or an explicit **All repositories (including future ones)**. Use
    **Edit repositories** on an existing token to change its grant without changing
    its secret, scope or expiry. Removing every selection grants no repository access.
+
+**Read an attention snapshot.** Send `POST /api/attention` with
+`Content-Type: application/json` and a body such as
+`{"sessionIds":["abcd0000-0000-4000-8000-000000000001"]}`. Use 1–32 full
+hyphenated UUIDs and a body of at most 4096 bytes. `backend` identifies the server that answered.
+Each UUID gets a row in input order, including duplicates. A `current` row includes the title,
+the checkout's `repoPath`, the execution host's `machine` and `machineInstanceId`, and its
+`observedAt` in Unix milliseconds. `attention` describes a stored halt separately from pending
+decisions. An unrestricted Read token can use the backend to query known UUIDs on its connected
+machines. A repository-restricted token reaches only its backend's granted checkouts. A request
+directly to an execution host uses that host's repository grant. The backend forwards only the
+requested UUIDs assigned to each host, using its own federation credential. The host checks for
+an unrestricted Full bearer and reads its local sessions.
+
+A snapshot is HTTP 200 even when a host query fails. `availability: "host_error"` gives the
+requested ID, the known host name and ID, and `reason: "disconnected"` or `"query_failed"`.
+It carries no observation. `availability: "unavailable"` contains only the requested ID and
+availability. It covers unknown or out-of-grant UUIDs, sessions without a known authorized host,
+Operator Assistant rows, and archived sessions without a verified result. Older execution hosts
+must be upgraded to provide observations through the federation query.
+
+`nativeQuestions` appears when
+the poller confirms open Claude or Codex questions, each with `provider`, `question`, `kind`,
+display labels in `options` and an opaque `decisionRef`. The reference identifies a question
+occurrence in its session and survives repeated reads and reconnects. A new occurrence with the
+same wording gets a different reference. A question disappears once Shepherd observes its answer
+or dismissal. `planApprovals` appears when a native approval dialog is open or a Shepherd plan
+gate is waiting for operator Go. Each entry contains `source` (`native` or `shepherd`) and an
+opaque `decisionRef`. The reference survives reconnects and changes for a new approval round
+even when the plan text is identical. The snapshot excludes plan text, reviewer notes,
+prompts, transcripts and terminal data.
+
+A verified Research report PR or GitHub issue appears in `result` with exactly the opaque
+`resultRef` and `url`. Shepherd verifies PRs against GitHub metadata and the session worktree.
+For issues, Shepherd creates the report through the session's authenticated publishing route and
+verifies the created issue in that repository. The report text stays on GitHub.
+The first verified reference remains available on an `archived` row with its session identity
+and snapshot time while Shepherd retains that row. The reference identifies the publication
+within the execution host and session. A client can store it in the originating chat after
+successful delivery and use it to skip repeat notifications after reconnecting.
+The URL opens under the reader's GitHub permissions.
+
+**Start and resume from an originating chat.** In this synthetic example the assistant starts
+one task on Builder and one on Researcher. The two execution hosts are connected to the
+coordinator saved in the `work` profile. The start tokens have Submit access to `/srv/demo`
+on their respective hosts. The polling token has Read access to all repositories on the
+coordinator. Use the actual host IDs and checkout paths in the two [keyed submissions](#idempotent-submission-idempotency-key).
+
+```bash
+curl -fsS "$BUILDER_URL/api/sessions" \
+  -H "Authorization: Bearer $BUILDER_SUBMIT_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-build' \
+  --data '{"repoPath":"/srv/demo","baseBranch":"main","prompt":"Ask which smoke test to run","target":{"instanceId":"abcd0000-0000-4000-8000-000000000043"}}'
+curl -fsS "$RESEARCHER_URL/api/sessions" \
+  -H "Authorization: Bearer $RESEARCHER_SUBMIT_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-research' \
+  --data '{"repoPath":"/srv/demo","baseBranch":"main","prompt":"Compare two report formats","target":{"instanceId":"abcd0000-0000-4000-8000-000000000044"}}'
+```
+
+Builder returns `201` with `id: "abcd0000-0000-4000-8000-000000000001"`.
+Researcher returns `200 {"held":true,"id":"<held-id>","count":1}`. Keep the start target
+and key `demo-research` in the originating chat and read the dispatch on Researcher.
+
+```bash
+curl -fsS "$RESEARCHER_URL/api/dispatches/demo-research" \
+  -H "Authorization: Bearer $RESEARCHER_SUBMIT_TOKEN"
+```
+
+While the dispatch is `held` or `pending`, check it on the next scheduled run or contact.
+When it returns `state: "started"` with `sessionId: "abcd0000-0000-4000-8000-000000000002"`,
+store that UUID alongside Builder's UUID, the `work` profile name and the originating chat
+for each task. The held ID identifies the queued submission. Attention takes the session UUID.
+
+```bash
+poll_work() {
+  curl -fsS "$WORK_URL/api/attention" \
+    -H "Authorization: Bearer $WORK_READ_TOKEN" -H 'Content-Type: application/json' \
+    --data '{"sessionIds":["abcd0000-0000-4000-8000-000000000001","abcd0000-0000-4000-8000-000000000002"]}'
+}
+poll_work  # Builder reports an open question. Researcher is disconnected.
+poll_work  # On the next scheduled run or contact, Researcher answers again.
+```
+
+In both snapshots `backend.name` is `Coordinator`. The first poll returns a `current` row
+from Builder with `observedAt: 1796313600000` and a `decisionRef` for its question.
+Researcher's `host_error` row leaves its state unknown. The second poll returns Builder's
+same reference if the question is still open, and Researcher's fresh observation with its
+own host ID and time. Process the available rows at each poll and keep the affected UUIDs
+pending after a partial failure. For each new `decisionRef` or `resultRef`, send one
+message in the originating chat and save the reference after delivery succeeds. On later
+polls, skip delivered references and retry missing observations. The assistant owns the
+chat mapping, schedule and delivery.
 
 ### Copy instructions for another agent
 
@@ -171,10 +263,14 @@ An operator cookie can call `PATCH /api/access-tokens/:id` with only
 `{ "entry": <updated token summary> }`, with no plaintext. Scope and expiry stay
 fixed. A bearer cannot edit its own grant or manage other tokens.
 
-For minted bearer tokens, `GET /api/me` returns
-`{ "authenticated": true, "access": { "tokenId": "…", "scope": "full", "repoPaths": ["/server/projects/my-repo"], "expiresAt": null } }`.
+`GET /api/me` returns `authenticated: true` and a `backend` object with the answering instance's
+display `name` and its `instanceId` once persisted. The request only reads these settings. Older
+servers may omit `backend`.
+
+For minted bearer tokens the response also includes `access`, for example
+`{ "tokenId": "…", "scope": "full", "repoPaths": ["/server/projects/my-repo"], "expiresAt": null }`.
 This live value takes precedence over an old copied instruction. Cookie and environment
-credentials keep their existing behavior.
+credentials omit `access`.
 
 Both scope and repository grant must permit each request. Lists, status snapshots and
 live events contain only permitted sessions. Unknown or foreign session/task/held IDs

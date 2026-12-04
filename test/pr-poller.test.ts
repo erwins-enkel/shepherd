@@ -1,5 +1,10 @@
 import { test, expect, spyOn } from "bun:test";
 import { SessionStore } from "../src/store";
+import { SessionService } from "../src/service";
+import type { WorktreeMgr } from "../src/worktree";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import {
   PrPoller,
   trustsTerminal,
@@ -4648,4 +4653,264 @@ test("#3831: the start-failure overlay sees the noCi stamp and its result is wha
   expect(seen[0]!.noCi).toBeDefined(); // annotateHandoff ran first
   expect(poller.get(s.id)?.checks).toBe("failure");
   expect(emitted.map((g) => g.checks)).toEqual(["failure"]);
+});
+
+function researchPoller(
+  store: SessionStore,
+  forge: GitForge,
+  worktree: Pick<WorktreeMgr, "currentBranch" | "containsCommitAfter">,
+  options: {
+    cache?: GithubReadCache;
+    reconcileBranch?: (session: { id: string }) => Promise<string | null>;
+  } = {},
+) {
+  return new PrPoller(
+    store,
+    () => forge,
+    () => {},
+    120_000,
+    undefined,
+    options.reconcileBranch,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    options.cache ? () => "unchanged" : undefined,
+    options.cache,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    worktree,
+  );
+}
+
+test.each(["sweep", "archive"])(
+  "research report: %s retry retains the batch number outside the first page",
+  async (trigger) => {
+    let now = Date.now();
+    const dir = mkdtempSync(join(tmpdir(), "shepherd-report-db-"));
+    const dbPath = join(dir, "test.sqlite");
+    const store = new SessionStore(dbPath);
+    try {
+      const session = store.create({
+        ...baseSession,
+        research: true,
+        researchStartedAt: now - 60_000,
+        researchStartHead: "a".repeat(40),
+      });
+      store.create({ ...baseSession, branch: "another", herdrAgentId: "another" });
+      const reportSha = "b".repeat(40);
+      const preferred = openGit({
+        number: 31,
+        checks: "success",
+        mergeable: true,
+        mergeStateStatus: "clean",
+        headSha: reportSha,
+      });
+      const foreign = { ...preferred, number: 64, headSha: "c".repeat(40) };
+      const candidates = [
+        {
+          url: "https://github.com/o/r/pull/64",
+          headBranch: session.branch!,
+          headSha: foreign.headSha!,
+          createdAt: now,
+          path: "docs/research/report.md",
+        },
+        {
+          url: "https://github.com/o/r/pull/31",
+          headBranch: session.branch!,
+          headSha: reportSha,
+          createdAt: now,
+          path: "docs/research/report.md",
+        },
+      ];
+      const requests: number[][] = [];
+      const forge = forgeReturning(() => foreign);
+      forge.countOpenPrs = async () => 1;
+      forge.listOpenPrStatuses = async () => new Map([[session.branch!, preferred]]);
+      forge.prResearchReportCandidates = async (_branch, knownNumbers) => {
+        requests.push([...knownNumbers]);
+        if (requests.length <= 2) throw new Error("metadata temporarily unavailable");
+        return candidates.filter(
+          (report) => report.headSha !== reportSha || knownNumbers.includes(31),
+        );
+      };
+      const cache = new GithubReadCache(store, { now: () => now });
+      const poller = researchPoller(
+        store,
+        forge,
+        {
+          currentBranch: () => session.branch,
+          containsCommitAfter: async ({ headSha }) => headSha === reportSha,
+        },
+        { cache },
+      );
+      const results: (string | null | undefined)[] = [];
+      poller.onResearchResult = (id) => results.push(store.getResearchResultState(id)?.url);
+
+      await poller.tick();
+      expect(poller.get(session.id)?.number).toBe(31);
+      expect(store.getResearchResultState(session.id)?.url).toBeNull();
+      now += 1_000;
+      await poller.pollNow(session.id);
+      expect(poller.get(session.id)?.number).toBe(64);
+      expect(requests[0]).toContain(31);
+      expect(requests[1]).toContain(31);
+      expect(store.getResearchResultState(session.id)?.url).toBeNull();
+
+      if (trigger === "archive") {
+        const service = new SessionService({
+          store,
+          namer: async () => "research",
+          worktree: {
+            remove: () =>
+              expect(store.getResearchResultState(session.id)?.url).toBe(candidates[1]!.url),
+          } as never,
+          herdr: { stop: async () => {} } as never,
+          beforeArchive: (s) => poller.pollNow(s.id, { forceResearchReport: true }),
+        });
+        await service.archive(session.id);
+      } else {
+        now += 119_999;
+        await poller.tick();
+        expect(requests).toHaveLength(2);
+        now++;
+        await poller.tick();
+        expect(store.getResearchResultState(session.id)?.url).toBe(candidates[1]!.url);
+        store.archive(session.id);
+      }
+      expect(requests).toHaveLength(3);
+      expect(results).toEqual([candidates[1]!.url]);
+      await poller.pollNow(session.id, { forceResearchReport: true });
+      expect(results).toEqual([candidates[1]!.url]);
+      expect(requests[2]).toContain(31);
+      expect(store.getSessionGitCache(session.id)).toBeNull();
+      const reopened = new SessionStore(dbPath);
+      expect(reopened.get(session.id)?.status).toBe("archived");
+      expect(reopened.getResearchResultState(session.id)?.url).toBe(candidates[1]!.url);
+      reopened.recordResearchResultUrl(
+        session.id,
+        session.repoPath,
+        session.branch!,
+        candidates[0]!.url,
+      );
+      expect(reopened.getResearchResultState(session.id)?.url).toBe(candidates[1]!.url);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test.each([
+  "early publication",
+  "legacy",
+  "older legacy PR",
+  "ordinary session",
+  "chat link only",
+  "renamed branch",
+])("research report requires a verified candidate: %s", async (kind) => {
+  const store = new SessionStore(":memory:");
+  const anchor = "a".repeat(40);
+  const start = Date.now() - 60_000;
+  const session = store.create({
+    ...baseSession,
+    prompt: "See https://github.com/o/r/pull/42",
+    issueNumber: 7,
+    baseCommit: anchor,
+    research: kind !== "ordinary session",
+    ...(kind === "early publication"
+      ? { researchStartedAt: start, researchStartHead: anchor }
+      : {}),
+  });
+  store.setHaltReason(session.id, "completed", session.createdAt);
+  const url = "https://github.com/o/r/pull/42";
+  const liveBranch = kind === "renamed branch" ? "renamed" : session.branch!;
+  const qualifies = ["early publication", "legacy", "renamed branch"].includes(kind);
+  const forge = forgeReturning(() => NONE);
+  forge.prResearchReportCandidates = async () =>
+    kind === "chat link only"
+      ? []
+      : [
+          {
+            url,
+            headBranch: liveBranch,
+            headSha: "b".repeat(40),
+            path: "docs/research/report.md",
+            createdAt:
+              session.createdAt +
+              (kind === "early publication" || kind === "older legacy PR" ? -5_000 : 5_000),
+          },
+        ];
+  const checks: number[] = [];
+  const poller = researchPoller(
+    store,
+    forge,
+    {
+      currentBranch: () => liveBranch,
+      containsCommitAfter: async ({ startHead, since }) => {
+        expect(startHead).toBe(anchor);
+        checks.push(since);
+        return true;
+      },
+    },
+    {
+      reconcileBranch: async ({ id }) => {
+        if (store.get(id)?.branch === liveBranch) return null;
+        store.update(id, { branch: liveBranch });
+        return liveBranch;
+      },
+    },
+  );
+  await poller.pollNow(session.id);
+  expect(store.getResearchResultState(session.id)?.url ?? null).toBe(qualifies ? url : null);
+  expect(checks).toEqual(
+    qualifies
+      ? [
+          kind !== "early publication"
+            ? Math.floor(session.createdAt / 1000) * 1000 + 1000
+            : Math.floor(start / 1000) * 1000,
+        ]
+      : [],
+  );
+});
+
+test("research report does not write evidence from a lookup that outlives archive", async () => {
+  const store = new SessionStore(":memory:");
+  const session = store.create({
+    ...baseSession,
+    research: true,
+    baseCommit: "a".repeat(40),
+  });
+  const called = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const forge = forgeReturning(() => NONE);
+  forge.prResearchReportCandidates = async () => {
+    called.resolve();
+    await finish.promise;
+    return [
+      {
+        url: "https://github.com/o/r/pull/42",
+        headBranch: session.branch!,
+        headSha: "b".repeat(40),
+        createdAt: session.createdAt + 5_000,
+        path: "docs/research/report.md",
+      },
+    ];
+  };
+  const poller = researchPoller(store, forge, {
+    currentBranch: () => session.branch,
+    containsCommitAfter: async () => true,
+  });
+  const pending = poller.pollNow(session.id);
+  await called.promise;
+  store.archive(session.id);
+  finish.resolve();
+  await pending;
+  expect(store.getResearchResultState(session.id)?.url).toBeNull();
 });

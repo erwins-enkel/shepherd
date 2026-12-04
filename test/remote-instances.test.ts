@@ -687,6 +687,41 @@ describe("RemoteInstanceService", () => {
     expect(store.getRemoteInstance(REMOTE_ID)?.reportedName).toBe("MacBook");
   });
 
+  test("only a fresh, authorized probe clears a confirmed peer refusal", async () => {
+    const remote = fakeShepherd();
+    const fetch = stubFetch(remote);
+    const store = new SessionStore(":memory:");
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let hold = false;
+    const svc = new RemoteInstanceService({
+      store,
+      fetch: async (url, init) => {
+        if (hold && url.endsWith("/api/me")) {
+          started.resolve();
+          await release.promise;
+        }
+        return fetch(url, init);
+      },
+    });
+    expect((await svc.connect(connectReq)).ok).toBe(true);
+    hold = true;
+    const olderProbe = svc.check(REMOTE_ID);
+    await started.promise;
+    svc.noteTrustLoss(store.getRemoteInstance(REMOTE_ID)!, {
+      status: "unauthorized",
+      reason: "token_scope",
+    });
+    hold = false;
+    release.resolve();
+    expect((await olderProbe)?.status).toBe("unauthorized");
+
+    remote.status["/api/me"] = 503;
+    expect((await svc.check(REMOTE_ID))?.status).toBe("unauthorized");
+    delete remote.status["/api/me"];
+    expect((await svc.check(REMOTE_ID))?.status).toBe("connected");
+  });
+
   test("a name change on the machine updates the stored name; a label overrides it", async () => {
     const { svc, remote, store } = setup();
     await svc.connect(connectReq);

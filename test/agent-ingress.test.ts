@@ -45,6 +45,9 @@ test("isAgentIngressRoute: ALLOWS exactly the agent→server routes", () => {
   // retitle its own session. SELF only — the id segment is the capability.
   expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}`))).toBe(true);
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/rename`))).toBe(true);
+  expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/research-report-issue`))).toBe(
+    true,
+  );
   // Heavy-check runner (#3181): acquire/started/finished on the session's own jobs.
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/heavy-slot`))).toBe(true);
   // Browser Attach (ADR 0001): a GET WebSocket upgrade, token-gated in serveAgentIngress.
@@ -94,6 +97,15 @@ test("isAgentIngressRoute: DENIES everything else (containment property)", () =>
   expect(isAgentIngressRoute("PUT", parts(`/api/sessions/${ID}/rename`))).toBe(false);
   expect(isAgentIngressRoute("DELETE", parts(`/api/sessions/${ID}/rename`))).toBe(false);
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/rename/x`))).toBe(false);
+  expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/research-report-issue`))).toBe(
+    false,
+  );
+  expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/research-report-issue/x`))).toBe(
+    false,
+  );
+  expect(isAgentIngressRoute("POST", parts("/api/sessions/not-a-uuid/research-report-issue"))).toBe(
+    false,
+  );
   // The heavy-check route is POST-only, exact-path; the operator's host-wide view is no agent route.
   expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/heavy-slot`))).toBe(false);
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/heavy-slot/x`))).toBe(false);

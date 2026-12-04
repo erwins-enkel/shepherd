@@ -9,6 +9,7 @@ import type { OpenPrSnapshotService } from "./open-pr-snapshot";
 import type { GithubReadCache } from "./github-read-cache";
 import { withGhCaller } from "./forge/gh-caller";
 import { claudeShipInFlight } from "./forge/claude-ship";
+import type { WorktreeMgr } from "./worktree";
 
 type PrPollerStore = Pick<
   SessionStore,
@@ -19,7 +20,22 @@ type PrPollerStore = Pick<
   | "deleteSessionGitCache"
   | "recordCiJobDurations"
   | "typicalCiJobDurations"
+  | "getResearchResultState"
+  | "recordResearchResultUrl"
 >;
+
+interface ResearchAttempt {
+  repoPath: string;
+  branch: string;
+  batchNumber: number | undefined;
+  status: string;
+  nextAt: number;
+}
+
+interface PollOptions {
+  forceResearchReport?: boolean;
+  researchBatch?: PrBatch | null;
+}
 
 /** Caller label (#2743) of the targeted polls — turn end, autopilot's re-check. */
 const SESSION_CALLER = "pr-poller:session";
@@ -64,6 +80,13 @@ interface PrBatch extends ReadProvenance {
   statuses: Map<string, PrStatus>;
   at: number;
 }
+
+function currentPrBatch(batch: PrBatch | null | undefined, provenance: ReadProvenance) {
+  return batch?.contentKey === provenance.contentKey && batch.revision === provenance.revision
+    ? batch
+    : null;
+}
+
 /** A head status read ahead of the per-session loop, with the repo's cache revision and the
  *  clock when the read started. */
 interface Prefetched {
@@ -288,6 +311,7 @@ export function gitStateChanged(prev: GitState | undefined, git: GitState): bool
  * Below the GraphQL reserve both sweeps leave GitHub sessions alone.
  */
 export class PrPoller implements PrCache {
+  onResearchResult?: (id: string) => void;
   private timer: ReturnType<typeof setInterval> | null = null;
   private fastTimer: ReturnType<typeof setInterval> | null = null;
   private cache = new Map<string, GitState>();
@@ -320,6 +344,7 @@ export class PrPoller implements PrCache {
   /** Epoch-ms of each session's last poll that did NOT read the repo batch (head lookup or
    *  per-session) — a batch fetched before it is older than the cached state. */
   private readonly directReadAt = new Map<string, number>();
+  private readonly researchAttempts = new Map<string, ResearchAttempt>();
 
   /** True when an open PR can still move without a human action — i.e. it is worth
    *  fast-polling. A PR that is fully settled (CI green, mergeable, clean) is parked. */
@@ -424,6 +449,7 @@ export class PrPoller implements PrCache {
     /** #3831: makes a CI run that failed before creating any job visible (one re-run, then red
      *  CI). Shared with the on-demand `/git` read. Absent (older test wiring) ⇒ raw state. */
     private ciStartup?: Pick<CiStartupFailureService, "stamp">,
+    private researchWorktree?: Pick<WorktreeMgr, "currentBranch" | "containsCommitAfter">,
   ) {
     this.cache = new Map(Object.entries(this.store.listSessionGitCache()));
     this.hydrateTransientWindows();
@@ -539,8 +565,11 @@ export class PrPoller implements PrCache {
       for (const s of sessions) {
         active.add(s.id);
         if (!due.includes(s)) continue;
-        const batch = targeted.has(s.id) ? null : this.batchFor(s, batches);
-        await this.withGh(() => this.refresh(s, batch, recheckNone, pre.get(s.id)));
+        const researchBatch = this.batchFor(s, batches);
+        const batch = targeted.has(s.id) ? null : researchBatch;
+        await this.withGh(() =>
+          this.refresh(s, batch, recheckNone, pre.get(s.id), { researchBatch }),
+        );
       }
       if (!graphqlLimited) await this.refetchStale(polled, paused);
       for (const id of [...this.cache.keys()]) {
@@ -631,6 +660,7 @@ export class PrPoller implements PrCache {
 
   private shouldPoll(s: Session, recheckNone: boolean): boolean {
     const prev = this.cache.get(s.id);
+    if (this.readCache?.canRefresh() !== false && this.researchDue(s, prev)) return true;
     if (this.terminalCapped(s, prev)) return false;
     if (
       this.readCache &&
@@ -649,6 +679,127 @@ export class PrPoller implements PrCache {
       (prev.state === "none" && recheckNone) ||
       this.sessionReadStale(s)
     );
+  }
+
+  private researchStart(s: Session) {
+    if (
+      !this.researchWorktree ||
+      !s.isolated ||
+      !s.research ||
+      !s.branch ||
+      s.status === "archived"
+    )
+      return null;
+    const saved = this.store.getResearchResultState(s.id);
+    if (!saved || saved.url) return null;
+    if (saved.startHead && saved.startedAt !== null)
+      return { startHead: saved.startHead, since: Math.floor(saved.startedAt / 1000) * 1000 };
+    if (saved.startHead === null && saved.startedAt === null && s.baseCommit)
+      return { startHead: s.baseCommit, since: Math.floor(s.createdAt / 1000) * 1000 + 1000 };
+    return null;
+  }
+
+  private researchStatus(git: PrStatus | null | undefined): string {
+    return JSON.stringify([git?.number, git?.headSha, git?.baseRefName, git?.state, git?.isDraft]);
+  }
+
+  private researchDue(s: Session, git?: PrStatus | null): boolean {
+    if (!this.researchStart(s) || this.rateLimited()) return false;
+    if (!this.resolveForge(s.repoPath)?.prResearchReportCandidates) return false;
+    const attempt = this.researchAttempts.get(s.id);
+    return (
+      !attempt ||
+      attempt.branch !== s.branch ||
+      attempt.repoPath !== s.repoPath ||
+      attempt.status !== this.researchStatus(git) ||
+      this.now() >= attempt.nextAt
+    );
+  }
+
+  private async researchBranch(s: Session): Promise<string | null> {
+    const live = this.researchWorktree!.currentBranch(s.worktreePath, s.repoPath);
+    if (!live || live === s.branch) return live;
+    // The normal status read may have adopted the rename in this same refresh.
+    if (this.store.get(s.id)?.branch === live) return live;
+    return this.reconcileBranch(s);
+  }
+
+  private beginResearchAttempt(
+    s: Session,
+    branch: string,
+    raw: PrStatus | null,
+    prev: GitState | undefined,
+    batch: PrBatch | null | undefined,
+  ): number[] {
+    const attempt = this.researchAttempts.get(s.id);
+    const previousBatch =
+      attempt?.branch === branch && attempt.repoPath === s.repoPath
+        ? attempt.batchNumber
+        : undefined;
+    const previousNumber = s.branch === branch ? prev?.number : undefined;
+    const batchNumber = batch?.statuses.get(branch)?.number ?? previousBatch ?? previousNumber;
+    this.researchAttempts.set(s.id, {
+      repoPath: s.repoPath,
+      branch,
+      batchNumber,
+      status: this.researchStatus(raw ?? prev),
+      nextAt: this.now() + this.intervalMs,
+    });
+    return [batchNumber, raw?.number, previousNumber].filter((n): n is number => n !== undefined);
+  }
+
+  private persistResearchReport(s: Session, branch: string, url: string): void {
+    const current = this.store.get(s.id);
+    if (
+      !current ||
+      !this.researchStart(current) ||
+      current.repoPath !== s.repoPath ||
+      current.worktreePath !== s.worktreePath ||
+      current.branch !== branch ||
+      this.researchWorktree!.currentBranch(s.worktreePath, s.repoPath) !== branch
+    )
+      return;
+    if (this.store.recordResearchResultUrl(s.id, s.repoPath, branch, url))
+      this.onResearchResult?.(s.id);
+    this.researchAttempts.delete(s.id);
+  }
+
+  private async confirmResearchReport(
+    s: Session,
+    forge: GitForge,
+    raw: PrStatus | null,
+    prev: GitState | undefined,
+    batch: PrBatch | null,
+    force: boolean,
+  ): Promise<void> {
+    const start = this.researchStart(s);
+    if (!start || !forge.prResearchReportCandidates || this.rateLimited()) return;
+    const observed = batch?.statuses.get(s.branch!)?.number;
+    const newBatchNumber =
+      observed !== undefined && observed !== this.researchAttempts.get(s.id)?.batchNumber;
+    if (!force && !newBatchNumber && !this.researchDue(s, raw ?? prev)) return;
+    const branch = await this.researchBranch(s);
+    if (!branch) return;
+    const knownNumbers = this.beginResearchAttempt(s, branch, raw, prev, batch);
+    const candidates = await forge.prResearchReportCandidates(branch, knownNumbers);
+    const signal = AbortSignal.timeout(7_000);
+    for (const candidate of candidates) {
+      if (signal.aborted) return;
+      if (candidate.headBranch !== branch || candidate.createdAt < start.since) continue;
+      if (
+        !(await this.researchWorktree!.containsCommitAfter({
+          ...start,
+          repoPath: s.repoPath,
+          worktreePath: s.worktreePath,
+          headSha: candidate.headSha,
+          path: candidate.path,
+          signal,
+        }))
+      )
+        continue;
+      this.persistResearchReport(s, branch, candidate.url);
+      return;
+    }
   }
 
   /** A terminal session polled less than {@link terminalPollMs} ago (#2743). */
@@ -939,6 +1090,7 @@ export class PrPoller implements PrCache {
     batch?: PrBatch | null,
     recheckNone = false,
     pre?: Prefetched,
+    options: PollOptions = {},
   ): Promise<void> {
     const forge = s.branch ? this.resolveForge(s.repoPath) : null;
     if (!forge || !s.branch) return; // no PR possible — leave uncached
@@ -948,12 +1100,19 @@ export class PrPoller implements PrCache {
     const prev = this.cache.get(s.id);
     const fpKey = this.repoFreshness?.(s.repoPath);
     const provenance = this.readProvenance(forge);
-    const currentBatch =
-      batch && batch.contentKey === provenance.contentKey && batch.revision === provenance.revision
-        ? batch
-        : null;
+    const currentBatch = currentPrBatch(batch, provenance);
     const prefetched = fresh && fresh.revision === provenance.revision ? fresh.status : undefined;
     const raw = await this.rawStatus(s, forge, prev, currentBatch, recheckNone, prefetched);
+    await this.confirmResearchReport(
+      s,
+      forge,
+      raw,
+      prev,
+      currentPrBatch(options.researchBatch ?? batch, provenance),
+      Boolean(options.forceResearchReport),
+    ).catch(() => {
+      // best-effort: the normal PR status and next sweep still run.
+    });
     if (raw === null) return; // transient gh failure → keep last cached value
     if (!currentBatch) {
       this.directReadAt.set(s.id, this.now());
@@ -1251,15 +1410,19 @@ export class PrPoller implements PrCache {
    * serializes it behind that poll, and the change-gated set/emit makes the repeat harmless.
    * Supersedes a pending debounced `pollSession` for the same session.
    */
-  async pollNow(id: string): Promise<void> {
+  async pollNow(id: string, options?: Pick<PollOptions, "forceResearchReport">): Promise<void> {
     const pending = this.debounce.get(id);
     if (pending) {
       clearTimeout(pending);
       this.debounce.delete(id);
     }
-    const s = this.store.get(id);
-    if (!s || s.status === "archived") return;
-    await withGhCaller(SESSION_CALLER, () => this.withGh(() => this.refresh(s)));
+    await withGhCaller(SESSION_CALLER, () =>
+      this.withGh(async () => {
+        const s = this.store.get(id);
+        if (s && s.status !== "archived")
+          await this.refresh(s, undefined, false, undefined, options);
+      }),
+    );
   }
 
   private async refreshOne(id: string): Promise<void> {
@@ -1294,6 +1457,7 @@ export class PrPoller implements PrCache {
     return true;
   }
   drop(id: string): void {
+    this.researchAttempts.delete(id);
     this.enqueuedMarks.delete(id);
     this.forgetFreshness(id);
     this.lastPolledAt.delete(id);

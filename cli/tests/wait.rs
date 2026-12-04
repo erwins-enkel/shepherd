@@ -13,21 +13,27 @@ use serde_json::{Value, json};
 use shepherd_cli::test_support::session_json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, oneshot};
 use tokio_tungstenite::tungstenite::Message;
 
 /// A frame the socket task turns into a close instead of forwarding.
 const CLOSE: &str = "close";
+const ID: &str = "00000000-0000-4000-8000-000000000001";
+const OTHER_ID: &str = "00000000-0000-4000-8000-000000000002";
+const PEER: &str = "00000000-0000-4000-8000-000000000003";
+type ReadPause = (oneshot::Sender<()>, oneshot::Receiver<()>);
 
 struct Server {
     url: String,
     sessions: Mutex<Vec<Value>>,
     holds: Mutex<Value>,
     git: Mutex<Value>,
-    /// `None` answers 403 insufficient_scope, like a `read` token gets.
-    plan_gates: Mutex<Option<Value>>,
-    /// Times `GET /api/sessions` was served: one per read.
+    attention: Mutex<Value>,
+    attention_redirect: Mutex<Option<String>>,
+    attention_requests: Mutex<Vec<Value>>,
+    pause_attention: Mutex<Option<ReadPause>>,
     reads: AtomicUsize,
+    sockets: AtomicUsize,
     frames: broadcast::Sender<String>,
 }
 
@@ -39,8 +45,12 @@ impl Server {
             sessions: Mutex::new(sessions),
             holds: Mutex::new(json!({})),
             git: Mutex::new(json!({})),
-            plan_gates: Mutex::new(None),
+            attention: Mutex::new(json!({})),
+            attention_redirect: Mutex::new(None),
+            attention_requests: Mutex::new(Vec::new()),
+            pause_attention: Mutex::new(None),
             reads: AtomicUsize::new(0),
+            sockets: AtomicUsize::new(0),
             frames: broadcast::channel(64).0,
         });
         let s = server.clone();
@@ -50,7 +60,7 @@ impl Server {
                 let mut peek = [0u8; 64];
                 let n = stream.peek(&mut peek).await.unwrap_or(0);
                 if peek[..n].starts_with(b"GET /events ") {
-                    tokio::spawn(events(stream, s.frames.subscribe()));
+                    tokio::spawn(events(stream, s.frames.subscribe(), s.clone()));
                 } else {
                     tokio::spawn(http(stream, s.clone()));
                 }
@@ -77,12 +87,11 @@ impl Server {
             .send(json!({"event": event, "data": data}).to_string());
     }
 
-    /// Waits until the CLI has finished `n` reads and is listening on `/events`.
+    /// Wait for the snapshot request to reach the server with `/events` already subscribed.
     async fn reads(&self, n: usize) {
         for _ in 0..200 {
-            if self.reads.load(Ordering::SeqCst) >= n && self.frames.receiver_count() > 0 {
-                // The read's other two routes are answered alongside this one.
-                tokio::time::sleep(Duration::from_millis(100)).await;
+            if self.attention_requests.lock().unwrap().len() >= n {
+                assert!(self.frames.receiver_count() > 0);
                 return;
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
@@ -110,10 +119,53 @@ async fn http(mut stream: TcpStream, s: Arc<Server>) {
         }
         "/api/holds" => (200, s.holds.lock().unwrap().clone()),
         "/api/git" => (200, s.git.lock().unwrap().clone()),
-        "/api/plan-gates" => match s.plan_gates.lock().unwrap().clone() {
-            Some(gates) => (200, gates),
-            None => (403, json!({"error": "insufficient_scope"})),
-        },
+        "/api/attention" => {
+            assert!(head.starts_with("POST "));
+            assert!(
+                head.to_ascii_lowercase()
+                    .contains("authorization: bearer shp_")
+            );
+            assert!(
+                s.sockets.load(Ordering::SeqCst) > 0,
+                "snapshot before socket"
+            );
+            let len = head
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length")
+                        .then(|| value.trim().parse::<usize>().unwrap())
+                })
+                .expect("request body length");
+            let mut payload = vec![0; len];
+            stream.read_exact(&mut payload).await.unwrap();
+            let request: Value = serde_json::from_slice(&payload).unwrap();
+            assert_eq!(request, json!({"sessionIds": [ID]}));
+            let redirect = s.attention_redirect.lock().unwrap().clone();
+            if let Some(location) = redirect {
+                let reply = format!(
+                    "HTTP/1.1 307 X\r\nlocation: {location}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                );
+                stream.write_all(reply.as_bytes()).await.unwrap();
+                return;
+            }
+            let row = s.attention.lock().unwrap()[ID].clone();
+            let row = if row.is_null() {
+                current_attention()
+            } else {
+                row
+            };
+            s.attention_requests.lock().unwrap().push(request);
+            let pause = s.pause_attention.lock().unwrap().take();
+            if let Some((started, resume)) = pause {
+                started.send(()).unwrap();
+                resume.await.unwrap();
+            }
+            (
+                200,
+                json!({"backend": {"instanceId": "local", "name": "local"}, "sessions": [row]}),
+            )
+        }
         "/api/health" => (
             200,
             json!({"ok": true, "version": shepherd_cli::CLI_VERSION}),
@@ -130,7 +182,8 @@ async fn http(mut stream: TcpStream, s: Arc<Server>) {
     let _ = stream.write_all(reply.as_bytes()).await;
 }
 
-async fn events(stream: TcpStream, mut frames: broadcast::Receiver<String>) {
+async fn events(stream: TcpStream, mut frames: broadcast::Receiver<String>, server: Arc<Server>) {
+    server.sockets.fetch_add(1, Ordering::SeqCst);
     let Ok(ws) = tokio_tungstenite::accept_async(stream).await else {
         return;
     };
@@ -158,9 +211,29 @@ async fn events(stream: TcpStream, mut frames: broadcast::Receiver<String>) {
 
 fn running() -> Vec<Value> {
     vec![
-        session_json("id-1", "TASK-01"),
-        session_json("id-2", "TASK-02"),
+        session_json(ID, "TASK-01"),
+        session_json(OTHER_ID, "TASK-02"),
     ]
+}
+
+fn current_attention() -> Value {
+    json!({"id": ID, "title": "Task", "repoPath": "/repo", "machine": "local", "observedAt": 0,
+        "availability": "current", "attention": "none"})
+}
+
+fn native_question() -> Value {
+    let mut row = current_attention();
+    row["nativeQuestions"] = json!([{
+        "decisionRef": "ask", "provider": "codex", "question": "Which target?",
+        "kind": "single", "options": ["A", "B"]
+    }]);
+    row
+}
+
+fn plan_approval(source: &str) -> Value {
+    let mut row = current_attention();
+    row["planApprovals"] = json!([{"source": source, "decisionRef": "plan"}]);
+    row
 }
 
 fn pr(state: &str) -> Value {
@@ -201,15 +274,15 @@ async fn a_state_that_already_holds_returns_at_once_with_its_code() {
     ];
     for (patch, git, code, state) in cases {
         let s = Server::start(running()).await;
-        s.patch_session("id-1", patch);
+        s.patch_session(ID, patch);
         if let Some(g) = git {
-            s.set(&s.git, "id-1", g);
+            s.set(&s.git, ID, g);
         }
         let h = Harness::new();
         assert_eq!(exit(spawn(&h, &s, &["TASK-01"])).await, code, "{state}");
         let v = h.json();
         assert_eq!(v["state"], state);
-        assert_eq!(v["session"], "id-1");
+        assert_eq!(v["session"], ID);
         assert_eq!(v["desig"], "TASK-01");
     }
 }
@@ -222,10 +295,10 @@ async fn wakes_on_a_frame_and_names_the_question() {
     s.reads(1).await;
     s.set(
         &s.holds,
-        "id-1",
+        ID,
         json!({"code": "autopilot-paused", "params": {"question": "Open the PR?"}}),
     );
-    s.frame("session:hold", json!({"id": "id-1"}));
+    s.frame("session:hold", json!({"id": ID}));
     assert_eq!(exit(task).await, 10, "{}", h.err.text());
     let v = h.json();
     assert_eq!(v["state"], "needs-input");
@@ -241,15 +314,15 @@ async fn ignores_unrequested_states_and_other_sessions() {
     let task = spawn(&h, &s, &["TASK-01", "--until", "pr"]);
     s.reads(1).await;
     // Needs input, but only `pr` was asked for.
-    s.set(&s.holds, "id-1", json!({"code": "blocked-menu"}));
-    s.frame("session:hold", json!({"id": "id-1"}));
+    s.set(&s.holds, ID, json!({"code": "blocked-menu"}));
+    s.frame("session:hold", json!({"id": ID}));
     // Another session's PR.
-    s.set(&s.git, "id-2", pr("open"));
-    s.frame("session:git", json!({"id": "id-2"}));
+    s.set(&s.git, OTHER_ID, pr("open"));
+    s.frame("session:git", json!({"id": OTHER_ID}));
     s.reads(2).await;
     assert!(!task.is_finished(), "{}", h.out.text());
-    s.set(&s.git, "id-1", pr("open"));
-    s.frame("session:git", json!({"id": "id-1"}));
+    s.set(&s.git, ID, pr("open"));
+    s.frame("session:git", json!({"id": ID}));
     assert_eq!(exit(task).await, 12);
     let v = h.json();
     assert_eq!(v["state"], "pr");
@@ -262,20 +335,15 @@ async fn ignores_unrequested_states_and_other_sessions() {
 #[tokio::test]
 async fn an_archived_session_is_done_and_keeps_its_last_pr() {
     let s = Server::start(running()).await;
-    s.set(&s.git, "id-1", pr("open"));
+    s.set(&s.git, ID, pr("open"));
     let h = Harness::new();
     let task = spawn(&h, &s, &["1", "--until", "done"]);
     s.reads(1).await;
     // Archiving drops the session from the active list and from /api/git in one burst.
-    s.sessions.lock().unwrap().retain(|x| x["id"] != "id-1");
-    s.git
-        .lock()
-        .unwrap()
-        .as_object_mut()
-        .unwrap()
-        .remove("id-1");
-    s.frame("session:git", json!({"id": "id-1"}));
-    s.frame("session:archived", json!({"id": "id-1"}));
+    s.sessions.lock().unwrap().retain(|x| x["id"] != ID);
+    s.git.lock().unwrap().as_object_mut().unwrap().remove(ID);
+    s.frame("session:git", json!({"id": ID}));
+    s.frame("session:archived", json!({"id": ID}));
     assert_eq!(exit(task).await, 13);
     let v = h.json();
     assert_eq!(v["reason"], "archived");
@@ -290,7 +358,7 @@ async fn a_change_missed_while_disconnected_is_read_on_reconnect() {
     let task = spawn(&h, &s, &["TASK-01"]);
     s.reads(1).await;
     // No frame announces this halt; the reconnect's re-read must find it.
-    s.patch_session("id-1", json!({"haltReason": "error"}));
+    s.patch_session(ID, json!({"haltReason": "error"}));
     let _ = s.frames.send(CLOSE.to_string());
     assert_eq!(exit(task).await, 14);
     assert_eq!(h.json()["haltReason"], "error");
@@ -298,42 +366,192 @@ async fn a_change_missed_while_disconnected_is_read_on_reconnect() {
 }
 
 #[tokio::test]
-async fn plan_ready_from_the_plan_gates_route() {
+async fn already_open_decisions_with_a_read_token() {
     let s = Server::start(running()).await;
-    s.patch_session("id-1", json!({"planPhase": "planning"}));
-    *s.plan_gates.lock().unwrap() = Some(json!({"id-1": {
-        "sessionId": "id-1", "planHash": "h", "decision": "approve", "summary": "",
-        "body": "", "findings": [], "round": 1, "cap": 3, "approved": true, "plan": "p",
-        "updatedAt": 0
-    }}));
+    s.set(&s.attention, ID, native_question());
     let h = Harness::new();
+    assert_eq!(exit(spawn(&h, &s, &[ID])).await, 10, "{}", h.err.text());
     assert_eq!(
-        exit(spawn(&h, &s, &["TASK-01"])).await,
-        11,
-        "{}",
-        h.err.text()
+        h.json(),
+        json!({
+            "state": "needs-input", "session": ID, "desig": "TASK-01", "status": "running",
+            "hold": null, "question": "Which target?"
+        })
     );
-    assert_eq!(h.json()["state"], "plan-ready");
-    assert_eq!(h.err.text(), "");
+
+    for source in ["native", "shepherd"] {
+        let s = Server::start(running()).await;
+        s.set(&s.attention, ID, plan_approval(source));
+        if source == "native" {
+            s.set(&s.holds, ID, json!({"code": "blocked-menu"}));
+        }
+        let h = Harness::new();
+        assert_eq!(
+            exit(spawn(&h, &s, &["task-1"])).await,
+            11,
+            "{}",
+            h.err.text()
+        );
+        assert_eq!(
+            h.json(),
+            json!({
+                "state": "plan-ready", "session": ID, "desig": "TASK-01", "status": "running"
+            })
+        );
+        assert_eq!(h.err.text(), "");
+    }
 }
 
 #[tokio::test]
-async fn plan_ready_from_a_frame_when_the_token_cannot_read_plan_gates() {
+async fn a_decision_opening_during_the_first_snapshot_triggers_a_targeted_reread() {
     let s = Server::start(running()).await;
-    s.patch_session("id-1", json!({"planPhase": "planning"}));
+    let (started, reading) = oneshot::channel();
+    let (resume, paused) = oneshot::channel();
+    *s.pause_attention.lock().unwrap() = Some((started, paused));
+    let h = Harness::new();
+    let task = spawn(&h, &s, &["TASK-01", "--until", "needs-input"]);
+    tokio::time::timeout(Duration::from_secs(5), reading)
+        .await
+        .unwrap()
+        .unwrap();
+    s.set(&s.attention, ID, native_question());
+    s.frame("session:attention-changed", json!({"id": ID}));
+    resume.send(()).unwrap();
+    assert_eq!(exit(task).await, 10, "{}", h.err.text());
+    assert_eq!(s.attention_requests.lock().unwrap().len(), 2);
+    assert_eq!(s.reads.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn only_the_snapshot_can_report_an_open_plan() {
+    let s = Server::start(running()).await;
     let h = Harness::new();
     let task = spawn(&h, &s, &["TASK-01", "--until", "plan-ready"]);
     s.reads(1).await;
     s.frame(
         "session:plangate",
-        json!({"id": "id-1", "gate": {"approved": true}}),
+        json!({"id": ID, "gate": {"approved": true}}),
     );
+    s.reads(2).await;
+    assert!(!task.is_finished());
+    s.set(&s.attention, ID, plan_approval("shepherd"));
+    s.frame("session:attention-changed", json!({"id": ID}));
     assert_eq!(exit(task).await, 11, "{}", h.err.text());
-    assert!(
-        h.err.text().contains("cannot read plan gates"),
-        "{}",
-        h.err.text()
+    assert_eq!(s.attention_requests.lock().unwrap().len(), 3);
+    assert_eq!(s.reads.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn wait_keeps_attention_requests_on_the_selected_backend() {
+    let s = Server::start(running()).await;
+    let redirect = wiremock::MockServer::start().await;
+    *s.attention_redirect.lock().unwrap() = Some(format!("{}/api/attention", redirect.uri()));
+    let h = Harness::new();
+    assert_eq!(exit(spawn(&h, &s, &[ID])).await, 1);
+    assert!(h.out.text().is_empty());
+    assert!(h.err.text().contains("307"), "{}", h.err.text());
+    assert!(redirect.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn reconnect_reads_open_decisions_without_replay() {
+    for (row, state, code) in [
+        (native_question(), "needs-input", 10),
+        (plan_approval("native"), "plan-ready", 11),
+    ] {
+        let s = Server::start(running()).await;
+        let h = Harness::new();
+        let task = spawn(&h, &s, &["1", "--until", state]);
+        s.reads(1).await;
+        s.set(&s.attention, ID, row);
+        s.frames.send(CLOSE.to_string()).unwrap();
+        assert_eq!(exit(task).await, code, "{}", h.err.text());
+        assert_eq!(s.sockets.load(Ordering::SeqCst), 2);
+        assert_eq!(s.reads.load(Ordering::SeqCst), 2);
+    }
+}
+
+#[tokio::test]
+async fn unrelated_frames_do_not_reread_attention() {
+    let s = Server::start(running()).await;
+    let h = Harness::new();
+    let task = spawn(
+        &h,
+        &s,
+        &["TASK-01", "--until", "needs-input", "--timeout", "1s"],
     );
+    s.reads(1).await;
+    s.set(&s.attention, ID, native_question());
+    s.frame("session:attention-changed", json!({"id": OTHER_ID}));
+    s.frame("session:activity", json!({"id": ID}));
+    assert_eq!(exit(task).await, 9);
+    assert_eq!(s.attention_requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn peer_recovery_rereads_attention_and_status_on_the_existing_socket() {
+    for (state, code, reason) in [
+        ("needs-input", 10, None),
+        ("done", 13, Some("complete")),
+        ("done", 13, Some("archived")),
+    ] {
+        let s = Server::start(running()).await;
+        s.patch_session(
+            ID,
+            json!({
+                "host": {"instanceId": PEER, "name": "Peer", "platform": "linux"},
+                "connection": {"state": "connected", "since": 1}, "autopilotComplete": false
+            }),
+        );
+        let h = Harness::new();
+        let task = spawn(&h, &s, &["TASK-01", "--until", state]);
+        s.reads(1).await;
+        s.patch_session(
+            ID,
+            json!({"connection": {"state": "disconnected", "since": 1}}),
+        );
+        s.frame(
+            "remote:sessions",
+            json!({"instanceId": PEER, "sessions": [s.sessions.lock().unwrap()[0]]}),
+        );
+        match reason {
+            Some("complete") => s.patch_session(ID, json!({"autopilotComplete": true})),
+            Some("archived") => {
+                s.sessions.lock().unwrap().retain(|row| row["id"] != ID);
+                s.set(
+                    &s.attention,
+                    ID,
+                    json!({"id": ID, "availability": "unavailable"}),
+                );
+            }
+            _ => s.set(&s.attention, ID, native_question()),
+        }
+        let rows = if reason == Some("archived") {
+            json!([])
+        } else {
+            s.patch_session(
+                ID,
+                json!({"connection": {"state": "connected", "since": 2}}),
+            );
+            json!([s.sessions.lock().unwrap()[0]])
+        };
+        s.frame(
+            "remote:sessions",
+            json!({"instanceId": "other-peer", "sessions": rows}),
+        );
+        s.frame(
+            "remote:sessions",
+            json!({"instanceId": PEER, "sessions": rows}),
+        );
+        assert_eq!(exit(task).await, code, "{}", h.err.text());
+        assert_eq!(h.json()["state"], state);
+        if let Some(reason) = reason {
+            assert_eq!(h.json()["reason"], reason);
+        }
+        assert_eq!(s.sockets.load(Ordering::SeqCst), 1);
+        assert_eq!(s.reads.load(Ordering::SeqCst), 2);
+        assert_eq!(s.attention_requests.lock().unwrap().len(), 2);
+    }
 }
 
 #[tokio::test]
@@ -353,7 +571,7 @@ async fn timeout_prints_the_last_state_and_exits_9() {
 #[tokio::test]
 async fn human_line_on_a_terminal() {
     let s = Server::start(running()).await;
-    s.set(&s.git, "id-1", pr("open"));
+    s.set(&s.git, ID, pr("open"));
     let h = Harness {
         tty: true,
         ..Harness::new()
@@ -409,7 +627,7 @@ async fn human_line_strips_terminal_sequences() {
     let s = Server::start(running()).await;
     s.set(
         &s.holds,
-        "id-1",
+        ID,
         json!({"code": "autopilot-paused", "params": {"question": EVIL}}),
     );
     let h = Harness {

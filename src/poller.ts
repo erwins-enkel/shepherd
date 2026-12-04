@@ -14,6 +14,8 @@ import {
   tabLabelMap,
   type HerdrDriver,
   type HerdrAgent,
+  type IHerdrDriver,
+  type PositionedPaneHistory,
   type PushableAgentState,
 } from "./herdr";
 import type { SandboxProfile } from "./sandbox";
@@ -21,7 +23,13 @@ import { herdrUsesExternalRegistrationSpawn } from "./herdr-capabilities";
 import {
   classifyBlocked,
   hasActiveSpinner,
+  hasClaudeNormalPrompt,
+  hasClaudePlanDeparture,
   hasQueuedInput,
+  matchesClaudeAskMenu,
+  matchesClaudeAskReceipt,
+  matchesClaudeAskReview,
+  matchesClaudePlanMenu,
   promoteDemotedMenu,
   quotaBlockReason,
   tailLines,
@@ -38,6 +46,7 @@ import {
 } from "./activity-signal";
 import { readTranscriptTail } from "./activity";
 import type { PendingAsk } from "./ask-user-question";
+import { projectNativeQuestions } from "./session-attention";
 import type { CodexQuestionTracker } from "./codex-questions";
 import type { PendingPlan } from "./plan-approval";
 import { detectAuthUrl, detectPendingAuthUrl, detectLoginAuthUrl } from "./auth-url";
@@ -66,6 +75,39 @@ import { backoffDelay } from "./async";
 const STALL_SIG = "stall"; // fixed signature → a stall fires once per episode
 const AUTH_SIG = "auth"; // fixed signature → a resting MCP-auth block fires once per episode
 const QUOTA_SIG = "quota"; // fixed signature → a quota block fires once per episode
+
+type ClaudeAskObservation = {
+  ask: PendingAsk;
+  terminal: string;
+  history?: Omit<PositionedPaneHistory, "previous">;
+  answers?: Record<string, string>;
+  departed?: boolean;
+};
+
+type ClaudePlanObservation = {
+  toolUseId: string;
+  terminal: string;
+  history?: PositionedPaneHistory | null;
+  visible: boolean;
+  departed: boolean;
+  succeeded?: boolean;
+};
+
+function appendedPaneHistory(
+  prior: Omit<PositionedPaneHistory, "previous"> | null | undefined,
+  history: PositionedPaneHistory | null | undefined,
+): string | null {
+  return prior &&
+    history?.previous &&
+    history.paneId === prior.paneId &&
+    history.terminalId === prior.terminalId &&
+    history.width === prior.width &&
+    history.origin === prior.origin &&
+    history.boundary > prior.boundary &&
+    history.previous.preceding === prior.preceding
+    ? history.previous.appended
+    : null;
+}
 
 /**
  * Notification `notification_type`s that assert an awaiting-input edge (Phase 1,
@@ -382,10 +424,15 @@ export class StatusPoller {
    *  the same tool_use_id, the clear of the block that carried it, a Stop/SessionEnd or the next ask
    *  ends it. Hook-only: the transcript holds no tool_use while the dialog is open. */
   private pendingAsk = new Map<string, PendingAsk>();
+  private confirmedClaudeAsks = new Map<string, string>();
+  /** Keep the observed occurrence after it closes to disambiguate a matching successor menu. */
+  private lastClaudeAsk = new Map<string, ClaudeAskObservation>();
   /** #4219: asks whose answer the server is typing right now (session → toolUseId). A block clear
    *  while held keeps the ask: the pane redrawing under our own keys is not the dialog ending. */
   private askHolds = new Map<string, string>();
   private codexQuestionsMissingSince = new Map<string, number>();
+  private nativeAttention = new Map<string, string>();
+  onNativeAttentionChanged?: (id: string) => void;
   codexQuestions?: Pick<
     CodexQuestionTracker,
     "refresh" | "observe" | "pending" | "recheck" | "prune"
@@ -393,7 +440,8 @@ export class StatusPoller {
   /** #2779: the ExitPlanMode approval dialog each session's agent is waiting on, from the
    *  PreToolUse hook — same lifecycle as `pendingAsk`, attached as `plan`. A rejected plan sends no
    *  PostToolUse, so it ends with the clear of the block that carried it or a Stop/SessionEnd. */
-  private pendingPlan = new Map<string, PendingPlan>();
+  private pendingPlan = new Map<string, { toolUseId: string; payload?: PendingPlan }>();
+  private lastClaudePlan = new Map<string, ClaudePlanObservation>();
   /** #1891: last lifecycle state pushed to herdr per session, for push-on-change dedup. */
   private lastPushedState = new Map<string, PushableAgentState>();
   /** #1891: ms of the last detected active turn (an `emitActivity` this probe) — the terminal-scrape
@@ -516,7 +564,7 @@ export class StatusPoller {
   /** #2779: when a PreToolUse(AskUserQuestion|ExitPlanMode) armed `hookAwaitingInput` — see
    *  `withheldWhilePainting`. Cleared when the marker is consumed or the dialog ends
    *  (`ingestDialogClosed`). */
-  private hookDialogAt = new Map<string, number>();
+  private hookDialogAt = new Map<string, { at: number; toolUseId?: string }>();
 
   /** Observe-only Stop↔herdr-done pairing markers (issue #713), flag-gated, NO behaviour
    *  change. They measure the offset between a Claude Code `Stop` hook and herdr's `done`
@@ -602,7 +650,8 @@ export class StatusPoller {
   constructor(
     private store: SessionStore,
     private herdr: Pick<HerdrDriver, "listAsync" | "readAsync" | "reportAgentState"> &
-      Partial<Pick<HerdrDriver, "tabsAsync" | "panesAsync">>,
+      Partial<Pick<HerdrDriver, "tabsAsync" | "panesAsync">> &
+      Pick<IHerdrDriver, "readRecentHistory">,
     private onChange: (id: string, status: string) => void,
     private onBlock: (id: string, block: BlockReason | null) => void,
     private intervalMs = 1000,
@@ -1237,10 +1286,14 @@ export class StatusPoller {
    */
   private reapGone(s: Session): void {
     this.codexQuestions?.observe(s, "");
+    this.confirmedClaudeAsks.delete(s.id);
+    this.lastClaudeAsk.delete(s.id);
     if (this.workingWhileBlocked.delete(s.id)) this.onWorkingBlocked(s.id, false);
     this.clearBackgroundBusy(s.id);
     this.bgCapped.delete(s.id);
     this.clearBlock(s.id);
+    this.lastClaudePlan.delete(s.id);
+    this.pendingPlan.delete(s.id);
     // Observe-only Stop↔herdr-done markers (issue #713): the agent's gone — drop both
     // without an emit (a reap is not a measurable done-flip pairing).
     this.pendingStopAt.delete(s.id);
@@ -1287,6 +1340,7 @@ export class StatusPoller {
     const agent = matched.get(s.id) ?? null;
     if (!agent) this.reapGone(s);
     else await this.reconcileAgent(s, agent);
+    this.publishNativeAttention(s.id);
     // Best-effort seed of a live Codex session's provider-native id (no-op unless it's a
     // launch-marked Codex session that hasn't been seeded yet). Rescanning $CODEX_HOME every
     // tick for a session that never matches is wasteful, so an applicable miss backs off
@@ -1384,7 +1438,13 @@ export class StatusPoller {
       });
       this.onChange(s.id, status); // nudge clients to re-attach the PTY to the fresh terminal
     }
-    if (idChanged) s = { ...s, herdrAgentId: agent.terminalId };
+    if (idChanged) {
+      this.confirmedClaudeAsks.delete(s.id);
+      this.lastClaudeAsk.delete(s.id);
+      this.lastClaudePlan.delete(s.id);
+      this.pendingPlan.delete(s.id);
+      s = { ...s, herdrAgentId: agent.terminalId };
+    }
     // Observe-only Stop↔herdr-done measurement + usage-halt detection on the done-EDGE.
     // Placed BEFORE the tryHookAwaitingBlock early-return below so a stale
     // `hookAwaitingInput` short-circuit can never swallow the measurement.
@@ -1416,14 +1476,20 @@ export class StatusPoller {
     // immediately wipe the just-emitted block. See tryHookAwaitingBlock.
     if (status !== "blocked" && (await this.tryHookAwaitingBlock(s))) return;
 
-    if (status === "blocked") await this.maybeClassify(s, s.herdrAgentId);
-    else if (status === "running") this.maybeProbe(s);
-    else if (!(await this.holdHookedDialog(s))) this.maybeQuota(s, status);
+    await this.reconcileBlockStatus(s, status);
     // #1891: catch the working→idle timeout (a pure absence of activity — no emission sink fires for
     // it) and seed the state after a fresh match. Block/working EDGES already pushed via
     // emitBlock/emitActivity. Skipped on the tryHookAwaitingBlock early-return above — that path is a
     // blocked edge emitBlock already handled.
     this.maybePushAgentState(s.id);
+  }
+
+  private async reconcileBlockStatus(s: Session, status: Session["status"]): Promise<void> {
+    if (status === "blocked") await this.maybeClassify(s, s.herdrAgentId);
+    else if (status === "running") {
+      if (!(await this.holdWorkingClaudeAsk(s)) && !(await this.holdWorkingClaudePlan(s)))
+        this.maybeProbe(s);
+    } else if (!(await this.holdHookedDialog(s))) this.maybeQuota(s, status);
   }
 
   /**
@@ -1606,9 +1672,15 @@ export class StatusPoller {
    */
   private async tryHookAwaitingBlock(s: Session): Promise<boolean> {
     if (!hookSignalsActive() || !this.hookAwaitingInput.has(s.id)) return false;
+    const trigger = this.hookDialogAt.get(s.id);
     // Consume the marker only when the classify actually ran (throttle didn't skip);
     // a throttled tick keeps the marker so the next tick retries the surface.
-    if (await this.maybeClassify(s, s.herdrAgentId)) {
+    if (
+      (await this.maybeClassify(s, s.herdrAgentId)) &&
+      this.hookDialogAt.get(s.id) === trigger &&
+      !this.waitingForClaudeAskPaint(s.id) &&
+      !this.waitingForClaudePlanPaint(s.id)
+    ) {
       this.hookAwaitingInput.delete(s.id);
       this.hookDialogAt.delete(s.id);
     }
@@ -1616,11 +1688,38 @@ export class StatusPoller {
     return sig !== undefined && sig !== STALL_SIG;
   }
 
+  private waitingForClaudeAskPaint(id: string): boolean {
+    const at = this.hookDialogAt.get(id)?.at;
+    return (
+      at !== undefined &&
+      this.now() - at < DIALOG_PAINT_GRACE_MS &&
+      this.pendingAsk.has(id) &&
+      !this.confirmedClaudeAsks.has(id)
+    );
+  }
+
+  private waitingForClaudePlanPaint(id: string): boolean {
+    const trigger = this.hookDialogAt.get(id);
+    const pending = this.pendingPlan.get(id);
+    if (
+      !trigger ||
+      !pending ||
+      trigger.toolUseId !== pending.toolUseId ||
+      this.confirmedClaudePlan(id)
+    )
+      return false;
+    const previous = this.lastClaudePlan.get(id);
+    return (
+      this.now() - trigger.at < DIALOG_PAINT_GRACE_MS ||
+      Boolean(previous?.visible && !previous.departed && previous.toolUseId !== pending.toolUseId)
+    );
+  }
+
   /** #2779: an `awaiting-input` read while a hooked dialog opened moments ago and no menu is
    *  announced yet — the dialog is still painting, so the reading is not announced. */
   private withheldWhilePainting(id: string, reason: BlockReason): boolean {
     if (reason.shape !== "awaiting-input") return false;
-    const at = this.hookDialogAt.get(id);
+    const at = this.hookDialogAt.get(id)?.at;
     if (at === undefined || this.now() - at >= DIALOG_PAINT_GRACE_MS) return false;
     return this.lastBlockReason.get(id)?.shape !== "menu";
   }
@@ -1630,19 +1729,19 @@ export class StatusPoller {
    * `ask`/`plan`: herdr can read the open dialog as resting, and `maybeQuota`'s clear would drop the
    * ask for good — the re-announced menu then has none to answer with. Keep the block while the pane
    * still reads as a menu (re-emitting a repaint, e.g. the next question); any other read, or a
-   * failed one, returns false so the caller clears it as before. Not for `running`: a working agent
-   * has left the dialog.
+   * failed one, returns false so the caller clears it as before. A working tick holds only an
+   * occurrence corroborated by the pane and rechecks that evidence at the same cadence.
    */
   private async holdHookedDialog(s: Session): Promise<boolean> {
     const id = s.id;
     const announced = this.lastBlockReason.get(id);
-    if (!announced?.ask && !announced?.plan) return false;
+    if (!announced?.ask && !announced?.plan && !this.currentNativePlanApproval(id)) return false;
     const t = this.now();
     if (t - (this.lastReadAt.get(id) ?? 0) < this.reclassifyMs) return true;
     this.lastReadAt.set(id, t);
     let reason: BlockReason;
     try {
-      reason = this.classifyPane(id, await this.herdr.readAsync(s.herdrAgentId, "visible"));
+      ({ reason } = await this.readClassifiedPane(id, s.herdrAgentId));
     } catch (err) {
       console.warn(`[poller] classify failed for ${id}:`, err);
       return false;
@@ -1656,22 +1755,192 @@ export class StatusPoller {
     return true;
   }
 
+  private async holdWorkingClaudeAsk(s: Session): Promise<boolean> {
+    const confirmed = this.confirmedClaudeAsk(s.id);
+    if (!confirmed) return false;
+    const held = await this.holdHookedDialog(s);
+    const current = this.pendingAsk.get(s.id);
+    if (current && current.toolUseId !== confirmed.toolUseId) return true;
+    if (held && this.confirmedClaudeAsk(s.id)) return true;
+    if (current) this.clearBlock(s.id);
+    return false;
+  }
+
+  private async holdWorkingClaudePlan(s: Session): Promise<boolean> {
+    const confirmed = this.currentNativePlanApproval(s.id);
+    if (!confirmed) return false;
+    const held = await this.holdHookedDialog(s);
+    const pending = this.pendingPlan.get(s.id);
+    if (pending && pending.toolUseId !== confirmed) return true;
+    if (held && this.currentNativePlanApproval(s.id) === confirmed) return true;
+    if (pending) this.clearBlock(s.id);
+    return false;
+  }
+
   /** `classify`, plus #2779: a hooked dialog is the chrome a mid-paint menu is still missing, and
    *  the option run a dialog taller than the tail has lost. */
-  private classifyPane(id: string, visible: string): BlockReason {
-    const reason = this.classify(visible);
-    return this.pendingAsk.has(id) || this.pendingPlan.has(id)
-      ? promoteDemotedMenu(reason)
-      : reason;
+  private async readClassifiedPane(id: string, terminal: string) {
+    const ask = this.pendingAsk.get(id);
+    const plan = this.pendingPlan.get(id);
+    let visible: string;
+    try {
+      visible = await this.herdr.readAsync(terminal, "visible");
+    } catch (error) {
+      if (this.pendingAsk.get(id) === ask) this.confirmedClaudeAsks.delete(id);
+      const observed = this.lastClaudePlan.get(id);
+      if (observed && this.pendingPlan.get(id) === plan) observed.visible = false;
+      throw error;
+    }
+    const raw = this.classify(visible);
+    if (this.pendingPlan.get(id) === plan)
+      await this.observeClaudePlan(id, terminal, plan?.toolUseId, visible, raw);
+    if (this.pendingAsk.get(id) === ask)
+      await this.observeClaudeAsk(id, terminal, ask, visible, raw);
+    const reason =
+      this.pendingAsk.has(id) || this.pendingPlan.has(id) ? promoteDemotedMenu(raw) : raw;
+    return { visible, reason };
+  }
+
+  private async observeClaudePlan(
+    id: string,
+    terminal: string,
+    toolUseId: string | undefined,
+    visible: string,
+    reason: BlockReason,
+  ): Promise<void> {
+    const observation = this.lastClaudePlan.get(id);
+    const previous = observation?.terminal === terminal ? observation : undefined;
+    const row = matchesClaudePlanMenu(visible, reason);
+    if (row === undefined) {
+      this.observeClaudePlanDeparture(id, toolUseId, previous, visible, reason);
+      return;
+    }
+    if (!toolUseId) return;
+    if (previous?.toolUseId === toolUseId) {
+      previous.visible = !previous.departed;
+      return;
+    }
+    const predecessor = previous && !previous.departed ? previous : undefined;
+    const prior = predecessor?.history;
+    const history = await this.herdr
+      .readRecentHistory?.(terminal, visible, row, prior?.boundary)
+      // best-effort: a raced or unsupported history read leaves the successor unconfirmed.
+      .catch(() => null);
+    if (this.pendingPlan.get(id)?.toolUseId !== toolUseId) return;
+    if (predecessor) {
+      predecessor.visible = true;
+      const appended = appendedPaneHistory(prior, history);
+      if (!appended || !hasClaudePlanDeparture(appended, predecessor.succeeded)) return;
+    }
+    this.lastClaudePlan.set(id, { toolUseId, terminal, history, visible: true, departed: false });
+  }
+
+  private observeClaudePlanDeparture(
+    id: string,
+    toolUseId: string | undefined,
+    previous: ClaudePlanObservation | undefined,
+    visible: string,
+    reason: BlockReason,
+  ): void {
+    if (!previous) return;
+    previous.visible = false;
+    if (
+      hasClaudeNormalPrompt(visible) ||
+      tailLines(visible, 1)[0]?.trim() === "Interrupted · What should Claude do instead?" ||
+      (reason.shape === "menu" && reason.options.length)
+    ) {
+      previous.departed = true;
+      if (previous.toolUseId === toolUseId) this.pendingPlan.delete(id);
+    }
+  }
+
+  private async observeClaudeAsk(
+    id: string,
+    terminal: string,
+    ask: PendingAsk | undefined,
+    visible: string,
+    reason: BlockReason,
+  ): Promise<void> {
+    const previous = this.previousClaudeAsk(id, terminal, visible);
+    if (!ask) return;
+    const menuRow = matchesClaudeAskMenu(visible, reason, ask);
+    if (menuRow === undefined) {
+      if (
+        this.confirmedClaudeAsks.get(id) !== ask.toolUseId ||
+        !matchesClaudeAskReview(visible, ask)
+      )
+        this.confirmedClaudeAsks.delete(id);
+      return;
+    }
+    if (previous?.ask.toolUseId === ask.toolUseId && previous.history) {
+      this.confirmedClaudeAsks.set(id, ask.toolUseId);
+      return;
+    }
+    const predecessor =
+      previous &&
+      !previous.departed &&
+      previous.ask.toolUseId !== ask.toolUseId &&
+      matchesClaudeAskMenu(visible, reason, previous.ask) !== undefined
+        ? previous
+        : undefined;
+    const history = await this.herdr
+      .readRecentHistory?.(terminal, visible, menuRow, predecessor?.history?.boundary)
+      // best-effort: a raced or unsupported history read leaves identical successors unconfirmed.
+      .catch(() => null);
+    if (this.pendingAsk.get(id) !== ask) return;
+    if (predecessor && !this.provesClaudeAskTransition(predecessor, history)) return;
+    this.confirmedClaudeAsks.set(id, ask.toolUseId);
+    this.rememberClaudeAsk(id, ask, terminal, history);
+  }
+
+  private previousClaudeAsk(id: string, terminal: string, visible: string) {
+    const previous = this.lastClaudeAsk.get(id);
+    if (!previous) return undefined;
+    if (previous.terminal !== terminal) {
+      this.lastClaudeAsk.delete(id);
+      return undefined;
+    }
+    if (hasClaudeNormalPrompt(visible)) previous.departed = true;
+    return previous;
+  }
+
+  private rememberClaudeAsk(
+    id: string,
+    ask: PendingAsk,
+    terminal: string,
+    history: PositionedPaneHistory | null | undefined,
+  ): void {
+    if (!history) {
+      this.lastClaudeAsk.set(id, { ask, terminal });
+      return;
+    }
+    const { paneId, terminalId, width, boundary, origin, preceding } = history;
+    this.lastClaudeAsk.set(id, {
+      ask,
+      terminal,
+      history: { paneId, terminalId, width, boundary, origin, preceding },
+    });
+  }
+
+  private provesClaudeAskTransition(
+    previous: ClaudeAskObservation,
+    history: PositionedPaneHistory | null | undefined,
+  ): boolean {
+    const appended = appendedPaneHistory(previous.history, history);
+    return !!(appended && previous.answers && matchesClaudeAskReceipt(appended, previous.answers));
   }
 
   /** Prune tracking state for sessions no longer active (archived/removed). */
   private pruneInactive(activeIds: Set<string>): void {
     this.codexQuestions?.prune(activeIds);
+    for (const id of this.nativeAttention.keys())
+      if (!activeIds.has(id)) this.nativeAttention.delete(id);
     for (const id of this.codexQuestionsMissingSince.keys())
       if (!activeIds.has(id)) this.codexQuestionsMissingSince.delete(id);
     const tracked = new Set([
       ...this.lastSig.keys(),
+      ...this.lastClaudeAsk.keys(),
+      ...this.lastClaudePlan.keys(),
       ...this.lastReadAt.keys(),
       ...this.lastAuthMtime.keys(),
       ...this.restAuthTxn.keys(),
@@ -1719,6 +1988,9 @@ export class StatusPoller {
         this.lastAuthPtyAt.delete(id);
         this.lastAuthUrlEmitted.delete(id);
         this.lastBlockReason.delete(id);
+        this.confirmedClaudeAsks.delete(id);
+        this.lastClaudeAsk.delete(id);
+        this.lastClaudePlan.delete(id);
         this.pendingAsk.delete(id);
         this.pendingPlan.delete(id);
         this.lastProbeAt.delete(id);
@@ -2017,7 +2289,7 @@ export class StatusPoller {
    * prior blocked state.
    */
   private applyOutcome(s: Session, o: LivenessOutcome): void {
-    if (this.codexQuestions?.pending(s.id).length) return;
+    if (this.codexQuestions?.pending(s.id).length || this.confirmedClaudeAsk(s.id)) return;
     if (o.clearStaleBlock) {
       if (this.lastSig.has(s.id) && this.lastSig.get(s.id) !== STALL_SIG) this.clearBlock(s.id);
     }
@@ -2060,26 +2332,39 @@ export class StatusPoller {
     // Only a rendered dialog can be the AskUserQuestion / plan approval — never a stall, quota or a
     // bare prompt.
     if (block?.shape === "menu" && ask) block = { ...block, ask };
-    if (block?.shape === "menu" && plan) block = { ...block, plan };
+    if (block?.shape === "menu" && plan?.payload) block = { ...block, plan: plan.payload };
     // The block that carried the ask/plan cleared: the session left the dialog (answered,
     // Esc-cancelled, rejected, interrupted). Drop it so it can never ride a LATER unrelated menu (a
     // permission prompt) — a cancel or a plan rejection sends no PostToolUse and an interrupt no
     // Stop. One not yet announced survives an older block's clear: its dialog is still on its way.
     if (!block && this.lastBlockReason.get(id)?.ask) {
+      this.confirmedClaudeAsks.delete(id);
       if (ask && this.askHolds.get(id) === ask.toolUseId) {
         console.warn(
           `[ask] block cleared mid-answer session=${id} tool_use=${ask.toolUseId} (kept)`,
         );
-      } else this.pendingAsk.delete(id);
+      } else if (!ask || !this.awaitingClaudeSuccessor(id, ask.toolUseId))
+        this.pendingAsk.delete(id);
     }
-    if (!block && this.lastBlockReason.get(id)?.plan) this.pendingPlan.delete(id);
+    if (!block && plan) this.clearPlanBlock(id, plan.toolUseId);
     if (block) this.lastBlockReason.set(id, block);
     else this.lastBlockReason.delete(id);
     this.onBlock(id, block);
+    this.publishNativeAttention(id);
     // #1891: mirror the block/unblock EDGE to herdr on the same tick. Driven from this sink (not a
     // post-routing call in reconcileAgent) so a hook-driven awaiting-input block that early-returns at
     // `tryHookAwaitingBlock` still pushes `blocked` immediately, not a tick late.
     this.maybePushAgentState(id);
+  }
+
+  private clearPlanBlock(id: string, toolUseId: string): void {
+    const observed = this.lastClaudePlan.get(id);
+    if (observed?.toolUseId === toolUseId) {
+      observed.visible = false;
+      this.pendingPlan.delete(id);
+    } else if (this.lastBlockReason.get(id)?.plan?.toolUseId === toolUseId) {
+      this.pendingPlan.delete(id);
+    }
   }
 
   /**
@@ -2088,9 +2373,11 @@ export class StatusPoller {
    * panel without waiting for the next reclassify.
    */
   ingestAsk(id: string, ask: PendingAsk): void {
+    if (this.pendingAsk.get(id)?.toolUseId !== ask.toolUseId) this.confirmedClaudeAsks.delete(id);
     this.pendingAsk.set(id, ask);
     const announced = this.lastBlockReason.get(id);
     if (announced) this.emitBlock(id, announced);
+    else this.publishNativeAttention(id);
   }
 
   /**
@@ -2098,8 +2385,20 @@ export class StatusPoller {
    * (Stop / SessionEnd) whatever is pending clears. An announced block is re-emitted without `ask`
    * so clients close the panel even before the poller reclassifies the pane.
    */
-  resolveAsk(id: string, toolUseId?: string): void {
+  resolveAsk(id: string, toolUseId?: string, answers?: Record<string, string> | null): void {
+    const previous = this.lastClaudeAsk.get(id);
+    if (
+      previous &&
+      previous.ask.toolUseId === toolUseId &&
+      answers &&
+      Object.keys(answers).length === previous.ask.questions.length &&
+      previous.ask.questions.every(({ question }) => Object.hasOwn(answers, question))
+    )
+      previous.answers = answers;
+    if (toolUseId === undefined || this.confirmedClaudeAsks.get(id) === toolUseId)
+      this.confirmedClaudeAsks.delete(id);
     this.resolveHooked(this.pendingAsk, "ask", id, toolUseId);
+    this.publishNativeAttention(id);
   }
 
   /**
@@ -2122,16 +2421,20 @@ export class StatusPoller {
    * #2779: a PreToolUse(ExitPlanMode) hook arrived — remember the plan and re-emit an announced
    * block carrying it, exactly like {@link ingestAsk}.
    */
-  ingestPlan(id: string, plan: PendingPlan): void {
-    this.pendingPlan.set(id, plan);
+  ingestPlan(id: string, toolUseId: string, plan?: Omit<PendingPlan, "toolUseId">): void {
+    this.pendingPlan.set(id, { toolUseId, payload: plan && { ...plan, toolUseId } });
     const announced = this.lastBlockReason.get(id);
     if (announced) this.emitBlock(id, announced);
+    else this.publishNativeAttention(id);
   }
 
   /** #2779: the plan dialog ended (approved → PostToolUse; Stop / SessionEnd). Same rules as
    *  {@link resolveAsk}. */
-  resolvePlan(id: string, toolUseId?: string): void {
+  resolvePlan(id: string, toolUseId?: string, succeeded = false): void {
+    const observed = this.lastClaudePlan.get(id);
+    if (observed && toolUseId === observed.toolUseId) observed.succeeded = succeeded;
     this.resolveHooked(this.pendingPlan, "plan", id, toolUseId);
+    this.publishNativeAttention(id);
   }
 
   /** Shared end of a hooked dialog: forget it and re-emit an announced block without its field. */
@@ -2159,10 +2462,10 @@ export class StatusPoller {
    * reading is withheld rather than announced (`withheldWhilePainting`).
    * No-op when `hookSignalsActive()` is false.
    */
-  ingestDialogOpen(id: string): void {
+  ingestDialogOpen(id: string, toolUseId?: string): void {
     if (!hookSignalsActive()) return;
     this.hookAwaitingInput.add(id);
-    this.hookDialogAt.set(id, this.now());
+    this.hookDialogAt.set(id, { at: this.now(), toolUseId });
   }
 
   /**
@@ -2172,7 +2475,8 @@ export class StatusPoller {
    * the now-working pane once the grace is gone. A marker a Notification armed (no dialog stamp)
    * is left alone.
    */
-  ingestDialogClosed(id: string): void {
+  ingestDialogClosed(id: string, toolUseId?: string): void {
+    if (toolUseId !== undefined && toolUseId !== this.hookDialogAt.get(id)?.toolUseId) return;
     if (!this.hookDialogAt.delete(id)) return;
     this.hookAwaitingInput.delete(id);
   }
@@ -2181,6 +2485,59 @@ export class StatusPoller {
    *  dialog is both hooked and on screen. */
   currentAsk(id: string): PendingAsk | null {
     return this.lastBlockReason.get(id)?.ask ?? null;
+  }
+
+  private awaitingClaudeSuccessor(id: string, toolUseId: string): boolean {
+    const previous = this.lastClaudeAsk.get(id);
+    // Keep a successor through a block clear only while its hook is still awaiting paint
+    // and the last confirmed predecessor has not visibly departed.
+    return (
+      !!previous &&
+      !previous.departed &&
+      previous.ask.toolUseId !== toolUseId &&
+      this.waitingForClaudeAskPaint(id)
+    );
+  }
+
+  private confirmedClaudeAsk(id: string): PendingAsk | null {
+    const ask = this.currentAsk(id);
+    return ask && ask.toolUseId === this.confirmedClaudeAsks.get(id) ? ask : null;
+  }
+
+  currentNativeAsks(id: string): { provider: "claude" | "codex"; asks: PendingAsk[] } | null {
+    if (this.lastBlockReason.get(id)?.asks) {
+      const asks = this.codexQuestions?.pending(id);
+      return asks?.length ? { provider: "codex", asks } : null;
+    }
+    const ask = this.confirmedClaudeAsk(id);
+    return ask ? { provider: "claude", asks: [ask] } : null;
+  }
+
+  private confirmedClaudePlan(id: string): string | null {
+    const observed = this.lastClaudePlan.get(id);
+    return observed?.visible && observed.toolUseId === this.pendingPlan.get(id)?.toolUseId
+      ? observed.toolUseId
+      : null;
+  }
+
+  currentNativePlanApproval(id: string): string | null {
+    return this.lastBlockReason.get(id)?.shape === "menu" ? this.confirmedClaudePlan(id) : null;
+  }
+
+  private publishNativeAttention(id: string): void {
+    if (!this.onNativeAttentionChanged) return;
+    const native = this.currentNativeAsks(id);
+    // The local signature uses the same decision projection as the read snapshot.
+    const asks = native ? projectNativeQuestions("", id, native.provider, native.asks) : [];
+    const plan = this.currentNativePlanApproval(id);
+    if (!asks.length && !plan) {
+      if (this.nativeAttention.delete(id)) this.onNativeAttentionChanged(id);
+      return;
+    }
+    const signature = JSON.stringify([asks, plan]);
+    if (signature === this.nativeAttention.get(id)) return;
+    this.nativeAttention.set(id, signature);
+    this.onNativeAttentionChanged(id);
   }
 
   /** #3165: is this dialog still open per the hooks (no PostToolUse / Stop / newer ask yet)? The
@@ -2425,8 +2782,7 @@ export class StatusPoller {
     let visible: string;
     let reason: BlockReason;
     try {
-      visible = await this.herdr.readAsync(term, "visible");
-      reason = this.classifyPane(id, visible);
+      ({ visible, reason } = await this.readClassifiedPane(id, term));
     } catch (err) {
       console.warn(`[poller] classify failed for ${id}:`, err);
       return false; // best-effort; retry next cadence (didn't classify → didn't look)

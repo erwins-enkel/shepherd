@@ -45,11 +45,12 @@ export function isTokenScope(raw: unknown): raw is TokenScope {
  * this scope; their verdict parents `GET /api/reviews` / `GET /api/plan-gates` stay `full`-only.
  * Matching is exact, so listing a child grants nothing at the parent. The bar a further entry must
  * clear: a status fact about a session the token can already enumerate through `GET
- * /api/sessions`, with no verdict, no finding, no diff and no new identifier. Per-route rationale:
+ * /api/sessions`, with no verdict, no finding, no diff and no new session identifier. Per-route rationale:
  * `docs/external-task-api.md#recommended-setup-for-a-remote-agent`.
  */
 const READ_ROUTES: ReadonlySet<string> = new Set([
   "GET /api/sessions",
+  "POST /api/attention",
   "GET /api/repos",
   "GET /api/repo-config/project",
   "GET /api/repo-config/machine",
@@ -163,14 +164,14 @@ export function scopeAllows(
  * `read`/`submit` on `GET /events`: the events forwarded unchanged. Same rule as `READ_ROUTES`, for
  * the push side: an entry's payload must be something a `read`-scope route already serves (the
  * session row of `GET /api/sessions`, `GET /api/holds`, `GET /api/git`, the `/inflight` probes)
- * and carry no verdict, finding, plan, draft, amendment, recap, terminal text or update log. An
- * event not named here never reaches a `read`/`submit` socket, so a new event is `full`-only until
- * it is added deliberately. `terminal:owners` never reaches this table: `sendTerminalOwners`
- * (src/server.ts) delivers it.
+ * or invalidate an authorized snapshot by UUID. They carry no verdict, finding, plan, draft,
+ * amendment, recap, terminal text or update log. New events are `full`-only until added here.
+ * `sendTerminalOwners` (src/server.ts) delivers `terminal:owners` separately.
  */
 const STATUS_EVENTS: ReadonlySet<string> = new Set([
   "session:new",
   "session:status",
+  "session:attention-changed",
   "session:archived",
   "session:renamed",
   "session:ready",
@@ -193,8 +194,7 @@ const STATUS_EVENTS: ReadonlySet<string> = new Set([
   "remote:sessions",
 ]);
 
-/** `session:plangate` below `full`: the phase flip and whether the gate is approved (what
- *  `shepherd wait --plan-ready` reads), never the plan, the write-up or the findings. */
+/** `session:plangate` below `full`: the phase flip and whether the gate is approved. */
 function planGateStatus(data: unknown): unknown {
   if (!data || typeof data !== "object") return undefined;
   const { id, planPhase, gate } = data as Record<string, unknown>;

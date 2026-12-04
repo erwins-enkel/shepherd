@@ -6,6 +6,7 @@ pub mod events;
 pub mod intake;
 pub mod login;
 pub mod merge;
+pub mod profiles;
 pub mod read;
 pub mod schedule;
 pub mod settings;

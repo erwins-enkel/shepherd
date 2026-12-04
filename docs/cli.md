@@ -105,13 +105,38 @@ may hold an outdated value, so the CLI there uses the profile token.
 `--profile <name>` picks a profile. Without it the CLI uses `default_profile`, and falls back to
 `default` when that isn't set.
 
+### Inspect profiles and access
+
+```bash
+shepherd profiles list
+shepherd --profile remote profiles diagnose
+```
+
+`profiles list` works offline and prints just the stored profile names and the effective default.
+Its JSON fields are `profiles` and `defaultProfile`. With no config file, the list is empty and
+the default is `default`.
+
+`profiles diagnose` requires a saved profile selected with `--profile`. It uses the normal URL
+and token precedence, including `--url`, `SHEPHERD_URL`, and `SHEPHERD_TOKEN`. It reads `/api/me`,
+`/api/repos`, and `/api/sessions`. A repo-restricted `read` token is sufficient. The report shows
+the CLI host, the backend origin and available instance identity, the token's confirmed scope and
+repository grants, and the repositories visible to this connection. The execution hosts come from
+visible active sessions. An empty host list means none were observed in those sessions.
+
+In JSON, `access: null` means the backend supplied no minted-token details. Within `access`,
+`repoPaths: null` means unrestricted repository grants and `repoPaths: []` means no grants.
+The visible `repositories` list reflects current checkouts. An unknown backend ID is `null`.
+The origin omits URL credentials, and the command declines redirects. Errors are reported on
+stderr with the usual exit codes, including `3` for rejected authentication, `4` for insufficient
+scope, `6` for other refusals, and `7` for an unreachable backend.
+
 ### Token scopes
 
 A token's scope, set when it is minted, limits what the CLI can do:
 
 | Scope    | Commands                                                                                                                                                                                                                                                                                                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `read`   | `sessions list`, `sessions show` (active sessions), `status`, `holds`, `git` (all sessions), `reviews`, `events tail`, `wait` (active sessions), `login`                                                                                                                                                                                                                                   |
+| `read`   | `sessions list`, `sessions show` (active sessions), `status`, `holds`, `attention`, `git` (all sessions), `reviews`, `events tail`, `wait` (active sessions), `login`                                                                                                                                                                                                                      |
 | `submit` | everything `read` can, plus `new`, `held list\|spawn\|discard` and `train launch`                                                                                                                                                                                                                                                                                                          |
 | `full`   | everything else, including `steer`, `interrupt`, `archive`, `resume`, `merge`, `merge-pr`, `go`, `halt`, `retry`, `epics`, `schedule`, `drain`, `up-next`, `settings`, `repo-config`, `diagnose`, `messages`, `git <session>`, `diff`, `cat`, `sessions list --all`, `sessions show` or `wait` of an archived session, and the `awaitingInput`/`pendingQuestion` fields of `sessions show` |
 
@@ -126,6 +151,7 @@ The server's `403` doesn't say which scope was missing. The CLI names it for you
 - **JSON** when stdout is not a terminal, or when you pass `--json`. Each command prints one
   JSON document; list commands such as `sessions list` print one array.
 - **NDJSON** from `events tail`, always.
+- **JSON** from `attention`, also on a terminal.
 - Errors and warnings go to **stderr** only, so stdout stays machine-readable.
 
 The CLI never prompts. It reads stdin only when you pass `-` as the text argument of `new`,
@@ -193,6 +219,100 @@ a token below `full`, both fields are `null` and a warning goes to stderr.
 shepherd --json sessions show TASK-07 | jq '{awaitingInput, pendingQuestion}'
 shepherd messages TASK-07 -n 3 --include-user
 ```
+
+**Attention for known session UUIDs.** Use an explicit profile and repeat `--session` for
+1–32 IDs. Pass full hyphenated UUIDs. The batch preserves input order and duplicates, counts
+every flag toward the limit, and normalizes UUIDs to lowercase.
+
+```bash
+shepherd --profile work attention \
+  --session abcd0000-0000-4000-8000-000000000001 \
+  --session abcd0000-0000-4000-8000-000000000002
+```
+
+The command uses the selected profile's backend URL. It ignores `SHEPHERD_URL` and rejects
+`--url`. As with other commands, `SHEPHERD_TOKEN` takes precedence over the stored token.
+An unrestricted Read token can query known UUIDs on the backend's connected execution hosts.
+A restricted Read token reaches the local checkouts in its grant. For a direct execution host
+profile, that host's repository grant applies. The command sends one request and prints one
+JSON document with `backend` (`instanceId`, `name`) and `sessions`.
+
+- A `current` row includes `id`, the full `title`, and the execution host's `repoPath`,
+  `machine` name, `machineInstanceId` and `observedAt` in Unix milliseconds. `attention` is `halted` with a `haltReason` of
+  `operator`, `usage_limit` or `error` for a stored halt, and `none` otherwise. A plain turn
+  end is `none`.
+- When confirmed Claude or Codex questions are open, a `current` row also includes `nativeQuestions`.
+  Each entry carries `decisionRef`, `provider`, `question`, `kind` (`single`, `multi` or `freeform`)
+  and display labels in `options`. Use the opaque `decisionRef` to recognize the same question
+  across CLI calls and reconnections. A later question gets its own reference even if the wording
+  is identical. Answered or dismissed questions drop out of the snapshot.
+- When a plan approval is open, a `current` row includes `planApprovals`. Each entry contains
+  `source` (`native` for the agent dialog or `shepherd` for the gate waiting for operator Go)
+  and an opaque `decisionRef`. The reference survives reconnects and changes for a new round
+  with identical plan text. The snapshot excludes plan text, reviewer notes and terminal data.
+- A verified Research report PR or GitHub issue adds `result`, with exactly `resultRef` and `url`.
+  The report can appear beside a pending decision in another session. An `archived` row with
+  a result keeps the session identity and observation time. Decision fields describe live sessions.
+  Keep the opaque `resultRef` in the originating chat after delivering the link once. Repeated
+  reads, reconnects and archival preserve the reference. Opening the link uses the reader's
+  own GitHub access.
+- A `host_error` row carries `id`, `machine`, `machineInstanceId` and `reason`
+  (`disconnected` or `query_failed`). The backend has no current observation for that UUID.
+- An `unavailable` row contains only `id` and `availability`. It covers unknown and out-of-grant
+  UUIDs, sessions without a known authorized host, Operator Assistant sessions and archived
+  sessions without a verified result.
+
+Exit 0 means the backend delivered a snapshot, including snapshots with partial failures.
+An unreachable backend exits 7 and leaves stdout empty.
+
+**Start and resume from another computer.** Save the coordinator's address and Read
+token with `shepherd --profile work --url "$WORK_URL" login --token "$WORK_READ_TOKEN"`.
+In this synthetic example, Builder and Researcher are connected execution hosts. Start
+each task via the [keyed HTTP submission](external-task-api.md#idempotent-submission-idempotency-key)
+on the intended host with its own Submit token, repo path and host ID.
+
+```bash
+curl -fsS "$BUILDER_URL/api/sessions" \
+  -H "Authorization: Bearer $BUILDER_SUBMIT_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-build' \
+  --data '{"repoPath":"/srv/demo","baseBranch":"main","prompt":"Ask which smoke test to run","target":{"instanceId":"abcd0000-0000-4000-8000-000000000043"}}'
+curl -fsS "$RESEARCHER_URL/api/sessions" \
+  -H "Authorization: Bearer $RESEARCHER_SUBMIT_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-research' \
+  --data '{"repoPath":"/srv/demo","baseBranch":"main","prompt":"Compare two report formats","target":{"instanceId":"abcd0000-0000-4000-8000-000000000044"}}'
+```
+
+Builder returns `201` with a session `id`. Researcher returns `200` with `held: true` and a held
+`id`. While held, keep Researcher's start target and key with its originating chat and query the
+dispatch there on a schedule or at the next contact.
+
+```bash
+curl -fsS "$RESEARCHER_URL/api/dispatches/demo-research" \
+  -H "Authorization: Bearer $RESEARCHER_SUBMIT_TOKEN"
+```
+
+Once the dispatch reports `state: "started"`, take its `sessionId`. Save both session UUIDs
+with the `work` profile name and each task's originating chat. Poll those exact UUIDs.
+
+```bash
+shepherd --profile work attention \
+  --session abcd0000-0000-4000-8000-000000000001 \
+  --session abcd0000-0000-4000-8000-000000000002
+
+# Repeat on the next scheduled run or contact.
+shepherd --profile work attention \
+  --session abcd0000-0000-4000-8000-000000000001 \
+  --session abcd0000-0000-4000-8000-000000000002
+```
+
+In the first snapshot, `backend.name` is `Coordinator`, Builder's `current` row has its own
+host ID, `observedAt` and an open `decisionRef`, and Researcher has `host_error`. Deliver
+Builder's question once in its originating chat and store the reference after delivery.
+Researcher's state is unknown, so keep its UUID pending. The second snapshot can include
+Researcher's fresh row and Builder's still-open question with the same reference. Skip
+references already delivered and send any new `decisionRef` or `resultRef` once in its own
+originating chat. An assistant tracks the chat mappings, decides when to poll, and delivers
+the messages.
 
 ### Worktree state
 
@@ -309,8 +429,8 @@ five:
 
 | State         | Exit | Holds when                                                                                                                                         |
 | ------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `needs-input` | 10   | The agent waits on a menu, yes/no or other answer, autopilot handed back with a question, or the plan gate has open questions or requested changes |
-| `plan-ready`  | 11   | The session is in the planning phase and the plan gate approved the plan; `shepherd go` releases it                                                |
+| `needs-input` | 10   | A native question is open, the agent waits on a menu or another answer, autopilot handed back, or the plan gate has questions or requested changes |
+| `plan-ready`  | 11   | A native plan approval or a reviewed Shepherd plan awaits the operator                                                                             |
 | `pr`          | 12   | The session has a pull request, open or merged                                                                                                     |
 | `done`        | 13   | The session was archived, its pull request merged, or autopilot judged a non-PR task complete                                                      |
 | `halted`      | 14   | The session halted: usage limit, operator or error                                                                                                 |
@@ -344,18 +464,16 @@ case $? in
 esac
 ```
 
-How it works: `wait` opens `/events` first and then reads the session, its hold and its PR state
-(`GET /api/sessions`, `/api/holds`, `/api/git`). It reads them again whenever a frame reports a
-change to that session, and after every reconnect. So it never polls on a timer, and nothing that
-changes between the read and the subscription is missed.
+`wait` opens `/events` before reading the session, its hold and its PR state
+(`GET /api/sessions`, `/api/holds`, `/api/git`). It reads open questions and plan approvals from
+`POST /api/attention` for the watched session UUID. A relevant event for that session triggers a
+fresh read. A reconnect refreshes the state after either the CLI socket or the watched session's
+peer link drops. When a peer reconnects, `wait` also checks whether the session was archived
+while the peer was offline.
 
-A `read` token is enough for active sessions. Two cases go further:
-
-- An archived session isn't in the active list, so `wait` finds it only with a `full` token.
-  Waiting on it returns `done` at once.
-- `GET /api/plan-gates` needs a `full` token. With a `read` token, `wait` warns on stderr and
-  learns about approval from `/events`. That misses a plan that was already approved before
-  `wait` started, until its gate changes again.
+A `read` token is enough for active sessions, including decisions already open when `wait` starts.
+Starting `wait` on a session that is already archived requires a `full` token and returns `done`
+at once.
 
 `needs-input` covers what the server can tell. When an agent without autopilot ends its turn with
 a question in plain chat, the server doesn't know it asked anything. Its status is just `idle` or

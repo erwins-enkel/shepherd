@@ -126,7 +126,7 @@ type Listener = (event: string, data: unknown) => void;
 interface SocketHandlers {
   open(): void;
   message(data: unknown): void;
-  close(): void;
+  close(event?: Pick<CloseEvent, "code" | "reason">): void;
 }
 
 /** Opens the live channel to a machine. The default is Bun's WebSocket client. */
@@ -145,7 +145,10 @@ export type MachineEventHandler = (instanceId: string, event: string, data: unkn
  *  for `onMachineEvent`; they describe the machine's own settings, not its sessions, so they are
  *  never passed to the dashboards that subscribe here. */
 const MACHINE_EVENTS: ReadonlySet<string> = new Set(["project-icons:update", "steers:update"]);
-type Instances = Pick<RemoteInstanceService, "list" | "check" | "repoSlugs" | "noteBatteryPause">;
+type Instances = Pick<
+  RemoteInstanceService,
+  "list" | "check" | "repoSlugs" | "noteBatteryPause" | "noteTrustLoss"
+>;
 
 interface Link {
   publishedSessions?: string;
@@ -182,7 +185,7 @@ const openWebSocket: OpenSocket = (url, headers, on) => {
   const ws = new WebSocket(url, { headers } as never);
   ws.onopen = () => on.open();
   ws.onmessage = (ev) => on.message(ev.data);
-  ws.onclose = () => on.close();
+  ws.onclose = (event) => on.close(event);
   ws.onerror = () => on.close();
   return ws;
 };
@@ -451,7 +454,11 @@ export class RemoteSessionMirror {
         message: (raw) => {
           if (current() && link.open) this.receive(link, raw);
         },
-        close: () => {
+        close: (event) => {
+          if (!current()) return;
+          if (event?.code === 1008 && event.reason === "authorization changed") {
+            this.instances.noteTrustLoss(row, { status: "unauthorized", reason: "token_rejected" });
+          }
           if (current()) this.disconnect(link);
         },
       },
@@ -470,6 +477,12 @@ export class RemoteSessionMirror {
       getRemoteJson(row, "/api/sessions?host=local", {
         fetch: this.fetch,
         headers: this.identityHeaders(),
+      }).then((answer) => {
+        // A refusal applies to the HTTP credential even if its socket closed in the meantime.
+        if (!answer.ok && answer.failure.status === "unauthorized") {
+          this.instances.noteTrustLoss(row, answer.failure);
+        }
+        return answer;
       }),
       getRemoteJson(row, "/api/git", { fetch: this.fetch }),
       this.fetchEpics(link, row),
@@ -605,6 +618,8 @@ export class RemoteSessionMirror {
     }
     if (frame.event === "drain:status" || frame.event === "epic:update")
       return this.receiveEpicFrame(link, frame.event, frame.data);
+    if (frame.event === "session:attention-changed")
+      return this.receiveAttentionChange(link, frame.data);
     const data = frame.event.startsWith("session:") ? asRow(frame.data) : null;
     if (!data) return;
     if (link.buffer) link.buffer.push([frame.event, data]);
@@ -614,6 +629,11 @@ export class RemoteSessionMirror {
     // Activity and review feedback live in separate client maps and never change the rows.
     if (!SIDE_MAP_EVENTS.has(frame.event)) link.publishedSessions = undefined;
     this.emit(frame.event, this.annotate(link, data));
+  }
+
+  private receiveAttentionChange(link: Link, data: unknown): void {
+    const row = asRow(data);
+    if (row && link.sessions.has(row.id)) this.emit("session:attention-changed", { id: row.id });
   }
 
   /** A `drain:status` / `epic:update` frame: buffered during a snapshot, else applied at once. */

@@ -42,10 +42,18 @@ pub fn config_path(env: &HashMap<String, String>) -> Option<PathBuf> {
 
 pub fn load(path: &Path) -> Result<ConfigFile> {
     match fs::read_to_string(path) {
-        Ok(text) => toml::from_str(&text).map_err(|e| {
+        Ok(text) => toml::from_str(&text).map_err(|e: toml::de::Error| {
+            // The parser's message and source excerpt can contain credentials from the file.
+            let location = e.span().map_or_else(String::new, |span| {
+                let line = 1 + text.as_bytes()[..span.start]
+                    .iter()
+                    .filter(|&&b| b == b'\n')
+                    .count();
+                format!(" at line {line}")
+            });
             CliError::new(
                 Exit::Failure,
-                format!("invalid config {}: {e}", path.display()),
+                format!("invalid config {}{location}", path.display()),
             )
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ConfigFile::default()),
@@ -114,7 +122,7 @@ pub fn validate_url(url: &str) -> Result<String> {
     } else {
         Err(CliError::new(
             Exit::Usage,
-            format!("invalid server URL {url:?}: must start with http:// or https://"),
+            "invalid server URL: must start with http:// or https://",
         ))
     }
 }
@@ -142,6 +150,29 @@ pub fn resolve(
     url_flag: Option<&str>,
     profile_flag: Option<&str>,
 ) -> Result<Target> {
+    resolve_target(
+        cfg,
+        env,
+        profile_flag,
+        override_url(env, url_flag).as_deref(),
+    )
+}
+
+/// Resolves a named profile without applying URL overrides.
+pub fn resolve_profile(
+    cfg: &ConfigFile,
+    env: &HashMap<String, String>,
+    profile: &str,
+) -> Result<Target> {
+    resolve_target(cfg, env, Some(profile), None)
+}
+
+fn resolve_target(
+    cfg: &ConfigFile,
+    env: &HashMap<String, String>,
+    profile_flag: Option<&str>,
+    url_override: Option<&str>,
+) -> Result<Target> {
     let profile = profile_name(cfg, profile_flag);
     let stored = cfg.profiles.get(&profile).cloned().unwrap_or_default();
     if profile_flag.is_some() && !cfg.profiles.contains_key(&profile) {
@@ -151,8 +182,8 @@ pub fn resolve(
         ));
     }
     let profile_url = validate_url(stored.url.as_deref().unwrap_or(DEFAULT_URL))?;
-    let url = match override_url(env, url_flag) {
-        Some(u) => validate_url(&u)?,
+    let url = match url_override {
+        Some(u) => validate_url(u)?,
         None => profile_url.clone(),
     };
     let env_token = env.get("SHEPHERD_TOKEN").filter(|t| !t.is_empty()).cloned();

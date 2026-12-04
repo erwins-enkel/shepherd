@@ -11,9 +11,11 @@ import { config } from "../src/config";
 import { BrowserTokenSigner } from "../src/browser-token";
 import { ASSISTANT_INGRESS_HEADER } from "../src/assistant-ingress";
 import { AccessTokenService } from "../src/access-tokens";
+import { SESSION_COOKIE, signCookie } from "../src/operator-auth";
+import { instanceIdentity, setInstanceName } from "../src/remote-instances/identity";
 import { RemoteInstanceService } from "../src/remote-instances/service";
 import { MACHINE_READS } from "../src/remote-instances/forward";
-import { RemoteSessionMirror } from "../src/remote-instances/sessions";
+import { type OpenSocket, RemoteSessionMirror } from "../src/remote-instances/sessions";
 import { sessionScratchpadDir } from "../src/tmp-sweep";
 import { worktreeUploadsDir } from "../src/uploads";
 import type { GitState } from "../src/forge/types";
@@ -56,6 +58,8 @@ let repo: string;
 /** Every request any node sent to another one (the test's own requests are to `a` only). */
 let outbound: string[];
 let fetchSpy: { mockRestore(): void };
+let intercept:
+  ((url: string, init?: RequestInit) => Response | Promise<Response> | undefined) | undefined;
 
 function git(...args: string[]) {
   execFileSync("git", args, { cwd: repo, stdio: "ignore" });
@@ -92,11 +96,12 @@ beforeEach(() => {
     host: "127.0.0.1",
   });
   outbound = [];
+  intercept = undefined;
   const realFetch = globalThis.fetch;
   fetchSpy = spyOn(globalThis, "fetch").mockImplementation(((input, init) => {
     const url = String(input instanceof Request ? input.url : input);
     if (nodes.slice(1).some((n) => url.startsWith(n.base))) outbound.push(url);
-    return realFetch(input, init);
+    return intercept?.(url, init) ?? realFetch(input, init);
   }) as typeof fetch);
 });
 
@@ -112,7 +117,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function startNode(): Node {
+function startNode(openSocket?: OpenSocket): Node {
   const store = new SessionStore(":memory:");
   const events = new EventHub();
   const service = new SessionService({
@@ -126,7 +131,8 @@ function startNode(): Node {
   const remoteSessions = new RemoteSessionMirror({
     store,
     instances: remoteInstances,
-    recheckDelaysMs: [20],
+    openSocket,
+    recheckDelaysMs: openSocket ? [] : [20],
   });
   remoteInstances.onChange((id) => remoteSessions.sync(id));
   const accessTokens = new AccessTokenService(store);
@@ -272,6 +278,289 @@ function untouched(a: Node) {
   for (const spy of Object.values(a.spies)) expect(spy).not.toHaveBeenCalled();
   expect(a.events).toEqual([]);
 }
+
+describe("attention across machines", () => {
+  const path = "/api/attention";
+  const localPath = `${path}?host=local`;
+  const unknown = "abcd0000-0000-4000-8000-000000000001";
+  const unavailable = (id: string) => ({ id, availability: "unavailable" });
+  const query = (node: Node, ids: string[], token?: string, endpoint = path) =>
+    call(node, "POST", endpoint, { token, json: { sessionIds: ids } });
+  async function snapshot(node: Node, ids: string[]) {
+    const res = await query(node, ids);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    return res.json();
+  }
+
+  function controlledSocket(delayClose = false) {
+    let socket: WebSocket;
+    let releaseClose: (() => void) | undefined;
+    const open: OpenSocket = (url, headers, on) => {
+      socket = new WebSocket(url, { headers } as never);
+      socket.onopen = () => on.open();
+      socket.onmessage = (event) => on.message(event.data);
+      socket.onclose = (event) => {
+        if (delayClose) releaseClose = () => on.close(event);
+        else on.close(event);
+      };
+      return socket;
+    };
+    return {
+      open,
+      drop: () => socket.close(),
+      release: async () => {
+        const close = await until(() => releaseClose, Boolean);
+        close!();
+      },
+    };
+  }
+
+  test("preserves live observations and references across a partial failure", async () => {
+    const a = startNode();
+    const b = startNode();
+    const c = startNode();
+    setInstanceName(a.deps.store, "Coordinator");
+    setInstanceName(b.deps.store, "Builder");
+    setInstanceName(c.deps.store, "Researcher");
+    const first = startSession(b, "synthetic build");
+    const second = startSession(c, "synthetic research");
+    const unrequested = startSession(c, "not in the batch");
+    c.deps.poller = {
+      currentNativeAsks: (id) =>
+        id === second.id
+          ? {
+              provider: "claude",
+              asks: [
+                {
+                  toolUseId: "synthetic-open-question",
+                  questions: [
+                    {
+                      question: "Which summary?",
+                      header: "Summary",
+                      options: [],
+                      multiSelect: false,
+                    },
+                  ],
+                },
+              ],
+            }
+          : null,
+      currentNativePlanApproval: () => null,
+      acknowledgeStall: () => false,
+      ingestActivity: () => {},
+      ingestNotification: () => {},
+    };
+    b.deps.store.setHaltReason(first.id, "operator", Date.now());
+    await connectWith(a, b, first);
+    await connectWith(a, c, second);
+    const aId = instanceIdentity(a.deps.store).instanceId;
+    const bId = instanceIdentity(b.deps.store).instanceId;
+    const cId = instanceIdentity(c.deps.store).instanceId;
+    const client = a.deps.accessTokens.mint("external reader", null, "read", null);
+    const ids = [second.id, first.id.toUpperCase(), unknown, second.id];
+    let fail = false;
+    const requests: {
+      url: string;
+      method: string | undefined;
+      authorized: boolean;
+      body: unknown;
+    }[] = [];
+    intercept = (url, init) => {
+      if (fail && url === `${c.base}/api/me`) return new Response(null, { status: 503 });
+      if (url !== b.base + localPath && url !== c.base + localPath) return;
+      const peer = url === b.base + localPath ? b : c;
+      requests.push({
+        url,
+        method: init?.method,
+        authorized: new Headers(init?.headers).get("authorization") === `Bearer ${peer.token}`,
+        body: JSON.parse(String(init?.body)),
+      });
+    };
+    const read = async () => {
+      const res = await query(a, ids, client.token);
+      expect(res.status).toBe(200);
+      return res.json();
+    };
+    const baseline = await read();
+    expect(baseline.backend).toEqual({ instanceId: aId, name: "Coordinator" });
+    expect(baseline.sessions).toEqual([
+      expect.objectContaining({
+        id: second.id,
+        machine: "Researcher",
+        machineInstanceId: cId,
+        observedAt: expect.any(Number),
+      }),
+      expect.objectContaining({
+        id: first.id,
+        machine: "Builder",
+        machineInstanceId: bId,
+        observedAt: expect.any(Number),
+        attention: "halted",
+      }),
+      unavailable(unknown),
+      baseline.sessions[0],
+    ]);
+    expect(requests).toEqual([
+      {
+        url: c.base + localPath,
+        method: "POST",
+        authorized: true,
+        body: { sessionIds: [second.id] },
+      },
+      {
+        url: b.base + localPath,
+        method: "POST",
+        authorized: true,
+        body: { sessionIds: [first.id] },
+      },
+    ]);
+    expect(JSON.stringify(baseline)).not.toContain(unrequested.id);
+    const restricted = a.deps.accessTokens.mint("local only", null, "read", [repo]);
+    expect(await (await query(a, [first.id, unknown], restricted.token)).json()).toMatchObject({
+      sessions: [unavailable(first.id), unavailable(unknown)],
+    });
+    expect(requests).toHaveLength(2);
+    const decisionRef = baseline.sessions[0].nativeQuestions[0].decisionRef;
+    expect(decisionRef).toEqual(expect.any(String));
+
+    fail = true;
+    expect((await a.deps.remoteInstances.check(cId))?.status).toBe("unreachable");
+    expect(a.deps.remoteSessions.route(second.id)?.target).toBeNull();
+    const error = {
+      id: second.id,
+      availability: "host_error",
+      machine: "Researcher",
+      machineInstanceId: cId,
+      reason: "disconnected",
+    };
+    expect((await read()).sessions).toEqual([
+      error,
+      expect.objectContaining({ id: first.id, availability: "current" }),
+      unavailable(unknown),
+      error,
+    ]);
+    fail = false;
+    expect((await a.deps.remoteInstances.check(cId))?.status).toBe("connected");
+    await until(() => a.deps.remoteSessions.route(second.id)?.target, Boolean);
+    expect((await read()).sessions[0].nativeQuestions[0].decisionRef).toBe(decisionRef);
+    expect(a.deps.remoteInstances.remove(cId)).toBe(true);
+    expect((await read()).sessions[0]).toEqual(unavailable(second.id));
+
+    const local = startSession(a, "only on coordinator");
+    await connectWith(b, a, local);
+    let returnCalls = 0;
+    intercept = (url) => {
+      if (url === a.base + localPath) returnCalls++;
+    };
+    expect(await (await query(b, [local.id], b.token, localPath)).json()).toMatchObject({
+      sessions: [unavailable(local.id)],
+    });
+    expect(returnCalls).toBe(0);
+  });
+
+  test.each(["identity mismatch", 401, 403] as const)(
+    "keeps %s private after an Attention refusal and probe failure",
+    async (failure) => {
+      const { a, b, remote } = await pair();
+      const peerId = instanceIdentity(b.deps.store).instanceId;
+      intercept = (url) => {
+        if (url === b.base + localPath) {
+          return typeof failure === "number"
+            ? new Response(null, { status: failure })
+            : Response.json({ backend: { instanceId: unknown }, sessions: [] });
+        }
+        if (url === `${b.base}/api/me`) return new Response(null, { status: 503 });
+      };
+      expect((await snapshot(a, [remote.id, unknown])).sessions).toEqual([
+        unavailable(remote.id),
+        unavailable(unknown),
+      ]);
+      expect(a.deps.remoteSessions.route(remote.id)?.target).toBeNull();
+      const expected = typeof failure === "number" ? "unauthorized" : "identity_mismatch";
+      expect((await a.deps.remoteInstances.check(peerId))?.status).toBe(expected);
+      outbound.length = 0;
+      expect((await snapshot(a, [remote.id])).sessions).toEqual([unavailable(remote.id)]);
+      expect(outbound).not.toContain(b.base + localPath);
+      intercept = undefined;
+      expect((await a.deps.remoteInstances.check(peerId))?.status).toBe("connected");
+      await until(() => a.deps.remoteSessions.route(remote.id)?.target, Boolean);
+      expect((await snapshot(a, [remote.id])).sessions[0].availability).toBe("current");
+    },
+  );
+
+  test.each([false, true])(
+    "rejects a restricted federation grant before another probe (delay close: %s)",
+    async (delayClose) => {
+      const socket = controlledSocket(delayClose);
+      const a = startNode(socket.open);
+      const b = startNode();
+      const remote = startSession(b, "allowed repo");
+      await connectWith(a, b, remote);
+      const patch = await call(b, "PATCH", `/api/access-tokens/${b.tokenId}`, {
+        headers: { cookie: `${SESSION_COOKIE}=${signCookie(config.cookieSecret!)}` },
+        json: { repoPaths: [repo] },
+      });
+      expect(patch.status).toBe(200);
+      if (!delayClose)
+        await until(
+          () => a.deps.remoteSessions.route(remote.id)?.target,
+          (target) => target === null,
+        );
+      outbound.length = 0;
+      expect((await snapshot(a, [remote.id])).sessions).toEqual([unavailable(remote.id)]);
+      expect(outbound.filter((url) => url === b.base + localPath)).toHaveLength(delayClose ? 1 : 0);
+      if (delayClose) await socket.release();
+      const direct = await query(b, [remote.id], b.token);
+      expect(direct.status).toBe(200);
+      expect(await direct.json()).toMatchObject({
+        sessions: [{ id: remote.id, availability: "current" }],
+      });
+      expect((await query(b, [remote.id], b.token, localPath)).status).toBe(403);
+    },
+  );
+
+  test.each([401, 403])(
+    "honors a delayed Mirror GET %s after a generic disconnect",
+    async (status) => {
+      const socket = controlledSocket();
+      const a = startNode(socket.open);
+      const b = startNode();
+      const remote = startSession(b, "mirror refusal");
+      await connectWith(a, b, remote);
+      const peerId = instanceIdentity(b.deps.store).instanceId;
+      const pending = Promise.withResolvers<Response>();
+      const started = Promise.withResolvers<void>();
+      intercept = (url) => {
+        if (url !== `${b.base}/api/sessions?host=local`) return;
+        started.resolve();
+        return pending.promise;
+      };
+      a.deps.remoteSessions.sync(peerId);
+      await started.promise;
+      socket.drop();
+      await until(
+        () => a.deps.remoteSessions.route(remote.id)?.target,
+        (target) => target === null,
+      );
+      expect((await snapshot(a, [remote.id])).sessions[0]).toMatchObject({
+        availability: "host_error",
+        reason: "disconnected",
+      });
+      pending.resolve(new Response(null, { status }));
+      await until(
+        () => a.deps.remoteInstances.get(peerId)?.status,
+        (state) => state === "unauthorized",
+      );
+      outbound.length = 0;
+      expect((await snapshot(a, [remote.id, unknown])).sessions).toEqual([
+        unavailable(remote.id),
+        unavailable(unknown),
+      ]);
+      expect(outbound).not.toContain(b.base + localPath);
+    },
+  );
+});
 
 describe("actions on a mirrored session reach its machine", () => {
   test("remote parity reads the owning machine snapshots and annotates session answers", async () => {

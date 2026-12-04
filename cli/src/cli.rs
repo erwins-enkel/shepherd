@@ -46,7 +46,18 @@ pub enum SlotCmd {
 }
 
 #[derive(Debug, Subcommand)]
+pub enum ProfilesCmd {
+    /// List locally configured profile names and the default profile, offline
+    List,
+    /// Check the backend, access and visible repositories of an explicit --profile
+    Diagnose,
+}
+
+#[derive(Debug, Subcommand)]
 pub enum Command {
+    /// List local profiles or diagnose a profile's connection
+    #[command(subcommand)]
+    Profiles(ProfilesCmd),
     /// List or inspect sessions
     #[command(subcommand)]
     Sessions(SessionsCmd),
@@ -54,6 +65,12 @@ pub enum Command {
     Status,
     /// Sessions parked by a hold, and why
     Holds,
+    /// Fetch one JSON snapshot for 1–32 known session UUIDs from an explicit profile
+    Attention {
+        /// Full session UUID, repeat for each session
+        #[arg(long = "session", required = true, value_name = "UUID")]
+        sessions: Vec<String>,
+    },
     /// Every session's cached pull-request state; with a session, also its live worktree state
     /// (base, behind/ahead, unpushed commits, dirty; needs a `full` token)
     Git {
@@ -540,7 +557,7 @@ pub struct WaitArgs {
 pub enum WaitState {
     /// The agent or its plan gate waits on an answer
     NeedsInput,
-    /// The plan gate approved the plan; `shepherd go` releases it
+    /// A native or Shepherd plan approval is awaiting the operator
     PlanReady,
     /// The session has a pull request (open or merged)
     Pr,

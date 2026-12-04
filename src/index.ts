@@ -861,6 +861,7 @@ deferredStarts.push(() => {
 const composeCleanup = new ComposeCleanup();
 const worktree = new WorktreeMgr(undefined, (path) => composeCleanup.cleanupWorktree(path));
 const events = new EventHub();
+const attentionChanged = (id: string) => events.emit("session:attention-changed", { id });
 // The Mac app announces a battery pause here before it suspends this server; peers that have
 // this Mac connected learn it from their /events socket instead of seeing a bare timeout.
 if (process.platform === "darwin" && config.localSupervision && config.appUpdateDir)
@@ -1166,7 +1167,11 @@ const codexReset = new CodexResetCoordinator({
     },
   },
 });
-const codexCapacity = new CodexCapacityGate({ store, reset: codexReset });
+const codexCapacity = new CodexCapacityGate({
+  store,
+  reset: codexReset,
+  onPlanReleaseChanged: attentionChanged,
+});
 const codexReady = async (taskId?: string): Promise<boolean> => {
   if (readCodexAuthMode() === "apikey")
     return !taskId || !store.getSetting(`codexHeldAccount:${taskId}`);
@@ -1333,7 +1338,11 @@ const service = new SessionService({
     store.setSetting(`codexCapacityResume:${s.id}`, "");
     // A scheduled no-op run's paper trail is its run-history summary (#3469): no recap spawn.
     const recap = reason === "noop" ? null : recapService.considerForArchive(s);
-    return Promise.all([recap, snapshotSessionUsage(s, store)]).then(() => {});
+    const report =
+      s.research && s.isolated && !store.getResearchResultState(s.id)?.url
+        ? prPoller.pollNow(s.id, { forceResearchReport: true })
+        : null;
+    return Promise.allSettled([recap, report, snapshotSessionUsage(s, store)]).then(() => {});
   },
 });
 // A live assistant spawned by an older build re-reads this file mid-session: bring its rules up to
@@ -1946,6 +1955,10 @@ const poller = new StatusPoller(
 
 const codexQuestions = new CodexQuestionTracker();
 poller.codexQuestions = codexQuestions;
+poller.onNativeAttentionChanged = (id) => {
+  const session = store.get(id);
+  if (session && !isOperatorAssistant(session)) attentionChanged(id);
+};
 const codexAnswers = new CodexQuestionAnswerService({
   tracker: codexQuestions,
   session: (id) => store.get(id),
@@ -2008,20 +2021,21 @@ if (hookSignalsWanted && !config.hooksIngest) {
   // (which sends no PostToolUse). #2779: ExitPlanMode's plan rides the same lifecycle (a rejected
   // plan sends no PostToolUse either), and either PreToolUse arms the block edge early.
   const routeDialogOpen = (id: string, ev: HookEvent): void => {
-    poller.ingestDialogOpen(id);
+    poller.ingestDialogOpen(id, ev.toolUseId);
     if (!ev.toolUseId) return;
     if (ev.ask) poller.ingestAsk(id, { toolUseId: ev.toolUseId, questions: ev.ask });
-    if (ev.plan) poller.ingestPlan(id, { toolUseId: ev.toolUseId, ...ev.plan });
+    if (ev.toolName === "ExitPlanMode") poller.ingestPlan(id, ev.toolUseId, ev.plan);
   };
   const routeDialogHook = (id: string, ev: HookEvent): void => {
     if (ev.event === "PreToolUse") {
       routeDialogOpen(id, ev);
     } else if ((ev.event === "PostToolUse" || ev.event === "PostToolUseFailure") && ev.toolUseId) {
       if (ev.toolName === "AskUserQuestion" || ev.toolName === "ExitPlanMode") {
-        poller.ingestDialogClosed(id);
+        poller.ingestDialogClosed(id, ev.toolUseId);
       }
-      poller.resolveAsk(id, ev.toolUseId);
-      poller.resolvePlan(id, ev.toolUseId);
+      poller.resolveAsk(id, ev.toolUseId, ev.event === "PostToolUse" ? ev.askAnswers : null);
+      if (ev.toolName === "ExitPlanMode")
+        poller.resolvePlan(id, ev.toolUseId, ev.event === "PostToolUse" && ev.status === "ok");
       askAnswers.onPostToolUse(id, ev.toolUseId, ev.askAnswers ?? null);
     } else if (ev.event === "Stop" || ev.event === "SessionEnd") {
       poller.ingestDialogClosed(id);
@@ -2158,7 +2172,7 @@ const prFreshness = (path: string): string | null => {
 };
 // #3831: shared by the poller and the on-demand /git read, so a PR is re-run at most once.
 const ciStartupFailure = new CiStartupFailureService();
-const prPoller = new PrPoller(
+const prPoller: PrPoller = new PrPoller(
   store,
   resolveForge,
   (id, git) => events.emit("session:git", { id, git }),
@@ -2182,7 +2196,9 @@ const prPoller = new PrPoller(
   () => fingerprint.belowReserve(), // below the GraphQL reserve: background PR polling pauses
   (repoPath) => repoWarmth.isWarmPath(repoPath), // full sweep skips sessions in cold repos (#2837)
   ciStartupFailure, // #3831: a CI run that failed before any job is re-run once, then reads red
+  worktree,
 );
+prPoller.onResearchResult = attentionChanged;
 deferredStarts.push(() => {
   labelGhCalls("pr-poller:full");
   setTimeout(() => void prPoller.tick(), 3_000); // warm the cache shortly after boot
@@ -2501,8 +2517,8 @@ const planGate = new PlanGateService({
   deferSteer: (id) => service.shouldDeferSteer(id),
   // Discards releasePlanGate's boolean: the plan-gate DI contract is "release it", not "was it
   // releasable" — a no-op release (not planning / not approved) is not an error here.
-  release: async (id) => {
-    await service.releasePlanGate(id, { automatic: true });
+  release: async (id, approval) => {
+    await service.releasePlanGate(id, { automatic: true, approval });
   },
   // Mirror of `release` for the re-gate direction (#2224): discards the boolean for the same reason
   // — the contract is "re-gate it", not "was it re-gatable".
@@ -2513,6 +2529,7 @@ const planGate = new PlanGateService({
   env: () => roleEnv(config.plannerCli, config.plannerModel, config.plannerEffort),
   operatorLanguage: () => config.operatorLanguage,
   onChange: (id, gate) => events.emit("session:plangate", { id, gate }),
+  onAttentionChanged: attentionChanged,
   onSpawnNotice: (id) =>
     events.emit("session:spawn-notices", { id, notices: store.listSpawnNotices(id) }),
   onReviewing: (id, reviewing, env) =>
@@ -4169,7 +4186,7 @@ async function resumeCapacityOwner(intent: CapacityIntent, s: Session | null): P
       break;
     case "planFindings":
     case "planRelease":
-      await planGate.resumeCapacity(s!, intent.fingerprint);
+      await planGate.resumeCapacity(s!, intent.fingerprint, intent.owner);
       break;
     case "review": {
       const git = prPoller.get(s!.id);
@@ -4931,11 +4948,14 @@ const appDeps: AppDeps = {
     },
   },
   planGate: {
+    isReviewing: (id) => planGate.isReviewing(id),
+    isRetryingRelease: (id, approval) => planGate.isRetryingRelease(id, approval),
     consider: (s, opts) => planGate.consider(s, opts),
     resume: (s) => planGate.resume(s),
     dismiss: (s) => planGate.dismiss(s),
     cancel: (id) => planGate.cancel(id),
   },
+  planReleaseIntents: () => codexCapacity.pending(),
   // Critic and plan review are never in flight together, so each action goes to whichever holds it.
   reviewControl: {
     hold: (id, held) =>

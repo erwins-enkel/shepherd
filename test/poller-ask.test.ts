@@ -7,11 +7,12 @@ import { join } from "node:path";
 import { SessionStore } from "../src/store";
 import { StatusPoller } from "../src/poller";
 import { classifyBlocked, type BlockReason } from "../src/blocked";
-import type { HerdrAgent } from "../src/herdr";
+import type { HerdrAgent, PositionedPaneHistory } from "../src/herdr";
 import type { PendingAsk } from "../src/ask-user-question";
 import type { PendingPlan } from "../src/plan-approval";
 import type { HerdrState } from "../src/types";
 import { config } from "../src/config";
+import { validateHookEvent } from "../src/hooks-ingest";
 
 const MENU = "Pick a color?\n❯ 1. Red\n  2. Blue\nEnter to select · Esc to cancel";
 const ASK: PendingAsk = {
@@ -44,6 +45,8 @@ function rig(screen = MENU) {
   });
   const blocks: (BlockReason | null)[] = [];
   let buffer = screen;
+  let history: PositionedPaneHistory | null = null;
+  let onRead = () => {};
   let status: HerdrState = "blocked";
   let clock = 100_000;
   const list = (): HerdrAgent[] => [
@@ -61,7 +64,12 @@ function rig(screen = MENU) {
   const herdr = {
     list,
     listAsync: () => Promise.resolve(list()),
-    readAsync: () => Promise.resolve(buffer),
+    readAsync: async () => {
+      const observed = buffer;
+      onRead();
+      return observed;
+    },
+    readRecentHistory: () => Promise.resolve(history),
   };
   const poller = new StatusPoller(
     store,
@@ -78,13 +86,147 @@ function rig(screen = MENU) {
     blocks,
     id: s.id,
     setScreen: (text: string) => (buffer = text),
+    setHistory: (next: PositionedPaneHistory) => (history = next),
+    onNextRead: (run: () => void) =>
+      (onRead = () => {
+        onRead = () => {};
+        run();
+      }),
     setStatus: (v: HerdrState) => (status = v),
-    tick: async () => {
-      clock += 5000;
+    tick: async (elapsed = 5000) => {
+      clock += elapsed;
       await poller.tick();
     },
   };
 }
+
+test("native Claude asks require matching options and chrome on the active dialog", () =>
+  withHookSignals(async () => {
+    const r = rig(MENU.replace("Pick a color?", "Allow the command?"));
+    r.setStatus("working");
+    r.poller.ingestNotification(r.id, "permission_prompt");
+    await r.tick();
+    r.poller.ingestDialogOpen(r.id);
+    r.poller.ingestAsk(r.id, ASK);
+    expect(r.poller.currentNativeAsks(r.id)).toBeNull();
+    await r.tick();
+    expect(r.poller.currentNativeAsks(r.id)).toBeNull();
+    r.setScreen(MENU);
+    await r.tick();
+    expect(r.poller.currentNativeAsks(r.id)).toEqual({ provider: "claude", asks: [ASK] });
+
+    const detached = rig(
+      "Pick a color?\n  1. Red\n  2. Blue\n\nPaste authorization code\nEsc to cancel",
+    );
+    detached.poller.ingestAsk(detached.id, ASK);
+    await detached.tick();
+    expect(detached.blocks.at(-1)?.shape).toBe("menu");
+    expect(detached.poller.currentNativeAsks(detached.id)).toBeNull();
+  }));
+
+test("an in-flight read of the outgoing menu cannot confirm a successor", async () => {
+  const r = rig();
+  r.poller.ingestAsk(r.id, ASK);
+  await r.tick();
+  const next = { ...ASK, toolUseId: "toolu_after_repaint" };
+  r.onNextRead(() => {
+    r.poller.resolveAsk(r.id, ASK.toolUseId);
+    r.poller.ingestAsk(r.id, next);
+  });
+  await r.tick();
+  expect(r.poller.currentNativeAsks(r.id)).toBeNull();
+  r.setScreen("❯\n? for shortcuts");
+  await r.tick();
+  expect(r.poller.currentNativeAsks(r.id)).toBeNull();
+  r.setScreen(MENU);
+  await r.tick();
+  expect(r.poller.currentNativeAsks(r.id)?.asks).toEqual([next]);
+});
+
+test.each(["submit", "esc"] as const)("a working Claude ask survives review until %s", (exit) =>
+  withHookSignals(async () => {
+    const r = rig();
+    const ask = {
+      ...ASK,
+      questions:
+        exit === "submit"
+          ? [...ASK.questions, { ...ASK.questions[0]!, question: "Pick a size?" }]
+          : [{ ...ASK.questions[0]!, multiSelect: true }],
+    };
+    r.setStatus("working");
+    r.poller.ingestDialogOpen(r.id);
+    r.poller.ingestAsk(r.id, ask);
+    for (let i = 0; i < 4; i++) {
+      await r.tick();
+      expect(r.poller.currentNativeAsks(r.id)?.asks).toEqual([ask]);
+    }
+    r.setScreen(
+      [
+        "Review your answers",
+        ...ask.questions.flatMap((q) => [`│ ● ${q.question}`, "→ Blue"]),
+        "Ready to submit your answers?",
+        "❯ 1. Submit answers",
+        "  2. Cancel",
+      ].join("\n"),
+    );
+    for (let i = 0; i < 3; i++) {
+      await r.tick();
+      expect(r.poller.currentNativeAsks(r.id)?.asks).toEqual([ask]);
+    }
+    expect(r.blocks).not.toContain(null);
+    if (exit === "submit") r.poller.resolveAsk(r.id, ask.toolUseId);
+    else {
+      r.setScreen("Interrupted · What should Claude do instead?");
+      await r.tick();
+    }
+    expect(r.poller.currentNativeAsks(r.id)).toBeNull();
+    expect(r.poller.askStillOpen(r.id, ask.toolUseId)).toBe(false);
+  }),
+);
+
+test.each(["same width", "reflow"] as const)(
+  "native Claude successor uses positioned history (%s)",
+  (change) =>
+    withHookSignals(async () => {
+      const r = rig();
+      const history: PositionedPaneHistory = {
+        paneId: "p",
+        terminalId: "term_a",
+        width: 100,
+        boundary: 1000,
+        origin: "first rows",
+        preceding: "original boundary context",
+        previous: null,
+      };
+      const receipt = "● User answered Claude's questions:\n  ⎿ · Pick a color? → Blue";
+      const next = { ...ASK, toolUseId: "toolu_2" };
+      r.setStatus("working");
+      r.setHistory(history);
+      r.poller.ingestDialogOpen(r.id);
+      r.poller.ingestAsk(r.id, ASK);
+      await r.tick();
+      expect(r.poller.currentNativeAsks(r.id)?.asks).toEqual([ASK]);
+      r.poller.ingestDialogClosed(r.id);
+      r.poller.resolveAsk(r.id, ASK.toolUseId, { "Pick a color?": "Blue" });
+      r.poller.ingestDialogOpen(r.id);
+      r.poller.ingestAsk(r.id, next);
+      r.setScreen(`${receipt}\nolder visible context\n${MENU}`);
+      r.setHistory({ ...history, previous: { preceding: history.preceding, appended: "" } });
+      await r.tick();
+      expect(r.poller.currentNativeAsks(r.id)).toBeNull();
+      r.setScreen(`${receipt}\n${MENU}`);
+      r.setHistory({
+        ...history,
+        boundary: 1002,
+        width: change === "reflow" ? 70 : 100,
+        previous: { preceding: history.preceding, appended: receipt },
+      });
+      await r.tick();
+      expect(r.poller.currentNativeAsks(r.id)?.asks ?? []).toEqual(
+        change === "reflow" ? [] : [next],
+      );
+    }),
+);
 
 test("an ask arriving before the block rides the first announcement", async () => {
   const r = rig();
@@ -142,14 +284,52 @@ test("the clear of the block that carried the ask drops it — no ride on a late
   await r.tick();
   expect(r.blocks.at(-1)?.ask).toEqual(ASK);
   r.setStatus("working"); // e.g. an Esc cancel: no PostToolUse, the session just moves on
+  r.setScreen("Interrupted · What should Claude do instead?");
   await r.tick();
   expect(r.blocks.at(-1)).toBeNull();
   expect(r.poller.askStillOpen(r.id, "toolu_1")).toBe(false);
   r.setStatus("blocked"); // a later, unrelated permission menu
+  r.setScreen(MENU);
   await r.tick();
   expect(r.blocks.at(-1)?.shape).toBe("menu");
   expect(r.blocks.at(-1)?.ask).toBeUndefined();
 });
+
+test.each([
+  ["predecessor departed during paint grace", 3000, "\n❯\n? for shortcuts"],
+  ["paint grace expired without a prompt", 5000, ""],
+] as const)(
+  "a cancelled unconfirmed successor stays off a permission menu (%s)",
+  (label, elapsed, prompt) =>
+    withHookSignals(async () => {
+      const r = rig();
+      r.poller.ingestDialogOpen(r.id);
+      r.poller.ingestAsk(r.id, ASK);
+      await r.tick();
+      expect(r.poller.currentNativeAsks(r.id)?.asks).toEqual([ASK]);
+      r.poller.ingestDialogClosed(r.id);
+      r.poller.resolveAsk(r.id, ASK.toolUseId, { "Pick a color?": "Blue" });
+
+      const next = { ...ASK, toolUseId: "toolu_cancelled_successor" };
+      r.poller.ingestDialogOpen(r.id);
+      r.poller.ingestAsk(r.id, next);
+      await r.tick(); // The outgoing menu still matches the successor's text.
+      expect(r.poller.currentNativeAsks(r.id)).toBeNull();
+      expect(r.poller.askStillOpen(r.id, next.toolUseId)).toBe(true);
+
+      // Esc sends no matching close hook. Resumed work clears the announced block.
+      r.setScreen(`Interrupted · What should Claude do instead?\n✶ Thinking… (1s)${prompt}`);
+      await r.tick(elapsed);
+      expect(r.blocks.at(-1)).toBeNull();
+
+      r.setScreen(MENU.replace("Pick a color?", "Allow the command?"));
+      await r.tick();
+      expect(r.blocks.at(-1)?.shape).toBe("menu");
+      expect(r.blocks.at(-1)?.ask, label).toBeUndefined();
+      expect(r.poller.currentAsk(r.id)).toBeNull();
+      expect(r.poller.askStillOpen(r.id, next.toolUseId)).toBe(false);
+    }),
+);
 
 test("#4219: a block clear while the answer holds the ask keeps it open; release drops it", async () => {
   const r = rig();
@@ -157,21 +337,25 @@ test("#4219: a block clear while the answer holds the ask keeps it open; release
   await r.tick();
   const release = r.poller.holdAsk(r.id, "toolu_1");
   r.setStatus("working"); // the pane redraws under the typed keys
+  r.setScreen("");
   await r.tick();
   expect(r.blocks.at(-1)).toBeNull();
   expect(r.poller.askStillOpen(r.id, "toolu_1")).toBe(true);
   r.setStatus("blocked"); // back on the dialog: it re-announces with its ask
+  r.setScreen(MENU);
   await r.tick();
   expect(r.blocks.at(-1)?.ask).toEqual(ASK);
   release();
   expect(r.poller.askStillOpen(r.id, "toolu_1")).toBe(true); // still announced → kept
   const again = r.poller.holdAsk(r.id, "toolu_1");
   r.setStatus("working");
+  r.setScreen("");
   await r.tick();
   again();
   // Released with no ask-carrying block: the dialog left, so the ask goes like an unheld clear.
   expect(r.poller.askStillOpen(r.id, "toolu_1")).toBe(false);
   r.setStatus("blocked");
+  r.setScreen(MENU);
   await r.tick();
   expect(r.blocks.at(-1)?.ask).toBeUndefined();
 });
@@ -182,6 +366,7 @@ test("#4219: a hold on another tool_use id does not keep the ask", async () => {
   await r.tick();
   const release = r.poller.holdAsk(r.id, "toolu_other");
   r.setStatus("working");
+  r.setScreen("");
   await r.tick();
   expect(r.poller.askStillOpen(r.id, "toolu_1")).toBe(false);
   release();
@@ -206,9 +391,63 @@ const PLAN_MENU =
   "Would you like to proceed?\n❯ 1. Yes, and use auto mode\n  2. Yes, manually approve edits\n" +
   "  3. Tell Claude what to change";
 
+test("revalidates a payload-free native plan while herdr stays working", () =>
+  withHookSignals(async () => {
+    const r = rig("Preparing the plan");
+    const approvals: (string | null)[] = [];
+    r.poller.onNativeAttentionChanged = (id) => {
+      expect(id).toBe(r.id);
+      approvals.push(r.poller.currentNativePlanApproval(id));
+    };
+    r.setStatus("working");
+    const open = validateHookEvent({
+      hook_event_name: "PreToolUse",
+      session_id: "claude",
+      tool_name: "ExitPlanMode",
+      tool_use_id: "plan-a",
+    })!;
+    expect(open.plan).toBeUndefined();
+    r.poller.ingestDialogOpen(r.id, open.toolUseId);
+    r.poller.ingestPlan(r.id, open.toolUseId!, open.plan);
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBeNull();
+    r.setScreen(PLAN_MENU);
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBe("plan-a");
+    expect(r.blocks.at(-1)?.plan).toBeUndefined();
+    await r.tick(3000);
+    expect(approvals).toEqual(["plan-a"]);
+    r.setScreen("Interrupted · What should Claude do instead?");
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBeNull();
+    expect(approvals).toEqual(["plan-a", null]);
+  }));
+
+test("a late predecessor completion preserves a working successor's paint trigger", () =>
+  withHookSignals(async () => {
+    const r = rig(PLAN_MENU);
+    r.setStatus("working");
+    r.poller.ingestDialogOpen(r.id, "plan-a");
+    r.poller.ingestPlan(r.id, "plan-a");
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBe("plan-a");
+
+    r.poller.ingestDialogOpen(r.id, "plan-b");
+    r.poller.ingestPlan(r.id, "plan-b");
+    r.poller.ingestDialogClosed(r.id, "plan-a");
+    r.poller.resolvePlan(r.id, "plan-a", true);
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBeNull();
+    r.setScreen("❯\n? for shortcuts");
+    await r.tick(3000);
+    r.setScreen(PLAN_MENU);
+    await r.tick(3000);
+    expect(r.poller.currentNativePlanApproval(r.id)).toBe("plan-b");
+  }));
+
 test("a plan rides the announced menu; resolve by id, then Stop, clear it", async () => {
   const r = rig(PLAN_MENU);
-  r.poller.ingestPlan(r.id, PLAN);
+  r.poller.ingestPlan(r.id, PLAN.toolUseId, PLAN);
   await r.tick();
   expect(r.blocks.at(-1)?.shape).toBe("menu");
   expect(r.blocks.at(-1)?.plan).toEqual(PLAN);
@@ -220,7 +459,7 @@ test("a plan rides the announced menu; resolve by id, then Stop, clear it", asyn
   expect(r.blocks.at(-1)?.shape).toBe("menu");
   expect(r.blocks.at(-1)?.plan).toBeUndefined();
 
-  r.poller.ingestPlan(r.id, { ...PLAN, toolUseId: "toolu_q" });
+  r.poller.ingestPlan(r.id, "toolu_q", PLAN);
   expect(r.blocks.at(-1)?.plan?.toolUseId).toBe("toolu_q");
   r.poller.resolvePlan(r.id); // Stop / SessionEnd
   expect(r.blocks.at(-1)?.plan).toBeUndefined();
@@ -228,13 +467,15 @@ test("a plan rides the announced menu; resolve by id, then Stop, clear it", asyn
 
 test("a rejected plan (no PostToolUse) is dropped with its block — no ride on a later menu", async () => {
   const r = rig(PLAN_MENU);
-  r.poller.ingestPlan(r.id, PLAN);
+  r.poller.ingestPlan(r.id, PLAN.toolUseId, PLAN);
   await r.tick();
   expect(r.blocks.at(-1)?.plan).toEqual(PLAN);
   r.setStatus("working"); // "Tell Claude what to change" → the agent just carries on
+  r.setScreen("❯\n? for shortcuts");
   await r.tick();
   expect(r.blocks.at(-1)).toBeNull();
   r.setStatus("blocked");
+  r.setScreen(MENU);
   await r.tick();
   expect(r.blocks.at(-1)?.shape).toBe("menu");
   expect(r.blocks.at(-1)?.plan).toBeUndefined();
@@ -247,7 +488,7 @@ test("a chrome-less numbered run is a menu only while a hooked dialog is pending
   expect(bare.blocks.at(-1)?.shape).toBe("awaiting-input"); // #2281: prose until proven otherwise
 
   const hooked = rig(painting);
-  hooked.poller.ingestPlan(hooked.id, PLAN);
+  hooked.poller.ingestPlan(hooked.id, PLAN.toolUseId, PLAN);
   await hooked.tick();
   expect(hooked.blocks.at(-1)?.shape).toBe("menu");
   expect(hooked.blocks.at(-1)?.options.map((o) => o.send)).toEqual(["1", "2"]);
@@ -382,7 +623,7 @@ test("a resting herdr status keeps the plan approval's block and its plan", () =
     const r = rig(PLAN_MENU);
     r.setStatus("idle");
     r.poller.ingestDialogOpen(r.id);
-    r.poller.ingestPlan(r.id, PLAN);
+    r.poller.ingestPlan(r.id, PLAN.toolUseId, PLAN);
     await r.tick();
     expect(r.blocks.at(-1)?.plan).toEqual(PLAN);
     await r.tick();
@@ -409,6 +650,46 @@ const TALL_DIALOG = readFileSync(
   join(import.meta.dir, "fixtures", "fullscreen", "tall-ask-dialog.txt"),
   "utf8",
 );
+
+test("corroborates a wrapped Claude question whose options exceed the terminal tail", async () => {
+  const r = rig(TALL_DIALOG);
+  const ask: PendingAsk = {
+    toolUseId: "tall",
+    questions: [
+      {
+        question:
+          "Chat composer: what is wrong with Enter when images are attached? Today, with no text and uploaded images, Enter sends a message holding only the image paths. A test covers this via the Send button, so it looks deliberate. While an upload is running, Enter silently does nothing. Typed text was not lost anywhere I traced in the code.",
+        header: "Chat composer",
+        multiSelect: false,
+        options: [
+          {
+            label: "Block image-only send",
+            description:
+              "Images alone must not send: Enter and the Send button both require typed text. Reverses the current image-only behavior and its test.",
+          },
+          {
+            label: "Block on Enter only",
+            description:
+              "Enter does nothing with an empty prompt, so a stray Enter can't send. The Send button can still send images alone.",
+          },
+          {
+            label: "Enter should send, doesn't",
+            description:
+              "You pressed Enter with images and an empty prompt and nothing was sent. Fix: queue the send until uploads finish, or show why it was held.",
+          },
+          {
+            label: "Sent, but text/images lost",
+            description:
+              "The message went out but the agent got an empty prompt or no images, even though you typed text or attached them. I'd trace the send/paste path.",
+          },
+        ],
+      },
+    ],
+  };
+  r.poller.ingestAsk(r.id, ask);
+  await r.tick();
+  expect(r.poller.currentNativeAsks(r.id)?.asks).toEqual([ask]);
+});
 
 test("a dialog taller than the tail still carries its ask", async () => {
   const r = rig(TALL_DIALOG);

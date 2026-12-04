@@ -1715,8 +1715,7 @@ export const MANUAL_STEPS_NOTICE =
  * Provider-adjusted: Claude can fan out work to sub-agents (the Task tool); Codex has no sub-agent
  * capability, so its variant drops the "sub-agents" phrasing and tells it to research directly via
  * web search / fetch. The deliverable (report-PR or issue) and the no-code / attended rules are
- * identical across providers. `researchDirective("claude")` is byte-identical to the prior
- * `RESEARCH_DIRECTIVE` constant — keep it that way (Claude regression).
+ * identical across providers.
  */
 function researchDirective(agentProvider: AgentProvider): string {
   const head =
@@ -1732,8 +1731,16 @@ function researchDirective(agentProvider: AgentProvider): string {
     head +
     "- Deliver exactly ONE of: (a) a markdown report written to `docs/research/<slug>.md` and " +
     "opened as a report-only PR — that report file is the ENTIRE diff, no code changes; or (b) a " +
-    "GitHub issue capturing the findings and recommendation. Choose (a) for reference material, " +
+    "tracker issue capturing the findings and recommendation. Choose (a) for reference material, " +
     "(b) for actionable follow-up work.\n" +
+    "- For a github.com tracker, publish (b) via " +
+    "`POST $SHEPHERD_AGENT_API_URL/api/sessions/$SHEPHERD_SESSION_ID/research-report-issue` with " +
+    "JSON `title` and `body` (the Markdown report). " +
+    "With curl, use `-H @\"$SHEPHERD_INGRESS_HEADER_FILE\" -H 'Content-Type: application/json' " +
+    "--data-binary @-` and pass the JSON on stdin. Report the verified URL. " +
+    "Use the tracker's normal issue creation for GitHub Enterprise or Gitea, or on 422 or 503. " +
+    "On 400 fix the request and retry. On 409 or 502, or if the response is lost, " +
+    "retry only this endpoint and report any unresolved error.\n" +
     "- Do NOT open a code pull request and do NOT modify product code. Once your deliverable " +
     "(report PR or issue) is up, you are done.\n" +
     "- You are attended: ask the user on a genuine product/requirements decision; otherwise keep going."

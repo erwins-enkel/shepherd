@@ -64,6 +64,7 @@ import { Semaphore } from "../semaphore";
 import { backoffDelay, sleep as defaultSleep } from "../async";
 import type { GithubCacheEntry, GithubReadCache, IssueRelations } from "../github-read-cache";
 import { bodyWithIssueLink } from "./issue-link";
+import { parseGithubSlug } from "./remote";
 import {
   CRITIC_REVIEW_MARKER,
   EmptyDiffError,
@@ -116,6 +117,42 @@ import type {
   WorkflowJob,
   WorkflowRun,
 } from "./types";
+
+export interface ResearchIssueReceipt {
+  host: "github.com";
+  slug: string;
+  id: number;
+  number: number;
+}
+
+const GITHUB_API_VERSION = "2026-03-10";
+
+type ResearchIssueObject = {
+  id?: number;
+  number?: number;
+  html_url?: string;
+  repository_url?: string;
+  pull_request?: unknown;
+};
+
+function isPositiveIssueId(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function researchIssueObject(data: ResearchIssueObject | null, slug: string, repoUrl: string) {
+  if (
+    !data ||
+    !isPositiveIssueId(data.id) ||
+    !isPositiveIssueId(data.number) ||
+    data.pull_request !== undefined ||
+    typeof data.repository_url !== "string" ||
+    data.repository_url.toLowerCase() !== repoUrl ||
+    typeof data.html_url !== "string" ||
+    data.html_url.toLowerCase() !== `https://github.com/${slug}/issues/${data.number}`
+  )
+    return null;
+  return { id: data.id, number: data.number, url: data.html_url };
+}
 
 type ClaimReferenceSubject = { __typename: string; number?: number; url?: string; state?: string };
 type ClaimReferenceTimeline = {
@@ -1483,6 +1520,8 @@ export class GithubForge implements GitForge {
     /** Injected only so tests can drive the merge-async poll loop without real delays. */
     private readonly sleep: (ms: number) => Promise<void> = defaultSleep,
     private readonly readCache?: GithubReadCache,
+    /** The actual issue tracker remote chosen by forgeFor/detectForge. */
+    private readonly tracker?: { host: string; fetchFn?: typeof fetch },
   ) {
     this.mergeMethod = cfg.mergeMethod ?? "squash";
     this.deployWorkflow = cfg.deployWorkflow ?? null;
@@ -3749,6 +3788,88 @@ export class GithubForge implements GitForge {
     return { number: n, url };
   }
 
+  get trackerHost(): string | null {
+    return this.tracker?.host.toLowerCase() ?? null;
+  }
+
+  get researchIssueSlug(): string | null {
+    return this.trackerHost === "github.com" && parseGithubSlug(this.slug)
+      ? this.slug.toLowerCase()
+      : null;
+  }
+
+  async createResearchIssue(
+    token: string,
+    report: { title: string; body: string },
+  ): Promise<
+    { kind: "created"; receipt: ResearchIssueReceipt } | { kind: "rejected" | "uncertain" }
+  > {
+    const slug = this.researchIssueSlug;
+    if (!slug) return { kind: "rejected" };
+    try {
+      const { status, issue } = await this.researchIssueRequest(slug, token, undefined, report);
+      if (issue) {
+        return {
+          kind: "created",
+          receipt: { host: "github.com", slug, id: issue.id, number: issue.number },
+        };
+      }
+      if ((status >= 300 && status < 400) || [400, 401, 403, 404, 410, 422, 429].includes(status))
+        return { kind: "rejected" };
+    } catch {
+      // best-effort: the caller keeps the reservation because the write may have reached GitHub.
+    }
+    return { kind: "uncertain" };
+  }
+
+  async verifyResearchIssue(token: string, receipt: ResearchIssueReceipt): Promise<string | null> {
+    const slug = this.researchIssueSlug;
+    if (
+      !slug ||
+      receipt.host !== "github.com" ||
+      receipt.slug !== slug ||
+      !isPositiveIssueId(receipt.number)
+    )
+      return null;
+    try {
+      const { issue } = await this.researchIssueRequest(slug, token, receipt.number);
+      return issue?.id === receipt.id && issue.number === receipt.number ? issue.url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async researchIssueRequest(
+    slug: string,
+    token: string,
+    number?: number,
+    report?: { title: string; body: string },
+  ) {
+    const repoUrl = `https://api.github.com/repos/${slug}`;
+    const url = `${repoUrl}/issues${number === undefined ? "" : `/${number}`}`;
+    const response = await (this.tracker?.fetchFn ?? fetch)(url, {
+      method: report ? "POST" : "GET",
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: `Bearer ${token}`,
+        "X-GitHub-Api-Version": GITHUB_API_VERSION,
+        ...(report && { "Content-Type": "application/json" }),
+      },
+      body: report && JSON.stringify(report),
+    });
+    const { status } = response;
+    if (report && status === 201) this.invalidateIssues();
+    if (status !== (report ? 201 : 200)) {
+      void response.body?.cancel().catch(() => {}); // best-effort: the status already determines the outcome
+      return { status, issue: null };
+    }
+    const data = (await response.json()) as ResearchIssueObject | null;
+    return { status, issue: researchIssueObject(data, slug, repoUrl) };
+  }
+
   /** Land a PR. Resolving means exactly one thing: it merged. Every other outcome throws —
    *  see {@link MergeNotCompletedError} for the ones that are not failures.
    *
@@ -4400,7 +4521,7 @@ export class GithubForge implements GitForge {
     }
   }
 
-  private readonly apiVersion = ["-H", "X-GitHub-Api-Version: 2026-03-10"];
+  private readonly apiVersion = ["-H", `X-GitHub-Api-Version: ${GITHUB_API_VERSION}`];
 
   /**
    * The epic's structure in ONE GraphQL query (#2807) instead of N + 2 calls. Cached per parent

@@ -109,6 +109,7 @@ import type { LandingManualStep } from "./epic-landing";
 import { epicParentFromBranch } from "./epic-branch";
 import { BOOTSTRAP_OFF, type BootstrapSessionPhase, type RepoBootstrap } from "./bootstrap";
 import type { GitState, PrFeedbackItem, WorkflowJob } from "./forge/types";
+import type { ResearchIssueReceipt } from "./forge/github";
 import { REVIEW_FEEDBACK_PRESET_BOTS, type ReviewFeedbackMode } from "./review-feedback-core";
 import { isPostgresMode, type PostgresMode } from "./postgres-core";
 import type {
@@ -5021,6 +5022,70 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     );
   }
 
+  getResearchIssuePublication(
+    id: string,
+    repoPath: string,
+  ): { url: string | null; publication: "creating" | ResearchIssueReceipt | null } | null {
+    const row = this.db
+      .query<{ url: string | null; publication: string | null }, [string, string]>(
+        `SELECT researchResultUrl AS url, researchIssuePublication AS publication
+         FROM sessions WHERE id = ? AND repoPath = ? AND research = 1`,
+      )
+      .get(id, repoPath);
+    if (!row) return null;
+    if (row.publication === null) return { url: row.url, publication: null };
+    const receipt = safeJsonParse<ResearchIssueReceipt | null>(row.publication, null);
+    return { url: row.url, publication: receipt?.host === "github.com" ? receipt : "creating" };
+  }
+
+  /** Reserve before the external write so a concurrent or ambiguous attempt cannot create twice. */
+  reserveResearchIssue(id: string, repoPath: string): boolean {
+    return (
+      this.db.run(
+        `UPDATE sessions SET researchIssuePublication = 'creating'
+       WHERE id = ? AND repoPath = ? AND research = 1 AND status != 'archived'
+         AND operatorAssistant = 0 AND terminal = 0
+         AND researchResultUrl IS NULL AND researchIssuePublication IS NULL`,
+        [id, repoPath],
+      ).changes === 1
+    );
+  }
+
+  releaseResearchIssue(id: string, repoPath: string): void {
+    this.db.run(
+      `UPDATE sessions SET researchIssuePublication = NULL
+       WHERE id = ? AND repoPath = ? AND research = 1 AND researchIssuePublication = 'creating'`,
+      [id, repoPath],
+    );
+  }
+
+  recordResearchIssueReceipt(id: string, repoPath: string, receipt: ResearchIssueReceipt): boolean {
+    return (
+      this.db.run(
+        `UPDATE sessions SET researchIssuePublication = ?
+       WHERE id = ? AND repoPath = ? AND research = 1 AND researchIssuePublication = 'creating'`,
+        [JSON.stringify(receipt), id, repoPath],
+      ).changes === 1
+    );
+  }
+
+  /** An accepted publication can finish during archive. An earlier verified PR still wins. */
+  confirmResearchIssue(
+    id: string,
+    repoPath: string,
+    receipt: ResearchIssueReceipt,
+    url: string,
+  ): string | null {
+    const row = this.db
+      .query<{ url: string }, [string, string, string, string]>(
+        `UPDATE sessions SET researchResultUrl = COALESCE(researchResultUrl, ?)
+         WHERE id = ? AND repoPath = ? AND research = 1 AND researchIssuePublication = ?
+         RETURNING researchResultUrl AS url`,
+      )
+      .get(url, id, repoPath, JSON.stringify(receipt));
+    return row?.url ?? null;
+  }
+
   getSessionAttention(id: string, repoPath: string) {
     return this.db
       .query<
@@ -8468,6 +8533,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("researchStartedAt", `researchStartedAt INTEGER`);
     add("researchStartHead", `researchStartHead TEXT`);
     add("researchResultUrl", `researchResultUrl TEXT`);
+    add("researchIssuePublication", `researchIssuePublication TEXT`);
     // Settled clock (#1156): when the session last stopped working. Written ONLY by `update()`
     // (which derives it from the status transition) and `setSettledAt`. Nullable — null means
     // "never settled", never "settled at epoch 0".

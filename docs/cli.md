@@ -223,7 +223,7 @@ one JSON document with `backend` (`instanceId`, `name`) and `sessions`.
   `source` (`native` for the agent dialog or `shepherd` for the gate waiting for operator Go)
   and an opaque `decisionRef`. The reference survives reconnects and changes for a new round
   with identical plan text. The snapshot excludes plan text, reviewer notes and terminal data.
-- A verified Research report PR adds `result`, with exactly `resultRef` and the PR `url`.
+- A verified Research report PR or GitHub issue adds `result`, with exactly `resultRef` and `url`.
   The report can appear beside a pending decision in another session. An `archived` row with
   a result keeps the session identity and observation time. Decision fields describe live sessions.
   Keep the opaque `resultRef` in the originating chat after delivering the link once. Repeated

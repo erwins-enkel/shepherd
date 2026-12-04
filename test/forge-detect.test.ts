@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectForge } from "../src/forge";
+import { GithubForge } from "../src/forge/github";
 
 // `index.ts` wires resolveForge as (dir) => detectForge(dir, forgeMap). These
 // tests cover that resolution path: an origin remote → a concrete forge.
@@ -27,6 +28,7 @@ test("detectForge resolves a github.com origin to a github forge with the slug",
   expect(forge).not.toBeNull();
   expect(forge!.kind).toBe("github");
   expect(forge!.slug).toBe("acme/widget");
+  expect(forge instanceof GithubForge && forge.trackerHost).toBe("github.com");
 });
 
 test("detectForge fork mode: origin=fork + upstream=original → forge targets the upstream slug", () => {
@@ -45,6 +47,18 @@ test("detectForge: upstream remote with the SAME slug as origin → not fork mod
   git("remote", "add", "upstream", "https://github.com/acme/widget.git");
   const forge = detectForge(dir, {});
   expect(forge!.slug).toBe("acme/widget");
+});
+
+test("detectForge preserves the configured GitHub tracker host, including an upstream", () => {
+  const map = { "github.internal": { type: "github" as const } };
+  git("remote", "add", "origin", "https://github.internal/acme/widget.git");
+  const origin = detectForge(dir, map);
+  expect(origin instanceof GithubForge && origin.trackerHost).toBe("github.internal");
+  git("remote", "set-url", "origin", "https://github.com/kai/widget.git");
+  git("remote", "add", "upstream", "https://github.internal/acme/widget.git");
+  const upstream = detectForge(dir, map);
+  expect(upstream instanceof GithubForge && upstream.trackerHost).toBe("github.internal");
+  expect(upstream?.slug).toBe("acme/widget");
 });
 
 test("detectForge returns null for a repo without an origin remote", () => {

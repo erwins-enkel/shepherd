@@ -536,6 +536,8 @@ test("createSession: codex + research → inline research directive, codex varia
   const prompt = codexPrompt(calls.start.argv);
   expect(prompt).toContain("<research-directive>");
   expect(prompt).toContain("attended RESEARCH task");
+  expect(prompt).toContain("$SHEPHERD_SESSION_ID/research-report-issue");
+  expect(prompt).toContain('-H @"$SHEPHERD_INGRESS_HEADER_FILE"');
   expect(prompt).not.toContain("sub-agents");
   // research suppresses the single-PR + autopilot blocks, same as the Claude path.
   expect(prompt).not.toContain("<single-pr-invariant>");
@@ -9531,10 +9533,23 @@ test("composeSystemPrompt: research is the highest-priority directive (suppresse
     buildQueue: "QUEUE",
   });
   expect(sp).toContain("<research-directive>");
+  expect(sp).toContain("$SHEPHERD_SESSION_ID/research-report-issue");
+  expect(sp).toContain('-H @"$SHEPHERD_INGRESS_HEADER_FILE"');
   expect(sp).not.toContain("<autopilot-directive>");
   expect(sp).not.toContain("<plan-gate-directive>");
   expect(sp).not.toContain("<build-queue>");
 });
+
+test.each(["claude", "codex"] as const)(
+  "composeSystemPrompt: %s Research keeps direct issue publication as a safe fallback",
+  (agentProvider) => {
+    const prompt = composeSystemPrompt(false, { research: true, agentProvider });
+    expect(prompt).toContain("GitHub Enterprise or Gitea");
+    expect(prompt).toContain("on 422 or 503");
+    expect(prompt).toContain("On 400 fix the request and retry");
+    expect(prompt).toContain("On 409 or 502, or if the response is lost, retry only this endpoint");
+  },
+);
 
 test("composeSystemPrompt: a non-research call with the same opts still carries plan-gate + build-queue", () => {
   const sp = composeSystemPrompt(true, {

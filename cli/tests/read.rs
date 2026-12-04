@@ -97,7 +97,7 @@ async fn attention_queries_two_uuids_once_on_the_named_profile_and_prints_json_o
             "attention": "none",
             "result": {
                 "resultRef": "e".repeat(64),
-                "url": "https://github.com/example/repo/pull/42"
+                "url": "https://github.com/example/repo/issues/42"
             },
             "title": "Vollständiger Titel der zweiten Sitzung mit langen Unicode-Wörtern",
             "repoPath": "/repo/example",

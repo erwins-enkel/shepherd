@@ -1,0 +1,31 @@
+{
+  "leitrechner": null,
+  "criticEnabled": false,
+  "criticAllPrs": false,
+  "criticSmellLensEnabled": false,
+  "claudeReviewSkipsCritic": false,
+  "autoAddressEnabled": false,
+  "autopilotEnabled": false,
+  "planGateEnabled": true,
+  "autoDrainEnabled": false,
+  "autoMergeEnabled": false,
+  "buildQueueEnabled": true,
+  "draftMode": false,
+  "signoffAuthority": "human",
+  "manualStepsIssueEnabled": false,
+  "preWarmEpicLandingCi": false,
+  "epicStacksEnabled": false,
+  "labelDrainAlongsideEpics": false,
+  "claudeShipStewardDefer": false,
+  "autoLabel": "shepherd:auto",
+  "defaultModel": "inherit",
+  "defaultEffort": "inherit",
+  "reviewFeedbackMode": "autopilot",
+  "reviewFeedbackBots": [
+    "coderabbitai",
+    "copilot-pull-request-reviewer",
+    "copilot",
+    "claude"
+  ],
+  "reviewFeedbackResolve": false
+}

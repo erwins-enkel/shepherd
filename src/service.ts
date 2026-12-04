@@ -1731,13 +1731,16 @@ function researchDirective(agentProvider: AgentProvider): string {
     head +
     "- Deliver exactly ONE of: (a) a markdown report written to `docs/research/<slug>.md` and " +
     "opened as a report-only PR — that report file is the ENTIRE diff, no code changes; or (b) a " +
-    "GitHub issue capturing the findings and recommendation. Choose (a) for reference material, " +
+    "tracker issue capturing the findings and recommendation. Choose (a) for reference material, " +
     "(b) for actionable follow-up work.\n" +
-    "- For (b), send a JSON object with only `title` and `body` (the Markdown report) to " +
-    "`POST $SHEPHERD_AGENT_API_URL/api/sessions/$SHEPHERD_SESSION_ID/research-report-issue`. " +
+    "- For a github.com tracker, publish (b) via " +
+    "`POST $SHEPHERD_AGENT_API_URL/api/sessions/$SHEPHERD_SESSION_ID/research-report-issue` with " +
+    "JSON `title` and `body` (the Markdown report). " +
     "With curl, use `-H @\"$SHEPHERD_INGRESS_HEADER_FILE\" -H 'Content-Type: application/json' " +
-    "--data-binary @-` and pass the JSON on stdin. Report the verified URL on success. " +
-    "If the service cannot confirm publication, report the error and do not create a second issue.\n" +
+    "--data-binary @-` and pass the JSON on stdin. Report the verified URL. " +
+    "Use the tracker's normal issue creation for GitHub Enterprise or Gitea, or on 422 or 503. " +
+    "On 400 fix the request and retry. On 409 or 502, or if the response is lost, " +
+    "retry only this endpoint and report any unresolved error.\n" +
     "- Do NOT open a code pull request and do NOT modify product code. Once your deliverable " +
     "(report PR or issue) is up, you are done.\n" +
     "- You are attended: ask the user on a genuine product/requirements decision; otherwise keep going."

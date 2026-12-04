@@ -9540,6 +9540,17 @@ test("composeSystemPrompt: research is the highest-priority directive (suppresse
   expect(sp).not.toContain("<build-queue>");
 });
 
+test.each(["claude", "codex"] as const)(
+  "composeSystemPrompt: %s Research keeps direct issue publication as a safe fallback",
+  (agentProvider) => {
+    const prompt = composeSystemPrompt(false, { research: true, agentProvider });
+    expect(prompt).toContain("GitHub Enterprise or Gitea");
+    expect(prompt).toContain("on 422 or 503");
+    expect(prompt).toContain("On 400 fix the request and retry");
+    expect(prompt).toContain("On 409 or 502, or if the response is lost, retry only this endpoint");
+  },
+);
+
 test("composeSystemPrompt: a non-research call with the same opts still carries plan-gate + build-queue", () => {
   const sp = composeSystemPrompt(true, {
     research: false,

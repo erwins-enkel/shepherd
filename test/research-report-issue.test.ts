@@ -350,6 +350,12 @@ test("serializes creation and retries only verification with the persisted recei
   expect((await first).status).toBe(502);
   expect((await snapshot(id)).result).toBeUndefined();
   deps = appDeps(new SessionStore(dbPath));
+  deps.researchIssueToken = async () => null;
+  expect((await publish(id)).status).toBe(409);
+  git("remote", "set-url", "origin", `https://github.internal/${SLUG}.git`);
+  expect((await publish(id)).status).toBe(409);
+  git("remote", "set-url", "origin", `https://github.com/${SLUG}.git`);
+  deps.researchIssueToken = async () => "fixture-token";
   reply = () => Response.json(ISSUE);
   expect((await publish(id)).status).toBe(200);
   expect(requests.map(({ method }) => method)).toEqual(["POST", "GET", "GET"]);

@@ -28,6 +28,18 @@ function confirmed(store: SessionStore, session: Session, url: string): Publicat
   return { status: 200, body: projectResearchResult(instanceId(store), session.id, url) };
 }
 
+/** Return a fallback status only when the session has neither a result nor a pending publication. */
+function publicationUnavailable(
+  store: SessionStore,
+  session: Session,
+  status: 422 | 503,
+  error: string,
+): PublicationResponse {
+  const state = store.getResearchIssuePublication(session.id, session.repoPath);
+  if (state?.url) return confirmed(store, session, state.url);
+  return failure(state?.publication ? 409 : status, error);
+}
+
 function currentTracker(deps: PublicationDeps, repoPath: string) {
   const forge = deps.resolveForge?.(repoPath, { fresh: true });
   if (!(forge instanceof GithubForge)) return null;
@@ -84,16 +96,29 @@ async function prepareResearchIssue(
   receipt: ResearchIssueReceipt | null,
 ): Promise<{ forge: GithubForge; token: string } | PublicationResponse> {
   const { id, repoPath } = session;
+  const { store } = deps;
   const tracker = currentTracker(deps, repoPath);
-  if (!tracker) return failure(422, "research issue publication requires a github.com tracker");
+  if (!tracker)
+    return publicationUnavailable(
+      store,
+      session,
+      422,
+      "research issue publication requires a github.com tracker",
+    );
   if (receipt && receipt.slug !== tracker.slug)
     return failure(409, "research issue tracker has changed");
   const token = await (deps.researchIssueToken ?? researchIssueToken)(session).catch(
     () => null, // best-effort: return a fixed failure without exposing credential errors
   );
-  if (!token) return failure(503, "GitHub authentication unavailable for this session");
+  if (!token)
+    return publicationUnavailable(
+      store,
+      session,
+      503,
+      "GitHub authentication unavailable for this session",
+    );
 
-  const current = deps.store.get(id);
+  const current = store.get(id);
   if (current?.repoPath !== repoPath || current.sandboxApplied !== session.sandboxApplied)
     return failure(409, "research session changed during publication");
   const fresh = currentTracker(deps, repoPath);

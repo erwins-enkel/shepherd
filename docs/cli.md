@@ -404,8 +404,8 @@ five:
 
 | State         | Exit | Holds when                                                                                                                                         |
 | ------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `needs-input` | 10   | The agent waits on a menu, yes/no or other answer, autopilot handed back with a question, or the plan gate has open questions or requested changes |
-| `plan-ready`  | 11   | The session is in the planning phase and the plan gate approved the plan; `shepherd go` releases it                                                |
+| `needs-input` | 10   | A native question is open, the agent waits on a menu or another answer, autopilot handed back, or the plan gate has questions or requested changes |
+| `plan-ready`  | 11   | A native plan approval or a reviewed Shepherd plan awaits the operator                                                                             |
 | `pr`          | 12   | The session has a pull request, open or merged                                                                                                     |
 | `done`        | 13   | The session was archived, its pull request merged, or autopilot judged a non-PR task complete                                                      |
 | `halted`      | 14   | The session halted: usage limit, operator or error                                                                                                 |
@@ -439,18 +439,16 @@ case $? in
 esac
 ```
 
-How it works: `wait` opens `/events` first and then reads the session, its hold and its PR state
-(`GET /api/sessions`, `/api/holds`, `/api/git`). It reads them again whenever a frame reports a
-change to that session, and after every reconnect. So it never polls on a timer, and nothing that
-changes between the read and the subscription is missed.
+`wait` opens `/events` before reading the session, its hold and its PR state
+(`GET /api/sessions`, `/api/holds`, `/api/git`). It reads open questions and plan approvals from
+`POST /api/attention` for the watched session UUID. A relevant event for that session triggers a
+fresh read. A reconnect refreshes the state after either the CLI socket or the watched session's
+peer link drops. When a peer reconnects, `wait` also checks whether the session was archived
+while the peer was offline.
 
-A `read` token is enough for active sessions. Two cases go further:
-
-- An archived session isn't in the active list, so `wait` finds it only with a `full` token.
-  Waiting on it returns `done` at once.
-- `GET /api/plan-gates` needs a `full` token. With a `read` token, `wait` warns on stderr and
-  learns about approval from `/events`. That misses a plan that was already approved before
-  `wait` started, until its gate changes again.
+A `read` token is enough for active sessions, including decisions already open when `wait` starts.
+Starting `wait` on a session that is already archived requires a `full` token and returns `done`
+at once.
 
 `needs-input` covers what the server can tell. When an agent without autopilot ends its turn with
 a question in plain chat, the server doesn't know it asked anything. Its status is just `idle` or

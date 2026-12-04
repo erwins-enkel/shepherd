@@ -311,6 +311,7 @@ export function gitStateChanged(prev: GitState | undefined, git: GitState): bool
  * Below the GraphQL reserve both sweeps leave GitHub sessions alone.
  */
 export class PrPoller implements PrCache {
+  onResearchResult?: (id: string) => void;
   private timer: ReturnType<typeof setInterval> | null = null;
   private fastTimer: ReturnType<typeof setInterval> | null = null;
   private cache = new Map<string, GitState>();
@@ -758,7 +759,8 @@ export class PrPoller implements PrCache {
       this.researchWorktree!.currentBranch(s.worktreePath, s.repoPath) !== branch
     )
       return;
-    this.store.recordResearchResultUrl(s.id, s.repoPath, branch, url);
+    if (this.store.recordResearchResultUrl(s.id, s.repoPath, branch, url))
+      this.onResearchResult?.(s.id);
     this.researchAttempts.delete(s.id);
   }
 

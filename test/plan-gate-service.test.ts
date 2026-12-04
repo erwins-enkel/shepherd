@@ -1039,9 +1039,12 @@ test("approve → stores approved gate, reaps worktree+terminal, reviewing off; 
 });
 test("approve on an interactive session does NOT auto-release", async () => {
   const released: string[] = [];
+  const attention: { id: string; reviewing: boolean; approved: boolean }[] = [];
   const h = harness({
     readVerdict: () => ({ decision: "approve", summary: "ok", body: "B", findings: [] }),
     release: (id: string) => released.push(id),
+    onAttentionChanged: (id: string) =>
+      attention.push({ id, reviewing: h.svc.isReviewing(id), approved: h.store.gate.approved }),
     store: { get: () => ({ claudeSessionId: "claude-pinned", id: "s1", auto: false }) },
   });
   await h.svc.consider(planningSession() as any);
@@ -1049,6 +1052,7 @@ test("approve on an interactive session does NOT auto-release", async () => {
   expect(h.store.gate.approved).toBe(true);
   expect(h.store.approvalRunId).toBe(h.recordedSpawns[0].reviewerSessionId);
   expect(released).toEqual([]);
+  expect(attention).toEqual([{ id: "s1", reviewing: false, approved: true }]);
 });
 test("approve → autopilot override ON (non-drain) auto-releases", async () => {
   const released: string[] = [];

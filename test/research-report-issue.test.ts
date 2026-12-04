@@ -160,6 +160,13 @@ async function snapshot(id: string, readDeps = deps, grantedRepo = repoPath) {
 
 test("publishes a session's report and keeps only its stable result across archive and reconnect", async () => {
   const { id } = create();
+  const notifications: unknown[] = [];
+  const reads: Promise<unknown>[] = [];
+  const unsubscribe = deps.events.subscribe((event, data) => {
+    if (event !== "session:attention-changed") return;
+    notifications.push(data);
+    reads.push(snapshot(id));
+  });
   expect((await snapshot(id)).result).toBeUndefined();
   expect((await publish(id, { url: ISSUE_URL })).status).toBe(400);
   expect(requests).toHaveLength(0);
@@ -180,6 +187,9 @@ test("publishes a session's report and keeps only its stable result across archi
   });
   expect((await snapshot(id)).result).toEqual(result);
   expect(await (await publish(id)).json()).toEqual(result);
+  expect(notifications).toEqual([{ id }]);
+  expect(await Promise.all(reads)).toEqual([expect.objectContaining({ result })]);
+  unsubscribe();
   deps.store.archive(id);
   const reopened = appDeps(new SessionStore(dbPath));
   reopened.resolveForge = () => {

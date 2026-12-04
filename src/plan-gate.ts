@@ -647,6 +647,7 @@ export interface PlanGateServiceDeps extends MembraneSeams {
    *  revoking verdict must already be persisted when this is called — see applyChangesRequested. */
   regate: (sessionId: string) => Promise<void>;
   onChange: (id: string, gate: PlanGate) => void;
+  onAttentionChanged?: (id: string) => void;
   /** #1944: broadcast a spawn-notice change. DELIBERATELY separate from `onChange`, which carries a
    *  PlanGate — a clamp or a refusal must never synthesize a gating row (see the `spawn_notices`
    *  table comment in src/store.ts). Optional: absent in tests that don't assert the sidecar. */
@@ -956,7 +957,7 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
     // Claim the slot SYNCHRONOUSLY, before any await — hashPlan is async, so two concurrent
     // considers would otherwise both clear the guards above and double-spawn (orphaning the
     // first run's worktree + terminal). With the claim here, the second bails on the guard.
-    this.starting.add(session.id);
+    const finishStarting = this.claimReviewStart(session.id, prior);
     try {
       const planHash = await PlanGateService.hashPlan(plan);
       if (this.skipForPlanHash(session, prior, planHash, force)) return "skipped";
@@ -975,8 +976,17 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
         return "skipped";
       return await this.begin(session, plan, planHash, prior, force);
     } finally {
-      this.starting.delete(session.id);
+      finishStarting();
     }
+  }
+
+  private claimReviewStart(id: string, prior: PlanGate | null): () => void {
+    this.starting.add(id);
+    if (prior?.approved) this.deps.onAttentionChanged?.(id);
+    return () => {
+      if (this.starting.delete(id) && prior?.approved && !this.inflight.has(id))
+        this.deps.onAttentionChanged?.(id);
+    };
   }
 
   /** #4161: while boot recovery is pending, record the call for {@link recoverAtBoot} to replay and
@@ -1980,12 +1990,16 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
     )
       return;
     this.capacityReleases.set(id, approval);
+    this.deps.onAttentionChanged?.(id);
     try {
       const plan = (this.readPlan(session.worktreePath) ?? "").trim();
       if ((await PlanGateService.hashPlan(plan)) !== approval.planHash) return;
       await this.releaseWhenAdmitted(session, approval);
     } finally {
-      if (this.capacityReleases.get(id) === approval) this.capacityReleases.delete(id);
+      if (this.capacityReleases.get(id) === approval) {
+        this.capacityReleases.delete(id);
+        this.deps.onAttentionChanged?.(id);
+      }
     }
   }
 
@@ -2420,7 +2434,11 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
    *  goes through here so a future early-abort path can't forget it. Deletes only if `f` still owns
    *  the slot: a finalize reaped mid-await must not remove a newer run that claimed it (#4163). */
   protected dropInflight(sessionId: string, f: PlanInFlight): void {
-    if (this.inflight.get(sessionId) === f) this.inflight.delete(sessionId);
+    if (this.inflight.get(sessionId) === f) {
+      this.inflight.delete(sessionId);
+      if (this.deps.onAttentionChanged && this.deps.store.getPlanGateApproval(sessionId))
+        this.deps.onAttentionChanged(sessionId);
+    }
     this.codexResolver.reset(f.reviewerSessionId);
   }
 

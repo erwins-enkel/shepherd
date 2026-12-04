@@ -1,3 +1,4 @@
+import type { EventHub } from "./events";
 import { GithubForge, type ResearchIssueReceipt } from "./forge/github";
 import type { ResolveForge } from "./forge/resolve";
 import { execFileAsync } from "./instrument";
@@ -16,6 +17,7 @@ type PublicationResponse = {
 
 interface PublicationDeps {
   store: SessionStore;
+  events?: Pick<EventHub, "emit">;
   resolveForge?: ResolveForge;
   researchIssueToken?: (session: Session) => Promise<string | null>;
 }
@@ -156,7 +158,7 @@ export async function publishResearchReportIssue(
   if (!url)
     return failure(502, "research issue verification failed; retry this publication request");
   const recorded = store.confirmResearchIssue(id, repoPath, receipt, url);
-  return recorded
-    ? confirmed(store, session, recorded)
-    : failure(409, "research publication no longer belongs to this session");
+  if (!recorded) return failure(409, "research publication no longer belongs to this session");
+  if (recorded.changed) deps.events?.emit("session:attention-changed", { id });
+  return confirmed(store, session, recorded.url);
 }

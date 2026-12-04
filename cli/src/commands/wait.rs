@@ -1,11 +1,9 @@
 //! `shepherd wait`: block until a session reaches one of the requested states, print one line
 //! naming it, and exit with that state's code.
 //!
-//! Level-triggered: a state that already holds returns at once. The state is derived from what a
-//! `read` token can see (`GET /api/sessions`, `/api/holds`, `/api/git`), and those are re-read
-//! each time `/events` reports a change to the session, so nothing polls on a timer. The socket
-//! opens BEFORE the first read, so a change landing between the read and the subscription still
-//! triggers a re-read. A reconnect re-reads for the same reason.
+//! Level-triggered: a state that already holds returns at once. Read the status sources and the
+//! watched UUID's attention snapshot after opening `/events`. Matching frames invalidate the read,
+//! and every reconnect starts with fresh state.
 
 use std::time::{Duration, Instant};
 
@@ -14,20 +12,23 @@ use futures::{FutureExt, StreamExt};
 use serde_json::{Value, json};
 
 use super::events::{MAX_BACKOFF, STABLE_CONNECTION, Socket, connect, events_url, parse};
+use super::read::attention_snapshot;
 use super::{VersionCheck, list_sessions};
-use crate::Ctx;
-use crate::api::types::{GitState, HoldReason, Session};
+use crate::api::Client;
+use crate::api::types::{
+    AttentionPlanApprovalSource, CurrentSessionAttention, GitState, HoldReason, Session,
+    SessionAttentionRequest, SessionAttentionSnapshotSessionsItem,
+};
 use crate::cli::{WaitArgs, WaitState};
 use crate::error::{CliError, Exit, Op, Result, Scope, api_error};
 use crate::output::{self, Mode};
 use crate::resolve;
+use crate::{Ctx, build_http_client};
 
 const WAIT: Op = Op::new("wait", Scope::Read);
 /// `GET /api/sessions/{id}` is not in the read allowlist: only a session missing from the active
 /// list (e.g. archived) needs it.
 const WAIT_BY_ID: Op = Op::new("wait", Scope::Full);
-/// `GET /api/plan-gates` is `full`-only; a `read` token learns the gate from `/events` instead.
-const PLAN_GATES: Op = Op::new("wait", Scope::Full);
 
 /// When several requested states hold at once, the first of these is reported.
 const PRECEDENCE: [WaitState; 5] = [
@@ -50,16 +51,11 @@ const INPUT_HOLDS: [&str; 7] = [
     "plan-rework",
 ];
 
-/// Frames that can move one of the inputs the states derive from.
-const RECHECK: [&str; 7] = [
-    "session:status",
-    "session:hold",
-    "session:halt",
-    "session:autopilot",
-    "session:plangate",
-    "session:git",
-    "session:archived",
-];
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Refresh {
+    Attention,
+    Full,
+}
 
 /// The session as last read.
 struct View {
@@ -68,7 +64,7 @@ struct View {
     archived: bool,
     hold: Option<HoldReason>,
     git: Option<GitState>,
-    gate_approved: bool,
+    attention: Option<CurrentSessionAttention>,
 }
 
 impl View {
@@ -84,15 +80,18 @@ impl View {
             }
             WaitState::Halted => s.halt_reason.is_some(),
             WaitState::NeedsInput => {
-                s.autopilot_paused
-                    || self
-                        .hold
-                        .as_ref()
-                        .is_some_and(|h| INPUT_HOLDS.contains(&h.code.0.as_str()))
+                self.native_question().is_some()
+                    || s.autopilot_paused
+                    || self.hold.as_ref().is_some_and(|h| {
+                        let code = h.code.0.as_str();
+                        INPUT_HOLDS.contains(&code)
+                            && !(code == "blocked-menu" && self.has_native_plan())
+                    })
             }
-            WaitState::PlanReady => {
-                s.plan_phase.as_deref() == Some("planning") && self.gate_approved
-            }
+            WaitState::PlanReady => self
+                .attention
+                .as_ref()
+                .is_some_and(|a| !a.plan_approvals.is_empty()),
             WaitState::Pr => matches!(self.pr_state(), Some("open" | "merged")),
         }
     }
@@ -105,10 +104,21 @@ impl View {
     }
 
     fn question(&self) -> Option<&str> {
-        self.hold
-            .as_ref()
-            .and_then(|h| h.params.as_ref()?.question.as_deref())
+        self.native_question()
+            .or_else(|| self.hold.as_ref()?.params.as_ref()?.question.as_deref())
             .or(self.session.autopilot_question.as_deref())
+    }
+
+    fn native_question(&self) -> Option<&str> {
+        Some(&self.attention.as_ref()?.native_questions.first()?.question)
+    }
+
+    fn has_native_plan(&self) -> bool {
+        self.attention.as_ref().is_some_and(|a| {
+            a.plan_approvals
+                .iter()
+                .any(|plan| plan.source == AttentionPlanApprovalSource::Native)
+        })
     }
 
     fn done_reason(&self) -> &'static str {
@@ -204,16 +214,15 @@ fn human(line: &Value) -> String {
 
 struct Watch {
     key: String,
+    attention_client: Client,
     /// Resolved on the first read, so frames can be matched by id.
     id: Option<String>,
-    gate_approved: bool,
-    /// Set after `GET /api/plan-gates` answered 403: rely on `/events` alone from then on.
-    gates_forbidden: bool,
+    peer_connected_since: Option<i64>,
     last: Option<View>,
 }
 
 impl Watch {
-    async fn read(&mut self, ctx: &mut Ctx<'_>, wanted: &[WaitState]) -> Result<View> {
+    async fn read(&mut self, ctx: &mut Ctx<'_>) -> Result<View> {
         ctx.guard()?;
         let (sessions, holds, git) = tokio::join!(
             list_sessions(&ctx.client, WAIT),
@@ -257,26 +266,12 @@ impl Watch {
             },
         };
         self.id = Some(session.id.clone());
-        let planning = session.plan_phase.as_deref() == Some("planning");
-        if planning && !archived && !self.gates_forbidden && wanted.contains(&WaitState::PlanReady)
-        {
-            match ctx.client.list_plan_gates().send().await {
-                Ok(gates) => {
-                    self.gate_approved = gates.get(&session.id).is_some_and(|g| g.approved);
-                }
-                Err(e) => {
-                    let e = api_error(e, PLAN_GATES).await;
-                    if e.exit != Exit::InsufficientScope {
-                        return Err(e);
-                    }
-                    self.gates_forbidden = true;
-                    ctx.io.warn(
-                        "warning: this token cannot read plan gates, so an already-approved plan \
-                         is noticed only when its gate next changes",
-                    );
-                }
-            }
-        }
+        self.peer_connected_since = session
+            .connection
+            .as_ref()
+            .filter(|connection| connection.state == "connected")
+            .map(|connection| connection.since);
+        let attention = self.read_attention(ctx).await?;
         // A merge lands as a merged PR, then the archive; both may arrive in one burst, after
         // which `/api/git` no longer lists the session. Keep the PR it was last seen with.
         let git = git
@@ -285,28 +280,73 @@ impl Watch {
         Ok(View {
             hold: holds.remove(&session.id),
             git,
-            gate_approved: self.gate_approved,
+            attention,
             session,
             archived,
         })
     }
 
-    /// Records what a frame carries and says whether it calls for a re-read.
-    fn note(&mut self, frame: &Value) -> bool {
-        if self.id.is_none()
-            || frame.pointer("/data/id").and_then(Value::as_str) != self.id.as_deref()
-        {
-            return false;
+    async fn read_attention(&self, ctx: &mut Ctx<'_>) -> Result<Option<CurrentSessionAttention>> {
+        ctx.guard()?;
+        let id = self.id.as_deref().expect("resolved wait session");
+        let request = SessionAttentionRequest {
+            session_ids: vec![id.parse().map_err(|_| {
+                CliError::new(
+                    Exit::Server,
+                    format!("invalid session UUID from server: {id:?}"),
+                )
+            })?],
+        };
+        let snapshot = attention_snapshot(&self.attention_client, request, WAIT).await?;
+        Ok(snapshot.sessions.into_iter().find_map(|row| match row {
+            SessionAttentionSnapshotSessionsItem::CurrentSessionAttention(current)
+                if current.id.eq_ignore_ascii_case(id) =>
+            {
+                Some(current)
+            }
+            _ => None,
+        }))
+    }
+
+    fn note(&mut self, frame: &Value) -> Option<Refresh> {
+        let id = self.id.as_deref()?;
+        let event = frame.get("event")?.as_str()?;
+        if event == "remote:sessions" {
+            let view = self.last.as_ref().filter(|v| !v.archived)?;
+            let host = view.session.host.as_ref()?;
+            if frame.pointer("/data/instanceId")?.as_str()? != host.instance_id {
+                return None;
+            }
+            let rows = frame.pointer("/data/sessions")?.as_array()?;
+            let Some(row) = rows.iter().find(|row| row["id"].as_str() == Some(id)) else {
+                return Some(Refresh::Full);
+            };
+            let connection = row.get("connection")?;
+            return match connection["state"].as_str()? {
+                "disconnected" => {
+                    self.peer_connected_since = None;
+                    None
+                }
+                "connected" => {
+                    let since = connection["since"].as_i64()?;
+                    (self.peer_connected_since.replace(since) != Some(since))
+                        .then_some(Refresh::Full)
+                }
+                _ => None,
+            };
         }
-        let event = frame.get("event").and_then(Value::as_str).unwrap_or("");
-        if event == "session:plangate"
-            && let Some(approved) = frame
-                .pointer("/data/gate/approved")
-                .and_then(Value::as_bool)
-        {
-            self.gate_approved = approved;
+        if frame.pointer("/data/id")?.as_str()? != id {
+            return None;
         }
-        RECHECK.contains(&event)
+        match event {
+            "session:status" | "session:hold" | "session:halt" | "session:autopilot"
+            | "session:git" | "session:archived" => Some(Refresh::Full),
+            "session:plangate"
+            | "session:plangate-reviewing"
+            | "session:usage-pause"
+            | "session:attention-changed" => Some(Refresh::Attention),
+            _ => None,
+        }
     }
 
     /// Reads, then re-reads on every relevant frame, until a wanted state holds (`Some`) or the
@@ -317,27 +357,38 @@ impl Watch {
         socket: &mut Socket,
         wanted: &[WaitState],
     ) -> Result<Option<WaitState>> {
+        let mut refresh = Refresh::Full;
         loop {
-            let view = self.read(ctx, wanted).await?;
-            let reached = view.reached(wanted);
-            self.last = Some(view);
+            match refresh {
+                Refresh::Full => self.last = Some(self.read(ctx).await?),
+                Refresh::Attention => {
+                    let attention = self.read_attention(ctx).await?;
+                    self.last.as_mut().expect("previous wait read").attention = attention;
+                }
+            }
+            let reached = self.last.as_ref().and_then(|v| v.reached(wanted));
             if reached.is_some() {
                 return Ok(reached);
             }
-            loop {
+            refresh = loop {
                 match socket.next().await {
                     Some(Ok(m)) => {
-                        if parse(m).is_some_and(|f| self.note(&f)) {
-                            break;
+                        if let Some(next) = parse(m).and_then(|f| self.note(&f)) {
+                            break next;
                         }
                     }
                     Some(Err(_)) | None => return Ok(None),
                 }
-            }
+            };
             // A burst of frames (status, hold, git …) is covered by one re-read.
-            while let Some(Some(Ok(m))) = socket.next().now_or_never() {
-                if let Some(f) = parse(m) {
-                    self.note(&f);
+            while let Some(next) = socket.next().now_or_never() {
+                match next {
+                    Some(Ok(m)) => {
+                        if let Some(next) = parse(m).and_then(|f| self.note(&f)) {
+                            refresh = refresh.max(next);
+                        }
+                    }
+                    Some(Err(_)) | None => return Ok(None),
                 }
             }
         }
@@ -389,9 +440,12 @@ pub async fn wait(ctx: &mut Ctx<'_>, args: WaitArgs) -> Result<Exit> {
     let check = VersionCheck::start(&ctx.client);
     let mut watch = Watch {
         key: args.session,
+        attention_client: build_http_client(
+            &ctx.target,
+            reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()),
+        )?,
         id: None,
-        gate_approved: false,
-        gates_forbidden: false,
+        peer_connected_since: None,
         last: None,
     };
     let reached = match args.timeout {
@@ -426,7 +480,7 @@ mod tests {
             archived: false,
             hold: None,
             git: None,
-            gate_approved: false,
+            attention: None,
         }
     }
 
@@ -479,14 +533,23 @@ mod tests {
     }
 
     #[test]
-    fn plan_ready_needs_planning_and_an_approved_gate() {
-        let mut v = view(json!({"planPhase": "planning"}));
-        assert_eq!(v.reached(&ALL), None);
-        v.gate_approved = true;
+    fn a_native_plan_menu_and_a_separate_question_keep_their_states() {
+        let mut v = view(json!({}));
+        v.hold = Some(hold("blocked-menu", None));
+        let mut attention = json!({
+            "id": "00000000-0000-4000-8000-000000000001", "title": "Task", "repoPath": "/repo",
+            "machine": "local", "observedAt": 0, "availability": "current", "attention": "none",
+            "planApprovals": [{"source": "native", "decisionRef": "plan"}]
+        });
+        v.attention = Some(serde_json::from_value(attention.clone()).unwrap());
         assert_eq!(v.reached(&ALL), Some(WaitState::PlanReady));
-        let mut v = view(json!({"planPhase": "executing"}));
-        v.gate_approved = true;
-        assert_eq!(v.reached(&ALL), None);
+        attention["nativeQuestions"] = json!([{
+            "decisionRef": "ask", "provider": "claude", "question": "Which?",
+            "kind": "single", "options": ["A", "B"]
+        }]);
+        v.attention = Some(serde_json::from_value(attention).unwrap());
+        assert_eq!(v.reached(&ALL), Some(WaitState::NeedsInput));
+        assert_eq!(v.question(), Some("Which?"));
     }
 
     #[test]
@@ -537,21 +600,25 @@ mod tests {
     fn frames_trigger_rereads_only_for_this_session() {
         let mut w = Watch {
             key: "TASK-01".into(),
+            attention_client: Client::new("http://localhost").unwrap(),
             id: Some("id-1".into()),
-            gate_approved: false,
-            gates_forbidden: true,
+            peer_connected_since: None,
             last: None,
         };
-        assert!(w.note(&json!({"event": "session:hold", "data": {"id": "id-1"}})));
-        assert!(!w.note(&json!({"event": "session:hold", "data": {"id": "id-2"}})));
-        assert!(!w.note(&json!({"event": "session:activity", "data": {"id": "id-1"}})));
+        assert!(matches!(
+            w.note(&json!({"event": "session:hold", "data": {"id": "id-1"}})),
+            Some(Refresh::Full)
+        ));
+        assert!(
+            w.note(&json!({"event": "session:hold", "data": {"id": "id-2"}}))
+                .is_none()
+        );
+        assert!(
+            w.note(&json!({"event": "session:activity", "data": {"id": "id-1"}}))
+                .is_none()
+        );
         let gate = json!({"event": "session:plangate", "data": {"id": "id-1", "gate": {"approved": true}}});
-        assert!(w.note(&gate));
-        assert!(w.gate_approved);
-        let phase =
-            json!({"event": "session:plangate", "data": {"id": "id-1", "planPhase": "executing"}});
-        assert!(w.note(&phase));
-        assert!(w.gate_approved, "a phase flip carries no gate");
+        assert!(matches!(w.note(&gate), Some(Refresh::Attention)));
     }
 
     #[test]

@@ -861,6 +861,7 @@ deferredStarts.push(() => {
 const composeCleanup = new ComposeCleanup();
 const worktree = new WorktreeMgr(undefined, (path) => composeCleanup.cleanupWorktree(path));
 const events = new EventHub();
+const attentionChanged = (id: string) => events.emit("session:attention-changed", { id });
 // The Mac app announces a battery pause here before it suspends this server; peers that have
 // this Mac connected learn it from their /events socket instead of seeing a bare timeout.
 if (process.platform === "darwin" && config.localSupervision && config.appUpdateDir)
@@ -1166,7 +1167,11 @@ const codexReset = new CodexResetCoordinator({
     },
   },
 });
-const codexCapacity = new CodexCapacityGate({ store, reset: codexReset });
+const codexCapacity = new CodexCapacityGate({
+  store,
+  reset: codexReset,
+  onPlanReleaseChanged: attentionChanged,
+});
 const codexReady = async (taskId?: string): Promise<boolean> => {
   if (readCodexAuthMode() === "apikey")
     return !taskId || !store.getSetting(`codexHeldAccount:${taskId}`);
@@ -1950,6 +1955,10 @@ const poller = new StatusPoller(
 
 const codexQuestions = new CodexQuestionTracker();
 poller.codexQuestions = codexQuestions;
+poller.onNativeAttentionChanged = (id) => {
+  const session = store.get(id);
+  if (session && !isOperatorAssistant(session)) attentionChanged(id);
+};
 const codexAnswers = new CodexQuestionAnswerService({
   tracker: codexQuestions,
   session: (id) => store.get(id),
@@ -2189,6 +2198,7 @@ const prPoller: PrPoller = new PrPoller(
   ciStartupFailure, // #3831: a CI run that failed before any job is re-run once, then reads red
   worktree,
 );
+prPoller.onResearchResult = attentionChanged;
 deferredStarts.push(() => {
   labelGhCalls("pr-poller:full");
   setTimeout(() => void prPoller.tick(), 3_000); // warm the cache shortly after boot
@@ -2519,6 +2529,7 @@ const planGate = new PlanGateService({
   env: () => roleEnv(config.plannerCli, config.plannerModel, config.plannerEffort),
   operatorLanguage: () => config.operatorLanguage,
   onChange: (id, gate) => events.emit("session:plangate", { id, gate }),
+  onAttentionChanged: attentionChanged,
   onSpawnNotice: (id) =>
     events.emit("session:spawn-notices", { id, notices: store.listSpawnNotices(id) }),
   onReviewing: (id, reviewing, env) =>

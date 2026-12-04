@@ -618,6 +618,8 @@ export class RemoteSessionMirror {
     }
     if (frame.event === "drain:status" || frame.event === "epic:update")
       return this.receiveEpicFrame(link, frame.event, frame.data);
+    if (frame.event === "session:attention-changed")
+      return this.receiveAttentionChange(link, frame.data);
     const data = frame.event.startsWith("session:") ? asRow(frame.data) : null;
     if (!data) return;
     if (link.buffer) link.buffer.push([frame.event, data]);
@@ -627,6 +629,11 @@ export class RemoteSessionMirror {
     // Activity and review feedback live in separate client maps and never change the rows.
     if (!SIDE_MAP_EVENTS.has(frame.event)) link.publishedSessions = undefined;
     this.emit(frame.event, this.annotate(link, data));
+  }
+
+  private receiveAttentionChange(link: Link, data: unknown): void {
+    const row = asRow(data);
+    if (row && link.sessions.has(row.id)) this.emit("session:attention-changed", { id: row.id });
   }
 
   /** A `drain:status` / `epic:update` frame: buffered during a snapshot, else applied at once. */

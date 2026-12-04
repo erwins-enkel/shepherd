@@ -2734,6 +2734,8 @@ describe("session attention", () => {
       questions: [0, 1].map((id) => ({ ...ask.questions[0]!, id: String(id), kind: "single" })),
     };
     let visibleCodex = [codexAsk];
+    poller.onNativeAttentionChanged = (id) =>
+      s.deps.events.emit("session:attention-changed", { id });
     poller.codexQuestions = {
       refresh: async () => {},
       observe: () => visibleCodex,
@@ -2771,7 +2773,12 @@ describe("session attention", () => {
       expect((await snapshot()).sessions[0]?.nativeQuestions).toBeUndefined();
       pane = menu;
       poller.ingestNotification(claude.id, "permission_prompt");
-      await tick();
+      const frames = await collectEvents(s, read, tick);
+      const invalidations = frames.filter((frame) => frame.event === "session:attention-changed");
+      expect(invalidations).toEqual([
+        { event: "session:attention-changed", data: { id: claude.id } },
+      ]);
+      validateEvent("session:attention-changed", invalidations[0]!.data);
       const first = await snapshot();
       const ref = first.sessions[0]?.nativeQuestions?.[0]?.decisionRef ?? "";
       expect(ref).toMatch(/^[a-f0-9]{64}$/);

@@ -191,6 +191,7 @@ export function repositoryRoutePolicy(method: string, url: URL): RepositoryRoute
 const SESSION_EVENTS = new Set([
   "session:new",
   "session:status",
+  "session:attention-changed",
   "session:archived",
   "session:renamed",
   "session:block",

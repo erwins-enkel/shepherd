@@ -46,6 +46,7 @@ import {
 } from "./activity-signal";
 import { readTranscriptTail } from "./activity";
 import type { PendingAsk } from "./ask-user-question";
+import { projectNativeQuestions } from "./session-attention";
 import type { CodexQuestionTracker } from "./codex-questions";
 import type { PendingPlan } from "./plan-approval";
 import { detectAuthUrl, detectPendingAuthUrl, detectLoginAuthUrl } from "./auth-url";
@@ -430,6 +431,8 @@ export class StatusPoller {
    *  while held keeps the ask: the pane redrawing under our own keys is not the dialog ending. */
   private askHolds = new Map<string, string>();
   private codexQuestionsMissingSince = new Map<string, number>();
+  private nativeAttention = new Map<string, string>();
+  onNativeAttentionChanged?: (id: string) => void;
   codexQuestions?: Pick<
     CodexQuestionTracker,
     "refresh" | "observe" | "pending" | "recheck" | "prune"
@@ -1337,6 +1340,7 @@ export class StatusPoller {
     const agent = matched.get(s.id) ?? null;
     if (!agent) this.reapGone(s);
     else await this.reconcileAgent(s, agent);
+    this.publishNativeAttention(s.id);
     // Best-effort seed of a live Codex session's provider-native id (no-op unless it's a
     // launch-marked Codex session that hasn't been seeded yet). Rescanning $CODEX_HOME every
     // tick for a session that never matches is wasteful, so an applicable miss backs off
@@ -1929,6 +1933,8 @@ export class StatusPoller {
   /** Prune tracking state for sessions no longer active (archived/removed). */
   private pruneInactive(activeIds: Set<string>): void {
     this.codexQuestions?.prune(activeIds);
+    for (const id of this.nativeAttention.keys())
+      if (!activeIds.has(id)) this.nativeAttention.delete(id);
     for (const id of this.codexQuestionsMissingSince.keys())
       if (!activeIds.has(id)) this.codexQuestionsMissingSince.delete(id);
     const tracked = new Set([
@@ -2344,6 +2350,7 @@ export class StatusPoller {
     if (block) this.lastBlockReason.set(id, block);
     else this.lastBlockReason.delete(id);
     this.onBlock(id, block);
+    this.publishNativeAttention(id);
     // #1891: mirror the block/unblock EDGE to herdr on the same tick. Driven from this sink (not a
     // post-routing call in reconcileAgent) so a hook-driven awaiting-input block that early-returns at
     // `tryHookAwaitingBlock` still pushes `blocked` immediately, not a tick late.
@@ -2370,6 +2377,7 @@ export class StatusPoller {
     this.pendingAsk.set(id, ask);
     const announced = this.lastBlockReason.get(id);
     if (announced) this.emitBlock(id, announced);
+    else this.publishNativeAttention(id);
   }
 
   /**
@@ -2390,6 +2398,7 @@ export class StatusPoller {
     if (toolUseId === undefined || this.confirmedClaudeAsks.get(id) === toolUseId)
       this.confirmedClaudeAsks.delete(id);
     this.resolveHooked(this.pendingAsk, "ask", id, toolUseId);
+    this.publishNativeAttention(id);
   }
 
   /**
@@ -2416,6 +2425,7 @@ export class StatusPoller {
     this.pendingPlan.set(id, { toolUseId, payload: plan && { ...plan, toolUseId } });
     const announced = this.lastBlockReason.get(id);
     if (announced) this.emitBlock(id, announced);
+    else this.publishNativeAttention(id);
   }
 
   /** #2779: the plan dialog ended (approved → PostToolUse; Stop / SessionEnd). Same rules as
@@ -2424,6 +2434,7 @@ export class StatusPoller {
     const observed = this.lastClaudePlan.get(id);
     if (observed && toolUseId === observed.toolUseId) observed.succeeded = succeeded;
     this.resolveHooked(this.pendingPlan, "plan", id, toolUseId);
+    this.publishNativeAttention(id);
   }
 
   /** Shared end of a hooked dialog: forget it and re-emit an announced block without its field. */
@@ -2511,6 +2522,22 @@ export class StatusPoller {
 
   currentNativePlanApproval(id: string): string | null {
     return this.lastBlockReason.get(id)?.shape === "menu" ? this.confirmedClaudePlan(id) : null;
+  }
+
+  private publishNativeAttention(id: string): void {
+    if (!this.onNativeAttentionChanged) return;
+    const native = this.currentNativeAsks(id);
+    // The local signature uses the same decision projection as the read snapshot.
+    const asks = native ? projectNativeQuestions("", id, native.provider, native.asks) : [];
+    const plan = this.currentNativePlanApproval(id);
+    if (!asks.length && !plan) {
+      if (this.nativeAttention.delete(id)) this.onNativeAttentionChanged(id);
+      return;
+    }
+    const signature = JSON.stringify([asks, plan]);
+    if (signature === this.nativeAttention.get(id)) return;
+    this.nativeAttention.set(id, signature);
+    this.onNativeAttentionChanged(id);
   }
 
   /** #3165: is this dialog still open per the hooks (no PostToolUse / Stop / newer ask yet)? The

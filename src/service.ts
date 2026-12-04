@@ -10123,16 +10123,23 @@ export class SessionService {
     if (!approval || (opts.approval && !samePlanApproval(approval, opts.approval))) return false;
     const pending = this.planReleaseInFlight.get(id);
     if (pending) return samePlanApproval(pending.approval, approval) && pending.result;
+    const s = this.deps.store.get(id);
     // "Go at planning effort" (#3434): drop the execution selection, then a plain Go.
-    if (opts.skipEffortSwitch && this.deps.store.get(id)?.executionEffort)
+    if (opts.skipEffortSwitch && s?.executionEffort)
       this.deps.store.update(id, { executionEffort: null });
+    if (s?.planPhase !== "planning") return false;
     const release = this.releasePlanGateInner(id, approval, opts)
       .then((released) => {
         if (released && !opts.automatic) this.releaseHandoffSummary(id);
         return released;
       })
-      .finally(() => this.planReleaseInFlight.delete(id));
+      .finally(() => {
+        this.planReleaseInFlight.delete(id);
+        if (this.deps.store.get(id)?.planPhase === "planning")
+          this.deps.events?.emit("session:attention-changed", { id });
+      });
     this.planReleaseInFlight.set(id, { approval, result: release });
+    this.deps.events?.emit("session:attention-changed", { id });
     return release;
   }
 

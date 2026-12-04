@@ -483,6 +483,27 @@ describe("session mirror", () => {
     ]);
   });
 
+  test("attention invalidations stay UUID-only and recovery publishes the queryable route", async () => {
+    const t = setup();
+    const first = await t.live();
+    t.events.length = 0;
+    send(first, "session:attention-changed", { id: LATE });
+    send(first, "session:attention-changed", { id: S1, question: "private peer payload" });
+    expect(t.events).toEqual([["session:attention-changed", { id: S1 }]]);
+
+    first.on.close();
+    t.events.length = 0;
+    const queryable: boolean[] = [];
+    const off = t.mirror.subscribe((event) => {
+      if (event === "remote:sessions") queryable.push(!!t.mirror.route(S1)?.target);
+    });
+    t.tick(1_000);
+    await t.live();
+    expect(queryable).toEqual([true]);
+    expect(t.events).toEqual([["remote:sessions", { instanceId: B, sessions: t.mirror.list() }]]);
+    off();
+  });
+
   test("a probe that is not connected closes the socket and never reopens it by itself", async () => {
     const t = setup();
     const socket = await t.live();

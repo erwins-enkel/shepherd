@@ -942,6 +942,8 @@ type NewSession = Omit<
   | "launchMetadata"
 > & {
   id?: string;
+  researchStartedAt?: number;
+  researchStartHead?: string | null;
   model?: string | null;
   effort?: string | null;
   claudeSessionId?: string;
@@ -4850,7 +4852,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     };
   }
 
-  create({ scheduleRun, ...input }: NewSession): Session {
+  create({ scheduleRun, researchStartedAt, researchStartHead, ...input }: NewSession): Session {
     return this.db.transaction(() => {
       const now = Date.now();
       const seq = this.nextDesignationSeq();
@@ -4934,9 +4936,19 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
           codexSpeedLaunchJson(s.codexSpeedLaunch),
         ],
       );
+      this.setResearchStart(s.id, researchStartedAt, researchStartHead);
       this.setBootstrap(s.id, input);
       return this.setSchedule(s, scheduleRun);
     })();
+  }
+
+  private setResearchStart(id: string, startedAt?: number, head?: string | null): void {
+    if (startedAt === undefined) return;
+    this.db.run("UPDATE sessions SET researchStartedAt = ?, researchStartHead = ? WHERE id = ?", [
+      startedAt,
+      head ?? null,
+      id,
+    ]);
   }
 
   /** The House Stack a bootstrap session (#3109) was spawned with; null for every other session. */
@@ -4990,12 +5002,32 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     return row?.repoPath ?? null;
   }
 
+  getResearchResultState(id: string) {
+    return this.db
+      .query<{ startedAt: number | null; startHead: string | null; url: string | null }, [string]>(
+        `SELECT researchStartedAt AS startedAt, researchStartHead AS startHead, researchResultUrl AS url
+         FROM sessions WHERE id = ? AND research = 1`,
+      )
+      .get(id);
+  }
+
+  /** One verified publication per session. A retry or cache refresh cannot replace it. */
+  recordResearchResultUrl(id: string, repoPath: string, branch: string, url: string): void {
+    this.db.run(
+      `UPDATE sessions SET researchResultUrl = ?
+       WHERE id = ? AND repoPath = ? AND branch = ? AND research = 1
+         AND status != 'archived' AND researchResultUrl IS NULL`,
+      [url, id, repoPath, branch],
+    );
+  }
+
   getSessionAttention(id: string, repoPath: string) {
     return this.db
       .query<
         Pick<
           Session,
           | "name"
+          | "status"
           | "haltReason"
           | "planPhase"
           | "agentProvider"
@@ -5004,12 +5036,15 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
           | "providerSessionId"
           | "codexLaunchId"
         > &
-          Pick<SessionRow, "auto" | "autopilotEnabled" | "autopilotPaused" | "usagePauseJson">,
+          Pick<SessionRow, "auto" | "autopilotEnabled" | "autopilotPaused" | "usagePauseJson"> & {
+            researchResultUrl: string | null;
+          },
         [string, string]
       >(
-        `SELECT name, haltReason, planPhase, agentProvider, model, claudeSessionId, providerSessionId,
-                codexLaunchId, auto, autopilotEnabled, autopilotPaused, usagePauseJson FROM sessions
-         WHERE id = ? AND repoPath = ? AND status != 'archived' AND operatorAssistant = 0`,
+        `SELECT name, status, haltReason, planPhase, agentProvider, model, claudeSessionId, providerSessionId,
+                codexLaunchId, auto, autopilotEnabled, autopilotPaused, usagePauseJson, researchResultUrl
+         FROM sessions WHERE id = ? AND repoPath = ? AND operatorAssistant = 0
+         AND (status != 'archived' OR (research = 1 AND researchResultUrl IS NOT NULL))`,
       )
       .get(id, repoPath);
   }
@@ -8430,6 +8465,9 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // The commit the worktree was actually created from (#2761). Nullable, no default: legacy rows
     // never recorded one, and NULL means "unknown", never "no base".
     add("baseCommit", `baseCommit TEXT`);
+    add("researchStartedAt", `researchStartedAt INTEGER`);
+    add("researchStartHead", `researchStartHead TEXT`);
+    add("researchResultUrl", `researchResultUrl TEXT`);
     // Settled clock (#1156): when the session last stopped working. Written ONLY by `update()`
     // (which derives it from the status transition) and `setSettledAt`. Nullable — null means
     // "never settled", never "settled at epoch 0".

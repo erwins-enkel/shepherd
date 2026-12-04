@@ -293,6 +293,15 @@ export interface PullRequest {
   mergeGate?: MergeResponsibility;
 }
 
+/** Metadata for a report-only PR before Shepherd checks session ownership. */
+export interface ResearchReportCandidate {
+  url: string;
+  headBranch: string;
+  headSha: string;
+  createdAt: number;
+  path: string;
+}
+
 export interface PrStatus {
   state: "none" | "open" | "merged" | "closed";
   number?: number;
@@ -854,6 +863,10 @@ export interface GitForge {
   /** The repo's visibility, read fresh; `unknown` on any failure. Optional: GitHub only. */
   repoVisibility?(): Promise<ForgeRepoVisibility>;
   prStatus(headBranch: string): Promise<PrStatus>;
+  prResearchReportCandidates?(
+    headBranch: string,
+    knownNumbers: readonly number[],
+  ): Promise<ResearchReportCandidate[]>;
   /** {@link prStatus} for many heads in one batched read (#2743). A head missing from the result
    *  is unknown — the caller falls back to `prStatus` for it. Never rejects. */
   prStatusMany?(headBranches: string[]): Promise<Map<string, PrStatus>>;

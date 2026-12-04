@@ -14,7 +14,7 @@ export interface AttentionPlanApproval {
   decisionRef: string;
 }
 
-function decisionReference(
+function occurrenceReference(
   instanceId: string,
   sessionId: string,
   kind: string,
@@ -25,6 +25,13 @@ function decisionReference(
     .digest("hex");
 }
 
+export function projectResearchResult(instanceId: string, sessionId: string, url: string) {
+  return {
+    resultRef: occurrenceReference(instanceId, sessionId, "research_result", [url]),
+    url,
+  };
+}
+
 export function projectPlanApproval(
   instanceId: string,
   sessionId: string,
@@ -33,7 +40,7 @@ export function projectPlanApproval(
 ): AttentionPlanApproval {
   return {
     source,
-    decisionRef: decisionReference(instanceId, sessionId, "plan_approval", [source, occurrence]),
+    decisionRef: occurrenceReference(instanceId, sessionId, "plan_approval", [source, occurrence]),
   };
 }
 
@@ -49,7 +56,7 @@ export function projectNativeQuestions(
       if (position === undefined) return [];
       return [
         {
-          decisionRef: decisionReference(instanceId, sessionId, "native_question", [
+          decisionRef: occurrenceReference(instanceId, sessionId, "native_question", [
             provider,
             toolUseId,
             position,

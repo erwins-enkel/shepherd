@@ -95,6 +95,10 @@ async fn attention_queries_two_uuids_once_on_the_named_profile_and_prints_json_o
             "id": ATTENTION_SECOND,
             "availability": "current",
             "attention": "none",
+            "result": {
+                "resultRef": "e".repeat(64),
+                "url": "https://github.com/example/repo/pull/42"
+            },
             "title": "Vollständiger Titel der zweiten Sitzung mit langen Unicode-Wörtern",
             "repoPath": "/repo/example",
             "machine": "Hofrechner",
@@ -136,11 +140,19 @@ async fn attention_queries_two_uuids_once_on_the_named_profile_and_prints_json_o
 }
 
 #[tokio::test]
-async fn attention_preserves_the_minimal_unavailable_row() {
+async fn attention_keeps_archived_results_and_minimal_unavailable_rows() {
     let backend = MockServer::start().await;
     let snapshot = json!({
         "backend": {"instanceId": "00000000-0000-4000-8000-000000000042", "name": "backend"},
-        "sessions": [{"id": ATTENTION_FIRST, "availability": "unavailable"}]
+        "sessions": [{
+            "id": ATTENTION_FIRST,
+            "availability": "archived",
+            "title": "Archived report",
+            "repoPath": "/repo/example",
+            "machine": "backend",
+            "observedAt": 1796313600000_i64,
+            "result": {"resultRef": "e".repeat(64), "url": "https://github.com/example/repo/pull/42"}
+        }, {"id": ATTENTION_SECOND, "availability": "unavailable"}]
     });
     Mock::given(method("POST"))
         .and(path(ATTENTION_PATH))
@@ -154,7 +166,9 @@ async fn attention_preserves_the_minimal_unavailable_row() {
             "--profile",
             "herd",
             "--session",
-            ATTENTION_FIRST
+            ATTENTION_FIRST,
+            "--session",
+            ATTENTION_SECOND
         ])
         .await,
         0,

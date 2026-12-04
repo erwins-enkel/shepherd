@@ -8,6 +8,7 @@ import {
   resolveWorktreePinSync,
   type GitPin,
 } from "./safe-git";
+import { provesResearchCommit, type ResearchCommitProof } from "./research-report-git";
 import { ensureShepherdExclude } from "./shepherd-exclude";
 import { removeWorktreeScratch } from "./tmp-sweep";
 import { upstreamStatus } from "./upstream-status";
@@ -488,6 +489,33 @@ export class WorktreeMgr {
       return out.trim() || null;
     } catch {
       return null; // detached HEAD or not a worktree
+    }
+  }
+
+  async currentHead(worktreePath: string, repoPath: string): Promise<string | null> {
+    try {
+      const pin = await resolveWorktreePin(repoPath, worktreePath);
+      if (!pin) return null;
+      const { stdout } = await execGit(["rev-parse", "--verify", "HEAD^{commit}"], {
+        cwd: worktreePath,
+        pin,
+      });
+      return FULL_COMMIT_RE.test(stdout.trim()) ? stdout.trim() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async containsCommitAfter(proof: ResearchCommitProof): Promise<boolean> {
+    const { repoPath, worktreePath, headSha, startHead } = proof;
+    if (!FULL_COMMIT_RE.test(headSha) || !FULL_COMMIT_RE.test(startHead) || headSha === startHead)
+      return false;
+    try {
+      const pin = await resolveWorktreePin(repoPath, worktreePath);
+      if (!pin) return false;
+      return await provesResearchCommit(proof, pin);
+    } catch {
+      return false;
     }
   }
 

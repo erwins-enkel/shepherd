@@ -42,6 +42,7 @@ import {
 } from "./rate-limit";
 import {
   graphqlSpend,
+  RATE_LIMIT_SELECTION,
   parseInQueryRateLimit,
   porcelainCost,
   restWriteSpend,
@@ -100,6 +101,7 @@ import type {
   PrComment,
   PrReviewerState,
   PrReviewMeta,
+  ResearchReportCandidate,
   PrFeedback,
   PrStatus,
   PullRequest,
@@ -1352,6 +1354,52 @@ export async function listBacklogCountsBatch(
     if (node) result.set(slug, repoToCounts(node));
   });
   return result;
+}
+
+interface ResearchReportNode {
+  number?: number;
+  url?: string;
+  state?: string;
+  isDraft?: boolean;
+  createdAt?: string;
+  headRefName?: string;
+  headRefOid?: string;
+  headRepository?: { nameWithOwner?: string } | null;
+  changedFiles?: number;
+  files?: { totalCount?: number; nodes?: Array<{ path?: string; changeType?: string } | null> };
+}
+
+function reportFile(node: ResearchReportNode): string | null {
+  const file = node.files?.nodes?.[0];
+  if (node.changedFiles !== 1 || node.files?.totalCount !== 1 || node.files.nodes?.length !== 1)
+    return null;
+  if (file?.changeType !== "ADDED" && file?.changeType !== "MODIFIED") return null;
+  return file.path && /^docs\/research\/[^/\0\r\n]+\.md(?![\s\S])/.test(file.path)
+    ? file.path
+    : null;
+}
+
+function reportCandidate(
+  node: ResearchReportNode,
+  headBranch: string,
+  originSlug: string,
+  webUrl: string,
+): ResearchReportCandidate | null {
+  if (node.state !== "MERGED" && !(node.state === "OPEN" && node.isDraft === false)) return null;
+  if (node.headRepository?.nameWithOwner?.toLowerCase() !== originSlug.toLowerCase()) return null;
+  if (
+    node.headRefName !== headBranch ||
+    !node.headRefOid ||
+    !/^(?:[a-f0-9]{40}|[a-f0-9]{64})(?![\s\S])/.test(node.headRefOid)
+  )
+    return null;
+  if (!node.number || !Number.isSafeInteger(node.number) || node.number < 1 || !node.url)
+    return null;
+  if (node.url.toLowerCase() !== `${webUrl}/pull/${node.number}`.toLowerCase()) return null;
+  const createdAt = Date.parse(node.createdAt ?? "");
+  const path = reportFile(node);
+  if (!path || !Number.isFinite(createdAt)) return null;
+  return { url: node.url, headBranch, headSha: node.headRefOid, createdAt, path };
 }
 
 /** GitHub forge driven through the `gh` CLI (operator's existing auth). */
@@ -2902,6 +2950,77 @@ export class GithubForge implements GitForge {
     this.restBranchCache.delete(headBranch); // GraphQL answered: the REST lookup is superseded
     if (!pr) return { state: "none", checks: "none", deployConfigured };
     return this.mapGhPr(pr, deployConfigured);
+  }
+
+  async prResearchReportCandidates(
+    headBranch: string,
+    knownNumbers: readonly number[],
+  ): Promise<ResearchReportCandidate[]> {
+    if (graphRateLimit.blocked()) throw new Error("graphql rate limit backoff");
+    const [owner = "", name = ""] = this.slug.split("/");
+    const numbers = [
+      ...new Set(knownNumbers.filter((n) => Number.isSafeInteger(n) && n > 0 && n <= 2147483647)),
+    ].slice(0, 3);
+    const args = [
+      "api",
+      "graphql",
+      "-f",
+      `owner=${owner}`,
+      "-f",
+      `name=${name}`,
+      "-f",
+      `head=${headBranch}`,
+    ];
+    const vars = ["$owner:String!", "$name:String!", "$head:String!"];
+    const lookups = numbers.map((number, i) => {
+      vars.push(`$n${i}:Int!`);
+      args.push("-F", `n${i}=${number}`);
+      return `known${i}:pullRequest(number:$n${i}){...report}`;
+    });
+    const query = `query(${vars.join(",")}){repository(owner:$owner,name:$name){
+      pullRequests(headRefName:$head,first:30,states:[OPEN,MERGED],orderBy:{field:CREATED_AT,direction:DESC}){
+        nodes{...report}
+      } ${lookups.join(" ")}
+    } ${RATE_LIMIT_SELECTION}} fragment report on PullRequest{
+      number url state isDraft createdAt headRefName headRefOid headRepository{nameWithOwner}
+      changedFiles files(first:1){totalCount nodes{path changeType}}
+    }`;
+    let output: string;
+    try {
+      output = await this.run([...args, "-f", `query=${query}`]);
+    } catch (error) {
+      // An absent number may error independently of the branch connection.
+      const partial = (error as { stdout?: string }).stdout;
+      if (!partial) throw error;
+      output = partial;
+    }
+    return this.mapResearchReports(output, headBranch, numbers);
+  }
+
+  private mapResearchReports(output: string, headBranch: string, numbers: number[]) {
+    const repo = (
+      JSON.parse(output) as {
+        data?: {
+          repository?: { pullRequests?: { nodes?: Array<ResearchReportNode | null> } } & Partial<
+            Record<`known${number}`, ResearchReportNode | null>
+          >;
+        };
+      }
+    ).data?.repository;
+    const nodes = repo?.pullRequests?.nodes;
+    if (!repo || !Array.isArray(nodes)) throw new Error("research PR lookup unavailable");
+    const reports = new Map<number, ResearchReportCandidate>();
+    const known = numbers.map((n, i) =>
+      repo[`known${i}`]?.number === n ? repo[`known${i}`] : null,
+    );
+    for (const node of [...nodes.slice(0, 30), ...known]) {
+      if (!node?.number) continue;
+      const report = reportCandidate(node, headBranch, this.originSlug, this.webUrl);
+      if (report) reports.set(node.number, report);
+    }
+    return [...reports]
+      .sort(([a, first], [b, second]) => second.createdAt - first.createdAt || b - a)
+      .map(([, report]) => report);
   }
 
   /** {@link prStatus} for many heads through the shared {@link headBatcherFor} (#2743): lookups

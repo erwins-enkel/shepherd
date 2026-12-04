@@ -141,8 +141,8 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
 hyphenated UUIDs and a body of at most 4096 bytes. The response carries the local backend's
 identity and one row per supplied UUID in input order. A repository grant is applied before
 session metadata is read. An unavailable row contains only the requested ID and
-`availability: "unavailable"`, covering unknown, out-of-grant, archived, mirrored and
-Operator Assistant rows. Current rows include the full title, repository path, machine,
+`availability: "unavailable"`, covering unknown, out-of-grant, mirrored and Operator Assistant
+rows as well as archived sessions without a verified result. Current rows include the full title, repository path, machine,
 observation time and a separate attention value for a stored halt. `nativeQuestions` appears when
 the poller confirms open Claude or Codex questions, each with `provider`, `question`, `kind`,
 display labels in `options` and an opaque `decisionRef`. The reference identifies a question
@@ -153,6 +153,15 @@ gate is waiting for operator Go. Each entry contains `source` (`native` or `shep
 opaque `decisionRef`. The reference survives reconnects and changes for a new approval round
 even when the plan text is identical. The snapshot excludes plan text, reviewer notes,
 prompts, transcripts and terminal data.
+
+A verified Research report PR appears in `result` with exactly the opaque `resultRef` and
+`url`. Shepherd uses GitHub PR metadata and the session worktree to verify publication.
+The first verified reference remains available on an `archived` row with its session identity
+and snapshot time while Shepherd retains that row. The reference identifies the publication
+within the backend and session. A client can store it in the originating chat after
+successful delivery and use it to skip repeat notifications after reconnecting.
+The snapshot requires only a Read token with the session's repository grant. The URL opens
+under the reader's GitHub permissions, and the snapshot carries only the link and reference.
 
 ### Copy instructions for another agent
 

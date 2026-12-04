@@ -223,8 +223,15 @@ one JSON document with `backend` (`instanceId`, `name`) and `sessions`.
   `source` (`native` for the agent dialog or `shepherd` for the gate waiting for operator Go)
   and an opaque `decisionRef`. The reference survives reconnects and changes for a new round
   with identical plan text. The snapshot excludes plan text, reviewer notes and terminal data.
+- A verified Research report PR adds `result`, with exactly `resultRef` and the PR `url`.
+  The report can appear beside a pending decision in another session. An `archived` row with
+  a result keeps the session identity and observation time. Decision fields describe live sessions.
+  Keep the opaque `resultRef` in the originating chat after delivering the link once. Repeated
+  reads, reconnects and archival preserve the reference. Opening the link uses the reader's
+  own GitHub access.
 - An `unavailable` row contains only `id` and `availability`. Unknown, out-of-grant,
-  archived, mirrored and Operator Assistant sessions share this outcome.
+  mirrored and Operator Assistant sessions share this outcome with archived sessions that
+  have no verified result.
 
 Exit 0 means the backend delivered a snapshot, including snapshots with unavailable rows.
 An unreachable backend exits 7 and leaves stdout empty.

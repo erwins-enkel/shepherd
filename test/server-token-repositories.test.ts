@@ -800,3 +800,57 @@ test("repo boundary: a repo-restricted token cannot file into Shepherd's own rep
   expect(created).toEqual([]);
   expect((await file(mint("full", null).token)).status).toBe(201);
 });
+
+test("attention report references respect repository grants without Forge or write access", async () => {
+  const report = (repoPath: string) => {
+    const s = deps.store.create({
+      name: "report",
+      prompt: "PRIVATE_REPORT_PROMPT",
+      repoPath,
+      baseBranch: "main",
+      branch: "report",
+      worktreePath: repoPath,
+      isolated: true,
+      herdrSession: "default",
+      herdrAgentId: repoPath,
+      research: true,
+    });
+    deps.store.recordResearchResultUrl(s.id, repoPath, s.branch!, "https://github.com/o/r/pull/42");
+    deps.store.archive(s.id);
+    return s.id;
+  };
+  const own = report(a);
+  const foreign = report(b);
+  const missing = "00000000-0000-4000-8000-000000000001";
+  const lookup = spyOn(
+    {
+      resolve: () => {
+        throw new Error("snapshot called the forge");
+      },
+    },
+    "resolve",
+  );
+  deps.resolveForge = lookup;
+  const { token } = mint("read");
+  const response = await request(token, "/api/attention", "POST", {
+    sessionIds: [own, foreign, missing],
+  });
+  expect(response.status).toBe(200);
+  expect((await response.json()).sessions).toEqual([
+    expect.objectContaining({
+      id: own,
+      availability: "archived",
+      result: {
+        resultRef: expect.stringMatching(/^[a-f0-9]{64}$/),
+        url: "https://github.com/o/r/pull/42",
+      },
+    }),
+    { availability: "unavailable", id: foreign },
+    { availability: "unavailable", id: missing },
+  ]);
+  expect(lookup).not.toHaveBeenCalled();
+  expect((await request(token, `/api/sessions/${own}/messages`)).status).toBe(403);
+  expect(
+    (await request(token, `/api/sessions/${own}/reply`, "POST", { text: "private" })).status,
+  ).toBe(403);
+});

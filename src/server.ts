@@ -571,7 +571,11 @@ import {
 import { pushDeviceId, type PushService } from "./push";
 import type { Presence } from "./presence";
 import type { StatusPoller } from "./poller";
-import { projectNativeQuestions, projectPlanApproval } from "./session-attention";
+import {
+  projectNativeQuestions,
+  projectPlanApproval,
+  projectResearchResult,
+} from "./session-attention";
 import { hasTaskConversation, effectiveAutopilot } from "./effective-autopilot";
 import { planReleaseFingerprint } from "./plan-approval";
 import type { CapacityIntent } from "./codex-capacity";
@@ -2732,6 +2736,12 @@ async function handleSessionAttention({ req, url, deps, token }: Ctx): Promise<R
     if (repoPath === null || !tokenRepoAllowed(token, repoPath)) return unavailable;
     const session = deps.store.getSessionAttention(id, repoPath);
     if (!session) return unavailable;
+    const identity = { id, title: session.name, repoPath, machine: name, observedAt };
+    const result = session.researchResultUrl
+      ? projectResearchResult(instanceId, id, session.researchResultUrl)
+      : undefined;
+    if (session.status === "archived")
+      return result ? { ...identity, availability: "archived", result } : unavailable;
     const { haltReason } = session;
     const native = deps.poller?.currentNativeAsks(id);
     const nativeQuestions = native
@@ -2744,12 +2754,9 @@ async function handleSessionAttention({ req, url, deps, token }: Ctx): Promise<R
     if (shepherdPlan)
       planApprovals.push(projectPlanApproval(instanceId, id, "shepherd", shepherdPlan));
     const current = {
-      id,
+      ...identity,
       availability: "current",
-      title: session.name,
-      repoPath,
-      machine: name,
-      observedAt,
+      ...(result ? { result } : {}),
       ...(nativeQuestions.length ? { nativeQuestions } : {}),
       ...(planApprovals.length ? { planApprovals } : {}),
     };

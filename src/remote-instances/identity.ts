@@ -54,6 +54,16 @@ export function defaultInstanceName(host: string = hostname()): string {
   return host.split(".")[0]!.trim().slice(0, INSTANCE_NAME_MAX) || "shepherd";
 }
 
+function instanceName(store: Pick<Store, "getSetting">): string {
+  return store.getSetting(NAME_KEY) ?? defaultInstanceName();
+}
+
+/** Identity for authenticated probes that must leave the settings untouched. */
+export function readBackendIdentity(store: Pick<Store, "getSetting">) {
+  const instanceId = store.getSetting(ID_KEY);
+  return { name: instanceName(store), ...(instanceId ? { instanceId } : {}) };
+}
+
 /** The persisted instance ID, created on first read. */
 export function instanceId(store: Pick<Store, "getSetting" | "setSetting">): string {
   const existing = store.getSetting(ID_KEY);
@@ -70,7 +80,7 @@ export function instanceIdentity(
 ): InstanceIdentity {
   return {
     instanceId: instanceId(store),
-    name: store.getSetting(NAME_KEY) ?? defaultInstanceName(),
+    name: instanceName(store),
     version: SHEPHERD_VERSION,
     federationApi: FEDERATION_API_VERSION,
     platform,

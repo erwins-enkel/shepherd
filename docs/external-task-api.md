@@ -263,10 +263,14 @@ An operator cookie can call `PATCH /api/access-tokens/:id` with only
 `{ "entry": <updated token summary> }`, with no plaintext. Scope and expiry stay
 fixed. A bearer cannot edit its own grant or manage other tokens.
 
-For minted bearer tokens, `GET /api/me` returns
-`{ "authenticated": true, "access": { "tokenId": "…", "scope": "full", "repoPaths": ["/server/projects/my-repo"], "expiresAt": null } }`.
+`GET /api/me` returns `authenticated: true` and a `backend` object with the answering instance's
+display `name` and its `instanceId` once persisted. The request only reads these settings. Older
+servers may omit `backend`.
+
+For minted bearer tokens the response also includes `access`, for example
+`{ "tokenId": "…", "scope": "full", "repoPaths": ["/server/projects/my-repo"], "expiresAt": null }`.
 This live value takes precedence over an old copied instruction. Cookie and environment
-credentials keep their existing behavior.
+credentials omit `access`.
 
 Both scope and repository grant must permit each request. Lists, status snapshots and
 live events contain only permitted sessions. Unknown or foreign session/task/held IDs

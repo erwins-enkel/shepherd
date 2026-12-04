@@ -228,6 +228,21 @@ test("attention bounds UUID lookups and only loads metadata for granted reposito
 
 test("repo boundary: filters discovery, snapshots and held tasks without foreign IDs", async () => {
   const ids = sessions.map((s) => s.id);
+  setInstanceName(deps.store, "Fixture backend");
+  const { instanceId, name } = instanceIdentity(deps.store);
+  const mirrors = spyOn(
+    {
+      list: () => [
+        {
+          ...sessions[0]!,
+          id: "mirrored-session",
+          host: { instanceId: "remote", name: "Fixture remote", platform: "linux" },
+        },
+      ],
+    },
+    "list",
+  );
+  deps.remoteSessions = { list: mirrors } as never;
   deps.holds = {
     snapshot: () => Object.fromEntries(ids.map((id) => [id, { reason: id }])),
   } as never;
@@ -236,7 +251,14 @@ test("repo boundary: filters discovery, snapshots and held tasks without foreign
       ids.map((id) => ({ id, env: { provider: "claude", model: "opus", effort: "high" } })),
   } as never;
   for (const scope of ["read", "submit", "full"] as const) {
-    const { token } = mint(scope);
+    const { entry, token } = mint(scope);
+    const me = await request(token, "/api/me");
+    expect(me.status).toBe(200);
+    expect(await me.json()).toEqual({
+      authenticated: true,
+      backend: { instanceId, name },
+      access: { tokenId: entry.id, scope, repoPaths: [a], expiresAt: null },
+    });
     const repos = await request(token, "/api/repos");
     expect(repos.status).toBe(200);
     expect((await repos.json()).repos.map((r: { path: string }) => r.path)).toEqual([a]);
@@ -247,6 +269,7 @@ test("repo boundary: filters discovery, snapshots and held tasks without foreign
     expect(await (await request(token, "/api/reviews/inflight")).json()).toHaveLength(1);
     expect((await request(token, `/api/branches?repo=${encodeURIComponent(b)}`)).status).toBe(403);
   }
+  expect(mirrors).not.toHaveBeenCalled();
 });
 
 test("repo boundary: direct, task, socket, query and global routes cannot reach another repo", async () => {

@@ -42,10 +42,18 @@ pub fn config_path(env: &HashMap<String, String>) -> Option<PathBuf> {
 
 pub fn load(path: &Path) -> Result<ConfigFile> {
     match fs::read_to_string(path) {
-        Ok(text) => toml::from_str(&text).map_err(|e| {
+        Ok(text) => toml::from_str(&text).map_err(|e: toml::de::Error| {
+            // The parser's message and source excerpt can contain credentials from the file.
+            let location = e.span().map_or_else(String::new, |span| {
+                let line = 1 + text.as_bytes()[..span.start]
+                    .iter()
+                    .filter(|&&b| b == b'\n')
+                    .count();
+                format!(" at line {line}")
+            });
             CliError::new(
                 Exit::Failure,
-                format!("invalid config {}: {e}", path.display()),
+                format!("invalid config {}{location}", path.display()),
             )
         }),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ConfigFile::default()),
@@ -114,7 +122,7 @@ pub fn validate_url(url: &str) -> Result<String> {
     } else {
         Err(CliError::new(
             Exit::Usage,
-            format!("invalid server URL {url:?}: must start with http:// or https://"),
+            "invalid server URL: must start with http:// or https://",
         ))
     }
 }

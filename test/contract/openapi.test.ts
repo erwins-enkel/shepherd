@@ -28,7 +28,7 @@ import type {
   RemoteDispatchView,
   RemoteOutcome,
 } from "../../src/remote-instances/dispatch";
-import { FEDERATION_API_VERSION } from "../../src/remote-instances/identity";
+import { FEDERATION_API_VERSION, instanceIdentity } from "../../src/remote-instances/identity";
 import type { Placement } from "../../src/remote-instances/placement";
 import type {
   RemoteInstanceService,
@@ -267,13 +267,16 @@ describe("auth", () => {
     expect(viaBearer.status).toBe(403);
   });
 
-  test("GET /api/me returns current token grants without secrets", async () => {
+  test("GET /api/me returns backend identity and current token grants without secrets", async () => {
+    const { instanceId, name } = instanceIdentity(s.deps.store);
     for (const headers of [bearer(token), { cookie }]) {
       const res = await fetch(`${s.baseUrl}/api/me`, { headers });
       const body = (await validateResponse("GET", "/api/me", res)) as {
+        backend: { instanceId: string; name: string };
         access?: { tokenId: string; repoPaths: string[] | null };
       };
       expect(res.status).toBe(200);
+      expect(body.backend).toEqual({ instanceId, name });
       if ("cookie" in headers) expect(body.access).toBeUndefined();
       else expect(body.access).toMatchObject({ tokenId, repoPaths: null });
     }

@@ -55,7 +55,7 @@
     "@xterm/xterm": "^6.0.0",
     "dompurify": "^3.5.0",
     "marked": "^18.4.0",
-    "mermaid": "^12.4.0",
+    "mermaid": "^12.4.1",
     "shiki": "^4.6.0",
     "svelte-dnd-action": "^0.9.81",
     "uqr": "0.1.3"

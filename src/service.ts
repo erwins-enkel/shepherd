@@ -135,6 +135,7 @@ import { readCodexExtensions, skillNameFrom, type CodexExtensions } from "./comm
 import { buildToolGuardFragment, toolGuardMembranePaths } from "./tool-guard-hook";
 import {
   AGENT_SKILL_NAMES,
+  AGENT_SKILLS_DIR,
   agentSkillsArgs,
   agentSkillsAvailable,
   agentSkillsMembranePaths,
@@ -605,6 +606,10 @@ export interface ServiceDeps {
   /** Pre-accept Claude's workspace trust for the assistant dir (seam); default
    *  `ensureRepoRootTrusted`, which writes the operator's `.claude.json`. */
   trustDir?: (configPath: string, dir: string) => Promise<void>;
+  /** Pre-accept Claude's trust for the `--add-dir` agent-skills dir (#4329) — that exact dir, never
+   *  the install repo root. Absent ⇒ no seed (keeps tests off the real `$HOME`). Wired to
+   *  `ensureRepoRootTrusted` in index.ts. */
+  trustAgentSkillsDir?: (configPath: string, dir: string) => Promise<void>;
   /** Write a membrane spawn's private `.claude.json` copy + create its mountpoints (audit F04/F06);
    *  returns the copy path. Absent ⇒ no copy (host file bound RO) — keeps tests off the real
    *  `$HOME`. Wired to `prepareMembraneClaudeState` in index.ts. */
@@ -4505,6 +4510,8 @@ export class SessionService {
     );
     if ("holdReason" in hook) return { ...hook, ok: false };
     const { patchEnv, finalInnerArgv, secrets, codexSpeedLaunch, family, codexEnv } = hook;
+    // Before the membrane literal: the sandboxed spawn's `.claude.json` copy must inherit the seed.
+    await this.seedAgentSkillsTrust(finalInnerArgv, { ...apiKeyPassthrough, ...patchEnv });
 
     const membrane: MembraneInputs = willWrap
       ? {
@@ -4822,6 +4829,24 @@ export class SessionService {
     } catch (err) {
       console.warn(`[sandbox] ${sessionId}: could not prepare membrane Claude state:`, err);
       return null;
+    }
+  }
+
+  /**
+   * #4329: a spawn passing `--add-dir AGENT_SKILLS_DIR` makes Claude Code ask, at every startup and
+   * for that session only, whether to trust the dir — it sits in the (untrusted) install repo. Seed
+   * `projects[AGENT_SKILLS_DIR]` in the config file the spawn reads: Claude walks UP from the added
+   * dir, so this trusts exactly the skills dir, never the rest of the install repo. Read-gated (one
+   * write per config file, ever); best-effort — a failed seed only brings the prompt back.
+   */
+  private async seedAgentSkillsTrust(argv: string[], env: Record<string, string>): Promise<void> {
+    const trust = this.deps.trustAgentSkillsDir;
+    if (!trust || !argv.includes(AGENT_SKILLS_DIR)) return;
+    const claudeDir = env.CLAUDE_CONFIG_DIR ?? config.claudeDir;
+    try {
+      await trust(claudeConfigPath(homedir(), claudeDir), AGENT_SKILLS_DIR);
+    } catch (err) {
+      console.warn(`[spawn] could not pre-trust ${AGENT_SKILLS_DIR}:`, err);
     }
   }
 

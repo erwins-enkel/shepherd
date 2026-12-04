@@ -20,9 +20,11 @@ import {
 } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { sandboxScratchpadBind, sessionScratchpadDir } from "../src/tmp-sweep";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { startPreviewScript } from "../src/preview-launch";
 import { join } from "node:path";
+import { claudeConfigPath } from "../src/claude-trust";
+import { AGENT_SKILLS_DIR, agentSkillsAvailable, resetAgentSkillsCache } from "../src/agent-skills";
 import type { StandardCreateInput, Session } from "../src/types";
 import type { GitForge, Issue, PrStatus } from "../src/forge/types";
 import type { UsageLimits } from "../src/usage-limits";
@@ -91,6 +93,7 @@ function makeService(opts: {
   previewLogFile?: (sessionId: string) => string;
   postgres?: ConstructorParameters<typeof SessionService>[0]["postgres"];
   agentSpawnDir?: string;
+  trustAgentSkillsDir?: ConstructorParameters<typeof SessionService>[0]["trustAgentSkillsDir"];
 }) {
   return new SessionService({
     postgres: opts.postgres,
@@ -102,6 +105,7 @@ function makeService(opts: {
     herdr: herdrStub(opts.record),
     detectBackend: opts.detectBackend,
     prepareMembraneState: opts.prepareMembraneState,
+    trustAgentSkillsDir: opts.trustAgentSkillsDir,
     prepareMembraneMiseConfig: opts.prepareMembraneMiseConfig,
     prepareMembraneGhHosts: opts.prepareMembraneGhHosts,
     resolveMembraneGhBin: opts.resolveMembraneGhBin,
@@ -2036,4 +2040,104 @@ test("gh grants (#4119): a resume mints with the session's grants; archive ends 
   order.length = 0;
   await service.archive(s.id);
   expect(order).toEqual(["stop", "end"]);
+});
+
+describe("agent-skills trust seed (#4329)", () => {
+  const trustedRepo = () => {
+    const store = new SessionStore(":memory:");
+    store.setRepoConfig("/repo", { ...defaultRepoConfig(), sandboxProfile: "trusted" });
+    return store;
+  };
+
+  test("trusted create seeds exactly AGENT_SKILLS_DIR in the config the spawn reads", async () => {
+    const calls: [string, string][] = [];
+    const record: { argv?: string[] } = {};
+    const service = makeService({
+      store: trustedRepo(),
+      record,
+      detectBackend: () => "bwrap",
+      trustAgentSkillsDir: async (cfg, dir) => void calls.push([cfg, dir]),
+    });
+    await service.create(baseInput());
+    expect(record.argv).toContain(AGENT_SKILLS_DIR);
+    expect(calls).toEqual([[claudeConfigPath(homedir(), config.claudeDir), AGENT_SKILLS_DIR]]);
+  });
+
+  test("sandboxed create seeds BEFORE the membrane .claude.json copy is taken", async () => {
+    const store = new SessionStore(":memory:");
+    store.setRepoConfig("/repo", { ...defaultRepoConfig(), sandboxProfile: "standard" });
+    const order: string[] = [];
+    const service = makeService({
+      store,
+      record: {},
+      detectBackend: () => "bwrap",
+      trustAgentSkillsDir: async () => void order.push("trust"),
+      prepareMembraneState: async () => (order.push("copy"), "/run/membrane/copy.claude.json"),
+    });
+    await service.create(baseInput());
+    expect(order).toEqual(["trust", "copy"]);
+  });
+
+  test("no seed when the spawn carries no agent-skills --add-dir", async () => {
+    resetAgentSkillsCache();
+    agentSkillsAvailable(() => false);
+    try {
+      let called = false;
+      const record: { argv?: string[] } = {};
+      const service = makeService({
+        store: trustedRepo(),
+        record,
+        detectBackend: () => "bwrap",
+        trustAgentSkillsDir: async () => void (called = true),
+      });
+      await service.create(baseInput());
+      expect(record.argv).not.toContain(AGENT_SKILLS_DIR);
+      expect(called).toBe(false);
+    } finally {
+      resetAgentSkillsCache();
+    }
+  });
+
+  test("a failing seed never fails the spawn", async () => {
+    const record: { argv?: string[] } = {};
+    const service = makeService({
+      store: trustedRepo(),
+      record,
+      detectBackend: () => "bwrap",
+      trustAgentSkillsDir: async () => {
+        throw new Error("EACCES");
+      },
+    });
+    const s = await service.create(baseInput());
+    expect(s.sandboxApplied).toBe("trusted");
+    expect(record.argv?.[0]).toBe("claude");
+  });
+
+  test("resume seeds too", async () => {
+    const store = trustedRepo();
+    const calls: string[] = [];
+    const record: { argv?: string[] } = {};
+    const service = makeService({
+      store,
+      record,
+      detectBackend: () => "bwrap",
+      trustAgentSkillsDir: async (_cfg, dir) => void calls.push(dir),
+    });
+    const s = store.create({
+      name: "s",
+      prompt: "x",
+      repoPath: "/repo",
+      baseBranch: "main",
+      branch: "shepherd/s",
+      worktreePath: "/wt/s",
+      isolated: true,
+      herdrSession: "default",
+      herdrAgentId: "term_old",
+      claudeSessionId: "11111111-1111-1111-1111-111111111111",
+    });
+    const out = await service.resume(s.id, { force: true });
+    expect(out).not.toBeNull();
+    expect(record.argv).toContain("--resume");
+    expect(calls).toEqual([AGENT_SKILLS_DIR]);
+  });
 });

@@ -598,6 +598,13 @@ profile, the operator's own `claude`) execute or read as instructions writable
   preview) see the host file **RO**. One copy per session plus one per aux role
   kind (under the parent session, or a shared `aux/` dir for parentless roles),
   overwritten on each spawn; removed at the session's archive and swept at boot.
+- **Agent-skills trust** — every Claude spawn adds the install's
+  `agent-skills/` dir (`--add-dir`), which lives inside the Shepherd install's
+  git repo. Claude Code asks at each startup whether to trust an untrusted added dir, so
+  Shepherd seeds `projects[<install>/agent-skills].hasTrustDialogAccepted` in
+  the host `.claude.json` the spawn reads (before the per-spawn copy is taken).
+  Only that exact dir is trusted: Claude looks for trust from the added dir
+  upward, so the install repo root and its other subdirectories stay untrusted.
 - **The config dir itself** — an empty per-membrane dir (`--dir`) holding only an
   allowlist bound **RO** (`CLAUDE_DIR_ENTRIES`: settings, `CLAUDE.md`, `rules/`,
   `commands/`, `skills/`, `agents/`, `output-styles/`, `plugins/`, `hooks/`,

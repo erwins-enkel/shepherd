@@ -269,6 +269,18 @@ components:
           type: boolean
           enum:
             - true
+        backend:
+          description: The backend that answered this request. Absent on older servers.
+          type: object
+          required:
+            - name
+          properties:
+            name:
+              type: string
+              description: Display name of the backend.
+            instanceId:
+              type: string
+              description: Stable instance ID once initialized. Absent until the ID is persisted.
         access:
           description: Present only for a minted bearer token, with its current permissions.
           type: object

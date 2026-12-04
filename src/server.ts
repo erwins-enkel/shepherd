@@ -216,6 +216,7 @@ import {
   instancePlatform,
   isSingleKeyBody,
   parseInstanceNamePatch,
+  readBackendIdentity,
   setInstanceName,
 } from "./remote-instances/identity";
 import { type Capability, describeMissing } from "./remote-instances/capabilities";
@@ -2073,22 +2074,27 @@ function handleLogout({ req, parts }: Ctx): Response | null {
   return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
 }
 
-function handleMe({ req, parts, token }: Ctx): Response | null {
+function handleMe({ req, parts, deps, token }: Ctx): Response | null {
   if (req.method !== "GET" || parts[0] !== "api" || parts[1] !== "me" || parts[2]) return null;
   // Only reachable when checkAuth already passed — an unauthed /api/me 401s at the gate.
-  return json({
-    authenticated: true,
-    ...(token
-      ? {
-          access: {
-            tokenId: token.id,
-            scope: token.scope,
-            repoPaths: token.repoPaths,
-            expiresAt: token.expiresAt,
-          },
-        }
-      : {}),
-  });
+  return json(
+    {
+      authenticated: true,
+      backend: readBackendIdentity(deps.store),
+      ...(token
+        ? {
+            access: {
+              tokenId: token.id,
+              scope: token.scope,
+              repoPaths: token.repoPaths,
+              expiresAt: token.expiresAt,
+            },
+          }
+        : {}),
+    },
+    200,
+    NO_STORE,
+  );
 }
 
 const NO_STORE = { "Cache-Control": "no-store" };

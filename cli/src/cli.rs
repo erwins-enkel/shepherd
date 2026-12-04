@@ -46,7 +46,18 @@ pub enum SlotCmd {
 }
 
 #[derive(Debug, Subcommand)]
+pub enum ProfilesCmd {
+    /// List locally configured profile names and the default profile, offline
+    List,
+    /// Check the backend, access and visible repositories of an explicit --profile
+    Diagnose,
+}
+
+#[derive(Debug, Subcommand)]
 pub enum Command {
+    /// List local profiles or diagnose a profile's connection
+    #[command(subcommand)]
+    Profiles(ProfilesCmd),
     /// List or inspect sessions
     #[command(subcommand)]
     Sessions(SessionsCmd),

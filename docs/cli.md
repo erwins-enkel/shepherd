@@ -105,6 +105,31 @@ may hold an outdated value, so the CLI there uses the profile token.
 `--profile <name>` picks a profile. Without it the CLI uses `default_profile`, and falls back to
 `default` when that isn't set.
 
+### Inspect profiles and access
+
+```bash
+shepherd profiles list
+shepherd --profile remote profiles diagnose
+```
+
+`profiles list` works offline and prints just the stored profile names and the effective default.
+Its JSON fields are `profiles` and `defaultProfile`. With no config file, the list is empty and
+the default is `default`.
+
+`profiles diagnose` requires a saved profile selected with `--profile`. It uses the normal URL
+and token precedence, including `--url`, `SHEPHERD_URL`, and `SHEPHERD_TOKEN`. It reads `/api/me`,
+`/api/repos`, and `/api/sessions`. A repo-restricted `read` token is sufficient. The report shows
+the CLI host, the backend origin and available instance identity, the token's confirmed scope and
+repository grants, and the repositories visible to this connection. The execution hosts come from
+visible active sessions. An empty host list means none were observed in those sessions.
+
+In JSON, `access: null` means the backend supplied no minted-token details. Within `access`,
+`repoPaths: null` means unrestricted repository grants and `repoPaths: []` means no grants.
+The visible `repositories` list reflects current checkouts. An unknown backend ID is `null`.
+The origin omits URL credentials, and the command declines redirects. Errors are reported on
+stderr with the usual exit codes, including `3` for rejected authentication, `4` for insufficient
+scope, `6` for other refusals, and `7` for an unreachable backend.
+
 ### Token scopes
 
 A token's scope, set when it is minted, limits what the CLI can do:

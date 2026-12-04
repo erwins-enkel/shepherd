@@ -3,6 +3,20 @@ export interface ParsedRemote {
   slug: string; // "owner/repo"
 }
 
+export interface GithubRepo {
+  owner: string;
+  name: string;
+}
+
+/** Validate owner/name before using it as a GitHub API path. */
+export function parseGithubSlug(slug: string): GithubRepo | null {
+  const [owner, name, ...rest] = slug.split("/");
+  if (rest.length > 0 || !owner || !name) return null;
+  if (/[^A-Za-z0-9-]/.test(owner) || /[^A-Za-z0-9._-]/.test(name) || /^\.+$/.test(name))
+    return null;
+  return { owner, name };
+}
+
 // scp-style: git@host:owner/repo(.git)
 const SCP_RE = /^[^@]+@([^:/]+):(.+?)(?:\.git)?\/?$/;
 // url-style: scheme://[user@]host[:port]/owner/repo(.git)

@@ -650,6 +650,8 @@ import { parseEpicBody } from "./epic-parse";
 import { countDefinedWorkflows, type CountsService, type RepoCounts } from "./backlog";
 import { invalidateIssuePeek, peekIssue } from "./issue-peek";
 import { createIssueWithLabels, issueForgeGap } from "./issue-create";
+import { publishResearchReportIssue } from "./research-report-issue";
+import type { ResolveForge } from "./forge/resolve";
 import { redactSecretText } from "./redact";
 import { SNAPSHOT_TTL_MS, type OpenPrSnapshotService } from "./open-pr-snapshot";
 import { landingPrCache } from "./landing-pr-cache";
@@ -941,7 +943,9 @@ export interface AppDeps {
    *  its `github` block reads null. */
   githubBackoff?: () => GithubBackoff;
   /** Resolve the git forge for a repo dir; null when none is configured. */
-  resolveForge?: (repoDir: string) => GitForge | null;
+  resolveForge?: ResolveForge;
+  /** Override the Research publication credential source in integration tests. */
+  researchIssueToken?: (session: Session) => Promise<string | null>;
   /** Forge for Shepherd's own repo (SHEPHERD_REPO_SLUG), filed into without a registered clone
    *  (#4003); absent → POST /api/feedback/issues 503s. */
   resolveShepherdForge?: () => GitForge | null;
@@ -8332,6 +8336,38 @@ function runHeavySlotOp(
   return HEAVY_SLOT_OPS[op]!(slot, id, body);
 }
 
+async function handleResearchReportIssue({ req, parts, deps, agentIngress }: Ctx) {
+  const [, , id, leaf, extra] = parts;
+  if (req.method !== "POST" || leaf !== "research-report-issue" || !id || extra) return null;
+  if (!agentIngress || !SESSION_ID_RE.test(id)) return json({ error: "not found" }, 404);
+  if (!ingressKeyAllowed(deps, id, leaf, req)) return json({ error: "unauthorized" }, 401);
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const text = await readCappedText(req, 100_000);
+  if (text === null) return json({ error: "payload too large" }, 413);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return json({ error: "invalid json" }, 400);
+  }
+  if (!isRecord(body) || Object.keys(body).length !== 2)
+    return json({ error: "expected title and body" }, 400);
+  const inputErr = issueCreateInputError(body.title, body.body);
+  if (
+    inputErr ||
+    typeof body.title !== "string" ||
+    typeof body.body !== "string" ||
+    !body.body.trim()
+  )
+    return json({ error: inputErr ?? "report body must be non-empty" }, 400);
+  const outcome = await publishResearchReportIssue(deps, id, {
+    title: body.title.trim(),
+    body: body.body,
+  });
+  return json(outcome.body, outcome.status);
+}
+
 // POST /api/sessions/:id/rename — rename a session (display name + git branch).
 // An open PR makes it display-only: the branch stays put so the PR survives.
 async function handleSessionRename({ req, parts, deps }: Ctx): Promise<Response | null> {
@@ -10446,6 +10482,7 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handlePreviewStop,
     handlePreviewReach,
     handleSessionRename,
+    handleResearchReportIssue,
     handleSessionHeavySlot,
     handleSessionResume,
     handleSessionArtifact,
@@ -16712,6 +16749,8 @@ const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 export function isAgentIngressRoute(method: string, parts: string[]): boolean {
   if (!(parts[0] === "api" && parts[1] === "sessions" && parts[2])) return false;
   const sub = parts[3] ?? "";
+  if (sub === "research-report-issue")
+    return method === "POST" && !parts[4] && SESSION_ID_RE.test(parts[2]);
   // The bare self-read `GET /api/sessions/<uuid>` — GET-only, UUID-gated (see SESSION_ID_RE).
   if (!sub) return method === "GET" && SESSION_ID_RE.test(parts[2]);
   // Exact `…/<sub>` routes (nothing after the sub-segment).
@@ -17023,7 +17062,8 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // steer ahead of it on the serializer), then waits up to 10 s for the verifying PostToolUse.
   if (/^\/api\/sessions\/[^/]+\/answer-ask$/.test(url.pathname)) return 60;
   // browser_request_login long-polls up to LOGIN_WAIT_MS (50s) inside one MCP call (#2882).
-  if (/^\/api\/sessions\/[^/]+\/mcp$/.test(url.pathname)) return 60;
+  // Research publication resolves a credential, creates the issue and verifies it in GitHub.
+  if (/^\/api\/sessions\/[^/]+\/(?:mcp|research-report-issue\/?)$/.test(url.pathname)) return 60;
   if (/^\/api\/sessions\/[^/]+\/epic-draft\/approve$/.test(url.pathname)) return 255;
   // /api/shape spawns a transient shaping agent and polls it for up to 180s (task-shape.ts); on the
   // 10s default Bun severs the socket mid-round and the New Task card reports a failure for a round

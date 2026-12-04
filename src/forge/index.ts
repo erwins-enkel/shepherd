@@ -7,9 +7,9 @@ import type { GithubReadCache } from "../github-read-cache";
 
 /** Optional I/O clients a caller can supply to the constructed adapters — lets
  *  CountsService route its own `gh` runner / `fetch` (production: an untimed async
- *  runner; tests: injected fakes) into the resolved forge. Omitted ⇒ each adapter
- *  uses its built-in default (`defaultRunner` / global `fetch`). resolve.ts (the
- *  app-wide resolver) intentionally passes nothing and keeps those defaults. */
+ *  runner; tests: injected fakes) into the resolved forge. `fetchFn` serves
+ *  Gitea and direct GitHub Research issue publication. When omitted, the adapters
+ *  use the shared gh runner or global `fetch`. */
 export interface ForgeDeps {
   ghRunner?: GhRunner;
   fetchFn?: typeof fetch;
@@ -52,6 +52,7 @@ export function forgeFor(remoteUrl: string, map: ForgeMap, deps?: ForgeDeps): Gi
       undefined,
       undefined,
       deps?.githubCache,
+      { host: parsed.host, fetchFn: deps?.fetchFn },
     );
   if (kind === "local") return null; // local repos have no remote forge
   return new GiteaForge(parsed.slug, cfg, deps?.fetchFn);
@@ -112,6 +113,7 @@ export function detectForge(repoDir: string, map: ForgeMap, deps?: ForgeDeps): G
         originParsed.slug,
         undefined,
         deps?.githubCache,
+        { host: upstreamParsed.host, fetchFn: deps?.fetchFn },
       );
     }
   }

@@ -536,6 +536,8 @@ test("createSession: codex + research → inline research directive, codex varia
   const prompt = codexPrompt(calls.start.argv);
   expect(prompt).toContain("<research-directive>");
   expect(prompt).toContain("attended RESEARCH task");
+  expect(prompt).toContain("$SHEPHERD_SESSION_ID/research-report-issue");
+  expect(prompt).toContain('-H @"$SHEPHERD_INGRESS_HEADER_FILE"');
   expect(prompt).not.toContain("sub-agents");
   // research suppresses the single-PR + autopilot blocks, same as the Claude path.
   expect(prompt).not.toContain("<single-pr-invariant>");
@@ -9531,6 +9533,8 @@ test("composeSystemPrompt: research is the highest-priority directive (suppresse
     buildQueue: "QUEUE",
   });
   expect(sp).toContain("<research-directive>");
+  expect(sp).toContain("$SHEPHERD_SESSION_ID/research-report-issue");
+  expect(sp).toContain('-H @"$SHEPHERD_INGRESS_HEADER_FILE"');
   expect(sp).not.toContain("<autopilot-directive>");
   expect(sp).not.toContain("<plan-gate-directive>");
   expect(sp).not.toContain("<build-queue>");

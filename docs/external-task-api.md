@@ -154,8 +154,10 @@ opaque `decisionRef`. The reference survives reconnects and changes for a new ap
 even when the plan text is identical. The snapshot excludes plan text, reviewer notes,
 prompts, transcripts and terminal data.
 
-A verified Research report PR appears in `result` with exactly the opaque `resultRef` and
-`url`. Shepherd uses GitHub PR metadata and the session worktree to verify publication.
+A verified Research report PR or GitHub issue appears in `result` with exactly the opaque
+`resultRef` and `url`. Shepherd verifies PRs against GitHub metadata and the session worktree.
+For issues, Shepherd creates the report through the session's authenticated publishing route and
+verifies the created issue in that repository. The report text stays on GitHub.
 The first verified reference remains available on an `archived` row with its session identity
 and snapshot time while Shepherd retains that row. The reference identifies the publication
 within the backend and session. A client can store it in the originating chat after

@@ -3214,6 +3214,7 @@ components:
               - $ref: "#/components/schemas/CurrentSessionAttention"
               - $ref: "#/components/schemas/ArchivedSessionAttention"
               - $ref: "#/components/schemas/UnavailableSessionAttention"
+              - $ref: "#/components/schemas/HostErrorSessionAttention"
     CurrentSessionAttention:
       type: object
       additionalProperties: false
@@ -3237,13 +3238,16 @@ components:
           description: Full stored session name.
         repoPath:
           type: string
-          description: Repository path on the backend.
+          description: Repository path on the execution host.
         machine:
           type: string
-          description: Name of the local Shepherd instance.
+          description: Name of the execution host.
+        machineInstanceId:
+          type: string
+          description: Stable ID of the execution host.
         observedAt:
           type: integer
-          description: Snapshot time in Unix milliseconds on the backend.
+          description: Observation time in Unix milliseconds on the execution host.
         attention:
           type: string
           enum:
@@ -3294,13 +3298,16 @@ components:
           description: Full stored session name.
         repoPath:
           type: string
-          description: Repository path on the backend.
+          description: Repository path on the execution host.
         machine:
           type: string
-          description: Name of the local Shepherd instance.
+          description: Name of the execution host.
+        machineInstanceId:
+          type: string
+          description: Stable ID of the execution host.
         observedAt:
           type: integer
-          description: Snapshot time in Unix milliseconds on the backend.
+          description: Observation time in Unix milliseconds on the execution host.
         result:
           $ref: "#/components/schemas/AttentionResearchResult"
     AttentionResearchResult:
@@ -3373,6 +3380,35 @@ components:
           type: string
           enum:
             - unavailable
+    HostErrorSessionAttention:
+      type: object
+      additionalProperties: false
+      description: A known authorized host did not provide a usable observation for this session.
+      required:
+        - id
+        - availability
+        - machine
+        - machineInstanceId
+        - reason
+      properties:
+        id:
+          $ref: "#/components/schemas/SessionAttentionUuid"
+        availability:
+          type: string
+          enum:
+            - host_error
+        machine:
+          type: string
+          description: Name of the execution host as known to the backend.
+        machineInstanceId:
+          type: string
+          description: Stable ID of the execution host.
+        reason:
+          type: string
+          enum:
+            - disconnected
+            - query_failed
+          description: The mirror link was down, or the targeted query failed.
     TerminalClientInfo:
       type: object
       additionalProperties: false
@@ -12808,10 +12844,18 @@ paths:
   /api/attention:
     post:
       operationId: getSessionAttention
-      description: Read-only snapshot for known session UUIDs on this backend. Accepts Read scope and applies the token's repository grant before reading session metadata. Returns one entry per input, preserving order and duplicates and normalizing UUIDs to lowercase. Unavailable entries cover unknown, out-of-grant and remote sessions, and archived sessions without a verified result. Current entries include any confirmed open native questions and pending native or Shepherd plan approvals. A verified Research result is available on current and archived entries. A turn ending alone has no effect on attention or results. Request bodies are limited to 4096 bytes.
+      description: Read-only snapshot for known session UUIDs. Accepts Read scope and applies local repository grants before reading metadata. A caller with access to all repositories can also read fresh observations from the connected hosts that own the requested UUIDs. Returns one entry per input, preserving order and duplicates and normalizing UUIDs to lowercase. A failed query to a known authorized host is reported per entry. Unknown, out-of-grant, unowned and unauthorized entries have the same minimal unavailable shape. Current entries include confirmed native questions and pending native or Shepherd plan approvals. Verified Research results are available on current and archived entries. Request bodies are limited to 4096 bytes.
       security:
         - bearerAuth: []
         - cookieAuth: []
+      parameters:
+        - in: query
+          name: host
+          description: Restrict a peer query to this host. Requires an unrestricted Full bearer.
+          schema:
+            type: string
+            enum:
+              - local
       requestBody:
         required: true
         content:
@@ -12820,7 +12864,7 @@ paths:
               $ref: "#/components/schemas/SessionAttentionRequest"
       responses:
         "200":
-          description: Local attention snapshot.
+          description: Attention snapshot with one outcome per requested UUID, including partial failures.
           content:
             application/json:
               schema:
@@ -12833,6 +12877,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The peer query requires an unrestricted Full bearer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "413":
           description: Request body exceeds the byte limit.
           content:

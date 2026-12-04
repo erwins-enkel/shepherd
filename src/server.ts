@@ -278,6 +278,7 @@ import {
   parseConnectRequest,
   parseLabelPatch,
   type ConnectError,
+  type RemoteInstanceRow,
   type SelfUpdateCall,
 } from "./remote-instances/service";
 import {
@@ -297,6 +298,7 @@ import {
 } from "./remote-instances/dispatch";
 import {
   isRecord,
+  lostReach,
   postRemoteJson,
   requestRemote,
   type RemoteTarget,
@@ -572,9 +574,11 @@ import { pushDeviceId, type PushService } from "./push";
 import type { Presence } from "./presence";
 import type { StatusPoller } from "./poller";
 import {
+  parsePeerAttention,
   projectNativeQuestions,
   projectPlanApproval,
   projectResearchResult,
+  unavailableAttention,
 } from "./session-attention";
 import { hasTaskConversation, effectiveAutopilot } from "./effective-autopilot";
 import { planReleaseFingerprint } from "./plan-approval";
@@ -2716,7 +2720,187 @@ function waitingShepherdApproval(
   return approval.occurrence;
 }
 
-async function handleSessionAttention({ req, url, deps, token }: Ctx): Promise<Response | null> {
+function localSessionAttention(
+  deps: AppDeps,
+  token: Ctx["token"],
+  id: string,
+  repoPath: string,
+  backend: { instanceId: string; name: string },
+  observedAt: number,
+) {
+  if (!tokenRepoAllowed(token, repoPath)) return unavailableAttention(id);
+  const session = deps.store.getSessionAttention(id, repoPath);
+  if (!session) return unavailableAttention(id);
+  const identity = {
+    id,
+    title: session.name,
+    repoPath,
+    machine: backend.name,
+    machineInstanceId: backend.instanceId,
+    observedAt,
+  };
+  const result = session.researchResultUrl
+    ? projectResearchResult(backend.instanceId, id, session.researchResultUrl)
+    : undefined;
+  if (session.status === "archived")
+    return result ? { ...identity, availability: "archived", result } : unavailableAttention(id);
+
+  const { haltReason } = session;
+  const native = deps.poller?.currentNativeAsks(id);
+  const nativeQuestions = native
+    ? projectNativeQuestions(backend.instanceId, id, native.provider, native.asks)
+    : [];
+  const nativePlan = deps.poller?.currentNativePlanApproval(id);
+  const shepherdPlan = waitingShepherdApproval(deps, id, repoPath, session);
+  const planApprovals = [];
+  if (nativePlan)
+    planApprovals.push(projectPlanApproval(backend.instanceId, id, "native", nativePlan));
+  if (shepherdPlan)
+    planApprovals.push(projectPlanApproval(backend.instanceId, id, "shepherd", shepherdPlan));
+  const current = {
+    ...identity,
+    availability: "current",
+    ...(result ? { result } : {}),
+    ...(nativeQuestions.length ? { nativeQuestions } : {}),
+    ...(planApprovals.length ? { planApprovals } : {}),
+  };
+  return haltReason && haltReason !== "completed"
+    ? { ...current, attention: "halted", haltReason }
+    : { ...current, attention: "none" };
+}
+
+function attentionHostAllowed(deps: AppDeps, instanceId: string): boolean {
+  const host = remoteInstances(deps).get(instanceId);
+  return !!host && host.status !== "unauthorized" && host.status !== "identity_mismatch";
+}
+
+function attentionHostError(
+  id: string,
+  host: SessionHost,
+  reason: "disconnected" | "query_failed",
+) {
+  return {
+    id,
+    availability: "host_error",
+    machine: host.name,
+    machineInstanceId: host.instanceId,
+    reason,
+  };
+}
+
+/** Absence means the known host failed to answer. A refusal is an explicit unavailable row. */
+async function fetchPeerAttention(
+  instances: RemoteInstanceService,
+  registration: RemoteInstanceRow,
+  ids: string[],
+): Promise<Map<string, object>> {
+  const rows = new Map<string, object>();
+  const answer = await postRemoteJson(
+    registration,
+    "/api/attention?host=local",
+    JSON.stringify({ sessionIds: ids }),
+  );
+  if (answer.kind === "no_answer") return rows;
+  const failure = lostReach(answer.status);
+  if (failure?.status === "unauthorized") {
+    instances.noteTrustLoss(registration, failure);
+    return new Map(ids.map((id) => [id, unavailableAttention(id)]));
+  }
+  const { body } = answer;
+  if (answer.status !== 200 || !isRecord(body) || !isRecord(body.backend)) return rows;
+  const { instanceId } = registration;
+  const peerId = body.backend.instanceId;
+  if (typeof peerId === "string" && peerId !== instanceId) {
+    instances.noteTrustLoss(registration, { status: "identity_mismatch" });
+    return new Map(ids.map((id) => [id, unavailableAttention(id)]));
+  }
+  if (peerId !== instanceId || !Array.isArray(body.sessions) || body.sessions.length !== ids.length)
+    return rows;
+  for (const [index, id] of ids.entries()) {
+    const row: unknown = body.sessions[index];
+    if (!isRecord(row) || row.id !== id) return new Map();
+    const parsed = parsePeerAttention(row, id, instanceId);
+    if (parsed) rows.set(id, parsed);
+  }
+  return rows;
+}
+
+interface AttentionPeer {
+  route: MachineRoute;
+  ids: string[];
+}
+
+function assignAttentionRequests(
+  { deps, token, url, agentIngress }: Ctx,
+  ids: string[],
+  backend: { instanceId: string; name: string },
+) {
+  const observedAt = Date.now();
+  const rows = new Map<string, object>();
+  const peers = new Map<string, AttentionPeer>();
+  const relay = !agentIngress && reachesMachines(url, token);
+  for (const id of new Set(ids)) {
+    const repoPath = deps.store.getSessionRepoPath(id);
+    if (repoPath !== null) {
+      rows.set(id, localSessionAttention(deps, token, id, repoPath, backend, observedAt));
+      continue;
+    }
+    const route = relay ? deps.remoteSessions?.route(id) : null;
+    if (!route || !attentionHostAllowed(deps, route.host.instanceId)) continue;
+    const peer = peers.get(route.host.instanceId);
+    if (peer) peer.ids.push(id);
+    else peers.set(route.host.instanceId, { route, ids: [id] });
+  }
+  return { rows, peers };
+}
+
+async function collectPeerAttention(
+  deps: AppDeps,
+  peers: Iterable<AttentionPeer>,
+  rows: Map<string, object>,
+) {
+  const answers = await Promise.all(
+    [...peers].map(async ({ route, ids: peerIds }) => {
+      const registration = deps.store.getRemoteInstance(route.host.instanceId);
+      const observed =
+        route.target && registration
+          ? await fetchPeerAttention(remoteInstances(deps), registration, peerIds)
+          : undefined;
+      return { route, peerIds, registration, observed };
+    }),
+  );
+  for (const { route, peerIds, registration, observed } of answers) {
+    const peerId = route.host.instanceId;
+    const current = deps.store.getRemoteInstance(peerId);
+    if (
+      !registration ||
+      !current ||
+      current.createdAt !== registration.createdAt ||
+      current.url !== registration.url ||
+      current.token !== registration.token ||
+      !attentionHostAllowed(deps, peerId)
+    )
+      continue;
+    for (const id of peerIds) {
+      if (deps.remoteSessions?.route(id)?.host.instanceId !== peerId) continue;
+      rows.set(
+        id,
+        observed?.get(id) ??
+          attentionHostError(id, route.host, observed ? "query_failed" : "disconnected"),
+      );
+    }
+  }
+}
+
+function allowsPeerAttention({ req, deps, token }: Ctx): boolean {
+  if (!token)
+    return config.token !== null && isAuthorized(req.headers.get("authorization"), config.token);
+  const grant = accessTokens(deps).current(token.id);
+  return grant?.scope === "full" && grant.repoPaths === null;
+}
+
+async function handleSessionAttention(ctx: Ctx): Promise<Response | null> {
+  const { req, url, deps } = ctx;
   if (req.method !== "POST" || url.pathname !== "/api/attention") return null;
   const ctErr = requireJsonContentType(req);
   if (ctErr) return ctErr;
@@ -2730,45 +2914,16 @@ async function handleSessionAttention({ req, url, deps, token }: Ctx): Promise<R
   }
   if (!isAttentionBatch(body))
     return json({ error: `sessionIds must contain 1–${ATTENTION_MAX_SESSIONS} UUIDs` }, 400);
+  if (url.searchParams.get("host") === "local" && !allowsPeerAttention(ctx))
+    return json({ error: "insufficient_scope" }, 403);
 
   const { instanceId, name } = instanceIdentity(deps.store);
-  const observedAt = Date.now();
-  const sessions = body.sessionIds.map((uuid) => {
-    const id = uuid.toLowerCase();
-    const unavailable = { id, availability: "unavailable" };
-    const repoPath = deps.store.getSessionRepoPath(id);
-    if (repoPath === null || !tokenRepoAllowed(token, repoPath)) return unavailable;
-    const session = deps.store.getSessionAttention(id, repoPath);
-    if (!session) return unavailable;
-    const identity = { id, title: session.name, repoPath, machine: name, observedAt };
-    const result = session.researchResultUrl
-      ? projectResearchResult(instanceId, id, session.researchResultUrl)
-      : undefined;
-    if (session.status === "archived")
-      return result ? { ...identity, availability: "archived", result } : unavailable;
-    const { haltReason } = session;
-    const native = deps.poller?.currentNativeAsks(id);
-    const nativeQuestions = native
-      ? projectNativeQuestions(instanceId, id, native.provider, native.asks)
-      : [];
-    const nativePlan = deps.poller?.currentNativePlanApproval(id);
-    const shepherdPlan = waitingShepherdApproval(deps, id, repoPath, session);
-    const planApprovals = [];
-    if (nativePlan) planApprovals.push(projectPlanApproval(instanceId, id, "native", nativePlan));
-    if (shepherdPlan)
-      planApprovals.push(projectPlanApproval(instanceId, id, "shepherd", shepherdPlan));
-    const current = {
-      ...identity,
-      availability: "current",
-      ...(result ? { result } : {}),
-      ...(nativeQuestions.length ? { nativeQuestions } : {}),
-      ...(planApprovals.length ? { planApprovals } : {}),
-    };
-    return haltReason && haltReason !== "completed"
-      ? { ...current, attention: "halted", haltReason }
-      : { ...current, attention: "none" };
-  });
-  return json({ backend: { instanceId, name }, sessions }, 200, { "Cache-Control": "no-store" });
+  const backend = { instanceId, name };
+  const ids = body.sessionIds.map((uuid) => uuid.toLowerCase());
+  const { rows, peers } = assignAttentionRequests(ctx, ids, backend);
+  await collectPeerAttention(deps, peers.values(), rows);
+  const sessions = ids.map((id) => rows.get(id) ?? unavailableAttention(id));
+  return json({ backend, sessions }, 200, { "Cache-Control": "no-store" });
 }
 
 function handleSubagentsSnapshot({ req, parts, deps }: Ctx): Response | null {

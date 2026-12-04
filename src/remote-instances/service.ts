@@ -155,6 +155,21 @@ interface ProbeState {
   heavySlot: { snapshot: HeavySlotSnapshot; readAt: number } | null;
 }
 
+type InstanceProbeResult = ProbeOutcome | { status: "identity_mismatch" } | typeof BATTERY_PAUSE;
+
+function failedProbeStatus(
+  result: Exclude<InstanceProbeResult, { status: "connected" }>,
+  prev: ProbeState | undefined,
+): Pick<ProbeState, "status" | "reason"> {
+  // Transport and compatibility failures cannot re-establish identity or authorization.
+  if (
+    (prev?.status === "unauthorized" || prev?.status === "identity_mismatch") &&
+    (result.status === "unreachable" || result.status === "incompatible")
+  )
+    return { status: prev.status, reason: prev.reason };
+  return { status: result.status, reason: "reason" in result ? result.reason : null };
+}
+
 export interface ConnectRequest {
   url: string;
   token: string;
@@ -275,6 +290,22 @@ export class RemoteInstanceService {
   get(instanceId: string): RemoteInstanceSummary | null {
     const row = this.store.getRemoteInstance(instanceId);
     return row ? this.summary(row) : null;
+  }
+
+  /** A confirmed rejection belongs to the registration that sent the request. */
+  noteTrustLoss(
+    registration: RemoteInstanceRow,
+    failure: Extract<ProbeFailure, { status: "unauthorized" }> | { status: "identity_mismatch" },
+  ): void {
+    const row = this.store.getRemoteInstance(registration.instanceId);
+    if (
+      !row ||
+      row.createdAt !== registration.createdAt ||
+      row.url !== registration.url ||
+      row.token !== registration.token
+    )
+      return;
+    this.apply(row, failure);
   }
 
   /** Which project (slug) each of the machine's checkout paths belongs to, as of its last
@@ -575,12 +606,12 @@ export class RemoteInstanceService {
    *  undefined keeps the last snapshot, null (answered, none given) clears it. */
   private apply(
     row: RemoteInstanceRow,
-    result: ProbeOutcome | { status: "identity_mismatch" } | typeof BATTERY_PAUSE,
+    result: InstanceProbeResult,
     update?: MachineSelfUpdate | null,
     slot?: HeavySlotSnapshot | null,
   ) {
-    const outcome = this.throughPause(row.instanceId, result);
     const prev = this.states.get(row.instanceId);
+    const outcome = this.throughPause(row.instanceId, result);
     if (outcome.status === "connected")
       this.noteLoad(row.instanceId, outcome.load, outcome.loadReadAt);
     const at = this.now();
@@ -603,8 +634,7 @@ export class RemoteInstanceService {
             heavySlot: knownSlot,
           }
         : {
-            status: outcome.status,
-            reason: "reason" in outcome ? outcome.reason : null,
+            ...failedProbeStatus(outcome, prev),
             checkedAt: at,
             ...lastSeen(prev),
             update: knownUpdate,

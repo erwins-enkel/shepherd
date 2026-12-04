@@ -126,6 +126,7 @@ function setup(
       },
       repoSlugs: (id) => state.repoSlugs.get(id) ?? new Map(),
       noteBatteryPause: (id) => pauses.push(id),
+      noteTrustLoss: () => {},
     },
     self: opts.self,
     fetch,

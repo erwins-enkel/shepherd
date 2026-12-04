@@ -207,11 +207,13 @@ shepherd --profile work attention \
 
 The command uses the selected profile's backend URL. It ignores `SHEPHERD_URL` and rejects
 `--url`. As with other commands, `SHEPHERD_TOKEN` takes precedence over the stored token.
-A repository-restricted Read token is sufficient. The command sends one request and prints
-one JSON document with `backend` (`instanceId`, `name`) and `sessions`.
+An unrestricted Read token can query known UUIDs on the backend's connected execution hosts.
+A restricted Read token reaches the local checkouts in its grant. For a direct execution host
+profile, that host's repository grant applies. The command sends one request and prints one
+JSON document with `backend` (`instanceId`, `name`) and `sessions`.
 
-- A `current` row includes `id`, the full `title`, `repoPath`, the `machine` name and
-  `observedAt` in Unix milliseconds. `attention` is `halted` with a `haltReason` of
+- A `current` row includes `id`, the full `title`, and the execution host's `repoPath`,
+  `machine` name, `machineInstanceId` and `observedAt` in Unix milliseconds. `attention` is `halted` with a `haltReason` of
   `operator`, `usage_limit` or `error` for a stored halt, and `none` otherwise. A plain turn
   end is `none`.
 - When confirmed Claude or Codex questions are open, a `current` row also includes `nativeQuestions`.
@@ -229,12 +231,63 @@ one JSON document with `backend` (`instanceId`, `name`) and `sessions`.
   Keep the opaque `resultRef` in the originating chat after delivering the link once. Repeated
   reads, reconnects and archival preserve the reference. Opening the link uses the reader's
   own GitHub access.
-- An `unavailable` row contains only `id` and `availability`. Unknown, out-of-grant,
-  mirrored and Operator Assistant sessions share this outcome with archived sessions that
-  have no verified result.
+- A `host_error` row carries `id`, `machine`, `machineInstanceId` and `reason`
+  (`disconnected` or `query_failed`). The backend has no current observation for that UUID.
+- An `unavailable` row contains only `id` and `availability`. It covers unknown and out-of-grant
+  UUIDs, sessions without a known authorized host, Operator Assistant sessions and archived
+  sessions without a verified result.
 
-Exit 0 means the backend delivered a snapshot, including snapshots with unavailable rows.
+Exit 0 means the backend delivered a snapshot, including snapshots with partial failures.
 An unreachable backend exits 7 and leaves stdout empty.
+
+**Start and resume from another computer.** Save the coordinator's address and Read
+token with `shepherd --profile work --url "$WORK_URL" login --token "$WORK_READ_TOKEN"`.
+In this synthetic example, Builder and Researcher are connected execution hosts. Start
+each task via the [keyed HTTP submission](external-task-api.md#idempotent-submission-idempotency-key)
+on the intended host with its own Submit token, repo path and host ID.
+
+```bash
+curl -fsS "$BUILDER_URL/api/sessions" \
+  -H "Authorization: Bearer $BUILDER_SUBMIT_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-build' \
+  --data '{"repoPath":"/srv/demo","baseBranch":"main","prompt":"Ask which smoke test to run","target":{"instanceId":"abcd0000-0000-4000-8000-000000000043"}}'
+curl -fsS "$RESEARCHER_URL/api/sessions" \
+  -H "Authorization: Bearer $RESEARCHER_SUBMIT_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Idempotency-Key: demo-research' \
+  --data '{"repoPath":"/srv/demo","baseBranch":"main","prompt":"Compare two report formats","target":{"instanceId":"abcd0000-0000-4000-8000-000000000044"}}'
+```
+
+Builder returns `201` with a session `id`. Researcher returns `200` with `held: true` and a held
+`id`. While held, keep Researcher's start target and key with its originating chat and query the
+dispatch there on a schedule or at the next contact.
+
+```bash
+curl -fsS "$RESEARCHER_URL/api/dispatches/demo-research" \
+  -H "Authorization: Bearer $RESEARCHER_SUBMIT_TOKEN"
+```
+
+Once the dispatch reports `state: "started"`, take its `sessionId`. Save both session UUIDs
+with the `work` profile name and each task's originating chat. Poll those exact UUIDs.
+
+```bash
+shepherd --profile work attention \
+  --session abcd0000-0000-4000-8000-000000000001 \
+  --session abcd0000-0000-4000-8000-000000000002
+
+# Repeat on the next scheduled run or contact.
+shepherd --profile work attention \
+  --session abcd0000-0000-4000-8000-000000000001 \
+  --session abcd0000-0000-4000-8000-000000000002
+```
+
+In the first snapshot, `backend.name` is `Coordinator`, Builder's `current` row has its own
+host ID, `observedAt` and an open `decisionRef`, and Researcher has `host_error`. Deliver
+Builder's question once in its originating chat and store the reference after delivery.
+Researcher's state is unknown, so keep its UUID pending. The second snapshot can include
+Researcher's fresh row and Builder's still-open question with the same reference. Skip
+references already delivered and send any new `decisionRef` or `resultRef` once in its own
+originating chat. An assistant tracks the chat mappings, decides when to poll, and delivers
+the messages.
 
 ### Worktree state
 

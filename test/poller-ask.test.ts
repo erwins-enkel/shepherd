@@ -394,6 +394,11 @@ const PLAN_MENU =
 test("revalidates a payload-free native plan while herdr stays working", () =>
   withHookSignals(async () => {
     const r = rig("Preparing the plan");
+    const approvals: (string | null)[] = [];
+    r.poller.onNativeAttentionChanged = (id) => {
+      expect(id).toBe(r.id);
+      approvals.push(r.poller.currentNativePlanApproval(id));
+    };
     r.setStatus("working");
     const open = validateHookEvent({
       hook_event_name: "PreToolUse",
@@ -410,9 +415,12 @@ test("revalidates a payload-free native plan while herdr stays working", () =>
     await r.tick(3000);
     expect(r.poller.currentNativePlanApproval(r.id)).toBe("plan-a");
     expect(r.blocks.at(-1)?.plan).toBeUndefined();
+    await r.tick(3000);
+    expect(approvals).toEqual(["plan-a"]);
     r.setScreen("Interrupted · What should Claude do instead?");
     await r.tick(3000);
     expect(r.poller.currentNativePlanApproval(r.id)).toBeNull();
+    expect(approvals).toEqual(["plan-a", null]);
   }));
 
 test("a late predecessor completion preserves a working successor's paint trigger", () =>

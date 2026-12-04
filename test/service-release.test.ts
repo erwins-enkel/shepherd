@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { SessionService, DRAFT_PR_NOTE } from "../src/service";
 import { operatorLanguageBlock } from "../src/operator-language";
 import { config } from "../src/config";
@@ -40,6 +40,7 @@ function harness(opts: {
   /** Supersede the plan approval while the steer is in flight (release must then not commit). */
   revokeOnSend?: boolean;
   onSend?: () => Promise<void>;
+  onEvent?: (event: string) => void;
   /** Repo has buildQueueEnabled; `queue` is the session's stored queue state. */
   buildQueueEnabled?: boolean;
   queue?: { steps: unknown[]; approved: boolean; approvalKind?: "auto" | "operator" };
@@ -101,7 +102,12 @@ function harness(opts: {
         await opts.onSend?.();
       },
     } as any,
-    events: { emit: (event, data) => emitted.push({ event, data }) },
+    events: {
+      emit: (event, data) => {
+        emitted.push({ event, data });
+        opts.onEvent?.(event);
+      },
+    },
   });
   return { svc, setPhaseCalls, emitted, sent, approvals, goals };
 }
@@ -146,6 +152,24 @@ test("releasePlanGate is a no-op when phase !== planning", async () => {
   expect(h.setPhaseCalls).toHaveLength(0);
   expect(h.sent).toHaveLength(0);
   expect(h.emitted).toHaveLength(0);
+});
+
+test("failed Go invalidates attention when approval becomes available again", async () => {
+  const inFlight: boolean[] = [];
+  const h = harness({
+    session: sess(),
+    gate: { approved: true },
+    onEvent: (event) => {
+      if (event === "session:attention-changed") inFlight.push(h.svc.isPlanReleaseInFlight("s1"));
+    },
+  });
+  spyOn(h.svc, "resumeAndReply").mockResolvedValue(false);
+  expect(await h.svc.releasePlanGate("s1")).toBe(false);
+  expect(inFlight).toEqual([true, false]);
+  expect(h.emitted).toEqual([
+    { event: "session:attention-changed", data: { id: "s1" } },
+    { event: "session:attention-changed", data: { id: "s1" } },
+  ]);
 });
 
 test("releasePlanGate is a no-op for unknown id", async () => {

@@ -546,7 +546,7 @@ pub struct WaitArgs {
 pub enum WaitState {
     /// The agent or its plan gate waits on an answer
     NeedsInput,
-    /// The plan gate approved the plan; `shepherd go` releases it
+    /// A native or Shepherd plan approval is awaiting the operator
     PlanReady,
     /// The session has a pull request (open or merged)
     Pr,

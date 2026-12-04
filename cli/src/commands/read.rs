@@ -6,7 +6,9 @@ use serde_json::json;
 
 use super::{VersionCheck, label, list_sessions, warn_mismatch};
 use crate::api::Client;
-use crate::api::types::{Session, SessionAttentionRequest, SessionMessages};
+use crate::api::types::{
+    Session, SessionAttentionRequest, SessionAttentionSnapshot, SessionMessages,
+};
 use crate::error::{CliError, Exit, Op, Result, Scope, api_error};
 use crate::output::{self, Mode, ago, or_dash};
 use crate::{CLI_VERSION, Ctx, resolve};
@@ -53,17 +55,24 @@ pub async fn attention(ctx: &mut Ctx<'_>, sessions: &[String]) -> Result<()> {
         .collect::<Result<Vec<_>>>()?;
 
     ctx.guard()?;
-    let snapshot = match ctx
-        .client
-        .get_session_attention()
-        .body(SessionAttentionRequest { session_ids })
-        .send()
-        .await
-    {
-        Ok(response) => response.into_inner(),
-        Err(error) => return Err(api_error(error, ATTENTION).await),
-    };
+    let snapshot = attention_snapshot(
+        &ctx.client,
+        SessionAttentionRequest { session_ids },
+        ATTENTION,
+    )
+    .await?;
     output::json(&mut ctx.io.stdout, &snapshot)
+}
+
+pub(super) async fn attention_snapshot(
+    client: &Client,
+    request: SessionAttentionRequest,
+    op: Op,
+) -> Result<SessionAttentionSnapshot> {
+    match client.get_session_attention().body(request).send().await {
+        Ok(response) => Ok(response.into_inner()),
+        Err(error) => Err(api_error(error, op).await),
+    }
 }
 
 pub async fn sessions_list(ctx: &mut Ctx<'_>, all: bool) -> Result<()> {

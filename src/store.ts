@@ -5013,12 +5013,14 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
   }
 
   /** One verified publication per session. A retry or cache refresh cannot replace it. */
-  recordResearchResultUrl(id: string, repoPath: string, branch: string, url: string): void {
-    this.db.run(
-      `UPDATE sessions SET researchResultUrl = ?
+  recordResearchResultUrl(id: string, repoPath: string, branch: string, url: string): boolean {
+    return (
+      this.db.run(
+        `UPDATE sessions SET researchResultUrl = ?
        WHERE id = ? AND repoPath = ? AND branch = ? AND research = 1
          AND status != 'archived' AND researchResultUrl IS NULL`,
-      [url, id, repoPath, branch],
+        [url, id, repoPath, branch],
+      ).changes === 1
     );
   }
 
@@ -5075,15 +5077,25 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     repoPath: string,
     receipt: ResearchIssueReceipt,
     url: string,
-  ): string | null {
+  ): { url: string; changed: boolean } | null {
+    const encoded = JSON.stringify(receipt);
     const row = this.db
       .query<{ url: string }, [string, string, string, string]>(
-        `UPDATE sessions SET researchResultUrl = COALESCE(researchResultUrl, ?)
+        `UPDATE sessions SET researchResultUrl = ?
          WHERE id = ? AND repoPath = ? AND research = 1 AND researchIssuePublication = ?
+           AND researchResultUrl IS NULL
          RETURNING researchResultUrl AS url`,
       )
-      .get(url, id, repoPath, JSON.stringify(receipt));
-    return row?.url ?? null;
+      .get(url, id, repoPath, encoded);
+    if (row) return { url: row.url, changed: true };
+    const existing = this.db
+      .query<{ url: string }, [string, string, string]>(
+        `SELECT researchResultUrl AS url FROM sessions
+         WHERE id = ? AND repoPath = ? AND research = 1 AND researchIssuePublication = ?
+           AND researchResultUrl IS NOT NULL`,
+      )
+      .get(id, repoPath, encoded);
+    return existing ? { url: existing.url, changed: false } : null;
   }
 
   getSessionAttention(id: string, repoPath: string) {

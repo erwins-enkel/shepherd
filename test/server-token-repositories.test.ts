@@ -447,12 +447,15 @@ test("repo boundary: live events filter foreign payloads and disconnect on a cha
     });
     await socketEvent(ws, "open");
     deps.events.emit("session:status", { id: sessions[1]!.id, secret: "other repo" });
+    deps.events.emit("session:attention-changed", { id: sessions[1]!.id });
+    deps.events.emit("session:attention-changed", { id: sessions[0]!.id });
     deps.events.emit("unknown:event", { id: sessions[0]!.id, secret: "global" });
     deps.events.emit("held:changed", { count: 100 });
     deps.events.emit("session:status", { id: sessions[0]!.id, marker: "last" });
     await delivered;
     expect(messages).toEqual([
       { event: "terminal:owners", data: { owners: {} } },
+      { event: "session:attention-changed", data: { id: sessions[0]!.id } },
       { event: "held:changed", data: { count: 0 } },
       { event: "session:status", data: { id: sessions[0]!.id, marker: "last" } },
     ]);

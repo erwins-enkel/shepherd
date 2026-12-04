@@ -268,6 +268,7 @@ export const reviewFeedbackItems: ReviewFeedbackRow[] = [
 
 /** [event, payload] pairs, null branches included. */
 export const cliSessionEvents: [string, unknown][] = [
+  ["session:attention-changed", { id: "00000000-0000-4000-8000-000000000001" }],
   ["session:epic-draft", epicDraft],
   [
     "session:epic-draft",

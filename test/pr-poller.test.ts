@@ -4751,6 +4751,8 @@ test.each(["sweep", "archive"])(
         },
         { cache },
       );
+      const results: (string | null | undefined)[] = [];
+      poller.onResearchResult = (id) => results.push(store.getResearchResultState(id)?.url);
 
       await poller.tick();
       expect(poller.get(session.id)?.number).toBe(31);
@@ -4784,6 +4786,9 @@ test.each(["sweep", "archive"])(
         store.archive(session.id);
       }
       expect(requests).toHaveLength(3);
+      expect(results).toEqual([candidates[1]!.url]);
+      await poller.pollNow(session.id, { forceResearchReport: true });
+      expect(results).toEqual([candidates[1]!.url]);
       expect(requests[2]).toContain(31);
       expect(store.getSessionGitCache(session.id)).toBeNull();
       const reopened = new SessionStore(dbPath);

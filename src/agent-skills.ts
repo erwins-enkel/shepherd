@@ -12,6 +12,10 @@ import { resolve } from "node:path";
  * `permissions.additionalDirectories` SETTING does not load skills, so the flag is required).
  * That works in any repo without writing to the operator's tree or the user's checkout.
  *
+ * The dir sits inside the install's git repo, which Claude Code never trusted, so it would ask at
+ * every startup whether to trust it (#4329). SessionService pre-seeds trust for exactly this dir
+ * (never the repo root) in the spawn's `.claude.json` — see `seedAgentSkillsTrust`.
+ *
  * Codex spawns get none of this (no `--add-dir`, no skill loading), which is why
  * composeSystemPromptBlocks keeps the corresponding blocks resident for that provider.
  */

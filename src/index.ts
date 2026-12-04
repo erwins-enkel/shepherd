@@ -1259,6 +1259,8 @@ const service = new SessionService({
   capacity: (s) => (s.agentProvider !== "codex" ? Promise.resolve(true) : codexReady()),
   store,
   prepareMembraneState,
+  // #4329: pre-trust exactly the `--add-dir` agent-skills dir (never the install repo root).
+  trustAgentSkillsDir: ensureRepoRootTrusted,
   prepareMembraneMiseConfig,
   prepareMembraneGhHosts,
   ghHostsRefresh: ghHostsRefresher,

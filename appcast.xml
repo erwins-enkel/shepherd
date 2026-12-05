@@ -3,12 +3,12 @@
     <channel>
         <title>Shepherd</title>
         <item>
-            <title>2.9.0-nightly.2921</title>
-            <pubDate>Thu, 03 Dec 2026 04:34:42 +0000</pubDate>
-            <sparkle:version>2921</sparkle:version>
-            <sparkle:shortVersionString>2.9.0-nightly.2921</sparkle:shortVersionString>
+            <title>2.9.0-nightly.2930</title>
+            <pubDate>Sat, 05 Dec 2026 14:02:42 +0000</pubDate>
+            <sparkle:version>2930</sparkle:version>
+            <sparkle:shortVersionString>2.9.0-nightly.2930</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/erwins-enkel/shepherd/releases/download/macos-nightly-2921/Shepherd-2921.zip" length="67036550" type="application/octet-stream" sparkle:edSignature="/Dn1cFyppA/mdQtjwZoUV39ytDesyYSqxORhV0ZhIcnF8HUdyZo099Aab5ud3GGL/R704UfZuFTwQsgcal/aAA=="/>
+            <enclosure url="https://github.com/erwins-enkel/shepherd/releases/download/macos-nightly-2930/Shepherd-2930.zip" length="67572400" type="application/octet-stream" sparkle:edSignature="m312yYxYJPGXhGeJKbMLKB3eAeXS5XuFBHBuf7A5Ze7d887qaZFqkuKo4kTQrV9MCstfJbU3ZhD9uD/nXDr3Dw=="/>
         </item>
     </channel>
 </rss>

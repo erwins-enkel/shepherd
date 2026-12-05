@@ -109,7 +109,18 @@ test("execGitGroup kills the whole process group at its timeout", async () => {
   expect(err.message).toBe("git hang timed out after 500ms");
   expect(Date.now() - started).toBeLessThan(5_000);
   const child = Number(readFileSync(pidFile, "utf8").trim());
-  expect(() => process.kill(child, 0)).toThrow();
+  // SIGKILL is async: the orphaned grandchild lingers as a zombie until init reaps it.
+  const alive = () => {
+    try {
+      process.kill(child, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const deadline = Date.now() + 3_000;
+  while (alive() && Date.now() < deadline) await Bun.sleep(25);
+  expect(alive()).toBe(false);
 });
 
 test("resolveWorktreePin finds the admin dir from the trusted repo path", async () => {

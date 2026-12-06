@@ -150,7 +150,13 @@ import { refreshAgentScope, stopAgentScopes } from "./agent-scope";
 import { reapHeavyScopes, refreshHeavyScope } from "./heavy-scope";
 import { PluginUpdateService } from "./plugin-update";
 import { RestartService } from "./restart";
-import { DiagnosticsService, defaultReadHerdrFleet, nextDiagnosticsDelay } from "./diagnostics";
+import {
+  DIAGNOSTICS_ACCEPTED_SETTING,
+  DiagnosticsService,
+  defaultReadHerdrFleet,
+  nextDiagnosticsDelay,
+  parseAcceptedChecks,
+} from "./diagnostics";
 import { homedir } from "node:os";
 import { detectBackend, resolveProfile, safeRealpath } from "./sandbox";
 import { readMembraneLaunchFacts } from "./membrane-launch";
@@ -4460,6 +4466,10 @@ setTimeout(
 // delayed boot kick + a 6h background re-check keep the UI's health pip live with
 // no client polling — the request path otherwise reads the TTL snapshot.
 const diagnostics = new DiagnosticsService({
+  // Operator-accepted checks (#4313), persisted so an acceptance survives a restart.
+  readAccepted: () => parseAcceptedChecks(store.getSetting(DIAGNOSTICS_ACCEPTED_SETTING)),
+  writeAccepted: (accepted) =>
+    store.setSetting(DIAGNOSTICS_ACCEPTED_SETTING, JSON.stringify(accepted)),
   readComposeOrphans: () => composeCleanup.countOrphans(),
   readPostgres: () => postgres.status(),
   // Live snapshot-cell health for `preview_probes` — the SHARED reaper, so the

@@ -7,7 +7,8 @@ use serde_json::{Map, Value};
 use super::{VersionCheck, print_done, repo_path};
 use crate::Ctx;
 use crate::api::types::{
-    DiagnosticsSnapshot, RepoConfig, RepoConfigPatch, SettingsPatch, SettingsPatchResult,
+    DiagnosticCheck, DiagnosticsSnapshot, RepoConfig, RepoConfigPatch, SettingsPatch,
+    SettingsPatchResult,
 };
 use crate::api::{Client, ClientInfo};
 use crate::cli::{DiagnoseCmd, RepoConfigCmd, SettingsCmd};
@@ -22,6 +23,8 @@ const REPO_CONFIG: Op = Op::new("repo-config", Scope::Full);
 const REPO_CONFIG_SET: Op = Op::new("repo-config set", Scope::Full);
 const DIAGNOSE: Op = Op::new("diagnose", Scope::Full);
 const DIAGNOSE_FIX: Op = Op::new("diagnose fix", Scope::Full);
+const DIAGNOSE_ACCEPT: Op = Op::new("diagnose accept", Scope::Full);
+const DIAGNOSE_UNACCEPT: Op = Op::new("diagnose unaccept", Scope::Full);
 
 /// The one setting that is a secret: it may only arrive on stdin.
 const SECRET_KEY: &str = "anthropicApiKey";
@@ -274,9 +277,44 @@ pub async fn diagnose(ctx: &mut Ctx<'_>, refresh: bool, cmd: Option<DiagnoseCmd>
             };
             print_snapshot(ctx, &snapshot, Some(&id))?;
         }
+        Some(DiagnoseCmd::Accept { check: id }) => {
+            let result = ctx
+                .client
+                .accept_diagnostic()
+                .body_map(|b| b.check_id(id.clone()))
+                .send()
+                .await;
+            let snapshot = match result {
+                Ok(s) => s.into_inner(),
+                Err(e) => return Err(api_error(e, DIAGNOSE_ACCEPT).await),
+            };
+            print_snapshot(ctx, &snapshot, Some(&id))?;
+        }
+        Some(DiagnoseCmd::Unaccept { check: id }) => {
+            let result = ctx
+                .client
+                .unaccept_diagnostic()
+                .body_map(|b| b.check_id(id.clone()))
+                .send()
+                .await;
+            let snapshot = match result {
+                Ok(s) => s.into_inner(),
+                Err(e) => return Err(api_error(e, DIAGNOSE_UNACCEPT).await),
+            };
+            print_snapshot(ctx, &snapshot, Some(&id))?;
+        }
     }
     check.finish(ctx.io).await;
     Ok(())
+}
+
+/// A check's state, marked when the operator accepted it (#4313).
+fn state_label(c: &DiagnosticCheck) -> String {
+    if c.accepted == Some(true) {
+        format!("{} (accepted)", c.state)
+    } else {
+        c.state.to_string()
+    }
 }
 
 /// The snapshot as JSON, or a table (only `only`'s row after a fix) and the overall state.
@@ -298,7 +336,7 @@ fn print_snapshot(
             &mut t,
             [
                 c.id.clone(),
-                c.state.to_string(),
+                state_label(c),
                 c.hint_key.clone(),
                 or_dash(c.remediation.as_ref().or(c.fix_action_key.as_ref())),
             ],

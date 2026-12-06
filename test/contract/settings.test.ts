@@ -20,6 +20,7 @@ import { config } from "../../src/config";
 import { configRepo, git as configGit } from "../helpers/repo-config-git";
 import { instanceIdentity } from "../../src/remote-instances/identity";
 import { invalidateRepoConfigFile } from "../../src/repo-config-file";
+import { DiagnosticsAcceptError } from "../../src/diagnostics";
 import { firstRun } from "../../src/first-run";
 import { diagnostic } from "./settings-fixtures";
 import { generateKeyPairSync } from "node:crypto";
@@ -493,6 +494,45 @@ test("diagnostics current, refresh, fix and all refusal statuses", async () => {
     await request("POST", "/api/diagnostics/fix", 502, { checkId: "broken" });
     s.deps.diagnostics = undefined;
     await request("POST", "/api/diagnostics/fix", 503, { checkId: "bun" });
+  } finally {
+    s.deps.diagnostics = saved;
+  }
+});
+test("diagnostics accept/unaccept and refusal statuses", async () => {
+  const saved = s.deps.diagnostics;
+  const accepted = {
+    ...diagnostic,
+    checks: diagnostic.checks.map((c) => ({ ...c, accepted: true as const })),
+  };
+  try {
+    const answer = async (id: string) => {
+      if (id === "unknown") throw new DiagnosticsAcceptError("unknown");
+      if (id === "fine") throw new DiagnosticsAcceptError("not-acceptable");
+      return accepted;
+    };
+    s.deps.diagnostics = {
+      current: async () => diagnostic,
+      check: async () => diagnostic,
+      fix: async () => diagnostic,
+      accept: answer,
+      unaccept: answer,
+    } as never;
+    const frames = await collectEvents(s, token, async () => {
+      expect(await request("POST", "/api/diagnostics/accept", 200, { checkId: "bun" })).toEqual(
+        accepted,
+      );
+    });
+    const frame = frames.find((f) => f.event === "diagnostics:status");
+    expect(frame).toBeDefined();
+    validateEvent("diagnostics:status", frame!.data);
+    await request("POST", "/api/diagnostics/unaccept", 200, { checkId: "bun" });
+    await request("POST", "/api/diagnostics/accept", 400, {});
+    await request("POST", "/api/diagnostics/accept", 404, { checkId: "unknown" });
+    await request("POST", "/api/diagnostics/accept", 409, { checkId: "fine" });
+    await request("POST", "/api/diagnostics/unaccept", 400, {});
+    s.deps.diagnostics = undefined;
+    await request("POST", "/api/diagnostics/accept", 503, { checkId: "bun" });
+    await request("POST", "/api/diagnostics/unaccept", 503, { checkId: "bun" });
   } finally {
     s.deps.diagnostics = saved;
   }

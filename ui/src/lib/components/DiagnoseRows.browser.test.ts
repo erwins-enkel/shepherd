@@ -575,3 +575,61 @@ describe("DiagnoseRows clear-state contrast", () => {
     });
   }
 });
+
+describe("DiagnoseRows accepted checks (#4313)", () => {
+  it("offers Accept on warning/error rows only, and only with a handler", () => {
+    render(DiagnoseRows, {
+      props: {
+        onaccept: vi.fn(),
+        checks: [
+          check({ id: "a", state: "warning" }),
+          check({ id: "b", state: "error" }),
+          check({ id: "c", state: "ok" }),
+          check({ id: "d", state: "optional" }),
+        ],
+      },
+    });
+    expect(page.getByRole("button", { name: m.diagnostics_accept() }).elements()).toHaveLength(2);
+    expect(document.querySelector(".summary")).toBeNull();
+  });
+
+  it("renders no Accept button without onaccept (onboarding)", () => {
+    render(DiagnoseRows, { props: { checks: [check({ state: "warning" })] } });
+    expect(page.getByRole("button", { name: m.diagnostics_accept() }).elements()).toHaveLength(0);
+  });
+
+  it("accepts an open row and revokes an accepted one", async () => {
+    const onaccept = vi.fn(async () => {});
+    render(DiagnoseRows, {
+      props: {
+        onaccept,
+        checks: [
+          check({ id: "open", state: "warning" }),
+          check({ id: "done", state: "error", accepted: true }),
+        ],
+      },
+    });
+    await page.getByRole("button", { name: m.diagnostics_accept() }).click();
+    expect(onaccept).toHaveBeenLastCalledWith("open", true);
+    await page.getByRole("button", { name: m.diagnostics_unaccept() }).click();
+    expect(onaccept).toHaveBeenLastCalledWith("done", false);
+  });
+
+  it("labels an accepted row and counts open vs accepted", () => {
+    render(DiagnoseRows, {
+      props: {
+        onaccept: vi.fn(),
+        checks: [
+          check({ id: "open", state: "warning" }),
+          check({ id: "done", state: "error", accepted: true }),
+          check({ id: "fine", state: "ok" }),
+        ],
+      },
+    });
+    const words = [...document.querySelectorAll(".state-word")].map((e) => e.textContent?.trim());
+    expect(words).toContain(m.diagnostics_state_accepted({ state: m.diagnostics_state_error() }));
+    expect(document.querySelector(".summary")?.textContent?.trim()).toBe(
+      m.diagnostics_summary_accepted({ open: 1, accepted: 1 }),
+    );
+  });
+});

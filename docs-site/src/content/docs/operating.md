@@ -203,6 +203,21 @@ the package-manager store reclaim, which doesn't depend on process data. Idle-st
 behaves the same way; see `SHEPHERD_PREVIEW_IDLE_STOP_MS` in
 [Configuration](/reference/configuration/).
 
+## Accepting a diagnostics check
+
+Some Settings → Diagnose checks warn about something you have decided not to use — the
+egress firewall for sandboxed sessions, for example. A warning or problem row has an
+**Accept** button for that case. An accepted check:
+
+- stops raising the Diagnose indicator on the gear / Menu tab and its menu entry;
+- keeps its own state, shown as **Accepted · Warning** (or **· Problem**) — nothing on the
+  host or in your security settings changes;
+- comes back when the check reports a different cause, and the acceptance is dropped once the
+  check reports OK, so a later recurrence shows again.
+
+**Revoke** on the row undoes it. A line above the checks counts open and accepted ones. From
+a terminal: `shepherd diagnose accept <check>` and `shepherd diagnose unaccept <check>`.
+
 ## Agent CLIs managed by mise
 
 If `claude` or `codex` is managed by [mise](https://mise.jdx.dev), Shepherd works

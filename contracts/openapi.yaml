@@ -8820,6 +8820,8 @@ components:
           type: object
           additionalProperties:
             type: string
+        accepted:
+          type: boolean
     DiagnosticsSnapshot:
       type: object
       additionalProperties: true
@@ -8837,6 +8839,14 @@ components:
         overall:
           $ref: "#/components/schemas/DiagnosticState"
     DiagnosticsFix:
+      type: object
+      additionalProperties: false
+      required:
+        - checkId
+      properties:
+        checkId:
+          type: string
+    DiagnosticsAccept:
       type: object
       additionalProperties: false
       required:
@@ -15762,6 +15772,78 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "503":
+          description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/diagnostics/accept:
+    post:
+      operationId: acceptDiagnostic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiagnosticsAccept"
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiagnosticsSnapshot"
+        "400":
+          description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/diagnostics/unaccept:
+    post:
+      operationId: unacceptDiagnostic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiagnosticsAccept"
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiagnosticsSnapshot"
+        "400":
+          description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "503":
           description: Handler refusal; see the verified status matrix.
           content:

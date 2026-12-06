@@ -404,6 +404,16 @@ pub enum DiagnoseCmd {
         /// Check id as `shepherd diagnose` prints it
         check: String,
     },
+    /// Accept a warning/error check: it stops counting toward `overall`; its state is unchanged
+    Accept {
+        /// Check id as `shepherd diagnose` prints it
+        check: String,
+    },
+    /// Revoke a check's acceptance so it counts toward `overall` again
+    Unaccept {
+        /// Check id as `shepherd diagnose` prints it
+        check: String,
+    },
 }
 
 #[derive(Debug, Subcommand)]

@@ -238,6 +238,92 @@ export interface DiagnosticsDeps {
    *  a `warning`, else `optional`. Default `() => false`; wire in `index.ts` alongside
    *  `anyForgeRepo` once the repo setting exists. */
   anySharedBrowserEnabled?: () => boolean;
+  /** Read the operator's accepted checks (#4313) as `{ [checkId]: hintKey }`. Default: an in-memory
+   *  map (tests / unwired); `index.ts` persists it in the settings table. */
+  readAccepted?: () => AcceptedChecks;
+  /** Persist the accepted-checks map. Called only when it actually changes. */
+  writeAccepted?: (accepted: AcceptedChecks) => void;
+}
+
+/** #4313: operator-accepted checks, `checkId → hintKey`. One entry per check id; it applies only
+ *  while the live check still carries that hintKey, so a different cause resurfaces. */
+export type AcceptedChecks = Record<string, string>;
+
+/** Settings-table key holding the JSON-encoded {@link AcceptedChecks}. */
+export const DIAGNOSTICS_ACCEPTED_SETTING = "diagnosticsAccepted";
+
+/** Parse the persisted accepted-checks JSON; anything but a string→string object reads as none. */
+export function parseAcceptedChecks(raw: string | null): AcceptedChecks {
+  if (!raw) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+  const out: AcceptedChecks = {};
+  for (const [id, hint] of Object.entries(parsed)) if (typeof hint === "string") out[id] = hint;
+  return out;
+}
+
+/** Why `accept()` refused: `unknown` — no such check in the snapshot; `not-acceptable` — the check is
+ *  `ok`/`optional`, so there is nothing to accept. */
+export class DiagnosticsAcceptError extends Error {
+  constructor(readonly reason: "unknown" | "not-acceptable") {
+    super(`cannot accept diagnostics check: ${reason}`);
+  }
+}
+
+/** Only a real problem can be accepted — never `ok` or the informational `optional`. */
+function isAcceptableState(state: DiagnosticState): boolean {
+  return state === "warning" || state === "error";
+}
+
+/**
+ * Derive the operator-facing view of a probe result (#4313): mark each acceptable check whose
+ * accepted hintKey still matches as `accepted: true`, and compute `overall` over the rest only.
+ * Display-only — every `state` is passed through unchanged. Returns fresh check objects; the input
+ * is never mutated.
+ */
+export function applyAcceptance(
+  checks: readonly DiagnosticCheck[],
+  accepted: AcceptedChecks,
+): { checks: DiagnosticCheck[]; overall: DiagnosticState } {
+  const out = checks.map((c) => {
+    const next: DiagnosticCheck = { ...c };
+    delete next.accepted; // a stale flag from an earlier derivation never survives
+    if (isAcceptableState(c.state) && accepted[c.id] === c.hintKey) next.accepted = true;
+    return next;
+  });
+  return { checks: out, overall: worstOf(out.filter((c) => !c.accepted)) };
+}
+
+/** Drop the acceptance of every check that probed `ok` — the problem is fixed, so a later recurrence
+ *  alerts again. Absent rows and `optional` (couldn't check) keep theirs. Returns the input map
+ *  itself when nothing changed, so callers can skip the write by identity. */
+export function pruneAccepted(
+  checks: readonly DiagnosticCheck[],
+  accepted: AcceptedChecks,
+): AcceptedChecks {
+  const fixed = checks.filter((c) => c.state === "ok" && c.id in accepted).map((c) => c.id);
+  if (fixed.length === 0) return accepted;
+  const next = { ...accepted };
+  for (const id of fixed) delete next[id];
+  return next;
+}
+
+/** Resolve the accepted-checks store: the injected read/write, else an in-memory map (tests /
+ *  unwired). Kept out of the constructor like the other `resolve*Deps` helpers. */
+function resolveAcceptedDeps(deps: DiagnosticsDeps): {
+  readAccepted: () => AcceptedChecks;
+  writeAccepted: (accepted: AcceptedChecks) => void;
+} {
+  let current: AcceptedChecks = {};
+  return {
+    readAccepted: deps.readAccepted ?? (() => current),
+    writeAccepted: deps.writeAccepted ?? ((a) => (current = a)),
+  };
 }
 
 /**
@@ -1294,6 +1380,8 @@ export class DiagnosticsService {
   private probeHealth: () => { state: "none" | "stale" | "fresh"; driven: boolean };
   private resolveChromium: () => Promise<string | null>;
   private anySharedBrowserEnabled: () => boolean;
+  private readAccepted: () => AcceptedChecks;
+  private writeAccepted: (accepted: AcceptedChecks) => void;
   private last: DiagnosticsSnapshot | null = null;
   private lastAt = 0;
 
@@ -1367,6 +1455,9 @@ export class DiagnosticsService {
     const chromium = resolveChromiumDeps(deps);
     this.resolveChromium = chromium.resolveChromium;
     this.anySharedBrowserEnabled = chromium.anySharedBrowserEnabled;
+    const acceptedStore = resolveAcceptedDeps(deps);
+    this.readAccepted = acceptedStore.readAccepted;
+    this.writeAccepted = acceptedStore.writeAccepted;
   }
 
   /**
@@ -1930,14 +2021,47 @@ export class DiagnosticsService {
       const cmd = autoFixCommandFor(c.hintKey);
       if (cmd) c.remediation = cmd;
     }
+    const accepted = this.readAccepted();
+    const pruned = pruneAccepted(checks, accepted);
+    if (pruned !== accepted) this.writeAccepted(pruned);
     const snapshot: DiagnosticsSnapshot = {
-      checks,
+      ...applyAcceptance(checks, pruned),
       generatedAt: now,
-      overall: worstOf(checks),
     };
     this.last = snapshot;
     this.lastAt = now;
     return snapshot;
+  }
+
+  /** Accept `checkId`'s current problem (#4313): store its live `hintKey`, then return the cached
+   *  snapshot re-derived (no re-probe). Throws {@link DiagnosticsAcceptError} for an unknown id or a
+   *  check that is not `warning`/`error`. */
+  async accept(checkId: string, now: number): Promise<DiagnosticsSnapshot> {
+    const snapshot = await this.current(now);
+    const check = snapshot.checks.find((c) => c.id === checkId);
+    if (!check) throw new DiagnosticsAcceptError("unknown");
+    if (!isAcceptableState(check.state)) throw new DiagnosticsAcceptError("not-acceptable");
+    this.writeAccepted({ ...this.readAccepted(), [checkId]: check.hintKey });
+    return this.rederive(snapshot);
+  }
+
+  /** Revoke `checkId`'s acceptance (idempotent), then return the cached snapshot re-derived. */
+  async unaccept(checkId: string, now: number): Promise<DiagnosticsSnapshot> {
+    const snapshot = await this.current(now);
+    const accepted = this.readAccepted();
+    if (checkId in accepted) {
+      const next = { ...accepted };
+      delete next[checkId];
+      this.writeAccepted(next);
+    }
+    return this.rederive(snapshot);
+  }
+
+  /** Re-apply the stored acceptance to an existing snapshot and make it the cached one. */
+  private rederive(snapshot: DiagnosticsSnapshot): DiagnosticsSnapshot {
+    const next = { ...snapshot, ...applyAcceptance(snapshot.checks, this.readAccepted()) };
+    this.last = next;
+    return next;
   }
 
   /** TTL-cached read: returns the cached snapshot when fresh, else re-`check`s. */

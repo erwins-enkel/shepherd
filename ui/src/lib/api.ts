@@ -2837,6 +2837,21 @@ export async function fixDiagnostic(checkId: string): Promise<DiagnosticsSnapsho
   return r.json();
 }
 
+/** Accept (or revoke the acceptance of) a warning/error diagnostics check (#4313) and return the
+ *  re-derived snapshot. Display-only on the server; throws on a non-2xx. */
+export async function setDiagnosticAccepted(
+  checkId: string,
+  accepted: boolean,
+): Promise<DiagnosticsSnapshot> {
+  const r = await fetch(`/api/diagnostics/${accepted ? "accept" : "unaccept"}`, {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ checkId }),
+  });
+  if (!r.ok) throw await failed(r, "diagnostics accept");
+  return r.json();
+}
+
 /** The explicit UI confirmation includes the exact local versions the operator saw. */
 export async function restartHerdrServer(runtime: HerdrRuntimeStatus): Promise<void> {
   await postJson(

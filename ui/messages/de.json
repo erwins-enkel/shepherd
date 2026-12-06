@@ -9669,5 +9669,21 @@
   "buildqueue_plan_stalled_hint": "Startet nach der Planfreigabe.",
   "feat_plan_gate_bar_title": "Gestoppter Plan: eine Leiste mit allen Entscheidungen",
   "feat_plan_gate_bar_body": "Hat die Planprüfung ihr Rundenlimit erreicht, zeigt die Session jetzt eine Leiste über dem Terminal: was passiert ist, die offenen Befunde des Prüfers und alle Aktionen an einem Ort – Befunde senden, Plan erneut prüfen, Nachricht an den Agenten, Plan öffnen oder selbst übernehmen. Unter den Aktionen steht, was jede bewirkt.",
-  "drain_config_fetch_failing": "Repo-Regeln: Abruf des Default-Branch ist {failures}-mal in Folge fehlgeschlagen. Nächster Versuch um {time}."
+  "drain_config_fetch_failing": "Repo-Regeln: Abruf des Default-Branch ist {failures}-mal in Folge fehlgeschlagen. Nächster Versuch um {time}.",
+  "diagnostics_accept": "Akzeptieren",
+  "diagnostics_unaccept": "Widerrufen",
+  "diagnostics_state_accepted": "Akzeptiert · {state}",
+  "diagnostics_summary_accepted": "{open} offen · {accepted} akzeptiert",
+  "diagnostics_accept_failed": "Prüfung konnte nicht akzeptiert werden. Versuche es erneut.",
+  "diagnostics_unaccept_failed": "Akzeptanz konnte nicht widerrufen werden. Versuche es erneut.",
+  "diagnostics_accept_tip_title": "Diese Prüfung akzeptieren",
+  "diagnostics_accept_tip_summary": "Für den Fall, dass du das Geprüfte bewusst nicht nutzen möchtest.",
+  "diagnostics_accept_tip_effect_label": "Wirkung",
+  "diagnostics_accept_tip_effect": "Die Prüfung löst keinen Diagnose-Indikator und keinen Menüeintrag mehr aus. Am Host und an deinen Sicherheitseinstellungen ändert sich nichts.",
+  "diagnostics_accept_tip_return_label": "Taucht wieder auf",
+  "diagnostics_accept_tip_return": "Wenn die Prüfung eine andere Ursache meldet. Sobald sie OK meldet, verfällt die Akzeptanz – ein späteres Wiederauftreten wird wieder angezeigt.",
+  "diagnostics_accept_tip_undo_label": "Rückgängig",
+  "diagnostics_accept_tip_undo": "Hier jederzeit widerrufen.",
+  "feat_diagnostics_accept_title": "Diagnosewarnung akzeptieren, die du nicht brauchst",
+  "feat_diagnostics_accept_body": "Unter Einstellungen → Diagnose hat eine Warnung oder ein Problem jetzt einen Akzeptieren-Button – etwa für die Egress-Firewall, wenn du sie bewusst nicht nutzt. Die Prüfung löst dann keinen Diagnose-Indikator mehr aus; ihr Zustand bleibt sichtbar, deine Konfiguration unverändert. Sie taucht wieder auf, wenn sich die Ursache ändert, und die Akzeptanz verfällt, sobald die Prüfung OK meldet. Jederzeit widerrufbar; in der CLI gibt es shepherd diagnose accept und unaccept."
 }

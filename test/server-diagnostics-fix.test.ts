@@ -26,7 +26,7 @@ function deps(
       current: async () => SNAPSHOT,
       check: async () => SNAPSHOT,
       fix,
-    } as Pick<DiagnosticsService, "current" | "check" | "fix">,
+    } as unknown as AppDeps["diagnostics"],
   };
 }
 

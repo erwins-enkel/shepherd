@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { getDiagnostics, fixDiagnostic } from "#lib/api.js";
+  import { getDiagnostics, fixDiagnostic, setDiagnosticAccepted } from "#lib/api.js";
   import { type DiagnosticCheck } from "#lib/types.js";
   import DiagnoseRows from "#lib/components/DiagnoseRows.svelte";
   import DrainClaimDiagnostics from "./DrainClaimDiagnostics.svelte";
@@ -101,6 +101,19 @@
     }
   }
 
+  // Accept / revoke (#4313): display-only on the server; the store's pip follows the WS push.
+  async function acceptCheck(checkId: string, accepted: boolean) {
+    try {
+      diagChecks = (await setDiagnosticAccepted(checkId, accepted)).checks;
+    } catch {
+      toasts.info(accepted ? m.diagnostics_accept_failed() : m.diagnostics_unaccept_failed(), {
+        alert: true,
+        key: `diagnose-accept:${checkId}`,
+      });
+      throw new Error("accept failed");
+    }
+  }
+
   onMount(async () => {
     // Seed diagnose tab: if no pre-seeded checks from the store, fetch once on mount.
     if (diagChecks === null) {
@@ -118,7 +131,13 @@
   <span class="micro"><HighlightText text={m.diagnostics_title()} {query} /></span>
   <p class="hint"><HighlightText text={m.diagnostics_subtitle()} {query} /></p>
 </div>
-<DiagnoseRows checks={diagChecks} onfix={fixCheck} {onherdrupdate} onask={askAboutCheck} />
+<DiagnoseRows
+  checks={diagChecks}
+  onfix={fixCheck}
+  {onherdrupdate}
+  onask={askAboutCheck}
+  onaccept={acceptCheck}
+/>
 <!-- Client-only: install/standalone state can't come from /api/diagnostics, so this
      row renders independently of the server snapshot's load/fail/empty state. -->
 <PwaInstallRow />

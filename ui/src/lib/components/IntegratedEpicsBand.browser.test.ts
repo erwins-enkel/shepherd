@@ -85,23 +85,26 @@ it("opens for actionable epics, counts only operator turns and sorts stably", as
     [...document.querySelectorAll(".rows .row")].map((el) => el.getAttribute("aria-label")),
   ).toEqual(["Epic 3", "Epic 2", "Epic 4", "Epic 1", "Epic 5", "Epic 6"]);
 });
-it("keeps summary and help visible when collapsed and retains the user choice on refresh", async () => {
+it("hides summary and help when collapsed and retains the user choice on refresh", async () => {
   const { rerender } = await render(IntegratedEpicsBand, {
     ...handlers,
     epics: [epic(1, { landingState: "none" })],
   });
-  await page.getByRole("button", { name: "Epics to land (1)", exact: true }).click();
+  const head = page.getByRole("button", { name: "Epics to land (1)", exact: true });
+  const summary = page.getByText("All sub-tasks done — one final PR brings the work into main.");
+  const help = page.getByRole("button", { name: "How it works", exact: true });
+  await expect.element(summary).toBeInTheDocument();
+  await head.click();
   await rerender({ epics: [epic(1, { landingState: "none", parentTitle: "Refreshed" })] });
   expect(document.querySelector(".row")).toBeNull();
-  await expect
-    .element(page.getByText("All sub-tasks done — one final PR brings the work into main."))
-    .toBeInTheDocument();
-  await expect
-    .element(page.getByRole("button", { name: "How it works", exact: true }))
-    .toBeInTheDocument();
+  await expect.element(summary).not.toBeInTheDocument();
+  await expect.element(help).not.toBeInTheDocument();
+  await head.click();
+  await expect.element(summary).toBeInTheDocument();
+  await expect.element(help).toBeInTheDocument();
 });
 it("opens a structured explanation with a readable hover bridge and Escape dismissal", async () => {
-  await render(IntegratedEpicsBand, { ...handlers, epics: [epic(1)] });
+  await render(IntegratedEpicsBand, { ...handlers, epics: [epic(1)], collapsed: false });
   const trigger = document.querySelector<HTMLButtonElement>(".help")!;
   trigger.dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
   await vi.waitFor(() => expect(document.querySelector(".status-tip:popover-open")).not.toBeNull());

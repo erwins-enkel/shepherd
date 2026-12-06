@@ -51,9 +51,11 @@ struct IOSCompletedEpicsHeader: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityValue(collapsed ? L.t("native_ios_group_collapsed") : L.t("native_ios_group_expanded"))
             .accessibilityIdentifier("herd-epics-to-land")
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { summary; how }
-                VStack(alignment: .leading, spacing: 0) { summary; how }
+            if !collapsed {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { summary; how }
+                    VStack(alignment: .leading, spacing: 0) { summary; how }
+                }
             }
         }
     }

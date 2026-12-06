@@ -743,14 +743,16 @@ what the tool guard calls heavy. Direct paths (`./node_modules/.bin/vitest`) and
 
 ### Settings and diagnostics
 
-| Command                                           | Route                        | Scope  |
-| ------------------------------------------------- | ---------------------------- | ------ |
-| `shepherd settings`                               | `GET /api/settings`          | `full` |
-| `shepherd settings set <key> <value\|->`          | `PATCH /api/settings`        | `full` |
-| `shepherd repo-config [--repo]`                   | `GET /api/repo-config?repo=` | `full` |
-| `shepherd repo-config set <key> <value> [--repo]` | `PUT /api/repo-config?repo=` | `full` |
-| `shepherd diagnose [--refresh]`                   | `GET /api/diagnostics`       | `full` |
-| `shepherd diagnose fix <check>`                   | `POST /api/diagnostics/fix`  | `full` |
+| Command                                           | Route                            | Scope  |
+| ------------------------------------------------- | -------------------------------- | ------ |
+| `shepherd settings`                               | `GET /api/settings`              | `full` |
+| `shepherd settings set <key> <value\|->`          | `PATCH /api/settings`            | `full` |
+| `shepherd repo-config [--repo]`                   | `GET /api/repo-config?repo=`     | `full` |
+| `shepherd repo-config set <key> <value> [--repo]` | `PUT /api/repo-config?repo=`     | `full` |
+| `shepherd diagnose [--refresh]`                   | `GET /api/diagnostics`           | `full` |
+| `shepherd diagnose fix <check>`                   | `POST /api/diagnostics/fix`      | `full` |
+| `shepherd diagnose accept <check>`                | `POST /api/diagnostics/accept`   | `full` |
+| `shepherd diagnose unaccept <check>`              | `POST /api/diagnostics/unaccept` | `full` |
 
 `settings` and `repo-config` print one row per key. Use the key names they print with `set`.
 `set` changes one key per call. The value is read as a JSON literal first (`true`, `80`,
@@ -779,6 +781,11 @@ to branch on it. `--refresh` probes again instead of answering from the cached s
 `diagnose fix <check>` runs that check's fix on the server host, then prints the check as it
 stands after a fresh probe. An unknown check, or one without a fix, exits `6`; a fix that fails on
 the server exits `8`.
+`diagnose accept <check>` marks a warning or error check as accepted: its state stays as it is,
+the table shows it as `<state> (accepted)`, and it no longer counts toward `overall`. Nothing on
+the host changes. The acceptance holds only while the check reports the same hint; a different
+cause shows the check again, and an acceptance is dropped once the check reports `ok`. An unknown
+check exits `5`, an `ok` or `optional` check exits `6`. `diagnose unaccept <check>` revokes it.
 
 ```bash
 shepherd settings set usageHoldPct 80

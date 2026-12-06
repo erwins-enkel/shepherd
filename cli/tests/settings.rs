@@ -353,6 +353,65 @@ async fn diagnose_fix_posts_the_check() {
 }
 
 #[tokio::test]
+async fn diagnose_accept_and_unaccept_post_the_check() {
+    let s = MockServer::start().await;
+    let mut accepted = diagnostics_json();
+    accepted["overall"] = json!("ok");
+    accepted["checks"][1]["accepted"] = json!(true);
+    for op in ["accept", "unaccept"] {
+        Mock::given(method("POST"))
+            .and(path(format!("/api/diagnostics/{op}")))
+            .and(body_json(json!({"checkId": "herdr"})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(accepted.clone()))
+            .expect(1)
+            .mount(&s)
+            .await;
+    }
+    Mock::given(method("POST"))
+        .and(path("/api/diagnostics/accept"))
+        .and(body_json(json!({"checkId": "bun"})))
+        .respond_with(
+            ResponseTemplate::new(409).set_body_json(json!({"error": "check is not acceptable"})),
+        )
+        .mount(&s)
+        .await;
+    let h = Harness {
+        tty: true,
+        ..Harness::new()
+    };
+    assert_eq!(
+        h.run(&["--url", &s.uri(), "diagnose", "accept", "herdr"])
+            .await,
+        0
+    );
+    let text = h.out.text();
+    assert!(
+        text.contains("error (accepted)") && !text.contains("bun"),
+        "{text}"
+    );
+    assert!(text.trim_end().ends_with("overall: ok"), "{text}");
+
+    let h = Harness::new();
+    assert_eq!(
+        h.run(&["--url", &s.uri(), "diagnose", "unaccept", "herdr"])
+            .await,
+        0
+    );
+    assert_eq!(h.json(), accepted);
+
+    let h = Harness::new();
+    let code = h
+        .run(&["--url", &s.uri(), "diagnose", "accept", "bun"])
+        .await;
+    assert_eq!(code, 6);
+    assert!(
+        h.err.text().contains("check is not acceptable"),
+        "{}",
+        h.err.text()
+    );
+}
+
+#[tokio::test]
 async fn tty_settings_and_diagnose_strip_terminal_sequences() {
     let s = MockServer::start().await;
     let mut settings = settings_json();

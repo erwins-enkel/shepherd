@@ -86,6 +86,8 @@ function setup(checks: DiagnosticCheck[] = OK_CHECKS) {
       current: async () => ({ checks, generatedAt: 0, overall: "ok" as const }),
       check: async () => ({ checks, generatedAt: 0, overall: "ok" as const }),
       fix: async () => ({ checks, generatedAt: 0, overall: "ok" as const }),
+      accept: async () => ({ checks, generatedAt: 0, overall: "ok" as const }),
+      unaccept: async () => ({ checks, generatedAt: 0, overall: "ok" as const }),
     },
   };
   return {

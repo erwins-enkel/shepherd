@@ -19,6 +19,11 @@ import {
   parseMemTotal,
   parseSwap,
   proposeHostLimits,
+  applyAcceptance,
+  parseAcceptedChecks,
+  pruneAccepted,
+  DiagnosticsAcceptError,
+  type AcceptedChecks,
   type DiagnosticsDeps,
   type HostCapacityFacts,
   type SandboxEgressFacts,
@@ -188,6 +193,7 @@ function assertPure(check: DiagnosticCheck) {
     "fixActionKey",
     "fixActionParams",
     "hintParams",
+    "accepted",
   ]);
   for (const k of Object.keys(check)) expect(allowed.has(k)).toBe(true);
   expect(typeof check.id).toBe("string");
@@ -2955,5 +2961,120 @@ describe("claude_model_cli advisory", () => {
       const checks = (await svc.check(0)).checks;
       expect(checks.find((c) => c.id === "claude_model_cli")).toBeUndefined();
     });
+  });
+});
+
+// ── accepted checks (#4313) ─────────────────────────────────────────────────────
+describe("diagnostics acceptance", () => {
+  const warn: DiagnosticCheck = { id: "a", state: "warning", hintKey: "hint_a" };
+  const err: DiagnosticCheck = { id: "b", state: "error", hintKey: "hint_b" };
+  const ok: DiagnosticCheck = { id: "c", state: "ok", hintKey: "hint_c" };
+  const opt: DiagnosticCheck = { id: "d", state: "optional", hintKey: "hint_d" };
+
+  it("applyAcceptance marks matching non-ok checks and drops them from overall", () => {
+    const r = applyAcceptance([warn, err, ok], { b: "hint_b" });
+    expect(r.overall).toBe("warning");
+    expect(byId(r.checks, "b")).toEqual({ ...err, accepted: true });
+    expect("accepted" in byId(r.checks, "a")).toBe(false);
+    expect(err).not.toHaveProperty("accepted"); // input untouched
+    expect(applyAcceptance([warn, err], { a: "hint_a", b: "hint_b" }).overall).toBe("ok");
+  });
+
+  it("applyAcceptance ignores a different hintKey and ok/optional states", () => {
+    const r = applyAcceptance([err, ok, opt], { b: "other", c: "hint_c", d: "hint_d" });
+    expect(r.overall).toBe("error");
+    expect(r.checks.some((c) => c.accepted)).toBe(false);
+    // a stale flag on the input never survives re-derivation
+    expect(applyAcceptance([{ ...warn, accepted: true }], {}).checks[0]).toEqual(warn);
+  });
+
+  it("parseAcceptedChecks keeps string entries and tolerates garbage", () => {
+    expect(parseAcceptedChecks(null)).toEqual({});
+    expect(parseAcceptedChecks("{oops")).toEqual({});
+    expect(parseAcceptedChecks("[1]")).toEqual({});
+    expect(parseAcceptedChecks('{"a":"h","b":3}')).toEqual({ a: "h" });
+  });
+
+  it("pruneAccepted drops only ids that probed ok; identity when unchanged", () => {
+    const acc: AcceptedChecks = { a: "hint_a", c: "hint_c", d: "hint_d", gone: "x" };
+    expect(pruneAccepted([warn, ok, opt], acc)).toEqual({ a: "hint_a", d: "hint_d", gone: "x" });
+    const unchanged: AcceptedChecks = { a: "hint_a" };
+    expect(pruneAccepted([warn, ok], unchanged)).toBe(unchanged);
+  });
+
+  function egressDeps(blocking: boolean, store: { v: AcceptedChecks; writes: number }) {
+    let egressOk = false;
+    const deps: DiagnosticsDeps = {
+      ...healthyDeps(),
+      readSandboxEgress: async () => ({
+        sandboxBackend: "bwrap" as const,
+        egress: egressOk
+          ? { backend: "slirp4netns" as const, missingTools: [] }
+          : { backend: null, missingTools: ["slirp4netns"] },
+        autonomousRepos: blocking ? ["repo"] : [],
+      }),
+      readAccepted: () => store.v,
+      writeAccepted: (a) => {
+        store.v = a;
+        store.writes++;
+      },
+    };
+    return { deps, fix: () => (egressOk = true) };
+  }
+
+  it("accept hides a warning from overall without changing its state; unaccept restores it", async () => {
+    const store = { v: {} as AcceptedChecks, writes: 0 };
+    const svc = new DiagnosticsService(egressDeps(false, store).deps);
+    expect((await svc.check(1000)).overall).toBe("warning");
+    const snap = await svc.accept("sandbox_egress", 1000);
+    const row = byId(snap.checks, "sandbox_egress");
+    expect(row.state).toBe("warning");
+    expect(row.accepted).toBe(true);
+    assertPure(row);
+    expect(snap.overall).toBe("ok");
+    expect(store.v).toEqual({ sandbox_egress: "diagnostics_hint_sandbox_egress_missing" });
+    // persists across a fresh probe and the TTL cache
+    expect((await svc.check(2000)).overall).toBe("ok");
+    expect((await svc.current(2000)).overall).toBe("ok");
+    const back = await svc.unaccept("sandbox_egress", 2000);
+    expect(back.overall).toBe("warning");
+    expect(byId(back.checks, "sandbox_egress").accepted).toBeUndefined();
+    expect(store.v).toEqual({});
+  });
+
+  it("a changed hintKey resurfaces the check", async () => {
+    const store = { v: { sandbox_egress: "diagnostics_hint_sandbox_egress_missing" }, writes: 0 };
+    const svc = new DiagnosticsService(egressDeps(true, store).deps);
+    const snap = await svc.check(1000);
+    expect(byId(snap.checks, "sandbox_egress").state).toBe("error");
+    expect(byId(snap.checks, "sandbox_egress").accepted).toBeUndefined();
+    expect(snap.overall).toBe("error");
+    expect(store.writes).toBe(0); // non-matching record is kept, not pruned
+  });
+
+  it("an accepted error can be accepted and auto-clears once the check is ok", async () => {
+    const store = { v: {} as AcceptedChecks, writes: 0 };
+    const { deps, fix } = egressDeps(true, store);
+    const svc = new DiagnosticsService(deps);
+    await svc.check(1000);
+    expect((await svc.accept("sandbox_egress", 1000)).overall).toBe("ok");
+    fix();
+    const snap = await svc.check(2000);
+    expect(byId(snap.checks, "sandbox_egress").state).toBe("ok");
+    expect(store.v).toEqual({});
+  });
+
+  it("accept refuses unknown ids and ok checks", async () => {
+    const svc = new DiagnosticsService(healthyDeps());
+    await svc.check(1000);
+    const reason = (p: Promise<unknown>) =>
+      p.then(
+        () => null,
+        (e: unknown) => (e instanceof DiagnosticsAcceptError ? e.reason : "other"),
+      );
+    expect(await reason(svc.accept("nope", 1000))).toBe("unknown");
+    expect(await reason(svc.accept("bun", 1000))).toBe("not-acceptable");
+    // unaccept is idempotent for an id that was never accepted
+    expect((await svc.unaccept("bun", 1000)).overall).toBe("ok");
   });
 });

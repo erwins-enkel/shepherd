@@ -497,7 +497,7 @@ import type { HerdrUpdateService } from "./herdr-update";
 import type { CodexUpdateService } from "./codex-update";
 import type { PluginUpdateService } from "./plugin-update";
 import type { RestartService } from "./restart";
-import type { DiagnosticsService } from "./diagnostics";
+import { DiagnosticsAcceptError, type DiagnosticsService } from "./diagnostics";
 import type { VerifyKeyResult } from "./verify-key";
 import type { StarPromptStatus } from "./star-prompt";
 import type {
@@ -976,7 +976,7 @@ export interface AppDeps {
    *  absent in environments where it isn't wired (tests). */
   restart?: Pick<RestartService, "apply">;
   /** environment-readiness diagnostics (issue #623); absent in tests that don't wire it. */
-  diagnostics?: Pick<DiagnosticsService, "current" | "check" | "fix">;
+  diagnostics?: Pick<DiagnosticsService, "current" | "check" | "fix" | "accept" | "unaccept">;
   /** Restarts live Claude sessions after a repo's claude.ai-connector switch flips; absent → the
    *  15s tick never runs either (tests), so a flip applies at each session's next resume. */
   connectorRestart?: Pick<
@@ -12030,6 +12030,35 @@ async function handleDiagnosticsFix({ req, parts, deps }: Ctx): Promise<Response
   return json(snapshot);
 }
 
+/** POST /api/diagnostics/accept|unaccept {checkId} (#4313) → mark a warning/error check as
+ *  operator-accepted (or revoke that), return the re-derived snapshot and push it on
+ *  `diagnostics:status` so the TopBar pip follows. Display-only: no probe, fix or config runs.
+ *  Unknown check ⇒ 404, ok/optional check ⇒ 409; unaccept is idempotent. */
+async function handleDiagnosticsAccept({ req, parts, deps }: Ctx): Promise<Response | null> {
+  const action = parts[2];
+  if (!(parts[0] === "api" && parts[1] === "diagnostics" && !parts[3])) return null;
+  if (action !== "accept" && action !== "unaccept") return null;
+  if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
+  if (!deps.diagnostics) return json({ error: "diagnostics unavailable" }, 503);
+  const body = (await readJsonBody(req)) as { checkId?: unknown } | null;
+  const checkId = body?.checkId;
+  if (typeof checkId !== "string" || !checkId) return json({ error: "missing checkId" }, 400);
+  let snapshot;
+  try {
+    snapshot =
+      action === "accept"
+        ? await deps.diagnostics.accept(checkId, Date.now())
+        : await deps.diagnostics.unaccept(checkId, Date.now());
+  } catch (err) {
+    if (!(err instanceof DiagnosticsAcceptError)) throw err;
+    return err.reason === "unknown"
+      ? json({ error: "unknown check" }, 404)
+      : json({ error: "check is not acceptable" }, 409);
+  }
+  deps.events.emit("diagnostics:status", snapshot);
+  return json(snapshot);
+}
+
 /** GET → current "star us on GitHub?" nudge status (safe `{shouldPrompt:false}`
  *  default when the service isn't wired). POST {action} → dismiss / snooze / star. */
 function handleStarPrompt({ req, parts, deps }: Ctx): Response | Promise<Response> | null {
@@ -16716,6 +16745,7 @@ const ROUTE_HANDLERS = [
   handleRestart,
   handleDiagnostics,
   handleDiagnosticsFix,
+  handleDiagnosticsAccept,
   handleStarPrompt,
   handleProviderFailover,
   handleUploads,

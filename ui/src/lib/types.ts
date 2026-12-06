@@ -3722,6 +3722,9 @@ export interface DiagnosticCheck {
   /** Non-secret params interpolated into the row's OWN hint message (claude_install #2052:
    *  two version triples, or a size + a build count). `undefined` for param-less hints. */
   hintParams?: Record<string, string>;
+  /** #4313: the operator accepted this warning/error. `state` is unchanged; it no longer counts
+   *  toward `overall` (so no Diagnose pip). Absent unless accepted. */
+  accepted?: boolean;
 }
 export interface DiagnosticsSnapshot {
   checks: DiagnosticCheck[];

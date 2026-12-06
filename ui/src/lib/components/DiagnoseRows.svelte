@@ -6,6 +6,8 @@
   import GlossaryText from "./GlossaryText.svelte";
   import { dialog } from "#lib/a11yDialog.js";
   import { SvelteSet } from "svelte/reactivity";
+  import DiagnoseAcceptButton from "./DiagnoseAcceptButton.svelte";
+  import DiagnoseAcceptedSummary from "./DiagnoseAcceptedSummary.svelte";
 
   let {
     checks,
@@ -14,6 +16,7 @@
     onfix,
     onherdrupdate,
     onask,
+    onaccept,
   }: {
     checks: DiagnosticCheck[] | null;
     failed?: boolean;
@@ -26,6 +29,9 @@
     /** Parent-owned: ask the Operator Assistant about a failing check (#1446). Gets the check's
      *  displayed label and its localized state word. Offered on warning and error rows only. */
     onask?: (label: string, state: string) => void;
+    /** Parent-owned: accept (true) or revoke (false) a warning/error check (#4313), update state,
+     *  surface a failure toast and rethrow. Absent ⇒ no Accept/Revoke buttons (onboarding). */
+    onaccept?: (checkId: string, accepted: boolean) => Promise<void>;
   } = $props();
 
   // The check whose Fix button was clicked → renders the confirm modal. null = closed.
@@ -126,6 +132,20 @@
     return isClear(state) ? "var(--color-muted)" : stateColor[state];
   }
 
+  // #4313: an accepted row reads muted, never as an alert.
+  function glyphColor(check: DiagnosticCheck): string {
+    return check.accepted ? "var(--status-done)" : stateColor[check.state];
+  }
+
+  function rowWordColor(check: DiagnosticCheck): string {
+    return check.accepted ? "var(--color-muted)" : wordColor(check.state);
+  }
+
+  function rowStateWord(check: DiagnosticCheck): string {
+    const word = stateWord(check.state);
+    return check.accepted ? m.diagnostics_state_accepted({ state: word }) : word;
+  }
+
   function askable(check: DiagnosticCheck): boolean {
     return !!onask && (check.state === "warning" || check.state === "error");
   }
@@ -138,15 +158,16 @@
     <div class="all-ok micro">{m.diagnostics_all_ok()}</div>
   {:else}
     {@const allOk = checks.every((c) => isClear(c.state))}
+    <DiagnoseAcceptedSummary {checks} />
     {#each checks as check (check.id)}
       <div class="rc">
         <div class="row-head">
-          <span class="glyph" style="color:{stateColor[check.state]}" aria-hidden="true">
+          <span class="glyph" style="color:{glyphColor(check)}" aria-hidden="true">
             {#if check.state === "ok"}✓{:else if check.state === "optional"}–{:else if check.state === "warning"}⚠{:else}✗{/if}
           </span>
           <span class="micro label">{label(check.id)}</span>
-          <span class="state-word micro" style="color:{wordColor(check.state)}">
-            {stateWord(check.state)}
+          <span class="state-word micro" style="color:{rowWordColor(check)}">
+            {rowStateWord(check)}
           </span>
         </div>
         {#if check.state !== "ok" || ["docker_compose", "postgres"].includes(check.id)}
@@ -187,6 +208,7 @@
             <!-- eslint-enable svelte/no-navigation-without-resolve -->
           </div>
         {/if}
+        <DiagnoseAcceptButton {check} {onaccept} />
         {#if askable(check)}
           <div class="fix-wrap">
             <button

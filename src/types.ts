@@ -961,10 +961,13 @@ export interface DiagnosticCheck {
    *  Same purity boundary: host facts only, never a token, absolute path, or identity. `undefined`
    *  for every param-less hint, which simply ignores the extra argument. */
   hintParams?: Record<string, string>;
+  /** #4313: the operator explicitly accepted this non-ok check (same `id` + `hintKey`). Display-only:
+   *  `state` is unchanged, but the check no longer counts toward `overall`. Absent unless accepted. */
+  accepted?: true;
 }
 
 /** The full diagnostics payload returned by GET /api/diagnostics and pushed on
- *  the `diagnostics:status` WS event. `overall` is worst-of across `checks`. */
+ *  the `diagnostics:status` WS event. `overall` is worst-of across the checks NOT `accepted`. */
 export interface DiagnosticsSnapshot {
   checks: DiagnosticCheck[];
   generatedAt: number;

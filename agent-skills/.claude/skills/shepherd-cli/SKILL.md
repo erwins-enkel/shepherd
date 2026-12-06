@@ -13,6 +13,9 @@ If a command exits **3** (unauthenticated) or **7** (server unreachable), this s
 the server — it runs sandboxed. Tell the operator and stop. Never look for, read or copy tokens or
 config files to work around it.
 
+Your own repo's drain and epic state needs no token: read it with the `repo_automation` MCP tool
+(`mcp__shepherd__repo_automation`; `epicParent` explains why an epic's next child doesn't start).
+
 ## Start a fresh session
 
 ```bash

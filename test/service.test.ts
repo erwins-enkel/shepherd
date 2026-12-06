@@ -6829,6 +6829,7 @@ test("create research in a buildQueueEnabled repo: no queue tools — the same s
     "sessions_list",
     "sessions_show",
     "self_status",
+    "repo_automation",
   ]);
 });
 
@@ -6852,7 +6853,7 @@ test("create epic-authoring in a buildQueueEnabled repo: epic_draft only, no que
   expect(sysPrompt(captured.argv!)).not.toContain("<build-queue>");
   expect(agentTools({ store }, s.id).map((t) => t.name)).toEqual([
     "epic_draft",
-    ...["sessions_list", "sessions_show", "self_status"],
+    ...["sessions_list", "sessions_show", "self_status", "repo_automation"],
   ]);
 });
 
@@ -6888,6 +6889,7 @@ test("resume of a research session re-passes no queue tools either (#2003)", asy
     "sessions_list",
     "sessions_show",
     "self_status",
+    "repo_automation",
   ]);
 });
 
@@ -6909,6 +6911,7 @@ test("create with buildQueueEnabled=false: --mcp-config serves the read tools on
     "sessions_list",
     "sessions_show",
     "self_status",
+    "repo_automation",
   ]);
 });
 

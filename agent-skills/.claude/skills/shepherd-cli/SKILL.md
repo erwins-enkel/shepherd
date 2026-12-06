@@ -33,6 +33,8 @@ EOF
   - `--base <branch>`: base branch (default `main`).
   - `--after <task>`: hold it until that task's PR has landed (e.g. `--after TASK-07`).
   - `--plan-gate` / `--autopilot`: run the plan gate, or autopilot.
+  - `--no-autopilot`: no autopilot even if the repo default turns it on (omitted: repo default).
+    Not with `--autopilot` (exit 2).
   - `--epic-authoring` / `--research` / `--plain`: start it in that mode instead of as a code task.
     **To hand off epic authoring, use `--epic-authoring`**: only that session gets the `epic_draft`
     tool. At most one mode, and not with `--plan-gate` or `--autopilot` (exit 2).

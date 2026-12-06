@@ -599,9 +599,12 @@ pub struct NewArgs {
     /// Run the pre-execution plan gate
     #[arg(long)]
     pub plan_gate: bool,
-    /// Run on autopilot
+    /// Run on autopilot (default: the repo's setting)
     #[arg(long)]
     pub autopilot: bool,
+    /// Run without autopilot, even when the repo default turns it on
+    #[arg(long, conflicts_with = "autopilot")]
+    pub no_autopilot: bool,
     /// Start in epic-authoring mode: shape the prompt into an epic draft (no plan gate, no
     /// autopilot)
     #[arg(long, conflicts_with_all = ["research", "plain", "plan_gate", "autopilot"])]

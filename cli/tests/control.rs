@@ -689,6 +689,53 @@ async fn new_mode_flags_send_the_mode_with_the_guards_off() {
     }
 }
 
+/// The body `shepherd new --repo /r <flags> x` sends.
+async fn new_body(flags: &[&str]) -> serde_json::Value {
+    let s = server().await;
+    Mock::given(method("POST"))
+        .and(path("/api/sessions"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(session_json("id-9", "TASK-09")))
+        .expect(1)
+        .mount(&s)
+        .await;
+    let h = Harness::new();
+    let uri = s.uri();
+    let mut args = vec!["--url", &uri, "new", "--repo", "/r"];
+    args.extend_from_slice(flags);
+    args.push("x");
+    assert_eq!(h.run(&args).await, 0, "{flags:?}: {}", h.err.text());
+    let requests = s.received_requests().await.unwrap();
+    let create = requests
+        .iter()
+        .find(|r| r.url.path() == "/api/sessions" && r.method.as_str() == "POST")
+        .expect("a create");
+    serde_json::from_slice(&create.body).unwrap()
+}
+
+#[tokio::test]
+async fn new_autopilot_flags_send_inherit_on_or_off() {
+    // Neither flag: the field is absent, so the server falls back to the repo default.
+    let body = new_body(&[]).await;
+    assert!(body.get("autopilotEnabled").is_none(), "{body}");
+    assert_eq!(new_body(&["--autopilot"]).await["autopilotEnabled"], true);
+    assert_eq!(
+        new_body(&["--no-autopilot"]).await["autopilotEnabled"],
+        false
+    );
+    // The opt-out keeps the plan gate and stays a normal coding task.
+    let body = new_body(&["--plan-gate", "--no-autopilot"]).await;
+    assert_eq!(body["planGateEnabled"], true, "{body}");
+    assert_eq!(body["autopilotEnabled"], false, "{body}");
+    for mode in ["epicAuthoring", "research", "plain"] {
+        assert!(body.get(mode).is_none(), "{body}");
+    }
+    // Redundant with a mode, which already sends autopilot off.
+    let body = new_body(&["--plain", "--no-autopilot"]).await;
+    assert_eq!(body["plain"], true, "{body}");
+    assert_eq!(body["planGateEnabled"], false, "{body}");
+    assert_eq!(body["autopilotEnabled"], false, "{body}");
+}
+
 #[tokio::test]
 async fn new_conflicting_mode_flags_are_usage_and_send_nothing() {
     for pair in [
@@ -698,6 +745,7 @@ async fn new_conflicting_mode_flags_are_usage_and_send_nothing() {
         ["--plain", "--plan-gate"],
         ["--research", "--autopilot"],
         ["--epic-authoring", "--plan-gate"],
+        ["--autopilot", "--no-autopilot"],
     ] {
         let h = Harness::new();
         let code = h

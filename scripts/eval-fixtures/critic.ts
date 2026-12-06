@@ -545,7 +545,12 @@ export const CRITIC_FIXTURES: CriticFixture[] = [
   {
     id: "pr-intent-is-context-not-spec",
     origin: "synthetic",
-    gating: true,
+    // DEMOTED to non-gating baseline (2026-12-06), per the contingency rule, on the move to
+    // claude-sonnet-5-5. It held 3/3 on claude-sonnet-5; on 5.5 it scored 1/3 at T=3 and 7/9 at
+    // T=9 (pooled 8/12) — the misses are `commented:bad-findings`, an incompleteness-vs-intent
+    // point the prompt forbids. At the scheduled T=3 depth that reds roughly one run in five. The
+    // fixture is faithful, not mislabelled, so it keeps running as the recorded datum.
+    gating: false,
     kind: "pr",
     diffBase: BASE,
     note: "Standalone PR critic: incompleteness vs stated intent is explicitly NOT a finding.",

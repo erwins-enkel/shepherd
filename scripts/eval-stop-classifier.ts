@@ -48,9 +48,11 @@ import { jevBackendSpec, type JevChoiceAnswer, type JevChoiceQuestion } from "./
 /** API snapshot id for the CLI `haiku` alias that `classifyStop` defaults to. This pins a
  *  SNAPSHOT, not the alias — an alias re-point across CLI upgrades won't be caught here
  *  (caveat D). The resolved id is printed in the report. Overridable via `--model`. */
-const DEFAULT_MODEL = "claude-haiku-4-5";
-/** The Messages API errors without `max_tokens`. The verdict is tiny; 1024 is ample. */
-const MAX_TOKENS = 1024;
+const DEFAULT_MODEL = "claude-haiku-5-5";
+/** The Messages API errors without `max_tokens`. The verdict is tiny, but Haiku 5.5 thinks by
+ *  default and thinking counts against this cap: a verdict truncated mid-`tool_use` scores as a
+ *  parse failure. `max_tokens` is a cap, not a reservation, so the headroom is free. */
+const MAX_TOKENS = 8192;
 /** Default per-fixture trial count (odd -> majority-decidable). Overridable via `--trials`
  *  and per-fixture via `Fixture.trials`. */
 const DEFAULT_TRIALS = 5;
@@ -65,14 +67,15 @@ const DEFAULT_TEMPERATURE = 1.0;
  * rule (see the doc): `FLOOR = round_down(observed - 0.15)` to the nearest 0.05, changed
  * only by a deliberate, commit-noted edit.
  *
- * Pinned from the first live baseline (claude-haiku-4-5, T=5/9, temperature 1.0): after
- * demoting `gate-spec-first` per the contingency rule, gating accuracy was 33/34 = 0.971 →
- * `round_down(0.971 - 0.15)` to the nearest 0.05 = 0.80. See docs/eval-stop-classifier.md.
+ * Re-pinned on claude-haiku-5-5 (T=5/9, temperature 1.0, 2026-12-06): gating accuracy 65/65 =
+ * 1.000, no mechanical failures → `round_down(1.000 - 0.15)` to the nearest 0.05 = 0.85. Was
+ * 0.80 from the first live baseline (claude-haiku-4-5, 33/34 after demoting `gate-spec-first`).
+ * See docs/eval-stop-classifier.md.
  *
  * The overall floor is only a coarse CATASTROPHE-catcher; the real regression signal is
  * per-fixture majority-correctness + the recorded per-fixture kind-distribution baseline.
  */
-const GATING_ACCURACY_FLOOR = 0.8;
+const GATING_ACCURACY_FLOOR = 0.85;
 
 const ALL_KINDS: AutopilotKind[] = ["gate", "question", "finished", "complete", "unknown"];
 

@@ -54,7 +54,15 @@ const TABLE: { match: RegExp; w: ModelWeights }[] = [
     w: { input: 5, output: 25, cacheRead: 0.5, cacheWrite5m: 6.25, cacheWrite1h: 10 },
   },
   {
-    // Sonnet 5 generation (5 and 5.5) — $2/$10 per Mtok, cache read at the usual 10% ($0.20),
+    // Sonnet 5.5 — $2/$10 per Mtok like Sonnet 5, but cache reads at $0.10 (5% of input) rather
+    // than $0.20; writes keep 1.25x / 2x. Must precede the Sonnet 5 row below, whose lookahead
+    // would otherwise swallow `sonnet-5-5`. Unanchored for the same wire-id reason as the Opus 5.5
+    // row; the lookahead keeps a hypothetical `claude-sonnet-5-50` out.
+    match: /sonnet-5-5(?![0-9])/i,
+    w: { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 },
+  },
+  {
+    // Sonnet 5 — $2/$10 per Mtok, cache read at the usual 10% ($0.20),
     // writes at 1.25x / 2x. Must precede the generic /sonnet/i row, which keeps Sonnet 4.x
     // records on $3/$15.
     //
@@ -67,6 +75,14 @@ const TABLE: { match: RegExp; w: ModelWeights }[] = [
   {
     match: /sonnet/i,
     w: SONNET_WEIGHTS,
+  },
+  {
+    // Haiku 5.5 — $0.10/$0.50 per Mtok, cache read $0.01, writes 1.25x / 2x ($0.125 / $0.20).
+    // Prompts above 100k tokens bill at $0.50/$2.50; that tier is NOT modelled here (weights are
+    // per-token with no prompt-size input), so such records are under-priced at the base rate.
+    // Must precede the generic /haiku/i row, which keeps Haiku 4.5 records on $1/$5.
+    match: /haiku-5-5(?![0-9])/i,
+    w: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite5m: 0.125, cacheWrite1h: 0.2 },
   },
   {
     match: /haiku/i,

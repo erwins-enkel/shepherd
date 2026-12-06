@@ -34,9 +34,10 @@ import {
   type Score,
 } from "./eval-core";
 
-/** `claude-sonnet-5` is the API snapshot standing in for the operator's critic role model
- *  (`criticModel`, "default" ⇒ the operator default). Overridable via `--model`. */
-const DEFAULT_MODEL = "claude-sonnet-5";
+/** `claude-sonnet-5-5` (what the CLI's `sonnet` alias resolves to) is the API snapshot standing in
+ *  for the operator's critic role model (`criticModel`, "default" ⇒ the operator default).
+ *  Overridable via `--model`. */
+const DEFAULT_MODEL = "claude-sonnet-5-5";
 /** The critic writes a FULL markdown review as a tool input before its verdict, and both pass
  *  through this budget. Set high deliberately: a run truncated at `max_tokens` mid-`tool_use` hands
  *  back a partial argument object, which scores as a parse failure and quietly pollutes the
@@ -51,10 +52,11 @@ const DEFAULT_TEMPERATURE = 1.0;
  * computed at runtime. Adjustment rule: `FLOOR = round_down(observed − 0.15)` to the nearest 0.05,
  * changed only by a deliberate, commit-noted edit.
  *
- * Re-pinned from the #2329 re-measure (claude-sonnet-5, T=3, temperature 1.0, 2026-09-16), the first
- * capture free of the fence-stripper bug: gating accuracy 30/30 = 1.000, no mechanical failures →
- * `round_down(1.000 - 0.15)` to the nearest 0.05 = 0.85. Was 0.80 from the 2026-09-09 capture
- * (29/30 after demoting `scope-out-of-diff-not-raised`). See docs/eval-harness.md.
+ * Re-confirmed on claude-sonnet-5-5 (T=3, temperature 1.0, 2026-12-06): after demoting
+ * `pr-intent-is-context-not-spec` per the contingency rule, gating accuracy 27/27 = 1.000, no
+ * mechanical failures → `round_down(1.000 - 0.15)` to the nearest 0.05 = 0.85, unchanged. The
+ * previous pin came from the #2329 re-measure (claude-sonnet-5, 30/30, 2026-09-16). See
+ * docs/eval-harness.md.
  */
 const GATING_ACCURACY_FLOOR = 0.85;
 

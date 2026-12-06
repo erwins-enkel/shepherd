@@ -1,5 +1,5 @@
 // Issue-triage bot — classifies a newly-opened GitHub issue with one paid
-// Haiku 4.5 call and emits a decision the workflow consumes (labels + comment).
+// Haiku 5.5 call and emits a decision the workflow consumes (labels + comment).
 //
 // Design:
 //  - The model returns JSON ONLY; this script parses it (tolerating prose/fences)
@@ -21,8 +21,10 @@ import { join } from "node:path";
 // Constants
 // ---------------------------------------------------------------------------
 
-const DEFAULT_MODEL = "claude-haiku-4-5";
-const MAX_TOKENS = 1024;
+const DEFAULT_MODEL = "claude-haiku-5-5";
+/** Haiku 5.5 thinks by default and thinking counts against `max_tokens`; a cap, not a
+ *  reservation, so the headroom costs nothing and keeps the JSON answer from truncating. */
+const MAX_TOKENS = 8192;
 const ANTHROPIC_VERSION = "2023-06-01";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 

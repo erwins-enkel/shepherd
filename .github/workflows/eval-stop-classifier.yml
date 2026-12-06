@@ -30,9 +30,9 @@ on:
         required: false
         default: "5"
       model:
-        description: "Model id (default claude-haiku-4-5 — the CLI 'haiku' snapshot)"
+        description: "Model id (default claude-haiku-5-5 — the CLI 'haiku' snapshot)"
         required: false
-        default: "claude-haiku-4-5"
+        default: "claude-haiku-5-5"
       operator_language_off:
         description: "#1627 A/B: 'true' forces operator-language OFF everywhere (the *before* leg ≡ #1626 baseline); default 'false' runs the *after* leg (German directive live for de fixtures)"
         required: false
@@ -82,7 +82,7 @@ jobs:
         run: |
           set -euo pipefail
           trials="${TRIALS:-5}"
-          model="${MODEL:-claude-haiku-4-5}"
+          model="${MODEL:-claude-haiku-5-5}"
           case "$trials" in
             *[!0-9]*) echo "::error title=Bad trials input::'$trials' is not a positive integer."; exit 1 ;;
           esac

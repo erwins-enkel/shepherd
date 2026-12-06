@@ -639,7 +639,7 @@ export function captureFrom(response: AnthropicResponse, verdictFile?: string): 
  * than discovering. NOT monotonic across generations: 512 on the newest, 4096 on Haiku 4.5.
  */
 const MIN_CACHEABLE_TOKENS: { match: RegExp; min: number }[] = [
-  { match: /opus-5|fable|mythos-5/i, min: 512 },
+  { match: /opus-5|fable|mythos-5|sonnet-5-5|haiku-5-5/i, min: 512 },
   { match: /opus-4-7/i, min: 2048 },
   { match: /opus-4-6|opus-4-5|haiku/i, min: 4096 },
   { match: /sonnet|opus/i, min: 1024 },
@@ -659,9 +659,9 @@ function estimateTokens(text: string): number {
  * Is this eval's stable prefix (tools + system + the fixture prompt) long enough to cache on its
  * model? The breakpoint sits at the END of the first user message, so all three render into it.
  *
- * The stop-classifier deliberately fails this: ~776 tokens against Haiku 4.5's 4096 minimum. It
- * gets no marker, which is the honest outcome — a marker there would look like caching and do
- * nothing.
+ * The stop-classifier is ~776 tokens: it clears Haiku 5.5's 512 minimum but not Haiku 4.5's
+ * 4096. Under the minimum it gets no marker, which is the honest outcome — a marker there would
+ * look like caching and do nothing.
  */
 export function prefixIsCacheable<F extends EvalFixtureBase>(
   spec: EvalSpec<F>,

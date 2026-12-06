@@ -513,6 +513,10 @@ Flags for `new`:
 - `--model`, `--effort <low|medium|high|xhigh|max|ultra>`, `--provider <claude|codex>`: override
   the server's defaults.
 - `--plan-gate`, `--autopilot`: turn on the plan gate or autopilot for this session.
+- `--no-autopilot`: turn autopilot off for this session, even when the repo default turns it on.
+  Without `--autopilot` or `--no-autopilot` the session follows the repo default. The opt-out
+  also stops an approved plan from being released automatically, keeps the plan gate and the
+  other guards, and changes no repo setting. Not with `--autopilot` (exit `2`, nothing sent).
 - `--epic-authoring`, `--research`, `--plain`: start the session in that mode instead of as a
   code task, like the UI's mode switch. Epic authoring shapes the prompt into an epic draft (the
   session gets the `epic_draft` tool), research produces a report, and plain runs the agent without

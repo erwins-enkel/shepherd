@@ -249,6 +249,10 @@ pub async fn new(ctx: &mut Ctx<'_>, args: NewArgs) -> Result<()> {
             if args.autopilot {
                 b = b.autopilot_enabled(Some(true));
             }
+            // Explicit off wins over the repo default; omitting both inherits it (#3830).
+            if args.no_autopilot {
+                b = b.autopilot_enabled(Some(false));
+            }
             // A non-code mode turns the guards off explicitly, as the UI does: the server drops the
             // plan gate for these modes, but autopilot would follow the repo default.
             if args.epic_authoring || args.research || args.plain {

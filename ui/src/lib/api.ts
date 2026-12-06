@@ -1,5 +1,5 @@
 import { replaceRequestId, settleReplaceRequest } from "./provider-handoff";
-import type { AssistantRuntimeSettings, AssistantSwitchState } from "./types";
+import type { AssistantRuntimeSettings, AssistantSwitchState, ExecutionHold } from "./types";
 import type {
   EgressBlock,
   EgressSuggestion,
@@ -1794,13 +1794,20 @@ export async function getGithubActionsBilling(): Promise<GithubActionsBilling> {
   return r.json();
 }
 
-export async function replySession(id: string, text: string): Promise<void> {
+/** Steer a session. Resolves once the text was delivered, with the plan gate's `hold` on the
+ *  session (#4311): null when nothing keeps it from executing, or when an older server sent none. */
+export async function replySession(
+  id: string,
+  text: string,
+): Promise<{ hold: ExecutionHold | null }> {
   const r = await fetch(`/api/sessions/${id}/reply`, {
     method: "POST",
     headers: JSON_HEADERS,
     body: JSON.stringify({ text }),
   });
   if (!r.ok) throw await failed(r, "reply");
+  const body = (await r.json().catch(() => null)) as { hold?: ExecutionHold | null } | null;
+  return { hold: body?.hold ?? null };
 }
 
 /** Interrupt ONE session: a lone ESC to its pane, nothing else (#1993). No body — the

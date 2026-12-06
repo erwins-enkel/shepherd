@@ -37,7 +37,7 @@ const { default: BuildQueuePanel } = await import("./BuildQueuePanel.svelte");
 
 beforeEach(() => {
   buildQueueCollapse.set(false);
-  vi.mocked(replySession).mockReset().mockResolvedValue(undefined);
+  vi.mocked(replySession).mockReset().mockResolvedValue({ hold: null });
   vi.mocked(approveBuildQueue).mockClear();
 });
 afterEach(() => {
@@ -228,13 +228,13 @@ describe("BuildQueuePanel — action lifecycle", () => {
   }
 
   it("retains request feedback across progress updates but drops it on session change", async () => {
-    const pending = Promise.withResolvers<void>();
+    const pending = Promise.withResolvers<{ hold: null }>();
     vi.mocked(replySession).mockReturnValueOnce(pending.promise);
     const { rerender } = await render(BuildQueuePanel, { ...props, folded: true });
     await page.getByRole("button", { name: m.buildqueue_start() }).click();
     await rerender({ sessionStatus: "running", enabled: false, queue: { ...waiting, steps: [] } });
     await expect.element(page.getByRole("status")).toMatchTextContent(m.buildqueue_sending());
-    pending.resolve();
+    pending.resolve({ hold: null });
     await expect.element(page.getByRole("status")).toMatchTextContent(m.buildqueue_action_sent());
     await rerender({ sessionId: "s2", queue: { ...waiting, sessionId: "s2" } });
     expect(document.querySelector(".bqp")).toBeNull();

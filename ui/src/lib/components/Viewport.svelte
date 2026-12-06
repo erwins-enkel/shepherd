@@ -95,6 +95,7 @@
   import { amendments } from "#lib/amendments.svelte.js";
   import TaskTipAmendments from "#lib/components/TaskTipAmendments.svelte";
   import { toasts } from "#lib/toasts.svelte.js";
+  import { reportSteerHold } from "#lib/steer-hold.js";
   import { steerLogRefreshKey, steerLogs } from "#lib/steerLogs.svelte.js";
   import SteerBar from "#lib/components/SteerBar.svelte";
   import ControlBar from "#lib/components/ControlBar.svelte";
@@ -678,8 +679,9 @@
   /** HUD chat delivery shares the server's lifecycle lock with provider switching. */
   export function sendChatLine(text: string): Promise<boolean> {
     if (conn && viewReport) conn.view(JSON.stringify(viewReport));
-    return replySession(session.id, text).then(
-      () => true,
+    const id = session.id;
+    return replySession(id, text).then(
+      ({ hold }) => (reportSteerHold(id, hold), true),
       (error: unknown) => {
         if (error instanceof ApiError && error.code === "reply_pasted_not_submitted") throw error;
         return false;
@@ -691,8 +693,9 @@
    *  could die with it. The route also resumes an exited Codex pane before delivering. */
   function chatSend(text: string): Promise<boolean> {
     bumpOperatorInput();
-    return replySession(session.id, text).then(
-      () => true,
+    const id = session.id;
+    return replySession(id, text).then(
+      ({ hold }) => (reportSteerHold(id, hold), true),
       () => false,
     );
   }

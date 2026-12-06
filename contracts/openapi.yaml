@@ -2788,6 +2788,35 @@ components:
         text:
           type: string
           description: Operator free text, delivered verbatim to the agent pane.
+    SessionReplyResult:
+      type: object
+      additionalProperties: false
+      description: "The server always sends `hold`; it is optional so a client still reads an older server's bare `{ok: true}`."
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        hold:
+          oneOf:
+            - $ref: "#/components/schemas/ExecutionHold"
+            - type: "null"
+    ExecutionHold:
+      type: object
+      additionalProperties: false
+      description: Why a delivered steer's session still may not execute. Only the plan gate holds today. `round`, `cap`, `findings` (count) and `summary` (the reviewer's one-liner) ride on changes_requested only.
+      required: [gate, reason]
+      properties:
+        gate:
+          type: string
+          enum: [plan]
+        reason:
+          type: string
+          enum: [reviewing, changes_requested, review_error, awaiting_go, not_reviewed]
+        round: { type: integer }
+        cap: { type: integer }
+        findings: { type: integer }
+        summary: { type: string }
     # ── /stream: terminal ──
     # ── stream: detail ──
     ReviewCodeError:
@@ -11544,11 +11573,11 @@ paths:
               $ref: "#/components/schemas/ReplyRequest"
       responses:
         "200":
-          description: The text was delivered to the agent.
+          description: The text was delivered to the agent. `hold` says whether the plan gate still keeps the session from executing, and why; null when nothing holds it.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Ok"
+                $ref: "#/components/schemas/SessionReplyResult"
         "400":
           description: "The body was not {text: string}."
           content:

@@ -56,7 +56,47 @@ describe("POST /api/sessions/{id}/reply", () => {
 
     const res = await reply(created.id, { text: "keep going" });
     expect(res.status).toBe(200);
-    await validateResponse("POST", "/api/sessions/{id}/reply", res);
+    expect(await validateResponse("POST", "/api/sessions/{id}/reply", res)).toEqual({
+      ok: true,
+      hold: null,
+    });
+  });
+
+  test("a steer to a plan held for changes says why it still cannot execute (#4311)", async () => {
+    const create = await fetch(`${s.baseUrl}/api/sessions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...bearer(token) },
+      body: JSON.stringify({ repoPath: s.validRepo, baseBranch: "main", prompt: "plan held" }),
+    });
+    const created = (await validateResponse("POST", "/api/sessions", create)) as { id: string };
+    s.deps.store.setPlanPhase(created.id, "planning");
+    s.deps.store.putPlanGate({
+      sessionId: created.id,
+      planHash: "h1",
+      decision: "changes_requested",
+      summary: "add tests",
+      body: "body",
+      findings: ["a", "b", "c"],
+      round: 1,
+      cap: 3,
+      approved: false,
+      plan: "plan",
+      updatedAt: Date.now(),
+    });
+
+    const res = await reply(created.id, { text: "go ahead" });
+    expect(res.status).toBe(200);
+    expect(await validateResponse("POST", "/api/sessions/{id}/reply", res)).toEqual({
+      ok: true,
+      hold: {
+        gate: "plan",
+        reason: "changes_requested",
+        round: 1,
+        cap: 3,
+        findings: 3,
+        summary: "add tests",
+      },
+    });
   });
 
   test("a reply pasted without Enter has a distinct conflict code", async () => {

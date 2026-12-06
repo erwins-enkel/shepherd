@@ -1087,6 +1087,20 @@ export interface PlanGate {
 
 export type EffortSwitchError = "busy" | "unconfirmed" | "restore_skipped" | "restore_unconfirmed";
 
+/** Why a steered or resumed session still may not execute (#4311). Only the plan gate holds today.
+ *  `reason` follows the gate: a review running, the reviewer asking for changes (re-reviewed only
+ *  once the plan file changes), a review without a verdict, an approval still waiting for Go, or
+ *  no review yet. Round, cap, findings count and the reviewer's one-line summary ride along on
+ *  `changes_requested` only. Built by `planExecutionHold` (src/execution-hold.ts). */
+export interface ExecutionHold {
+  gate: "plan";
+  reason: "reviewing" | "changes_requested" | "review_error" | "awaiting_go" | "not_reviewed";
+  round?: number;
+  cap?: number;
+  findings?: number;
+  summary?: string;
+}
+
 /** One operator change to `.shepherd-plan.md` (#3514). `replace`/`insert`/`delete` describe a text
  *  change (`before` → `after`); a `comment` quotes a passage in `before`, carries the note in
  *  `reason` and changes no text. The full new plan travels separately and is authoritative — these

@@ -4,6 +4,7 @@
   import { steerRepoNamesFor } from "#lib/settings-source.svelte.js";
   import { replySession } from "#lib/api.js";
   import { toasts } from "#lib/toasts.svelte.js";
+  import { reportSteerHold } from "#lib/steer-hold.js";
   import { fitLabels } from "#lib/fit-labels.js";
   import { m } from "#lib/paraglide/messages.js";
   import SteerMenu from "#lib/components/SteerMenu.svelte";
@@ -150,7 +151,10 @@
   // collapse into one toast (Retry targets the latest) instead of stacking.
   // Replaces a self-clearing flash easily missed.
   function send(text: string) {
-    const reply = replySession(focusedId, text);
+    const id = focusedId;
+    const reply = replySession(id, text);
+    // Delivered is not "may build": say when the plan gate still holds the session (#4311).
+    reply.then(({ hold }) => reportSteerHold(id, hold)).catch(() => {});
     onsent?.(
       text,
       reply.then(
@@ -183,9 +187,9 @@
     <span class="coach-text">{m.steerbar_coach_hint()}</span>
     <!-- No aria-label: the visible "Got it" text is the accessible name, so it
          stays voice-control addressable (WCAG 2.5.3 label-in-name). -->
-    <button type="button" class="coach-dismiss" onclick={dismissCoach}
-      >{m.steerbar_coach_dismiss()}</button
-    >
+    <button type="button" class="coach-dismiss" onclick={dismissCoach}>
+      {m.steerbar_coach_dismiss()}
+    </button>
   </div>
 {/if}
 <!-- The right-hand slot lives OUTSIDE the scrolling/measured .steer-bar (its flex
@@ -223,8 +227,10 @@
         onpointercancel={cancel}
         onpointerup={(e) => tap(e, () => onretry?.())}
         title={m.retry_title()}
-        aria-label={m.retry_title()}>⟳<span class="bc-label"> {retryHaltedCount}</span></button
+        aria-label={m.retry_title()}
       >
+        ⟳<span class="bc-label"> {retryHaltedCount}</span>
+      </button>
     {/if}
     {#each chips as s (s.id)}
       <button
@@ -238,10 +244,13 @@
         onpointermove={move}
         onpointercancel={cancel}
         onpointerup={(e) => tap(e, () => send(s.text))}
-        >{#if s.emoji}<span class="chip-emoji" aria-hidden="true">{s.emoji}</span>{/if}<span
-          class="chip-label">{s.label}</span
-        ></button
       >
+        {#if s.emoji}<span class="chip-emoji" aria-hidden="true">{s.emoji}</span>{/if}<span
+          class="chip-label"
+        >
+          {s.label}
+        </span>
+      </button>
     {/each}
   </div>
   <!-- Right-anchored labels toggle. Sits at the bar's far right as a flex sibling of
@@ -262,8 +271,10 @@
     onpointerdown={down}
     onpointermove={move}
     onpointercancel={cancel}
-    onpointerup={(e) => tap(e, toggleLabels)}>ABC</button
+    onpointerup={(e) => tap(e, toggleLabels)}
   >
+    ABC
+  </button>
   <!-- Edit-steers pencil: fills the same right slot when the ABC toggle is hidden
        (desktop bar where everything fits). Pencil-only glyph; the title/aria-label
        carry "Edit steers" (WCAG: a visible label would be a glyph, so the name lives
@@ -278,8 +289,10 @@
     onpointerdown={down}
     onpointermove={move}
     onpointercancel={cancel}
-    onpointerup={(e) => tap(e, () => onedit?.())}>✎</button
+    onpointerup={(e) => tap(e, () => onedit?.())}
   >
+    ✎
+  </button>
   {#if hints}
     <!-- Shortcut legend: replaces the old always-on footer strip. Explanation-only, so the
          hover/focus panel is its whole job (statusTip); the key shown is the command bar's. -->
@@ -290,8 +303,9 @@
       data-swipe-ignore
       use:coachTarget={"keyboard-hints"}
       use:statusTip={{ text: keyboardHintsExplanation(isMac, hints.showEnter), placement: "top" }}
-      >{isMac ? "⌘K" : "Ctrl+K"}</button
     >
+      {isMac ? "⌘K" : "Ctrl+K"}
+    </button>
   {/if}
   <!-- Dictate mic: rightmost pinned sibling on mobile/touch when speech capture is
        available. Opens the compose sheet already listening (ondictate). Moved up

@@ -1130,6 +1130,17 @@ export interface PlanGate {
 /** Plan-gate effort-switch failure codes (#3434). */
 export type EffortSwitchError = "busy" | "unconfirmed" | "restore_skipped" | "restore_unconfirmed";
 
+/** Mirror of src/types.ts ExecutionHold (#4311): why a delivered steer's session still may not
+ *  execute. `round`/`cap`/`findings`/`summary` ride on `changes_requested` only. */
+export interface ExecutionHold {
+  gate: "plan";
+  reason: "reviewing" | "changes_requested" | "review_error" | "awaiting_go" | "not_reviewed";
+  round?: number;
+  cap?: number;
+  findings?: number;
+  summary?: string;
+}
+
 /** A reviewer's resolved CLI + model + effort for the currently in-flight run. Carried on the
  *  review start signal and `/inflight` bootstrap so the UI can identify Plan Gate and critic jobs
  *  before a verdict exists. `provider: null` for legacy/restart-adopted runs. */

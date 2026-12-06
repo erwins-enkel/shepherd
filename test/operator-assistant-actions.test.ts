@@ -64,6 +64,7 @@ function setup(
     pr?: GitState | null;
     /** The sandbox seam; default every launch runs at its repo's `standard`. */
     scheduleProfiles?: OperatorActionDeps["scheduleProfiles"];
+    executionHold?: OperatorActionDeps["executionHold"];
   } = {},
 ) {
   const store = new SessionStore(":memory:");
@@ -99,6 +100,7 @@ function setup(
       scheduleProfiles:
         opts.scheduleProfiles ??
         (() => ({ spawn: "standard" as const, repo: "standard" as const })),
+      executionHold: opts.executionHold ?? (() => null),
       log: (line: string) => logs.push(line),
     },
   };
@@ -155,6 +157,38 @@ test("each session tool runs its operator route on the resolved session", async 
     expect(res.ok).toBe(true);
     const path = `/api/sessions/${worker.id}${sub ? `/${sub}` : ""}`;
     expect(requests).toEqual([{ ...expected, path }]);
+  }
+});
+
+test("session_steer and session_resume say whether the plan gate still holds the session (#4311)", async () => {
+  for (const tool of ["session_steer", "session_resume"] as const) {
+    const seen: string[] = [];
+    const { worker, run } = setup({
+      executionHold: (id) => (
+        seen.push(id),
+        {
+          gate: "plan",
+          reason: "changes_requested",
+          round: 1,
+          cap: 3,
+          findings: 2,
+          summary: "uses ghp_0123456789abcdefghijABCDEFGHIJ012345 token",
+        }
+      ),
+    });
+    const res = await run(tool, { desig: worker.desig, text: "go" });
+    if (!res.ok) throw new Error(res.error);
+    const hold = (res.data as { hold: Record<string, unknown> }).hold;
+    expect(seen).toEqual([worker.id]);
+    expect(hold).toMatchObject({ gate: "plan", reason: "changes_requested", findings: 2 });
+    expect(hold.summary).not.toContain("ghp_0123456789");
+
+    const free = setup();
+    const ok = await free.run(tool, { desig: free.worker.desig, text: "go" });
+    expect(ok).toEqual({
+      ok: true,
+      data: { ok: true, action: tool, target: free.worker.desig, hold: null },
+    });
   }
 });
 

@@ -120,8 +120,9 @@ turns, so one-per-turn would fail from the fifth turn on.
 
 It is skipped entirely when the stable prefix is under the model's minimum, because a marker there
 would look like caching and do nothing. The minimums are **not monotonic** — 512 tokens on the
-newest models, 1024 on Sonnet 5, but **4096 on Haiku 4.5** — which is why the stop-classifier
-(~776 tokens on haiku) gets no marker at all while the two sonnet evals do. The spend line reports
+newest models (Haiku 5.5 and Sonnet 5.5 included), 1024 on Sonnet 5, but **4096 on Haiku 4.5** —
+so the stop-classifier (~776 tokens) is marked on its default `claude-haiku-5-5` but gets no marker
+at all when run with `--model claude-haiku-4-5`. The spend line reports
 `cache(read=… write=… hit=…%)`: if that hit rate stays at 0% across a run that repeats a prefix, a
 breakpoint is missing or the prefix is under the minimum.
 

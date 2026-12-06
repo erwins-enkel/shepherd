@@ -49,17 +49,17 @@
     >
       <span class="chev" class:collapsed={closed} aria-hidden="true">▾</span>
       <span class="label">{m.integrated_epics_band_title({ count })}</span>
-      {#if waiting > 0}<span class="waiting-count" id={waitingCountId}
-          >{m.integrated_epics_waiting_on_you({ count: waiting })}</span
-        >{/if}
+      {#if waiting > 0}<span class="waiting-count" id={waitingCountId}>
+          {m.integrated_epics_waiting_on_you({ count: waiting })}
+        </span>{/if}
     </button>
-    <div class="band-summary">
-      <span>{m.integrated_epics_band_summary()}</span>
-      <button class="help" type="button" use:statusTip={{ text: epicsToLandExplanation() }}
-        >{m.integrated_epics_how()}</button
-      >
-    </div>
     {#if !closed}
+      <div class="band-summary">
+        <span>{m.integrated_epics_band_summary()}</span>
+        <button class="help" type="button" use:statusTip={{ text: epicsToLandExplanation() }}>
+          {m.integrated_epics_how()}
+        </button>
+      </div>
       <div class="rows">
         {#each ranked as { epic } (`${epic.repoPath}#${epic.parentIssueNumber}`)}
           <IntegratedEpicRow

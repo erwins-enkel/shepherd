@@ -24,11 +24,13 @@
     Session,
     PendingAsk,
     RawAnswer,
+    SessionActivity,
     SessionMessages,
     SessionStatus,
     SlashCommand,
     FileTarget,
   } from "#lib/types.js";
+  import { fuseState } from "#lib/fuse.js";
   import { m } from "#lib/paraglide/messages.js";
   import { answerAsk, ApiError, getCommands, getSessionMessages, uploadFile } from "#lib/api.js";
   import {
@@ -67,7 +69,7 @@
   import ToolRun from "./ToolRun.svelte";
   import NoteRow from "./NoteRow.svelte";
   import QuickReplies from "./QuickReplies.svelte";
-  import WorkingTrace from "./WorkingTrace.svelte";
+  import ActivityFuse from "../ActivityFuse.svelte";
   import ArtifactAccess from "../ArtifactAccess.svelte";
   import { invokesDesign } from "#lib/artifact-access.js";
 
@@ -101,6 +103,8 @@
     composerLead,
     resolveLocalPath,
     onopenfile,
+    activity,
+    nowMs,
   }: {
     sessionId: string;
     status: SessionStatus;
@@ -146,6 +150,10 @@
     resolveLocalPath?: (path: string) => Promise<FileTarget | null>;
     /** Open a resolved host-path link in the Files tab. */
     onopenfile?: (target: FileTarget) => void;
+    /** The session's live activity signal and a ticking clock: they drive the working line's
+     *  fuse. Without both the fuse is a neutral, static track. */
+    activity?: SessionActivity;
+    nowMs?: number;
   } = $props();
 
   /** The newest messages kept in view; older ones stay in the Terminal's scrollback. */
@@ -197,6 +205,12 @@
 
   const herdDesigs = $derived(desigIndex(herd));
   const working = $derived(status === "running");
+  // The working line's fuse (fuse.ts): refilled by every activity, empty at the 8-min stall.
+  const fuse = $derived(fuseState(nowMs == null ? undefined : activity, nowMs ?? 0));
+  // A burnt-out fuse while still "working": say how long it has been quiet instead.
+  const workingLabel = $derived(
+    fuse.tone === "empty" ? m.assistant_chat_working_silent() : m.assistant_chat_working(),
+  );
   const blocked = $derived(status === "blocked");
   let answer = $state<{
     sessionId: string;
@@ -847,8 +861,8 @@
       {/each}
       {#if working}
         <p class="ac-row ac-working" role="status">
-          <span class="ac-gutter"><WorkingTrace /></span>
-          <span>{m.assistant_chat_working()}</span>
+          <span class="ac-gutter"><ActivityFuse {fuse} orientation="horizontal" /></span>
+          <span>{workingLabel}</span>
         </p>
       {/if}
       {#if card && block}

@@ -3232,8 +3232,6 @@
   "heartbeat_legend_idle_desc": "No activity in that slice.",
   "heartbeat_legend_error_label": "Error",
   "heartbeat_legend_error_desc": "A tool-use in that slice failed.",
-  "feat_heartbeat_legend_title": "Activity heartbeat explains itself on hover",
-  "feat_heartbeat_legend_body": "The amber activity strip on live session cards now opens a legend when you hover it on desktop — so you can see what it tracks: the agent's tool-use over the last 8 minutes (brighter = busier, red = an error, empty = quiet).",
   "issuerow_epic_inflight_pill": "{count} in progress · {who}",
   "issuerow_epic_inflight_pill_plain": "{count} in progress",
   "issuerow_epic_assigned_pill": "assigned to {who}",
@@ -5887,6 +5885,7 @@
   "assistant_chat_you": "You",
   "assistant_chat_sent": "sent",
   "assistant_chat_working": "working…",
+  "assistant_chat_working_silent": "No activity for 8 minutes",
   "assistant_chat_blocked": "The assistant is waiting for you in the terminal.",
   "assistant_chat_open_terminal": "Open terminal",
   "assistant_action_request_title": "The assistant asks to run {tool} on {target}.",
@@ -8268,6 +8267,12 @@
   "pulse_section_polling": "Agent polls CI itself",
   "pulse_polling_row": "{polls} polls · ≈{tokens} tokens",
   "pulse_polling_note": "Not needed: Shepherd steers the agent when CI turns red and starts the critic when it turns green.",
+  "pulse_section_activity_edge": "Left edge",
+  "pulse_activity_edge_text": "Fills up whenever the agent does something, then drains over 8 minutes.",
+  "pulse_activity_edge_bright": "Brighter: several tool calls in the last minute",
+  "pulse_activity_edge_quiet": "Grey: quiet for 6 minutes or more",
+  "pulse_activity_edge_empty": "Empty: no activity for 8 minutes, the session counts as possibly stuck",
+  "pulse_activity_edge_error": "Red with a notch: the last tool call failed",
   "pulseactions_open_run": "Open run",
   "pulseactions_rerun": "Re-run",
   "pulseactions_rerun_confirm": "Cancel & re-run?",
@@ -9685,5 +9690,7 @@
   "diagnostics_accept_tip_undo_label": "Undo",
   "diagnostics_accept_tip_undo": "Revoke it here at any time.",
   "feat_diagnostics_accept_title": "Accept a diagnostics warning you don't need",
-  "feat_diagnostics_accept_body": "Under Settings → Diagnose, a warning or problem now has an Accept button – for example the egress firewall when you deliberately don't use it. The check stops raising the Diagnose indicator; its state stays visible and your configuration is unchanged. It returns if the cause changes, and the acceptance is dropped once the check reports OK. Revoke it any time; the CLI has shepherd diagnose accept and unaccept."
+  "feat_diagnostics_accept_body": "Under Settings → Diagnose, a warning or problem now has an Accept button – for example the egress firewall when you deliberately don't use it. The check stops raising the Diagnose indicator; its state stays visible and your configuration is unchanged. It returns if the cause changes, and the acceptance is dropped once the check reports OK. Revoke it any time; the CLI has shepherd diagnose accept and unaccept.",
+  "feat_activity_edge_title": "Activity at a glance on working rows and in the chat",
+  "feat_activity_edge_body": "A working session's row now shows a thin bar on its left edge instead of the activity strip, so the row is one line shorter. Every agent action refills it; it drains over 8 minutes and is empty once the session counts as possibly stuck. After about 6 quiet minutes it turns grey, and it turns red with a notch when the last tool call failed. The chat's working line shows the same bar lying flat. Hover a row's clock for the legend."
 }

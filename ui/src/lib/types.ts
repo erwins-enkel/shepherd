@@ -2172,9 +2172,9 @@ export interface SessionActivity {
   lastActivityTs: number;
   /** Latest meaningful tool-use summary, verbatim (e.g. "edited poller.ts", "$ bun test"); null if no tool-use yet. */
   summary: string | null;
-  /** ms-epoch timestamps of in-window tool-use events (oldest→newest) for the row heat-strip. */
+  /** ms-epoch timestamps of in-window tool-use events (oldest→newest); the activity fuse brightens with the recent ones. */
   recentTs: number[];
-  /** Subset of recentTs whose tool-use errored; the client tints those slices red. */
+  /** Subset of recentTs whose tool-use errored; the activity fuse turns red when the newest did. */
   recentErrTs: number[];
   /** Concrete model id reported by the provider's runtime log. */
   runtimeModel?: string;

@@ -165,7 +165,7 @@ const CASES: Array<{
 }> = [
   {
     // Explore's "Suspect B": the .meta footer packed with flex:none chips — manual-steps
-    // count + ACK CTA + stage stepper — plus the heartbeat strip. The stepper is only
+    // count + ACK CTA + stage stepper — plus the activity fuse. The stepper is only
     // dropped below 300px, so at 320px every flex:none item stays.
     name: "loaded-meta-row",
     session: () => ({

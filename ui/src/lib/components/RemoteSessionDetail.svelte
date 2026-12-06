@@ -4,6 +4,7 @@
     BlockReason,
     PendingAsk,
     Session,
+    SessionActivity,
     SessionUsage,
     TerminalClientInfo,
   } from "#lib/types.js";
@@ -41,6 +42,7 @@
   let {
     session,
     nowMs,
+    activity = undefined,
     terminalOwners = null,
     previewTick = 0,
     compact = false,
@@ -52,6 +54,8 @@
   }: {
     session: Session;
     nowMs: number;
+    /** The session's live activity signal, when the machine reports one: drives the Chat's fuse. */
+    activity?: SessionActivity;
     /** Who holds each terminal, the machines' included; null until the event stream reports. */
     terminalOwners?: Record<string, TerminalClientInfo> | null;
     /** Bumped whenever the machine reports a change of this session's preview (#2767). */
@@ -266,6 +270,8 @@
               oninterrupt={() => interruptSession(mirrored.id).catch(() => {})}
               onterminal={showTerminal}
               composerLead={compact ? steerToggle : undefined}
+              {activity}
+              {nowMs}
             />
           {/key}
         </div>

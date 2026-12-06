@@ -104,5 +104,22 @@ describe("TimePopover status panel", () => {
     await expect.element(page.getByText("/repo/fork")).toBeInTheDocument();
     // The panel uses the wide tooltip layout (sections flow into columns where there is room).
     expect(document.querySelector(".tooltip-body.wide .tooltip-sections")).not.toBeNull();
+    // No activity fuse on the row → no legend for it.
+    expect(page.getByText(m.pulse_section_activity_edge()).query()).toBeNull();
+  });
+
+  it("explains the activity fuse when the row shows it", async () => {
+    const now = Date.now();
+    const running = { ...session, status: "running", createdAt: now - 60_000 } as Session;
+    render(TimePopover, {
+      session: running,
+      pulse: sessionPulse({ session: running, nowMs: now }),
+      activityEdge: true,
+      nowMs: now,
+      anchorRect,
+      onclose: vi.fn(),
+    });
+    await expect.element(page.getByText(m.pulse_section_activity_edge())).toBeInTheDocument();
+    await expect.element(page.getByText(m.pulse_activity_edge_empty())).toBeInTheDocument();
   });
 });

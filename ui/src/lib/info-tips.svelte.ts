@@ -3,8 +3,8 @@
 // Persisted in localStorage; mirrors tab-ticker.svelte.ts.
 //
 // Scope: only affordances that exist *purely to explain* adjacent content. Tooltips that
-// attach to content itself — the statusTip action (StatusPip, the badges), the Stepper /
-// HeartbeatStrip legends, native title= — are deliberately untouched: there the tooltip is
+// attach to content itself — the statusTip action (StatusPip, the badges), the Stepper
+// legend, native title= — are deliberately untouched: there the tooltip is
 // the only decoding of an opaque glyph, so hiding it would make the UI unreadable rather
 // than decluttered.
 //

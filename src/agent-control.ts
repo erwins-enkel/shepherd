@@ -25,7 +25,9 @@ import {
  *     Login Request (src/login-request.ts) and long-polls for the operator's answer. Only the
  *     operator app can resolve it — the agent cannot mark its own request done.
  *     And the Operator Assistant's diagnostic tools (issue #1446), which live in
- *     src/operator-assistant-tools.ts and are registered here for that one session only.
+ *     src/operator-assistant-tools.ts and are registered here for that one session only — except
+ *     `repo_automation`, which every reading session also gets, pinned to its OWN repo and without
+ *     schedules (issue #4315), so it can verify drain/epic state without an access token.
  *  3. **The session-gated tool catalog** (`agentTools`) — a session only sees the tools its
  *     capabilities warrant (queue tools when the repo runs the build queue, the draft tool for
  *     an epic-authoring session). An empty catalog means the spawn passes no `--mcp-config` at
@@ -873,6 +875,37 @@ const SELF_STATUS: McpTool = {
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
 };
 
+/** The Operator Assistant's `repo_automation`, for an agent session (#4315): same applier, but
+ *  no `repo` parameter — it always reads the caller's own repo — and no schedules block. */
+const SESSION_REPO_AUTOMATION: McpTool = {
+  name: "repo_automation",
+  description:
+    "Your repo's live drain and epic state (this session's repo only). Use it to verify drain or " +
+    "epic work instead of Shepherd's HTTP API or `shepherd drain`/`epics`, which need an access " +
+    "token; this needs none. Returns the repo's automation config (autoDrainEnabled, " +
+    "autoMergeEnabled, maxAuto, autoLabel, criticEnabled, usageCeilingPct, repoMode, " +
+    "sandboxProfile, agentProvider, defaultModel, defaultEffort), nextDrainStart, the drain " +
+    "status (enabled, paused, reason, detail, queued, inFlight, run summary; null when the drain " +
+    "reports nothing for the repo), the epic run, how it last ended and the epic queue. With " +
+    "epicParent: that epic's diagnosis — why its next child doesn't start. With issueNumber: that " +
+    "issue's fresh state, queue membership, priority and claim labels. epicParent and " +
+    "issueNumber read GitHub live: check `self_status.github` first." +
+    READ_NOTE,
+  inputSchema: {
+    type: "object",
+    properties: {
+      epicParent: { type: "integer", minimum: 1, description: "The epic's parent issue number." },
+      issueNumber: {
+        type: "integer",
+        minimum: 1,
+        maximum: Number.MAX_SAFE_INTEGER,
+        description: "Issue whose drain labels to verify.",
+      },
+    },
+    additionalProperties: false,
+  },
+};
+
 const BROWSER_REQUEST_LOGIN: McpTool = {
   name: "browser_request_login",
   description:
@@ -1119,7 +1152,8 @@ function toolsFor(caps: AgentCapabilities): McpTool[] {
   const tools: McpTool[] = [];
   if (caps.buildQueue) tools.push(QUEUE_WRITE, QUEUE_STEP);
   if (caps.epicDraft) tools.push(EPIC_DRAFT);
-  if (caps.sessionRead) tools.push(SESSIONS_LIST, SESSIONS_SHOW, SELF_STATUS);
+  if (caps.sessionRead)
+    tools.push(SESSIONS_LIST, SESSIONS_SHOW, SELF_STATUS, SESSION_REPO_AUTOMATION);
   if (caps.browserLogin) tools.push(BROWSER_REQUEST_LOGIN);
   if (caps.scheduleNoop) tools.push(SCHEDULE_NOOP);
   if (caps.ciDownload) tools.push(CI_DOWNLOAD);
@@ -1348,6 +1382,20 @@ function assistantScope(deps: AgentControlDeps, sessionId: string): string | nul
   return deps.store.get(sessionId)?.assistantRepo ?? null;
 }
 
+/** `repo_automation` by caller: the Operator Assistant keeps its own scope; any other session
+ *  reads only its own repo (args whitelisted, so a passed `repo` is ignored), without schedules. */
+function applyRepoAutomationFor(
+  deps: AgentControlDeps,
+  sessionId: string,
+  args: Record<string, unknown>,
+): Promise<ApplyResult<unknown>> | ApplyResult<unknown> {
+  const s = deps.store.get(sessionId);
+  if (!s) return { ok: false, status: 404, error: "session not found" };
+  if (isOperatorAssistant(s)) return applyRepoAutomation(deps, args, s.assistantRepo ?? null);
+  const own = { repo: s.repoPath, epicParent: args.epicParent, issueNumber: args.issueNumber };
+  return applyRepoAutomation(deps, own, s.repoPath, { schedules: false });
+}
+
 /** One handler per catalog tool; looked up only after the entitlement check. */
 const TOOL_HANDLERS: Record<string, ToolHandler> = {
   queue_write: (deps, id, args) => applyQueueWrite(deps, id, args),
@@ -1367,7 +1415,7 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
   postgres_reset: (deps, id, _args, signal) => applyPostgresReset(deps, id, signal),
   postgres_status: (deps, id) => applyPostgresStatus(deps, id),
   herd_status: (deps, id, args) => applyHerdStatus(deps, args, assistantScope(deps, id)),
-  repo_automation: (deps, id, args) => applyRepoAutomation(deps, args, assistantScope(deps, id)),
+  repo_automation: (deps, id, args) => applyRepoAutomationFor(deps, id, args),
   system_health: (deps) => applySystemHealth(deps),
   logs_tail: (deps, _id, args) => applyLogsTail(deps, args),
   assistant_shell: (deps, id, args, signal) => applyAssistantShell(deps, id, args, signal),

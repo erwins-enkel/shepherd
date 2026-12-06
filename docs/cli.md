@@ -100,7 +100,9 @@ reconnecting, and `login --token` refuses to send the token it is validating. A 
 token is exempt.
 
 Inside a Shepherd session or terminal tab, `SHEPHERD_TOKEN` is always unset or empty. The herdr daemon
-may hold an outdated value, so the CLI there uses the profile token.
+may hold an outdated value, so the CLI there uses the profile token. A Claude session without a
+usable token can still read its own repo's drain and epic state via the `repo_automation` MCP tool,
+which runs over the session's agent ingress and is pinned to that repo.
 
 `--profile <name>` picks a profile. Without it the CLI uses `default_profile`, and falls back to
 `default` when that isn't set.

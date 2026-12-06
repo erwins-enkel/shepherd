@@ -534,6 +534,7 @@ function repoBlock(
   repoPath: string,
   drain: DrainStatus | undefined,
   fence: Fence,
+  schedules: boolean,
 ) {
   const cfg = deps.store.getRepoConfig(repoPath);
   const run = deps.store.getEpicRun(repoPath);
@@ -573,7 +574,7 @@ function repoBlock(
       .listEpicQueue(repoPath)
       .slice(0, MAX_LIST)
       .map((q) => ({ parentIssueNumber: q.parentIssueNumber, position: q.position, mode: q.mode })),
-    ...schedulesBlock(deps, repoPath, fence),
+    ...(schedules ? schedulesBlock(deps, repoPath, fence) : {}),
   };
 }
 
@@ -634,11 +635,13 @@ async function issueDrainBlock(
   }
 }
 
-/** `scope`: a repo-scoped assistant reads its own repo by default and is refused any other. */
+/** `scope`: a repo-scoped assistant reads its own repo by default and is refused any other.
+ *  `opts.schedules: false` drops the schedules block (an agent session's own-repo read, #4315). */
 export async function applyRepoAutomation(
   deps: DiagDeps,
   args: Record<string, unknown>,
   scope: AssistantScope = null,
+  opts: { schedules?: boolean } = {},
 ): Promise<ApplyResult<unknown>> {
   const diag = deps.operatorDiag;
   if (!diag) return UNAVAILABLE;
@@ -661,6 +664,7 @@ export async function applyRepoAutomation(
       p,
       drain.statuses.find((d) => d.repoPath === p),
       fence,
+      opts.schedules ?? true,
     ),
     ...(issue === undefined ? {} : { issue }),
   }));

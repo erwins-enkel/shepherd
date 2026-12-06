@@ -119,7 +119,7 @@ function toolPayload(outcome: Awaited<ReturnType<typeof handleMcpRequest>>): {
 
 // ── tool catalog ─────────────────────────────────────────────────────────────
 
-const READ_TOOLS = ["sessions_list", "sessions_show", "self_status"];
+const READ_TOOLS = ["sessions_list", "sessions_show", "self_status", "repo_automation"];
 
 test("no build queue and no epic authoring → only the read tools (#2485)", () => {
   const { deps, sessionId } = harness();
@@ -223,7 +223,7 @@ test("the Operator Assistant gets only its diagnostic and action tools — no qu
     "queue_step",
     "epic_draft",
     "browser_request_login",
-    ...READ_TOOLS,
+    ...READ_TOOLS.filter((t) => t !== "repo_automation"),
   ])
     expect(names).not.toContain(t);
 });
@@ -237,6 +237,8 @@ test("no other session ever gets operatorDiag or operatorActions", () => {
 });
 
 const DIAG_TOOLS = ["herd_status", "repo_automation", "system_health", "logs_tail"];
+/** Every herd session also gets `repo_automation`, pinned to its own repo (#4315). */
+const ASSISTANT_ONLY_DIAG = DIAG_TOOLS.filter((t) => t !== "repo_automation");
 const ACTION_TOOLS = Object.values(ASSISTANT_ACTION_GROUPS).flat();
 
 test("the Operator Assistant's tools/list is the four diagnostic tools, then every action tool", async () => {
@@ -270,17 +272,17 @@ test("no herd session ever sees or calls an action tool: approve and merge stay 
   }
 });
 
-test("normal and plain sessions never see the diagnostic tools", () => {
+test("normal and plain sessions never see the assistant-only diagnostic tools", () => {
   for (const opts of [{}, { plain: true }, { buildQueue: true, sharedBrowser: true }]) {
     const { deps, sessionId } = harness(opts);
     const names = agentTools(deps, sessionId).map((t) => t.name);
-    for (const t of DIAG_TOOLS) expect(names).not.toContain(t);
+    for (const t of ASSISTANT_ONLY_DIAG) expect(names).not.toContain(t);
   }
 });
 
-test("a normal session calling a diagnostic tool is the -32602 entitlement error", async () => {
+test("a normal session calling an assistant-only diagnostic tool is the -32602 entitlement error", async () => {
   const { deps, sessionId } = harness();
-  for (const name of DIAG_TOOLS) {
+  for (const name of ASSISTANT_ONLY_DIAG) {
     const body = (await call(deps, sessionId, name, { source: "shepherd" })).body as {
       error: { code: number; message: string };
     };
@@ -1194,6 +1196,137 @@ for (const agentProvider of ["claude", "codex"] as const) {
     expect(dispatched).toBe(1);
   });
 }
+
+// ── repo_automation for agent sessions (#4315) ─────────────────────────────────
+
+/** A normal session in `/repo` beside a second repo `/other`, both with a schedule. */
+function repoReadHarness(diag: Partial<NonNullable<AgentControlDeps["operatorDiag"]>> = {}) {
+  const h = harness();
+  const launch = {
+    agentProvider: null,
+    model: null,
+    effort: null,
+    autopilotEnabled: false,
+    planGateEnabled: null,
+    research: false,
+    sandboxProfile: null,
+    baseBranch: null,
+  };
+  for (const repoPath of ["/repo", "/other"]) {
+    h.store.insertSchedule(
+      {
+        repoPath,
+        name: "Nightly",
+        prompt: "operator prompt",
+        days: 1,
+        times: ["09:00"],
+        interval: null,
+        usageLimit: null,
+        enabled: true,
+        launch,
+      },
+      Date.now(),
+    );
+  }
+  h.deps.operatorDiag = {
+    repos: () => ["/repo", "/other"],
+    logPaths: {},
+    herdrSocketPath: "/missing",
+    ...diag,
+  } as AgentControlDeps["operatorDiag"];
+  return h;
+}
+
+test("repo_automation: a plain session doesn't get it; the assistant gets it once", () => {
+  const plain = harness({ plain: true });
+  expect(agentTools(plain.deps, plain.sessionId).map((t) => t.name)).not.toContain(
+    "repo_automation",
+  );
+  const assistant = harness({ operatorAssistant: true });
+  const names = agentTools(assistant.deps, assistant.sessionId).map((t) => t.name);
+  expect(names.filter((n) => n === "repo_automation")).toHaveLength(1);
+  const session = harness();
+  const tool = agentTools(session.deps, session.sessionId).find(
+    (t) => t.name === "repo_automation",
+  )!;
+  expect(Object.keys((tool.inputSchema as { properties: object }).properties)).toEqual([
+    "epicParent",
+    "issueNumber",
+  ]);
+});
+
+test("repo_automation: a session reads only its own repo, never schedules, whatever repo it passes", async () => {
+  const { deps, sessionId } = repoReadHarness();
+  for (const args of [{}, { repo: "/other" }, { repo: "other" }]) {
+    const { isError, payload } = toolPayload(await call(deps, sessionId, "repo_automation", args));
+    expect(isError).toBe(false);
+    expect(payload.repos.map((r: { repoPath: string }) => r.repoPath)).toEqual(["/repo"]);
+    expect(payload.repos[0]).not.toHaveProperty("schedules");
+    expect(payload.repos[0]).not.toHaveProperty("omittedSchedules");
+    expect(JSON.stringify(payload)).not.toContain("operator prompt");
+  }
+});
+
+test("repo_automation: the assistant still reads every repo with schedules", async () => {
+  const { deps, store } = repoReadHarness();
+  const assistant = store.create({
+    name: "assistant",
+    prompt: "",
+    repoPath: "/repo",
+    baseBranch: "main",
+    branch: null,
+    worktreePath: "/repo",
+    isolated: false,
+    herdrSession: "sess-a",
+    herdrAgentId: "agent-a",
+    claudeSessionId: "claude-a",
+    model: null,
+    operatorAssistant: true,
+  });
+  const { payload } = toolPayload(await call(deps, assistant.id, "repo_automation", {}));
+  expect(payload.repos.map((r: { repoPath: string }) => r.repoPath)).toEqual(["/repo", "/other"]);
+  expect(payload.repos[0].schedules).toHaveLength(1);
+});
+
+test("repo_automation: epicParent and issueNumber work for a session without a repo arg", async () => {
+  const epicCalls: [string, number][] = [];
+  const issueCalls: [string, number][] = [];
+  const { deps, sessionId } = repoReadHarness({
+    diagnoseEpic: async (repoPath, parent) => {
+      epicCalls.push([repoPath, parent]);
+      return {
+        parentIssueNumber: parent,
+        recognized: true,
+        source: "native",
+        findings: [],
+        additionalWarnings: [],
+      };
+    },
+    issue: async (repoPath, number) => {
+      issueCalls.push([repoPath, number]);
+      return {
+        number,
+        title: "t",
+        body: "",
+        url: "",
+        createdAt: 0,
+        assignees: [],
+        state: "open",
+        labels: [],
+      };
+    },
+  });
+  const epic = toolPayload(
+    await call(deps, sessionId, "repo_automation", { epicParent: 40, repo: "/other" }),
+  );
+  expect(epic.isError).toBe(false);
+  expect(epic.payload.repos[0].epicDiagnosis.parentIssueNumber).toBe(40);
+  expect(epicCalls).toEqual([["/repo", 40]]);
+  const issue = toolPayload(await call(deps, sessionId, "repo_automation", { issueNumber: 42 }));
+  expect(issue.isError).toBe(false);
+  expect(issue.payload.repos[0].issue).toMatchObject({ issueNumber: 42, state: "open" });
+  expect(issueCalls).toEqual([["/repo", 42]]);
+});
 
 // ── ci_download ──────────────────────────────────────────────────────────────
 

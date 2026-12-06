@@ -487,6 +487,7 @@ test("makeAgentIngressApp: the MCP endpoint delegates and drives the queue throu
     "sessions_list",
     "sessions_show",
     "self_status",
+    "repo_automation",
   ]);
 
   await rpc("tools/call", {
@@ -584,6 +585,7 @@ test("makeAgentIngressApp: the MCP endpoint answers WHILE the spawn is in flight
     "sessions_list",
     "sessions_show",
     "self_status",
+    "repo_automation",
   ]);
   // A tool call before the row exists is a readable isError result, not a protocol error.
   expect(seen.call).toMatchObject({ isError: true });

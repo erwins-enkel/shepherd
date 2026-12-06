@@ -16,10 +16,10 @@ export interface SessionActivity {
   /** Latest *meaningful* tool-use summary, verbatim (e.g. "edited poller.ts",
    *  "$ bun test"); null when the agent has produced no tool-use yet. */
   summary: string | null;
-  /** ms-epoch timestamps of in-window tool-use events (oldest→newest) for the
-   *  row heat-strip. Empty when no recent activity. */
+  /** ms-epoch timestamps of in-window tool-use events (oldest→newest); the UI's
+   *  activity fuse brightens with the recent ones. Empty when no recent activity. */
   recentTs: number[];
-  /** Subset of `recentTs` whose tool-use errored; the client tints those slices red. */
+  /** Subset of `recentTs` whose tool-use errored; the client's fuse turns red when the newest did. */
   recentErrTs: number[];
   /** Concrete model reported by the provider transcript, when available. */
   runtimeModel?: string;
@@ -61,8 +61,8 @@ export function latestMeaningfulSummary(entries: ActivityEntry[]): string | null
   return entries[entries.length - 1]!.summary;
 }
 
-/** Rolling span the row heat-strip covers. Equals the stall threshold so a
- *  fully-drained strip coincides with the stall alarm. */
+/** Rolling span `recentTs` covers. Equals the stall threshold — the span the UI's
+ *  activity fuse burns down over, so an empty fuse coincides with the stall alarm. */
 export const STRIP_WINDOW_MS = DEFAULT_STALL.stallMs;
 
 /**

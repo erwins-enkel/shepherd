@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import "../../app.css";
 import UnitRow from "./UnitRow.svelte";
 import { projectIcons } from "#lib/projectIcons.svelte.js";
-import type { GitState, HoldReason, PlanGate, Session } from "#lib/types.js";
+import type { GitState, HoldReason, PlanGate, Session, SessionActivity } from "#lib/types.js";
 import { m } from "#lib/paraglide/messages.js";
 import { repoSettingsWindow } from "#lib/repo-settings-window.svelte.js";
 import type { ReviewVerdict } from "#lib/types.js";
@@ -945,7 +945,7 @@ describe("UnitRow working-while-blocked (full working treatment)", () => {
   // What the FULL working treatment looks like on a row — asserted identically
   // for a raw-running session and a blocked+flagged one, so the two renders
   // can't drift apart: the working pip (not the red "!" alarm badge), the typing
-  // caret, and the live activity line. The amber StatusPip carries the running
+  // caret, and the activity fuse. The amber StatusPip carries the running
   // state on a row, so there's no separate working-line element to assert.
   async function expectWorkingAffordances(root: HTMLElement) {
     await expect.element(page.getByText(m.status_blocked())).not.toBeInTheDocument();
@@ -953,10 +953,7 @@ describe("UnitRow working-while-blocked (full working treatment)", () => {
     await expect.element(page.getByRole("img", { name: pipLabel })).toBeInTheDocument();
     expect(root.querySelector(".pip.badge"), "no red ! alarm pip").toBeNull();
     expect(root.querySelector(".car"), "typing caret present").not.toBeNull();
-    expect(
-      root.querySelector(".unit")?.classList.contains("has-activity"),
-      "live activity line",
-    ).toBe(true);
+    expect(root.querySelector(".unit .u-fuse"), "activity fuse on the left edge").not.toBeNull();
   }
 
   it("a blocked session flagged working renders identical to a raw-running one", async () => {
@@ -992,6 +989,77 @@ describe("UnitRow working-while-blocked (full working treatment)", () => {
     // StatusPip on the left carries the blocked state instead.
     expect(document.body.querySelector(".pip.badge"), "red ! alarm pip").not.toBeNull();
     expect(document.body.querySelector(".car"), "no typing caret").toBeNull();
+  });
+});
+
+describe("UnitRow activity fuse", () => {
+  const NOW = Date.now();
+  const activity = (p: Partial<SessionActivity> = {}): SessionActivity => ({
+    lastActivityTs: NOW - 2 * 60_000,
+    summary: null,
+    recentTs: [],
+    recentErrTs: [],
+    ...p,
+  });
+
+  it("a running row carries the fuse on its left edge and no activity line", async () => {
+    const { container } = await render(UnitRow, {
+      session: session({ id: "run", status: "running" }),
+      selected: false,
+      nowMs: NOW,
+      onselect: () => {},
+      activity: activity(),
+    });
+    const fuse = container.querySelector<HTMLElement>(".u-fuse .fuse")!;
+    expect(fuse.dataset.tone).toBe("active");
+    expect(fuse.getAttribute("aria-hidden")).toBe("true");
+    expect(Number(fuse.style.getPropertyValue("--level"))).toBeCloseTo(0.75);
+    expect(container.querySelector(".u-activity, .strip, .has-activity")).toBeNull();
+    // the recency rides the row's aria-describedby chain as text
+    const hit = container.querySelector(".unit-hit")!;
+    const ids = hit.getAttribute("aria-describedby")!.split(" ");
+    expect(ids).toContain("u-act-run");
+    expect(container.querySelector("#u-act-run")?.textContent).toBe(
+      m.activity_active({ ago: "2m" }),
+    );
+  });
+
+  it("reads starting, not stalled, before the first activity", async () => {
+    const { container } = await render(UnitRow, {
+      session: session({ id: "new", status: "running" }),
+      selected: false,
+      nowMs: NOW,
+      onselect: () => {},
+    });
+    expect(container.querySelector<HTMLElement>(".u-fuse .fuse")!.dataset.tone).toBe("starting");
+    expect(container.querySelector("#u-act-new")?.textContent).toBe(m.activity_starting());
+  });
+
+  it("turns red with a notch when the newest tool call just failed", async () => {
+    const failed = NOW - 5_000;
+    const { container } = await render(UnitRow, {
+      session: session({ id: "err", status: "running" }),
+      selected: false,
+      nowMs: NOW,
+      onselect: () => {},
+      activity: activity({ lastActivityTs: failed, recentTs: [failed], recentErrTs: [failed] }),
+    });
+    const fill = container.querySelector(".u-fuse .fuse[data-tone='error'] .fill")!;
+    expect(getComputedStyle(fill, "::after").width).toBe("7px");
+  });
+
+  it("a resting row has no fuse and no recency in its describedby chain", async () => {
+    const { container } = await render(UnitRow, {
+      session: session({ id: "idle", status: "idle" }),
+      selected: false,
+      nowMs: NOW,
+      onselect: () => {},
+      activity: activity(),
+    });
+    expect(container.querySelector(".u-fuse")).toBeNull();
+    expect(container.querySelector(".unit-hit")!.getAttribute("aria-describedby")).not.toContain(
+      "u-act-",
+    );
   });
 });
 

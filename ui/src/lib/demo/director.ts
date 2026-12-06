@@ -1,7 +1,7 @@
 // The demo "liveness" engine. Two jobs:
 //
 //   1. Ambient liveness — for every WORKING session it periodically emits an
-//      evolving `session:activity` frame (so the heartbeat/heat-strip ticks) and
+//      evolving `session:activity` frame (so the activity fuse keeps refilling) and
 //      pushes a short, tasteful terminal line to whatever `PtySocket` is attached
 //      (so the live terminal keeps flowing past the transcript's idle "Waiting…").
 //
@@ -125,7 +125,7 @@ function startAmbient(id: string): void {
   const tick = (): void => {
     const now = Date.now();
     recentTs.push(now);
-    if (recentTs.length > 12) recentTs.shift(); // bounded heat-strip window
+    if (recentTs.length > 12) recentTs.shift(); // bounded recent-tool-use window
     const activity: SessionActivity = {
       lastActivityTs: now,
       summary: AMBIENT_SUMMARIES[step % AMBIENT_SUMMARIES.length],

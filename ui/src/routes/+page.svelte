@@ -4371,6 +4371,7 @@
               <RemoteSessionDetail
                 session={selectedRemote}
                 {nowMs}
+                activity={store.activity[selectedRemote.id]}
                 terminalOwners={store.terminalOwners}
                 previewTick={store.remotePreviewTick[selectedRemote.id]}
                 compact={remoteDetailCompact}
@@ -4397,6 +4398,7 @@
             limits={store.usageLimits}
             git={store.git[selected.id]}
             activity={store.activity[selected.id]}
+            {nowMs}
             previewPort={store.preview[selected.id] ?? null}
             liveness={store.claudeAlive[selected.id]}
             previewMap={store.preview}
@@ -4607,6 +4609,7 @@
                   bind:this={remoteDetailRef}
                   session={selectedRemote}
                   {nowMs}
+                  activity={store.activity[selectedRemote.id]}
                   terminalOwners={store.terminalOwners}
                   previewTick={store.remotePreviewTick[selectedRemote.id]}
                   compact={remoteDetailCompact}
@@ -4652,6 +4655,7 @@
               touch={touch.current}
               git={store.git[selected.id]}
               activity={store.activity[selected.id]}
+              {nowMs}
               previewPort={store.preview[selected.id] ?? null}
               liveness={store.claudeAlive[selected.id]}
               previewMap={store.preview}

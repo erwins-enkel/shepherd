@@ -269,8 +269,23 @@ function pollingSection(
   };
 }
 
+/** How to read the working row's left edge (ActivityFuse): one row per state it can show. */
+function activityEdgeSection(): TooltipSection {
+  return {
+    label: m.pulse_section_activity_edge(),
+    text: m.pulse_activity_edge_text(),
+    rows: [
+      { text: m.pulse_activity_edge_bright(), tone: "run" },
+      { text: m.pulse_activity_edge_quiet(), tone: "idle" },
+      { text: m.pulse_activity_edge_empty(), tone: "warn" },
+      { text: m.pulse_activity_edge_error(), tone: "fail" },
+    ],
+  };
+}
+
 /** The session status panel's content: the verdict as title, what it rests on as summary, and
- *  one idea per section — a CI-polling caution, CI, history, loop check, what happens next. */
+ *  one idea per section — a CI-polling caution, CI, history, loop check, what happens next, and
+ *  (`activityEdge`: the row shows the activity fuse) how to read the row's left edge. */
 export function pulseExplanation(input: {
   pulse: Pulse;
   session: Session;
@@ -278,8 +293,9 @@ export function pulseExplanation(input: {
   steers?: readonly SteerLogEntry[];
   activity?: SessionActivity;
   nowMs: number;
+  activityEdge?: boolean;
 }): TooltipExplanation {
-  const { pulse, session, git, steers, activity, nowMs } = input;
+  const { pulse, session, git, steers, activity, nowMs, activityEdge } = input;
   const ci = ciSection(pulse, git, nowMs);
   const polling = pollingSection(session, activity);
   return {
@@ -291,6 +307,7 @@ export function pulseExplanation(input: {
       historySection(session, git, steers),
       loopSection(pulse, steers),
       nextSection(pulse),
+      ...(activityEdge ? [activityEdgeSection()] : []),
     ],
   };
 }

@@ -170,6 +170,7 @@
     terminalOwners = null,
     git = null,
     activity = undefined,
+    nowMs = undefined,
     previewPort = null,
     liveness = undefined,
     previewServeFailed = false,
@@ -232,6 +233,8 @@
     git?: GitState | null;
     /** Live focused-session activity signal (heartbeat + current task-agent tool summary). */
     activity?: SessionActivity;
+    /** The page's 1s clock: drains the Chat working line's activity fuse between pushes. */
+    nowMs?: number;
     /** Live preview-listener port for this session (server-driven). Non-null → the
      *  Preview tab + pane are available; the iframe URL is built from window.location. */
     previewPort?: number | null;
@@ -3711,6 +3714,8 @@
             composerLead={mobile ? steerToggle : undefined}
             resolveLocalPath={hasFiles ? resolveLocalPath : undefined}
             onopenfile={openFileInFiles}
+            {activity}
+            {nowMs}
           >
             {#snippet notices()}
               <!-- Login + gh permission requests answered from the Chat too, not only the terminal strips. -->

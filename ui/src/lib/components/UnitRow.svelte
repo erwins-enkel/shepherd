@@ -56,7 +56,7 @@
   import { inMergeQueue, isMerging } from "./merge-train";
   import StatusPip from "./StatusPip.svelte";
   import TimePopover from "./TimePopover.svelte";
-  import HeartbeatStrip from "./HeartbeatStrip.svelte";
+  import ActivityFuse from "./ActivityFuse.svelte";
   import Stepper from "./Stepper.svelte";
   import { reviews, planGates } from "#lib/reviews.svelte.js";
   import { toasts } from "#lib/toasts.svelte.js";
@@ -64,7 +64,8 @@
   import { projectIcons } from "#lib/projectIcons.svelte.js";
   import { openBrowserPopout } from "#lib/browserView.js";
   import { m } from "#lib/paraglide/messages.js";
-  import { formatTokens } from "#lib/format.js";
+  import { formatAgo, formatTokens } from "#lib/format.js";
+  import { fuseState } from "#lib/fuse.js";
   import { formatUnits } from "#lib/components/usage/format.js";
   import { isColdResume } from "#lib/cold-resume.js";
   import { sessionEnvironment } from "#lib/session-env.js";
@@ -146,7 +147,7 @@
     nowMs: number;
     onselect: (id: string) => void;
     git?: GitState;
-    // live per-session signal (heartbeat); undefined until first event
+    // live per-session signal (activity fuse); undefined until first event
     activity?: SessionActivity;
     // live preview-listener port; non-null surfaces the Preview badge (server-driven, no iframe inference)
     previewPort?: number | null;
@@ -712,6 +713,17 @@
     if (steerLogKey) void steerLogs.refresh(untrack(() => session.id));
   });
 
+  // live signals (the activity fuse) only make sense while the agent works
+  const live = $derived(dStatus === "running");
+  // The left-edge fuse (fuse.ts) is decorative; its recency rides the aria-describedby chain
+  // as text — "starting" before the first beat.
+  const fuse = $derived(fuseState(activity, nowMs));
+  const activityRecency = $derived(
+    activity && activity.lastActivityTs > 0
+      ? m.activity_active({ ago: formatAgo(nowMs - activity.lastActivityTs) })
+      : m.activity_starting(),
+  );
+
   // The status slot renders only for merging / ready; every other state (incl.
   // running — the left StatusPip carries that) shows nothing, so only then does
   // #u-status-{id} exist. Build the overlay's aria-describedby so it omits that id
@@ -721,6 +733,7 @@
       `u-repo-${session.id}`,
       `u-sub-${session.id}`,
       showPulseLine ? `u-pulse-${session.id}` : null,
+      live ? `u-act-${session.id}` : null,
       changesRequested ||
       branchProtectionBlocked ||
       isMerging(session, nowMs) ||
@@ -734,8 +747,6 @@
       .join(" "),
   );
 
-  // live signals (heartbeat) only make sense while the agent works
-  const live = $derived(dStatus === "running");
   // stepper conveys "how close to finishing" across the active lifecycle (not archived)
   const showStepper = $derived(
     dStatus === "running" || dStatus === "blocked" || dStatus === "done",
@@ -1291,7 +1302,6 @@
     class="unit"
     class:sel={selected}
     class:jump-flash={jumpFlash}
-    class:has-activity={live}
     class:awaits-operator={awaitsOperator}
     class:idle={dStatus === "idle" && !session.readyToMerge}
     class:decommissioning
@@ -1327,6 +1337,10 @@
       }}
       use:longPress={{ onTrigger: openMenuAt }}
     ></button>
+    {#if live}
+      <span class="u-fuse"><ActivityFuse {fuse} /></span>
+      <span class="sr-only" id="u-act-{session.id}">{activityRecency}</span>
+    {/if}
     <div class="pip-col">
       <StatusPip
         status={dStatus}
@@ -1425,12 +1439,6 @@
       {stageTag}
       bind:elapsedEl
     />
-
-    {#if live}
-      <div class="u-activity">
-        <HeartbeatStrip {activity} {nowMs} onactivate={() => onselect(session.id)} />
-      </div>
-    {/if}
 
     <span class="meta">
       <span class="meta-text">
@@ -1555,6 +1563,7 @@
     {git}
     {activity}
     {pulse}
+    activityEdge={live}
     steers={steerLogs.map[session.id]}
     {nowMs}
     anchorRect={tipRect}
@@ -1613,15 +1622,19 @@
     transition: opacity 0.18s ease;
   }
 
-  /* Live rows insert a dedicated full-width `act` track for the heartbeat between
-     main and the badge strip. Non-live rows keep the template above — no extra
-     track / row-gap. */
-  .unit.has-activity {
-    grid-template-areas:
-      "pip main"
-      "pip act"
-      "pip right"
-      "pip meta";
+  /* The activity fuse on a working row's left edge (ActivityFuse, fuse.ts): a 3px gauge whose
+     fill — anchored at the bottom — every agent activity refills and that burns down to empty at
+     the 8-min stall. The one vertical mark the ledger allows: it reads time since activity, not
+     status (the pip carries that) or selection. Inside the padding box, so it starts below the
+     row's top hairline; above .unit-hit in paint order but pointer-transparent, so the row stays
+     one click target. Its error notch spills into the row's left padding. */
+  .u-fuse {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    pointer-events: none;
   }
 
   /* deferred decommission: row is doomed but still listed during the undo
@@ -2008,30 +2021,6 @@
     box-shadow: inset 0 0 0 1px var(--color-green);
   }
 
-  /* Live activity sub-line: the heartbeat strip. Quiet, single-line — the
-     priority signal for a working row without adding a colored badge. */
-  .u-activity {
-    grid-area: act;
-    display: flex;
-    align-items: center;
-    gap: 0;
-    min-width: 0;
-    /* stays on the meta rung: this is a dense single-line telemetry row (the
-       heartbeat strip), not instructional prose — at --fs-base the act line
-       grows taller and crowds the rail's row rhythm */
-    font-size: var(--fs-meta);
-    line-height: 1.3;
-    color: var(--color-muted);
-  }
-  /* The heartbeat claims the whole activity line on every device — including the
-     narrow ≤300px sidebar (no container-query override pins it back). Scoped under
-     .u-activity so the rule can't leak to a future global .strip. */
-  .u-activity :global(.strip) {
-    flex: 1 1 auto;
-    width: auto;
-    max-width: none;
-  }
-
   .car {
     color: var(--color-amber);
     /* functional in-progress motion — exempt from the reduced-motion blanket (app.css) */
@@ -2175,12 +2164,6 @@
       "pip main right"
       "pip meta meta";
   }
-  :global(.units.flow) .unit.has-activity {
-    grid-template-areas:
-      "pip main right"
-      "pip act  act"
-      "pip meta meta";
-  }
   /* the clock rides at the foot of the rail here, not pinned over the name row */
   :global(.units.flow) .u-top {
     padding-right: 0;
@@ -2243,12 +2226,7 @@
       -webkit-line-clamp: 1;
       line-clamp: 1;
     }
-    /* drop the stepper so a narrow sidebar row stays dense and doesn't balloon.
-       The heartbeat strip is deliberately NOT pinned narrow here (was flex:none/
-       width:64px): on the unfolded-foldable compact sidebar that left it a ~64px
-       stub, so it now inherits the full-width default above and spans the activity
-       row on every device — matching the strip's "claims the whole activity line"
-       intent. */
+    /* drop the stepper so a narrow sidebar row stays dense and doesn't balloon */
     .meta-stepper {
       display: none;
     }

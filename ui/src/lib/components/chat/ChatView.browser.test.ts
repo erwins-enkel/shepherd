@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "../../../app.css";
-import type { BlockReason, SlashCommand } from "#lib/types.js";
+import type { BlockReason, SessionActivity, SlashCommand } from "#lib/types.js";
 import { m } from "#lib/paraglide/messages.js";
 import { steers } from "#lib/steers.svelte.js";
 
@@ -114,6 +114,40 @@ describe("ChatView block answers", () => {
     render(ChatView, props({ active: false }));
     await new Promise((r) => setTimeout(r, 50));
     expect(mockMessages).not.toHaveBeenCalled();
+  });
+});
+
+describe("ChatView working line", () => {
+  const NOW = Date.now();
+  const activity = (lastActivityTs: number): SessionActivity => ({
+    lastActivityTs,
+    summary: null,
+    recentTs: [],
+    recentErrTs: [],
+  });
+  const fuse = () => document.querySelector<HTMLElement>(".ac-working .fuse.horizontal");
+
+  it("shows the fuse filled by recent activity beside the working label", async () => {
+    render(ChatView, props({ status: "running", activity: activity(NOW - 60_000), nowMs: NOW }));
+    await expect.element(page.getByText(m.assistant_chat_working())).toBeVisible();
+    expect(fuse()?.dataset.tone).toBe("active");
+    expect(Number(fuse()?.style.getPropertyValue("--level"))).toBeCloseTo(7 / 8);
+  });
+
+  it("says the agent has gone quiet once the fuse burns out at 8 minutes", async () => {
+    render(
+      ChatView,
+      props({ status: "running", activity: activity(NOW - 9 * 60_000), nowMs: NOW }),
+    );
+    await expect.element(page.getByText(m.assistant_chat_working_silent())).toBeVisible();
+    expect(page.getByText(m.assistant_chat_working()).query()).toBeNull();
+    expect(fuse()?.dataset.tone).toBe("empty");
+  });
+
+  it("without a clock the fuse is a neutral static track", async () => {
+    render(ChatView, props({ status: "running", activity: activity(NOW - 9 * 60_000) }));
+    await expect.element(page.getByText(m.assistant_chat_working())).toBeVisible();
+    expect(fuse()?.dataset.tone).toBe("starting");
   });
 });
 

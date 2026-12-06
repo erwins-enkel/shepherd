@@ -251,6 +251,7 @@ Shadows are permitted in exactly one situation: a summoned overlay. Bottom sheet
 ### Herd Row (ledger)
 
 - **Structure:** rows are ledger lines split by a 1px Hairline above each row. No card borders, no per-row colour rule: the status pip carries state.
+- **Activity edge:** a WORKING row carries a 3px activity fuse (`ActivityFuse.svelte`, `fuse.ts`) on its left edge. It is the one vertical mark the ledger allows, because it is a gauge of time since the agent's last activity, not a status rule. Every activity refills it from the bottom. It burns down linearly over 8 minutes and is empty exactly when the server's stall check trips. The fill is amber at an opacity that rises with tool calls in the last minute. It goes Muted after about 6 quiet minutes and red when the newest tool call failed under a minute ago; the 2px brighter tip then widens into a 7px notch, so the error does not rest on hue alone. Before the first activity it is a dashed track, never read as stalled. It moves only when something happens: a 250ms refill, a drain that follows the clock, no looping animation. Its legend lives in the row's status panel (hover the clock), and its recency rides the row's accessible description.
 - **Selection:** the terminal's cursor line. The row steps to the `sel` ground and its hairlines above and below brighten to Bright Hairline. Selection is not a status, so it never takes a status hue.
 - **Nesting:** epic and experiment children nest by indentation (one 20px step, 12px in a compact sidebar), never by a rail.
 - **Quiet rows:** an idle row's name steps down from Bright Phosphor to Phosphor Ink so working and blocked rows lead. A WAITING row stays bright: it is parked for the operator's next steer.
@@ -259,13 +260,13 @@ Shadows are permitted in exactly one situation: a summoned overlay. Bottom sheet
 
 - A 9px circle filled with the status color (amber / red / slate). The "working" pip pulses via an expanding, fading halo (`pip-pulse`, 1.5s ease-out — a compositor-only transform/opacity pseudo-element, not an animated box-shadow). A ready-to-ship agent shows a bare green check glyph instead of a filled dot — green is reserved for that actionable-complete state. A WAITING (`done`) agent is parked, not complete, so it shares the idle slate hue but takes a hollow ring instead of idle's solid dot. Status never relies on hue alone: position, the pulse, the check glyph, the hollow-vs-solid ring, and the WORKING / WAITING / IDLE / BLOCKED label all carry meaning.
 
-### Chat Working Trace
+### Chat Working Indicator
 
-- The Chat view's "working…" line leads with a 40×10 amber oscilloscope trace (`chat/WorkingTrace.svelte`): a beam spot sweeps a fixed telemetry waveform every 1.6s, its phosphor tail decaying behind it over a faint `line` midline. Amber stroke only — no glow or halo. Under reduced motion it holds a frozen frame (beam at the right edge); the label still carries the state.
+- The Chat view's "working…" line leads with the same activity fuse as the herd row's edge, lying flat: a 40×3 track in the gutter that fills from the left, with its tip at the right end of the fill. It has the same states and colours, and the error notch stands 7px tall across the track. Once the fuse burns out while the agent still counts as working, the label says it has had no activity for 8 minutes. Without an activity signal (the Operator Assistant) it is a static, neutral dashed track.
 
 ### Chat Transcript (ledger)
 
-- The Chat view (`chat/ChatView.svelte`, shared by a session's Chat tab and the Operator Assistant) is a mission log, not a chat app. Each row is a 40px time gutter plus a content column held to a 72ch reading measure. The gutter shows `HH:MM` in Berkeley Mono, `--fs-micro`, Faint Moss, tabular; a time repeats only when the minute changes or a turn opens. The working trace sits in the gutter.
+- The Chat view (`chat/ChatView.svelte`, shared by a session's Chat tab and the Operator Assistant) is a mission log, not a chat app. Each row is a 40px time gutter plus a content column held to a 72ch reading measure. The gutter shows `HH:MM` in Berkeley Mono, `--fs-micro`, Faint Moss, tabular; a time repeats only when the minute changes or a turn opens. The working fuse sits in the gutter.
 - **Turns:** the operator's message or a Shepherd steer opens a turn: a 1px Hairline across the full pane plus extra air above. Rows inside a turn sit tight.
 - **Operator rows** are a prompt line, left-aligned like everything else: an `inset` band with a full 1px Hairline (2px radius, never a side stripe), an amber chevron caret, Bright Phosphor text. The composer carries the same caret.
 - **Shepherd steers** are an uppercase label marker (`--fs-micro`, +0.08em) with a Cold Blue disclosure chevron (informational, not a status hue), still collapsible to the full steer text.
@@ -301,6 +302,6 @@ Shadows are permitted in exactly one situation: a summoned overlay. Bottom sheet
 - **Don't** make it **crypto/gamer neon**: no glow-on-black spectacle, RGB accents, or glassmorphism. Style must never outrun signal.
 - **Don't** put a drop shadow on a resting surface, or round a structural panel. Flat and square is the doctrine.
 - **Don't** use a colored side-stripe (`border-left`/`border-right` > 1px) as an accent. Use a full hairline, a tonal tint, or a leading pip instead.
-- **Don't** draw a vertical rule in a list to show status, selection or nesting. The pip, the cursor line and the indent carry them.
+- **Don't** draw a vertical rule in a list to show status, selection or nesting. The pip, the cursor line and the indent carry them. The working row's activity fuse is the one exception: it measures time since activity, not status.
 - **Don't** spend a status hue on decoration, or let visible chroma climb above ~10% of a screen at rest.
 - **Don't** fill the primary button solid amber. It is an outline ghost with an inset glow.

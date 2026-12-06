@@ -3232,8 +3232,6 @@
   "heartbeat_legend_idle_desc": "Keine Aktivität in dieser Slice.",
   "heartbeat_legend_error_label": "Fehler",
   "heartbeat_legend_error_desc": "Ein Tool-Aufruf in dieser Slice schlug fehl.",
-  "feat_heartbeat_legend_title": "Aktivitäts-Heartbeat erklärt sich beim Hover",
-  "feat_heartbeat_legend_body": "Die amber Aktivitäts-Leiste auf laufenden Session-Karten öffnet auf dem Desktop jetzt beim Hover eine Legende — damit sichtbar wird, was sie zeigt: die Tool-Nutzung des Agents über die letzten 8 Minuten (heller = mehr los, rot = ein Fehler, leer = ruhig).",
   "issuerow_epic_inflight_pill": "{count} in Arbeit · {who}",
   "issuerow_epic_inflight_pill_plain": "{count} in Arbeit",
   "issuerow_epic_assigned_pill": "zugewiesen an {who}",
@@ -5887,6 +5885,7 @@
   "assistant_chat_you": "Du",
   "assistant_chat_sent": "gesendet",
   "assistant_chat_working": "arbeitet …",
+  "assistant_chat_working_silent": "Seit 8 Minuten keine Aktivität",
   "assistant_chat_blocked": "Der Assistent wartet im Terminal auf dich.",
   "assistant_chat_open_terminal": "Zum Terminal",
   "assistant_action_request_title": "Der Assistent möchte {tool} für {target} ausführen.",
@@ -8268,6 +8267,12 @@
   "pulse_section_polling": "Agent fragt die CI selbst ab",
   "pulse_polling_row": "{polls} Abfragen · ≈{tokens} Tokens",
   "pulse_polling_note": "Nicht nötig: Shepherd meldet sich beim Agenten, wenn die CI rot wird, und startet bei Grün den Kritiker.",
+  "pulse_section_activity_edge": "Linker Rand",
+  "pulse_activity_edge_text": "Füllt sich bei jeder Aktion des Agenten und läuft dann über 8 Minuten leer.",
+  "pulse_activity_edge_bright": "Heller: mehrere Tool-Aufrufe in der letzten Minute",
+  "pulse_activity_edge_quiet": "Grau: seit 6 Minuten oder länger ruhig",
+  "pulse_activity_edge_empty": "Leer: 8 Minuten ohne Aktivität, die Session gilt als möglicherweise hängend",
+  "pulse_activity_edge_error": "Rot mit Kerbe: der letzte Tool-Aufruf ist fehlgeschlagen",
   "pulseactions_open_run": "Lauf öffnen",
   "pulseactions_rerun": "Neu starten",
   "pulseactions_rerun_confirm": "Abbrechen & neu starten?",
@@ -9685,5 +9690,7 @@
   "diagnostics_accept_tip_undo_label": "Rückgängig",
   "diagnostics_accept_tip_undo": "Hier jederzeit widerrufen.",
   "feat_diagnostics_accept_title": "Diagnosewarnung akzeptieren, die du nicht brauchst",
-  "feat_diagnostics_accept_body": "Unter Einstellungen → Diagnose hat eine Warnung oder ein Problem jetzt einen Akzeptieren-Button – etwa für die Egress-Firewall, wenn du sie bewusst nicht nutzt. Die Prüfung löst dann keinen Diagnose-Indikator mehr aus; ihr Zustand bleibt sichtbar, deine Konfiguration unverändert. Sie taucht wieder auf, wenn sich die Ursache ändert, und die Akzeptanz verfällt, sobald die Prüfung OK meldet. Jederzeit widerrufbar; in der CLI gibt es shepherd diagnose accept und unaccept."
+  "feat_diagnostics_accept_body": "Unter Einstellungen → Diagnose hat eine Warnung oder ein Problem jetzt einen Akzeptieren-Button – etwa für die Egress-Firewall, wenn du sie bewusst nicht nutzt. Die Prüfung löst dann keinen Diagnose-Indikator mehr aus; ihr Zustand bleibt sichtbar, deine Konfiguration unverändert. Sie taucht wieder auf, wenn sich die Ursache ändert, und die Akzeptanz verfällt, sobald die Prüfung OK meldet. Jederzeit widerrufbar; in der CLI gibt es shepherd diagnose accept und unaccept.",
+  "feat_activity_edge_title": "Aktivität auf einen Blick: laufende Sessions und Chat",
+  "feat_activity_edge_body": "Die Zeile einer laufenden Session zeigt statt der Aktivitätsleiste jetzt einen schmalen Balken am linken Rand, die Zeile wird so eine Zeile kürzer. Jede Aktion des Agenten füllt ihn auf; über 8 Minuten läuft er leer und ist leer, sobald die Session als möglicherweise hängend gilt. Nach etwa 6 ruhigen Minuten wird er grau, rot mit Kerbe, wenn der letzte Tool-Aufruf fehlschlug. Die Arbeitszeile im Chat zeigt denselben Balken liegend. Die Legende erscheint beim Hover über die Uhr einer Zeile."
 }

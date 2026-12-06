@@ -61,6 +61,24 @@ describe("pulseExplanation", () => {
     expect(quiet.map((s) => s.label)).not.toContain(m.pulse_section_polling());
   });
 
+  it("explains the row's activity edge last, only when the row shows it", () => {
+    const g = git([gate]);
+    const pulse = sessionPulse({ session, git: g, nowMs: NOW })!;
+    const shown = pulseExplanation({ pulse, session, git: g, nowMs: NOW, activityEdge: true });
+    expect(shown.sections.at(-1)).toMatchObject({
+      label: m.pulse_section_activity_edge(),
+      text: m.pulse_activity_edge_text(),
+      rows: [
+        { text: m.pulse_activity_edge_bright(), tone: "run" },
+        { text: m.pulse_activity_edge_quiet(), tone: "idle" },
+        { text: m.pulse_activity_edge_empty(), tone: "warn" },
+        { text: m.pulse_activity_edge_error(), tone: "fail" },
+      ],
+    });
+    const hidden = pulseExplanation({ pulse, session, git: g, nowMs: NOW }).sections;
+    expect(hidden.map((s) => s.label)).not.toContain(m.pulse_section_activity_edge());
+  });
+
   it("leads with the verdict and what it rests on", () => {
     const e = explain([green(1), gate], log("go", "ci_fix"));
     expect(e.title).toBe(m.pulse_title_waiting_ci());

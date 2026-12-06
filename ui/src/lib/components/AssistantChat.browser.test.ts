@@ -394,7 +394,8 @@ describe("AssistantChat", () => {
     const p = props({ status: "running" });
     render(AssistantChat, p);
     await expect.element(page.getByText(m.assistant_chat_working())).toBeVisible();
-    expect(document.querySelector(".ac-working svg.wt")).not.toBeNull();
+    // No activity signal for the assistant: its fuse is a neutral, static track.
+    expect(document.querySelector(".ac-working .fuse[data-tone='starting']")).not.toBeNull();
 
     await page.getByRole("button", { name: m.assistant_chat_stop() }).click();
     expect(p.oninterrupt).toHaveBeenCalledTimes(1);

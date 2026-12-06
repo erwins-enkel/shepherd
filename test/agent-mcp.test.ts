@@ -1159,6 +1159,7 @@ for (const agentProvider of ["claude", "codex"] as const) {
       }),
       taskDefaults: () => ({ baseBranch: "main", agentProvider, model: null, effort: null }),
       scheduleProfiles: () => ({ spawn: "standard", repo: "standard" }),
+      executionHold: () => null,
       dispatch: async (req) => {
         expect(req).toEqual({
           method: "POST",

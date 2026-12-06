@@ -44,7 +44,7 @@ const approveBuildQueueFn = vi.fn(async (sessionId: string): Promise<BuildQueue>
   approvalKind: "operator",
   steps: [],
 }));
-const replySessionFn = vi.fn(async () => {});
+const replySessionFn = vi.fn(async (): Promise<{ hold: null }> => ({ hold: null }));
 const putBuildQueueFn = vi.fn(
   async (sessionId: string, steps: BuildQueue["steps"]): Promise<BuildQueue> => ({
     sessionId,
@@ -234,7 +234,7 @@ describe("Viewport — build queue with persisted compact header fold", () => {
     buildQueueCollapse.set(true);
     document.documentElement.dataset.theme = "light";
     await page.viewport(390, 844);
-    replySessionFn.mockReset().mockResolvedValue(undefined);
+    replySessionFn.mockReset().mockResolvedValue({ hold: null });
     approveBuildQueueFn.mockClear();
     putBuildQueueFn.mockClear();
   });
@@ -360,7 +360,7 @@ describe("Viewport — build queue with persisted compact header fold", () => {
   });
 
   it("keeps in-flight and failure feedback visible when the session starts working", async () => {
-    const pending = Promise.withResolvers<void>();
+    const pending = Promise.withResolvers<{ hold: null }>();
     replySessionFn.mockReturnValueOnce(pending.promise);
     const mounted = await render(Viewport, props(true));
     await page.getByRole("button", { name: m.buildqueue_start() }).click();

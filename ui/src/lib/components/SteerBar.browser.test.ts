@@ -8,7 +8,7 @@ import type { Steer } from "#lib/types.js";
 // Mock api so the steer-send path never fires a real network call.
 vi.mock("#lib/api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("#lib/api.js")>();
-  return { ...actual, replySession: vi.fn(async () => undefined) };
+  return { ...actual, replySession: vi.fn(async () => ({ hold: null })) };
 });
 
 const { default: SteerBar } = await import("./SteerBar.svelte");
@@ -324,6 +324,30 @@ describe("SteerBar steer context menu", () => {
 
     expect(api.replySession).toHaveBeenCalledWith("s1", "ship it");
     expect(document.querySelector(".steer-menu"), "menu closes after Run").toBeNull();
+  });
+
+  it("a delivered steer to a plan-held session toasts why it still cannot execute (#4311)", async () => {
+    const { toasts } = await import("#lib/toasts.svelte.js");
+    const { m } = await import("#lib/paraglide/messages.js");
+    toasts.items = [];
+    vi.mocked(api.replySession).mockResolvedValueOnce({
+      hold: { gate: "plan", reason: "changes_requested", round: 1, cap: 3, findings: 2 },
+    });
+    render(SteerBar, { focusedId: "s1", repoPath: "/repo" });
+    await tick();
+
+    steerChip().dispatchEvent(
+      new MouseEvent("contextmenu", { button: 2, clientX: 40, clientY: 40, bubbles: true }),
+    );
+    await tick();
+    (document.querySelectorAll(".steer-menu .sm-item")[0] as HTMLElement).click();
+
+    await vi.waitFor(() =>
+      expect(toasts.items.map((t) => t.text)).toEqual([
+        m.steer_hold_changes({ round: 1, cap: 3, findings: 2 }),
+      ]),
+    );
+    toasts.items = [];
   });
 
   it("Edit fires onedit with the steer id and does not send", async () => {

@@ -63,7 +63,13 @@ import {
   type ScheduleInput,
   type ScheduleLaunch,
 } from "./schedules-core";
-import { AGENT_PROVIDERS, EFFORTS, MODELS_BY_PROVIDER, type AgentProvider } from "./types";
+import {
+  AGENT_PROVIDERS,
+  EFFORTS,
+  MODELS_BY_PROVIDER,
+  type AgentProvider,
+  type ExecutionHold,
+} from "./types";
 import { SHEPHERD_REPO_SLUG } from "./version";
 
 export interface OperatorActionRequest {
@@ -96,6 +102,8 @@ export interface OperatorActionDeps {
   /** The profile a firing of this schedule spawns under (the server's spawnProfile over the
    *  schedule's create input) and its repo's own (repoEffectiveProfile). */
   scheduleProfiles(s: Pick<ScheduleInput, "repoPath" | "prompt" | "launch">): ScheduleProfiles;
+  /** Whether the plan gate still holds a session out of execution, and why (#4311). */
+  executionHold(sessionId: string): ExecutionHold | null;
   /** The audit line sink; default `console.info` (Shepherd's log). */
   log?: (line: string) => void;
 }
@@ -147,6 +155,8 @@ interface Resolve {
   schedule(id: unknown): Schedule | Fail;
   /** A session's designation, or null once it is gone. */
   desig(sessionId: string): string | null;
+  /** The plan gate's hold on a session, read after the route ran. */
+  hold(sessionId: string): ExecutionHold | null;
   scheduleProfiles: OperatorActionDeps["scheduleProfiles"];
   /** The coding CLI a repo's new starts run with its CLI set to `setting` (absent ⇒ the stored
    *  one): that CLI, or the global default for "inherit". */
@@ -360,6 +370,29 @@ function runDefaultsRefusal(
   return null;
 }
 
+/** A steer's or resume's answer also says whether the plan gate still holds the session (#4311):
+ *  a 200 means the text or agent landed, not that the session may build. The reviewer's summary
+ *  is model text, so it is redacted and clipped like any route text the agent reads. */
+function withHold(builder: Builder): Builder {
+  return (args, resolve) => {
+    const built = builder(args, resolve);
+    if (isFail(built)) return built;
+    const s = resolve.session(args.desig);
+    if (isFail(s)) return s;
+    return {
+      ...built,
+      answer: (body) => {
+        const hold = resolve.hold(s.id);
+        return {
+          ...answerFields(body),
+          hold:
+            hold?.summary === undefined ? hold : { ...hold, summary: redactedClip(hold.summary) },
+        };
+      },
+    };
+  };
+}
+
 /** A re-review's answer: whether the critic run started, was skipped or failed to start. */
 function reviewAnswer(body: unknown): Record<string, unknown> {
   const status = record(body).status;
@@ -380,10 +413,12 @@ function runAnswer(body: unknown, resolve: Resolve): Record<string, unknown> {
 
 const ACTIONS: Record<AssistantActionTool, Builder> = {
   // ── steer ──
-  session_steer: onSession("POST", "reply", (a) => {
-    const text = nonEmptyText(a.text, "text");
-    return isFail(text) ? text : { text };
-  }),
+  session_steer: withHold(
+    onSession("POST", "reply", (a) => {
+      const text = nonEmptyText(a.text, "text");
+      return isFail(text) ? text : { text };
+    }),
+  ),
   plan_answer: onSession("POST", "answer-plan-questions", (a) =>
     Array.isArray(a.answers) && a.answers.length > 0
       ? { answers: a.answers }
@@ -420,7 +455,7 @@ const ACTIONS: Record<AssistantActionTool, Builder> = {
 
   // ── sessions ──
   session_interrupt: onSession("POST", "interrupt"),
-  session_resume: onSession("POST", "resume", () => ({})),
+  session_resume: withHold(onSession("POST", "resume", () => ({}))),
   // No body: the quick relaunch (same prompt, model and settings).
   session_relaunch: onSession("POST", "relaunch"),
   // No `reap`: the archive never kills the session's leftover processes on the agent's say-so.
@@ -788,6 +823,7 @@ function resolver(deps: ActionDeps, scope: AssistantScope): Resolve {
       return inScope(scope, s.repoPath) ? s : outsideScope(`schedule "${s.id}"`, scope!);
     },
     desig: (sessionId) => deps.store.get(sessionId)?.desig ?? null,
+    hold: (sessionId) => deps.operatorActions!.executionHold(sessionId),
     scheduleProfiles: (s) => deps.operatorActions!.scheduleProfiles(s),
   };
 }
@@ -1015,7 +1051,11 @@ const desigTool = (name: string, group: string, what: string): McpTool => ({
 export const OPERATOR_ACTION_TOOLS: McpTool[] = [
   {
     name: "session_steer",
-    description: `[steer] Send a message into a session's agent, as the operator's steer.${NOTE}`,
+    description:
+      "[steer] Send a message into a session's agent, as the operator's steer. Delivery is not " +
+      "execution: the answer's `hold` (null when nothing holds it) says the plan gate still keeps " +
+      "the session from building, and why. Tell the operator that reason; a plan sent back for " +
+      `changes is re-reviewed only after the agent edits the plan.${NOTE}`,
     inputSchema: {
       type: "object",
       properties: { desig: DESIG, text: { type: "string", description: "The message." } },
@@ -1079,7 +1119,12 @@ export const OPERATOR_ACTION_TOOLS: McpTool[] = [
     },
   },
   desigTool("session_interrupt", "sessions", "Interrupt a working session's agent (a lone Esc)."),
-  desigTool("session_resume", "sessions", "Resume a session whose agent is gone."),
+  desigTool(
+    "session_resume",
+    "sessions",
+    "Resume a session whose agent is gone. The answer's `hold` says whether the plan gate still " +
+      "keeps it from building, and why.",
+  ),
   desigTool(
     "session_relaunch",
     "sessions",

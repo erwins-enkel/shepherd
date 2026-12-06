@@ -122,7 +122,7 @@ beforeEach(() => {
   mockMessages.mockReset();
   mockMessages.mockResolvedValue(transcript);
   mockReply.mockReset();
-  mockReply.mockResolvedValue();
+  mockReply.mockResolvedValue({ hold: null });
 });
 
 afterEach(() => {

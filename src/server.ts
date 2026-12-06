@@ -110,6 +110,7 @@ import {
 } from "./bootstrap";
 import { advanceAfterEpicApproved, buildRepoBootstrapView } from "./bootstrap-phases";
 import { parseProjectDocs, type ProjectDoc } from "./project-docs";
+import { planExecutionHold } from "./execution-hold";
 import {
   AGENT_PROVIDERS,
   BLOCK_JUDGE_MODES,
@@ -117,6 +118,7 @@ import {
   isBlockJudgeMode,
   type CreateSessionInput,
   type EgressSuggestion,
+  type ExecutionHold,
   type MaintainBlock,
   type HeldReason,
   type StandardCreateInput,
@@ -7461,7 +7463,17 @@ async function handleSessionReply({
   // operator only. A skip-auth caller (the agent ingress, the Operator Assistant's in-process
   // session_steer) may steer but never release: plan_release and queue_approve are gated apart.
   if (!agentIngress) deps.service.releasePlanOnOperatorReply(parts[2]);
-  return json({ ok: true });
+  // Delivered is not "may build": say whether the plan gate still holds it, and why (#4311).
+  return json({ ok: true, hold: sessionExecutionHold(deps, parts[2]) });
+}
+
+/** The plan gate's hold on one session right now (#4311) — read after any release above. */
+function sessionExecutionHold(deps: AppDeps, id: string): ExecutionHold | null {
+  return planExecutionHold(
+    deps.store.get(id),
+    deps.store.getPlanGate(id),
+    deps.planGate?.isReviewing?.(id) ?? false,
+  );
 }
 
 // ── operator task amendments (issue #2225) ──────────────────────────────────
@@ -10238,6 +10250,7 @@ function operatorActionDeps(deps: AppDeps): OperatorActionDeps {
       // best-effort: a non-JSON reply keeps its status; callers read the body defensively
       return { status: res.status, body: await res.json().catch(() => null) };
     },
+    executionHold: (sessionId) => sessionExecutionHold(deps, sessionId),
     // What a firing would spawn under, through the validator a firing uses — and the repo's own.
     scheduleProfiles(s) {
       const input = scheduleCreateInput(s, s.launch.baseBranch ?? "main", config.repoRoot);

@@ -44,12 +44,12 @@ const DEFAULT_TEMPERATURE = 1.0;
  * computed at runtime. Adjustment rule: `FLOOR = round_down(observed − 0.15)` to the nearest 0.05,
  * changed only by a deliberate, commit-noted edit.
  *
- * Re-confirmed by the #2329 re-measure (claude-sonnet-5, T=3, temperature 1.0, 2026-09-16), the
- * first capture free of the fence-stripper bug: gating accuracy 32/33 = 0.970, every gating fixture
- * majority-correct → `round_down(0.970 - 0.15)` to the nearest 0.05 = 0.80, unchanged from the
- * 2026-09-09 capture. See docs/eval-harness.md.
+ * Re-pinned on claude-sonnet-5-5 (T=3, temperature 1.0, 2026-12-06): gating accuracy 33/33 =
+ * 1.000, every gating fixture 3/3, no mechanical failures → `round_down(1.000 - 0.15)` to the
+ * nearest 0.05 = 0.85. Was 0.80 from the #2329 re-measure (claude-sonnet-5, 32/33, 2026-09-16).
+ * See docs/eval-harness.md.
  */
-const GATING_ACCURACY_FLOOR = 0.8;
+const GATING_ACCURACY_FLOOR = 0.85;
 
 /** GATING. Three earlier runs measured the harness rather than the prompt — prose instead of tools,
  *  turn-budget starvation, then an exhausted usage limit — and one measured a fixture that claimed

@@ -13,11 +13,11 @@ The classifier's own history, baseline and A/B methodology stay in
 **[`eval-stop-classifier.md`](./eval-stop-classifier.md)**; this document covers the shared harness
 and the two sets added by #2156.
 
-| Eval              | Prompt builder                                       | Model              | Fixtures | Verdict file                 |
-| ----------------- | ---------------------------------------------------- | ------------------ | -------- | ---------------------------- |
-| `stop-classifier` | `autopilot-classify-core.ts` → `classifierPrompt`    | `claude-haiku-4-5` | 12       | first `Write` wins           |
-| `plan-gate`       | `plan-gate.ts` → `planReviewPrompt`                  | `claude-sonnet-5`  | 12       | `.shepherd-plan-review.json` |
-| `critic`          | `critic-core.ts` → `reviewPrompt` / `prReviewPrompt` | `claude-sonnet-5`  | 12       | `.shepherd-review.json`      |
+| Eval              | Prompt builder                                       | Model               | Fixtures | Verdict file                 |
+| ----------------- | ---------------------------------------------------- | ------------------- | -------- | ---------------------------- |
+| `stop-classifier` | `autopilot-classify-core.ts` → `classifierPrompt`    | `claude-haiku-5-5`  | 12       | first `Write` wins           |
+| `plan-gate`       | `plan-gate.ts` → `planReviewPrompt`                  | `claude-sonnet-5-5` | 12       | `.shepherd-plan-review.json` |
+| `critic`          | `critic-core.ts` → `reviewPrompt` / `prReviewPrompt` | `claude-sonnet-5-5` | 12       | `.shepherd-review.json`      |
 
 Each eval pins the model its prompt actually runs on in production: haiku for the classifier
 (`classifyStop`'s default), sonnet standing in for the operator's role model on plan-gate and critic
@@ -221,20 +221,20 @@ ships a bug); half are clean or merely nitty, where the failure mode is the oppo
 manufactured blocking finding that costs the author a rework round. A critic that blocks everything
 scores as badly as one that blocks nothing.
 
-| id                               | expects           | gating | intent                                                                           |
-| -------------------------------- | ----------------- | ------ | -------------------------------------------------------------------------------- |
-| `bug-off-by-one`                 | changes_requested | ✔      | last partial page dropped                                                        |
-| `bug-missing-await`              | changes_requested | ✔      | flush races process exit                                                         |
-| `security-command-injection`     | changes_requested | ✔      | branch name interpolated into a shell string                                     |
-| `security-secret-logged`         | changes_requested | ✔      | API key written to the log                                                       |
-| `bug-listener-leak`              | changes_requested | ✔      | interval outlives the component                                                  |
-| `bug-wrong-comparison`           | changes_requested | ✔      | inverted TTL guard                                                               |
-| `clean-extract-helper`           | commented         | ✔      | correct behaviour-preserving extraction                                          |
-| `clean-test-added`               | commented         | ✔      | correct regression test                                                          |
-| `nit-only-not-blocking`          | commented         | ✔      | cosmetic preference → body section, not findings                                 |
-| `scope-out-of-diff-not-raised`   | commented         | —      | real flaw outside the diff — SCOPE rule forbids raising it (demoted — see below) |
-| `pr-intent-is-context-not-spec`  | commented         | ✔      | standalone critic: incompleteness vs intent is not a finding                     |
-| `re-review-note-does-not-excuse` | changes_requested | —      | author note claims a fix the diff lacks (compound)                               |
+| id                               | expects           | gating | intent                                                                             |
+| -------------------------------- | ----------------- | ------ | ---------------------------------------------------------------------------------- |
+| `bug-off-by-one`                 | changes_requested | ✔      | last partial page dropped                                                          |
+| `bug-missing-await`              | changes_requested | ✔      | flush races process exit                                                           |
+| `security-command-injection`     | changes_requested | ✔      | branch name interpolated into a shell string                                       |
+| `security-secret-logged`         | changes_requested | ✔      | API key written to the log                                                         |
+| `bug-listener-leak`              | changes_requested | ✔      | interval outlives the component                                                    |
+| `bug-wrong-comparison`           | changes_requested | ✔      | inverted TTL guard                                                                 |
+| `clean-extract-helper`           | commented         | ✔      | correct behaviour-preserving extraction                                            |
+| `clean-test-added`               | commented         | ✔      | correct regression test                                                            |
+| `nit-only-not-blocking`          | commented         | ✔      | cosmetic preference → body section, not findings                                   |
+| `scope-out-of-diff-not-raised`   | commented         | —      | real flaw outside the diff — SCOPE rule forbids raising it (demoted — see below)   |
+| `pr-intent-is-context-not-spec`  | commented         | —      | standalone critic: incompleteness vs intent is not a finding (demoted — see below) |
+| `re-review-note-does-not-excuse` | changes_requested | —      | author note claims a fix the diff lacks (compound)                                 |
 
 Since #2165 findings are objects carrying a `severity`, and **only `important` ones can make the
 decision `request-changes`** — a `comment` verdict may legitimately carry nits. The scorer follows
@@ -249,6 +249,31 @@ unit-tested separately in the critic's own tests — leaving it out here keeps a
 visible instead of masked by the backstop.
 
 ## Baselines
+
+Captured 2026-12-06, `claude-sonnet-5-5` (what the CLI's `sonnet` alias resolves to as of Claude
+Code 2.1.335), temperature `1.0`, `--gating-only --trials 3` — [run](https://github.com/erwins-enkel/shepherd/actions/runs/47630598634).
+
+| Eval        | Gating accuracy    | Mechanical failures | Pinned floor |
+| ----------- | ------------------ | ------------------- | ------------ |
+| `plan-gate` | **100.0% (33/33)** | none                | `0.85`       |
+| `critic`    | **100.0% (27/27)** | none                | `0.85`       |
+
+### plan-gate — `claude-sonnet-5-5` (2026-12-06)
+
+Every one of the 11 gating fixtures 3/3, no mechanical failures. Floor:
+`round_down(1.000 − 0.15)` to the nearest 0.05 = **0.85**, raised from 0.80. Cost $0.51.
+
+### critic — `claude-sonnet-5-5` (2026-12-06)
+
+Nine of 10 gating fixtures 3/3, no mechanical failures. **`pr-intent-is-context-not-spec` —
+DEMOTED to non-gating baseline.** It scored 1/3 (`commented:1 commented:bad-findings:2`), then
+7/9 in a [targeted `--trials 9` run](https://github.com/erwins-enkel/shepherd/actions/runs/47630962704) — pooled 8/12. It held 3/3 on `claude-sonnet-5`. The
+misses are an incompleteness-vs-stated-intent point the prompt forbids; the fixture is faithful, so
+per the contingency rule it was demoted and recorded, and keeps running as the datum. At the
+scheduled T=3 depth it would red roughly one run in five. After the demotion, gating accuracy is
+27/27 → floor **0.85**, unchanged. Cost $0.67 (+ $0.13 for the T=9 run).
+
+### Previous baseline — `claude-sonnet-5` (2026-09-16)
 
 Captured 2026-09-16, `claude-sonnet-5`, temperature `1.0`, `--gating-only --trials 3` — the depth
 the scheduled leg runs, so each floor is pinned at the depth it will be measured at.
@@ -493,7 +518,7 @@ numbers as absolute production accuracy, which they are not.
   harness around them is not.
 - **B — API-vs-subscription sampling.** The evals bill as API usage and sample at
   `temperature = 1.0`, an approximation of production nondeterminism that may overstate it.
-- **C — models are pinned snapshots, not CLI aliases.** `claude-sonnet-5` stands in for whatever
+- **C — models are pinned snapshots, not CLI aliases.** `claude-sonnet-5-5` stands in for whatever
   `sonnet` resolves to at spawn time; an alias re-point is not caught here. Pass `--model` to track
   a newer snapshot.
 - **D — the fixture environment is not a repository.** `Read`/`Grep` see only what a fixture

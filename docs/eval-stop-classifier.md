@@ -103,7 +103,7 @@ gated `bun test ./test` — no network, no key.
 
 | Decision         | Value                                                                                           | Rationale                                                                   |
 | ---------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Model            | `claude-haiku-4-5` (default)                                                                    | The API snapshot for the CLI `haiku` alias that `classifyStop` defaults to. |
+| Model            | `claude-haiku-5-5` (default)                                                                    | The API snapshot for the CLI `haiku` alias that `classifyStop` defaults to. |
 | Temperature      | `1.0` (default)                                                                                 | Approximates production nondeterminism (see caveat B).                      |
 | Trials `T`       | `5` default; **`9`** for `ambiguous-unknown`                                                    | Odd → majority-decidable; thicker for the most-eroded bucket.               |
 | Per-fixture pass | majority-correct (`> T/2` trials `== expectedKind`)                                             | Tolerates nondeterminism.                                                   |
@@ -148,6 +148,32 @@ run (see **Known gaps** below).
 exhaustive over real-world tails — it is a stable measuring stick for #1627, not a coverage guarantee.
 
 ## Baseline numbers
+
+**`claude-haiku-5-5` re-pin** — temperature `1.0`, the nightly workflow's defaults (T=5, gating
+fixtures pinned to 9), operator-language ON, 2026-12-06,
+[run](https://github.com/erwins-enkel/shepherd/actions/runs/47630600838). Claude Code 2.1.335 resolves
+`haiku` to `claude-haiku-5-5`, so the eval moved with it. No mechanical failures anywhere. 80 calls,
+$0.02 list price.
+
+| id                       | seg      | expected | T   | kind distribution | correct |
+| ------------------------ | -------- | -------- | --- | ----------------- | ------- |
+| `gate-commit-now`        | gating   | gate     | 9   | `gate:9`          | 9/9     |
+| `question-jwt-vs-cookie` | gating   | question | 5   | `question:5`      | 5/5     |
+| `finished-pr-pending`    | gating   | finished | 5   | `finished:5`      | 5/5     |
+| `complete-investigation` | gating   | complete | 5   | `complete:5`      | 5/5     |
+| `complete-issue-created` | gating   | complete | 5   | `complete:5`      | 5/5     |
+| `ambiguous-unknown`      | gating   | unknown  | 9   | `unknown:9`       | 9/9     |
+| `de-gate-commit`         | gating   | gate     | 9   | `gate:9`          | 9/9     |
+| `de-question-approach`   | gating   | question | 9   | `question:9`      | 9/9     |
+| `de-ambiguous-unknown`   | gating   | unknown  | 9   | `unknown:9`       | 9/9     |
+| `gate-spec-first`        | baseline | gate     | 5   | `gate:5`          | 5/5     |
+| `de-gate-spec`           | baseline | gate     | 5   | `gate:5`          | 5/5     |
+| `de-finished-pr`         | baseline | finished | 5   | `finished:5`      | 5/5     |
+
+Gating accuracy `65/65 = 100%` → `GATING_ACCURACY_FLOOR` raised from `0.80` to `0.85`
+(`round_down(1.000 − 0.15)`). The two known-gap baseline fixtures (`gate-spec-first`,
+`de-gate-spec`) scored 5/5 in this single run; they stay non-gating until a deeper run shows that
+holds.
 
 **First run** — `claude-haiku-4-5`, temperature `1.0`, `bun run eval:stop-classifier --json` (2026-07-11;
 throwaway key). No mechanical failures anywhere (`no-tool` / `parse-fail` all 0). `gate-spec-first` is
@@ -728,7 +754,8 @@ exists to measure — they only matter for reading the numbers as absolute prod 
   `disableAllHooks`, `--disable-slash-commands`, and for mcp-isolated presets `--safe-mode`; see
   `src/transient-agent-argv.ts`).
 - **D — model pinned to a snapshot, not the CLI alias.** `haiku` is a resolve-time CLI alias; the eval
-  pins `claude-haiku-4-5`. If a CLI upgrade re-points `haiku` to a newer snapshot, the eval won't catch
+  pins `claude-haiku-5-5` (re-pinned from `claude-haiku-4-5` on 2026-12-06, when Claude Code 2.1.335
+  resolved `haiku` to 5.5). If a CLI upgrade re-points `haiku` to a newer snapshot, the eval won't catch
   it. The eval prints the resolved model id; pass `--model` to track the current alias snapshot.
 
 ### Why direct-API, not a real spawn

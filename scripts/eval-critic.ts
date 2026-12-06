@@ -52,10 +52,11 @@ const DEFAULT_TEMPERATURE = 1.0;
  * computed at runtime. Adjustment rule: `FLOOR = round_down(observed − 0.15)` to the nearest 0.05,
  * changed only by a deliberate, commit-noted edit.
  *
- * Re-pinned from the #2329 re-measure (claude-sonnet-5, T=3, temperature 1.0, 2026-09-16), the first
- * capture free of the fence-stripper bug: gating accuracy 30/30 = 1.000, no mechanical failures →
- * `round_down(1.000 - 0.15)` to the nearest 0.05 = 0.85. Was 0.80 from the 2026-09-09 capture
- * (29/30 after demoting `scope-out-of-diff-not-raised`). See docs/eval-harness.md.
+ * Re-confirmed on claude-sonnet-5-5 (T=3, temperature 1.0, 2026-12-06): after demoting
+ * `pr-intent-is-context-not-spec` per the contingency rule, gating accuracy 27/27 = 1.000, no
+ * mechanical failures → `round_down(1.000 - 0.15)` to the nearest 0.05 = 0.85, unchanged. The
+ * previous pin came from the #2329 re-measure (claude-sonnet-5, 30/30, 2026-09-16). See
+ * docs/eval-harness.md.
  */
 const GATING_ACCURACY_FLOOR = 0.85;
 

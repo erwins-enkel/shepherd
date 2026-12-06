@@ -1132,15 +1132,15 @@ test("an observational eval says so in its report, so green is never read as a p
 
 test("every eval gates — none is left observational with a guessed floor", () => {
   // `observational` is a temporary state for an eval whose floor nobody has measured. All three
-  // floors are now pinned from clean runs (2026-09-09; plan-gate + critic re-measured 2026-09-16 for
-  // #2329); an eval added later starts observational and flips in the same commit that pins it.
+  // floors are now pinned from clean runs (re-measured 2026-12-06 on haiku-5-5 / sonnet-5-5); an
+  // eval added later starts observational and flips in the same commit that pins it.
   const stillUnmeasured = [CLASSIFIER_SPEC, PLAN_GATE_SPEC, CRITIC_SPEC]
     .filter((spec) => spec.observational === true)
     .map((spec) => spec.name);
   expect(stillUnmeasured).toEqual([]);
   // A pinned floor is a deliberate literal, never the 0.75 placeholder the unmeasured evals carried.
   expect([CLASSIFIER_SPEC, PLAN_GATE_SPEC, CRITIC_SPEC].map((s) => `${s.name}=${s.floor}`)).toEqual(
-    [`${CLASSIFIER_SPEC.name}=0.8`, `${PLAN_GATE_SPEC.name}=0.8`, `${CRITIC_SPEC.name}=0.85`],
+    [`${CLASSIFIER_SPEC.name}=0.85`, `${PLAN_GATE_SPEC.name}=0.85`, `${CRITIC_SPEC.name}=0.85`],
   );
 });
 

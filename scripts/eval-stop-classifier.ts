@@ -67,14 +67,15 @@ const DEFAULT_TEMPERATURE = 1.0;
  * rule (see the doc): `FLOOR = round_down(observed - 0.15)` to the nearest 0.05, changed
  * only by a deliberate, commit-noted edit.
  *
- * Pinned from the first live baseline (claude-haiku-4-5, T=5/9, temperature 1.0): after
- * demoting `gate-spec-first` per the contingency rule, gating accuracy was 33/34 = 0.971 →
- * `round_down(0.971 - 0.15)` to the nearest 0.05 = 0.80. See docs/eval-stop-classifier.md.
+ * Re-pinned on claude-haiku-5-5 (T=5/9, temperature 1.0, 2026-12-06): gating accuracy 65/65 =
+ * 1.000, no mechanical failures → `round_down(1.000 - 0.15)` to the nearest 0.05 = 0.85. Was
+ * 0.80 from the first live baseline (claude-haiku-4-5, 33/34 after demoting `gate-spec-first`).
+ * See docs/eval-stop-classifier.md.
  *
  * The overall floor is only a coarse CATASTROPHE-catcher; the real regression signal is
  * per-fixture majority-correctness + the recorded per-fixture kind-distribution baseline.
  */
-const GATING_ACCURACY_FLOOR = 0.8;
+const GATING_ACCURACY_FLOOR = 0.85;
 
 const ALL_KINDS: AutopilotKind[] = ["gate", "question", "finished", "complete", "unknown"];
 

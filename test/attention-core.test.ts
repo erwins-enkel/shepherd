@@ -216,6 +216,54 @@ test("explainHold: manual-steps → hold reason with the non-POST-MERGE step cou
   expect(hold).toEqual({ code: "manual-steps", params: { steps: 2 } });
 });
 
+// ── automerge-held signal (#3832) ────────────────────────────────────────────
+
+test("classifyAttention: operator train wait on a parked session's open PR → automerge-held (tier 1)", () => {
+  for (const status of ["idle", "done"] as const) {
+    const r = classifyAttention(
+      session({ status }),
+      { git: git(), autoMergeWait: "checks_absent" },
+      NOW,
+    );
+    expect(r.tier).toBe(1);
+    expect(r.signals).toContain("automerge-held");
+  }
+});
+
+test("classifyAttention: running/blocked session, closed PR or no wait → no automerge-held", () => {
+  const c = (s: Partial<Session>, caches: ClassifyCaches) =>
+    classifyAttention(session(s), caches, NOW).signals;
+  expect(c({ status: "running" }, { git: git(), autoMergeWait: "checks_absent" })).not.toContain(
+    "automerge-held",
+  );
+  expect(c({ status: "blocked" }, { git: git(), autoMergeWait: "checks_absent" })).not.toContain(
+    "automerge-held",
+  );
+  expect(
+    c({ status: "idle" }, { git: git({ state: "merged" }), autoMergeWait: "checks_absent" }),
+  ).not.toContain("automerge-held");
+  expect(c({ status: "idle" }, { git: git(), autoMergeWait: null })).not.toContain(
+    "automerge-held",
+  );
+});
+
+test("explainHold: automerge-held carries the wait code and PR; ci-red stays primary", () => {
+  expect(
+    explainHold(
+      session({ status: "idle" }),
+      { git: git({ number: 34 }), autoMergeWait: "checks_absent" },
+      NOW,
+    ),
+  ).toEqual({ code: "automerge-held", params: { waitCode: "checks_absent", pr: 34 } });
+  expect(
+    explainHold(
+      session({ status: "idle" }),
+      { git: git({ number: 34, checks: "failure" }), autoMergeWait: "critic_error" },
+      NOW,
+    )?.code,
+  ).toBe("ci-red");
+});
+
 // ── merge-mark backstop parity (DRIFT lock) ──────────────────────────────────
 
 test("MERGE_MARK_BACKSTOP_MS matches the UI constant", () => {

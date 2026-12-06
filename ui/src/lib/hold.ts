@@ -1,5 +1,25 @@
 import { m } from "#lib/paraglide/messages.js";
-import type { HoldCode, HoldReason } from "./types";
+import type { HoldCode, HoldReason, MergeWaitCode } from "./types";
+
+/** The reason clause per operator-owned merge-train wait code — the auto-merge strip's own copy,
+ *  so the hold row and the terminal strip say the same thing (#3832). */
+const AUTOMERGE_REASON: Partial<Record<MergeWaitCode, () => string>> = {
+  checks_absent: m.automergebanner_checks_absent,
+  no_ci: m.automergebanner_no_ci,
+  protection_blocked: m.automergebanner_protection_blocked,
+  approval_pending: m.automergebanner_approval_pending,
+  critic_error: m.automergebanner_critic_error,
+  merge_backoff: m.automergebanner_merge_backoff,
+  stacked: m.automergebanner_stacked,
+  migrations: m.automergebanner_migrations,
+  signoff: m.automergebanner_signoff,
+  steward_behind: m.automergebanner_steward_behind,
+};
+
+function automergeHeldLine(code: MergeWaitCode | undefined): string {
+  const reason = code ? AUTOMERGE_REASON[code] : undefined;
+  return reason ? m.hold_automerge_held({ reason: reason() }) : m.hold_automerge_held_generic();
+}
 
 const HOLD_LINE: Record<HoldCode, (hold: HoldReason) => string> = {
   "halted-error": () => m.hold_halted_error(),
@@ -38,6 +58,7 @@ const HOLD_LINE: Record<HoldCode, (hold: HoldReason) => string> = {
   "recap-attention": () => m.hold_recap_attention(),
   "misrouted-target": ({ params: p = {} }) => m.hold_misrouted_target({ target: p.target ?? "" }),
   "epic-run-stopped": ({ params: p = {} }) => m.hold_epic_run_stopped({ epic: p.epic ?? 0 }),
+  "automerge-held": ({ params: p = {} }) => automergeHeldLine(p.waitCode),
   merging: () => m.hold_merging(),
   "merge-rebasing": ({ params: p = {} }) =>
     m.hold_merge_rebasing({ rebaseCount: p.rebaseCount ?? 0 }),
@@ -88,6 +109,7 @@ const HOLD_AWAITS_OPERATOR: Record<HoldCode, boolean> = {
   "plan-rework": true,
   "plan-question": true,
   "manual-steps": true,
+  "automerge-held": true,
   "login-request": true,
   "gh-permission-request": true,
   "misrouted-target": true,

@@ -9692,5 +9692,9 @@
   "feat_diagnostics_accept_title": "Accept a diagnostics warning you don't need",
   "feat_diagnostics_accept_body": "Under Settings → Diagnose, a warning or problem now has an Accept button – for example the egress firewall when you deliberately don't use it. The check stops raising the Diagnose indicator; its state stays visible and your configuration is unchanged. It returns if the cause changes, and the acceptance is dropped once the check reports OK. Revoke it any time; the CLI has shepherd diagnose accept and unaccept.",
   "feat_activity_edge_title": "Activity at a glance on working rows and in the chat",
-  "feat_activity_edge_body": "A working session's row now shows a thin bar on its left edge instead of the activity strip, so the row is one line shorter. Every agent action refills it; it drains over 8 minutes and is empty once the session counts as possibly stuck. After about 6 quiet minutes it turns grey, and it turns red with a notch when the last tool call failed. The chat's working line shows the same bar lying flat. Hover a row's clock for the legend."
+  "feat_activity_edge_body": "A working session's row now shows a thin bar on its left edge instead of the activity strip, so the row is one line shorter. Every agent action refills it; it drains over 8 minutes and is empty once the session counts as possibly stuck. After about 6 quiet minutes it turns grey, and it turns red with a notch when the last tool call failed. The chat's working line shows the same bar lying flat. Hover a row's clock for the legend.",
+  "hold_automerge_held": "Full auto-merge is waiting for you: {reason}",
+  "hold_automerge_held_generic": "Full auto-merge is waiting for you.",
+  "feat_automerge_held_hold_title": "Full auto-merge says when it waits for you",
+  "feat_automerge_held_hold_body": "When the merge train holds a full-auto PR on something only you can resolve – no CI checks for the PR, branch protection, a missing sign-off – the session's row now says so and names the reason, and you get one push notification. The line clears once the train moves on."
 }

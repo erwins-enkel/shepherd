@@ -7,6 +7,7 @@ import {
   attachReviewPush,
   attachGitPush,
   attachMergePush,
+  attachAutoMergeHoldPush,
   attachUsagePush,
   attachCreditsPush,
   blockSummary,
@@ -1548,4 +1549,46 @@ test("steering_report: falls back to the session count, caps a long headline", (
   const long = buildPayload({ ...n, headline: "x".repeat(400) }, "en").body;
   expect(long).toHaveLength(STEERING_HEADLINE_PUSH_CHARS);
   expect(long.endsWith("…")).toBe(true);
+});
+
+// ── automerge_held (#3832) ───────────────────────────────────────────────────
+
+test("attachAutoMergeHoldPush notifies once per automerge-held hold, ignores other holds", async () => {
+  const calls: NotifyInput[] = [];
+  const { store, push } = svc(async () => ({}));
+  (push as any).notify = async (p: NotifyInput) => calls.push(p);
+  const events = new EventHub();
+  attachAutoMergeHoldPush(events, store, push);
+  const hold = { code: "automerge-held", params: { waitCode: "checks_absent", pr: 34 } };
+
+  events.emit("session:hold", { id: "sess-a", hold });
+  events.emit("session:hold", { id: "sess-a", hold: { code: "ci-red", params: { pr: 34 } } });
+  events.emit("session:hold", { id: "sess-a", hold: null });
+
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({
+    kind: "automerge_held",
+    sessionId: "sess-a",
+    tag: "automerge_held:sess-a:checks_absent",
+    cooldownKey: "automerge_held:sess-a:checks_absent",
+    hold,
+  });
+});
+
+test("automerge_held payload names the wait reason in EN and DE", () => {
+  const input: NotifyInput = {
+    kind: "automerge_held",
+    sessionId: "s",
+    tag: "t",
+    name: "TASK-2966",
+    hold: { code: "automerge-held", params: { waitCode: "checks_absent", pr: 34 } },
+  };
+  expect(buildPayload(input, "en")).toMatchObject({
+    title: "TASK-2966 — merge waits on you",
+    body: "Full auto-merge waits on you (PR #34): no CI checks reported for 10 minutes; CI apparently doesn't run for this PR.",
+  });
+  expect(buildPayload(input, "de")).toMatchObject({
+    title: "TASK-2966 — Merge wartet auf dich",
+    body: "Voll-Auto-Merge wartet auf dich (PR #34): seit 10 Minuten keine CI-Checks; CI läuft für diesen PR offenbar nicht.",
+  });
 });

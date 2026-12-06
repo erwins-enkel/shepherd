@@ -10,7 +10,7 @@ import { isOperatorAssistant } from "./operator-assistant-core";
 import { isShelved } from "./shelve";
 import { isDeadToken, parseApnsEndpoint, type ApnsSender } from "./apns";
 import { instanceId } from "./remote-instances/identity";
-import type { Session } from "./types";
+import type { HoldReason, Session } from "./types";
 
 /** Sessions parked for the operator's next command or blocked on their reaction. Shelved
  *  sessions are out of play and never count, and neither does a clean terminal: a bare shell
@@ -48,6 +48,7 @@ export interface PushPayload {
     | "login_request"
     | "bootstrap_next"
     | "steering_report"
+    | "automerge_held"
     // Settings → Notifications "send test message" (#2696); never produced by notify().
     | "test";
   tag: string;
@@ -91,6 +92,8 @@ const KIND_CATEGORY: Record<NotifyInput["kind"], PushCategory> = {
   bootstrap_next: "agent",
   // Host-global weekly digest (#4176); rides the "agent" toggle like the other host alerts.
   steering_report: "agent",
+  // #3832: the merge train holds a full-auto PR on a code only the operator clears.
+  automerge_held: "ci",
 };
 
 /** A notification described by intent, not text — localized per device at send time. */
@@ -115,7 +118,8 @@ export interface NotifyInput {
     | "judge_ceiling"
     | "login_request"
     | "bootstrap_next"
-    | "steering_report";
+    | "steering_report"
+    | "automerge_held";
   sessionId: string;
   tag: string;
   name: string;
@@ -164,6 +168,8 @@ export interface NotifyInput {
    *  how many sessions it read (the fallback body when there is no finding). */
   headline?: string;
   sessionsReviewed?: number;
+  /** For kind "automerge_held": the session's hold, rendered as the body (#3832). */
+  hold?: HoldReason;
   /** Overrides the cooldown key (default `${kind}:${sessionId}`, or `${kind}:${instanceId}:${sessionId}`
    *  for a relayed session). */
   cooldownKey?: string;
@@ -232,6 +238,7 @@ const NOTIFY_TEXT = {
     readyBody: "Waiting on you for 5s — your turn.",
     manualStepsTitle: (name: string) => `${name} — manual steps`,
     manualStepsBody: "Ready to merge, but held until you ack the manual steps it needs.",
+    autoMergeHeldTitle: (name: string) => `${name} — merge waits on you`,
     backupStaleTitle: "Backups stale",
     backupStaleBody: (h: number | null) =>
       h !== null
@@ -314,6 +321,7 @@ const NOTIFY_TEXT = {
     manualStepsTitle: (name: string) => `${name} — manuelle Schritte`,
     manualStepsBody:
       "Bereit zum Mergen, aber zurückgehalten, bis du die manuellen Schritte bestätigst.",
+    autoMergeHeldTitle: (name: string) => `${name} — Merge wartet auf dich`,
     backupStaleTitle: "Backups veraltet",
     backupStaleBody: (h: number | null) =>
       h !== null
@@ -498,7 +506,7 @@ function usageLimitParts(t: NotifyText, input: NotifyInput, locale: NotifyLocale
 const PARTS_BY_KIND: Partial<
   Record<
     NotifyInput["kind"],
-    (t: NotifyText, input: NotifyInput) => { title: string; body: string }
+    (t: NotifyText, input: NotifyInput, locale: NotifyLocale) => { title: string; body: string }
   >
 > = {
   merge_attention: mergeAttentionParts,
@@ -515,6 +523,10 @@ const PARTS_BY_KIND: Partial<
     body: t.bootstrapNextBody(input.bootstrapPhase ?? 0),
   }),
   steering_report: steeringReportParts,
+  automerge_held: (t, input, locale) => ({
+    title: t.autoMergeHeldTitle(input.name),
+    body: renderHold(input.hold ?? { code: "automerge-held" }, locale),
+  }),
   login_request: (t, input) => ({
     title: t.loginRequestTitle(input.name),
     body: t.loginRequestBody(input.loginHost ?? "", input.loginReason ?? ""),
@@ -534,7 +546,7 @@ export function buildPayload(input: NotifyInput, locale: string): PushPayload {
     instanceId: input.instanceId ?? "",
   };
   const parts = PARTS_BY_KIND[input.kind];
-  if (parts) return { ...base, ...parts(t, input) };
+  if (parts) return { ...base, ...parts(t, input, asLocale(locale)) };
   switch (input.kind) {
     case "done":
       return { ...base, title: t.doneTitle(input.name), body: t.doneBody };
@@ -1056,6 +1068,33 @@ export function attachMergePush(events: EventHub, push: PushService): void {
         cooldownKey: `${state}:${target}`,
       })
       .catch((err) => console.warn("[push] merge_attention notify failed:", err));
+  });
+}
+
+/** #3832: push when a session's hold turns into `automerge-held` — the merge train holds its
+ *  full-auto PR on a code only the operator clears. HoldReasonService emits `session:hold` only on
+ *  a change, so a standing hold pushes once; the per-session-and-code cooldown absorbs a session
+ *  flapping between running and idle. */
+export function attachAutoMergeHoldPush(
+  events: EventHub,
+  store: SessionStore,
+  push: PushService,
+): void {
+  events.subscribe((event, data) => {
+    if (event !== "session:hold") return;
+    const { id, hold } = data as { id: string; hold: HoldReason | null };
+    if (hold?.code !== "automerge-held") return;
+    const key = `automerge_held:${id}:${hold.params?.waitCode ?? ""}`;
+    void push
+      .notify({
+        kind: "automerge_held",
+        sessionId: id,
+        tag: key,
+        name: store.get(id)?.name ?? id,
+        hold,
+        cooldownKey: key,
+      })
+      .catch((err) => console.warn("[push] automerge_held notify failed:", err));
   });
 }
 

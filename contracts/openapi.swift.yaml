@@ -4698,6 +4698,7 @@ components:
         - ready-merge
         - manual-steps
         - login-request
+        - automerge-held
     HoldParams:
       type: object
       additionalProperties: true
@@ -4721,6 +4722,8 @@ components:
           type: integer
         host:
           type: string
+        waitCode:
+          $ref: "#/components/schemas/MergeWaitCode"
     HoldReason:
       type: object
       additionalProperties: true

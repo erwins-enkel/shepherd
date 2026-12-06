@@ -533,6 +533,7 @@
 "herd_waiting_reviewer_group" = "Waiting on %1$@'s review (%2$@)";
 "herd_waiting_reviewer_group_maintainers" = "Waiting on maintainer review (%1$@)";
 "herd_waiting_reviewer_group_multi" = "Waiting on review (%1$@)";
+"hold_automerge_held_generic" = "Full auto-merge is waiting for you.";
 "hold_autopilot_paused" = "Autopilot paused for your input.";
 "hold_awaiting_merge" = "Ready and handed to a merger.";
 "hold_awaiting_rereview" = "Plan changes requested — awaiting re-review (%1$@/%2$@).";

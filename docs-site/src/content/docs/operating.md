@@ -772,6 +772,12 @@ run a second time.
 In a repo with PR CI, a PR without any checks never reads as ready to merge: its merge row says
 **No checks** and its Merge button stays locked until checks report.
 
+When the merge train holds a full-auto PR on something only you can resolve (no PR CI, CI skipping
+the PR, branch protection, a missing sign-off, a critic error, repeated merge failures, a stack or
+migrations) and the session is idle or done, the session's row in the Herd names the reason and
+you get one push notification (**CI** category). `shepherd holds` lists it as `automerge-held`
+with the train's `waitCode`. The hold clears as soon as the train stops reporting the reason.
+
 ## Review feedback from people and bots
 
 Shepherd forwards review feedback on a session's PR to its task agent, so a person's

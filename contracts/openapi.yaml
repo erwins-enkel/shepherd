@@ -3350,6 +3350,7 @@ components:
           ready-merge,
           manual-steps,
           login-request,
+          automerge-held,
         ]
     HoldParams:
       type: object
@@ -3365,6 +3366,7 @@ components:
         question: { type: string }
         steps: { type: integer }
         host: { type: string }
+        waitCode: { $ref: "#/components/schemas/MergeWaitCode" }
     HoldReason:
       type: object
       additionalProperties: true

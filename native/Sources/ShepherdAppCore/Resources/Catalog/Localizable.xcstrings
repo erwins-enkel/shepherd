@@ -9184,6 +9184,23 @@
         }
       }
     },
+    "hold_automerge_held_generic": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voll-Auto-Merge wartet auf dich."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full auto-merge is waiting for you."
+          }
+        }
+      }
+    },
     "hold_autopilot_paused": {
       "extractionState": "manual",
       "localizations": {

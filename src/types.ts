@@ -8,6 +8,7 @@ import type { PromptBlockMeasure } from "./prompt-budget";
 import type { TaskAmendment } from "./task-amendments";
 import type { Capability } from "./remote-instances/capabilities";
 import type { Placement } from "./remote-instances/placement";
+import type { MergeWaitCode } from "./automerge-core";
 import type { ResolvedHouseStack } from "./house-stack";
 import type { BootstrapSessionPhase } from "./bootstrap";
 
@@ -2230,7 +2231,8 @@ export type HoldCode =
   | "login-request"
   | "gh-permission-request"
   | "misrouted-target"
-  | "epic-run-stopped";
+  | "epic-run-stopped"
+  | "automerge-held";
 
 /** Display params interpolated into the localized hold line. All optional; each code
  *  uses the subset it needs. `question` is verbatim agent text (not translated). */
@@ -2248,6 +2250,7 @@ export interface HoldParams {
   target?: string; // misrouted-target: the `owner/name` the ticket targets (#3245)
   epic?: number; // epic-run-stopped: the epic the session is a child of (#2735)
   leadEpic?: number; // epic-run-stopped: the paused epic that leads the repo, when one does
+  waitCode?: MergeWaitCode; // automerge-held: the operator-owned merge-train wait code (#3832)
 }
 
 export interface HoldReason {

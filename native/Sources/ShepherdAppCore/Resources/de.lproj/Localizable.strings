@@ -533,6 +533,7 @@
 "herd_waiting_reviewer_group" = "Warten auf Review von %1$@ (%2$@)";
 "herd_waiting_reviewer_group_maintainers" = "Warten auf Maintainer-Review (%1$@)";
 "herd_waiting_reviewer_group_multi" = "Warten auf Review (%1$@)";
+"hold_automerge_held_generic" = "Voll-Auto-Merge wartet auf dich.";
 "hold_autopilot_paused" = "Autopilot wartet auf Ihre Eingabe.";
 "hold_awaiting_merge" = "Bereit und an einen Merger übergeben.";
 "hold_awaiting_rereview" = "Planänderungen angefordert — wartet auf erneute Prüfung (%1$@/%2$@).";

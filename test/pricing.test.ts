@@ -198,7 +198,7 @@ test("an unknown model still prices sonnet-like after the Opus 5.5 row was inser
   expect(weightedUnits(unknown, "<synthetic>")).toBe(3 + 15);
 });
 
-test("Sonnet 5 and 5.5 price at $2 in / $10 out / $0.20 cache read per Mtok", () => {
+test("Sonnet 5 and 5.5 price at $2 in / $10 out per Mtok", () => {
   for (const model of ["claude-sonnet-5", "claude-sonnet-5-5"]) {
     expect(
       weightedUnits(
@@ -212,24 +212,63 @@ test("Sonnet 5 and 5.5 price at $2 in / $10 out / $0.20 cache read per Mtok", ()
         model,
       ),
     ).toBe(10);
-    expect(cacheRead(model)).toBe(0.2);
     expect(cacheWriteUnits({ cacheWrite5m: 1_000_000, cacheWrite1h: 0 }, model)).toBe(2.5);
     expect(cacheWriteUnits({ cacheWrite5m: 0, cacheWrite1h: 1_000_000 }, model)).toBe(4);
   }
 });
 
-test("Sonnet 5.x — the dated, -v1 and provider-prefixed wire ids all price the same", () => {
-  const base = allClasses("claude-sonnet-5-5");
-  expect(allClasses("claude-sonnet-5")).toBe(base);
+test("cache read — Sonnet 5 costs $0.20/Mtok, Sonnet 5.5 $0.10/Mtok", () => {
+  expect(cacheRead("claude-sonnet-5")).toBe(0.2);
+  expect(cacheRead("claude-sonnet-5-5")).toBe(0.1);
+});
+
+test("Sonnet 5.x — the dated, -v1 and provider-prefixed wire ids price like their base id", () => {
+  const base55 = allClasses("claude-sonnet-5-5");
   for (const id of [
     "claude-sonnet-5-5-20260926",
     "claude-sonnet-5-5-v1",
     "us.anthropic.claude-sonnet-5-5",
     "anthropic.claude-sonnet-5-5",
     "claude-sonnet-5-5@20260926",
-    "claude-sonnet-5-20260601",
   ])
-    expect(allClasses(id)).toBe(base);
+    expect(allClasses(id)).toBe(base55);
+  expect(allClasses("claude-sonnet-5-20260601")).toBe(allClasses("claude-sonnet-5"));
+  // The lookahead keeps a hypothetical `claude-sonnet-5-50` off the 5.5 row.
+  expect(allClasses("claude-sonnet-5-50")).toBe(allClasses("claude-sonnet-5"));
+});
+
+test("Haiku 5.5 prices at $0.10 in / $0.50 out / $0.01 cache read per Mtok", () => {
+  for (const id of [
+    "claude-haiku-5-5",
+    "claude-haiku-5-5-20261101",
+    "us.anthropic.claude-haiku-5-5",
+    "claude-haiku-5-5@20261101",
+  ]) {
+    expect(
+      weightedUnits(
+        { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 },
+        id,
+      ),
+    ).toBeCloseTo(0.1, 10);
+    expect(
+      weightedUnits(
+        { input: 0, output: 1_000_000, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 },
+        id,
+      ),
+    ).toBeCloseTo(0.5, 10);
+    expect(cacheRead(id)).toBeCloseTo(0.01, 10);
+    expect(cacheWriteUnits({ cacheWrite5m: 1_000_000, cacheWrite1h: 0 }, id)).toBeCloseTo(
+      0.125,
+      10,
+    );
+    expect(cacheWriteUnits({ cacheWrite5m: 0, cacheWrite1h: 1_000_000 }, id)).toBeCloseTo(0.2, 10);
+  }
+});
+
+test("Haiku 4.5 and the floating alias keep the $1/$5 row", () => {
+  for (const id of ["claude-haiku-4-5", "claude-haiku-4-5-20251001", "haiku"]) {
+    expect(allClasses(id)).toBeCloseTo(1 + 5 + 0.1 + 1.25 + 2, 10);
+  }
 });
 
 test("Sonnet 5.x — the row leaves Sonnet 4.x and the floating alias on $3/$15", () => {

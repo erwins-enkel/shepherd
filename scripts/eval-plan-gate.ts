@@ -28,9 +28,10 @@ import {
   type Score,
 } from "./eval-core";
 
-/** `claude-sonnet-5` is the API snapshot standing in for the operator's plan-reviewer role model
- *  (`reviewerModel`, "default" ⇒ the operator default). Overridable via `--model`. */
-const DEFAULT_MODEL = "claude-sonnet-5";
+/** `claude-sonnet-5-5` (what the CLI's `sonnet` alias resolves to) is the API snapshot standing in
+ *  for the operator's plan-reviewer role model (`reviewerModel`, "default" ⇒ the operator default).
+ *  Overridable via `--model`. */
+const DEFAULT_MODEL = "claude-sonnet-5-5";
 /** The verdict carries a full markdown `body` alongside the findings list, inside the same
  *  `tool_use` argument. Same reasoning as the critic's budget: truncation mid-argument scores as a
  *  parse failure, and unused headroom is free. */

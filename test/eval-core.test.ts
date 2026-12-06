@@ -1586,7 +1586,7 @@ function breakpoints(messages: unknown): string[] {
   return out;
 }
 
-async function captureTurns(spec: EvalSpec<never>, turns: number) {
+async function captureTurns(spec: EvalSpec<never>, turns: number, model = spec.defaultModel) {
   const snaps: unknown[][] = [];
   const send: Send = async (body) => {
     snaps.push(structuredClone(body.messages) as unknown[]);
@@ -1613,14 +1613,7 @@ async function captureTurns(spec: EvalSpec<never>, turns: number) {
         };
   };
   const fixture = spec.fixtures[0]!;
-  await runTrial(
-    send,
-    spec,
-    fixture,
-    spec.buildPrompt(fixture, parseArgs(spec, [])),
-    spec.defaultModel,
-    1,
-  );
+  await runTrial(send, spec, fixture, spec.buildPrompt(fixture, parseArgs(spec, [])), model, 1);
   return snaps;
 }
 
@@ -1642,16 +1635,22 @@ test("caching never exceeds the API's 4-breakpoint limit, however long the run",
 test("a prefix under the model's minimum gets no marker at all", async () => {
   // The classifier is ~776 tokens against Haiku 4.5's 4096 minimum. A marker there would look
   // like caching and silently do nothing — `cache_creation_input_tokens` would just stay 0.
-  const snaps = await captureTurns(CLASSIFIER_SPEC as unknown as EvalSpec<never>, 1);
+  const classifierPrompt = CLASSIFIER_SPEC.buildPrompt(
+    CLASSIFIER_SPEC.fixtures[0]!,
+    parseArgs(CLASSIFIER_SPEC, []),
+  );
+  const snaps = await captureTurns(
+    CLASSIFIER_SPEC as unknown as EvalSpec<never>,
+    1,
+    "claude-haiku-4-5",
+  );
   expect(breakpoints(snaps[0]!)).toEqual([]);
-  expect(
-    prefixIsCacheable(
-      CLASSIFIER_SPEC,
-      CLASSIFIER_SPEC.buildPrompt(CLASSIFIER_SPEC.fixtures[0]!, parseArgs(CLASSIFIER_SPEC, [])),
-      CLASSIFIER_SPEC.defaultModel,
-    ),
-  ).toBe(false);
-  // The two sonnet evals clear their 1024 minimum comfortably.
+  expect(prefixIsCacheable(CLASSIFIER_SPEC, classifierPrompt, "claude-haiku-4-5")).toBe(false);
+  // On its default Haiku 5.5 (512 minimum) the same prefix does clear the bar.
+  expect(prefixIsCacheable(CLASSIFIER_SPEC, classifierPrompt, CLASSIFIER_SPEC.defaultModel)).toBe(
+    true,
+  );
+  // The two sonnet evals clear their minimum comfortably.
   for (const spec of [CRITIC_SPEC, PLAN_GATE_SPEC] as unknown as EvalSpec<EvalFixtureBase>[]) {
     const prompt = spec.buildPrompt(spec.fixtures[0]!, parseArgs(spec, []));
     expect(prefixIsCacheable(spec, prompt, spec.defaultModel)).toBe(true);
@@ -1663,6 +1662,8 @@ test("the per-model minimums are the documented ones, and not monotonic", () => 
   // caching on the model that needs the longest prefix.
   expect(minCacheableTokens("claude-opus-5")).toBe(512);
   expect(minCacheableTokens("claude-sonnet-5")).toBe(1024);
+  expect(minCacheableTokens("claude-sonnet-5-5")).toBe(512);
+  expect(minCacheableTokens("claude-haiku-5-5")).toBe(512);
   expect(minCacheableTokens("claude-opus-4-7")).toBe(2048);
   expect(minCacheableTokens("claude-haiku-4-5")).toBe(4096);
   expect(minCacheableTokens("claude-opus-4-6")).toBe(4096);

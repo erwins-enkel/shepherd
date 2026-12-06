@@ -1,6 +1,6 @@
 name: Issue triage
 
-# Triage newly-opened issues with one paid Haiku 4.5 call: classify → label →
+# Triage newly-opened issues with one paid Haiku 5.5 call: classify → label →
 # (unless in dry-run) post ONE disclosed automated comment.
 #
 # Two triggers:
@@ -194,7 +194,7 @@ jobs:
       # for this specific issue). Issue text arrives via env (ISSUE_TITLE/ISSUE_BODY
       # set in $GITHUB_ENV — no shell interpolation); the script emits a single-line
       # `decision=<json>` to $GITHUB_OUTPUT.
-      - name: Classify + draft (Haiku 4.5)
+      - name: Classify + draft (Haiku 5.5)
         id: triage
         if: >-
           github.event_name == 'workflow_dispatch'

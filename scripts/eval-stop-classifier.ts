@@ -48,9 +48,11 @@ import { jevBackendSpec, type JevChoiceAnswer, type JevChoiceQuestion } from "./
 /** API snapshot id for the CLI `haiku` alias that `classifyStop` defaults to. This pins a
  *  SNAPSHOT, not the alias — an alias re-point across CLI upgrades won't be caught here
  *  (caveat D). The resolved id is printed in the report. Overridable via `--model`. */
-const DEFAULT_MODEL = "claude-haiku-4-5";
-/** The Messages API errors without `max_tokens`. The verdict is tiny; 1024 is ample. */
-const MAX_TOKENS = 1024;
+const DEFAULT_MODEL = "claude-haiku-5-5";
+/** The Messages API errors without `max_tokens`. The verdict is tiny, but Haiku 5.5 thinks by
+ *  default and thinking counts against this cap: a verdict truncated mid-`tool_use` scores as a
+ *  parse failure. `max_tokens` is a cap, not a reservation, so the headroom is free. */
+const MAX_TOKENS = 8192;
 /** Default per-fixture trial count (odd -> majority-decidable). Overridable via `--trials`
  *  and per-fixture via `Fixture.trials`. */
 const DEFAULT_TRIALS = 5;

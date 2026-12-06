@@ -34,9 +34,10 @@ import {
   type Score,
 } from "./eval-core";
 
-/** `claude-sonnet-5` is the API snapshot standing in for the operator's critic role model
- *  (`criticModel`, "default" ⇒ the operator default). Overridable via `--model`. */
-const DEFAULT_MODEL = "claude-sonnet-5";
+/** `claude-sonnet-5-5` (what the CLI's `sonnet` alias resolves to) is the API snapshot standing in
+ *  for the operator's critic role model (`criticModel`, "default" ⇒ the operator default).
+ *  Overridable via `--model`. */
+const DEFAULT_MODEL = "claude-sonnet-5-5";
 /** The critic writes a FULL markdown review as a tool input before its verdict, and both pass
  *  through this budget. Set high deliberately: a run truncated at `max_tokens` mid-`tool_use` hands
  *  back a partial argument object, which scores as a parse failure and quietly pollutes the

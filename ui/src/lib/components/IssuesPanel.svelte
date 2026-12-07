@@ -33,6 +33,7 @@
     distinctLabels,
     labelColorMap,
     buildIssueRows,
+    blockerRowKey,
     stepSelection,
     resolveSelection,
     childKey,
@@ -55,6 +56,7 @@
   import { clock } from "#lib/now.svelte.js";
   import IssueListRows from "./issues-panel/IssueListRows.svelte";
   import EpicRowMenu, { type EpicRowMenuState } from "./issues-panel/EpicRowMenu.svelte";
+  import ChildRowMenu, { type ChildRowMenuState } from "./issues-panel/ChildRowMenu.svelte";
   import IssueDetail from "./issues-panel/IssueDetail.svelte";
   import EpicsListHeading from "./issues-panel/EpicsListHeading.svelte";
   import RepoOverview from "./issues-panel/RepoOverview.svelte";
@@ -64,6 +66,7 @@
   import IssueRateLimitNotice from "./issues-panel/IssueRateLimitNotice.svelte";
   import { isRateLimited } from "./issues-panel/rate-limit-wait";
   import { issueAskQuestion } from "./context-menu/issue-menu";
+  import { firstOpenBlocker } from "./context-menu/child-menu";
   import { swipeBack } from "./swipe-back";
   import { SvelteSet, SvelteMap } from "svelte/reactivity";
   import { onMount, tick, untrack } from "svelte";
@@ -234,12 +237,21 @@
   // subFiltered — so the {#each} key and the epic-issue-row-<n> DOM id stay unique. Added
   // BEFORE filterIssues so the TEXT search still applies (at navigation time `filter` is
   // "" from the repo-change reset); sortEpicsFirst then pins it to the top once epics settle.
+  //
+  // A child menu's "Go to #n" (#3891) pins the blocker's epic the same way, past every filter
+  // including the text search, so the blocker's row exists to select and scroll to. The pin lasts
+  // while the selection stays in that epic (see the effect by jumpToBlocker).
+  let pinnedEpic = $state<number | null>(null);
   let visibleIssues = $derived.by(() => {
     const base =
       expandEpic != null && !authorLabelFiltered.some((i) => i.number === expandEpic)
         ? [...issues.filter((i) => i.number === expandEpic), ...authorLabelFiltered]
         : authorLabelFiltered;
-    const matched = filterIssues(base, filter);
+    const searched = filterIssues(base, filter);
+    const matched =
+      pinnedEpic != null && !searched.some((i) => i.number === pinnedEpic)
+        ? [...issues.filter((i) => i.number === pinnedEpic), ...searched]
+        : searched;
     // The repo's run leads the epics in run order (leader, winding down, queue).
     return sortEpicsFirst(
       oldestFirst ? sortOldestFirst(matched) : matched,
@@ -277,6 +289,9 @@
   // changed in its task box. Both reset whenever the selection moves (see select()).
   let selectedKey = $state<string | null>(null);
   let taskRun = $state<TaskRunSeed>({});
+  // Phone: a child menu's "Go to #n" keeps its blocker selected but leaves the list up, so the
+  // row it scrolled to is what the operator sees; the next pick opens the detail again (select()).
+  let keepList = $state(false);
 
   // Fetch sequence tokens: the soft refresh below runs the SAME requests concurrently
   // with a possibly still-in-flight mount/repo-change fetch for the SAME repo, so the
@@ -300,6 +315,8 @@
     expanded.clear();
     selectedKey = null;
     taskRun = {};
+    pinnedEpic = null;
+    keepList = false;
     defaultEpicSeeded = false;
     epicByNumber = new Map();
     nativeSubIssues = new Set();
@@ -507,6 +524,9 @@
     resolveSelection(selectedKey, issues, epicParentNums, (n) => epicFor(n)?.children),
   );
   const selectedEpicNum = $derived(selection?.kind === "epic" ? selection.issue.number : null);
+  // The detail column: always beside the list on desktop; on a phone the second level, while
+  // something is selected and a jump didn't leave the list up.
+  const showDetail = $derived(!mobile || (selection != null && !keepList));
   // The repo overview (desktop, nothing selected, #2622) shows the leading epic's steps.
   const overviewEpicNum = $derived(
     selection == null && !mobile ? (drain?.runSummary?.leadingEpic ?? null) : null,
@@ -520,7 +540,28 @@
   const menuSummary = $derived(menuEpicNum == null ? undefined : epicByNumber.get(menuEpicNum));
   const menuDrain = $derived(menuEpicNum == null ? null : drain);
   function openEpicMenu(issue: Issue, x: number, y: number, opener: HTMLElement) {
+    childMenu = null;
     epicMenu = { repoPath, issue, x, y, opener };
+  }
+  // An epic child's menu (#3891), from its list row or its card in the epic's flow. Bound to the
+  // repo it was opened in like the epic menu; the child is looked up live while it is open.
+  let childMenu = $state<ChildRowMenuState | null>(null);
+  const menuSiblings = $derived(
+    childMenu?.repoPath === repoPath ? (epicFor(childMenu.parent)?.children ?? []) : [],
+  );
+  const menuChild = $derived(menuSiblings.find((c) => c.number === childMenu?.number));
+  const menuListed = $derived(
+    menuChild ? issues.find((i) => i.number === menuChild.number) : undefined,
+  );
+  function openChildMenu(
+    parent: number,
+    number: number,
+    x: number,
+    y: number,
+    opener: HTMLElement,
+  ) {
+    epicMenu = null;
+    childMenu = { repoPath, parent, number, x, y, opener };
   }
   const recordNums = $derived(
     [...new Set([...expanded, selectedEpicNum, overviewEpicNum, menuEpicNum])].filter(
@@ -580,6 +621,21 @@
     const listed = rows.some((r) => r.kind === "epic" && r.issue.number === open.issue.number);
     if (open.repoPath !== repoPath || !listed) epicMenu = null;
   });
+  // The child menu closes when the repo changes or the child leaves its epic's record.
+  $effect(() => {
+    if (childMenu && !menuChild) childMenu = null;
+  });
+  // The row "Go to #n" selects — the same blocker the menu names (firstOpenBlocker); null → no item.
+  const menuJumpKey = $derived(
+    menuChild && childMenu
+      ? blockerRowKey(
+          rows,
+          childMenu.parent,
+          menuSiblings,
+          firstOpenBlocker(menuChild, menuSiblings),
+        )
+      : null,
+  );
 
   // Every filter hiding issues right now, as removable chips under the search (#2639) — the
   // default-on toggles too, so nothing is hidden invisibly — and how many top-level issues show.
@@ -601,6 +657,7 @@
 
   /** Move the selection; a new entry starts with a clean task box. */
   function select(key: string | null) {
+    keepList = false;
     if (key === selectedKey) return;
     selectedKey = key;
     taskRun = {};
@@ -671,6 +728,35 @@
     const listed = issues.find((i) => i.number === number);
     onnewtask(childAsIssue(child, openBlockers(child, epic.children), listed));
   }
+
+  /** A child menu's "Go to #n" (#3891): select the blocker's row and bring it into view — a
+   *  sibling's row by expanding (and, past a filter, pinning) its epic. On a phone the list stays
+   *  up over the detail, so the row is what shows. */
+  function jumpToBlocker(parent: number, blocker: number, key: string) {
+    if (key === childKey(parent, blocker)) {
+      pinnedEpic = parent;
+      selectChild(parent, blocker);
+    } else {
+      selectAndReveal(key);
+    }
+    keepList = mobile;
+  }
+  /** The open child menu's jump: runs before the menu closes, so it reads that menu's target. */
+  function jumpFromMenu(blocker: number) {
+    if (childMenu && menuJumpKey) jumpToBlocker(childMenu.parent, blocker, menuJumpKey);
+  }
+  // No row to select → no jump item.
+  const menuJump = $derived(menuJumpKey ? jumpFromMenu : undefined);
+  // The pin holds only while the selection stays in the pinned epic (it or one of its children).
+  $effect(() => {
+    const pin = pinnedEpic;
+    if (pin == null) return;
+    const inside =
+      selection?.kind === "child"
+        ? selection.parent === pin
+        : selection?.kind === "epic" && selection.issue.number === pin;
+    if (!inside) pinnedEpic = null;
+  });
 
   // Repo overview entries (#2622): every epic and single in the repo, unfiltered. A loaded
   // record's counts win over the list summary, as on the epic's list row.
@@ -972,6 +1058,7 @@
             issueSession={sessionFor}
             {onopenautomation}
             onepicmenu={openEpicMenu}
+            onchildmenu={openChildMenu}
             onselect={selectFromList}
             ontoggle={toggleEpic}
           />
@@ -985,7 +1072,7 @@
     {/if}
   </div>
 
-  {#if !mobile || selection}
+  {#if showDetail}
     <div
       class="detail-col"
       class:overlay={mobile}
@@ -1026,6 +1113,7 @@
             {onopensession}
             {onopenautomation}
             onselectchild={selectChild}
+            onchildmenu={openChildMenu}
             onselectepic={(parent) => selectAndReveal(epicKey(parent))}
             onstartchild={startChild}
             {sessionInfo}
@@ -1063,6 +1151,17 @@
   drain={menuDrain}
   {onaskassistant}
   onclose={() => (epicMenu = null)}
+/>
+<ChildRowMenu
+  menu={childMenu}
+  child={menuChild}
+  siblings={menuSiblings}
+  listed={menuListed}
+  {sessionInfo}
+  {onaskassistant}
+  {onopensession}
+  onjump={menuJump}
+  onclose={() => (childMenu = null)}
 />
 
 <style>

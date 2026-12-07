@@ -30,6 +30,7 @@ import {
   epicFlagForOthers,
   assignedOthers,
   buildIssueRows,
+  blockerRowKey,
   epicRunLayout,
   stepSelection,
   resolveSelection,
@@ -672,6 +673,31 @@ describe("buildIssueRows (#2617)", () => {
       childrenOf,
     );
     expect(rows.map((r) => r.key)).toEqual(["e:1", "c:1:9", "c:1:2", "e:2"]);
+  });
+});
+
+describe("blockerRowKey (#3891)", () => {
+  const rows = buildIssueRows(
+    [issue(1, "Epic"), issue(3, "Single"), issue(4, "Other epic")],
+    new Set([1, 4]),
+    new Set([2]),
+    new Set(),
+    () => undefined,
+  );
+  const siblings = [child(2, 1), child(5, 2)];
+
+  it("a sibling → its child row, even while its epic is collapsed", () => {
+    expect(blockerRowKey(rows, 1, siblings, 5)).toBe("c:1:5");
+  });
+
+  it("a blocker outside the epic → its listed single or epic row", () => {
+    expect(blockerRowKey(rows, 1, siblings, 3)).toBe("s:3");
+    expect(blockerRowKey(rows, 1, siblings, 4)).toBe("e:4");
+  });
+
+  it("null without a row for it, or without a blocker", () => {
+    expect(blockerRowKey(rows, 1, siblings, 99)).toBeNull();
+    expect(blockerRowKey(rows, 1, siblings, null)).toBeNull();
   });
 });
 

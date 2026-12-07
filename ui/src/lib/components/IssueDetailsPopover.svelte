@@ -84,7 +84,10 @@
     {#if issue.author}
       <span class="id-author">{m.issuerow_author_by({ login: issue.author })}</span>
     {/if}
-    <span class="id-age">{relativeAge(issue.createdAt, clock.current)}</span>
+    <!-- 0 = unknown: a merged epic child's preview is built from the epic record. -->
+    {#if issue.createdAt > 0}
+      <span class="id-age">{relativeAge(issue.createdAt, clock.current)}</span>
+    {/if}
   </div>
   <div class="id-title">{issue.title}</div>
   {#if issue.labels.length > 0}

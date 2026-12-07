@@ -322,6 +322,12 @@
   .tone-blocked {
     background: var(--status-blocked);
   }
+  .tone-ready {
+    background: var(--color-green);
+  }
+  .tone-muted {
+    background: var(--color-faint);
+  }
   .cm-title {
     overflow: hidden;
     color: var(--color-ink-bright);

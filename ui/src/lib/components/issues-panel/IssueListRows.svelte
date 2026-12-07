@@ -54,8 +54,10 @@
     mobile = false,
     running = undefined,
     oninject = undefined,
+    onask = undefined,
     onopensession = undefined,
     sessionInfo = undefined,
+    issueSession = undefined,
     onopenautomation = undefined,
     onselect,
     ontoggle,
@@ -75,11 +77,15 @@
     /** Whether a single issue is being worked (a live session or the claim label). */
     running?: (issue: Issue) => boolean;
     oninject?: (issue: Issue, steer: Steer) => void;
+    /** A single row's menu "Ask the assistant"; `hasSession` picks the running question. */
+    onask?: (issue: Issue, hasSession: boolean) => void;
     /** An epic row's hold opens the stuck session (#3457); a running child's task ID opens its
      *  session. */
     onopensession?: (sessionId: string) => void;
     /** A child's session (local or mirrored) by ID — names its task ID in the row. */
     sessionInfo?: (id: string) => { session: Session; git?: GitState } | null;
+    /** The live session working a single issue — the menu's running state and Open session. */
+    issueSession?: (issue: number) => Session | null;
     /** An epic row's bootstrap hold opens the Automation tab (#3457). */
     onopenautomation?: () => void;
     onselect: (key: string) => void;
@@ -111,6 +117,9 @@
   type DetailsState = { issue: Issue; x: number; y: number; opener: HTMLElement };
   let menu = $state<MenuState | null>(null);
   let details = $state<DetailsState | null>(null);
+  // The open menu's live session, looked up from the store while the menu is open (never
+  // snapshotted): a session that ends meanwhile drops "Open session" and the running state.
+  const menuSession = $derived(menu ? (issueSession?.(menu.issue.number) ?? null) : null);
 
   function openMenu(issue: Issue, x: number, y: number, node: HTMLElement) {
     menu = { issue, x, y, opener: node, canSteer: oninject != null };
@@ -130,6 +139,18 @@
     const d = menu;
     menu = null;
     if (d) oninject?.(d.issue, steer);
+  }
+  // Both re-read the session at selection time, in case it ended since the menu last rendered.
+  function askAssistant() {
+    const d = menu;
+    menu = null;
+    if (d) onask?.(d.issue, issueSession?.(d.issue.number) != null);
+  }
+  function openSession() {
+    const d = menu;
+    menu = null;
+    const current = d ? issueSession?.(d.issue.number) : null;
+    if (current) onopensession?.(current.id);
   }
 </script>
 
@@ -287,9 +308,12 @@
   {menu}
   {details}
   steers={issueActions}
+  session={menuSession}
   onopenissue={openIssue}
   onshowdetails={showDetails}
   onsteer={pickSteer}
+  onask={onask ? askAssistant : undefined}
+  onopensession={onopensession ? openSession : undefined}
   onclosemenu={() => (menu = null)}
   onclosedetails={() => (details = null)}
 />

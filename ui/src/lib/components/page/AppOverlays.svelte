@@ -218,6 +218,7 @@
     backlogRepoFilter = EMPTY_REPO_FILTER,
     onbacklogclose,
     onbacklogopensession,
+    onbacklogaskassistant,
     pendingTrain,
     ontrainclose,
     ontrainconfirm,
@@ -395,6 +396,9 @@
     onbacklogclose: () => void;
     /** Open a session from the Repos dialog's epic run area (#2620): close it, jump there. */
     onbacklogopensession: (sessionId: string) => void;
+    /** An issue menu's "Ask the assistant" in the Repos dialog: close it, open the assistant
+     *  with the question typed in (not sent). */
+    onbacklogaskassistant: (question: string) => void;
     pendingTrain: PendingTrain;
     ontrainclose: () => void;
     ontrainconfirm: () => void;
@@ -868,6 +872,7 @@
         filterPaths={backlogFilterPaths}
         onclose={onbacklogclose}
         onopensession={onbacklogopensession}
+        onaskassistant={onbacklogaskassistant}
         sessionInfo={backlogSessionInfo}
         issueSession={backlogIssueSession}
         {ondraftepic}

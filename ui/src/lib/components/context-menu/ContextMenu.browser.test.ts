@@ -1,0 +1,338 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render } from "vitest-browser-svelte";
+import { page, userEvent } from "vitest/browser";
+import "../../../app.css";
+import { m } from "#lib/paraglide/messages.js";
+import ContextMenu from "./ContextMenu.svelte";
+import { ARM_MS, type CtxItem, type CtxModel } from "./model";
+
+// A real, connected opener: the menu frames it while open and gives focus back on close.
+let opener: HTMLButtonElement;
+beforeEach(() => {
+  opener = document.createElement("button");
+  opener.textContent = "opener";
+  document.body.appendChild(opener);
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  opener.remove();
+  document.body.innerHTML = "";
+  await page.viewport(1024, 768);
+});
+
+function item(key: string, extra: Partial<CtxItem> = {}): CtxItem {
+  return { key, icon: "·", label: `Item ${key}`, onselect: vi.fn(), ...extra };
+}
+
+function model(over: Partial<CtxModel> = {}): CtxModel {
+  return {
+    head: {
+      id: "#3842",
+      kind: "Issue",
+      state: { label: "open · 40 minutes ago", tone: "idle" },
+      title: "A row title",
+    },
+    groups: [
+      { key: "understand", items: [item("ask"), item("details")] },
+      { key: "steer", heading: "Start as task", items: [item("fix")] },
+      { key: "open", items: [item("github")] },
+    ],
+    ...over,
+  };
+}
+
+function props(over: Record<string, unknown> = {}) {
+  return { x: 10, y: 10, label: "Actions", model: model(), opener, onclose: vi.fn(), ...over };
+}
+
+const menu = () => document.querySelector<HTMLElement>(".ctx-menu")!;
+const items = () => Array.from(document.querySelectorAll<HTMLButtonElement>(".cm-item"));
+const focusedLabel = () =>
+  (document.activeElement as HTMLElement | null)?.querySelector(".cm-label")?.textContent;
+
+describe("ContextMenu", () => {
+  it("renders the context line (not focusable) and focuses the first item", async () => {
+    await render(ContextMenu, props());
+    const head = document.querySelector<HTMLElement>(".cm-head")!;
+    expect(head.querySelector(".cm-id")!.textContent).toBe("#3842");
+    expect(head.querySelector(".cm-kind")!.textContent).toBe("Issue");
+    expect(head.textContent).toContain("open · 40 minutes ago");
+    expect(head.querySelector(".cm-title")!.textContent).toBe("A row title");
+    expect(head.tabIndex).toBe(-1);
+    expect(menu().getAttribute("aria-describedby")).toBe(head.id);
+    await expect.poll(() => document.activeElement).toBe(items()[0]);
+  });
+
+  it("drops an empty group with its heading; headings are not focusable", async () => {
+    await render(
+      ContextMenu,
+      props({
+        model: model({
+          groups: [
+            { key: "understand", items: [item("ask")] },
+            { key: "steer", heading: "Start as task", items: [] },
+            { key: "run", heading: "Run", items: [item("pause")] },
+          ],
+        }),
+      }),
+    );
+    const headings = Array.from(document.querySelectorAll(".cm-heading")).map((h) => h.textContent);
+    expect(headings).toEqual(["Run"]);
+    expect(document.querySelectorAll(".cm-group").length).toBe(2);
+    expect(document.querySelectorAll(".cm-sep").length).toBe(2);
+    expect(document.querySelector(".cm-group[aria-label='Run']")?.getAttribute("role")).toBe(
+      "group",
+    );
+  });
+
+  it("arrows, Home/End and Tab rotate through the items only", async () => {
+    await render(ContextMenu, props());
+    await expect.poll(focusedLabel).toBe("Item ask");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focusedLabel()).toBe("Item details");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focusedLabel()).toBe("Item fix");
+    await userEvent.keyboard("{End}");
+    expect(focusedLabel()).toBe("Item github");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focusedLabel()).toBe("Item ask");
+    await userEvent.keyboard("{ArrowUp}");
+    expect(focusedLabel()).toBe("Item github");
+    await userEvent.keyboard("{Home}");
+    expect(focusedLabel()).toBe("Item ask");
+    await userEvent.keyboard("{Tab}");
+    expect(focusedLabel()).toBe("Item details");
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(focusedLabel()).toBe("Item ask");
+  });
+
+  it("plain keystrokes stay in the menu; an ancestor's keydown listener never sees them", async () => {
+    const onAncestorKey = vi.fn();
+    document.body.addEventListener("keydown", onAncestorKey);
+    try {
+      await render(ContextMenu, props());
+      await expect.poll(focusedLabel).toBe("Item ask");
+      await userEvent.keyboard("{ArrowDown}{ArrowUp}{ArrowRight}a");
+      expect(onAncestorKey).not.toHaveBeenCalled();
+      expect(menu()).not.toBeNull();
+    } finally {
+      document.body.removeEventListener("keydown", onAncestorKey);
+    }
+  });
+
+  it("renders a checkbox item with aria-checked and a mono note", async () => {
+    await render(
+      ContextMenu,
+      props({
+        model: model({
+          groups: [
+            {
+              key: "g",
+              items: [
+                item("attended", { checked: true }),
+                item("session", { note: "TASK-0412", noteMono: true }),
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+    const [box, session] = items();
+    expect(box!.getAttribute("role")).toBe("menuitemcheckbox");
+    expect(box!.getAttribute("aria-checked")).toBe("true");
+    expect(session!.getAttribute("role")).toBe("menuitem");
+    expect(session!.hasAttribute("aria-checked")).toBe(false);
+    const note = session!.querySelector(".cm-note")!;
+    expect(note.textContent).toBe("TASK-0412");
+    expect(note.classList.contains("mono")).toBe(true);
+  });
+
+  it("an item fires once and closes the menu", async () => {
+    const onclose = vi.fn();
+    const ask = item("ask");
+    await render(
+      ContextMenu,
+      props({ onclose, model: model({ groups: [{ key: "g", items: [ask] }] }) }),
+    );
+    await page.getByRole("menuitem", { name: "Item ask" }).click();
+    expect(ask.onselect).toHaveBeenCalledTimes(1);
+    expect(onclose).toHaveBeenCalledTimes(1);
+  });
+
+  it("Escape closes it AND preventDefaults, so a host a11yDialog stays open", async () => {
+    const onclose = vi.fn();
+    await render(ContextMenu, props({ onclose }));
+    const ev = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    window.dispatchEvent(ev);
+    expect(onclose).toHaveBeenCalledTimes(1);
+    expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it("a pointerdown outside closes it; one inside does not", async () => {
+    const onclose = vi.fn();
+    await render(ContextMenu, props({ onclose }));
+    items()[0]!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    expect(onclose).not.toHaveBeenCalled();
+    document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    expect(onclose).toHaveBeenCalledTimes(1);
+  });
+
+  it("frames the opener while open and gives focus back on close", async () => {
+    const view = await render(ContextMenu, props());
+    expect(opener.hasAttribute("data-ctx-target")).toBe(true);
+    expect(getComputedStyle(opener).outlineStyle).toBe("solid");
+    await expect.poll(() => document.activeElement).toBe(items()[0]);
+    await view.unmount();
+    expect(opener.hasAttribute("data-ctx-target")).toBe(false);
+    await expect.poll(() => document.activeElement).toBe(opener);
+  });
+
+  describe("on a short screen", () => {
+    const many = () =>
+      model({
+        groups: [{ key: "g", items: Array.from({ length: 20 }, (_, i) => item(String(i))) }],
+      });
+
+    it("stays inside the viewport, scrolls inside, and keeps every item reachable", async () => {
+      await page.viewport(800, 300);
+      const onclose = vi.fn();
+      await render(ContextMenu, props({ onclose, y: 200, model: many() }));
+      await expect.poll(() => menu().getBoundingClientRect().bottom).toBeLessThanOrEqual(300);
+      const r = menu().getBoundingClientRect();
+      expect(r.top).toBeGreaterThanOrEqual(0);
+      expect(menu().scrollHeight).toBeGreaterThan(menu().clientHeight);
+
+      await expect.poll(focusedLabel).toBe("Item 0");
+      await userEvent.keyboard("{End}");
+      expect(focusedLabel()).toBe("Item 19");
+      const last = items()[19]!.getBoundingClientRect();
+      const box = menu().getBoundingClientRect();
+      expect(last.top).toBeGreaterThanOrEqual(box.top);
+      expect(last.bottom).toBeLessThanOrEqual(box.bottom);
+
+      // Its own scroll keeps it open; scrolling behind it closes it.
+      menu().dispatchEvent(new Event("scroll"));
+      expect(onclose).not.toHaveBeenCalled();
+      document.dispatchEvent(new Event("scroll"));
+      expect(onclose).toHaveBeenCalledTimes(1);
+    });
+
+    it("re-clamps when it grows after opening near the bottom edge", async () => {
+      await page.viewport(800, 400);
+      const small = model({ groups: [{ key: "g", items: [item("a"), item("b")] }] });
+      const view = await render(ContextMenu, props({ y: 360, model: small }));
+      await expect.poll(() => menu().getBoundingClientRect().bottom).toBeLessThanOrEqual(392);
+
+      const grown = model({
+        groups: [{ key: "g", items: ["a", "b", "c", "d", "e", "f"].map((k) => item(k)) }],
+      });
+      await view.rerender(props({ y: 360, model: grown }));
+      await expect.poll(() => items().length).toBe(6);
+      await expect.poll(() => menu().getBoundingClientRect().bottom).toBeLessThanOrEqual(392);
+      for (const b of items()) {
+        const r = b.getBoundingClientRect();
+        expect(r.top).toBeGreaterThanOrEqual(0);
+        expect(r.bottom).toBeLessThanOrEqual(400);
+      }
+    });
+  });
+
+  describe("when the focused item goes away", () => {
+    const keys = (ks: string[]) => model({ groups: [{ key: "g", items: ks.map((k) => item(k)) }] });
+
+    it("focus moves to the item now at its place, and the keyboard keeps working", async () => {
+      const view = await render(ContextMenu, props({ model: keys(["a", "b", "c", "d"]) }));
+      await expect.poll(focusedLabel).toBe("Item a");
+      await userEvent.keyboard("{ArrowDown}");
+      expect(focusedLabel()).toBe("Item b");
+
+      await view.rerender(props({ model: keys(["a", "c", "d"]) }));
+      await expect.poll(focusedLabel).toBe("Item c");
+      await userEvent.keyboard("{ArrowDown}");
+      expect(focusedLabel()).toBe("Item d");
+      await userEvent.keyboard("{ArrowUp}");
+      expect(focusedLabel()).toBe("Item c");
+      await userEvent.keyboard("{Tab}");
+      expect(focusedLabel()).toBe("Item d");
+    });
+
+    it("removing the focused last item focuses the new last item", async () => {
+      const view = await render(ContextMenu, props({ model: keys(["a", "b", "c"]) }));
+      await expect.poll(focusedLabel).toBe("Item a");
+      await userEvent.keyboard("{End}");
+      expect(focusedLabel()).toBe("Item c");
+      await view.rerender(props({ model: keys(["a", "b"]) }));
+      await expect.poll(focusedLabel).toBe("Item b");
+    });
+  });
+
+  describe("two-click confirm", () => {
+    const danger = () => item("end", { icon: "■", label: "End epic", confirm: "End the epic?" });
+    const label = () => items()[0]!.querySelector(".cm-label")!.textContent;
+    const icon = () => items()[0]!.querySelector(".cm-icon")!.textContent;
+    const note = () => items()[0]!.querySelector(".cm-note")?.textContent ?? null;
+
+    it("the first click arms (⚠, question, click again); the second fires and closes", async () => {
+      const onclose = vi.fn();
+      const end = danger();
+      await render(ContextMenu, props({ onclose, model: model({ groups: [], danger: [end] }) }));
+      expect(items()[0]!.closest(".cm-group")!.classList.contains("danger")).toBe(true);
+      expect(label()).toBe("End epic");
+
+      items()[0]!.click();
+      await expect.poll(label).toBe("End the epic?");
+      expect(icon()).toBe("⚠");
+      expect(note()).toBe(m.ctxmenu_confirm_again());
+      expect(items()[0]!.classList.contains("armed")).toBe(true);
+      expect(end.onselect).not.toHaveBeenCalled();
+      expect(onclose).not.toHaveBeenCalled();
+
+      items()[0]!.click();
+      expect(end.onselect).toHaveBeenCalledTimes(1);
+      expect(onclose).toHaveBeenCalledTimes(1);
+    });
+
+    it(`falls back after ${ARM_MS} ms`, async () => {
+      const end = danger();
+      await render(ContextMenu, props({ model: model({ groups: [], danger: [end] }) }));
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      items()[0]!.click();
+      await expect.poll(label).toBe("End the epic?");
+      vi.advanceTimersByTime(ARM_MS - 1);
+      expect(label()).toBe("End the epic?");
+      vi.advanceTimersByTime(1);
+      await expect.poll(label).toBe("End epic");
+      expect(icon()).toBe("■");
+      expect(note()).toBeNull();
+      // Back to the first click: arming again, not firing.
+      items()[0]!.click();
+      expect(end.onselect).not.toHaveBeenCalled();
+    });
+
+    it("closing the menu clears the timer", async () => {
+      const view = await render(
+        ContextMenu,
+        props({ model: model({ groups: [], danger: [danger()] }) }),
+      );
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      items()[0]!.click();
+      await expect.poll(label).toBe("End the epic?");
+      expect(vi.getTimerCount()).toBe(1);
+      await view.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("an armed item that leaves the model disarms", async () => {
+      const view = await render(
+        ContextMenu,
+        props({ model: model({ groups: [{ key: "g", items: [item("a")] }], danger: [danger()] }) }),
+      );
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      items()[1]!.click();
+      await expect.poll(() => items()[1]!.classList.contains("armed")).toBe(true);
+      await view.rerender(props({ model: model({ groups: [{ key: "g", items: [item("a")] }] }) }));
+      await expect.poll(() => items().length).toBe(1);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+});

@@ -3085,7 +3085,7 @@ describe("IssuesPanel issue context menu (inject steer, Surface B)", () => {
     await renderWithIssue({ oninject, onquick, onnewtask });
 
     rightClickRow();
-    await expect.poll(() => document.querySelector(".issue-menu")).not.toBeNull();
+    await expect.poll(() => document.querySelector(".ctx-menu")).not.toBeNull();
     await page
       .getByRole("menuitem", { name: m.issuemenu_inject_aria({ label: "Fix it" }) })
       .click();
@@ -3098,14 +3098,244 @@ describe("IssuesPanel issue context menu (inject steer, Surface B)", () => {
     expect(onnewtask).not.toHaveBeenCalled();
   });
 
-  it("omits steer items when oninject is not provided (Open + Details still shown)", async () => {
+  it("omits steer items when oninject is not provided (Details + GitHub still shown)", async () => {
     await renderWithIssue({}); // no oninject
     rightClickRow();
-    await expect.poll(() => document.querySelector(".issue-menu")).not.toBeNull();
+    await expect.poll(() => document.querySelector(".ctx-menu")).not.toBeNull();
 
-    expect(page.getByRole("menuitem", { name: m.issuemenu_open() }).query()).not.toBeNull();
+    expect(page.getByRole("menuitem", { name: m.ctxmenu_open_github() }).query()).not.toBeNull();
     expect(
       page.getByRole("menuitem", { name: m.issuemenu_inject_aria({ label: "Fix it" }) }).query(),
     ).toBeNull();
+  });
+});
+
+describe("IssuesPanel single-issue menu (#3889)", () => {
+  const fixSteer: Steer = {
+    id: "st1",
+    label: "Fix it",
+    text: "/fix please",
+    inSteerBar: false,
+    onIssues: true,
+  };
+  beforeEach(() => {
+    steers.list = [fixSteer];
+  });
+  afterEach(() => {
+    steers.list = [];
+  });
+
+  function single(number: number, over: Partial<Issue> = {}): Issue {
+    return {
+      number,
+      title: `Issue ${number}`,
+      body: "",
+      url: `https://gh/o/r/issues/${number}`,
+      labels: [],
+      createdAt: 0,
+      assignees: [],
+      author: "bob",
+      ...over,
+    };
+  }
+  async function renderSingles(issues: Issue[], extra: Record<string, unknown> = {}) {
+    mockListIssues.mockResolvedValue({ slug: "o/r", webUrl: null, viewer: null, issues });
+    mockGetEpics.mockResolvedValue({ epics: [], subIssues: [] });
+    const view = await render(IssuesPanel, { repoPath: "/repo", onnewtask: noop, ...extra });
+    await expect.poll(() => option(`s:${issues[0]!.number}`)).not.toBeNull();
+    return view;
+  }
+
+  const menu = () => document.querySelector<HTMLElement>(".ctx-menu");
+  const head = () => menu()!.querySelector<HTMLElement>(".cm-head")!;
+  const itemNames = () =>
+    Array.from(menu()!.querySelectorAll("[role^='menuitem']")).map(
+      (el) => el.getAttribute("aria-label") ?? el.querySelector(".cm-label")?.textContent,
+    );
+  const focusedName = () => {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el || !menu()?.contains(el)) return null;
+    return el.getAttribute("aria-label") ?? el.querySelector(".cm-label")?.textContent ?? null;
+  };
+  const openSessionItem = () =>
+    page.getByRole("menuitem", { name: m.ctxmenu_open_session() }).query() as HTMLElement | null;
+
+  // A mouse pointerdown pins lastPointerType away from "touch" so the contextmenu opens.
+  async function rightClick(key: string) {
+    window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
+    option(key)!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+    );
+    await expect.poll(menu).not.toBeNull();
+  }
+  // A stationary touch held past longPress's 500ms.
+  function touch(type: string): Event {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "touches", {
+      value: type === "touchend" ? [] : [{ clientX: 20, clientY: 20 }],
+    });
+    return e;
+  }
+
+  const ask = () => m.operator_assistant_ask_issue({ number: 55, repo: "repo" });
+  const askRunning = () => m.operator_assistant_ask_issue_running({ number: 55, repo: "repo" });
+  const fullOrder = () => [
+    m.operator_assistant_ask(),
+    m.issuemenu_details(),
+    m.issuemenu_inject_aria({ label: "Fix it" }),
+    m.ctxmenu_open_github(),
+  ];
+
+  it("right-click shows the context line, then understand → start as task → open", async () => {
+    await renderSingles([single(55)], { onaskassistant: vi.fn(), oninject: vi.fn() });
+    await rightClick("s:55");
+
+    expect(head().querySelector(".cm-id")!.textContent).toBe("#55");
+    expect(head().querySelector(".cm-kind")!.textContent).toBe(m.ctxmenu_kind_issue());
+    expect(head().querySelector(".cm-title")!.textContent).toBe("Issue 55");
+    expect(head().textContent).not.toContain(m.issuelist_running());
+    expect(itemNames()).toEqual(fullOrder());
+    expect(menu()!.querySelector(".cm-heading")!.textContent).toBe(m.ctxmenu_group_start_task());
+    expect(option("s:55")!.hasAttribute("data-ctx-target")).toBe(true);
+  });
+
+  it("a long-press opens the same menu", async () => {
+    await renderSingles([single(55)], { onaskassistant: vi.fn(), oninject: vi.fn() });
+    window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch" }));
+    option("s:55")!.dispatchEvent(touch("touchstart"));
+    await expect.poll(menu, { timeout: 2000 }).not.toBeNull();
+    option("s:55")!.dispatchEvent(touch("touchend"));
+    expect(head().querySelector(".cm-id")!.textContent).toBe("#55");
+    expect(itemNames()).toEqual(fullOrder());
+  });
+
+  it("without steers or ask there is no empty group or heading", async () => {
+    steers.list = [];
+    await renderSingles([single(55)], { oninject: vi.fn() });
+    await rightClick("s:55");
+    expect(itemNames()).toEqual([m.issuemenu_details(), m.ctxmenu_open_github()]);
+    expect(menu()!.querySelector(".cm-heading")).toBeNull();
+    expect(menu()!.querySelectorAll(".cm-group").length).toBe(2);
+  });
+
+  it("a live session: running, Open session with its task ID, and the running question", async () => {
+    const onopensession = vi.fn();
+    const onaskassistant = vi.fn();
+    const live = { id: "sess-55", desig: "TASK-0412" } as Session;
+    await renderSingles([single(55)], {
+      onopensession,
+      onaskassistant,
+      oninject: vi.fn(),
+      issueSession: (_rp: string, n: number) => (n === 55 ? live : null),
+    });
+    await rightClick("s:55");
+    expect(head().textContent).toContain(m.issuelist_running());
+    expect(itemNames()).toEqual([
+      m.operator_assistant_ask(),
+      m.issuemenu_details(),
+      m.issuemenu_inject_aria({ label: "Fix it" }),
+      m.ctxmenu_open_session(),
+      m.ctxmenu_open_github(),
+    ]);
+    expect(openSessionItem()!.querySelector(".cm-note.mono")!.textContent).toBe("TASK-0412");
+    await page.getByRole("menuitem", { name: m.ctxmenu_open_session() }).click();
+    expect(onopensession).toHaveBeenCalledExactlyOnceWith("sess-55");
+
+    await rightClick("s:55");
+    await page.getByRole("menuitem", { name: m.operator_assistant_ask() }).click();
+    expect(onaskassistant).toHaveBeenCalledExactlyOnceWith(askRunning());
+    await expect.poll(menu).toBeNull();
+  });
+
+  it("a claimed issue without a live session reads as open: no Open session, plain question", async () => {
+    const onaskassistant = vi.fn();
+    await renderSingles([single(55, { labels: [ACTIVE_LABEL] })], {
+      onaskassistant,
+      onopensession: vi.fn(),
+      issueSession: () => null,
+    });
+    // The row itself still says it runs (the claim label) …
+    expect(option("s:55")!.querySelector(".meta")!.textContent).toContain(m.issuelist_running());
+    await rightClick("s:55");
+    // … the menu only believes a live session.
+    expect(head().textContent).not.toContain(m.issuelist_running());
+    expect(openSessionItem()).toBeNull();
+    await page.getByRole("menuitem", { name: m.operator_assistant_ask() }).click();
+    expect(onaskassistant).toHaveBeenCalledExactlyOnceWith(ask());
+  });
+
+  it("a session archived while the menu is open drops Open session and keeps the keyboard in the menu", async () => {
+    const onaskassistant = vi.fn();
+    const live = reactiveRecord<Session>({
+      "/repo#55": { id: "sess-55", desig: "TASK-0412" } as Session,
+    });
+    await renderSingles([single(55)], {
+      onaskassistant,
+      oninject: vi.fn(),
+      onopensession: vi.fn(),
+      issueSession: (rp: string, n: number) => live[`${rp}#${n}`] ?? null,
+    });
+    await rightClick("s:55");
+    expect(head().textContent).toContain(m.issuelist_running());
+    openSessionItem()!.focus();
+    expect(focusedName()).toBe(m.ctxmenu_open_session());
+
+    delete live["/repo#55"];
+    await expect.poll(openSessionItem).toBeNull();
+    expect(head().textContent).not.toContain(m.issuelist_running());
+    // GitHub took the removed item's place and the focus with it.
+    await expect.poll(focusedName).toBe(m.ctxmenu_open_github());
+    await userKey("ArrowUp");
+    expect(focusedName()).toBe(m.issuemenu_inject_aria({ label: "Fix it" }));
+    await userKey("ArrowDown");
+    expect(focusedName()).toBe(m.ctxmenu_open_github());
+    await userKey("Tab");
+    expect(focusedName()).toBe(m.operator_assistant_ask());
+    expect(option("s:55")!.getAttribute("aria-selected")).toBe("false");
+
+    await page.getByRole("menuitem", { name: m.operator_assistant_ask() }).click();
+    expect(onaskassistant).toHaveBeenCalledExactlyOnceWith(ask());
+  });
+
+  it("menu keys move menu focus only — the list selection and its shortcuts stay put", async () => {
+    const onnewtask = vi.fn();
+    await renderSingles([single(55), single(56)], { onaskassistant: vi.fn(), onnewtask });
+    await selectRow("s:55");
+    await rightClick("s:55");
+    await expect.poll(focusedName).toBe(m.operator_assistant_ask());
+
+    await userKey("ArrowDown");
+    expect(focusedName()).toBe(m.issuemenu_details());
+    await userKey("ArrowUp");
+    expect(focusedName()).toBe(m.operator_assistant_ask());
+    await userKey("ArrowRight");
+    await userKey("a");
+    await userKey("ArrowDown");
+    expect(focusedName()).toBe(m.issuemenu_details());
+
+    expect(option("s:55")!.getAttribute("aria-selected")).toBe("true");
+    expect(option("s:56")!.getAttribute("aria-selected")).toBe("false");
+    expect(onnewtask).not.toHaveBeenCalled();
+    expect(menu()).not.toBeNull();
+  });
+
+  it("Esc in the Repos dialog closes only the menu", async () => {
+    const onclose = vi.fn();
+    const { container } = await renderSingles([single(55), single(56)]);
+    // The Repos dialog's card carries this action (BacklogOverlay: use:dialog={{ onclose }}).
+    const trap = dialog(container.firstElementChild as HTMLElement, { onclose });
+    try {
+      await selectRow("s:55");
+      await rightClick("s:55");
+      await expect.poll(focusedName).toBe(m.issuemenu_details());
+      await userKey("Escape");
+      await expect.poll(menu).toBeNull();
+      expect(onclose).not.toHaveBeenCalled();
+      // The panel's own Esc (back to the overview) didn't fire either.
+      expect(option("s:55")!.getAttribute("aria-selected")).toBe("true");
+      expect(option("s:55")!.hasAttribute("data-ctx-target")).toBe(false);
+    } finally {
+      trap.destroy();
+    }
   });
 });

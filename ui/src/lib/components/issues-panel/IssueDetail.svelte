@@ -60,6 +60,7 @@
     onopensession = undefined,
     onopenautomation = undefined,
     onselectchild = undefined,
+    onchildmenu = undefined,
     onselectepic = undefined,
     onstartchild = undefined,
     sessionInfo = undefined,
@@ -89,6 +90,8 @@
     onopenautomation?: () => void;
     /** Select an epic child in the list (a click on the flow graph). */
     onselectchild?: (parent: number, child: number) => void;
+    /** Right-click / long-press on a flow-graph card: open that child's menu (#3891). */
+    onchildmenu?: (parent: number, child: number, x: number, y: number, node: HTMLElement) => void;
     /** Select an epic in the list (a child's "← Epic #n"). */
     onselectepic?: (parent: number) => void;
     /** Open the New Task dialog for an epic child outside the epic's order. */
@@ -123,6 +126,10 @@
   /** A flow-graph node click selects that child of the shown epic in the list (#2621). */
   function selectFlowChild(child: number) {
     if (selection.kind === "epic") onselectchild?.(selection.issue.number, child);
+  }
+  /** A flow-graph card's right-click / long-press opens that child's menu (#3891). */
+  function flowChildMenu(child: number, x: number, y: number, node: HTMLElement) {
+    if (selection.kind === "epic") onchildmenu?.(selection.issue.number, child, x, y, node);
   }
 
   const live = $derived(
@@ -239,7 +246,7 @@
         <EpicTimingDetail {epic} {nowMs} slots={drain?.max ?? null} {onopenautomation} />
       </div>
       <div class="flow-row">
-        <EpicFlowGraph {epic} {sessionInfo} onselect={selectFlowChild} />
+        <EpicFlowGraph {epic} {sessionInfo} onselect={selectFlowChild} onmenu={flowChildMenu} />
       </div>
     {/if}
 

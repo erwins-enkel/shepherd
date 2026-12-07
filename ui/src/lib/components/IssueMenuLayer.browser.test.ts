@@ -4,7 +4,7 @@ import { page } from "vitest/browser";
 import "../../app.css";
 import type { Issue, Steer } from "#lib/types.js";
 import { m } from "#lib/paraglide/messages.js";
-import IssueContextMenu from "./IssueContextMenu.svelte";
+import IssueMenuLayer from "./IssueMenuLayer.svelte";
 import IssueDetailsPopover from "./IssueDetailsPopover.svelte";
 
 // A real, connected opener: the menu/popover measure their rect for positioning and
@@ -37,61 +37,98 @@ function issue(n: number): Issue {
   };
 }
 
-const menuBase = (extra: Record<string, unknown> = {}) => ({
-  x: 10,
-  y: 10,
-  number: 42,
+const layerBase = (extra: Record<string, unknown> = {}) => ({
+  menu: { issue: issue(42), x: 10, y: 10, opener, canSteer: true },
+  details: null,
   steers: [] as Steer[],
-  canSteer: true,
-  opener,
   onopenissue: vi.fn(),
-  ondetails: vi.fn(),
+  onshowdetails: vi.fn(),
   onsteer: vi.fn(),
-  onclose: vi.fn(),
+  onclosemenu: vi.fn(),
+  onclosedetails: vi.fn(),
   ...extra,
 });
 
-describe("IssueContextMenu", () => {
-  it("always renders Open issue + Show details, and fires their callbacks", async () => {
+const itemNames = () =>
+  Array.from(document.querySelectorAll(".ctx-menu [role^='menuitem']")).map(
+    (el) => el.getAttribute("aria-label") ?? el.querySelector(".cm-label")?.textContent,
+  );
+
+describe("IssueMenuLayer · issue menu", () => {
+  it("shows the context line and Details + Open on GitHub, firing their callbacks", async () => {
     const onopenissue = vi.fn();
-    const ondetails = vi.fn();
-    render(IssueContextMenu, { props: menuBase({ onopenissue, ondetails }) });
+    const onshowdetails = vi.fn();
+    await render(IssueMenuLayer, { props: layerBase({ onopenissue, onshowdetails }) });
 
-    await page.getByRole("menuitem", { name: m.issuemenu_open() }).click();
+    const head = document.querySelector(".ctx-menu .cm-head")!;
+    expect(head.querySelector(".cm-id")!.textContent).toBe("#42");
+    expect(head.querySelector(".cm-kind")!.textContent).toBe(m.ctxmenu_kind_issue());
+    expect(head.querySelector(".cm-title")!.textContent).toBe("Issue 42");
+    expect(itemNames()).toEqual([m.issuemenu_details(), m.ctxmenu_open_github()]);
+    expect(
+      page.getByRole("menu", { name: m.issuemenu_aria({ number: 42 }) }).query(),
+    ).not.toBeNull();
+
+    await page.getByRole("menuitem", { name: m.ctxmenu_open_github() }).click();
     expect(onopenissue).toHaveBeenCalledTimes(1);
-
     await page.getByRole("menuitem", { name: m.issuemenu_details() }).click();
-    expect(ondetails).toHaveBeenCalledTimes(1);
+    expect(onshowdetails).toHaveBeenCalledTimes(1);
   });
 
-  it("renders one item per steer (canSteer) and fires onsteer with that steer", async () => {
+  it("orders ask, details, the start-as-task steers, open session, GitHub", async () => {
     const onsteer = vi.fn();
+    const onask = vi.fn();
+    const onopensession = vi.fn();
     const s = steer("s1", "Fix");
-    render(IssueContextMenu, { props: menuBase({ steers: [s], canSteer: true, onsteer }) });
+    await render(IssueMenuLayer, {
+      props: layerBase({
+        steers: [s],
+        onsteer,
+        onask,
+        onopensession,
+        session: { id: "sess-1", desig: "TASK-0412" },
+      }),
+    });
+
+    expect(itemNames()).toEqual([
+      m.operator_assistant_ask(),
+      m.issuemenu_details(),
+      m.issuemenu_inject_aria({ label: "Fix" }),
+      m.ctxmenu_open_session(),
+      m.ctxmenu_open_github(),
+    ]);
+    expect(document.querySelector(".ctx-menu .cm-heading")!.textContent).toBe(
+      m.ctxmenu_group_start_task(),
+    );
+    expect(document.querySelector(".ctx-menu .cm-head")!.textContent).toContain(
+      m.issuelist_running(),
+    );
+    expect(document.querySelector(".ctx-menu .cm-note.mono")!.textContent).toBe("TASK-0412");
 
     await page.getByRole("menuitem", { name: m.issuemenu_inject_aria({ label: "Fix" }) }).click();
     expect(onsteer).toHaveBeenCalledExactlyOnceWith(s);
   });
 
-  it("hides steer items when canSteer is false (epic-parent rows)", async () => {
-    render(IssueContextMenu, {
-      props: menuBase({ steers: [steer("s1", "Fix")], canSteer: false }),
+  it("hides the steer group, heading included, when canSteer is false (epic-parent rows)", async () => {
+    await render(IssueMenuLayer, {
+      props: layerBase({
+        menu: { issue: issue(42), x: 10, y: 10, opener, canSteer: false, epic: true },
+        steers: [steer("s1", "Fix")],
+      }),
     });
-    // Open + Details still there, but no steer item.
-    expect(page.getByRole("menuitem", { name: m.issuemenu_open() }).query()).not.toBeNull();
-    expect(
-      page.getByRole("menuitem", { name: m.issuemenu_inject_aria({ label: "Fix" }) }).query(),
-    ).toBeNull();
+    expect(itemNames()).toEqual([m.issuemenu_details(), m.ctxmenu_open_github()]);
+    expect(document.querySelector(".ctx-menu .cm-heading")).toBeNull();
+    expect(document.querySelector(".ctx-menu .cm-kind")!.textContent).toBe(m.ctxmenu_kind_epic());
   });
 
   it("Escape closes it AND preventDefaults, so a11yDialog (checks defaultPrevented) won't also close", async () => {
-    const onclose = vi.fn();
-    render(IssueContextMenu, { props: menuBase({ onclose }) });
+    const onclosemenu = vi.fn();
+    await render(IssueMenuLayer, { props: layerBase({ onclosemenu }) });
 
     const ev = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
     window.dispatchEvent(ev);
 
-    expect(onclose).toHaveBeenCalledTimes(1);
+    expect(onclosemenu).toHaveBeenCalledTimes(1);
     // preventDefault ran: a11yDialog's Escape handler returns early on defaultPrevented,
     // so the host New Task dialog / backlog overlay does NOT close.
     expect(ev.defaultPrevented).toBe(true);

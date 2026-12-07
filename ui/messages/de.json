@@ -9746,5 +9746,16 @@
   "native_ios_artifact_share": "Teilen …",
   "native_ios_artifact_count": "{n} Artefakte",
   "native_ios_artifact_earlier": "Frühere Artefakte",
-  "native_ios_artifact_newest_facts": "Neuestes von {n} · {when}"
+  "native_ios_artifact_newest_facts": "Neuestes von {n} · {when}",
+  "ctxmenu_kind_issue": "Issue",
+  "ctxmenu_kind_epic": "Epic",
+  "ctxmenu_state_open": "offen · {age}",
+  "ctxmenu_group_start_task": "Als Aufgabe starten",
+  "ctxmenu_open_session": "Sitzung öffnen",
+  "ctxmenu_open_github": "Auf GitHub öffnen",
+  "ctxmenu_confirm_again": "nochmal klicken",
+  "operator_assistant_ask_issue": "Worum geht es in #{number} in {repo}, ist es noch aktuell, und wie würdest du es angehen?",
+  "operator_assistant_ask_issue_running": "Wie steht es um #{number} in {repo}, und hängt die Sitzung irgendwo?",
+  "feat_issue_menu_blocks_title": "Ein geordnetes Menü auf jedem Issue",
+  "feat_issue_menu_blocks_body": "Rechtsklick oder langes Drücken auf ein Issue in der Repos-Übersicht: Eine Kontextzeile nennt Issue, Zustand und Titel, darunter folgen die Aktionen in fester Reihenfolge. Frag den Assistenten zum Issue (die Frage landet im Eingabefeld, ohne gesendet zu werden), zeig die Details, starte es mit einem deiner Issue-Steers als Aufgabe, spring in die laufende Sitzung oder öffne es auf GitHub. Was gerade nicht passt, bleibt verborgen statt ausgegraut."
 }

@@ -3034,7 +3034,7 @@ describe("NewTask issue steer inject (context menu)", () => {
     row.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
     );
-    await expect.poll(() => document.querySelector(".issue-menu")).not.toBeNull();
+    await expect.poll(() => document.querySelector(".ctx-menu")).not.toBeNull();
   }
 
   it("picking a steer injects its text into an EMPTY prompt (no #N template) and does NOT spawn", async () => {
@@ -3076,7 +3076,7 @@ describe("NewTask issue steer inject (context menu)", () => {
 
     await page.getByRole("menuitem", { name: m.issuemenu_details() }).click();
 
-    await expect.poll(() => document.querySelector(".issue-menu")).toBeNull();
+    await expect.poll(() => document.querySelector(".ctx-menu")).toBeNull();
     const pop = await vi.waitFor(() => {
       const el = document.querySelector(".issue-details");
       if (!el) throw new Error("popover not yet open");
@@ -3085,13 +3085,13 @@ describe("NewTask issue steer inject (context menu)", () => {
     expect(pop.textContent).toContain("the widget body");
   });
 
-  it("Open issue opens the forge URL in a new tab (no spawn)", async () => {
+  it("Open on GitHub opens the forge URL in a new tab (no spawn)", async () => {
     const onsubmit = vi.fn();
     const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
     render(NewTask, { props: { onsubmit, initialRepoPath: "/repo" } });
     await openIssueMenu();
 
-    await page.getByRole("menuitem", { name: m.issuemenu_open() }).click();
+    await page.getByRole("menuitem", { name: m.ctxmenu_open_github() }).click();
 
     expect(openSpy).toHaveBeenCalledWith("https://gh/o/r/issues/55", "_blank", "noopener");
     expect(onsubmit).not.toHaveBeenCalled();

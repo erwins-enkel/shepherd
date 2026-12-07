@@ -32,6 +32,7 @@
     onissue,
     onquick = undefined,
     oninject = undefined,
+    onaskassistant = undefined,
     onpr,
     onlaunchtrain,
     onadopt,
@@ -54,6 +55,8 @@
     onissue: (repoPath: string, issue: Issue, run?: TaskRunSeed) => void;
     onquick?: (repoPath: string, issue: Issue, action: Steer) => void;
     oninject?: (repoPath: string, issue: Issue, steer: Steer) => void;
+    /** An issue menu's "Ask the assistant": open it with this question typed in, not sent. */
+    onaskassistant?: (question: string) => void;
     onpr: (repoPath: string, pr: PullRequest) => void;
     onlaunchtrain: (repoPath: string, prs: PullRequest[]) => void;
     onadopt: (repoPath: string, prompt: string) => void;
@@ -90,6 +93,7 @@
     }}
     onquick={onquick ? (issue, action) => onquick(selectedPath, issue, action) : undefined}
     oninject={oninject ? (issue, steer) => oninject(selectedPath, issue, steer) : undefined}
+    {onaskassistant}
     {epics}
     drain={drain?.[selectedPath] ?? null}
     expandEpic={target && target.repoPath === selectedPath ? target.issueNumber : null}

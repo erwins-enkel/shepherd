@@ -103,11 +103,12 @@
     y: number;
     opener: HTMLElement;
     canSteer: boolean;
+    epic: boolean;
   } | null>(null);
   let details = $state<{ issue: Issue; x: number; y: number; opener: HTMLElement } | null>(null);
 
   function openMenu(issue: Issue, canSteer: boolean, x: number, y: number, node: HTMLElement) {
-    menu = { issue, x, y, opener: node, canSteer };
+    menu = { issue, x, y, opener: node, canSteer, epic: epicParents.has(issue.number) };
   }
   // "Show details" is a menu item (inside the menu), so the outside-pointerdown
   // dismiss won't close the menu — close it explicitly and carry the ROW as the
@@ -484,8 +485,10 @@
                 still: true,
                 wide: true,
                 stopClickPropagation: false,
-              }}>{c.description}</span
+              }}
             >
+              {c.description}
+            </span>
             <span class="chip">{providerBadge(c)}</span>
             {#if c.scope === "user"}<span class="chip">user</span>{/if}
           </button>
@@ -500,9 +503,9 @@
              right here rather than telling the operator to wait and close the modal. -->
         <div class="muted">
           {m.common_issues_load_failed()}
-          <button type="button" class="retry-link" onclick={() => issueData.load(repoPath)}
-            >{m.common_retry()}</button
-          >
+          <button type="button" class="retry-link" onclick={() => issueData.load(repoPath)}>
+            {m.common_retry()}
+          </button>
           <!-- Which gh transport gave up, and why — so a retry isn't a blind coin flip
                between waiting for a budget and fixing a login. -->
           <IssueLoadAttempts attempts={issueData.attempts} still />

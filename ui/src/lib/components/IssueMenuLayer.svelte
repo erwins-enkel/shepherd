@@ -1,6 +1,12 @@
 <script lang="ts">
   import type { Issue, Steer } from "#lib/types.js";
-  import IssueContextMenu from "./IssueContextMenu.svelte";
+  import { m } from "#lib/paraglide/messages.js";
+  import { relativeTimeAgo } from "#lib/format.js";
+  import { getLocale } from "#lib/i18n.js";
+  import { clock } from "#lib/now.svelte.js";
+  import { lastChange } from "./issues-panel";
+  import ContextMenu from "./context-menu/ContextMenu.svelte";
+  import { issueMenuModel, type IssueMenuSession } from "./context-menu/issue-menu";
   import IssueDetailsPopover from "./IssueDetailsPopover.svelte";
 
   // Renders an issue row's right-click context menu + details preview from the
@@ -12,34 +18,67 @@
     menu,
     details,
     steers,
+    session = null,
     onopenissue,
     onshowdetails,
     onsteer,
+    onask = undefined,
+    onopensession = undefined,
     onclosemenu,
     onclosedetails,
   }: {
-    menu: { issue: Issue; x: number; y: number; opener: HTMLElement; canSteer: boolean } | null;
+    menu: {
+      issue: Issue;
+      x: number;
+      y: number;
+      opener: HTMLElement;
+      canSteer: boolean;
+      /** An epic parent (New Task lists those too): the context line's chip reads EPIC. */
+      epic?: boolean;
+    } | null;
     details: { issue: Issue; x: number; y: number; opener: HTMLElement } | null;
     steers: Steer[];
+    /** The live session working the menu's issue — the host's CURRENT lookup, so an open menu
+     *  follows a session that starts or ends. Null → the issue reads as open. */
+    session?: IssueMenuSession | null;
     onopenissue: () => void;
     onshowdetails: () => void;
     onsteer: (steer: Steer) => void;
+    /** Ask the assistant about the issue; absent → no item. */
+    onask?: () => void;
+    /** Open the live session; absent → no item. */
+    onopensession?: () => void;
     onclosemenu: () => void;
     onclosedetails: () => void;
   } = $props();
+
+  const model = $derived(
+    menu &&
+      issueMenuModel({
+        issue: menu.issue,
+        age: relativeTimeAgo(lastChange(menu.issue), clock.current, getLocale()),
+        epic: menu.epic,
+        steers,
+        canSteer: menu.canSteer,
+        session,
+        actions: {
+          ask: onask,
+          details: onshowdetails,
+          steer: onsteer,
+          openSession: onopensession,
+          openForge: onopenissue,
+        },
+      }),
+  );
 </script>
 
-{#if menu}
-  <IssueContextMenu
+{#if menu && model}
+  <ContextMenu
     x={menu.x}
     y={menu.y}
-    number={menu.issue.number}
-    {steers}
-    canSteer={menu.canSteer}
+    label={m.issuemenu_aria({ number: menu.issue.number })}
+    {model}
     opener={menu.opener}
-    {onopenissue}
-    ondetails={onshowdetails}
-    {onsteer}
     onclose={onclosemenu}
   />
 {/if}

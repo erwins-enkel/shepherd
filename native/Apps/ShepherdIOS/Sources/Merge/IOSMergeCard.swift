@@ -15,6 +15,9 @@ struct IOSMergeCard: View {
     let canMerge: Bool
     /// The herd's swept agent liveness; nil while unknown.
     var alive: Bool?
+    /// The session's shown artifacts, newest first (#3878, #3879); empty without one.
+    var artifacts: [SessionArtifact] = []
+    var artifactActions = IOSArtifactActions()
     var rendersStaticFixture = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.openURL) private var openURL
@@ -45,6 +48,7 @@ struct IOSMergeCard: View {
                 Text(L.t("native_ios_actions_read_only")).sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            artifactRow
         }
         .foregroundStyle(SessionListStyle.ink)
         .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
@@ -110,6 +114,65 @@ struct IOSMergeCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("merge-card-step-reason")
         }
+    }
+
+    private var artifact: SessionArtifact? { artifacts.first }
+
+    /// "◆ ARTEFAKT · title · ↗" under a divider (#3878): opens the newest artifact on claude.ai.
+    /// From two artifacts on, "◆ N ARTEFAKTE" opens the artifact menu instead (#3879). Blue, so
+    /// the merge hold stays the only amber action.
+    @ViewBuilder private var artifactRow: some View {
+        if let artifact, let url = ArtifactRowRules.url(artifact) {
+            Rectangle().fill(SessionListStyle.line).frame(height: 1).accessibilityHidden(true)
+            if artifacts.count > 1 {
+                if rendersStaticFixture { artifactsLabel }
+                else {
+                    Menu { IOSArtifactMenuContent(artifacts: artifacts, actions: artifactActions) } label: { artifactsLabel }
+                        .accessibilityLabel(L.t("artifactrow_menu_label"))
+                        .accessibilityValue(L.t("native_ios_artifact_count", String(artifacts.count)))
+                        .accessibilityIdentifier("merge-card-artifacts")
+                }
+            } else {
+                Button { openURL(url) } label: { artifactLabel(artifact) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(ArtifactRowRules.accessibilityLabel(artifact))
+                    .accessibilityHint(L.t("native_ios_artifact_open_hint"))
+                    .accessibilityIdentifier("merge-card-artifact")
+            }
+        }
+    }
+
+    private func artifactLabel(_ artifact: SessionArtifact) -> some View {
+        let large = dynamicTypeSize.isAccessibilitySize
+        return HStack(spacing: 6) {
+            Image(systemName: "diamond.fill")
+            // Large text: label above the title, nothing truncates.
+            (large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 6))) {
+                Text(verbatim: L.t("artifactrow_label").uppercased() + (large ? "" : " ·"))
+                    .fixedSize(horizontal: !large, vertical: true)
+                // Agent data: text only.
+                Text(verbatim: artifact.title).foregroundStyle(SessionListStyle.bright)
+                    .lineLimit(large ? nil : 1)
+                    .fixedSize(horizontal: false, vertical: large)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "arrow.up.right")
+        }
+        .sessionFont(label: true, weight: .semibold).foregroundStyle(SessionListStyle.blue)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+    }
+
+    /// "◆ 3 ARTEFAKTE ⌄" (#3879).
+    private var artifactsLabel: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "diamond.fill")
+            Text(verbatim: L.t("native_ios_artifact_count", String(artifacts.count)).uppercased())
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.up.chevron.down")
+        }
+        .sessionFont(label: true, weight: .semibold).foregroundStyle(SessionListStyle.blue)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
     }
 
     @ViewBuilder private var mainAction: some View {
@@ -200,6 +263,23 @@ struct IOSMergeCard: View {
                 }
                 if let url = git.url.flatMap(URL.init(string:)), url.scheme == "https" || url.scheme == "http" {
                     Button(L.t("prrow_pr_link"), systemImage: "arrow.up.right.square") { openURL(url) }
+                }
+                if let artifact, let url = ArtifactRowRules.url(artifact) {
+                    Button(L.t("prrow_artifact_link"), systemImage: "diamond") { openURL(url) }
+                        .accessibilityLabel(ArtifactRowRules.accessibilityLabel(artifact))
+                        .accessibilityIdentifier("merge-card-artifact-link")
+                }
+                // One artifact: its Chat jump and hide live here (#3879); several get the row's menu.
+                if artifacts.count == 1 {
+                    if let showInChat = artifactActions.showInChat, let artifact {
+                        Button(L.t("artifactrow_pr_menu_show"), systemImage: "bubble.left.and.text.bubble.right") {
+                            showInChat(artifact.toolUseId)
+                        }.accessibilityIdentifier("artifact-menu-show-in-chat")
+                    }
+                    if let hide = artifactActions.hide {
+                        Button(L.t("artifactrow_pr_menu_hide"), systemImage: "eye.slash", action: hide)
+                            .accessibilityIdentifier("artifact-menu-hide")
+                    }
                 }
                 if !offersReady && kind == .ready && canMerge {
                     Divider()

@@ -594,6 +594,21 @@ final class IOSSessionActionsTests: XCTestCase {
         XCTAssertEqual(fixture.calls, ["review", "review", "review"])
     }
 
+    func testHideArtifactsCallsTheServerOnceAndSaysSo() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        await fixture.state.hideArtifacts()
+        XCTAssertEqual(fixture.calls, ["hideArtifacts"])
+        XCTAssertEqual(fixture.state.outcome.note, .success(L.t("artifactrow_hidden_toast")))
+        fixture.failures["hideArtifacts"] = .notFound
+        await fixture.state.hideArtifacts()
+        XCTAssertEqual(fixture.state.error, L.t("artifactrow_hide_failed"))
+        // Read-only: the menu offers no hide, and the state refuses one.
+        fixture.writable = false
+        await fixture.state.hideArtifacts()
+        XCTAssertEqual(fixture.calls, ["hideArtifacts", "hideArtifacts"])
+    }
+
     func testNextStepSteersOnceAndSaysSent() async throws {
         let fixture = IOSActionFixture()
         defer { fixture.merge.teardown() }
@@ -722,6 +737,21 @@ final class IOSSessionActionsTests: XCTestCase {
         try render(card(red), "merge-card-autopilot", height: 160)
         fixture.session.autopilotEnabled = nil
         try render(card(try IOSActionFixture.decodeGit(extra: ["mergeGate": NSNull(), "state": "merged"])), "merge-card-merged", height: 160)
+        // #3878: the artifact card without a PR, and the artifact row inside the merge card.
+        let artifact = try JSONDecoder().decode(SessionArtifact.self, from: Data(#"{"url":"https://claude.ai/artifact/GEQx5QVP82WzdTBfcxx313","title":"Onboarding flow: three variants of the first-run screen","versions":3,"firstSeenAt":1,"updatedAt":1,"toolUseId":null}"#.utf8))
+        try render(IOSArtifactCard(artifacts: [artifact], rendersStaticFixture: true), "artifact-card", height: 160)
+        try render(IOSArtifactCard(artifacts: [artifact], rendersStaticFixture: true), "artifact-card-large-type", large: true, height: 520)
+        // #3879: several artifacts — the card names the count, the merge row opens the menu.
+        let earlier = try JSONDecoder().decode(SessionArtifact.self, from: Data(#"{"url":"https://claude.ai/artifact/abc","title":"Pricing table","versions":1,"firstSeenAt":1,"updatedAt":0,"toolUseId":null}"#.utf8))
+        try render(IOSArtifactCard(artifacts: [artifact, earlier], rendersStaticFixture: true), "artifact-card-several", height: 160)
+        func artifactRow(_ artifacts: [SessionArtifact] = [artifact]) -> some View {
+            IOSMergeCard(session: fixture.session, state: fixture.state, git: ready, verdict: nil, reviewing: false,
+                canMerge: true, artifacts: artifacts, rendersStaticFixture: true)
+        }
+        fixture.session.readyToMerge = true; fixture.session.status = .init(known: .done)
+        try render(artifactRow(), "merge-card-artifact", height: 220)
+        try render(artifactRow(), "merge-card-artifact-large-type", large: true, height: 700)
+        try render(artifactRow([artifact, earlier]), "merge-card-artifacts-several", height: 220)
     }
 
     func testDecommissionIsOfferedForEveryLiveSessionButNeverArchivedOrReadOnly() {
@@ -1090,7 +1120,8 @@ private final class IOSActionFixture {
             closePR: { _ in try await self.record("closePR"); return self.git },
             archive: { _, reap in self.reap = reap; try await self.record("archive") },
             reply: { _, text in self.replies.append(text); try await self.record("reply") },
-            repoAutopilot: { _ in try await self.record("repoConfig"); return self.repoAutopilotDefault })
+            repoAutopilot: { _ in try await self.record("repoConfig"); return self.repoAutopilotDefault },
+            hideArtifacts: { _ in try await self.record("hideArtifacts") })
     }
     func record(_ call: String) async throws {
         calls.append(call)

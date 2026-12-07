@@ -419,6 +419,11 @@ import {
 } from "./scratchpad";
 import { buildTaskExport, resolveTranscript } from "./task-export";
 import { readSubagentDescription } from "./subagent-meta";
+import {
+  recordArtifactPublish,
+  setSessionArtifactsHidden,
+  type ArtifactsHiddenRequest,
+} from "./session-artifacts";
 import { listWorktree, resolveWorktreeFile } from "./worktree-files";
 import { locateSessionFile } from "./file-locate";
 import { readHostFile, resolveHostFile, type HostLookup } from "./host-file";
@@ -8646,6 +8651,40 @@ async function handleSessionShelve({ req, parts, deps }: Ctx): Promise<Response 
   return json({ ok: true });
 }
 
+// PUT /api/sessions/:id/artifacts/hidden — the operator's "hide for this session" for the artifact
+// row; DELETE …?hiddenAt=<stamp> — the undo of that one hide (#3877). Lives on the session's
+// artifact list, so `session:artifacts` carries it to every client.
+function handleSessionArtifactsHidden({ req, parts, url, deps }: Ctx): Response | null {
+  if (!(parts.length === 5 && parts[2] && parts[3] === "artifacts" && parts[4] === "hidden"))
+    return null;
+  if (req.method !== "PUT" && req.method !== "DELETE") return null;
+  let request: ArtifactsHiddenRequest = { hidden: true };
+  if (req.method === "DELETE") {
+    const raw = url.searchParams.get("hiddenAt");
+    const hiddenAt = raw !== null && /^\d{1,16}$/.test(raw) ? Number(raw) : Number.NaN;
+    if (!Number.isSafeInteger(hiddenAt))
+      return json({ error: "hiddenAt must be the stamp the hide returned" }, 400);
+    request = { hidden: false, hiddenAt };
+  }
+  const result = setSessionArtifactsHidden(
+    {
+      store: deps.store,
+      emit: (id, artifacts) => deps.events?.emit("session:artifacts", { id, artifacts }),
+    },
+    parts[2],
+    request,
+    Date.now(),
+  );
+  if (result === "not-found") return json({ error: "not found" }, 404);
+  if (result === "superseded") {
+    return json(
+      { error: "a later hide superseded this one; nothing changed", code: "hide_superseded" },
+      409,
+    );
+  }
+  return json({ id: parts[2], ...result });
+}
+
 // POST /api/sessions/:id/dismiss-stall — acknowledge a stall flag.
 function handleSessionDismissStall({ req, parts, deps }: Ctx): Response | null {
   if (!(req.method === "POST" && parts[2] && parts[3] === "dismiss-stall")) return null;
@@ -9816,8 +9855,12 @@ async function handleSessionHooks({ req, parts, deps }: Ctx): Promise<Response |
   // claudeSessionId. On mismatch we still record (for the spike's visibility) but flag
   // `match: false` so HookIngest treats it as observe-only and never forwards to signals.
   const match = await handoffHookMatches(session, raw.sessionId, deps);
-  deps.hooks?.record(id, { ...raw, receivedAt: Date.now(), match });
-  if (match) void describeSubagent(deps, session, raw);
+  const receivedAt = Date.now();
+  deps.hooks?.record(id, { ...raw, receivedAt, match });
+  if (match) {
+    void describeSubagent(deps, session, raw);
+    recordHookArtifact(deps, session, raw, receivedAt);
+  }
   // #3165: a PreToolUse reply body is parsed as a hook DECISION; answer with nothing so the
   // AskUserQuestion dialog renders exactly as without the hook (spike: 200 + empty body).
   if (raw.event === "PreToolUse") return new Response(null, { status: 200 });
@@ -9826,6 +9869,26 @@ async function handleSessionHooks({ req, parts, deps }: Ctx): Promise<Response |
   if (raw.event === "Stop" && match && (await goalTracker(deps).onStop(session)).pause)
     return json({ continue: false, stopReason: PLAN_GATE_STOP_REASON });
   return (match && (await egressHookReply(deps, id, raw.event))) || json({ ok: true }, 202);
+}
+
+/** #3875: record a matched publishing Artifact call on the session and push it. Fire-and-forget like
+ *  describeSubagent — its title may need an async file read. */
+function recordHookArtifact(
+  deps: AppDeps,
+  session: Session,
+  raw: RawHookEvent,
+  receivedAt: number,
+): void {
+  if (!raw.artifact) return;
+  void recordArtifactPublish(
+    {
+      store: deps.store,
+      emit: (id, artifacts) => deps.events?.emit("session:artifacts", { id, artifacts }),
+    },
+    session,
+    raw.artifact,
+    receivedAt,
+  );
 }
 
 /** Delays (ms) between reads of a sub-agent's meta sidecar: when Claude Code writes it relative to
@@ -10662,6 +10725,7 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handleSessionArtifact,
     handleSessionReady,
     handleSessionShelve,
+    handleSessionArtifactsHidden,
     handleSessionDismissStall,
     handleSessionQuotaResume,
     handleSessionQuotaDismiss,

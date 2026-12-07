@@ -69,7 +69,7 @@ struct IOSChatView: View {
                     IOSAskSheet(ask: ask, model: askFlow.form(sessionID: session.id, ask: ask), submit: submitAsk)
                 }
             }
-            .onDisappear { model.stopDictation() }
+            .onDisappear { model.stopDictation(); model.clearReveal() }
     }
 
     private func submitAsk() {
@@ -101,6 +101,7 @@ struct IOSChatContent: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if model.revealMissing { revealMissingHint }
             if fixture {
                 transcript.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else {
@@ -111,8 +112,21 @@ struct IOSChatContent: View {
                     }
                     .defaultScrollAnchor(.bottom)
                     .scrollDismissesKeyboard(.interactively)
-                    .onChange(of: model.rows) { _, _ in proxy.scrollTo("chat-bottom", anchor: .bottom) }
-                    .onChange(of: model.waiting) { _, _ in proxy.scrollTo("chat-bottom", anchor: .bottom) }
+                    // A revealed call (#3879) keeps its place while new rows arrive.
+                    .onChange(of: model.rows) { _, _ in
+                        if model.revealTarget == nil { proxy.scrollTo("chat-bottom", anchor: .bottom) }
+                    }
+                    .onChange(of: model.waiting) { _, _ in
+                        if model.revealTarget == nil { proxy.scrollTo("chat-bottom", anchor: .bottom) }
+                    }
+                    .task(id: model.revealTarget) {
+                        guard let target = model.revealTarget else { return }
+                        // Let a freshly mounted Chat lay out its rows first.
+                        try? await Task.sleep(for: .milliseconds(150))
+                        guard !Task.isCancelled else { return }
+                        withAnimation { proxy.scrollTo(target.rowID, anchor: .center) }
+                        AccessibilityNotification.Announcement(L.t("artifactrow_show_in_chat")).post()
+                    }
                 }
             }
             if allowsInput { composer }
@@ -127,6 +141,24 @@ struct IOSChatContent: View {
                 Button(L.t("native_compose_voice_allow")) { model.dictation?.engine.resolveAppleServerConsent(true) }
                 Button(L.t("common_cancel"), role: .cancel) { model.dictation?.engine.resolveAppleServerConsent(false) }
             } message: { Text(L.t("native_compose_voice_apple_disclosure")) }
+    }
+
+    /// "Show in Chat" found no call in the loaded window (#3879).
+    private var revealMissingHint: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "info.circle").accessibilityHidden(true)
+            Text(L.t("artifactrow_chat_missing")).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button { model.clearReveal() } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                .buttonStyle(.plain).accessibilityLabel(L.t("common_close"))
+        }
+        .font(.caption).foregroundStyle(ComposePalette.muted)
+        .padding(.leading, 12).padding(.vertical, 2)
+        .background(ComposePalette.panel)
+        .overlay(alignment: .bottom) { Rectangle().fill(ComposePalette.line).frame(height: 1) }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("chat-reveal-missing")
+        .onAppear { AccessibilityNotification.Announcement(L.t("artifactrow_chat_missing")).post() }
     }
 
     private var transcript: some View {
@@ -154,8 +186,11 @@ struct IOSChatContent: View {
                         .foregroundStyle(ComposePalette.muted).fixedSize(horizontal: true, vertical: false)
                         .frame(minWidth: 38, alignment: .leading)
                         .accessibilityHidden(marks[index].time == nil)
-                    IOSChatRow(row: row, fixture: fixture)
+                    IOSChatRow(row: row, fixture: fixture, highlight: model.revealTarget?.toolUseID,
+                        expanded: Binding(get: { model.expandedRows.contains(row.id) },
+                            set: { if $0 { model.expandedRows.insert(row.id) } else { model.expandedRows.remove(row.id) } }))
                 }
+                .id(row.id)
                 .padding(.top, marks[index].turn ? 8 : 0)
                 .overlay(alignment: .top) {
                     if marks[index].turn { Rectangle().fill(ComposePalette.line).frame(height: 1) }
@@ -290,17 +325,26 @@ private struct IOSChatOperatorBubble: View {
 private struct IOSChatRow: View {
     let row: ChatTimeline.Row
     let fixture: Bool
+    /// The call "Show in Chat" scrolled to (#3879).
+    var highlight: String?
+    @Binding var expanded: Bool
     var body: some View {
         Group {
             if row.kind == .tools {
-                DisclosureGroup {
+                DisclosureGroup(isExpanded: $expanded) {
                     ForEach(Array(row.calls.enumerated()), id: \.offset) { _, call in
+                        let revealed = highlight != nil && call.toolUseId == highlight
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: call.tool).font(.caption.monospaced().weight(.semibold))
                             Text(verbatim: call.summary).fixedSize(horizontal: false, vertical: true)
                             if call.status.known == .error { Text(L.t("chat_tool_error")) }
                         }
                         .foregroundStyle(call.status.known == .error ? ComposePalette.red : ComposePalette.muted)
+                        .padding(.leading, revealed ? 6 : 0)
+                        .overlay(alignment: .leading) {
+                            if revealed { Rectangle().fill(SessionListStyle.blue).frame(width: 2) }
+                        }
+                        .accessibilityIdentifier(revealed ? "chat-revealed-call" : "chat-call")
                     }
                 } label: {
                     Text(row.calls.count == 1 ? L.t("chat_tools_one") : L.t("chat_tools_many", String(row.calls.count)))

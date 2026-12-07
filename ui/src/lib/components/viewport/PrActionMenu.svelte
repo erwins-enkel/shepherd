@@ -24,6 +24,8 @@
     onfindings,
     onsummary,
     onreview,
+    onshowartifact = null,
+    onhideartifacts = null,
     onclose,
   }: {
     anchor: DOMRect;
@@ -48,6 +50,10 @@
     onfindings: () => void;
     onsummary: () => void;
     onreview: () => void;
+    /** The one artifact's "Show in Chat" (#3877); null hides the item. */
+    onshowartifact?: (() => void) | null;
+    /** "Hide artifact for this session" (#3877); null hides the item. */
+    onhideartifacts?: (() => void) | null;
     onclose: () => void;
   } = $props();
 
@@ -86,7 +92,9 @@
     else if (e.key === "End") next = list.length - 1;
     else if (e.key === "Tab") next = e.shiftKey ? back : fwd;
     else return;
+    // Handled here only: the dashboard's window shortcut switches sessions on a plain ↑/↓.
     e.preventDefault();
+    e.stopPropagation();
     list[next]!.focus();
   }
 
@@ -138,8 +146,9 @@
       title={ready ? m.gitrail_ready_on_title() : m.gitrail_ready_off_title()}
       onclick={() => pick(onready)}
     >
-      <span class="pm-icon" class:on={ready} aria-hidden="true">{ready ? "✓" : "□"}</span
-      >{m.prrow_menu_mark_ready()}
+      <span class="pm-icon" class:on={ready} aria-hidden="true">
+        {ready ? "✓" : "□"}
+      </span>{m.prrow_menu_mark_ready()}
     </button>
   {/if}
   {#if showRequestReview}
@@ -173,8 +182,10 @@
       href={prHref}
       target="_blank"
       rel="noopener"
-      onclick={onclose}>{m.prbadge_open_pr()}</a
+      onclick={onclose}
     >
+      {m.prbadge_open_pr()}
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   {/if}
   {#if issueHref}
@@ -186,8 +197,10 @@
       href={issueHref}
       target="_blank"
       rel="noopener"
-      onclick={onclose}>{m.gitrail_open_issue()}</a
+      onclick={onclose}
     >
+      {m.gitrail_open_issue()}
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   {/if}
   {#if showFindings}
@@ -221,6 +234,28 @@
       onclick={() => pick(onreview)}
     >
       {reviewLabel}
+    </button>
+  {/if}
+  {#if onshowartifact}
+    <button
+      class="pm-item"
+      type="button"
+      role="menuitem"
+      tabindex="-1"
+      onclick={() => pick(onshowartifact)}
+    >
+      {m.artifactrow_pr_menu_show()}
+    </button>
+  {/if}
+  {#if onhideartifacts}
+    <button
+      class="pm-item"
+      type="button"
+      role="menuitem"
+      tabindex="-1"
+      onclick={() => pick(onhideartifacts)}
+    >
+      {m.artifactrow_pr_menu_hide()}
     </button>
   {/if}
 </div>

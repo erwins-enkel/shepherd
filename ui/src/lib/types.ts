@@ -2388,6 +2388,9 @@ export interface Session {
   /** Transient, server-derived (#4240): the session holds an on-demand Postgres clone database —
    *  gates the card menu's promote item. Live via `session:postgres`; absent on archived rows. */
   postgresDb?: boolean;
+  /** Artifacts the agent published with Claude Code's `Artifact` tool (#3875), first-seen order;
+   *  absent from servers before #3875. */
+  artifacts?: SessionArtifact[];
   /** Comparison-experiment group id this session belongs to; null = not part of an experiment. */
   experimentId: string | null;
   /** This session's role within its experiment; null when not in one. */
@@ -2582,6 +2585,8 @@ export interface ActivityEntry {
   tool: string;
   summary: string;
   status: "ok" | "error" | "pending";
+  /** The transcript's `tool_use.id` (Claude sessions, #3877); absent from older servers. */
+  toolUseId?: string;
 }
 
 /** Mirrors server `AgentMessage` (src/agent-messages.ts): one transcript text message. */
@@ -2629,6 +2634,24 @@ export interface SubagentEntry {
   endedAt?: number;
   /** The Agent call's short task name; absent until the server reads it, or when unavailable. */
   description?: string;
+}
+
+/** One artifact a session's agent published (#3875, mirrors the server shape). `url` and `title`
+ *  are agent data: render them as text only, and an href only after `isArtifactUrl`. */
+export interface SessionArtifact {
+  url: string;
+  title: string;
+  versions: number;
+  firstSeenAt: number;
+  updatedAt: number;
+  /** The latest publish's call: where "show in Chat" jumps (#3877). */
+  toolUseId: string | null;
+  /** Every recorded publish's call, oldest first (#3877): the Chat marks these. Absent from servers
+   *  before #3877 (fall back to `toolUseId`). */
+  toolUseIds?: string[];
+  /** Stamp of the operator hide that covered this entry (#3877); the row shows only while some
+   *  entry has none. */
+  hiddenAt?: number;
 }
 
 export interface LimitWindow {
@@ -4069,6 +4092,7 @@ export type WsEvent =
     }
   | { event: "session:activity"; data: { id: string; activity: SessionActivity } }
   | { event: "session:subagents"; data: { id: string; subagents: SubagentEntry[] } }
+  | { event: "session:artifacts"; data: { id: string; artifacts: SessionArtifact[] } }
   | {
       event: "session:claude-alive";
       // Additive (#1630): `claudeAlive` (raw /proc bit) retained for compat; `liveness` (folded

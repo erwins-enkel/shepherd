@@ -30,6 +30,51 @@ final class IOSChatModel {
 
     static func pollSeconds(running: Bool) -> Int { running ? 2 : 8 }
 
+    // MARK: - Show in Chat (#3879)
+
+    /// The tool row to scroll to, expanded and with the call highlighted.
+    struct RevealTarget: Equatable {
+        let rowID: String
+        let toolUseID: String
+        let request: Int
+    }
+    /// A call waiting for a load; `request` tells repeated taps on the same call apart.
+    private var pendingReveal: (toolUseID: String, request: Int)?
+    private var revealRequests = 0
+    private(set) var revealTarget: RevealTarget?
+    /// The call is not in the loaded window (or the artifact has none): the Chat says so.
+    private(set) var revealMissing = false
+    /// Tool rows the operator or a reveal opened.
+    var expandedRows: Set<String> = []
+
+    /// "Show in Chat": the call that published the artifact. Found in the loaded rows, it is
+    /// the target at once; otherwise the next load decides, and a call still missing then gets
+    /// the hint — like the web's one fresh load.
+    func requestReveal(_ toolUseID: String?) {
+        revealRequests += 1
+        revealTarget = nil; revealMissing = false; pendingReveal = nil
+        guard let toolUseID, !toolUseID.isEmpty else { revealMissing = true; return }
+        pendingReveal = (toolUseID, revealRequests)
+        if data != nil { resolveReveal(afterLoad: false) }
+    }
+
+    /// The reveal ends with the Chat or with the operator's next message.
+    func clearReveal() {
+        pendingReveal = nil; revealTarget = nil; revealMissing = false
+    }
+
+    private func resolveReveal(afterLoad: Bool) {
+        guard let pending = pendingReveal else { return }
+        if let row = rows.first(where: { $0.calls.contains { $0.toolUseId == pending.toolUseID } }) {
+            pendingReveal = nil
+            expandedRows.insert(row.id)
+            revealTarget = .init(rowID: row.id, toolUseID: pending.toolUseID, request: pending.request)
+        } else if afterLoad {
+            pendingReveal = nil
+            revealMissing = true
+        }
+    }
+
     func poll(fetch: () async throws -> SessionMessages, running: () -> Bool,
               isCurrent: () -> Bool, fetchAsk: (() async throws -> PendingAsk?)? = nil,
               wait: (Int) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) async {
@@ -48,6 +93,7 @@ final class IOSChatModel {
                 data = result
                 pending = ChatTimeline.settle(pending, entries: entries)
                 loadFailed = false
+                resolveReveal(afterLoad: true)
             } catch {
                 guard !Task.isCancelled, isCurrent(), generation == pollGeneration else { return }
                 loadFailed = true
@@ -70,6 +116,7 @@ final class IOSChatModel {
             pending.append(.init(text: text, at: at))
             pending = ChatTimeline.settle(pending, entries: entries)
             draft = ""
+            clearReveal()
             for row in attachments?.rows ?? [] { attachments?.remove(row.id) }
         } catch {
             guard !Task.isCancelled, isCurrent() else { return }

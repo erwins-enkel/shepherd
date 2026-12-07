@@ -43,7 +43,8 @@
   // an expanded epic's child rows, then the "Einzelne Issues" section. Rows are listbox
   // options — the list container (IssuesPanel) owns focus + ↑/↓ via aria-activedescendant, so
   // no row is a tab stop. Single rows keep the right-click / long-press issue menu; an epic
-  // header hands its right-click / long-press to the host's epic menu (onepicmenu).
+  // header hands its right-click / long-press to the host's epic menu (onepicmenu), a child row
+  // to its child menu (onchildmenu).
   let {
     rows,
     selectedKey,
@@ -61,6 +62,7 @@
     issueSession = undefined,
     onopenautomation = undefined,
     onepicmenu = undefined,
+    onchildmenu = undefined,
     onselect,
     ontoggle,
   }: {
@@ -92,6 +94,8 @@
     onopenautomation?: () => void;
     /** Right-click / long-press on an epic header: open its menu (#3890), the row as opener. */
     onepicmenu?: (issue: Issue, x: number, y: number, node: HTMLElement) => void;
+    /** Right-click / long-press on an epic child: open its menu (#3891), the row as opener. */
+    onchildmenu?: (parent: number, child: number, x: number, y: number, node: HTMLElement) => void;
     onselect: (key: string) => void;
     ontoggle: (n: number) => void;
   } = $props();
@@ -238,6 +242,9 @@
       tabindex="-1"
       onclick={() => onselect(row.key)}
       onkeydown={(e) => activate(e, () => onselect(row.key))}
+      use:issueMenuTrigger={{
+        onopen: (x, y, node) => onchildmenu?.(row.parent, row.child.number, x, y, node),
+      }}
     >
       <span
         class="dot dot-{tone}"

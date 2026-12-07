@@ -515,6 +515,21 @@ export function buildIssueRows(
   return [...rows, ...singles];
 }
 
+/** The row an epic child's menu "Go to #n" selects for its blocker `n`: a sibling's child row
+ *  (always reachable — the host expands and, if filtered out, pins its epic), else a listed
+ *  single or epic row with that number; null when the list has no row for it. */
+export function blockerRowKey(
+  rows: readonly IssueListRow[],
+  parent: number,
+  siblings: readonly Pick<EpicChild, "number">[],
+  n: number | null,
+): string | null {
+  if (n == null) return null;
+  if (siblings.some((s) => s.number === n)) return childKey(parent, n);
+  const row = rows.find((r) => (r.kind === "single" || r.kind === "epic") && r.issue.number === n);
+  return row?.key ?? null;
+}
+
 /** The rail beside one row of the run: `node` marks an epic header; the line comes `from` the run
  *  row above and runs on `to` the next run epic. */
 export interface RunRail {

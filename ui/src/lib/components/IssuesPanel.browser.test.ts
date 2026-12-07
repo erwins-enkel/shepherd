@@ -3524,3 +3524,237 @@ describe("IssuesPanel epic menu (#3890)", () => {
     expect(vi.mocked(unqueueEpic)).not.toHaveBeenCalled();
   });
 });
+
+describe("IssuesPanel epic-child menu (#3891)", () => {
+  const fixSteer: Steer = {
+    id: "st1",
+    label: "Fix it",
+    text: "/fix please",
+    inSteerBar: false,
+    onIssues: true,
+  };
+  const issue = (number: number, title: string): Issue => ({
+    number,
+    title,
+    body: "",
+    url: `https://gh/o/r/issues/${number}`,
+    labels: [],
+    createdAt: 0,
+    assignees: [],
+  });
+  const kid = (
+    number: number,
+    order: number,
+    over: Partial<Epic["children"][number]> = {},
+  ): Epic["children"][number] => ({
+    number,
+    title: `Child ${number}`,
+    url: `https://gh/o/r/issues/${number}`,
+    order,
+    body: "",
+    blockedBy: [],
+    state: "ready",
+    sessionId: null,
+    prNumber: null,
+    issueClosed: false,
+    claimed: false,
+    ...over,
+  });
+  // Epic #30: #33 waits on #32 and #31 (in that dependency order); the list shows #31 first.
+  const CHILDREN = [
+    kid(32, 2),
+    kid(33, 3, { state: "blocked", blockedBy: [32, 31] }),
+    kid(31, 1, { state: "running" }),
+  ];
+
+  beforeEach(() => {
+    steers.list = [fixSteer];
+    mockListIssues.mockResolvedValue({
+      slug: "o/r",
+      webUrl: null,
+      viewer: null,
+      issues: [
+        issue(30, "Epic 30"),
+        issue(31, "Child 31"),
+        issue(32, "Child 32"),
+        issue(33, "Child 33"),
+        issue(40, "Single 40"),
+      ],
+    });
+    mockGetEpics.mockResolvedValue({
+      epics: [
+        {
+          parentIssueNumber: 30,
+          parentTitle: "Epic 30",
+          merged: 0,
+          total: 3,
+          status: "idle",
+          source: "native",
+        },
+      ],
+      subIssues: [31, 32, 33],
+    });
+    mockEpic.mockImplementation(async (repoPath: string, parentIssueNumber: number) => ({
+      repoPath,
+      parentIssueNumber,
+      parentTitle: `Epic ${parentIssueNumber}`,
+      source: "native",
+      children: CHILDREN,
+      warnings: [],
+      run: { repoPath, parentIssueNumber, mode: "auto", status: "idle" },
+    }));
+  });
+  afterEach(() => {
+    steers.list = [];
+  });
+
+  async function renderEpic(extra: Record<string, unknown> = {}) {
+    const view = await render(IssuesPanel, { repoPath: "/repo", onnewtask: noop, ...extra });
+    // The topmost epic opens on load: its children are listed.
+    await expect.poll(() => option("c:30:33")).not.toBeNull();
+    return view;
+  }
+
+  const menu = () => document.querySelector<HTMLElement>(".ctx-menu");
+  const head = () => menu()!.querySelector<HTMLElement>(".cm-head")!;
+  const itemNames = () =>
+    Array.from(menu()!.querySelectorAll("[role^='menuitem']")).map(
+      (el) => el.getAttribute("aria-label") ?? el.querySelector(".cm-label")?.textContent,
+    );
+  // A mouse pointerdown pins lastPointerType away from "touch" so the contextmenu opens.
+  async function rightClickOn(el: Element): Promise<MouseEvent> {
+    window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
+    const e = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 20,
+      clientY: 20,
+    });
+    el.dispatchEvent(e);
+    await expect.poll(menu).not.toBeNull();
+    return e;
+  }
+  const flowCard = (n: number) =>
+    page
+      .getByRole("region", { name: m.epicflow_title() })
+      .getByRole("button", { name: new RegExp(`#${n}\\b`) })
+      .element();
+  const rowOrder = () => [
+    m.operator_assistant_ask(),
+    m.issuemenu_details(),
+    m.ctxmenu_jump_to({ number: 31 }),
+    m.ctxmenu_open_github(),
+  ];
+  const selected = (key: string) => option(key)?.getAttribute("aria-selected");
+
+  it("right-click on a child row shows the child menu, without steers", async () => {
+    await renderEpic({ onaskassistant: vi.fn(), oninject: vi.fn() });
+    const e = await rightClickOn(option("c:30:33")!);
+
+    expect(e.defaultPrevented).toBe(true);
+    expect(head().querySelector(".cm-id")!.textContent).toBe("#33");
+    expect(head().querySelector(".cm-kind")!.textContent).toBe(
+      m.ctxmenu_kind_child({ parent: 30 }),
+    );
+    expect(head().querySelector(".cm-state")!.textContent!.trim()).toBe(
+      m.ctxmenu_state_waiting({ number: 31 }),
+    );
+    expect(head().querySelector(".cm-title")!.textContent).toBe("Child 33");
+    expect(itemNames()).toEqual(rowOrder());
+    expect(itemNames()).not.toContain(m.issuemenu_inject_aria({ label: "Fix it" }));
+    expect(menu()!.querySelector(".cm-heading")).toBeNull();
+    expect(option("c:30:33")!.hasAttribute("data-ctx-target")).toBe(true);
+    // The menu is not a click: the row stays unselected.
+    expect(selected("c:30:33")).toBe("false");
+  });
+
+  it("Go to #n selects the first open blocker in list order and scrolls it into view", async () => {
+    await renderEpic();
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    await rightClickOn(option("c:30:33")!);
+    await page.getByRole("menuitem", { name: m.ctxmenu_jump_to({ number: 31 }) }).click();
+
+    await expect.poll(() => selected("c:30:31")).toBe("true");
+    expect(selected("c:30:32")).toBe("false");
+    await expect.poll(() => scroll.mock.contexts.includes(option("c:30:31")!)).toBe(true);
+    expect(menu()).toBeNull();
+  });
+
+  it("ask types the blocked question in and closes the menu", async () => {
+    const onaskassistant = vi.fn();
+    await renderEpic({ onaskassistant });
+    await rightClickOn(option("c:30:33")!);
+    await page.getByRole("menuitem", { name: m.operator_assistant_ask() }).click();
+    expect(onaskassistant).toHaveBeenCalledExactlyOnceWith(
+      m.operator_assistant_ask_child_blocked({ number: 33, parent: 30, repo: "repo" }),
+    );
+    await expect.poll(menu).toBeNull();
+  });
+
+  it("details opens the child's preview at the row", async () => {
+    await renderEpic();
+    await rightClickOn(option("c:30:33")!);
+    await page.getByRole("menuitem", { name: m.issuemenu_details() }).click();
+    await expect
+      .element(page.getByRole("dialog", { name: m.issuedetails_aria({ number: 33 }) }))
+      .toBeVisible();
+    expect(menu()).toBeNull();
+  });
+
+  it("right-click on the child's card in the flow shows the same menu as its row", async () => {
+    await renderEpic({ onaskassistant: vi.fn(), oninject: vi.fn() });
+    await rightClickOn(option("c:30:33")!);
+    const fromRow = itemNames();
+    const rowHead = head().textContent;
+    await userKey("Escape");
+    await expect.poll(menu).toBeNull();
+
+    await selectRow("e:30");
+    await expect.poll(() => flowCard(33)).toBeTruthy();
+    const e = await rightClickOn(flowCard(33));
+    expect(e.defaultPrevented).toBe(true);
+    expect(itemNames()).toEqual(fromRow);
+    expect(head().textContent).toBe(rowHead);
+    // The card's click still selects; the menu didn't.
+    expect(selected("e:30")).toBe("true");
+  });
+
+  it("phone: a jump from a flow card leaves the list up with the blocker selected", async () => {
+    await page.viewport(390, 800);
+    await renderEpic({ mobile: true });
+    await selectRow("e:30");
+    await expect.poll(() => document.querySelector(".detail-col.overlay")).not.toBeNull();
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+
+    await rightClickOn(flowCard(33));
+    await page.getByRole("menuitem", { name: m.ctxmenu_jump_to({ number: 31 }) }).click();
+
+    await expect.poll(() => document.querySelector(".detail-col")).toBeNull();
+    expect(selected("c:30:31")).toBe("true");
+    await expect.poll(() => scroll.mock.contexts.includes(option("c:30:31")!)).toBe(true);
+    // The next pick opens the detail again.
+    option("c:30:32")!.click();
+    await expect.poll(() => document.querySelector(".detail-col.overlay")).not.toBeNull();
+  });
+
+  it("a jump reveals a blocker whose epic a search hides", async () => {
+    await renderEpic();
+    await selectRow("e:30");
+    await userEvent.fill(
+      page.getByRole("searchbox", { name: m.issuespanel_filter_placeholder() }),
+      "Single",
+    );
+    await expect.poll(() => option("e:30")).toBeNull();
+    // The detail still shows the selected epic and its flow.
+    await expect.poll(() => flowCard(33)).toBeTruthy();
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+
+    await rightClickOn(flowCard(33));
+    await page.getByRole("menuitem", { name: m.ctxmenu_jump_to({ number: 31 }) }).click();
+
+    await expect.poll(() => option("e:30")).not.toBeNull();
+    await expect.poll(() => selected("c:30:31")).toBe("true");
+    await expect.poll(() => scroll.mock.contexts.includes(option("c:30:31")!)).toBe(true);
+    expect(option("s:40")).not.toBeNull();
+  });
+});

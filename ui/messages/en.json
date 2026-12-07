@@ -9763,5 +9763,16 @@
   "ctxmenu_state_stopped": "stopped",
   "epic_import_unresolved": "Import incomplete: couldn't link {issues}",
   "feat_epic_menu_overview_title": "Epic menu in the Repos overview",
-  "feat_epic_menu_overview_body": "Right-click or long-press an epic's header in the Repos overview for the same menu as on its herd group. A context line names the epic, its run state and title. Below it: ask the assistant, show details or diagnose; in the Run group approve the next child, pause, resume or start, take it off the queue, approve every start or import its structure; open it on GitHub; or stop the epic. Starting, resuming and stopping take a second click, and a start never takes over another epic's run."
+  "feat_epic_menu_overview_body": "Right-click or long-press an epic's header in the Repos overview for the same menu as on its herd group. A context line names the epic, its run state and title. Below it: ask the assistant, show details or diagnose; in the Run group approve the next child, pause, resume or start, take it off the queue, approve every start or import its structure; open it on GitHub; or stop the epic. Starting, resuming and stopping take a second click, and a start never takes over another epic's run.",
+  "ctxmenu_kind_child": "Child of #{parent}",
+  "ctxmenu_state_waiting": "blocked · waiting on #{number}",
+  "ctxmenu_jump_to": "Go to #{number}",
+  "ctxmenu_open_pr": "Open PR",
+  "operator_assistant_ask_child_running": "How is #{number} from epic #{parent} in {repo} going, and is the session stuck anywhere?",
+  "operator_assistant_ask_child_review": "What's still missing before PR #{pr} for #{number} from epic #{parent} in {repo} can be merged?",
+  "operator_assistant_ask_child_blocked": "Why is #{number} from epic #{parent} in {repo} still waiting, and what has to happen first?",
+  "operator_assistant_ask_child_ready": "What's coming up in #{number} from epic #{parent} in {repo}, and why hasn't it started yet?",
+  "operator_assistant_ask_child_merged": "What did #{number} deliver for epic #{parent} in {repo}, and is anything still open?",
+  "feat_child_menu_title": "Context menu on epic children",
+  "feat_child_menu_body": "Right-click or long-press a child of an epic in the Repos overview, or its card in the epic's flow. A context line names the child, its epic and its state; a blocked child also names the issue it waits on. Ask the assistant a question that fits the state (it lands in the assistant's input, not sent), show its details, open its session, jump to its blocker in the list, open its PR or open it on GitHub. A child offers no steers: its epic's run starts it."
 }

@@ -9763,5 +9763,16 @@
   "ctxmenu_state_stopped": "gestoppt",
   "epic_import_unresolved": "Import unvollständig: {issues} nicht verknüpft",
   "feat_epic_menu_overview_title": "Epic-Menü in der Repo-Übersicht",
-  "feat_epic_menu_overview_body": "Rechtsklick oder langes Drücken auf den Kopf eines Epics in der Repo-Übersicht öffnet dasselbe Menü wie an seiner Gruppe im Herd. Eine Kontextzeile nennt das Epic, seinen Laufzustand und Titel. Darunter: Assistent fragen, Details anzeigen oder diagnostizieren; in der Gruppe Lauf das nächste Kind freigeben, pausieren, fortsetzen oder starten, aus der Warteschlange nehmen, jeden Start freigeben oder die Struktur importieren; auf GitHub öffnen; oder das Epic beenden. Starten, Fortsetzen und Beenden brauchen einen zweiten Klick, und ein Start verdrängt nie den Lauf eines anderen Epics."
+  "feat_epic_menu_overview_body": "Rechtsklick oder langes Drücken auf den Kopf eines Epics in der Repo-Übersicht öffnet dasselbe Menü wie an seiner Gruppe im Herd. Eine Kontextzeile nennt das Epic, seinen Laufzustand und Titel. Darunter: Assistent fragen, Details anzeigen oder diagnostizieren; in der Gruppe Lauf das nächste Kind freigeben, pausieren, fortsetzen oder starten, aus der Warteschlange nehmen, jeden Start freigeben oder die Struktur importieren; auf GitHub öffnen; oder das Epic beenden. Starten, Fortsetzen und Beenden brauchen einen zweiten Klick, und ein Start verdrängt nie den Lauf eines anderen Epics.",
+  "ctxmenu_kind_child": "Kind von #{parent}",
+  "ctxmenu_state_waiting": "blockiert · wartet auf #{number}",
+  "ctxmenu_jump_to": "Zu #{number} springen",
+  "ctxmenu_open_pr": "PR öffnen",
+  "operator_assistant_ask_child_running": "Wie steht es um #{number} aus Epic #{parent} in {repo}, und hängt die Sitzung irgendwo?",
+  "operator_assistant_ask_child_review": "Was fehlt, damit PR #{pr} für #{number} aus Epic #{parent} in {repo} gemergt werden kann?",
+  "operator_assistant_ask_child_blocked": "Warum wartet #{number} aus Epic #{parent} in {repo} noch, und was muss vorher passieren?",
+  "operator_assistant_ask_child_ready": "Was steht in #{number} aus Epic #{parent} in {repo} an, und warum ist es noch nicht gestartet?",
+  "operator_assistant_ask_child_merged": "Was hat #{number} für Epic #{parent} in {repo} geliefert, und ist noch etwas offen?",
+  "feat_child_menu_title": "Kontextmenü für Epic-Kinder",
+  "feat_child_menu_body": "Rechtsklick oder langes Drücken auf ein Kind eines Epics in der Repo-Übersicht oder auf seine Karte im Ablauf des Epics. Eine Kontextzeile nennt das Kind, sein Epic und seinen Zustand, bei einem blockierten Kind auch das Issue, auf das es wartet. Frag den Assistenten passend zum Zustand (die Frage landet im Eingabefeld, ohne gesendet zu werden), zeig die Details, öffne die Sitzung, spring in der Liste zum Blocker, öffne den PR oder öffne es auf GitHub. Steers gibt es auf Kindern nicht: Sie startet der Lauf ihres Epics."
 }

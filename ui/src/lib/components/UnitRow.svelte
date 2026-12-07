@@ -64,7 +64,7 @@
   import { projectIcons } from "#lib/projectIcons.svelte.js";
   import { openBrowserPopout } from "#lib/browserView.js";
   import { m } from "#lib/paraglide/messages.js";
-  import { formatAgo, formatTokens } from "#lib/format.js";
+  import { formatAgo, formatTokens, statusLabel } from "#lib/format.js";
   import { fuseState } from "#lib/fuse.js";
   import { formatUnits } from "#lib/components/usage/format.js";
   import { isColdResume } from "#lib/cold-resume.js";
@@ -715,17 +715,28 @@
 
   // live signals (the activity fuse) only make sense while the agent works
   const live = $derived(dStatus === "running");
+  const merging = $derived(isMerging(session, nowMs) || inMergeQueue(git));
+  // A working row has no pip: its moving left edge says "working". Ready and merging keep
+  // theirs, since those override the status.
+  const edgeOnly = $derived(live && !session.readyToMerge && !merging);
   // The left-edge fuse (fuse.ts) is decorative; its recency rides the aria-describedby chain
-  // as text — "starting" before the first beat.
+  // as text — "starting" before the first beat — led by the status word the pip no longer carries.
   const fuse = $derived(fuseState(activity, nowMs));
-  const activityRecency = $derived(
-    activity && activity.lastActivityTs > 0
-      ? m.activity_active({ ago: formatAgo(nowMs - activity.lastActivityTs) })
-      : m.activity_starting(),
-  );
+  const activityRecency = $derived.by(() => {
+    const recency =
+      activity && activity.lastActivityTs > 0
+        ? m.activity_active({ ago: formatAgo(nowMs - activity.lastActivityTs) })
+        : m.activity_starting();
+    return edgeOnly
+      ? m.unitrow_edge_status({
+          status: m.statuspip_status_aria({ status: statusLabel(dStatus) }),
+          recency,
+        })
+      : recency;
+  });
 
   // The status slot renders only for merging / ready; every other state (incl.
-  // running — the left StatusPip carries that) shows nothing, so only then does
+  // running — the left edge carries that) shows nothing, so only then does
   // #u-status-{id} exist. Build the overlay's aria-describedby so it omits that id
   // when the slot is empty — no dangling IDREF.
   const describedBy = $derived(
@@ -1342,12 +1353,9 @@
       <span class="sr-only" id="u-act-{session.id}">{activityRecency}</span>
     {/if}
     <div class="pip-col">
-      <StatusPip
-        status={dStatus}
-        ready={session.readyToMerge}
-        merging={isMerging(session, nowMs) || inMergeQueue(git)}
-        tip
-      />
+      {#if !edgeOnly}
+        <StatusPip status={dStatus} ready={session.readyToMerge} {merging} tip />
+      {/if}
     </div>
 
     <div class="u-main">

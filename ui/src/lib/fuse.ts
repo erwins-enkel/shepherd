@@ -12,6 +12,10 @@ export const RECENT_MS = 60_000;
 /** Below this level (≈6 of 8 min quiet) the fill goes neutral instead of amber. */
 export const QUIET_BELOW = 0.25;
 
+/** One pass of the scanner light at the reference tempo; the component scales its playback
+ *  rate by SWEEP_BASE_MS / sweepMs so a tempo change never makes the light jump. */
+export const SWEEP_BASE_MS = 2_800;
+
 type FuseTone = "starting" | "empty" | "error" | "quiet" | "active";
 
 export interface FuseState {
@@ -20,6 +24,11 @@ export interface FuseState {
   level: number;
   /** Fill opacity from tool-uses in the last minute, 0.55 … 1. */
   intensity: number;
+  /** Tool-uses in the last minute. */
+  recent: number;
+  /** One pass of the scanner light: faster with more recent tool-uses, a slow drift once quiet
+   *  or before the first activity, 0 (no light) once empty. */
+  sweepMs: number;
 }
 
 /** The slice of `SessionActivity` the fuse reads. Structural on purpose: importing ./types
@@ -40,7 +49,7 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
  */
 export function fuseState(activity: FuseInput | undefined, nowMs: number): FuseState {
   if (!activity || activity.lastActivityTs === 0)
-    return { tone: "starting", level: 0, intensity: 0 };
+    return { tone: "starting", level: 0, intensity: 0, recent: 0, sweepMs: 3_200 };
 
   const level = clamp01(1 - (nowMs - activity.lastActivityTs) / FUSE_MS);
   let recent = 0;
@@ -59,5 +68,14 @@ export function fuseState(activity: FuseInput | undefined, nowMs: number): FuseS
     tone = "error";
   else if (level < QUIET_BELOW) tone = "quiet";
   else tone = "active";
-  return { tone, level, intensity };
+  return { tone, level, intensity, recent, sweepMs: sweepMs(tone, recent) };
+}
+
+function sweepMs(tone: FuseTone, recent: number): number {
+  if (tone === "empty") return 0;
+  if (tone === "quiet") return 4_200;
+  if (recent >= 4) return 900;
+  if (recent >= 2) return 1_400;
+  if (recent === 1) return 2_000;
+  return SWEEP_BASE_MS;
 }

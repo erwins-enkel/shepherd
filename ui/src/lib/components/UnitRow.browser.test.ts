@@ -944,14 +944,14 @@ describe("UnitRow inline repo emoji filter", () => {
 describe("UnitRow working-while-blocked (full working treatment)", () => {
   // What the FULL working treatment looks like on a row — asserted identically
   // for a raw-running session and a blocked+flagged one, so the two renders
-  // can't drift apart: the working pip (not the red "!" alarm badge), the typing
-  // caret, and the activity fuse. The amber StatusPip carries the running
-  // state on a row, so there's no separate working-line element to assert.
+  // can't drift apart: no pip at all (not the red "!" alarm badge) because the
+  // moving activity fuse on the left edge carries the running state, the status
+  // word in the row's accessible description, and the typing caret.
   async function expectWorkingAffordances(root: HTMLElement) {
     await expect.element(page.getByText(m.status_blocked())).not.toBeInTheDocument();
-    const pipLabel = m.statuspip_status_aria({ status: m.status_working() });
-    await expect.element(page.getByRole("img", { name: pipLabel })).toBeInTheDocument();
-    expect(root.querySelector(".pip.badge"), "no red ! alarm pip").toBeNull();
+    const statusWord = m.statuspip_status_aria({ status: m.status_working() });
+    expect(root.querySelector("[id^='u-act-']")?.textContent).toContain(statusWord);
+    expect(root.querySelector(".pip-col .pip"), "no pip: the edge carries working").toBeNull();
     expect(root.querySelector(".car"), "typing caret present").not.toBeNull();
     expect(root.querySelector(".unit .u-fuse"), "activity fuse on the left edge").not.toBeNull();
   }
@@ -1020,8 +1020,24 @@ describe("UnitRow activity fuse", () => {
     const ids = hit.getAttribute("aria-describedby")!.split(" ");
     expect(ids).toContain("u-act-run");
     expect(container.querySelector("#u-act-run")?.textContent).toBe(
-      m.activity_active({ ago: "2m" }),
+      m.unitrow_edge_status({
+        status: m.statuspip_status_aria({ status: m.status_working() }),
+        recency: m.activity_active({ ago: "2m" }),
+      }),
     );
+    // the moving edge replaces the pip: no dot on a working row
+    expect(container.querySelector(".pip-col .pip")).toBeNull();
+  });
+
+  it("keeps the pip on rows that are not working", async () => {
+    const { container } = await render(UnitRow, {
+      session: session({ id: "blk", status: "blocked" }),
+      selected: false,
+      nowMs: NOW,
+      onselect: () => {},
+    });
+    expect(container.querySelector(".pip-col .pip")).not.toBeNull();
+    expect(container.querySelector(".u-fuse")).toBeNull();
   });
 
   it("reads starting, not stalled, before the first activity", async () => {
@@ -1032,7 +1048,7 @@ describe("UnitRow activity fuse", () => {
       onselect: () => {},
     });
     expect(container.querySelector<HTMLElement>(".u-fuse .fuse")!.dataset.tone).toBe("starting");
-    expect(container.querySelector("#u-act-new")?.textContent).toBe(m.activity_starting());
+    expect(container.querySelector("#u-act-new")?.textContent).toContain(m.activity_starting());
   });
 
   it("turns red with a notch when the newest tool call just failed", async () => {

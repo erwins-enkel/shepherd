@@ -16,12 +16,20 @@ const CSS = `
 let stop: (() => void) | null = null;
 let style: HTMLStyleElement | null = null;
 
+const LONG_IDLE = IDLE * 3;
+let foreground = true;
+
 function mount(html: string): MotionSettle {
   style = document.createElement("style");
   style.textContent = CSS;
   document.head.append(style);
   document.body.innerHTML = html;
-  const settle = createMotionSettle({ idleMs: IDLE });
+  foreground = true;
+  const settle = createMotionSettle({
+    idleMs: IDLE,
+    longIdleMs: LONG_IDLE,
+    isForeground: () => foreground,
+  });
   stop = settle.start();
   return settle;
 }
@@ -129,5 +137,37 @@ describe("motion settle", () => {
     pip.classList.add("indicator"); // …and back, with a fresh animation
     settle.wake();
     expect(running(".pip")).toBe(1);
+  });
+
+  describe('[data-settle="long"]', () => {
+    const html = `<i class="indicator"></i><span data-settle="long"><i class="two classes"></i></span>`;
+
+    it("keeps playing past the idle period in the foreground, then rests", async () => {
+      mount(html);
+      await sleep(IDLE * 2);
+      expect(running(".indicator")).toBe(0);
+      expect(running(".two")).toBe(1);
+      await sleep(LONG_IDLE + IDLE);
+      expect(running(".two")).toBe(0);
+      window.dispatchEvent(new PointerEvent("pointerdown"));
+      expect(running(".two")).toBe(1);
+    });
+
+    it("rests with everything else in the background", async () => {
+      mount(html);
+      foreground = false;
+      await sleep(IDLE * 2);
+      expect(running(".indicator")).toBe(0);
+      expect(running(".two")).toBe(0);
+    });
+
+    it("rests at once when the window loses focus after settling", async () => {
+      mount(html);
+      await sleep(IDLE * 2);
+      expect(running(".two")).toBe(1);
+      foreground = false;
+      window.dispatchEvent(new Event("blur"));
+      expect(running(".two")).toBe(0);
+    });
   });
 });

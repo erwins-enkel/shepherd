@@ -144,10 +144,33 @@ describe("ChatView working line", () => {
     expect(fuse()?.dataset.tone).toBe("empty");
   });
 
-  it("without a clock the fuse is a neutral static track", async () => {
+  it("without a clock the fuse reads starting, never stalled", async () => {
     render(ChatView, props({ status: "running", activity: activity(NOW - 9 * 60_000) }));
     await expect.element(page.getByText(m.assistant_chat_working())).toBeVisible();
     expect(fuse()?.dataset.tone).toBe("starting");
+  });
+
+  it("shows the latest tool call, its age and rate, but announces only the label", async () => {
+    const at = NOW - 12_000;
+    const a = { ...activity(at), summary: "$ bun test", recentTs: [NOW - 40_000, at] };
+    render(ChatView, props({ status: "running", activity: a, nowMs: NOW }));
+    const readout = `${m.assistant_chat_working_tool({ tool: "$ bun test", ago: "12s" })} · ${m.assistant_chat_working_rate({ rate: 2 })}`;
+    await expect.element(page.getByText(readout)).toBeVisible();
+    const line = document.querySelector(".ac-working")!;
+    expect(line.querySelector(".ac-working-readout")?.getAttribute("aria-hidden")).toBe("true");
+    expect(line.querySelector(".sr-only")?.textContent).toBe(m.assistant_chat_working());
+  });
+
+  it("says the last tool call failed without naming the summary tool", async () => {
+    const at = NOW - 5_000;
+    // summary skips bookkeeping tools, so it need not be the call that failed
+    const a = { ...activity(at), summary: "$ bun test", recentTs: [at], recentErrTs: [at] };
+    render(ChatView, props({ status: "running", activity: a, nowMs: NOW }));
+    await expect
+      .element(page.getByText(m.assistant_chat_working_failed({ ago: "5s" }), { exact: false }))
+      .toBeVisible();
+    expect(page.getByText("$ bun test", { exact: false }).query()).toBeNull();
+    expect(fuse()?.dataset.tone).toBe("error");
   });
 });
 

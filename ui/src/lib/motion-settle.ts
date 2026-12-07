@@ -9,8 +9,13 @@
  * their own. Animations inside an in-flight action (`aria-busy`) or an open modal keep running,
  * since the operator is waiting on exactly that. While settled, a rescan every `idleMs` catches
  * infinite animations that started since.
+ *
+ * Animations under `[data-settle="long"]` (the activity fuse's light: it shows agents working
+ * while the operator only watches) get `longIdleMs` instead, but only while Shepherd is in the
+ * foreground — visible and focused. In the background they rest with everything else.
  */
 const SETTLE_IDLE_MS = 15_000;
+const SETTLE_LONG_IDLE_MS = 60_000;
 
 /** Store events that change what a pulse signals; each one wakes the motion (HerdStore.apply).
  *  High-frequency events (activity, plugin, drain, usage) are deliberately absent — they would
@@ -35,6 +40,7 @@ const MOTION_WAKE_EVENTS: ReadonlySet<string> = new Set([
 ]);
 
 const EXEMPT = '[aria-busy="true"], dialog[open], .overlay';
+const LONG = '[data-settle="long"]';
 const INPUT_EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"];
 
 export interface MotionSettle {
@@ -71,9 +77,13 @@ function stillWanted(a: Animation, live: Animation[]): boolean {
   });
 }
 
+const inForeground = () => document.visibilityState === "visible" && document.hasFocus();
+
 export function createMotionSettle({
   idleMs = SETTLE_IDLE_MS,
-}: { idleMs?: number } = {}): MotionSettle {
+  longIdleMs = SETTLE_LONG_IDLE_MS,
+  isForeground = inForeground,
+}: { idleMs?: number; longIdleMs?: number; isForeground?: () => boolean } = {}): MotionSettle {
   let started = false;
   let settled = false;
   let lastWake = 0;
@@ -84,13 +94,18 @@ export function createMotionSettle({
     timer = setTimeout(onTimer, ms);
   };
 
+  /** Whether `[data-settle="long"]` animations still play: foreground and within longIdleMs. */
+  const longAwake = () => Date.now() - lastWake < longIdleMs && isForeground();
+
   const settle = () => {
     settled = true;
+    const keepLong = longAwake();
     for (const a of document.getAnimations()) {
       if (a.playState !== "running") continue;
       const effect = effectOf(a);
       if (effect?.getComputedTiming().iterations !== Infinity) continue;
       if (effect.target?.closest(EXEMPT)) continue;
+      if (keepLong && effect.target?.closest(LONG)) continue;
       a.cancel();
       resting.push(a);
     }
@@ -102,7 +117,8 @@ export function createMotionSettle({
     // Woken since this timer was armed: wait out the rest of the idle period first.
     if (!settled && quiet < idleMs) return arm(idleMs - quiet);
     settle();
-    arm(idleMs);
+    // the next rescan lands on the end of the long idle period, so the light rests on time
+    arm(quiet < longIdleMs ? Math.min(idleMs, longIdleMs - quiet) : idleMs);
   }
 
   const wake = () => {
@@ -119,6 +135,11 @@ export function createMotionSettle({
 
   const onVisibility = () => {
     if (document.visibilityState === "visible") wake();
+    else onBackground();
+  };
+  // Leaving the foreground ends the long grace at once: a settled screen rests what it kept.
+  const onBackground = () => {
+    if (settled) settle();
   };
 
   const api: MotionSettle = {
@@ -128,6 +149,7 @@ export function createMotionSettle({
       for (const type of INPUT_EVENTS)
         window.addEventListener(type, wake, { capture: true, passive: true });
       document.addEventListener("visibilitychange", onVisibility);
+      window.addEventListener("blur", onBackground);
       arm(idleMs);
       return () => {
         wake(); // leave nothing cancelled behind
@@ -136,6 +158,7 @@ export function createMotionSettle({
         timer = null;
         for (const type of INPUT_EVENTS) window.removeEventListener(type, wake, { capture: true });
         document.removeEventListener("visibilitychange", onVisibility);
+        window.removeEventListener("blur", onBackground);
       };
     },
     wake,

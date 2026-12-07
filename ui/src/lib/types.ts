@@ -848,7 +848,8 @@ export type HoldCode =
   | "login-request"
   | "gh-permission-request"
   | "misrouted-target"
-  | "epic-run-stopped";
+  | "epic-run-stopped"
+  | "automerge-held";
 
 /** Display params interpolated into the localized hold line. All optional; each code
  *  uses the subset it needs. `question` is verbatim agent text (not translated). */
@@ -866,6 +867,7 @@ export interface HoldParams {
   target?: string; // misrouted-target: the `owner/name` the ticket targets (#3245)
   epic?: number; // epic-run-stopped: the epic the session is a child of (#2735)
   leadEpic?: number; // epic-run-stopped: the paused epic that leads the repo, when one does
+  waitCode?: MergeWaitCode; // automerge-held: the operator-owned merge-train wait code (#3832)
 }
 
 /** An agent's open Login Request (#2882): it waits until the operator marks it done or

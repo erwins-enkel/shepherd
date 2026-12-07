@@ -168,6 +168,7 @@ import {
   attachReviewPush,
   attachGitPush,
   attachMergePush,
+  attachAutoMergeHoldPush,
   attachUsagePush,
   attachCreditsPush,
   notifySessionDone,
@@ -2846,6 +2847,7 @@ setInterval(() => {
   if (!maintenance.active) rateLimitSteer.tick();
 }, 15_000);
 attachMergePush(events, push);
+attachAutoMergeHoldPush(events, store, push);
 // #3181: the host-wide heavy-check slot. Local only (no outbound call), so it starts at once: its
 // persisted jobs load synchronously, before the agent ingress can ask for a slot.
 const heavySlot = new HeavySlotService({

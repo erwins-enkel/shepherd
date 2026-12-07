@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { BlockReason } from "./blocked";
 import type { HoldCode } from "./types";
 import { blockReasonToHoldCode, renderHold } from "./hold";
+import { OPERATOR_HOLD_WAIT_CODES } from "./automerge-core";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -190,6 +191,7 @@ const ALL_CODES: HoldCode[] = [
   "merging",
   "merge-rebasing",
   "ready-merge",
+  "automerge-held",
 ];
 
 describe("renderHold — non-empty for all codes", () => {
@@ -297,5 +299,28 @@ describe("gh-permission-request copy (#4119)", () => {
       renderHold({ code: "gh-permission-request", params: { permission: "workflows" } }, "en"),
     ).toBe("Asks for the GitHub `workflows` permission to push — grant or deny.");
     expect(renderHold({ code: "gh-permission-request" }, "de")).toContain("`workflows`");
+  });
+});
+
+describe("automerge-held copy (#3832)", () => {
+  it("names the PR and the wait reason in EN and DE", () => {
+    const hold = {
+      code: "automerge-held" as const,
+      params: { waitCode: "checks_absent" as const, pr: 34 },
+    };
+    expect(renderHold(hold, "en")).toBe(
+      "Full auto-merge waits on you (PR #34): no CI checks reported for 10 minutes; CI apparently doesn't run for this PR.",
+    );
+    expect(renderHold(hold, "de")).toBe(
+      "Voll-Auto-Merge wartet auf dich (PR #34): seit 10 Minuten keine CI-Checks; CI läuft für diesen PR offenbar nicht.",
+    );
+  });
+
+  it("has a reason for every operator hold wait code in both locales", () => {
+    for (const waitCode of OPERATOR_HOLD_WAIT_CODES) {
+      for (const locale of ["en", "de"]) {
+        expect(renderHold({ code: "automerge-held", params: { waitCode } }, locale)).toContain(":");
+      }
+    }
   });
 });

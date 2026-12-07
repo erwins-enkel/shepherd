@@ -1,5 +1,6 @@
 import type { BlockReason } from "./blocked";
 import type { HoldCode, HoldParams, HoldReason } from "./types";
+import type { MergeWaitCode } from "./automerge-core";
 
 // ── blockReasonToHoldCode ─────────────────────────────────────────────────────
 
@@ -41,6 +42,43 @@ function resetTimeLabel(resetAt: number | undefined, locale: "en" | "de"): strin
     hour: "numeric",
     minute: "2-digit",
   }).format(new Date(resetAt));
+}
+
+/** Short reason per operator-owned merge-train wait code (OPERATOR_HOLD_WAIT_CODES), for the
+ *  automerge-held line. Partial: a code outside the set falls back to the generic line. */
+type WaitReasons = Partial<Record<MergeWaitCode, string>>;
+
+const WAIT_REASON_EN: WaitReasons = {
+  checks_absent: "no CI checks reported for 10 minutes; CI apparently doesn't run for this PR",
+  no_ci: "no workflow in this repo runs on pull requests",
+  protection_blocked: "branch protection blocks the merge, e.g. a required approval",
+  approval_pending: "the Claude Approvals check waits on a human approval",
+  critic_error: "the critic returned no verdict",
+  merge_backoff: "merging failed repeatedly",
+  stacked: "the PR is part of a stack; land it from the Backlog",
+  migrations: "the PR touches database migrations; merge it by hand",
+  signoff: "the PR needs sign-off",
+  steward_behind: "the PR is behind its base while PR Steward watches it",
+};
+
+const WAIT_REASON_DE: WaitReasons = {
+  checks_absent: "seit 10 Minuten keine CI-Checks; CI läuft für diesen PR offenbar nicht",
+  no_ci: "in diesem Repo läuft kein Workflow bei Pull Requests",
+  protection_blocked: "Branch-Schutz blockiert den Merge, z. B. eine Pflicht-Freigabe",
+  approval_pending: "der Claude-Approvals-Check wartet auf eine menschliche Freigabe",
+  critic_error: "der Kritiker hat kein Urteil geliefert",
+  merge_backoff: "Mergen ist wiederholt fehlgeschlagen",
+  stacked: "der PR ist Teil eines Stacks; lande ihn aus dem Backlog",
+  migrations: "der PR ändert Datenbank-Migrationen; merge ihn von Hand",
+  signoff: "der PR braucht eine Freigabe",
+  steward_behind: "der PR liegt hinter seiner Basis, während PR Steward ihn beobachtet",
+};
+
+/** `<lead> (PR #n): <reason>.` — the PR and reason parts drop out when unknown. */
+function automergeHeldLine(p: HoldParams, lead: string, reasons: WaitReasons): string {
+  const reason = p.waitCode ? reasons[p.waitCode] : undefined;
+  const pr = p.pr !== undefined ? ` (PR #${p.pr})` : "";
+  return reason ? `${lead}${pr}: ${reason}.` : `${lead}${pr}.`;
 }
 
 type CopyMap = Record<HoldCode, (params: HoldParams, locale: "en" | "de") => string>;
@@ -90,6 +128,7 @@ const EN: CopyMap = {
     `Ready to merge${p.pr !== undefined ? ` (PR #${p.pr})` : ""} — waiting on you.`,
   "manual-steps": (p) =>
     `${p.steps ?? 1} manual step${(p.steps ?? 1) === 1 ? "" : "s"} to do before merge — ack to proceed.`,
+  "automerge-held": (p) => automergeHeldLine(p, "Full auto-merge waits on you", WAIT_REASON_EN),
   "epic-run-stopped": (p) =>
     `Waiting on epic run #${p.epic ?? "?"} — ${p.pr !== undefined ? `PR #${p.pr}` : "the PR"} is ready, but ${p.leadEpic !== undefined ? `epic #${p.leadEpic} is paused` : "the run is stopped"}.`,
 };
@@ -144,6 +183,7 @@ const DE: CopyMap = {
     `Bereit zum Mergen${p.pr !== undefined ? ` (PR #${p.pr})` : ""} — wartet auf dich.`,
   "manual-steps": (p) =>
     `${p.steps ?? 1} manuelle${(p.steps ?? 1) === 1 ? "r" : ""} Schritt${(p.steps ?? 1) === 1 ? "" : "e"} vor dem Mergen — bestätigen zum Fortfahren.`,
+  "automerge-held": (p) => automergeHeldLine(p, "Voll-Auto-Merge wartet auf dich", WAIT_REASON_DE),
   "epic-run-stopped": (p) =>
     `Wartet auf Epic-Lauf #${p.epic ?? "?"} — ${p.pr !== undefined ? `PR #${p.pr}` : "der PR"} ist bereit, aber ${p.leadEpic !== undefined ? `Epic #${p.leadEpic} ist pausiert` : "der Lauf ist gestoppt"}.`,
 };

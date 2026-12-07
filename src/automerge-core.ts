@@ -221,6 +221,24 @@ export type MergeWaitCode =
   | "checks_absent"
   | "queued";
 
+/** Operator-owned wait codes that park an idle/done full-auto session as an `automerge-held` hold
+ *  with a push (#3832). The operator codes of the UI's auto-merge strip, minus those another hold
+ *  already reports: `manual_steps` (manual-steps hold) and `rebase_cap` (train-error hold).
+ *  `changes_requested` stays with the critic-rework hold. Drift-locked against the UI's
+ *  OPERATOR_CODES (ui/src/lib/auto-merge-banner.ts) by test/hold-automerge-held.test.ts. */
+export const OPERATOR_HOLD_WAIT_CODES: ReadonlySet<MergeWaitCode> = new Set<MergeWaitCode>([
+  "checks_absent",
+  "no_ci",
+  "protection_blocked",
+  "approval_pending",
+  "critic_error",
+  "merge_backoff",
+  "stacked",
+  "migrations",
+  "signoff",
+  "steward_behind",
+]);
+
 /** The first readiness gate this PR fails, as a wait code — or null when it passes every gate of
  *  readyExceptManualSteps (which is literally `readyGateFailure(...) === null`, so the reported
  *  reason can never drift from the merge decision). `not_open` (no PR / closed / merged) is

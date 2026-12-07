@@ -12,6 +12,7 @@ import { blockReasonToHoldCode } from "./hold";
 import { verdictStale } from "./verdict-freshness";
 import { isDefiniteConflict } from "./pr-conflict";
 import { addressStallStatus } from "./review-status";
+import type { MergeWaitCode } from "./automerge-core";
 
 // DRIFT: keep in sync with ui/src/lib/components/merge-train.ts (MERGE_MARK_BACKSTOP_MS).
 // Re-implemented server-side so classification never imports UI code; a parity test in
@@ -47,6 +48,7 @@ export type SignalCode =
   | "ci-red"
   | "pr-conflict"
   | "manual-steps"
+  | "automerge-held"
   | "awaiting-merge"
   | "stalled"
   | "recap-attention"
@@ -71,6 +73,7 @@ const SIGNAL_TIER: Record<SignalCode, AttentionTier> = {
   "ci-red": 1,
   "pr-conflict": 1,
   "manual-steps": 1,
+  "automerge-held": 1,
   "halted-usage": 2,
   "awaiting-merge": 2,
   stalled: 2,
@@ -108,6 +111,10 @@ export interface ClassifyCaches {
    *  Precomputed by HoldReasonService (it reads the epic run + repo config). `leadEpic` is the
    *  paused leader, null when no epic leads. */
   epicHeld?: { epic: number; leadEpic: number | null } | null;
+  /** #3832: the operator-owned merge-train wait code (OPERATOR_HOLD_WAIT_CODES) the train reports
+   *  for this full-auto session's PR, supplied by the live HoldReasonService; null/absent when the
+   *  train does not hold it on one. */
+  autoMergeWait?: MergeWaitCode | null;
   /** Epoch ms the usage window resets — used ONLY by explainHold for the halted-usage
    *  param; classifyAttention ignores it. */
   resetAt?: number;
@@ -252,6 +259,16 @@ const ATTENTION_RULES: Array<{
       c.git?.state === "open" &&
       s.manualSteps.some((st) => !st.postMerge),
   },
+  // automerge-held (#3832): the merge train holds this full-auto PR on a code only the operator can
+  // clear (e.g. checks_absent), and the session is parked — nothing else will move it. After
+  // manual-steps so a more specific co-signal (ci-red, pr-conflict, critic-rework) stays primary.
+  {
+    signal: "automerge-held",
+    when: (s, c) =>
+      c.autoMergeWait != null &&
+      (s.status === "idle" || s.status === "done") &&
+      c.git?.state === "open",
+  },
   // plan-question: an AUTO plan gate carries question-form questions the operator hasn't
   // answered yet, still in the planning phase (#1332 / #803). LAST in the Tier-1 block (like
   // manual-steps) so a co-occurring, genuinely-more-urgent signal — notably plan-rework, whose
@@ -379,6 +396,11 @@ const SIGNAL_TO_HOLD: Record<
   "manual-steps": (session) => {
     const steps = session.manualSteps.filter((st) => !st.postMerge).length;
     return { code: "manual-steps", params: { steps } };
+  },
+  "automerge-held": (_session, caches) => {
+    const params: HoldReason["params"] = { waitCode: caches.autoMergeWait! };
+    if (caches.git?.number !== undefined) params.pr = caches.git.number;
+    return { code: "automerge-held", params };
   },
   "epic-run-stopped": (_session, caches) => {
     const held = caches.epicHeld!;

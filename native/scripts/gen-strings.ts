@@ -1191,6 +1191,7 @@ export const KEYS_HERD: readonly string[] = [
   "heartbeat_pop_intro",
   "herd_waiting_merger_group_maintainers",
   "herd_waiting_reviewer_group_maintainers",
+  "hold_automerge_held_generic",
   "hold_autopilot_paused",
   "hold_awaiting_merge",
   "hold_awaiting_rereview",

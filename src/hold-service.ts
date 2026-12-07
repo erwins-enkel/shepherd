@@ -11,6 +11,7 @@ import type { EpicRun } from "./epic-core";
 import { sessionEpicParent } from "./epic-branch";
 import { drainEnabled, readyToRetire, type AutoSessionView } from "./drain-core";
 import { codeReviewGate } from "./forge/claude-ship";
+import { OPERATOR_HOLD_WAIT_CODES, type MergeWaitCode } from "./automerge-core";
 
 // ── types ─────────────────────────────────────────────────────────────────────
 
@@ -123,6 +124,10 @@ export class HoldReasonService {
   private loginCache = new Map<string, { url: string }>();
   private ghPermissionCache = new Map<string, { permission: string }>();
   private mergeErrorSessions = new Set<string>();
+  /** #3832: operator-owned train wait code per session, from the latest `automerge:status.waiting`. */
+  private trainWait = new Map<string, MergeWaitCode>();
+  /** Sessions with a `trainWait` entry, per repo — what the next status for that repo replaces. */
+  private trainWaitRepo = new Map<string, Set<string>>();
   private resetAt: number | undefined;
   private nowFn: () => number;
   private unsubscribe: () => void;
@@ -216,6 +221,8 @@ export class HoldReasonService {
         this.loginCache.delete(id);
         this.ghPermissionCache.delete(id);
         this.mergeErrorSessions.delete(id);
+        this.trainWait.delete(id);
+        for (const ids of this.trainWaitRepo.values()) ids.delete(id);
         if (hadHold) {
           this.deps.onChange(id, null);
         }
@@ -228,6 +235,7 @@ export class HoldReasonService {
    *  that switch stays under the complexity gate. A non-error state (incl. the manual_steps hold)
    *  clears the error flag — manual-steps holds come from the session's own fields, not train state. */
   private handleAutoMergeStatus(d: Record<string, unknown>): void {
+    this.handleTrainWaiting(d);
     const sessionId = d.sessionId as string | null;
     if (!sessionId) return;
     const state = d.state as string | null;
@@ -237,6 +245,31 @@ export class HoldReasonService {
       this.mergeErrorSessions.delete(sessionId);
     }
     this.recompute(sessionId);
+  }
+
+  /** #3832: replace the repo's operator-owned wait codes with this status's `waiting` list and
+   *  recompute every session that entered, left or changed code. Every status carries the full
+   *  list (empty when the train holds nothing or full-auto went off), so absence clears. */
+  private handleTrainWaiting(d: Record<string, unknown>): void {
+    const repoPath = d.repoPath;
+    if (typeof repoPath !== "string" || !Array.isArray(d.waiting)) return;
+    const next = new Map<string, MergeWaitCode>();
+    for (const w of d.waiting as { sessionId: string; code: MergeWaitCode }[]) {
+      if (OPERATOR_HOLD_WAIT_CODES.has(w.code)) next.set(w.sessionId, w.code);
+    }
+    const changed = new Set<string>();
+    for (const id of this.trainWaitRepo.get(repoPath) ?? []) {
+      if (!next.has(id)) {
+        this.trainWait.delete(id);
+        changed.add(id);
+      }
+    }
+    for (const [id, code] of next) {
+      if (this.trainWait.get(id) !== code) changed.add(id);
+      this.trainWait.set(id, code);
+    }
+    this.trainWaitRepo.set(repoPath, new Set(next.keys()));
+    for (const id of changed) this.recompute(id);
   }
 
   /** A repo's drain started/stopped, or an epic run changed: re-check its auto epic children — the
@@ -294,6 +327,7 @@ export class HoldReasonService {
       block: this.blockCache.get(id) ?? null,
       loginRequest: this.loginCache.get(id) ?? null,
       ghPermissionRequest: this.ghPermissionCache.get(id) ?? null,
+      autoMergeWait: this.trainWait.get(id) ?? null,
       resetAt: this.resetAt,
       epicHeld: this.epicHeld(session, git, review),
     };

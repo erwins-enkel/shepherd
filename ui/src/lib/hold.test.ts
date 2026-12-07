@@ -18,6 +18,7 @@ const EXPECTED: Record<HoldCode, boolean> = {
   "plan-rework": true,
   "plan-question": true,
   "manual-steps": true,
+  "automerge-held": true,
   "login-request": true,
   "gh-permission-request": true,
   "misrouted-target": true,
@@ -48,13 +49,14 @@ describe("holdAwaitsOperator", () => {
     });
   }
 
-  it("washes exactly the twelve agent-awaits-operator holds", () => {
+  it("washes exactly the thirteen agent-awaits-operator holds", () => {
     const wash = Object.entries(EXPECTED)
       .filter(([, v]) => v)
       .map(([k]) => k)
       .sort();
     expect(wash).toEqual(
       [
+        "automerge-held",
         "autopilot-paused",
         "blocked-awaiting-input",
         "blocked-generic",
@@ -84,5 +86,20 @@ describe("holdLine gh-permission-request (#4119)", () => {
     expect(line).toBe(m.hold_gh_permission_request({ permission: "workflows" }));
     expect(line).toContain("workflows");
     expect(holdLine({ code: "gh-permission-request" })).toBe(line);
+  });
+});
+
+describe("holdLine automerge-held (#3832)", () => {
+  it("names the train's wait reason with the strip's copy", () => {
+    expect(holdLine({ code: "automerge-held", params: { waitCode: "checks_absent" } })).toBe(
+      m.hold_automerge_held({ reason: m.automergebanner_checks_absent() }),
+    );
+  });
+
+  it("falls back to the generic line without a known reason", () => {
+    expect(holdLine({ code: "automerge-held" })).toBe(m.hold_automerge_held_generic());
+    expect(holdLine({ code: "automerge-held", params: { waitCode: "checks_pending" } })).toBe(
+      m.hold_automerge_held_generic(),
+    );
   });
 });

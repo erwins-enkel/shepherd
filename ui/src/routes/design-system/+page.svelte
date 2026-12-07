@@ -363,6 +363,7 @@ input, select, textarea {
 // context-menu/model.ts: context line, then understand → steer → open, then danger.
 const model: CtxModel = {
   head: { id: "#3842", kind: m.ctxmenu_kind_issue(), state: { label, tone: "idle" }, title },
+  // an epic's head sets \`accent: true\`: its kind chip reads amber
   groups: [
     { key: "understand", items: [{ key: "ask", icon: "✦", label, onselect: ask }] },
     // headed group; an empty group (or block) is dropped whole

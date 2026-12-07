@@ -116,6 +116,24 @@ describe("assembleEpic", () => {
     expect(e.children.find((c) => c.number === 322)!.blockedBy).toEqual([]);
     expect(e.warnings.filter((w) => w.includes("blocked_by")).length).toBe(2);
   });
+  // #3890: the epic menu opens the parent issue on the forge, even when no child carries a URL.
+  test("carries the parent issue's URL, independent of the children's", () => {
+    const markdown = {
+      ...BASE,
+      subIssues: [],
+      blockedBy: new Map(),
+      parent: { number: 1, title: "p", body: "- [ ] #2", url: "https://forge/issues/1" },
+      persistedBranch: "epic/1-p",
+      openIssues: [], // #2 is not in the open list → its URL stays empty
+    };
+    const e = assembleEpic(markdown);
+    expect(e.children.map((c) => c.url)).toEqual([""]);
+    expect(e.parentUrl).toBe("https://forge/issues/1");
+    expect(
+      assembleEpic({ ...markdown, parent: { ...markdown.parent, url: "" } }),
+    ).not.toHaveProperty("parentUrl");
+    expect(assembleEpic(BASE)).not.toHaveProperty("parentUrl");
+  });
 });
 
 function input(over: Partial<AssembleInput>): AssembleInput {

@@ -111,8 +111,9 @@ describe("issueMenuModel", () => {
     expect(blocks(build({ steers: [] })).map(([k]) => k)).toEqual(["understand", "open"]);
   });
 
-  it("an epic parent's chip reads Epic", () => {
-    expect(build({ epic: true }).head.kind).toBe(m.ctxmenu_kind_epic());
+  it("an epic parent's chip reads Epic, in amber", () => {
+    expect(build({ epic: true }).head).toMatchObject({ kind: m.ctxmenu_kind_epic(), accent: true });
+    expect(build({}).head.accent).toBeFalsy();
   });
 });
 

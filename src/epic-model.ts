@@ -38,7 +38,8 @@ interface Resolved {
 export interface AssembleInput {
   repoPath: string;
   run: EpicRun;
-  parent: { number: number; title: string; body: string };
+  /** `url`: the parent issue's forge URL; absent or empty when the parent couldn't be read. */
+  parent: { number: number; title: string; body: string; url?: string };
   /** The parent issue's labels: a label that calls for a capability (`requires-macos`) applies to
    *  every child. Absent = none. */
   parentLabels?: string[];
@@ -211,6 +212,7 @@ export function assembleEpic(input: AssembleInput): Epic {
     repoPath: input.repoPath,
     parentIssueNumber: input.parent.number,
     parentTitle: input.parent.title,
+    ...(input.parent.url ? { parentUrl: input.parent.url } : {}),
     source: native ? "native" : "markdown",
     children,
     warnings,

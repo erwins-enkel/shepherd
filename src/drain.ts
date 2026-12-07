@@ -1044,6 +1044,7 @@ export class DrainService {
         number: run.parentIssueNumber,
         title: parentTitle,
         body: struct.parent?.body ?? "",
+        url: struct.parent?.url ?? "",
       },
       parentLabels: struct.parent?.labels ?? [],
       elsewhere: this.elsewhereOf(repoPath),

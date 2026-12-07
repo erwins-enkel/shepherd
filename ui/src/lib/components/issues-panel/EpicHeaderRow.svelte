@@ -4,6 +4,7 @@
   import { chipFor, progress, sandboxHaltedEpic, type EpicRole } from "../epic-panel";
   import { activate } from "../issues-panel";
   import { drainHold } from "../epic-hold";
+  import { issueMenuTrigger } from "../issue-menu-trigger";
   import EpicRoleBadge from "./EpicRoleBadge.svelte";
   import EpicRowHalt from "./EpicRowHalt.svelte";
   import EpicHoldLine from "./EpicHoldLine.svelte";
@@ -14,6 +15,7 @@
   // summary (merged vs. rest). A third line shows a sandbox, CLI or host halt with its fix (#3455),
   // or another drain hold with its action (#3457). The card's amber says the epic is part of the
   // repo's run: solid while it leads, dashed while queued; an epic outside the run stays quiet.
+  // Right-click / long-press opens the epic menu (#3890) through `onmenu`.
   let {
     issue,
     summary = undefined,
@@ -24,6 +26,7 @@
     mobile = false,
     onopensession = undefined,
     onopenautomation = undefined,
+    onmenu = undefined,
     expanded,
     selected,
     optionId,
@@ -45,6 +48,8 @@
     onopensession?: (sessionId: string) => void;
     /** Switches to the Automation tab — the project bootstrap's home (#3457). */
     onopenautomation?: () => void;
+    /** Right-click / long-press: open the epic menu at viewport (x, y), the row as its opener. */
+    onmenu?: (x: number, y: number, node: HTMLElement) => void;
     expanded: boolean;
     selected: boolean;
     optionId: string;
@@ -78,6 +83,7 @@
   tabindex="-1"
   onclick={onselect}
   onkeydown={(e) => activate(e, onselect)}
+  use:issueMenuTrigger={{ onopen: (x, y, node) => onmenu?.(x, y, node) }}
 >
   <div class="line">
     <button
@@ -91,8 +97,10 @@
       onclick={(e) => {
         e.stopPropagation();
         ontoggle();
-      }}>{expanded ? "▾" : "▸"}</button
+      }}
     >
+      {expanded ? "▾" : "▸"}
+    </button>
     <span class="num" id={`epic-issue-row-${issue.number}`}>#{issue.number}</span>
     <span class="title issue-title">{issue.title}</span>
   </div>
@@ -104,9 +112,9 @@
         {#each segments as tone, i (i)}<span class="seg seg-{tone}"></span>{/each}
       </span>
     {/if}
-    <span class="count" title={m.epic_progress({ merged: counts.merged, total: counts.total })}
-      >{counts.merged}/{counts.total}</span
-    >
+    <span class="count" title={m.epic_progress({ merged: counts.merged, total: counts.total })}>
+      {counts.merged}/{counts.total}
+    </span>
   </div>
   {#if halted && drain}
     <EpicRowHalt repoPath={drain.repoPath} parent={issue.number} {epic} {drain} {mobile} />

@@ -260,6 +260,27 @@ describe("childContextModel — rules", () => {
     itemOf(build(child(5), { actions: a }), "github")!.onselect();
     expect(a.openUrl).toHaveBeenCalledExactlyOnceWith("https://github.com/o/shop/issues/5");
   });
+
+  it("a child that is itself an epic keeps that epic's Diagnose and Import structure", () => {
+    const a = actions({ diagnose: vi.fn(), importStructure: vi.fn() });
+    const model = build(child(5), { actions: a });
+    expect(blocks(model)).toEqual([
+      ["understand", ["ask", "details", "diagnose"]],
+      ["epic", ["import"]],
+      ["open", ["github"]],
+    ]);
+    expect(itemOf(model, "diagnose")!.label).toBe(m.epic_diag_open());
+    expect(itemOf(model, "import")!.label).toBe(m.epic_import());
+    itemOf(model, "diagnose")!.onselect();
+    itemOf(model, "import")!.onselect();
+    expect(a.diagnose).toHaveBeenCalledOnce();
+    expect(a.importStructure).toHaveBeenCalledOnce();
+    // Diagnose alone (not importable): no import block.
+    expect(blocks(build(child(5), { actions: actions({ diagnose: vi.fn() }) }))).toEqual([
+      ["understand", ["ask", "details", "diagnose"]],
+      ["open", ["github"]],
+    ]);
+  });
 });
 
 describe("firstOpenBlocker", () => {

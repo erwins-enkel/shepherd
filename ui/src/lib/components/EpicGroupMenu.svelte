@@ -1,10 +1,11 @@
 <script lang="ts">
-  import type { DrainStatus, Epic, EpicSummary } from "#lib/types.js";
+  import type { DrainStatus, Epic } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
-  import { approveEpicNext, importEpic, unqueueEpic, updateEpic } from "#lib/api.js";
+  import { approveEpicNext, unqueueEpic, updateEpic } from "#lib/api.js";
   import { toasts } from "#lib/toasts.svelte.js";
   import ContextMenu from "./context-menu/ContextMenu.svelte";
-  import { epicContextModel } from "./context-menu/epic-menu";
+  import { epicContextModel, type EpicMenuInput } from "./context-menu/epic-menu";
+  import { importEpicStructure } from "./epic-import";
 
   // The epic's right-click / long-press menu (epic #3888), in the herd (a group's header or its
   // session-less note) and in the Repos overview (an epic header). It builds the shared epic model
@@ -24,6 +25,8 @@
     x,
     y,
     opener = undefined,
+    anchored = false,
+    returnFocus = undefined,
     ondetails = undefined,
     onask = undefined,
     ondiagnose,
@@ -35,8 +38,9 @@
     /** The epic's record; absent while the Repos overview fetches it — the run and danger blocks
      *  follow once it arrives. */
     epic?: Epic;
-    /** The list summary: run status and progress for the context line until the record arrives. */
-    summary?: Pick<EpicSummary, "status" | "merged" | "total">;
+    /** The list summary: run status and progress for the context line until the record arrives,
+     *  and its source for "Import structure". */
+    summary?: EpicMenuInput["summary"];
     /** The Repos row's own issue URL — GitHub's target only while the record loads. */
     issueUrl?: string;
     /** The epic's repo drain status; its run picture decides what can start or unqueue. */
@@ -48,6 +52,10 @@
     y: number;
     /** The element that opened the menu — framed while open, focused again on close. */
     opener?: HTMLElement;
+    /** The opener is a trigger button (⋯) the menu hangs below. */
+    anchored?: boolean;
+    /** Focused on close instead of the opener. */
+    returnFocus?: HTMLElement;
     /** Shows the epic's details; absent → no item. */
     ondetails?: () => void;
     /** Opens the Operator Assistant with a question about this epic typed in; absent → no item. */
@@ -66,16 +74,6 @@
       m.epic_update_failed(),
       "epic-update-fail",
     );
-  }
-  // Import answers 200 even when some links couldn't be written — those land in `unresolved`.
-  function importStructure() {
-    const fail = (text: string) => toasts.info(text, { alert: true, key: "epic-import-fail" });
-    importEpic(repoPath, parent)
-      .then((r) => {
-        if (r.unresolved.length > 0)
-          fail(m.epic_import_unresolved({ issues: r.unresolved.map((n) => `#${n}`).join(", ") }));
-      })
-      .catch(() => fail(m.epic_import_failed()));
   }
 
   const model = $derived(
@@ -102,7 +100,7 @@
         unqueue: () =>
           act(() => unqueueEpic(repoPath, parent), m.epic_unqueue_failed(), "epic-unqueue-fail"),
         toggleMode: () => update({ mode: epic?.run.mode === "attended" ? "auto" : "attended" }),
-        importStructure,
+        importStructure: () => importEpicStructure(repoPath, parent),
         openForge: (url) => window.open(url, "_blank", "noopener,noreferrer"),
         end: () =>
           act(
@@ -115,4 +113,13 @@
   );
 </script>
 
-<ContextMenu {x} {y} label={m.epicmenu_label()} {model} {opener} {onclose} />
+<ContextMenu
+  {x}
+  {y}
+  label={m.epicmenu_label()}
+  {model}
+  {opener}
+  {anchored}
+  {returnFocus}
+  {onclose}
+/>

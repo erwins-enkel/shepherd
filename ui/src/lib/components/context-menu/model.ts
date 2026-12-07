@@ -65,6 +65,21 @@ export type CtxModel = {
   foot?: string;
 };
 
+/** Where an open menu stands and what opened it — the placement props of `ContextMenu`. */
+export type CtxAt = {
+  /** Viewport coordinates of the right-click / long-press (or the anchor) that opened the menu. */
+  x: number;
+  y: number;
+  /** The element that opened the menu: framed while it is open; the menu closes when it leaves
+   *  the document. */
+  opener: HTMLElement;
+  /** The opener is a trigger button (⋯): the popover hangs below it, and its own click toggles. */
+  anchored?: boolean;
+  /** Focused on close instead of the opener (a listbox that keeps focus via
+   *  aria-activedescendant). */
+  returnFocus?: HTMLElement;
+};
+
 /** How long an armed two-click item waits for its second click. */
 export const ARM_MS = 3000;
 

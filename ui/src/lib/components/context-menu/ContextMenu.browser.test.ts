@@ -3,12 +3,16 @@ import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "../../../app.css";
 import { m } from "#lib/paraglide/messages.js";
+import { openDialogs } from "#lib/open-dialogs.svelte.js";
 import ContextMenu from "./ContextMenu.svelte";
 import { ARM_MS, type CtxItem, type CtxModel } from "./model";
 
 // A real, connected opener: the menu frames it while open and gives focus back on close.
 let opener: HTMLButtonElement;
-beforeEach(() => {
+beforeEach(async () => {
+  // vitest's default browser viewport (414×896) is the phone layout: the popover tests pin a
+  // desktop one; the sheet's own describe sets a phone one.
+  await page.viewport(1024, 768);
   opener = document.createElement("button");
   opener.textContent = "opener";
   document.body.appendChild(opener);
@@ -187,25 +191,99 @@ describe("ContextMenu", () => {
     await expect.poll(() => document.activeElement).toBe(opener);
   });
 
+  it("gives focus to returnFocus instead of the opener on Esc", async () => {
+    const list = document.createElement("div");
+    list.tabIndex = 0;
+    document.body.appendChild(list);
+    let view: Awaited<ReturnType<typeof render>> | null = null;
+    const onclose = vi.fn(() => void view?.unmount());
+    view = await render(ContextMenu, props({ onclose, returnFocus: list }));
+    await expect.poll(() => document.activeElement).toBe(items()[0]);
+    await userEvent.keyboard("{Escape}");
+    expect(onclose).toHaveBeenCalledTimes(1);
+    await expect.poll(() => document.activeElement).toBe(list);
+    expect(opener.hasAttribute("data-ctx-target")).toBe(false);
+  });
+
+  it("keeps the browser's own menu away: a contextmenu inside it is prevented", async () => {
+    await render(ContextMenu, props());
+    const ev = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    items()[0]!.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it("closes once its opener leaves the document", async () => {
+    const onclose = vi.fn();
+    await render(ContextMenu, props({ onclose }));
+    expect(onclose).not.toHaveBeenCalled();
+    opener.remove();
+    await expect.poll(() => onclose.mock.calls.length).toBe(1);
+  });
+
+  it("on the desktop it is a popover: no scrim, no dialog", async () => {
+    await render(ContextMenu, props());
+    expect(menu()).not.toBeNull();
+    expect(menu().classList.contains("sheet")).toBe(false);
+    expect(document.querySelector(".scrim")).toBeNull();
+    expect(document.querySelector("[role='dialog']")).toBeNull();
+  });
+
+  it("with no item, focus falls back to the menu itself — also when the last one goes", async () => {
+    const one = model({ groups: [{ key: "g", items: [item("a")] }] });
+    const view = await render(ContextMenu, props({ model: one }));
+    await expect.poll(focusedLabel).toBe("Item a");
+    await view.rerender(props({ model: model({ groups: [] }) }));
+    await expect.poll(() => document.activeElement).toBe(menu());
+  });
+
+  describe("anchored to a trigger (⋯)", () => {
+    // A trigger near the top right, as the detail head's ⋯.
+    function trigger(top = 100): HTMLButtonElement {
+      Object.assign(opener.style, { position: "fixed", top: `${top}px`, right: "40px" });
+      opener.textContent = "⋯";
+      return opener;
+    }
+    const at = () => {
+      const r = opener.getBoundingClientRect();
+      return { x: r.left, y: r.bottom + 4 };
+    };
+
+    it("hangs below it, right-aligned; its own pointerdown toggles instead of dismissing", async () => {
+      trigger();
+      const onclose = vi.fn();
+      await render(ContextMenu, props({ ...at(), onclose, anchored: true }));
+      const a = opener.getBoundingClientRect();
+      await expect
+        .poll(() => Math.round(menu().getBoundingClientRect().right))
+        .toBe(Math.round(a.right));
+      expect(menu().getBoundingClientRect().top).toBeGreaterThanOrEqual(a.bottom);
+      opener.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      expect(onclose).not.toHaveBeenCalled();
+      document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      expect(onclose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // Short, but still the desktop layout: the phone layout starts at a height of 600px.
   describe("on a short screen", () => {
     const many = () =>
       model({
-        groups: [{ key: "g", items: Array.from({ length: 20 }, (_, i) => item(String(i))) }],
+        groups: [{ key: "g", items: Array.from({ length: 40 }, (_, i) => item(String(i))) }],
       });
 
     it("stays inside the viewport, scrolls inside, and keeps every item reachable", async () => {
-      await page.viewport(800, 300);
+      await page.viewport(1024, 640);
       const onclose = vi.fn();
-      await render(ContextMenu, props({ onclose, y: 200, model: many() }));
-      await expect.poll(() => menu().getBoundingClientRect().bottom).toBeLessThanOrEqual(300);
+      await render(ContextMenu, props({ onclose, y: 500, model: many() }));
+      await expect.poll(() => menu().getBoundingClientRect().bottom).toBeLessThanOrEqual(640);
       const r = menu().getBoundingClientRect();
       expect(r.top).toBeGreaterThanOrEqual(0);
       expect(menu().scrollHeight).toBeGreaterThan(menu().clientHeight);
 
       await expect.poll(focusedLabel).toBe("Item 0");
       await userEvent.keyboard("{End}");
-      expect(focusedLabel()).toBe("Item 19");
-      const last = items()[19]!.getBoundingClientRect();
+      expect(focusedLabel()).toBe("Item 39");
+      const last = items()[39]!.getBoundingClientRect();
       const box = menu().getBoundingClientRect();
       expect(last.top).toBeGreaterThanOrEqual(box.top);
       expect(last.bottom).toBeLessThanOrEqual(box.bottom);
@@ -218,21 +296,21 @@ describe("ContextMenu", () => {
     });
 
     it("re-clamps when it grows after opening near the bottom edge", async () => {
-      await page.viewport(800, 400);
+      await page.viewport(1024, 700);
       const small = model({ groups: [{ key: "g", items: [item("a"), item("b")] }] });
-      const view = await render(ContextMenu, props({ y: 360, model: small }));
-      await expect.poll(() => menu().getBoundingClientRect().bottom).toBeLessThanOrEqual(392);
+      const view = await render(ContextMenu, props({ y: 660, model: small }));
+      await expect.poll(() => menu().getBoundingClientRect().bottom).toBeLessThanOrEqual(692);
 
       const grown = model({
         groups: [{ key: "g", items: ["a", "b", "c", "d", "e", "f"].map((k) => item(k)) }],
       });
-      await view.rerender(props({ y: 360, model: grown }));
+      await view.rerender(props({ y: 660, model: grown }));
       await expect.poll(() => items().length).toBe(6);
-      await expect.poll(() => menu().getBoundingClientRect().bottom).toBeLessThanOrEqual(392);
+      await expect.poll(() => menu().getBoundingClientRect().bottom).toBeLessThanOrEqual(692);
       for (const b of items()) {
         const r = b.getBoundingClientRect();
         expect(r.top).toBeGreaterThanOrEqual(0);
-        expect(r.bottom).toBeLessThanOrEqual(400);
+        expect(r.bottom).toBeLessThanOrEqual(700);
       }
     });
   });
@@ -432,6 +510,165 @@ describe("ContextMenu", () => {
       for (let i = 0; i < 3; i++) await view.rerender(props({ ...nearRight(), model: wide() }));
       expect(place()).toEqual(before);
       expect(focusedLabel()).toBe("Item c");
+    });
+
+    it("anchored and overflowing: stays below its trigger, scrolls inside, re-caps on resize", async () => {
+      await page.viewport(1024, 700);
+      Object.assign(opener.style, { position: "fixed", top: "80px", right: "40px" });
+      const tall = model({
+        groups: [{ key: "g", items: Array.from({ length: 40 }, (_, i) => item(String(i))) }],
+      });
+      const a = () => opener.getBoundingClientRect();
+      await render(
+        ContextMenu,
+        props({ x: a().left, y: a().bottom + 4, model: tall, anchored: true }),
+      );
+      const box = () => menu().getBoundingClientRect();
+      const lastInside = async () => {
+        await userEvent.keyboard("{Home}{End}");
+        expect(focusedLabel()).toBe("Item 39");
+        const last = items()[39]!.getBoundingClientRect();
+        expect(last.top).toBeGreaterThanOrEqual(box().top);
+        expect(last.bottom).toBeLessThanOrEqual(box().bottom + 0.5);
+      };
+
+      await expect.poll(() => box().bottom).toBeLessThanOrEqual(692);
+      expect(box().top).toBeGreaterThanOrEqual(a().bottom);
+      expect(menu().scrollHeight).toBeGreaterThan(menu().clientHeight);
+      await expect.poll(focusedLabel).toBe("Item 0");
+      await lastInside();
+
+      // A height-only resize that stays in the desktop layout re-caps it.
+      await page.viewport(1024, 640);
+      await expect.poll(() => box().bottom).toBeLessThanOrEqual(632);
+      expect(box().top).toBeGreaterThanOrEqual(a().bottom);
+      await lastInside();
+    });
+  });
+
+  describe("on the phone layout: a modal bottom sheet", () => {
+    beforeEach(async () => {
+      await page.viewport(390, 800);
+    });
+    const dialog = () => document.querySelector<HTMLElement>("[role='dialog']")!;
+    const scrim = () => document.querySelector<HTMLElement>(".cm-scrim")!;
+    const close = () =>
+      page.getByRole("button", { name: m.ctxmenu_close() }).element() as HTMLButtonElement;
+
+    it("is a labelled aria-modal dialog in <body> holding the grip, the whole menu and Close", async () => {
+      await render(ContextMenu, props());
+      await expect.poll(() => document.querySelector("[role='dialog']")).not.toBeNull();
+      expect(dialog().getAttribute("aria-modal")).toBe("true");
+      expect(dialog().getAttribute("aria-label")).toBe("Actions");
+      expect(dialog().parentElement!.parentElement).toBe(document.body);
+      expect(dialog().querySelector(".cm-grip")).not.toBeNull();
+      expect(dialog().contains(menu())).toBe(true);
+      expect(menu().classList.contains("sheet")).toBe(true);
+      expect(menu().querySelectorAll(".cm-group").length).toBe(3);
+      expect(dialog().lastElementChild).toBe(close());
+      expect(close().closest("[role='menu']")).toBeNull();
+    });
+
+    it("isolates the background: inert siblings, scrim with blur on top, counted as a dialog", async () => {
+      const before = openDialogs.count;
+      const sibling = document.createElement("div");
+      sibling.textContent = "background";
+      const alreadyInert = document.createElement("div");
+      alreadyInert.inert = true;
+      document.body.append(sibling, alreadyInert);
+      const view = await render(ContextMenu, props());
+      await expect.poll(() => sibling.inert).toBe(true);
+      expect(view.container.inert).toBe(true);
+      expect(opener.inert).toBe(true);
+      expect(openDialogs.count).toBe(before + 1);
+      expect(getComputedStyle(scrim(), "::before").backdropFilter).toContain("blur");
+      const r = dialog().getBoundingClientRect();
+      expect(document.elementFromPoint(r.left + 10, r.top - 40)).toBe(scrim());
+
+      await view.unmount();
+      expect(sibling.inert).toBe(false);
+      expect(view.container.inert).toBe(false);
+      expect(alreadyInert.inert).toBe(true);
+      expect(openDialogs.count).toBe(before);
+      await expect.poll(() => document.activeElement).toBe(opener);
+    });
+
+    it("contains focus: Tab rotates the items and Close; arrows stay on the items", async () => {
+      await render(ContextMenu, props());
+      await expect.poll(focusedLabel).toBe("Item ask");
+      await userEvent.keyboard("{End}");
+      expect(focusedLabel()).toBe("Item github");
+      await userEvent.keyboard("{Tab}");
+      expect(document.activeElement).toBe(close());
+      await userEvent.keyboard("{Tab}");
+      expect(focusedLabel()).toBe("Item ask");
+      await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+      expect(document.activeElement).toBe(close());
+      await userEvent.keyboard("{ArrowDown}");
+      expect(focusedLabel()).toBe("Item ask");
+      await userEvent.keyboard("{ArrowUp}");
+      expect(focusedLabel()).toBe("Item github");
+      await userEvent.keyboard("{ArrowDown}");
+      expect(focusedLabel()).toBe("Item ask");
+      expect(dialog().contains(document.activeElement)).toBe(true);
+    });
+
+    it("bottom-anchored, full width, rows at least 48px, a larger title than the popover's", async () => {
+      await page.viewport(1024, 768);
+      const desk = await render(ContextMenu, props());
+      const deskTitle = parseFloat(getComputedStyle(document.querySelector(".cm-title")!).fontSize);
+      await desk.unmount();
+      await page.viewport(390, 800);
+      await render(ContextMenu, props());
+      await expect.poll(() => document.querySelector("[role='dialog']")).not.toBeNull();
+      // Once its rise has settled.
+      await expect
+        .poll(() => Math.round(dialog().getBoundingClientRect().bottom))
+        .toBe(window.innerHeight);
+      const r = dialog().getBoundingClientRect();
+      expect(Math.round(r.left)).toBe(0);
+      expect(Math.round(r.width)).toBe(window.innerWidth);
+      for (const b of [...items(), close()]) {
+        expect(b.getBoundingClientRect().height).toBeGreaterThanOrEqual(48);
+      }
+      const title = parseFloat(getComputedStyle(document.querySelector(".cm-title")!).fontSize);
+      expect(title).toBeGreaterThan(deskTitle);
+    });
+
+    it("a tap on the scrim closes it — on its click, not its pointerdown; Close and Esc close it", async () => {
+      const onclose = vi.fn();
+      await render(ContextMenu, props({ onclose }));
+      await expect.poll(() => document.querySelector(".cm-scrim")).not.toBeNull();
+      scrim().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      document.dispatchEvent(new Event("scroll"));
+      expect(onclose).not.toHaveBeenCalled();
+      scrim().click();
+      expect(onclose).toHaveBeenCalledTimes(1);
+      close().click();
+      expect(onclose).toHaveBeenCalledTimes(2);
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+      expect(onclose).toHaveBeenCalledTimes(3);
+    });
+
+    it("focus falls back to Close: opened without an item, or when every item goes live", async () => {
+      const empty = await render(ContextMenu, props({ model: model({ groups: [] }) }));
+      await expect.poll(() => document.activeElement).toBe(close());
+      await empty.unmount();
+
+      const onclose = vi.fn();
+      const view = await render(ContextMenu, props({ onclose }));
+      await expect.poll(focusedLabel).toBe("Item ask");
+      await userEvent.keyboard("{ArrowDown}");
+      expect(focusedLabel()).toBe("Item details");
+      await view.rerender(props({ onclose, model: model({ groups: [] }) }));
+      await expect.poll(() => items().length).toBe(0);
+      await expect.poll(() => document.activeElement).toBe(close());
+      await userEvent.keyboard("{Tab}");
+      expect(document.activeElement).toBe(close());
+      await userEvent.keyboard("{Escape}");
+      expect(onclose).toHaveBeenCalledTimes(1);
     });
   });
 });

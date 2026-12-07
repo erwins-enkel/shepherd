@@ -29,8 +29,9 @@ export type EpicMenuInput = {
   title: string;
   /** The epic's record; absent while the Repos overview fetches it — no run or danger block yet. */
   epic?: Epic;
-  /** The list summary: run status and progress for the context line until the record arrives. */
-  summary?: Pick<EpicSummary, "status" | "merged" | "total">;
+  /** The list summary: run status and progress for the context line until the record arrives;
+   *  its source keeps "Import structure" on offer while the record loads or fails to. */
+  summary?: Pick<EpicSummary, "status" | "merged" | "total"> & Partial<Pick<EpicSummary, "source">>;
   /** The parent issue's URL as the Repos row holds it; counts only while the record is missing. */
   issueUrl?: string;
   /** The epic's repo drain: its run picture decides the state, what starts and what unqueues. */
@@ -59,11 +60,18 @@ export function epicContextModel(input: EpicMenuInput): CtxModel {
   const openForge = url
     ? [item("github", "↗", m.ctxmenu_open_github(), () => actions.openForge(url))]
     : [];
+  // A markdown epic imports its structure as native sub-issues and links — read from the record,
+  // else the list summary, so the action survives a record that is loading or failed to load.
+  const importable = !input.readOnly && (epic?.source ?? input.summary?.source) === "markdown";
+  const runGroup = [
+    ...(run ? runItems(run, actions) : []),
+    ...(importable ? [item("import", "⇣", m.epic_import(), actions.importStructure)] : []),
+  ];
   return {
     head: epicHead(input),
     groups: [
       { key: "understand", items: understandItems(actions) },
-      { key: "run", heading: m.ctxmenu_group_run(), items: run ? runItems(run, actions) : [] },
+      { key: "run", heading: m.ctxmenu_group_run(), items: runGroup },
       { key: "open", items: openForge },
     ],
     danger: run?.end ? [endItem(run.end.promotes, actions.end)] : [],
@@ -126,8 +134,6 @@ function runItems(run: EpicMenuModel, actions: EpicMenuActions): CtxItem[] {
     ...item("attended", run.attended ? "✓" : "☐", m.epicmenu_attended(), actions.toggleMode),
     checked: run.attended,
   });
-  if (run.importStructure)
-    items.push(item("import", "⇣", m.epic_import(), actions.importStructure));
   return items;
 }
 

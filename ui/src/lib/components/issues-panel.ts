@@ -679,6 +679,28 @@ export function resolveSelection(
   return null;
 }
 
+/** The menu a list entry's row opens on right-click (#3893): the menus are per row kind. */
+export type RowMenuTarget =
+  | { kind: "epic"; issue: Issue }
+  | { kind: "single"; issue: Issue }
+  | { kind: "child"; parent: number; number: number };
+
+/** Which menu the selected entry's triggers (its row via Shift+F10 / the Menu key, the detail's
+ *  ⋯) open — the one a right-click on its row opens. A child row's key gives its child menu, also
+ *  for a nested epic whose detail {@link resolveSelection} renders as that epic; an epic or single
+ *  key gives the selection's own. Null without a selection. */
+export function rowMenuTarget(
+  key: string | null,
+  selection: IssueSelection | null,
+): RowMenuTarget | null {
+  if (key == null || selection == null) return null;
+  const [kind, a, b] = key.split(":");
+  if (kind === "c") return { kind: "child", parent: Number(a), number: Number(b) };
+  if (selection.kind === "child")
+    return { kind: "child", parent: selection.parent, number: selection.child.number };
+  return selection;
+}
+
 // ── Visible filters + list hints (#2639) ──────────────────────────────────────────────────
 
 /** One active filter shown as a removable chip under the search field. */
@@ -781,6 +803,6 @@ export function shortcutHints(opts: { hasEpics: boolean; selected: boolean }): s
     m.issuespanel_hint_select(),
     ...(opts.hasEpics ? [m.issuespanel_hint_expand()] : []),
     m.issuespanel_hint_start(),
-    ...(opts.selected ? [m.issuespanel_hint_esc()] : []),
+    ...(opts.selected ? [m.issuespanel_hint_menu(), m.issuespanel_hint_esc()] : []),
   ].join(" · ");
 }

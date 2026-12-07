@@ -10,11 +10,11 @@
   import IssueLabelChips from "../IssueLabelChips.svelte";
   import AssignedPill from "./AssignedPill.svelte";
   import EpicOthersPill from "./EpicOthersPill.svelte";
-  import IssueDetailMenu from "./IssueDetailMenu.svelte";
 
-  // Head of the backlog reading detail (#2617): meta line, large title, GitHub link and — for
-  // an epic — the ⋯ menu holding Import structure + Diagnose. Split from IssueDetail so each
-  // template stays under the complexity bar; every optional bit is a plain prop.
+  // Head of the backlog reading detail (#2617): meta line, large title, GitHub link and the ⋯
+  // that opens the entry's row menu below it (#3893) — the host owns that menu. Split from
+  // IssueDetail so each template stays under the complexity bar; every optional bit is a plain
+  // prop.
   let {
     tag = null,
     repo = null,
@@ -28,7 +28,9 @@
     blockedBy = [],
     assign = null,
     othersFlag = null,
-    menu = null,
+    onmenu = undefined,
+    menuAnchor = null,
+    menuCoach = "",
     role = null,
     position = null,
     back = null,
@@ -47,8 +49,13 @@
     blockedBy?: number[];
     assign?: { who: string[]; framed: boolean } | null;
     othersFlag?: EpicOthersFlag | null;
-    /** Epic-only ⋯ menu actions; null → no menu. */
-    menu?: { canImport: boolean; onimport: () => void; ondiagnose: () => void } | null;
+    /** The ⋯: open (or, open already, close) the entry's row menu below this button; absent → no
+     *  ⋯. */
+    onmenu?: (anchor: HTMLElement) => void;
+    /** The ⋯ whose menu is open, if any — this button's aria-expanded. */
+    menuAnchor?: HTMLElement | null;
+    /** Coachmark target id on the ⋯ ("" → none). */
+    menuCoach?: string;
     /** The epic's role in its repo's run (#2620); null → no badge. */
     role?: EpicRole | null;
     /** 1-based place in the repo's epic queue (#2624), shown on a "queued" badge. */
@@ -58,18 +65,13 @@
   } = $props();
 
   let menuBtn = $state<HTMLButtonElement>();
-  let menuOpen = $state(false);
+  const menuOpen = $derived(menuAnchor != null && menuAnchor === menuBtn);
   const blockedText = $derived(
     blockedBy.length
       ? m.issuerow_blocked_on({ deps: blockedBy.map((n) => `#${n}`).join(", ") })
       : "",
   );
   const age = $derived(createdAt ? relativeAge(createdAt, clock.current) : "");
-
-  function run(action: () => void) {
-    menuOpen = false;
-    action();
-  }
 </script>
 
 <header class="detail-head">
@@ -79,8 +81,10 @@
         class="epic-tag back"
         type="button"
         aria-label={m.issuedetail_back_to_epic_aria({ parent: back.parent })}
-        onclick={back.onclick}>{m.issuedetail_back_to_epic({ parent: back.parent })}</button
+        onclick={back.onclick}
       >
+        {m.issuedetail_back_to_epic({ parent: back.parent })}
+      </button>
     {:else if tag}<span class="epic-tag">{tag}</span>{/if}
     {#if role}<EpicRoleBadge {role} {position} />{/if}
     {#if repo}<span class="repo">{repo}</span>{/if}
@@ -94,7 +98,7 @@
   </div>
   <div class="title-row">
     <h2 class="title">{title}</h2>
-    {#if menu}
+    {#if onmenu}
       <button
         bind:this={menuBtn}
         class="more-btn"
@@ -103,9 +107,11 @@
         aria-expanded={menuOpen}
         aria-label={m.issuedetail_more_actions()}
         title={m.issuedetail_more_actions()}
-        use:coachTarget={"epic-diagnose"}
-        onclick={() => (menuOpen = !menuOpen)}>⋯</button
+        use:coachTarget={menuCoach}
+        onclick={(e) => onmenu(e.currentTarget)}
       >
+        ⋯
+      </button>
     {/if}
   </div>
   <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL -->
@@ -113,26 +119,12 @@
     class="gh-link"
     href={firstSafeHttpUrl(url) ?? undefined}
     target="_blank"
-    rel="noopener noreferrer">{m.issuespanel_open_on_github()} ↗</a
+    rel="noopener noreferrer"
   >
+    {m.issuespanel_open_on_github()} ↗
+  </a>
   <!-- eslint-enable svelte/no-navigation-without-resolve -->
 </header>
-
-{#if menu && menuOpen && menuBtn}
-  <IssueDetailMenu
-    anchor={menuBtn}
-    label={m.issuedetail_more_actions()}
-    items={[
-      ...(menu.canImport ? [{ label: m.epic_import(), onselect: () => run(menu.onimport) }] : []),
-      {
-        label: m.epic_diag_open(),
-        title: m.epic_diag_open_title(),
-        onselect: () => run(menu.ondiagnose),
-      },
-    ]}
-    onclose={() => (menuOpen = false)}
-  />
-{/if}
 
 <style>
   .detail-head {

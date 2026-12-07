@@ -2093,6 +2093,13 @@
     showSettings = false;
     askAssistant(question);
   }
+  /** An issue menu's "Ask the assistant" in the Repos dialog: close it as askFromSettings closes
+   *  the settings, then type the question in (not sent). */
+  function askFromBacklog(question: string) {
+    showBacklog = false;
+    backlogSelectPath = null;
+    askAssistant(question);
+  }
   function resetAssistant(repo: string | null) {
     assistantFocusIntent = true;
     void assistantLifecycle.reset(repo);
@@ -4303,6 +4310,7 @@
               {onissue}
               onquick={onquickissue}
               oninject={oninjectissue}
+              onaskassistant={askAssistant}
               {onpr}
               {onadopt}
               {onlaunchtrain}
@@ -4628,6 +4636,7 @@
               {onissue}
               onquick={onquickissue}
               oninject={oninjectissue}
+              onaskassistant={askAssistant}
               {onpr}
               {onadopt}
               {onlaunchtrain}
@@ -4997,6 +5006,7 @@
     backlogSelectPath = null;
   }}
   onbacklogopensession={openFromBacklog}
+  onbacklogaskassistant={askFromBacklog}
   {pendingTrain}
   ontrainclose={() => (pendingTrain = null)}
   ontrainconfirm={confirmTrain}

@@ -47,6 +47,7 @@
     onissue,
     onquick = undefined,
     oninject = undefined,
+    onaskassistant = undefined,
     onpr,
     onadopt,
     onlaunchtrain,
@@ -86,6 +87,8 @@
     /** Inject an issue steer: open the New Task dialog pre-seeded with the steer's
      *  prompt + the issue attached (does NOT spawn). Omitted → no steer items. */
     oninject?: (repoPath: string, issue: Issue, steer: Steer) => void;
+    /** An issue menu's "Ask the assistant": open it with this question typed in, not sent. */
+    onaskassistant?: (question: string) => void;
     /** Open a review task seeded with a PR (PRs tab → New Task). */
     onpr: (repoPath: string, pr: PullRequest) => void;
     /** Seed a New Task with the AI-readiness install prescription (Readiness tab). */
@@ -584,6 +587,7 @@
             {onissue}
             {onquick}
             {oninject}
+            {onaskassistant}
             {onpr}
             {onlaunchtrain}
             {onadopt}
@@ -643,6 +647,7 @@
           {onissue}
           {onquick}
           {oninject}
+          {onaskassistant}
           {onpr}
           {onlaunchtrain}
           {onadopt}

@@ -62,6 +62,7 @@
   import IssueLoadAttempts from "./IssueLoadAttempts.svelte";
   import IssueRateLimitNotice from "./issues-panel/IssueRateLimitNotice.svelte";
   import { isRateLimited } from "./issues-panel/rate-limit-wait";
+  import { issueAskQuestion } from "./context-menu/issue-menu";
   import { swipeBack } from "./swipe-back";
   import { SvelteSet, SvelteMap } from "svelte/reactivity";
   import { onMount, tick, untrack } from "svelte";
@@ -75,6 +76,7 @@
     onnewtask,
     onquick = undefined,
     oninject = undefined,
+    onaskassistant = undefined,
     epics = undefined,
     drain = null,
     expandEpic = null,
@@ -96,6 +98,9 @@
     /** Inject an issue steer into the New Task dialog (pre-seed prompt + attach issue,
      *  no spawn), from the row's right-click / long-press menu. Omitted → no steer items. */
     oninject?: (issue: Issue, steer: Steer) => void;
+    /** Ask the assistant (a single row's menu): the host opens it with this question typed in,
+     *  not sent. Omitted → no menu item. */
+    onaskassistant?: (question: string) => void;
     /** Live epic record from the store, keyed `${repoPath}#${parentIssueNumber}`.
      *  When present, WS-pushed updates refresh open panels without a re-fetch. */
     epics?: Record<string, Epic>;
@@ -936,8 +941,13 @@
             {mobile}
             running={isRunning}
             {oninject}
+            onask={onaskassistant
+              ? (issue, hasSession) =>
+                  onaskassistant(issueAskQuestion(repoPath, issue.number, hasSession))
+              : undefined}
             {onopensession}
             {sessionInfo}
+            issueSession={sessionFor}
             {onopenautomation}
             onselect={selectFromList}
             ontoggle={toggleEpic}

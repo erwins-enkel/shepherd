@@ -197,6 +197,7 @@ function baseProps(): Props {
     backlogSelectPath: null,
     onbacklogclose: vi.fn(),
     onbacklogopensession: vi.fn(),
+    onbacklogaskassistant: vi.fn(),
     pendingTrain: null,
     ontrainclose: vi.fn(),
     ontrainconfirm: vi.fn(),

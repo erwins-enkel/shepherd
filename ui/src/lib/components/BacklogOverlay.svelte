@@ -33,6 +33,7 @@
     onissue,
     onquick = undefined,
     oninject = undefined,
+    onaskassistant = undefined,
     onpr,
     onadopt,
     onlaunchtrain,
@@ -58,6 +59,9 @@
     onissue: (repoPath: string, issue: Issue, run?: TaskRunSeed) => void;
     onquick?: (repoPath: string, issue: Issue, action: Steer) => void;
     oninject?: (repoPath: string, issue: Issue, steer: Steer) => void;
+    /** An issue menu's "Ask the assistant": the page closes this overlay and opens the
+     *  assistant with the question typed in (not sent). */
+    onaskassistant?: (question: string) => void;
     onpr: (repoPath: string, pr: PullRequest) => void;
     onadopt: (repoPath: string, prompt: string) => void;
     onlaunchtrain: (repoPath: string, prs: PullRequest[]) => void;
@@ -208,9 +212,9 @@
       <!-- desktop's title bar is BacklogView's repo-switcher header -->
       <div class="chead">
         <span class="micro">{m.actionbar_backlog()}</span>
-        <button type="button" class="x" onclick={closeOverlay} aria-label={m.common_close()}
-          >✕</button
-        >
+        <button type="button" class="x" onclick={closeOverlay} aria-label={m.common_close()}>
+          ✕
+        </button>
       </div>
     {/if}
     <div class="body">
@@ -222,6 +226,7 @@
         {onissue}
         {onquick}
         {oninject}
+        {onaskassistant}
         {onpr}
         {onadopt}
         {onlaunchtrain}

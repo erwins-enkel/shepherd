@@ -7042,6 +7042,7 @@
   "issuespanel_hint_select": "↑↓ wählen",
   "issuespanel_hint_expand": "→ aufklappen",
   "issuespanel_hint_start": "A Aufgabe starten",
+  "issuespanel_hint_menu": "⇧F10 Menü",
   "issuespanel_hint_esc": "Esc zum Überblick",
   "issuelist_age_tip": "Zuletzt geändert {age}",
   "backlog_ff_branch": "{branch} vorspulen",
@@ -9746,6 +9747,7 @@
   "ctxmenu_open_session": "Sitzung öffnen",
   "ctxmenu_open_github": "Auf GitHub öffnen",
   "ctxmenu_confirm_again": "nochmal klicken",
+  "ctxmenu_close": "Schließen",
   "operator_assistant_ask_issue": "Worum geht es in #{number} in {repo}, ist es noch aktuell, und wie würdest du es angehen?",
   "operator_assistant_ask_issue_running": "Wie steht es um #{number} in {repo}, und hängt die Sitzung irgendwo?",
   "feat_issue_menu_blocks_title": "Ein geordnetes Menü auf jedem Issue",
@@ -9786,5 +9788,7 @@
   "ctxmenu_key_esc": "Esc",
   "ctxmenu_session_remote_more": "Mehr geht nur auf {host} selbst.",
   "feat_session_menu_blocks_title": "Geordnetes Sitzungsmenü",
-  "feat_session_menu_blocks_body": "Rechtsklick oder langes Drücken auf eine Sitzung im Herd oder unter Fertig. Eine Kontextzeile nennt die Aufgabe, ihren Zustand und Titel. Darunter stehen die Aktionen in festen Blöcken: den Assistenten fragen; dann die Gruppen PR, Agent, Neu starten und Archiv; dann die Sprungziele – zum Issue der Sitzung in der Repo-Übersicht, das Clean-Terminal, die Repo-Einstellungen oder ihr PR; und abgesetzt in Rot das Stilllegen. Eine Sitzung auf einem anderen Rechner bietet nur Stoppen und Stilllegen und sagt das."
+  "feat_session_menu_blocks_body": "Rechtsklick oder langes Drücken auf eine Sitzung im Herd oder unter Fertig. Eine Kontextzeile nennt die Aufgabe, ihren Zustand und Titel. Darunter stehen die Aktionen in festen Blöcken: den Assistenten fragen; dann die Gruppen PR, Agent, Neu starten und Archiv; dann die Sprungziele – zum Issue der Sitzung in der Repo-Übersicht, das Clean-Terminal, die Repo-Einstellungen oder ihr PR; und abgesetzt in Rot das Stilllegen. Eine Sitzung auf einem anderen Rechner bietet nur Stoppen und Stilllegen und sagt das.",
+  "feat_context_menu_access_title": "Kontextmenü über ⋯, Tastatur und am Handy",
+  "feat_context_menu_access_body": "Das ⋯ im Detail eines Issues in der Repo-Übersicht öffnet jetzt dasselbe Menü wie ein Rechtsklick auf seine Zeile – für ein Issue, ein Epic oder ein Epic-Kind. In der Issue-Liste öffnen Shift+F10 oder die Menütaste das Menü der gewählten Zeile; Esc führt zurück in die Liste. Am Handy öffnet langes Drücken auf ein Issue, ein Epic, ein Kind oder eine Sitzung das Menü als Sheet von unten, mit einem Knopf „Schließen“."
 }

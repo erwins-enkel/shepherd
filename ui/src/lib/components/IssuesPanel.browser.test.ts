@@ -13,6 +13,8 @@ import {
   putIssueFilter,
   updateEpic,
   unqueueEpic,
+  importEpic,
+  diagnoseEpic,
 } from "#lib/api.js";
 import { steers } from "#lib/steers.svelte.js";
 import { issuesFilter, pushIssueFilter, resetIssueFilter } from "#lib/test-support/issue-filter.js";
@@ -40,6 +42,13 @@ vi.mock("#lib/api.js", async (importOriginal) => {
     updateEpic: vi.fn(async () => ({})),
     unqueueEpic: vi.fn(async () => ({})),
     diagnoseEpic: vi.fn(() => new Promise(() => {})),
+    // A nested epic's Import structure from its child menu (#3893).
+    importEpic: vi.fn(async () => ({
+      subIssuesAdded: 0,
+      dependenciesAdded: 0,
+      skipped: 0,
+      unresolved: [],
+    })),
     // RepoOverview also reads these; keep its unavailable-state fallback off the network.
     getRepoConfig: vi.fn().mockRejectedValue(new Error("not configured")),
     getRepoBootstrap: vi.fn().mockRejectedValue(new Error("not configured")),
@@ -62,7 +71,10 @@ const mockGithubRateLimit = vi.mocked(getGithubRateLimit);
 const mockIssues = mockListIssues;
 const mockEpics = mockGetEpics;
 
-beforeEach(() => {
+beforeEach(async () => {
+  // vitest's default browser viewport (414×896) is the phone layout, where row menus open as a
+  // bottom sheet; the popover is the default here, the sheet's tests set a phone viewport.
+  await page.viewport(1024, 768);
   resetIssueFilter();
   repos.entries = [];
   mockListIssues.mockReset();
@@ -949,6 +961,7 @@ describe("IssuesPanel list + reading detail (#2617)", () => {
         m.issuespanel_hint_select(),
         m.issuespanel_hint_expand(),
         m.issuespanel_hint_start(),
+        m.issuespanel_hint_menu(),
         m.issuespanel_hint_esc(),
       ].join(" · "),
     );
@@ -989,16 +1002,19 @@ describe("IssuesPanel list + reading detail (#2617)", () => {
       expect(shown()).toBeNull();
     });
 
-    it("hints → only with epics and Esc only with a selection", async () => {
+    it("hints → only with epics, the menu and Esc only with a selection", async () => {
       seed([plain(2), plain(3)]);
       render(IssuesPanel, { repoPath: "/repo", onnewtask: noop });
       await expect.poll(() => option("s:2")).not.toBeNull();
       expect(hints()).toBe([m.issuespanel_hint_select(), m.issuespanel_hint_start()].join(" · "));
       await selectRow("s:2");
       expect(hints()).toBe(
-        [m.issuespanel_hint_select(), m.issuespanel_hint_start(), m.issuespanel_hint_esc()].join(
-          " · ",
-        ),
+        [
+          m.issuespanel_hint_select(),
+          m.issuespanel_hint_start(),
+          m.issuespanel_hint_menu(),
+          m.issuespanel_hint_esc(),
+        ].join(" · "),
       );
     });
 
@@ -1200,7 +1216,7 @@ describe("IssuesPanel list + reading detail (#2617)", () => {
     expect(document.querySelector(".task-box")).toBeNull();
   });
 
-  it("an epic shows its controls in the run area and moves Import + Diagnose into ⋯", async () => {
+  it("an epic shows its controls in the run area; Import + Diagnose sit in its ⋯ menu", async () => {
     seed([plain(5, { title: "Markdown epic", body: "- [ ] #6" })], [summary(5, "markdown")]);
     mockEpic.mockResolvedValue({
       repoPath: "/repo",
@@ -1226,16 +1242,17 @@ describe("IssuesPanel list + reading detail (#2617)", () => {
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
     expect(document.querySelector(".task-box")).toBeNull();
-    // Import + Diagnose live in the ⋯ menu, not in EpicPanel's head.
+    // Import + Diagnose live in the ⋯'s menu — the shared epic menu — not in EpicPanel's head.
     const epicHead = detail().querySelector(".epic-head")!;
     expect(epicHead.textContent).not.toContain(m.epic_import());
     expect(epicHead.textContent).not.toContain(m.epic_diag_open());
     detail().querySelector<HTMLButtonElement>(".more-btn")!.click();
-    await expect.poll(() => document.querySelector(".detail-menu")).not.toBeNull();
-    const items = [...document.querySelectorAll(".detail-menu [role=menuitem]")].map((el) =>
+    await expect.poll(() => document.querySelector(".ctx-menu")).not.toBeNull();
+    const items = [...document.querySelectorAll(".ctx-menu [role^=menuitem] .cm-label")].map((el) =>
       el.textContent?.trim(),
     );
-    expect(items).toEqual([m.epic_import(), m.epic_diag_open()]);
+    expect(items).toContain(m.epic_import());
+    expect(items).toContain(m.epic_diag_open());
   });
 
   // The issue's acceptance scenario (#2620): maxAuto = 1, epic B (#20) leads and waits for the
@@ -3759,6 +3776,330 @@ describe("IssuesPanel epic-child menu (#3891)", () => {
     await expect.poll(() => selected("c:30:31")).toBe("true");
     await expect.poll(() => scroll.mock.contexts.includes(option("c:30:31")!)).toBe(true);
     expect(option("s:40")).not.toBeNull();
+  });
+});
+
+// The row menus from the detail's ⋯, the keyboard and as the phone sheet (#3893): every trigger
+// opens the menu a right-click on the entry's row opens.
+describe("IssuesPanel row menus from ⋯, the keyboard and the phone sheet (#3893)", () => {
+  const issue = (number: number, title: string): Issue => ({
+    number,
+    title,
+    body: "",
+    url: `https://gh/o/r/issues/${number}`,
+    labels: [],
+    createdAt: 0,
+    assignees: [],
+  });
+  const kid = (number: number, order: number): Epic["children"][number] => ({
+    number,
+    title: `Child ${number}`,
+    url: `https://gh/o/r/issues/${number}`,
+    order,
+    body: "",
+    blockedBy: [],
+    state: "ready",
+    sessionId: null,
+    prNumber: null,
+    issueClosed: false,
+    claimed: false,
+  });
+  const epicSummary = (n: number, source: "native" | "markdown" = "native"): EpicSummary => ({
+    parentIssueNumber: n,
+    parentTitle: `Epic ${n}`,
+    merged: 0,
+    total: 2,
+    status: "idle",
+    source,
+  });
+  // Epic #30 lists #31 and #32; #32 is an epic itself (markdown), a nested epic. #40 is a single.
+  let childrenOf30 = [kid(31, 1), kid(32, 2)];
+  beforeEach(() => {
+    childrenOf30 = [kid(31, 1), kid(32, 2)];
+    mockListIssues.mockResolvedValue({
+      slug: "o/r",
+      webUrl: null,
+      viewer: null,
+      issues: [
+        issue(30, "Epic 30"),
+        issue(31, "Child 31"),
+        issue(32, "Epic 32"),
+        issue(40, "Single 40"),
+      ],
+    });
+    mockGetEpics.mockResolvedValue({
+      epics: [epicSummary(30), epicSummary(32, "markdown")],
+      subIssues: [31, 32],
+    });
+    mockEpic.mockImplementation(async (repoPath: string, parentIssueNumber: number) => ({
+      repoPath,
+      parentIssueNumber,
+      parentTitle: `Epic ${parentIssueNumber}`,
+      source: parentIssueNumber === 32 ? "markdown" : "native",
+      children: parentIssueNumber === 30 ? childrenOf30 : [],
+      warnings: [],
+      run: { repoPath, parentIssueNumber, mode: "auto", status: "idle" },
+    }));
+  });
+
+  async function renderPanel(extra: Record<string, unknown> = {}) {
+    const view = await render(IssuesPanel, {
+      repoPath: "/repo",
+      onnewtask: noop,
+      onaskassistant: vi.fn(),
+      ...extra,
+    });
+    await expect.poll(() => option("s:40")).not.toBeNull();
+    await expect.poll(() => option("c:30:32")).not.toBeNull();
+    return view;
+  }
+
+  const menu = () => document.querySelector<HTMLElement>(".ctx-menu");
+  const kind = () => menu()!.querySelector(".cm-kind")!.textContent;
+  const itemNames = () =>
+    Array.from(menu()!.querySelectorAll("[role^='menuitem']")).map(
+      (el) => el.getAttribute("aria-label") ?? el.querySelector(".cm-label")?.textContent,
+    );
+  const listbox = () => document.querySelector<HTMLElement>(".issue-options")!;
+  const more = () =>
+    document.querySelector<HTMLButtonElement>(".issue-detail .more-btn") as HTMLButtonElement;
+  async function rightClick(key: string) {
+    window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
+    option(key)!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+    );
+    await expect.poll(menu).not.toBeNull();
+  }
+  async function closeMenu() {
+    await userKey("Escape");
+    await expect.poll(menu).toBeNull();
+  }
+  /** The row's right-click items, then — selected — the detail ⋯'s. */
+  async function rowThenMore(key: string): Promise<[unknown[], unknown[]]> {
+    await rightClick(key);
+    const fromRow = itemNames();
+    await closeMenu();
+    await selectRow(key);
+    await expect.poll(more).toBeTruthy();
+    more().click();
+    await expect.poll(menu).not.toBeNull();
+    return [fromRow, itemNames()];
+  }
+
+  describe("the detail's ⋯", () => {
+    it("a single: the same menu as its row's right-click, below the button; a second click closes it", async () => {
+      await renderPanel();
+      const [fromRow, fromMore] = await rowThenMore("s:40");
+      expect(fromMore).toEqual(fromRow);
+      expect(kind()).toBe(m.ctxmenu_kind_issue());
+      expect(more().getAttribute("aria-expanded")).toBe("true");
+      expect(more().hasAttribute("data-ctx-target")).toBe(true);
+      expect(menu()!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        more().getBoundingClientRect().bottom,
+      );
+      more().click();
+      await expect.poll(menu).toBeNull();
+      expect(more().getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("an epic: the epic menu, as on its row", async () => {
+      await renderPanel();
+      const [fromRow, fromMore] = await rowThenMore("e:30");
+      expect(fromMore).toEqual(fromRow);
+      expect(kind()).toBe(m.ctxmenu_kind_epic());
+      expect(fromMore).toContain(m.epic_diag_open());
+    });
+
+    it("a child: the child menu, as on its row", async () => {
+      await renderPanel();
+      const [fromRow, fromMore] = await rowThenMore("c:30:31");
+      expect(fromMore).toEqual(fromRow);
+      expect(kind()).toBe(m.ctxmenu_kind_child({ parent: 30 }));
+    });
+
+    it("a nested epic: its child row's menu, keeping the epic's Diagnose and Import", async () => {
+      await renderPanel();
+      const [fromRow, fromMore] = await rowThenMore("c:30:32");
+      expect(fromMore).toEqual(fromRow);
+      expect(kind()).toBe(m.ctxmenu_kind_child({ parent: 30 }));
+      expect(fromMore).toContain(m.epic_diag_open());
+      expect(fromMore).toContain(m.epic_import());
+      // The detail shows the nested epic itself.
+      expect(document.querySelector(".issue-detail [data-epic-run]")).not.toBeNull();
+
+      await page.getByRole("menuitem", { name: m.epic_diag_open() }).click();
+      await expect.element(page.getByRole("dialog", { name: m.epic_diag_title() })).toBeVisible();
+      expect(vi.mocked(diagnoseEpic)).toHaveBeenCalledWith("/repo", 32);
+      await userKey("Escape");
+      await expect.poll(() => page.getByRole("dialog").query()).toBeNull();
+
+      more().click();
+      await expect.poll(menu).not.toBeNull();
+      await page.getByRole("menuitem", { name: m.epic_import() }).click();
+      expect(vi.mocked(importEpic)).toHaveBeenCalledExactlyOnceWith("/repo", 32);
+    });
+
+    it("stays open while a filter hides its row; selecting another entry closes it", async () => {
+      await renderPanel();
+      await selectRow("s:40");
+      more().click();
+      await expect.poll(menu).not.toBeNull();
+      const items = itemNames();
+      await userEvent.fill(
+        page.getByRole("searchbox", { name: m.issuespanel_filter_placeholder() }),
+        "Epic",
+      );
+      await expect.poll(() => option("s:40")).toBeNull();
+      // The detail still shows the issue, and its ⋯ menu stays.
+      expect(document.querySelector(".issue-detail")).not.toBeNull();
+      expect(menu()).not.toBeNull();
+      expect(itemNames()).toEqual(items);
+
+      option("e:30")!.click();
+      await expect.poll(menu).toBeNull();
+    });
+  });
+
+  describe("Shift+F10 and the Menu key", () => {
+    it("Shift+F10 opens the active row's menu at the row; Esc gives focus back to the list", async () => {
+      await renderPanel();
+      await rightClick("s:40");
+      const fromRow = itemNames();
+      await closeMenu();
+      await selectRow("s:40");
+      listbox().focus();
+
+      await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+      await expect.poll(menu).not.toBeNull();
+      expect(itemNames()).toEqual(fromRow);
+      expect(option("s:40")!.hasAttribute("data-ctx-target")).toBe(true);
+      expect(menu()!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        option("s:40")!.getBoundingClientRect().bottom - 1,
+      );
+      expect(menu()!.contains(document.activeElement)).toBe(true);
+
+      await userEvent.keyboard("{Escape}");
+      await expect.poll(menu).toBeNull();
+      await expect.poll(() => document.activeElement).toBe(listbox());
+      expect(option("s:40")!.getAttribute("aria-selected")).toBe("true");
+      // The panel's own Esc (back to the overview) didn't fire.
+      expect(document.querySelector(".issue-detail")).not.toBeNull();
+    });
+
+    it("the Menu key opens an epic's menu", async () => {
+      await renderPanel();
+      await selectRow("e:30");
+      listbox().focus();
+      await userEvent.keyboard("{ContextMenu}");
+      await expect.poll(menu).not.toBeNull();
+      expect(kind()).toBe(m.ctxmenu_kind_epic());
+      expect(option("e:30")!.hasAttribute("data-ctx-target")).toBe(true);
+    });
+
+    it("without a selection nothing opens", async () => {
+      await renderPanel();
+      listbox().focus();
+      await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+      await userEvent.keyboard("{ContextMenu}");
+      expect(menu()).toBeNull();
+    });
+  });
+
+  describe("cleanup", () => {
+    it("a row's menu closes when a filter hides the row", async () => {
+      await renderPanel();
+      await rightClick("s:40");
+      await userEvent.fill(
+        page.getByRole("searchbox", { name: m.issuespanel_filter_placeholder() }),
+        "Epic",
+      );
+      await expect.poll(() => option("s:40")).toBeNull();
+      await expect.poll(menu).toBeNull();
+    });
+
+    it("a row's menu closes when the repo changes", async () => {
+      const view = await renderPanel();
+      await rightClick("s:40");
+      await view.rerender({ repoPath: "/other" });
+      await expect.poll(menu).toBeNull();
+    });
+
+    it("a flow card's menu stays open while its epic is collapsed; it closes once the child leaves", async () => {
+      const view = await renderPanel();
+      await selectRow("e:30");
+      // Collapse #30 in the list: its child rows go, its detail still shows the cards.
+      option("e:30")!.querySelector<HTMLElement>(".epic-toggle")!.click();
+      await expect.poll(() => option("c:30:31")).toBeNull();
+      const card = () =>
+        page
+          .getByRole("region", { name: m.epicflow_title() })
+          .getByRole("button", { name: /#31\b/ })
+          .element();
+      await expect.poll(() => card()).toBeTruthy();
+      window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
+      card().dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: 20,
+          clientY: 20,
+        }),
+      );
+      await expect.poll(menu).not.toBeNull();
+      expect(kind()).toBe(m.ctxmenu_kind_child({ parent: 30 }));
+      // Still open after the panel settles.
+      await new Promise((r) => setTimeout(r, 100));
+      expect(menu()).not.toBeNull();
+
+      // #31 leaves the epic's live record: the menu closes.
+      childrenOf30 = [kid(32, 2)];
+      const record: Epic = {
+        repoPath: "/repo",
+        parentIssueNumber: 30,
+        parentTitle: "Epic 30",
+        source: "native",
+        children: childrenOf30,
+        warnings: [],
+        run: { repoPath: "/repo", parentIssueNumber: 30, mode: "auto", status: "idle" },
+      };
+      await view.rerender({ epics: { "/repo#30": record } });
+      await expect.poll(menu).toBeNull();
+    });
+  });
+
+  describe("on a phone", () => {
+    beforeEach(async () => {
+      await page.viewport(390, 800);
+    });
+    // A stationary touch held past longPress's 500ms.
+    function touch(type: string): Event {
+      const e = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(e, "touches", {
+        value: type === "touchend" ? [] : [{ clientX: 20, clientY: 20 }],
+      });
+      return e;
+    }
+
+    it("a long-press opens the menu as a modal sheet with the scrim; a tap on the scrim closes it", async () => {
+      await renderPanel({ mobile: true });
+      window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch" }));
+      option("s:40")!.dispatchEvent(touch("touchstart"));
+      await expect.poll(menu, { timeout: 2000 }).not.toBeNull();
+      option("s:40")!.dispatchEvent(touch("touchend"));
+
+      const dialog = page.getByRole("dialog", { name: m.issuemenu_aria({ number: 40 }) });
+      await expect.element(dialog).toHaveAttribute("aria-modal", "true");
+      expect(menu()!.classList.contains("sheet")).toBe(true);
+      const scrim = document.querySelector<HTMLElement>(".cm-scrim")!;
+      expect(scrim.classList.contains("scrim")).toBe(true);
+      expect(getComputedStyle(scrim, "::before").backdropFilter).toContain("blur");
+      expect(itemNames()).toContain(m.issuemenu_details());
+      expect(page.getByRole("button", { name: m.ctxmenu_close() }).query()).not.toBeNull();
+
+      scrim.click();
+      await expect.poll(menu).toBeNull();
+      expect(document.querySelector(".cm-scrim")).toBeNull();
+    });
   });
 });
 

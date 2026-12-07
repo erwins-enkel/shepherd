@@ -7042,6 +7042,7 @@
   "issuespanel_hint_select": "↑↓ select",
   "issuespanel_hint_expand": "→ expand",
   "issuespanel_hint_start": "A start task",
+  "issuespanel_hint_menu": "⇧F10 menu",
   "issuespanel_hint_esc": "Esc to overview",
   "issuelist_age_tip": "Last changed {age}",
   "backlog_ff_branch": "Fast-forward {branch}",
@@ -9746,6 +9747,7 @@
   "ctxmenu_open_session": "Open session",
   "ctxmenu_open_github": "Open on GitHub",
   "ctxmenu_confirm_again": "click again",
+  "ctxmenu_close": "Close",
   "operator_assistant_ask_issue": "What is #{number} in {repo} about, is it still current, and how would you approach it?",
   "operator_assistant_ask_issue_running": "How is #{number} in {repo} going, and is the session stuck anywhere?",
   "feat_issue_menu_blocks_title": "One ordered menu on every issue",
@@ -9786,5 +9788,7 @@
   "ctxmenu_key_esc": "Esc",
   "ctxmenu_session_remote_more": "Everything else only works on {host} itself.",
   "feat_session_menu_blocks_title": "Ordered session menu",
-  "feat_session_menu_blocks_body": "Right-click or long-press a session in the herd or under Done. A context line names the task, its state and title. Below it the actions sit in fixed blocks: ask the assistant; then PR, Agent, Relaunch and Archive groups; then where to go — jump to the session's issue in the Repos overview, the clean terminal, repo settings or its PR; and decommission, set apart in red. A session on another machine offers only stop and decommission, and says so."
+  "feat_session_menu_blocks_body": "Right-click or long-press a session in the herd or under Done. A context line names the task, its state and title. Below it the actions sit in fixed blocks: ask the assistant; then PR, Agent, Relaunch and Archive groups; then where to go — jump to the session's issue in the Repos overview, the clean terminal, repo settings or its PR; and decommission, set apart in red. A session on another machine offers only stop and decommission, and says so.",
+  "feat_context_menu_access_title": "Context menu from ⋯, the keyboard and on the phone",
+  "feat_context_menu_access_body": "The ⋯ in an issue's detail in the Repos overview now opens the same menu as a right-click on its row — for an issue, an epic or an epic child. In the issue list, Shift+F10 or the Menu key opens the selected row's menu; Esc takes you back to the list. On a phone, a long-press on an issue, an epic, a child or a session opens its menu as a sheet from the bottom, with a Close button."
 }

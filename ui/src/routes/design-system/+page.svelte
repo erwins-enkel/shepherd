@@ -1427,11 +1427,21 @@ const overview: TooltipExplanation = {
       <code>ContextMenu</code> from <code>#lib/components/context-menu</code>: a non-clickable
       context line (identifier in mono, kind chip, state dot, one-line title), then understand →
       steer (headed groups) → open (in-app targets first, external links last) → a red danger block.
-      The component owns the rest: no scrim, Esc (capture phase, so a host
-      <code>a11yDialog</code> stays open), outside click and scroll close; arrows, Home/End and Tab
-      move focus and plain keys never reach the host; the menu stays in the viewport and scrolls
-      inside; focus returns to the row, which carries a frame while its menu is open. Leave out what
-      doesn't fit — never disable it. <code>confirm</code> gives any item the shared two-click;
+      The component owns the rest: on the desktop a popover with no scrim — Esc (capture phase, so a
+      host <code>a11yDialog</code> stays open), outside click and scroll close; arrows, Home/End and
+      Tab move focus and plain keys never reach the host; the menu stays in the viewport and scrolls
+      inside; focus returns to the row, which carries a frame while its menu is open, and falls back
+      to the menu itself when no item is left. It closes once its opener leaves the document. A ⋯
+      trigger passes <code>anchored</code>: the menu hangs below it, its height capped to the space
+      beneath, and the button's own click toggles. Opened from a listbox row by Shift+F10 / the Menu
+      key, <code>returnFocus</code> gives focus back to the list. In the phone layout (<code>
+        PHONE_LAYOUT_QUERY
+      </code>) the same menu is a modal bottom sheet: an
+      <code>aria-modal</code> dialog portaled to <code>&lt;body&gt;</code> over the
+      <code>.scrim</code> (the rest of the page inert), with a grip, a larger title, rows of at
+      least 48px and a Close button that Tab reaches and focus falls back to; a tap on the scrim
+      closes it. Leave out what doesn't fit — never disable it. <code>confirm</code> gives any item
+      the shared two-click;
       <code>lines</code> puts non-clickable lines under an item (a repo's short status and its
       hints),
       <code>foot</code> a closing line under everything (what only works elsewhere, and where).

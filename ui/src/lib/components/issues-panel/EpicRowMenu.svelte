@@ -1,13 +1,12 @@
 <script lang="ts" module>
   import type { Issue } from "#lib/types.js";
+  import type { CtxAt } from "../context-menu/model";
 
-  /** An open epic menu in the Repos overview, bound to the repo and the row that opened it. */
-  export type EpicRowMenuState = {
+  /** An open epic menu in the Repos overview, bound to the repo and the row (or detail ⋯) that
+   *  opened it. */
+  export type EpicRowMenuState = CtxAt & {
     repoPath: string;
     issue: Issue;
-    x: number;
-    y: number;
-    opener: HTMLElement;
   };
 </script>
 
@@ -72,6 +71,8 @@
     x={menu.x}
     y={menu.y}
     opener={menu.opener}
+    anchored={menu.anchored}
+    returnFocus={menu.returnFocus}
     ondetails={showDetails}
     onask={onaskassistant ? ask : undefined}
     ondiagnose={diagnose}

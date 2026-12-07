@@ -48,6 +48,8 @@
     activeFilterChips,
     shownOfTotal,
     shortcutHints,
+    rowMenuTarget,
+    type RowMenuTarget,
   } from "./issues-panel";
   import { childAsIssue, openBlockers } from "./epic-child";
   import { progress, runOrder } from "./epic-panel";
@@ -57,6 +59,7 @@
   import { issuesOverview } from "#lib/issues-overview.svelte.js";
   import { clock } from "#lib/now.svelte.js";
   import IssueListRows from "./issues-panel/IssueListRows.svelte";
+  import IssueRowMenu, { type IssueRowMenuState } from "./issues-panel/IssueRowMenu.svelte";
   import EpicRowMenu, { type EpicRowMenuState } from "./issues-panel/EpicRowMenu.svelte";
   import ChildRowMenu, { type ChildRowMenuState } from "./issues-panel/ChildRowMenu.svelte";
   import IssueDetail from "./issues-panel/IssueDetail.svelte";
@@ -69,6 +72,7 @@
   import { isRateLimited } from "./issues-panel/rate-limit-wait";
   import { issueAskQuestion } from "./context-menu/issue-menu";
   import { firstOpenBlocker } from "./context-menu/child-menu";
+  import type { CtxAt } from "./context-menu/model";
   import { swipeBack } from "./swipe-back";
   import { SvelteSet, SvelteMap } from "svelte/reactivity";
   import { onMount, tick, untrack } from "svelte";
@@ -558,9 +562,14 @@
   const overviewEpicNum = $derived(
     selection == null && !mobile ? (drain?.runSummary?.leadingEpic ?? null) : null,
   );
-  // An epic header's right-click / long-press menu (#3890). It belongs to the repo it was opened
-  // in: the panel stays mounted across repo switches, so it closes when the repo changes (or its
-  // row leaves the list), and it only ever reads this repo's record and drain while it matches.
+  // ── Row menus (#3889–#3891, #3893) ─────────────────────────────────────────────────────
+  // The panel owns every row's menu: a single issue's, an epic header's and an epic child's. One
+  // is open at a time, opened from its row (right-click / long-press, or Shift+F10 / the Menu key
+  // on the active row), from a flow card in the epic's detail, or from the detail's ⋯. Each
+  // belongs to the repo it was opened in: the panel stays mounted across repo switches, so it
+  // closes when the repo changes (see the cleanup below), and it only ever reads this repo's
+  // records and drain while it matches.
+  let issueMenu = $state<IssueRowMenuState | null>(null);
   let epicMenu = $state<EpicRowMenuState | null>(null);
   const menuEpicNum = $derived(epicMenu?.repoPath === repoPath ? epicMenu.issue.number : null);
   const menuRecord = $derived(menuEpicNum == null ? undefined : epicFor(menuEpicNum));
@@ -574,12 +583,7 @@
         ? selection.parent === revealedEpic
         : selection?.kind === "epic" && selection.issue.number === revealedEpic),
   );
-  function openEpicMenu(issue: Issue, x: number, y: number, opener: HTMLElement) {
-    childMenu = null;
-    epicMenu = { repoPath, issue, x, y, opener };
-  }
-  // An epic child's menu (#3891), from its list row or its card in the epic's flow. Bound to the
-  // repo it was opened in like the epic menu; the child is looked up live while it is open.
+  // An epic child's menu (#3891): the child is looked up live while it is open.
   let childMenu = $state<ChildRowMenuState | null>(null);
   const menuSiblings = $derived(
     childMenu?.repoPath === repoPath ? (epicFor(childMenu.parent)?.children ?? []) : [],
@@ -588,15 +592,78 @@
   const menuListed = $derived(
     menuChild ? issues.find((i) => i.number === menuChild.number) : undefined,
   );
-  function openChildMenu(
+  // A child that is itself an epic keeps that epic's Diagnose — and Import structure when it is
+  // an editable markdown epic (the epic menu's rules; a revealed closed epic is read-only).
+  const menuNestedEpic = $derived.by(() => {
+    const n = menuChild?.number;
+    if (n == null || !epicParentNums.has(n)) return null;
+    const source = epicFor(n)?.source ?? epicByNumber.get(n)?.source;
+    return { importable: n !== revealedEpic && source === "markdown" };
+  });
+  // The single menu's live session, looked up from the store while it is open (never
+  // snapshotted): a session that ends meanwhile drops "Open session" and the running state.
+  const menuSession = $derived(
+    issueMenu?.repoPath === repoPath
+      ? (issueSession?.(repoPath, issueMenu.issue.number) ?? null)
+      : null,
+  );
+
+  /** Where the open menu came from — its cleanup rule (below): a list row ("row"), a flow card
+   *  in the epic's detail ("card"), or the detail's ⋯ ("head") opened for row key `forKey`. */
+  type MenuOrigin = "row" | "card" | "head";
+  let menuFrom = $state<{ origin: MenuOrigin; forKey: string | null }>({
+    origin: "row",
+    forKey: null,
+  });
+
+  /** Open `target`'s menu (closing any other) — every row menu opens through here. */
+  function openRowMenu(target: RowMenuTarget, at: CtxAt, origin: MenuOrigin) {
+    closeRowMenus();
+    menuFrom = { origin, forKey: origin === "head" ? selectedKey : null };
+    if (target.kind === "epic") epicMenu = { repoPath, issue: target.issue, ...at };
+    else if (target.kind === "single") issueMenu = { repoPath, issue: target.issue, ...at };
+    else childMenu = { repoPath, parent: target.parent, number: target.number, ...at };
+  }
+  function closeRowMenus() {
+    issueMenu = null;
+    epicMenu = null;
+    childMenu = null;
+  }
+  // A list row's right-click / long-press.
+  const openIssueMenu = (issue: Issue, x: number, y: number, opener: HTMLElement) =>
+    openRowMenu({ kind: "single", issue }, { x, y, opener }, "row");
+  const openEpicMenu = (issue: Issue, x: number, y: number, opener: HTMLElement) =>
+    openRowMenu({ kind: "epic", issue }, { x, y, opener }, "row");
+  const openChildMenu = (
     parent: number,
     number: number,
     x: number,
     y: number,
     opener: HTMLElement,
-  ) {
-    epicMenu = null;
-    childMenu = { repoPath, parent, number, x, y, opener };
+  ) => openRowMenu({ kind: "child", parent, number }, { x, y, opener }, "row");
+  // A flow card's, in the epic's detail: a collapsed epic still shows its cards there while its
+  // child rows are out of the list.
+  const openCardMenu = (
+    parent: number,
+    number: number,
+    x: number,
+    y: number,
+    opener: HTMLElement,
+  ) => openRowMenu({ kind: "child", parent, number }, { x, y, opener }, "card");
+
+  /** The open menu's ⋯ trigger, when a ⋯ opened it — drives that button's aria-expanded. */
+  const menuAnchor = $derived.by(() => {
+    const open = issueMenu ?? epicMenu ?? childMenu;
+    return open?.anchored ? open.opener : null;
+  });
+  /** The detail's ⋯: the selected row's menu (rowMenuTarget), hung below the button — or, when
+   *  it is that menu's trigger already, closing it. */
+  function toggleAnchoredMenu(anchor: HTMLElement) {
+    if (menuAnchor === anchor) return closeRowMenus();
+    const target = rowMenuTarget(selectedKey, selection);
+    if (!target) return;
+    const r = anchor.getBoundingClientRect();
+    openRowMenu(target, { x: r.left, y: r.bottom + 4, opener: anchor, anchored: true }, "head");
   }
   const recordNums = $derived(
     [...new Set([...expanded, selectedEpicNum, overviewEpicNum, menuEpicNum])].filter(
@@ -650,16 +717,42 @@
   );
   let listEl = $state<HTMLElement>();
   const hasEpicRows = $derived(rows.some((r) => r.kind === "epic"));
+  // Row-menu cleanup, by origin (ContextMenu itself closes once its opener leaves the document):
+  //  - every menu: the repo changed, or what it acts on is gone (the issue from the list, the
+  //    child from its epic's record);
+  //  - "row": also once its row leaves the list (a filter, a refresh, a collapse) — the row
+  //    element can survive a repo switch under the same key, so the data decides;
+  //  - "card": nothing more — a collapsed epic's flow cards have no list rows;
+  //  - "head": once the selection moves on; row presence doesn't count, so a detail whose row a
+  //    filter hides keeps its ⋯ menu.
   $effect(() => {
-    const open = epicMenu;
+    const open = issueMenu ?? epicMenu ?? childMenu;
     if (!open) return;
-    const listed = rows.some((r) => r.kind === "epic" && r.issue.number === open.issue.number);
-    if (open.repoPath !== repoPath || !listed) epicMenu = null;
+    const { origin, forKey } = menuFrom;
+    const stale =
+      open.repoPath !== repoPath ||
+      !menuTargetExists() ||
+      (origin === "row" && !menuRowListed()) ||
+      (origin === "head" && selectedKey !== forKey);
+    if (stale) untrack(closeRowMenus);
   });
-  // The child menu closes when the repo changes or the child leaves its epic's record.
-  $effect(() => {
-    if (childMenu && !menuChild) childMenu = null;
-  });
+  /** The open menu's issue is still in the list, or its child in its epic's record. */
+  function menuTargetExists(): boolean {
+    if (childMenu) return menuChild != null;
+    const n = (issueMenu ?? epicMenu)?.issue.number;
+    return listed.some((i) => i.number === n);
+  }
+  /** The open menu's own row is in the list. */
+  function menuRowListed(): boolean {
+    const child = childMenu;
+    if (child)
+      return rows.some(
+        (r) => r.kind === "child" && r.parent === child.parent && r.child.number === child.number,
+      );
+    const kind = issueMenu ? "single" : "epic";
+    const n = (issueMenu ?? epicMenu)?.issue.number;
+    return rows.some((r) => r.kind === kind && r.issue.number === n);
+  }
   // The row "Go to #n" selects — the same blocker the menu names (firstOpenBlocker); null → no item.
   const menuJumpKey = $derived(
     menuChild && childMenu
@@ -990,12 +1083,28 @@
     select(null);
   }
 
+  /** Shift+F10 / the Menu key (#3893): the active row's menu — the one its right-click opens —
+   *  anchored at the row. The list keeps focus via aria-activedescendant, so the row is only the
+   *  opener (framed); focus comes back to the list on close. No rendered row → nothing. */
+  function openActiveRowMenu(e: KeyboardEvent) {
+    const row = selectedKey ? document.getElementById(`issue-opt-${selectedKey}`) : null;
+    const target = rowMenuTarget(selectedKey, selection);
+    if (!row || !target || !listEl) return;
+    e.preventDefault();
+    const r = row.getBoundingClientRect();
+    openRowMenu(target, { x: r.left, y: r.bottom, opener: row, returnFocus: listEl }, "row");
+  }
+
   const listKeys: Record<string, (e: KeyboardEvent) => void> = {
     ArrowDown: (e) => stepListSelection(e, 1),
     ArrowUp: (e) => stepListSelection(e, -1),
     ArrowRight: expandSelectedEpic,
     a: startSelectedTask,
     A: startSelectedTask,
+    ContextMenu: openActiveRowMenu,
+    F10: (e) => {
+      if (e.shiftKey) openActiveRowMenu(e);
+    },
   };
 
   function isTypingTarget(el: EventTarget | null): boolean {
@@ -1206,20 +1315,14 @@
             {selectedKey}
             epicSummaries={epicByNumber}
             {epicFor}
-            {issueActions}
             runSummary={drain?.runSummary ?? null}
             {drain}
             {mobile}
             running={isRunning}
-            {oninject}
-            onask={onaskassistant
-              ? (issue, hasSession) =>
-                  onaskassistant(issueAskQuestion(repoPath, issue.number, hasSession))
-              : undefined}
             {onopensession}
             {sessionInfo}
-            issueSession={sessionFor}
             {onopenautomation}
+            onissuemenu={openIssueMenu}
             onepicmenu={openEpicMenu}
             onchildmenu={openChildMenu}
             onselect={selectFromList}
@@ -1276,12 +1379,14 @@
             {onopensession}
             {onopenautomation}
             onselectchild={selectChild}
-            onchildmenu={openChildMenu}
+            onchildmenu={openCardMenu}
             onselectepic={(parent) => selectAndReveal(epicKey(parent))}
             onstartchild={startChild}
             readOnly={detailReadOnly}
             {sessionInfo}
             issueSession={sessionFor}
+            onmenu={toggleAnchoredMenu}
+            {menuAnchor}
           />
         {/key}
       {:else}
@@ -1308,6 +1413,17 @@
   {/if}
 </div>
 
+<IssueRowMenu
+  menu={issueMenu}
+  steers={issueActions}
+  session={menuSession}
+  {oninject}
+  onask={onaskassistant
+    ? (issue, hasSession) => onaskassistant(issueAskQuestion(repoPath, issue.number, hasSession))
+    : undefined}
+  {onopensession}
+  onclose={() => (issueMenu = null)}
+/>
 <EpicRowMenu
   menu={epicMenu}
   epic={menuRecord}
@@ -1326,6 +1442,7 @@
   {onaskassistant}
   {onopensession}
   onjump={menuJump}
+  nestedEpic={menuNestedEpic}
   onclose={() => (childMenu = null)}
 />
 

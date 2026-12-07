@@ -109,11 +109,6 @@ describe("epicMenuModel", () => {
     const withQueue = drain({ runSummary: summary({ queued: [30, 40] }) });
     expect(epicMenuModel(epic(), withQueue).end).toEqual({ promotes: 30 });
   });
-
-  it("offers importing the structure only for a markdown epic", () => {
-    expect(epicMenuModel(epic(), drain()).importStructure).toBe(false);
-    expect(epicMenuModel({ ...epic(), source: "markdown" }, drain()).importStructure).toBe(true);
-  });
 });
 
 describe("epicIssueUrl", () => {

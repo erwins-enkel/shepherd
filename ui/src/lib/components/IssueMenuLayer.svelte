@@ -7,6 +7,7 @@
   import { lastChange } from "./issues-panel";
   import ContextMenu from "./context-menu/ContextMenu.svelte";
   import { issueMenuModel, type IssueMenuSession } from "./context-menu/issue-menu";
+  import type { CtxAt } from "./context-menu/model";
   import IssueDetailsPopover from "./IssueDetailsPopover.svelte";
 
   // Renders an issue row's right-click context menu + details preview from the
@@ -27,15 +28,14 @@
     onclosemenu,
     onclosedetails,
   }: {
-    menu: {
-      issue: Issue;
-      x: number;
-      y: number;
-      opener: HTMLElement;
-      canSteer: boolean;
-      /** An epic parent (New Task lists those too): the context line's chip reads EPIC. */
-      epic?: boolean;
-    } | null;
+    menu:
+      | (CtxAt & {
+          issue: Issue;
+          canSteer: boolean;
+          /** An epic parent (New Task lists those too): the context line's chip reads EPIC. */
+          epic?: boolean;
+        })
+      | null;
     details: { issue: Issue; x: number; y: number; opener: HTMLElement } | null;
     steers: Steer[];
     /** The live session working the menu's issue — the host's CURRENT lookup, so an open menu
@@ -79,6 +79,8 @@
     label={m.issuemenu_aria({ number: menu.issue.number })}
     {model}
     opener={menu.opener}
+    anchored={menu.anchored}
+    returnFocus={menu.returnFocus}
     onclose={onclosemenu}
   />
 {/if}

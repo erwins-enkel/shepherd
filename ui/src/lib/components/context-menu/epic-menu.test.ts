@@ -194,6 +194,24 @@ describe("epicContextModel", () => {
     expect(model.danger).toEqual([]);
   });
 
+  it("without the record: Import structure from a markdown summary, never read-only", () => {
+    const summary = { status: "idle" as const, merged: 0, total: 3 };
+    const runKeys = (model: CtxModel) =>
+      visibleGroups(model)
+        .find((g) => g.key === "run")
+        ?.items.map((i) => i.key) ?? [];
+    const markdown = build({ epic: undefined, summary: { ...summary, source: "markdown" } });
+    expect(runKeys(markdown)).toEqual(["import"]);
+    expect(
+      runKeys(
+        build({ epic: undefined, summary: { ...summary, source: "markdown" }, readOnly: true }),
+      ),
+    ).toEqual([]);
+    expect(runKeys(build({ epic: undefined, summary: { ...summary, source: "native" } }))).toEqual(
+      [],
+    );
+  });
+
   it("leaves out ask and details without a host for them", () => {
     expect(keys(build({ actions: actions({ ask: undefined, details: undefined }) }))[0]).toBe(
       "diagnose",

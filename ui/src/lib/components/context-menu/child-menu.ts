@@ -20,6 +20,10 @@ export type ChildMenuActions = {
   jump?: (blocker: number) => void;
   /** Open a forge URL (the PR, the issue) in a new tab. */
   openUrl: (url: string) => void;
+  /** A child that is itself an epic: diagnose that epic; absent → no item. */
+  diagnose?: () => void;
+  /** A child that is itself an editable markdown epic: import its structure; absent → no item. */
+  importStructure?: () => void;
 };
 
 export type ChildMenuInput = {
@@ -81,16 +85,17 @@ export function firstOpenBlocker(
   return listed[0]?.number ?? open[0] ?? null;
 }
 
-/** The epic child menu (epic #3888), the same on the child's list row and its card in the epic's
- *  flow: context line, then understand → open. No steers — the epic runner drives the child, so
- *  "Ask the assistant" is the way in. What doesn't fit is left out. */
+/** The epic child menu (epic #3888), the same on the child's list row, its card in the epic's
+ *  flow and the detail's ⋯: context line, then understand → open. No steers — the epic runner
+ *  drives the child, so "Ask the assistant" is the way in. A child that is itself an epic keeps
+ *  that epic's Diagnose and Import structure. What doesn't fit is left out. */
 export function childContextModel(input: ChildMenuInput): CtxModel {
   const { child, actions } = input;
   const blocker = firstOpenBlocker(child, input.siblings);
   const session = childJumpSession(child, input.sessionInfo);
   const pr = childPrLink(child, input.repoPath, input.sessionInfo);
   const issueUrl = firstSafeHttpUrl(child.url);
-  const { ask, openSession, jump, openUrl } = actions;
+  const { ask, openSession, jump, openUrl, diagnose, importStructure } = actions;
   const open: CtxItem[] = [];
   if (session && openSession) {
     const id = session.id;
@@ -119,7 +124,12 @@ export function childContextModel(input: ChildMenuInput): CtxModel {
         items: [
           ...(ask ? [item("ask", "✦", m.operator_assistant_ask(), ask)] : []),
           item("details", "≡", m.issuemenu_details(), actions.details),
+          ...(diagnose ? [item("diagnose", "⌕", m.epic_diag_open(), diagnose)] : []),
         ],
+      },
+      {
+        key: "epic",
+        items: importStructure ? [item("import", "⇣", m.epic_import(), importStructure)] : [],
       },
       { key: "open", items: open },
     ],

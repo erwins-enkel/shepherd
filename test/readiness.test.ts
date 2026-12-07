@@ -138,6 +138,7 @@ test("a fully-equipped repo (Shepherd-shaped) scores 100 with all guardrails pre
   write(".fallowrc.jsonc", "{}");
   write(".github/workflows/ci.yml", "name: ci");
   write(".github/dependabot.yml", "version: 2");
+  write(".github/workflows/osv-scanner.yml", "uses: google/osv-scanner-action/x.yml@v2");
   write("CLAUDE.md", "# rules");
   write(".github/ISSUE_TEMPLATE/task.md", "## Problem");
 
@@ -187,6 +188,50 @@ test("absent dependency automation is prescribed in the generated CLAUDE.md", as
   const r = await analyzeReadiness(dir);
   expect(present("dependency_automation", r)).toBe(false);
   expect(r.claudeMd).toContain("Dependency automation");
+});
+
+test("dependency_vuln_scan: absent on a bare repo, prescribed as an osv-scanner CI workflow", async () => {
+  pkg({ name: "no-scan" });
+  const r = await analyzeReadiness(dir);
+  const c = r.checks.find((x) => x.id === "dependency_vuln_scan");
+  expect(c?.present).toBe(false);
+  expect(c?.weight).toBe(4);
+  expect(r.claudeMd).toContain("osv-scanner");
+  expect(r.claudeMd).toContain(".github/workflows/osv-scanner.yml");
+  expect(INSTALL_STEPS.dependency_vuln_scan(PM_VERBS.bun)).toEqual([]);
+});
+
+test.each([
+  [
+    "osv-scanner action",
+    ".github/workflows/osv.yml",
+    "uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2",
+  ],
+  ["osv-scanner CLI in a hook", ".husky/pre-push", "osv-scanner scan source -r ."],
+  [
+    "dependency-review action",
+    ".github/workflows/dr.yml",
+    "uses: actions/dependency-review-action@v4",
+  ],
+  ["bun audit in CI", ".github/workflows/ci.yml", "run: bun audit"],
+  ["yarn npm audit in CI", ".github/workflows/ci.yml", "run: yarn npm audit --all"],
+] as const)("dependency_vuln_scan: %s → present", async (_n, rel, body) => {
+  pkg({ name: "scanned" });
+  write(rel, body);
+  expect(present("dependency_vuln_scan", await analyzeReadiness(dir))).toBe(true);
+});
+
+test("dependency_vuln_scan: an npm audit script or osv-scanner.toml → present", async () => {
+  pkg({ name: "scripted", scripts: { audit: "pnpm audit --prod" } });
+  expect(present("dependency_vuln_scan", await analyzeReadiness(dir))).toBe(true);
+  rmSync(join(dir, "package.json"));
+  pkg({ name: "configured" });
+  write("osv-scanner.toml", "");
+  const r = await analyzeReadiness(dir);
+  expect(present("dependency_vuln_scan", r)).toBe(true);
+  expect(r.checks.find((c) => c.id === "dependency_vuln_scan")?.evidence).toContain(
+    "osv-scanner.toml",
+  );
 });
 
 test("the npm placeholder test script does not count as a test runner", async () => {

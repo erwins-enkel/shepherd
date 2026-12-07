@@ -3582,6 +3582,7 @@ export type GuardrailId =
   | "dead_code_audit"
   | "ci"
   | "dependency_automation"
+  | "dependency_vuln_scan"
   | "agent_instructions"
   | "issue_templates"
   | "env_schema"

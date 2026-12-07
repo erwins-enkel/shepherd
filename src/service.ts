@@ -1484,6 +1484,23 @@ const MERGE_TRAIN_CI_NOTICE =
   "their CI yourself: `gh pr checks <n> --watch --interval 30` or " +
   "`gh run watch <run-id> --interval 30`. Use `gh run view <id> --log-failed` to read a failed run.";
 
+/**
+ * Replaces {@link CI_WAIT_NOTICE} on a PR repair session (`landingRepair`): it pushes to another
+ * branch's PR, which Shepherd doesn't link to it (`pr: null`), so nothing steers it on that CI and
+ * the tool guard lets it watch those runs.
+ */
+const LANDING_REPAIR_CI_NOTICE =
+  "Shepherd doesn't track the pull request you repair for this session: `self_status` won't show " +
+  "its checks and no message arrives when they finish. Your push is the deliverable; if you are " +
+  "asked to wait for its CI, watch it yourself: `gh run watch <run-id> --interval 30`. Use " +
+  "`gh run view <id> --log-failed` to read a failed run.";
+
+/** The `<ci-wait-notice>` text for a spawn's mode. */
+function ciWaitNotice(opts: { mergeTrain?: boolean; landingRepair?: boolean }): string {
+  if (opts.mergeTrain) return MERGE_TRAIN_CI_NOTICE;
+  return opts.landingRepair ? LANDING_REPAIR_CI_NOTICE : CI_WAIT_NOTICE;
+}
+
 /** Was this session launched as a merge train? Decides the CI watch exemption on spawn and resume. */
 function isMergeTrainDriver(s: { mergeTrainPrs?: number[] | null }): boolean {
   return (s.mergeTrainPrs?.length ?? 0) > 0;
@@ -2830,9 +2847,7 @@ export function composeSystemPromptBlocks(
   // #2860: only where `self_status` exists — Codex has no MCP wiring, a plain session no read tools.
   if (claudeFamily && !opts.plain) {
     blocks.push(taggedBlock("github-rate-limit-notice", GITHUB_RATE_LIMIT_NOTICE));
-    blocks.push(
-      taggedBlock("ci-wait-notice", opts.mergeTrain ? MERGE_TRAIN_CI_NOTICE : CI_WAIT_NOTICE),
-    );
+    blocks.push(taggedBlock("ci-wait-notice", ciWaitNotice(opts)));
     blocks.push(taggedBlock("operator-files-notice", OPERATOR_FILES_NOTICE));
   }
   blocks.push(...situationalBlocks(agentProvider, guard, opts, autopilotActive));

@@ -802,8 +802,9 @@ function ghSubcommand(w) {
 
 const CI_WATCH_DENIAL = { permissionDecision: "deny", permissionDecisionReason: CI_WATCH_REASON };
 
-/** Workflow events whose runs ARE the PR's checks, which Shepherd already tracks. */
-const PR_CI_EVENTS = new Set(["pull_request", "pull_request_target", "merge_group"]);
+/** Workflow events whose runs ARE a PR's checks. Shepherd tracks only the session's own PR (head ==
+ *  session branch); a repair session pushing to another PR's head has none (`pr: null`). */
+const PR_CI_EVENTS = new Set(["pull_request", "pull_request_target"]);
 
 /** `gh run watch` flags that consume the following word. */
 const RUN_WATCH_VALUE_FLAGS = new Set(["-i", "--interval", "-R", "--repo"]);
@@ -825,12 +826,18 @@ function runWatchArgs(w) {
   return out;
 }
 
-/** True when `run` is the session's own PR CI: a PR-event run, or a `push` run on the session's
- *  branch when that branch is not the default branch (a push to the default branch has no PR). An
- *  unknown run or branch reads as untracked — fail open. */
+/** True when `run` is the session's own PR CI: a merge-queue run, a PR-event run whose head is the
+ *  session's branch (unknown branch → own, as before), or a `push` run on the session's branch when
+ *  that branch is not the default branch (a push to the default branch has no PR). A PR run on
+ *  another head is a PR Shepherd doesn't track for this session, so nothing would steer it. An
+ *  unknown run, or an unknown branch for a push run, reads as untracked — fail open. */
 function isPrCiRun(run, cwd, deps) {
   if (!run) return false;
-  if (PR_CI_EVENTS.has(run.event)) return true;
+  if (run.event === "merge_group") return true;
+  if (PR_CI_EVENTS.has(run.event)) {
+    const branch = deps.currentBranch(cwd);
+    return !branch || branch === run.headBranch;
+  }
   if (run.event !== "push") return false;
   const branch = deps.currentBranch(cwd);
   if (!branch || branch !== run.headBranch) return false;
@@ -841,7 +848,8 @@ function isPrCiRun(run, cwd, deps) {
 /**
  * The decision for a CI watcher (#2852): deny `gh pr checks --watch`, and deny `gh run watch` of the
  * session's own PR CI or of a run it can't name (no id, or `$ID`). A run Shepherd doesn't track (a
- * deploy, a release, `workflow_dispatch`) is allowed, with a hint unless it already polls ≥ 30 s.
+ * deploy, a release, `workflow_dispatch`, another branch's PR) is allowed, with a hint unless it
+ * already polls ≥ 30 s.
  * Returns `undefined` when `w` is no watcher, `null` for an allowed watch that needs no hint.
  *
  * `deps.ciWatchAllowed` marks a merge train session, which Shepherd doesn't steer about the CI of

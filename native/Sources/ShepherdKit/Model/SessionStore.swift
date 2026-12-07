@@ -977,6 +977,13 @@ public final class SessionStore {
     }
   }
 
+  /// "Hide for this session" (#3879): the answer's list applies at once, so the artifact row
+  /// goes without waiting for the `session:artifacts` push that carries the same list.
+  public func hideArtifacts(id: String) async throws {
+    let result = try await client.hideArtifacts(sessionID: id)
+    patch(id: id) { $0.artifacts = result.artifacts }
+  }
+
   /// Picks the workspace root, which is also what clears a pending first run.
   public func resolveFirstRun(path: String) async throws {
     do {

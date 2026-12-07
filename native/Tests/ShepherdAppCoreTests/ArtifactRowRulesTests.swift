@@ -31,6 +31,29 @@ struct ArtifactRowRulesTests {
         #expect(ArtifactRowRules.latest([hidden, new])?.title == "hidden")
     }
 
+    @Test func menuListsTheEarlierOnesNewestFirstAndNothingWhileHidden() throws {
+        let a = try artifact("a", updatedAt: 1), b = try artifact("b", updatedAt: 3), c = try artifact("c", updatedAt: 2)
+        let bad = try artifact("bad", updatedAt: 9, url: "https://evil.example/artifact/x")
+        #expect(ArtifactRowRules.shown([a, b, bad, c]).map(\.title) == ["b", "c", "a"])
+        // The card shows the newest; the menu's "Earlier artifacts" holds the rest.
+        #expect(ArtifactRowRules.earlier([a, b, c]).map(\.title) == ["c", "a"])
+        #expect(ArtifactRowRules.earlier([a]).isEmpty)
+        // Hidden on any client: every entry carries a stamp, so neither the card nor the menu shows.
+        let hidden = try [artifact("a", updatedAt: 1, hiddenAt: 5), artifact("b", updatedAt: 3, hiddenAt: 5)]
+        #expect(ArtifactRowRules.shown(hidden).isEmpty && ArtifactRowRules.earlier(hidden).isEmpty)
+        #expect(ArtifactRowRules.surface(hidden, mergeCard: false) == .none)
+        // A new url arrives without a stamp and brings the whole list back.
+        #expect(ArtifactRowRules.shown(hidden + [try artifact("new", updatedAt: 7)]).map(\.title) == ["new", "b", "a"])
+    }
+
+    @Test func cardFactsNameTheCountOnceThereAreSeveral() throws {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let a = try artifact("Canvas", updatedAt: 700_000)
+        #expect(ArtifactRowRules.cardFacts(a, count: 1, now: now) == ArtifactRowRules.facts(a, now: now))
+        let several = ArtifactRowRules.cardFacts(a, count: 4, now: now)
+        #expect(several.contains("4") && several != ArtifactRowRules.facts(a, now: now))
+    }
+
     @Test func onlyClaudeArtifactLinksAreShown() throws {
         #expect(ArtifactRowRules.url(try artifact("GEQx5QVP82WzdTBfcxx313")) != nil)
         #expect(ArtifactRowRules.url(try artifact("a", url: "https://claude.ai/code/artifact/a_b-1")) != nil)

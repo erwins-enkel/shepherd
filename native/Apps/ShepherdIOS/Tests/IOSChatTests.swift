@@ -190,6 +190,54 @@ final class IOSChatTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(blocks.count, 4)
     }
 
+    // MARK: - Show in Chat (#3879)
+
+    private func messages(toolUseIDs: [String]) -> SessionMessages {
+        .init(messages: [.init(role: .init(value1: .assistant), text: "Fertig.", ts: 90_000)], awaitingInput: false,
+            pendingQuestion: nil, tools: toolUseIDs.enumerated().map { index, id in
+                .init(ts: 80_000 + index, tool: "Artifact", summary: "publish", status: .init(known: .ok), toolUseId: id)
+            })
+    }
+
+    func testShowInChatTargetsTheLoadedCallAndExpandsItsRow() {
+        let model = IOSChatModel()
+        model.data = messages(toolUseIDs: ["toolu_1", "toolu_2"])
+        model.requestReveal("toolu_2")
+        let target = try? XCTUnwrap(model.revealTarget)
+        XCTAssertEqual(target?.toolUseID, "toolu_2")
+        let row = model.rows.first { $0.calls.contains { $0.toolUseId == "toolu_2" } }
+        XCTAssertEqual(target?.rowID, row?.id)
+        XCTAssertTrue(model.expandedRows.contains(row?.id ?? ""))
+        XCTAssertFalse(model.revealMissing)
+        // A second tap on the same call is a new request, so the Chat scrolls again.
+        model.requestReveal("toolu_2")
+        XCTAssertNotEqual(model.revealTarget, target)
+    }
+
+    func testShowInChatWaitsForOneLoadThenSaysTheCallIsMissing() async {
+        let model = IOSChatModel()
+        // Requested before the Chat ever loaded: the first load finds it.
+        model.requestReveal("toolu_9")
+        XCTAssertNil(model.revealTarget); XCTAssertFalse(model.revealMissing)
+        var current = true
+        await model.poll(fetch: { self.messages(toolUseIDs: ["toolu_9"]) }, running: { false }, isCurrent: { current },
+            wait: { _ in current = false })
+        XCTAssertEqual(model.revealTarget?.toolUseID, "toolu_9")
+        // Not in the loaded window: the next load decides, then the hint shows.
+        model.requestReveal("toolu_old")
+        XCTAssertNil(model.revealTarget); XCTAssertFalse(model.revealMissing)
+        current = true
+        await model.poll(fetch: { self.messages(toolUseIDs: ["toolu_9"]) }, running: { false }, isCurrent: { current },
+            wait: { _ in current = false })
+        XCTAssertNil(model.revealTarget)
+        XCTAssertTrue(model.revealMissing)
+        // An artifact without a recorded call says so at once.
+        model.requestReveal(nil)
+        XCTAssertTrue(model.revealMissing)
+        model.clearReveal()
+        XCTAssertFalse(model.revealMissing)
+    }
+
     func testRenderChatFixture() throws {
         let model = IOSChatModel()
         model.data = .init(messages: [

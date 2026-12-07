@@ -18,6 +18,8 @@ struct SessionDetailView: View {
     @State private var steerDraft: IOSSteerDraft?
     @State private var askFlow = AskAnswerFlow()
     @State private var chat = IOSChatModel()
+    /// Bumped by "Show in Chat" (#3879): the detail switches to the Chat tab.
+    @State private var chatRevealTick = 0
 
     init(session: Session, model: DetailModel, terminal: IOSTerminalPresentation, defaults: UserDefaults) {
         self.session = session
@@ -76,7 +78,12 @@ struct SessionDetailView: View {
             back: { [app] in app.selectedSessionID = nil },
             actionMenu: AnyView(IOSSessionChromeActions(session: session, placement: .menu)),
             inlineActions: AnyView(IOSSessionChromeActions(session: session, placement: .inline)),
-            recap: AnyView(IOSSessionChromeActions(session: session, placement: .recap)))
+            recap: AnyView(IOSSessionChromeActions(session: session, placement: .recap)),
+            chatRevealTick: chatRevealTick)
+            .environment(\.iosShowArtifactInChat, { [chat] id in
+                chat.requestReveal(id)
+                chatRevealTick += 1
+            })
     }
 
     private var terminalSurface: IOSTerminalHostView {
@@ -288,6 +295,8 @@ struct IOSSessionDetailContent<Surface: View>: View {
     var recap: AnyView? = nil
     var fixtureClipboard = false
     var fixtureThumbnails: [UUID: UIImage] = [:]
+    /// Bumped by the artifact rows' "Show in Chat" (#3879): switches to the Chat tab.
+    var chatRevealTick = 0
     @State private var fontSettings = false
     @State private var planNavigation = IOSPlanNavigation()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -326,6 +335,7 @@ struct IOSSessionDetailContent<Surface: View>: View {
         .onAppear {
             if planNavigation.enter(opensPlan: planInitialEntry, tick: planOpenTick), planSurface != nil { tab = .plan }
         }
+        .onChange(of: chatRevealTick) { _, _ in tab = .chat }
         .onChange(of: planOpenTick) { _, tick in
             if planNavigation.consume(tick: tick), planSurface != nil { tab = .plan }
         }

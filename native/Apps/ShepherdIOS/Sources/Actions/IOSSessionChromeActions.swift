@@ -46,6 +46,7 @@ struct IOSSessionChromeActionContent: View {
     var reviewing = false
     var alive: Bool?
     @State private var showsRecap = false
+    @Environment(\.iosShowArtifactInChat) private var showArtifactInChat
 
     var body: some View {
         switch placement {
@@ -62,10 +63,10 @@ struct IOSSessionChromeActionContent: View {
         case .inline:
             if let git, MergeRowRules.visible(git), session.status.known != .archived {
                 IOSMergeCard(session: session, state: state, git: git, verdict: verdict, reviewing: reviewing, canMerge: canMerge,
-                    alive: alive, artifact: ArtifactRowRules.latest(session.artifacts))
-            } else if case .card(let artifact) = ArtifactRowRules.surface(session.artifacts, mergeCard: false) {
+                    alive: alive, artifacts: ArtifactRowRules.shown(session.artifacts), artifactActions: artifactActions)
+            } else if case .card = ArtifactRowRules.surface(session.artifacts, mergeCard: false) {
                 // #3878: without a merge card the newest artifact takes its place.
-                IOSArtifactCard(artifact: artifact)
+                IOSArtifactCard(artifacts: ArtifactRowRules.shown(session.artifacts), actions: artifactActions)
                 inlineStatus
             } else {
                 inlineStatus
@@ -104,6 +105,11 @@ struct IOSSessionChromeActionContent: View {
             .padding(.horizontal, 12).padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+    /// The artifact menus' Chat jump and hide (#3879).
+    private var artifactActions: IOSArtifactActions {
+        .init(showInChat: showArtifactInChat,
+              hide: state.allowsWrites ? { [state] in Task { await state.hideArtifacts() } } : nil)
     }
     private var primaryReady: Bool { state.swipeActions.contains(.toggleReady) }
     private var menu: some View {

@@ -256,8 +256,12 @@ import Testing
           return 0
         }
         let leaderFile = environment.appDirectory.appendingPathComponent("leader")
-        try await waitUntil { FileManager.default.fileExists(atPath: leaderFile.path) }
-        let leader = try #require(Int32(String(contentsOf: leaderFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        // `echo $$ > leader` creates the file before it writes the pid, so wait for the pid itself.
+        let readLeader: @Sendable () -> Int32? = {
+          (try? String(contentsOf: leaderFile, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
+        try await waitUntil { readLeader() != nil }
+        let leader = try #require(readLeader())
         try await waitUntil { !processIsAlive(leader) }
         if cancelling { task.cancel() }
         #expect(await task.value == (cancelling ? 130 : 124))

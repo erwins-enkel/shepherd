@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fuseState, FUSE_MS, QUIET_BELOW, RECENT_MS } from "./fuse";
+import { fuseState, FUSE_MS, QUIET_BELOW, RECENT_MS, SWEEP_BASE_MS } from "./fuse";
 import type { SessionActivity } from "./types";
 
 const NOW = 10_000_000;
@@ -10,12 +10,9 @@ function act(p: Partial<SessionActivity> = {}): SessionActivity {
 
 describe("fuseState", () => {
   it("is starting (empty track, level 0) with no activity yet", () => {
-    expect(fuseState(undefined, NOW)).toEqual({ tone: "starting", level: 0, intensity: 0 });
-    expect(fuseState(act({ lastActivityTs: 0 }), NOW)).toEqual({
-      tone: "starting",
-      level: 0,
-      intensity: 0,
-    });
+    const starting = { tone: "starting", level: 0, intensity: 0, recent: 0, sweepMs: 3_200 };
+    expect(fuseState(undefined, NOW)).toEqual(starting);
+    expect(fuseState(act({ lastActivityTs: 0 }), NOW)).toEqual(starting);
   });
 
   it("is full right after activity and drains linearly", () => {
@@ -74,5 +71,22 @@ describe("fuseState", () => {
     expect(
       fuseState(act({ recentTs: [failed, NOW - 5_000], recentErrTs: [failed] }), NOW).tone,
     ).toBe("active");
+  });
+
+  it("sweeps faster with more tool-uses in the last minute", () => {
+    const t = NOW - 1_000;
+    const sweep = (n: number) => fuseState(act({ recentTs: Array(n).fill(t) }), NOW).sweepMs;
+    expect(sweep(0)).toBe(SWEEP_BASE_MS);
+    expect(fuseState(act({ recentTs: [t, t] }), NOW).recent).toBe(2);
+    expect(sweep(1)).toBeLessThan(sweep(0));
+    expect(sweep(2)).toBeLessThan(sweep(1));
+    expect(sweep(4)).toBeLessThan(sweep(2));
+  });
+
+  it("drifts slowly once quiet and stops (no light) once empty", () => {
+    const quiet = fuseState(act({ lastActivityTs: NOW - FUSE_MS * 0.9 }), NOW);
+    expect(quiet.tone).toBe("quiet");
+    expect(quiet.sweepMs).toBeGreaterThan(SWEEP_BASE_MS);
+    expect(fuseState(act({ lastActivityTs: NOW - FUSE_MS }), NOW).sweepMs).toBe(0);
   });
 });

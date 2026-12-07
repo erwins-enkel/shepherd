@@ -1,6 +1,7 @@
 import type { FeatureAnnouncement } from "../../feature-announcements";
 
-// No targetId: every working row carries the fuse, and a coach target keys one node per id.
+// No targetId: every working row carries the fuse (and its scanner light), and a coach target
+// keys one node per id.
 export default {
   id: "activity-edge",
   sinceVersion: "2.10.0",

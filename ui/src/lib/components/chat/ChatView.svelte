@@ -31,6 +31,7 @@
     FileTarget,
   } from "#lib/types.js";
   import { fuseState } from "#lib/fuse.js";
+  import { formatAgo } from "#lib/format.js";
   import { m } from "#lib/paraglide/messages.js";
   import { answerAsk, ApiError, getCommands, getSessionMessages, uploadFile } from "#lib/api.js";
   import {
@@ -211,6 +212,23 @@
   const workingLabel = $derived(
     fuse.tone === "empty" ? m.assistant_chat_working_silent() : m.assistant_chat_working(),
   );
+  // While the fuse burns, the line shows the latest tool call, how long ago the agent last did
+  // anything, and its tool calls per minute, ticking with the clock. Only `workingLabel` is
+  // announced: the role="status" line must not read out a clock every second.
+  const workingReadout = $derived.by(() => {
+    const tool = activity?.summary;
+    if (fuse.tone === "empty" || !tool || nowMs == null || !activity?.lastActivityTs) return null;
+    const ago = formatAgo(nowMs - activity.lastActivityTs);
+    // The error is the newest tool call of any kind, but `summary` skips bookkeeping tools
+    // (TodoWrite, Task*): naming it on a failure could blame a call that passed.
+    const head =
+      fuse.tone === "error"
+        ? m.assistant_chat_working_failed({ ago })
+        : m.assistant_chat_working_tool({ tool, ago });
+    return fuse.recent > 0
+      ? `${head} · ${m.assistant_chat_working_rate({ rate: fuse.recent })}`
+      : head;
+  });
   const blocked = $derived(status === "blocked");
   let answer = $state<{
     sessionId: string;
@@ -862,7 +880,12 @@
       {#if working}
         <p class="ac-row ac-working" role="status">
           <span class="ac-gutter"><ActivityFuse {fuse} orientation="horizontal" /></span>
-          <span>{workingLabel}</span>
+          {#if workingReadout}
+            <span class="ac-working-readout" aria-hidden="true">{workingReadout}</span>
+            <span class="sr-only">{workingLabel}</span>
+          {:else}
+            <span>{workingLabel}</span>
+          {/if}
         </p>
       {/if}
       {#if card && block}
@@ -1118,6 +1141,14 @@
     color: var(--color-amber);
     font-size: var(--fs-meta);
     align-items: center;
+  }
+  /* tool summaries are verbatim and can run long: one line, cut at the measure */
+  .ac-working-readout {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   .ac-recorded-answer {
     overflow-wrap: anywhere;

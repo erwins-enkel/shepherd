@@ -35,6 +35,9 @@ export type EpicMenuInput = {
   issueUrl?: string;
   /** The epic's repo drain: its run picture decides the state, what starts and what unqueues. */
   drain: DrainStatus | null | undefined;
+  /** A closed epic shown only to reach a child (#3892): no run or danger block, whatever the record
+   *  and drain say, and the state reads "closed". */
+  readOnly?: boolean;
   actions: EpicMenuActions;
 };
 
@@ -51,7 +54,7 @@ export function epicParentUrl(epic: Epic | undefined, issueUrl?: string): string
  *  What the run block offers comes from {@link epicMenuModel}. */
 export function epicContextModel(input: EpicMenuInput): CtxModel {
   const { epic, actions } = input;
-  const run = epic ? epicMenuModel(epic, input.drain) : null;
+  const run = epic && !input.readOnly ? epicMenuModel(epic, input.drain) : null;
   const url = epicParentUrl(epic, input.issueUrl);
   const openForge = url
     ? [item("github", "↗", m.ctxmenu_open_github(), () => actions.openForge(url))]
@@ -87,7 +90,8 @@ function epicHead(input: EpicMenuInput): CtxHead {
 }
 
 /** The context line's state: leads (with progress), awaits approval, paused, queued or stopped. */
-function epicState({ parent, epic, summary, drain }: EpicMenuInput): CtxHead["state"] {
+function epicState({ parent, epic, summary, drain, readOnly }: EpicMenuInput): CtxHead["state"] {
+  if (readOnly) return { label: m.ctxmenu_state_closed(), tone: "done" };
   const status = epic?.run.status ?? summary?.status ?? "idle";
   if (status === "running") {
     if (drain?.epicParent === parent && drain.reason === "awaiting_approval")

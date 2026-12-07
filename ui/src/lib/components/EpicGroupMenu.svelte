@@ -20,6 +20,7 @@
     summary = undefined,
     issueUrl = undefined,
     drain = null,
+    readOnly = false,
     x,
     y,
     opener = undefined,
@@ -40,6 +41,8 @@
     issueUrl?: string;
     /** The epic's repo drain status; its run picture decides what can start or unqueue. */
     drain?: DrainStatus | null;
+    /** A closed epic shown only to reach a child (#3892): nothing that would run or end it. */
+    readOnly?: boolean;
     /** Viewport coordinates of the pointer / long-press that opened the menu. */
     x: number;
     y: number;
@@ -83,6 +86,7 @@
       summary,
       issueUrl,
       drain,
+      readOnly,
       actions: {
         ask: onask,
         details: ondetails,

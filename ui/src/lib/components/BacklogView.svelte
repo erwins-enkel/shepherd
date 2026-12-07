@@ -2,6 +2,7 @@
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
   import { provideAutomationLeaveGuard } from "./repo-settings/repo-config-editor.svelte.js";
   import { untrack } from "svelte";
+  import type { BacklogTarget } from "./issues-panel";
   import type {
     BacklogPayload,
     DocAgentOutcome,
@@ -104,8 +105,9 @@
      *  forwarded to PrsPanel → PrRow for the in-train badge + merge lock. */
     inTrainPrs?: Set<string>;
     /** When set (EPIC badge click), select that repo, switch to the Issues tab,
-     *  and expand+scroll the epic's row. Applied once per distinct value. */
-    target?: { repoPath: string; issueNumber: number } | null;
+     *  and expand+scroll the epic's row — with `row`, select the issue's own row (a session
+     *  menu's "Go to #N", #3892). Applied once per distinct value. */
+    target?: BacklogTarget | null;
     /** Live drain status keyed by repoPath (store.drain), forwarded to the
      *  Automation tab so its epic banner + drain-cap reflect reality without a task. */
     drain?: Record<string, DrainStatus>;

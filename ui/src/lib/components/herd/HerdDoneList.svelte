@@ -3,7 +3,9 @@
   import { recaps } from "#lib/recaps.svelte.js";
   import { formatAgo } from "#lib/format.js";
   import { m } from "#lib/paraglide/messages.js";
-  import CardMenu from "../CardMenu.svelte";
+  import { firstSafeHttpUrl } from "#lib/url.js";
+  import SessionMenu from "../SessionMenu.svelte";
+  import { sessionMenuState, type SessionMenuInput } from "../context-menu/session-menu";
   import { longPress } from "../longpress";
 
   let {
@@ -12,6 +14,7 @@
     ondoneselect,
     onbringback,
     onaskassistant,
+    onjumpissue = undefined,
     nowMs,
   }: {
     doneList: Session[];
@@ -21,41 +24,59 @@
     onbringback?: (id: string) => void;
     // when provided, the same menu offers "Ask the assistant" about the row's desig
     onaskassistant?: (desig: string) => void;
+    /** "Go to #N" (#3892): open the Repos overview on the row's issue. Absent → no item. */
+    onjumpissue?: (repoPath: string, issueNumber: number, epicParent: number | null) => void;
     nowMs: number;
   } = $props();
 
-  // Row context menu (right-click on desktop, long-press on touch) — mirrors UnitRow.
-  // Row buttons by id: the long-press callback carries only coords, and the menu returns
-  // focus to the row that opened it.
+  // Row context menu (right-click on desktop, long-press on touch) — the session menu UnitRow
+  // opens, for a finished session: ask, bring back, go to its issue, open the PR it ended with.
+  // Row buttons by id: the long-press callback carries only coords, and the menu returns focus to
+  // the row that opened it. The row's session is looked up live while the menu is open.
   const rowEls: Record<string, HTMLButtonElement | null> = {};
-  let menu = $state<{
-    id: string;
-    desig: string;
-    x: number;
-    y: number;
-    opener?: HTMLElement;
-  } | null>(null);
-  const hasMenu = $derived(!!onbringback || !!onaskassistant);
+  let menu = $state<{ id: string; x: number; y: number; opener?: HTMLElement } | null>(null);
+  const menuSession = $derived(menu ? doneList.find((s) => s.id === menu!.id) : undefined);
+  $effect(() => {
+    if (menu && !menuSession) menu = null; // the row left the list
+  });
+  const prUrlOf = (s: Session) => (s.prNumber != null ? firstSafeHttpUrl(s.prUrl) : null);
+  const canJump = (s: Session) => !!onjumpissue && s.issueNumber != null;
+  const hasMenu = (s: Session) => !!onbringback || !!onaskassistant || canJump(s) || !!prUrlOf(s);
   // Returns whether a menu opened, so the long-press knows to swallow the trailing tap.
   function openMenuAt(s: Session, x: number, y: number): boolean {
-    if (menu || !hasMenu) return false;
-    menu = { id: s.id, desig: s.desig, x, y, opener: rowEls[s.id] ?? undefined };
+    if (menu || !hasMenu(s)) return false;
+    menu = { id: s.id, x, y, opener: rowEls[s.id] ?? undefined };
     return true;
   }
   function onContextMenu(e: MouseEvent, s: Session) {
-    if (!hasMenu) return; // nothing to offer → leave native menu
+    if (!hasMenu(s)) return; // nothing to offer → leave native menu
     e.preventDefault();
     openMenuAt(s, e.clientX, e.clientY);
   }
-  function bringBackFromMenu() {
-    const id = menu?.id;
-    menu = null;
-    if (id) onbringback?.(id);
-  }
-  function askAssistantFromMenu() {
-    const desig = menu?.desig;
-    menu = null;
-    if (desig) onaskassistant?.(desig);
+  function menuInput(s: Session): Omit<SessionMenuInput, "repoStatus"> {
+    const prUrl = prUrlOf(s);
+    const issue = s.issueNumber;
+    return {
+      desig: s.desig,
+      title: s.name || s.prompt,
+      state: sessionMenuState({
+        status: "archived",
+        readyToMerge: false,
+        idleSince: s.archivedAt ?? s.updatedAt,
+        nowMs,
+      }),
+      issueNumber: s.issueNumber,
+      prNumber: prUrl ? s.prNumber : null,
+      actions: {
+        ask: onaskassistant ? () => onaskassistant(s.desig) : undefined,
+        bringBack: onbringback ? () => onbringback(s.id) : undefined,
+        jump:
+          onjumpissue && issue != null
+            ? () => onjumpissue(s.repoPath, issue, s.epicParent ?? null)
+            : undefined,
+        openPr: prUrl ? () => window.open(prUrl, "_blank", "noopener,noreferrer") : undefined,
+      },
+    };
   }
 
   // Done lens row chrome: a finished session's recap verdict drives a small chip.
@@ -98,28 +119,26 @@
         <span class="done-desig">{ds.desig}</span>
         <span class="done-repo" title={ds.repoPath}>{repoBasename(ds.repoPath)}</span>
         {#if r?.state === "ready" && r.verdict}
-          <span class="done-verdict" style:color={VERDICT_COLOR[r.verdict]}
-            >{verdictLabel(r.verdict)}</span
-          >
+          <span class="done-verdict" style:color={VERDICT_COLOR[r.verdict]}>
+            {verdictLabel(r.verdict)}
+          </span>
         {/if}
-        <span class="done-ago"
-          >{m.done_recap_finished({
+        <span class="done-ago">
+          {m.done_recap_finished({
             ago: formatAgo(nowMs - (ds.archivedAt ?? ds.updatedAt)),
-          })}</span
-        >
+          })}
+        </span>
       </div>
       <span class="done-snippet">{r?.state === "ready" ? r.headline : ds.name || ds.prompt}</span>
     </button>
   {/each}
 {/if}
-{#if menu}
-  <CardMenu
+{#if menu && menuSession}
+  <SessionMenu
     x={menu.x}
     y={menu.y}
-    resumable={false}
     opener={menu.opener}
-    onbringback={onbringback ? bringBackFromMenu : undefined}
-    onaskassistant={onaskassistant ? askAssistantFromMenu : undefined}
+    input={menuInput(menuSession)}
     onclose={() => (menu = null)}
   />
 {/if}

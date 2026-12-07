@@ -39,8 +39,10 @@
     onrelaunch?: (id: string, overrides?: RelaunchOverrides) => void;
     onrelaunchElsewhere?: (id: string) => void;
     oncleanTerminal?: (repoPath: string) => void;
-    // "Ask the assistant" from a row's CardMenu (#1446): receives the row's desig
+    // "Ask the assistant" from a row's session menu (#1446): receives the row's desig
     onaskassistant?: (desig: string) => void;
+    /** "Go to #N" from a row's session menu (#3892). */
+    onjumpissue?: (repoPath: string, issueNumber: number, epicParent: number | null) => void;
     onvariant?: (id: string, anchor: { x: number; y: number }) => void;
     onreplace?: (id: string, anchor: { x: number; y: number }) => void;
     repoFilter: ReadonlySet<string>;
@@ -207,6 +209,7 @@
           onrelaunchElsewhere={ctx.onrelaunchElsewhere}
           oncleanTerminal={ctx.oncleanTerminal}
           onaskassistant={ctx.onaskassistant}
+          onjumpissue={ctx.onjumpissue}
           onvariant={ctx.onvariant}
           onreplace={ctx.onreplace}
           repoFilter={ctx.repoFilter}

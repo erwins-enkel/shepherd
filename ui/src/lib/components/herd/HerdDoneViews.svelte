@@ -11,6 +11,7 @@
     ondoneselect,
     onbringback,
     onaskassistant,
+    onjumpissue = undefined,
     nowMs,
     repoFilter,
     touchTarget = false,
@@ -22,6 +23,8 @@
     ondoneselect?: (id: string) => void;
     onbringback?: (id: string) => void;
     onaskassistant?: (desig: string) => void;
+    /** "Go to #N" in a row's session menu (#3892). */
+    onjumpissue?: (repoPath: string, issueNumber: number, epicParent: number | null) => void;
     nowMs: number;
     repoFilter: ReadonlySet<string>;
     /** 44px targets: the phone layout, or a coarse pointer on a wide one. */
@@ -39,20 +42,32 @@
     class="seg-btn"
     class:seg-active={view === "sessions"}
     aria-pressed={view === "sessions"}
-    onclick={() => (view = "sessions")}>{m.herd_done_view_sessions()}</button
+    onclick={() => (view = "sessions")}
   >
+    {m.herd_done_view_sessions()}
+  </button>
   <button
     type="button"
     class="seg-btn"
     class:seg-active={view === "epics"}
     aria-pressed={view === "epics"}
-    onclick={() => (view = "epics")}>{m.herd_done_view_epics()}</button
+    onclick={() => (view = "epics")}
   >
+    {m.herd_done_view_epics()}
+  </button>
 </div>
 {#if view === "epics"}
   <HerdEpicHistory {repoFilter} {nowMs} {onacknowledge} {onackmigrations} />
 {:else}
-  <HerdDoneList {doneList} {doneSelectedId} {ondoneselect} {onbringback} {onaskassistant} {nowMs} />
+  <HerdDoneList
+    {doneList}
+    {doneSelectedId}
+    {ondoneselect}
+    {onbringback}
+    {onaskassistant}
+    {onjumpissue}
+    {nowMs}
+  />
 {/if}
 
 <style>

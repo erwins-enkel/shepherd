@@ -108,6 +108,7 @@
     onrelaunchElsewhere = undefined,
     oncleanTerminal = undefined,
     onaskassistant = undefined,
+    onjumpissue = undefined,
     onvariant = undefined,
     onreplace = undefined,
     oncompare = undefined,
@@ -216,19 +217,22 @@
     onrevealsession?: (id: string) => void;
     // when provided, rows gain left-swipe-to-decommission (mobile list)
     ondecommission?: (id: string) => void;
-    // when provided, each row's CardMenu gains a Rename action
+    // when provided, each row's session menu gains a Rename action
     onrename?: (id: string) => void;
-    // when provided, each row's CardMenu gains an "Amend task…" action (#2225)
+    // when provided, each row's session menu gains an "Amend task…" action (#2225)
     onamend?: (id: string) => void;
-    // when provided, each row's CardMenu gains a two-step armed Relaunch action
+    // when provided, each row's session menu gains a two-step armed Relaunch action
     onrelaunch?: (id: string, overrides?: RelaunchOverrides) => void;
-    // when provided, each row's CardMenu gains a one-click "Relaunch elsewhere" item
+    // when provided, each row's session menu gains a one-click "Relaunch elsewhere" item
     onrelaunchElsewhere?: (id: string) => void;
-    // when provided, each row's CardMenu gains a "Clean terminal in main repo" item
+    // when provided, each row's session menu gains a "Clean terminal in main repo" item
     oncleanTerminal?: (repoPath: string) => void;
-    // when provided, each row's CardMenu gains an "Ask the assistant" item (receives the desig)
+    // when provided, each row's session menu gains an "Ask the assistant" item (receives the desig)
     onaskassistant?: (desig: string) => void;
-    // when provided, each row's CardMenu gains "Start as variant…" / "Continue with…" items
+    /** "Go to #N" in a row's session menu, the herd's and the Done lens's (#3892): open the Repos
+     *  overview on the session's issue. Absent → no item. */
+    onjumpissue?: (repoPath: string, issueNumber: number, epicParent: number | null) => void;
+    // when provided, each row's session menu gains "Start as variant…" / "Continue with…" items
     onvariant?: (id: string, anchor: { x: number; y: number }) => void;
     onreplace?: (id: string, anchor: { x: number; y: number }) => void;
     // when provided, each experiment group header gains a "Compare" action
@@ -752,6 +756,7 @@
     onreplace,
     oncleanTerminal,
     onaskassistant,
+    onjumpissue,
     repoFilter,
     onrepofilter,
     workingBlocked,
@@ -1183,6 +1188,7 @@
         {ondoneselect}
         {onbringback}
         onaskassistant={ondoneaskassistant}
+        {onjumpissue}
         {nowMs}
         {repoFilter}
         touchTarget={flow || touch}

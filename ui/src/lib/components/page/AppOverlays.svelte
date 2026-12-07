@@ -68,6 +68,7 @@
   } from "#lib/components/page/overlay-loaders.js";
   import { repoSettingsWindow } from "#lib/repo-settings-window.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
+  import type { BacklogTarget } from "../issues-panel";
 
   type PendingTrain = {
     repoLabel: string;
@@ -374,7 +375,7 @@
     onclearmergedconfirm: (ids: string[]) => void;
     showBacklog: boolean;
     backlog: BacklogPayload | null;
-    epicTarget: { repoPath: string; issueNumber: number } | null;
+    epicTarget: BacklogTarget | null;
     inTrainPrs: Set<string>;
     onissue: (repoPath: string, issue: Issue, run?: TaskRunSeed) => void;
     onquick: (repoPath: string, issue: Issue, action: Steer) => void;

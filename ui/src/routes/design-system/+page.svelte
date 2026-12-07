@@ -1431,7 +1431,10 @@ const overview: TooltipExplanation = {
       <code>a11yDialog</code> stays open), outside click and scroll close; arrows, Home/End and Tab
       move focus and plain keys never reach the host; the menu stays in the viewport and scrolls
       inside; focus returns to the row, which carries a frame while its menu is open. Leave out what
-      doesn't fit — never disable it. <code>confirm</code> gives any item the shared two-click.
+      doesn't fit — never disable it. <code>confirm</code> gives any item the shared two-click;
+      <code>lines</code> puts non-clickable lines under an item (a repo's short status and its
+      hints),
+      <code>foot</code> a closing line under everything (what only works elsewhere, and where).
       <strong>When not:</strong> a single control's menu (task ID, PR badge, steer picker, merge method)
       keeps its own content; a choice that must block the app is a modal (scrim recipe).
     </p>

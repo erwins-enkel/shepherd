@@ -1,7 +1,14 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { m } from "#lib/paraglide/messages.js";
-  import { ARM_MS, menuNavIndex, visibleGroups, type CtxItem, type CtxModel } from "./model";
+  import {
+    ARM_MS,
+    menuNavIndex,
+    visibleGroups,
+    type CtxItem,
+    type CtxLine,
+    type CtxModel,
+  } from "./model";
 
   // The shared row context menu (epic #3888): a non-clickable context line, then the model's
   // groups in order and a separated danger block. Per the design system's popover rule it is
@@ -30,6 +37,8 @@
 
   const uid = $props.id();
   const headId = `${uid}-head`;
+  const footId = `${uid}-foot`;
+  const lineId = (item: CtxItem, line: CtxLine) => `${uid}-line-${item.key}-${line.key}`;
   const groups = $derived(visibleGroups(model));
   const itemKeys = $derived(groups.flatMap((g) => g.items.map((i) => i.key)));
 
@@ -187,7 +196,7 @@
   role="menu"
   tabindex="-1"
   aria-label={label}
-  aria-describedby={headId}
+  aria-describedby={model.foot ? `${headId} ${footId}` : headId}
   style="left:{pos?.left ?? x}px;top:{pos?.top ?? y}px"
 >
   <div class="cm-head" id={headId} role="presentation">
@@ -212,10 +221,15 @@
       {/each}
     </div>
   {/each}
+  {#if model.foot}
+    <div class="cm-sep" role="separator"></div>
+    <div class="cm-foot" id={footId} role="presentation">{model.foot}</div>
+  {/if}
 </div>
 
 {#snippet entry(item: CtxItem)}
   {@const isArmed = armed === item.key}
+  {@const lines = item.lines ?? []}
   <button
     class="cm-item"
     class:armed={isArmed}
@@ -223,6 +237,7 @@
     role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
     aria-checked={item.checked}
     aria-label={isArmed ? undefined : item.ariaLabel}
+    aria-describedby={lines.length > 0 ? lines.map((l) => lineId(item, l)).join(" ") : undefined}
     tabindex="-1"
     title={item.title}
     onclick={() => activate(item)}
@@ -235,6 +250,12 @@
       <span class="cm-note" class:mono={item.noteMono}>{item.note}</span>
     {/if}
   </button>
+  {#each lines as line (line.key)}
+    <div class="cm-line" class:warn={line.warn} id={lineId(item, line)} role="presentation">
+      {#if line.warn}<span aria-hidden="true">⚠</span>{/if}
+      {line.text}
+    </div>
+  {/each}
 {/snippet}
 
 <style>
@@ -396,6 +417,20 @@
   }
   .cm-note.mono {
     font-family: var(--font-mono);
+  }
+  /* A line under an item, aligned with its label (item padding + icon + gap). */
+  .cm-line {
+    padding: 0 11px 4px calc(11px + var(--fs-meta) + 9px);
+    color: var(--color-muted);
+    font-size: var(--fs-micro);
+  }
+  .cm-line.warn {
+    color: var(--status-warn);
+  }
+  .cm-foot {
+    padding: 5px 11px 6px;
+    color: var(--color-muted);
+    font-size: var(--fs-micro);
   }
 
   /* Armed two-click: the same look in every menu — ⚠, the question, "click again" on the right. */

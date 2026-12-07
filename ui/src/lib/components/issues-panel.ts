@@ -473,6 +473,28 @@ export const epicKey = (n: number) => `e:${n}`;
 export const childKey = (parent: number, n: number) => `c:${parent}:${n}`;
 const singleKey = (n: number) => `s:${n}`;
 
+/** Issue `n`'s row key: its child row under `parent`, else its epic or single row. */
+export function issueRowKey(
+  n: number,
+  parent: number | null,
+  epicParents: ReadonlySet<number>,
+): string {
+  if (parent != null) return childKey(parent, n);
+  return epicParents.has(n) ? epicKey(n) : singleKey(n);
+}
+
+/** Where the Repos overlay opens: a repo and an issue. Without `row` it is the EPIC badge's target
+ *  (that epic, expanded); with `row` a session menu's "Go to #N" (#3892): the issue's own row, in
+ *  its epic when `epicParent` names one. */
+export type BacklogTarget = {
+  repoPath: string;
+  issueNumber: number;
+  row?: { epicParent: number | null };
+};
+
+/** IssuesPanel's half of a "Go to #N": select issue `number`'s row, under `parent` when known. */
+export type RevealIssue = { number: number; parent: number | null };
+
 /**
  * Flatten the (already filtered, epics-first) issue list into list rows: each epic parent is
  * followed by its children (in epic order) while expanded, then every remaining issue that is

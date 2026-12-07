@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
-  import { listIssues, getEpics, getEpic } from "#lib/api.js";
+  import { listIssues, getEpics, getEpic, getIssue } from "#lib/api.js";
   import { steers } from "#lib/steers.svelte.js";
   import { repos } from "#lib/repos.svelte.js";
   import { steerAppliesToRepo } from "#lib/steer-scope.js";
@@ -38,6 +38,8 @@
     resolveSelection,
     childKey,
     epicKey,
+    issueRowKey,
+    type RevealIssue,
     sortOldestFirst,
     staleSummary,
     labelCounts,
@@ -84,6 +86,7 @@
     epics = undefined,
     drain = null,
     expandEpic = null,
+    revealIssue = null,
     mobile = false,
     taskDefaults = undefined,
     onopensession = undefined,
@@ -114,6 +117,10 @@
     /** When set (e.g. from an EPIC badge click), select + expand that epic and scroll it
      *  into view — used to land the user on a specific epic in the backlog. */
     expandEpic?: number | null;
+    /** A session menu's "Go to #N" (#3892): select that issue's row — in its epic, expanded, when
+     *  it is a child — and scroll it into view. An issue or epic parent the open list lacks (a
+     *  closed one) is fetched and shown for this visit; a fetched epic stays read-only. */
+    revealIssue?: RevealIssue | null;
     /** Phone layout: list only; a selection opens the detail as a second level. */
     mobile?: boolean;
     /** Global run defaults the task box pre-fills CLI / model / effort from. */
@@ -200,7 +207,22 @@
   );
   let assigneeFiltered = $derived(defaultStages.afterLabels);
   let activeFiltered = $derived(hideActive(assigneeFiltered, issueFilter.hideActive));
-  let epicParentNums = $derived(new Set(epicByNumber.keys()));
+  // "Go to #N" (#3892): issues the open list lacks, fetched for the reveal (the target, or its
+  // closed epic parent), and that parent's number — classified as an epic for this visit only, and
+  // read-only (it is closed: starting it would reset its completion). Cleared with the pin.
+  let revealed = $state<Issue[]>([]);
+  let revealedEpic = $state<number | null>(null);
+  let epicParentNums = $derived(
+    revealedEpic == null
+      ? new Set(epicByNumber.keys())
+      : new Set([...epicByNumber.keys(), revealedEpic]),
+  );
+  // The open list plus what a reveal fetched: what rows and the selection resolve against.
+  const listed = $derived(
+    revealed.length === 0
+      ? issues
+      : [...issues, ...revealed.filter((r) => !issues.some((i) => i.number === r.number))],
+  );
   // "Hide blocked" filter, applied BEFORE the author/label filters (see hideBlockedIssues).
   let blockedFiltered = $derived(hideBlockedIssues(activeFiltered, issueFilter.hideBlocked));
   // Author + label filters (repo-scoped), applied AFTER the toggle filters and BEFORE the
@@ -239,9 +261,10 @@
   // "" from the repo-change reset); sortEpicsFirst then pins it to the top once epics settle.
   //
   // A child menu's "Go to #n" (#3891) pins the blocker's epic the same way, past every filter
-  // including the text search, so the blocker's row exists to select and scroll to. The pin lasts
-  // while the selection stays in that epic (see the effect by jumpToBlocker).
-  let pinnedEpic = $state<number | null>(null);
+  // including the text search, so the blocker's row exists to select and scroll to; a session
+  // menu's "Go to #N" (#3892) pins the issue's epic or the issue itself. The pin lasts while the
+  // selection stays in it (see the effect by jumpToBlocker).
+  let pinnedIssue = $state<number | null>(null);
   let visibleIssues = $derived.by(() => {
     const base =
       expandEpic != null && !authorLabelFiltered.some((i) => i.number === expandEpic)
@@ -249,8 +272,8 @@
         : authorLabelFiltered;
     const searched = filterIssues(base, filter);
     const matched =
-      pinnedEpic != null && !searched.some((i) => i.number === pinnedEpic)
-        ? [...issues.filter((i) => i.number === pinnedEpic), ...searched]
+      pinnedIssue != null && !searched.some((i) => i.number === pinnedIssue)
+        ? [...listed.filter((i) => i.number === pinnedIssue), ...searched]
         : searched;
     // The repo's run leads the epics in run order (leader, winding down, queue).
     return sortEpicsFirst(
@@ -315,7 +338,11 @@
     expanded.clear();
     selectedKey = null;
     taskRun = {};
-    pinnedEpic = null;
+    pinnedIssue = null;
+    revealed = [];
+    revealedEpic = null;
+    reveal = null;
+    revealSeq++;
     keepList = false;
     defaultEpicSeeded = false;
     epicByNumber = new Map();
@@ -521,7 +548,7 @@
   // Epic records the list/detail need: every expanded row (its child rows) plus the selected
   // epic (the detail's EpicPanel), which may be collapsed.
   const selection = $derived(
-    resolveSelection(selectedKey, issues, epicParentNums, (n) => epicFor(n)?.children),
+    resolveSelection(selectedKey, listed, epicParentNums, (n) => epicFor(n)?.children),
   );
   const selectedEpicNum = $derived(selection?.kind === "epic" ? selection.issue.number : null);
   // The detail column: always beside the list on desktop; on a phone the second level, while
@@ -539,6 +566,14 @@
   const menuRecord = $derived(menuEpicNum == null ? undefined : epicFor(menuEpicNum));
   const menuSummary = $derived(menuEpicNum == null ? undefined : epicByNumber.get(menuEpicNum));
   const menuDrain = $derived(menuEpicNum == null ? null : drain);
+  // A closed epic fetched only to reach a child (#3892) is read-only in its menu and the detail.
+  const menuReadOnly = $derived(menuEpicNum != null && menuEpicNum === revealedEpic);
+  const detailReadOnly = $derived(
+    revealedEpic != null &&
+      (selection?.kind === "child"
+        ? selection.parent === revealedEpic
+        : selection?.kind === "epic" && selection.issue.number === revealedEpic),
+  );
   function openEpicMenu(issue: Issue, x: number, y: number, opener: HTMLElement) {
     childMenu = null;
     epicMenu = { repoPath, issue, x, y, opener };
@@ -734,7 +769,7 @@
    *  up over the detail, so the row is what shows. */
   function jumpToBlocker(parent: number, blocker: number, key: string) {
     if (key === childKey(parent, blocker)) {
-      pinnedEpic = parent;
+      pinnedIssue = parent;
       selectChild(parent, blocker);
     } else {
       selectAndReveal(key);
@@ -747,15 +782,143 @@
   }
   // No row to select → no jump item.
   const menuJump = $derived(menuJumpKey ? jumpFromMenu : undefined);
-  // The pin holds only while the selection stays in the pinned epic (it or one of its children).
+  // The pin holds only while the selection stays in the pinned epic (it or one of its children) or
+  // on the pinned issue — and throughout a reveal, whose lookup or child record may still load.
   $effect(() => {
-    const pin = pinnedEpic;
-    if (pin == null) return;
+    const pin = pinnedIssue;
+    if (pin == null || reveal != null) return;
     const inside =
       selection?.kind === "child"
         ? selection.parent === pin
-        : selection?.kind === "epic" && selection.issue.number === pin;
-    if (!inside) pinnedEpic = null;
+        : selection != null && selection.issue.number === pin;
+    if (inside) return;
+    pinnedIssue = null;
+    revealed = [];
+    revealedEpic = null;
+  });
+
+  // ── "Go to #N" from a session menu (#3892) ──────────────────────────────────────────────────
+  // One reveal per target, once the list and the epic summaries have loaded. The lookups only read;
+  // their result commits in one place, and only while its repo and ticket are current (the guard
+  // softRefresh uses), so a late result never lands after a repo switch or a newer target. While
+  // `reveal` is set the pin holds; it ends once the row is on screen or can't be.
+  type RevealPlan = {
+    /** The epic the row sits under; null → a row of its own. */
+    parent: number | null;
+    /** The parent's record, listing the issue. */
+    record?: Epic;
+    /** Entries the open list lacks (the issue, or its closed epic parent). */
+    extra: Issue[];
+    /** A closed epic parent fetched for this visit — shown read-only. */
+    closedEpic?: number;
+  };
+  let reveal = $state<{ ticket: number; rowKey: string | null } | null>(null);
+  let revealSeq = 0;
+  let appliedReveal: string | null = null;
+  $effect(() => {
+    const r = revealIssue;
+    if (!r) {
+      appliedReveal = null;
+      return;
+    }
+    if (loading || !epicsSettled) return;
+    const key = `${repoPath}#${r.number}:${r.parent ?? ""}`;
+    if (key === appliedReveal) return;
+    appliedReveal = key;
+    untrack(() => startReveal(r));
+  });
+
+  function startReveal(r: RevealIssue) {
+    const rp = repoPath;
+    const ticket = ++revealSeq;
+    reveal = { ticket, rowKey: null };
+    resolveReveal(rp, r)
+      .catch(() => null)
+      .then((plan) => {
+        if (rp !== repoPath || ticket !== revealSeq) return;
+        if (plan) commitReveal(r.number, plan);
+        else reveal = null;
+      });
+  }
+
+  /** Where issue `n`'s row lives; null → nowhere to show it. */
+  async function resolveReveal(rp: string, r: RevealIssue): Promise<RevealPlan | null> {
+    const n = r.number;
+    const parent = r.parent ?? loadedParentOf(n);
+    if (parent != null) {
+      const plan = await underParent(rp, n, parent);
+      if (plan) return plan;
+    } else if (!isTopLevel(n)) {
+      const found = await findParent(rp, n);
+      if (found) return { ...found, extra: [] };
+    }
+    // Its own row — also when stale parent metadata named an epic that no longer lists it.
+    if (isTopLevel(n)) return { parent: null, extra: [] };
+    if (issues.some((i) => i.number === n)) return null; // a sub-issue whose epic we lack
+    const issue = await getIssue(rp, n).catch(() => null);
+    return issue ? { parent: null, extra: [issue] } : null;
+  }
+
+  /** `n` under `parent`: the parent's entry (fetched when the open list lacks it — a closed epic)
+   *  and its record, which must list `n`. Null → show `n` on its own instead. */
+  async function underParent(rp: string, n: number, parent: number): Promise<RevealPlan | null> {
+    const open = issues.some((i) => i.number === parent);
+    const [entry, record] = await Promise.all([
+      open ? null : getIssue(rp, parent).catch(() => null),
+      epicFor(parent) ?? getEpic(rp, parent).catch(() => null),
+    ]);
+    if ((!open && !entry) || !record?.children.some((c) => c.number === n)) return null;
+    return entry
+      ? { parent, record, extra: [entry], closedEpic: parent }
+      : { parent, record, extra: [] };
+  }
+
+  /** The loaded record (live store or cache) listing `n` as a child. */
+  function loadedParentOf(n: number): number | null {
+    for (const e of [...Object.values(epics ?? {}), ...fetched.values()]) {
+      if (e.repoPath === repoPath && e.children.some((c) => c.number === n))
+        return e.parentIssueNumber;
+    }
+    return null;
+  }
+
+  /** Whether the list gives `n` a row of its own (an epic, or a single that is no sub-issue). */
+  function isTopLevel(n: number): boolean {
+    return issues.some((i) => i.number === n) && (epicParentNums.has(n) || !nativeSubIssues.has(n));
+  }
+
+  /** Cold lookup without parent metadata: the open epic whose record lists `n`. */
+  async function findParent(
+    rp: string,
+    n: number,
+  ): Promise<{ parent: number; record: Epic } | null> {
+    const nums = [...epicByNumber.keys()];
+    const records = await Promise.all(nums.map((num) => getEpic(rp, num).catch(() => null)));
+    const i = records.findIndex((e) => e?.children.some((c) => c.number === n));
+    return i < 0 ? null : { parent: nums[i]!, record: records[i]! };
+  }
+
+  function commitReveal(n: number, plan: RevealPlan) {
+    const { parent, record } = plan;
+    if (plan.extra.length > 0) revealed = plan.extra;
+    if (plan.closedEpic != null) revealedEpic = plan.closedEpic;
+    pinnedIssue = parent ?? n;
+    if (parent != null) {
+      expandEpicRow(parent);
+      if (record && !epics?.[`${repoPath}#${parent}`]) fetched.set(parent, record);
+    }
+    const key = issueRowKey(n, parent, epicParentNums);
+    select(key);
+    keepList = mobile;
+    if (reveal) reveal = { ...reveal, rowKey: key };
+  }
+
+  // Everything the row needs is in place once a reveal commits: scroll to it, end the reveal.
+  $effect(() => {
+    const key = reveal?.rowKey;
+    if (!key) return;
+    if (rows.some((r) => r.key === key)) untrack(() => revealRow(key));
+    reveal = null;
   });
 
   // Repo overview entries (#2622): every epic and single in the repo, unfiltered. A loaded
@@ -894,7 +1057,7 @@
 
   $effect(() => {
     if (defaultEpicSeeded) return;
-    if (expandEpic != null) {
+    if (expandEpic != null || revealIssue != null) {
       defaultEpicSeeded = true;
       return;
     }
@@ -969,7 +1132,7 @@
         <div class="muted">{m.common_issues_lightweight()}</div>
       {:else if slug === null}
         <div class="muted">{m.issuespanel_no_host()}</div>
-      {:else if issues.length === 0}
+      {:else if issues.length === 0 && revealed.length === 0}
         <div class="muted">{m.common_no_open_issues()}</div>
       {:else}
         <div class="filter-bar">
@@ -1116,6 +1279,7 @@
             onchildmenu={openChildMenu}
             onselectepic={(parent) => selectAndReveal(epicKey(parent))}
             onstartchild={startChild}
+            readOnly={detailReadOnly}
             {sessionInfo}
             issueSession={sessionFor}
           />
@@ -1149,6 +1313,7 @@
   epic={menuRecord}
   summary={menuSummary}
   drain={menuDrain}
+  readOnly={menuReadOnly}
   {onaskassistant}
   onclose={() => (epicMenu = null)}
 />

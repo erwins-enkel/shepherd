@@ -202,3 +202,10 @@ test("lax: a non-strict linter → absent, prescribed", async () => {
   });
   expect(r.claudeMd).toContain("Set `strict: true` in `.swiftlint.yml`");
 });
+
+test("dependency_vuln_scan: osv-scanner in CI → present; absent otherwise", async () => {
+  write("Package.swift");
+  expect(await present("dependency_vuln_scan")).toBe(false);
+  write(".github/workflows/osv.yml", "uses: google/osv-scanner-action/x.yml@v2");
+  expect(await present("dependency_vuln_scan")).toBe(true);
+});

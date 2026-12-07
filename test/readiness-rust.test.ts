@@ -244,3 +244,24 @@ test("lax: clippy without -D warnings or [lints] → absent, prescribed", async 
   expect(strictCheck(r)).toMatchObject({ present: false, evidence: [] });
   expect(r.claudeMd).toContain("Strict clippy (-D warnings or a [lints] table)");
 });
+
+test.each([
+  ["cargo audit", "run: cargo audit"],
+  ["rustsec action", "uses: rustsec/audit-check@v2"],
+  ["cargo deny check (all checks)", "run: cargo deny check"],
+  ["cargo deny check with flags", "run: cargo deny check --hide-inclusion-graph"],
+  ["cargo deny check advisories", "run: cargo deny --all-features check advisories"],
+  ["osv-scanner", "uses: google/osv-scanner-action/x.yml@v2"],
+] as const)("dependency_vuln_scan: %s → present", async (_n, step) => {
+  write("Cargo.toml", '[package]\nname = "x"\n');
+  write(".github/workflows/ci.yml", `jobs:\n  a:\n    steps:\n      - ${step}\n`);
+  expect(present("dependency_vuln_scan", await analyzeReadiness(dir))).toBe(true);
+});
+
+test("dependency_vuln_scan: cargo deny check licenses alone is not a vuln scan", async () => {
+  write("Cargo.toml", '[package]\nname = "x"\n');
+  write(".github/workflows/ci.yml", "steps:\n  - run: cargo deny check licenses bans\n");
+  const r = await analyzeReadiness(dir);
+  expect(present("dependency_vuln_scan", r)).toBe(false);
+  expect(r.claudeMd).toContain("osv-scanner");
+});

@@ -1,0 +1,41 @@
+name: OSV-Scanner
+
+# Dependency vulnerability scan over every committed lockfile (bun.lock ×5, cli/Cargo.lock,
+# native/Package.resolved). Dogfoods the readiness `dependency_vuln_scan` guardrail.
+# - PRs: fails only on vulnerabilities the PR introduces — the agent-facing signal.
+# - push to main + weekly: full scan, non-failing; findings land in Security > Code scanning.
+# Not a required check.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan-pr:
+    if: github.event_name == 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+
+  scan-full:
+    if: github.event_name != 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+    with:
+      fail-on-vuln: false

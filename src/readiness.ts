@@ -40,6 +40,7 @@ export type GuardrailId =
   | "dead_code_audit"
   | "ci"
   | "dependency_automation"
+  | "dependency_vuln_scan"
   | "agent_instructions"
   | "issue_templates"
   | "env_schema"
@@ -171,6 +172,38 @@ const detectDependencyAutomation = (s: FileScan): string[] => {
     ev.push("renovate config");
   return ev;
 };
+
+/** Vuln-scan markers every profile accepts: osv-scanner (CLI or `google/osv-scanner-action`) and
+ *  GitHub's dependency-review action. `extra` adds the stack's own audit commands. */
+const VULN_SCAN_MARKERS: [RegExp, string][] = [
+  [/osv-scanner/, "osv-scanner"],
+  [/actions\/dependency-review-action/, "dependency-review-action"],
+];
+
+const detectVulnScan = (
+  s: FileScan,
+  matches: (re: RegExp) => boolean,
+  extra: [RegExp, string][] = [],
+): string[] => {
+  const ev: string[] = [];
+  if (s.has("osv-scanner.toml")) ev.push("osv-scanner.toml");
+  for (const [re, label] of [...VULN_SCAN_MARKERS, ...extra]) if (matches(re)) ev.push(label);
+  return ev;
+};
+
+const JS_AUDIT: [RegExp, string][] = [
+  [/\b(?:bun|npm|pnpm|yarn(?: npm)?) audit\b/, "package-manager audit"],
+];
+
+/** cargo-deny counts only when its advisories check runs: bare `check` (all checks, flags allowed) or
+ *  `check … advisories`; `check licenses bans` alone is not a vuln scan. */
+const RUST_AUDIT: [RegExp, string][] = [
+  [/cargo (?:\+\S+\s+)?audit\b|rustsec\/audit-check/, "cargo-audit"],
+  [
+    /cargo (?:\+\S+\s+)?deny\b[^\n]*\bcheck\b(?:[^\n]*\badvisories\b|(?:[ \t]+-\S+)*[ \t]*(?:$|[;&|#]))|EmbarkStudios\/cargo-deny-action/m,
+    "cargo-deny advisories",
+  ],
+];
 
 const detectAgentInstructions = (s: FileScan): string[] => {
   const ev: string[] = [];
@@ -420,6 +453,12 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
     id: "dependency_automation",
     weight: 5,
     detect: detectDependencyAutomation,
+  },
+  {
+    // CI, not the hook: osv-scanner needs api.osv.dev, which the autonomous egress allowlist blocks.
+    id: "dependency_vuln_scan",
+    weight: 4,
+    detect: (s) => detectVulnScan(s, (re) => re.test(s.commandText), JS_AUDIT),
   },
   {
     id: "lint_staged",
@@ -856,6 +895,11 @@ export const RUST_GUARDRAILS: GuardrailDef<RustScan>[] = [
     detect: detectDependencyAutomation,
   },
   {
+    id: "dependency_vuln_scan",
+    weight: 4,
+    detect: (s) => detectVulnScan(s, s.corpus, RUST_AUDIT),
+  },
+  {
     id: "commit_lint",
     weight: 4,
     detect: (s) => {
@@ -1022,6 +1066,11 @@ export const SWIFT_GUARDRAILS: GuardrailDef<SwiftScan>[] = [
     id: "dependency_automation",
     weight: 5,
     detect: detectDependencyAutomation,
+  },
+  {
+    id: "dependency_vuln_scan",
+    weight: 4,
+    detect: (s) => detectVulnScan(s, s.corpus),
   },
   {
     id: "commit_lint",
@@ -1437,6 +1486,7 @@ const TOOLING_LABEL: Record<GuardrailId, string> = {
   agent_instructions: "A CLAUDE.md/AGENTS.md house-rules file",
   ci: "A CI workflow",
   dependency_automation: "Dependency automation (Dependabot/Renovate)",
+  dependency_vuln_scan: "A dependency vulnerability scan in CI (osv-scanner)",
   lint_staged: "lint-staged on staged files",
   commit_lint: "Conventional-commit lint (commitlint)",
   dead_code_audit: "A dead-code/complexity audit (fallow/knip)",
@@ -1444,6 +1494,10 @@ const TOOLING_LABEL: Record<GuardrailId, string> = {
   env_schema: "An env schema + drift audit (varlock)",
   swallowed_errors: "Swallowed-error lint rules (no-empty + a .catch() rule)",
 };
+
+/** Shared by every profile: the scan is stack-independent. */
+const VULN_SCAN_CHURN =
+  "without it an agent can add or keep a dependency with a known vulnerability or a known-malicious package, and you hear about it from an alert after merge.";
 
 /** Plain-text "back-and-forth this removes" per guardrail (verbatim artifact). */
 const CHURN_PLAIN: Record<GuardrailId, string> = {
@@ -1464,6 +1518,7 @@ const CHURN_PLAIN: Record<GuardrailId, string> = {
   ci: "without CI, nothing independently re-checks what the agent self-reported.",
   dependency_automation:
     "without it dependency bumps pile up as manual busywork and stale-dep bugs reach you instead of an automated PR.",
+  dependency_vuln_scan: VULN_SCAN_CHURN,
   lint_staged:
     "without it the whole tree is re-checked or skipped; staged-only keeps the hook fast.",
   commit_lint: "without it you correct commit message format by hand.",
@@ -1504,6 +1559,12 @@ const SWALLOWED_ERRORS_NOTE = [
   "Selectors can't read comments: allowing a deliberate swallow behind a `// best-effort: <why>` marker needs a small local rule.",
 ];
 
+/** The vuln-scan prescription: osv-scanner reads bun/npm/pnpm/yarn, Cargo and SwiftPM lockfiles. */
+const VULN_SCAN_NOTE = [
+  "Create `.github/workflows/osv-scanner.yml` calling google/osv-scanner-action's reusable workflows: `osv-scanner-reusable-pr.yml` on pull requests (fails only on newly introduced vulnerabilities) and `osv-scanner-reusable.yml` on push to main + a weekly schedule.",
+  "Run it in CI, not a git hook: osv-scanner queries api.osv.dev, which sandboxed agents usually can't reach.",
+];
+
 /** The `lint_strictness` guidance: both halves the detector requires (warnings fail + house rules). */
 const LINT_STRICTNESS_NOTE = [
   "Detected by text-matching the lint scripts, hooks and ESLint config; it needs BOTH halves below.",
@@ -1536,6 +1597,7 @@ const PRESCRIPTION_NOTE: Partial<Record<GuardrailId, (s: RepoScan) => string[]>>
     ];
   },
   issue_templates: () => ISSUE_TEMPLATE_NOTE,
+  dependency_vuln_scan: () => VULN_SCAN_NOTE,
   ts_strict: (s) => {
     const next = "fix the resulting type errors; `noUncheckedIndexedAccess` is the next step.";
     if (!s.tsconfigs.length)
@@ -1578,6 +1640,7 @@ export const INSTALL_STEPS: Record<GuardrailId, (v: { add: string; exec: string 
   agent_instructions: () => [],
   ci: () => [],
   dependency_automation: () => [],
+  dependency_vuln_scan: () => [],
   issue_templates: () => [],
 };
 
@@ -1594,6 +1657,7 @@ const RUST_TOOLING_LABEL: Record<RustGuardrailId, string> = {
   agent_instructions: "A CLAUDE.md/AGENTS.md house-rules file",
   ci: "A CI workflow",
   dependency_automation: "Dependency automation (Dependabot/Renovate)",
+  dependency_vuln_scan: "A dependency vulnerability scan in CI (osv-scanner/cargo-audit)",
   commit_lint: "Conventional-commit lint (cocogitto/commitlint)",
   dead_code_audit: "An unused-deps/dead-code audit (cargo-machete)",
   issue_templates: "Intent-shaped issue templates",
@@ -1614,6 +1678,7 @@ const RUST_CHURN_PLAIN: Record<RustGuardrailId, string> = {
   ci: "without CI, nothing independently re-checks what the agent self-reported.",
   dependency_automation:
     "without it dependency bumps pile up as manual busywork and stale-dep bugs reach you instead of an automated PR.",
+  dependency_vuln_scan: VULN_SCAN_CHURN,
   commit_lint: "without it you correct commit message format by hand.",
   dead_code_audit: "without it unused dependencies and dead code accrete and you spot them by eye.",
   issue_templates:
@@ -1647,6 +1712,10 @@ const RUST_PRESCRIPTION_NOTE: Partial<Record<RustGuardrailId, () => string[]>> =
   dead_code_audit: () => [
     "Run `cargo machete` in CI/the hook to catch unused dependencies (alternative: `cargo +nightly udeps`).",
   ],
+  dependency_vuln_scan: () => [
+    ...VULN_SCAN_NOTE,
+    "`cargo audit` or `cargo deny check advisories` in CI also counts.",
+  ],
   issue_templates: () => ISSUE_TEMPLATE_NOTE,
 };
 
@@ -1667,6 +1736,7 @@ const RUST_INSTALL_STEPS: Record<RustGuardrailId, () => string[]> = {
   agent_instructions: () => [],
   ci: () => [],
   dependency_automation: () => [],
+  dependency_vuln_scan: () => [],
   issue_templates: () => [],
 };
 
@@ -1683,6 +1753,7 @@ const SWIFT_TOOLING_LABEL: Record<SwiftGuardrailId, string> = {
   agent_instructions: "A CLAUDE.md/AGENTS.md house-rules file",
   ci: "A CI workflow",
   dependency_automation: "Dependency automation (Dependabot/Renovate)",
+  dependency_vuln_scan: "A dependency vulnerability scan in CI (osv-scanner)",
   commit_lint: "Conventional-commit lint (a commit-msg hook)",
   dead_code_audit: "A dead-code audit (Periphery)",
   issue_templates: "Intent-shaped issue templates",
@@ -1703,6 +1774,7 @@ const SWIFT_CHURN_PLAIN: Record<SwiftGuardrailId, string> = {
   ci: "without CI, nothing independently re-checks what the agent self-reported.",
   dependency_automation:
     "without it dependency bumps pile up as manual busywork and stale-dep bugs reach you instead of an automated PR.",
+  dependency_vuln_scan: VULN_SCAN_CHURN,
   commit_lint: "without it you correct commit message format by hand.",
   dead_code_audit: "without it unused declarations accrete and you spot them by eye.",
   issue_templates:
@@ -1740,6 +1812,7 @@ const SWIFT_PRESCRIPTION_NOTE: Partial<Record<SwiftGuardrailId, () => string[]>>
     "Add `.githooks/commit-msg` rejecting subjects that aren't conventional commits.",
   ],
   dead_code_audit: () => ["Run `periphery scan` in CI on a macOS runner to catch unused code."],
+  dependency_vuln_scan: () => VULN_SCAN_NOTE,
   issue_templates: () => ISSUE_TEMPLATE_NOTE,
 };
 
@@ -1757,5 +1830,6 @@ const SWIFT_INSTALL_STEPS: Record<SwiftGuardrailId, () => string[]> = {
   agent_instructions: () => [],
   ci: () => [],
   dependency_automation: () => [],
+  dependency_vuln_scan: () => [],
   issue_templates: () => [],
 };

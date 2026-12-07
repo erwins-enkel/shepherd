@@ -4,8 +4,9 @@
   // The activity fuse (fuse.ts): a 3px track whose fill every agent activity refills and that
   // burns down over the 8-min stall window. A light sweeps back and forth over what is left of
   // the fill: the shorter the fill, the shorter its run; the more tool calls in the last minute,
-  // the faster it goes; quiet, it drifts. Like every endless animation it rests after 15s
-  // without input (motion-settle), parked at the tip: only an empty fuse means stalled. Vertical (the running row's left
+  // the faster it goes; quiet, it drifts. It rests after 60s without input, or once Shepherd
+  // leaves the foreground (motion-settle, data-settle="long"), parked at the tip: only an empty
+  // fuse means stalled. Vertical (the running row's left
   // edge) fills its parent from the bottom up; horizontal (the chat's working line) is 40px
   // wide and fills from the left. Decorative: the caller carries the recency in text.
   let {
@@ -27,6 +28,7 @@
 <span
   class="fuse {orientation}"
   data-tone={fuse.tone}
+  data-settle="long"
   style:--level={fuse.level}
   style:--intensity={fuse.intensity}
   style:--sweep="{SWEEP_BASE_MS}ms"
@@ -146,8 +148,8 @@
 
   /* The light: a band at one end of a layer the size of the fill, moved by transform only
      (compositor) from that end to the other and back. The playback rate sets its tempo. Its
-     base style parks it at the burning end, so when motion-settle (#3035) rests it after 15s
-     without input, it reads as a brighter tip rather than a stray band. */
+     base style parks it at the burning end, so when motion-settle (#3035) rests it, it reads as a
+     brighter tip rather than a stray band. */
   .scan {
     position: absolute;
     inset: 0;

@@ -12,6 +12,8 @@ export type CtxHead = {
   id: string;
   /** The kind chip (`Issue`, `Epic`, …) — rendered uppercase. */
   kind: string;
+  /** Set the kind chip in amber — an epic. */
+  accent?: boolean;
   state: { label: string; tone: CtxTone };
   /** The row's title, one line, truncated. */
   title: string;
@@ -26,7 +28,8 @@ export type CtxItem = {
   note?: string;
   /** Set the note in mono (it is an identifier). */
   noteMono?: boolean;
-  /** Native tooltip — only for verbatim data such as a steer's text. */
+  /** Native tooltip — only for verbatim data such as a steer's text, or a consequence the label
+   *  can't carry (ending an epic names the queued epic that starts next). */
   title?: string;
   /** Accessible name when the visible label alone doesn't say what the item does. */
   ariaLabel?: string;

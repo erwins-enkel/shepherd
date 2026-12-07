@@ -193,7 +193,7 @@
   <div class="cm-head" id={headId} role="presentation">
     <div class="cm-head-line">
       <span class="cm-id">{model.head.id}</span>
-      <span class="cm-kind">{model.head.kind}</span>
+      <span class="cm-kind" class:accent={model.head.accent}>{model.head.kind}</span>
       <span class="cm-state">
         <span class="cm-dot tone-{model.head.state.tone}" aria-hidden="true"></span>
         {model.head.state.label}
@@ -289,6 +289,11 @@
     border-radius: 2px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
+  }
+  /* An epic's chip reads amber, as the herd's EPIC badge. */
+  .cm-kind.accent {
+    border-color: color-mix(in srgb, var(--color-amber) 55%, var(--color-line-bright));
+    color: var(--color-amber);
   }
   .cm-state {
     display: inline-flex;

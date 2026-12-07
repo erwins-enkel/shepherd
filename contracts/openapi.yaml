@@ -6842,6 +6842,11 @@ components:
         repoPath: { type: string }
         parentIssueNumber: { type: integer }
         parentTitle: { type: string }
+        parentUrl:
+          {
+            type: string,
+            description: "The parent issue's forge URL; absent when the parent could not be read.",
+          }
         source: { $ref: "#/components/schemas/EpicSource" }
         children: { type: array, items: { $ref: "#/components/schemas/EpicChild" } }
         warnings: { type: array, items: { type: string } }
@@ -14581,7 +14586,9 @@ paths:
         another epic runs or is paused, is refused with 409. A queued epic given a status leaves the
         queue first. With requeueLeader=1, a start that supersedes another running or paused epic
         puts that epic at the head of the repo's epic queue with its settings, instead of leaving it
-        behind.
+        behind. With noSupersede=1, status running is refused with 409 like a stop while another
+        epic runs or is paused, so a start never replaces a leader that appeared after the caller
+        looked.
       parameters:
         - name: repo
           in: query
@@ -14595,6 +14602,11 @@ paths:
           in: query
           required: false
           description: '"1" queues the superseded leader at the queue head.'
+          schema: { type: string, enum: ["1"] }
+        - name: noSupersede
+          in: query
+          required: false
+          description: '"1" refuses a start while another epic runs or is paused (409) instead of superseding it.'
           schema: { type: string, enum: ["1"] }
       requestBody:
         required: true
@@ -14614,7 +14626,7 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409":
-          description: 'error is "another epic leads": status idle or paused for an epic that does not lead while another one runs or is paused; or "epic not running": ignoreUsageCeiling true while the resulting run is not running; or "landing locked": a landing change once the epic started (Epic.landingLocked).'
+          description: 'error is "another epic leads": status idle or paused for an epic that does not lead while another one runs or is paused (with noSupersede=1 also status running); or "epic not running": ignoreUsageCeiling true while the resulting run is not running; or "landing locked": a landing change once the epic started (Epic.landingLocked).'
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

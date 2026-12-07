@@ -15714,14 +15714,18 @@ function epicSettingsPlace(
 }
 
 /** One epic leads per repo and only a start supersedes it: stopping or pausing an epic that does
- *  not lead would silently replace the leading run, so the PUT refuses it. */
+ *  not lead would silently replace the leading run, so the PUT refuses it. With `noSupersede`
+ *  (`noSupersede=1`, the context menu's start) a start is refused the same way, so a leader that
+ *  appeared after the caller looked is never replaced. */
 function stopsAnotherEpicsLead(
   store: AppDeps["store"],
   dir: string,
   parentIssueNumber: number,
   patch: EpicRunPatch,
+  noSupersede: boolean,
 ): boolean {
-  if (patch.status === undefined || patch.status === "running") return false;
+  if (patch.status === undefined) return false;
+  if (patch.status === "running" && !noSupersede) return false;
   const leader = leadingRun(store, dir);
   return !!leader && leader.parentIssueNumber !== parentIssueNumber;
 }
@@ -15860,7 +15864,8 @@ async function handleEpicPut({ req, parts, url, deps, token }: Ctx): Promise<Res
   const body = await readJsonBody(req);
   const patch = validateEpicRunPatch(body);
   if (patch === null) return json({ error: "invalid epic run patch" }, 400);
-  if (stopsAnotherEpicsLead(deps.store, dir, parentNumber, patch))
+  const noSupersede = url.searchParams.get("noSupersede") === "1";
+  if (stopsAnotherEpicsLead(deps.store, dir, parentNumber, patch, noSupersede))
     return json({ error: "another epic leads" }, 409);
   const place = epicSettingsPlace(deps.store, dir, parentNumber);
   const base = runForParent(deps.store, dir, parentNumber);

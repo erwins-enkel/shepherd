@@ -299,6 +299,8 @@ export interface Epic {
   repoPath: string;
   parentIssueNumber: number;
   parentTitle: string;
+  /** The parent issue's forge URL; absent when the parent couldn't be read. */
+  parentUrl?: string;
   source: EpicSource;
   children: EpicChild[];
   warnings: string[];

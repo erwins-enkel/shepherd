@@ -730,7 +730,6 @@
   "epicmenu_label": "Epic actions",
   "epicmenu_resume": "Resume",
   "epicmenu_attended": "Approve each start",
-  "epicmenu_attended_title": "Attended mode: Shepherd waits for your approval before it starts each next child issue",
   "epicmenu_stop_confirm": "Really stop?",
   "epicmenu_stop_title": "Starts no new tasks; running sessions finish",
   "relaunch_done": "Relaunched as {desig}",
@@ -3207,7 +3206,6 @@
   "feat_hide_blocked_toggle_title": "Hide blocked issues",
   "feat_hide_blocked_toggle_body": "A \"Hide blocked issues\" toggle now works the same way across the backlog and the New Task issue picker — on by default, it drops any issue labeled as blocked. (Up Next always shows only startable work, so blocked issues never appear there.)",
   "issuemenu_aria": "Actions for issue #{number}",
-  "issuemenu_open": "Open issue",
   "issuemenu_details": "Show details",
   "issuemenu_inject_aria": "Inject steer: {label}",
   "issuedetails_aria": "Details for issue #{number}",
@@ -9753,5 +9751,13 @@
   "operator_assistant_ask_issue": "What is #{number} in {repo} about, is it still current, and how would you approach it?",
   "operator_assistant_ask_issue_running": "How is #{number} in {repo} going, and is the session stuck anywhere?",
   "feat_issue_menu_blocks_title": "One ordered menu on every issue",
-  "feat_issue_menu_blocks_body": "Right-click or long-press an issue in the Repos overview: a context line names the issue, its state and title, then the actions follow in a fixed order. Ask the assistant about the issue (the question lands in the assistant's input, not sent), show its details, start it as a task with one of your issue steers, jump into its running session, or open it on GitHub. Actions that don't fit right now are hidden, not greyed out."
+  "feat_issue_menu_blocks_body": "Right-click or long-press an issue in the Repos overview: a context line names the issue, its state and title, then the actions follow in a fixed order. Ask the assistant about the issue (the question lands in the assistant's input, not sent), show its details, start it as a task with one of your issue steers, jump into its running session, or open it on GitHub. Actions that don't fit right now are hidden, not greyed out.",
+  "ctxmenu_group_run": "Run",
+  "ctxmenu_state_leads": "leads · {merged}/{total}",
+  "ctxmenu_state_awaiting": "awaiting approval",
+  "ctxmenu_state_paused": "paused",
+  "ctxmenu_state_stopped": "stopped",
+  "epic_import_unresolved": "Import incomplete: couldn't link {issues}",
+  "feat_epic_menu_overview_title": "Epic menu in the Repos overview",
+  "feat_epic_menu_overview_body": "Right-click or long-press an epic's header in the Repos overview for the same menu as on its herd group. A context line names the epic, its run state and title. Below it: ask the assistant, show details or diagnose; in the Run group approve the next child, pause, resume or start, take it off the queue, approve every start or import its structure; open it on GitHub; or stop the epic. Starting, resuming and stopping take a second click, and a start never takes over another epic's run."
 }

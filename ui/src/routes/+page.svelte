@@ -1,6 +1,7 @@
 <script module lang="ts">
   import { relaunchFamilyModel, relaunchOverrides } from "./relaunch-payload";
   import { amendTargetState } from "./amend-target";
+  import type { BacklogTarget } from "#lib/components/issues-panel.js";
   import { cleanTerminalCreateInput } from "#lib/format.js";
 </script>
 
@@ -1815,9 +1816,14 @@
   // EPIC badge → open the backlog targeted at that session's repo + epic issue
   // (Issues tab, row expanded + scrolled). Cleared on every backlog close so a
   // normal reopen never re-applies a stale target.
-  let epicTarget = $state<{ repoPath: string; issueNumber: number } | null>(null);
+  let epicTarget = $state<BacklogTarget | null>(null);
   function openEpicInBacklog(repoPath: string, issueNumber: number) {
     epicTarget = { repoPath, issueNumber };
+    showBacklog = true;
+  }
+  // A session menu's "Go to #N" (#3892): the backlog on that issue's own row, in its epic.
+  function openIssueInBacklog(repoPath: string, issueNumber: number, epicParent: number | null) {
+    epicTarget = { repoPath, issueNumber, row: { epicParent } };
     showBacklog = true;
   }
   $effect(() => {
@@ -4258,6 +4264,7 @@
             {onrelaunchElsewhere}
             oncleanTerminal={openCleanTerminal}
             onaskassistant={askAboutSession}
+            onjumpissue={openIssueInBacklog}
             {onvariant}
             {onreplace}
             {oncompare}
@@ -4505,6 +4512,7 @@
               {onrelaunchElsewhere}
               oncleanTerminal={openCleanTerminal}
               onaskassistant={askAboutSession}
+              onjumpissue={openIssueInBacklog}
               {onvariant}
               {onreplace}
               {oncompare}

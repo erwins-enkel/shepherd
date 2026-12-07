@@ -50,7 +50,9 @@
   import { mergeConfirmFromGit } from "./merge-confirm";
   import { MergeConfirmFlow } from "./merge-confirm-flow.svelte";
   import MergeConfirmHost from "./MergeConfirmHost.svelte";
-  import CardMenu from "./CardMenu.svelte";
+  import SessionMenu from "./SessionMenu.svelte";
+  import { sessionMenuState, type SessionMenuInput } from "./context-menu/session-menu";
+  import { firstSafeHttpUrl } from "#lib/url.js";
   import TaskIdButton from "./TaskIdButton.svelte";
   import { longPress } from "./longpress";
   import { inMergeQueue, isMerging } from "./merge-train";
@@ -123,6 +125,7 @@
     onreplace,
     oncleanTerminal,
     onaskassistant,
+    onjumpissue = undefined,
     repoFilter = undefined,
     onrepofilter,
     workingBlocked = {},
@@ -159,28 +162,31 @@
     onopenbrowser?: (id: string) => void;
     // when provided, the row gains a decommission affordance — coarse pointers get
     // the left-swipe gesture, fine pointers a hover-revealed ✕ button, and the
-    // right-click / long-press CardMenu offers it on both
+    // right-click / long-press session menu offers it on both
     ondecommission?: (id: string) => void;
-    // when provided, the right-click / long-press CardMenu gains a Rename action
+    // when provided, the right-click / long-press session menu gains a Rename action
     onrename?: (id: string) => void;
     /** Open the amend-task dialog for this session (#2225). */
     onamend?: (id: string) => void;
-    // when provided, the right-click / long-press CardMenu gains a two-step armed
+    // when provided, the right-click / long-press session menu gains a two-step armed
     // Relaunch action (spawns a fresh replacement + decommissions this session)
     onrelaunch?: (id: string, overrides?: RelaunchOverrides) => void;
-    // when provided, the CardMenu gains a one-click "Relaunch elsewhere" item that
+    // when provided, the session menu gains a one-click "Relaunch elsewhere" item that
     // opens the new-task composer pre-filled from this session (cross-repo relaunch)
     onrelaunchElsewhere?: (id: string) => void;
-    // when provided, the CardMenu gains "Start as variant…" / "Continue with…" items that open
+    // when provided, the session menu gains "Start as variant…" / "Continue with…" items that open
     // the provider/model picker anchored at the passed coords (comparison experiments)
     onvariant?: (id: string, anchor: { x: number; y: number }) => void;
     onreplace?: (id: string, anchor: { x: number; y: number }) => void;
-    // when provided, the CardMenu gains a "Clean terminal in main repo" item (repo-scoped:
+    // when provided, the session menu gains a "Clean terminal in main repo" item (repo-scoped:
     // the handler receives repoPath, not the session id). Hidden on a terminal row itself.
     oncleanTerminal?: (repoPath: string) => void;
-    // when provided, the CardMenu gains an "Ask the assistant" item (#1446): the handler receives
+    // when provided, the session menu gains an "Ask the assistant" item (#1446): the handler receives
     // the desig to ask about. Hidden on a terminal row (no agent to ask about) and an archived one.
     onaskassistant?: (desig: string) => void;
+    /** "Go to #N" in the session menu (#3892): open the Repos overview on the session's issue, in
+     *  its epic when `epicParent` names one. Absent → no item. */
+    onjumpissue?: (repoPath: string, issueNumber: number, epicParent: number | null) => void;
     // active page-level repo filter (selected repo paths); drives the icon's pressed state
     repoFilter?: ReadonlySet<string>;
     // when provided, clicking the inline repo emoji scopes the herd to this repo. Always a
@@ -778,7 +784,7 @@
   // Never for a session mirrored from another machine: resume is not forwarded to it (#2765).
   const resumable = $derived(!session.host && canResume(session));
   // Stranded (herdr-restored husk): a daemon restart left this session's pane a bare shell (#1630).
-  // Gets a distinct inline "agent died — revive" affordance instead of the quiet CardMenu Resume.
+  // Gets a distinct inline "agent died — revive" affordance instead of the quiet session-menu Resume.
   const stranded = $derived(isStrandedLiveness(liveness));
   // One view-model for the inline subline so the template renders a single snippet (no stranded-vs-hold
   // branch in the row markup): stranded wins, else the parked "why" line + its one-click CTA. A Login
@@ -963,7 +969,7 @@
   const stoppable = $derived(
     displayStatus(session, workingBlocked) === "running" && !session.terminal,
   );
-  // Resolved here rather than as a ternary in the <CardMenu> tag: UnitRow's template sits at its
+  // Resolved here rather than as a ternary in the menu's input: UnitRow's template sits at its
   // grandfathered complexity cap (#855), and every inline conditional in the markup counts against
   // it. undefined is what hides the menu item.
   const onStop = $derived(stoppable ? stopFromMenu : undefined);
@@ -995,6 +1001,10 @@
     session.readyToMerge ||
       (git?.state === "open" && dStatus !== "running" && dStatus !== "blocked"),
   );
+  // #3892: "Go to #N" for a session that works on an issue, "Open PR" for one with a PR (only a
+  // safe http(s) URL).
+  const jumpable = $derived(!!onjumpissue && session.issueNumber != null);
+  const prUrl = $derived(git?.number != null ? firstSafeHttpUrl(git.url) : null);
   let hitEl = $state<HTMLButtonElement>();
   let elapsedEl = $state<HTMLSpanElement>();
   let menu = $state<{ x: number; y: number; opener: HTMLElement } | null>(null);
@@ -1023,40 +1033,63 @@
           cleanTerminalAble ||
           repoSettingsAble ||
           askable ||
-          shelvable,
+          shelvable ||
+          jumpable ||
+          !!prUrl,
   );
-  // The menu's items, resolved here rather than as ternaries in the <CardMenu> tag (template cap,
-  // #855). undefined is what hides an item.
+  // The menu's items, resolved here rather than in the template (template cap, #855): undefined is
+  // what hides an item. A mirrored session gets only Stop and Decommission (see `remote`).
   const menuActions = $derived(
     remote
       ? {
-          onstop: onStop,
-          ondecommission: ondecommission ? decommissionFromMenu : undefined,
+          stop: onStop,
+          decommission: ondecommission ? decommissionFromMenu : undefined,
         }
       : {
-          onmergepr: mergeable ? mergeFromMenu : undefined,
-          onready: readyAble ? readyFromMenu : undefined,
-          ready: session.readyToMerge,
-          onstop: onStop,
-          onresume: resumeFromMenu,
-          onaskassistant: onAskAssistant,
-          onrename: onrename ? renameFromMenu : undefined,
-          onamend: onamend ? amendFromMenu : undefined,
-          onpromotedb: promotable ? promoteDbFromMenu : undefined,
-          onrelaunch: relaunchable ? relaunchFromMenu : undefined,
-          onrelaunchTrusted: relaunchTrustedAble ? relaunchTrustedFromMenu : undefined,
-          onrelaunchElsewhere: relaunchElsewhereAble ? relaunchElsewhereFromMenu : undefined,
-          onvariant: variantable ? variantFromMenu : undefined,
-          onreplace: replaceable ? replaceFromMenu : undefined,
-          oncleanTerminal: onCleanTerminal,
-          onreposettings: repoSettingsAble ? repoSettingsFromMenu : undefined,
-          repoName,
-          repoPath: session.repoPath,
-          onshelve: shelvable ? shelveFromMenu : undefined,
-          shelved: !!session.shelved,
-          ondecommission: ondecommission ? decommissionFromMenu : undefined,
+          ask: onAskAssistant,
+          merge: mergeable ? mergeFromMenu : undefined,
+          ready: readyAble ? readyFromMenu : undefined,
+          stop: onStop,
+          resume: resumable ? resumeFromMenu : undefined,
+          amend: onamend ? amendFromMenu : undefined,
+          rename: onrename ? renameFromMenu : undefined,
+          shelve: shelvable ? shelveFromMenu : undefined,
+          relaunch: relaunchable ? relaunchFromMenu : undefined,
+          relaunchTrusted: relaunchTrustedAble ? relaunchTrustedFromMenu : undefined,
+          relaunchElsewhere: relaunchElsewhereAble ? relaunchElsewhereFromMenu : undefined,
+          variant: variantable ? variantFromMenu : undefined,
+          replace: replaceable ? replaceFromMenu : undefined,
+          promoteDb: promotable ? promoteDbFromMenu : undefined,
+          jump: jumpable ? jumpFromMenu : undefined,
+          cleanTerminal: onCleanTerminal,
+          repoSettings: repoSettingsAble ? repoSettingsFromMenu : undefined,
+          openPr: prUrl ? openPrFromMenu : undefined,
+          decommission: ondecommission ? decommissionFromMenu : undefined,
         },
   );
+  // The context line's state reads like the row: its display status, resting since the last
+  // activity, and another machine's name.
+  const menuState = $derived(
+    sessionMenuState({
+      status: dStatus,
+      readyToMerge: session.readyToMerge,
+      idleSince: activity?.lastActivityTs || session.updatedAt,
+      nowMs,
+      host: session.host?.name,
+    }),
+  );
+  const menuInput = $derived<Omit<SessionMenuInput, "repoStatus">>({
+    desig: session.desig,
+    title: session.name || session.prompt,
+    state: menuState,
+    ready: session.readyToMerge,
+    shelved: !!session.shelved,
+    issueNumber: session.issueNumber,
+    prNumber: git?.number ?? null,
+    repoName,
+    host: session.host?.name,
+    actions: menuActions,
+  });
   function openMenuAt(x: number, y: number): boolean {
     if (menu || !hasMenu) return false;
     menu = { x, y, opener: hitEl! };
@@ -1213,6 +1246,15 @@
   function askAssistantFromMenu() {
     menu = null;
     onaskassistant?.(session.desig);
+  }
+  function jumpFromMenu() {
+    menu = null;
+    if (session.issueNumber != null)
+      onjumpissue?.(session.repoPath, session.issueNumber, session.epicParent ?? null);
+  }
+  function openPrFromMenu() {
+    menu = null;
+    if (prUrl) window.open(prUrl, "_blank", "noopener,noreferrer");
   }
 
   function relaunchElsewhereFromMenu() {
@@ -1555,12 +1597,12 @@
 <MergeConfirmHost flow={mergeFlow} />
 
 {#if menu}
-  <CardMenu
+  <SessionMenu
     x={menu.x}
     y={menu.y}
-    {resumable}
     opener={menu.opener}
-    {...menuActions}
+    input={menuInput}
+    repoPath={session.repoPath}
     onclose={() => (menu = null)}
   />
 {/if}

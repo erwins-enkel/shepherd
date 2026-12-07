@@ -277,3 +277,40 @@ test("steady-state polling writes nothing once the conclusion is stamped", () =>
     svc.onGit(s.id, git({ createdAt: 100, headSha: "bbb", checks: "failure" }));
   expect(writes).toBe(1);
 });
+
+// #3892: the Done list's "Open PR" opens the PR a session ended with. The delivery fact freezes the
+// FIRST PR for the metric; archive() keeps the last one Shepherd saw from the git cache it deletes.
+test("archive keeps the session's final PR for the Done list; the delivery fact keeps the first", () => {
+  const { store, svc } = harness();
+  const s = store.create(base);
+  const first = git({ number: 41, url: "https://github.com/o/r/pull/41", createdAt: 100 });
+  svc.onGit(s.id, first);
+  store.putSessionGitCache(s.id, first);
+  const final = git({ number: 42, url: "https://github.com/o/r/pull/42", createdAt: 200 });
+  svc.onGit(s.id, final);
+  store.putSessionGitCache(s.id, final);
+
+  store.archive(s.id, "merged");
+
+  expect(store.archivedPrs([s.id]).get(s.id)).toEqual({
+    number: 42,
+    url: "https://github.com/o/r/pull/42",
+  });
+  const [fact] = store.listMergedDeliveryFacts(0);
+  expect(fact!.prNumber).toBe(41);
+  expect(store.getSessionGitCache(s.id)).toBeNull();
+});
+
+test("archive keeps nothing for a PR-less session or a cache row with a non-http(s) URL", () => {
+  const { store } = harness();
+  const odd = store.create(base);
+  // The persisted-git parser rejects the whole row, so no unsafe URL can reach the Done list.
+  store.putSessionGitCache(odd.id, git({ number: 7, url: "javascript:alert(1)" }));
+  const none = store.create({ ...base, branch: "shepherd/none" });
+  store.putSessionGitCache(none.id, git({ state: "none", number: undefined }));
+  store.archive(odd.id);
+  store.archive(none.id);
+  const prs = store.archivedPrs([odd.id, none.id]);
+  expect(prs.has(odd.id)).toBe(false);
+  expect(prs.has(none.id)).toBe(false);
+});

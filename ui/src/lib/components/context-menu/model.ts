@@ -39,8 +39,14 @@ export type CtxItem = {
   checked?: boolean;
   /** Present → two-click: the first click arms the item and shows this question. */
   confirm?: string;
+  /** Non-clickable lines right beneath the item that describe it (a repo's short status and its
+   *  hints under "Repo settings …"). */
+  lines?: CtxLine[];
   onselect: () => void;
 };
+
+/** A non-clickable line under an item; `warn` sets it in the warning colour with a ⚠. */
+export type CtxLine = { key: string; text: string; warn?: boolean };
 
 export type CtxGroup = {
   key: string;
@@ -55,6 +61,8 @@ export type CtxModel = {
   groups: CtxGroup[];
   /** The separated, red block at the end. */
   danger?: CtxItem[];
+  /** A non-clickable closing line below everything (what the menu can't offer here, and why). */
+  foot?: string;
 };
 
 /** How long an armed two-click item waits for its second click. */

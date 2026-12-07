@@ -335,4 +335,103 @@ describe("ContextMenu", () => {
       expect(vi.getTimerCount()).toBe(0);
     });
   });
+
+  describe("lines and foot", () => {
+    const withLines = () =>
+      model({
+        groups: [
+          {
+            key: "open",
+            items: [
+              item("settings", {
+                label: "Repo settings",
+                lines: [
+                  { key: "status", text: "review · codex · manual" },
+                  { key: "hint", text: "No PR CI", warn: true },
+                ],
+              }),
+              item("pr"),
+            ],
+          },
+        ],
+        foot: "Everything else only on mac-mini itself.",
+      });
+
+    it("renders an item's lines beneath it, describing it, and a foot line at the end", async () => {
+      await render(ContextMenu, props({ model: withLines() }));
+      const settings = items()[0]!;
+      const lines = Array.from(document.querySelectorAll<HTMLElement>(".cm-line"));
+      expect(lines.map((l) => l.textContent?.trim())).toEqual([
+        "review · codex · manual",
+        "⚠ No PR CI",
+      ]);
+      expect(lines[1]!.classList.contains("warn")).toBe(true);
+      // Directly beneath their item, before the next one.
+      expect(settings.nextElementSibling).toBe(lines[0]);
+      expect(lines[1]!.nextElementSibling).toBe(items()[1]);
+      expect(settings.getAttribute("aria-describedby")!.split(" ")).toEqual(lines.map((l) => l.id));
+      const foot = document.querySelector<HTMLElement>(".cm-foot")!;
+      expect(foot.textContent).toBe("Everything else only on mac-mini itself.");
+      expect(menu().lastElementChild).toBe(foot);
+      expect(menu().getAttribute("aria-describedby")).toContain(foot.id);
+    });
+
+    it("lines and foot are not menu items: the keyboard skips them", async () => {
+      await render(ContextMenu, props({ model: withLines() }));
+      await expect.poll(focusedLabel).toBe("Repo settings");
+      await userEvent.keyboard("{ArrowDown}");
+      expect(focusedLabel()).toBe("Item pr");
+      await userEvent.keyboard("{ArrowDown}");
+      expect(focusedLabel()).toBe("Repo settings");
+      expect(page.getByRole("menuitem").elements()).toHaveLength(2);
+    });
+
+    it("renders no foot without one", async () => {
+      await render(ContextMenu, props());
+      expect(document.querySelector(".cm-foot")).toBeNull();
+      expect(menu().getAttribute("aria-describedby")).not.toContain("foot");
+    });
+  });
+
+  // A live host rebuilds the model on every poll (a session row's menu): neither the menu's
+  // place nor the operator's keyboard focus may move with it.
+  describe("placement stability", () => {
+    const nearRight = () => ({ x: window.innerWidth - 20, y: 40 });
+    const wide = () =>
+      model({
+        groups: [
+          {
+            key: "g",
+            items: [
+              item("a", { label: "Relaunch in another repo…" }),
+              item("b", { label: "Clean terminal in main repo" }),
+              item("c"),
+            ],
+          },
+        ],
+      });
+    const place = () => ({ left: menu().style.left, top: menu().style.top });
+
+    it("opens near the right edge at its natural width, fully inside the viewport", async () => {
+      await render(ContextMenu, props({ ...nearRight(), model: wide() }));
+      await expect
+        .poll(() => menu().getBoundingClientRect().right)
+        .toBeLessThanOrEqual(window.innerWidth - 8);
+      const heights = items().map((b) => b.getBoundingClientRect().height);
+      expect(Math.max(...heights)).toBeLessThanOrEqual(Math.min(...heights) + 1);
+    });
+
+    it("a rebuilt model neither moves the menu nor steals focus", async () => {
+      const view = await render(ContextMenu, props({ ...nearRight(), model: wide() }));
+      await expect.poll(focusedLabel).toBe("Relaunch in another repo…");
+      await expect
+        .poll(() => menu().getBoundingClientRect().right)
+        .toBeLessThanOrEqual(window.innerWidth - 8);
+      const before = place();
+      items()[2]!.focus();
+      for (let i = 0; i < 3; i++) await view.rerender(props({ ...nearRight(), model: wide() }));
+      expect(place()).toEqual(before);
+      expect(focusedLabel()).toBe("Item c");
+    });
+  });
 });

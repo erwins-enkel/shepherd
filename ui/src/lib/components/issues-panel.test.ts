@@ -31,6 +31,9 @@ import {
   assignedOthers,
   buildIssueRows,
   blockerRowKey,
+  issueRowKey,
+  childKey,
+  epicKey,
   epicRunLayout,
   stepSelection,
   resolveSelection,
@@ -1054,5 +1057,16 @@ describe("shortcutHints (#2639)", () => {
         m.issuespanel_hint_esc(),
       ].join(" · "),
     );
+  });
+});
+
+describe("issueRowKey (#3892)", () => {
+  const epics = new Set([10]);
+  it("a child row under its parent", () => {
+    expect(issueRowKey(12, 10, epics)).toBe(childKey(10, 12));
+  });
+  it("an epic's own row, else a single's", () => {
+    expect(issueRowKey(10, null, epics)).toBe(epicKey(10));
+    expect(issueRowKey(7, null, epics)).toBe("s:7");
   });
 });

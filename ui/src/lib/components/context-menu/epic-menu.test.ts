@@ -91,6 +91,19 @@ const find = (model: CtxModel, key: string) =>
     .find((i) => i.key === key);
 
 describe("epicContextModel", () => {
+  // #3892: a closed epic the Repos overview fetched only so a session's "Go to #N" reaches its
+  // child. Starting it would reset its completion, so nothing that runs or ends it is offered.
+  it("readOnly: no run or danger block even where an idle epic could start; reads closed", () => {
+    const idle = epic({ status: "idle" }, { source: "markdown", parentUrl: PARENT_URL });
+    const free = drain({ epicParent: null, runSummary: summary({ leadingEpic: null }) });
+    expect(keys(build({ epic: idle, drain: free }))).toContain("start");
+
+    const model = build({ epic: idle, drain: free, readOnly: true });
+    expect(keys(model)).toEqual(["ask", "details", "diagnose", "github"]);
+    expect(model.danger).toEqual([]);
+    expect(model.head.state).toEqual({ label: m.ctxmenu_state_closed(), tone: "done" });
+  });
+
   it("orders understand → run → open → danger", () => {
     const model = build({
       epic: epic({ mode: "attended" }, { source: "markdown", parentUrl: PARENT_URL }),

@@ -2371,6 +2371,11 @@ export interface Session {
    *  {@link GitState.issueUrl}, keyed by active session id and absent once archived. Same
    *  semantic URL, two distinct population paths; neither is a single source of truth. */
   issueUrl?: string;
+  /** The PR the session had when it was archived, and its http(s) URL (#3892). Populated
+   *  **only** by the Done-list endpoint, like {@link issueUrl}; a live session's PR is its
+   *  {@link GitState}. */
+  prNumber?: number;
+  prUrl?: string;
   lastState: string;
   createdAt: number;
   updatedAt: number;

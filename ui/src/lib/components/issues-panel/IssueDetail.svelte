@@ -63,6 +63,7 @@
     onchildmenu = undefined,
     onselectepic = undefined,
     onstartchild = undefined,
+    readOnly = false,
     sessionInfo = undefined,
     issueSession = undefined,
   }: {
@@ -96,6 +97,9 @@
     onselectepic?: (parent: number) => void;
     /** Open the New Task dialog for an epic child outside the epic's order. */
     onstartchild?: (parent: number, child: number) => void;
+    /** A closed epic fetched only to reach a child, or one of its children (#3892): no run
+     *  control, no import, no "start anyway" — nothing that would start or change it. */
+    readOnly?: boolean;
     /** A session and its PR state from the store, by id; null when unknown. */
     sessionInfo?: (id: string) => { session: Session; git?: GitState } | null;
     /** The live session working an issue of this repo, by issue number. */
@@ -103,6 +107,13 @@
   } = $props();
 
   let showDiag = $state(false);
+
+  // "Start anyway" on a child — never on a read-only one (#3892).
+  const startAnyway = $derived(
+    selection.kind === "child" && onstartchild && !readOnly
+      ? () => onstartchild(selection.parent, selection.child.number)
+      : undefined,
+  );
 
   /** The reading view's width from which text and controls sit side by side. */
   const WIDE_FROM = 760;
@@ -186,7 +197,7 @@
   const menu = $derived(
     selection.kind === "epic"
       ? {
-          canImport: (epic?.source ?? epicSummary?.source) === "markdown",
+          canImport: !readOnly && (epic?.source ?? epicSummary?.source) === "markdown",
           onimport: () => {
             const parent = head.number;
             importEpic(repoPath, parent).catch(() =>
@@ -230,19 +241,21 @@
            box only sticks within its parent, so this wrapper is the full height of the row
            (wide) or dissolves into the body (stacked). -->
       <div class="aside">
-        <EpicRunControl
-          {repoPath}
-          parent={selection.issue.number}
-          {epic}
-          {drain}
-          {othersFlag}
-          {titleFor}
-          {epicSummaryFor}
-          {onselectepic}
-          {onopensession}
-          {onopenautomation}
-          {sessionInfo}
-        />
+        {#if !readOnly}
+          <EpicRunControl
+            {repoPath}
+            parent={selection.issue.number}
+            {epic}
+            {drain}
+            {othersFlag}
+            {titleFor}
+            {epicSummaryFor}
+            {onselectepic}
+            {onopensession}
+            {onopenautomation}
+            {sessionInfo}
+          />
+        {/if}
         <EpicTimingDetail {epic} {nowMs} slots={drain?.max ?? null} {onopenautomation} />
       </div>
       <div class="flow-row">
@@ -279,7 +292,7 @@
           {drain}
           {live}
           {titleFor}
-          onstartanyway={onstartchild ? () => onstartchild(parent, child.number) : undefined}
+          onstartanyway={startAnyway}
           onselectepic={onselectepic ? () => onselectepic(parent) : undefined}
           onselectchild={onselectchild ? (n) => onselectchild(parent, n) : undefined}
           {onopensession}

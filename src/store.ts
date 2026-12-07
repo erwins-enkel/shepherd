@@ -5661,9 +5661,13 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     const now = Date.now();
     const s = reason === "merged" ? this.get(id) : null;
     this.db.transaction(() => {
+      // The PR as Shepherd last saw it, kept before the git cache below goes (#3892). The delivery
+      // fact keeps the FIRST PR; this is the one the session ended with.
+      const pr = this.sessionGitCachePr(id);
       this.db.run(
-        `UPDATE sessions SET status='archived', archivedAt=?, archiveReason=?, updatedAt=? WHERE id=? AND status!='archived'`,
-        [now, reason, now, id],
+        `UPDATE sessions SET status='archived', archivedAt=?, archiveReason=?, updatedAt=?,
+           archivedPrNumber=?, archivedPrUrl=? WHERE id=? AND status!='archived'`,
+        [now, reason, now, pr?.number ?? null, pr?.url ?? null, id],
       );
       if (s)
         this.upsertDeliveryFact({
@@ -5811,6 +5815,35 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       })();
     }
     return result;
+  }
+
+  /** The PR number and http(s) URL in a session's git cache, whatever its status; null without one. */
+  private sessionGitCachePr(sessionId: string): { number: number; url: string | null } | null {
+    const row = this.db
+      .query(`SELECT gitJson FROM session_git_cache WHERE sessionId = ?`)
+      .get(sessionId) as { gitJson: string } | null;
+    const git = row ? parsePersistedGitState(row.gitJson) : null;
+    if (git?.number == null) return null;
+    return { number: git.number, url: isWebUrl(git.url) ? git.url : null };
+  }
+
+  /** The PR each archived session had when it was archived (#3892), by id; sessions without one
+   *  are absent. */
+  archivedPrs(ids: string[]): Map<string, { number: number; url: string | null }> {
+    const out = new Map<string, { number: number; url: string | null }>();
+    if (!ids.length) return out;
+    const rows = this.db
+      .query(
+        `SELECT id, archivedPrNumber, archivedPrUrl FROM sessions
+         WHERE id IN (SELECT value FROM json_each(?)) AND archivedPrNumber IS NOT NULL`,
+      )
+      .all(JSON.stringify(ids)) as {
+      id: string;
+      archivedPrNumber: number;
+      archivedPrUrl: string | null;
+    }[];
+    for (const r of rows) out.set(r.id, { number: r.archivedPrNumber, url: r.archivedPrUrl });
+    return out;
   }
 
   deleteSessionGitCache(sessionId: string): void {
@@ -8599,6 +8632,10 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("researchStartHead", `researchStartHead TEXT`);
     add("researchResultUrl", `researchResultUrl TEXT`);
     add("researchIssuePublication", `researchIssuePublication TEXT`);
+    // The PR a session had when it was archived (#3892), for the Done list's "Open PR": `archive()`
+    // copies it from the git cache it deletes. Not in `READ_COLS`; read through `archivedPrs`.
+    add("archivedPrNumber", `archivedPrNumber INTEGER`);
+    add("archivedPrUrl", `archivedPrUrl TEXT`);
     // Settled clock (#1156): when the session last stopped working. Written ONLY by `update()`
     // (which derives it from the status transition) and `setSettledAt`. Nullable — null means
     // "never settled", never "settled at epoch 0".

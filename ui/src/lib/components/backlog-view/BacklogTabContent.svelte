@@ -12,6 +12,7 @@
     TaskRunSeed,
   } from "#lib/types.js";
   import IssuesPanel from "../IssuesPanel.svelte";
+  import type { BacklogTarget, RevealIssue } from "../issues-panel";
   import PrsPanel from "../PrsPanel.svelte";
   import ActionsPanel from "../ActionsPanel.svelte";
   import ReadinessPanel from "../ReadinessPanel.svelte";
@@ -62,7 +63,7 @@
     onadopt: (repoPath: string, prompt: string) => void;
     epics?: Record<string, Epic>;
     inTrainPrs?: Set<string>;
-    target?: { repoPath: string; issueNumber: number } | null;
+    target?: BacklogTarget | null;
     drain?: Record<string, DrainStatus>;
     mobile?: boolean;
     taskDefaults?: TaskRunDefaults;
@@ -80,6 +81,13 @@
     /** Switch to the Readiness tab (the bootstrap exit's must-haves live there). */
     onopenreadiness?: () => void;
   } = $props();
+
+  // The EPIC badge expands its epic; a session menu's "Go to #N" selects the issue's own row (#3892).
+  const repoTarget = $derived(target && target.repoPath === selectedPath ? target : null);
+  const expandEpic = $derived(repoTarget && !repoTarget.row ? repoTarget.issueNumber : null);
+  const revealIssue = $derived<RevealIssue | null>(
+    repoTarget?.row ? { number: repoTarget.issueNumber, parent: repoTarget.row.epicParent } : null,
+  );
 </script>
 
 <!-- #3112: an active-bootstrap repo shows where it stands and its next step above every tab. -->
@@ -96,7 +104,8 @@
     {onaskassistant}
     {epics}
     drain={drain?.[selectedPath] ?? null}
-    expandEpic={target && target.repoPath === selectedPath ? target.issueNumber : null}
+    {expandEpic}
+    {revealIssue}
     {mobile}
     {taskDefaults}
     {onopensession}

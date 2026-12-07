@@ -2,12 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "../../app.css";
-import type { Issue, EpicSummary, Epic, Session, Steer } from "#lib/types.js";
+import type { Issue, EpicSummary, Epic, Session, Steer, DrainStatus } from "#lib/types.js";
 import { m } from "#lib/paraglide/messages.js";
 import {
   listIssues,
   getEpics,
   getEpic,
+  getIssue,
   getGithubRateLimit,
   putIssueFilter,
   updateEpic,
@@ -32,6 +33,8 @@ vi.mock("#lib/api.js", async (importOriginal) => {
     listIssues: vi.fn(),
     getEpics: vi.fn(),
     getEpic: vi.fn(),
+    // A session menu's "Go to #N" (#3892) reads an issue the open list lacks.
+    getIssue: vi.fn(async () => null),
     getGithubRateLimit: vi.fn(),
     // The epic menu's run actions and diagnosis (#3890).
     updateEpic: vi.fn(async () => ({})),
@@ -3756,5 +3759,220 @@ describe("IssuesPanel epic-child menu (#3891)", () => {
     await expect.poll(() => selected("c:30:31")).toBe("true");
     await expect.poll(() => scroll.mock.contexts.includes(option("c:30:31")!)).toBe(true);
     expect(option("s:40")).not.toBeNull();
+  });
+});
+
+// A session menu's "Go to #N" (#3892): the Repos overview opens on the issue's own row — a single,
+// a filtered or closed one, or an epic child (its epic expanded), also when the session doesn't
+// know the epic or the epic is closed. A closed epic shown this way offers nothing that runs it.
+describe("IssuesPanel revealIssue (#3892)", () => {
+  const mockGetIssue = vi.mocked(getIssue);
+  const issue = (number: number, title: string, labels: string[] = []): Issue => ({
+    number,
+    title,
+    body: "",
+    url: `https://gh/o/r/issues/${number}`,
+    labels,
+    createdAt: 0,
+    assignees: [],
+  });
+  const kid = (
+    number: number,
+    order: number,
+    over: Partial<Epic["children"][number]> = {},
+  ): Epic["children"][number] => ({
+    number,
+    title: `Child ${number}`,
+    url: `https://gh/o/r/issues/${number}`,
+    order,
+    body: "",
+    blockedBy: [],
+    state: "ready",
+    sessionId: null,
+    prNumber: null,
+    issueClosed: false,
+    claimed: false,
+    ...over,
+  });
+  const record = (repoPath: string, parentIssueNumber: number): Epic => ({
+    repoPath,
+    parentIssueNumber,
+    parentTitle: `Epic ${parentIssueNumber}`,
+    source: "native",
+    children: [kid(31, 1, { state: "merged" }), kid(32, 2), kid(33, 3)],
+    warnings: [],
+    run: { repoPath, parentIssueNumber, mode: "auto", status: "idle" },
+  });
+  const summary30: EpicSummary = {
+    parentIssueNumber: 30,
+    parentTitle: "Epic 30",
+    merged: 1,
+    total: 3,
+    status: "idle",
+    source: "native",
+  };
+  function seed(issues: Issue[], epics: EpicSummary[] = [summary30], subIssues = [31, 32, 33]) {
+    mockListIssues.mockResolvedValue({ slug: "o/r", webUrl: null, viewer: null, issues });
+    mockGetEpics.mockResolvedValue({ epics, subIssues });
+  }
+  const openList = (active: number[] = []) => [
+    issue(30, "Epic 30", active.includes(30) ? [ACTIVE_LABEL] : []),
+    issue(32, "Child 32"),
+    issue(33, "Child 33"),
+    issue(40, "Single 40", active.includes(40) ? [ACTIVE_LABEL] : []),
+  ];
+  const selected = (key: string) => option(key)?.getAttribute("aria-selected");
+  function deferred<T>() {
+    let resolve!: (v: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+  }
+  const renderAt = (number: number, parent: number | null, extra: Record<string, unknown> = {}) =>
+    render(IssuesPanel, {
+      repoPath: "/repo",
+      onnewtask: noop,
+      revealIssue: { number, parent },
+      ...extra,
+    });
+
+  beforeEach(() => {
+    mockGetIssue.mockReset();
+    mockGetIssue.mockResolvedValue(null);
+    mockEpic.mockImplementation(async (repoPath: string, parent: number) =>
+      record(repoPath, parent),
+    );
+  });
+
+  it("selects a listed single's row and scrolls it into view", async () => {
+    seed(openList());
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    await renderAt(40, null);
+    await expect.poll(() => selected("s:40")).toBe("true");
+    await expect.poll(() => scroll.mock.contexts.includes(option("s:40")!)).toBe(true);
+    // The reveal decides what opens: no epic is expanded by default.
+    expect(option("c:30:32")).toBeNull();
+  });
+
+  it("stale parent metadata: an epic that no longer lists the issue → its own row", async () => {
+    seed(openList());
+    await renderAt(40, 30);
+    await expect.poll(() => selected("s:40")).toBe("true");
+  });
+
+  it("reaches a single that a filter hides", async () => {
+    pushIssueFilter({ hideActive: true });
+    seed(openList([40]));
+    await renderAt(40, null);
+    await expect.poll(() => selected("s:40")).toBe("true");
+  });
+
+  it("shows and selects a closed single in a repo with no open issues", async () => {
+    seed([], [], []);
+    mockGetIssue.mockResolvedValue(issue(50, "Closed 50"));
+    await renderAt(50, null);
+    await expect.poll(() => selected("s:50")).toBe("true");
+    expect(mockGetIssue).toHaveBeenCalledWith("/repo", 50);
+    expect(document.querySelector(".issues-list")!.textContent).not.toContain(
+      m.common_no_open_issues(),
+    );
+  });
+
+  it("an epic child: waits for the cold record, then expands the epic and selects the child", async () => {
+    pushIssueFilter({ hideActive: true });
+    seed(openList([30]));
+    const pending = deferred<Epic>();
+    mockEpic.mockImplementation(() => pending.promise);
+    await renderAt(32, 30);
+    await expect.poll(() => mockEpic.mock.calls.length).toBeGreaterThan(0);
+    // The filter hides the epic, and nothing is selected while its record loads.
+    expect(option("e:30")).toBeNull();
+    expect(document.querySelector("[aria-selected='true']")).toBeNull();
+
+    pending.resolve(record("/repo", 30));
+    await expect.poll(() => selected("c:30:32")).toBe("true");
+    expect(option("e:30")).not.toBeNull();
+    // An open epic's ready child keeps "start anyway", and the epic its run control.
+    await expect
+      .element(page.getByRole("button", { name: m.childrun_start_anyway() }))
+      .toBeInTheDocument();
+    await selectRow("e:30");
+    await expect.poll(() => document.querySelector(".issue-detail .run-control")).not.toBeNull();
+  });
+
+  it("an epic child without parent metadata, its epic filtered: found through the epic records", async () => {
+    pushIssueFilter({ hideActive: true });
+    seed(openList([30]));
+    await renderAt(33, null);
+    await expect.poll(() => selected("c:30:33")).toBe("true");
+    expect(option("e:30")).not.toBeNull();
+    expect(mockEpic).toHaveBeenCalledWith("/repo", 30);
+  });
+
+  it("a Done row's child of a closed epic: the epic shows, read-only, with the child selected", async () => {
+    seed([], [], []);
+    mockGetIssue.mockImplementation(async (_repo: string, n: number) =>
+      n === 30 ? issue(30, "Epic 30") : null,
+    );
+    // A drain that would let an open, idle epic start.
+    const drain = {
+      repoPath: "/repo",
+      enabled: true,
+      paused: false,
+      reason: null,
+      detail: null,
+      queued: 0,
+      inFlight: 0,
+      max: 1,
+      epicParent: null,
+      runSummary: {
+        leadingEpic: null,
+        windingDown: [],
+        slots: { used: 0, max: 1, holders: [] },
+        next: [],
+        after: [],
+      },
+    } as unknown as DrainStatus;
+    await renderAt(32, 30, { drain });
+
+    await expect.poll(() => selected("c:30:32")).toBe("true");
+    expect(option("e:30")).not.toBeNull();
+    // The child is selectable; its detail offers no "start anyway".
+    await expect.poll(() => document.querySelector(".issue-detail")).not.toBeNull();
+    expect(page.getByRole("button", { name: m.childrun_start_anyway() }).query()).toBeNull();
+
+    // The epic's menu: no Start / Resume / Pause / End, and it reads closed.
+    window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
+    option("e:30")!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+    );
+    const menu = () => document.querySelector<HTMLElement>(".ctx-menu");
+    await expect.poll(menu).not.toBeNull();
+    const labels = Array.from(menu()!.querySelectorAll(".cm-label")).map((l) => l.textContent);
+    for (const run of [m.epic_start(), m.epicmenu_resume(), m.epic_pause(), m.epic_stop()])
+      expect(labels).not.toContain(run);
+    expect(menu()!.querySelector(".cm-heading")).toBeNull();
+    expect(menu()!.querySelector(".cm-head")!.textContent).toContain(m.ctxmenu_state_closed());
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(menu).toBeNull();
+
+    // Selecting the epic shows no run control.
+    await selectRow("e:30");
+    await expect.poll(() => document.querySelector(".issue-detail")).not.toBeNull();
+    expect(document.querySelector(".issue-detail .run-control")).toBeNull();
+  });
+
+  it("a result that lands after a repo switch commits nothing", async () => {
+    seed([], [], []);
+    const pending = deferred<Issue | null>();
+    mockGetIssue.mockImplementation(() => pending.promise);
+    const view = await renderAt(50, null);
+    await expect.poll(() => mockGetIssue.mock.calls.length).toBe(1);
+
+    await view.rerender({ repoPath: "/other", onnewtask: noop, revealIssue: null });
+    await expect.poll(() => mockListIssues.mock.calls.some(([rp]) => rp === "/other")).toBe(true);
+    pending.resolve(issue(50, "Closed 50"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(option("s:50")).toBeNull();
+    expect(document.querySelector("[aria-selected='true']")).toBeNull();
   });
 });

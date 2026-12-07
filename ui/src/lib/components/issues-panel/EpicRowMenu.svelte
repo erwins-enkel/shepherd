@@ -27,6 +27,7 @@
     epic = undefined,
     summary = undefined,
     drain = null,
+    readOnly = false,
     onaskassistant = undefined,
     onclose,
   }: {
@@ -36,6 +37,8 @@
     summary?: EpicSummary;
     /** The repo's drain; null when unknown. */
     drain?: DrainStatus | null;
+    /** A closed epic fetched only to reach a child (#3892): read-only. */
+    readOnly?: boolean;
     /** Open the assistant with this question typed in (not sent); absent → no item. */
     onaskassistant?: (question: string) => void;
     onclose: () => void;
@@ -65,6 +68,7 @@
     {summary}
     issueUrl={menu.issue.url}
     {drain}
+    {readOnly}
     x={menu.x}
     y={menu.y}
     opener={menu.opener}

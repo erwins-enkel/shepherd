@@ -20,14 +20,22 @@ public enum ArtifactRowRules {
         return URL(string: artifact.url)
     }
 
-    /// `latestArtifact`: the most recently published artifact with a valid link; a later entry
-    /// wins a tie. Nil without one, or once the operator hid them all (#3877) — a new url
-    /// arrives without `hiddenAt` and shows it again.
-    public static func latest(_ artifacts: [SessionArtifact]?) -> SessionArtifact? {
+    /// `rowArtifacts`: the artifacts with a valid link, newest first; a later entry wins a tie.
+    /// Empty without one, or once the operator hid them all (#3877) — a new url arrives without
+    /// `hiddenAt` and shows them again.
+    public static func shown(_ artifacts: [SessionArtifact]?) -> [SessionArtifact] {
         let shown = (artifacts ?? []).filter { url($0) != nil }
-        guard shown.contains(where: { $0.hiddenAt == nil }) else { return nil }
-        return shown.enumerated().max { ($0.element.updatedAt, $0.offset) < ($1.element.updatedAt, $1.offset) }?.element
+        guard shown.contains(where: { $0.hiddenAt == nil }) else { return [] }
+        return shown.enumerated()
+            .sorted { ($0.element.updatedAt, $0.offset) > ($1.element.updatedAt, $1.offset) }
+            .map(\.element)
     }
+
+    /// `latestArtifact`: the most recently published artifact the rows show.
+    public static func latest(_ artifacts: [SessionArtifact]?) -> SessionArtifact? { shown(artifacts).first }
+
+    /// The ⋯ menu's "Earlier artifacts" (#3879): every shown artifact but the newest, newest first.
+    public static func earlier(_ artifacts: [SessionArtifact]?) -> [SessionArtifact] { Array(shown(artifacts).dropFirst()) }
 
     /// The merge card wins; the artifact card shows only without it.
     public static func surface(_ artifacts: [SessionArtifact]?, mergeCard: Bool) -> Surface {
@@ -38,6 +46,12 @@ public enum ArtifactRowRules {
     /// "Fassung 3 · vor 5 Min."
     public static func facts(_ artifact: SessionArtifact, now: Date = Date()) -> String {
         L.t("artifactrow_menu_facts", String(artifact.versions), when(artifact, now: now))
+    }
+
+    /// The card's facts line: "Fassung 3 · vor 5 Min." for one artifact, "Neuestes von 4 · vor
+    /// 5 Min." once there are several (#3879).
+    public static func cardFacts(_ artifact: SessionArtifact, count: Int, now: Date = Date()) -> String {
+        count > 1 ? L.t("native_ios_artifact_newest_facts", String(count), when(artifact, now: now)) : facts(artifact, now: now)
     }
 
     /// VoiceOver: the title, then version and age.

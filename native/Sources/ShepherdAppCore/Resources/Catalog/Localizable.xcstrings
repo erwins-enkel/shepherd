@@ -618,6 +618,23 @@
         }
       }
     },
+    "artifactrow_chat_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Aufruf liegt nicht im geladenen Chat-Verlauf. Ältere Aufrufe stehen im Verlauf des Terminals."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That call isn't in the loaded Chat history. Older calls stay in the Terminal's scrollback."
+          }
+        }
+      }
+    },
     "artifactrow_copy": {
       "extractionState": "manual",
       "localizations": {
@@ -631,6 +648,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy link"
+          }
+        }
+      }
+    },
+    "artifactrow_hidden_toast": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artefakte für diese Sitzung ausgeblendet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artifacts hidden for this session"
+          }
+        }
+      }
+    },
+    "artifactrow_hide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für diese Sitzung ausblenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide for this session"
+          }
+        }
+      }
+    },
+    "artifactrow_hide_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artefakte konnten nicht ausgeblendet werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't hide the artifacts"
           }
         }
       }
@@ -670,6 +738,23 @@
         }
       }
     },
+    "artifactrow_menu_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artefakte dieser Sitzung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artifacts of this session"
+          }
+        }
+      }
+    },
     "artifactrow_more_aria": {
       "extractionState": "manual",
       "localizations": {
@@ -683,6 +768,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "More artifact actions"
+          }
+        }
+      }
+    },
+    "artifactrow_pr_menu_hide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artefakt für diese Sitzung ausblenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide artifact for this session"
+          }
+        }
+      }
+    },
+    "artifactrow_pr_menu_show": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Artefakt im Chat zeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show artifact in Chat"
+          }
+        }
+      }
+    },
+    "artifactrow_show_in_chat": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Chat zeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Chat"
           }
         }
       }
@@ -18164,6 +18300,59 @@
           "stringUnit": {
             "state": "translated",
             "value": "Server default"
+          }
+        }
+      }
+    },
+    "native_ios_artifact_count": {
+      "comment": "%1$@ = n",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ Artefakte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ artifacts"
+          }
+        }
+      }
+    },
+    "native_ios_artifact_earlier": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frühere Artefakte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier artifacts"
+          }
+        }
+      }
+    },
+    "native_ios_artifact_newest_facts": {
+      "comment": "%1$@ = n, %2$@ = when",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuestes von %1$@ · %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newest of %1$@ · %2$@"
           }
         }
       }

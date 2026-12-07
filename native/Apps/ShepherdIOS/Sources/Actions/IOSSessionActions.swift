@@ -115,6 +115,8 @@ struct IOSActionOperations {
     var reply: (String, String) async throws -> Void = { _, _ in }
     /// The repo's autopilot default, for sessions without their own override.
     var repoAutopilot: (String) async throws -> Bool = { _ in false }
+    /// "Hide for this session" for the artifact rows (#3879): server state, so it holds on every client.
+    var hideArtifacts: (String) async throws -> Void = { _ in }
 
     static func live(_ store: SessionStore) -> Self {
         let client = store.client
@@ -132,7 +134,8 @@ struct IOSActionOperations {
             closePR: { try await client.closePR(sessionID: $0) },
             archive: { try await store.archive(id: $0, reap: $1) },
             reply: { try await client.replySession(id: $0, text: $1) },
-            repoAutopilot: { try await client.getRepoConfig(repo: $0).autopilotEnabled })
+            repoAutopilot: { try await client.getRepoConfig(repo: $0).autopilotEnabled },
+            hideArtifacts: { try await store.hideArtifacts(id: $0) })
     }
 }
 
@@ -600,6 +603,17 @@ final class IOSSessionActionState {
         }, failureCopy: { _ in L.t("gitrail_review_failed") },
             isCurrent: { self.allowsWrites && self.readSession()?.id == session.id })
         if ok, skipped { outcome.note = .warning(L.t("gitrail_review_skipped")) }
+    }
+
+    /// "Hide for this session" (#3879, web `hideArtifacts`): the artifact card or row goes on
+    /// every client until a new artifact arrives. A failure shows in the card.
+    func hideArtifacts() async {
+        guard allowsWrites, !busy, let session = readSession() else { return }
+        mergeError = nil; outcome.note = nil
+        let ok = await command.run({ try await operations.hideArtifacts(session.id) },
+            failureCopy: { _ in L.t("artifactrow_hide_failed") },
+            isCurrent: { self.allowsWrites && self.readSession()?.id == session.id })
+        if ok { outcome.note = .success(L.t("artifactrow_hidden_toast")) }
     }
 
     /// The session's effective autopilot: its own override, else the repo default. Like the web,

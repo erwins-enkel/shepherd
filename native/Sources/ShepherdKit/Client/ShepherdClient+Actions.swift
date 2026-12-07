@@ -106,6 +106,21 @@ extension ShepherdClient {
     } catch { throw ShepherdError.from(error, route: "setSessionReady") }
   }
 
+  /// `PUT /api/sessions/{id}/artifacts/hidden` — "Hide for this session" for the artifact row
+  /// (#3877). Every artifact gets a fresh `hiddenAt`; the answer carries the session's full list,
+  /// and the server pushes the same list as `session:artifacts` to every client.
+  public func hideArtifacts(sessionID: String) async throws -> Components.Schemas.ArtifactsHiddenResult {
+    do {
+      switch try await generated.hideSessionArtifacts(.init(path: .init(id: sessionID))) {
+      case .ok(let ok): return try ok.body.json
+      case .unauthorized: throw ShepherdError.unauthenticated
+      case .notFound: throw ShepherdError.notFound
+      case .undocumented(let statusCode, let payload):
+        throw await ShepherdError.fromUndocumented(statusCode: statusCode, payload: payload, route: "hideSessionArtifacts")
+      }
+    } catch { throw ShepherdError.from(error, route: "hideSessionArtifacts") }
+  }
+
   /// `POST /api/sessions/{id}/relaunch` with optional composer overrides. Destructive: the
   /// original's worktree goes away. `archived == false` means the replacement is up but the
   /// original still needs closing by hand.

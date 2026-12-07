@@ -13088,7 +13088,9 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"cardWithoutMergeCardRowWithItNothingWithoutArtifact() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"latestIsTheNewestShowableAndNoneWhileHidden() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"onlyClaudeArtifactLinksAreShown() throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"factsAndVoiceOverNameVersionAndAge() throws\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"factsAndVoiceOverNameVersionAndAge() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"menuListsTheEarlierOnesNewestFirstAndNothingWhileHidden() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"cardFactsNameTheCountOnceThereAreSeveral() throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testUnchangedSettingsOmitProviderModelAndEffortOnSaveAndStart() throws\"]",

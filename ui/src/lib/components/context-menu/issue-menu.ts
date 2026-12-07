@@ -40,6 +40,7 @@ export function issueMenuModel(input: {
     head: {
       id: `#${issue.number}`,
       kind: input.epic ? m.ctxmenu_kind_epic() : m.ctxmenu_kind_issue(),
+      accent: input.epic,
       state: session
         ? { label: m.issuelist_running(), tone: "running" }
         : { label: m.ctxmenu_state_open({ age: input.age }), tone: "idle" },

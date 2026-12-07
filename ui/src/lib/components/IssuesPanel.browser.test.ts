@@ -4,7 +4,15 @@ import { page, userEvent } from "vitest/browser";
 import "../../app.css";
 import type { Issue, EpicSummary, Epic, Session, Steer } from "#lib/types.js";
 import { m } from "#lib/paraglide/messages.js";
-import { listIssues, getEpics, getEpic, getGithubRateLimit, putIssueFilter } from "#lib/api.js";
+import {
+  listIssues,
+  getEpics,
+  getEpic,
+  getGithubRateLimit,
+  putIssueFilter,
+  updateEpic,
+  unqueueEpic,
+} from "#lib/api.js";
 import { steers } from "#lib/steers.svelte.js";
 import { issuesFilter, pushIssueFilter, resetIssueFilter } from "#lib/test-support/issue-filter.js";
 import { issueFilterSettings } from "#lib/issue-filter-settings.svelte.js";
@@ -25,6 +33,10 @@ vi.mock("#lib/api.js", async (importOriginal) => {
     getEpics: vi.fn(),
     getEpic: vi.fn(),
     getGithubRateLimit: vi.fn(),
+    // The epic menu's run actions and diagnosis (#3890).
+    updateEpic: vi.fn(async () => ({})),
+    unqueueEpic: vi.fn(async () => ({})),
+    diagnoseEpic: vi.fn(() => new Promise(() => {})),
     // RepoOverview also reads these; keep its unavailable-state fallback off the network.
     getRepoConfig: vi.fn().mockRejectedValue(new Error("not configured")),
     getRepoBootstrap: vi.fn().mockRejectedValue(new Error("not configured")),
@@ -3337,5 +3349,178 @@ describe("IssuesPanel single-issue menu (#3889)", () => {
     } finally {
       trap.destroy();
     }
+  });
+});
+
+describe("IssuesPanel epic menu (#3890)", () => {
+  const epicIssue = (number: number): Issue => ({
+    number,
+    title: `Epic ${number}`,
+    url: `https://gh/o/r/issues/${number}`,
+    body: "",
+    labels: [],
+    createdAt: 0,
+    assignees: [],
+  });
+  const epicSummary = (parentIssueNumber: number): EpicSummary => ({
+    parentIssueNumber,
+    parentTitle: `Epic ${parentIssueNumber}`,
+    merged: 0,
+    total: 2,
+    status: "idle",
+    source: "native",
+  });
+  const record = (repoPath: string, parentIssueNumber: number): Epic => ({
+    repoPath,
+    parentIssueNumber,
+    parentTitle: `Epic ${parentIssueNumber}`,
+    parentUrl: `https://gh/o/r/issues/${parentIssueNumber}`,
+    source: "native",
+    children: [],
+    warnings: [],
+    run: { repoPath, parentIssueNumber, mode: "auto", status: "idle" },
+  });
+  // Nothing leads: a stopped epic can start from the menu.
+  const idleDrain = (repoPath: string) => ({
+    repoPath,
+    enabled: true,
+    paused: false,
+    reason: null,
+    detail: null,
+    queued: 0,
+    inFlight: 0,
+    max: 1,
+    epicParent: null,
+    runSummary: {
+      leadingEpic: null,
+      windingDown: [],
+      slots: { used: 0, max: 1, holders: [] },
+      next: [],
+      after: [],
+    },
+  });
+
+  beforeEach(() => {
+    mockListIssues.mockResolvedValue({
+      slug: "o/r",
+      webUrl: null,
+      viewer: null,
+      issues: [epicIssue(10), epicIssue(20)],
+    });
+    mockGetEpics.mockResolvedValue({ epics: [epicSummary(10), epicSummary(20)], subIssues: [] });
+    mockEpic.mockImplementation(async (repoPath: string, n: number) => record(repoPath, n));
+  });
+
+  const props = (repoPath = "/repo", extra: Record<string, unknown> = {}) => ({
+    repoPath,
+    onnewtask: noop,
+    drain: idleDrain(repoPath),
+    ...extra,
+  });
+  async function renderEpics(extra: Record<string, unknown> = {}) {
+    const view = await render(IssuesPanel, props("/repo", extra));
+    await expect.poll(() => option("e:20")).not.toBeNull();
+    return view;
+  }
+
+  const menu = () => document.querySelector<HTMLElement>(".ctx-menu");
+  const itemNames = () =>
+    Array.from(menu()!.querySelectorAll("[role^='menuitem']")).map(
+      (el) => el.querySelector(".cm-label")?.textContent,
+    );
+  // A mouse pointerdown pins lastPointerType away from "touch" so the contextmenu opens.
+  function rightClick(key: string): MouseEvent {
+    window.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
+    const e = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+      clientX: 20,
+      clientY: 20,
+    });
+    option(key)!.dispatchEvent(e);
+    return e;
+  }
+  const fullOrder = () => [
+    m.operator_assistant_ask(),
+    m.issuemenu_details(),
+    m.epic_diag_open(),
+    m.epic_start(),
+    m.epicmenu_attended(),
+    m.ctxmenu_open_github(),
+  ];
+
+  it("right-click on an epic header shows the epic menu instead of the browser's", async () => {
+    await renderEpics({ onaskassistant: vi.fn() });
+    // The first epic is expanded on load, so its record is there.
+    await expect.poll(() => mockEpic.mock.calls.some(([, n]) => n === 10)).toBe(true);
+    expect(rightClick("e:10").defaultPrevented).toBe(true);
+    await expect.element(page.getByRole("menu", { name: m.epicmenu_label() })).toBeVisible();
+    expect(menu()!.querySelector(".cm-id")!.textContent).toBe("#10");
+    expect(menu()!.querySelector(".cm-kind.accent")!.textContent).toBe(m.ctxmenu_kind_epic());
+    expect(menu()!.querySelector(".cm-state")!.textContent!.trim()).toBe(m.ctxmenu_state_stopped());
+    await expect.poll(itemNames).toEqual(fullOrder());
+    expect(option("e:10")!.hasAttribute("data-ctx-target")).toBe(true);
+    // The row stays unselected: the menu is not a click.
+    expect(option("e:10")!.getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("ask types the epic question in and closes the menu", async () => {
+    const onaskassistant = vi.fn();
+    await renderEpics({ onaskassistant });
+    rightClick("e:10");
+    await page.getByRole("menuitem", { name: m.operator_assistant_ask() }).click();
+    expect(onaskassistant).toHaveBeenCalledExactlyOnceWith(
+      m.operator_assistant_ask_epic({ number: 10, repo: "repo" }),
+    );
+    await expect.poll(menu).toBeNull();
+  });
+
+  it("details opens the preview at the row", async () => {
+    await renderEpics();
+    rightClick("e:10");
+    await page.getByRole("menuitem", { name: m.issuemenu_details() }).click();
+    await expect
+      .element(page.getByRole("dialog", { name: m.issuedetails_aria({ number: 10 }) }))
+      .toBeVisible();
+    expect(menu()).toBeNull();
+  });
+
+  it("diagnose opens the epic's diagnosis", async () => {
+    await renderEpics();
+    rightClick("e:10");
+    await page.getByRole("menuitem", { name: m.epic_diag_open() }).click();
+    await expect.element(page.getByRole("dialog", { name: m.epic_diag_title() })).toBeVisible();
+  });
+
+  it("an epic without its record: the menu opens at once and the run block follows", async () => {
+    let resolve!: (e: Epic) => void;
+    await renderEpics();
+    mockEpic.mockImplementation((repoPath: string, n: number) =>
+      n === 20 ? new Promise<Epic>((r) => (resolve = r)) : Promise.resolve(record(repoPath, n)),
+    );
+    rightClick("e:20");
+    await expect.poll(menu).not.toBeNull();
+    expect(itemNames()).toEqual([
+      m.issuemenu_details(),
+      m.epic_diag_open(),
+      m.ctxmenu_open_github(),
+    ]);
+    await expect
+      .poll(() => mockEpic.mock.calls.some(([rp, n]) => rp === "/repo" && n === 20))
+      .toBe(true);
+    resolve(record("/repo", 20));
+    await expect.poll(itemNames).toContain(m.epic_start());
+  });
+
+  it("a repo switch closes the menu; nothing reaches the other repo's same-numbered epic", async () => {
+    const view = await renderEpics();
+    rightClick("e:20");
+    await expect.poll(menu).not.toBeNull();
+    await view.rerender(props("/repo2"));
+    await expect.poll(menu).toBeNull();
+    await expect.poll(() => option("e:20")).not.toBeNull();
+    expect(mockEpic.mock.calls.some(([rp, n]) => rp === "/repo2" && n === 20)).toBe(false);
+    expect(vi.mocked(updateEpic)).not.toHaveBeenCalled();
+    expect(vi.mocked(unqueueEpic)).not.toHaveBeenCalled();
   });
 });

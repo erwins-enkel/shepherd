@@ -42,7 +42,8 @@
   // The backlog list's rows (#2617), rendered from IssuesPanel's flat row model: epic headers,
   // an expanded epic's child rows, then the "Einzelne Issues" section. Rows are listbox
   // options — the list container (IssuesPanel) owns focus + ↑/↓ via aria-activedescendant, so
-  // no row is a tab stop. Single rows keep the right-click / long-press issue menu.
+  // no row is a tab stop. Single rows keep the right-click / long-press issue menu; an epic
+  // header hands its right-click / long-press to the host's epic menu (onepicmenu).
   let {
     rows,
     selectedKey,
@@ -59,6 +60,7 @@
     sessionInfo = undefined,
     issueSession = undefined,
     onopenautomation = undefined,
+    onepicmenu = undefined,
     onselect,
     ontoggle,
   }: {
@@ -88,6 +90,8 @@
     issueSession?: (issue: number) => Session | null;
     /** An epic row's bootstrap hold opens the Automation tab (#3457). */
     onopenautomation?: () => void;
+    /** Right-click / long-press on an epic header: open its menu (#3890), the row as opener. */
+    onepicmenu?: (issue: Issue, x: number, y: number, node: HTMLElement) => void;
     onselect: (key: string) => void;
     ontoggle: (n: number) => void;
   } = $props();
@@ -212,6 +216,7 @@
       {mobile}
       {onopensession}
       {onopenautomation}
+      onmenu={(x, y, node) => onepicmenu?.(row.issue, x, y, node)}
       expanded={row.expanded}
       selected={row.key === selectedKey}
       optionId={`issue-opt-${row.key}`}

@@ -54,6 +54,7 @@
   import { issuesOverview } from "#lib/issues-overview.svelte.js";
   import { clock } from "#lib/now.svelte.js";
   import IssueListRows from "./issues-panel/IssueListRows.svelte";
+  import EpicRowMenu, { type EpicRowMenuState } from "./issues-panel/EpicRowMenu.svelte";
   import IssueDetail from "./issues-panel/IssueDetail.svelte";
   import EpicsListHeading from "./issues-panel/EpicsListHeading.svelte";
   import RepoOverview from "./issues-panel/RepoOverview.svelte";
@@ -510,11 +511,26 @@
   const overviewEpicNum = $derived(
     selection == null && !mobile ? (drain?.runSummary?.leadingEpic ?? null) : null,
   );
+  // An epic header's right-click / long-press menu (#3890). It belongs to the repo it was opened
+  // in: the panel stays mounted across repo switches, so it closes when the repo changes (or its
+  // row leaves the list), and it only ever reads this repo's record and drain while it matches.
+  let epicMenu = $state<EpicRowMenuState | null>(null);
+  const menuEpicNum = $derived(epicMenu?.repoPath === repoPath ? epicMenu.issue.number : null);
+  const menuRecord = $derived(menuEpicNum == null ? undefined : epicFor(menuEpicNum));
+  const menuSummary = $derived(menuEpicNum == null ? undefined : epicByNumber.get(menuEpicNum));
+  const menuDrain = $derived(menuEpicNum == null ? null : drain);
+  function openEpicMenu(issue: Issue, x: number, y: number, opener: HTMLElement) {
+    epicMenu = { repoPath, issue, x, y, opener };
+  }
   const recordNums = $derived(
-    [...new Set([...expanded, selectedEpicNum, overviewEpicNum])].filter((n) => n != null),
+    [...new Set([...expanded, selectedEpicNum, overviewEpicNum, menuEpicNum])].filter(
+      (n) => n != null,
+    ),
   );
   function wantsRecord(num: number): boolean {
-    return expanded.has(num) || selectedEpicNum === num || overviewEpicNum === num;
+    return (
+      expanded.has(num) || selectedEpicNum === num || overviewEpicNum === num || menuEpicNum === num
+    );
   }
 
   // Sole owner of the one-shot fetch: any WANTED record (see recordNums) in NEITHER
@@ -558,6 +574,12 @@
   );
   let listEl = $state<HTMLElement>();
   const hasEpicRows = $derived(rows.some((r) => r.kind === "epic"));
+  $effect(() => {
+    const open = epicMenu;
+    if (!open) return;
+    const listed = rows.some((r) => r.kind === "epic" && r.issue.number === open.issue.number);
+    if (open.repoPath !== repoPath || !listed) epicMenu = null;
+  });
 
   // Every filter hiding issues right now, as removable chips under the search (#2639) — the
   // default-on toggles too, so nothing is hidden invisibly — and how many top-level issues show.
@@ -949,6 +971,7 @@
             {sessionInfo}
             issueSession={sessionFor}
             {onopenautomation}
+            onepicmenu={openEpicMenu}
             onselect={selectFromList}
             ontoggle={toggleEpic}
           />
@@ -1032,6 +1055,15 @@
     </div>
   {/if}
 </div>
+
+<EpicRowMenu
+  menu={epicMenu}
+  epic={menuRecord}
+  summary={menuSummary}
+  drain={menuDrain}
+  {onaskassistant}
+  onclose={() => (epicMenu = null)}
+/>
 
 <style>
   /* List | detail (#2617). The list is for skimming and picking, the detail for reading and

@@ -154,12 +154,15 @@
 
 {#if menu && menuGroup}
   <EpicGroupMenu
+    repoPath={menuGroup.epic.repoPath}
+    parent={menuGroup.epic.parentIssueNumber}
+    title={menuGroup.epic.parentTitle}
     epic={menuGroup.epic}
     drain={drainFor(menuGroup.epic.repoPath)}
     x={menu.x}
     y={menu.y}
     opener={menu.opener}
-    onopen={onepic ? openMenuEpic : undefined}
+    ondetails={onepic ? openMenuEpic : undefined}
     onask={onaskepic ? askMenuEpic : undefined}
     ondiagnose={diagnoseMenuEpic}
     onclose={closeMenu}

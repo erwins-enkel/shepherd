@@ -2614,6 +2614,56 @@ describe("PUT /api/epic status running with requeueLeader", () => {
   });
 });
 
+// ── noSupersede: a start that would replace another leader is refused (#3890) ──
+
+describe("PUT /api/epic status running with noSupersede", () => {
+  const start = (parent: number, noSupersede: boolean) =>
+    new Request(
+      `http://x/api/epic?repo=${encRepo(repoDir)}&parent=${parent}${noSupersede ? "&noSupersede=1" : ""}`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: "running" }),
+      },
+    );
+  const lead = (store: SessionStore, status: "running" | "paused") =>
+    store.setEpicRun({ repoPath: repoDir, parentIssueNumber: 100, mode: "auto", status });
+
+  for (const status of ["running", "paused"] as const) {
+    test(`a ${status} leader that appeared meanwhile stays in place`, async () => {
+      const { app, store } = harness();
+      lead(store, status);
+      store.enqueueEpic({ repoPath: repoDir, parentIssueNumber: 300, mode: "auto" });
+      const res = await app.fetch(start(400, true));
+      expect(res.status).toBe(409);
+      expect(await res.json()).toEqual({ error: "another epic leads" });
+      expect(store.getEpicRun(repoDir)).toMatchObject({ parentIssueNumber: 100, status });
+      expect(store.listEpicQueue(repoDir).map((e) => e.parentIssueNumber)).toEqual([300]);
+    });
+  }
+
+  test("without the flag the start still supersedes", async () => {
+    const { app, store } = harness();
+    lead(store, "running");
+    expect((await app.fetch(start(400, false))).status).toBe(200);
+    expect(store.getEpicRun(repoDir)?.parentIssueNumber).toBe(400);
+  });
+
+  test("starts with no leader, and resumes the paused leader itself", async () => {
+    const { app, store } = harness();
+    expect((await app.fetch(start(400, true))).status).toBe(200);
+    expect(store.getEpicRun(repoDir)).toMatchObject({ parentIssueNumber: 400, status: "running" });
+
+    const resumed = harness();
+    lead(resumed.store, "paused");
+    expect((await resumed.app.fetch(start(100, true))).status).toBe(200);
+    expect(resumed.store.getEpicRun(repoDir)).toMatchObject({
+      parentIssueNumber: 100,
+      status: "running",
+    });
+  });
+});
+
 // ── settings of an epic that does not lead: remembered, never superseding ────
 
 describe("PUT /api/epic for an epic that does not lead", () => {

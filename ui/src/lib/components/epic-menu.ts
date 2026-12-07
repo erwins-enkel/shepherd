@@ -16,6 +16,8 @@ export interface EpicMenuModel {
   end: { promotes: number | null } | null;
   /** The run waits for the operator's approval before each child starts. */
   attended: boolean;
+  /** A markdown epic can import its structure as native sub-issues and links (the detail's rule). */
+  importStructure: boolean;
 }
 
 export function epicMenuModel(epic: Epic, drain: DrainStatus | null | undefined): EpicMenuModel {
@@ -36,6 +38,7 @@ export function epicMenuModel(epic: Epic, drain: DrainStatus | null | undefined)
         ? { promotes: leader === parent ? (summary?.queued?.[0] ?? null) : null }
         : null,
     attended: epic.run.mode === "attended",
+    importStructure: epic.source === "markdown",
   };
 }
 

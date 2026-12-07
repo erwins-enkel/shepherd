@@ -361,6 +361,23 @@ describe("#2852 CI polling rule (Shepherd already tracks the PR's checks)", () =
     }
   });
 
+  it("denies a PR run when the session's branch is unknown", () => {
+    for (const event of ["pull_request", "pull_request_target"]) {
+      const deps = watchDeps({ event, headBranch: "epic/203-x" }, null);
+      const d = decideToolGuard(bash("gh run watch 4711"), deps) as ToolGuardDenial | null;
+      expect(`${event}: ${d?.permissionDecisionReason}`).toBe(`${event}: ${CI_WATCH_REASON}`);
+    }
+  });
+
+  it("allows watching a PR run whose head isn't the session's branch (untracked PR)", () => {
+    for (const event of ["pull_request", "pull_request_target"]) {
+      const deps = watchDeps({ event, headBranch: "epic/203-x" });
+      const hinted = decideToolGuard(bash("gh run watch 4711"), deps) as ToolGuardContext | null;
+      expect(`${event}: ${hinted?.additionalContext}`).toBe(`${event}: ${DEPLOY_WATCH_CONTEXT}`);
+      expect(decideToolGuard(bash("gh run watch 4711 --interval 30"), deps)).toBeNull();
+    }
+  });
+
   it("allows watching runs Shepherd doesn't track, with an interval hint", () => {
     const cases: [ReturnType<typeof watchDeps>, string][] = [
       [watchDeps({ event: "push", headBranch: "main" }), "push to main from a feature branch"],

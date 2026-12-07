@@ -6231,6 +6231,18 @@ describe("merge train sessions may watch CI", () => {
     expect(ci).toContain("`gh pr checks <n> --watch --interval 30`");
     expect(ci).toContain("--log-failed");
   });
+
+  test("a PR repair session gets the repair notice, not the steer promise", () => {
+    const blocks = composeSystemPromptBlocks(false, { landingRepair: true });
+    const names = blocks.map((b) => b.name);
+    expect(names.indexOf("ci-wait-notice")).toBe(names.indexOf("github-rate-limit-notice") + 1);
+    const ci = blocks.find((b) => b.name === "ci-wait-notice")!.text;
+    expect(ci).toContain("doesn't track the pull request you repair");
+    expect(ci).toContain("`gh run watch <run-id> --interval 30`");
+    expect(ci).toContain("--log-failed");
+    expect(ci).not.toContain("Shepherd steers you when the checks finish");
+    expect(ci).not.toContain(TRAIN_NOTICE);
+  });
 });
 
 test("a participant already merged at launch (never open) is never marked", async () => {

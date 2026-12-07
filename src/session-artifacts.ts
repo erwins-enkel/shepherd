@@ -270,7 +270,8 @@ class TitleScanner {
       case "tag":
         return this.#tag(buf, i);
       case "comment":
-        return this.#until(buf, i, /-->/g, 3);
+        // HTML ends a comment at `-->` and also at `--!>`
+        return this.#until(buf, i, /--!?>/g, 3);
       case "skip":
         return this.#until(buf, i, endTag(this.#skipName), this.#skipName.length + 2);
       case "title":
@@ -315,13 +316,13 @@ class TitleScanner {
     return -1;
   }
 
-  /** Skip to the end marker of `length` characters; an end tag's own `>` is then skipped as a tag.
-   *  Unmatched, the tail is kept: a split marker, plus the character an end tag needs after it. */
-  #until(buf: string, i: number, marker: RegExp, length: number): number {
+  /** Skip past the end marker; an end tag's own `>` is then skipped as a tag. Unmatched, the last
+   *  `keep` characters are kept: a split marker, plus the character an end tag needs after it. */
+  #until(buf: string, i: number, marker: RegExp, keep: number): number {
     marker.lastIndex = i;
     const found = marker.exec(buf);
     if (!found) {
-      this.#carry = buf.slice(Math.max(i, buf.length - length));
+      this.#carry = buf.slice(Math.max(i, buf.length - keep));
       return -1;
     }
     if (this.#mode === "comment") {
@@ -331,7 +332,7 @@ class TitleScanner {
       this.#afterTag = "text";
       this.#quote = "";
     }
-    return found.index + length;
+    return found.index + found[0].length;
   }
 
   #titleText(buf: string, i: number): number {

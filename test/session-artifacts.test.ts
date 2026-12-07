@@ -476,6 +476,13 @@ describe("readTitleInWorktree: the HTML document title", () => {
     ).toBe('The real "one"');
   });
 
+  test("a comment also ends at `--!>`", async () => {
+    const html = "<!-- <title>Commented out</title> --!><title>After the comment</title>";
+    expect(await titleOf(html)).toBe("After the comment");
+    TITLE_READ_LIMITS.chunkBytes = 3;
+    expect(await titleOf(html)).toBe("After the comment");
+  });
+
   test("a comment or script that never ends hides any later title", async () => {
     expect(await titleOf("<!-- <title>x</title>")).toBeNull();
     expect(await titleOf("<script><title>x</title>")).toBeNull();

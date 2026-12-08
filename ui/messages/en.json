@@ -6454,7 +6454,7 @@
   "feat_assistant_view_title": "The assistant sees what you see",
   "feat_assistant_view_body": "Each message to the [[operator-assistant|Operator Assistant]] now carries what your window shows: the repo filter and the session in view, with its open tab and epic. Ask “why is this one stuck?” or “what’s misconfigured in the current repo?” without naming it. On a phone it’s the session you opened the assistant from.",
   "settings_house_stack_title": "House Stack",
-  "settings_house_stack_hint": "Packages a new project pins to their current stable version, looked up live from npm, crates.io and GitHub tags.",
+  "settings_house_stack_hint": "Packages a new project pins to their current stable version, looked up live from npm, crates.io, PyPI and GitHub tags.",
   "settings_house_stack_npm_label": "npm packages (one per line)",
   "settings_house_stack_crates_label": "Rust crates (one per line)",
   "settings_house_stack_rust_toolchain": "Pin the stable Rust toolchain",
@@ -6467,9 +6467,9 @@
   "tooltip_house_stack_title": "House Stack",
   "tooltip_house_stack_summary": "Your standard packages, resolved to their current stable version whenever a project is bootstrapped.",
   "tooltip_house_stack_does": "What it does",
-  "tooltip_house_stack_does_body": "Shepherd asks npm, crates.io, GitHub tags and the Rust and Swift release lists for the latest stable version of each entry. Agents never pick a framework version from memory.",
+  "tooltip_house_stack_does_body": "Shepherd asks npm, crates.io, PyPI, GitHub tags and the Rust, Swift and CPython release lists for the latest stable version of each entry. Agents never pick a framework version from memory.",
   "tooltip_house_stack_pins": "Where the pins go",
-  "tooltip_house_stack_pins_body": "Into the bootstrap instructions and the new project's CLAUDE.md as hard rules (use X@N, never older), plus packageManager/engines, rust-toolchain.toml and .swift-version.",
+  "tooltip_house_stack_pins_body": "Into the bootstrap instructions and the new project's CLAUDE.md as hard rules (use X@N, never older), plus packageManager/engines, rust-toolchain.toml, .swift-version and .python-version.",
   "tooltip_house_stack_failure": "If a lookup fails",
   "tooltip_house_stack_failure_body": "Offline, a timeout or an unknown package stops the whole lookup with a clear error. Nothing is guessed and nothing is partially pinned.",
   "feat_house_stack_title": "House Stack",
@@ -9794,5 +9794,10 @@
   "issuespanel_hint_menu": "⇧F10 menu",
   "ctxmenu_close": "Close",
   "feat_context_menu_access_title": "Context menu from ⋯, the keyboard and on the phone",
-  "feat_context_menu_access_body": "The ⋯ in an issue's detail in the Repos overview now opens the same menu as a right-click on its row — for an issue, an epic or an epic child. In the issue list, Shift+F10 or the Menu key opens the selected row's menu; Esc takes you back to the list. On a phone, a long-press on an issue, an epic, a child or a session opens its menu as a sheet from the bottom, with a Close button."
+  "feat_context_menu_access_body": "The ⋯ in an issue's detail in the Repos overview now opens the same menu as a right-click on its row — for an issue, an epic or an epic child. In the issue list, Shift+F10 or the Menu key opens the selected row's menu; Esc takes you back to the list. On a phone, a long-press on an issue, an epic, a child or a session opens its menu as a sheet from the bottom, with a Close button.",
+  "settings_house_stack_pypi_label": "PyPI packages (one per line)",
+  "settings_house_stack_python_toolchain": "Pin the latest CPython release",
+  "settings_house_stack_python_toolchain_label": "CPython",
+  "feat_bootstrap_python_title": "Python projects in Bootstrap and Readiness",
+  "feat_bootstrap_python_body": "A repo with a pyproject.toml now gets a Readiness scorecard with Python tooling (uv, ruff, ty, pytest, vulture, prek). House Stack can pin PyPI packages and the CPython release, and a Bootstrap task for a Python project sets up pytest in CI and the pre-push hook. Projects in other languages don't get a pytest requirement."
 }

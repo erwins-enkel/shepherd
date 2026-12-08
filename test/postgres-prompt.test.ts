@@ -43,6 +43,8 @@ function harness(
         rustToolchain: null,
         swift: [],
         swiftToolchain: null,
+        pypi: [],
+        pythonToolchain: null,
       }),
     },
     worktree: {

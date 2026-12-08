@@ -19,6 +19,7 @@ import {
 import {
   bootstrapGuardrailChecklist,
   GUARDRAIL_BLIND_SPOTS,
+  PYTHON_VERIFY_STEPS,
   type PackageManager,
 } from "./readiness";
 
@@ -63,11 +64,19 @@ function pinsSection(stack: ResolvedHouseStack): string {
       indent(rules.swiftVersionFile),
     );
   }
+  if (rules.pythonVersionFile) {
+    lines.push(
+      `When the project uses Python, set \`requires-python = "${rules.requiresPython}"\` in ` +
+        "pyproject.toml's `[project]` table and write `.python-version`:",
+      indent(rules.pythonVersionFile),
+    );
+  }
   lines.push(
     "Apply only the pins for the ecosystems the PRD needs. ANY package not listed above: query its " +
       "current stable version from the registry first (`npm view <pkg> version`, " +
       "`cargo search <crate> --limit 1`, `git ls-remote --tags --refs <repo-url>` for a Swift " +
-      "package) and use that — never a version from memory, and never an " +
+      "package, `info.version` of `https://pypi.org/pypi/<pkg>/json` for a PyPI package) and use " +
+      "that — never a version from memory, and never an " +
       "older major than the registry's current stable.",
   );
   return lines.join("\n");
@@ -86,8 +95,23 @@ function checklistSection(stack: ResolvedHouseStack): string {
   if (stack.swift.length > 0 || stack.swiftToolchain) {
     parts.push(`Swift:\n${bootstrapGuardrailChecklist("swift", "npm")}`);
   }
+  if (stack.pypi.length > 0 || stack.pythonToolchain) {
+    parts.push(
+      `Python (only when the project uses Python):\n${bootstrapGuardrailChecklist("python", "npm")}\n${PYTHON_VERIFY}`,
+    );
+  }
   return parts.join("\n\n");
 }
+
+/** The explicit Python verify steps (#4415): what the CI `quality` job and pre-push run, and why an
+ *  empty test suite is red. Only a Python project gets them — no other stack has a pytest duty. */
+const PYTHON_VERIFY = [
+  "- When the project uses Python, a uv project (pyproject.toml + committed uv.lock) whose CI " +
+    "`quality` job AND prek pre-push stage run, in this order:",
+  ...PYTHON_VERIFY_STEPS.map((c) => `    $ ${c}`),
+  "  Ship at least one real test: pytest exits 5 when it collects no tests, and exit 5 is red — " +
+    "never green, never skipped.",
+].join("\n");
 
 /** No availability passed ⇒ the OFF wording, which tells the agent to ask (fail-safe). */
 const POSTGRES_UNKNOWN: PostgresAvailability = { tool: false, globalEnabled: false, repoOn: false };

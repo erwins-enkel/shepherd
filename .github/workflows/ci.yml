@@ -248,6 +248,11 @@ jobs:
         with:
           working-directory: extension
 
+      # test/python-pytest-fixture.test.ts runs the Python bootstrap's `uv run pytest` gate for real
+      # and fails when CI has no uv (#4415).
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
       - name: Test (root, shard ${{ matrix.shard }}/2)
         timeout-minutes: 10
         # server.test.ts creates its temp repo inside repoRoot (default

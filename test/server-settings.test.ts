@@ -1716,6 +1716,8 @@ test("houseStack: default on GET, PATCH validates + persists, resolve route repo
     rustToolchain: null,
     swift: [],
     swiftToolchain: null,
+    pypi: [],
+    pythonToolchain: null,
   };
   const seen: HouseStack[] = [];
   const app = makeApp({
@@ -1755,6 +1757,8 @@ test("houseStack: default on GET, PATCH validates + persists, resolve route repo
     rustToolchain: false,
     swift: ["apple/swift-nio"],
     swiftToolchain: false,
+    pypi: ["pytest", "ruff", "ty", "vulture", "prek"],
+    pythonToolchain: true,
   };
   expect(await ok.json()).toEqual({ houseStack: normalized });
   expect(JSON.parse(store.getSetting("houseStack")!)).toEqual(normalized);

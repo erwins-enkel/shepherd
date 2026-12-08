@@ -46,6 +46,8 @@ function resolver(versions: Record<string, string>): DriftDeps["resolver"] {
         rustToolchain: null,
         swift: [],
         swiftToolchain: null,
+        pypi: [],
+        pythonToolchain: null,
       };
     },
   };
@@ -320,6 +322,8 @@ test("Package.swift: a tracked package a major behind is reported, untracked one
             rustToolchain: null,
             swift: stack.swift.map((name) => ({ name, version: "2.1.0" })),
             swiftToolchain: null,
+            pypi: [],
+            pythonToolchain: null,
           };
         },
       },
@@ -331,6 +335,8 @@ test("Package.swift: a tracked package a major behind is reported, untracked one
   expect(seen).toHaveLength(1);
   expect(seen[0]!.swift).toEqual(["acme/kit"]);
   expect(seen[0]!.swiftToolchain).toBe(false);
+  expect(seen[0]!.pypi).toEqual([]);
+  expect(seen[0]!.pythonToolchain).toBe(false);
 });
 
 test("Package.swift: a repo's CLAUDE.md pin tracks the package it also declares", async () => {

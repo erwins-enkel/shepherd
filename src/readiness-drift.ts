@@ -105,6 +105,8 @@ async function lookupLatest(
         rustToolchain: false,
         swift: p.ecosystem === "swift" ? [p.name] : [],
         swiftToolchain: false,
+        pypi: [],
+        pythonToolchain: false,
       })
       .catch(() => null); // best-effort: registry lookup failure → unknown latest version
     const version = res?.ok ? (res[p.ecosystem][0]?.version ?? null) : null;

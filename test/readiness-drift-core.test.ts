@@ -9,6 +9,8 @@ import {
   lowestLine,
   parseCargoToml,
   parsePackageJson,
+  parsePyprojectToml,
+  pep440Range,
   renderUpgradeStory,
   resolverState,
   trackedDeclared,
@@ -167,13 +169,18 @@ describe("claudeMdPins", () => {
       rustToolchain: "1.90.0",
       swift: [{ name: "apple/swift-nio", version: "2.70.1" }],
       swiftToolchain: "6.4.2",
-      pypi: [],
-      pythonToolchain: null,
+      pypi: [
+        { name: "pytest", version: "9.0.1" },
+        { name: "ruff", version: "0.14.3" },
+        { name: "Typing_Extensions", version: "4.15.0" },
+      ],
+      pythonToolchain: "3.14.2",
     });
     expect(claudeMdPins(claudeMd)).toEqual({
       npm: ["@sveltejs/kit", "svelte"],
       crates: ["serde"],
       swift: ["apple/swift-nio"],
+      pypi: ["pytest", "ruff", "typing-extensions"],
     });
   });
 
@@ -185,7 +192,12 @@ describe("claudeMdPins", () => {
 
 describe("trackedDeclared", () => {
   test("keeps tracked packages only, grouped, sorted", () => {
-    const tracked = trackedKeys(DEFAULT_HOUSE_STACK, { npm: ["zod"], crates: [], swift: [] });
+    const tracked = trackedKeys(DEFAULT_HOUSE_STACK, {
+      npm: ["zod"],
+      crates: [],
+      swift: [],
+      pypi: [],
+    });
     const out = trackedDeclared(
       [
         { ecosystem: "npm", name: "svelte", line: "4", spec: "^4", manifest: "a" },
@@ -245,6 +257,8 @@ describe("dependabotMajorHolds", () => {
     const entry = '      - dependency-name: "serde"\n';
     expect([...dependabotMajorHolds(config("bun", entry))]).toEqual(["npm:serde"]);
     expect([...dependabotMajorHolds(config("cargo", entry))]).toEqual(["crates:serde"]);
+    expect([...dependabotMajorHolds(config("uv", entry))]).toEqual(["pypi:serde"]);
+    expect([...dependabotMajorHolds(config("pip", entry))]).toEqual(["pypi:serde"]);
     expect([...dependabotMajorHolds(config("github-actions", entry))]).toEqual([]);
   });
 
@@ -294,7 +308,7 @@ describe("driftRows", () => {
       { ecosystem: "npm", name: "svelte", line: "5", spec: "^5", manifest: "ui/package.json" },
       { ecosystem: "npm", name: "vite", line: "6", spec: "^6", manifest: "ui/package.json" },
     ],
-    trackedKeys(DEFAULT_HOUSE_STACK, { npm: [], crates: [], swift: [] }),
+    trackedKeys(DEFAULT_HOUSE_STACK, { npm: [], crates: [], swift: [], pypi: [] }),
   );
 
   test("behind / ok / unknown; behind lists lagging manifests", () => {
@@ -326,7 +340,7 @@ describe("driftRows", () => {
           manifest: "package.json",
         },
       ],
-      trackedKeys(DEFAULT_HOUSE_STACK, { npm: [], crates: [], swift: [] }),
+      trackedKeys(DEFAULT_HOUSE_STACK, { npm: [], crates: [], swift: [], pypi: [] }),
     );
     const rows = driftRows(pkgs, new Map([["npm:@sveltejs/kit", "2.70.0"]]), new Map());
     expect(rows[0]).toMatchObject({ state: "ok", installed: "3", target: "2" });
@@ -340,7 +354,7 @@ describe("driftRows", () => {
       spec,
       manifest,
     });
-    const tracked = trackedKeys(DEFAULT_HOUSE_STACK, { npm: [], crates: [], swift: [] });
+    const tracked = trackedKeys(DEFAULT_HOUSE_STACK, { npm: [], crates: [], swift: [], pypi: [] });
     const latest = new Map([["npm:vite", "9.1.0"]]);
     const peers = trackedDeclared(
       [decl("^8.57.0 || ^9.0.0", "8", "package.json"), decl("^9", "9", "package.json")],
@@ -365,6 +379,7 @@ describe("driftRows", () => {
       npm: ["typescript"],
       crates: [],
       swift: [],
+      pypi: [],
     });
     const manifest = (deps: Record<string, string>, path = "package.json") =>
       parsePackageJson(JSON.stringify({ devDependencies: deps }), path);
@@ -662,5 +677,99 @@ updates:
       pr(2, "Bump @sveltejs/kit from 2.0.0 to 3.0.0"),
     ]);
     expect([...bumps.keys()]).toEqual(["acme/kit", "@sveltejs/kit"]);
+  });
+});
+
+describe("pep440Range", () => {
+  test.each([
+    [">=8.3,<9", ">=8.3 <9", "8", false],
+    [">= 8.3, < 9", ">=8.3 <9", "8", false],
+    ["~=8.3", ">=8.3 <9", "8", false],
+    ["~=0.14.3", ">=0.14.3 <0.15", "0.14", false],
+    ["==8.*", ">=8 <9", "8", false],
+    ["==8.3.*", ">=8.3 <8.4", "8", false],
+    ["==8.3.1", "=8.3.1", "8", false],
+    ["===8.3.1", "=8.3.1", "8", false],
+    [">=8", ">=8", "8", true],
+    ["!=8.1,>=8", ">=8", "8", true],
+  ])("%p → %p (line %p, admits 9: %p)", (spec, range, line, admits9) => {
+    expect(pep440Range(spec)).toBe(range);
+    expect(lowestLine(range)).toBe(line);
+    expect(admitsLine(range, line.startsWith("0.") ? "0.15" : "9")).toBe(admits9);
+  });
+
+  test.each(["", "<9", "~=8", "2!1.0", ">=8,foo", "@ https://x"])("%p → no line", (spec) => {
+    const range = pep440Range(spec);
+    expect(range === null || lowestLine(range) === null).toBe(true);
+  });
+});
+
+describe("parsePyprojectToml", () => {
+  const toml = `
+[project]
+name = "app"
+dependencies = [
+  "Pytest>=8.3,<9",
+  "ruff[fast] ~= 0.14.3 ; python_version >= '3.12'",
+  "ty (>=1.0)",
+  "requests",
+  "vulture @ https://example.com/vulture.tar.gz",
+]
+
+[project.optional-dependencies]
+docs = ["Typing_Extensions==4.*"]
+
+[dependency-groups]
+dev = ["prek>=0.2,<0.3", { include-group = "docs" }]
+`;
+
+  test("project deps, every extra and every group; skips spec-less, URL and include-group", () => {
+    expect(
+      parsePyprojectToml(toml, "pyproject.toml").map((d) => `${d.name}@${d.line}:${d.spec}`),
+    ).toEqual([
+      "pytest@8:>=8.3 <9",
+      "ruff@0.14:>=0.14.3 <0.15",
+      "ty@1:>=1.0",
+      "typing-extensions@4:>=4 <5",
+      "prek@0.2:>=0.2 <0.3",
+    ]);
+    expect(parsePyprojectToml(toml, "py/pyproject.toml")[0]).toMatchObject({
+      ecosystem: "pypi",
+      manifest: "py/pyproject.toml",
+    });
+  });
+
+  test("a hostile requirement can't stall the server loop", () => {
+    const n = 200_000;
+    for (const req of [
+      "a".repeat(n) + "!",
+      "a" + "-a".repeat(n / 2) + "@",
+      "x>=" + "1.".repeat(n / 2) + "1x!",
+      "x>=" + "1.".repeat(n / 2) + "1.post" + "1".repeat(n) + "!",
+      "x>=1" + "a".repeat(n) + "!",
+      "x" + ",>=1".repeat(n / 4),
+      "x[" + "[".repeat(n),
+    ]) {
+      const start = performance.now();
+      parsePyprojectToml(`[project]\ndependencies = [${JSON.stringify(req)}]`, "p");
+      expect(performance.now() - start).toBeLessThan(1000);
+    }
+  });
+
+  test("invalid or shapeless TOML → []", () => {
+    expect(parsePyprojectToml("[[[", "pyproject.toml")).toEqual([]);
+    expect(parsePyprojectToml('[project]\ndependencies = "x"', "pyproject.toml")).toEqual([]);
+  });
+
+  test("tracked through the normalized name and House Stack default", () => {
+    const tracked = trackedKeys(DEFAULT_HOUSE_STACK, {
+      npm: [],
+      crates: [],
+      swift: [],
+      pypi: ["typing-extensions"],
+    });
+    expect(
+      trackedDeclared(parsePyprojectToml(toml, "pyproject.toml"), tracked).map((p) => p.name),
+    ).toEqual(["prek", "pytest", "ruff", "ty", "typing-extensions"]);
   });
 });

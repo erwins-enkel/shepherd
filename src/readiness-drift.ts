@@ -19,6 +19,7 @@ import {
   parseCargoToml,
   parsePackageJson,
   parsePackageSwift,
+  parsePyprojectToml,
   renderUpgradeStory,
   resolverState,
   trackedDeclared,
@@ -33,7 +34,7 @@ import {
 const MAX_MANIFESTS = 50;
 const MAX_DEPTH = 2;
 const SKIP_DIRS = new Set(["node_modules", "target", "dist", "build", "vendor", "Pods"]);
-const MANIFESTS = new Set(["package.json", "Cargo.toml", "Package.swift"]);
+const MANIFESTS = new Set(["package.json", "Cargo.toml", "Package.swift", "pyproject.toml"]);
 const RESOLVE_CONCURRENCY = 6;
 const LS_REMOTE_TIMEOUT_MS = 5_000;
 
@@ -85,6 +86,7 @@ async function readDeclared(dir: string): Promise<DeclaredDep[]> {
       const text = await readFile(join(dir, m), "utf8").catch(() => "");
       if (m.endsWith("Cargo.toml")) return parseCargoToml(text, m);
       if (m.endsWith("Package.swift")) return parsePackageSwift(text, m);
+      if (m.endsWith("pyproject.toml")) return parsePyprojectToml(text, m);
       return parsePackageJson(text, m);
     }),
   );
@@ -105,7 +107,7 @@ async function lookupLatest(
         rustToolchain: false,
         swift: p.ecosystem === "swift" ? [p.name] : [],
         swiftToolchain: false,
-        pypi: [],
+        pypi: p.ecosystem === "pypi" ? [p.name] : [],
         pythonToolchain: false,
       })
       .catch(() => null); // best-effort: registry lookup failure → unknown latest version

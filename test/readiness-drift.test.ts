@@ -34,8 +34,8 @@ function write(rel: string, content: unknown) {
 function resolver(versions: Record<string, string>): DriftDeps["resolver"] {
   return {
     async resolve(stack: HouseStack): Promise<HouseStackResolution> {
-      const name = stack.npm[0] ?? stack.crates[0]!;
-      const eco = stack.npm.length ? "npm" : "crates";
+      const eco = stack.npm.length ? "npm" : stack.crates.length ? "crates" : "pypi";
+      const name = stack[eco][0]!;
       const version = versions[name];
       if (!version) return { ok: false, errors: [{ ecosystem: eco, name, reason: "timed out" }] };
       return {
@@ -46,7 +46,7 @@ function resolver(versions: Record<string, string>): DriftDeps["resolver"] {
         rustToolchain: null,
         swift: [],
         swiftToolchain: null,
-        pypi: [],
+        pypi: eco === "pypi" ? [{ name, version }] : [],
         pythonToolchain: null,
       };
     },
@@ -174,6 +174,53 @@ describe("frameworkDrift", () => {
     expect(out.rows.map((r) => [r.name, r.installed, r.target, r.state])).toEqual([
       ["axum", "0.7", "0.8", "behind"],
     ]);
+  });
+
+  describe("PyPI packages from pyproject.toml", () => {
+    const pyDeps = () => deps({ resolver: resolver({ ruff: "0.14.2", pytest: "9.0.1" }) });
+    const pyproject = () =>
+      write(
+        "py/pyproject.toml",
+        '[project]\ndependencies = ["pytest>=9"]\n\n[dependency-groups]\ndev = ["Ruff>=0.13,<0.14"]\n',
+      );
+
+    test("House Stack package a line behind → behind row and story entry", async () => {
+      pyproject();
+      const f = fakeForge();
+      const out = await frameworkDrift(dir, { ...pyDeps(), forge: f.forge });
+      expect(out.rows.map((r) => [r.ecosystem, r.name, r.installed, r.target, r.state])).toEqual([
+        ["pypi", "pytest", "9", "9", "ok"],
+        ["pypi", "ruff", "0.13", "0.14", "behind"],
+      ]);
+      expect(out.rows[1]!.manifests).toEqual(["py/pyproject.toml"]);
+      await createUpgradeStory(dir, { ...pyDeps(), forge: f.forge });
+      expect(f.created[0]!.body).toContain("- `ruff` (pypi): 0.13 → 0.14");
+    });
+
+    test("Dependabot uv major ignore → held", async () => {
+      pyproject();
+      write(
+        ".github/dependabot.yml",
+        'version: 2\nupdates:\n  - package-ecosystem: "uv"\n    directory: "/py"\n    schedule:\n      interval: "daily"\n    ignore:\n      - dependency-name: "ruff"\n        update-types: ["version-update:semver-major"]\n',
+      );
+      const out = await frameworkDrift(dir, pyDeps());
+      expect(out.rows.map((r) => [r.name, r.state, r.hold])).toEqual([
+        ["pytest", "ok", null],
+        ["ruff", "held", "dependabot"],
+      ]);
+    });
+
+    test("CLAUDE.md PyPI pin extends the tracked set", async () => {
+      write(
+        "CLAUDE.md",
+        "## Pinned stack\n\n- Use PyPI package `Django>=6.0.1,<7` (resolved 6.0.1 on 2026-12-01), NEVER an older version.\n",
+      );
+      write("pyproject.toml", '[project]\ndependencies = ["django~=5.2", "flask>=2,<3"]\n');
+      const out = await frameworkDrift(dir, deps({ resolver: resolver({ django: "6.0.1" }) }));
+      expect(out.rows.map((r) => [r.name, r.installed, r.state])).toEqual([
+        ["django", "5", "behind"],
+      ]);
+    });
   });
 
   describe("intentional holds", () => {

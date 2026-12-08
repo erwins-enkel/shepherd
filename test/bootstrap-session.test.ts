@@ -18,6 +18,8 @@ const RESOLVED: HouseStackResolution = {
   rustToolchain: "1.99.0",
   swift: [],
   swiftToolchain: null,
+  pypi: [],
+  pythonToolchain: null,
 };
 
 function deps(

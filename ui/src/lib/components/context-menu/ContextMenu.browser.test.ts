@@ -629,7 +629,8 @@ describe("ContextMenu", () => {
       expect(Math.round(r.left)).toBe(0);
       expect(Math.round(r.width)).toBe(window.innerWidth);
       for (const b of [...items(), close()]) {
-        expect(b.getBoundingClientRect().height).toBeGreaterThanOrEqual(48);
+        // At a fractional position the rect's float math can read a 48px row as 47.99997.
+        expect(b.getBoundingClientRect().height).toBeGreaterThanOrEqual(48 - 0.01);
       }
       const title = parseFloat(getComputedStyle(document.querySelector(".cm-title")!).fontSize);
       expect(title).toBeGreaterThan(deskTitle);

@@ -274,7 +274,8 @@ pub struct ProjectCreateArgs {
 
 #[derive(Debug, Args)]
 pub struct ProjectStartArgs {
-    /// Project name (as `shepherd backlog` lists it) or its path on the server
+    /// The project: its name, its path on the server (also `~/…` as `shepherd backlog` shows it)
+    /// or its GitHub owner/name
     pub project: String,
     /// The Idempotency-Key of an earlier start, to learn its outcome or send it again safely
     #[arg(long, value_name = "KEY")]

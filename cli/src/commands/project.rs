@@ -50,6 +50,9 @@ fn seed(idea: &str) -> String {
 struct ProjectRef {
     name: String,
     path: String,
+    /// The resolved checkout path, also matched by the guard.
+    #[serde(skip)]
+    real_path: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -170,6 +173,7 @@ async fn create(ctx: &mut Ctx<'_>, args: ProjectCreateArgs) -> Result<()> {
     let project = ProjectRef {
         name: created.name,
         path: created.path,
+        real_path: None,
     };
     let warnings: Vec<String> = created.warning.into_iter().collect();
     for code in &warnings {
@@ -350,28 +354,53 @@ async fn start(ctx: &mut Ctx<'_>, args: ProjectStartArgs) -> Result<()> {
     err.map_or(Ok(()), Err)
 }
 
-/// A server path (contains `/` or starts with `~`) as given; else the repo of that name.
+/// A path without empty, `.` or trailing segments, so `~/p//x/./` and `~/p/x` compare equal.
+fn normalize(path: &str) -> String {
+    let lead = if path.starts_with('/') { "/" } else { "" };
+    let segs: Vec<&str> = path
+        .split('/')
+        .filter(|s| !s.is_empty() && *s != ".")
+        .collect();
+    format!("{lead}{}", segs.join("/"))
+}
+
+/// The server's repo `arg` names — by name, path, real path, display path (`~/…`, as
+/// `shepherd backlog` prints it) or forge slug — from `GET /api/repos`. Never used verbatim: the
+/// guard and the start need the path the server itself stores.
 async fn resolve_project(client: &Client, arg: &str) -> Result<ProjectRef> {
-    if arg.contains('/') || arg.starts_with('~') {
-        let path = arg.trim_end_matches('/').to_string();
-        let name = path.rsplit('/').next().unwrap_or(&path).to_string();
-        return Ok(ProjectRef { name, path });
-    }
     let repos = match client.list_repos().send().await {
         Ok(r) => r.into_inner().repos,
         Err(e) => return Err(api_error(e, START).await),
     };
-    repos
-        .into_iter()
-        .find(|r| r.name == arg)
+    let wanted = normalize(arg);
+    let by = |f: &dyn Fn(&crate::api::types::Repo) -> bool| repos.iter().find(|r| f(r));
+    by(&|r| r.name == arg)
+        .or_else(|| {
+            by(&|r| {
+                [&r.path, &r.real_path, &r.display]
+                    .iter()
+                    .any(|p| normalize(p) == wanted)
+            })
+        })
+        .or_else(|| {
+            by(&|r| {
+                [&r.remote_slug, &r.upstream_slug]
+                    .iter()
+                    .any(|s| s.as_deref().is_some_and(|s| s.eq_ignore_ascii_case(arg)))
+            })
+        })
         .map(|r| ProjectRef {
-            name: r.name,
-            path: r.path,
+            name: r.name.clone(),
+            path: r.path.clone(),
+            real_path: Some(r.real_path.clone()),
         })
         .ok_or_else(|| {
             CliError::new(
                 Exit::NotFound,
-                format!("no project named '{arg}' on the server; pass its path instead"),
+                format!(
+                    "no project '{arg}' on the server; pass its name, its path as `shepherd \
+                     backlog` shows it, or its owner/name"
+                ),
             )
         })
 }
@@ -420,7 +449,7 @@ async fn start_flow(
             }
         }
     }
-    if let Some(existing) = running_bootstrap(client, &project.path).await? {
+    if let Some(existing) = running_bootstrap(client, project).await? {
         let what = existing.designation.as_deref().unwrap_or(&existing.id);
         let err = CliError::new(
             Exit::Refused,
@@ -441,13 +470,17 @@ async fn start_flow(
     Ok(send_start(client, &project.path, prompt, args, &new_key()).await)
 }
 
-fn same_repo(a: &str, b: &str) -> bool {
-    a.trim_end_matches('/') == b.trim_end_matches('/')
+/// `stored` (a session's or held task's repoPath) is `project`'s checkout.
+fn same_repo(stored: &str, project: &ProjectRef) -> bool {
+    let stored = normalize(stored);
+    std::iter::once(&project.path)
+        .chain(project.real_path.as_ref())
+        .any(|p| normalize(p) == stored)
 }
 
 /// An active bootstrap session of `repo`, else a held task for it that is (or may be: a server
 /// whose held list has no `bootstrap` field) a bootstrap.
-async fn running_bootstrap(client: &Client, repo: &str) -> Result<Option<Existing>> {
+async fn running_bootstrap(client: &Client, repo: &ProjectRef) -> Result<Option<Existing>> {
     let sessions = list_sessions(client, START).await?;
     if let Some(s) = sessions
         .iter()

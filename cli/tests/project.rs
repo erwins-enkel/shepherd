@@ -472,9 +472,25 @@ async fn a_lost_start_answer_is_unknown_with_the_key_and_one_attempt() {
     assert!(h.err.text().contains("project start /work/repo --key pb:"));
 }
 
+/// The server's entry for `REPO`: its path, a different real path, `~` display and forge slug.
+fn repo_entry() -> Value {
+    json!({
+        "name": "demo", "path": REPO, "display": "~/work/repo", "realPath": "/real/repo",
+        "isFork": false, "hidden": false, "remoteSlug": "acme/demo"
+    })
+}
+
 /// The routes `project start` reads, with nothing running for the repo.
 async fn start_server(sessions: Value, held: Value) -> MockServer {
     let s = MockServer::start().await;
+    mount(
+        &s,
+        "GET",
+        "/api/repos",
+        200,
+        json!({"repos": [repo_entry()], "recentWindowDays": 3}),
+    )
+    .await;
     mount(&s, "GET", "/api/sessions", 200, sessions).await;
     mount(&s, "GET", "/api/held", 200, held).await;
     s
@@ -644,40 +660,58 @@ async fn every_first_start_uses_a_fresh_key() {
 }
 
 #[tokio::test]
-async fn start_resolves_a_project_name_through_the_repo_list() {
-    let s = start_server(json!([]), json!([])).await;
-    let repo = json!({
-        "name": "demo", "path": REPO, "display": "~/work/repo", "realPath": REPO,
-        "isFork": false, "hidden": false
-    });
-    mount(
-        &s,
-        "GET",
-        "/api/repos",
-        200,
-        json!({"repos": [repo], "recentWindowDays": 3}),
-    )
-    .await;
-    mount(
-        &s,
-        "POST",
-        "/api/sessions",
-        201,
-        bootstrap_session("id-5", "TASK-05"),
-    )
-    .await;
-    let h = Harness::new();
-    let code = h
-        .run(&["--url", &s.uri(), "project", "start", "demo"])
+async fn start_resolves_every_spelling_through_the_repo_list() {
+    for arg in [
+        "demo",
+        REPO,
+        "~/work/repo",
+        "~/work//repo/./",
+        "/real/repo/",
+        "ACME/demo",
+    ] {
+        let s = start_server(json!([]), json!([])).await;
+        mount(
+            &s,
+            "POST",
+            "/api/sessions",
+            201,
+            bootstrap_session("id-5", "TASK-05"),
+        )
         .await;
-    assert_eq!(code, 0, "{}", h.err.text());
-    let start = requests(&s, "POST", "/api/sessions").await;
-    assert_eq!(body(&start[0])["repoPath"], REPO);
-    let h = Harness::new();
-    let code = h
-        .run(&["--url", &s.uri(), "project", "start", "missing"])
-        .await;
-    assert_eq!(code, 5);
+        let h = Harness::new();
+        let code = h.run(&["--url", &s.uri(), "project", "start", arg]).await;
+        assert_eq!(code, 0, "{arg}: {}", h.err.text());
+        let start = requests(&s, "POST", "/api/sessions").await;
+        assert_eq!(body(&start[0])["repoPath"], REPO, "{arg}");
+        assert_eq!(h.json()["project"], json!({"name": "demo", "path": REPO}));
+    }
+    // Unknown: never sent verbatim.
+    for arg in ["missing", "/work/other", "~/work/other"] {
+        let s = start_server(json!([]), json!([])).await;
+        let h = Harness::new();
+        let code = h.run(&["--url", &s.uri(), "project", "start", arg]).await;
+        assert_eq!(code, 5, "{arg}");
+        assert!(requests(&s, "POST", "/api/sessions").await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn guard_matches_a_display_path_arg_and_a_session_under_the_real_path() {
+    let mut real = bootstrap_session("id-7", "TASK-07");
+    real["repoPath"] = json!("/real/repo");
+    for (sessions, held) in [
+        (json!([bootstrap_session("id-7", "TASK-07")]), json!([])),
+        (json!([real]), json!([])),
+        (json!([]), json!([held_entry("h-1", Some(true))])),
+    ] {
+        let s = start_server(sessions, held).await;
+        let h = Harness::new();
+        let code = h
+            .run(&["--url", &s.uri(), "project", "start", "~/work/repo"])
+            .await;
+        assert_eq!(code, 6, "{}", h.err.text());
+        assert!(requests(&s, "POST", "/api/sessions").await.is_empty());
+    }
 }
 
 #[tokio::test]

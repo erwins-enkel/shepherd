@@ -577,10 +577,10 @@ Create a new project on the server and start its bootstrap, the same as the web 
 **Create & start**. The server does all the work: `git init`, the initial files and commit, the
 imported documents and the optional GitHub repository. The CLI never runs `git` or `gh` itself.
 
-| Command                                                     | Route                                                                                  | Scope    |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------- |
-| `shepherd project create <name> [flags]`                    | `POST /api/projects`, then `POST /api/sessions`                                        | `full`   |
-| `shepherd project start <name\|path> [--key <key>] [flags]` | `GET /api/dispatches/:key`, `GET /api/sessions`, `GET /api/held`, `POST /api/sessions` | `submit` |
+| Command                                                     | Route                                                                                                    | Scope    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------- |
+| `shepherd project create <name> [flags]`                    | `POST /api/projects`, then `POST /api/sessions`                                                          | `full`   |
+| `shepherd project start <name\|path> [--key <key>] [flags]` | `GET /api/repos`, `GET /api/dispatches/:key`, `GET /api/sessions`, `GET /api/held`, `POST /api/sessions` | `submit` |
 
 `project create` creates the project folder `<name>` under the server's repo root, then starts the
 bootstrap session: `POST /api/sessions` with `bootstrap: true`, base `main` and the bootstrap seed
@@ -615,8 +615,10 @@ always in the output, also when the start failed or its outcome is unknown. With
 runs a start at most once and keeps its outcome; a failed start stays failed under its key.
 
 `project start` starts the bootstrap of a project created with `--no-start`, or tries again. It
-takes the project's name (as the repo list shows it) or its path on the server, plus `--idea`,
-`--model`, `--effort` and `--provider`.
+takes the project's name, its path on the server (also as `shepherd backlog` shows it, e.g.
+`~/projects/todo-api`) or its GitHub `owner/name`, plus `--idea`, `--model`, `--effort` and
+`--provider`. It looks the project up in `GET /api/repos` and uses the path the server stores; a
+project it can't find there exits `5` without sending anything.
 
 - With `--key <key>` it first reads that start's outcome. If the key never arrived (`404`) it sends
   the start once, with that key; pass the same `--idea` and flags as the first time, or the server

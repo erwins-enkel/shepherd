@@ -3258,6 +3258,8 @@ test("session: bootstrap derives from the persisted resolved stack (#3109)", () 
     rustToolchain: null,
     swift: [{ name: "apple/swift-nio", version: "2.70.1" }],
     swiftToolchain: "6.4.2",
+    pypi: [],
+    pythonToolchain: null,
   };
   const b = s.create({ ...base, herdrAgentId: "t2", bootstrapStack: stack });
   expect(b.bootstrap).toBe(true);
@@ -3267,7 +3269,7 @@ test("session: bootstrap derives from the persisted resolved stack (#3109)", () 
   expect(s.getBootstrapStack(b.id)).toEqual(stack);
 });
 
-test("session: a bootstrap stack stored before Swift reads with empty Swift fields", () => {
+test("session: a bootstrap stack stored before Swift/Python reads with empty fields", () => {
   const dir = mkdtempSync(join(tmpdir(), "store-legacy-stack-"));
   try {
     const dbPath = join(dir, "test.db");
@@ -3282,6 +3284,8 @@ test("session: a bootstrap stack stored before Swift reads with empty Swift fiel
     const got = store.getBootstrapStack(a.id)!;
     expect(got.swift).toEqual([]);
     expect(got.swiftToolchain).toBeNull();
+    expect(got.pypi).toEqual([]);
+    expect(got.pythonToolchain).toBeNull();
     expect(renderHouseStackRules(got).claudeMd).toContain("Rust toolchain `1.99.0`");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -3309,6 +3313,8 @@ test("session: a P3 bootstrap row has no stack but is bootstrap (#3110)", () => 
       rustToolchain: null,
       swift: [],
       swiftToolchain: null,
+      pypi: [],
+      pythonToolchain: null,
     },
   });
   expect(s.getBootstrapPhase(legacy.id)).toBe(1);

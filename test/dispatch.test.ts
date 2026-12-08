@@ -345,3 +345,27 @@ test("editing a held task keeps its pinned base commit unless the edit names one
   expect((await edit({ baseCommit: other })).status).toBe(200);
   expect(h.store.getHeldTask(id)?.input.baseCommit).toBe(other);
 });
+
+test("project start after a failed keyed start: read failed, guard clear, one session under a new key (#4416)", async () => {
+  // The sequence `shepherd project start --key` runs (cli/src/commands/project.rs → start_flow()).
+  const h = harness();
+  h.fail.error = new Error("spawn failed");
+  expect((await post(h, "pb:first", { bootstrap: true })).status).toBeGreaterThanOrEqual(400);
+  h.fail.error = null;
+
+  const first = await dispatch(h, "pb:first");
+  expect(first.status).toBe(200);
+  expect(first.body.state).toBe("failed");
+  // Guard: no bootstrap session or held task for the repo.
+  const sessions = (await (await call(h, "GET", "/api/sessions")).json()) as { repoPath: string }[];
+  const held = (await (await call(h, "GET", "/api/held")).json()) as { repoPath: string }[];
+  expect([...sessions, ...held].filter((x) => x.repoPath === repoDir)).toEqual([]);
+
+  const second = await post(h, "pb:second", { bootstrap: true });
+  expect(second.status).toBe(201);
+  // The failed key stays failed: replaying it never creates.
+  expect((await post(h, "pb:first", { bootstrap: true })).status).toBeGreaterThanOrEqual(400);
+  expect(h.creates).toHaveLength(2);
+  expect(h.store.list().filter((s) => s.repoPath === repoDir)).toHaveLength(1);
+  expect((await dispatch(h, "pb:second")).body.state).toBe("started");
+});

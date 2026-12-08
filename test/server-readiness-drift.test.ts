@@ -36,6 +36,8 @@ function resolverFor(version: string | null): AppDeps["houseStackResolver"] {
         rustToolchain: null,
         swift: [],
         swiftToolchain: null,
+        pypi: [],
+        pythonToolchain: null,
       };
     },
   };

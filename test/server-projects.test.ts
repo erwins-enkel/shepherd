@@ -6,13 +6,15 @@
  * issue that can wedge the root suite in Shepherd worktrees (see memory note).
  */
 import { test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, existsSync, realpathSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, mkdirSync, rmSync, existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { SessionStore } from "../src/store";
 import { SessionService } from "../src/service";
 import { EventHub } from "../src/events";
 import { makeApp, type AppDeps } from "../src/server";
+import { AccessTokenService } from "../src/access-tokens";
 
 let tmpRoot: string;
 
@@ -576,4 +578,207 @@ test("POST /api/projects multipart: the project JSON is validated like the JSON 
   const res = await app.fetch(new Request("http://x/api/projects", { method: "POST", body: fd }));
   expect(res.status).toBe(400);
   expect(await res.json()).toEqual({ error: "newproject_failed_slug" });
+});
+
+// ── #4416: the CLI's golden fixture through the real handler, into a bootstrap spawn ──────────
+//
+// test/fixtures/cli-project-create is what `shepherd project create` sends (cli/tests/project.rs
+// checks its multipart parts against the same files). Here the same parts go through the real
+// route with an injected gh runner (no real GitHub repo), land in the initial commit, and the
+// bootstrap start the CLI sends next spawns with the bootstrap directive.
+
+const FIXTURE = join(import.meta.dir, "fixtures", "cli-project-create");
+type Manifest = { parts: { field: string; filename: string; file: string }[] };
+
+function fixtureForm(project: Record<string, unknown>): FormData {
+  const manifest = JSON.parse(readFileSync(join(FIXTURE, "parts.json"), "utf8")) as Manifest;
+  const fd = new FormData();
+  fd.append("project", JSON.stringify(project));
+  for (const p of manifest.parts)
+    fd.append(p.field, new File([readFileSync(join(FIXTURE, p.file))], "x"), p.filename);
+  return fd;
+}
+
+const fixtureProject = () =>
+  JSON.parse(readFileSync(join(FIXTURE, "project.json"), "utf8")) as Record<string, unknown>;
+
+/** Deps with a real SessionService whose herdr/worktree are fakes capturing the spawn argv. */
+function bootstrapDeps(gh: string[][]) {
+  const store = new SessionStore(":memory:");
+  const events = new EventHub();
+  const captured: { argv?: string[] } = {};
+  const service = new SessionService({
+    store,
+    events,
+    namer: async () => "boot",
+    houseStackResolver: {
+      resolve: async () => ({
+        ok: true,
+        resolvedAt: "2026-12-01T00:00:00.000Z",
+        npm: [],
+        crates: [],
+        rustToolchain: null,
+        swift: [],
+        swiftToolchain: null,
+        pypi: [{ name: "pytest", version: "9.1.0" }],
+        pythonToolchain: "3.14.1",
+      }),
+    },
+    worktree: {
+      ensureBaseRef: async () => {},
+      branchExists: () => false,
+      create: () => ({ worktreePath: "/wt/boot", branch: "shepherd/boot", isolated: true }),
+      remove: () => {},
+      gitCommonDir: () => "/wt/boot/.git",
+    } as any,
+    herdr: {
+      start: async (_n: string, _c: string, argv: string[]) => {
+        captured.argv = argv;
+        return { terminalId: "t1" };
+      },
+      listAsync: async () => [],
+      stop: async () => {},
+      send: () => {},
+    } as any,
+    detectBackend: () => "bwrap" as const,
+    detectEgressBackend: () => "slirp4netns" as const,
+  } as any);
+  const deps: AppDeps = {
+    ...makeDeps(),
+    store,
+    events,
+    service,
+    newProjectGhRunner: async (args) => {
+      gh.push(args);
+    },
+  };
+  return { deps, store, captured };
+}
+
+const gitFiles = (dir: string) =>
+  execFileSync("git", ["-C", dir, "ls-tree", "-r", "--name-only", "HEAD"], { encoding: "utf8" })
+    .trim()
+    .split("\n");
+
+test("CLI fixture: org/public remote, docs in the initial commit, bootstrap spawn", async () => {
+  const { config } = await import("../src/config");
+  const project = fixtureProject();
+  const name = `${project.name as string}-${Date.now()}`;
+  const dir = join(config.repoRoot, name);
+  const gh: string[][] = [];
+  const { deps, store, captured } = bootstrapDeps(gh);
+  const app = makeApp(deps);
+  try {
+    const res = await app.fetch(
+      new Request("http://x/api/projects", {
+        method: "POST",
+        body: fixtureForm({ ...project, name }),
+      }),
+    );
+    const created = (await res.json()) as { path: string; warning?: string };
+    expect(res.status).toBe(201);
+    expect(created.warning).toBeUndefined();
+    expect(gh).toEqual([
+      ["auth", "status"],
+      ["repo", "create", `acme/${name}`, "--source", dir, "--public", "--push"],
+    ]);
+    expect(gitFiles(dir)).toEqual(
+      expect.arrayContaining([
+        "docs/prd/prd.md",
+        "docs/prd/api/endpoints.md",
+        "docs/design/tokens.json",
+        "docs/design/screens/list.md",
+      ]),
+    );
+
+    // The start `project create` sends next (cli/src/commands/project.rs → send_start()).
+    const en = JSON.parse(
+      readFileSync(join(import.meta.dir, "..", "ui", "messages", "en.json"), "utf8"),
+    );
+    const seed = (en.newproject_bootstrap_seed as string).replace("{idea}", project.idea as string);
+    const start = await app.fetch(
+      new Request("http://x/api/sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": "pb:fixture" },
+        body: JSON.stringify({
+          repoPath: created.path,
+          baseBranch: "main",
+          prompt: seed,
+          bootstrap: true,
+        }),
+      }),
+    );
+    expect(start.status).toBe(201);
+    const session = (await start.json()) as { id: string };
+    expect(store.get(session.id)?.bootstrap).toBe(true);
+    const argv = captured.argv!;
+    expect(argv[argv.indexOf("--append-system-prompt") + 1]).toContain("<bootstrap-directive>");
+    expect(argv.join("\n")).toContain(seed);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI fixture: a remote without owner is personal and private", async () => {
+  const { config } = await import("../src/config");
+  const project = fixtureProject();
+  delete project.owner;
+  const name = `todo-personal-${Date.now()}`;
+  const dir = join(config.repoRoot, name);
+  const gh: string[][] = [];
+  const app = makeApp(bootstrapDeps(gh).deps);
+  try {
+    const res = await app.fetch(
+      new Request("http://x/api/projects", {
+        method: "POST",
+        body: fixtureForm({ ...project, name, visibility: "private" }),
+      }),
+    );
+    expect(res.status).toBe(201);
+    expect(gh[1]).toEqual(["repo", "create", name, "--source", dir, "--private", "--push"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("POST /api/projects multipart: over 500 documents → 413 newproject_failed_docs_size", async () => {
+  const fd = new FormData();
+  fd.append("project", JSON.stringify({ name: "too-many", createRemote: false }));
+  for (let i = 0; i <= 500; i++) fd.append("prd", new File(["x"], "x"), `f${i}.md`);
+  const res = await makeTestApp().fetch(
+    new Request("http://x/api/projects", { method: "POST", body: fd }),
+  );
+  expect(res.status).toBe(413);
+  expect(await res.json()).toEqual({ error: "newproject_failed_docs_size" });
+});
+
+test("POST /api/projects needs an unrestricted full token", async () => {
+  const { config } = await import("../src/config");
+  const saved = { cookieSecret: config.cookieSecret, token: config.token, host: config.host };
+  Object.assign(config, { cookieSecret: "projects-test-secret", token: null, host: "127.0.0.1" });
+  try {
+    const deps = makeDeps();
+    const tokens = new AccessTokenService(deps.store);
+    const app = makeApp({ ...deps, accessTokens: tokens });
+    const post = (token: string) =>
+      app.fetch(
+        new Request("http://localhost/api/projects", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+          body: JSON.stringify({ name: "Bad Name" }),
+        }),
+      );
+    const submit = tokens.mint("cli", null, "submit", null).token;
+    const restricted = tokens.mint("cli", null, "full", [tmpRoot]).token;
+    const full = tokens.mint("cli", null, "full", null).token;
+    for (const t of [submit, restricted]) {
+      const res = await post(t);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: "insufficient_scope" });
+    }
+    // An unrestricted full token reaches the handler (which then refuses the slug).
+    expect((await post(full)).status).toBe(400);
+  } finally {
+    Object.assign(config, saved);
+  }
 });

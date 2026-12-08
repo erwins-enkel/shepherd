@@ -22,6 +22,10 @@ export interface HouseStack {
   swift: string[];
   /** Pin the current stable Swift toolchain (.swift-version). */
   swiftToolchain: boolean;
+  /** PyPI package names (Python ecosystem). */
+  pypi: string[];
+  /** Pin the latest final CPython release (.python-version). */
+  pythonToolchain: boolean;
 }
 
 export const DEFAULT_HOUSE_STACK: HouseStack = {
@@ -44,6 +48,8 @@ export const DEFAULT_HOUSE_STACK: HouseStack = {
   rustToolchain: true,
   swift: [],
   swiftToolchain: true,
+  pypi: ["pytest", "ruff", "ty", "vulture", "prek"],
+  pythonToolchain: true,
 };
 
 export const HOUSE_STACK_MAX_ENTRIES = 60;
@@ -51,6 +57,14 @@ const NPM_NAME_RE = /^(@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/;
 const CRATE_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const STABLE_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const SWIFT_RELEASE_RE = /^\d+\.\d+(\.\d+)?$/;
+/** A PyPI project name (PEP 508). */
+const PYPI_NAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/;
+/** A PEP 440 final release of 2–4 parts, optionally a post-release (`2.9.0.post0`, still final);
+ *  pre/dev/local/epoch are rejected. PyPI has 2-part ones (`vulture 2.14`); a bare `1` has no line
+ *  to pin, so it is not taken as stable. */
+const PYPI_FINAL_RE = /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){1,3}(\.post(0|[1-9]\d*))?$/;
+/** A final CPython 3 release tag (`v3.14.2`); alphas, betas and rcs carry a suffix. */
+const CPYTHON_TAG_RE = /^v(3\.\d+\.\d+)$/;
 
 const SWIFT_PACKAGE_RE = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/;
 
@@ -115,6 +129,13 @@ export function parseHouseStack(raw: unknown): ParseResult {
   if (typeof swiftToolchain !== "boolean") {
     return { ok: false, error: "houseStack.swiftToolchain must be a boolean" };
   }
+  // Both Python fields postdate stored settings too: absent means default.
+  const pypi = parseNames(r.pypi ?? DEFAULT_HOUSE_STACK.pypi, "pypi", (n) => PYPI_NAME_RE.test(n));
+  if (!pypi.ok) return pypi;
+  const pythonToolchain = r.pythonToolchain ?? DEFAULT_HOUSE_STACK.pythonToolchain;
+  if (typeof pythonToolchain !== "boolean") {
+    return { ok: false, error: "houseStack.pythonToolchain must be a boolean" };
+  }
   return {
     ok: true,
     value: {
@@ -123,6 +144,8 @@ export function parseHouseStack(raw: unknown): ParseResult {
       rustToolchain: r.rustToolchain,
       swift: [...new Set(swift.value.map((n) => swiftPackageName(n)!))],
       swiftToolchain,
+      pypi: pypi.value,
+      pythonToolchain,
     },
   };
 }
@@ -147,10 +170,13 @@ export function mergeHouseStack(base: HouseStack, override: Partial<HouseStack>)
     rustToolchain: override.rustToolchain ?? base.rustToolchain,
     swift: override.swift ?? base.swift,
     swiftToolchain: override.swiftToolchain ?? base.swiftToolchain,
+    pypi: override.pypi ?? base.pypi,
+    pythonToolchain: override.pythonToolchain ?? base.pythonToolchain,
   };
 }
 
-export type Ecosystem = "npm" | "crates" | "rust" | "swift" | "swift-toolchain";
+export type Ecosystem =
+  "npm" | "crates" | "rust" | "swift" | "swift-toolchain" | "pypi" | "python-toolchain";
 
 export interface ResolvedPackage {
   name: string;
@@ -172,6 +198,8 @@ export type HouseStackResolution =
       rustToolchain: string | null;
       swift: ResolvedPackage[];
       swiftToolchain: string | null;
+      pypi: ResolvedPackage[];
+      pythonToolchain: string | null;
     }
   | { ok: false; errors: HouseStackError[] };
 
@@ -193,6 +221,8 @@ const NPM_REGISTRY = "https://registry.npmjs.org";
 const CRATES_API = "https://crates.io/api/v1/crates";
 const RUST_CHANNEL_URL = "https://static.rust-lang.org/dist/channel-rust-stable.toml";
 const SWIFT_RELEASES_URL = "https://www.swift.org/api/v1/install/releases.json";
+const PYPI_API = "https://pypi.org/pypi";
+const CPYTHON_REPO = "https://github.com/python/cpython";
 // crates.io's crawler policy rejects requests without an identifying User-Agent.
 const USER_AGENT = "shepherd (https://github.com/erwins-enkel/shepherd)";
 const RESPONSE_LIMIT = 8 * 1024 * 1024;
@@ -289,6 +319,10 @@ export class HouseStackResolver {
       ...(stack.rustToolchain ? [{ ecosystem: "rust" as const, name: "stable" }] : []),
       ...stack.swift.map((name) => ({ ecosystem: "swift" as const, name })),
       ...(stack.swiftToolchain ? [{ ecosystem: "swift-toolchain" as const, name: "stable" }] : []),
+      ...stack.pypi.map((name) => ({ ecosystem: "pypi" as const, name })),
+      ...(stack.pythonToolchain
+        ? [{ ecosystem: "python-toolchain" as const, name: "stable" }]
+        : []),
     ];
     const results = await mapBounded(jobs, CONCURRENCY, async (job) => {
       try {
@@ -314,6 +348,8 @@ export class HouseStackResolver {
       rustToolchain: pick("rust")[0]?.version ?? null,
       swift: pick("swift"),
       swiftToolchain: pick("swift-toolchain")[0]?.version ?? null,
+      pypi: pick("pypi"),
+      pythonToolchain: pick("python-toolchain")[0]?.version ?? null,
     };
   }
 
@@ -351,6 +387,8 @@ export class HouseStackResolver {
     }
     if (ecosystem === "swift") return this.#lookupSwiftPackage(name);
     if (ecosystem === "swift-toolchain") return this.#lookupSwiftToolchain();
+    if (ecosystem === "pypi") return this.#lookupPypi(name);
+    if (ecosystem === "python-toolchain") return this.#lookupPythonToolchain();
     const match = RUST_VERSION_RE.exec(await this.#get(RUST_CHANNEL_URL));
     if (!match) throw new LookupError("stable channel version not found");
     return match[1]!;
@@ -367,6 +405,34 @@ export class HouseStackResolver {
       throw new LookupError("repository not found or unreachable");
     }
     return stableOrThrow(newestStableTag(lsRemote));
+  }
+
+  /** `info.version` is PyPI's latest release; a pre-release there means no stable one exists. */
+  async #lookupPypi(name: string): Promise<string> {
+    if (!PYPI_NAME_RE.test(name)) throw new LookupError("invalid package name");
+    const body = JSON.parse(await this.#get(`${PYPI_API}/${name}/json`)) as {
+      info?: { version?: unknown };
+    };
+    const version = body.info?.version;
+    if (typeof version === "string" && PYPI_FINAL_RE.test(version)) return version;
+    throw new LookupError(`no stable version (got ${JSON.stringify(version ?? null)})`);
+  }
+
+  /** Newest final CPython 3 release, from the same tag mechanism as Swift packages. */
+  async #lookupPythonToolchain(): Promise<string> {
+    let lsRemote: string;
+    try {
+      lsRemote = await this.#lsRemoteTags(CPYTHON_REPO);
+    } catch {
+      throw new LookupError("repository not found or unreachable");
+    }
+    const tags = lsRemote
+      .split("\n")
+      .map((line) => CPYTHON_TAG_RE.exec(line.split("\trefs/tags/")[1]?.trim() ?? "")?.[1])
+      .filter((v): v is string => v !== undefined);
+    const newest = newestVersion(tags);
+    if (!newest) throw new LookupError("stable toolchain version not found");
+    return newest;
   }
 
   async #lookupSwiftToolchain(): Promise<string> {
@@ -415,11 +481,28 @@ export interface HouseStackRules {
   rustToolchainToml?: string;
   /** .swift-version contents, when the toolchain is pinned. */
   swiftVersionFile?: string;
+  /** .python-version contents, when the toolchain is pinned. */
+  pythonVersionFile?: string;
+  /** pyproject.toml `requires-python`, when the toolchain is pinned. */
+  requiresPython?: string;
+}
+
+/** The PEP 440 spec of a pin: the resolved version up to (excluding) the next line. */
+function pypiSpec(name: string, version: string): string {
+  const line = pinOf(version).split(".").map(Number);
+  line[line.length - 1]! += 1;
+  return `${name}>=${version},<${line.join(".")}`;
 }
 
 /** Render resolved versions into the pins the bootstrap writes. Agent-facing → fixed English. */
 export function renderHouseStackRules(resolved: ResolvedHouseStack): HouseStackRules {
   const date = resolved.resolvedAt.slice(0, 10);
+  const python = resolved.pythonToolchain
+    ? {
+        version: resolved.pythonToolchain,
+        requires: `>=${resolved.pythonToolchain.split(".").slice(0, 2).join(".")}`,
+      }
+    : null;
   const lines = [
     ...resolved.npm.map(
       (p) =>
@@ -443,6 +526,15 @@ export function renderHouseStackRules(resolved: ResolvedHouseStack): HouseStackR
           `- Use Swift toolchain \`${resolved.swiftToolchain}\` (stable on ${date}, pinned in .swift-version), NEVER an older one.`,
         ]
       : []),
+    ...resolved.pypi.map(
+      (p) =>
+        `- Use PyPI package \`${pypiSpec(p.name, p.version)}\` (resolved ${p.version} on ${date}), NEVER an older version.`,
+    ),
+    ...(python
+      ? [
+          `- Use CPython \`${python.version}\` (latest final release on ${date}, pinned in .python-version; \`requires-python = "${python.requires}"\` in pyproject.toml), NEVER an older one.`,
+        ]
+      : []),
   ];
   const claudeMd = ["## Pinned stack", "", ...lines].join("\n");
   const directive = [
@@ -461,5 +553,8 @@ export function renderHouseStackRules(resolved: ResolvedHouseStack): HouseStackR
       ? { rustToolchainToml: `[toolchain]\nchannel = "${resolved.rustToolchain}"\n` }
       : {}),
     ...(resolved.swiftToolchain ? { swiftVersionFile: `${resolved.swiftToolchain}\n` } : {}),
+    ...(python
+      ? { pythonVersionFile: `${python.version}\n`, requiresPython: python.requires }
+      : {}),
   };
 }

@@ -37,10 +37,13 @@ const stack = (s: Partial<HouseStack>): HouseStack => ({
   rustToolchain: false,
   swift: [],
   swiftToolchain: false,
+  pypi: [],
+  pythonToolchain: false,
   ...s,
 });
 
 const SWIFT_RELEASES = "https://www.swift.org/api/v1/install/releases.json";
+const PYPI = "https://pypi.org/pypi";
 
 describe("parseHouseStack", () => {
   test("normalizes: trims, drops blanks, dedupes", () => {
@@ -57,17 +60,37 @@ describe("parseHouseStack", () => {
         rustToolchain: true,
         swift: [],
         swiftToolchain: true,
+        pypi: ["pytest", "ruff", "ty", "vulture", "prek"],
+        pythonToolchain: true,
       },
     });
   });
 
-  test("a stored stack without Swift fields keeps its other lists and gets the defaults", () => {
+  test("a stored stack without Swift/Python fields keeps its other lists and gets the defaults", () => {
     const legacy = { npm: ["react"], crates: ["serde"], rustToolchain: false };
     expect(storedHouseStack(JSON.stringify(legacy))).toEqual({
       ...legacy,
       swift: [],
       swiftToolchain: true,
+      pypi: ["pytest", "ruff", "ty", "vulture", "prek"],
+      pythonToolchain: true,
     });
+  });
+
+  test("a stored stack that set Python fields keeps them", () => {
+    const v = stack({ pypi: ["fastapi"], pythonToolchain: false });
+    expect(storedHouseStack(JSON.stringify(v))).toEqual(v);
+  });
+
+  test("normalizes and validates PyPI names", () => {
+    const base = { npm: [], crates: [], rustToolchain: false };
+    const r = parseHouseStack({ ...base, pypi: [" pytest ", "pytest", "zope.interface", "a_b-c"] });
+    expect(r.ok && r.value.pypi).toEqual(["pytest", "zope.interface", "a_b-c"]);
+    expect(parseHouseStack({ ...base, pypi: ["../x"] }).ok).toBe(false);
+    expect(parseHouseStack({ ...base, pypi: ["py test"] }).ok).toBe(false);
+    expect(parseHouseStack({ ...base, pypi: ["-x"] }).ok).toBe(false);
+    expect(parseHouseStack({ ...base, pypi: "pytest" }).ok).toBe(false);
+    expect(parseHouseStack({ ...base, pythonToolchain: "yes" }).ok).toBe(false);
   });
 
   test("normalizes Swift packages to one lowercase owner/repo", () => {
@@ -157,6 +180,13 @@ describe("storedHouseStack / mergeHouseStack", () => {
       rustToolchain: true,
       swift: [],
       swiftToolchain: false,
+      pypi: [],
+      pythonToolchain: false,
+    });
+    expect(mergeHouseStack(base, { pypi: ["ruff"], pythonToolchain: true })).toEqual({
+      ...base,
+      pypi: ["ruff"],
+      pythonToolchain: true,
     });
     expect(mergeHouseStack(base, { swift: ["a/b"], swiftToolchain: true })).toEqual({
       ...base,
@@ -189,6 +219,8 @@ describe("HouseStackResolver", () => {
       rustToolchain: "1.99.0",
       swift: [],
       swiftToolchain: null,
+      pypi: [],
+      pythonToolchain: null,
     });
     expect(calls.every((c) => c.headers["User-Agent"]?.startsWith("shepherd"))).toBe(true);
   });
@@ -267,6 +299,95 @@ describe("HouseStackResolver", () => {
         },
       ],
     });
+  });
+
+  test("PyPI packages resolve from the JSON API's info.version (2–4 part finals)", async () => {
+    const { fetch, calls } = stubFetch({
+      [`${PYPI}/pytest/json`]: { body: { info: { version: "9.0.2" } } },
+      [`${PYPI}/vulture/json`]: { body: { info: { version: "2.14" } } },
+      [`${PYPI}/python-dateutil/json`]: { body: { info: { version: "2.9.0.post0" } } },
+    });
+    const res = await new HouseStackResolver({ fetch }).resolve(
+      stack({ pypi: ["pytest", "vulture", "python-dateutil"] }),
+    );
+    expect(res.ok && res.pypi).toEqual([
+      { name: "pytest", version: "9.0.2" },
+      { name: "vulture", version: "2.14" },
+      { name: "python-dateutil", version: "2.9.0.post0" },
+    ]);
+    expect(calls.map((c) => c.url)).toEqual([
+      `${PYPI}/pytest/json`,
+      `${PYPI}/vulture/json`,
+      `${PYPI}/python-dateutil/json`,
+    ]);
+  });
+
+  test("PyPI pre-releases, odd versions and misses are per-package errors", async () => {
+    const { fetch } = stubFetch({
+      [`${PYPI}/ok/json`]: { body: { info: { version: "1.0.0" } } },
+      [`${PYPI}/rc/json`]: { body: { info: { version: "9.1.0rc1" } } },
+      [`${PYPI}/dev/json`]: { body: { info: { version: "1.0.dev3" } } },
+      [`${PYPI}/local/json`]: { body: { info: { version: "1.0+local" } } },
+      [`${PYPI}/noinfo/json`]: { body: {} },
+      [`${PYPI}/bare/json`]: { body: { info: { version: "7" } } },
+    });
+    const res = await new HouseStackResolver({ fetch }).resolve(
+      stack({ pypi: ["ok", "rc", "dev", "local", "noinfo", "bare", "gone"] }),
+    );
+    expect(res).toEqual({
+      ok: false,
+      errors: [
+        { ecosystem: "pypi", name: "rc", reason: 'no stable version (got "9.1.0rc1")' },
+        { ecosystem: "pypi", name: "dev", reason: 'no stable version (got "1.0.dev3")' },
+        { ecosystem: "pypi", name: "local", reason: 'no stable version (got "1.0+local")' },
+        { ecosystem: "pypi", name: "noinfo", reason: "no stable version (got null)" },
+        { ecosystem: "pypi", name: "bare", reason: 'no stable version (got "7")' },
+        { ecosystem: "pypi", name: "gone", reason: "not found" },
+      ],
+    });
+  });
+
+  test("CPython resolves to the newest final v3 tag via ls-remote", async () => {
+    const urls: string[] = [];
+    const lsRemoteTags = async (url: string) => {
+      urls.push(url);
+      return [
+        "a\trefs/tags/v2.7.18",
+        "b\trefs/tags/v3.9.20",
+        "c\trefs/tags/v3.14.2",
+        "d\trefs/tags/v3.14.10",
+        "e\trefs/tags/v3.15.0a3",
+        "f\trefs/tags/v3.15.0rc1",
+        "g\trefs/tags/3.16.0",
+      ].join("\n");
+    };
+    const res = await new HouseStackResolver({ lsRemoteTags }).resolve(
+      stack({ pythonToolchain: true }),
+    );
+    expect(res.ok && res.pythonToolchain).toBe("3.14.10");
+    expect(urls).toEqual(["https://github.com/python/cpython"]);
+  });
+
+  test("an unreachable or tagless CPython repo is a clear error", async () => {
+    const fail = await new HouseStackResolver({
+      lsRemoteTags: async () => {
+        throw new Error("fatal");
+      },
+    }).resolve(stack({ pythonToolchain: true }));
+    expect(fail).toEqual({
+      ok: false,
+      errors: [
+        {
+          ecosystem: "python-toolchain",
+          name: "stable",
+          reason: "repository not found or unreachable",
+        },
+      ],
+    });
+    const none = await new HouseStackResolver({
+      lsRemoteTags: async () => "a\trefs/tags/v3.15.0b1\n",
+    }).resolve(stack({ pythonToolchain: true }));
+    expect(!none.ok && none.errors[0]!.reason).toBe("stable toolchain version not found");
   });
 
   test("one failure fails the whole run with per-package reasons", async () => {
@@ -374,6 +495,12 @@ describe("renderHouseStackRules", () => {
     rustToolchain: "1.99.0",
     swift: [{ name: "apple/swift-nio", version: "2.70.1" }],
     swiftToolchain: "6.4.2",
+    pypi: [
+      { name: "pytest", version: "9.0.2" },
+      { name: "ruff", version: "0.14.5" },
+      { name: "vulture", version: "2.14" },
+    ],
+    pythonToolchain: "3.14.2",
   };
 
   test("pins majors (minor for 0.x) as NEVER-older rules", () => {
@@ -411,5 +538,29 @@ describe("renderHouseStackRules", () => {
     expect(
       renderHouseStackRules({ ...resolved, swift: [], swiftToolchain: null }).swiftVersionFile,
     ).toBeUndefined();
+  });
+
+  test("pins PyPI packages to their line and CPython via .python-version", () => {
+    const r = renderHouseStackRules(resolved);
+    expect(r.claudeMd).toContain(
+      "- Use PyPI package `pytest>=9.0.2,<10` (resolved 9.0.2 on 2026-10-15), NEVER an older version.",
+    );
+    expect(r.claudeMd).toContain("`ruff>=0.14.5,<0.15`");
+    expect(r.claudeMd).toContain("`vulture>=2.14,<3`");
+    const post = renderHouseStackRules({
+      ...resolved,
+      pypi: [{ name: "python-dateutil", version: "2.9.0.post0" }],
+    });
+    expect(post.claudeMd).toContain("`python-dateutil>=2.9.0.post0,<3`");
+    expect(r.claudeMd).toContain(
+      '- Use CPython `3.14.2` (latest final release on 2026-10-15, pinned in .python-version; `requires-python = ">=3.14"` in pyproject.toml), NEVER an older one.',
+    );
+    expect(r.pythonVersionFile).toBe("3.14.2\n");
+    expect(r.requiresPython).toBe(">=3.14");
+    const off = renderHouseStackRules({ ...resolved, pypi: [], pythonToolchain: null });
+    expect(off.pythonVersionFile).toBeUndefined();
+    expect(off.requiresPython).toBeUndefined();
+    expect(off.claudeMd).not.toContain("PyPI");
+    expect(off.claudeMd).not.toContain("CPython");
   });
 });

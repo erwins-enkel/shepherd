@@ -1,0 +1,7 @@
+{
+  "name": "todo-api",
+  "idea": "A small todo REST API in Python, tested with pytest",
+  "createRemote": true,
+  "visibility": "public",
+  "owner": "acme"
+}

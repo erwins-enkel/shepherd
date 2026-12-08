@@ -19,6 +19,8 @@
   let rustToolchain = $state(true);
   let swiftText = $state("");
   let swiftToolchain = $state(true);
+  let pypiText = $state("");
+  let pythonToolchain = $state(true);
   let saving = $state(false);
   let checking = $state(false);
   let error = $state<string | null>(null);
@@ -37,6 +39,8 @@
     rustToolchain = stack.rustToolchain;
     swiftText = stack.swift.join("\n");
     swiftToolchain = stack.swiftToolchain;
+    pypiText = stack.pypi.join("\n");
+    pythonToolchain = stack.pythonToolchain;
   }
 
   $effect(() => {
@@ -50,6 +54,8 @@
     rustToolchain,
     swift: lines(swiftText),
     swiftToolchain,
+    pypi: lines(pypiText),
+    pythonToolchain,
   });
   const dirty = $derived(saved !== null && JSON.stringify(draft) !== JSON.stringify(saved));
 
@@ -118,6 +124,18 @@
             onchange={() => (swiftToolchain = !swiftToolchain)}
           />
         </div>
+        <label class="field">
+          <span class="lbl">{m.settings_house_stack_pypi_label()}</span>
+          <textarea rows="5" spellcheck="false" bind:value={pypiText}></textarea>
+        </label>
+        <div class="toggle">
+          <span class="lbl">{m.settings_house_stack_python_toolchain()}</span>
+          <SettingToggle
+            checked={pythonToolchain}
+            label={m.settings_house_stack_python_toolchain()}
+            onchange={() => (pythonToolchain = !pythonToolchain)}
+          />
+        </div>
         <div class="actions">
           <button type="button" class="set-gbtn" disabled={!dirty || saving} onclick={save}>
             {saving ? m.settings_saving() : m.settings_house_stack_save()}
@@ -152,6 +170,15 @@
                 <li>
                   <code>{m.settings_house_stack_swift_toolchain_label()}</code>
                   <span class="ver">{result.swiftToolchain}</span>
+                </li>
+              {/if}
+              {#each result.pypi as p (p.name)}
+                <li><code>{p.name}</code> <span class="ver">{p.version}</span></li>
+              {/each}
+              {#if result.pythonToolchain}
+                <li>
+                  <code>{m.settings_house_stack_python_toolchain_label()}</code>
+                  <span class="ver">{result.pythonToolchain}</span>
                 </li>
               {/if}
             </ul>

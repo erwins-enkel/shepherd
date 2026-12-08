@@ -350,6 +350,50 @@ test("bootstrapP3Directive: gap sweep, one numbered grill, no orphans, design op
   );
 });
 
+test("bootstrapDirective: a Python stack carries pins, .python-version and the pytest gate", () => {
+  const text = bootstrapDirective({
+    stack: {
+      ...(RESOLVED as Extract<HouseStackResolution, { ok: true }>),
+      pypi: [
+        { name: "pytest", version: "9.0.2" },
+        { name: "ruff", version: "0.14.5" },
+      ],
+      pythonToolchain: "3.14.2",
+    },
+    agentProvider: "claude",
+  });
+  expect(text).toContain("Use PyPI package `pytest>=9.0.2,<10`");
+  expect(text).toContain("Use CPython `3.14.2`");
+  expect(text).toContain("and write `.python-version`:\n    3.14.2");
+  expect(text).toContain('`requires-python = ">=3.14"`');
+  expect(text).toContain("https://pypi.org/pypi/<pkg>/json");
+  expect(text).toContain("Python (only when the project uses Python):");
+  expect(text).toContain("$ uv add --dev pytest");
+  // The explicit verify chain, in order, conditional on Python.
+  const chain = [
+    "uv sync --locked",
+    "uv run ruff check",
+    "uv run ruff format --check",
+    "uv run ty check",
+    "uv run pytest",
+    "uv run vulture",
+  ].map((c) => text.indexOf(`    $ ${c}`));
+  expect(chain.every((i, n) => i > 0 && (n === 0 || i > chain[n - 1]!))).toBe(true);
+  expect(text).toContain("When the project uses Python, a uv project");
+  expect(text).toContain("exit 5 is red");
+  expect(text).toContain("Apply only the pins for the ecosystems the PRD needs.");
+});
+
+test("bootstrapDirective: without Python in the stack there is no pytest duty", () => {
+  const text = bootstrapDirective({
+    stack: RESOLVED as Extract<HouseStackResolution, { ok: true }>,
+    agentProvider: "claude",
+  });
+  expect(text).not.toContain("pytest");
+  expect(text).not.toContain(".python-version");
+  expect(text).not.toContain("uv run");
+});
+
 test("bootstrapDirective: a Swift stack carries its pins, .swift-version and checklist", () => {
   const text = bootstrapDirective({
     stack: {

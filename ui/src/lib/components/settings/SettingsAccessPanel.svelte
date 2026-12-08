@@ -42,24 +42,28 @@
 
   /** Mirrors TOKEN_SCOPES in src/token-scopes.ts, widest last. The server owns the route policy
    *  and rejects anything else; this list only drives the picker's order. */
-  const SCOPES: TokenScope[] = ["read", "submit", "full"];
+  const SCOPES: TokenScope[] = ["read", "answer", "submit", "full"];
 
   /** One line per level, describing what the token will and will not reach. Shown for the
    *  SELECTED scope so the operator reads the consequence before minting, not after. */
   const scopeLabel = (s: string) =>
     s === "read"
       ? m.settings_access_scope_read()
-      : s === "submit"
-        ? m.settings_access_scope_submit()
-        : s === "full"
-          ? m.settings_access_scope_full()
-          : m.settings_access_scope_unknown();
+      : s === "answer"
+        ? m.settings_access_scope_answer()
+        : s === "submit"
+          ? m.settings_access_scope_submit()
+          : s === "full"
+            ? m.settings_access_scope_full()
+            : m.settings_access_scope_unknown();
   const scopeHint = (s: TokenScope) =>
     s === "read"
       ? m.settings_access_scope_read_hint()
-      : s === "submit"
-        ? m.settings_access_scope_submit_hint()
-        : m.settings_access_scope_full_hint();
+      : s === "answer"
+        ? m.settings_access_scope_answer_hint()
+        : s === "submit"
+          ? m.settings_access_scope_submit_hint()
+          : m.settings_access_scope_full_hint();
 
   let tokens = $state<AccessToken[]>([]);
   let loading = $state(true);

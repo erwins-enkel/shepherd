@@ -1750,6 +1750,7 @@
 "native_settings_revoke_confirm" = "Dieses Token widerrufen? Clients verlieren damit ihren Zugriff.";
 "native_settings_roles_push_notice" = "Dies committet und pusht die Reviewer- und Merger-Rollen in den Standardbranch.";
 "native_settings_roles_save" = "Rollen speichern und pushen";
+"native_settings_scope_answer" = "Fragen beantworten";
 "native_settings_scope_full" = "Vollzugriff";
 "native_settings_scope_read" = "Nur lesen";
 "native_settings_scope_submit" = "Aufgaben einreichen";
@@ -2345,6 +2346,7 @@
 "settings_access_expires_never" = "Läuft nie ab";
 "settings_access_last_used" = "Zuletzt benutzt %1$@";
 "settings_access_never_used" = "Nie benutzt";
+"settings_access_scope_answer_hint" = "Alles wie bei „Lesen“, dazu eine offene Agentenfrage mit der gewählten Option beantworten und prüfen, ob die Antwort angekommen ist. Kann nicht steuern, keine Arbeit starten, keinen Plan freigeben und kein Terminal erreichen.";
 "settings_access_scope_full_hint" = "Darf Sitzungen innerhalb der Repo-Freigabe steuern, einschließlich des Live-Terminals. Instanzweite Verwaltung erfordert Zugriff auf alle Repositories.";
 "settings_access_scope_read_hint" = "Darf die Herde lesen — Sitzungen, Wartepunkte, Git-Status — und live mitverfolgen. Kann keine Arbeit starten und kein Terminal erreichen.";
 "settings_access_scope_submit_hint" = "Alles wie bei „Lesen“, dazu Arbeit einreichen: eine Sitzung starten, eine wartende Aufgabe einstellen oder freigeben, einen Screenshot anhängen, ein Issue anlegen. Kann eine laufende Sitzung nicht steuern und kein Terminal erreichen.";

@@ -30080,6 +30080,23 @@
         }
       }
     },
+    "native_settings_scope_answer": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen beantworten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer questions"
+          }
+        }
+      }
+    },
     "native_settings_scope_full": {
       "extractionState": "manual",
       "localizations": {
@@ -40296,6 +40313,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Never used"
+          }
+        }
+      }
+    },
+    "settings_access_scope_answer_hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles wie bei „Lesen“, dazu eine offene Agentenfrage mit der gewählten Option beantworten und prüfen, ob die Antwort angekommen ist. Kann nicht steuern, keine Arbeit starten, keinen Plan freigeben und kein Terminal erreichen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything Read can do, plus answering one open agent question with the option you chose, and reading whether it arrived. Cannot steer, start work, release a plan or reach a terminal."
           }
         }
       }

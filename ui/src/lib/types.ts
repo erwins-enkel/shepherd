@@ -240,7 +240,7 @@ export interface AccessToken {
 
 /** Mirrors TOKEN_SCOPES in src/token-scopes.ts — the server rejects any other value at mint.
  *  Duplicated by hand because `ui/` cannot import from the server package. */
-export type TokenScope = "read" | "submit" | "full";
+export type TokenScope = "read" | "answer" | "submit" | "full";
 
 /** This Shepherd's identity as other machines see it (`GET /api/instance`, #2759). Mirrors
  *  `InstanceIdentity` in src/remote-instances/identity.ts. `platform` is linux | macos | windows,

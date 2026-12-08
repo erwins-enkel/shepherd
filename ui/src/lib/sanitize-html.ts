@@ -121,6 +121,8 @@ export async function renderMarkdown(md: string, { breaks = false } = {}): Promi
     ...MARKDOWN_CONFIG,
     RETURN_DOM_FRAGMENT: true,
   });
+  // DOMPurify returns null when the input cannot be parsed — render nothing.
+  if (!fragment) return "";
   defuseExternalImages(fragment);
   defuseLocalPathLinks(fragment);
   const host = document.createElement("div");

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   byMachine,
+  checkoutSlug,
   inRepoFilter,
   lastKnownLabel,
   machineColorVar,
@@ -240,6 +241,26 @@ describe("repo filter", () => {
   test("a repo or a session without a slug never matches", () => {
     expect(ids(inRepoFilter(mac, new Set(["/home/moe/projects/scratch"]), repos))).toEqual([]);
     expect(ids(inRepoFilter(mac, new Set(["/unknown"]), repos))).toEqual([]);
+  });
+
+  test("a lightweight checkout keeps its project's sessions by its origin (originSlug)", () => {
+    const light = [
+      {
+        path: "/home/moe/projects/light",
+        realPath: "/home/moe/projects/light",
+        originSlug: "acct/light",
+      },
+    ];
+    const sessions = [...mac, s("e", { repoPath: "/Users/k/light", remoteSlug: "Acct/Light" })];
+    expect(ids(inRepoFilter(sessions, new Set(["/home/moe/projects/light"]), light))).toEqual([
+      "e",
+    ]);
+  });
+
+  test("checkoutSlug names a checkout's project: remoteSlug first, else a lightweight origin", () => {
+    expect(checkoutSlug({ remoteSlug: "a/b", originSlug: "c/d" })).toBe("a/b");
+    expect(checkoutSlug({ originSlug: "c/d" })).toBe("c/d");
+    expect(checkoutSlug({})).toBeUndefined();
   });
 
   test("a project key keeps that project's sessions, whatever the case of the slugs", () => {

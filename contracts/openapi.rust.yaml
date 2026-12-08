@@ -1615,6 +1615,9 @@ components:
           type: string
         upstreamSlug:
           type: string
+        originSlug:
+          type: string
+          description: The `origin` remote's owner/repo of a lightweight checkout, whose forge names no project (`remoteSlug` absent). Only for matching other machines' sessions to this checkout; never a dispatch identity.
         hidden:
           type: boolean
     RepoList:
@@ -13826,6 +13829,11 @@ paths:
         - name: host
           in: query
           description: Registered machine instance ID, or local (default). Unknown or restricted machines return 404; unreachable machines return 502.
+          schema:
+            type: string
+        - name: rescan
+          in: query
+          description: 1 re-probes repos whose forge lookup last missed (e.g. a checkout whose origin was added since), instead of serving the cached miss.
           schema:
             type: string
       responses:

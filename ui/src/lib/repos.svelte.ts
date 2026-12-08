@@ -1,7 +1,8 @@
 import type { IssueFilterRepoOverride, RepoEntry } from "./types";
 import { listRepos } from "./api";
 
-// Client cache of the repo index. Loaded once on app start. Repos are keyed by NAME
+// Client cache of the repo index. Loaded on app start, and again when a checkout may have appeared
+// since (a repo chip naming a project no known checkout has). Repos are keyed by NAME
 // (the dir listRepos enumerates under repoRoot) — the map below resolves EITHER path
 // form (raw `join(repoRoot, name)` or realpath, see RepoEntry.realPath) to that name,
 // since session.repoPath is realpath-resolved while listRepos/backlog use the raw form.
@@ -10,7 +11,15 @@ class ReposStore {
   loaded = $state(false);
   error = $state<string | null>(null);
 
-  async load() {
+  // Overlapping loads land in start order: a response applies only when no later-started load has
+  // applied yet, so an older scan can never undo what a newer one discovered.
+  #started = 0;
+  #applied = 0;
+
+  /** `rescan`: the server re-probes repos whose forge lookup last missed (see `listRepos`). Once
+   *  it resolves, `entries` is at least as new as this call's own request. */
+  async load(opts: { rescan?: boolean } = {}) {
+    const seq = ++this.#started;
     try {
       // Never let a shapeless body put a non-array here (#1800). `entries` feeds the
       // `pathIndex` $derived below, and a throw inside a $derived aborts the Svelte
@@ -18,10 +27,13 @@ class ReposStore {
       // unrelated DOM and effects app-wide (the session detail never mounting on
       // mobile, a terminal pane never re-fitting) with only a boundary log to show
       // for it. Degrade to "no repos known" instead: every reader already handles it.
-      const repos = (await listRepos()).repos;
+      const repos = (await listRepos(opts)).repos;
+      if (seq <= this.#applied) return;
+      this.#applied = seq;
       this.entries = Array.isArray(repos) ? repos : [];
+      this.error = null;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : "failed to load repos";
+      if (seq > this.#applied) this.error = e instanceof Error ? e.message : "failed to load repos";
     } finally {
       this.loaded = true;
     }

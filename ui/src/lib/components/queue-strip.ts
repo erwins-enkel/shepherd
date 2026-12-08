@@ -4,7 +4,7 @@ import { sortBlocked, type BlockState } from "../triage";
 import { displayStatus } from "../display-status";
 import { bootstrapMissingLabel } from "./readiness-greenfield-view";
 import { providerLabel } from "#lib/reviewer-env.js";
-import { projectFilterKey } from "#lib/remote-sessions.js";
+import { checkoutSlug, projectFilterKey, projectKeySlug } from "#lib/remote-sessions.js";
 import { capabilityList } from "#lib/placement.js";
 
 /** Enabled drains only, sorted by repo path — the per-repo drain lookup feeding repoChipRows. */
@@ -26,7 +26,7 @@ export interface RepoChip {
   drain: DrainStatus | null;
 }
 
-type ChipRepo = Pick<RepoEntry, "path" | "realPath" | "remoteSlug">;
+type ChipRepo = Pick<RepoEntry, "path" | "realPath" | "remoteSlug" | "originSlug">;
 
 /**
  * One chip per repo that currently has ≥1 live session (any status EXCEPT "archived").
@@ -67,13 +67,43 @@ function mirroredChipKeys(
   repos: readonly ChipRepo[],
   local: ReadonlySet<string>,
 ): string[] {
-  const lower = slug.toLowerCase();
-  const checkouts = repos
-    .filter((r) => r.remoteSlug?.toLowerCase() === lower)
-    .sort((a, b) => a.realPath.localeCompare(b.realPath));
+  const checkouts = checkoutsOf(slug, repos).sort((a, b) => a.realPath.localeCompare(b.realPath));
   if (checkouts.length === 0) return [projectFilterKey(slug)];
   const live = new Set(checkouts.flatMap((r) => [r.realPath, r.path]).filter((p) => local.has(p)));
   return live.size > 0 ? [...live] : [checkouts[0]!.realPath];
+}
+
+/** This machine's checkouts of project `slug`, matched by `checkoutSlug`, ignoring case. */
+function checkoutsOf(slug: string, repos: readonly ChipRepo[]): ChipRepo[] {
+  const lower = slug.toLowerCase();
+  return repos.filter((r) => checkoutSlug(r)?.toLowerCase() === lower);
+}
+
+/**
+ * The chip that now stands for a `project:<slug>` key: the first in `chips` keyed by a checkout of
+ * that project here (raw path or realpath) — once the repo list learns of a checkout made after
+ * the page loaded, its project's chip re-keys to it. Null while none does, or for a checkout path.
+ */
+export function projectChipKey(
+  key: string,
+  chips: readonly RepoChip[],
+  repos: readonly ChipRepo[],
+): string | null {
+  const slug = projectKeySlug(key);
+  if (slug === null) return null;
+  const paths = new Set(checkoutsOf(slug, repos).flatMap((r) => [r.path, r.realPath]));
+  return chips.find((c) => paths.has(c.repoPath))?.repoPath ?? null;
+}
+
+/**
+ * Chip keys the repo list cannot place — a project key (no checkout of it known here) or a path no
+ * entry names. Either may mean a checkout appeared since the list was read.
+ */
+export function unplacedChipKeys(chips: readonly RepoChip[], repos: readonly ChipRepo[]): string[] {
+  const known = new Set(repos.flatMap((r) => [r.path, r.realPath]));
+  return chips
+    .map((c) => c.repoPath)
+    .filter((key) => projectKeySlug(key) !== null || !known.has(key));
 }
 
 /** Shared frozen empty repo filter — the default for every `repoFilter?: ReadonlySet<string>`

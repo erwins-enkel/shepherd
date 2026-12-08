@@ -216,9 +216,11 @@
   import {
     nextRepoFilter,
     pickRepoSwitchTarget,
+    projectChipKey,
     repoChipRows,
     staleFilterRepos,
     followRepoFilter,
+    unplacedChipKeys,
   } from "#lib/components/queue-strip.js";
   import BacklogView from "#lib/components/BacklogView.svelte";
   import { routePageTabKey } from "#lib/components/backlog-view.js";
@@ -579,11 +581,46 @@
     }
     // A just-followed repo has no chip until its session arrives — that gap is expected, not a
     // vanished repo, so don't prune the repo we just followed onto. Any OTHER stale member is
-    // still pruned normally.
+    // still pruned normally — except a project whose checkout turned up here: its chip re-keyed
+    // to the checkout, and the filter follows it there.
     for (const stale of staleFilterRepos(repoFilter, repoChips)) {
-      if (stale !== followingRepo) repoFilter.delete(stale);
+      if (stale === followingRepo) continue;
+      repoFilter.delete(stale);
+      const moved = projectChipKey(stale, repoChips, repos.entries);
+      if (moved) repoFilter.add(moved);
     }
   });
+  // A pinned project whose checkout turned up here: the pin follows its chip to the checkout.
+  $effect(() => {
+    const pinned = pinnedRepo;
+    if (!pinned) return;
+    const moved = projectChipKey(pinned, repoChips, repos.entries);
+    if (moved) setPinnedRepo(moved);
+  });
+  // A checkout made here after the repo list was read (clone, bootstrap, `git clone`) leaves its
+  // project on a `project:` chip, and a session started in it on a path the list doesn't know:
+  // re-read the list once per such key, so the chip re-keys to the checkout. The first run after
+  // the boot load is the baseline — that load is current. Plain `let`: no reactive feedback.
+  let unplacedSeen: Set<string> | null = null;
+  $effect(() => {
+    if (!repos.loaded) return;
+    const unplaced = unplacedChipKeys(repoChips, repos.entries);
+    if (unplacedSeen === null) {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping only, never read reactively
+      unplacedSeen = new Set(unplaced);
+      return;
+    }
+    const fresh = unplaced.filter((key) => !unplacedSeen!.has(key));
+    if (fresh.length === 0) return;
+    for (const key of fresh) unplacedSeen.add(key);
+    void repos.load({ rescan: true });
+  });
+  /** A `project:` chip's menu re-reads this machine's repos; the chip that now stands for the
+   *  project (a checkout of it made here since the list was read) takes over the menu. */
+  async function resolveProjectChip(key: string): Promise<string | null> {
+    await repos.load({ rescan: true });
+    return projectChipKey(key, repoChips, repos.entries);
+  }
   // Picking a repo chip narrows the herd list to that repo — but the terminal would
   // otherwise keep showing whatever session was selected before, which now lives in a
   // different repo than the visible list. Re-target selection onto the chosen repo
@@ -4014,6 +4051,7 @@
       onpinrepo={setPinnedRepo}
       oncleanterminal={openCleanTerminal}
       onrepoassistant={repoAssistantItem}
+      {resolveProjectChip}
       {assistantRepos}
       {noPrCiRepos}
     />

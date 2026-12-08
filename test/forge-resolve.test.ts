@@ -178,6 +178,59 @@ test("makeForgeMemo: a negative result is re-probed (and heals) once the TTL ela
   expect(detectCount).toBe(2);
 });
 
+test("makeForgeMemo: retryMiss re-probes a cached miss inside the TTL and keeps the hit", () => {
+  let detectCount = 0;
+  const clock = 1_000;
+  const gh = stubGithubForge();
+  // `origin` is added after the first probe: detect flips null → forge.
+  const memo = makeForgeMemo(
+    () => {
+      detectCount++;
+      return detectCount >= 2 ? gh : null;
+    },
+    { negativeTtlMs: 30_000, now: () => clock },
+  );
+
+  expect(memo("/repo/z")).toBeNull(); // probe #1 → miss cached
+  expect(memo("/repo/z")).toBeNull(); // ordinary call inside the TTL: still the cached miss
+  expect(detectCount).toBe(1);
+  expect(memo("/repo/z", { retryMiss: true })).toBe(gh); // probe #2 despite the TTL
+  expect(memo("/repo/z")).toBe(gh); // the hit is memoized for ordinary calls
+  expect(detectCount).toBe(2);
+});
+
+test("makeForgeMemo: retryMiss never re-probes a positive", () => {
+  let detectCount = 0;
+  const gh = stubGithubForge();
+  const memo = makeForgeMemo(() => {
+    detectCount++;
+    return gh;
+  });
+
+  expect(memo("/repo/p")).toBe(gh);
+  expect(memo("/repo/p", { retryMiss: true })).toBe(gh);
+  expect(detectCount).toBe(1);
+});
+
+test("forge dir: the resolver passes retryMiss through to the memo", () => {
+  let detectCount = 0;
+  const gh = stubGithubForge();
+  const resolver = makeForgeResolver({
+    getRepoConfig: () => ({ repoMode: "forge" }),
+    detectForge: () => {
+      detectCount++;
+      return detectCount >= 2 ? gh : null;
+    },
+    makeLocalForge: stubLocalForge,
+  });
+
+  expect(resolver("/repo/late-origin")).toBeNull();
+  expect(resolver("/repo/late-origin")).toBeNull(); // cached miss
+  expect(resolver("/repo/late-origin", { retryMiss: true })).toBe(gh);
+  expect(resolver("/repo/late-origin")).toBe(gh);
+  expect(detectCount).toBe(2);
+});
+
 test("two dirs are independent", () => {
   const resolver = makeForgeResolver({
     getRepoConfig: (dir) => ({

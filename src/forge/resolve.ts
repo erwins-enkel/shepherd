@@ -16,7 +16,12 @@ export interface ForgeResolverDeps {
   makeLocalForge: (dir: string) => LocalForge;
 }
 
-export type ResolveForge = (dir: string, opts?: { fresh?: boolean }) => GitForge | null;
+/** `retryMiss`: re-probe a cached miss now instead of waiting out its TTL (forge mode only) — for
+ *  discovery reads, so a remote added since the last probe is seen at once. */
+export type ResolveForge = (
+  dir: string,
+  opts?: { fresh?: boolean; retryMiss?: boolean },
+) => GitForge | null;
 
 /** Default window before a negative (null) forge result is re-probed. */
 const DEFAULT_NEGATIVE_TTL_MS = 30_000;
@@ -40,22 +45,25 @@ const DEFAULT_NEGATIVE_TTL_MS = 30_000;
  * Note: positive caching is intentionally permanent — a dir that *later* gains a
  * differing-slug `upstream` remote (the fork topology `detectForge` re-targets to)
  * will not re-target without a restart. Pre-existing behavior, out of scope for #1023.
+ *
+ * `retryMiss` skips the TTL for one call: a cached miss is probed again (a hit is memoized as
+ * usual), a positive is still served from the cache.
  */
 export function makeForgeMemo(
   detect: (dir: string) => GitForge | null,
   opts: { negativeTtlMs?: number; now?: () => number } = {},
-): (dir: string) => GitForge | null {
+): (dir: string, call?: { retryMiss?: boolean }) => GitForge | null {
   const positive = new Map<string, GitForge>();
   const negativeAt = new Map<string, number>();
   const ttl = opts.negativeTtlMs ?? DEFAULT_NEGATIVE_TTL_MS;
   const now = opts.now ?? Date.now;
 
-  return (dir: string): GitForge | null => {
+  return (dir, call) => {
     const hit = positive.get(dir);
     if (hit) return hit;
 
     const at = negativeAt.get(dir);
-    if (at !== undefined && now() - at < ttl) return null;
+    if (!call?.retryMiss && at !== undefined && now() - at < ttl) return null;
 
     const f = detect(dir);
     if (f) {
@@ -100,7 +108,7 @@ export function makeForgeResolver(deps: ForgeResolverDeps): ResolveForge {
     }
 
     // forge mode — memoized detectForge (positives permanent, negatives TTL-bounded)
-    return opts?.fresh ? deps.detectForge(dir) : forgeMemo(dir);
+    return opts?.fresh ? deps.detectForge(dir) : forgeMemo(dir, { retryMiss: opts?.retryMiss });
   };
 }
 

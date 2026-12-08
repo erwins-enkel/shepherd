@@ -10,12 +10,14 @@ import {
   mergeTrainLabel,
   pausedText,
   pickRepoSwitchTarget,
+  projectChipKey,
   queueOpenable,
   repoChipRows,
   nextRepoFilter,
   staleFilterRepos,
   shouldFollowFilterToRepo,
   followRepoFilter,
+  unplacedChipKeys,
 } from "./queue-strip";
 import type { RepoChip } from "./queue-strip";
 import type { BlockState } from "../triage";
@@ -440,6 +442,67 @@ describe("repoChipRows — mirrored sessions", () => {
     ]);
     const none = repoChipRows([], {}, [mac("r1", { remoteSlug: "kai/murmur" })], twice);
     expect(none.map((c) => [c.repoPath, c.count])).toEqual([["/home/k/murmur-2", 1]]);
+  });
+
+  it("counts on a lightweight checkout matched by its origin (originSlug)", () => {
+    const light = [{ path: "/home/k/light", realPath: "/home/k/light", originSlug: "acct/light" }];
+    const chips = repoChipRows([], {}, [mac("r1", { remoteSlug: "Acct/Light" })], light);
+    expect(chips).toEqual([{ repoPath: "/home/k/light", count: 1, drain: null }]);
+  });
+
+  it("keeps the project chip when the only checkout names no project (escaping symlink)", () => {
+    const escaped = [{ path: "/home/k/light", realPath: "/elsewhere/light" }];
+    const chips = repoChipRows([], {}, [mac("r1", { remoteSlug: "acct/light" })], escaped);
+    expect(chips).toEqual([{ repoPath: "project:acct/light", count: 1, drain: null }]);
+  });
+});
+
+// ─── projectChipKey / unplacedChipKeys: a checkout appearing after page load ──
+
+describe("projectChipKey", () => {
+  const chip = (repoPath: string): RepoChip => ({ repoPath, count: 1, drain: null });
+  const repos = [
+    { path: "/home/k/murmur", realPath: "/srv/murmur", remoteSlug: "kai/murmur" },
+    { path: "/home/k/light", realPath: "/home/k/light", originSlug: "acct/light" },
+    { path: "/home/k/other", realPath: "/home/k/other", remoteSlug: "kai/other" },
+  ];
+
+  it("names the chip of a checkout of the project, whatever the case of the slugs", () => {
+    const chips = [chip("/home/k/other"), chip("/srv/murmur")];
+    expect(projectChipKey("project:Kai/Murmur", chips, repos)).toBe("/srv/murmur");
+  });
+
+  it("matches a chip keyed by the checkout's raw path too", () => {
+    expect(projectChipKey("project:kai/murmur", [chip("/home/k/murmur")], repos)).toBe(
+      "/home/k/murmur",
+    );
+  });
+
+  it("matches a lightweight checkout by its originSlug", () => {
+    expect(projectChipKey("project:acct/light", [chip("/home/k/light")], repos)).toBe(
+      "/home/k/light",
+    );
+  });
+
+  it("is null while no chip covers the project, and for a checkout path", () => {
+    expect(projectChipKey("project:kai/murmur", [chip("/home/k/other")], repos)).toBeNull();
+    expect(projectChipKey("project:acme/app", [chip("/srv/murmur")], repos)).toBeNull();
+    expect(projectChipKey("/srv/murmur", [chip("/srv/murmur")], repos)).toBeNull();
+  });
+});
+
+describe("unplacedChipKeys", () => {
+  const chip = (repoPath: string): RepoChip => ({ repoPath, count: 1, drain: null });
+  const repos = [{ path: "/home/k/murmur", realPath: "/srv/murmur" }];
+
+  it("lists project keys and paths no repo entry knows; known raw or real paths are placed", () => {
+    const chips = [
+      chip("/home/k/murmur"),
+      chip("/srv/murmur"),
+      chip("/home/k/new-clone"),
+      chip("project:acme/app"),
+    ];
+    expect(unplacedChipKeys(chips, repos)).toEqual(["/home/k/new-clone", "project:acme/app"]);
   });
 });
 

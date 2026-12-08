@@ -371,6 +371,125 @@ describe("RepoSwitcher — filter rail", () => {
     expect(onrepofilter).toHaveBeenCalledWith("project:kai/murmur", true);
   });
 
+  // A checkout of that project made here after the page loaded: opening the menu re-reads this
+  // machine's repos (resolveProjectChip) and the menu becomes that checkout's own.
+  async function openProjectMenuThatResolves(resolved: string | null) {
+    let release!: (key: string | null) => void;
+    const resolveProjectChip = vi.fn(() => new Promise<string | null>((r) => (release = r)));
+    const oncleanterminal = vi.fn();
+    const props = {
+      chips: [chip({ repoPath: "project:kai/murmur", count: 2 }), chip({ repoPath: "/repo/beta" })],
+      repoFilter: new Set<string>(),
+      onrepofilter: vi.fn(),
+      onrepoassistant: vi.fn(),
+      oncleanterminal,
+      resolveProjectChip,
+    };
+    const view = await render(RepoSwitcher, props);
+    (
+      document.querySelector('.rs-chip[data-repo="project:kai/murmur"]') as HTMLElement
+    ).dispatchEvent(
+      new MouseEvent("contextmenu", { button: 2, clientX: 40, clientY: 40, bubbles: true }),
+    );
+    await tick();
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    expect(resolveProjectChip).toHaveBeenCalledWith("project:kai/murmur");
+    if (resolved) {
+      // The page's reload re-keys the rail before the resolver answers.
+      await view.rerender({
+        ...props,
+        chips: [chip({ repoPath: "/repo/beta" }), chip({ repoPath: resolved, count: 2 })],
+      });
+    }
+    release(resolved);
+    await vi.waitFor(() => {
+      if (resolved) expect(document.querySelectorAll(".rs-menu-item").length).toBeGreaterThan(2);
+    });
+    await tick();
+    const items = () => [...document.querySelectorAll(".rs-menu-item")].map((el) => el.textContent);
+    const murmurChip = () =>
+      document.querySelector('.rs-chip[data-repo="/repo/murmur"]') as HTMLElement | null;
+    return { items, murmurChip, oncleanterminal };
+  }
+
+  it("a project chip's menu grows into the menu of a checkout found here, focus returning to its chip", async () => {
+    getRepoWebFn.mockResolvedValue({
+      slug: "kai/murmur",
+      webUrl: "https://github.com/kai/murmur",
+      kind: "github",
+    });
+    const { items, murmurChip } = await openProjectMenuThatResolves("/repo/murmur");
+    await vi.waitFor(() =>
+      expect(
+        page.getByRole("menuitem", { name: m.repo_chip_open_github() }).query(),
+      ).not.toBeNull(),
+    );
+    expect(items()).toEqual([
+      expect.stringContaining(m.repo_chip_pin()),
+      expect.stringContaining(m.repo_chip_assistant_start()),
+      expect.stringContaining(m.reposettings_menu_open()),
+      expect.stringContaining(m.repo_chip_clean_terminal()),
+      expect.stringContaining(m.repo_chip_open_github()),
+      expect.stringContaining(m.repo_chip_add_filter()),
+    ]);
+    const link = page
+      .getByRole("menuitem", { name: m.repo_chip_open_github() })
+      .element() as HTMLAnchorElement;
+    expect(link.href).toBe("https://github.com/kai/murmur");
+    expect(getRepoWebFn).toHaveBeenCalledWith("/repo/murmur");
+    expect(getRepoWebFn, "never asks about the project key").not.toHaveBeenCalledWith(
+      "project:kai/murmur",
+    );
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await tick();
+    await Promise.resolve();
+    expect(document.querySelector(".rs-menu")).toBeNull();
+    expect(murmurChip()?.isConnected).toBe(true);
+    expect(document.activeElement, "focus returns to the replacement chip").toBe(murmurChip());
+  });
+
+  it("the grown menu's settings open for the checkout and hand focus back to its chip", async () => {
+    const { murmurChip } = await openProjectMenuThatResolves("/repo/murmur");
+    await page.getByRole("menuitem", { name: m.reposettings_menu_open() }).click();
+    expect(repoSettingsWindow.target).toMatchObject({ repoPath: "/repo/murmur" });
+    expect(repoSettingsWindow.target?.opener).toBe(murmurChip());
+    expect(murmurChip()?.isConnected).toBe(true);
+    repoSettingsWindow.close();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(murmurChip());
+  });
+
+  it("the grown menu's clean terminal opens in the checkout", async () => {
+    const { oncleanterminal } = await openProjectMenuThatResolves("/repo/murmur");
+    await page.getByRole("menuitem", { name: m.repo_chip_clean_terminal() }).click();
+    expect(oncleanterminal).toHaveBeenCalledWith("/repo/murmur");
+  });
+
+  it("a lightweight checkout found here gets its local menu, without a GitHub link", async () => {
+    getRepoWebFn.mockResolvedValue({ slug: null, webUrl: null, kind: "local" });
+    const { items } = await openProjectMenuThatResolves("/repo/murmur");
+    await vi.waitFor(() => expect(getRepoWebFn).toHaveBeenCalledWith("/repo/murmur"));
+    await tick();
+    expect(items()).toEqual([
+      expect.stringContaining(m.repo_chip_pin()),
+      expect.stringContaining(m.repo_chip_assistant_start()),
+      expect.stringContaining(m.reposettings_menu_open()),
+      expect.stringContaining(m.repo_chip_clean_terminal()),
+      expect.stringContaining(m.repo_chip_add_filter()),
+    ]);
+  });
+
+  it("a project with no checkout here keeps pin and filter after the re-read", async () => {
+    const { items } = await openProjectMenuThatResolves(null);
+    await tick();
+    expect(items()).toEqual([
+      expect.stringContaining(m.repo_chip_pin()),
+      expect.stringContaining(m.repo_chip_add_filter()),
+    ]);
+    expect(getRepoWebFn).not.toHaveBeenCalled();
+  });
+
   it("opens the repo settings window for the chip's repo (#3443)", async () => {
     render(RepoSwitcher, {
       chips: [

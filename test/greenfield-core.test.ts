@@ -106,6 +106,18 @@ test("stack_pinned needs the CLAUDE.md section AND a toolchain pin", () => {
   expect(buildGreenfieldReport(b).mustHavesMissing).toEqual(["stack_pinned"]);
 });
 
+test("python (#4415): .python-version is the pin; without it stack_pinned stays red", () => {
+  const py = full();
+  py.scan.ecosystem = "python";
+  py.scan.toolchainPins = [".python-version"];
+  const r = buildGreenfieldReport(py);
+  expect(r.ecosystem).toBe("python");
+  expect(r.mustHavesMissing).toEqual([]);
+  expect(r.items.find((i) => i.id === "scaffold_builds")?.evidence[0]).toBe("python manifest");
+  py.scan.toolchainPins = [];
+  expect(buildGreenfieldReport(py).mustHavesMissing).toEqual(["stack_pinned"]);
+});
+
 test("scaffold_builds follows the newest finished default-branch run", () => {
   const i = full();
   i.runs = [

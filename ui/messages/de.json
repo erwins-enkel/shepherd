@@ -6455,7 +6455,7 @@
   "feat_assistant_view_title": "Der Assistent sieht, was du siehst",
   "feat_assistant_view_body": "Jede Nachricht an den [[operator-assistant|Operator-Assistenten]] trägt jetzt mit, was dein Fenster zeigt: den Repo-Filter und die Session im Blick, samt offenem Tab und Epic. Frag „Warum hängt die?“ oder „Was ist im aktuellen Repo falsch eingestellt?“, ohne sie zu benennen. Auf dem Handy gilt die Session, aus der du den Assistenten geöffnet hast.",
   "settings_house_stack_title": "House-Stack",
-  "settings_house_stack_hint": "Pakete, die ein neues Projekt auf ihre aktuelle stabile Version festlegt – live bei npm, crates.io und über GitHub-Tags abgefragt.",
+  "settings_house_stack_hint": "Pakete, die ein neues Projekt auf ihre aktuelle stabile Version festlegt – live bei npm, crates.io, PyPI und über GitHub-Tags abgefragt.",
   "settings_house_stack_npm_label": "npm-Pakete (eins pro Zeile)",
   "settings_house_stack_crates_label": "Rust-Crates (eins pro Zeile)",
   "settings_house_stack_rust_toolchain": "Stabile Rust-Toolchain festlegen",
@@ -6468,9 +6468,9 @@
   "tooltip_house_stack_title": "House-Stack",
   "tooltip_house_stack_summary": "Deine Standardpakete, bei jedem Projekt-Bootstrap auf ihre aktuelle stabile Version aufgelöst.",
   "tooltip_house_stack_does": "Was es tut",
-  "tooltip_house_stack_does_body": "Shepherd fragt npm, crates.io, GitHub-Tags und die Rust- und Swift-Release-Listen nach der neuesten stabilen Version jedes Eintrags. Agenten wählen nie eine Framework-Version aus dem Gedächtnis.",
+  "tooltip_house_stack_does_body": "Shepherd fragt npm, crates.io, PyPI, GitHub-Tags und die Rust-, Swift- und CPython-Release-Listen nach der neuesten stabilen Version jedes Eintrags. Agenten wählen nie eine Framework-Version aus dem Gedächtnis.",
   "tooltip_house_stack_pins": "Wohin die Pins gehen",
-  "tooltip_house_stack_pins_body": "In die Bootstrap-Anweisungen und als harte Regeln in die CLAUDE.md des neuen Projekts (use X@N, nie älter), dazu packageManager/engines, rust-toolchain.toml und .swift-version.",
+  "tooltip_house_stack_pins_body": "In die Bootstrap-Anweisungen und als harte Regeln in die CLAUDE.md des neuen Projekts (use X@N, nie älter), dazu packageManager/engines, rust-toolchain.toml, .swift-version und .python-version.",
   "tooltip_house_stack_failure": "Wenn eine Abfrage scheitert",
   "tooltip_house_stack_failure_body": "Offline, Timeout oder unbekanntes Paket stoppen die ganze Abfrage mit klarem Fehler. Nichts wird geraten, nichts nur teilweise festgelegt.",
   "feat_house_stack_title": "House-Stack",
@@ -9801,5 +9801,10 @@
   "native_settings_scope_answer": "Fragen beantworten",
   "settings_access_instruction_answer": "Beantworte eine native Agentenfrage erst, nachdem der Nutzer ausdrücklich eine der vorgelegten Optionen gewählt hat. Lies die Frage aus POST /api/attention (decisionRef, revision, options). Wähle VOR dem Senden einen neuen Schlüssel und merke ihn dir, dann sende POST /api/sessions/<id>/question-answers mit einem JSON-Body aus key, decisionRef, revision und dem nullbasierten optionIndex. Die Antwort ist ein Beleg: Nur state \"verified\" heißt, dass die Antwort angekommen ist; \"stale\" heißt, dass nichts getippt wurde — lies attention erneut. Geht die Antwort verloren, lies GET /api/sessions/<id>/question-answers/<key>; sende nie unter einem neuen Schlüssel erneut. Nur Einfachauswahl-Fragen, die allein in ihrer Anfrage stehen.",
   "feat_answer_scope_title": "Tokens, die eine Agentenfrage beantworten",
-  "feat_answer_scope_body": "Lege in Einstellungen → Zugriff ein Token mit dem Recht „Antworten“ an, wenn ein Assistent dir Agentenfragen im Chat vorlegt. Es kann die Herde lesen, eine offene Einfachauswahl-Frage mit deiner gewählten Option beantworten und anzeigen, ob genau diese Antwort angekommen ist. Es kann nicht steuern, keine Arbeit starten, keinen Plan freigeben und kein Terminal erreichen."
+  "feat_answer_scope_body": "Lege in Einstellungen → Zugriff ein Token mit dem Recht „Antworten“ an, wenn ein Assistent dir Agentenfragen im Chat vorlegt. Es kann die Herde lesen, eine offene Einfachauswahl-Frage mit deiner gewählten Option beantworten und anzeigen, ob genau diese Antwort angekommen ist. Es kann nicht steuern, keine Arbeit starten, keinen Plan freigeben und kein Terminal erreichen.",
+  "settings_house_stack_pypi_label": "PyPI-Pakete (eins pro Zeile)",
+  "settings_house_stack_python_toolchain": "Neuestes CPython-Release festlegen",
+  "settings_house_stack_python_toolchain_label": "CPython",
+  "feat_bootstrap_python_title": "Python-Projekte in Bootstrap und Readiness",
+  "feat_bootstrap_python_body": "Ein Repo mit pyproject.toml bekommt jetzt eine Readiness-Auswertung mit Python-Werkzeugen (uv, ruff, ty, pytest, vulture, prek). Der House-Stack kann PyPI-Pakete und das CPython-Release festlegen, und eine Bootstrap-Aufgabe für ein Python-Projekt richtet pytest in CI und im pre-push-Hook ein. Projekte in anderen Sprachen bekommen keine pytest-Pflicht."
 }

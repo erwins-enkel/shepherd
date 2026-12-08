@@ -17,7 +17,8 @@
 // first level (#3107), so the deeper search never changes a repo's profile. A repo with neither
 // manifest is N/A here; the greenfield profile (`greenfield-core.ts`) covers it. `swift` — SwiftPM
 // packages (`Package.swift`, same depth rule) — is tried only after js-ts and rust missed at both
-// depths, so adding it never changed the profile of a repo that already had one.
+// depths, so adding it never changed the profile of a repo that already had one. `python` —
+// `pyproject.toml` projects (same depth rule) — is tried last, after swift, for the same reason.
 
 import type { Dirent } from "node:fs";
 import { constants, open, readdir, stat, type FileHandle } from "node:fs/promises";
@@ -49,7 +50,7 @@ export type GuardrailId =
 export type PackageManager = "bun" | "pnpm" | "yarn" | "npm";
 
 /** Which stack a repo was matched to, or null when it matches no supported ecosystem. */
-export type Ecosystem = "js-ts" | "rust" | "swift";
+export type Ecosystem = "js-ts" | "rust" | "swift" | "python";
 
 export interface GuardrailCheck {
   id: GuardrailId;
@@ -62,7 +63,7 @@ export interface GuardrailCheck {
 }
 
 export interface ReadinessReport {
-  /** False when the repo matches no supported ecosystem (no package.json, Cargo.toml or Package.swift within two levels) — baseline N/A. */
+  /** False when the repo matches no supported ecosystem (no package.json, Cargo.toml, Package.swift or pyproject.toml within two levels) — baseline N/A. */
   applicable: boolean;
   /** The matched ecosystem, or `null` on the not-applicable path (a defined value, never undefined). */
   ecosystem: Ecosystem | null;
@@ -1116,6 +1117,191 @@ const swiftProfile: EcosystemProfile<SwiftScan> = {
   toolchainPins: (s) => (s.has(".swift-version") ? [".swift-version"] : []),
 };
 
+// ══ Python profile ═════════════════════════════════════════════════════════════
+
+/** The Python guardrail subset: the house stack's tools (uv, ruff, ty, pytest, vulture, prek). */
+type PythonGuardrailId = Exclude<
+  GuardrailId,
+  | "ts_strict"
+  | "lint_staged"
+  | "env_schema"
+  | "swallowed_errors"
+  | "commit_lint"
+  | "lint_strictness"
+>;
+
+/** The checks a Python project's CI `quality` job and pre-push hook run, in order (#4415). */
+export const PYTHON_VERIFY_STEPS = [
+  "uv sync --locked",
+  "uv run ruff check",
+  "uv run ruff format --check",
+  "uv run ty check",
+  "uv run pytest",
+  "uv run vulture",
+] as const;
+
+const PRE_COMMIT_CONFIGS = [".pre-commit-config.yaml", ".pre-commit-config.yml"];
+
+/** Python inspection context. Tools are dev deps run through `uv run`, so usage is proven by the
+ *  command corpus (hooks, CI, Makefile/justfile, the prek/pre-commit config). `pyproject.toml` is
+ *  kept apart: a dependency named pytest or vulture doesn't prove it runs, only its `[tool.*]`
+ *  tables count as configuration. */
+interface PythonScan extends FileScan {
+  dir: string;
+  corpus: (re: RegExp) => boolean;
+  /** True when a root's pyproject.toml has the `[tool.<name>]` table (or a sub-table). */
+  toolTable: (name: string) => boolean;
+}
+
+function findPyprojectRoots(dir: string, deep: boolean): Promise<string[]> {
+  const skip = new Set(["node_modules", "venv", "__pycache__"]);
+  return findManifestRoots(dir, "pyproject.toml", (n) => !skip.has(n), deep);
+}
+
+async function buildPythonContext(dir: string, projectRoots: string[]): Promise<PythonScan> {
+  const probes = await probeSurface(dir, projectRoots);
+  const { has, glob, roots } = probes;
+  const perRoot = await Promise.all(
+    roots.map(async (root) => {
+      const base = join(dir, root);
+      const hookConfigs = PRE_COMMIT_CONFIGS.filter((f) => probes.hasIn(root, f));
+      const [cmds, configs, pyproject] = await Promise.all([
+        commandCorpus(base, (sub) => probes.ls(root, sub)),
+        Promise.all(hookConfigs.map((f) => readFileSafe(join(base, f)))),
+        readFileSafe(join(base, "pyproject.toml")),
+      ]);
+      return { cmds: [...cmds, ...configs], pyproject };
+    }),
+  );
+  const text = perRoot.flatMap((r) => r.cmds).join("\n");
+  const pyproject = perRoot.map((r) => r.pyproject).join("\n");
+  const toolTable = (name: string) =>
+    new RegExp(`^\\s*\\[tool\\.${name}(?:\\.[\\w.-]+)?\\]`, "m").test(pyproject);
+  return { dir, has, glob, corpus: (re) => re.test(text), toolTable };
+}
+
+/** Python guardrails. Weights match the other profiles for the same ids, so scores are comparable. */
+export const PYTHON_GUARDRAILS: GuardrailDef<PythonScan>[] = [
+  {
+    id: "pre_push_ci",
+    weight: 10,
+    detect: (s) => {
+      const ev: string[] = [];
+      if (s.has(".githooks/pre-push")) ev.push(".githooks/pre-push");
+      if (s.has(".husky/pre-push")) ev.push(".husky/pre-push");
+      if ((s.has("lefthook.yml") || s.has("lefthook.yaml")) && s.corpus(/pre-push/))
+        ev.push("lefthook (pre-push)");
+      if (PRE_COMMIT_CONFIGS.some((f) => s.has(f)) && s.corpus(/\bpre-push\b/))
+        ev.push("prek/pre-commit (pre-push)");
+      return ev;
+    },
+  },
+  {
+    id: "git_hooks",
+    weight: 9,
+    detect: (s) => {
+      const ev: string[] = [];
+      if (s.has(".githooks")) ev.push(".githooks/");
+      if (s.has(".husky")) ev.push(".husky/");
+      if (s.has("lefthook.yml") || s.has("lefthook.yaml")) ev.push("lefthook");
+      if (PRE_COMMIT_CONFIGS.some((f) => s.has(f))) ev.push("prek/pre-commit");
+      return ev;
+    },
+  },
+  {
+    id: "type_checker",
+    weight: 9,
+    detect: (s) => {
+      const ev: string[] = [];
+      if (s.corpus(/\bty check\b/)) ev.push("ty check");
+      if (s.has("ty.toml") || s.toolTable("ty")) ev.push("ty config");
+      if (s.corpus(/\bmypy\b/) || s.has("mypy.ini") || s.toolTable("mypy")) ev.push("mypy");
+      if (
+        s.corpus(/\b(?:based)?pyright\b/) ||
+        s.has("pyrightconfig.json") ||
+        s.toolTable("pyright")
+      )
+        ev.push("pyright");
+      return ev;
+    },
+  },
+  {
+    id: "linter",
+    weight: 8,
+    detect: (s) => {
+      const ev: string[] = [];
+      if (s.corpus(/\bruff check\b|\bid:\s*ruff(?:-check)?\s*$/m)) ev.push("ruff check");
+      if (s.has("ruff.toml") || s.has(".ruff.toml") || s.toolTable("ruff")) ev.push("ruff config");
+      if (s.corpus(/\b(?:flake8|pylint)\b/)) ev.push("flake8/pylint");
+      return ev;
+    },
+  },
+  {
+    id: "formatter",
+    weight: 8,
+    detect: (s) => {
+      const ev: string[] = [];
+      if (s.corpus(/\bruff[ -]format\b/)) ev.push("ruff format");
+      if (s.corpus(/\bblack\b/) || s.toolTable("black")) ev.push("black");
+      return ev;
+    },
+  },
+  {
+    id: "test_runner",
+    weight: 8,
+    detect: (s) => {
+      if (s.corpus(/\bpytest\b/)) return ["pytest"];
+      return s.has("tests") ? ["tests/"] : [];
+    },
+  },
+  {
+    id: "agent_instructions",
+    weight: 8,
+    detect: detectAgentInstructions,
+  },
+  {
+    id: "ci",
+    weight: 6,
+    detect: detectCi,
+  },
+  {
+    id: "dependency_automation",
+    weight: 5,
+    detect: detectDependencyAutomation,
+  },
+  {
+    id: "dependency_vuln_scan",
+    weight: 4,
+    detect: (s) => detectVulnScan(s, s.corpus, [[/pip-audit/, "pip-audit"]]),
+  },
+  {
+    id: "issue_templates",
+    weight: 4,
+    detect: detectIssueTemplates,
+  },
+  {
+    id: "dead_code_audit",
+    weight: 3,
+    // Only a vulture that runs counts — a `[tool.vulture]` table alone audits nothing.
+    detect: (s) => (s.corpus(/\bvulture\b/) ? ["vulture"] : []),
+  },
+];
+
+const pythonProfile: EcosystemProfile<PythonScan> = {
+  id: "python",
+  detectRoots: findPyprojectRoots,
+  buildContext: buildPythonContext,
+  guardrails: PYTHON_GUARDRAILS,
+  stackLabel: () => "Python",
+  toolingLabel: (id) => PYTHON_TOOLING_LABEL[id as PythonGuardrailId],
+  churnPlain: (id) => PYTHON_CHURN_PLAIN[id as PythonGuardrailId],
+  installSteps: (_s, id) => PYTHON_INSTALL_STEPS[id as PythonGuardrailId](),
+  prescriptionNote: (_s, id) => PYTHON_PRESCRIPTION_NOTE[id as PythonGuardrailId]?.() ?? [],
+  // ruff format only touches Python files, so Shepherd's scratch files are never reformatted.
+  trailingNote: () => "",
+  toolchainPins: (s) => (s.has(".python-version") ? [".python-version"] : []),
+};
+
 // ══ Shared detection / scoring plumbing ════════════════════════════════════════════
 
 /** First-level, non-hidden subdirectory names of `dir` that pass `keep`; [] when unreadable. */
@@ -1277,7 +1463,8 @@ async function runProfile<Ctx extends FileScan>(
 }
 
 /** Profile precedence: js-ts then rust, shallow then deep; swift (shallow, deep) only after both
- *  missed, so a repo with an older profile keeps it even beside a nearer `Package.swift`. */
+ *  missed, then python (shallow, deep) — so a repo with an older profile keeps it even beside a
+ *  nearer `Package.swift` or `pyproject.toml`. */
 async function firstProfile<T>(
   dir: string,
   run: <Ctx extends FileScan>(
@@ -1292,6 +1479,10 @@ async function firstProfile<T>(
   }
   for (const deep of [false, true]) {
     const hit = await run(swiftProfile, dir, deep);
+    if (hit) return hit;
+  }
+  for (const deep of [false, true]) {
+    const hit = await run(pythonProfile, dir, deep);
     if (hit) return hit;
   }
   return null;
@@ -1398,6 +1589,10 @@ const emptyScan = { dir: "", has: () => false, glob: () => [] };
  * one — so the bootstrap directive and the Readiness artifact share one set of install steps.
  */
 export function bootstrapGuardrailChecklist(ecosystem: Ecosystem, pm: PackageManager): string {
+  if (ecosystem === "python") {
+    const ctx: PythonScan = { ...emptyScan, corpus: () => false, toolTable: () => false };
+    return PYTHON_GUARDRAILS.map((g) => adoptLine(pythonProfile, ctx, g.id)).join("\n");
+  }
   if (ecosystem === "swift") {
     const ctx: SwiftScan = { ...emptyScan, corpus: () => false, swiftlintConfig: "" };
     return SWIFT_GUARDRAILS.map((g) => adoptLine(swiftProfile, ctx, g.id)).join("\n");
@@ -1559,7 +1754,7 @@ const SWALLOWED_ERRORS_NOTE = [
   "Selectors can't read comments: allowing a deliberate swallow behind a `// best-effort: <why>` marker needs a small local rule.",
 ];
 
-/** The vuln-scan prescription: osv-scanner reads bun/npm/pnpm/yarn, Cargo and SwiftPM lockfiles. */
+/** The vuln-scan prescription: osv-scanner reads bun/npm/pnpm/yarn, Cargo, SwiftPM and uv lockfiles. */
 const VULN_SCAN_NOTE = [
   "Create `.github/workflows/osv-scanner.yml` calling google/osv-scanner-action's reusable workflows: `osv-scanner-reusable-pr.yml` on pull requests (fails only on newly introduced vulnerabilities) and `osv-scanner-reusable.yml` on push to main + a weekly schedule.",
   "Run it in CI, not a git hook: osv-scanner queries api.osv.dev, which sandboxed agents usually can't reach.",
@@ -1827,6 +2022,91 @@ const SWIFT_INSTALL_STEPS: Record<SwiftGuardrailId, () => string[]> = {
   pre_push_ci: () => [],
   git_hooks: () => ["git config core.hooksPath .githooks"],
   test_runner: () => [],
+  agent_instructions: () => [],
+  ci: () => [],
+  dependency_automation: () => [],
+  dependency_vuln_scan: () => [],
+  issue_templates: () => [],
+};
+
+// ── Python prescription tables (consumed by the python profile) ─────────────────────
+
+const PYTHON_VERIFY_CHAIN = PYTHON_VERIFY_STEPS.map((c) => `\`${c}\``).join(", ");
+
+/** Short tool name per Python guardrail, used in the generated prescription (verbatim artifact). */
+const PYTHON_TOOLING_LABEL: Record<PythonGuardrailId, string> = {
+  pre_push_ci: "A pre-push hook that mirrors CI (prek pre-push stage)",
+  git_hooks: "A git-hook manager (prek)",
+  type_checker: "A type-checker (ty) in the hook",
+  linter: "A linter (ruff check)",
+  formatter: "A formatter (ruff format)",
+  test_runner: "pytest wired into the hook",
+  agent_instructions: "A CLAUDE.md/AGENTS.md house-rules file",
+  ci: "A CI workflow",
+  dependency_automation: "Dependency automation (Dependabot/Renovate)",
+  dependency_vuln_scan: "A dependency vulnerability scan in CI (osv-scanner/pip-audit)",
+  dead_code_audit: "A dead-code audit (vulture)",
+  issue_templates: "Intent-shaped issue templates",
+};
+
+/** Plain-text "back-and-forth this removes" per Python guardrail (verbatim artifact). */
+const PYTHON_CHURN_PLAIN: Record<PythonGuardrailId, string> = {
+  pre_push_ci:
+    "without it the agent pushes red and waits on a human CI round-trip to learn what broke.",
+  git_hooks: "without a hook manager, none of the checks below run automatically before a push.",
+  type_checker:
+    "without it you catch type errors in review that the agent could have caught itself.",
+  linter: "without it you flag lint nits by hand instead of letting the gate do it.",
+  formatter: "without it you hand-fix style in review; adopt ruff format.",
+  test_runner:
+    "without tests in the hook, regressions reach you instead of failing the agent first.",
+  agent_instructions: "without house rules, you re-explain the same posture in chat every task.",
+  ci: "without CI, nothing independently re-checks what the agent self-reported.",
+  dependency_automation:
+    "without it dependency bumps pile up as manual busywork and stale-dep bugs reach you instead of an automated PR.",
+  dependency_vuln_scan: VULN_SCAN_CHURN,
+  dead_code_audit: "without it unused code accretes and you spot it by eye.",
+  issue_templates:
+    "without them an issue reaches the agent as a one-liner and the session burns its first turns asking what you meant.",
+};
+
+/** Extra prose guidance per Python guardrail (no `$ ` prefix): the hook and CI content the agent
+ *  would otherwise guess, and the exit-5 rule that keeps an empty test suite red. */
+const PYTHON_PRESCRIPTION_NOTE: Partial<Record<PythonGuardrailId, () => string[]>> = {
+  pre_push_ci: () => [
+    `In \`.pre-commit-config.yaml\`, add \`local\` hooks (\`language: system\`, \`pass_filenames: false\`, \`always_run: true\` — the chain takes no file arguments and runs on every push) with \`stages: [pre-push]\` running ${PYTHON_VERIFY_CHAIN} — the CI mirror — and set \`default_install_hook_types: [pre-commit, pre-push]\`.`,
+  ],
+  git_hooks: () => [
+    "prek reads `.pre-commit-config.yaml`; run ruff on the pre-commit stage and the full chain on pre-push.",
+  ],
+  type_checker: () => ["Run `uv run ty check` in the hook and CI."],
+  linter: () => ["Run `uv run ruff check` in the hook and CI; configure rules in `[tool.ruff]`."],
+  formatter: () => ["Run `uv run ruff format --check` in the hook and CI."],
+  test_runner: () => [
+    "Wire `uv run pytest` into the pre-push hook and CI with at least one real test: pytest exits 5 when it collects no tests, and that is a failure, never green.",
+  ],
+  ci: () => [
+    `Create \`.github/workflows/ci.yml\` with a \`quality\` job (astral-sh/setup-uv) running ${PYTHON_VERIFY_CHAIN}.`,
+  ],
+  dependency_automation: () => [
+    'Create `.github/dependabot.yml` with `package-ecosystem: "uv"` — Dependabot then updates pyproject.toml/uv.lock.',
+  ],
+  dead_code_audit: () => [
+    "Configure `[tool.vulture]` (`paths`, `min_confidence`) in pyproject.toml and run `uv run vulture` in the hook and CI.",
+  ],
+  dependency_vuln_scan: () => [...VULN_SCAN_NOTE, "`pip-audit` in CI also counts."],
+  issue_templates: () => ISSUE_TEMPLATE_NOTE,
+};
+
+/** Concrete install steps per Python guardrail — dev deps through uv. Exhaustive over the subset. */
+const PYTHON_INSTALL_STEPS: Record<PythonGuardrailId, () => string[]> = {
+  pre_push_ci: () => ["uv add --dev prek", "uv run prek install"],
+  git_hooks: () => ["uv add --dev prek", "uv run prek install"],
+  type_checker: () => ["uv add --dev ty"],
+  linter: () => ["uv add --dev ruff"],
+  formatter: () => ["uv add --dev ruff"],
+  test_runner: () => ["uv add --dev pytest"],
+  dead_code_audit: () => ["uv add --dev vulture"],
   agent_instructions: () => [],
   ci: () => [],
   dependency_automation: () => [],

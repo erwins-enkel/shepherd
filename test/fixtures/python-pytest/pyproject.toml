@@ -1,0 +1,10 @@
+# Isolated fixture for test/python-pytest-fixture.test.ts (#4415): the prescribed `uv run pytest`
+# gate on a real project. pytest is unpinned on purpose — uv resolves the current release.
+[project]
+name = "shepherd-pytest-fixture"
+version = "0.0.0"
+requires-python = ">=3.10"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest"]

@@ -4999,8 +4999,14 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     } | null;
     if (!r?.bootstrapStackJson) return null;
     try {
-      // A session spawned before Swift joined the House Stack stored neither Swift field.
-      return { swift: [], swiftToolchain: null, ...JSON.parse(r.bootstrapStackJson) };
+      // A session spawned before Swift (or Python) joined the House Stack stored neither field.
+      return {
+        swift: [],
+        swiftToolchain: null,
+        pypi: [],
+        pythonToolchain: null,
+        ...JSON.parse(r.bootstrapStackJson),
+      };
     } catch {
       return null;
     }

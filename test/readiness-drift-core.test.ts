@@ -167,6 +167,8 @@ describe("claudeMdPins", () => {
       rustToolchain: "1.90.0",
       swift: [{ name: "apple/swift-nio", version: "2.70.1" }],
       swiftToolchain: "6.4.2",
+      pypi: [],
+      pythonToolchain: null,
     });
     expect(claudeMdPins(claudeMd)).toEqual({
       npm: ["@sveltejs/kit", "svelte"],

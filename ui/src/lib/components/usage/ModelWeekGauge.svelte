@@ -27,8 +27,10 @@
     aria-valuenow={entry.pct}
     aria-valuemin={0}
     aria-valuemax={100}
-    aria-label={label}><span class="mw-fill" style="width:{pct}%;background:{color}"></span></span
+    aria-label={label}
   >
+    <span class="mw-fill" style="width:{pct}%;background:{color}"></span>
+  </span>
   {#if entry.resetAt != null}
     <div class="mw-reset micro">
       {m.usage_limits_resets_in({ time: formatResetIn(entry.resetAt, nowMs) })}

@@ -88,20 +88,20 @@
     <dd><code>{apns.topic}</code></dd>
   </dl>
   <div class="btns">
-    <button type="button" class="set-gbtn" onclick={() => (editing = true)}
-      >{m.settings_notify_replace()}</button
-    >
+    <button type="button" class="set-gbtn" onclick={() => (editing = true)}>
+      {m.settings_notify_replace()}
+    </button>
     {#if apns.keySavedAt !== null && confirmRemove}
-      <button type="button" class="set-gbtn danger" disabled={removing} onclick={remove}
-        >{m.settings_notify_remove_yes()}</button
-      >
-      <button type="button" class="set-gbtn" onclick={() => (confirmRemove = false)}
-        >{m.common_cancel()}</button
-      >
+      <button type="button" class="set-gbtn danger" disabled={removing} onclick={remove}>
+        {m.settings_notify_remove_yes()}
+      </button>
+      <button type="button" class="set-gbtn" onclick={() => (confirmRemove = false)}>
+        {m.common_cancel()}
+      </button>
     {:else if apns.keySavedAt !== null}
-      <button type="button" class="set-gbtn" onclick={() => (confirmRemove = true)}
-        >{m.settings_notify_remove()}</button
-      >
+      <button type="button" class="set-gbtn" onclick={() => (confirmRemove = true)}>
+        {m.settings_notify_remove()}
+      </button>
     {/if}
   </div>
   {#if removeFailed}<p class="hint err" role="alert">{m.settings_notify_remove_failed()}</p>{/if}

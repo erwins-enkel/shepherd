@@ -574,8 +574,10 @@
      fuzzy-matched navigation rows (session / repo / lens); the split runs concatenate back to
      the original, so the accessible name is preserved. -->
 {#snippet primary(text: string, hl: number[])}{#each segs(text, hl) as seg, i (i)}{#if seg.on}<mark
-        class="cb-hl">{seg.t}</mark
-      >{:else}{seg.t}{/if}{/each}{/snippet}
+        class="cb-hl"
+      >
+        {seg.t}
+      </mark>{:else}{seg.t}{/if}{/each}{/snippet}
 
 <div
   class="overlay"
@@ -669,9 +671,9 @@
             }}
           >
             {#if row.kind === "session"}
-              <span class="cb-ic" aria-hidden="true"
-                >{projectIcons.iconFor(row.repoPath) ?? "▣"}</span
-              >
+              <span class="cb-ic" aria-hidden="true">
+                {projectIcons.iconFor(row.repoPath) ?? "▣"}
+              </span>
               <b class="cb-primary">{@render primary(row.title, row.hl)}</b>
               <span class="cb-sub">
                 {#if row.designationHl.length > 0}{@render primary(
@@ -685,9 +687,9 @@
             {:else if row.kind === "repo"}
               <span class="cb-ic" aria-hidden="true">{projectIcons.iconFor(row.path) ?? "▣"}</span>
               <b class="cb-primary">{@render primary(row.name, row.hl)}</b>
-              <span class="cb-sub"
-                >{@render primary(row.display, row.displayHl)} · {m.commandbar_repo_affordance()}</span
-              >
+              <span class="cb-sub">
+                {@render primary(row.display, row.displayHl)} · {m.commandbar_repo_affordance()}
+              </span>
               {#if row.hasLiveSession}
                 <!-- Secondary-action hint. Separate non-shrinking element so a long
                      display path truncates .cb-sub, never this discoverability cue. -->
@@ -718,8 +720,8 @@
             {#if pinnedKeys.has(stableKey(row))}
               <!-- Pin glyph is decorative; the pinned state joins the row's accessible name via
                    the visually-hidden text. -->
-              <span class="cb-pin" aria-hidden="true"
-                ><svg
+              <span class="cb-pin" aria-hidden="true">
+                <svg
                   viewBox="0 0 24 24"
                   width="1em"
                   height="1em"
@@ -728,11 +730,12 @@
                   stroke-width="2"
                   stroke-linecap="round"
                   stroke-linejoin="round"
-                  ><path d="M12 17v5" /><path
+                >
+                  <path d="M12 17v5" /><path
                     d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
-                  /></svg
-                ></span
-              >
+                  />
+                </svg>
+              </span>
               <span class="sr-only">{m.commandbar_pinned_sr()}</span>
             {/if}
             <!-- Digit jump-hint, first ten rows only, revealed while Alt is held. Decorative
@@ -755,10 +758,10 @@
           <span><kbd>↑↓</kbd> {m.commandbar_foot_move()}</span>
           <span><kbd>↵</kbd> {m.commandbar_foot_open()}</span>
           <span><kbd>{altLabel}1–9</kbd> {m.commandbar_foot_jump()}</span>
-          <span
-            ><kbd>{altLabel}P</kbd>
-            {activePinned ? m.commandbar_foot_unpin() : m.commandbar_foot_pin()}</span
-          >
+          <span>
+            <kbd>{altLabel}P</kbd>
+            {activePinned ? m.commandbar_foot_unpin() : m.commandbar_foot_pin()}
+          </span>
           <span><kbd>esc</kbd> {m.commandbar_foot_close()}</span>
         </span>
       {/if}

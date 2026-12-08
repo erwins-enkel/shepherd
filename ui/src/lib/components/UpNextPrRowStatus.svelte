@@ -49,16 +49,16 @@
   {#if isConflicting(pr)}
     <span class="unpr-flag unpr-conflict">{m.prspanel_conflicts()}</span>
   {:else if pr.mergeStateStatus === "behind"}
-    <span class="unpr-flag unpr-behind"
-      >{m.upnext_pr_behind({ base: pr.baseRefName ?? "main" })}</span
-    >
+    <span class="unpr-flag unpr-behind">
+      {m.upnext_pr_behind({ base: pr.baseRefName ?? "main" })}
+    </span>
   {/if}
   {#if pr.awaitingWorkflowApproval}
     <span class="unpr-flag unpr-approval">{m.prrow_awaiting_approval()}</span>
   {/if}
-  <span class="unpr-ci unpr-ci-{ciShown(pr)}"
-    ><span class="unpr-dot" aria-hidden="true"></span>{ciWord(pr)}</span
-  >
+  <span class="unpr-ci unpr-ci-{ciShown(pr)}">
+    <span class="unpr-dot" aria-hidden="true"></span>{ciWord(pr)}
+  </span>
   {#if pr.latestReview?.state === "approved"}
     <span class="unpr-approved">{m.upnext_pr_approved()}</span>
   {/if}
@@ -71,8 +71,10 @@
       href={firstSafeHttpUrl(pr.url) ?? undefined}
       target="_blank"
       rel="noopener noreferrer"
-      use:statusTip={{ text: actionTip(pr, mergeFailed), navigates: true }}>{actionLabel(action)}</a
+      use:statusTip={{ text: actionTip(pr, mergeFailed), navigates: true }}
     >
+      {actionLabel(action)}
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   {:else}
     <span class="unpr-act-group" bind:this={group}>
@@ -89,8 +91,9 @@
           pinOnClick: false,
         }}
         onclick={() => act(action)}
-        >{requested ? m.prspanel_rebase_requested() : actionLabel(action)}</button
       >
+        {requested ? m.prspanel_rebase_requested() : actionLabel(action)}
+      </button>
       {#if methods}
         <button
           type="button"
@@ -102,8 +105,10 @@
           aria-disabled={locked ? "true" : undefined}
           onclick={() => {
             if (!locked) menuOpen = !menuOpen;
-          }}>▾</button
+          }}
         >
+          ▾
+        </button>
       {/if}
     </span>
   {/if}

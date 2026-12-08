@@ -360,9 +360,9 @@
            mid-update and reconnects after it fired) would trap the operator in the
            busy state — shepherd no longer restarts, so there's no forced reload to
            rescue them. Backdrop/Esc stay gated on !busy to avoid accidental close. -->
-      <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}
-        >✕</button
-      >
+      <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}>
+        ✕
+      </button>
     </div>
 
     {#if showVersions}
@@ -398,12 +398,12 @@
            Informational (not an alert); the normal upgrade action stays available below. -->
       <div class="advisory">
         <span class="advisory-title">{m.herdrupdate_sandbox_advisory_title()}</span>
-        <span class="advisory-body"
-          >{m.herdrupdate_sandbox_advisory_body({
+        <span class="advisory-body">
+          {m.herdrupdate_sandbox_advisory_body({
             current: status.current ?? "?",
             target: status.sandboxDowngradeTarget ?? "",
-          })}</span
-        >
+          })}
+        </span>
       </div>
     {/if}
 
@@ -420,9 +420,9 @@
     {/if}
 
     {#if showInstructions}
-      <a class="all-notes" href={HERDR_RELEASES_URL} target="_blank" rel="noopener noreferrer"
-        >{m.herdrupdate_all_notes_link()} ↗</a
-      >
+      <a class="all-notes" href={HERDR_RELEASES_URL} target="_blank" rel="noopener noreferrer">
+        {m.herdrupdate_all_notes_link()} ↗
+      </a>
 
       <div class="instructions">
         {instructionsText}
@@ -483,20 +483,24 @@
           type="button"
           class="run"
           class:downgrade={primaryAction.downgrade}
-          onclick={primaryAction.run}>{primaryAction.label}</button
+          onclick={primaryAction.run}
         >
+          {primaryAction.label}
+        </button>
       {/if}
       {#if showSandboxAction}
         <button
           type="button"
           class="run downgrade sandbox-downgrade"
-          onclick={confirmSandboxDowngrade}>{sandboxLabel}</button
+          onclick={confirmSandboxDowngrade}
         >
+          {sandboxLabel}
+        </button>
       {/if}
       {#if showRecheck}
-        <button type="button" class="run" onclick={() => void refresh()}
-          >{m.herdrupdate_repair_check()}</button
-        >
+        <button type="button" class="run" onclick={() => void refresh()}>
+          {m.herdrupdate_repair_check()}
+        </button>
       {/if}
     </div>
   </div>

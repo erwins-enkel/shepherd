@@ -64,8 +64,10 @@
         class="filter-search-clear"
         type="button"
         aria-label={m.backlog_filter_search_clear()}
-        onclick={() => onsearch("")}>×</button
+        onclick={() => onsearch("")}
       >
+        ×
+      </button>
     {/if}
   </div>
   <RepoFilterPopover {hasIssues} {hasPRs} {ontoggleissues} {ontoggleprs} />

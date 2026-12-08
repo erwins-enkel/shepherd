@@ -79,9 +79,9 @@
           {:else}
             <span class="type">{e.agentType}</span>
           {/if}
-          <span class="status" class:live
-            >{live ? m.subagent_status_live() : m.subagent_status_done()}</span
-          >
+          <span class="status" class:live>
+            {live ? m.subagent_status_live() : m.subagent_status_done()}
+          </span>
           <span class="dur">{duration(e)}</span>
         </li>
       {/each}

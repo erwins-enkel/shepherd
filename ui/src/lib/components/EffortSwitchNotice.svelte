@@ -20,12 +20,12 @@
   <div class="es-notice warn" role="alert">
     <p>{effortSwitchLine(state)}</p>
     <div class="es-actions">
-      <button type="button" class="es-btn" disabled={busy} onclick={() => ongo(false)}
-        >{m.effort_switch_retry_go()}</button
-      >
-      <button type="button" class="es-btn primary" disabled={busy} onclick={() => ongo(true)}
-        >{m.effort_switch_go_planning()}</button
-      >
+      <button type="button" class="es-btn" disabled={busy} onclick={() => ongo(false)}>
+        {m.effort_switch_retry_go()}
+      </button>
+      <button type="button" class="es-btn primary" disabled={busy} onclick={() => ongo(true)}>
+        {m.effort_switch_go_planning()}
+      </button>
     </div>
   </div>
 {:else}

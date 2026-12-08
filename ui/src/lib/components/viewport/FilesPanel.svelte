@@ -348,8 +348,10 @@
               : m.files_upload_disabled_title()}
           disabled={listing === null}
           onclick={openFilePicker}
-          use:coachTarget={"scratchpad-upload"}>{m.files_upload_button()}</button
+          use:coachTarget={"scratchpad-upload"}
         >
+          {m.files_upload_button()}
+        </button>
         <!-- Hidden real input; triggered by the upload button -->
         <input
           bind:this={fileInput}
@@ -394,8 +396,10 @@
         <span
           class="created empty"
           title={m.files_created_unknown()}
-          aria-label={m.files_created_unknown()}>—</span
+          aria-label={m.files_created_unknown()}
         >
+          —
+        </span>
       {/if}
     {/snippet}
 
@@ -422,9 +426,9 @@
               aria-label={sortLabel("name")}
               onclick={() => toggleSort("name")}
             >
-              {m.files_col_name()}{#if sortKey === "name"}<span class="arrow" aria-hidden="true"
-                  >{sortDir === "asc" ? "▲" : "▼"}</span
-                >{/if}
+              {m.files_col_name()}{#if sortKey === "name"}<span class="arrow" aria-hidden="true">
+                  {sortDir === "asc" ? "▲" : "▼"}
+                </span>{/if}
             </button>
           </span>
           <span class="hcell hcreated">
@@ -436,8 +440,10 @@
             >
               {m.files_col_created()}{#if sortKey === "created"}<span
                   class="arrow"
-                  aria-hidden="true">{sortDir === "asc" ? "▲" : "▼"}</span
-                >{/if}
+                  aria-hidden="true"
+                >
+                  {sortDir === "asc" ? "▲" : "▼"}
+                </span>{/if}
             </button>
           </span>
           <span class="hcell" aria-hidden="true"></span>

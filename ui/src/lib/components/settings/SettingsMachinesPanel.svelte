@@ -233,27 +233,27 @@
             disabled={savingName}
           />
         </label>
-        <button type="submit" class="set-gbtn mch-primary" disabled={savingName}
-          >{m.common_save()}</button
-        >
+        <button type="submit" class="set-gbtn mch-primary" disabled={savingName}>
+          {m.common_save()}
+        </button>
         <button
           type="button"
           class="set-gbtn"
           disabled={savingName}
-          onclick={() => (editingName = false)}>{m.common_cancel()}</button
+          onclick={() => (editingName = false)}
         >
+          {m.common_cancel()}
+        </button>
       </form>
       <p class="mch-hint">{m.settings_machines_self_hint()}</p>
     {:else}
       <div class="mch-actions">
-        <button type="button" class="set-gbtn" onclick={startRename}
-          >{m.settings_machines_rename()}</button
-        >
-        <button type="button" class="set-gbtn" disabled={checkingCaps} onclick={checkCapabilities}
-          >{checkingCaps
-            ? m.settings_machines_status_checking()
-            : m.settings_machines_caps_check()}</button
-        >
+        <button type="button" class="set-gbtn" onclick={startRename}>
+          {m.settings_machines_rename()}
+        </button>
+        <button type="button" class="set-gbtn" disabled={checkingCaps} onclick={checkCapabilities}>
+          {checkingCaps ? m.settings_machines_status_checking() : m.settings_machines_caps_check()}
+        </button>
       </div>
     {/if}
     {#if nameError}<p class="mch-hint mch-err" role="alert">{nameError}</p>{/if}
@@ -313,9 +313,9 @@
 </div>
 
 <div class="mch-block">
-  <span class="mch-micro"
-    ><HighlightText text={m.settings_machines_incoming_title()} {query} /></span
-  >
+  <span class="mch-micro">
+    <HighlightText text={m.settings_machines_incoming_title()} {query} />
+  </span>
   <p class="mch-hint">{m.settings_machines_incoming_hint()}</p>
   {#if loading}
     <p class="mch-hint">{m.common_loading()}</p>
@@ -334,8 +334,9 @@
 {#if order && machines.length > 0}
   <!-- The order the automatic machine choice (#2772) ranks fitting machines by. -->
   <div class="mch-block">
-    <span class="mch-micro"><HighlightText text={m.settings_machines_order_title()} {query} /></span
-    >
+    <span class="mch-micro">
+      <HighlightText text={m.settings_machines_order_title()} {query} />
+    </span>
     <label class="mch-fld">
       <span class="mch-lbl">{m.settings_machines_order_label()}</span>
       <select

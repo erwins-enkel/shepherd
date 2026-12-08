@@ -140,11 +140,11 @@
 </script>
 
 <div class="group" class:engine-flash={engineFlash}>
-  <span class="group-label"
-    >{m.newtask_group_engine()}{#if shaping}<span class="engine-shaping"
-        ><span class="live-dot" aria-hidden="true"></span>{m.newtask_engine_shaping()}</span
-      >{/if}</span
-  >
+  <span class="group-label">
+    {m.newtask_group_engine()}{#if shaping}<span class="engine-shaping">
+        <span class="live-dot" aria-hidden="true"></span>{m.newtask_engine_shaping()}
+      </span>{/if}
+  </span>
   <div class="engine">
     <div class="field-select">
       <select
@@ -164,9 +164,9 @@
         {/each}
       </select>
       {#if agentProvider === "codex"}
-        <span class="alpha-badge" aria-hidden="true"
-          >{m.newtask_agent_provider_codex_alpha_badge()}</span
-        >
+        <span class="alpha-badge" aria-hidden="true">
+          {m.newtask_agent_provider_codex_alpha_badge()}
+        </span>
       {/if}
       {#if engineKeycap}{@render engineKeycap()}{:else}
         <span class="chev" aria-hidden="true">▾</span>
@@ -263,9 +263,9 @@
             <option value="default">{m.newtask_sandbox_default()}</option>
             <option value="trusted">{m.sandbox_profile_trusted()}</option>
             <option value="standard">{m.sandbox_profile_standard()}</option>
-            <option value="autonomous" disabled={sandboxLocked}
-              >{m.sandbox_profile_autonomous()}</option
-            >
+            <option value="autonomous" disabled={sandboxLocked}>
+              {m.sandbox_profile_autonomous()}
+            </option>
           </select>
           <span class="chev" aria-hidden="true">▾</span>
         </div>
@@ -308,8 +308,10 @@
           type="button"
           class="alpha-details"
           aria-expanded={alphaExpanded}
-          onclick={() => (alphaExpanded = !alphaExpanded)}>{m.newtask_alpha_details()}</button
+          onclick={() => (alphaExpanded = !alphaExpanded)}
         >
+          {m.newtask_alpha_details()}
+        </button>
       </p>
       {#if alphaExpanded}
         <div class="alpha-full" role="status">

@@ -148,8 +148,10 @@
     id={`held-prompt-${task.id}`}
     class="held-row-prompt"
     class:expanded
-    use:measurePrompt={() => task}>{task.input.prompt}</span
+    use:measurePrompt={() => task}
   >
+    {task.input.prompt}
+  </span>
   <div class="held-row-meta">
     <span class="held-row-repo">{task.repoPath.split("/").at(-1) ?? task.repoPath}</span>
     <HeldReasonLabel {task} />
@@ -159,8 +161,10 @@
         class="held-prompt-toggle"
         aria-expanded={expanded}
         aria-controls={`held-prompt-${task.id}`}
-        onclick={() => (expandedPrompts[task.id] = !expandedPrompts[task.id])}>{toggleLabel}</button
+        onclick={() => (expandedPrompts[task.id] = !expandedPrompts[task.id])}
       >
+        {toggleLabel}
+      </button>
     {/if}
   </div>
 {/snippet}
@@ -188,9 +192,9 @@
               <svg viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
                 <path d="m3 1 8 5-8 5z" />
               </svg>
-              <span
-                >{pending === "spawn" ? m.topbar_held_spawning() : m.topbar_held_spawn_now()}</span
-              >
+              <span>
+                {pending === "spawn" ? m.topbar_held_spawning() : m.topbar_held_spawn_now()}
+              </span>
             </button>
             <label class="held-cli">
               <span class="held-cli-value" aria-hidden="true">{cliLabel(spawnProvider)}</span>
@@ -219,16 +223,19 @@
             type="button"
             class="held-action held-edit"
             disabled={!!pending}
-            onclick={() => onEditHeld(task)}>{m.topbar_held_edit()}</button
+            onclick={() => onEditHeld(task)}
           >
+            {m.topbar_held_edit()}
+          </button>
           <button
             type="button"
             class="held-action held-discard"
             disabled={!!pending}
             aria-busy={pending === "discard"}
             onclick={() => doDiscardHeld(task.id)}
-            >{pending === "discard" ? m.topbar_held_discarding() : m.topbar_held_discard()}</button
           >
+            {pending === "discard" ? m.topbar_held_discarding() : m.topbar_held_discard()}
+          </button>
         </div>
         {#if heldErrors[task.id]}
           {@const err = heldErrors[task.id]}

@@ -131,11 +131,11 @@
   >
     <span class="tab-icon" aria-hidden="true">⚙</span><span>{m.backlog_tab_automation()}</span>
     {#if automationHalts > 0}
-      <span class="halt-count"
-        >{automationHalts === 1
+      <span class="halt-count">
+        {automationHalts === 1
           ? m.backlog_tab_automation_halt_one()
-          : m.backlog_tab_automation_halts({ count: automationHalts })}</span
-      >
+          : m.backlog_tab_automation_halts({ count: automationHalts })}
+      </span>
     {/if}
     {#if noPrCiHold}<span class="tab-hold" aria-hidden="true">⚠</span>{/if}
   </button>

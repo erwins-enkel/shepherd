@@ -66,8 +66,10 @@
         type="button"
         class="tip-btn"
         use:statusTip={{ text: explanation }}
-        aria-label={m.topbar_gha_tip_title()}>?</button
+        aria-label={m.topbar_gha_tip_title()}
       >
+        ?
+      </button>
       <span class="rule" aria-hidden="true"></span>
       <span class="period">{period}</span>
     </div>

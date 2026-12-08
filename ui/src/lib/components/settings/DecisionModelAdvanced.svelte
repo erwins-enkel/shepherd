@@ -187,9 +187,9 @@
             disabled={fieldBusy}
             bind:value={baseUrlKey}
           />
-          <button type="submit" class="set-run" disabled={fieldBusy || !baseUrlKey.trim()}
-            >{fieldBusy ? m.settings_dm_key_verifying() : m.settings_dm_base_url_save()}</button
-          >
+          <button type="submit" class="set-run" disabled={fieldBusy || !baseUrlKey.trim()}>
+            {fieldBusy ? m.settings_dm_key_verifying() : m.settings_dm_base_url_save()}
+          </button>
         </form>
       {/if}
       {#if fieldError?.field === "baseUrl"}

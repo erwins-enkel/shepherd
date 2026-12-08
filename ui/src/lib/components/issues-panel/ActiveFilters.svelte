@@ -18,14 +18,16 @@
 {#if chips.length > 0 || count}
   <div class="active-filters">
     {#each chips as chip (chip.id)}
-      <span class="fchip" data-chip={chip.id}
-        >{chip.label}<button
+      <span class="fchip" data-chip={chip.id}>
+        {chip.label}<button
           type="button"
           class="fchip-x"
           aria-label={m.issues_filter_chip_remove({ name: chip.label })}
-          onclick={chip.clear}>×</button
-        ></span
-      >
+          onclick={chip.clear}
+        >
+          ×
+        </button>
+      </span>
     {/each}
     {#if count}
       <span class="shown-count">{m.issues_shown_of_total(count)}</span>

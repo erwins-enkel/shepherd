@@ -47,17 +47,17 @@
 <div class={["un-batch", { flow }]} role="region" aria-label={m.upnext_batch_aria()}>
   {#if confirming}
     <span class="un-confirm-text">{m.upnext_confirm({ count: issues })}</span>
-    <button type="button" class="un-batch-go un-confirm" disabled={starting} onclick={onstart}
-      >{m.upnext_confirm_yes()}</button
-    >
-    <button type="button" class="un-batch-cancel" onclick={oncancelconfirm}
-      >{m.common_cancel()}</button
-    >
+    <button type="button" class="un-batch-go un-confirm" disabled={starting} onclick={onstart}>
+      {m.upnext_confirm_yes()}
+    </button>
+    <button type="button" class="un-batch-cancel" onclick={oncancelconfirm}>
+      {m.common_cancel()}
+    </button>
   {:else}
     <span class="un-batch-count">{label}</span>
-    <button type="button" class="un-batch-cancel" onclick={onclear}
-      >{m.upnext_clear_selection()}</button
-    >
+    <button type="button" class="un-batch-cancel" onclick={onclear}>
+      {m.upnext_clear_selection()}
+    </button>
     {#if prs > 0}
       <button
         type="button"
@@ -65,15 +65,16 @@
         disabled={prs < 2 || !canTrain}
         title={prs < 2 ? m.upnext_batch_train_min() : undefined}
         onclick={ontrain}
-        >{issues > 0 ? m.upnext_batch_train({ count: prs }) : m.prspanel_launch_train()}</button
       >
+        {issues > 0 ? m.upnext_batch_train({ count: prs }) : m.prspanel_launch_train()}
+      </button>
     {/if}
     {#if issues > 0}
-      <button type="button" class="un-batch-go" disabled={starting} onclick={onstart}
-        >{prs > 0
+      <button type="button" class="un-batch-go" disabled={starting} onclick={onstart}>
+        {prs > 0
           ? m.upnext_batch_start_issues({ count: issues })
-          : m.upnext_start_selected({ count: issues })}</button
-      >
+          : m.upnext_start_selected({ count: issues })}
+      </button>
     {/if}
   {/if}
 </div>

@@ -38,9 +38,9 @@
     </button>
     <div class="band-summary">
       <span>{m.succeeded_epics_band_summary()}</span>
-      <button class="help" type="button" use:statusTip={{ text: succeededEpicsExplanation() }}
-        >{m.integrated_epics_how()}</button
-      >
+      <button class="help" type="button" use:statusTip={{ text: succeededEpicsExplanation() }}>
+        {m.integrated_epics_how()}
+      </button>
     </div>
     {#if !closed}
       <div class="rows">

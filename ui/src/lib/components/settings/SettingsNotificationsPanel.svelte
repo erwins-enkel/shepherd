@@ -103,8 +103,10 @@
         class="badge"
         class:ok={apns.state === "configured"}
         class:bad={apns.state === "error"}
-        data-testid="apns-state">{stateLabel(apns.state)}</span
+        data-testid="apns-state"
       >
+        {stateLabel(apns.state)}
+      </span>
     {/if}
   </div>
   <p class="hint"><HighlightText text={m.settings_notify_ios_hint()} {query} /></p>

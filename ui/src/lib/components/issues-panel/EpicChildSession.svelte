@@ -69,8 +69,10 @@
       class="pr-link"
       href={firstSafeHttpUrl(prUrl) ?? undefined}
       target="_blank"
-      rel="noopener noreferrer">{m.childrun_pr_link({ number: prNumber ?? 0 })} ↗</a
+      rel="noopener noreferrer"
     >
+      {m.childrun_pr_link({ number: prNumber ?? 0 })} ↗
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   {/if}
   {#if sessionId && onopensession}
@@ -82,9 +84,9 @@
         ? m.childrun_open_session_desig({ desig: qualifiedDesig(live.session) })
         : undefined}
       onclick={() => onopensession(sessionId)}
-      >{#if live}<span class="desig">{live.session.desig}</span
-        >{/if}{m.epic_run_open_session()}</button
     >
+      {#if live}<span class="desig">{live.session.desig}</span>{/if}{m.epic_run_open_session()}
+    </button>
   {/if}
 </div>
 

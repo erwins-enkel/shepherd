@@ -134,9 +134,9 @@
   <div class="mch-main">
     <span class="mch-title">
       <span class="mch-name">{machine.name}</span>
-      <span class="mch-badge mch-{tone}" data-status={machine.status}
-        >{machineStateLabel(machine)}</span
-      >
+      <span class="mch-badge mch-{tone}" data-status={machine.status}>
+        {machineStateLabel(machine)}
+      </span>
       {#if machine.info && !machine.released}
         <span class="mch-badge" data-released="false">{m.settings_machines_not_released()}</span>
       {/if}
@@ -171,9 +171,9 @@
     {#if machine.info}<MachineCapabilities report={machine.capabilities} />{/if}
     {#if machine.info}<MachineHeavySlot slot={machine.heavySlot} {now} />{/if}
     <span class="mch-meta">
-      {seen}{#if machine.tokenHint}{seen ? " · " : ""}<span class="mch-mono"
-          >{m.settings_machines_token({ hint: machine.tokenHint })}</span
-        >{/if}
+      {seen}{#if machine.tokenHint}{seen ? " · " : ""}<span class="mch-mono">
+          {m.settings_machines_token({ hint: machine.tokenHint })}
+        </span>{/if}
     </span>
     {#if machine.projects}
       <details class="mch-projects">
@@ -190,9 +190,9 @@
     {#if editing}
       <form class="mch-form" onsubmit={saveLabel}>
         <label class="mch-fld">
-          <span class="mch-lbl"
-            >{m.settings_machines_label_aria({ name: machine.reportedName })}</span
-          >
+          <span class="mch-lbl">
+            {m.settings_machines_label_aria({ name: machine.reportedName })}
+          </span>
           <input
             class="pui-input"
             type="text"
@@ -202,11 +202,12 @@
             placeholder={machine.reportedName}
           />
         </label>
-        <button type="submit" class="set-gbtn mch-primary" disabled={busy}>{m.common_save()}</button
-        >
-        <button type="button" class="set-gbtn" disabled={busy} onclick={() => (editing = false)}
-          >{m.common_cancel()}</button
-        >
+        <button type="submit" class="set-gbtn mch-primary" disabled={busy}>
+          {m.common_save()}
+        </button>
+        <button type="button" class="set-gbtn" disabled={busy} onclick={() => (editing = false)}>
+          {m.common_cancel()}
+        </button>
       </form>
       <p class="mch-hint">{m.settings_machines_label_hint()}</p>
     {/if}
@@ -215,19 +216,19 @@
   </div>
   <div class="mch-actions">
     {#if confirming}
-      <button type="button" class="set-gbtn danger" disabled={busy} onclick={remove}
-        >{m.settings_machines_remove_yes()}</button
-      >
-      <button type="button" class="set-gbtn" disabled={busy} onclick={() => (confirming = false)}
-        >{m.common_cancel()}</button
-      >
+      <button type="button" class="set-gbtn danger" disabled={busy} onclick={remove}>
+        {m.settings_machines_remove_yes()}
+      </button>
+      <button type="button" class="set-gbtn" disabled={busy} onclick={() => (confirming = false)}>
+        {m.common_cancel()}
+      </button>
     {:else}
-      <button type="button" class="set-gbtn" disabled={busy} onclick={check}
-        >{checking ? m.settings_machines_status_checking() : m.settings_machines_check()}</button
-      >
-      <button type="button" class="set-gbtn" disabled={busy || editing} onclick={startEdit}
-        >{m.settings_machines_rename()}</button
-      >
+      <button type="button" class="set-gbtn" disabled={busy} onclick={check}>
+        {checking ? m.settings_machines_status_checking() : m.settings_machines_check()}
+      </button>
+      <button type="button" class="set-gbtn" disabled={busy || editing} onclick={startEdit}>
+        {m.settings_machines_rename()}
+      </button>
       {#if onsource}
         <span class="mch-source-act">
           <!-- Use only while connected: picking needs its current steers; Stop always works. -->
@@ -237,10 +238,9 @@
             disabled={busy || sourceOffline}
             title={sourceOffline ? m.settings_machines_source_use_offline() : undefined}
             onclick={toggleSource}
-            >{isSource
-              ? m.settings_machines_source_stop()
-              : m.settings_machines_source_use()}</button
           >
+            {isSource ? m.settings_machines_source_stop() : m.settings_machines_source_use()}
+          </button>
           <InfoTip
             text={settingsSourceExplanation()}
             label={m.settings_machines_source_info({ name: machine.name })}
@@ -253,8 +253,9 @@
         disabled={busy}
         onclick={() => (confirming = true)}
         aria-label={m.settings_machines_remove_aria({ name: machine.name })}
-        >{m.settings_machines_remove()}</button
       >
+        {m.settings_machines_remove()}
+      </button>
     {/if}
   </div>
 </li>

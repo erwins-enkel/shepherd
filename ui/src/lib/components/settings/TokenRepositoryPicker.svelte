@@ -29,14 +29,14 @@
 </script>
 
 <div class="repo-picker">
-  <label
-    ><input type="radio" name={id} bind:group={all} value={false} {disabled} />
-    {m.settings_access_repos_selected()}</label
-  >
-  <label
-    ><input type="radio" name={id} bind:group={all} value={true} {disabled} />
-    {m.settings_access_repos_all()}</label
-  >
+  <label>
+    <input type="radio" name={id} bind:group={all} value={false} {disabled} />
+    {m.settings_access_repos_selected()}
+  </label>
+  <label>
+    <input type="radio" name={id} bind:group={all} value={true} {disabled} />
+    {m.settings_access_repos_all()}
+  </label>
   {#if !all}
     <input
       class="repo-search"
@@ -56,11 +56,11 @@
             {disabled}
             aria-label={`${row.name} ${row.path}`.trim()}
           />
-          <span
-            >{row.name}<span class="repo-path"
-              >{row.path}{row.missing ? ` · ${m.settings_access_repos_missing()}` : ""}</span
-            ></span
-          >
+          <span>
+            {row.name}<span class="repo-path">
+              {row.path}{row.missing ? ` · ${m.settings_access_repos_missing()}` : ""}
+            </span>
+          </span>
         </label>
       {:else}<p>{m.settings_access_repos_empty()}</p>{/each}
     </div>

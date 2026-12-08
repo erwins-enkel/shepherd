@@ -76,16 +76,16 @@
   }
 </script>
 
-{#snippet tick()}<svg viewBox="0 0 12 12" aria-hidden="true"
-    ><path
+{#snippet tick()}<svg viewBox="0 0 12 12" aria-hidden="true">
+    <path
       d="M2.5 6.4l2.3 2.3 4.7-5"
       fill="none"
       stroke="currentColor"
       stroke-width="2.2"
       stroke-linecap="round"
       stroke-linejoin="round"
-    /></svg
-  >{/snippet}
+    />
+  </svg>{/snippet}
 
 <div class="row" class:closed={!succeeded} role="region" aria-label={epic.parentTitle}>
   <button
@@ -97,26 +97,26 @@
       : m.integrated_epics_expand_aria({ number })}
     onclick={() => (open = !open)}
   >
-    <span class="identity"
-      ><span class="chev" class:collapsed={!open} aria-hidden="true">▾</span><span class="num"
-        >{m.integrated_epics_identity({ number })}</span
-      ><span class="repo" title={repoName}>{repoName}</span>{#if succeeded}<span class="ago"
-          >{m.succeeded_epics_ago({ ago: formatAgo(nowMs - at) })}</span
-        >{/if}</span
-    >
+    <span class="identity">
+      <span class="chev" class:collapsed={!open} aria-hidden="true">▾</span><span class="num">
+        {m.integrated_epics_identity({ number })}
+      </span><span class="repo" title={repoName}>{repoName}</span>{#if succeeded}<span class="ago">
+          {m.succeeded_epics_ago({ ago: formatAgo(nowMs - at) })}
+        </span>{/if}
+    </span>
     <span class="epic-title" class:expanded={open}>{epic.parentTitle}</span>
   </button>
 
   <div class="status">
     {#if succeeded}
-      <span class="outcome-chip"
-        ><span class="mark">{@render tick()}</span>{m.succeeded_epics_chip()}</span
-      >
+      <span class="outcome-chip">
+        <span class="mark">{@render tick()}</span>{m.succeeded_epics_chip()}
+      </span>
       <time class="stamp" datetime={new Date(at).toISOString()}>{successStamp(at)}</time>
     {:else}
-      <span class="outcome-chip unlanded"
-        ><span class="mark" aria-hidden="true">–</span>{m.epic_history_closed_chip()}</span
-      >
+      <span class="outcome-chip unlanded">
+        <span class="mark" aria-hidden="true">–</span>{m.epic_history_closed_chip()}
+      </span>
     {/if}
   </div>
 
@@ -131,12 +131,12 @@
     {#if succeeded}<EpicOutcomePath {epic} {nowMs} />{/if}
     <div class="links">
       <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URLs -->
-      {#if issueHref}<a class="gbtn" href={issueHref} target="_blank" rel="noopener noreferrer"
-          >{m.integrated_epics_open_issue()}</a
-        >{/if}
-      {#if landingHref}<a class="gbtn" href={landingHref} target="_blank" rel="noopener noreferrer"
-          >{m.integrated_epics_open_pr()}</a
-        >{/if}
+      {#if issueHref}<a class="gbtn" href={issueHref} target="_blank" rel="noopener noreferrer">
+          {m.integrated_epics_open_issue()}
+        </a>{/if}
+      {#if landingHref}<a class="gbtn" href={landingHref} target="_blank" rel="noopener noreferrer">
+          {m.integrated_epics_open_pr()}
+        </a>{/if}
       <!-- eslint-enable svelte/no-navigation-without-resolve -->
     </div>
     {#if total > 0}<EpicOutcomeChildren children={epic.children} />{/if}
@@ -152,8 +152,10 @@
         type="button"
         disabled={busy}
         aria-busy={busy}
-        onclick={acknowledge}>{@render tick()}{ackLabel}</button
+        onclick={acknowledge}
       >
+        {@render tick()}{ackLabel}
+      </button>
       <span class="note">{m.succeeded_epics_ack_hint()}</span>
     </div>
     {#if failed}<p class="warn" role="alert">{m.succeeded_epics_ack_failed()}</p>{/if}

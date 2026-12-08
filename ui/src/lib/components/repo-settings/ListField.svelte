@@ -122,16 +122,20 @@
                 class="item-warn"
                 type="button"
                 aria-label={w.label}
-                use:statusTip={{ text: w.explanation }}>⚠</button
+                use:statusTip={{ text: w.explanation }}
               >
+                ⚠
+              </button>
             {/if}
             <span class="item-name">{item}</span>
             <button
               class="item-remove"
               type="button"
               aria-label={removeLabel(item)}
-              onclick={() => remove(item)}>×</button
+              onclick={() => remove(item)}
             >
+              ×
+            </button>
           </li>
         {/each}
       </ul>
@@ -162,9 +166,9 @@
           pending = null;
         }}
       />
-      <button class="bs-btn" type="submit"
-        >{pending ? (addAnywayLabel ?? addLabel) : addLabel}</button
-      >
+      <button class="bs-btn" type="submit">
+        {pending ? (addAnywayLabel ?? addLabel) : addLabel}
+      </button>
     </form>
     {#if error}
       <div class="items-error" id={errorId} role="alert">{error}</div>

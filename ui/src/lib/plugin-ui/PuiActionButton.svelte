@@ -91,8 +91,10 @@
   style:--accent={accent}
   disabled={!ready || pending}
   aria-busy={pending}
-  {onclick}>{label}</button
+  {onclick}
 >
+  {label}
+</button>
 
 {#if confirming && confirmText}
   <div
@@ -111,12 +113,12 @@
     >
       <p class="desc">{confirmText}</p>
       <div class="actions">
-        <button type="button" class="gbtn" onclick={() => (confirming = false)}
-          >{m.common_cancel()}</button
-        >
-        <button type="button" class="gbtn primary" style:--accent={accent} onclick={fire}
-          >{label}</button
-        >
+        <button type="button" class="gbtn" onclick={() => (confirming = false)}>
+          {m.common_cancel()}
+        </button>
+        <button type="button" class="gbtn primary" style:--accent={accent} onclick={fire}>
+          {label}
+        </button>
       </div>
     </div>
   </div>

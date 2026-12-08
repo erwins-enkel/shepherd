@@ -115,48 +115,55 @@
       <span
         class="cue cue-no-agent"
         title={m.epic_group_cue_no_agent_title()}
-        aria-label={m.epic_group_cue_no_agent_title()}>{m.epic_group_cue_no_agent()}</span
+        aria-label={m.epic_group_cue_no_agent_title()}
       >
+        {m.epic_group_cue_no_agent()}
+      </span>
     {/if}
     {#if cues.ciFailed > 0}
       <span
         class="cue cue-ci"
         title={m.epic_group_cue_ci_failed({ count: cues.ciFailed })}
         aria-label={m.epic_group_cue_ci_failed({ count: cues.ciFailed })}
-        ><span class="cue-glyph" aria-hidden="true">✕</span>{cues.ciFailed}</span
       >
+        <span class="cue-glyph" aria-hidden="true">✕</span>{cues.ciFailed}
+      </span>
     {/if}
     {#if cues.ready > 0}
       <span
         class="cue cue-ready"
         title={m.epic_group_cue_ready({ count: cues.ready })}
         aria-label={m.epic_group_cue_ready({ count: cues.ready })}
-        ><span class="cue-glyph" aria-hidden="true">✓</span>{cues.ready}</span
       >
+        <span class="cue-glyph" aria-hidden="true">✓</span>{cues.ready}
+      </span>
     {/if}
     {#if cues.needsRework > 0}
       <span
         class="cue cue-needs-rework"
         title={m.epic_group_cue_changes_requested({ count: cues.needsRework })}
         aria-label={m.epic_group_cue_changes_requested({ count: cues.needsRework })}
-        ><span class="cue-glyph" aria-hidden="true">!</span>{cues.needsRework}</span
       >
+        <span class="cue-glyph" aria-hidden="true">!</span>{cues.needsRework}
+      </span>
     {/if}
     {#if cues.branchProtectionBlocked > 0}
       <span
         class="cue cue-branch-blocked"
         title={m.epic_group_cue_merge_blocked({ count: cues.branchProtectionBlocked })}
         aria-label={m.epic_group_cue_merge_blocked({ count: cues.branchProtectionBlocked })}
-        ><span class="cue-glyph" aria-hidden="true">!</span>{cues.branchProtectionBlocked}</span
       >
+        <span class="cue-glyph" aria-hidden="true">!</span>{cues.branchProtectionBlocked}
+      </span>
     {/if}
     {#if cues.blocked > 0}
       <span
         class="cue cue-blocked"
         title={m.epic_group_cue_blocked({ count: cues.blocked })}
         aria-label={m.epic_group_cue_blocked({ count: cues.blocked })}
-        ><span class="cue-glyph" aria-hidden="true">!</span>{cues.blocked}</span
       >
+        <span class="cue-glyph" aria-hidden="true">!</span>{cues.blocked}
+      </span>
     {/if}
   </span>
 </div>

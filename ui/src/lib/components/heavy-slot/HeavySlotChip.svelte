@@ -170,9 +170,9 @@
             {/if}
           </span>
         {:else}
-          <span class="hs-ok"
-            >{model.free > 0 ? m.heavyslot_free({ n: model.free }) : m.heavyslot_full()}</span
-          >
+          <span class="hs-ok">
+            {model.free > 0 ? m.heavyslot_free({ n: model.free }) : m.heavyslot_full()}
+          </span>
         {/each}
       {:else if heavySlot && status}
         {#if !compact}<span class="hs-lbl">{m.heavyslot_label()}</span>{/if}
@@ -183,9 +183,9 @@
           <span class="hs-sep">│</span><span class="hs-sep">{m.heavyslot_ram_row()}</span>
           <!-- RAM at a glance: grey used, green free before the brake, red the brake zone. -->
           <ZoneBar zones={ram.zones} mini />
-          <span class={ram.short ? "hs-hot" : "hs-ok"}
-            >{m.heavyslot_ram_free({ bytes: formatBytes(ram.freeBytes) })}</span
-          >
+          <span class={ram.short ? "hs-hot" : "hs-ok"}>
+            {m.heavyslot_ram_free({ bytes: formatBytes(ram.freeBytes) })}
+          </span>
         {/if}
       {/if}
     </button>

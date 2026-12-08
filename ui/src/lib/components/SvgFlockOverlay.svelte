@@ -99,8 +99,9 @@
         viewBox="0 0 24 14"
         style:--x={`${tuft.x}vw`}
         aria-hidden="true"
-        ><path d="M4 14 C4 8 3 5 1 2 M12 14 C12 6 12 4 12 1 M20 14 C20 8 21 5 23 3" /></svg
       >
+        <path d="M4 14 C4 8 3 5 1 2 M12 14 C12 6 12 4 12 1 M20 14 C20 8 21 5 23 3" />
+      </svg>
     {/each}
 
     {#each actors as actor (actor.id)}

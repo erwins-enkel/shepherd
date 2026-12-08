@@ -131,18 +131,18 @@
   >
     <span class="pa-icon" aria-hidden="true">{kind === "looping" ? "↻" : "!"}</span>
     <span class="pa-text">
-      <span class="pa-lead"
-        >{kind === "looping" ? m.pulse_title_looping() : m.pulse_title_ci_overdue()}</span
-      >
+      <span class="pa-lead">
+        {kind === "looping" ? m.pulse_title_looping() : m.pulse_title_ci_overdue()}
+      </span>
       <span class="pa-sep" aria-hidden="true"> — </span>
       <span>{text}</span>
     </span>
     {#if kind === "ci_overdue"}
       {#if safeRunUrl}
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external forge URL, not an app route -->
-        <a class="pa-btn" href={safeRunUrl} target="_blank" rel="noopener"
-          >{m.pulseactions_open_run()}</a
-        >
+        <a class="pa-btn" href={safeRunUrl} target="_blank" rel="noopener">
+          {m.pulseactions_open_run()}
+        </a>
       {/if}
       <button
         class="pa-btn"
@@ -151,16 +151,18 @@
         disabled={busy}
         onclick={rerun}
         onblur={() => (armed = false)}
-        >{busy
+      >
+        {busy
           ? m.pulseactions_rerun_busy()
           : armed
             ? m.pulseactions_rerun_confirm()
-            : m.pulseactions_rerun()}</button
-      >
+            : m.pulseactions_rerun()}
+      </button>
     {:else}
       {#if autopilotOn}
-        <button class="pa-btn" type="button" onclick={takeOver}>{m.pulseactions_take_over()}</button
-        >
+        <button class="pa-btn" type="button" onclick={takeOver}>
+          {m.pulseactions_take_over()}
+        </button>
       {/if}
       {#if session.status === "running"}
         <button class="pa-btn pa-stop" type="button" onclick={stop}>{m.pulseactions_stop()}</button>

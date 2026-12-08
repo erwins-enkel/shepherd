@@ -360,9 +360,10 @@
 
 {#if revealed}
   <div class="reveal" role="status">
-    <span class="micro reveal-title"
-      ><span aria-hidden="true">⚠</span> {m.settings_access_reveal_title()}</span
-    >
+    <span class="micro reveal-title">
+      <span aria-hidden="true">⚠</span>
+      {m.settings_access_reveal_title()}
+    </span>
     <code class="value">{revealed}</code>
     <p class="hint">{m.settings_access_reveal_hint()}</p>
     <p class="hint">{m.settings_access_instructions_once()}</p>
@@ -424,17 +425,19 @@
             <span class="tok-id">
               <code class="tok-hint">{TOKEN_PREFIX}…{t.hint}</code>
               <!-- Read-only: a token's scope is fixed at mint, so there is nothing to click. -->
-              <span class="badge scope-badge" class:full={t.scope === "full"}
-                >{scopeLabel(t.scope)}</span
-              >
+              <span class="badge scope-badge" class:full={t.scope === "full"}>
+                {scopeLabel(t.scope)}
+              </span>
             </span>
             <span class="tok-repos">{repoSummary(t)}</span>
             <button
               type="button"
               class="set-gbtn repo-edit"
               disabled={savingRepos}
-              onclick={() => editRepositories(t)}>{m.settings_access_repos_edit()}</button
+              onclick={() => editRepositories(t)}
             >
+              {m.settings_access_repos_edit()}
+            </button>
             {#if editingId === t.id}
               <fieldset class="repo-field" disabled={savingRepos}>
                 <legend class="lbl">{m.settings_access_repos_edit_label({ name: t.name })}</legend>
@@ -450,14 +453,18 @@
                     type="button"
                     class="run"
                     disabled={savingRepos || reposLoading || reposFailed}
-                    onclick={() => saveRepositories(t.id)}>{m.common_save()}</button
+                    onclick={() => saveRepositories(t.id)}
                   >
+                    {m.common_save()}
+                  </button>
                   <button
                     type="button"
                     class="set-gbtn"
                     disabled={savingRepos}
-                    onclick={() => (editingId = null)}>{m.common_cancel()}</button
+                    onclick={() => (editingId = null)}
                   >
+                    {m.common_cancel()}
+                  </button>
                 </div>
               </fieldset>
             {/if}
@@ -481,11 +488,13 @@
                 type="button"
                 class="set-gbtn danger"
                 disabled={revokingId === t.id}
-                onclick={() => revoke(t.id)}>{m.settings_access_revoke_yes()}</button
+                onclick={() => revoke(t.id)}
               >
-              <button type="button" class="set-gbtn" onclick={() => (confirmingId = null)}
-                >{m.common_cancel()}</button
-              >
+                {m.settings_access_revoke_yes()}
+              </button>
+              <button type="button" class="set-gbtn" onclick={() => (confirmingId = null)}>
+                {m.common_cancel()}
+              </button>
             </div>
           {:else}
             <button
@@ -493,8 +502,9 @@
               class="set-gbtn"
               onclick={() => (confirmingId = t.id)}
               aria-label={m.settings_access_revoke_aria({ name: t.name })}
-              >{m.settings_access_revoke()}</button
             >
+              {m.settings_access_revoke()}
+            </button>
           {/if}
         </li>
       {/each}

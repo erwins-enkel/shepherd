@@ -211,9 +211,9 @@
       <div class="result" class:failed>
         <span>{result}</span>
         {#if failed}
-          <button type="button" class="retry" disabled={!canSend} onclick={send}
-            >{m.common_retry()}</button
-          >
+          <button type="button" class="retry" disabled={!canSend} onclick={send}>
+            {m.common_retry()}
+          </button>
         {/if}
       </div>
     {/if}

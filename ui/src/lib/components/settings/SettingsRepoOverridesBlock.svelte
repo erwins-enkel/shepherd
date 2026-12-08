@@ -85,9 +85,9 @@
                 <div class="rcell">
                   <span class="rname">{entry.display}</span>
                   {#if entry.isFork}<span class="rtag">{m.upnext_filter_tag_fork()}</span>{/if}
-                  {#if choice !== "standard"}<span class="sr-only"
-                      >{m.settings_repo_overrides_differs()}</span
-                    >{/if}
+                  {#if choice !== "standard"}<span class="sr-only">
+                      {m.settings_repo_overrides_differs()}
+                    </span>{/if}
                 </div>
               </td>
               <td class="rule">

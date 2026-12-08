@@ -110,8 +110,10 @@
             class="ft-badge"
             style:color={CHANGE_COLOR[n.entry.change]}
             title={changeLabel(n.entry.change)}
-            aria-label={changeLabel(n.entry.change)}>{CHANGE_GLYPH[n.entry.change]}</span
+            aria-label={changeLabel(n.entry.change)}
           >
+            {CHANGE_GLYPH[n.entry.change]}
+          </span>
           <span class="ft-segment">{n.segment}</span>
           {#if n.entry.note}
             <span class="ft-note">{n.entry.note}</span>

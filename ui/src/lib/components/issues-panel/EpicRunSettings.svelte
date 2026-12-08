@@ -176,15 +176,15 @@
 
   {#if machines.list.length > 0}
     <label class="mini-field" data-field="machine">
-      <span class="micro" use:statusTip={{ text: epicMachineExplanation(), placement: "top" }}
-        >{m.epic_machine_label()}</span
-      >
+      <span class="micro" use:statusTip={{ text: epicMachineExplanation(), placement: "top" }}>
+        {m.epic_machine_label()}
+      </span>
       <select value={epicMachine} aria-label={m.epic_machine_aria()} onchange={onMachineChange}>
         <option value="">{m.newtask_runon_auto()}</option>
         {#if machines.self}
-          <option value={machines.self.instanceId}
-            >{m.epic_machine_here({ machine: machines.self.name })}</option
-          >
+          <option value={machines.self.instanceId}>
+            {m.epic_machine_here({ machine: machines.self.name })}
+          </option>
         {/if}
         {#each machineOptions as machine (machine.instanceId)}
           <option value={machine.instanceId}>{machineLabel(machine)}</option>

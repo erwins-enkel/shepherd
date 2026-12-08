@@ -20,8 +20,10 @@
 <span
   class="chip-integrated chip-integrated--{tone}"
   data-testid="integrated-note"
-  use:statusTip={{ text: tip, wide: true, pinOnClick: false }}>{label}</span
+  use:statusTip={{ text: tip, wide: true, pinOnClick: false }}
 >
+  {label}
+</span>
 
 <style>
   /* Settled work, not an error: slate like a finished session (--status-done). A settle that waits

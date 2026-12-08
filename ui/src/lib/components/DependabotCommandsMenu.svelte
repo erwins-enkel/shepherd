@@ -127,9 +127,9 @@
         if (!rebaseRequested) onrebase();
       }}
     >
-      <span class="dm-name"
-        >{rebaseRequested ? m.prspanel_rebase_requested() : m.depcmd_rebase()}</span
-      >
+      <span class="dm-name">
+        {rebaseRequested ? m.prspanel_rebase_requested() : m.depcmd_rebase()}
+      </span>
       <span class="dm-hint">{m.depcmd_rebase_hint()}</span>
     </button>
   {/if}
@@ -163,8 +163,9 @@
                 tabindex="-1"
                 aria-label={m.depcmd_ignore_aria({ level: dependabotLevel(command), name })}
                 onclick={() => onpick(command, target ?? undefined)}
-                >{dependabotLevel(command)}</button
               >
+                {dependabotLevel(command)}
+              </button>
             {/each}
           </span>
         </div>

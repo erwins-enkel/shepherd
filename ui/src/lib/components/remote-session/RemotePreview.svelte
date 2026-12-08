@@ -198,9 +198,9 @@
 </script>
 
 {#snippet stopButton()}
-  <button type="button" class="stop" class:armed={stopArmed} disabled={stopping} onclick={onStop}
-    >{stopArmed ? m.viewport_preview_stop_confirm() : m.viewport_preview_stop()}</button
-  >
+  <button type="button" class="stop" class:armed={stopArmed} disabled={stopping} onclick={onStop}>
+    {stopArmed ? m.viewport_preview_stop_confirm() : m.viewport_preview_stop()}
+  </button>
 {/snippet}
 
 <div class="remote-preview">
@@ -219,17 +219,19 @@
       sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-modals allow-downloads"
     ></iframe>
     <div class="foot">
-      <span class="hint" title={m.remote_preview_served_by({ machine, host })}
-        >{m.remote_preview_served_by({ machine, host })}</span
-      >
+      <span class="hint" title={m.remote_preview_served_by({ machine, host })}>
+        {m.remote_preview_served_by({ machine, host })}
+      </span>
       {@render stopButton()}
       <!-- eslint-disable svelte/no-navigation-without-resolve -- the machine's preview origin, not an app route -->
       <a
         class="open"
         href={firstSafeHttpUrl(url) ?? undefined}
         target="_blank"
-        rel="noopener noreferrer">{m.viewport_preview_open_new_tab()}</a
+        rel="noopener noreferrer"
       >
+        {m.viewport_preview_open_new_tab()}
+      </a>
       <!-- eslint-enable svelte/no-navigation-without-resolve -->
     </div>
   {:else}
@@ -247,19 +249,18 @@
           class:armed={startArmed}
           disabled={starting}
           onclick={onStart}
-          >{startArmed
-            ? m.viewport_preview_start_confirm_working()
-            : m.viewport_preview_start()}</button
         >
+          {startArmed ? m.viewport_preview_start_confirm_working() : m.viewport_preview_start()}
+        </button>
         {#if starting}
           <span class="note">{m.remote_preview_starting({ machine })}</span>
         {/if}
       </div>
       {#if commandOpen}
         <form class="command" onsubmit={submitCommand}>
-          <label class="command-label" for="remote-preview-cmd-{session.id}"
-            >{m.viewport_preview_command_prompt()}</label
-          >
+          <label class="command-label" for="remote-preview-cmd-{session.id}">
+            {m.viewport_preview_command_prompt()}
+          </label>
           <input
             id="remote-preview-cmd-{session.id}"
             class="command-input"

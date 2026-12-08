@@ -83,8 +83,10 @@
       onclick={() => {
         open = true;
         void renew();
-      }}>{m.pairing_show()}</button
+      }}
     >
+      {m.pairing_show()}
+    </button>
   {:else}
     {#if busy}<p class="hint" role="status">{m.common_loading()}</p>{/if}
     {#if image}

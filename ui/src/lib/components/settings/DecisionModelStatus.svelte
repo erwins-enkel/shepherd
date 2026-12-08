@@ -86,9 +86,9 @@
     <div class="dm-spend">
       <div class="dm-spend-line">
         <span class="dm-today">{m.settings_dm_today()}</span>
-        <span class="dm-usd"
-          >{formatUsd(connection.today.usd)} / {formatUsd(connection.today.ceilingUsd)}</span
-        >
+        <span class="dm-usd">
+          {formatUsd(connection.today.usd)} / {formatUsd(connection.today.ceilingUsd)}
+        </span>
       </div>
       <div class="dm-bar" role="img" aria-label={m.settings_dm_spend_aria({ pct: spendPct })}>
         <div class="dm-bar-fill" style:width={`${spendPct}%`}></div>

@@ -122,12 +122,12 @@
 <section>
   <div class="hp-sec-head">
     <h3>{m.heavyslot_slots()}</h3>
-    <span class="hp-push hp-dim hp-mono"
-      >{m.settings_machines_slot_held({
+    <span class="hp-push hp-dim hp-mono">
+      {m.settings_machines_slot_held({
         held: heavySlot.holders.length,
         capacity: heavySlot.capacity,
-      })}</span
-    >
+      })}
+    </span>
   </div>
   <div class="hp-cells">
     {#each cells as cell, i (i)}
@@ -137,9 +137,9 @@
           <SlotPips kinds={["held"]} />
           <span class="hp-name">{nameOf(h.sessionId)}</span>
           <span class="hp-dim hp-state">{stateLabel(h)}</span>
-          <span class="hp-dim hp-mono"
-            >{formatRuntime(h.startedAt, nowMs)} · {formatBytes(h.rssBytes)}</span
-          >
+          <span class="hp-dim hp-mono">
+            {formatRuntime(h.startedAt, nowMs)} · {formatBytes(h.rssBytes)}
+          </span>
           <!-- Another machine's slot gets no release: none reaches it from here. -->
           {#if own && confirming === h.sessionId}
             <p class="hp-confirm">{m.heavyslot_release_confirm({ name: nameOf(h.sessionId) })}</p>
@@ -166,9 +166,9 @@
           <SlotPips kinds={[cell.kind]} />
           <span class="hp-cell-text">
             <span class="hp-name">{m.heavyslot_slot_free({ n: cell.n })}</span>
-            <span class="hp-cell-sub"
-              >{cell.kind === "free" ? m.heavyslot_slot_ready() : m.heavyslot_slot_blocked()}</span
-            >
+            <span class="hp-cell-sub">
+              {cell.kind === "free" ? m.heavyslot_slot_ready() : m.heavyslot_slot_blocked()}
+            </span>
           </span>
         </div>
       {/if}

@@ -127,14 +127,14 @@
 <section class="task-box" aria-labelledby="task-box-title-{issue.number}">
   <div class="task-head">
     <h3 class="task-title" id="task-box-title-{issue.number}">{m.issuetask_title()}</h3>
-    <span class="task-state" class:claimed
-      >{claimed ? m.issuetask_state_claimed() : m.issuetask_state_not_started()}</span
-    >
+    <span class="task-state" class:claimed>
+      {claimed ? m.issuetask_state_claimed() : m.issuetask_state_not_started()}
+    </span>
     {#if session && onopensession}
       {@const id = session.id}
-      <button class="open-session gbtn" type="button" onclick={() => onopensession(id)}
-        >{m.epic_run_open_session()}</button
-      >
+      <button class="open-session gbtn" type="button" onclick={() => onopensession(id)}>
+        {m.epic_run_open_session()}
+      </button>
     {/if}
   </div>
 
@@ -151,11 +151,9 @@
       <span class="micro">{m.epic_model_label()}</span>
       <select value={model} onchange={onModel}>
         {#each modelOptions as opt (opt)}
-          <option value={opt}
-            >{opt === "default"
-              ? m.newtask_model_default()
-              : modelOptionLabel(provider, opt)}</option
-          >
+          <option value={opt}>
+            {opt === "default" ? m.newtask_model_default() : modelOptionLabel(provider, opt)}
+          </option>
         {/each}
       </select>
     </label>
@@ -170,9 +168,9 @@
   </div>
 
   <div class="task-actions">
-    <button class="task-btn gbtn primary" type="button" onclick={onstart}
-      >{m.issuetask_start()}</button
-    >
+    <button class="task-btn gbtn primary" type="button" onclick={onstart}>
+      {m.issuetask_start()}
+    </button>
     {#if onquick}
       {#each issueActions as a (a.id)}
         <button
@@ -181,10 +179,11 @@
           onclick={() => onquick(a)}
           aria-label={m.issuespanel_action_aria({ label: a.label })}
           title={a.text}
-          >{#if a.emoji}<span class="act-emoji" aria-hidden="true">{a.emoji}</span>{/if}<span
-            >{a.label}</span
-          ></button
         >
+          {#if a.emoji}<span class="act-emoji" aria-hidden="true">{a.emoji}</span>{/if}<span>
+            {a.label}
+          </span>
+        </button>
       {/each}
     {/if}
   </div>

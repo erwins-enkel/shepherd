@@ -381,8 +381,10 @@
         type="button"
         class="close gbtn"
         aria-label={m.common_close()}
-        onclick={() => dlg?.close()}>×</button
+        onclick={() => dlg?.close()}
       >
+        ×
+      </button>
     </header>
 
     {#if mobile.current}
@@ -459,8 +461,10 @@
                 type="button"
                 class:chosen={!!(days & (1 << i))}
                 aria-pressed={!!(days & (1 << i))}
-                onclick={() => toggleDay(i)}>{label}</button
+                onclick={() => toggleDay(i)}
               >
+                {label}
+              </button>
             {/each}
           </div>
           <div class="presets">
@@ -470,16 +474,20 @@
               onclick={() => {
                 days = WORKDAYS;
                 touched.when = true;
-              }}>{m.schedules_preset_workdays()}</button
+              }}
             >
+              {m.schedules_preset_workdays()}
+            </button>
             <button
               type="button"
               class="text-link"
               onclick={() => {
                 days = ALL_DAYS;
                 touched.when = true;
-              }}>{m.schedules_preset_daily()}</button
+              }}
             >
+              {m.schedules_preset_daily()}
+            </button>
           </div>
           {#if touched.when && !days}<p class="error">{m.schedules_days_required()}</p>{/if}
         </fieldset>
@@ -488,14 +496,18 @@
             type="button"
             class="gbtn"
             aria-pressed={cadenceMode === "fixed"}
-            onclick={() => (cadenceMode = "fixed")}>{m.schedules_cadence_fixed()}</button
+            onclick={() => (cadenceMode = "fixed")}
           >
+            {m.schedules_cadence_fixed()}
+          </button>
           <button
             type="button"
             class="gbtn"
             aria-pressed={cadenceMode === "interval"}
-            onclick={() => (cadenceMode = "interval")}>{m.schedules_cadence_interval()}</button
+            onclick={() => (cadenceMode = "interval")}
           >
+            {m.schedules_cadence_interval()}
+          </button>
         </div>
         {#if interval}
           <ScheduleIntervalFields
@@ -527,15 +539,17 @@
                       onclick={() => {
                         times.splice(i, 1);
                         touched.when = true;
-                      }}>×</button
+                      }}
                     >
+                      ×
+                    </button>
                   {/if}
                 </span>
               {/each}
               {#if times.length < 12}
-                <button type="button" class="text-link" onclick={() => times.push("18:00")}
-                  >{m.schedules_time_add()}</button
-                >
+                <button type="button" class="text-link" onclick={() => times.push("18:00")}>
+                  {m.schedules_time_add()}
+                </button>
               {/if}
             </div>
             {#if touched.when && !timesValid}<p class="error">
@@ -568,38 +582,38 @@
           bind:effort
         />
         <details class="advanced">
-          <summary
-            ><span>{m.schedules_advanced()}</span><span class="advanced-summary"
-              >{advancedSummary}</span
-            ></summary
-          >
+          <summary>
+            <span>{m.schedules_advanced()}</span><span class="advanced-summary">
+              {advancedSummary}
+            </span>
+          </summary>
           <div class="advanced-fields">
-            <label class="field"
-              ><span>{m.automation_autopilot_name()}</span>
+            <label class="field">
+              <span>{m.automation_autopilot_name()}</span>
               <select bind:value={autopilot}>
-                <option value="off">{m.schedules_tri_off()}</option><option value="on"
-                  >{m.schedules_tri_on()}</option
-                ><option value="inherit">{m.schedules_tri_inherit()}</option>
+                <option value="off">{m.schedules_tri_off()}</option><option value="on">
+                  {m.schedules_tri_on()}
+                </option><option value="inherit">{m.schedules_tri_inherit()}</option>
               </select>
             </label>
-            <label class="field"
-              ><span>{m.schedules_field_plan_gate()}</span>
+            <label class="field">
+              <span>{m.schedules_field_plan_gate()}</span>
               <select bind:value={planGate}>
-                <option value="inherit">{m.schedules_tri_inherit()}</option><option value="on"
-                  >{m.schedules_tri_on()}</option
-                ><option value="off">{m.schedules_tri_off()}</option>
+                <option value="inherit">{m.schedules_tri_inherit()}</option><option value="on">
+                  {m.schedules_tri_on()}
+                </option><option value="off">{m.schedules_tri_off()}</option>
               </select>
             </label>
-            <label class="field"
-              ><span>{m.schedules_field_sandbox()}</span>
+            <label class="field">
+              <span>{m.schedules_field_sandbox()}</span>
               <select bind:value={sandbox}>
                 {#each sandboxOptions as option (option.value)}
                   <option value={option.value}>{option.label}</option>
                 {/each}
               </select>
             </label>
-            <label class="field"
-              ><span>{m.schedules_field_base()}</span>
+            <label class="field">
+              <span>{m.schedules_field_base()}</span>
               <input bind:value={baseBranch} placeholder={m.schedules_field_base_placeholder()} />
             </label>
           </div>
@@ -634,9 +648,9 @@
       </p>
       <div class="actions">
         <button type="button" class="gbtn" onclick={() => dlg?.close()}>{m.common_cancel()}</button>
-        <button type="submit" class="gbtn primary" disabled={!valid || saving}
-          >{m.schedules_save()}</button
-        >
+        <button type="submit" class="gbtn primary" disabled={!valid || saving}>
+          {m.schedules_save()}
+        </button>
       </div>
     </footer>
   </form>

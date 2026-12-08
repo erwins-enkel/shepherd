@@ -79,8 +79,10 @@
             class="cb-link"
             href={firstSafeHttpUrl(view.url) ?? undefined}
             target="_blank"
-            rel="noopener">{m.cibanner_pr({ number: view.number })}</a
+            rel="noopener"
           >
+            {m.cibanner_pr({ number: view.number })}
+          </a>
           <!-- eslint-enable svelte/no-navigation-without-resolve -->
         {:else}
           <span class="cb-link-plain">{m.cibanner_pr({ number: view.number })}</span>

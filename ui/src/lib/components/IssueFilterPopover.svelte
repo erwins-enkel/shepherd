@@ -311,8 +311,10 @@
             aria-pressed={on}
             aria-label={m.upnext_filter_label_toggle_aria({ label })}
             disabled={!loaded}
-            onclick={() => set({ hiddenLabels: toggledLabels(filter, label) })}>{label}</button
+            onclick={() => set({ hiddenLabels: toggledLabels(filter, label) })}
           >
+            {label}
+          </button>
         {/each}
       </div>
     {:else}
@@ -365,8 +367,10 @@
             class={["label-toggle", { on, hued: style !== null }]}
             {style}
             aria-pressed={on}
-            onclick={() => ontogglelabel?.(label)}>{label}</button
+            onclick={() => ontogglelabel?.(label)}
           >
+            {label}
+          </button>
         {/each}
       </div>
     </div>

@@ -78,14 +78,15 @@
 {#snippet meter()}
   <span class="queue-key">{m.queuebadge_meter_label()}</span>
   {#if total <= MAX_CELLS}
-    <span class="queue-cells" aria-hidden="true"
-      >{#each { length: total }, i (i)}<i class:on={!drifted && i < resolved}></i>{/each}</span
-    >
+    <span class="queue-cells" aria-hidden="true">
+      {#each { length: total }, i (i)}<i class:on={!drifted && i < resolved}></i>{/each}
+    </span>
   {:else}
     <span class="queue-bar" aria-hidden="true"><i style="width: {drifted ? 0 : pct}%"></i></span>
   {/if}
-  <span class="queue-label">{drifted ? `⚠ ${total}` : m.queuebadge_label({ resolved, total })}</span
-  >
+  <span class="queue-label">
+    {drifted ? `⚠ ${total}` : m.queuebadge_label({ resolved, total })}
+  </span>
 {/snippet}
 
 {#if total > 0 && !(hideWhenStepLive && !drifted)}

@@ -107,8 +107,10 @@
       type="button"
       class="back"
       onclick={() => (mobileList = true)}
-      aria-label={m.settings_back_aria()}>‹</button
+      aria-label={m.settings_back_aria()}
     >
+      ‹
+    </button>
     <span class="htitles">
       <span class="htitle"><HighlightText text={activeMeta.label} query={q} /></span>
       {#if activeMeta.subtitle}<span class="hsub">{activeMeta.subtitle}</span>{/if}
@@ -116,9 +118,9 @@
   {:else}
     <span class="htitle">{m.settings_title()}</span>
   {/if}
-  <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}
-    >✕</button
-  >
+  <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}>
+    ✕
+  </button>
 </header>
 
 {#if banner}{@render banner()}{/if}
@@ -160,9 +162,13 @@
           onclick={() => pick(s.id)}
           onkeydown={(e) => onNavKey(e, i)}
         >
-          <span class="glyph" class:red={s.id === "diagnose" && s.alertCount > 0} aria-hidden="true"
-            >{s.glyph}</span
+          <span
+            class="glyph"
+            class:red={s.id === "diagnose" && s.alertCount > 0}
+            aria-hidden="true"
           >
+            {s.glyph}
+          </span>
           <span class="ilabel"><HighlightText text={s.label} query={q} /></span>
           {#if q && s.matchCount > 0}
             <span class="mcount">{s.matchCount}</span>
@@ -184,12 +190,12 @@
       {/each}
     </div>
     <div class="rfoot">
-      <span class="rver"
-        ><span class="rver-num">v{version}</span> ·
-        <span class="rlive" class:on={live}
-          >● {live ? m.settings_live() : m.settings_offline()}</span
-        ></span
-      >
+      <span class="rver">
+        <span class="rver-num">v{version}</span> ·
+        <span class="rlive" class:on={live}>
+          ● {live ? m.settings_live() : m.settings_offline()}
+        </span>
+      </span>
       <span class="rhint">{m.settings_apply_hint()}</span>
     </div>
   </nav>

@@ -41,8 +41,9 @@
         type="button"
         disabled={busy}
         onclick={() => repoBootstrap.setActive(repoPath, true)}
-        >{m.automation_bootstrap_suggest_enable()}</button
       >
+        {m.automation_bootstrap_suggest_enable()}
+      </button>
     </div>
   {/if}
 {/if}

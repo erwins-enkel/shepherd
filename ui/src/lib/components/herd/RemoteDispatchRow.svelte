@@ -76,8 +76,10 @@
     class:canceling={dispatch.state === "canceling"}
     class:held={dispatch.state === "held"}
     class:blocked={isBlocked(dispatch)}
-    use:statusTip={{ text: remoteDispatchExplanation(dispatch), wide: true }}>{label}</span
+    use:statusTip={{ text: remoteDispatchExplanation(dispatch), wide: true }}
   >
+    {label}
+  </span>
   {#if detail}<span class="dispatch-detail">{detail}</span>{/if}
   <span class="dispatch-summary">{dispatch.summary}</span>
   {#if waiting}
@@ -87,8 +89,10 @@
         class="act"
         disabled={busy}
         aria-label={m.remote_dispatch_redirect_aria({ machine, target: to.name })}
-        onclick={() => redirect(to)}>{redirectLabel(dispatch, to)}</button
+        onclick={() => redirect(to)}
       >
+        {redirectLabel(dispatch, to)}
+      </button>
     {/each}
   {/if}
   {#if cancelable}
@@ -97,8 +101,10 @@
       class="act"
       disabled={busy}
       aria-label={m.remote_dispatch_cancel_aria({ machine })}
-      onclick={cancel}>{m.common_cancel()}</button
+      onclick={cancel}
     >
+      {m.common_cancel()}
+    </button>
   {/if}
 </div>
 

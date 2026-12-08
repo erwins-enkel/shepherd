@@ -95,9 +95,9 @@
   >
     {connecting ? m.settings_machines_connecting() : m.settings_machines_connect_button()}
   </button>
-  <button type="button" class="set-gbtn" disabled={connecting} onclick={oncancel}
-    >{m.common_cancel()}</button
-  >
+  <button type="button" class="set-gbtn" disabled={connecting} onclick={oncancel}>
+    {m.common_cancel()}
+  </button>
 </form>
 <p class="mch-hint mch-warn">{m.settings_machines_trust()}</p>
 {#if error}<p class="mch-hint mch-err" role="alert">{error}</p>{/if}

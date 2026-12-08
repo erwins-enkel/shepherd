@@ -187,8 +187,10 @@
           class="tx"
           aria-label={m.steerseditor_scope_all_remove_aria()}
           onmousedown={(e) => e.preventDefault()}
-          onclick={removeAllToken}>✕</button
+          onclick={removeAllToken}
         >
+          ✕
+        </button>
       </span>
     {:else}
       {#each selected as name (name)}
@@ -199,8 +201,10 @@
             class="tx"
             aria-label={m.steerseditor_repos_remove_aria()}
             onmousedown={(e) => e.preventDefault()}
-            onclick={() => removeToken(name)}>✕</button
+            onclick={() => removeToken(name)}
           >
+            ✕
+          </button>
         </span>
       {/each}
     {/if}
@@ -251,16 +255,20 @@
         type="button"
         class="chip"
         onmousedown={(e) => e.preventDefault()}
-        onclick={() => addToken(name)}>+ {name}</button
+        onclick={() => addToken(name)}
       >
+        + {name}
+      </button>
     {/each}
     {#if !isAll}
       <button
         type="button"
         class="chip chip-all"
         onmousedown={(e) => e.preventDefault()}
-        onclick={chooseAll}>✱ {m.steerseditor_repos_all()}</button
+        onclick={chooseAll}
       >
+        ✱ {m.steerseditor_repos_all()}
+      </button>
     {/if}
   </div>
 </div>

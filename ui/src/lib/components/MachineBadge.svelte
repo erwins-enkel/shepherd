@@ -30,8 +30,9 @@
   role="img"
   aria-label={m.remote_runs_on({ machine: host.name })}
   use:statusTip={connection ? { text: remoteSessionExplanation(host, connection, nowMs) } : null}
-  >{host.name}</span
 >
+  {host.name}
+</span>
 
 <style>
   /* Identity, not state: the machine's data hue on the dot and the outline, never a status color;

@@ -66,12 +66,12 @@
 <ol class="steps">
   <li class="step step-now">
     <span class="now-head">
-      <span class="step-head" use:statusTip={{ text: agentSlotExplanation(), placement: "bottom" }}
-        >{m.epic_run_step_now({
+      <span class="step-head" use:statusTip={{ text: agentSlotExplanation(), placement: "bottom" }}>
+        {m.epic_run_step_now({
           used: steps.slots.used,
           max: slotCap(repoPath, steps.slots.max),
-        })}</span
-      >
+        })}
+      </span>
       <SlotStepper {repoPath} max={steps.slots.max} />
     </span>
     {#if steps.now.length === 0 && starting.length === 0}
@@ -92,9 +92,9 @@
             </span>
             <span class="item-title">{title ?? h.desig}</span>
             {#if onopensession && h.sessionId}
-              <button class="link" type="button" onclick={() => onopensession(h.sessionId)}
-                >{m.epic_run_open_session()}</button
-              >
+              <button class="link" type="button" onclick={() => onopensession(h.sessionId)}>
+                {m.epic_run_open_session()}
+              </button>
             {/if}
           </li>
         {/each}
@@ -120,9 +120,9 @@
         <span class="item-title">{issueLabel(steps.next)}</span>
         <span class="note">{nextNote}</span>
         {#if steps.nextNote === "approval" && onapprove}
-          <button class="link" type="button" onclick={onapprove}
-            >{m.epic_run_approve_inline()}</button
-          >
+          <button class="link" type="button" onclick={onapprove}>
+            {m.epic_run_approve_inline()}
+          </button>
         {/if}
       {/if}
     </li>
@@ -153,9 +153,9 @@
       {:else if steps.handover.epic == null}
         <span class="item-title">{m.epic_run_handover_issue({ issue: steps.handover.issue })}</span>
       {:else}
-        <span class="item-title"
-          >{m.epic_run_handover({ issue: steps.handover.issue, epic: steps.handover.epic })}</span
-        >
+        <span class="item-title">
+          {m.epic_run_handover({ issue: steps.handover.issue, epic: steps.handover.epic })}
+        </span>
       {/if}
     </li>
   {/if}

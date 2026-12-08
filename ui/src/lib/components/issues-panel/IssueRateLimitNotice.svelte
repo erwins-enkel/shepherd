@@ -102,11 +102,13 @@
           <a
             href="https://docs.github.com/rest/using-the-rest-api/rate-limits-for-the-rest-api"
             target="_blank"
-            rel="noopener">{m.issues_ratelimit_docs_link()} ↗</a
+            rel="noopener"
           >
-          <a href="https://github.com/enterprise" target="_blank" rel="noopener"
-            >{m.issues_ratelimit_enterprise_link()} ↗</a
-          >
+            {m.issues_ratelimit_docs_link()} ↗
+          </a>
+          <a href="https://github.com/enterprise" target="_blank" rel="noopener">
+            {m.issues_ratelimit_enterprise_link()} ↗
+          </a>
           <!-- eslint-enable svelte/no-navigation-without-resolve -->
         </span>
       </div>

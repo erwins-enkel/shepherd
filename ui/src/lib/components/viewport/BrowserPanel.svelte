@@ -335,14 +335,18 @@
         class="gbtn primary"
         type="button"
         disabled={answering}
-        onclick={() => answerLogin("done")}>{m.viewport_browser_login_done()}</button
+        onclick={() => answerLogin("done")}
       >
+        {m.viewport_browser_login_done()}
+      </button>
       <button
         class="gbtn"
         type="button"
         disabled={answering}
-        onclick={() => answerLogin("cancelled")}>{m.viewport_browser_login_cancel()}</button
+        onclick={() => answerLogin("cancelled")}
       >
+        {m.viewport_browser_login_cancel()}
+      </button>
     </div>
   {/if}
   <div class="bv-bar">
@@ -370,27 +374,31 @@
         onfocus={() => (urlFocused = true)}
         onblur={() => (urlFocused = false)}
       />
-      <button class="gbtn" type="submit" disabled={!current || closed !== null}
-        >{m.viewport_browser_go()}</button
-      >
+      <button class="gbtn" type="submit" disabled={!current || closed !== null}>
+        {m.viewport_browser_go()}
+      </button>
     </form>
     <button
       class="gbtn"
       type="button"
       disabled={!current || closed !== null}
-      onclick={() => send({ type: "reload" })}>{m.viewport_browser_reload()}</button
+      onclick={() => send({ type: "reload" })}
     >
-    <button class="gbtn" type="button" disabled={opening || closed !== null} onclick={openTab}
-      >{m.viewport_browser_open_tab()}</button
-    >
+      {m.viewport_browser_reload()}
+    </button>
+    <button class="gbtn" type="button" disabled={opening || closed !== null} onclick={openTab}>
+      {m.viewport_browser_open_tab()}
+    </button>
     {#if !popout}
       <button
         class="gbtn"
         type="button"
         use:coachTarget={"browser-popout"}
         use:statusTip={{ text: browserPopoutExplanation(), stopClickPropagation: false }}
-        onclick={() => openBrowserPopout(session.id)}>{m.viewport_browser_popout()}</button
+        onclick={() => openBrowserPopout(session.id)}
       >
+        {m.viewport_browser_popout()}
+      </button>
     {/if}
   </div>
 
@@ -409,29 +417,27 @@
   >
     {#if closed !== null}
       <div class="bv-state">
-        <span
-          >{closed === "cap"
+        <span>
+          {closed === "cap"
             ? m.viewport_browser_closed_cap()
             : closed === "stopped"
               ? m.viewport_browser_closed_stopped()
               : closed === "elsewhere"
                 ? m.viewport_browser_closed_elsewhere()
-                : m.viewport_browser_closed()}</span
-        >
-        <button class="gbtn primary" type="button" onclick={() => attempt++}
-          >{closed === "elsewhere"
-            ? m.viewport_browser_view_here()
-            : m.viewport_browser_reconnect()}</button
-        >
+                : m.viewport_browser_closed()}
+        </span>
+        <button class="gbtn primary" type="button" onclick={() => attempt++}>
+          {closed === "elsewhere" ? m.viewport_browser_view_here() : m.viewport_browser_reconnect()}
+        </button>
       </div>
     {:else if !listed}
       <div class="bv-state">{m.viewport_browser_connecting()}</div>
     {:else if !selected}
       <div class="bv-state">
         <span>{m.viewport_browser_no_tab()}</span>
-        <button class="gbtn primary" type="button" disabled={opening} onclick={openTab}
-          >{m.viewport_browser_open_tab()}</button
-        >
+        <button class="gbtn primary" type="button" disabled={opening} onclick={openTab}>
+          {m.viewport_browser_open_tab()}
+        </button>
       </div>
     {:else if frameSrc}
       <img
@@ -453,9 +459,9 @@
   </div>
 
   <form class="bv-paste" onsubmit={submitPaste}>
-    <label class="bv-paste-label" for="bv-paste-{sessionId}"
-      >{m.viewport_browser_paste_label()}</label
-    >
+    <label class="bv-paste-label" for="bv-paste-{sessionId}">
+      {m.viewport_browser_paste_label()}
+    </label>
     <input
       id="bv-paste-{sessionId}"
       type="password"
@@ -464,9 +470,9 @@
       disabled={!current || closed !== null}
       bind:value={pasteDraft}
     />
-    <button class="gbtn" type="submit" disabled={!pasteDraft || !current || closed !== null}
-      >{m.viewport_browser_paste_send()}</button
-    >
+    <button class="gbtn" type="submit" disabled={!pasteDraft || !current || closed !== null}>
+      {m.viewport_browser_paste_send()}
+    </button>
     {#if error}
       <span class="bv-error" role="status">{error}</span>
     {:else}

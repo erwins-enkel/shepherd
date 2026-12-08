@@ -92,26 +92,28 @@
     </div>
     <div class="sc-cadence">{cadenceSummary(s.days, s.times, getLocale(), s.interval)}</div>
     <div class="sc-chips">
-      {#if s.tokenBudget != null}<span class="sc-chip">{scheduleBudgetChip(s.tokenBudget)}</span
-        >{/if}
+      {#if s.tokenBudget != null}<span class="sc-chip">
+          {scheduleBudgetChip(s.tokenBudget)}
+        </span>{/if}
       {#if s.usageLimit}
         <button
           type="button"
           class="sc-chip"
           use:statusTip={{ text: scheduleUsageLimitExplanation(s.usageLimit), wide: true }}
-          >{usageLimitChip(s.usageLimit)}</button
         >
+          {usageLimitChip(s.usageLimit)}
+        </button>
       {/if}
-      <span class="sc-chip"
-        >{s.launch.agentProvider === "claude"
+      <span class="sc-chip">
+        {s.launch.agentProvider === "claude"
           ? m.agent_provider_claude()
           : s.launch.agentProvider === "codex"
             ? m.agent_provider_codex()
-            : m.schedules_default_engine()}</span
-      >
-      <span class="sc-chip"
-        >{s.launch.research ? m.schedules_mode_research() : m.schedules_mode_code()}</span
-      >
+            : m.schedules_default_engine()}
+      </span>
+      <span class="sc-chip">
+        {s.launch.research ? m.schedules_mode_research() : m.schedules_mode_code()}
+      </span>
     </div>
     <div class="sc-times">
       {#if s.nextAt !== null}
@@ -124,7 +126,8 @@
           aria-expanded={historyOpen}
           aria-controls={historyId}
           onclick={() => (historyOpen = !historyOpen)}
-          >{m.schedules_last_ago({
+        >
+          {m.schedules_last_ago({
             outcome: outcomeLabel(
               s.lastRun.outcome,
               s.lastRun.reason,
@@ -134,8 +137,8 @@
               s.lastRun.budgetNotApplied,
             ),
             ago: relativeTimeAgo(s.lastRun.at, clock.current, getLocale()),
-          })}</button
-        >
+          })}
+        </button>
       {/if}
     </div>
     {#if s.lastRun?.outcome === "noop" && s.lastRun.reason}
@@ -148,8 +151,10 @@
       class="sc-history-button"
       aria-expanded={historyOpen}
       aria-controls={historyId}
-      onclick={() => (historyOpen = !historyOpen)}>{m.schedules_history()}</button
+      onclick={() => (historyOpen = !historyOpen)}
     >
+      {m.schedules_history()}
+    </button>
     <div class="sc-actions">
       <button
         type="button"
@@ -169,8 +174,10 @@
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
-          aria-hidden="true"><path d="m8 5 11 7-11 7z" /></svg
+          aria-hidden="true"
         >
+          <path d="m8 5 11 7-11 7z" />
+        </svg>
       </button>
       <button
         type="button"
@@ -186,8 +193,10 @@
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
-          aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6zM14 5l5 5" /></svg
+          aria-hidden="true"
         >
+          <path d="m16 3 5 5-12 12-6 1 1-6zM14 5l5 5" />
+        </svg>
       </button>
       <button
         type="button"
@@ -203,8 +212,10 @@
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
-          aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></svg
+          aria-hidden="true"
         >
+          <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" />
+        </svg>
       </button>
     </div>
     <button
@@ -230,30 +241,33 @@
         <ul>
           {#each runs as run (run.id)}
             <li>
-              <time datetime={new Date(run.at).toISOString()}
-                >{historyFmt.format(new Date(run.at))}</time
-              >
-              <span class={["sc-outcome", outcomeTone(run.outcome)]}
-                >{outcomeLabel(
+              <time datetime={new Date(run.at).toISOString()}>
+                {historyFmt.format(new Date(run.at))}
+              </time>
+              <span class={["sc-outcome", outcomeTone(run.outcome)]}>
+                {outcomeLabel(
                   run.outcome,
                   run.reason,
                   run.usage,
                   run.pausedUntil,
                   run.tokensUsed,
                   run.budgetNotApplied,
-                )}</span
-              >
+                )}
+              </span>
               {#if run.tokensUsed != null && run.outcome !== "stopped:budget"}<span
                   class="sc-summary"
-                  >{m.schedules_budget_used({ used: formatScheduleTokens(run.tokensUsed) })}</span
-                >{/if}
-              {#if run.outcome === "noop" && run.reason}<span class="sc-summary">{run.reason}</span
-                >{/if}
+                >
+                  {m.schedules_budget_used({ used: formatScheduleTokens(run.tokensUsed) })}
+                </span>{/if}
+              {#if run.outcome === "noop" && run.reason}<span class="sc-summary">
+                  {run.reason}
+                </span>{/if}
               {#if run.sessionId}<a
                   data-sveltekit-reload
                   href={resolve(`/?session=${encodeURIComponent(run.sessionId)}`)}
-                  >{run.sessionId}</a
-                >{/if}
+                >
+                  {run.sessionId}
+                </a>{/if}
             </li>
           {/each}
         </ul>

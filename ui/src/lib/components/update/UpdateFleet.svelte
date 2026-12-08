@@ -135,9 +135,9 @@
 
 {#if localReady && remotesReady.length > 0 && !blocking}
   <p class="note">
-    <svg viewBox="0 0 24 24" aria-hidden="true"
-      ><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.01" /></svg
-    >
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.01" />
+    </svg>
     <span>{m.updatemodal_local_last()}</span>
   </p>
 {/if}

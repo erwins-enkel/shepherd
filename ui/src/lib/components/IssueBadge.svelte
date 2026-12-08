@@ -179,16 +179,20 @@
       onpointerdown={onPointerdown}
       onfocus={onFocus}
       onblur={closeNow}
-      onclick={onClick}>#{number}</a
+      onclick={onClick}
     >
+      #{number}
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   {:else}
     <span
       class="issue-badge"
       role="img"
       aria-label={m.issuebadge_label({ number })}
-      title={m.issuebadge_title({ number })}>#{number}</span
+      title={m.issuebadge_title({ number })}
     >
+      #{number}
+    </span>
   {/if}
 
   <!-- popover="manual": native top layer, so the panel escapes the card's clipping and the

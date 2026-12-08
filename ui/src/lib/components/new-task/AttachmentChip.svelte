@@ -114,8 +114,10 @@
         if (!coarse) return;
         e.preventDefault();
         open = !open;
-      }}>{name}</button
+      }}
     >
+      {name}
+    </button>
   {:else}
     <span class="chip-name">{name}</span>
   {/if}
@@ -124,8 +126,10 @@
       type="button"
       class="chip-x"
       onclick={onremove}
-      aria-label={m.newtask_remove_image_aria()}>✕</button
+      aria-label={m.newtask_remove_image_aria()}
     >
+      ✕
+    </button>
   {/if}
 
   {#if previewUrl && open}

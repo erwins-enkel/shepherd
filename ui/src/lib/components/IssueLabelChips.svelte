@@ -34,19 +34,22 @@
         class:hued={style !== null}
         {style}
         title={label === ACTIVE_LABEL ? m.issuespanel_active_label_title() : undefined}
-        >{label}</span
       >
+        {label}
+      </span>
     {/each}
     {#if !all && ordered.length > 2}
-      <span class="issue-label-chip issue-label-more more-wide" title={ordered.slice(2).join(", ")}
-        >{m.issuechips_more({ count: ordered.length - 2 })}</span
-      >
+      <span class="issue-label-chip issue-label-more more-wide" title={ordered.slice(2).join(", ")}>
+        {m.issuechips_more({ count: ordered.length - 2 })}
+      </span>
     {/if}
     {#if !all && ordered.length > 1}
       <span
         class="issue-label-chip issue-label-more more-narrow"
-        title={ordered.slice(1).join(", ")}>{m.issuechips_more({ count: ordered.length - 1 })}</span
+        title={ordered.slice(1).join(", ")}
       >
+        {m.issuechips_more({ count: ordered.length - 1 })}
+      </span>
     {/if}
   </span>
 {/if}

@@ -170,14 +170,19 @@
     {#if onbringback || onaskassistant}
       <div class="dr-actions">
         {#if onaskassistant}
-          <button type="button" class="gbtn" onclick={() => onaskassistant(session.desig)}
-            >{m.operator_assistant_ask()}</button
-          >
+          <button type="button" class="gbtn" onclick={() => onaskassistant(session.desig)}>
+            {m.operator_assistant_ask()}
+          </button>
         {/if}
         {#if onbringback}
-          <button type="button" class="gbtn" class:armed={bringBackArmed} onclick={onBringBackClick}
-            >{bringBackArmed ? m.donerecap_bringback_confirm() : m.donerecap_bringback()}</button
+          <button
+            type="button"
+            class="gbtn"
+            class:armed={bringBackArmed}
+            onclick={onBringBackClick}
           >
+            {bringBackArmed ? m.donerecap_bringback_confirm() : m.donerecap_bringback()}
+          </button>
         {/if}
       </div>
     {/if}
@@ -188,8 +193,10 @@
           class="dr-issue dr-issue-link"
           href={firstSafeHttpUrl(session.issueUrl) ?? undefined}
           target="_blank"
-          rel="noopener">{m.recap_issue({ n: session.issueNumber })}</a
+          rel="noopener"
         >
+          {m.recap_issue({ n: session.issueNumber })}
+        </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
       {:else}
         <span class="dr-issue">{m.recap_issue({ n: session.issueNumber })}</span>
@@ -201,15 +208,15 @@
     {#if detail.loading}<p role="status">{m.common_loading()}</p>{/if}
     {#if detail.error}
       <p role="alert">{m.recap_detail_load_failed()}</p>
-      <button class="gbtn" onclick={() => detail.load(session.id, summary)}
-        >{m.common_retry()}</button
-      >
+      <button class="gbtn" onclick={() => detail.load(session.id, summary)}>
+        {m.common_retry()}
+      </button>
     {/if}
     {#if recap?.state === "ready"}
       {#if recap.verdict}
-        <span class="dr-verdict" style:color={VERDICT_COLOR[recap.verdict]}
-          >{verdictLabel(recap.verdict)}</span
-        >
+        <span class="dr-verdict" style:color={VERDICT_COLOR[recap.verdict]}>
+          {verdictLabel(recap.verdict)}
+        </span>
       {/if}
       {#if recap.headline}
         <p class="dr-headline">{recap.headline}</p>

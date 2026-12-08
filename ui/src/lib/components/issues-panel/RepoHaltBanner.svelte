@@ -83,8 +83,9 @@
         <path d="M12 7.5v5.5M12 16.6h.01" />
       </svg>
       <span class="body">
-        <span class="title" id={`${id}-title`}>{m.repooverview_halt_title({ repo: repoName })}</span
-        >
+        <span class="title" id={`${id}-title`}>
+          {m.repooverview_halt_title({ repo: repoName })}
+        </span>
         <span class="reason">{view.reason} {affects}</span>
       </span>
       <span class="hc-chip hc-own" data-scope={view.scope}>{view.scopeLabel}</span>
@@ -97,8 +98,9 @@
             aria-busy={busy}
             data-repo-halt-autonomous
             onclick={async () => done(await onautonomous())}
-            >{m.repooverview_halt_autonomous()}</button
           >
+            {m.repooverview_halt_autonomous()}
+          </button>
         {/if}
         {#if target?.options.length}
           <button
@@ -108,8 +110,9 @@
             aria-expanded={open}
             aria-controls={open ? `${id}-choose` : undefined}
             onclick={() => (open ? close(false) : (open = true))}
-            >{m.repooverview_halt_other()}</button
           >
+            {m.repooverview_halt_other()}
+          </button>
         {/if}
       </span>
     </div>
@@ -124,9 +127,9 @@
         aria-labelledby={`${id}-choose-title`}
         onkeydown={onChooserKey}
       >
-        <span class="choose-title" id={`${id}-choose-title`}
-          >{m.epic_row_fix_title({ parent: view.target })}</span
-        >
+        <span class="choose-title" id={`${id}-choose-title`}>
+          {m.epic_row_fix_title({ parent: view.target })}
+        </span>
         <EpicAutoFixChooser
           blockers={target}
           {repoName}
@@ -136,9 +139,9 @@
           bind:picked
         >
           {#snippet extra()}
-            <button class="hc-gbtn" type="button" onclick={() => close(true)}
-              >{m.common_cancel()}</button
-            >
+            <button class="hc-gbtn" type="button" onclick={() => close(true)}>
+              {m.common_cancel()}
+            </button>
           {/snippet}
         </EpicAutoFixChooser>
       </div>

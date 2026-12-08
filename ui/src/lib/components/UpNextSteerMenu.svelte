@@ -154,19 +154,19 @@
         onclick={() => chip.state !== "blocked" && onquick?.(chip)}
       >
         <span class="sm-tile sm-bolt" aria-hidden="true">
-          <svg viewBox="0 0 16 16" width="12" height="12"
-            ><path d="M9.5 1 3 9h4l-1 6 7-8.5H9z" fill="currentColor" /></svg
-          >
+          <svg viewBox="0 0 16 16" width="12" height="12">
+            <path d="M9.5 1 3 9h4l-1 6 7-8.5H9z" fill="currentColor" />
+          </svg>
         </span>
         <span class="sm-text">
           <span class="sm-name">{providerLabel(chip.provider)}</span>
-          <span class="sm-hint"
-            >{chip.state === "blocked"
+          <span class="sm-hint">
+            {chip.state === "blocked"
               ? m.upnext_quickstart_blocked()
               : chip.state === "hold"
                 ? quickStartHoldText(chip, nowMs)
-                : `${quickStartModelText(chip)} · ${quickStartEffortText(chip)}`}</span
-          >
+                : `${quickStartModelText(chip)} · ${quickStartEffortText(chip)}`}
+          </span>
         </span>
         {#if chip.usedPct !== null}
           <i
@@ -210,13 +210,21 @@
       type="button"
       role="menuitem"
       tabindex="-1"
-      onclick={onmanagequickstarts}>{m.upnext_quickstart_manage()} ›</button
+      onclick={onmanagequickstarts}
     >
+      {m.upnext_quickstart_manage()} ›
+    </button>
   {/if}
   {#if onmanage}
-    <button class="sm-item sm-manage" type="button" role="menuitem" tabindex="-1" onclick={onmanage}
-      >{m.upnext_preview_manage_steers()} ›</button
+    <button
+      class="sm-item sm-manage"
+      type="button"
+      role="menuitem"
+      tabindex="-1"
+      onclick={onmanage}
     >
+      {m.upnext_preview_manage_steers()} ›
+    </button>
   {/if}
 </div>
 

@@ -82,24 +82,30 @@
         disabled={total < 2}
         title={prevLabel}
         aria-label={prevLabel}
-        onclick={() => step(-1)}>‹</button
+        onclick={() => step(-1)}
       >
+        ‹
+      </button>
       <button
         type="button"
         class="icon-btn unp-icon"
         disabled={total < 2}
         title={nextLabel}
         aria-label={nextLabel}
-        onclick={() => step(1)}>›</button
+        onclick={() => step(1)}
       >
+        ›
+      </button>
       {#if !onback}
         <button
           type="button"
           class="icon-btn unp-icon"
           title={m.common_close()}
           aria-label={m.common_close()}
-          onclick={close}>×</button
+          onclick={close}
         >
+          ×
+        </button>
       {/if}
     {/if}
   </div>

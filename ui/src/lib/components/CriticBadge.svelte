@@ -225,8 +225,10 @@
       class="critic-badge {view.cls}"
       role="img"
       aria-label={view.label}
-      use:statusTip={{ text: view.title }}>{@render content()}</span
+      use:statusTip={{ text: view.title }}
     >
+      {@render content()}
+    </span>
   {:else}
     <!-- Actionable: hover shows the explanation (role=tooltip), click opens a
          click-pinned role=dialog with the explanation + Open PR link. -->
@@ -242,8 +244,10 @@
       onpointerleave={onLeave}
       onfocus={onFocus}
       onblur={onBlur}
-      onclick={onClick}>{@render content()}</button
+      onclick={onClick}
     >
+      {@render content()}
+    </button>
     <div class="status-tip" role="tooltip" popover="manual" bind:this={tipEl}>{view.title}</div>
     <div
       id={dialogId}
@@ -264,8 +268,10 @@
         onclick={(e) => {
           e.stopPropagation();
           close();
-        }}>{m.criticbadge_open_pr()} ↗</a
+        }}
       >
+        {m.criticbadge_open_pr()} ↗
+      </a>
       <!-- eslint-enable svelte/no-navigation-without-resolve -->
     </div>
   {/if}

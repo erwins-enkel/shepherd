@@ -27,14 +27,15 @@
   class:img={!!img}
   style:--mark={tint}
   aria-hidden="true"
-  >{#if img}<img
+>
+  {#if img}<img
       src={img}
       alt=""
       loading="lazy"
       referrerpolicy="no-referrer"
       onerror={() => (failedSrc = img)}
-    />{:else}{emoji ?? letter}{/if}</span
->
+    />{:else}{emoji ?? letter}{/if}
+</span>
 
 <style>
   .repo-mark {

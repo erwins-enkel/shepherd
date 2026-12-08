@@ -401,22 +401,24 @@
     </div>
     <div class="act-group" data-group="commands">
       {#if position != null && !running}
-        <button class="gbtn" type="button" title={m.epic_unqueue_title()} onclick={unqueue}
-          >{m.epic_unqueue()}</button
-        >
+        <button class="gbtn" type="button" title={m.epic_unqueue_title()} onclick={unqueue}>
+          {m.epic_unqueue()}
+        </button>
       {/if}
       {#if canQueue}
-        <button class="gbtn" type="button" title={m.epic_queue_title()} onclick={queue}
-          >{m.epic_queue()}</button
-        >
+        <button class="gbtn" type="button" title={m.epic_queue_title()} onclick={queue}>
+          {m.epic_queue()}
+        </button>
       {/if}
       {#if running}
         <button
           class="gbtn stop"
           type="button"
           title={m.epic_pause_title()}
-          onclick={() => setStatus("paused")}>{m.epic_pause()}</button
+          onclick={() => setStatus("paused")}
         >
+          {m.epic_pause()}
+        </button>
       {:else if role === "winding" && otherLeader == null}
         <button
           class="gbtn go"
@@ -424,8 +426,10 @@
           title={m.epic_run_restart_title()}
           disabled={checking}
           aria-busy={checking}
-          onclick={start}>{m.epic_run_restart()}</button
+          onclick={start}
         >
+          {m.epic_run_restart()}
+        </button>
       {:else if role === "winding"}
         <button
           class="gbtn go"
@@ -433,8 +437,10 @@
           title={m.epic_run_rejoin_title()}
           disabled={checking}
           aria-busy={checking}
-          onclick={start}>{m.epic_run_rejoin()}</button
+          onclick={start}
         >
+          {m.epic_run_rejoin()}
+        </button>
       {:else}
         <button
           class="gbtn go"
@@ -444,8 +450,10 @@
             : m.epic_start_title()}
           disabled={checking}
           aria-busy={checking}
-          onclick={start}>{m.epic_start()}</button
+          onclick={start}
         >
+          {m.epic_start()}
+        </button>
       {/if}
       {#if menuItems.length}
         <button
@@ -456,8 +464,10 @@
           aria-expanded={menuOpen}
           aria-label={m.epic_run_more()}
           title={m.epic_run_more()}
-          onclick={() => (menuOpen = !menuOpen)}>⋯</button
+          onclick={() => (menuOpen = !menuOpen)}
         >
+          ⋯
+        </button>
       {/if}
     </div>
   {/snippet}
@@ -473,8 +483,10 @@
         type="button"
         title={m.epic_run_leader_open({ leader: otherLeader })}
         onclick={() => onselectepic(otherLeader)}
-        ><span aria-hidden="true">→</span> {leaderLink}</button
       >
+        <span aria-hidden="true">→</span>
+        {leaderLink}
+      </button>
     {:else}
       <p class="leader-link"><span aria-hidden="true">→</span> {leaderLink}</p>
     {/if}
@@ -495,9 +507,9 @@
       >
         {#snippet extra()}
           {#if onopenautomation}
-            <button class="link" type="button" onclick={onopenautomation}
-              >{m.epic_autofix_all_settings()}</button
-            >
+            <button class="link" type="button" onclick={onopenautomation}>
+              {m.epic_autofix_all_settings()}
+            </button>
           {/if}
         {/snippet}
       </EpicAutoFixChooser>
@@ -512,9 +524,9 @@
     <p class="fix-applied" role="status" data-epic-autofix-done>
       <span class="fixed-mark" aria-hidden="true">✓</span>
       <span>{confirmText(activeFix.changes, repoName)}</span>
-      <button class="link" type="button" disabled={fixBusy} onclick={undoFix}
-        >{m.epic_autofix_undo()}</button
-      >
+      <button class="link" type="button" disabled={fixBusy} onclick={undoFix}>
+        {m.epic_autofix_undo()}
+      </button>
     </p>
   {/if}
 
@@ -536,16 +548,16 @@
 
   {#if ceiling === "offer"}
     <div class="ceiling">
-      <button class="gbtn" type="button" onclick={() => setIgnoreCeiling(true)}
-        >{m.epic_usage_ignore()}</button
-      >
+      <button class="gbtn" type="button" onclick={() => setIgnoreCeiling(true)}>
+        {m.epic_usage_ignore()}
+      </button>
     </div>
   {:else if ceiling === "active"}
     <div class="ceiling">
       <p class="note alert">{m.epic_usage_ignored_note()}</p>
-      <button class="gbtn" type="button" onclick={() => setIgnoreCeiling(false)}
-        >{m.epic_usage_respect()}</button
-      >
+      <button class="gbtn" type="button" onclick={() => setIgnoreCeiling(false)}>
+        {m.epic_usage_respect()}
+      </button>
     </div>
   {/if}
 
@@ -556,16 +568,18 @@
           class="gbtn"
           type="button"
           onclick={() => reworkEpicBase(repoPath, parent).catch(baseReworkFailed)}
-          >{m.epic_base_resolve()}</button
         >
+          {m.epic_base_resolve()}
+        </button>
       {/if}
       <button
         class="gbtn"
         type="button"
         onclick={() =>
           overrideEpicBaseHold(repoPath, parent, baseActions.override).catch(baseHoldFailed)}
-        >{m.epic_base_continue()}</button
       >
+        {m.epic_base_continue()}
+      </button>
     </div>
   {/if}
 

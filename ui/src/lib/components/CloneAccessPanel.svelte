@@ -93,8 +93,9 @@
     stroke-width="2"
     stroke-linecap="round"
     aria-hidden="true"
-    ><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5" /><path d="M12 16.5h.01" /></svg
   >
+    <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5" /><path d="M12 16.5h.01" />
+  </svg>
 {/snippet}
 {#snippet iconCheck()}
   <svg
@@ -104,8 +105,10 @@
     stroke-width="2.4"
     stroke-linecap="round"
     stroke-linejoin="round"
-    aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg
+    aria-hidden="true"
   >
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </svg>
 {/snippet}
 {#snippet iconRefresh()}
   <svg
@@ -115,8 +118,10 @@
     stroke-width="2.2"
     stroke-linecap="round"
     stroke-linejoin="round"
-    aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 5v6h-6" /></svg
+    aria-hidden="true"
   >
+    <path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 5v6h-6" />
+  </svg>
 {/snippet}
 {#snippet iconExternal()}
   <svg
@@ -127,10 +132,11 @@
     stroke-linecap="round"
     stroke-linejoin="round"
     aria-hidden="true"
-    ><path d="M14 5h5v5" /><path d="M19 5l-8 8" /><path
-      d="M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4"
-    /></svg
   >
+    <path d="M14 5h5v5" /><path d="M19 5l-8 8" /><path
+      d="M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4"
+    />
+  </svg>
 {/snippet}
 {#snippet iconChevron(open: boolean)}
   <svg
@@ -140,8 +146,10 @@
     stroke-width="2.2"
     stroke-linecap="round"
     stroke-linejoin="round"
-    aria-hidden="true"><path d={open ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} /></svg
+    aria-hidden="true"
   >
+    <path d={open ? "M6 9l6 6 6-6" : "M9 6l6 6-6 6"} />
+  </svg>
 {/snippet}
 
 {#snippet tokenSettingsLink(primary: boolean)}
@@ -219,8 +227,9 @@
               </span>
               <p>{m.cloneaccess_fix_gh_body()}</p>
               <p>
-                <span class="ca-inline-label">{m.cloneaccess_consequences_label()}</span
-                >{m.cloneaccess_fix_gh_consequences()}
+                <span class="ca-inline-label">
+                  {m.cloneaccess_consequences_label()}
+                </span>{m.cloneaccess_fix_gh_consequences()}
               </p>
               {#if a.gh.state === "ok" && !a.gh.push}
                 <p>{m.cloneaccess_fix_gh_nopush()}</p>

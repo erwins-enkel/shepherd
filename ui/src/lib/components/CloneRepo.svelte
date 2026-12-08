@@ -225,9 +225,9 @@
   >
     <div class="chead">
       <span class="micro">{m.clonerepo_title()}</span>
-      <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}
-        >✕</button
-      >
+      <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}>
+        ✕
+      </button>
     </div>
 
     {#if loadingRepos}
@@ -242,8 +242,10 @@
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
-          aria-hidden="true"><path d="M19 12H5" /><path d="M11 6l-6 6 6 6" /></svg
+          aria-hidden="true"
         >
+          <path d="M19 12H5" /><path d="M11 6l-6 6 6 6" />
+        </svg>
         {m.cloneaccess_back()}
       </button>
       <div class="failedrow">

@@ -100,8 +100,10 @@
         class="rv-prlink"
         href={firstSafeHttpUrl(git.url) ?? undefined}
         target="_blank"
-        rel="noopener">PR #{git.number} ↗</a
+        rel="noopener"
       >
+        PR #{git.number} ↗
+      </a>
       <!-- eslint-enable svelte/no-navigation-without-resolve -->
     {/if}
     <button class="gbtn" type="button" onclick={onclose} aria-label={m.common_close()}>✕</button>
@@ -120,9 +122,9 @@
   {/if}
   {#if verdict.decision !== "error" && verdict.body}
     <div class="review-actions">
-      {#if sendFailed}<span class="err" title={m.gitrail_send_review_failed()}
-          >{m.gitrail_send_review_failed()}</span
-        >{/if}
+      {#if sendFailed}<span class="err" title={m.gitrail_send_review_failed()}>
+          {m.gitrail_send_review_failed()}
+        </span>{/if}
       <button
         class="gbtn"
         type="button"

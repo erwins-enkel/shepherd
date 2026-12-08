@@ -37,8 +37,9 @@
   {#if full}
     <span>{m.topbar_held_badge({ count })}</span>
     {#if resetAt}
-      <span class="held-reset">{m.topbar_held_resets({ time: formatResetIn(resetAt, nowMs) })}</span
-      >
+      <span class="held-reset">
+        {m.topbar_held_resets({ time: formatResetIn(resetAt, nowMs) })}
+      </span>
     {/if}
   {:else}
     <span class="held-n">{count}</span>

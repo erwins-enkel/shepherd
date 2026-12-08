@@ -160,8 +160,9 @@
             target="_blank"
             rel="noopener noreferrer"
             use:statusTip={{ text: actionTip(pr, mergeFailed), navigates: true }}
-            >{actionLabel(action)}</a
           >
+            {actionLabel(action)}
+          </a>
           <!-- eslint-enable svelte/no-navigation-without-resolve -->
         {:else}
           <button
@@ -175,8 +176,9 @@
               pinOnClick: false,
             }}
             onclick={() => run(pr, action)}
-            >{requested ? m.prspanel_rebase_requested() : actionLabel(action)}</button
           >
+            {requested ? m.prspanel_rebase_requested() : actionLabel(action)}
+          </button>
           {#if hasMenu}
             <button
               type="button"
@@ -186,8 +188,10 @@
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               disabled={!!actions.busy || (methods !== null && locked)}
-              onclick={() => (menuOpen = !menuOpen)}>▾</button
+              onclick={() => (menuOpen = !menuOpen)}
             >
+              ▾
+            </button>
           {/if}
         {/if}
       </span>
@@ -196,8 +200,10 @@
           type="button"
           class="gbtn"
           disabled={!launchContext?.onreviewpr}
-          onclick={() => actions.review(pr)}>{m.prspanel_review_button()}</button
+          onclick={() => actions.review(pr)}
         >
+          {m.prspanel_review_button()}
+        </button>
       {/if}
       {#if action !== "merge"}
         <button type="button" class="gbtn" disabled>{m.prspanel_merge_button()}</button>
@@ -211,8 +217,10 @@
           aria-expanded={dependabotOpen}
           disabled={!!actions.busy || syncing}
           use:coachTarget={"upnext-dep-commands"}
-          onclick={() => (dependabotOpen = !dependabotOpen)}>{m.depcmd_button()} ▾</button
+          onclick={() => (dependabotOpen = !dependabotOpen)}
         >
+          {m.depcmd_button()} ▾
+        </button>
       {/if}
       <label class="unp-pick unpr-pick">
         <input

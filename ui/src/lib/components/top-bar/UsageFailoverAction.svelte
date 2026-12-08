@@ -50,24 +50,24 @@
       <span class="failover-error" role="alert">{m.usage_failover_failed()}</span>
     {/if}
     {#if active && failover?.from}
-      <span class="failover-reason"
-        >{m.usage_failover_active_reason({
+      <span class="failover-reason">
+        {m.usage_failover_active_reason({
           to: providerName(failover.current),
           from: providerName(failover.from),
-        })}</span
-      >
+        })}
+      </span>
       <button type="button" class="failover-btn" disabled={busy} onclick={onRelease}>
         {m.usage_failover_revert({ provider: providerName(failover.from) })}
       </button>
     {:else if offer}
-      <span class="failover-reason"
-        >{m.usage_failover_offer_reason({
+      <span class="failover-reason">
+        {m.usage_failover_offer_reason({
           from: providerName(offer.from),
           fromFreePct: offer.fromFreePct,
           to: providerName(offer.to),
           toFreePct: offer.toFreePct,
-        })}</span
-      >
+        })}
+      </span>
       <button type="button" class="failover-btn accent" disabled={busy} onclick={onEngage}>
         {m.usage_failover_engage({ provider: providerName(offer.to) })}
       </button>

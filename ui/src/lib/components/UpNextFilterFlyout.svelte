@@ -126,8 +126,10 @@
       class="unf-close"
       aria-label={m.upnext_filter_close()}
       title={m.upnext_filter_close()}
-      onclick={onclose}>✕</button
+      onclick={onclose}
     >
+      ✕
+    </button>
   </div>
 
   <fieldset class="unf-section">
@@ -150,9 +152,9 @@
           <span id="{id}-scope-{opt.value}" class="unf-label">{opt.label()}</span>
           <span id="{id}-scope-{opt.value}-desc" class="unf-desc">{opt.desc()}</span>
         </span>
-        {#if stats}<span id="{id}-scope-{opt.value}-count" class="unf-count"
-            >{stats.optionCounts.scope[opt.value]}</span
-          >{/if}
+        {#if stats}<span id="{id}-scope-{opt.value}-count" class="unf-count">
+            {stats.optionCounts.scope[opt.value]}
+          </span>{/if}
       </label>
     {/each}
   </fieldset>
@@ -177,9 +179,9 @@
           <span id="{id}-forks-{opt.value}" class="unf-label">{opt.label()}</span>
           <span id="{id}-forks-{opt.value}-desc" class="unf-desc">{opt.desc()}</span>
         </span>
-        {#if stats}<span id="{id}-forks-{opt.value}-count" class="unf-count"
-            >{stats.optionCounts.forks[opt.value]}</span
-          >{/if}
+        {#if stats}<span id="{id}-forks-{opt.value}-count" class="unf-count">
+            {stats.optionCounts.forks[opt.value]}
+          </span>{/if}
       </label>
     {/each}
     {#if forkRepos.length > 0}
@@ -198,8 +200,10 @@
             class={["label-toggle", { on }]}
             aria-pressed={on}
             aria-label={m.upnext_filter_label_toggle_aria({ label })}
-            onclick={() => onchange({ hiddenLabels: toggledLabels(filter, label) })}>{label}</button
+            onclick={() => onchange({ hiddenLabels: toggledLabels(filter, label) })}
           >
+            {label}
+          </button>
         {/each}
       </div>
     {:else}
@@ -215,16 +219,20 @@
         onclick={() => {
           onclose();
           onsettings();
-        }}>{m.upnext_filter_all_settings()}</button
+        }}
       >
+        {m.upnext_filter_all_settings()}
+      </button>
       <button
         type="button"
         class="unf-settings"
         onclick={() => {
           onclose();
           onsettings("repo-overrides");
-        }}>{m.upnext_filter_repo_overrides()}</button
+        }}
       >
+        {m.upnext_filter_repo_overrides()}
+      </button>
     {/if}
     <button type="button" class="unf-reset" onclick={onreset}>{m.upnext_filter_reset()}</button>
   </div>

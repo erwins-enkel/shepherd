@@ -49,8 +49,10 @@
     aria-hidden={tip ? undefined : true}
     role={tip ? "img" : undefined}
     aria-label={tip ? tipText : undefined}
-    use:statusTip={tipParam}>✓</span
+    use:statusTip={tipParam}
   >
+    ✓
+  </span>
 {:else if status === "blocked"}
   <!-- blocked: a filled red alarm badge — loud enough to catch the eye in a long
        list, and the `!` glyph keeps a non-color cue (WCAG 1.4.1) so it never
@@ -61,8 +63,10 @@
     role="img"
     aria-label={tip ? tipText : label}
     title={tip ? undefined : label}
-    use:statusTip={tipParam}>!</span
+    use:statusTip={tipParam}
   >
+    !
+  </span>
 {:else}
   <span
     class="pip"

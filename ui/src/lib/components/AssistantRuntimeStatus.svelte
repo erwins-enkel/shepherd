@@ -14,24 +14,25 @@
   } = $props();
 </script>
 
-{#if session}<span class="oap-runtime"
-    >{session.agentProvider === "codex" ? "Codex" : "Claude"} · {session.model ??
-      m.settings_assistant_runtime_default()}</span
-  >{/if}
-{#if runtimeSwitch}<span class="oap-runtime" aria-live="polite"
-    >{runtimeSwitch === "failed"
+{#if session}<span class="oap-runtime">
+    {session.agentProvider === "codex" ? "Codex" : "Claude"} · {session.model ??
+      m.settings_assistant_runtime_default()}
+  </span>{/if}
+{#if runtimeSwitch}<span class="oap-runtime" aria-live="polite">
+    {runtimeSwitch === "failed"
       ? m.settings_assistant_runtime_failed()
       : runtimeSwitch === "pending"
         ? m.settings_assistant_runtime_pending()
-        : m.settings_assistant_runtime_switching()}</span
-  >
+        : m.settings_assistant_runtime_switching()}
+  </span>
 {:else if session && runtimePreference && (session.agentProvider ?? "claude") !== runtimePreference}<span
     class="oap-runtime"
-    >{m.settings_assistant_runtime_fallback_active()}{#if fallbackReason}
+  >
+    {m.settings_assistant_runtime_fallback_active()}{#if fallbackReason}
       · {fallbackReason === "capacity"
         ? m.settings_assistant_runtime_limit_reason()
-        : m.settings_assistant_runtime_unavailable_reason()}{/if}</span
-  >{/if}
+        : m.settings_assistant_runtime_unavailable_reason()}{/if}
+  </span>{/if}
 
 <style>
   .oap-runtime {

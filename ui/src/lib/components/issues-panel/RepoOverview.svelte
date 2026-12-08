@@ -224,8 +224,10 @@
           onclick={() => {
             automationFocus.request("max-auto");
             onopenautomation?.();
-          }}>{m.repooverview_change()}</button
+          }}
         >
+          {m.repooverview_change()}
+        </button>
       {/if}
       <InfoTip text={repoOverviewRunExplanation()} label={m.tooltip_repo_run_title()} />
     {/snippet}
@@ -292,17 +294,17 @@
                 <span class="line">
                   <span class="num">#{epic.parentIssueNumber}</span>
                   {#if role}<EpicRoleBadge {role} {position} />{/if}
-                  <span class="faint"
-                    >{m.repooverview_progress({ merged: epic.merged, total: epic.total })}</span
-                  >
+                  <span class="faint">
+                    {m.repooverview_progress({ merged: epic.merged, total: epic.total })}
+                  </span>
                 </span>
                 <span class="card-title">{epic.parentTitle}</span>
-                <span class="bar" aria-hidden="true"
-                  ><span
+                <span class="bar" aria-hidden="true">
+                  <span
                     class="fill"
                     style:width="{epic.total ? (epic.merged / epic.total) * 100 : 0}%"
-                  ></span></span
-                >
+                  ></span>
+                </span>
               </span>
               <span class="arrow" aria-hidden="true">›</span>
             </button>
@@ -362,20 +364,21 @@
                   <li class="run-row">
                     <span class="run-dot" aria-hidden="true"></span>
                     <span class="run-text">
-                      <span class="run-title"
-                        ><span class="num">#{r.issue.number}</span> {r.issue.title}</span
-                      >
-                      <span class="faint"
-                        ><span class:desig={r.desig}
-                          >{r.desig ?? m.repooverview_running_label_only()}</span
-                        >{runningSuffix(r)}</span
-                      >
+                      <span class="run-title">
+                        <span class="num">#{r.issue.number}</span>
+                        {r.issue.title}
+                      </span>
+                      <span class="faint">
+                        <span class:desig={r.desig}>
+                          {r.desig ?? m.repooverview_running_label_only()}
+                        </span>{runningSuffix(r)}
+                      </span>
                     </span>
                     {#if r.sessionId && onopensession}
                       {@const id = r.sessionId}
-                      <button class="gbtn" type="button" onclick={() => onopensession(id)}
-                        >{m.epic_run_open_session()}</button
-                      >
+                      <button class="gbtn" type="button" onclick={() => onopensession(id)}>
+                        {m.epic_run_open_session()}
+                      </button>
                     {/if}
                   </li>
                 {/each}
@@ -392,10 +395,10 @@
                   days: STALE_DAYS,
                 })}
               </p>
-              <span class="bar" aria-hidden="true"
-                ><span class="fill stale-fill" style:width="{(stale.stale / stale.total) * 100}%"
-                ></span></span
-              >
+              <span class="bar" aria-hidden="true">
+                <span class="fill stale-fill" style:width="{(stale.stale / stale.total) * 100}%"
+                ></span>
+              </span>
               {#if stale.oldest}
                 <p class="note">
                   {m.repooverview_oldest({
@@ -409,8 +412,10 @@
                 class="gbtn oldest"
                 type="button"
                 aria-pressed={oldestFirst}
-                onclick={ontoggleoldest}>{m.issuespanel_oldest_first()}</button
+                onclick={ontoggleoldest}
               >
+                {m.issuespanel_oldest_first()}
+              </button>
             </section>
           {/if}
         </div>
@@ -432,10 +437,10 @@
                     onclick={() => onfilterlabel(label)}
                   >
                     <span class="label-name"><span class="label-dot"></span>{label}</span>
-                    <span class="bar" aria-hidden="true"
-                      ><span class="fill label-fill" style:width="{(count / maxLabelCount) * 100}%"
-                      ></span></span
-                    >
+                    <span class="bar" aria-hidden="true">
+                      <span class="fill label-fill" style:width="{(count / maxLabelCount) * 100}%"
+                      ></span>
+                    </span>
                     <span class="label-count">{count}</span>
                     <span class="arrow" aria-hidden="true">›</span>
                   </button>
@@ -463,9 +468,9 @@
           <span class="orow-body">
             <span class="next-title">{m.repooverview_next_epic_title()}</span>
             <span class="note">{m.repooverview_next_epic_body()}</span>
-            <button class="gbtn primary" type="button" onclick={ondraftepic}
-              >{m.repooverview_draft_epic()}</button
-            >
+            <button class="gbtn primary" type="button" onclick={ondraftepic}>
+              {m.repooverview_draft_epic()}
+            </button>
           </span>
         </li>
       {/if}

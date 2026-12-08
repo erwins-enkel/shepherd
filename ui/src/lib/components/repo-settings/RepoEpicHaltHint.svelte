@@ -44,8 +44,9 @@
           disabled={busy}
           aria-busy={busy}
           onclick={() => epicAutoFix.applyCause(repoPath, parent, "sandbox_interactive")}
-          >{m.repooverview_halt_autonomous()}</button
         >
+          {m.repooverview_halt_autonomous()}
+        </button>
       </div>
     {/if}
   </div>

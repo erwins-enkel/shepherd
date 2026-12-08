@@ -320,8 +320,10 @@
       onpointerdown={(e) => {
         e.preventDefault();
         cancel();
-      }}>✕</button
+      }}
     >
+      ✕
+    </button>
     <div class="field-wrap">
       <textarea
         bind:this={ta}
@@ -363,8 +365,10 @@
             onpointerdown={steerDown}
             onpointermove={steerMove}
             onpointercancel={steerCancel}
-            onpointerup={(e) => steerTap(e, s.text)}>{s.label}</button
+            onpointerup={(e) => steerTap(e, s.text)}
           >
+            {s.label}
+          </button>
         {/each}
       </div>
     {/if}
@@ -412,8 +416,10 @@
         type="button"
         class="btn send"
         aria-label={m.composebar_send_aria()}
-        onpointerdown={tapSend}>{m.composebar_send()}</button
+        onpointerdown={tapSend}
       >
+        {m.composebar_send()}
+      </button>
     </div>
   </div>
 </div>

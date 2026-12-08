@@ -39,23 +39,23 @@
 <nav class="toc" aria-label={m.epicdraft_toc_label()}>
   <span class="toc-label">{m.epicdraft_toc_label()}</span>
   {#each sections as s, i (i)}
-    <button type="button" class="toc-item" onclick={() => onjump(`part-${i}`)}
-      >{s.title ?? m.epicdraft_toc_overview()}</button
-    >
+    <button type="button" class="toc-item" onclick={() => onjump(`part-${i}`)}>
+      {s.title ?? m.epicdraft_toc_overview()}
+    </button>
   {/each}
   {#if hasAcceptance}
-    <button type="button" class="toc-item" onclick={() => onjump("acceptance")}
-      >{m.epicdraft_acceptance_label()}</button
-    >
+    <button type="button" class="toc-item" onclick={() => onjump("acceptance")}>
+      {m.epicdraft_acceptance_label()}
+    </button>
   {/if}
   {#if hasNonGoals}
-    <button type="button" class="toc-item" onclick={() => onjump("nongoals")}
-      >{m.epicdraft_nongoals_label()}</button
-    >
+    <button type="button" class="toc-item" onclick={() => onjump("nongoals")}>
+      {m.epicdraft_nongoals_label()}
+    </button>
   {/if}
-  <button type="button" class="toc-item" onclick={() => onjump("children")}
-    >{m.epicdraft_children_label({ count: children.length })}</button
-  >
+  <button type="button" class="toc-item" onclick={() => onjump("children")}>
+    {m.epicdraft_children_label({ count: children.length })}
+  </button>
   <ol class="toc-children">
     {#each children as child, i (child.key)}
       <li>

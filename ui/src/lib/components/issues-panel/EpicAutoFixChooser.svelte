@@ -53,8 +53,10 @@
           class="scope"
           type="button"
           data-scope={c.scope}
-          use:statusTip={{ text: autoFixScopeExplanation() }}>{c.scopeLabel}</button
+          use:statusTip={{ text: autoFixScopeExplanation() }}
         >
+          {c.scopeLabel}
+        </button>
         <span>
           {#if c.what}<span class="what">{c.what}</span>{/if}
           {c.why}
@@ -90,9 +92,10 @@
             {#if o.checks.length}
               <span class="checks">
                 {#each o.checks as chk (chk.text)}
-                  <span class:fail={!chk.ok}
-                    ><span aria-hidden="true">{chk.ok ? "✓" : "✕"}</span> {chk.text}</span
-                  >
+                  <span class:fail={!chk.ok}>
+                    <span aria-hidden="true">{chk.ok ? "✓" : "✕"}</span>
+                    {chk.text}
+                  </span>
                 {/each}
               </span>
             {/if}
@@ -109,8 +112,10 @@
       type="button"
       disabled={busy || selected == null}
       aria-busy={busy}
-      onclick={() => selected != null && onapply(selected)}>{applyLabel}</button
+      onclick={() => selected != null && onapply(selected)}
     >
+      {applyLabel}
+    </button>
     {@render extra?.()}
   </div>
 </div>

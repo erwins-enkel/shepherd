@@ -132,16 +132,16 @@
           {@render heldSegment(!compact)}
           {#if compactUsageRotating}<span class="g-provider micro">{activeProviderShort}</span>{/if}
           <span class="g-label micro">{activeHotGauge.label}</span>
-          <span class="g-bar"
-            ><span
+          <span class="g-bar">
+            <span
               class="g-fill"
               style="transform:scaleX({Math.min(Math.max(activeHotGauge.w.pct, 0), 100) /
                 100});background:{gaugeColor(activeHotGauge.w.pct)}"
-            ></span></span
-          >
-          <span class="g-pct" style="color:{gaugeColor(activeHotGauge.w.pct)}"
-            >{gaugeValue(activeHotGauge)}</span
-          >
+            ></span>
+          </span>
+          <span class="g-pct" style="color:{gaugeColor(activeHotGauge.w.pct)}">
+            {gaugeValue(activeHotGauge)}
+          </span>
         </button>
       {:else if activeCompactUsageView.mode === "credit" || activeCompactUsageView.mode === "tokens"}
         <!-- credits-only or codex token-only: no normal compact limit window, but usage data exists -->
@@ -166,10 +166,10 @@
           {#if compactUsageRotating}<span class="g-provider micro">{activeProviderShort}</span>{/if}
           {#if activeCompactUsageView.mode === "credit"}
             <span class="g-label micro">CR</span>
-            <span class="g-bar"
-              ><span class="g-fill" style="transform:scaleX({creditFill});background:{creditColor}"
-              ></span></span
-            >
+            <span class="g-bar">
+              <span class="g-fill" style="transform:scaleX({creditFill});background:{creditColor}"
+              ></span>
+            </span>
             <span class="g-pct credit-amount" style="color:{creditColor}">{creditAmount}</span>
           {:else}
             <span class="g-pct credit-amount">{activeTokenLabel}</span>
@@ -195,18 +195,18 @@
           {@render heldSegment(!compact)}
           {#if compactUsageRotating}<span class="g-provider micro">{activeProviderShort}</span>{/if}
           <span class="g-label micro">{modelDisplayName(activeCompactUsageView.model.model)}</span>
-          <span class="g-bar"
-            ><span
+          <span class="g-bar">
+            <span
               class="g-fill"
               style="transform:scaleX({Math.min(
                 Math.max(activeCompactUsageView.model.pct, 0),
                 100,
               ) / 100});background:{gaugeColor(activeCompactUsageView.model.pct)}"
-            ></span></span
-          >
-          <span class="g-pct" style="color:{gaugeColor(activeCompactUsageView.model.pct)}"
-            >{activeCompactUsageView.model.pct}%</span
-          >
+            ></span>
+          </span>
+          <span class="g-pct" style="color:{gaugeColor(activeCompactUsageView.model.pct)}">
+            {activeCompactUsageView.model.pct}%
+          </span>
         </button>
       {:else if activeCompactUsageView.mode === "empty"}
         <button
@@ -257,13 +257,13 @@
           {#each activeCompactUsageView.gauges as g (g.label)}
             <span class="gauge">
               <span class="g-label micro">{g.label}</span>
-              <span class="g-bar"
-                ><span
+              <span class="g-bar">
+                <span
                   class="g-fill"
                   style="transform:scaleX({Math.min(Math.max(g.w.pct, 0), 100) /
                     100});background:{gaugeColor(g.w.pct)}"
-                ></span></span
-              >
+                ></span>
+              </span>
               <span class="g-pct" style="color:{gaugeColor(g.w.pct)}">{gaugeValue(g)}</span>
             </span>
           {/each}
@@ -271,20 +271,21 @@
           <!-- per-model-only (e.g. Fable): the sole usage signal — inline its bar so the toggle
                isn't blank and its popover breakdown can be opened. -->
           <span class="gauge">
-            <span class="g-label micro">{modelDisplayName(activeCompactUsageView.model.model)}</span
-            >
-            <span class="g-bar"
-              ><span
+            <span class="g-label micro">
+              {modelDisplayName(activeCompactUsageView.model.model)}
+            </span>
+            <span class="g-bar">
+              <span
                 class="g-fill"
                 style="transform:scaleX({Math.min(
                   Math.max(activeCompactUsageView.model.pct, 0),
                   100,
                 ) / 100});background:{gaugeColor(activeCompactUsageView.model.pct)}"
-              ></span></span
-            >
-            <span class="g-pct" style="color:{gaugeColor(activeCompactUsageView.model.pct)}"
-              >{activeCompactUsageView.model.pct}%</span
-            >
+              ></span>
+            </span>
+            <span class="g-pct" style="color:{gaugeColor(activeCompactUsageView.model.pct)}">
+              {activeCompactUsageView.model.pct}%
+            </span>
           </span>
         {:else if activeCompactUsageView.mode === "empty"}
           <span class="gauge empty">

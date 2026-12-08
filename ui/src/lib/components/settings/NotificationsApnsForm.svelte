@@ -217,9 +217,9 @@
       {saving ? m.settings_notify_saving() : m.settings_notify_save()}
     </button>
     {#if replacing}
-      <button type="button" class="set-gbtn" onclick={() => oncancel?.()}
-        >{m.common_cancel()}</button
-      >
+      <button type="button" class="set-gbtn" onclick={() => oncancel?.()}>
+        {m.common_cancel()}
+      </button>
     {/if}
   </div>
 </form>

@@ -27,7 +27,7 @@
 <p class="hc-fixed" role="status" {...rest}>
   <span class="hc-fixed-mark" aria-hidden="true">✓</span>
   <span>{overviewConfirmText(fix.changes, repoName, fix.parent)}</span>
-  <button bind:this={undoButton} class="hc-link" type="button" disabled={busy} onclick={onundo}
-    >{m.epic_autofix_undo()}</button
-  >
+  <button bind:this={undoButton} class="hc-link" type="button" disabled={busy} onclick={onundo}>
+    {m.epic_autofix_undo()}
+  </button>
 </p>

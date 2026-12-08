@@ -58,8 +58,9 @@
         stroke-width="2"
         stroke-linecap="round"
         aria-hidden="true"
-        ><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5" /><path d="M12 7.5h.01" /></svg
       >
+        <circle cx="12" cy="12" r="9" /><path d="M12 11v5.5" /><path d="M12 7.5h.01" />
+      </svg>
       <div class="ca-headtext">
         <span class="ca-title">{m.cloneaccess_note_title()}</span>
         <p>{m.cloneaccess_note_body({ helper: helperLabel(git.kind) })}</p>

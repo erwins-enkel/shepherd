@@ -50,11 +50,11 @@
       {#if platform}<span class="platform">{platformLabel(platform)}</span>{/if}
     </span>
     {#if due}
-      <span class="meta"
-        ><span class="sha">{from ?? "?"}</span> → <span class="sha to">{to ?? "?"}</span> · {commitsLabel(
+      <span class="meta">
+        <span class="sha">{from ?? "?"}</span> → <span class="sha to">{to ?? "?"}</span> · {commitsLabel(
           behind,
-        )}</span
-      >
+        )}
+      </span>
     {:else if at}
       <span class="meta">{at}</span>
     {/if}
@@ -75,8 +75,10 @@
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
-          aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg
+          aria-hidden="true"
         >
+          <path d="M9 6l6 6-6 6" />
+        </svg>
         {@render identity()}
       </button>
     {:else}

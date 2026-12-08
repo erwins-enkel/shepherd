@@ -42,14 +42,18 @@
     aria-label={m.slotstepper_less()}
     title={m.slotstepper_less()}
     disabled={clampCap(cap - 1) === cap}
-    onclick={() => step(-1)}>−</button
-  ><button
+    onclick={() => step(-1)}
+  >
+    −
+  </button><button
     type="button"
     aria-label={m.slotstepper_more()}
     title={m.slotstepper_more()}
     disabled={clampCap(cap + 1) === cap}
-    onclick={() => step(1)}>+</button
+    onclick={() => step(1)}
   >
+    +
+  </button>
 </span>
 
 <style>

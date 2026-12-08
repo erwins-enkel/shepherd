@@ -44,12 +44,13 @@
         data-kind={kind}
         data-dot={dot}
         use:statusTip={{ text: stateTip }}
-        ><span class="pulse" aria-hidden="true"></span>{stateText}</span
       >
+        <span class="pulse" aria-hidden="true"></span>{stateText}
+      </span>
     {:else}
-      <span class="run-state tone-{tone}" data-kind={kind} data-dot={dot}
-        ><span class="pulse" aria-hidden="true"></span>{stateText}</span
-      >
+      <span class="run-state tone-{tone}" data-kind={kind} data-dot={dot}>
+        <span class="pulse" aria-hidden="true"></span>{stateText}
+      </span>
     {/if}
     <span class="spacer"></span>
     {#if actions}

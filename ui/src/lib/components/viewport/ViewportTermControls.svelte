@@ -76,9 +76,9 @@
 
 {#if tab === "term" && codexQuestionKey}
   <div class="questions-row" data-swipe-ignore>
-    <button type="button" onclick={() => codexQuestionKey && send(codexQuestionKey)}
-      >{m.viewport_codex_questions_open()}</button
-    >
+    <button type="button" onclick={() => codexQuestionKey && send(codexQuestionKey)}>
+      {m.viewport_codex_questions_open()}
+    </button>
   </div>
 {/if}
 {#if (mobile || touch) && tab === "term"}
@@ -105,10 +105,9 @@
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
-          ><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path
-            d="M21 3v5h-5"
-          /></svg
         >
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" />
+        </svg>
       {:else if uploadFailed}
         <svg
           viewBox="0 0 24 24"
@@ -118,10 +117,11 @@
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
-          ><path
-            d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
-          /><path d="M12 9v4" /><path d="M12 17h.01" /></svg
         >
+          <path
+            d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
+          /><path d="M12 9v4" /><path d="M12 17h.01" />
+        </svg>
       {:else}
         <svg
           viewBox="0 0 24 24"
@@ -131,10 +131,11 @@
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
-          ><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="M17 8l-5-5-5 5" /><path
-            d="M12 3v12"
-          /></svg
         >
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="M17 8l-5-5-5 5" /><path
+            d="M12 3v12"
+          />
+        </svg>
       {/if}
     </button>
     <!-- select-text: opens the touch select sheet (the long-press on the terminal does
@@ -158,10 +159,11 @@
         stroke-linecap="round"
         stroke-linejoin="round"
         aria-hidden="true"
-        ><path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1" /><path
-          d="M7 22h1a4 4 0 0 0 4-4v-1"
-        /><path d="M7 2h1a4 4 0 0 1 4 4v1" /></svg
       >
+        <path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1" /><path
+          d="M7 22h1a4 4 0 0 0 4-4v-1"
+        /><path d="M7 2h1a4 4 0 0 1 4 4v1" />
+      </svg>
     </button>
     <!-- include is a membership filter; ControlBar renders in palette order (nav-first,
          see controlKeys). Listed nav-first here only to mirror the actual render order. -->
@@ -178,8 +180,10 @@
         onpointerup={(e) => {
           e.preventDefault();
           if (notesKey) send(notesKey);
-        }}>✎ {notesKey.toUpperCase()}</button
+        }}
       >
+        ✎ {notesKey.toUpperCase()}
+      </button>
     {/if}
     <button
       type="button"
@@ -188,8 +192,10 @@
       onpointerup={(e) => {
         e.preventDefault();
         send(enter.seq);
-      }}>{enter.label}</button
+      }}
     >
+      {enter.label}
+    </button>
   </div>
   <!-- No `accept`: the attach takes any file type (an EPS logo, a CSV, a font), matching the
        New Task and scratchpad upload paths. A filter here made unusual types unpickable with no

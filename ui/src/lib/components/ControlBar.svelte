@@ -83,8 +83,10 @@
           onpointerdown={down}
           onpointermove={move}
           onpointercancel={cancel}
-          onpointerup={(e) => tap(e, k.seq)}>{k.label}</button
+          onpointerup={(e) => tap(e, k.seq)}
         >
+          {k.label}
+        </button>
       {/each}
     </div>
   {/each}

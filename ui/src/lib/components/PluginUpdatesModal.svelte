@@ -161,9 +161,9 @@
   >
     <div class="chead">
       <span class="micro">{m.pluginupdate_title()}</span>
-      <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}
-        >✕</button
-      >
+      <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}>
+        ✕
+      </button>
     </div>
 
     <div class="intro">{m.pluginupdate_intro()}</div>
@@ -197,10 +197,10 @@
             <div class="row-head">
               <span class="pname">{p.name}</span>
               {#if p.state === "update-available" && !p.behindCommits}
-                <span class="pver"
-                  >v{p.currentVersion} <span class="arrow" aria-hidden="true">→</span>
-                  v{p.latestVersion}</span
-                >
+                <span class="pver">
+                  v{p.currentVersion} <span class="arrow" aria-hidden="true">→</span>
+                  v{p.latestVersion}
+                </span>
               {:else}
                 <!-- Drift-driven updates don't move the version — an arrow to the same
                      number would read as a no-op, so show it plain. -->

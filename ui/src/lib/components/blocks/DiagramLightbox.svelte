@@ -121,28 +121,32 @@
     use:dialog={{ onclose }}
   >
     <header class="lb-head">
-      <span class="lb-title" title={title || m.diagram_lightbox_title()}
-        >{title || m.diagram_lightbox_title()}</span
-      >
+      <span class="lb-title" title={title || m.diagram_lightbox_title()}>
+        {title || m.diagram_lightbox_title()}
+      </span>
       <div class="lb-tools">
         <button
           type="button"
           class="step"
           onclick={() => zoom(0.8)}
-          aria-label={m.diagram_zoom_out()}>−</button
+          aria-label={m.diagram_zoom_out()}
         >
-        <button type="button" class="pct" onclick={fit} aria-label={m.diagram_zoom_fit()}
-          >{Math.round(scale * 100)}%</button
-        >
+          −
+        </button>
+        <button type="button" class="pct" onclick={fit} aria-label={m.diagram_zoom_fit()}>
+          {Math.round(scale * 100)}%
+        </button>
         <button
           type="button"
           class="step"
           onclick={() => zoom(1.25)}
-          aria-label={m.diagram_zoom_in()}>+</button
+          aria-label={m.diagram_zoom_in()}
         >
-        <button type="button" class="close" onclick={onclose} aria-label={m.common_close()}
-          >✕</button
-        >
+          +
+        </button>
+        <button type="button" class="close" onclick={onclose} aria-label={m.common_close()}>
+          ✕
+        </button>
       </div>
     </header>
 

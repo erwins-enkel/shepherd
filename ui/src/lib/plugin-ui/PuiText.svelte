@@ -18,9 +18,9 @@
   const fontWeight = $derived((p.weight as string | undefined) === "bold" ? "600" : "400");
 </script>
 
-<span class="pui-text" style:font-size={size} style:color style:font-weight={fontWeight}
-  >{value}</span
->
+<span class="pui-text" style:font-size={size} style:color style:font-weight={fontWeight}>
+  {value}
+</span>
 
 <style>
   .pui-text {

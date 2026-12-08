@@ -48,9 +48,9 @@
     <p class="dirty-hint">{m.updatemodal_dirty_too_large()}</p>
   {:else if arming}
     <div class="confirm">
-      <span class="confirm-q"
-        >{m.updatemodal_discard_confirm({ count: dirty?.dirtyCount ?? 0 })}</span
-      >
+      <span class="confirm-q">
+        {m.updatemodal_discard_confirm({ count: dirty?.dirtyCount ?? 0 })}
+      </span>
     </div>
   {/if}
   {#if actions}<div class="dirty-actions">{@render actions()}</div>{/if}

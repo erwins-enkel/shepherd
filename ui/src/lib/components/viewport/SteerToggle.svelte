@@ -42,8 +42,10 @@
     stroke="currentColor"
     stroke-width="2"
     stroke-linejoin="round"
-    aria-hidden="true"><path d="M13 3 5 13h6l-1 8 8-10h-6z" /></svg
+    aria-hidden="true"
   >
+    <path d="M13 3 5 13h6l-1 8 8-10h-6z" />
+  </svg>
 </button>
 
 <style>

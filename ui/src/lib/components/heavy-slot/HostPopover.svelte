@@ -71,17 +71,17 @@
           <span class="hp-dot" class:hp-own={!lane.color} style:background={lane.color}></span>
           <span class="hp-lane-name">{machine}</span>
           {#if lane.stale}
-            <span class="hp-off"
-              >{m.heavyslot_lane_offline({ time: formatReadAt(lane.readAt) })}</span
-            >
+            <span class="hp-off">
+              {m.heavyslot_lane_offline({ time: formatReadAt(lane.readAt) })}
+            </span>
           {:else}
             <span class="hp-lane-count">
               {#if kinds}<SlotPips {kinds} />{:else}■ {c.held}/{c.capacity}{/if}
               <span>◔ {c.waiting}</span>
               {#if ram}
-                <span class:hp-short={ram.short}
-                  >{m.heavyslot_ram_free({ bytes: formatBytes(ram.freeBytes) })}</span
-                >
+                <span class:hp-short={ram.short}>
+                  {m.heavyslot_ram_free({ bytes: formatBytes(ram.freeBytes) })}
+                </span>
               {/if}
             </span>
           {/if}
@@ -101,9 +101,9 @@
   {/if}
 
   {#if onsettings}
-    <button type="button" class="hp-link" onclick={onsettings}
-      >{m.heavyslot_settings_link()} →</button
-    >
+    <button type="button" class="hp-link" onclick={onsettings}>
+      {m.heavyslot_settings_link()} →
+    </button>
   {/if}
 {/snippet}
 

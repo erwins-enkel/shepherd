@@ -174,8 +174,9 @@
         <header class="ow-card-head">
           <div class="ow-card-id">
             <span class="ow-repo" title={frozenCard.repoPath}>
-              {#if frozenIcon}<span class="ow-repo-icon" aria-hidden="true">{frozenIcon}</span
-                >{/if}{basename(frozenCard.repoPath)}
+              {#if frozenIcon}<span class="ow-repo-icon" aria-hidden="true">
+                  {frozenIcon}
+                </span>{/if}{basename(frozenCard.repoPath)}
             </span>
             <span class="ow-desig">{frozenCard.desig}</span>
             {#if frozenCard.prNumber != null}<span class="ow-pr">#{frozenCard.prNumber}</span>{/if}
@@ -192,8 +193,9 @@
           {#each frozenCard.steps as step (step.id)}
             <li class="ow-step ow-step--frozen">
               <span class="ow-step-text">
-                {#if step.postMerge}<span class="ow-pm-badge">{m.owed_post_merge_badge()}</span
-                  >{/if}
+                {#if step.postMerge}<span class="ow-pm-badge">
+                    {m.owed_post_merge_badge()}
+                  </span>{/if}
                 {step.text}
               </span>
             </li>
@@ -212,28 +214,31 @@
           <header class="ow-card-head">
             <div class="ow-card-id">
               <span class="ow-repo" title={rec.repoPath}>
-                {#if repoIcon}<span class="ow-repo-icon" aria-hidden="true">{repoIcon}</span
-                  >{/if}{basename(rec.repoPath)}
+                {#if repoIcon}<span class="ow-repo-icon" aria-hidden="true">
+                    {repoIcon}
+                  </span>{/if}{basename(rec.repoPath)}
               </span>
               <span class="ow-desig">{rec.desig}</span>
               {#if rec.prNumber != null}<span class="ow-pr">#{rec.prNumber}</span>{/if}
-              <span class="ow-count"
-                >{m.owed_steps_count({ done: doneCount(rec), total: rec.steps.length })}</span
-              >
+              <span class="ow-count">
+                {m.owed_steps_count({ done: doneCount(rec), total: rec.steps.length })}
+              </span>
             </div>
             {#if rec.prTitle}<div class="ow-pr-title">{rec.prTitle}</div>{/if}
             <div class="ow-card-meta">
-              <span class="ow-ago"
-                >{m.owed_merged_ago({ ago: formatAgo(clock.current - rec.createdAt) })}</span
-              >
+              <span class="ow-ago">
+                {m.owed_merged_ago({ ago: formatAgo(clock.current - rec.createdAt) })}
+              </span>
               {#if rec.trackingIssueUrl}
                 <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL, not an app route -->
                 <a
                   class="ow-issue"
                   href={firstSafeHttpUrl(rec.trackingIssueUrl) ?? undefined}
                   target="_blank"
-                  rel="noopener">{m.owed_tracking_issue()}</a
+                  rel="noopener"
                 >
+                  {m.owed_tracking_issue()}
+                </a>
                 <!-- eslint-enable svelte/no-navigation-without-resolve -->
               {/if}
               <button
@@ -242,8 +247,9 @@
                 class:armed={armed === rec.sessionId}
                 title={m.owed_dismiss_title()}
                 onclick={() => clickDismiss(rec.sessionId)}
-                >{armed === rec.sessionId ? m.owed_dismiss_confirm() : m.owed_dismiss()}</button
               >
+                {armed === rec.sessionId ? m.owed_dismiss_confirm() : m.owed_dismiss()}
+              </button>
             </div>
           </header>
           <ul class="ow-steps">
@@ -257,8 +263,9 @@
                     onchange={(e) => toggleStep(rec, step.id, e.currentTarget.checked)}
                   />
                   <span class="ow-step-text">
-                    {#if step.postMerge}<span class="ow-pm-badge">{m.owed_post_merge_badge()}</span
-                      >{/if}
+                    {#if step.postMerge}<span class="ow-pm-badge">
+                        {m.owed_post_merge_badge()}
+                      </span>{/if}
                     {step.text}
                   </span>
                 </label>

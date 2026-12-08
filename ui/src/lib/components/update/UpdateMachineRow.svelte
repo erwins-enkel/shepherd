@@ -149,22 +149,22 @@
 
 {#snippet status()}
   {#if batteryPaused(machine)}
-    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"
-      ><rect x="2.5" y="7" width="16.5" height="10" rx="2" /><path d="M21.5 10.5v3" /></svg
-    >
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="2.5" y="7" width="16.5" height="10" rx="2" /><path d="M21.5 10.5v3" />
+    </svg>
     <span class="muted">{machineStateLabel(machine)}</span>
   {:else if !reachable}
-    <svg class="mark warn" viewBox="0 0 24 24" aria-hidden="true"
-      ><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5v.01" /></svg
-    >
+    <svg class="mark warn" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5v.01" />
+    </svg>
     <span class="warn">{machineStatusLabel(machine.status)}</span>
   {:else if phase === "updating"}
     <span class="spin" aria-hidden="true"></span>
     <span class="amber" aria-live="polite">{m.updatemodal_updating()}</span>
   {:else if phase === "done"}
-    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"
-      ><path d="M5 12.5l4.5 4.5L19 7.5" /></svg
-    >
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
     <span class="done">{m.updatemodal_row_done()}</span>
   {:else if phase === "failed"}
     <span class="err">{m.updatemodal_row_failed()}</span>
@@ -179,12 +179,14 @@
       type="button"
       class="run small"
       aria-label={m.updatemodal_update_named({ name: machine.name })}
-      onclick={() => start()}>{m.updatemodal_row_update()}</button
+      onclick={() => start()}
     >
+      {m.updatemodal_row_update()}
+    </button>
   {:else}
-    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"
-      ><path d="M5 12.5l4.5 4.5L19 7.5" /></svg
-    >
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
     <span class="muted">{m.updatemodal_row_current()}</span>
   {/if}
 {/snippet}
@@ -229,9 +231,9 @@
     {#if failLog}<pre class="log">{failLog}</pre>{/if}
     <div class="row-actions">
       <button type="button" class="later small" onclick={skip}>{m.updatemodal_skip()}</button>
-      <button type="button" class="run small" onclick={() => start()}
-        >{m.updatemodal_retry()}</button
-      >
+      <button type="button" class="run small" onclick={() => start()}>
+        {m.updatemodal_retry()}
+      </button>
     </div>
   </div>
 {/snippet}

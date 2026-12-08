@@ -95,8 +95,10 @@
       class="hs-label hs-open"
       aria-haspopup="dialog"
       aria-label={m.heavyslot_chip_aria({ held, capacity, waiting })}
-      onclick={onopen}>▤ {text} ›</button
+      onclick={onopen}
     >
+      ▤ {text} ›
+    </button>
   {:else}
     <span class="hs-label">▤ {text}</span>
   {/if}
@@ -120,9 +122,9 @@
         <span class="hs-dot" class:hs-own={!lane.color} style:background={lane.color}></span>
         <span class="hs-machine">{machine}</span>
         {#if lane.stale}
-          <span class="hs-offline"
-            >{m.heavyslot_lane_offline({ time: formatReadAt(lane.readAt) })}</span
-          >
+          <span class="hs-offline">
+            {m.heavyslot_lane_offline({ time: formatReadAt(lane.readAt) })}
+          </span>
         {:else}
           <span class="hs-count">■ {c.held}/{c.capacity} · ◔ {c.waiting}</span>
         {/if}

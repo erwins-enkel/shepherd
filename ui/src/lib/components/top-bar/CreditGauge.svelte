@@ -29,10 +29,9 @@
       : `${m.topbar_credits_period()} · ${creditAmount}`}
   >
     <span class="g-label micro">CR</span>
-    <span class="g-bar"
-      ><span class="g-fill" style="transform:scaleX({creditFill});background:{creditColor}"
-      ></span></span
-    >
+    <span class="g-bar">
+      <span class="g-fill" style="transform:scaleX({creditFill});background:{creditColor}"></span>
+    </span>
     <span class="g-pct credit-amount" style="color:{creditColor}">{creditAmount}</span>
   </span>
 {/if}

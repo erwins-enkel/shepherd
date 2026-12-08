@@ -25,14 +25,18 @@
         type="button"
         class="gbtn"
         aria-pressed={answers[i] === m.assistant_chat_yes()}
-        onclick={() => onreply(i, m.assistant_chat_yes())}>{m.assistant_chat_yes()}</button
+        onclick={() => onreply(i, m.assistant_chat_yes())}
       >
+        {m.assistant_chat_yes()}
+      </button>
       <button
         type="button"
         class="gbtn"
         aria-pressed={answers[i] === m.assistant_chat_no()}
-        onclick={() => onreply(i, m.assistant_chat_no())}>{m.assistant_chat_no()}</button
+        onclick={() => onreply(i, m.assistant_chat_no())}
       >
+        {m.assistant_chat_no()}
+      </button>
     </div>
   {/each}
   {#if questions.length > 1}
@@ -40,8 +44,10 @@
       type="button"
       class="gbtn primary"
       disabled={!questions.every((_, i) => answers[i])}
-      onclick={onsendall}>{m.assistant_chat_send_answers()}</button
+      onclick={onsendall}
     >
+      {m.assistant_chat_send_answers()}
+    </button>
   {/if}
 </div>
 

@@ -31,16 +31,16 @@
               onclick={() => onselect?.(sessionId)}
             >
               <span class="qs-repo">{basename(s.repoPath)}</span>
-              <span class={["qs-mt-state", { "qs-pause": attention }]}
-                >{s.detail ? `${label} (${s.detail})` : label}</span
-              >
+              <span class={["qs-mt-state", { "qs-pause": attention }]}>
+                {s.detail ? `${label} (${s.detail})` : label}
+              </span>
             </button>
           {:else}
             <span class="qs-row" class:paused={attention}>
               <span class="qs-repo">{basename(s.repoPath)}</span>
-              <span class={["qs-mt-state", { "qs-pause": attention }]}
-                >{s.detail ? `${label} (${s.detail})` : label}</span
-              >
+              <span class={["qs-mt-state", { "qs-pause": attention }]}>
+                {s.detail ? `${label} (${s.detail})` : label}
+              </span>
             </span>
           {/if}
         </li>

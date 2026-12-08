@@ -86,8 +86,10 @@
               <a
                 href={firstSafeHttpUrl(check.url) ?? undefined}
                 target="_blank"
-                rel="noopener noreferrer">{m.landing_ci_log()}</a
+                rel="noopener noreferrer"
               >
+                {m.landing_ci_log()}
+              </a>
               <!-- eslint-enable svelte/no-navigation-without-resolve -->
             {/if}
           </li>
@@ -107,28 +109,28 @@
       <li class="lcs-stage" data-stage="reruns" data-status={automation.reruns.status}>
         <GuardMarker kind={automation.reruns.status === "skipped" ? "conditional" : "auto"} />
         <span class="lcs-label">{m.landing_ci_reruns_label()}</span>
-        <span class="lcs-state"
-          >{#if automation.reruns.status === "running"}<span class="lcs-live" aria-hidden="true"
-            ></span>{/if}{rerunText}</span
-        >
+        <span class="lcs-state">
+          {#if automation.reruns.status === "running"}<span class="lcs-live" aria-hidden="true"
+            ></span>{/if}{rerunText}
+        </span>
       </li>
       <li class="lcs-stage" data-stage="repair" data-status={automation.repair.status}>
         <GuardMarker kind={automation.repair.status === "skipped" ? "conditional" : "auto"} />
         <span class="lcs-label">{m.landing_ci_repair_label()}</span>
-        <span class="lcs-state"
-          >{#if automation.repair.status === "running"}<span class="lcs-live" aria-hidden="true"
-            ></span>{/if}{repairText}</span
-        >
+        <span class="lcs-state">
+          {#if automation.repair.status === "running"}<span class="lcs-live" aria-hidden="true"
+            ></span>{/if}{repairText}
+        </span>
         {#if automation.repair.status === "done" && automation.repair.sessionId}
           {@const id = automation.repair.sessionId}
-          <button type="button" class="lcs-link" onclick={() => onopensession(id)}
-            >{m.landing_ci_view_session()}</button
-          >
+          <button type="button" class="lcs-link" onclick={() => onopensession(id)}>
+            {m.landing_ci_view_session()}
+          </button>
         {/if}
         {#if automation.repair.skipReason === "auto-drain-off"}
-          <button type="button" class="lcs-link" aria-haspopup="dialog" onclick={openSettings}
-            >{m.landing_ci_open_automation()}</button
-          >
+          <button type="button" class="lcs-link" aria-haspopup="dialog" onclick={openSettings}>
+            {m.landing_ci_open_automation()}
+          </button>
         {/if}
       </li>
       <li class="lcs-stage" data-stage="you">

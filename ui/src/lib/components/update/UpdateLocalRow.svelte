@@ -45,9 +45,9 @@
     <span class="spin" aria-hidden="true"></span>
     <span class="amber">{m.updatemodal_updating()}</span>
   {:else if update.behind <= 0}
-    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"
-      ><path d="M5 12.5l4.5 4.5L19 7.5" /></svg
-    >
+    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
     <span class="muted">{m.updatemodal_row_current()}</span>
   {:else if mode === "dirty" || mode === "toolarge"}
     <span class="err">{m.updatemodal_row_blocked()}</span>
@@ -59,8 +59,10 @@
       class="run small"
       aria-label={m.updatemodal_update_named({ name })}
       onclick={() => local.runUpdate()}
-      disabled={locked || mode === "loading"}>{m.updatemodal_row_update()}</button
+      disabled={locked || mode === "loading"}
     >
+      {m.updatemodal_row_update()}
+    </button>
   {/if}
 {/snippet}
 

@@ -125,9 +125,9 @@
             </div>
 
             <div class="window-meta">
-              <span class="reset-time"
-                >{m.usage_limits_resets_in({ time: formatResetIn(gauge.w.resetAt, nowMs) })}</span
-              >
+              <span class="reset-time">
+                {m.usage_limits_resets_in({ time: formatResetIn(gauge.w.resetAt, nowMs) })}
+              </span>
               {#if proj}
                 <span class="proj-info" class:will-exceed={willExceed}>
                   {m.usage_limits_projected({ pct: proj.projectedPct })}
@@ -135,9 +135,9 @@
                     &nbsp;—&nbsp;<span class="exceed-label">{m.usage_limits_will_exceed()}</span>
                   {/if}
                 </span>
-                <span class="burn-rate"
-                  >{m.usage_limits_burn_rate({ rate: formatUnits(proj.burnRatePerHour) })}</span
-                >
+                <span class="burn-rate">
+                  {m.usage_limits_burn_rate({ rate: formatUnits(proj.burnRatePerHour) })}
+                </span>
               {/if}
             </div>
           </div>

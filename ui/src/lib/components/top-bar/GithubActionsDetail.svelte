@@ -111,12 +111,12 @@
   </div>
   <div class="links">
     <!-- eslint-disable svelte/no-navigation-without-resolve -- external GitHub billing pages -->
-    <a href="{billingBase}/budgets" target="_blank" rel="noopener noreferrer"
-      >{m.topbar_gha_link_budget()}</a
-    >
-    <a href="{billingBase}/usage" target="_blank" rel="noopener noreferrer"
-      >{m.topbar_gha_link_usage()}</a
-    >
+    <a href="{billingBase}/budgets" target="_blank" rel="noopener noreferrer">
+      {m.topbar_gha_link_budget()}
+    </a>
+    <a href="{billingBase}/usage" target="_blank" rel="noopener noreferrer">
+      {m.topbar_gha_link_usage()}
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   </div>
 </div>

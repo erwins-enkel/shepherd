@@ -18,9 +18,10 @@
 
 <div class="usage-refresh-row">
   {#if refreshError}
-    <span class="usage-refresh-error" role="alert"
-      >{m.topbar_usage_refresh_failed()} {m.common_retry()}</span
-    >
+    <span class="usage-refresh-error" role="alert">
+      {m.topbar_usage_refresh_failed()}
+      {m.common_retry()}
+    </span>
   {/if}
   <button
     type="button"

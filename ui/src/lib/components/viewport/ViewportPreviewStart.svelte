@@ -192,8 +192,9 @@
       ? m.viewport_preview_start_confirm_working()
       : m.viewport_preview_start()}
     onclick={onStartPreviewClick}
-    ><span aria-hidden="true">{previewArmed ? "▶?" : "▶"}</span></button
   >
+    <span aria-hidden="true">{previewArmed ? "▶?" : "▶"}</span>
+  </button>
   {#if previewCommandOpen}
     <span
       class="preview-cmd-pop"
@@ -209,9 +210,9 @@
         placeholder={m.viewport_preview_command_placeholder()}
         onkeydown={onPreviewCommandKey}
       />
-      <button class="pcp-send gbtn" type="button" onclick={submitPreviewCommand}
-        >{m.viewport_preview_command_send()}</button
-      >
+      <button class="pcp-send gbtn" type="button" onclick={submitPreviewCommand}>
+        {m.viewport_preview_command_send()}
+      </button>
     </span>
   {/if}
 </span>

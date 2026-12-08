@@ -6,7 +6,7 @@
  */
 import { pinOf, swiftPackageName, type HouseStack } from "./house-stack";
 
-export type DriftEcosystem = "npm" | "crates" | "swift";
+export type DriftEcosystem = "npm" | "crates" | "swift" | "pypi";
 
 /** One package declaration found in one manifest. `line` = the lowest line (major, or `0.minor`
  *  for 0.x) the declared `spec` admits. */
@@ -314,32 +314,140 @@ export function parsePackageSwift(text: string, manifest: string): DeclaredDep[]
   return out;
 }
 
+/** A PyPI name in PEP 503 normal form, the form every `pypi:` key uses. */
+function pypiName(name: string): string {
+  return name.toLowerCase().replace(/[-_.]+/g, "-");
+}
+
+/** A suffix (`rc1`, `.post1`, `+local`) can't start with `.<digit>`, so it never competes with the
+ *  release segments for the same characters: matching stays linear on a hostile clause. */
+const PEP440_CLAUSE_RE =
+  /^(~=|===|==|!=|>=|<=|>|<)(\d+(?:\.\d+)*)(\.\*)?((?:\.[A-Za-z]|[A-Za-z+-])[A-Za-z0-9.+-]*)?$/;
+
+/** `X.Y.Z` → `X.(Y+1)` after dropping the last `drop` components. */
+function nextRelease(version: string, drop: number): string {
+  const parts = version
+    .split(".")
+    .slice(0, -drop || undefined)
+    .map(Number);
+  parts[parts.length - 1]! += 1;
+  return parts.join(".");
+}
+
+/** One PEP 440 clause as semver comparators; "" for one that bounds nothing we read (`!=`),
+ *  null for one we can't read. */
+function pep440Clause(clause: string): string | null {
+  const m = PEP440_CLAUSE_RE.exec(clause);
+  if (!m) return null;
+  const [, op, release, wildcard, suffix = ""] = m;
+  if (wildcard && (op !== "==" || suffix)) return op === "!=" ? "" : null;
+  if (op === "!=") return "";
+  if (op === "~=") {
+    if (!release!.includes(".")) return null;
+    return `>=${release}${suffix} <${nextRelease(release!, 1)}`;
+  }
+  if (op === "==" && wildcard) return `>=${release} <${nextRelease(release!, 0)}`;
+  if (op === "==" || op === "===") return `=${release}${suffix}`;
+  return `${op}${release}${suffix}`;
+}
+
+/** A PEP 440 specifier set in the semver-range dialect {@link lowestLine} / {@link admitsLine}
+ *  read; null when a clause is unreadable (epochs, arbitrary strings), so it never warns. */
+export function pep440Range(spec: string): string | null {
+  const out: string[] = [];
+  for (const raw of spec.split(",")) {
+    const clause = pep440Clause(raw.replace(/\s+/g, ""));
+    if (clause === null) return null;
+    if (clause) out.push(clause);
+  }
+  return out.join(" ");
+}
+
+const PEP508_NAME_RE = /^\s*([A-Za-z0-9][A-Za-z0-9._-]*)/;
+const PEP508_EXTRAS_RE = /^\s*\[[^\]]*\]/;
+
+/** The specifier of a PEP 508 requirement's remainder (after the name): optional `[extras]`,
+ *  optional parentheses, `; marker` dropped. Null for `name @ url`, which names no version.
+ *  Plain string steps, not one regex: name and specifier share characters, and a single pattern
+ *  backtracks quadratically on a hostile requirement. */
+function pep508Specifier(rest: string): string | null {
+  let spec = rest.split(";")[0]!.replace(PEP508_EXTRAS_RE, "").trim();
+  if (spec.includes("@")) return null;
+  if (spec.startsWith("(") && spec.endsWith(")")) spec = spec.slice(1, -1);
+  return spec;
+}
+
+function pep508Dep(requirement: unknown, manifest: string): DeclaredDep | null {
+  if (typeof requirement !== "string") return null;
+  const m = PEP508_NAME_RE.exec(requirement);
+  const specifier = m ? pep508Specifier(requirement.slice(m[0].length)) : null;
+  const spec = specifier === null ? null : pep440Range(specifier);
+  const line = spec ? lowestLine(spec) : null;
+  if (!spec || !line) return null;
+  return { ecosystem: "pypi", name: pypiName(m![1]!), line, spec, manifest };
+}
+
+/** The requirement lists of a table whose values are lists (`[project.optional-dependencies]`,
+ *  `[dependency-groups]`). */
+function listsOf(table: unknown): unknown[] {
+  if (!table || typeof table !== "object") return [];
+  return Object.values(table).flatMap((v) => (Array.isArray(v) ? v : []));
+}
+
+/** Declarations in one pyproject.toml: `[project] dependencies`, every extra in
+ *  `[project.optional-dependencies]` and every group in `[dependency-groups]`. Group entries that
+ *  aren't requirement strings (`{ include-group = … }`) are skipped. */
+export function parsePyprojectToml(text: string, manifest: string): DeclaredDep[] {
+  let doc: Record<string, unknown>;
+  try {
+    doc = Bun.TOML.parse(text) as Record<string, unknown>;
+  } catch {
+    return [];
+  }
+  const project = doc.project as Record<string, unknown> | undefined;
+  const requirements = [
+    ...(Array.isArray(project?.dependencies) ? project.dependencies : []),
+    ...listsOf(project?.["optional-dependencies"]),
+    ...listsOf(doc["dependency-groups"]),
+  ];
+  return requirements
+    .map((r) => pep508Dep(r, manifest))
+    .filter((d): d is DeclaredDep => d !== null);
+}
+
 const NPM_PIN_RE = /Use `((?:@[^/`\s]+\/)?[^@`\s]+)@[^`\s]+`/g;
 const CRATE_PIN_RE = /Use crate `([A-Za-z][\w-]*) = "/g;
 const SWIFT_PIN_RE = /Use Swift package `([^`\s]+)`/g;
+const PYPI_PIN_RE = /Use PyPI package `([A-Za-z0-9][A-Za-z0-9._-]*)[<>=!~]/g;
+
+export interface ClaudeMdPins {
+  npm: string[];
+  crates: string[];
+  swift: string[];
+  pypi: string[];
+}
 
 /** Package names pinned in a CLAUDE.md in the format `renderHouseStackRules` writes. */
-export function claudeMdPins(text: string): { npm: string[]; crates: string[]; swift: string[] } {
+export function claudeMdPins(text: string): ClaudeMdPins {
   return {
     npm: [...text.matchAll(NPM_PIN_RE)].map((m) => m[1]!),
     crates: [...text.matchAll(CRATE_PIN_RE)].map((m) => m[1]!),
     swift: [...text.matchAll(SWIFT_PIN_RE)]
       .map((m) => swiftPackageName(m[1]!))
       .filter((n): n is string => n !== null),
+    pypi: [...text.matchAll(PYPI_PIN_RE)].map((m) => pypiName(m[1]!)),
   };
 }
 
 export const driftKey = (ecosystem: DriftEcosystem, name: string) => `${ecosystem}:${name}`;
 
 /** Keys of the tracked packages: the House Stack plus the repo's CLAUDE.md pins. */
-export function trackedKeys(
-  stack: HouseStack,
-  pins: { npm: string[]; crates: string[]; swift: string[] },
-): Set<string> {
+export function trackedKeys(stack: HouseStack, pins: ClaudeMdPins): Set<string> {
   return new Set([
     ...[...stack.npm, ...pins.npm].map((n) => driftKey("npm", n)),
     ...[...stack.crates, ...pins.crates].map((n) => driftKey("crates", n)),
     ...[...stack.swift, ...pins.swift].map((n) => driftKey("swift", n)),
+    ...[...stack.pypi, ...pins.pypi].map((n) => driftKey("pypi", pypiName(n))),
   ]);
 }
 
@@ -397,6 +505,8 @@ const DEPENDABOT_ECOSYSTEMS = new Map<unknown, DriftEcosystem>([
   ["bun", "npm"],
   ["cargo", "crates"],
   ["swift", "swift"],
+  ["uv", "pypi"],
+  ["pip", "pypi"],
 ]);
 
 const SEMVER_MAJOR = "version-update:semver-major";
@@ -413,6 +523,12 @@ function heldPackageName(entry: unknown): string | null {
   if (types !== undefined)
     return Array.isArray(types) && types.includes(SEMVER_MAJOR) ? name : null;
   return e.versions === undefined ? name : null;
+}
+
+/** An ignore entry's package in the form rows key it by. */
+function holdName(ecosystem: DriftEcosystem, name: string): string | null {
+  if (ecosystem === "swift") return swiftPackageName(name);
+  return ecosystem === "pypi" ? pypiName(name) : name;
 }
 
 /** Keys of the packages a `dependabot.yml` deliberately keeps off new majors. Matches the whole
@@ -432,7 +548,7 @@ export function dependabotMajorHolds(text: string): Set<string> {
     if (!ecosystem || !Array.isArray(update?.ignore)) continue;
     for (const entry of update.ignore) {
       const held = heldPackageName(entry);
-      const name = held && ecosystem === "swift" ? swiftPackageName(held) : held;
+      const name = held && holdName(ecosystem, held);
       if (name) holds.add(driftKey(ecosystem, name));
     }
   }

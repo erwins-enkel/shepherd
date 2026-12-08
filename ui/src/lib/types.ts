@@ -3684,7 +3684,7 @@ export interface DependabotBump {
   to: string;
 }
 export interface DriftRow {
-  ecosystem: "npm" | "crates" | "swift";
+  ecosystem: "npm" | "crates" | "swift" | "pypi";
   name: string;
   /** Lowest declared line (major, or `0.minor`) across the repo's manifests. */
   installed: string;

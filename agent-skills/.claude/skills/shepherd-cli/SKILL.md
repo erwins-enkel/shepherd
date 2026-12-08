@@ -1,6 +1,6 @@
 ---
 name: shepherd-cli
-description: How to drive the Shepherd server from inside a session with the `shepherd` CLI - start a fresh session or task (`shepherd new`), list and inspect sessions, read another agent's messages, steer it, wait for it, archive it. Load when the operator asks to start, spawn, kick off or hand off work to a new or fresh session or task, to check on, steer or wait for another session, or before guessing any `shepherd` command syntax.
+description: How to drive the Shepherd server from inside a session with the `shepherd` CLI - start a fresh session or task (`shepherd new`), list and inspect sessions, read another agent's messages, steer it, wait for it, archive it, create a new project and start its bootstrap (`shepherd project create`). Load when the operator asks to start, spawn, kick off or hand off work to a new or fresh session or task, to create a new project or repository, to check on, steer or wait for another session, or before guessing any `shepherd` command syntax.
 ---
 
 # Driving Shepherd with the `shepherd` CLI
@@ -65,6 +65,25 @@ EOF
 
   Report the held `id` and the reason to the operator. Never retry with `--force`: it bypasses only
   the usage hold, and only the operator should decide to.
+
+## Create a new project
+
+Only when the operator asks for a new project. The server creates it under its repo root and
+starts the bootstrap session:
+
+```bash
+shepherd project create <name> --idea "<what it is>" [--remote [--owner <org>] [--public]] \
+  [--prd <file|dir>] [--design <file|dir>]
+```
+
+- `<name>` is a lowercase folder name (`todo-api`). `--remote` also creates a private GitHub repo
+  (personal account unless `--owner`; `--public` makes it public).
+- The JSON has `start.status`, `start.session.designation` and `start.idempotencyKey`. Report the
+  designation; the bootstrap is not done when the session starts (`bootstrap.complete` is false).
+- Never run it twice to retry a start. Exit 6 with `newproject_failed_exists` means the project
+  already exists. On a failed or unknown start (`start.status` `failed`/`unknown`), run
+  `shepherd project start <name> --key <start.idempotencyKey>` once, with the same `--idea` and
+  flags: it reads the earlier start first and only sends when it never arrived.
 
 ## Inspect, steer, wait, archive
 

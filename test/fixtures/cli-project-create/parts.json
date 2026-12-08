@@ -1,0 +1,21 @@
+{
+  "args": [
+    "todo-api",
+    "--idea",
+    "A small todo REST API in Python, tested with pytest",
+    "--remote",
+    "--owner",
+    "acme",
+    "--public",
+    "--prd",
+    "prd",
+    "--design",
+    "design"
+  ],
+  "parts": [
+    { "field": "prd", "filename": "api/endpoints.md", "file": "prd/api/endpoints.md" },
+    { "field": "prd", "filename": "prd.md", "file": "prd/prd.md" },
+    { "field": "design", "filename": "screens/list.md", "file": "design/screens/list.md" },
+    { "field": "design", "filename": "tokens.json", "file": "design/tokens.json" }
+  ]
+}

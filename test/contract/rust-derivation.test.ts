@@ -100,6 +100,10 @@ const CLI_V10_OPERATIONS = ["getAuthenticatedIdentity", "listRepos"];
 /** Detail of one open native question (#4351); keyed answer to one and its receipt (#4352). */
 const CLI_V11_OPERATIONS = ["getSessionQuestions", "answerQuestion", "getQuestionAnswer"];
 
+/** `project start --key` reads a keyed start's outcome (#4416); `createProject` is multipart,
+ *  so the CLI sends it through the raw HTTP client. */
+const CLI_V12_OPERATIONS = ["getDispatch"];
+
 function nodes(root: unknown): { path: string; node: Obj }[] {
   const out: { path: string; node: Obj }[] = [];
   const walk = (v: unknown, path: string): void => {
@@ -193,6 +197,7 @@ describe("progenitor (OpenAPI 3.0) derivation", () => {
       ...CLI_V9_OPERATIONS,
       ...CLI_V10_OPERATIONS,
       ...CLI_V11_OPERATIONS,
+      ...CLI_V12_OPERATIONS,
     ]) {
       expect(ids).toContain(id);
       expect(RUST_EXCLUDED_OPERATIONS).not.toHaveProperty(id);

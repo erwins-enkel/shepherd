@@ -3603,9 +3603,9 @@ export interface GuardrailCheck {
   evidence: string[];
 }
 /** Which stack the repo matched, or null when it matches no supported ecosystem. */
-export type Ecosystem = "js-ts" | "rust" | "swift";
+export type Ecosystem = "js-ts" | "rust" | "swift" | "python";
 export interface ReadinessReport {
-  /** False when the repo matches no supported ecosystem (no package.json, Cargo.toml or Package.swift within two levels) — the baseline is N/A. */
+  /** False when the repo matches no supported ecosystem (no package.json, Cargo.toml, Package.swift or pyproject.toml within two levels) — the baseline is N/A. */
   applicable: boolean;
   /** The matched ecosystem, or null on the not-applicable path. */
   ecosystem: Ecosystem | null;
@@ -4636,6 +4636,9 @@ export interface HouseStack {
   /** Swift packages on github.com, as `owner/repo`. */
   swift: string[];
   swiftToolchain: boolean;
+  /** PyPI package names. */
+  pypi: string[];
+  pythonToolchain: boolean;
 }
 
 /** GET /api/house-stack/resolve — all-or-nothing: versions for every entry, or per-entry errors. */
@@ -4648,11 +4651,14 @@ export type HouseStackResolution =
       rustToolchain: string | null;
       swift: { name: string; version: string }[];
       swiftToolchain: string | null;
+      pypi: { name: string; version: string }[];
+      pythonToolchain: string | null;
     }
   | {
       ok: false;
       errors: {
-        ecosystem: "npm" | "crates" | "rust" | "swift" | "swift-toolchain";
+        ecosystem:
+          "npm" | "crates" | "rust" | "swift" | "swift-toolchain" | "pypi" | "python-toolchain";
         name: string;
         reason: string;
       }[];

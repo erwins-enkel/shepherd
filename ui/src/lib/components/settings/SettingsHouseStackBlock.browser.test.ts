@@ -12,6 +12,8 @@ const STACK: HouseStack = {
   rustToolchain: true,
   swift: ["apple/swift-nio"],
   swiftToolchain: true,
+  pypi: ["pytest", "ruff"],
+  pythonToolchain: true,
 };
 
 const jsonRes = (body: unknown, status = 200) =>
@@ -59,9 +61,27 @@ describe("SettingsHouseStackBlock", () => {
         rustToolchain: true,
         swift: ["apple/swift-nio"],
         swiftToolchain: true,
+        pypi: ["pytest", "ruff"],
+        pythonToolchain: true,
       },
     });
     await expect.element(checkBtn()).toBeEnabled();
+  });
+
+  it("edits the PyPI list and the CPython toggle", async () => {
+    const calls = stubApi({ ok: false, errors: [] });
+    render(SettingsHouseStackBlock, { payload });
+    const pypi = page.getByRole("textbox", { name: m.settings_house_stack_pypi_label() });
+    await expect.element(pypi).toHaveValue("pytest\nruff");
+    await pypi.fill("pytest\n fastapi ");
+    await page.getByRole("switch", { name: m.settings_house_stack_python_toolchain() }).click();
+    await saveBtn().click();
+    await expect.element(saveBtn()).toBeDisabled();
+    const put = calls.find((c) => c.method === "PUT")!;
+    expect(JSON.parse(put.body).houseStack).toMatchObject({
+      pypi: ["pytest", "fastapi"],
+      pythonToolchain: false,
+    });
   });
 
   it("lists resolved versions", async () => {
@@ -73,6 +93,8 @@ describe("SettingsHouseStackBlock", () => {
       rustToolchain: "1.99.0",
       swift: [{ name: "apple/swift-nio", version: "2.70.1" }],
       swiftToolchain: "6.4.2",
+      pypi: [{ name: "pytest", version: "9.0.2" }],
+      pythonToolchain: "3.14.2",
     });
     render(SettingsHouseStackBlock, { payload });
     await checkBtn().click();
@@ -83,6 +105,8 @@ describe("SettingsHouseStackBlock", () => {
     await expect.element(page.getByText("1.99.0")).toBeVisible();
     await expect.element(page.getByText("2.70.1")).toBeVisible();
     await expect.element(page.getByText("6.4.2")).toBeVisible();
+    await expect.element(page.getByText("9.0.2")).toBeVisible();
+    await expect.element(page.getByText("3.14.2")).toBeVisible();
   });
 
   it("shows per-package errors when resolution fails", async () => {

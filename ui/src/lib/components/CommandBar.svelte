@@ -20,7 +20,7 @@
   import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { swipeBack } from "./swipe-back";
-  import { repoChipRows } from "./queue-strip";
+  import type { RepoChip } from "./queue-strip";
   import { longPress } from "./longpress";
   import {
     arrangeGroups,
@@ -34,7 +34,7 @@
   let {
     sessions,
     sessionsLoaded = false,
-    remoteSessions = [],
+    chips,
     workingBlocked,
     backgroundBusy = {},
     blocks = {},
@@ -52,8 +52,9 @@
     /** A session list has landed (store.sessionsLoaded): only then are pins for sessions that
      *  are gone dropped, so a pre-bootstrap empty list can't wipe them. */
     sessionsLoaded?: boolean;
-    /** Sessions mirrored from connected machines (#2762): they keep a repo filterable too. */
-    remoteSessions?: Session[];
+    /** The page's repo chips (`repoChipRows`): a repo with one — a live session here or on another
+     *  machine (#2762), in any of the chip's checkouts — is filterable. */
+    chips: readonly RepoChip[];
     workingBlocked: Record<string, boolean>;
     backgroundBusy?: Record<string, boolean>;
     blocks?: Record<string, BlockState>;
@@ -186,15 +187,14 @@
       })),
   );
 
-  // A repo can be filtered onto the session list only if it has a chip — a live (non-archived)
-  // session on this machine or another (repoChipRows itself, so the two can't drift).
+  // A repo can be filtered onto the session list only if a chip covers it — a live (non-archived)
+  // session on this machine or another, in that checkout or another of the same repository (the
+  // page's own chips, so the two can't drift; the page filters to the covering chip's key).
   // Filtering a chip-less repo would be pruned by the page (staleFilterRepos) and strand an
   // empty herd, so the secondary action + its hint are gated on this. Keyed on
   // session.repoPath (the realpath'd form), so the repo lookup below must compare r.realPath,
   // not r.path.
-  const liveRepoPaths = $derived(
-    new Set(repoChipRows(sessions, {}, remoteSessions, repos.entries).map((c) => c.repoPath)),
-  );
+  const liveRepoPaths = $derived(new Set(chips.flatMap((c) => [c.repoPath, ...c.paths])));
   const repoRows = $derived<Row[]>(
     repos.entries
       .map((r) => {

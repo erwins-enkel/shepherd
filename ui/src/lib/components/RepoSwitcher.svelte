@@ -5,7 +5,6 @@
   import { getRepoWeb } from "#lib/api.js";
   import type { ForgeKind } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
-  import { basename } from "#lib/basename.js";
   import { projectKeySlug } from "#lib/remote-sessions.js";
   import { projectIcons } from "#lib/projectIcons.svelte.js";
   import { chipRailVisible, chipHasTelemetry, pausedText } from "./queue-strip";
@@ -71,12 +70,17 @@
   // Lone-repo telemetry: one repo with no active filter, carrying drain telemetry.
   // (When that lone repo IS the active filter, the rail shows instead — see railVisible.)
   const loneChip = $derived(chips.length === 1 && chipHasTelemetry(chips[0]) ? chips[0] : null);
-  // The active chip whose detail line shows below the rail — only when exactly one repo is
-  // selected and it has telemetry. A multi-selection shows no single-repo detail band.
+  // The chip whose detail line shows below the rail: the selected one when exactly one repo is
+  // selected and it has telemetry, else a lone chip the rail shows (a combined one, #4426) — so its
+  // line moves under the rail instead of disappearing. A multi-selection shows no detail band.
   const activeChip = $derived(
-    railVisible && repoFilter.size === 1
-      ? (chips.find((c) => repoFilter.has(c.repoPath) && chipHasTelemetry(c)) ?? null)
-      : null,
+    !railVisible
+      ? null
+      : repoFilter.size === 1
+        ? (chips.find((c) => repoFilter.has(c.repoPath) && chipHasTelemetry(c)) ?? null)
+        : repoFilter.size === 0
+          ? loneChip
+          : null,
   );
 
   // ── paused-repo live announcements (derived from chips) ─────────────────────
@@ -85,7 +89,7 @@
       .filter((c) => c.drain?.paused)
       .map((c) =>
         m.repo_drain_paused_announce({
-          repo: basename(c.repoPath),
+          repo: c.label,
           text: pausedText(c.drain!),
         }),
       )
@@ -163,7 +167,16 @@
   let menuPos = $state<{ left: number; top: number } | null>(null);
 
   function repoLabel(chip: RepoChip): string {
-    return basename(chip.repoPath);
+    return chip.label;
+  }
+
+  /** The chip's emoji: the first of its keys that has one (`iconKeys`). */
+  function chipIcon(chip: RepoChip): string | null {
+    for (const key of chip.iconKeys) {
+      const icon = projectIcons.iconFor(key);
+      if (icon) return icon;
+    }
+    return null;
   }
 
   function chipAria(chip: RepoChip, active: boolean, pinned: boolean): string {
@@ -442,7 +455,7 @@
             onclick={(e) => onChipClick(e, chip)}
           >
             <span class="rs-glyph" aria-hidden="true">
-              {projectIcons.iconFor(chip.repoPath) ?? "▣"}
+              {chipIcon(chip) ?? "▣"}
             </span>
             <span class="rs-name">{repoLabel(chip)}</span>
             {#if pinned}

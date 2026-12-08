@@ -69,13 +69,17 @@ export class GiteaForge implements GitForge {
   readonly kind = "gitea" as const;
   readonly mergeMethod: MergeMethod;
   readonly deployWorkflow: string | null;
+  readonly originHost: string | null;
   private readonly base: string;
 
   constructor(
     readonly slug: string,
     private readonly cfg: ForgeConfig,
     private readonly fetchFn: typeof fetch = fetch,
+    /** Host of the clone's `origin` remote. */
+    originHost?: string,
   ) {
+    this.originHost = originHost?.toLowerCase() ?? null;
     this.base = (cfg.baseUrl ?? "").replace(/\/+$/, "");
     this.mergeMethod = cfg.mergeMethod ?? "squash";
     this.deployWorkflow = cfg.deployWorkflow ?? null;

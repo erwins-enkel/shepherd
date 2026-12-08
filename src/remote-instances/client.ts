@@ -32,9 +32,9 @@ export type ProbeOutcome =
       status: "connected";
       info: InstanceIdentity;
       projects: string[];
-      /** Which project (slug) each of the machine's checkouts belongs to, by its path and its
-       *  realpath — its sessions name their checkout by `repoPath`. */
-      repoSlugs: Map<string, string>;
+      /** Which project each of the machine's checkouts belongs to, by its path and its realpath
+       *  — its sessions name their checkout by `repoPath`. Every listed checkout, uncapped. */
+      repoProjects: Map<string, RemoteProject>;
       /** Every checkout the machine lists, slug or not — what a settings source's repo emojis
        *  and repo-bound steers are keyed by (#3967). */
       repos: RemoteRepo[];
@@ -46,12 +46,22 @@ export type ProbeOutcome =
   | ProbeFailure;
 
 /** One checkout a machine lists in `GET /api/repos`, reduced to what names and matches it.
- *  `realPath` is `path` when the machine sends none; `remoteSlug` null = no forge project. */
+ *  `realPath` is `path` when the machine sends none; `remoteSlug` null = no forge project;
+ *  `remoteHost` (lower-case) null = the machine names no host for it (an older release). */
 export interface RemoteRepo {
   name: string;
   path: string;
   realPath: string;
   remoteSlug: string | null;
+  remoteHost: string | null;
+}
+
+/** A checkout's project as the machine's probe reports it: the forge slug and its origin's host,
+ *  both read from the same `GET /api/repos` row. `host` (lower-case) is null when the machine
+ *  names none — an older release. */
+export interface RemoteProject {
+  slug: string;
+  host: string | null;
 }
 
 /** Caps on the repo index kept from a machine's answer: it is untrusted input that is held in
@@ -328,6 +338,7 @@ function parseRemoteRepo(entry: unknown): RemoteRepo | null {
     path,
     realPath: boundedString(entry.realPath) ?? path,
     remoteSlug: boundedString(entry.remoteSlug),
+    remoteHost: remoteHostOf(entry),
   };
 }
 
@@ -347,24 +358,30 @@ export function parseRemoteRepos(entries: readonly unknown[]): RemoteRepo[] {
  *  be matched on. Hidden repos count — hiding is a picker preference, not absence. */
 function projectSlugs(entries: readonly unknown[]): {
   projects: string[];
-  repoSlugs: Map<string, string>;
+  repoProjects: Map<string, RemoteProject>;
 } {
   const slugs: string[] = [];
-  const repoSlugs = new Map<string, string>();
+  const repoProjects = new Map<string, RemoteProject>();
   for (const repo of entries) {
     if (!isRecord(repo) || typeof repo.remoteSlug !== "string" || !repo.remoteSlug) continue;
     slugs.push(repo.remoteSlug);
+    const project = { slug: repo.remoteSlug, host: remoteHostOf(repo) };
     for (const path of [repo.path, repo.realPath]) {
-      if (typeof path === "string" && path) repoSlugs.set(path, repo.remoteSlug);
+      if (typeof path === "string" && path) repoProjects.set(path, project);
     }
   }
-  return { projects: [...new Set(slugs)].sort(), repoSlugs };
+  return { projects: [...new Set(slugs)].sort(), repoProjects };
+}
+
+/** A repo row's `remoteHost`, lower-case, or null when it names none. */
+function remoteHostOf(entry: Record<string, unknown>): string | null {
+  return boundedString(entry.remoteHost)?.toLowerCase() ?? null;
 }
 
 /** The machine's projects by slug, plus every listed checkout (slug or not) as its repo index. */
 function parseProjects(
   body: unknown,
-): { projects: string[]; repoSlugs: Map<string, string>; repos: RemoteRepo[] } | null {
+): { projects: string[]; repoProjects: Map<string, RemoteProject>; repos: RemoteRepo[] } | null {
   if (!isRecord(body) || !Array.isArray(body.repos)) return null;
   const entries = body.repos as unknown[];
   return { ...projectSlugs(entries), repos: parseRemoteRepos(entries) };

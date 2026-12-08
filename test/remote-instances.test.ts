@@ -126,6 +126,7 @@ function fakeShepherd(over: Partial<FakeShepherd> = {}): FakeShepherd {
           path: "/Users/k/repos/shepherd",
           realPath: "/Users/k/repos/shepherd",
           remoteSlug: "erwins-enkel/shepherd",
+          remoteHost: "GitHub.com",
         },
         { name: "scratch", path: "/Users/k/repos/scratch", realPath: "/Users/k/repos/scratch" },
         {
@@ -179,10 +180,10 @@ describe("probeRemote", () => {
         arch: "arm64",
       },
       projects: ["acme/app", "erwins-enkel/shepherd"],
-      repoSlugs: new Map([
-        ["/Users/k/repos/shepherd", "erwins-enkel/shepherd"],
-        ["/Users/k/repos/shepherd-fork", "erwins-enkel/shepherd"],
-        ["/Volumes/work/shepherd-fork", "erwins-enkel/shepherd"],
+      repoProjects: new Map([
+        ["/Users/k/repos/shepherd", { slug: "erwins-enkel/shepherd", host: "github.com" }],
+        ["/Users/k/repos/shepherd-fork", { slug: "erwins-enkel/shepherd", host: null }],
+        ["/Volumes/work/shepherd-fork", { slug: "erwins-enkel/shepherd", host: null }],
       ]),
       repos: [
         {
@@ -190,18 +191,21 @@ describe("probeRemote", () => {
           path: "/Users/k/repos/shepherd",
           realPath: "/Users/k/repos/shepherd",
           remoteSlug: "erwins-enkel/shepherd",
+          remoteHost: "github.com",
         },
         {
           name: "scratch",
           path: "/Users/k/repos/scratch",
           realPath: "/Users/k/repos/scratch",
           remoteSlug: null,
+          remoteHost: null,
         },
         {
           name: "shepherd-fork",
           path: "/Users/k/repos/shepherd-fork",
           realPath: "/Volumes/work/shepherd-fork",
           remoteSlug: "erwins-enkel/shepherd",
+          remoteHost: null,
         },
       ],
       capabilities: null,
@@ -488,7 +492,10 @@ describe("RemoteInstanceService", () => {
       info: { version: "2.1.0" },
       projects: ["acme/app", "erwins-enkel/shepherd"],
     });
-    expect(svc.repoSlugs(REMOTE_ID).get("/Users/k/repos/shepherd")).toBe("erwins-enkel/shepherd");
+    expect(svc.repoProjects(REMOTE_ID).get("/Users/k/repos/shepherd")).toEqual({
+      slug: "erwins-enkel/shepherd",
+      host: "github.com",
+    });
   });
 
   describe("heavy slot (#3553)", () => {
@@ -539,14 +546,32 @@ describe("RemoteInstanceService", () => {
 
   test("each checkout path names its project; unknown before a probe, absent from the summary", async () => {
     const { svc } = setup();
-    expect(svc.repoSlugs(REMOTE_ID).size).toBe(0);
+    expect(svc.repoProjects(REMOTE_ID).size).toBe(0);
     const { instance } = (await svc.connect(connectReq)) as { instance: object };
-    expect([...svc.repoSlugs(REMOTE_ID)]).toEqual([
-      ["/Users/k/repos/shepherd", "erwins-enkel/shepherd"],
-      ["/Users/k/repos/shepherd-fork", "erwins-enkel/shepherd"],
-      ["/Volumes/work/shepherd-fork", "erwins-enkel/shepherd"],
+    expect([...svc.repoProjects(REMOTE_ID)]).toEqual([
+      ["/Users/k/repos/shepherd", { slug: "erwins-enkel/shepherd", host: "github.com" }],
+      ["/Users/k/repos/shepherd-fork", { slug: "erwins-enkel/shepherd", host: null }],
+      ["/Volumes/work/shepherd-fork", { slug: "erwins-enkel/shepherd", host: null }],
     ]);
-    expect(instance).not.toHaveProperty("repoSlugs");
+    expect(instance).not.toHaveProperty("repoProjects");
+  });
+
+  test("slug and host come from the same row for every listed checkout, past the repo-index cap", async () => {
+    const many = Array.from({ length: 1_005 }, (_, i) => ({ name: `r${i}`, path: `/r/${i}` }));
+    const last = {
+      name: "late",
+      path: "/r/late",
+      remoteSlug: "acme/late",
+      remoteHost: "GIT.example.com",
+    };
+    const { svc } = setup(fakeShepherd({ repos: { repos: [...many, last] } }));
+    await svc.connect(connectReq);
+    expect(svc.repoIndex(REMOTE_ID)).toHaveLength(1_000);
+    expect(svc.repoIndex(REMOTE_ID).some((r) => r.path === "/r/late")).toBe(false);
+    expect(svc.repoProjects(REMOTE_ID).get("/r/late")).toEqual({
+      slug: "acme/late",
+      host: "git.example.com",
+    });
   });
 
   test("the repo index lists every usable checkout, kept as last seen; empty before a probe", async () => {
@@ -585,7 +610,13 @@ describe("RemoteInstanceService", () => {
     await svc.connect(connectReq);
     const index = svc.repoIndex(REMOTE_ID);
     expect(index).toHaveLength(1_000);
-    expect(index[0]).toEqual({ name: "d", path: "/d", realPath: "/d", remoteSlug: null });
+    expect(index[0]).toEqual({
+      name: "d",
+      path: "/d",
+      realPath: "/d",
+      remoteSlug: null,
+      remoteHost: null,
+    });
   });
 
   test("a project cloned there is listed at once; only while the machine is connected", async () => {
@@ -596,11 +627,31 @@ describe("RemoteInstanceService", () => {
     svc.noteProject(REMOTE_ID, "acme/new", "/Users/k/repos/new");
     svc.noteProject(REMOTE_ID, "acme/new", "/Users/k/repos/new");
     expect(svc.get(REMOTE_ID)?.projects).toEqual(["acme/app", "acme/new", "erwins-enkel/shepherd"]);
-    expect(svc.repoSlugs(REMOTE_ID).get("/Users/k/repos/new")).toBe("acme/new");
+    expect(svc.repoProjects(REMOTE_ID).get("/Users/k/repos/new")).toEqual({
+      slug: "acme/new",
+      host: null,
+    });
     remote.status = { "/api/me": 401 };
     await svc.check(REMOTE_ID);
     svc.noteProject(REMOTE_ID, "acme/later", "/Users/k/repos/later");
     expect(svc.get(REMOTE_ID)?.projects).not.toContain("acme/later");
+  });
+
+  test("a late noteProject for a checkout the probe already saw keeps the probe's host", async () => {
+    const { svc } = setup();
+    await svc.connect(connectReq);
+    // The clone finished after a probe listed it: same path, same project (any case).
+    svc.noteProject(REMOTE_ID, "Erwins-Enkel/Shepherd", "/Users/k/repos/shepherd");
+    expect(svc.repoProjects(REMOTE_ID).get("/Users/k/repos/shepherd")).toEqual({
+      slug: "erwins-enkel/shepherd",
+      host: "github.com",
+    });
+    // A different project at a probed path is recorded anew, without a host.
+    svc.noteProject(REMOTE_ID, "acme/other", "/Users/k/repos/shepherd");
+    expect(svc.repoProjects(REMOTE_ID).get("/Users/k/repos/shepherd")).toEqual({
+      slug: "acme/other",
+      host: null,
+    });
   });
 
   // ── capabilities and platform release (#2770) ──

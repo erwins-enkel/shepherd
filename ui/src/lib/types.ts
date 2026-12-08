@@ -126,8 +126,11 @@ export interface RepoEntry {
   /** A fork's upstream repository identity (`owner/name`); absent on non-forks. */
   upstreamSlug?: string;
   /** A lightweight checkout's `origin` (`owner/name`), whose forge names no project: matches other
-   *  machines' sessions to it (see `checkoutSlug`); never a dispatch identity like `remoteSlug`. */
+   *  machines' sessions to it (see `checkoutRepo`); never a dispatch identity like `remoteSlug`. */
   originSlug?: string;
+  /** Lower-case host of the `origin` that names this checkout's project (`remoteSlug`, else
+   *  `originSlug`); with the slug, the repository's identity across machines. */
+  remoteHost?: string;
   path: string;
   display: string;
   /** Most-recent session createdAt for this repo; undefined if never used. */
@@ -2420,6 +2423,9 @@ export interface Session {
   /** Mirrored sessions only: the forge slug (`owner/repo`) of the session's project, as `host`'s
    *  repo index names its checkout — how a repo filter here matches it. Absent when unknown. */
   remoteSlug?: string;
+  /** Mirrored sessions only: the lower-case host of that project's origin, from the same index
+   *  entry as `remoteSlug`. Absent when `host` names none (an older release). */
+  remoteHost?: string;
   /** The commit the worktree was actually created on (#2761); absent on rows that predate it. */
   baseCommit?: string | null;
 }
@@ -2486,6 +2492,7 @@ export type RemoteEpic = Epic & {
   connection: SessionConnection;
   drain: DrainStatus;
   remoteSlug?: string;
+  remoteHost?: string;
 };
 
 /** A task sent to a connected machine (#2774), mirrors RemoteDispatchView in
@@ -3525,6 +3532,8 @@ export interface RemoteRepo {
   realPath: string;
   /** Owner-qualified forge identity (`owner/repo`); null when the machine knows no remote. */
   remoteSlug: string | null;
+  /** Lower-case host of that identity's origin; null/absent when the machine names none. */
+  remoteHost?: string | null;
 }
 
 /** The connected machine whose steers and repo emojis this Shepherd uses live (#3967).

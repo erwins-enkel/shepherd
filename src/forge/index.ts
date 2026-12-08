@@ -37,7 +37,8 @@ export function buildIssueUrl(
 }
 
 /** Build a GitForge from a remote URL + forge config map, or null if unsupported.
- *  `deps` optionally supplies the adapter's I/O clients (see {@link ForgeDeps}). */
+ *  `deps` optionally supplies the adapter's I/O clients (see {@link ForgeDeps}). The URL is the
+ *  clone's `origin` (see `detectForge`), so its host is the forge's `originHost`. */
 export function forgeFor(remoteUrl: string, map: ForgeMap, deps?: ForgeDeps): GitForge | null {
   const parsed = parseRemote(remoteUrl);
   if (!parsed) return null;
@@ -53,9 +54,10 @@ export function forgeFor(remoteUrl: string, map: ForgeMap, deps?: ForgeDeps): Gi
       undefined,
       deps?.githubCache,
       { host: parsed.host, fetchFn: deps?.fetchFn },
+      parsed.host,
     );
   if (kind === "local") return null; // local repos have no remote forge
-  return new GiteaForge(parsed.slug, cfg, deps?.fetchFn);
+  return new GiteaForge(parsed.slug, cfg, deps?.fetchFn, parsed.host);
 }
 
 /** Read a named remote's URL for a repo dir, or null if the remote is absent. */
@@ -114,6 +116,7 @@ export function detectForge(repoDir: string, map: ForgeMap, deps?: ForgeDeps): G
         undefined,
         deps?.githubCache,
         { host: upstreamParsed.host, fetchFn: deps?.fetchFn },
+        originParsed.host,
       );
     }
   }

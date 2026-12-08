@@ -24,6 +24,8 @@ vi.mock("#lib/api.js", async (importOriginal) => {
 });
 
 const { default: RepoSwitcher } = await import("./RepoSwitcher.svelte");
+// After the api mock: the icon store loads through #lib/api.
+const { projectIcons } = await import("#lib/projectIcons.svelte.js");
 
 afterEach(() => {
   vi.useRealTimers();
@@ -50,10 +52,76 @@ function drain(partial: Partial<DrainStatus> & { repoPath: string }): DrainStatu
 function chip(partial: Partial<RepoChip> & { repoPath: string }): RepoChip {
   return {
     count: 1,
+    mirrored: 0,
+    paths: partial.repoPath.startsWith("project:") ? [] : [partial.repoPath],
+    repo: null,
+    label: partial.repoPath.split("/").at(-1)!,
+    iconKeys: [partial.repoPath],
     drain: null,
     ...partial,
   };
 }
+
+describe("RepoSwitcher — one chip per forge repository (#4426)", () => {
+  it("shows a lone chip combining this machine and another, with its count, and filters on click", async () => {
+    const onrepofilter = vi.fn();
+    render(RepoSwitcher, {
+      chips: [chip({ repoPath: "/p/app", count: 4, mirrored: 3 })],
+      repoFilter: new Set<string>(),
+      onrepofilter,
+    });
+    const app = page.getByRole("button", { name: m.repo_filter_apply_aria({ repo: "app" }) });
+    await expect.element(app).toBeVisible();
+    expect(app.element().querySelector(".rs-count")?.textContent).toBe("4");
+    await app.click();
+    expect(onrepofilter).toHaveBeenCalledWith("/p/app", false);
+  });
+
+  it("names chips that would read alike by owner, in text and aria label", async () => {
+    render(RepoSwitcher, {
+      chips: [
+        chip({ repoPath: "/p/app", label: "acme/app" }),
+        chip({
+          repoPath: "project:github.com:other/app",
+          label: "other/app",
+          count: 2,
+          mirrored: 2,
+        }),
+      ],
+      repoFilter: new Set<string>(),
+      onrepofilter: () => {},
+    });
+    const acme = page.getByRole("button", { name: m.repo_filter_apply_aria({ repo: "acme/app" }) });
+    const other = page.getByRole("button", {
+      name: m.repo_filter_apply_aria({ repo: "other/app" }),
+    });
+    await expect.element(acme).toMatchTextContent("acme/app");
+    await expect.element(other).toMatchTextContent("other/app");
+  });
+
+  it("shows an emoji saved under a chip's key from before hosts", async () => {
+    const saved = projectIcons.map;
+    projectIcons.apply({ "project:acme/app": "🦊" });
+    try {
+      render(RepoSwitcher, {
+        chips: [
+          chip({
+            repoPath: "project:github.com:acme/app",
+            label: "app",
+            iconKeys: ["project:github.com:acme/app", "project:acme/app"],
+          }),
+          chip({ repoPath: "/p/beta" }),
+        ],
+        repoFilter: new Set<string>(),
+        onrepofilter: () => {},
+      });
+      const app = page.getByRole("button", { name: m.repo_filter_apply_aria({ repo: "app" }) });
+      await expect.element(app).toMatchTextContent("🦊");
+    } finally {
+      projectIcons.apply(saved);
+    }
+  });
+});
 
 describe("RepoSwitcher — filter rail", () => {
   it("renders the rail with a chip per repo (≥2 chips) and no leading 'all' chip", async () => {

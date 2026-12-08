@@ -10,15 +10,18 @@ import {
   mergeTrainLabel,
   pausedText,
   pickRepoSwitchTarget,
-  projectChipKey,
   queueOpenable,
+  repoChipKeyOf,
   repoChipRows,
+  repoFilterScope,
+  successorChipKey,
   nextRepoFilter,
   staleFilterRepos,
   shouldFollowFilterToRepo,
   followRepoFilter,
   unplacedChipKeys,
 } from "./queue-strip";
+import { inRepoFilter, repoResolver, reportedRepo } from "#lib/remote-sessions.js";
 import type { RepoChip } from "./queue-strip";
 import type { BlockState } from "../triage";
 import type { AutoMergeStatus, DrainStatus, Session } from "../types";
@@ -298,6 +301,21 @@ function session(over: Partial<Session>): Session {
   };
 }
 
+/** A chip of one local checkout, as `repoChipRows` builds it for a lone path. */
+function chipOf(repoPath: string, over: Partial<RepoChip> = {}): RepoChip {
+  return {
+    repoPath,
+    count: 1,
+    mirrored: 0,
+    paths: repoPath.startsWith("project:") ? [] : [repoPath],
+    repo: null,
+    label: repoPath.split("/").at(-1)!,
+    iconKeys: [repoPath],
+    drain: null,
+    ...over,
+  };
+}
+
 describe("repoChipRows", () => {
   it("returns empty array when sessions list is empty", () => {
     expect(repoChipRows([], {})).toEqual([]);
@@ -367,6 +385,8 @@ describe("repoChipRows — mirrored sessions", () => {
       connection: { state: "connected", since: 1 },
       ...over,
     });
+  const brief = (chips: RepoChip[]) =>
+    chips.map(({ repoPath, count, drain }) => ({ repoPath, count, drain }));
 
   it("counts every machine's sessions of a project on its local chip", () => {
     const chips = repoChipRows(
@@ -375,7 +395,8 @@ describe("repoChipRows — mirrored sessions", () => {
       [mac("r1", { remoteSlug: "kai/murmur" }), mac("r2", { remoteSlug: "Kai/Murmur" })],
       repos,
     );
-    expect(chips).toEqual([{ repoPath: "/srv/murmur", count: 3, drain: null }]);
+    expect(brief(chips)).toEqual([{ repoPath: "/srv/murmur", count: 3, drain: null }]);
+    expect(chips[0]).toMatchObject({ mirrored: 2, paths: ["/srv/murmur"], label: "murmur" });
   });
 
   it("keeps the chip, keyed by the checkout's realpath, once only other machines run it", () => {
@@ -385,7 +406,8 @@ describe("repoChipRows — mirrored sessions", () => {
       [mac("r1", { remoteSlug: "kai/murmur" }), mac("r2", { remoteSlug: "kai/murmur" })],
       repos,
     );
-    expect(chips).toEqual([{ repoPath: "/srv/murmur", count: 2, drain: null }]);
+    expect(brief(chips)).toEqual([{ repoPath: "/srv/murmur", count: 2, drain: null }]);
+    expect(chips[0]!.paths).toEqual(["/srv/murmur"]);
     expect(staleFilterRepos(new Set(["/srv/murmur"]), chips)).toEqual([]);
   });
 
@@ -396,7 +418,7 @@ describe("repoChipRows — mirrored sessions", () => {
       [mac("r1", { remoteSlug: "kai/murmur" })],
       repos,
     );
-    expect(chips).toEqual([{ repoPath: "/home/k/murmur", count: 2, drain: null }]);
+    expect(brief(chips)).toEqual([{ repoPath: "/home/k/murmur", count: 2, drain: null }]);
   });
 
   it("gives a project only another machine has a chip of its own", () => {
@@ -406,10 +428,11 @@ describe("repoChipRows — mirrored sessions", () => {
       [mac("r1", { remoteSlug: "Acme/App" }), mac("r2", { remoteSlug: "acme/app" })],
       repos,
     );
-    expect(chips).toEqual([
+    expect(brief(chips)).toEqual([
       { repoPath: "/srv/murmur", count: 1, drain: null },
       { repoPath: "project:acme/app", count: 2, drain: null },
     ]);
+    expect(chips[1]).toMatchObject({ paths: [], label: "app", repo: { slug: "Acme/App" } });
   });
 
   it("leaves out a mirrored session without a project and an archived one", () => {
@@ -422,7 +445,7 @@ describe("repoChipRows — mirrored sessions", () => {
     expect(chips).toEqual([]);
   });
 
-  it("counts toward every live checkout of the same project, else the first by realpath", () => {
+  it("puts every live checkout of a project on one chip, keyed by the first; else the first by realpath", () => {
     const twice = [
       ...repos,
       { path: "/home/k/murmur-2", realPath: "/home/k/murmur-2", remoteSlug: "kai/murmur" },
@@ -436,9 +459,8 @@ describe("repoChipRows — mirrored sessions", () => {
       [mac("r1", { remoteSlug: "kai/murmur" })],
       twice,
     );
-    expect(both.map((c) => [c.repoPath, c.count])).toEqual([
-      ["/home/k/murmur-2", 2],
-      ["/srv/murmur", 2],
+    expect(both.map((c) => [c.repoPath, c.count, c.paths])).toEqual([
+      ["/home/k/murmur-2", 3, ["/home/k/murmur-2", "/srv/murmur"]],
     ]);
     const none = repoChipRows([], {}, [mac("r1", { remoteSlug: "kai/murmur" })], twice);
     expect(none.map((c) => [c.repoPath, c.count])).toEqual([["/home/k/murmur-2", 1]]);
@@ -447,52 +469,240 @@ describe("repoChipRows — mirrored sessions", () => {
   it("counts on a lightweight checkout matched by its origin (originSlug)", () => {
     const light = [{ path: "/home/k/light", realPath: "/home/k/light", originSlug: "acct/light" }];
     const chips = repoChipRows([], {}, [mac("r1", { remoteSlug: "Acct/Light" })], light);
-    expect(chips).toEqual([{ repoPath: "/home/k/light", count: 1, drain: null }]);
+    expect(brief(chips)).toEqual([{ repoPath: "/home/k/light", count: 1, drain: null }]);
   });
 
   it("keeps the project chip when the only checkout names no project (escaping symlink)", () => {
     const escaped = [{ path: "/home/k/light", realPath: "/elsewhere/light" }];
     const chips = repoChipRows([], {}, [mac("r1", { remoteSlug: "acct/light" })], escaped);
-    expect(chips).toEqual([{ repoPath: "project:acct/light", count: 1, drain: null }]);
+    expect(brief(chips)).toEqual([{ repoPath: "project:acct/light", count: 1, drain: null }]);
   });
 });
 
-// ─── projectChipKey / unplacedChipKeys: a checkout appearing after page load ──
+// ─── one chip per forge repository, labelled apart when names collide (#4426) ──
 
-describe("projectChipKey", () => {
-  const chip = (repoPath: string): RepoChip => ({ repoPath, count: 1, drain: null });
-  const repos = [
-    { path: "/home/k/murmur", realPath: "/srv/murmur", remoteSlug: "kai/murmur" },
-    { path: "/home/k/light", realPath: "/home/k/light", originSlug: "acct/light" },
-    { path: "/home/k/other", realPath: "/home/k/other", remoteSlug: "kai/other" },
-  ];
+describe("repoChipRows — forge host identity (#4426)", () => {
+  const mac = (id: string, over: Partial<Session> = {}) =>
+    session({
+      id,
+      repoPath: `/Users/k/${id}`,
+      host: { instanceId: "m1", name: "macbook", platform: "macos" },
+      connection: { state: "connected", since: 1 },
+      ...over,
+    });
+  const gh = {
+    path: "/p/app",
+    realPath: "/p/app",
+    remoteSlug: "acme/app",
+    remoteHost: "github.com",
+  };
+  const onGh = (id: string) => mac(id, { remoteSlug: "acme/app", remoteHost: "github.com" });
 
-  it("names the chip of a checkout of the project, whatever the case of the slugs", () => {
-    const chips = [chip("/home/k/other"), chip("/srv/murmur")];
-    expect(projectChipKey("project:Kai/Murmur", chips, repos)).toBe("/srv/murmur");
+  it("one local and three mirrored sessions of one repository: one chip of 4 that selects all", () => {
+    const local = [session({ id: "l1", repoPath: "/p/app" })];
+    const remote = [onGh("r1"), onGh("r2"), onGh("r3")];
+    const resolve = repoResolver([gh], remote);
+    const chips = repoChipRows(local, {}, remote, [gh], resolve);
+    expect(chips.map((c) => [c.repoPath, c.count, c.mirrored, c.label])).toEqual([
+      ["/p/app", 4, 3, "app"],
+    ]);
+    const scope = repoFilterScope(new Set([chips[0]!.repoPath]), chips);
+    const shownLocal = local.filter((s) => scope.has(s.repoPath));
+    const shownRemote = inRepoFilter(remote, scope, [gh], resolve);
+    expect(shownLocal.length + shownRemote.length).toBe(4);
   });
 
-  it("matches a chip keyed by the checkout's raw path too", () => {
-    expect(projectChipKey("project:kai/murmur", [chip("/home/k/murmur")], repos)).toBe(
-      "/home/k/murmur",
+  it("two checkouts of one repository and a mirrored session: one chip of 3 that selects all", () => {
+    const second = { ...gh, path: "/p/app-2", realPath: "/p/app-2" };
+    const local = [
+      session({ id: "l1", repoPath: "/p/app" }),
+      session({ id: "l2", repoPath: "/p/app-2" }),
+    ];
+    const remote = [onGh("r1")];
+    const resolve = repoResolver([gh, second], remote);
+    const chips = repoChipRows(local, {}, remote, [gh, second], resolve);
+    expect(chips.map((c) => [c.repoPath, c.count, c.paths])).toEqual([
+      ["/p/app", 3, ["/p/app", "/p/app-2"]],
+    ]);
+    const scope = repoFilterScope(new Set(["/p/app"]), chips);
+    expect(local.filter((s) => scope.has(s.repoPath)).map((s) => s.id)).toEqual(["l1", "l2"]);
+    expect(inRepoFilter(remote, scope, [gh, second], resolve).map((s) => s.id)).toEqual(["r1"]);
+    // The second checkout's session row toggles the chip it belongs to, so a click turns it off.
+    expect(repoChipKeyOf("/p/app-2", chips)).toBe("/p/app");
+    expect([
+      ...nextRepoFilter(new Set(["/p/app"]), repoChipKeyOf("/p/app-2", chips), false),
+    ]).toEqual([]);
+  });
+
+  it("a host-less session from an older machine joins the chip while its slug has one known host", () => {
+    const remote = [mac("old", { remoteSlug: "acme/app" })];
+    const chips = repoChipRows([session({ id: "l1", repoPath: "/p/app" })], {}, remote, [gh]);
+    expect(chips.map((c) => [c.repoPath, c.count])).toEqual([["/p/app", 2]]);
+  });
+
+  it("with two known hosts, a host-less session keeps a chip of its own, counted and selected there only", () => {
+    const gx = {
+      path: "/p/gx-app",
+      realPath: "/p/gx-app",
+      remoteSlug: "acme/app",
+      remoteHost: "git.example.com",
+    };
+    const local = [
+      session({ id: "l1", repoPath: "/p/app" }),
+      session({ id: "l2", repoPath: "/p/gx-app" }),
+    ];
+    const remote = [mac("old", { remoteSlug: "acme/app" })];
+    const resolve = repoResolver([gh, gx], remote);
+    const chips = repoChipRows(local, {}, remote, [gh, gx], resolve);
+    expect(chips.map((c) => [c.repoPath, c.count])).toEqual([
+      ["/p/app", 1],
+      ["/p/gx-app", 1],
+      ["project:acme/app", 1],
+    ]);
+    const keep = (key: string) => inRepoFilter(remote, new Set([key]), [gh, gx], resolve).length;
+    expect([keep("/p/app"), keep("/p/gx-app"), keep("project:acme/app")]).toEqual([0, 0, 1]);
+    // "/p/gx-app" reads differently, so it keeps its folder name; the two "app" chips share
+    // owner/repo too, so the one with a host names it.
+    expect(chips.map((c) => c.label)).toEqual(["github.com/acme/app", "gx-app", "acme/app"]);
+  });
+
+  it("distinct repositories sharing a name keep their chips, labelled by owner", () => {
+    const remote = [mac("r1", { remoteSlug: "other/app", remoteHost: "github.com" })];
+    const chips = repoChipRows([session({ id: "l1", repoPath: "/p/app" })], {}, remote, [gh]);
+    expect(chips.map((c) => [c.repoPath, c.count, c.label])).toEqual([
+      ["/p/app", 1, "acme/app"],
+      ["project:github.com:other/app", 1, "other/app"],
+    ]);
+    const resolve = repoResolver([gh], remote);
+    expect(inRepoFilter(remote, new Set(["/p/app"]), [gh], resolve)).toEqual([]);
+  });
+
+  it("the same owner/repo on two hosts is two repositories, labelled by host", () => {
+    const remote = [mac("r1", { remoteSlug: "acme/app", remoteHost: "git.example.com" })];
+    const chips = repoChipRows([session({ id: "l1", repoPath: "/p/app" })], {}, remote, [gh]);
+    expect(chips.map((c) => [c.repoPath, c.label])).toEqual([
+      ["/p/app", "github.com/acme/app"],
+      ["project:git.example.com:acme/app", "git.example.com/acme/app"],
+    ]);
+  });
+
+  it("a fork here and its upstream elsewhere stay two chips; a name nobody shares keeps its folder name", () => {
+    const fork = {
+      path: "/p/app",
+      realPath: "/p/app",
+      remoteSlug: "kai/app",
+      remoteHost: "github.com",
+    };
+    const other = {
+      path: "/p/murmur",
+      realPath: "/p/murmur",
+      remoteSlug: "kai/murmur",
+      remoteHost: "github.com",
+    };
+    const local = [
+      session({ id: "l1", repoPath: "/p/app" }),
+      session({ id: "l2", repoPath: "/p/murmur" }),
+    ];
+    const remote = [onGh("r1")];
+    const chips = repoChipRows(local, {}, remote, [fork, other]);
+    expect(chips.map((c) => [c.repoPath, c.label])).toEqual([
+      ["/p/app", "kai/app"],
+      ["/p/murmur", "murmur"],
+      ["project:github.com:acme/app", "acme/app"],
+    ]);
+  });
+
+  it("a host-qualified project chip reads its emoji from before hosts only while that host is sole", () => {
+    const sole = repoChipRows([], {}, [onGh("r1")], []);
+    expect(sole[0]!.iconKeys).toEqual(["project:github.com:acme/app", "project:acme/app"]);
+    const two = repoChipRows(
+      [],
+      {},
+      [
+        onGh("r1"),
+        mac("r2", { remoteSlug: "acme/app", remoteHost: "git.example.com" }),
+        mac("old", { remoteSlug: "acme/app" }),
+      ],
+      [],
+    );
+    expect(two.map((c) => c.iconKeys)).toEqual([
+      ["project:acme/app"],
+      ["project:git.example.com:acme/app"],
+      ["project:github.com:acme/app"],
+    ]);
+  });
+});
+
+// ─── successorChipKey / unplacedChipKeys: a chip that re-keyed ──────────────
+
+describe("successorChipKey", () => {
+  const repos = [
+    {
+      path: "/home/k/murmur",
+      realPath: "/srv/murmur",
+      remoteSlug: "kai/murmur",
+      remoteHost: "github.com",
+    },
+    {
+      path: "/home/k/light",
+      realPath: "/home/k/light",
+      originSlug: "acct/light",
+      remoteHost: "github.com",
+    },
+    {
+      path: "/home/k/other",
+      realPath: "/home/k/other",
+      remoteSlug: "kai/other",
+      remoteHost: "github.com",
+    },
+  ];
+  const resolve = repoResolver(repos, []);
+  const chipFor = (repoPath: string, slug: string, host: string | null = "github.com") =>
+    chipOf(repoPath, { repo: { host, slug } });
+
+  it("names the chip of a checkout of the project, whatever the case of the slugs", () => {
+    const chips = [chipFor("/home/k/other", "kai/other"), chipFor("/srv/murmur", "kai/murmur")];
+    expect(successorChipKey("project:github.com:Kai/Murmur", chips, repos, resolve)).toBe(
+      "/srv/murmur",
     );
   });
 
   it("matches a lightweight checkout by its originSlug", () => {
-    expect(projectChipKey("project:acct/light", [chip("/home/k/light")], repos)).toBe(
+    const chips = [chipFor("/home/k/light", "acct/light")];
+    expect(successorChipKey("project:github.com:acct/light", chips, repos, resolve)).toBe(
       "/home/k/light",
     );
   });
 
-  it("is null while no chip covers the project, and for a checkout path", () => {
-    expect(projectChipKey("project:kai/murmur", [chip("/home/k/other")], repos)).toBeNull();
-    expect(projectChipKey("project:acme/app", [chip("/srv/murmur")], repos)).toBeNull();
-    expect(projectChipKey("/srv/murmur", [chip("/srv/murmur")], repos)).toBeNull();
+  it("moves a pin saved before hosts to the host-qualified chip while the host is sole", () => {
+    const chips = [
+      chipOf("project:github.com:acme/app", { repo: { host: "github.com", slug: "acme/app" } }),
+    ];
+    const sole = repoResolver([], [{ remoteSlug: "acme/app", remoteHost: "github.com" }]);
+    expect(successorChipKey("project:acme/app", chips, [], sole)).toBe(
+      "project:github.com:acme/app",
+    );
+    expect(successorChipKey("project:acme/app", chips, [], reportedRepo)).toBeNull();
+  });
+
+  it("follows a checkout path to the chip that now covers it", () => {
+    const chips = [chipOf("/p/app", { paths: ["/p/app", "/p/app-2"] })];
+    expect(successorChipKey("/p/app-2", chips, [], resolve)).toBe("/p/app");
+  });
+
+  it("is null while the key is itself a chip, or when nothing stands for it", () => {
+    const chips = [
+      chipFor("/srv/murmur", "kai/murmur"),
+      chipOf("project:acme/app", { repo: { host: null, slug: "acme/app" } }),
+    ];
+    expect(successorChipKey("/srv/murmur", chips, repos, resolve)).toBeNull();
+    expect(successorChipKey("project:acme/app", chips, repos, resolve)).toBeNull();
+    expect(successorChipKey("project:github.com:acme/zip", chips, repos, resolve)).toBeNull();
   });
 });
 
 describe("unplacedChipKeys", () => {
-  const chip = (repoPath: string): RepoChip => ({ repoPath, count: 1, drain: null });
+  const chip = (repoPath: string): RepoChip => chipOf(repoPath);
   const repos = [{ path: "/home/k/murmur", realPath: "/srv/murmur" }];
 
   it("lists project keys and paths no repo entry knows; known raw or real paths are placed", () => {
@@ -510,7 +720,7 @@ describe("unplacedChipKeys", () => {
 
 describe("chipRailVisible", () => {
   function chip(repoPath: string): RepoChip {
-    return { repoPath, count: 1, drain: null };
+    return chipOf(repoPath);
   }
   const none: ReadonlySet<string> = new Set();
 
@@ -520,6 +730,20 @@ describe("chipRailVisible", () => {
 
   it("false for 1 chip", () => {
     expect(chipRailVisible([chip("/repos/a")], none)).toBe(false);
+  });
+
+  it("true for a lone chip combining this machine and another, or two checkouts (#4426)", () => {
+    expect(chipRailVisible([chipOf("/repos/a", { count: 4, mirrored: 3 })], none)).toBe(true);
+    expect(
+      chipRailVisible([chipOf("/repos/a", { count: 2, paths: ["/repos/a", "/repos/a2"] })], none),
+    ).toBe(true);
+  });
+
+  it("false for a lone chip of only local or only mirrored sessions", () => {
+    expect(chipRailVisible([chipOf("/repos/a", { count: 3 })], none)).toBe(false);
+    expect(chipRailVisible([chipOf("project:acme/app", { count: 2, mirrored: 2 })], none)).toBe(
+      false,
+    );
   });
 
   it("true for 2 chips", () => {
@@ -555,7 +779,7 @@ describe("chipRailVisible", () => {
 
 describe("chipHasTelemetry", () => {
   function chip(over: Partial<RepoChip>): RepoChip {
-    return { repoPath: "/repos/a", count: 1, drain: null, ...over };
+    return chipOf("/repos/a", over);
   }
 
   it("false when no drain", () => {
@@ -635,7 +859,7 @@ describe("nextRepoFilter", () => {
 
 describe("staleFilterRepos", () => {
   function chip(repoPath: string): RepoChip {
-    return { repoPath, count: 1, drain: null };
+    return chipOf(repoPath);
   }
 
   it("empty when no filter is active", () => {
@@ -732,7 +956,7 @@ describe("pickRepoSwitchTarget", () => {
     ];
     const blocks = { "b-new": block(200), "b-old": block(100) };
     const sel = sessions[0]; // currently on a session in repo a
-    expect(pickRepoSwitchTarget("/repos/b", sessions, blocks, {}, sel)).toBe("b-old");
+    expect(pickRepoSwitchTarget(new Set(["/repos/b"]), sessions, blocks, {}, sel)).toBe("b-old");
   });
 
   it("falls back to the first active (running) session when none are waiting", () => {
@@ -741,7 +965,9 @@ describe("pickRepoSwitchTarget", () => {
       session({ id: "b-idle", repoPath: "/repos/b", status: "idle" }),
       session({ id: "b-run", repoPath: "/repos/b", status: "running" }),
     ];
-    expect(pickRepoSwitchTarget("/repos/b", sessions, {}, {}, sessions[0])).toBe("b-run");
+    expect(pickRepoSwitchTarget(new Set(["/repos/b"]), sessions, {}, {}, sessions[0])).toBe(
+      "b-run",
+    );
   });
 
   it("falls back to the first session in the repo when none are waiting or active", () => {
@@ -750,7 +976,9 @@ describe("pickRepoSwitchTarget", () => {
       session({ id: "b-idle", repoPath: "/repos/b", status: "idle" }),
       session({ id: "b-done", repoPath: "/repos/b", status: "done" }),
     ];
-    expect(pickRepoSwitchTarget("/repos/b", sessions, {}, {}, sessions[0])).toBe("b-idle");
+    expect(pickRepoSwitchTarget(new Set(["/repos/b"]), sessions, {}, {}, sessions[0])).toBe(
+      "b-idle",
+    );
   });
 
   it("excludes a working-while-blocked session from the 'waiting' pick", () => {
@@ -762,9 +990,9 @@ describe("pickRepoSwitchTarget", () => {
     // b-wb blocked earlier (10) but actively working; b-wait blocked later (50) and truly waiting.
     const blocks = { "b-wb": block(10), "b-wait": block(50) };
     // Without the exclusion oldest-blocked b-wb would win; it's working, so b-wait is the real wait.
-    expect(pickRepoSwitchTarget("/repos/b", sessions, blocks, { "b-wb": true }, sessions[0])).toBe(
-      "b-wait",
-    );
+    expect(
+      pickRepoSwitchTarget(new Set(["/repos/b"]), sessions, blocks, { "b-wb": true }, sessions[0]),
+    ).toBe("b-wait");
   });
 
   it("returns null when already on a session in the chosen repo", () => {
@@ -773,18 +1001,30 @@ describe("pickRepoSwitchTarget", () => {
       session({ id: "b2", repoPath: "/repos/b", status: "blocked" }),
     ];
     expect(
-      pickRepoSwitchTarget("/repos/b", sessions, { b2: block(1) }, {}, sessions[0]),
+      pickRepoSwitchTarget(new Set(["/repos/b"]), sessions, { b2: block(1) }, {}, sessions[0]),
     ).toBeNull();
   });
 
   it("returns null when the chosen repo has no session", () => {
     const sessions = [session({ id: "a1", repoPath: "/repos/a" })];
-    expect(pickRepoSwitchTarget("/repos/empty", sessions, {}, {}, sessions[0])).toBeNull();
+    expect(
+      pickRepoSwitchTarget(new Set(["/repos/empty"]), sessions, {}, {}, sessions[0]),
+    ).toBeNull();
+  });
+
+  it("treats every checkout a chip covers as its repo (#4426)", () => {
+    const sessions = [
+      session({ id: "a1", repoPath: "/repos/a", status: "running" }),
+      session({ id: "b2", repoPath: "/repos/b-2", status: "running" }),
+    ];
+    const scope = new Set(["/repos/b", "/repos/b-2"]);
+    expect(pickRepoSwitchTarget(scope, sessions, {}, {}, sessions[0])).toBe("b2");
+    expect(pickRepoSwitchTarget(scope, sessions, {}, {}, sessions[1])).toBeNull();
   });
 
   it("re-targets even with no session previously selected", () => {
     const sessions = [session({ id: "b1", repoPath: "/repos/b", status: "running" })];
-    expect(pickRepoSwitchTarget("/repos/b", sessions, {}, {}, null)).toBe("b1");
+    expect(pickRepoSwitchTarget(new Set(["/repos/b"]), sessions, {}, {}, null)).toBe("b1");
   });
 
   describe("a repo only other machines still run (#2762)", () => {
@@ -801,9 +1041,9 @@ describe("pickRepoSwitchTarget", () => {
         session({ id: "r-old", status: "blocked", updatedAt: 100 }),
         session({ id: "r-shelved", status: "blocked", updatedAt: 50, shelved: true }),
       ];
-      expect(pickRepoSwitchTarget("/repos/b", local, {}, {}, local[0], {}, mirrored(remote))).toBe(
-        "r-old",
-      );
+      expect(
+        pickRepoSwitchTarget(new Set(["/repos/b"]), local, {}, {}, local[0], {}, mirrored(remote)),
+      ).toBe("r-old");
     });
 
     it("then on a running one, then on the first", () => {
@@ -811,16 +1051,16 @@ describe("pickRepoSwitchTarget", () => {
         session({ id: "r-idle", status: "idle" }),
         session({ id: "r-run", status: "running" }),
       ];
-      expect(pickRepoSwitchTarget("/repos/b", local, {}, {}, local[0], {}, mirrored(running))).toBe(
-        "r-run",
-      );
+      expect(
+        pickRepoSwitchTarget(new Set(["/repos/b"]), local, {}, {}, local[0], {}, mirrored(running)),
+      ).toBe("r-run");
       const resting = [
         session({ id: "r-idle", status: "idle" }),
         session({ id: "r-done", status: "done" }),
       ];
-      expect(pickRepoSwitchTarget("/repos/b", local, {}, {}, null, {}, mirrored(resting))).toBe(
-        "r-idle",
-      );
+      expect(
+        pickRepoSwitchTarget(new Set(["/repos/b"]), local, {}, {}, null, {}, mirrored(resting)),
+      ).toBe("r-idle");
     });
 
     it("stays put when a mirrored session of the repo is already open", () => {
@@ -829,7 +1069,15 @@ describe("pickRepoSwitchTarget", () => {
         session({ id: "r-blocked", status: "blocked" }),
       ];
       expect(
-        pickRepoSwitchTarget("/repos/b", local, {}, {}, null, {}, mirrored(remote, "r-idle")),
+        pickRepoSwitchTarget(
+          new Set(["/repos/b"]),
+          local,
+          {},
+          {},
+          null,
+          {},
+          mirrored(remote, "r-idle"),
+        ),
       ).toBeNull();
     });
 
@@ -837,7 +1085,15 @@ describe("pickRepoSwitchTarget", () => {
       const sessions = [...local, session({ id: "b1", repoPath: "/repos/b", status: "idle" })];
       const remote = [session({ id: "r-blocked", status: "blocked" })];
       expect(
-        pickRepoSwitchTarget("/repos/b", sessions, {}, {}, local[0], {}, mirrored(remote)),
+        pickRepoSwitchTarget(
+          new Set(["/repos/b"]),
+          sessions,
+          {},
+          {},
+          local[0],
+          {},
+          mirrored(remote),
+        ),
       ).toBe("b1");
     });
   });

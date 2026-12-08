@@ -1,10 +1,20 @@
-import type { AgentProvider, AutoMergeStatus, DrainStatus, RepoEntry, Session } from "../types";
+import type { AgentProvider, AutoMergeStatus, DrainStatus, Session } from "../types";
 import { m } from "#lib/paraglide/messages.js";
 import { sortBlocked, type BlockState } from "../triage";
 import { displayStatus } from "../display-status";
 import { bootstrapMissingLabel } from "./readiness-greenfield-view";
 import { providerLabel } from "#lib/reviewer-env.js";
-import { checkoutSlug, projectFilterKey, projectKeySlug } from "#lib/remote-sessions.js";
+import { basename } from "#lib/basename.js";
+import {
+  checkoutRepo,
+  type ForgeRepo,
+  type IdentityRepo,
+  projectFilterKey,
+  projectKeyRepo,
+  type RepoResolve,
+  repoResolver,
+  sessionRepo,
+} from "#lib/remote-sessions.js";
 import { capabilityList } from "#lib/placement.js";
 
 /** Enabled drains only, sorted by repo path — the per-repo drain lookup feeding repoChipRows. */
@@ -14,96 +24,211 @@ export function enabledDrains(drain: Record<string, DrainStatus>): DrainStatus[]
     .sort((a, b) => a.repoPath.localeCompare(b.repoPath));
 }
 
-/** One chip in the horizontal repo-filter rail: one entry per repo with ≥1 live
+/** One chip in the horizontal repo-filter rail: one entry per repository with ≥1 live
  *  (non-archived) session, on this machine or another. */
 export interface RepoChip {
-  /** The repo-filter key: a checkout's path, or `project:<slug>` (`projectFilterKey`) for a
-   *  project only other machines have checked out. */
+  /** The repo-filter key: a checkout's path, or `project:…` (`projectFilterKey`) for a repository
+   *  only other machines have checked out. The chip's menu and drain act on this checkout. */
   repoPath: string;
-  /** Count of this repo's live (non-archived) sessions, on every machine. */
+  /** Count of this repository's live (non-archived) sessions, on every machine and checkout. */
   count: number;
+  /** How many of `count` are mirrored from other machines. */
+  mirrored: number;
+  /** The local checkout paths this chip covers — its live checkouts, plus its key when that is a
+   *  path. Selecting the chip scopes the herd to all of them (`repoFilterScope`). */
+  paths: string[];
+  /** The repository, as the view resolves it; null for a checkout without a project. */
+  repo: ForgeRepo | null;
+  /** Display name: the folder name, or — when two chips would read the same — `owner/repo`, or
+   *  `host/owner/repo` when that collides too. */
+  label: string;
+  /** Emoji lookup keys, in order: the key, then for a host-qualified project chip its key from
+   *  before hosts (`project:<slug>`) when that resolves to this chip. */
+  iconKeys: string[];
   /** Enabled drain for this repo, or null. */
   drain: DrainStatus | null;
 }
 
-type ChipRepo = Pick<RepoEntry, "path" | "realPath" | "remoteSlug" | "originSlug">;
+/** One repository's live sessions while the rail is assembled. */
+interface ChipGroup {
+  repo: ForgeRepo | null;
+  paths: Set<string>;
+  count: number;
+  mirrored: number;
+}
 
 /**
- * One chip per repo that currently has ≥1 live session (any status EXCEPT "archived").
- * Sourced from the unfiltered herd `sessions` so the repo filter can scope to
- * idle/blocked/done repos too. Enriched with the repo's enabled drain. Sorted by repoPath.
+ * One chip per repository that currently has ≥1 live session (any status EXCEPT "archived").
+ * Sourced from the unfiltered herd `sessions` so the repo filter can scope to idle/blocked/done
+ * repos too. Enriched with the repo's enabled drain. Sorted by repoPath.
  *
- * Sessions mirrored from connected machines (`remote`, #2762) count where the repo filter shows
- * them (`inRepoFilter`, by project slug): on every chip of a local checkout of their project, or,
- * while none has one, on a chip for its first checkout by realpath. A project no checkout here
- * has gets a chip keyed `project:<slug>`; a session without a known project gets none.
+ * A repository is its forge identity — `owner/repo` and host (`resolve`d for display, the same
+ * resolver the filter uses, so a chip, its count and its selection agree). Every local checkout
+ * of it and every session mirrored from a connected machine (`remote`, #2762) counts on one chip,
+ * keyed by its first live checkout's path; while only other machines run it, by its first checkout
+ * here by realpath; with no checkout here, by `projectFilterKey`. A local session in a checkout
+ * without a project has a chip of its own path; a mirrored session without a project gets none.
  */
 export function repoChipRows(
   sessions: readonly Session[],
   drain: Record<string, DrainStatus>,
   remote: readonly Session[] = [],
-  repos: readonly ChipRepo[] = [],
+  repos: readonly IdentityRepo[] = [],
+  resolve: RepoResolve = repoResolver(repos, remote),
 ): RepoChip[] {
-  const countByRepo = new Map<string, number>();
-  const add = (key: string) => countByRepo.set(key, (countByRepo.get(key) ?? 0) + 1);
-  for (const s of sessions) if (s.status !== "archived") add(s.repoPath);
-  const local = new Set(countByRepo.keys());
-  for (const s of remote) {
-    if (s.status === "archived" || !s.remoteSlug) continue;
-    for (const key of mirroredChipKeys(s.remoteSlug, repos, local)) add(key);
+  const groups = new Map<string, ChipGroup>();
+  const groupOf = (id: string, repo: ForgeRepo | null): ChipGroup => {
+    let group = groups.get(id);
+    if (!group) groups.set(id, (group = { repo, paths: new Set(), count: 0, mirrored: 0 }));
+    return group;
+  };
+  for (const s of sessions) {
+    if (s.status === "archived") continue;
+    const entry = repos.find((r) => r.path === s.repoPath || r.realPath === s.repoPath);
+    const own = entry ? checkoutRepo(entry) : null;
+    const repo = own ? resolve(own) : null;
+    const group = groupOf(repo ? projectFilterKey(repo) : `path:${s.repoPath}`, repo);
+    group.paths.add(s.repoPath);
+    group.count += 1;
   }
-  if (countByRepo.size === 0) return [];
+  for (const s of remote) {
+    const own = s.status === "archived" ? null : sessionRepo(s);
+    if (!own) continue;
+    const repo = resolve(own);
+    const group = groupOf(projectFilterKey(repo), repo);
+    group.count += 1;
+    group.mirrored += 1;
+  }
+  if (groups.size === 0) return [];
 
   const drains = new Map(enabledDrains(drain).map((d) => [d.repoPath, d]));
-
-  return [...countByRepo.entries()]
-    .map(([repoPath, count]) => ({ repoPath, count, drain: drains.get(repoPath) ?? null }))
+  const rows = [...groups.values()].map((group) => {
+    const live = [...group.paths].sort();
+    const repo = group.repo;
+    const key = live[0] ?? firstCheckout(repo!, repos, resolve) ?? projectFilterKey(repo!);
+    const paths = projectKeyRepo(key) === null && !live.includes(key) ? [...live, key] : live;
+    return {
+      repoPath: key,
+      count: group.count,
+      mirrored: group.mirrored,
+      paths,
+      repo,
+      label: "",
+      iconKeys: iconKeysOf(key, repo, resolve),
+      drain: drains.get(key) ?? null,
+    };
+  });
+  const labels = chipLabels(rows);
+  return rows
+    .map((row, i) => ({ ...row, label: labels[i]! }))
     .sort((a, b) => a.repoPath.localeCompare(b.repoPath));
 }
 
-/** The chips a mirrored session of project `slug` counts on: see `repoChipRows`. */
-function mirroredChipKeys(
-  slug: string,
-  repos: readonly ChipRepo[],
-  local: ReadonlySet<string>,
-): string[] {
-  const checkouts = checkoutsOf(slug, repos).sort((a, b) => a.realPath.localeCompare(b.realPath));
-  if (checkouts.length === 0) return [projectFilterKey(slug)];
-  const live = new Set(checkouts.flatMap((r) => [r.realPath, r.path]).filter((p) => local.has(p)));
-  return live.size > 0 ? [...live] : [checkouts[0]!.realPath];
+/** The realpath of this machine's first checkout of `repo` (by realpath), or null. */
+function firstCheckout(
+  repo: ForgeRepo,
+  repos: readonly IdentityRepo[],
+  resolve: RepoResolve,
+): string | null {
+  const want = projectFilterKey(repo);
+  const paths = repos
+    .filter((r) => {
+      const own = checkoutRepo(r);
+      return !!own && projectFilterKey(resolve(own)) === want;
+    })
+    .map((r) => r.realPath)
+    .sort();
+  return paths[0] ?? null;
 }
 
-/** This machine's checkouts of project `slug`, matched by `checkoutSlug`, ignoring case. */
-function checkoutsOf(slug: string, repos: readonly ChipRepo[]): ChipRepo[] {
-  const lower = slug.toLowerCase();
-  return repos.filter((r) => checkoutSlug(r)?.toLowerCase() === lower);
+/** A chip's emoji keys: its own, then — for a host-qualified project chip — its key from before
+ *  hosts, but only when that resolves to this very repository (never while two hosts share it). */
+function iconKeysOf(key: string, repo: ForgeRepo | null, resolve: RepoResolve): string[] {
+  if (!repo?.host || projectKeyRepo(key) === null) return [key];
+  const legacy = { host: null, slug: repo.slug };
+  return projectFilterKey(resolve(legacy)) === key ? [key, projectFilterKey(legacy)] : [key];
+}
+
+/** Each chip's label: its folder name (the key's basename), unless another chip's reads the same
+ *  (ignoring case) — then `owner/repo`, or `host/owner/repo` where that collides too. A chip without
+ *  a project keeps its folder name. */
+function chipLabels(rows: readonly { repoPath: string; repo: ForgeRepo | null }[]): string[] {
+  const collide = (names: readonly string[]) => {
+    const counts = new Map<string, number>();
+    for (const n of names) counts.set(n.toLowerCase(), (counts.get(n.toLowerCase()) ?? 0) + 1);
+    return (name: string) => (counts.get(name.toLowerCase()) ?? 0) > 1;
+  };
+  const bases = rows.map((row) => basename(row.repoPath));
+  const baseCollides = collide(bases);
+  const owned = rows.map((row, i) =>
+    baseCollides(bases[i]!) && row.repo ? row.repo.slug : bases[i]!,
+  );
+  const ownedCollides = collide(owned.filter((_, i) => baseCollides(bases[i]!) && rows[i]!.repo));
+  return rows.map((row, i) => {
+    if (!baseCollides(bases[i]!) || !row.repo) return bases[i]!;
+    return ownedCollides(owned[i]!) && row.repo.host
+      ? `${row.repo.host}/${row.repo.slug}`
+      : owned[i]!;
+  });
+}
+
+/** Whether a chip combines sessions from more than one place: this machine and another, or more
+ *  than one checkout here. */
+function chipCombined(chip: RepoChip): boolean {
+  return chip.paths.length > 1 || (chip.mirrored > 0 && chip.mirrored < chip.count);
+}
+
+/** The key of the chip that covers `path` (its key or one of its checkouts), else `path` itself —
+ *  so a click from a session in a chip's second checkout toggles that chip. */
+export function repoChipKeyOf(path: string, chips: readonly RepoChip[]): string {
+  return chips.find((c) => c.repoPath === path || c.paths.includes(path))?.repoPath ?? path;
+}
+
+/** The herd's repo scope: the selected keys plus every checkout path the selected chips cover, so
+ *  a chip spanning two checkouts shows the sessions of both. Empty when nothing is selected. */
+export function repoFilterScope(
+  repoFilter: ReadonlySet<string>,
+  chips: readonly RepoChip[],
+): ReadonlySet<string> {
+  if (repoFilter.size === 0) return EMPTY_REPO_FILTER;
+  const covered = chips.filter((c) => repoFilter.has(c.repoPath)).flatMap((c) => c.paths);
+  return new Set([...repoFilter, ...covered]);
 }
 
 /**
- * The chip that now stands for a `project:<slug>` key: the first in `chips` keyed by a checkout of
- * that project here (raw path or realpath) — once the repo list learns of a checkout made after
- * the page loaded, its project's chip re-keys to it. Null while none does, or for a checkout path.
+ * The chip that now stands for `key`, a key no chip has any more: the chip whose checkouts include
+ * it (its repository re-keyed after its first checkout went idle), else the chip of the same
+ * repository — a project checked out here since, or a pin saved before hosts (`project:<slug>`)
+ * whose host is now known. Null while `key` is itself a chip, or when nothing stands for it.
  */
-export function projectChipKey(
+export function successorChipKey(
   key: string,
   chips: readonly RepoChip[],
-  repos: readonly ChipRepo[],
+  repos: readonly IdentityRepo[],
+  resolve: RepoResolve,
 ): string | null {
-  const slug = projectKeySlug(key);
-  if (slug === null) return null;
-  const paths = new Set(checkoutsOf(slug, repos).flatMap((r) => [r.path, r.realPath]));
-  return chips.find((c) => paths.has(c.repoPath))?.repoPath ?? null;
+  if (chips.some((c) => c.repoPath === key)) return null;
+  const holder = chips.find((c) => c.paths.includes(key));
+  if (holder) return holder.repoPath;
+  const entry = repos.find((r) => r.path === key || r.realPath === key);
+  const own = projectKeyRepo(key) ?? (entry ? checkoutRepo(entry) : null);
+  if (!own) return null;
+  const want = projectFilterKey(resolve(own));
+  return chips.find((c) => c.repo && projectFilterKey(c.repo) === want)?.repoPath ?? null;
 }
 
 /**
  * Chip keys the repo list cannot place — a project key (no checkout of it known here) or a path no
  * entry names. Either may mean a checkout appeared since the list was read.
  */
-export function unplacedChipKeys(chips: readonly RepoChip[], repos: readonly ChipRepo[]): string[] {
+export function unplacedChipKeys(
+  chips: readonly RepoChip[],
+  repos: readonly IdentityRepo[],
+): string[] {
   const known = new Set(repos.flatMap((r) => [r.path, r.realPath]));
   return chips
     .map((c) => c.repoPath)
-    .filter((key) => projectKeySlug(key) !== null || !known.has(key));
+    .filter((key) => projectKeyRepo(key) !== null || !known.has(key));
 }
 
 /** Shared frozen empty repo filter — the default for every `repoFilter?: ReadonlySet<string>`
@@ -129,12 +254,15 @@ export function nextRepoFilter(
   return new Set([repoPath]);
 }
 
-/** The chip rail renders when ≥2 repos have a live session (real filtering need), OR when
- *  a still-live selected repo remains — so a filter stays visible and can be toggled off,
- *  even after all other repos leave the herd. */
+/** The chip rail renders when ≥2 repos have a live session (real filtering need), when the one
+ *  repo's chip combines sessions from several places (`chipCombined` — its count says they are one
+ *  repository), OR when a still-live selected repo remains — so a filter stays visible and can be
+ *  toggled off, even after all other repos leave the herd. */
 export function chipRailVisible(chips: RepoChip[], repoFilter: ReadonlySet<string>): boolean {
   return (
-    chips.length >= 2 || (repoFilter.size > 0 && chips.some((c) => repoFilter.has(c.repoPath)))
+    chips.length >= 2 ||
+    (chips.length === 1 && chipCombined(chips[0]!)) ||
+    (repoFilter.size > 0 && chips.some((c) => repoFilter.has(c.repoPath)))
   );
 }
 
@@ -204,14 +332,15 @@ export function followRepoFilter(repoFilter: Set<string>, repoPath: string): boo
  * was selected before — now in a *different* repo than the visible list. This chooses,
  * within the chosen repo: a session waiting on the user's answer (oldest-blocked first,
  * excluding working-while-blocked, which is actively running not waiting), else the first
- * active (running) session, else the first session in the repo. A repo only other machines
- * still run picks among its mirrored sessions (`mirrored.sessions`, the caller's
- * `inRepoFilter` of this repo) the same way, by their last update. Returns null when nothing
- * should change — the user is already on a session in this repo (local, or the mirrored
- * `mirrored.selectedId`), the repo has no session, or the best target is already selected.
+ * active (running) session, else the first session in the repo. The repo is the chip's local
+ * checkouts (`repoPaths`, its `repoFilterScope`). A repo only other machines still run picks
+ * among its mirrored sessions (`mirrored.sessions`, the caller's `inRepoFilter` of this repo) the
+ * same way, by their last update. Returns null when nothing should change — the user is already on
+ * a session in this repo (local, or the mirrored `mirrored.selectedId`), the repo has no session,
+ * or the best target is already selected.
  */
 export function pickRepoSwitchTarget(
-  repoFilter: string,
+  repoPaths: ReadonlySet<string>,
   sessions: Session[],
   blocks: Record<string, BlockState>,
   workingBlocked: Record<string, boolean>,
@@ -222,9 +351,9 @@ export function pickRepoSwitchTarget(
     selectedId: null,
   },
 ): string | null {
-  if (selected && selected.repoPath === repoFilter) return null;
+  if (selected && repoPaths.has(selected.repoPath)) return null;
   if (mirrored.sessions.some((s) => s.id === mirrored.selectedId)) return null;
-  const inRepo = sessions.filter((s) => s.repoPath === repoFilter);
+  const inRepo = sessions.filter((s) => repoPaths.has(s.repoPath));
   if (inRepo.length === 0) return pickMirroredTarget(mirrored.sessions);
   const waiting = sortBlocked(inRepo, blocks).find((e) => !workingBlocked[e.session.id])?.session;
   const active = inRepo.find((s) => displayStatus(s, workingBlocked, backgroundBusy) === "running");

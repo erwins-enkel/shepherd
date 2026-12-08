@@ -121,7 +121,7 @@ test("180 s stationary traffic falls by at least half while full changes remain 
     instances: {
       list: () => machines,
       check: async () => machines[0]!,
-      repoSlugs: () => new Map(),
+      repoProjects: () => new Map(),
       noteBatteryPause: () => {},
       noteTrustLoss: () => {},
     },

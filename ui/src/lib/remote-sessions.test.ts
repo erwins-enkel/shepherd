@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   byMachine,
-  checkoutSlug,
+  checkoutRepo,
   inRepoFilter,
   lastKnownLabel,
   machineColorVar,
@@ -14,11 +14,14 @@ import {
   mirroredReviewFeedbackChange,
   platformName,
   projectFilterKey,
+  projectKeyRepo,
   projectKeySlug,
   qualifiedDesig,
   reduceRemoteSessions,
   remoteActionMessage,
   remoteBlocksReadKey,
+  repoResolver,
+  reportedRepo,
 } from "./remote-sessions";
 import { m } from "#lib/paraglide/messages.js";
 import { slotFor } from "./session-pulse";
@@ -28,6 +31,8 @@ const HOST = { instanceId: "m1", name: "MacBook", platform: "macos" };
 const LIVE = { state: "connected" as const, since: 1 };
 const s = (id: string, over: Partial<Session> = {}) =>
   ({ id, desig: "TASK-07", status: "running", host: HOST, connection: LIVE, ...over }) as Session;
+/** A host-less project key, as a machine on an older release names its project. */
+const pk = (slug: string) => projectFilterKey({ host: null, slug });
 
 describe("remote sessions (#2762)", () => {
   test("a mirrored label names its machine, a local one stays bare", () => {
@@ -225,22 +230,26 @@ describe("repo filter", () => {
     s("c", { repoPath: "/Users/k/scratch" }),
   ];
   const ids = (list: Session[]) => list.map((x) => x.id);
+  type Item = { remoteSlug?: string; remoteHost?: string };
+  /** `inRepoFilter` with the view's own resolver over these checkouts and items. */
+  const keep = <T extends Item>(items: T[], filter: Set<string>, rs = repos) =>
+    inRepoFilter(items, filter, rs, repoResolver(rs, items));
 
   test("no repo selected keeps every session", () => {
-    expect(ids(inRepoFilter(mac, new Set(), repos))).toEqual(["a", "b", "c"]);
+    expect(ids(keep(mac, new Set(), repos))).toEqual(["a", "b", "c"]);
   });
 
   test("a selected repo keeps the sessions of its project on other machines", () => {
-    expect(ids(inRepoFilter(mac, new Set(["/home/moe/projects/shepherd"]), repos))).toEqual(["a"]);
+    expect(ids(keep(mac, new Set(["/home/moe/projects/shepherd"]), repos))).toEqual(["a"]);
   });
 
   test("a repo selected by its realpath matches, whatever the case of the slugs", () => {
-    expect(ids(inRepoFilter(mac, new Set(["/srv/app"]), repos))).toEqual(["b"]);
+    expect(ids(keep(mac, new Set(["/srv/app"]), repos))).toEqual(["b"]);
   });
 
   test("a repo or a session without a slug never matches", () => {
-    expect(ids(inRepoFilter(mac, new Set(["/home/moe/projects/scratch"]), repos))).toEqual([]);
-    expect(ids(inRepoFilter(mac, new Set(["/unknown"]), repos))).toEqual([]);
+    expect(ids(keep(mac, new Set(["/home/moe/projects/scratch"]), repos))).toEqual([]);
+    expect(ids(keep(mac, new Set(["/unknown"]), repos))).toEqual([]);
   });
 
   test("a lightweight checkout keeps its project's sessions by its origin (originSlug)", () => {
@@ -252,29 +261,27 @@ describe("repo filter", () => {
       },
     ];
     const sessions = [...mac, s("e", { repoPath: "/Users/k/light", remoteSlug: "Acct/Light" })];
-    expect(ids(inRepoFilter(sessions, new Set(["/home/moe/projects/light"]), light))).toEqual([
-      "e",
-    ]);
+    expect(ids(keep(sessions, new Set(["/home/moe/projects/light"]), light))).toEqual(["e"]);
   });
 
-  test("checkoutSlug names a checkout's project: remoteSlug first, else a lightweight origin", () => {
-    expect(checkoutSlug({ remoteSlug: "a/b", originSlug: "c/d" })).toBe("a/b");
-    expect(checkoutSlug({ originSlug: "c/d" })).toBe("c/d");
-    expect(checkoutSlug({})).toBeUndefined();
+  test("checkoutRepo names a checkout's project: remoteSlug first, else a lightweight origin", () => {
+    expect(
+      checkoutRepo({ remoteSlug: "a/b", originSlug: "c/d", remoteHost: "GitHub.com" }),
+    ).toEqual({ host: "github.com", slug: "a/b" });
+    expect(checkoutRepo({ originSlug: "c/d" })).toEqual({ host: null, slug: "c/d" });
+    expect(checkoutRepo({})).toBeNull();
   });
 
   test("a project key keeps that project's sessions, whatever the case of the slugs", () => {
-    expect(ids(inRepoFilter(mac, new Set([projectFilterKey("ACME/app")]), repos))).toEqual(["b"]);
+    expect(ids(keep(mac, new Set([pk("ACME/app")]), repos))).toEqual(["b"]);
     const other = [...mac, s("d", { repoPath: "/Users/k/murmur", remoteSlug: "kai/murmur" })];
-    expect(ids(inRepoFilter(other, new Set([projectFilterKey("kai/murmur")]), repos))).toEqual([
-      "d",
-    ]);
+    expect(ids(keep(other, new Set([pk("kai/murmur")]), repos))).toEqual(["d"]);
   });
 
   test("a project key and a selected repo combine", () => {
     const other = [...mac, s("d", { repoPath: "/Users/k/murmur", remoteSlug: "kai/murmur" })];
-    const filter = new Set(["/home/moe/projects/shepherd", projectFilterKey("kai/murmur")]);
-    expect(ids(inRepoFilter(other, filter, repos))).toEqual(["a", "d"]);
+    const filter = new Set(["/home/moe/projects/shepherd", pk("kai/murmur")]);
+    expect(ids(keep(other, filter, repos))).toEqual(["a", "d"]);
   });
 
   test("remote epics are kept by their project slug, like mirrored sessions", () => {
@@ -283,15 +290,87 @@ describe("repo filter", () => {
       { parentIssueNumber: 2, remoteSlug: "acme/app" },
       { parentIssueNumber: 3 },
     ];
-    const kept = inRepoFilter(epics, new Set(["/home/moe/projects/shepherd"]), repos);
+    const kept = keep(epics, new Set(["/home/moe/projects/shepherd"]), repos);
     expect(kept.map((e) => e.parentIssueNumber)).toEqual([1]);
-    expect(inRepoFilter(epics, new Set(), repos)).toHaveLength(3);
+    expect(keep(epics, new Set(), repos)).toHaveLength(3);
   });
 
   test("a project key names its slug, lower-cased; a path is no project key", () => {
-    expect(projectFilterKey("Kai/Murmur")).toBe("project:kai/murmur");
-    expect(projectKeySlug(projectFilterKey("Kai/Murmur"))).toBe("kai/murmur");
+    expect(pk("Kai/Murmur")).toBe("project:kai/murmur");
+    expect(projectKeySlug(pk("Kai/Murmur"))).toBe("kai/murmur");
     expect(projectKeySlug("/home/moe/projects/murmur")).toBeNull();
+  });
+});
+
+describe("forge host identity (#4426)", () => {
+  const ids = (list: { id: string }[]) => list.map((x) => x.id);
+  const gh = {
+    path: "/p/app",
+    realPath: "/p/app",
+    remoteSlug: "acme/app",
+    remoteHost: "github.com",
+  };
+  const onGh = s("gh", { remoteSlug: "acme/app", remoteHost: "github.com" });
+  const onGx = s("gx", { remoteSlug: "Acme/App", remoteHost: "git.example.com" });
+  const older = s("old", { remoteSlug: "acme/app" });
+
+  test("a project key names host and slug; a key from before hosts names a host-less identity", () => {
+    const key = projectFilterKey({ host: "git.example.com", slug: "Acme/App" });
+    expect(key).toBe("project:git.example.com:acme/app");
+    expect(projectKeyRepo(key)).toEqual({ host: "git.example.com", slug: "acme/app" });
+    expect(projectKeyRepo("project:acme/app")).toEqual({ host: null, slug: "acme/app" });
+    expect(projectKeyRepo("/p/app")).toBeNull();
+    expect(projectFilterKey({ host: null, slug: "Acme/App" })).toBe("project:acme/app");
+  });
+
+  test("a missing host takes the slug's only known host; two known hosts or none leave it missing", () => {
+    const sole = repoResolver([gh], [older]);
+    expect(sole({ host: null, slug: "ACME/app" })).toEqual({
+      host: "github.com",
+      slug: "ACME/app",
+    });
+    expect(sole({ host: "git.example.com", slug: "acme/app" }).host).toBe("git.example.com");
+    expect(repoResolver([gh], [onGx, older])({ host: null, slug: "acme/app" }).host).toBeNull();
+    expect(repoResolver([], [older])({ host: null, slug: "acme/app" }).host).toBeNull();
+  });
+
+  test("a checkout keeps its own host's sessions, and a host-less one only while its host is sole", () => {
+    const filter = new Set(["/p/app"]);
+    const sole = [onGh, older];
+    expect(ids(inRepoFilter(sole, filter, [gh], repoResolver([gh], sole)))).toEqual(["gh", "old"]);
+    expect(ids(inRepoFilter(sole, filter, [gh], reportedRepo))).toEqual(["gh"]);
+    const both = [onGh, onGx, older];
+    expect(ids(inRepoFilter(both, filter, [gh], repoResolver([gh], both)))).toEqual(["gh"]);
+  });
+
+  test("a project key keeps exactly its identity", () => {
+    const both = [onGh, onGx, older];
+    const resolve = repoResolver([gh], both);
+    const keepKey = (key: string) => ids(inRepoFilter(both, new Set([key]), [gh], resolve));
+    expect(keepKey("project:git.example.com:acme/app")).toEqual(["gx"]);
+    expect(keepKey("project:acme/app")).toEqual(["old"]);
+  });
+
+  test("a frame with repoPath replaces the held identity; one without leaves it", () => {
+    const held = [s("a", { repoPath: "/r", remoteSlug: "acme/app", remoteHost: "github.com" })];
+    const partial = reduceRemoteSessions(held, {
+      event: "session:status",
+      data: { id: "a", status: "idle", host: HOST, connection: LIVE },
+    });
+    expect(partial?.[0]).toMatchObject({ remoteSlug: "acme/app", remoteHost: "github.com" });
+    const withdrawn = reduceRemoteSessions(held, {
+      event: "session:status",
+      data: {
+        id: "a",
+        status: "idle",
+        repoPath: "/r",
+        remoteSlug: "acme/app",
+        host: HOST,
+        connection: LIVE,
+      },
+    });
+    expect(withdrawn?.[0]).toMatchObject({ status: "idle", remoteSlug: "acme/app" });
+    expect(withdrawn?.[0]).not.toHaveProperty("remoteHost");
   });
 });
 

@@ -123,7 +123,7 @@ async function mint(i: Instance) {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const LOCAL_PATH = "/elsewhere/other-name";
-const B_REPOS: LocalRepo[] = [{ path: LOCAL_PATH, realPath: LOCAL_PATH, slug: SLUG }];
+const B_REPOS: LocalRepo[] = [{ path: LOCAL_PATH, realPath: LOCAL_PATH, slug: SLUG, host: null }];
 const A_STEERS = [
   { label: "ship it", text: "ship it", inSteerBar: true, onIssues: false },
   { label: "triage", text: "triage the issue", inSteerBar: false, onIssues: true },
@@ -201,6 +201,7 @@ describe("GET/PUT /api/settings-source", () => {
             path: appPath,
             realPath: realpathSync(appPath),
             remoteSlug: SLUG,
+            remoteHost: null,
           },
         ],
       },

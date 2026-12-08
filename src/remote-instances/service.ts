@@ -28,6 +28,7 @@ import {
   type FetchLike,
   type ProbeFailure,
   type ProbeOutcome,
+  type RemoteProject,
   type RemoteRepo,
   type RemoteTarget,
   getRemoteJson,
@@ -69,7 +70,7 @@ const TOKEN_RE = /^\S{1,1024}$/;
 /** Below this length a 4-character hint gives away too much of an operator-chosen env token. */
 const TOKEN_HINT_MIN_LENGTH = 20;
 
-const NO_REPO_SLUGS: ReadonlyMap<string, string> = new Map();
+const NO_REPO_PROJECTS: ReadonlyMap<string, RemoteProject> = new Map();
 const NO_REPOS: readonly RemoteRepo[] = [];
 
 /** A row as it sits in SQLite. `label` null = show the name the machine reports. */
@@ -148,7 +149,7 @@ interface ProbeState {
   lastSeenAt: number | null;
   info: MachineInfo | null;
   projects: string[] | null;
-  repoSlugs: ReadonlyMap<string, string> | null;
+  repoProjects: ReadonlyMap<string, RemoteProject> | null;
   repos: readonly RemoteRepo[] | null;
   capabilities: CapabilitySnapshot | null;
   update: MachineSelfUpdate | null;
@@ -242,12 +243,15 @@ export function parseLabelPatch(body: unknown): { label: string | null } | { err
 /** What a failed probe keeps from the last successful one ("last seen"). */
 function lastSeen(
   prev: ProbeState | undefined,
-): Pick<ProbeState, "lastSeenAt" | "info" | "projects" | "repoSlugs" | "repos" | "capabilities"> {
+): Pick<
+  ProbeState,
+  "lastSeenAt" | "info" | "projects" | "repoProjects" | "repos" | "capabilities"
+> {
   return {
     lastSeenAt: prev?.lastSeenAt ?? null,
     info: prev?.info ?? null,
     projects: prev?.projects ?? null,
-    repoSlugs: prev?.repoSlugs ?? null,
+    repoProjects: prev?.repoProjects ?? null,
     repos: prev?.repos ?? null,
     capabilities: prev?.capabilities ?? null,
   };
@@ -308,16 +312,17 @@ export class RemoteInstanceService {
     this.apply(row, failure);
   }
 
-  /** Which project (slug) each of the machine's checkout paths belongs to, as of its last
-   *  successful probe; empty until one answered. Kept out of the summary: the session mirror tags
-   *  the machine's sessions with it, so a repo filter here can match them by project. */
-  repoSlugs(instanceId: string): ReadonlyMap<string, string> {
-    return this.states.get(instanceId)?.repoSlugs ?? NO_REPO_SLUGS;
+  /** Which project (slug and host, from one probe row) each of the machine's checkout paths belongs
+   *  to, as of its last successful probe; empty until one answered. Kept out of the summary: the
+   *  session mirror tags the machine's sessions with it, so a repo filter here can match them by
+   *  project. */
+  repoProjects(instanceId: string): ReadonlyMap<string, RemoteProject> {
+    return this.states.get(instanceId)?.repoProjects ?? NO_REPO_PROJECTS;
   }
 
   /** Every checkout the machine listed in its last successful probe (slug or not); empty until one
    *  answered. A settings source (#3967) translates repo emojis and matches repo-bound steers by it,
-   *  so it is kept as last seen like `repoSlugs`. */
+   *  so it is kept as last seen like `repoProjects`. */
   repoIndex(instanceId: string): readonly RemoteRepo[] {
     return this.states.get(instanceId)?.repos ?? NO_REPOS;
   }
@@ -460,14 +465,19 @@ export class RemoteInstanceService {
 
   /** Record a checkout made outside the probe — a task's project cloned there right before the task
    *  was sent — so the machine's summary lists the project now, not after the next probe. Only while
-   *  it is connected; like `noteCapabilities`, no listener is told. */
+   *  it is connected; like `noteCapabilities`, no listener is told. The host is unknown here: a
+   *  probe that already saw this checkout as the same project keeps its entry (and host), any other
+   *  gets none until the next probe reports it. */
   noteProject(instanceId: string, project: string, path: string): void {
     const state = this.states.get(instanceId);
     if (state?.status !== "connected") return;
     const projects = [...new Set([...(state.projects ?? []), project])].sort();
-    const repoSlugs = new Map(state.repoSlugs ?? []);
-    repoSlugs.set(path, project);
-    this.states.set(instanceId, { ...state, projects, repoSlugs });
+    const repoProjects = new Map(state.repoProjects ?? []);
+    const seen = repoProjects.get(path);
+    if (seen?.slug.toLowerCase() !== project.toLowerCase()) {
+      repoProjects.set(path, { slug: project, host: null });
+    }
+    this.states.set(instanceId, { ...state, projects, repoProjects });
   }
 
   /** The machine said on its live socket that its Mac app is about to suspend it on battery. It
@@ -627,7 +637,7 @@ export class RemoteInstanceService {
             lastSeenAt: at,
             info: machineInfo(outcome.info),
             projects: outcome.projects,
-            repoSlugs: outcome.repoSlugs,
+            repoProjects: outcome.repoProjects,
             repos: outcome.repos,
             capabilities: outcome.capabilities,
             update: knownUpdate,

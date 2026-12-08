@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { PushService, type SendFn } from "../src/push";
-import type { FetchLike } from "../src/remote-instances/client";
+import type { FetchLike, RemoteProject } from "../src/remote-instances/client";
 import { attachMirrorPush } from "../src/remote-instances/push-relay";
 import type { RemoteInstanceRow, RemoteInstanceSummary } from "../src/remote-instances/service";
 import { type OpenSocket, RemoteSessionMirror, hostNames } from "../src/remote-instances/sessions";
@@ -84,7 +84,7 @@ function setup(
     drain: opts.drain ?? (() => []),
     epic: opts.epic ?? ((): unknown => new Response(null, { status: 500 })),
     /** What each machine's last probe said its checkout paths belong to. */
-    repoSlugs: new Map<string, Map<string, string>>(),
+    repoProjects: new Map<string, Map<string, RemoteProject>>(),
   };
   const sockets: FakeSocket[] = [];
   const terminals: { url: string; headers: Record<string, string>; closed: boolean }[] = [];
@@ -124,7 +124,7 @@ function setup(
         checks.push(id);
         return null;
       },
-      repoSlugs: (id) => state.repoSlugs.get(id) ?? new Map(),
+      repoProjects: (id) => state.repoProjects.get(id) ?? new Map(),
       noteBatteryPause: (id) => pauses.push(id),
       noteTrustLoss: () => {},
     },
@@ -299,11 +299,19 @@ describe("session mirror", () => {
         { ...s2, repoPath: "/Users/k/scratch" },
       ],
     });
-    t.state.repoSlugs.set(B, new Map([["/Users/k/shepherd", "erwins-enkel/shepherd"]]));
+    t.state.repoProjects.set(
+      B,
+      new Map([["/Users/k/shepherd", { slug: "erwins-enkel/shepherd", host: "github.com" }]]),
+    );
     const socket = await t.live();
     const [known, unknown] = t.mirror.list();
-    expect(known).toMatchObject({ id: S1, remoteSlug: "erwins-enkel/shepherd" });
+    expect(known).toMatchObject({
+      id: S1,
+      remoteSlug: "erwins-enkel/shepherd",
+      remoteHost: "github.com",
+    });
     expect(unknown).not.toHaveProperty("remoteSlug");
+    expect(unknown).not.toHaveProperty("remoteHost");
     expect(t.mirror.session(S1)?.remoteSlug).toBe("erwins-enkel/shepherd");
     t.events.length = 0;
     const s3 = { id: S3, desig: "TASK-09", name: "new", status: "running" };
@@ -312,14 +320,45 @@ describe("session mirror", () => {
       "session:new",
       expect.objectContaining({ id: S3, remoteSlug: "erwins-enkel/shepherd" }),
     ]);
-    // A slug the machine itself sends is dropped (#3338); only the repo index names a project.
+    // A slug or host the machine itself sends is dropped (#3338); only the repo index names one.
     t.events.length = 0;
     const s4 = "5f0e8a52-1c2d-4e3f-8a4b-000000000004";
-    send(socket, "session:new", { ...s3, id: s4, remoteSlug: "evil/forged" });
+    send(socket, "session:new", {
+      ...s3,
+      id: s4,
+      remoteSlug: "evil/forged",
+      remoteHost: "evil.example",
+    });
     expect(t.events).toHaveLength(1);
     expect(t.events[0]![1]).toMatchObject({ id: s4 });
     expect(t.events[0]![1]).not.toHaveProperty("remoteSlug");
+    expect(t.events[0]![1]).not.toHaveProperty("remoteHost");
     expect(t.mirror.session(s4)).not.toHaveProperty("remoteSlug");
+    expect(t.mirror.session(s4)).not.toHaveProperty("remoteHost");
+  });
+
+  test("a relayed frame with repoPath states the current identity; one without states none", async () => {
+    const t = setup({ snapshot: () => [{ ...s1, repoPath: "/Users/k/shepherd" }] });
+    t.state.repoProjects.set(
+      B,
+      new Map([["/Users/k/shepherd", { slug: "acme/app", host: "github.com" }]]),
+    );
+    const socket = await t.live();
+    expect(t.mirror.session(S1)).toMatchObject({
+      remoteSlug: "acme/app",
+      remoteHost: "github.com",
+    });
+    // The next probe still names the project but no longer its host: the identity is withdrawn.
+    t.state.repoProjects.set(B, new Map([["/Users/k/shepherd", { slug: "acme/app", host: null }]]));
+    t.mirror.sync(B);
+    t.events.length = 0;
+    send(socket, "session:status", { id: S1, status: "idle", repoPath: "/Users/k/shepherd" });
+    send(socket, "session:status", { id: S1, status: "running" });
+    const frames = t.events.filter(([e]) => e === "session:status").map(([, d]) => d);
+    expect(frames[0]).toMatchObject({ id: S1, remoteSlug: "acme/app" });
+    expect(frames[0]).not.toHaveProperty("remoteHost");
+    expect(frames[1]).not.toHaveProperty("remoteSlug");
+    expect(frames[1]).not.toHaveProperty("remoteHost");
   });
 
   test("machine-wide, malformed and already-mirrored input is ignored", async () => {
@@ -596,10 +635,17 @@ describe("epics a machine leads", () => {
         return epicOf(42);
       },
     });
-    t.state.repoSlugs.set(B, new Map([[REPO, "acme/app"]]));
+    t.state.repoProjects.set(B, new Map([[REPO, { slug: "acme/app", host: "github.com" }]]));
     await t.live();
     const expected = [
-      { ...epicOf(42), drain: drainOf(42), remoteSlug: "acme/app", host, connection },
+      {
+        ...epicOf(42),
+        drain: drainOf(42),
+        remoteSlug: "acme/app",
+        remoteHost: "github.com",
+        host,
+        connection,
+      },
     ];
     expect(t.mirror.epics()).toEqual(expected);
     expect(epicEvents(t)).toEqual([["remote:epics", { instanceId: B, epics: expected }]]);
@@ -620,10 +666,11 @@ describe("epics a machine leads", () => {
     expect(t.mirror.epics()).toEqual([]);
     const u = setup({
       drain: () => [drainOf(42)],
-      epic: () => ({ ...epicOf(42), remoteSlug: "evil/x" }),
+      epic: () => ({ ...epicOf(42), remoteSlug: "evil/x", remoteHost: "evil.example" }),
     });
     await u.live();
     expect(u.mirror.epics()[0]).not.toHaveProperty("remoteSlug");
+    expect(u.mirror.epics()[0]).not.toHaveProperty("remoteHost");
   });
 
   test("drain:status starts and ends a led epic; epic:update replaces only the led one", async () => {

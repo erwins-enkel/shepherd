@@ -22,15 +22,22 @@ const A_REPOS: RemoteRepo[] = [
     path: "/a/shepherd",
     realPath: "/real/a/shepherd",
     remoteSlug: "Erwins-Enkel/Shepherd",
+    remoteHost: null,
   },
-  { name: "scratch", path: "/a/scratch", realPath: "/a/scratch", remoteSlug: null },
-  { name: "app", path: "/a/app", realPath: "/a/app", remoteSlug: "acme/app" },
+  {
+    name: "scratch",
+    path: "/a/scratch",
+    realPath: "/a/scratch",
+    remoteSlug: null,
+    remoteHost: null,
+  },
+  { name: "app", path: "/a/app", realPath: "/a/app", remoteSlug: "acme/app", remoteHost: null },
 ];
 
 const LOCAL: LocalRepo[] = [
-  { path: "/b/sheep", realPath: "/real/b/sheep", slug: "erwins-enkel/shepherd" },
-  { path: "/b/other", realPath: "/b/other", slug: "acme/other" },
-  { path: "/b/loose", realPath: "/b/loose", slug: null },
+  { path: "/b/sheep", realPath: "/real/b/sheep", slug: "erwins-enkel/shepherd", host: null },
+  { path: "/b/other", realPath: "/b/other", slug: "acme/other", host: null },
+  { path: "/b/loose", realPath: "/b/loose", slug: null, host: null },
 ];
 
 const steer = (label: string): Steer => ({
@@ -95,7 +102,13 @@ describe("translateIcons", () => {
   test("an exact source key always wins over an alias; aliases are first-wins", () => {
     const repos: RemoteRepo[] = [
       ...A_REPOS,
-      { name: "fork", path: "/a/fork", realPath: "/a/fork", remoteSlug: "erwins-enkel/shepherd" },
+      {
+        name: "fork",
+        path: "/a/fork",
+        realPath: "/a/fork",
+        remoteSlug: "erwins-enkel/shepherd",
+        remoteHost: null,
+      },
     ];
     const out = translateIcons(
       { "/a/shepherd": "🐑", "/a/fork": "🍴", "/b/sheep": "🌲", "project:acme/app": "📦" },
@@ -142,7 +155,13 @@ describe("sourceIconKeys", () => {
   test("two checkouts of one project: a pick replaces the shown emoji, a clear removes them all", () => {
     const repos: RemoteRepo[] = [
       ...A_REPOS,
-      { name: "dup", path: "/a/dup", realPath: "/a/dup", remoteSlug: "erwins-enkel/shepherd" },
+      {
+        name: "dup",
+        path: "/a/dup",
+        realPath: "/a/dup",
+        remoteSlug: "erwins-enkel/shepherd",
+        remoteHost: null,
+      },
     ];
     // The source lists /a/shepherd first, but /a/dup's emoji is the one shown here.
     const map = { "/a/dup": "🌲", "/a/shepherd": "🐑" };
@@ -153,6 +172,118 @@ describe("sourceIconKeys", () => {
     // none shown yet: the first checkout; a clear of nothing is a harmless clear of it
     expect(keys("/b/sheep", "🐐", {}, repos)).toEqual(["/a/shepherd"]);
     expect(keys("/b/sheep", "", {}, repos)).toEqual(["/a/shepherd"]);
+  });
+});
+
+describe("forge hosts: reported identities write, inferred ones only show (#4426)", () => {
+  const src = (
+    path: string,
+    slug: string | null,
+    host: string | null,
+    realPath = path,
+  ): RemoteRepo => ({
+    name: path.split("/").at(-1)!,
+    path,
+    realPath,
+    remoteSlug: slug,
+    remoteHost: host,
+  });
+  const LOCAL_GH: LocalRepo = {
+    path: "/home/k/app",
+    realPath: "/home/k/app",
+    slug: "acme/app",
+    host: "github.com",
+  };
+
+  test("every key that writes an emoji shows the emoji it writes", () => {
+    const repos = [src("/s/old", "acme/app", null), src("/s/gh", "acme/app", "github.com")];
+    const locals = [LOCAL_GH, ...LOCAL];
+    const map = { "/s/old": "🍌", "/s/gh": "🍎", "/a/shepherd": "🐑" };
+    const shown = translateIcons(map, [...repos, ...A_REPOS], locals);
+    const keys = [...Object.keys(shown), "/home/k/app", "/b/sheep", "project:acme/app"];
+    for (const key of keys) {
+      const written = sourceIconKeys(key, "🐐", map, [...repos, ...A_REPOS], locals);
+      if (written && Object.hasOwn(map, written[0]!)) {
+        expect(shown[key]).toBe(map[written[0]! as keyof typeof map]);
+      }
+    }
+  });
+
+  test("an emoji inferred onto a local checkout from an older source shows, but is never written", () => {
+    const repos = [src("/s/old", "acme/app", null)];
+    const map = { "/s/old": "🍌" };
+    // The only host known for acme/app is the local checkout's: the host-less entry shows there.
+    expect(translateIcons(map, repos, [LOCAL_GH])["/home/k/app"]).toBe("🍌");
+    expect(sourceIconKeys("/home/k/app", "", map, repos, [LOCAL_GH])).toBeNull();
+    expect(sourceIconKeys("/home/k/app", "🍇", map, repos, [LOCAL_GH])).toBeNull();
+  });
+
+  test("a reported checkout's emoji wins over an earlier inferred one, and only it is cleared", () => {
+    const repos = [src("/s/old", "acme/app", null), src("/s/gh", "acme/app", "github.com")];
+    const map: Record<string, string> = { "/s/old": "🍌", "/s/gh": "🍎" };
+    expect(translateIcons(map, repos, [LOCAL_GH])["/home/k/app"]).toBe("🍎");
+    expect(sourceIconKeys("/home/k/app", "", map, repos, [LOCAL_GH])).toEqual(["/s/gh"]);
+    delete map["/s/gh"];
+    // A reported checkout still names the key, so the inferred emoji stays hidden.
+    const after = translateIcons(map, repos, [LOCAL_GH]);
+    expect(after["/home/k/app"]).toBeUndefined();
+    expect(after["/s/old"]).toBe("🍌");
+  });
+
+  test("a path both machines use for different repositories shows and writes no source emoji", () => {
+    const repos = [
+      src("/home/k/app", "acme/app", "git.example.com"),
+      src("/s/gh", "acme/app", "github.com"),
+    ];
+    const map = { "/home/k/app": "🍌", "/s/gh": "🍎" };
+    const out = translateIcons(map, repos, [LOCAL_GH]);
+    expect(out).not.toHaveProperty("/home/k/app");
+    expect(out["project:git.example.com:acme/app"]).toBe("🍌");
+    expect(out["project:github.com:acme/app"]).toBe("🍎");
+    expect(sourceIconKeys("/home/k/app", "", map, repos, [LOCAL_GH])).toBeNull();
+    expect(sourceIconKeys("/home/k/app", "🍇", map, repos, [LOCAL_GH])).toBeNull();
+  });
+
+  test("a path both machines use for the same repository reads and writes that checkout", () => {
+    const shared = src("/home/k/app", "acme/app", null, "/real/app");
+    const repos = [shared, src("/s/gh", "acme/app", "github.com")];
+    const map = { "/s/gh": "🍎" };
+    expect(sourceIconKeys("/home/k/app", "🍇", map, repos, [LOCAL_GH])).toEqual(["/home/k/app"]);
+    expect(sourceIconKeys("/home/k/app", "", map, repos, [LOCAL_GH])).toEqual(["/home/k/app"]);
+    expect(translateIcons(map, repos, [LOCAL_GH])["/home/k/app"]).toBeUndefined();
+  });
+
+  test("a shared path's emoji stored only under the checkout's other path form shows and is written there", () => {
+    const repos = [src("/home/k/app", "acme/app", null, "/real/app")];
+    const map = { "/real/app": "🍐" };
+    expect(translateIcons(map, repos, [LOCAL_GH])["/home/k/app"]).toBe("🍐");
+    expect(sourceIconKeys("/home/k/app", "🍇", map, repos, [LOCAL_GH])).toEqual(["/real/app"]);
+    expect(sourceIconKeys("/home/k/app", "", map, repos, [LOCAL_GH])).toEqual(["/real/app"]);
+  });
+
+  test("both path forms stored: the exact key shows, and a pick writes only that key", () => {
+    const repos = [src("/home/k/app", "acme/app", null, "/real/app")];
+    const map = { "/real/app": "🍋", "/home/k/app": "🍐" };
+    expect(translateIcons(map, repos, [LOCAL_GH])["/home/k/app"]).toBe("🍐");
+    expect(sourceIconKeys("/home/k/app", "🍇", map, repos, [LOCAL_GH])).toEqual(["/home/k/app"]);
+    const picked = { ...map, "/home/k/app": "🍇" };
+    expect(translateIcons(picked, repos, [LOCAL_GH])["/home/k/app"]).toBe("🍇");
+    expect(picked["/real/app"]).toBe("🍋");
+    expect(sourceIconKeys("/home/k/app", "", map, repos, [LOCAL_GH])).toEqual([
+      "/real/app",
+      "/home/k/app",
+    ]);
+  });
+
+  test("mixed-version clear: a host-less key never reaches a host-qualified checkout", () => {
+    const repos = [
+      src("/s/gh", "acme/app", "github.com"),
+      src("/s/gx", "acme/app", "git.example.com"),
+    ];
+    const map = { "/s/gh": "🍎", "/s/gx": "🍌" };
+    expect(sourceIconKeys("project:acme/app", "", map, repos, [])).toBeNull();
+    expect(sourceIconKeys("project:github.com:acme/app", "", map, repos, [])).toEqual(["/s/gh"]);
+    expect(translateIcons(map, repos, [])).not.toHaveProperty("project:acme/app");
   });
 });
 
@@ -184,7 +315,7 @@ interface FakeMachine {
   fail: Record<string, number>;
 }
 
-function setup(opts: { store?: SessionStore; insert?: boolean } = {}) {
+function setup(opts: { store?: SessionStore; insert?: boolean; localRepos?: LocalRepo[] } = {}) {
   const store = opts.store ?? new SessionStore(":memory:");
   for (const [id, url] of opts.insert === false
     ? []
@@ -258,7 +389,7 @@ function setup(opts: { store?: SessionStore; insert?: boolean } = {}) {
     store,
     instances,
     emit: (event, data) => events.push([event, data]),
-    localRepos: () => LOCAL,
+    localRepos: () => opts.localRepos ?? LOCAL,
     localSteers: () => local.steers,
     localIcons: () => local.icons,
     fetch,
@@ -434,11 +565,56 @@ describe("SettingsSourceService", () => {
     expect(t.calls.length).toBe(before);
   });
 
+  test("a change on a path both machines use for different repositories is refused untouched", async () => {
+    const local: LocalRepo = {
+      path: "/home/k/app",
+      realPath: "/home/k/app",
+      slug: "acme/app",
+      host: "github.com",
+    };
+    const t = setup({ localRepos: [local] });
+    t.repoIndex.set(A, [
+      {
+        name: "app",
+        path: "/home/k/app",
+        realPath: "/home/k/app",
+        remoteSlug: "acme/app",
+        remoteHost: "git.example.com",
+      },
+      {
+        name: "gh",
+        path: "/s/gh",
+        realPath: "/s/gh",
+        remoteSlug: "acme/app",
+        remoteHost: "github.com",
+      },
+    ]);
+    t.machines.get(A)!.icons = { "/home/k/app": "🍌", "/s/gh": "🍎" };
+    t.svc.set(A);
+    await flush();
+    const before = t.calls.length;
+    for (const emoji of ["", "🍇"]) {
+      expect(await t.svc.putIcon("/home/k/app", emoji)).toEqual({
+        ok: false,
+        status: 409,
+        code: "settings_source_no_repo",
+      });
+    }
+    expect(t.calls.length).toBe(before);
+    expect(t.machines.get(A)!.icons).toEqual({ "/home/k/app": "🍌", "/s/gh": "🍎" });
+  });
+
   test("two source checkouts of one project: a pick changes the shown emoji, a clear removes it", async () => {
     const t = setup();
     t.repoIndex.set(A, [
       ...A_REPOS,
-      { name: "dup", path: "/a/dup", realPath: "/a/dup", remoteSlug: "erwins-enkel/shepherd" },
+      {
+        name: "dup",
+        path: "/a/dup",
+        realPath: "/a/dup",
+        remoteSlug: "erwins-enkel/shepherd",
+        remoteHost: null,
+      },
     ]);
     t.machines.get(A)!.icons = { "/a/dup": "🌲", "/a/shepherd": "🐑" };
     t.svc.set(A);
@@ -597,7 +773,13 @@ describe("SettingsSourceService", () => {
     t.svc.set(A);
     await flush();
     const moved: RemoteRepo[] = [
-      { name: "shepherd", path: "/a/shepherd", realPath: "/a/shepherd", remoteSlug: "acme/other" },
+      {
+        name: "shepherd",
+        path: "/a/shepherd",
+        realPath: "/a/shepherd",
+        remoteSlug: "acme/other",
+        remoteHost: null,
+      },
     ];
     t.repoIndex.set(A, moved);
     t.change(A);

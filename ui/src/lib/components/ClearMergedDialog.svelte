@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { RepoEntry, Session } from "#lib/types.js";
+  import type { Session } from "#lib/types.js";
   import { dialog } from "#lib/a11yDialog.js";
   import { m } from "#lib/paraglide/messages.js";
   import { basename } from "#lib/basename.js";
-  import { qualifiedDesig } from "#lib/remote-sessions.js";
+  import { type IdentityRepo, qualifiedDesig, type RepoResolve } from "#lib/remote-sessions.js";
   import {
     probeCaution,
     scopeClearMerged,
@@ -17,11 +17,13 @@
     probes,
     repoFilter,
     repos,
+    resolve,
     onclose,
     onconfirm,
   }: {
     /** Every merged session the server would clear, across all repos — those on connected machines
-     *  (#2765) included, labelled with their machine. */
+     *  (#2765) included, labelled with their machine. Current rows: the page maps each merged id to
+     *  its live session, so an identity change re-scopes the open dialog. */
     sessions: Session[];
     /** Leftover subprocesses per listed session id, totalled over the batch each action clears. */
     leftovers: Record<string, number>;
@@ -34,13 +36,18 @@
     repoFilter: ReadonlySet<string>;
     /** This host's repos: their project slugs keep another machine's sessions under the filter,
      *  as the herd does. */
-    repos: readonly Pick<RepoEntry, "path" | "realPath" | "remoteSlug">[];
+    repos: readonly IdentityRepo[];
+    /** The herd's identity resolver, for the hidden repos' summary only — the default batch is
+     *  matched by reported identities. */
+    resolve: RepoResolve;
     onclose: () => void;
-    /** Clear the given sessions (worktree + agent + merged branch). */
-    onconfirm: (ids: string[]) => void;
+    /** Clear the given sessions (worktree + agent + merged branch). `scope` is the repo scope the
+     *  default action was chosen under, so the page re-checks the batch against it right before
+     *  each request; null for "all". */
+    onconfirm: (ids: string[], scope: ReadonlySet<string> | null) => void;
   } = $props();
 
-  const scope = $derived(scopeClearMerged(sessions, repoFilter, repos));
+  const scope = $derived(scopeClearMerged(sessions, repoFilter, repos, resolve));
   const filterName = $derived(
     repoFilter.size === 1
       ? basename([...repoFilter][0]!)
@@ -167,7 +174,11 @@
           onmouseleave={() => (armed = false)}
           onfocus={() => (armed = true)}
           onblur={() => (armed = false)}
-          onclick={() => onconfirm(sessions.map((s) => s.id))}
+          onclick={() =>
+            onconfirm(
+              sessions.map((s) => s.id),
+              null,
+            )}
         >
           {m.clearmerged_confirm_all({ count: sessions.length })}
         </button>
@@ -176,7 +187,11 @@
         type="button"
         class="run"
         disabled={scope.inside.length === 0}
-        onclick={() => onconfirm(scope.inside.map((s) => s.id))}
+        onclick={() =>
+          onconfirm(
+            scope.inside.map((s) => s.id),
+            repoFilter,
+          )}
       >
         {m.clearmerged_confirm({ count: scope.inside.length })}
       </button>

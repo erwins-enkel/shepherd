@@ -1570,10 +1570,35 @@ test("GET /api/repos prefers originSlug, falls back to slug, omits remoteSlug wi
     expect(slugOnlyRepo).not.toHaveProperty("upstreamSlug");
     expect(noRemoteRepo).toBeDefined();
     expect(noRemoteRepo).not.toHaveProperty("remoteSlug");
+    expect(noRemoteRepo).not.toHaveProperty("remoteHost");
     expect([...calls.values()].every((count) => count === 1)).toBe(true);
   } finally {
     rmSync(noRemoteRoot, { recursive: true, force: true });
     rmSync(slugOnlyRoot, { recursive: true, force: true });
+  }
+});
+
+test("GET /api/repos reports each checkout's origin host, so one slug on github.com and an Enterprise host stays two repositories", async () => {
+  const gheRoot = mkdtempSync(join(config.repoRoot, "shepherd-srv-ghe-"));
+  const deps = makeDeps();
+  deps.resolveForge = (repoPath) =>
+    repoPath === tmpRoot
+      ? ({ slug: "acme/app", originHost: "github.com" } as GitForge)
+      : repoPath === gheRoot
+        ? ({ slug: "acme/app", originHost: "ghe.example.com" } as GitForge)
+        : null;
+  try {
+    const repos = await listedRepos(deps);
+    expect(repos.find((r) => r.path === tmpRoot)).toMatchObject({
+      remoteSlug: "acme/app",
+      remoteHost: "github.com",
+    });
+    expect(repos.find((r) => r.path === gheRoot)).toMatchObject({
+      remoteSlug: "acme/app",
+      remoteHost: "ghe.example.com",
+    });
+  } finally {
+    rmSync(gheRoot, { recursive: true, force: true });
   }
 });
 
@@ -1604,7 +1629,7 @@ test("GET /api/repos names a lightweight checkout's project by its origin (origi
   try {
     const repos = await listedRepos(deps);
     const light = repos.find((r) => r.path === lightRoot);
-    expect(light).toMatchObject({ originSlug: "acct/light" });
+    expect(light).toMatchObject({ originSlug: "acct/light", remoteHost: "github.com" });
     expect(light).not.toHaveProperty("remoteSlug");
     const forgeRepo = repos.find((r) => r.path === tmpRoot);
     expect(forgeRepo).toMatchObject({ remoteSlug: "account/ordinary-project" });

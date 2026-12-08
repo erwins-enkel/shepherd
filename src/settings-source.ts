@@ -10,7 +10,7 @@
  * steers and emojis — read-only, since a write that cannot reach the machine is refused.
  *
  * Emojis are keyed by checkout path, which differs between machines; they are carried over by
- * forge slug (`translateIcons`, `sourceIconKeys`). Every request to the source carries
+ * forge project — slug and host (`translateIcons`, `sourceIconKeys`). Every request to the source carries
  * `SETTINGS_RELAY_HEADER`, which makes the machine answer from its OWN settings even if it has a
  * source of its own — one hop, so two Shepherds naming each other can never loop.
  */
@@ -41,11 +41,13 @@ const CACHE_KEY = "settingsSourceCache";
 const ICON_MAP_MAX = 500;
 const PROJECT_PREFIX = "project:";
 
-/** One of this Shepherd's checkouts, as the emoji translation matches it. */
+/** One of this Shepherd's checkouts, as the emoji translation matches it: its project's slug and
+ *  that origin's host (both null without a project). */
 export interface LocalRepo {
   path: string;
   realPath: string;
   slug: string | null;
+  host: string | null;
 }
 
 /** What `GET /api/settings-source` reports. `repos` is the source's checkout list, live while it
@@ -105,10 +107,6 @@ export function validateIconMap(body: unknown): Record<string, string> | null {
   return Object.fromEntries(out);
 }
 
-function sameSlug(a: string | null | undefined, b: string): boolean {
-  return !!a && a.toLowerCase() === b.toLowerCase();
-}
-
 function repoAt<T extends { path: string; realPath: string }>(
   repos: readonly T[],
   path: string,
@@ -116,63 +114,213 @@ function repoAt<T extends { path: string; realPath: string }>(
   return repos.find((repo) => repo.path === path || repo.realPath === path);
 }
 
-/** Every key a source emoji also answers to here: the checkout's other path form, and — when it
- *  has a slug — `project:<slug>` and each local checkout of that project. */
-function iconAliases(repo: RemoteRepo, localRepos: readonly LocalRepo[]): string[] {
-  const aliases = [repo.path, repo.realPath];
-  const slug = repo.remoteSlug;
-  if (!slug) return aliases;
-  // The UI keys a project chip `project:<slug>` in lower case (`projectFilterKey`).
-  aliases.push(`${PROJECT_PREFIX}${slug.toLowerCase()}`);
-  for (const local of localRepos) {
-    if (sameSlug(local.slug, slug)) aliases.push(local.path, local.realPath);
+/** A checkout's project as its machine reports it: the forge slug and that origin's host (null
+ *  when the machine names none — an older release). */
+interface Identity {
+  host: string | null;
+  slug: string;
+}
+
+function sourceIdentity(repo: RemoteRepo): Identity | null {
+  return repo.remoteSlug ? { host: repo.remoteHost, slug: repo.remoteSlug } : null;
+}
+
+function localIdentity(repo: LocalRepo): Identity | null {
+  return repo.slug ? { host: repo.host, slug: repo.slug } : null;
+}
+
+/** The key a project chip has in the UI: `project:<host>:<slug>`, or `project:<slug>` without a
+ *  host, lower case. DRIFT: mirrors `projectFilterKey` in ui/src/lib/remote-sessions.ts. */
+function projectKey(id: Identity): string {
+  return (PROJECT_PREFIX + (id.host ? `${id.host}:` : "") + id.slug).toLowerCase();
+}
+
+/** A project key as an identity (the host is what precedes the last `:`), or null. */
+function parseProjectKey(key: string): Identity | null {
+  if (!key.startsWith(PROJECT_PREFIX)) return null;
+  const rest = key.slice(PROJECT_PREFIX.length);
+  const cut = rest.lastIndexOf(":");
+  const slug = rest.slice(cut + 1);
+  return slug ? { host: cut < 0 ? null : rest.slice(0, cut) || null, slug } : null;
+}
+
+/** For display only: a missing host takes the slug's host when exactly one is known among these
+ *  checkouts, else stays missing. DRIFT: mirrors `repoResolver` in ui/src/lib/remote-sessions.ts. */
+function hostResolver(
+  sourceRepos: readonly RemoteRepo[],
+  localRepos: readonly LocalRepo[],
+): (id: Identity) => Identity {
+  const hosts = new Map<string, Set<string>>();
+  const ids = [...sourceRepos.map(sourceIdentity), ...localRepos.map(localIdentity)];
+  for (const id of ids) {
+    if (!id?.host) continue;
+    const slug = id.slug.toLowerCase();
+    const known = hosts.get(slug) ?? new Set<string>();
+    known.add(id.host.toLowerCase());
+    hosts.set(slug, known);
   }
-  return aliases;
+  return (id) => {
+    if (id.host) return id;
+    const known = hosts.get(id.slug.toLowerCase());
+    return known?.size === 1 ? { host: [...known][0]!, slug: id.slug } : id;
+  };
+}
+
+/** A path both machines use for checkouts of different repositories: both report a project, and
+ *  the slugs differ or both report hosts that differ. */
+function pathConflict(local: LocalRepo, source: RemoteRepo): boolean {
+  const a = localIdentity(local);
+  const b = sourceIdentity(source);
+  if (!a || !b) return false;
+  if (a.slug.toLowerCase() !== b.slug.toLowerCase()) return true;
+  return !!a.host && !!b.host && a.host.toLowerCase() !== b.host.toLowerCase();
+}
+
+/** The source checkouts a key here stands for. `reported` = matched by the checkouts' own reported
+ *  identity — the only matches a write may act on; otherwise matched by a host inferred for
+ *  display. `withheld` = a path both machines use for different repositories: nothing. */
+interface KeyTargets {
+  repos: RemoteRepo[];
+  reported: boolean;
+  withheld: boolean;
+}
+
+const NO_TARGETS: KeyTargets = { repos: [], reported: false, withheld: false };
+
+/** Both machines' checkouts, indexed once per translation: by path form (first wins, like
+ *  `repoAt`), and the source's by reported and by display project key, in source-repo order. */
+interface CheckoutIndex {
+  source: Map<string, RemoteRepo>;
+  local: Map<string, LocalRepo>;
+  reported: Map<string, RemoteRepo[]>;
+  shown: Map<string, RemoteRepo[]>;
+  resolve: (id: Identity) => Identity;
+}
+
+function indexCheckouts(
+  sourceRepos: readonly RemoteRepo[],
+  localRepos: readonly LocalRepo[],
+): CheckoutIndex {
+  const resolve = hostResolver(sourceRepos, localRepos);
+  const index: CheckoutIndex = {
+    source: new Map(),
+    local: new Map(),
+    reported: new Map(),
+    shown: new Map(),
+    resolve,
+  };
+  const push = (map: Map<string, RemoteRepo[]>, key: string, repo: RemoteRepo) =>
+    map.set(key, [...(map.get(key) ?? []), repo]);
+  for (const repo of sourceRepos) {
+    for (const path of [repo.path, repo.realPath]) {
+      if (!index.source.has(path)) index.source.set(path, repo);
+    }
+    const id = sourceIdentity(repo);
+    if (!id) continue;
+    push(index.reported, projectKey(id), repo);
+    push(index.shown, projectKey(resolve(id)), repo);
+  }
+  for (const repo of localRepos) {
+    for (const path of [repo.path, repo.realPath]) {
+      if (!index.local.has(path)) index.local.set(path, repo);
+    }
+  }
+  return index;
+}
+
+/**
+ * What a key here (a path or a project key) names on the source:
+ * - a source checkout's path, or a local checkout sharing a path with one: that checkout itself,
+ *   unless the two report different repositories (`pathConflict`), then nothing;
+ * - a project key or a local checkout: the source checkouts that report the same project (host
+ *   included); with none, for display only, those whose inferred host makes them that project.
+ */
+function keyTargets(key: string, index: CheckoutIndex): KeyTargets {
+  const local = index.local.get(key);
+  const direct =
+    index.source.get(key) ??
+    (local && (index.source.get(local.path) ?? index.source.get(local.realPath)));
+  if (direct) {
+    return local && pathConflict(local, direct)
+      ? { ...NO_TARGETS, withheld: true }
+      : { repos: [direct], reported: true, withheld: false };
+  }
+  const id = parseProjectKey(key) ?? (local ? localIdentity(local) : null);
+  if (!id) return NO_TARGETS;
+  const reported = index.reported.get(projectKey(id));
+  if (reported) return { repos: reported, reported: true, withheld: false };
+  return {
+    repos: index.shown.get(projectKey(index.resolve(id))) ?? [],
+    reported: false,
+    withheld: false,
+  };
+}
+
+/** The stored key whose emoji `key` shows, among its target checkouts: `key` itself when stored
+ *  as one of them, else their first stored key in the source map's order. Reads and picks share it,
+ *  so a pick always changes the emoji that is shown. */
+function displayedKey(
+  key: string,
+  targets: readonly RemoteRepo[],
+  sourceMap: Record<string, string>,
+): string | null {
+  if (Object.hasOwn(sourceMap, key) && repoAt(targets, key)) return key;
+  return Object.keys(sourceMap).find((stored) => repoAt(targets, stored)) ?? null;
 }
 
 /**
  * The source's emoji map as this Shepherd keys it. Every source key is kept as it is (a mirrored
- * session of the source names its checkout by the source's path); then each emoji is added under
- * the aliases of its checkout, first one wins, never over an exact source key. This Shepherd's own
- * map is not merged in: a repo the source has no emoji for shows none.
+ * session of the source names its checkout by the source's path) unless it is a path this
+ * Shepherd uses for a different repository. Then every other key that names source checkouts —
+ * their other path form, their project key, each local checkout of the project — shows the emoji
+ * under its `displayedKey`, never over an exact source key. A key some source checkout reports
+ * as its project only ever shows a reported checkout's emoji; a host inferred for display fills
+ * only keys no checkout reports. This Shepherd's own map is not merged in: a repo the source has
+ * no emoji for shows none.
  */
 export function translateIcons(
   source: Record<string, string>,
   sourceRepos: readonly RemoteRepo[],
   localRepos: readonly LocalRepo[],
 ): Record<string, string> {
-  const out = new Map(Object.entries(source));
+  const index = indexCheckouts(sourceRepos, localRepos);
+  const out = new Map<string, string>();
   for (const [key, emoji] of Object.entries(source)) {
-    const repo = repoAt(sourceRepos, key);
-    if (!repo) continue;
-    for (const alias of iconAliases(repo, localRepos)) {
-      if (!out.has(alias)) out.set(alias, emoji);
-    }
+    if (!keyTargets(key, index).withheld) out.set(key, emoji);
+  }
+  const aliases = new Set<string>([
+    ...index.source.keys(),
+    ...index.reported.keys(),
+    ...index.shown.keys(),
+    ...index.local.keys(),
+  ]);
+  for (const alias of aliases) {
+    if (out.has(alias)) continue;
+    const { repos } = keyTargets(alias, index);
+    const stored = displayedKey(alias, repos, source);
+    if (stored !== null) out.set(alias, source[stored]!);
   }
   return Object.fromEntries(out);
 }
 
-/** The source checkouts an emoji change made here is about: one of the source's own checkouts as
- *  given, or — for `project:<slug>` or a local checkout — every source checkout of that project. */
+/** The source checkouts an emoji change made here may write: those `keyTargets` matched by their
+ *  reported identity — never by an inferred host. */
 function targetRepos(
   path: string,
   sourceRepos: readonly RemoteRepo[],
   localRepos: readonly LocalRepo[],
 ): RemoteRepo[] {
-  const direct = repoAt(sourceRepos, path);
-  if (direct) return [direct];
-  const slug = path.startsWith(PROJECT_PREFIX)
-    ? path.slice(PROJECT_PREFIX.length)
-    : repoAt(localRepos, path)?.slug;
-  return slug ? sourceRepos.filter((repo) => sameSlug(repo.remoteSlug, slug)) : [];
+  const targets = keyTargets(path, indexCheckouts(sourceRepos, localRepos));
+  return targets.reported ? targets.repos : [];
 }
 
 /**
  * The keys of the source's emoji map an emoji change made here writes, so what this Shepherd shows
- * changes the way it was asked. A pick replaces the emoji that is shown — the first key of those
- * checkouts in the source's map, as `translateIcons` picks it — or, with none yet, lands on the
- * first checkout. A clear removes every key of those checkouts, so no other one's emoji surfaces in
- * its place. Null when the source has no checkout of that project (or the path is no project).
+ * changes the way it was asked. A pick replaces the emoji that is shown — its `displayedKey`, as
+ * `translateIcons` picks it — or, with none yet, lands on the first checkout. A clear removes every
+ * key of those checkouts, so no other one's emoji surfaces in its place. Null when the source has
+ * no checkout of that project by its reported identity (or the path is no project, or both
+ * machines use it for different repositories).
  */
 export function sourceIconKeys(
   path: string,
@@ -183,9 +331,11 @@ export function sourceIconKeys(
 ): string[] | null {
   const repos = targetRepos(path, sourceRepos, localRepos);
   if (repos.length === 0) return null;
-  const shown = Object.keys(sourceMap).filter((key) => repoAt(repos, key));
-  if (emoji === "") return shown.length > 0 ? shown : [repos[0]!.path];
-  return [shown[0] ?? repos[0]!.path];
+  if (emoji === "") {
+    const shown = Object.keys(sourceMap).filter((key) => repoAt(repos, key));
+    return shown.length > 0 ? shown : [repos[0]!.path];
+  }
+  return [displayedKey(path, repos, sourceMap) ?? repos[0]!.path];
 }
 
 /** This Shepherd's checkouts with their project, the way `GET /api/repos` derives `remoteSlug`
@@ -196,10 +346,12 @@ export function localRepoIndex(
 ): LocalRepo[] {
   return listRepos(root).map((repo) => {
     const forge = resolveForge?.(repo.path) ?? null;
+    const slug = forge?.originSlug ?? forge?.slug ?? null;
     return {
       path: repo.path,
       realPath: repo.realPath,
-      slug: forge?.originSlug ?? forge?.slug ?? null,
+      slug,
+      host: slug ? (forge?.originHost ?? null) : null,
     };
   });
 }

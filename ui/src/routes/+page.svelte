@@ -7,7 +7,7 @@
 
 <script lang="ts">
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
-  import type { ClearMergedProbes } from "#lib/components/clear-merged-scope.js";
+  import { scopedClearIds, type ClearMergedProbes } from "#lib/components/clear-merged-scope.js";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
@@ -114,6 +114,7 @@
     mirroredNeedsYou,
     projectKeySlug,
     remoteBlocksReadKey,
+    repoResolver,
     connectedMachineReads,
     type MachineFilter,
   } from "#lib/remote-sessions.js";
@@ -216,9 +217,11 @@
   import {
     nextRepoFilter,
     pickRepoSwitchTarget,
-    projectChipKey,
+    repoChipKeyOf,
     repoChipRows,
+    repoFilterScope,
     staleFilterRepos,
+    successorChipKey,
     followRepoFilter,
     unplacedChipKeys,
   } from "#lib/components/queue-strip.js";
@@ -492,8 +495,12 @@
   // picker to the in-focus repo when the herd is filtered to exactly one.
   let showEpicDiagnose = $state(false);
   // "clear all merged" confirm modal: the merged sessions to clear + their leftover
-  // subprocess counts per id (both fetched server-side when the modal opens).
-  let clearMergedSessions = $state<Session[] | null>(null);
+  // subprocess counts per id (both fetched server-side when the modal opens). Only the ids are
+  // kept: the dialog reads each one's CURRENT row, so an identity change re-scopes it.
+  let clearMergedIds = $state<string[] | null>(null);
+  const clearMergedSessions = $derived(
+    clearMergedIds?.map(sessionRow).filter((s): s is Session => s !== undefined) ?? null,
+  );
   let clearMergedLeftovers = $state<Record<string, number>>({});
   // …and where that count can't be trusted: this host or a connected machine that can't detect
   // leftovers at all, so its sessions may leak every dev server (#1923, #3694).
@@ -529,9 +536,10 @@
     for (const p of [...repoFilter]) if (!next.has(p)) repoFilter.delete(p);
     for (const p of next) repoFilter.add(p);
   }
-  // Chip / inline-emoji click: additively toggle (Shift) or reset-to-single (plain click).
+  // Chip / inline-emoji click: additively toggle (Shift) or reset-to-single (plain click). A
+  // session's emoji names its own checkout, which may be a chip's second one: toggle that chip.
   function applyRepoFilter(repoPath: string, additive: boolean) {
-    replaceRepoFilter(nextRepoFilter(repoFilter, repoPath, additive));
+    replaceRepoFilter(nextRepoFilter(repoFilter, repoChipKeyOf(repoPath, repoChips), additive));
   }
   const PINNED_REPO_KEY = "shepherd:repo-switcher-pinned";
   // Local display preference for the herd repo switcher. A pinned repo keeps its
@@ -568,15 +576,28 @@
   // the unfiltered herd (selection/global counts stay whole). Single source — passed to the
   // switcher. Mirrored sessions count by project, so a repo only other machines still run keeps
   // its chip (and the filter on it).
-  const repoChips = $derived(
-    repoChipRows(store.sessions, store.drain, store.remoteSessions, repos.entries),
+  // How mirrored sessions' repositories are read for this view: a reported host is kept, a missing
+  // one takes its slug's only known host. One resolver for chips, filters and the bulk-clear
+  // summary, so a chip, its count and its selection agree.
+  const repoResolve = $derived(
+    repoResolver(repos.entries, [...store.remoteSessions, ...store.remoteEpics]),
   );
+  const repoChips = $derived(
+    repoChipRows(store.sessions, store.drain, store.remoteSessions, repos.entries, repoResolve),
+  );
+  // What the herd shows for the filter: the selected chips' keys plus every checkout they cover.
+  // Everything that matches local sessions by path filters by this; the chip state stays keyed.
+  const repoScope = $derived(repoFilterScope(repoFilter, repoChips));
   // Prune only the selected repos whose last live session has ended (no chip) — a filter on a
   // vanished repo would strand it in the set. Removes exactly the stale members, keeping the rest.
   $effect(() => {
     // Release the follow latch once the just-started task's session has arrived (its
     // chip now exists). repoChips is reactive, so its WS-driven change re-runs this.
-    if (followingRepo !== null && repoChips.some((c) => c.repoPath === followingRepo)) {
+    const followed = followingRepo;
+    if (
+      followed !== null &&
+      repoChips.some((c) => c.repoPath === followed || c.paths.includes(followed))
+    ) {
       followingRepo = null;
     }
     // A just-followed repo has no chip until its session arrives — that gap is expected, not a
@@ -586,15 +607,16 @@
     for (const stale of staleFilterRepos(repoFilter, repoChips)) {
       if (stale === followingRepo) continue;
       repoFilter.delete(stale);
-      const moved = projectChipKey(stale, repoChips, repos.entries);
+      const moved = successorChipKey(stale, repoChips, repos.entries, repoResolve);
       if (moved) repoFilter.add(moved);
     }
   });
-  // A pinned project whose checkout turned up here: the pin follows its chip to the checkout.
+  // A pinned repo whose chip re-keyed (a project checked out here since, a pin saved before hosts,
+  // a chip whose first checkout went idle): the pin follows it.
   $effect(() => {
     const pinned = pinnedRepo;
     if (!pinned) return;
-    const moved = projectChipKey(pinned, repoChips, repos.entries);
+    const moved = successorChipKey(pinned, repoChips, repos.entries, repoResolve);
     if (moved) setPinnedRepo(moved);
   });
   // A checkout made here after the repo list was read (clone, bootstrap, `git clone`) leaves its
@@ -619,7 +641,7 @@
    *  project (a checkout of it made here since the list was read) takes over the menu. */
   async function resolveProjectChip(key: string): Promise<string | null> {
     await repos.load({ rescan: true });
-    return projectChipKey(key, repoChips, repos.entries);
+    return successorChipKey(key, repoChips, repos.entries, repoResolve);
   }
   // Picking a repo chip narrows the herd list to that repo — but the terminal would
   // otherwise keep showing whatever session was selected before, which now lives in a
@@ -643,14 +665,14 @@
     if (skipFollow) return;
     untrack(() => {
       const target = pickRepoSwitchTarget(
-        rf,
+        repoFilterScope(new Set([rf]), repoChips),
         store.sessions,
         store.blocks,
         store.workingBlocked,
         selected,
         store.backgroundBusy,
         {
-          sessions: inRepoFilter(store.remoteSessions, new Set([rf]), repos.entries),
+          sessions: inRepoFilter(store.remoteSessions, new Set([rf]), repos.entries, repoResolve),
           selectedId,
         },
       );
@@ -690,8 +712,8 @@
   let originFilter = $state<SessionOrigin | null>(null);
   // repo + status scope, before the origin filter: the origin bar counts this set
   const herdScopedSessions = $derived.by(() => {
-    const byRepo = repoFilter.size
-      ? store.sessions.filter((s) => repoFilter.has(s.repoPath))
+    const byRepo = repoScope.size
+      ? store.sessions.filter((s) => repoScope.has(s.repoPath))
       : store.sessions;
     // display status, not raw: a working-while-blocked session belongs under the "running"
     // filter (the tallies count it there), never under "blocked".
@@ -700,9 +722,9 @@
     return byRepo.filter((s) => herdStatusOf(s, ctx) === statusFilter);
   });
   // Mirrored sessions (#2762) follow the status filter; a repo filter names local checkouts, so
-  // it keeps those of the same project by slug.
+  // it keeps those of the same repository (slug and host).
   const herdScopedRemoteSessions = $derived.by(() => {
-    const byRepo = inRepoFilter(store.remoteSessions, repoFilter, repos.entries);
+    const byRepo = inRepoFilter(store.remoteSessions, repoScope, repos.entries, repoResolve);
     if (!statusFilter) return byRepo;
     const ctx = herdStatusCtx();
     return byRepo.filter((s) => herdStatusOf(s, ctx) === statusFilter);
@@ -715,18 +737,17 @@
     repoFilter.size || statusFilter || originFilter ? [] : store.remoteDispatches,
   );
   // Display name of the active filter for the herd's empty-state copy: null when unfiltered,
-  // the basename for a single repo, "N repos" for a multi-selection.
-  const repoFilterName = $derived(
-    repoFilter.size === 0
-      ? null
-      : repoFilter.size === 1
-        ? basename([...repoFilter][0]!)
-        : m.repo_filter_multi_name({ count: repoFilter.size }),
-  );
+  // the chip's label (or basename) for a single repo, "N repos" for a multi-selection.
+  const repoFilterName = $derived.by(() => {
+    if (repoFilter.size === 0) return null;
+    if (repoFilter.size > 1) return m.repo_filter_multi_name({ count: repoFilter.size });
+    const key = [...repoFilter][0]!;
+    return repoChips.find((c) => c.repoPath === key)?.label ?? basename(key);
+  });
   // completed epics scoped to the active repo filter (mirrors herdSessions' repo scope)
   const completedEpicsShown = $derived(
-    repoFilter.size
-      ? store.completedEpics.filter((e) => repoFilter.has(e.repoPath))
+    repoScope.size
+      ? store.completedEpics.filter((e) => repoScope.has(e.repoPath))
       : store.completedEpics,
   );
 
@@ -747,7 +768,9 @@
   // like their mirrored sessions. Merged with this Shepherd's own into ONE epics record + key set
   // that <Herd> (render) and railOrder / railLocationsOf (nav) all read, so a remote epic's
   // mirrored children nest the same in both. The seed effect below stays on the local keys.
-  const herdRemoteEpics = $derived(inRepoFilter(store.remoteEpics, repoFilter, repos.entries));
+  const herdRemoteEpics = $derived(
+    inRepoFilter(store.remoteEpics, repoScope, repos.entries, repoResolve),
+  );
   const herdEpics = $derived(withRemoteEpics(store.epics, activeEpicKeys, herdRemoteEpics));
   // Page-owned collapse state (group key → collapsed). SvelteSet so .has/.add/.delete
   // are reactive (a plain Set is not in Svelte 5); passed to both <Herd> (render) and
@@ -1114,8 +1137,11 @@
   // select, so the behaviour can't drift. followRepoFilter mutates repoFilter in place (collapse
   // to the single repo) and reports whether it changed; the latches arm only on a real change.
   function followFilterToRepo(repoPath: string) {
-    if (followRepoFilter(repoFilter, repoPath)) {
-      followingRepo = repoPath;
+    // A checkout a chip already covers follows onto that chip's key, so a filter already showing
+    // it stays put and a new task in a second checkout selects its repository's chip.
+    const key = repoChipKeyOf(repoPath, repoChips);
+    if (followRepoFilter(repoFilter, key)) {
+      followingRepo = key;
       followingNewSession = true;
     }
   }
@@ -2333,7 +2359,7 @@
   // (the live list), which has EVICTED archived sessions — so reusing it for a done
   // (archived) id would break. doneSelectedId tracks the picked done row instead.
   let doneSelectedId = $state<string | null>(null);
-  const scopedDoneSessions = $derived(doneSessionsForRepoFilter(doneSessions.sessions, repoFilter));
+  const scopedDoneSessions = $derived(doneSessionsForRepoFilter(doneSessions.sessions, repoScope));
   const shownDoneSessions = $derived(byOrigin(scopedDoneSessions, originFilter));
   // What the origin bar counts: the rows the current lens + machine pick list, before the origin
   // filter — the same lens Herd applies (an active status filter short-circuits all/ready).
@@ -3703,6 +3729,10 @@
   function remoteSession(id: string): Session | undefined {
     return store.remoteSessions.find((s) => s.id === id);
   }
+  // A session's current row, here or mirrored from a connected machine.
+  function sessionRow(id: string): Session | undefined {
+    return store.sessions.find((s) => s.id === id) ?? remoteSession(id);
+  }
 
   // Open the "clear all merged" confirm modal. The server is the source of truth
   // for which sessions are merged (same prCache the list partitions on) and for the
@@ -3736,7 +3766,7 @@
             .map((machine) => machine.instanceId),
         ),
       };
-      clearMergedSessions = targets;
+      clearMergedIds = targets.map((s) => s.id);
     } catch {
       toasts.info(m.toast_clear_merged_failed());
     }
@@ -3748,7 +3778,13 @@
   // the same success toast and focus-move as the first attempt. Focus only moves
   // off the cleared rows on success — a transient failure leaves selection put,
   // since nothing was actually cleared.
-  async function runClearMerged(ids: string[]) {
+  async function runClearMerged(requested: string[], scope: ReadonlySet<string> | null) {
+    // A default (scoped) batch is re-checked on the current rows right before each request, Retry
+    // included: a session whose reported repository changed since no longer belongs in it.
+    const ids = scope
+      ? scopedClearIds(requested, scope, sessionRow, repos.entries, repoResolve)
+      : requested;
+    if (ids.length === 0) return;
     try {
       const result = await clearMerged(ids);
       const { count, failedMachines, retryIds } = summarizeClearMerged(result);
@@ -3768,7 +3804,7 @@
         key: "clear-merged-fail",
         action:
           retryIds.length > 0
-            ? { label: m.common_retry(), run: () => void runClearMerged(retryIds) }
+            ? { label: m.common_retry(), run: () => void runClearMerged(retryIds, scope) }
             : undefined,
       });
     } catch {
@@ -3776,7 +3812,7 @@
         sticky: true,
         alert: true,
         key: "clear-merged-fail",
-        action: { label: m.common_retry(), run: () => void runClearMerged(ids) },
+        action: { label: m.common_retry(), run: () => void runClearMerged(ids, scope) },
       });
     }
   }
@@ -3969,9 +4005,9 @@
 
   // Confirmed with the ids the operator chose (the filtered repos, or every repo): clear
   // the dialog state (before the await, so it can't double-submit), then run the bulk archive.
-  function confirmClearMerged(ids: string[]) {
-    clearMergedSessions = null;
-    void runClearMerged(ids);
+  function confirmClearMerged(ids: string[], scope: ReadonlySet<string> | null) {
+    clearMergedIds = null;
+    void runClearMerged(ids, scope);
   }
 
   // Confirmed: capture the launch closure, clear the dialog state BEFORE awaiting
@@ -4260,7 +4296,7 @@
             sessions={herdSessions}
             remoteSessions={herdRemoteSessions}
             filteredRepo={repoFilterName}
-            {repoFilter}
+            repoFilter={repoScope}
             onrepofilter={applyRepoFilter}
             {statusFilter}
             onstatusfilter={(s) => (statusFilter = s)}
@@ -4512,7 +4548,7 @@
               sessions={herdSessions}
               remoteSessions={herdRemoteSessions}
               filteredRepo={repoFilterName}
-              {repoFilter}
+              repoFilter={repoScope}
               onrepofilter={applyRepoFilter}
               {statusFilter}
               onstatusfilter={(s) => (statusFilter = s)}
@@ -4967,6 +5003,7 @@
   onbroadcastclose={() => (showBroadcast = false)}
   {showCommandBar}
   {commandBarCommands}
+  commandBarChips={repoChips}
   commandBarInitialFilter={demoCommandFilter}
   oncommandbarclose={() => {
     showCommandBar = false;
@@ -4999,7 +5036,8 @@
     // live session, so the prune effect won't immediately drop it.
     showCommandBar = false;
     showBacklog = false;
-    replaceRepoFilter([path]);
+    // A checkout a chip covers filters to that chip (a repository's second checkout included).
+    replaceRepoFilter([repoChipKeyOf(path, repoChips)]);
   }}
   oncommandbarlens={(lens) => {
     showCommandBar = false;
@@ -5023,8 +5061,9 @@
   {clearMergedSessions}
   {clearMergedLeftovers}
   {clearMergedProbes}
-  clearMergedRepoFilter={repoFilter}
-  onclearmergedclose={() => (clearMergedSessions = null)}
+  clearMergedRepoFilter={repoScope}
+  clearMergedResolve={repoResolve}
+  onclearmergedclose={() => (clearMergedIds = null)}
   onclearmergedconfirm={confirmClearMerged}
   {showBacklog}
   {backlog}
@@ -5042,7 +5081,7 @@
   onaddfork={addRepoFork}
   onaddnewproject={addRepoNewProject}
   {backlogSelectPath}
-  backlogRepoFilter={repoFilter}
+  backlogRepoFilter={repoScope}
   onbacklogclose={() => {
     showBacklog = false;
     backlogSelectPath = null;

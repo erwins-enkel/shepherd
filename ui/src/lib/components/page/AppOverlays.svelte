@@ -7,7 +7,8 @@
   import { displayStatus } from "#lib/display-status.js";
   import { repos } from "#lib/repos.svelte.js";
   import { capacitySuggestedProvider } from "#lib/provider-capacity.js";
-  import { EMPTY_REPO_FILTER } from "#lib/components/queue-strip.js";
+  import { EMPTY_REPO_FILTER, type RepoChip } from "#lib/components/queue-strip.js";
+  import type { RepoResolve } from "#lib/remote-sessions.js";
   import { resolveFilterPaths } from "#lib/components/backlog-view.js";
   import { getPlugins } from "#lib/api.js";
   import type { HerdStore } from "#lib/store.svelte.js";
@@ -175,6 +176,7 @@
     onbroadcastclose,
     showCommandBar,
     commandBarCommands,
+    commandBarChips,
     oncommandbarclose,
     oncommandbarsession,
     oncommandbarrepo,
@@ -198,6 +200,7 @@
     clearMergedLeftovers,
     clearMergedProbes,
     clearMergedRepoFilter,
+    clearMergedResolve,
     onclearmergedclose,
     onclearmergedconfirm,
     showBacklog,
@@ -335,6 +338,8 @@
     onbroadcastclose: () => void;
     showCommandBar: boolean;
     commandBarCommands: Command[];
+    /** The page's repo chips: which repos the command bar offers to filter onto. */
+    commandBarChips: readonly RepoChip[];
     oncommandbarclose: () => void;
     oncommandbarsession: (id: string) => void;
     oncommandbarrepo: (path: string) => void;
@@ -369,10 +374,12 @@
      *  `clearMergedLeftovers` is "unknown", not "zero" there — the dialog cautions instead of
      *  implying the batch is clean (#1923), naming the blind machine (#3694). */
     clearMergedProbes: ClearMergedProbes;
-    /** The herd's repo filter: the dialog clears only what it shows unless told "all". */
+    /** The herd's repo scope: the dialog clears only what it shows unless told "all". */
     clearMergedRepoFilter: ReadonlySet<string>;
+    /** The herd's identity resolver (display only), for the dialog's hidden-repos summary. */
+    clearMergedResolve: RepoResolve;
     onclearmergedclose: () => void;
-    onclearmergedconfirm: (ids: string[]) => void;
+    onclearmergedconfirm: (ids: string[], scope: ReadonlySet<string> | null) => void;
     showBacklog: boolean;
     backlog: BacklogPayload | null;
     epicTarget: BacklogTarget | null;
@@ -777,7 +784,7 @@
   <CommandBar
     sessions={store.sessions}
     sessionsLoaded={store.sessionsLoaded}
-    remoteSessions={store.remoteSessions}
+    chips={commandBarChips}
     workingBlocked={store.workingBlocked}
     backgroundBusy={store.backgroundBusy}
     blocks={store.blocks}
@@ -847,6 +854,7 @@
         probes={clearMergedProbes}
         repoFilter={clearMergedRepoFilter}
         repos={repos.entries}
+        resolve={clearMergedResolve}
         onclose={onclearmergedclose}
         onconfirm={onclearmergedconfirm}
       />

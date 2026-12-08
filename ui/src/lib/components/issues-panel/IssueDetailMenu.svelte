@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The reading detail's ⋯ menus for an epic: Import structure + Diagnose in the head (#2617),
-  // End epic + Approve next in the run area (#2620). Small anchored, non-blocking popover — no
-  // scrim; dismisses on outside-click, Esc or scroll. Same recipe (clamp, roving focus, focus
-  // restore) as AddRepoMenu; the opener owns the open state and the actions.
+  // The epic run area's ⋯ menu (#2620): End epic + Approve next — approval in advance, throughout
+  // an attended run, which the shared epic menu doesn't offer. Small anchored, non-blocking
+  // popover — no scrim; dismisses on outside-click, Esc or scroll. Same recipe (clamp, roving
+  // focus, focus restore) as AddRepoMenu; the opener owns the open state and the actions.
   let {
     anchor,
     label,

@@ -4227,12 +4227,14 @@ export async function updateEpic(
       | "machine"
     >
   >,
-  /** `requeueLeader`: a start that supersedes another epic puts it at the head of the epic queue. */
-  opts: { requeueLeader?: boolean } = {},
+  /** `requeueLeader`: a start that supersedes another epic puts it at the head of the epic queue.
+   *  `noSupersede`: a start is refused (409) while another epic runs or is paused. */
+  opts: { requeueLeader?: boolean; noSupersede?: boolean } = {},
 ): Promise<Epic> {
   const requeue = opts.requeueLeader ? "&requeueLeader=1" : "";
+  const keep = opts.noSupersede ? "&noSupersede=1" : "";
   const r = await fetch(
-    `/api/epic?repo=${encodeURIComponent(repoPath)}&parent=${parent}${requeue}`,
+    `/api/epic?repo=${encodeURIComponent(repoPath)}&parent=${parent}${requeue}${keep}`,
     {
       method: "PUT",
       headers: { "content-type": "application/json" },

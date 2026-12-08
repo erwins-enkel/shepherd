@@ -794,6 +794,165 @@ describe("UnitRow context menu", () => {
     await expect.element(page.getByText(m.cardmenu_replace_with())).not.toBeInTheDocument();
   });
 
+  // The issue's checks (#3892): every item a row has today, only ordered into blocks — plus "Go to
+  // #N" and "Open PR" where the session has an issue and a PR. Wired as the herd wires a local row.
+  describe("ordered blocks", () => {
+    const wired = () => ({
+      selected: false,
+      nowMs: Date.now(),
+      onselect: () => {},
+      ondecommission: vi.fn(),
+      onrename: vi.fn(),
+      onamend: vi.fn(),
+      onrelaunch: vi.fn(),
+      onrelaunchElsewhere: vi.fn(),
+      onvariant: vi.fn(),
+      onreplace: vi.fn(),
+      oncleanTerminal: vi.fn(),
+      onaskassistant: vi.fn(),
+      onjumpissue: vi.fn(),
+    });
+    const prGit = () => openGreenGit({ number: 41, url: "https://github.com/o/r/pull/41" });
+    const labels = () =>
+      Array.from(document.querySelectorAll(".ctx-menu .cm-item .cm-label")).map(
+        (l) => l.textContent,
+      );
+
+    it("a resting session without PR or issue: the same twelve items, ordered", async () => {
+      render(UnitRow, { ...wired(), session: session({ id: "rest", name: "rest row" }) });
+      openMenu("rest row");
+      await expect.element(page.getByRole("menu")).toBeInTheDocument();
+      expect(labels()).toEqual([
+        m.operator_assistant_ask(),
+        m.cardmenu_resume(),
+        m.cardmenu_amend(),
+        m.cardmenu_rename(),
+        m.cardmenu_shelve(),
+        m.cardmenu_relaunch(),
+        m.cardmenu_relaunch_elsewhere(),
+        m.cardmenu_start_variant(),
+        m.cardmenu_replace_with(),
+        m.cardmenu_clean_terminal(),
+        m.reposettings_menu_open(),
+        m.cardmenu_decommission(),
+      ]);
+      const head = document.querySelector(".cm-head")!;
+      expect(head.querySelector(".cm-id")!.textContent).toBe("TASK-01");
+      expect(head.querySelector(".cm-kind")!.textContent).toBe(m.ctxmenu_kind_session());
+      expect(head.querySelector(".cm-title")!.textContent).toBe("rest row");
+    });
+
+    it("a resting session with a mergeable PR and an issue: all of today's items plus Go to and Open PR", async () => {
+      render(UnitRow, {
+        ...wired(),
+        session: session({ id: "pr", name: "pr row", issueNumber: 3829 }),
+        git: prGit(),
+      });
+      openMenu("pr row");
+      await expect.element(page.getByRole("menu")).toBeInTheDocument();
+      expect(labels()).toEqual([
+        m.operator_assistant_ask(),
+        m.prbadge_merge(),
+        m.prrow_menu_mark_ready(),
+        m.cardmenu_resume(),
+        m.cardmenu_amend(),
+        m.cardmenu_rename(),
+        m.cardmenu_shelve(),
+        m.cardmenu_relaunch(),
+        m.cardmenu_relaunch_elsewhere(),
+        m.cardmenu_start_variant(),
+        m.cardmenu_replace_with(),
+        m.ctxmenu_jump_to({ number: 3829 }),
+        m.cardmenu_clean_terminal(),
+        m.reposettings_menu_open(),
+        m.ctxmenu_open_pr(),
+        m.cardmenu_decommission(),
+      ]);
+      const headings = Array.from(document.querySelectorAll(".ctx-menu .cm-heading")).map(
+        (h) => h.textContent,
+      );
+      expect(headings).toEqual([
+        m.ctxmenu_group_pr(),
+        m.ctxmenu_group_agent(),
+        m.ctxmenu_group_relaunch(),
+      ]);
+    });
+
+    it("a working session: Stop instead of Resume, and no Mark ready", async () => {
+      render(UnitRow, {
+        ...wired(),
+        session: session({ id: "work", name: "work row", status: "running", issueNumber: 3829 }),
+        git: prGit(),
+      });
+      openMenu("work row");
+      await expect.element(page.getByRole("menu")).toBeInTheDocument();
+      expect(labels()).toEqual([
+        m.operator_assistant_ask(),
+        m.prbadge_merge(),
+        m.cardmenu_stop(),
+        m.cardmenu_amend(),
+        m.cardmenu_rename(),
+        m.cardmenu_shelve(),
+        m.cardmenu_relaunch(),
+        m.cardmenu_relaunch_elsewhere(),
+        m.cardmenu_start_variant(),
+        m.cardmenu_replace_with(),
+        m.ctxmenu_jump_to({ number: 3829 }),
+        m.cardmenu_clean_terminal(),
+        m.reposettings_menu_open(),
+        m.ctxmenu_open_pr(),
+        m.cardmenu_decommission(),
+      ]);
+      expect(document.querySelector(".cm-head")!.textContent).toContain(m.ctxmenu_state_working());
+    });
+
+    it("Go to #N hands the repo, the issue and its epic to the page", async () => {
+      const props = wired();
+      render(UnitRow, {
+        ...props,
+        session: session({ id: "jump", name: "jump row", issueNumber: 12, epicParent: 10 }),
+      });
+      openMenu("jump row");
+      await page.getByRole("menuitem", { name: m.ctxmenu_jump_to({ number: 12 }) }).click();
+      expect(props.onjumpissue).toHaveBeenCalledWith("/repo/a", 12, 10);
+      expect(document.querySelector(".ctx-menu"), "menu closed").toBeNull();
+    });
+
+    it("Open PR opens the session's PR in a new tab", async () => {
+      const open = vi.spyOn(window, "open").mockReturnValue(null);
+      try {
+        render(UnitRow, {
+          ...wired(),
+          session: session({ id: "openpr", name: "openpr row" }),
+          git: prGit(),
+        });
+        openMenu("openpr row");
+        const item = page.getByRole("menuitem", { name: m.ctxmenu_open_pr() });
+        await expect.element(item).toBeInTheDocument();
+        expect(item.element().querySelector(".cm-note")!.textContent).toBe("#41");
+        await item.click();
+        expect(open).toHaveBeenCalledWith(
+          "https://github.com/o/r/pull/41",
+          "_blank",
+          "noopener,noreferrer",
+        );
+      } finally {
+        open.mockRestore();
+      }
+    });
+
+    it("an unsafe PR URL offers no Open PR", async () => {
+      render(UnitRow, {
+        ...wired(),
+        session: session({ id: "badpr", name: "badpr row" }),
+        git: openGreenGit({ number: 41, url: "javascript:alert(1)" }),
+      });
+      openMenu("badpr row");
+      await expect.element(page.getByRole("menu")).toBeInTheDocument();
+      expect(page.getByRole("menuitem", { name: m.ctxmenu_open_pr() }).query()).toBeNull();
+    });
+  });
+
   describe("Mark ready", () => {
     const readyItem = () => page.getByRole("menuitemcheckbox", { name: m.prrow_menu_mark_ready() });
     const renderReadyRow = (over: Partial<Session>, gitState: string | null = "open") =>
@@ -2107,7 +2266,7 @@ describe("UnitRow repo settings (#3443)", () => {
     repoSettingsWindow.target = null;
   });
 
-  it("opens the repo settings window for the session's repo from the Repo group", async () => {
+  it("opens the repo settings window for the session's repo from the open block", async () => {
     render(UnitRow, {
       session: session({ id: "rs-row", name: "rs row", repoPath: "/work/murmur" }),
       selected: false,
@@ -2120,17 +2279,19 @@ describe("UnitRow repo settings (#3443)", () => {
       new MouseEvent("contextmenu", { button: 2, clientX: 40, clientY: 40, bubbles: true }),
     );
 
-    const group = page.getByRole("group", { name: m.cardmenu_repo_group({ repo: "murmur" }) });
-    await expect.element(group).toBeVisible();
-    // the clean terminal shares the repo's group, apart from the session's own actions
-    await expect
-      .element(group.getByRole("menuitem", { name: m.cardmenu_clean_terminal() }))
-      .toBeVisible();
-    await group.getByRole("menuitem", { name: m.reposettings_menu_open() }).click();
+    // Repo settings sits in the open block right after the clean terminal, the repo noted beside it.
+    const settings = page.getByRole("menuitem", { name: m.reposettings_menu_open() });
+    await expect.element(settings).toBeVisible();
+    const block = settings.element().closest(".cm-group")!;
+    expect(
+      Array.from(block.querySelectorAll(".cm-item .cm-label")).map((l) => l.textContent),
+    ).toEqual([m.cardmenu_clean_terminal(), m.reposettings_menu_open()]);
+    expect(settings.element().querySelector(".cm-note")!.textContent).toBe("murmur");
+    await settings.click();
 
     expect(repoSettingsWindow.target).toMatchObject({ repoPath: "/work/murmur" });
     expect(repoSettingsWindow.target?.opener).toBe(hit);
-    expect(document.querySelector(".card-menu"), "menu closed").toBeNull();
+    expect(document.querySelector(".ctx-menu"), "menu closed").toBeNull();
   });
 });
 
@@ -2593,9 +2754,16 @@ describe("UnitRow mirrored session (#2762)", () => {
     const items = page
       .getByRole("menuitem")
       .elements()
-      .map((el) => el.textContent?.trim());
-    expect(items).toEqual([`⎋${m.cardmenu_stop()}`, `✕${m.cardmenu_decommission()}`]);
+      .map((el) => el.querySelector(".cm-label")?.textContent);
+    expect(items).toEqual([m.cardmenu_stop(), m.cardmenu_decommission()]);
     expect(page.getByRole("menuitemcheckbox").query()).toBeNull();
+    // The context line names the machine; a closing line, not an item, says where the rest is.
+    expect(document.querySelector(".cm-head")!.textContent).toContain(
+      m.ctxmenu_state_on_host({ state: m.ctxmenu_state_working(), host: "MacBook" }),
+    );
+    const foot = document.querySelector<HTMLElement>(".cm-foot")!;
+    expect(foot.textContent).toBe(m.ctxmenu_session_remote_more({ host: "MacBook" }));
+    expect(foot.closest("button")).toBeNull();
     await page.getByRole("menuitem", { name: m.cardmenu_stop() }).click();
     expect(interruptSession).toHaveBeenCalledWith("r1");
 

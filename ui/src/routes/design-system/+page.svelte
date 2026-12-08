@@ -31,6 +31,8 @@
   import IntegratedEpicRow from "#lib/components/IntegratedEpicRow.svelte";
   import type { CompletedEpic } from "#lib/types.js";
   import type { PluginUINode } from "#lib/types.js";
+  import ContextMenu from "#lib/components/context-menu/ContextMenu.svelte";
+  import type { CtxModel } from "#lib/components/context-menu/model.js";
 
   const epicExample: CompletedEpic = {
     repoPath: "/demo/checkout",
@@ -279,6 +281,100 @@ input, select, textarea {
 <!-- The host owns semantics: New Task uses a whole-row button; Repos keeps
      links/actions; Up Next keeps checkbox/Start. The shared classes own only
      spacing, hierarchy, hover/focus and responsive label behaviour. -->`;
+
+  // Context menu (epic #3888): the live scaffold, opened from a demo row or a button.
+  let ctxDemo = $state<{ x: number; y: number; opener: HTMLElement } | null>(null);
+  let ctxAttended = $state(true);
+  const ctxNoop = () => {};
+  const ctxDemoModel = $derived<CtxModel>({
+    head: {
+      id: "#3842",
+      kind: "Issue",
+      state: { label: "open · 40 minutes ago", tone: "idle" },
+      title: "Diff tab: source per-line annotations",
+    },
+    groups: [
+      {
+        key: "understand",
+        items: [
+          { key: "ask", icon: "✦", label: "Ask the assistant", onselect: ctxNoop },
+          { key: "details", icon: "≡", label: "Show details", onselect: ctxNoop },
+        ],
+      },
+      {
+        key: "run",
+        heading: "Run",
+        items: [
+          {
+            key: "attended",
+            icon: ctxAttended ? "✓" : "□",
+            label: "Attended",
+            checked: ctxAttended,
+            onselect: () => (ctxAttended = !ctxAttended),
+          },
+          {
+            key: "restart",
+            icon: "↻",
+            label: "Restart",
+            confirm: "Restart the session?",
+            onselect: ctxNoop,
+          },
+        ],
+      },
+      {
+        key: "open",
+        items: [
+          {
+            key: "session",
+            icon: "⧉",
+            label: "Open session",
+            note: "TASK-0412",
+            noteMono: true,
+            onselect: ctxNoop,
+          },
+          { key: "github", icon: "↗", label: "Open on GitHub", onselect: ctxNoop },
+        ],
+      },
+    ],
+    danger: [
+      {
+        key: "decommission",
+        icon: "■",
+        label: "Decommission",
+        confirm: "Decommission it?",
+        onselect: ctxNoop,
+      },
+    ],
+  });
+  function openCtxDemo(e: MouseEvent) {
+    e.preventDefault();
+    const opener = e.currentTarget as HTMLElement;
+    const r = opener.getBoundingClientRect();
+    // Right-click opens at the pointer; the button (a click, no pointer position) below itself.
+    ctxDemo =
+      e.type === "contextmenu"
+        ? { x: e.clientX, y: e.clientY, opener }
+        : { x: r.left, y: r.bottom + 4, opener };
+  }
+
+  const contextMenuMarkup = `<!-- One component for every row menu; the row kind only builds the model. -->
+<ContextMenu {x} {y} label={m.issuemenu_aria({ number })} {model} opener={row} onclose={close} />
+
+// context-menu/model.ts: context line, then understand → steer → open, then danger.
+const model: CtxModel = {
+  head: { id: "#3842", kind: m.ctxmenu_kind_issue(), state: { label, tone: "idle" }, title },
+  // an epic's head sets \`accent: true\`: its kind chip reads amber
+  groups: [
+    { key: "understand", items: [{ key: "ask", icon: "✦", label, onselect: ask }] },
+    // headed group; an empty group (or block) is dropped whole
+    { key: "steer", heading: m.ctxmenu_group_start_task(), items: steerItems },
+    // right note in mono for an identifier
+    { key: "open", items: [{ key: "session", icon: "⧉", label, note: "TASK-0412", noteMono: true, onselect }] },
+  ],
+  // red, set apart; \`confirm\` makes any item a two-click (⚠ + question + "click again", 3 s)
+  danger: [{ key: "end", icon: "■", label, confirm: "End the epic?", onselect: end }],
+  // \`checked\` (true/false) makes an item a menuitemcheckbox with aria-checked
+};`;
 
   const statusChipMarkup = `<span class="status-chip info"><span class="dot"></span>PR #42</span>
 <span class="status-chip ready"><span class="dot"></span>CI passing</span>
@@ -927,9 +1023,9 @@ const overview: TooltipExplanation = {
         <code>--font-sans</code><span class="note">Titles, body, labels, buttons</span>
       </li>
       <li>
-        <span class="type-demo" style="font-family: var(--font-mono)"
-          >TASK-4727 · 9a073251e · 10:44</span
-        >
+        <span class="type-demo" style="font-family: var(--font-mono)">
+          TASK-4727 · 9a073251e · 10:44
+        </span>
         <code>--font-mono</code><span class="note">Identifiers, code, terminal, readouts</span>
       </li>
     </ul>
@@ -1155,8 +1251,9 @@ const overview: TooltipExplanation = {
         class="icon-btn"
         style="font-size: var(--fs-base)"
         aria-label="Fold (Unicode chevron — standalone fold control, not a labeled-pill caret)"
-        ><span aria-hidden="true">▾</span></button
       >
+        <span aria-hidden="true">▾</span>
+      </button>
     </div>
     <pre><code>{iconBtnMarkup}</code></pre>
   </section>
@@ -1194,12 +1291,12 @@ const overview: TooltipExplanation = {
     <p class="when"><strong>Badge</strong> — inline micro-label:</p>
     <div class="demo">
       <span class="badge">OPEN</span>
-      <span class="badge" style="color: var(--color-green); border-color: var(--color-green)"
-        >READY</span
-      >
-      <span class="badge" style="color: var(--color-red); border-color: var(--color-red)"
-        >BLOCKED</span
-      >
+      <span class="badge" style="color: var(--color-green); border-color: var(--color-green)">
+        READY
+      </span>
+      <span class="badge" style="color: var(--color-red); border-color: var(--color-red)">
+        BLOCKED
+      </span>
     </div>
     <pre><code>{badgeMarkup}</code></pre>
 
@@ -1273,9 +1370,9 @@ const overview: TooltipExplanation = {
     </p>
     <p class="when">
       The raw forge hex is never used verbatim (a fully-saturated yellow or navy label is unreadable
-      against a near-black or near-white row). Instead it is normalized through OKLCH (<code
-        >label-color.ts</code
-      >): the source hue and chroma are preserved, but lightness is substituted for a fixed
+      against a near-black or near-white row). Instead it is normalized through OKLCH (<code>
+        label-color.ts
+      </code>): the source hue and chroma are preserved, but lightness is substituted for a fixed
       per-theme constant (<code>LABEL_CHIP_THEME</code>), so every label — regardless of hue —
       clears WCAG AA (4.5:1) text contrast in both themes (verified by a gamut-aware worst-case test
       over every hue/chroma the browser can actually paint). The tunable knobs (text/border
@@ -1320,6 +1417,58 @@ const overview: TooltipExplanation = {
       </div>
     </div>
     <pre><code>{issueRowMarkup}</code></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Context menu</h2>
+    <p class="when">
+      <strong>When:</strong> a row in a list (issue, epic, epic child, session) offers its actions
+      on right-click, long-press, the Menu key or ⋯. Build a <code>CtxModel</code> and render
+      <code>ContextMenu</code> from <code>#lib/components/context-menu</code>: a non-clickable
+      context line (identifier in mono, kind chip, state dot, one-line title), then understand →
+      steer (headed groups) → open (in-app targets first, external links last) → a red danger block.
+      The component owns the rest: on the desktop a popover with no scrim — Esc (capture phase, so a
+      host <code>a11yDialog</code> stays open), outside click and scroll close; arrows, Home/End and
+      Tab move focus and plain keys never reach the host; the menu stays in the viewport and scrolls
+      inside; focus returns to the row, which carries a frame while its menu is open, and falls back
+      to the menu itself when no item is left. It closes once its opener leaves the document. A ⋯
+      trigger passes <code>anchored</code>: the menu hangs below it, its height capped to the space
+      beneath, and the button's own click toggles. Opened from a listbox row by Shift+F10 / the Menu
+      key, <code>returnFocus</code> gives focus back to the list. In the phone layout (<code>
+        PHONE_LAYOUT_QUERY
+      </code>) the same menu is a modal bottom sheet: an
+      <code>aria-modal</code> dialog portaled to <code>&lt;body&gt;</code> over the
+      <code>.scrim</code> (the rest of the page inert), with a grip, a larger title, rows of at
+      least 48px and a Close button that Tab reaches and focus falls back to; a tap on the scrim
+      closes it. Leave out what doesn't fit — never disable it. <code>confirm</code> gives any item
+      the shared two-click;
+      <code>lines</code> puts non-clickable lines under an item (a repo's short status and its
+      hints),
+      <code>foot</code> a closing line under everything (what only works elsewhere, and where).
+      <strong>When not:</strong> a single control's menu (task ID, PR badge, steer picker, merge method)
+      keeps its own content; a choice that must block the app is a modal (scrim recipe).
+    </p>
+    <div class="demo demo-col">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="issue-list-row is-interactive" oncontextmenu={openCtxDemo}>
+        <span class="issue-list-number">#3842</span>
+        <span class="issue-list-title">Right-click this row</span>
+      </div>
+      <div>
+        <button class="gbtn" type="button" onclick={openCtxDemo}>Open the context menu</button>
+      </div>
+    </div>
+    {#if ctxDemo}
+      <ContextMenu
+        x={ctxDemo.x}
+        y={ctxDemo.y}
+        label="Actions for issue #3842"
+        model={ctxDemoModel}
+        opener={ctxDemo.opener}
+        onclose={() => (ctxDemo = null)}
+      />
+    {/if}
+    <pre><code>{contextMenuMarkup}</code></pre>
   </section>
 
   <section class="panel">
@@ -1488,13 +1637,14 @@ const overview: TooltipExplanation = {
       <button
         class="gbtn"
         use:statusTip={{ text: coldResumeExplanation({ context: "147k", units: "1.2" }) }}
-        >⚠ Cold cache · ~1.2 units</button
       >
+        ⚠ Cold cache · ~1.2 units
+      </button>
       <GlossaryText text="[[plan-gate|Plan gate]] · [[autopilot|Autopilot]]" />
       <button class="gbtn" use:statusTip={{ text: rowsExplanation }}>◷ Waiting on CI</button>
-      <button class="gbtn" use:statusTip={{ text: overviewExplanation, panel: true }}
-        >EPIC 1/5</button
-      >
+      <button class="gbtn" use:statusTip={{ text: overviewExplanation, panel: true }}>
+        EPIC 1/5
+      </button>
     </div>
     <pre><code>{tooltipMarkup}</code></pre>
   </section>

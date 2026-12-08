@@ -131,6 +131,46 @@ test("GET /api/sessions/done enriches issueUrl when the repo resolves to a forge
   expect(body[0]!.issueUrl).toBe("https://github.com/o/r/issues/42");
 });
 
+test("GET /api/sessions/done attaches the PR the session had when it was archived (#3892)", async () => {
+  const { app, store } = harness();
+  const mk = (agent: string) =>
+    store.create({
+      name: agent,
+      prompt: "go",
+      repoPath: repoDir,
+      baseBranch: "main",
+      branch: `shepherd/${agent}`,
+      worktreePath: join(repoDir, agent),
+      isolated: true,
+      herdrSession: `sess-${agent}`,
+      herdrAgentId: `term_${agent}`,
+      claudeSessionId: `claude-${agent}`,
+      model: null,
+    });
+  const withPr = mk("done-pr");
+  store.putSessionGitCache(withPr.id, {
+    kind: "github",
+    state: "merged",
+    number: 77,
+    url: "https://github.com/o/r/pull/77",
+    checks: "success",
+    deployConfigured: false,
+  } as any);
+  store.archive(withPr.id, "merged");
+  const noPr = mk("done-nopr");
+  store.archive(noPr.id);
+
+  const res = await app.fetch(new Request("http://x/api/sessions/done"));
+  const body = (await res.json()) as Array<Session & { prNumber?: number; prUrl?: string }>;
+  const byId = new Map(body.map((s) => [s.id, s]));
+  expect(byId.get(withPr.id)).toMatchObject({
+    prNumber: 77,
+    prUrl: "https://github.com/o/r/pull/77",
+  });
+  expect(byId.get(noPr.id)!.prNumber).toBeUndefined();
+  expect(byId.get(noPr.id)!.prUrl).toBeUndefined();
+});
+
 test("GET /api/sessions/done omits issueUrl when no forge resolves (default harness)", async () => {
   // No resolveForge dep → no webUrl → buildIssueUrl returns null → field omitted, even
   // though the session carries an issueNumber.

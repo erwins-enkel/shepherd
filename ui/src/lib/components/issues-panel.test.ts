@@ -30,6 +30,10 @@ import {
   epicFlagForOthers,
   assignedOthers,
   buildIssueRows,
+  blockerRowKey,
+  issueRowKey,
+  childKey,
+  epicKey,
   epicRunLayout,
   stepSelection,
   resolveSelection,
@@ -39,6 +43,7 @@ import {
   staleSummary,
   labelCounts,
   runningIssues,
+  rowMenuTarget,
 } from "./issues-panel";
 import type { IssueListRow } from "./issues-panel";
 import type { Issue, EpicSummary, EpicChild, IssueFilterSettings } from "#lib/types.js";
@@ -675,6 +680,31 @@ describe("buildIssueRows (#2617)", () => {
   });
 });
 
+describe("blockerRowKey (#3891)", () => {
+  const rows = buildIssueRows(
+    [issue(1, "Epic"), issue(3, "Single"), issue(4, "Other epic")],
+    new Set([1, 4]),
+    new Set([2]),
+    new Set(),
+    () => undefined,
+  );
+  const siblings = [child(2, 1), child(5, 2)];
+
+  it("a sibling → its child row, even while its epic is collapsed", () => {
+    expect(blockerRowKey(rows, 1, siblings, 5)).toBe("c:1:5");
+  });
+
+  it("a blocker outside the epic → its listed single or epic row", () => {
+    expect(blockerRowKey(rows, 1, siblings, 3)).toBe("s:3");
+    expect(blockerRowKey(rows, 1, siblings, 4)).toBe("e:4");
+  });
+
+  it("null without a row for it, or without a blocker", () => {
+    expect(blockerRowKey(rows, 1, siblings, 99)).toBeNull();
+    expect(blockerRowKey(rows, 1, siblings, null)).toBeNull();
+  });
+});
+
 describe("epicRunLayout", () => {
   const e = (n: number, expanded = false): IssueListRow => ({
     kind: "epic",
@@ -1016,7 +1046,7 @@ describe("shownOfTotal (#2639)", () => {
 });
 
 describe("shortcutHints (#2639)", () => {
-  it("names → only with epics and Esc only with a selection", () => {
+  it("names → only with epics, the menu and Esc only with a selection", () => {
     expect(shortcutHints({ hasEpics: false, selected: false })).toBe(
       `${m.issuespanel_hint_select()} · ${m.issuespanel_hint_start()}`,
     );
@@ -1025,8 +1055,48 @@ describe("shortcutHints (#2639)", () => {
         m.issuespanel_hint_select(),
         m.issuespanel_hint_expand(),
         m.issuespanel_hint_start(),
+        m.issuespanel_hint_menu(),
         m.issuespanel_hint_esc(),
       ].join(" · "),
     );
+  });
+});
+
+describe("rowMenuTarget (#3893)", () => {
+  const entry = (number: number) => issue(number, `#${number}`);
+  const child = (number: number) => ({ number }) as EpicChild;
+  it("a child row's key gives its child menu — also for a nested epic shown as that epic", () => {
+    const sel = { kind: "child", parent: 10, child: child(12) } as const;
+    expect(rowMenuTarget(childKey(10, 12), sel)).toEqual({ kind: "child", parent: 10, number: 12 });
+    expect(rowMenuTarget(childKey(10, 12), { kind: "epic", issue: entry(12) })).toEqual({
+      kind: "child",
+      parent: 10,
+      number: 12,
+    });
+  });
+  it("an epic or single key gives the selection's own menu", () => {
+    expect(rowMenuTarget(epicKey(10), { kind: "epic", issue: entry(10) })).toEqual({
+      kind: "epic",
+      issue: entry(10),
+    });
+    expect(rowMenuTarget("s:7", { kind: "single", issue: entry(7) })).toEqual({
+      kind: "single",
+      issue: entry(7),
+    });
+  });
+  it("null without a selection", () => {
+    expect(rowMenuTarget("s:7", null)).toBeNull();
+    expect(rowMenuTarget(null, null)).toBeNull();
+  });
+});
+
+describe("issueRowKey (#3892)", () => {
+  const epics = new Set([10]);
+  it("a child row under its parent", () => {
+    expect(issueRowKey(12, 10, epics)).toBe(childKey(10, 12));
+  });
+  it("an epic's own row, else a single's", () => {
+    expect(issueRowKey(10, null, epics)).toBe(epicKey(10));
+    expect(issueRowKey(7, null, epics)).toBe("s:7");
   });
 });

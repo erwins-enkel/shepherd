@@ -12,6 +12,7 @@
   } from "#lib/epic-flow.js";
   import { progress, stateLabel } from "../epic-panel";
   import GlossaryText from "../GlossaryText.svelte";
+  import { issueMenuTrigger } from "../issue-menu-trigger";
 
   // Flow graph of an epic's dependencies in the epic detail (#2621): one column per stage of
   // the blockedBy DAG, so a reader sees where the epic is a chain and from which stage more
@@ -20,11 +21,14 @@
   let {
     epic,
     onselect = undefined,
+    onmenu = undefined,
     sessionInfo = undefined,
   }: {
     epic: Epic;
     /** Select the clicked child in the issue list. */
     onselect?: (child: number) => void;
+    /** Right-click / long-press on a card: open the child's menu (#3891), the card as opener. */
+    onmenu?: (child: number, x: number, y: number, node: HTMLElement) => void;
     /** A session from the store, by id; null when unknown. Drives the working pulse. */
     sessionInfo?: (id: string) => { session: Session } | null;
   } = $props();
@@ -82,6 +86,7 @@
     class:working={working(c)}
     type="button"
     onclick={() => onselect?.(c.number)}
+    use:issueMenuTrigger={{ onopen: (x, y, node) => onmenu?.(c.number, x, y, node) }}
   >
     <span class="node-line">
       <span class="dot" aria-hidden="true"></span>
@@ -151,8 +156,10 @@
                 class="stage-label"
                 aria-hidden="true"
                 style:left="{(s.index - 1) * colWidth}px"
-                style:width="{layout.nodeWidth}px">{stageLabel(s)}</span
+                style:width="{layout.nodeWidth}px"
               >
+                {stageLabel(s)}
+              </span>
               {#each s.nodes as n (n.child.number)}
                 <div
                   class="slot"

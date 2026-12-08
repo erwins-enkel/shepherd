@@ -6934,16 +6934,26 @@ function hasPostgresDb(deps: AppDeps, id: string): boolean {
 // archived — so we derive it here. Forge `webUrl` is resolved once per unique repoPath
 // (not per session): the window can hold many sessions across a few repos, and the first
 // resolveForge() call per dir shells out to git on a cold cache. Warm cache → no shell-out.
-function doneSessionsWithIssueUrl(deps: AppDeps): Array<Session & { issueUrl?: string }> {
+// The PR the session had when it was archived (#3892) rides along as `prNumber` / `prUrl`.
+function doneSessionsWithForgeLinks(
+  deps: AppDeps,
+): Array<Session & { issueUrl?: string; prNumber?: number; prUrl?: string }> {
   const sessions = deps.store
     .listRecentlyArchived(Date.now() - DONE_LENS_WINDOW_MS)
     .filter((s) => !isOperatorAssistant(s));
   const repoWebUrl = new Map<string, string | null>();
   for (const path of new Set(sessions.map((s) => s.repoPath)))
     repoWebUrl.set(path, deps.resolveForge?.(path)?.webUrl ?? null);
+  const prs = deps.store.archivedPrs(sessions.map((s) => s.id));
   return sessions.map((s) => {
     const issueUrl = buildIssueUrl(repoWebUrl.get(s.repoPath), s.issueNumber);
-    return issueUrl ? { ...s, issueUrl } : s;
+    const pr = prs.get(s.id);
+    return {
+      ...s,
+      ...(issueUrl ? { issueUrl } : {}),
+      ...(pr ? { prNumber: pr.number } : {}),
+      ...(pr?.url ? { prUrl: pr.url } : {}),
+    };
   });
 }
 
@@ -6951,7 +6961,7 @@ function doneSessionsWithIssueUrl(deps: AppDeps): Array<Session & { issueUrl?: s
 /** Literal `GET /api/sessions/<name>` lists. Neither is in the read-scope allowlist (`full`-only). */
 const SESSION_LISTS = new Map<string, (ctx: Ctx) => Response>([
   // "Done" lens: sessions archived within the last DONE_LENS_WINDOW_MS, newest-first.
-  ["done", ({ req, deps }) => conditionalSnapshot(req, doneSessionsWithIssueUrl(deps))],
+  ["done", ({ req, deps }) => conditionalSnapshot(req, doneSessionsWithForgeLinks(deps))],
   // Every archived session, newest-first (`shepherd sessions list --all`, #2590).
   [
     "archived",
@@ -15714,14 +15724,18 @@ function epicSettingsPlace(
 }
 
 /** One epic leads per repo and only a start supersedes it: stopping or pausing an epic that does
- *  not lead would silently replace the leading run, so the PUT refuses it. */
+ *  not lead would silently replace the leading run, so the PUT refuses it. With `noSupersede`
+ *  (`noSupersede=1`, the context menu's start) a start is refused the same way, so a leader that
+ *  appeared after the caller looked is never replaced. */
 function stopsAnotherEpicsLead(
   store: AppDeps["store"],
   dir: string,
   parentIssueNumber: number,
   patch: EpicRunPatch,
+  noSupersede: boolean,
 ): boolean {
-  if (patch.status === undefined || patch.status === "running") return false;
+  if (patch.status === undefined) return false;
+  if (patch.status === "running" && !noSupersede) return false;
   const leader = leadingRun(store, dir);
   return !!leader && leader.parentIssueNumber !== parentIssueNumber;
 }
@@ -15860,7 +15874,8 @@ async function handleEpicPut({ req, parts, url, deps, token }: Ctx): Promise<Res
   const body = await readJsonBody(req);
   const patch = validateEpicRunPatch(body);
   if (patch === null) return json({ error: "invalid epic run patch" }, 400);
-  if (stopsAnotherEpicsLead(deps.store, dir, parentNumber, patch))
+  const noSupersede = url.searchParams.get("noSupersede") === "1";
+  if (stopsAnotherEpicsLead(deps.store, dir, parentNumber, patch, noSupersede))
     return json({ error: "another epic leads" }, 409);
   const place = epicSettingsPlace(deps.store, dir, parentNumber);
   const base = runForParent(deps.store, dir, parentNumber);

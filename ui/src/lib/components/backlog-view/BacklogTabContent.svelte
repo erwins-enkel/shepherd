@@ -12,6 +12,7 @@
     TaskRunSeed,
   } from "#lib/types.js";
   import IssuesPanel from "../IssuesPanel.svelte";
+  import type { BacklogTarget, RevealIssue } from "../issues-panel";
   import PrsPanel from "../PrsPanel.svelte";
   import ActionsPanel from "../ActionsPanel.svelte";
   import ReadinessPanel from "../ReadinessPanel.svelte";
@@ -32,6 +33,7 @@
     onissue,
     onquick = undefined,
     oninject = undefined,
+    onaskassistant = undefined,
     onpr,
     onlaunchtrain,
     onadopt,
@@ -54,12 +56,14 @@
     onissue: (repoPath: string, issue: Issue, run?: TaskRunSeed) => void;
     onquick?: (repoPath: string, issue: Issue, action: Steer) => void;
     oninject?: (repoPath: string, issue: Issue, steer: Steer) => void;
+    /** An issue menu's "Ask the assistant": open it with this question typed in, not sent. */
+    onaskassistant?: (question: string) => void;
     onpr: (repoPath: string, pr: PullRequest) => void;
     onlaunchtrain: (repoPath: string, prs: PullRequest[]) => void;
     onadopt: (repoPath: string, prompt: string) => void;
     epics?: Record<string, Epic>;
     inTrainPrs?: Set<string>;
-    target?: { repoPath: string; issueNumber: number } | null;
+    target?: BacklogTarget | null;
     drain?: Record<string, DrainStatus>;
     mobile?: boolean;
     taskDefaults?: TaskRunDefaults;
@@ -77,6 +81,13 @@
     /** Switch to the Readiness tab (the bootstrap exit's must-haves live there). */
     onopenreadiness?: () => void;
   } = $props();
+
+  // The EPIC badge expands its epic; a session menu's "Go to #N" selects the issue's own row (#3892).
+  const repoTarget = $derived(target && target.repoPath === selectedPath ? target : null);
+  const expandEpic = $derived(repoTarget && !repoTarget.row ? repoTarget.issueNumber : null);
+  const revealIssue = $derived<RevealIssue | null>(
+    repoTarget?.row ? { number: repoTarget.issueNumber, parent: repoTarget.row.epicParent } : null,
+  );
 </script>
 
 <!-- #3112: an active-bootstrap repo shows where it stands and its next step above every tab. -->
@@ -90,9 +101,11 @@
     }}
     onquick={onquick ? (issue, action) => onquick(selectedPath, issue, action) : undefined}
     oninject={oninject ? (issue, steer) => oninject(selectedPath, issue, steer) : undefined}
+    {onaskassistant}
     {epics}
     drain={drain?.[selectedPath] ?? null}
-    expandEpic={target && target.repoPath === selectedPath ? target.issueNumber : null}
+    {expandEpic}
+    {revealIssue}
     {mobile}
     {taskDefaults}
     {onopensession}

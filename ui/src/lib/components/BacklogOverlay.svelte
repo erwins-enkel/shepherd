@@ -19,6 +19,7 @@
   import { createResizeDrag } from "#lib/resize-drag.js";
   import BacklogView from "./BacklogView.svelte";
   import { swipeBack } from "./swipe-back";
+  import type { BacklogTarget } from "./issues-panel";
 
   // Typing in a field must never trigger the `R` shortcut (mirrors +page's isTyping).
   function isTyping(el: EventTarget | null): boolean {
@@ -33,6 +34,7 @@
     onissue,
     onquick = undefined,
     oninject = undefined,
+    onaskassistant = undefined,
     onpr,
     onadopt,
     onlaunchtrain,
@@ -58,6 +60,9 @@
     onissue: (repoPath: string, issue: Issue, run?: TaskRunSeed) => void;
     onquick?: (repoPath: string, issue: Issue, action: Steer) => void;
     oninject?: (repoPath: string, issue: Issue, steer: Steer) => void;
+    /** An issue menu's "Ask the assistant": the page closes this overlay and opens the
+     *  assistant with the question typed in (not sent). */
+    onaskassistant?: (question: string) => void;
     onpr: (repoPath: string, pr: PullRequest) => void;
     onadopt: (repoPath: string, prompt: string) => void;
     onlaunchtrain: (repoPath: string, prs: PullRequest[]) => void;
@@ -76,8 +81,8 @@
      *  threaded to BacklogView → PrsPanel → PrRow for the in-train badge + merge lock. */
     inTrainPrs?: Set<string>;
     /** EPIC-badge target (repo + issue), forwarded to BacklogView to drive
-     *  selection + epic expansion. */
-    target?: { repoPath: string; issueNumber: number } | null;
+     *  selection + epic expansion; with `row`, a session menu's "Go to #N" (#3892). */
+    target?: BacklogTarget | null;
     /** Live drain status keyed by repoPath (store.drain), forwarded to BacklogView →
      *  Automation tab. This overlay is reachable while tasks run, so without it the
      *  Automation tab's epic banner + drain-cap would be stale here. */
@@ -208,9 +213,9 @@
       <!-- desktop's title bar is BacklogView's repo-switcher header -->
       <div class="chead">
         <span class="micro">{m.actionbar_backlog()}</span>
-        <button type="button" class="x" onclick={closeOverlay} aria-label={m.common_close()}
-          >✕</button
-        >
+        <button type="button" class="x" onclick={closeOverlay} aria-label={m.common_close()}>
+          ✕
+        </button>
       </div>
     {/if}
     <div class="body">
@@ -222,6 +227,7 @@
         {onissue}
         {onquick}
         {oninject}
+        {onaskassistant}
         {onpr}
         {onadopt}
         {onlaunchtrain}

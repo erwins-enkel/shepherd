@@ -473,6 +473,28 @@ export const epicKey = (n: number) => `e:${n}`;
 export const childKey = (parent: number, n: number) => `c:${parent}:${n}`;
 const singleKey = (n: number) => `s:${n}`;
 
+/** Issue `n`'s row key: its child row under `parent`, else its epic or single row. */
+export function issueRowKey(
+  n: number,
+  parent: number | null,
+  epicParents: ReadonlySet<number>,
+): string {
+  if (parent != null) return childKey(parent, n);
+  return epicParents.has(n) ? epicKey(n) : singleKey(n);
+}
+
+/** Where the Repos overlay opens: a repo and an issue. Without `row` it is the EPIC badge's target
+ *  (that epic, expanded); with `row` a session menu's "Go to #N" (#3892): the issue's own row, in
+ *  its epic when `epicParent` names one. */
+export type BacklogTarget = {
+  repoPath: string;
+  issueNumber: number;
+  row?: { epicParent: number | null };
+};
+
+/** IssuesPanel's half of a "Go to #N": select issue `number`'s row, under `parent` when known. */
+export type RevealIssue = { number: number; parent: number | null };
+
 /**
  * Flatten the (already filtered, epics-first) issue list into list rows: each epic parent is
  * followed by its children (in epic order) while expanded, then every remaining issue that is
@@ -513,6 +535,21 @@ export function buildIssueRows(
     }
   }
   return [...rows, ...singles];
+}
+
+/** The row an epic child's menu "Go to #n" selects for its blocker `n`: a sibling's child row
+ *  (always reachable — the host expands and, if filtered out, pins its epic), else a listed
+ *  single or epic row with that number; null when the list has no row for it. */
+export function blockerRowKey(
+  rows: readonly IssueListRow[],
+  parent: number,
+  siblings: readonly Pick<EpicChild, "number">[],
+  n: number | null,
+): string | null {
+  if (n == null) return null;
+  if (siblings.some((s) => s.number === n)) return childKey(parent, n);
+  const row = rows.find((r) => (r.kind === "single" || r.kind === "epic") && r.issue.number === n);
+  return row?.key ?? null;
 }
 
 /** The rail beside one row of the run: `node` marks an epic header; the line comes `from` the run
@@ -642,6 +679,28 @@ export function resolveSelection(
   return null;
 }
 
+/** The menu a list entry's row opens on right-click (#3893): the menus are per row kind. */
+export type RowMenuTarget =
+  | { kind: "epic"; issue: Issue }
+  | { kind: "single"; issue: Issue }
+  | { kind: "child"; parent: number; number: number };
+
+/** Which menu the selected entry's triggers (its row via Shift+F10 / the Menu key, the detail's
+ *  ⋯) open — the one a right-click on its row opens. A child row's key gives its child menu, also
+ *  for a nested epic whose detail {@link resolveSelection} renders as that epic; an epic or single
+ *  key gives the selection's own. Null without a selection. */
+export function rowMenuTarget(
+  key: string | null,
+  selection: IssueSelection | null,
+): RowMenuTarget | null {
+  if (key == null || selection == null) return null;
+  const [kind, a, b] = key.split(":");
+  if (kind === "c") return { kind: "child", parent: Number(a), number: Number(b) };
+  if (selection.kind === "child")
+    return { kind: "child", parent: selection.parent, number: selection.child.number };
+  return selection;
+}
+
 // ── Visible filters + list hints (#2639) ──────────────────────────────────────────────────
 
 /** One active filter shown as a removable chip under the search field. */
@@ -744,6 +803,6 @@ export function shortcutHints(opts: { hasEpics: boolean; selected: boolean }): s
     m.issuespanel_hint_select(),
     ...(opts.hasEpics ? [m.issuespanel_hint_expand()] : []),
     m.issuespanel_hint_start(),
-    ...(opts.selected ? [m.issuespanel_hint_esc()] : []),
+    ...(opts.selected ? [m.issuespanel_hint_menu(), m.issuespanel_hint_esc()] : []),
   ].join(" · ");
 }

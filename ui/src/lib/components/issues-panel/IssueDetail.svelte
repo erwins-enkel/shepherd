@@ -11,9 +11,7 @@
     TaskRunSeed,
   } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
-  import { importEpic } from "#lib/api.js";
   import { basename } from "#lib/basename.js";
-  import { toasts } from "#lib/toasts.svelte.js";
   import { assignedOthers, epicFlagForOthers, type IssueSelection } from "../issues-panel";
   import { epicRole, epicRunState, queuePosition, stateLabel } from "../epic-panel";
   import EpicPanel from "../EpicPanel.svelte";
@@ -22,14 +20,14 @@
   import { childSessionId } from "../epic-child";
   import EpicFlowGraph from "./EpicFlowGraph.svelte";
   import EpicTimingDetail from "./EpicTimingDetail.svelte";
-  import EpicDiagnosisModal from "../EpicDiagnosisModal.svelte";
   import MarkdownBody from "../MarkdownBody.svelte";
   import IssueDetailHead from "./IssueDetailHead.svelte";
   import IssueTaskBox from "./IssueTaskBox.svelte";
 
-  // Reading detail of the backlog Issues tab (#2617) for the selected list entry:
+  // Reading detail of the backlog Issues tab (#2617) for the selected list entry — its head's ⋯
+  // opens the entry's row menu (#3893), which the host owns:
   //  - single issue → head, the "Aufgabe" box, then the rendered description;
-  //  - epic         → head (⋯ menu: Import / Diagnose), the sticky run area (#2620), its time
+  //  - epic         → head, the sticky run area (#2620), its time
   //                   (#2939), the flow graph (#2621), the EpicPanel's children, then the
   //                   description;
   //  - epic child   → head (← Epic #n), its run area (#2622: standing / session / merged),
@@ -60,10 +58,14 @@
     onopensession = undefined,
     onopenautomation = undefined,
     onselectchild = undefined,
+    onchildmenu = undefined,
     onselectepic = undefined,
     onstartchild = undefined,
+    readOnly = false,
     sessionInfo = undefined,
     issueSession = undefined,
+    onmenu = undefined,
+    menuAnchor = null,
   }: {
     repoPath: string;
     /** The repo's forge slug (`owner/repo`); null falls back to the path's basename. */
@@ -89,17 +91,31 @@
     onopenautomation?: () => void;
     /** Select an epic child in the list (a click on the flow graph). */
     onselectchild?: (parent: number, child: number) => void;
+    /** Right-click / long-press on a flow-graph card: open that child's menu (#3891). */
+    onchildmenu?: (parent: number, child: number, x: number, y: number, node: HTMLElement) => void;
     /** Select an epic in the list (a child's "← Epic #n"). */
     onselectepic?: (parent: number) => void;
     /** Open the New Task dialog for an epic child outside the epic's order. */
     onstartchild?: (parent: number, child: number) => void;
+    /** A closed epic fetched only to reach a child, or one of its children (#3892): no run
+     *  control, no import, no "start anyway" — nothing that would start or change it. */
+    readOnly?: boolean;
     /** A session and its PR state from the store, by id; null when unknown. */
     sessionInfo?: (id: string) => { session: Session; git?: GitState } | null;
     /** The live session working an issue of this repo, by issue number. */
     issueSession?: (issue: number) => Session | null;
+    /** The head's ⋯: open (or close) the entry's row menu below that button; absent → no ⋯. */
+    onmenu?: (anchor: HTMLElement) => void;
+    /** The ⋯ whose menu is open, if any. */
+    menuAnchor?: HTMLElement | null;
   } = $props();
 
-  let showDiag = $state(false);
+  // "Start anyway" on a child — never on a read-only one (#3892).
+  const startAnyway = $derived(
+    selection.kind === "child" && onstartchild && !readOnly
+      ? () => onstartchild(selection.parent, selection.child.number)
+      : undefined,
+  );
 
   /** The reading view's width from which text and controls sit side by side. */
   const WIDE_FROM = 760;
@@ -123,6 +139,10 @@
   /** A flow-graph node click selects that child of the shown epic in the list (#2621). */
   function selectFlowChild(child: number) {
     if (selection.kind === "epic") onselectchild?.(selection.issue.number, child);
+  }
+  /** A flow-graph card's right-click / long-press opens that child's menu (#3891). */
+  function flowChildMenu(child: number, x: number, y: number, node: HTMLElement) {
+    if (selection.kind === "epic") onchildmenu?.(selection.issue.number, child, x, y, node);
   }
 
   const live = $derived(
@@ -175,21 +195,6 @@
       blockedBy: selection.kind === "single" ? (i.blockedBy ?? []) : [],
     };
   });
-
-  const menu = $derived(
-    selection.kind === "epic"
-      ? {
-          canImport: (epic?.source ?? epicSummary?.source) === "markdown",
-          onimport: () => {
-            const parent = head.number;
-            importEpic(repoPath, parent).catch(() =>
-              toasts.info(m.epic_import_failed(), { alert: true, key: "epic-import-fail" }),
-            );
-          },
-          ondiagnose: () => (showDiag = true),
-        }
-      : null,
-  );
 </script>
 
 <article class="issue-detail" aria-label={head.title} bind:clientWidth={viewWidth}>
@@ -198,7 +203,9 @@
     repo={slug ?? basename(repoPath)}
     {assign}
     {othersFlag}
-    {menu}
+    {onmenu}
+    {menuAnchor}
+    menuCoach={selection.kind === "epic" ? "epic-diagnose" : ""}
     {role}
     {position}
   />
@@ -223,23 +230,25 @@
            box only sticks within its parent, so this wrapper is the full height of the row
            (wide) or dissolves into the body (stacked). -->
       <div class="aside">
-        <EpicRunControl
-          {repoPath}
-          parent={selection.issue.number}
-          {epic}
-          {drain}
-          {othersFlag}
-          {titleFor}
-          {epicSummaryFor}
-          {onselectepic}
-          {onopensession}
-          {onopenautomation}
-          {sessionInfo}
-        />
+        {#if !readOnly}
+          <EpicRunControl
+            {repoPath}
+            parent={selection.issue.number}
+            {epic}
+            {drain}
+            {othersFlag}
+            {titleFor}
+            {epicSummaryFor}
+            {onselectepic}
+            {onopensession}
+            {onopenautomation}
+            {sessionInfo}
+          />
+        {/if}
         <EpicTimingDetail {epic} {nowMs} slots={drain?.max ?? null} {onopenautomation} />
       </div>
       <div class="flow-row">
-        <EpicFlowGraph {epic} {sessionInfo} onselect={selectFlowChild} />
+        <EpicFlowGraph {epic} {sessionInfo} onselect={selectFlowChild} onmenu={flowChildMenu} />
       </div>
     {/if}
 
@@ -272,7 +281,7 @@
           {drain}
           {live}
           {titleFor}
-          onstartanyway={onstartchild ? () => onstartchild(parent, child.number) : undefined}
+          onstartanyway={startAnyway}
           onselectepic={onselectepic ? () => onselectepic(parent) : undefined}
           onselectchild={onselectchild ? (n) => onselectchild(parent, n) : undefined}
           {onopensession}
@@ -285,10 +294,6 @@
     </div>
   </div>
 </article>
-
-{#if showDiag}
-  <EpicDiagnosisModal {repoPath} parent={head.number} onclose={() => (showDiag = false)} />
-{/if}
 
 <style>
   .issue-detail {

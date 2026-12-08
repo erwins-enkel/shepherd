@@ -68,6 +68,7 @@
   } from "#lib/components/page/overlay-loaders.js";
   import { repoSettingsWindow } from "#lib/repo-settings-window.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
+  import type { BacklogTarget } from "../issues-panel";
 
   type PendingTrain = {
     repoLabel: string;
@@ -218,6 +219,7 @@
     backlogRepoFilter = EMPTY_REPO_FILTER,
     onbacklogclose,
     onbacklogopensession,
+    onbacklogaskassistant,
     pendingTrain,
     ontrainclose,
     ontrainconfirm,
@@ -373,7 +375,7 @@
     onclearmergedconfirm: (ids: string[]) => void;
     showBacklog: boolean;
     backlog: BacklogPayload | null;
-    epicTarget: { repoPath: string; issueNumber: number } | null;
+    epicTarget: BacklogTarget | null;
     inTrainPrs: Set<string>;
     onissue: (repoPath: string, issue: Issue, run?: TaskRunSeed) => void;
     onquick: (repoPath: string, issue: Issue, action: Steer) => void;
@@ -395,6 +397,9 @@
     onbacklogclose: () => void;
     /** Open a session from the Repos dialog's epic run area (#2620): close it, jump there. */
     onbacklogopensession: (sessionId: string) => void;
+    /** An issue menu's "Ask the assistant" in the Repos dialog: close it, open the assistant
+     *  with the question typed in (not sent). */
+    onbacklogaskassistant: (question: string) => void;
     pendingTrain: PendingTrain;
     ontrainclose: () => void;
     ontrainconfirm: () => void;
@@ -868,6 +873,7 @@
         filterPaths={backlogFilterPaths}
         onclose={onbacklogclose}
         onopensession={onbacklogopensession}
+        onaskassistant={onbacklogaskassistant}
         sessionInfo={backlogSessionInfo}
         issueSession={backlogIssueSession}
         {ondraftepic}

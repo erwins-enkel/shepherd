@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { firstSafeHttpUrl } from "#lib/url.js";
   import type {
     DrainRunSummary,
     DrainStatus,
@@ -8,7 +7,6 @@
     GitState,
     Issue,
     Session,
-    Steer,
   } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { relativeTimeAgo } from "#lib/format.js";
@@ -32,7 +30,6 @@
     stripEpicPrefix,
     type IssueListRow,
   } from "../issues-panel";
-  import IssueMenuLayer from "../IssueMenuLayer.svelte";
   import MachineBadge from "../MachineBadge.svelte";
   import { childJumpSession } from "../epic-child";
   import SessionJumpChip from "./SessionJumpChip.svelte";
@@ -42,21 +39,24 @@
   // The backlog list's rows (#2617), rendered from IssuesPanel's flat row model: epic headers,
   // an expanded epic's child rows, then the "Einzelne Issues" section. Rows are listbox
   // options — the list container (IssuesPanel) owns focus + ↑/↓ via aria-activedescendant, so
-  // no row is a tab stop. Single rows keep the right-click / long-press issue menu.
+  // no row is a tab stop. Every row hands its right-click / long-press to a menu the host owns: a
+  // single row to the issue menu (onissuemenu), an epic header to the epic menu (onepicmenu), a
+  // child row to its child menu (onchildmenu).
   let {
     rows,
     selectedKey,
     epicSummaries,
     epicFor,
-    issueActions,
     runSummary = null,
     drain = null,
     mobile = false,
     running = undefined,
-    oninject = undefined,
     onopensession = undefined,
     sessionInfo = undefined,
     onopenautomation = undefined,
+    onissuemenu = undefined,
+    onepicmenu = undefined,
+    onchildmenu = undefined,
     onselect,
     ontoggle,
   }: {
@@ -64,7 +64,6 @@
     selectedKey: string | null;
     epicSummaries: Map<number, EpicSummary>;
     epicFor: (n: number) => Epic | undefined;
-    issueActions: Steer[];
     /** The repo's run picture (#2620): epic roles and the child holding a slot. */
     runSummary?: DrainRunSummary | null;
     /** The repo's drain — an epic row shows a sandbox, CLI or host halt (#3455) or another hold
@@ -74,7 +73,6 @@
     mobile?: boolean;
     /** Whether a single issue is being worked (a live session or the claim label). */
     running?: (issue: Issue) => boolean;
-    oninject?: (issue: Issue, steer: Steer) => void;
     /** An epic row's hold opens the stuck session (#3457); a running child's task ID opens its
      *  session. */
     onopensession?: (sessionId: string) => void;
@@ -82,6 +80,12 @@
     sessionInfo?: (id: string) => { session: Session; git?: GitState } | null;
     /** An epic row's bootstrap hold opens the Automation tab (#3457). */
     onopenautomation?: () => void;
+    /** Right-click / long-press on a single row: open its issue menu, the row as opener. */
+    onissuemenu?: (issue: Issue, x: number, y: number, node: HTMLElement) => void;
+    /** Right-click / long-press on an epic header: open its menu (#3890), the row as opener. */
+    onepicmenu?: (issue: Issue, x: number, y: number, node: HTMLElement) => void;
+    /** Right-click / long-press on an epic child: open its menu (#3891), the row as opener. */
+    onchildmenu?: (parent: number, child: number, x: number, y: number, node: HTMLElement) => void;
     onselect: (key: string) => void;
     ontoggle: (n: number) => void;
   } = $props();
@@ -106,31 +110,6 @@
   // The repo's run, set apart above the other epics: headings and a rail (IssuesPanel sorts it
   // first with the same runOrder).
   const layout = $derived(epicRunLayout(rows, runOrder(runSummary), runSummary?.queued ?? []));
-
-  type MenuState = { issue: Issue; x: number; y: number; opener: HTMLElement; canSteer: boolean };
-  type DetailsState = { issue: Issue; x: number; y: number; opener: HTMLElement };
-  let menu = $state<MenuState | null>(null);
-  let details = $state<DetailsState | null>(null);
-
-  function openMenu(issue: Issue, x: number, y: number, node: HTMLElement) {
-    menu = { issue, x, y, opener: node, canSteer: oninject != null };
-  }
-  function showDetails() {
-    const d = menu;
-    menu = null;
-    if (d) details = { issue: d.issue, x: d.x, y: d.y, opener: d.opener };
-  }
-  function openIssue() {
-    const d = menu;
-    menu = null;
-    const url = firstSafeHttpUrl(d?.issue.url);
-    if (url) window.open(url, "_blank", "noopener");
-  }
-  function pickSteer(steer: Steer) {
-    const d = menu;
-    menu = null;
-    if (d) oninject?.(d.issue, steer);
-  }
 </script>
 
 {#each rows as row (row.key)}
@@ -191,6 +170,7 @@
       {mobile}
       {onopensession}
       {onopenautomation}
+      onmenu={(x, y, node) => onepicmenu?.(row.issue, x, y, node)}
       expanded={row.expanded}
       selected={row.key === selectedKey}
       optionId={`issue-opt-${row.key}`}
@@ -212,6 +192,9 @@
       tabindex="-1"
       onclick={() => onselect(row.key)}
       onkeydown={(e) => activate(e, () => onselect(row.key))}
+      use:issueMenuTrigger={{
+        onopen: (x, y, node) => onchildmenu?.(row.parent, row.child.number, x, y, node),
+      }}
     >
       <span
         class="dot dot-{tone}"
@@ -258,7 +241,7 @@
       tabindex="-1"
       onclick={() => onselect(row.key)}
       onkeydown={(e) => activate(e, () => onselect(row.key))}
-      use:issueMenuTrigger={{ onopen: (x, y, node) => openMenu(issue, x, y, node) }}
+      use:issueMenuTrigger={{ onopen: (x, y, node) => onissuemenu?.(issue, x, y, node) }}
     >
       <span class="title issue-title">{issue.title}</span>
       <!-- SEP is a variable on purpose: a literal separator loses its spaces at block/element edges. -->
@@ -282,17 +265,6 @@
     </div>
   {/if}
 {/snippet}
-
-<IssueMenuLayer
-  {menu}
-  {details}
-  steers={issueActions}
-  onopenissue={openIssue}
-  onshowdetails={showDetails}
-  onsteer={pickSteer}
-  onclosemenu={() => (menu = null)}
-  onclosedetails={() => (details = null)}
-/>
 
 <style>
   .child-row,

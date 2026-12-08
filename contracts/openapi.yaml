@@ -9030,6 +9030,56 @@ components:
           type: string
         realPath:
           type: string
+    NewProjectRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      description: >-
+        A new project under the repo root. name is the folder slug
+        (^[a-z0-9][a-z0-9._-]{0,99}$, no `..`, not ending in .git); idea (≤ 8000 characters after
+        trimming) goes into the README; createRemote also creates a GitHub repository through `gh`,
+        under owner (an org the user belongs to; empty = the personal account) with visibility
+        (default private).
+      properties:
+        name: { type: string }
+        idea: { type: string }
+        createRemote: { type: boolean }
+        visibility:
+          type: string
+          enum: [private, public]
+        owner: { type: string }
+    NewProjectMultipart:
+      type: object
+      required: [project]
+      description: >-
+        The create with imported PRD and design files (#3112). project is the NewProjectRequest as
+        JSON text; every prd / design file part's filename is its path relative to docs/prd/ or
+        docs/design/ in the initial commit (relative POSIX path, at most 16 segments, no empty,
+        `.`, `..` or .git segment). At most 500 files and 50 MiB across both areas.
+      properties:
+        project: { type: string }
+        prd:
+          type: array
+          items: { type: string, format: binary }
+        design:
+          type: array
+          items: { type: string, format: binary }
+    CreatedProject:
+      type: object
+      additionalProperties: true
+      required: [name, path, display, realPath]
+      properties:
+        name: { type: string }
+        path: { type: string }
+        display: { type: string }
+        realPath: { type: string }
+        warning:
+          type: string
+          description: >-
+            Present when the local repository was created and committed but the GitHub step
+            failed (the local repository is kept): newproject_failed_gh_missing,
+            newproject_failed_gh_auth, newproject_failed_gh_exists, newproject_failed_remote or
+            newproject_failed_timeout.
     RepoSyncForkRequest:
       type: object
       additionalProperties: false
@@ -16113,6 +16163,64 @@ paths:
                 $ref: "#/components/schemas/Error"
         "504":
           description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/projects:
+    post:
+      operationId: createProject
+      description: >-
+        Create a new git project under the repo root: git init, README/.gitignore/CLAUDE.md, the
+        imported PRD and design files under docs/prd/ and docs/design/, and the initial commit on
+        main — optionally pushed to a new GitHub repository. The new project starts in project
+        bootstrap mode (phase 1); start its bootstrap session with POST /api/sessions and
+        bootstrap true. A `full` token only; a token restricted to repositories gets 403
+        insufficient_scope.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewProjectRequest"
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/NewProjectMultipart"
+      responses:
+        "201":
+          description: Created; with warning when only the GitHub step failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedProject"
+        "400":
+          description: error is newproject_failed_slug, newproject_failed_idea_too_long, newproject_failed_outside, newproject_failed_docs (a bad document path) or newproject_failed_generic (malformed body).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: error is newproject_failed_exists (the target directory exists), or the first-run setup is pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "413":
+          description: error is newproject_failed_docs_size — more than 500 files or 50 MiB of documents.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          description: Neither a JSON nor a multipart body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: error is newproject_failed_identity (no git identity), newproject_failed_git or newproject_failed_generic (with detail) — nothing is left behind.
           content:
             application/json:
               schema:

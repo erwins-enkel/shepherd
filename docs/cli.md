@@ -136,11 +136,11 @@ scope, `6` for other refusals, and `7` for an unreachable backend.
 
 A token's scope, set when it is minted, limits what the CLI can do:
 
-| Scope    | Commands                                                                                                                                                                                                                                                                                                                                                                                   |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `read`   | `sessions list`, `sessions show` (active sessions), `status`, `holds`, `attention`, `git` (all sessions), `reviews`, `events tail`, `wait` (active sessions), `login`                                                                                                                                                                                                                      |
-| `submit` | everything `read` can, plus `new`, `held list\|spawn\|discard` and `train launch`                                                                                                                                                                                                                                                                                                          |
-| `full`   | everything else, including `steer`, `interrupt`, `archive`, `resume`, `merge`, `merge-pr`, `go`, `halt`, `retry`, `epics`, `schedule`, `drain`, `up-next`, `settings`, `repo-config`, `diagnose`, `messages`, `git <session>`, `diff`, `cat`, `sessions list --all`, `sessions show` or `wait` of an archived session, and the `awaitingInput`/`pendingQuestion` fields of `sessions show` |
+| Scope    | Commands                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `read`   | `sessions list`, `sessions show` (active sessions), `status`, `holds`, `attention`, `git` (all sessions), `reviews`, `events tail`, `wait` (active sessions), `login`                                                                                                                                                                                                                                        |
+| `submit` | everything `read` can, plus `new`, `project start`, `held list\|spawn\|discard` and `train launch`                                                                                                                                                                                                                                                                                                           |
+| `full`   | everything else, including `project create`, `steer`, `interrupt`, `archive`, `resume`, `merge`, `merge-pr`, `go`, `halt`, `retry`, `epics`, `schedule`, `drain`, `up-next`, `settings`, `repo-config`, `diagnose`, `messages`, `git <session>`, `diff`, `cat`, `sessions list --all`, `sessions show` or `wait` of an archived session, and the `awaitingInput`/`pendingQuestion` fields of `sessions show` |
 
 The server's `403` doesn't say which scope was missing. The CLI names it for you, for example:
 ``error: `shepherd steer` needs a 'full' token; this token's scope does not include it.``
@@ -157,7 +157,7 @@ The server's `403` doesn't say which scope was missing. The CLI names it for you
 - Errors and warnings go to **stderr** only, so stdout stays machine-readable.
 
 The CLI never prompts. It reads stdin only when you pass `-` as the text argument of `new`,
-`steer` or `schedule add`.
+`steer` or `schedule add`, or as the `--idea` of `project create` or `project start`.
 
 ## Exit codes
 
@@ -569,6 +569,120 @@ shepherd new --repo ~/Work/my-app --on macbook "Fix the iOS share sheet crash"
 shepherd new --repo ~/Work/my-app --require xcode --require sdk:ios "Add a widget extension"
 echo "please rebase onto main" | shepherd steer TASK-07 -
 shepherd --json sessions list | jq -r '.[] | select(.status == "done") | .desig'
+```
+
+### Projects
+
+Create a new project on the server and start its bootstrap, the same as the web dialog's
+**Create & start**. The server does all the work: `git init`, the initial files and commit, the
+imported documents and the optional GitHub repository. The CLI never runs `git` or `gh` itself.
+
+| Command                                                     | Route                                                                                  | Scope    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------- | -------- |
+| `shepherd project create <name> [flags]`                    | `POST /api/projects`, then `POST /api/sessions`                                        | `full`   |
+| `shepherd project start <name\|path> [--key <key>] [flags]` | `GET /api/dispatches/:key`, `GET /api/sessions`, `GET /api/held`, `POST /api/sessions` | `submit` |
+
+`project create` creates the project folder `<name>` under the server's repo root, then starts the
+bootstrap session: `POST /api/sessions` with `bootstrap: true`, base `main` and the bootstrap seed
+prompt with the idea. The new project starts in bootstrap phase 1. The session starting doesn't
+complete the bootstrap: follow it with `shepherd wait <task>`. Starting another phase or authoring a
+PRD first is not part of this command.
+
+Flags for `project create`:
+
+- `--idea <text|->`: what the project is. It goes into the README and the seed prompt; `-` reads it
+  from stdin.
+- `--remote`: also create a GitHub repository through `gh` on the server and push to it. Private
+  under your personal account unless you add:
+  - `--owner <login>`: an organization you belong to.
+  - `--public`: a public repository.
+
+  `--owner` and `--public` need `--remote` (exit `2` otherwise).
+
+- `--prd <path>`, `--design <path>` (repeatable): documents to import into `docs/prd/` and
+  `docs/design/` of the initial commit, where the bootstrap reads them. A file keeps its file name;
+  a directory is imported with its contents' paths relative to it, subdirectories included.
+  Symlinks inside a directory are skipped with a warning, never followed. The CLI checks the
+  server's limits before sending anything (at most 500 files and 50 MiB across both, no `..` or
+  `.git` path segment, no backslash or quote in a name, no two files at the same path) and exits
+  `2` on a violation. The server checks them again.
+- `--no-start`: only create the project. Start it later with `project start`. Not with `--model`,
+  `--effort` or `--provider`.
+- `--model`, `--effort`, `--provider`: as for `new`, for the bootstrap session.
+
+Every start sends a new `Idempotency-Key: pb:<uuid>` and is never retried automatically. The key is
+always in the output, also when the start failed or its outcome is unknown. With a key, the server
+runs a start at most once and keeps its outcome; a failed start stays failed under its key.
+
+`project start` starts the bootstrap of a project created with `--no-start`, or tries again. It
+takes the project's name (as the repo list shows it) or its path on the server, plus `--idea`,
+`--model`, `--effort` and `--provider`.
+
+- With `--key <key>` it first reads that start's outcome. If the key never arrived (`404`) it sends
+  the start once, with that key; pass the same `--idea` and flags as the first time, or the server
+  refuses it (`409 dispatch_payload_mismatch`) and nothing starts. A start that is still running
+  (`pending`), started a session that is still active, or was held is reported and not sent again.
+  A failed start, or one whose session is gone, continues as without `--key`.
+- Without `--key` it refuses (exit `6`, nothing sent) when the project already has an active
+  bootstrap session or a held bootstrap task, and names it. A held task counts as a bootstrap when
+  the server doesn't say otherwise. Otherwise it sends the start with a new key.
+
+When the start's answer is lost (exit `7`), run the printed
+`shepherd project start <path> --key <key>`: it reads first and only sends when the key never
+arrived, so it never starts a second session.
+
+Running `project create` again with the same name is refused (`409 newproject_failed_exists`), so
+it never creates a second repository. A project deleted and created again gets new keys.
+
+Output, as JSON when stdout is not a terminal:
+
+```json
+{
+  "project": { "name": "todo-api", "path": "/home/me/projects/todo-api" },
+  "warnings": [],
+  "start": {
+    "status": "started",
+    "session": { "id": "…", "designation": "TASK-12" },
+    "heldId": null,
+    "idempotencyKey": "pb:3f1c…",
+    "error": null
+  },
+  "bootstrap": { "state": "active", "phase": 1, "complete": false }
+}
+```
+
+- `start.status`: `started`, `held` (`heldId` set), `pending` (`project start --key` only),
+  `not_requested` (`--no-start`), `failed` (`error` says why; `existing` names the bootstrap that
+  blocked `project start`) or `unknown`.
+- `warnings`: codes of a GitHub step that failed while the local repository was created
+  (`newproject_failed_gh_missing`, `newproject_failed_gh_auth`, `newproject_failed_gh_exists`,
+  `newproject_failed_remote`, `newproject_failed_timeout`). They also go to stderr, and the exit
+  code stays `0`.
+- `project start` prints `project` and `start` only.
+
+Exit codes: a failed create exits as usual (`2` usage, `4` scope, `6` refused, e.g. `409
+newproject_failed_exists`, `8` server error) and prints nothing on stdout. When the project was
+created but the start was refused, the output is printed and the exit code is `6`. An unknown start
+exits `7` (no answer) or `8` (an answer the CLI can't read).
+
+`project create` needs a `full` token that is not restricted to repositories; anything else is
+`403 insufficient_scope` (exit `4`). A repository-restricted token gets `403
+repository_not_allowed` (exit `6`) from `project start` for a repository it may not reach.
+
+```bash
+# Local project, bootstrap starts right away
+shepherd project create recipe-box --idea "A recipe manager with tags and search"
+
+# Private GitHub repo in the acme org, created now, started later
+shepherd project create billing-ui --remote --owner acme --no-start
+shepherd project start billing-ui --idea "Invoices and payment status for acme customers"
+
+# Python project from a PRD directory (docs/prd/prd.md, docs/prd/api/endpoints.md) and a
+# design file, as a public repo under your own account
+shepherd project create todo-api --remote --public \
+  --idea "A small todo REST API in Python, tested with pytest" \
+  --prd ./prd --design ./design/tokens.json
+shepherd wait TASK-12 --until pr --timeout 2h
 ```
 
 ### Work intake

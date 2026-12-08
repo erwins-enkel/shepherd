@@ -11225,6 +11225,64 @@ components:
           type: string
         realPath:
           type: string
+    NewProjectRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      description: A new project under the repo root. name is the folder slug (^[a-z0-9][a-z0-9._-]{0,99}$, no `..`, not ending in .git); idea (≤ 8000 characters after trimming) goes into the README; createRemote also creates a GitHub repository through `gh`, under owner (an org the user belongs to; empty = the personal account) with visibility (default private).
+      properties:
+        name:
+          type: string
+        idea:
+          type: string
+        createRemote:
+          type: boolean
+        visibility:
+          type: string
+          enum:
+            - private
+            - public
+        owner:
+          type: string
+    NewProjectMultipart:
+      type: object
+      required:
+        - project
+      description: The create with imported PRD and design files (#3112). project is the NewProjectRequest as JSON text; every prd / design file part's filename is its path relative to docs/prd/ or docs/design/ in the initial commit (relative POSIX path, at most 16 segments, no empty, `.`, `..` or .git segment). At most 500 files and 50 MiB across both areas.
+      properties:
+        project:
+          type: string
+        prd:
+          type: array
+          items:
+            type: string
+            format: binary
+        design:
+          type: array
+          items:
+            type: string
+            format: binary
+    CreatedProject:
+      type: object
+      additionalProperties: true
+      required:
+        - name
+        - path
+        - display
+        - realPath
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+        display:
+          type: string
+        realPath:
+          type: string
+        warning:
+          type: string
+          description: "Present when the local repository was created and committed but the GitHub step failed (the local repository is kept): newproject_failed_gh_missing, newproject_failed_gh_auth, newproject_failed_gh_exists, newproject_failed_remote or newproject_failed_timeout."
     RepoSyncForkRequest:
       type: object
       additionalProperties: false

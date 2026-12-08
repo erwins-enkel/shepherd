@@ -627,6 +627,52 @@ test("fork reports 201, rejects targets, existing directories and runner failure
     firstRun.pending = pending;
   }
 });
+test("create project answers every declared status (#4416)", async () => {
+  const saved = s.deps.newProjectGhRunner,
+    pending = firstRun.pending,
+    p = "/api/projects",
+    stamp = `${process.pid}-${Date.now()}`;
+  const multipart = async (status: number, fd: FormData) => {
+    const res = await fetch(s.baseUrl + p, { method: "POST", headers: bearer(token), body: fd });
+    expect(res.status, `multipart ${status}`).toBe(status);
+    return (await validateResponse("POST", p, res)) as { warning?: string };
+  };
+  const form = (name: string, files: [string, string][] = []) => {
+    const fd = new FormData();
+    fd.append("project", JSON.stringify({ name, createRemote: true }));
+    for (const [area, path] of files) fd.append(area, new File(["x"], "f"), path);
+    return fd;
+  };
+  try {
+    firstRun.pending = false;
+    s.deps.newProjectGhRunner = async () => {
+      throw Object.assign(new Error("missing"), { code: "ENOENT" });
+    };
+    const local = `contract-project-${stamp}`;
+    await request("POST", p, 201, { name: local, idea: "fixture", createRemote: false });
+    const warned = await multipart(201, form(`contract-docs-${stamp}`, [["prd", "a/b.md"]]));
+    expect(warned.warning).toBe("newproject_failed_gh_missing");
+    await request("POST", p, 400, { name: "Bad Name" });
+    await request("POST", p, 409, { name: local });
+    const many = Array.from({ length: 501 }, (_, i): [string, string] => ["design", `f${i}`]);
+    await multipart(413, form(`contract-many-${stamp}`, many));
+    const bare = await fetch(s.baseUrl + p, { method: "POST", headers: bearer(token), body: "x" });
+    expect(bare.status).toBe(415);
+    await validateResponse("POST", p, bare);
+    await multipart(
+      422,
+      form(`contract-clash-${stamp}`, [
+        ["design", "a"],
+        ["design", "a/b"],
+      ]),
+    );
+    firstRun.pending = true;
+    await request("POST", p, 409, { name: `contract-first-${stamp}` });
+  } finally {
+    s.deps.newProjectGhRunner = saved;
+    firstRun.pending = pending;
+  }
+});
 test("sync-fork errors differ from best-effort local pull", async () => {
   const saved = s.stubs.resolveForge.forge;
   const p = "/api/repos/sync-fork",

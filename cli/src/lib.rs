@@ -322,6 +322,7 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
         Command::Diagnose { refresh, cmd } => {
             commands::settings::diagnose(&mut ctx, refresh, cmd).await
         }
+        Command::Project(cmd) => commands::project::run(&mut ctx, cmd).await,
         Command::Login { .. } => unreachable!("handled above"),
     };
     result.map(|()| exit).map_err(|e| {

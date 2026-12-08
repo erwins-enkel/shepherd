@@ -226,12 +226,78 @@ pub enum Command {
         #[command(subcommand)]
         cmd: Option<DiagnoseCmd>,
     },
+    /// Create a new project on the server and start its bootstrap session
+    #[command(subcommand)]
+    Project(ProjectCmd),
     /// Store an access token (minted in Settings → Access) in the config file
     Login {
         /// The access token (shp_…); `-` reads it from stdin, keeping it out of shell history
         #[arg(long, value_name = "TOKEN")]
         token: String,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ProjectCmd {
+    /// Create a project (git init + initial commit on the server, optionally a GitHub repo) and
+    /// start its bootstrap session (needs a `full` token)
+    Create(ProjectCreateArgs),
+    /// Start (or retry) a project's bootstrap session
+    Start(ProjectStartArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct ProjectCreateArgs {
+    /// Project folder name under the server's repo root, e.g. todo-api
+    pub name: String,
+    /// Also create a GitHub repository (through `gh` on the server) and push to it
+    #[arg(long)]
+    pub remote: bool,
+    /// GitHub owner (an org you belong to); default: your personal account
+    #[arg(long, value_name = "LOGIN", requires = "remote")]
+    pub owner: Option<String>,
+    /// Make the GitHub repository public (default: private)
+    #[arg(long, requires = "remote")]
+    pub public: bool,
+    /// PRD file or directory, imported under docs/prd/ (repeatable)
+    #[arg(long, value_name = "PATH")]
+    pub prd: Vec<std::path::PathBuf>,
+    /// Design file or directory, imported under docs/design/ (repeatable)
+    #[arg(long, value_name = "PATH")]
+    pub design: Vec<std::path::PathBuf>,
+    /// Only create the project; start the bootstrap later with `shepherd project start`
+    #[arg(long, conflicts_with_all = ["model", "effort", "provider"])]
+    pub no_start: bool,
+    #[command(flatten)]
+    pub start: BootstrapStartArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct ProjectStartArgs {
+    /// Project name (as `shepherd backlog` lists it) or its path on the server
+    pub project: String,
+    /// The Idempotency-Key of an earlier start, to learn its outcome or send it again safely
+    #[arg(long, value_name = "KEY")]
+    pub key: Option<String>,
+    #[command(flatten)]
+    pub start: BootstrapStartArgs,
+}
+
+/// What a bootstrap start sends besides the repo.
+#[derive(Debug, Args)]
+pub struct BootstrapStartArgs {
+    /// The project idea (README and bootstrap seed); `-` reads it from stdin
+    #[arg(long, value_name = "TEXT")]
+    pub idea: Option<String>,
+    /// Model (provider default when omitted)
+    #[arg(long)]
+    pub model: Option<String>,
+    /// Reasoning effort
+    #[arg(long, value_parser = parse_effort)]
+    pub effort: Option<Effort>,
+    /// Coding agent
+    #[arg(long, value_parser = parse_provider)]
+    pub provider: Option<AgentProvider>,
 }
 
 #[derive(Debug, Subcommand)]

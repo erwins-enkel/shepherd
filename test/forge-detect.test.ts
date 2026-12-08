@@ -61,6 +61,34 @@ test("detectForge preserves the configured GitHub tracker host, including an ups
   expect(upstream?.slug).toBe("acme/widget");
 });
 
+test("detectForge names the origin's own host as originHost: github.com, an Enterprise host, a fork's origin, Gitea", () => {
+  git("remote", "add", "origin", "https://github.com/acme/widget.git");
+  expect(detectForge(dir, {})?.originHost).toBe("github.com");
+
+  const ghe = { "GHE.example.com": { type: "github" as const } };
+  git("remote", "set-url", "origin", "git@GHE.example.com:acme/widget.git");
+  const enterprise = detectForge(dir, ghe);
+  expect(enterprise?.kind).toBe("github");
+  expect(enterprise?.originHost).toBe("ghe.example.com");
+
+  // Fork mode: the tracker is the upstream's host, the origin (the fork) keeps its own.
+  const map = { "github.internal": { type: "github" as const } };
+  git("remote", "set-url", "origin", "https://github.com/kai/widget.git");
+  git("remote", "add", "upstream", "https://github.internal/acme/widget.git");
+  const fork = detectForge(dir, map);
+  expect(fork instanceof GithubForge && fork.trackerHost).toBe("github.internal");
+  expect(fork?.originHost).toBe("github.com");
+
+  git("remote", "remove", "upstream");
+  const gitea = {
+    "git.example.com": { type: "gitea" as const, baseUrl: "https://git.example.com" },
+  };
+  git("remote", "set-url", "origin", "https://git.example.com/acme/widget.git");
+  const giteaForge = detectForge(dir, gitea);
+  expect(giteaForge?.kind).toBe("gitea");
+  expect(giteaForge?.originHost).toBe("git.example.com");
+});
+
 test("detectForge returns null for a repo without an origin remote", () => {
   expect(detectForge(dir, {})).toBeNull();
 });

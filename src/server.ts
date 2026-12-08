@@ -6681,6 +6681,18 @@ function repoRemoteSlug(forge: GitForge | null | undefined): string | undefined 
   return forge?.originSlug ?? forge?.slug ?? undefined;
 }
 
+/** The lower-case host of the `origin` that names a repo's project — `repoRemoteSlug`'s, or a
+ *  lightweight checkout's parsed `origin` (its `originSlug`). With the slug it identifies the
+ *  repository across machines, so one owner/repo on github.com and on an Enterprise host stay
+ *  apart. Undefined without a project. */
+function repoRemoteHost(
+  forge: GitForge | null | undefined,
+  lightweightOrigin: ReturnType<typeof parseRemote>,
+): string | undefined {
+  if (lightweightOrigin) return lightweightOrigin.host.toLowerCase();
+  return repoRemoteSlug(forge) ? (forge?.originHost ?? undefined) : undefined;
+}
+
 const REMOTE_REFUSAL: Record<RemoteRefusalCode, { status: number; error: string }> = {
   remote_target_unknown: { status: 422, error: "no connected machine has this instance ID" },
   remote_target_unavailable: {
@@ -12572,6 +12584,10 @@ async function handleRepos({ req, parts, url, deps, token }: Ctx): Promise<Respo
         // Fork mode and remote identity are derived from one (memoized) forge resolution,
         // so the picker can offer "Sync fork" only on fork repos without repeating lookup.
         const forge = dir ? (deps.resolveForge?.(dir, resolveOpts) ?? null) : null;
+        // A lightweight checkout's forge names no project; its origin still does, so other
+        // machines' sessions of that project can be matched to it. Never dispatch identity.
+        const origin =
+          dir && forge?.isLightweight ? parseRemote(remoteUrl(dir, "origin") ?? "") : null;
         return {
           ...r,
           lastUsedAt: lastUsed[r.path],
@@ -12582,12 +12598,8 @@ async function handleRepos({ req, parts, url, deps, token }: Ctx): Promise<Respo
           remoteSlug: repoRemoteSlug(forge),
           // A fork's upstream, so a pasted upstream link still resolves to this clone.
           upstreamSlug: forge?.isFork ? forge.slug : undefined,
-          // A lightweight checkout's forge names no project; its origin still does, so other
-          // machines' sessions of that project can be matched to it. Never dispatch identity.
-          originSlug:
-            dir && forge?.isLightweight
-              ? parseRemote(remoteUrl(dir, "origin") ?? "")?.slug
-              : undefined,
+          originSlug: origin?.slug,
+          remoteHost: repoRemoteHost(forge, origin),
           hidden: hiddenSet.has(r.path),
         };
       });

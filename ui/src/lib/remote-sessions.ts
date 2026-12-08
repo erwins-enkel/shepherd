@@ -78,54 +78,121 @@ export function byMachine<T extends { host?: SessionHost }>(
 
 const PROJECT_KEY_PREFIX = "project:";
 
+/** A forge repository: its `owner/repo` slug, in the case its source gave (compared ignoring case),
+ *  and its origin's lower-case host — null when not reported (a machine on an older release). */
+export interface ForgeRepo {
+  host: string | null;
+  slug: string;
+}
+
+/** The checkout fields a repository identity is read from. */
+export type IdentityRepo = Pick<
+  RepoEntry,
+  "path" | "realPath" | "remoteSlug" | "originSlug" | "remoteHost"
+>;
+
+/** Maps a reported identity to the one a view shows for it (see `repoResolver`). */
+export type RepoResolve = (repo: ForgeRepo) => ForgeRepo;
+
+/** Identities exactly as reported, nothing inferred — for actions (the bulk-clear batch) that may
+ *  only act on what a machine observed. */
+export const reportedRepo: RepoResolve = (repo) => repo;
+
 /**
  * The repo-filter key of a project only other machines have checked out: there is no path of
- * this Shepherd's to name it by, so it is named by its slug, ignoring case. Never an absolute
- * path, so it can't collide with a checkout's key.
+ * this Shepherd's to name it by, so it is named by its identity — `project:<host>:<slug>`, or
+ * `project:<slug>` without a host — in lower case. Equal keys mean the same identity. Never an
+ * absolute path, so it can't collide with a checkout's key.
  */
-export function projectFilterKey(slug: string): string {
-  return PROJECT_KEY_PREFIX + slug.toLowerCase();
+export function projectFilterKey(repo: ForgeRepo): string {
+  return (PROJECT_KEY_PREFIX + (repo.host ? `${repo.host}:` : "") + repo.slug).toLowerCase();
+}
+
+/** The identity a project key names — the host is what precedes the last `:`, which a slug never
+ *  holds — or null for a checkout's path. A key from before hosts names a host-less identity. */
+export function projectKeyRepo(key: string): ForgeRepo | null {
+  if (!key.startsWith(PROJECT_KEY_PREFIX)) return null;
+  const rest = key.slice(PROJECT_KEY_PREFIX.length);
+  const cut = rest.lastIndexOf(":");
+  return { host: cut < 0 ? null : rest.slice(0, cut) || null, slug: rest.slice(cut + 1) };
 }
 
 /** The slug a project key names, or null for a checkout's path. */
 export function projectKeySlug(key: string): string | null {
-  return key.startsWith(PROJECT_KEY_PREFIX) ? key.slice(PROJECT_KEY_PREFIX.length) : null;
+  return projectKeyRepo(key)?.slug ?? null;
 }
 
-/** The project a checkout here belongs to, as other machines' sessions name it: its forge's
- *  `remoteSlug`, else a lightweight checkout's `origin` (`originSlug`). */
-export function checkoutSlug(
-  repo: Pick<RepoEntry, "remoteSlug" | "originSlug">,
-): string | undefined {
-  return repo.remoteSlug ?? repo.originSlug;
+/** The repository a checkout here belongs to, as other machines' sessions name it: its forge's
+ *  `remoteSlug`, else a lightweight checkout's `origin` (`originSlug`), with that origin's host. */
+export function checkoutRepo(
+  repo: Pick<RepoEntry, "remoteSlug" | "originSlug" | "remoteHost">,
+): ForgeRepo | null {
+  const slug = repo.remoteSlug ?? repo.originSlug;
+  return slug ? { host: repo.remoteHost?.toLowerCase() || null, slug } : null;
+}
+
+/** The repository a mirrored session (or remote epic) belongs to, as its machine reports it. */
+export function sessionRepo(item: { remoteSlug?: string; remoteHost?: string }): ForgeRepo | null {
+  return item.remoteSlug
+    ? { host: item.remoteHost?.toLowerCase() || null, slug: item.remoteSlug }
+    : null;
 }
 
 /**
- * The mirrored sessions (or remote epics) a repo filter keeps: those whose project (`remoteSlug`,
- * as their machine's repo index names it) is the project of a selected repo, or the project a
- * selected project key names. The filter names this Shepherd's checkouts by path, which a session
- * on another machine never shares, so the match is by slug, ignoring case. Every one while no repo
- * is selected.
+ * The identity a view shows for a reported one. A reported host is kept; a missing one (a machine
+ * on an older release) takes its slug's host when exactly one is known among `repos` and `items`,
+ * and stays missing otherwise — so it never joins one of two repositories by guess. For display
+ * only: actions use `reportedRepo`. Every consumer of one view shares one resolver, so a chip,
+ * its count and its selection agree.
  */
-export function inRepoFilter<T extends { remoteSlug?: string }>(
+export function repoResolver(
+  repos: readonly Pick<RepoEntry, "remoteSlug" | "originSlug" | "remoteHost">[],
+  items: readonly { remoteSlug?: string; remoteHost?: string }[],
+): RepoResolve {
+  const hosts = new Map<string, Set<string>>();
+  for (const repo of [...repos.map(checkoutRepo), ...items.map(sessionRepo)]) {
+    if (!repo?.host) continue;
+    const slug = repo.slug.toLowerCase();
+    const known = hosts.get(slug) ?? new Set<string>();
+    known.add(repo.host);
+    hosts.set(slug, known);
+  }
+  return (repo) => {
+    if (repo.host) return repo;
+    const known = hosts.get(repo.slug.toLowerCase());
+    return known?.size === 1 ? { host: [...known][0]!, slug: repo.slug } : repo;
+  };
+}
+
+/**
+ * The mirrored sessions (or remote epics) a repo filter keeps: those whose repository (`remoteSlug`
+ * + `remoteHost`, as their machine's repo index names it, then `resolve`d) is the repository of a
+ * selected checkout, or the one a selected project key names. The filter names this Shepherd's
+ * checkouts by path, which a session on another machine never shares, so the match is by
+ * identity. Every one while no repo is selected.
+ */
+export function inRepoFilter<T extends { remoteSlug?: string; remoteHost?: string }>(
   remote: readonly T[],
   repoFilter: ReadonlySet<string>,
-  repos: readonly Pick<RepoEntry, "path" | "realPath" | "remoteSlug" | "originSlug">[],
+  repos: readonly IdentityRepo[],
+  resolve: RepoResolve,
 ): T[] {
   if (repoFilter.size === 0) return [...remote];
-  const slugs = new Set(
-    repos.flatMap((r) => {
-      const slug = checkoutSlug(r);
-      return slug && (repoFilter.has(r.path) || repoFilter.has(r.realPath))
-        ? [slug.toLowerCase()]
-        : [];
-    }),
-  );
-  for (const key of repoFilter) {
-    const slug = projectKeySlug(key);
-    if (slug) slugs.add(slug);
+  const keys = new Set<string>();
+  for (const r of repos) {
+    const repo = checkoutRepo(r);
+    if (repo && (repoFilter.has(r.path) || repoFilter.has(r.realPath))) {
+      keys.add(projectFilterKey(resolve(repo)));
+    }
   }
-  return remote.filter((s) => !!s.remoteSlug && slugs.has(s.remoteSlug.toLowerCase()));
+  for (const key of repoFilter) {
+    const repo = projectKeyRepo(key);
+    if (repo) keys.add(projectFilterKey(repo));
+  }
+  return remote.filter((s) => {
+    const repo = sessionRepo(s);
+    return !!repo && keys.has(projectFilterKey(resolve(repo)));
+  });
 }
 
 /**
@@ -206,6 +273,18 @@ function isMirroredFrame(data: unknown): data is Session & { host: SessionHost }
   );
 }
 
+/** A frame's fields over the held session. A frame carrying `repoPath` states the session's current
+ *  project (the server derives `remoteSlug` + `remoteHost` from it), so the held identity is
+ *  replaced as a whole — an absent field was withdrawn; one without `repoPath` leaves it be. Object
+ *  spread defines properties, so an own `__proto__` key in the payload stays a plain key. */
+function mergeMirrored(held: Session, data: Session): Session {
+  if (typeof data.repoPath !== "string") return { ...held, ...data };
+  const base = { ...held };
+  delete base.remoteSlug;
+  delete base.remoteHost;
+  return { ...base, ...data };
+}
+
 /** The patch a frame about a mirrored session applies; only what a view-only card shows. */
 function applyMirroredFrame(list: Session[], event: string, data: Session): Session[] {
   const known = list.some((s) => s.id === data.id);
@@ -217,8 +296,7 @@ function applyMirroredFrame(list: Session[], event: string, data: Session): Sess
     case "session:status":
     case "session:renamed":
     case "session:git":
-      // Object spread defines properties, so an own `__proto__` key in the payload stays a plain key.
-      return known ? list.map((s) => (s.id === data.id ? { ...s, ...data } : s)) : list;
+      return known ? list.map((s) => (s.id === data.id ? mergeMirrored(s, data) : s)) : list;
     case "session:artifacts": {
       // #3875: only the list is session state; the frame's other keys are routing.
       const { artifacts } = data as { artifacts?: unknown };

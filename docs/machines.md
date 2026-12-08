@@ -27,15 +27,20 @@ for setup, the three settings layers and the two-machine acceptance checklist.
   drain or reaper on your side touches them. Your drain only sends work there
   ([Epic children on another machine](#epic-children-on-another-machine)). A session on another machine is never passed on, so
   two machines connected to each other neither loop nor show a session twice. A repo filter in the
-  herd also keeps the other machines' sessions of the same project, matched by its forge remote
-  (`owner/repo`), because the checkout paths differ between machines. The repo chips count them
-  too, so a chip stays while only another machine still runs its project, and a project checked
-  out only on another machine gets a chip of its own (its menu offers only pin and filter, since
-  there is no checkout here). A checkout of it made here later, or one in lightweight mode
-  matched by its `origin`, is picked up without a reload: opening the chip's menu re-reads this
-  machine's repos, and the chip becomes that checkout's, with its full menu. The Herd, Busy, Idle
-  and Blocked tallies in the top bar count every machine's sessions; the emergency stop still
-  halts only your own.
+  herd also keeps the other machines' sessions of the same repository, matched by its forge host
+  and `owner/repo` (the `origin` remote's), because the checkout paths differ between machines. The
+  repo chips count them too: one chip per repository shows every session of it, from this machine
+  (in any of its checkouts here) and from the others, so a chip stays while only another machine
+  still runs it, and a repository checked out only on another machine gets a chip of its own (its
+  menu offers only pin and filter, since there is no checkout here). A checkout of it made here
+  later, or one in lightweight mode matched by its `origin`, is picked up without a reload: opening
+  the chip's menu re-reads this machine's repos, and the chip becomes that checkout's, with its
+  full menu. Two different repositories with the same name keep separate chips, labelled
+  `owner/repo` — or `host/owner/repo` when even that is shared. A machine on an older release
+  reports no host; its sessions join a chip only while just one host is known for their
+  `owner/repo`, and the default batch of **Decommission merged sessions** never includes them by
+  that guess. The Herd, Busy, Idle and Blocked tallies in the top bar count every machine's
+  sessions; the emergency stop still halts only your own.
 - **Its epics group their children.** An epic a machine's drain leads shows in your herd as its
   own group, labelled with that machine, with the child sessions running there nested under it —
   also while none runs. The group is view-only: run, pause and land the epic on that machine.

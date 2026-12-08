@@ -781,6 +781,9 @@ export interface GitForge {
   /** Repository identity from the clone's `origin` remote. In fork mode, `slug`
    *  remains the upstream repository while this identifies the fork. */
   readonly originSlug?: string | null;
+  /** Lower-case host of the clone's `origin` remote — where `originSlug` lives, so a configured
+   *  GitHub Enterprise host names itself, never `github.com`. Absent/null when unknown. */
+  readonly originHost?: string | null;
   /** Default merge method for this host (from config; "squash" if unset). */
   readonly mergeMethod: MergeMethod;
   /** Configured deploy workflow filename, or null if redeploy is unavailable. */

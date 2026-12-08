@@ -1444,6 +1444,7 @@ export class GithubForge implements GitForge {
   readonly kind = "github" as const;
   readonly mergeMethod: MergeMethod;
   readonly deployWorkflow: string | null;
+  readonly originHost: string | null;
   /** In fork mode, the owner of the fork (origin) repo — the `<user>` half of
    *  {@link forkSlug}. Used to qualify `pr create --head <forkOwner>:<branch>` and
    *  to disambiguate `prStatus`'s cross-repo match. Undefined for non-fork repos. */
@@ -1522,7 +1523,10 @@ export class GithubForge implements GitForge {
     private readonly readCache?: GithubReadCache,
     /** The actual issue tracker remote chosen by forgeFor/detectForge. */
     private readonly tracker?: { host: string; fetchFn?: typeof fetch },
+    /** Host of the clone's `origin` remote (the fork's in fork mode, where `tracker` is upstream). */
+    originHost?: string,
   ) {
+    this.originHost = originHost?.toLowerCase() ?? null;
     this.mergeMethod = cfg.mergeMethod ?? "squash";
     this.deployWorkflow = cfg.deployWorkflow ?? null;
     this.forkOwner = forkSlug?.split("/")[0] || undefined;

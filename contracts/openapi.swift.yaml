@@ -1159,6 +1159,9 @@ components:
         remoteSlug:
           type: string
           description: "Set only on a session mirrored from a connected machine: the forge slug (`owner/repo`) of its project, as that machine's repo index names the session's checkout, so a client can match it to a local repo by project rather than by path. Absent when the machine knows none."
+        remoteHost:
+          type: string
+          description: "Set only on a session mirrored from a connected machine, beside `remoteSlug` and from the same repo-index entry: the lower-case host of that project's origin (`github.com`, an Enterprise or Gitea host). Host and slug together identify the repository. Absent when the machine names no host (an older release). A frame that carries `repoPath` states the current identity, so an absent field there means withdrawn."
         launchMetadata:
           $ref: "#/components/schemas/SessionLaunchMetadata"
     SessionLaunchMetadata:
@@ -1242,6 +1245,9 @@ components:
             remoteSlug:
               type: string
               description: The project (`owner/repo`) the machine's repo index names for `repoPath`.
+            remoteHost:
+              type: string
+              description: The lower-case host of that project's origin, from the same repo-index entry as `remoteSlug`; absent when the machine names none.
     RemoteEpicList:
       type: object
       additionalProperties: false
@@ -1783,6 +1789,9 @@ components:
         originSlug:
           type: string
           description: The `origin` remote's owner/repo of a lightweight checkout, whose forge names no project (`remoteSlug` absent). Only for matching other machines' sessions to this checkout; never a dispatch identity.
+        remoteHost:
+          type: string
+          description: The lower-case host of the `origin` remote that names this checkout's project (`remoteSlug`, else `originSlug`), e.g. `github.com` or a configured Enterprise or Gitea host. With the slug it identifies the repository across machines. Absent without a project.
         hidden:
           type: boolean
     RepoList:

@@ -41,6 +41,11 @@ function drain(over: Partial<DrainStatus> = {}): DrainStatus {
 const chip = (d: DrainStatus) => ({
   repoPath: d.repoPath,
   count: 1,
+  mirrored: 0,
+  paths: [d.repoPath],
+  repo: null,
+  label: d.repoPath.split("/").at(-1)!,
+  iconKeys: [d.repoPath],
   drain: d,
 });
 

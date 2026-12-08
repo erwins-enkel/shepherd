@@ -3,6 +3,7 @@ import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "../../app.css";
 import CommandBar from "./CommandBar.svelte";
+import { repoChipRows } from "./queue-strip";
 import { m } from "#lib/paraglide/messages.js";
 import { repos } from "#lib/repos.svelte.js";
 import type { Command } from "#lib/command-registry.js";
@@ -110,8 +111,11 @@ function renderBar(overrides: Partial<Parameters<typeof CommandBar>[1]> = {}) {
   const onfilterrepo = vi.fn();
   const onselectlens = vi.fn();
   const onclose = vi.fn();
+  const sessions = overrides.sessions ?? seedSessions();
   render(CommandBar, {
-    sessions: seedSessions(),
+    sessions,
+    // The page's chips for these sessions: which repos are filterable.
+    chips: repoChipRows(sessions, {}, [], repos.entries),
     workingBlocked: {},
     commands: [],
     onselectsession,
@@ -417,22 +421,47 @@ describe("CommandBar — repo secondary action (filter)", () => {
     repos.entries = seedRepos().map((r) =>
       r.name === "gamma" ? { ...r, remoteSlug: "kai/gamma" } : r,
     );
+    const remote = [
+      session({
+        id: "r1",
+        repoPath: "/Users/k/gamma",
+        remoteSlug: "Kai/Gamma",
+        host: { instanceId: "m1", name: "macbook", platform: "macos" },
+        connection: { state: "connected", since: 1 },
+      }),
+    ];
     const { onselectrepo, onfilterrepo } = renderBar({
-      remoteSessions: [
-        session({
-          id: "r1",
-          repoPath: "/Users/k/gamma",
-          remoteSlug: "Kai/Gamma",
-          host: { instanceId: "m1", name: "macbook", platform: "macos" },
-          connection: { state: "connected", since: 1 },
-        }),
-      ],
+      chips: repoChipRows(seedSessions(), {}, remote, repos.entries),
     });
     await page.getByRole("combobox").click();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
     await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
     expect(onfilterrepo).toHaveBeenCalledWith("/repos/gamma");
     expect(onselectrepo).not.toHaveBeenCalled();
+  });
+
+  // #4426: gamma is a second checkout of beta's repository; beta's chip covers it, so a session in
+  // gamma keeps gamma filterable, and the action names gamma's path (the page filters to the chip).
+  it("Shift+Enter filters a repo's second checkout that a chip covers", async () => {
+    repos.entries = seedRepos().map((r) =>
+      r.name === "gamma" || r.name === "beta"
+        ? { ...r, remoteSlug: "kai/beta", remoteHost: "github.com" }
+        : r,
+    );
+    const sessions = [
+      ...seedSessions(),
+      session({ id: "s3", name: "third", repoPath: "/repos/gamma", updatedAt: 5 }),
+    ];
+    const chips = repoChipRows(sessions, {}, [], repos.entries);
+    expect(chips.find((c) => c.paths.includes("/repos/gamma"))?.repoPath).toBe("/repos/beta");
+    const { onfilterrepo } = renderBar({ sessions, chips });
+    await page.getByRole("combobox").fill("gamma");
+    const gammaRow = page.getByRole("option", {
+      name: new RegExp(m.commandbar_repo_affordance()),
+    });
+    await expect.element(gammaRow).toMatchTextContent(m.commandbar_repo_filter_affordance());
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+    expect(onfilterrepo).toHaveBeenCalledWith("/repos/gamma");
   });
 
   it("shows the filter hint on live-session repos but not on session-less ones", async () => {
@@ -948,6 +977,7 @@ describe("CommandBar — armed row survives a live option-list change", () => {
     const onselectsession = vi.fn();
     const { rerender } = await render(CommandBar, {
       sessions: [session({ id: "s1", name: "decom-one", updatedAt: 10 })],
+      chips: [],
       workingBlocked: {},
       commands,
       onselectsession,
@@ -989,6 +1019,7 @@ describe("CommandBar — armed row survives a live option-list change", () => {
     const { commands, run } = seedDestructive();
     const { rerender } = await render(CommandBar, {
       sessions: [session({ id: "s1", name: "decom-one" })],
+      chips: [],
       workingBlocked: {},
       commands,
       onselectsession: vi.fn(),
@@ -1222,6 +1253,7 @@ describe("CommandBar — pinned rows (#3052)", () => {
     const { unmount } = await render(CommandBar, {
       sessions: seedSessions(),
       sessionsLoaded: false,
+      chips: [],
       workingBlocked: {},
       commands: [],
       onselectsession: vi.fn(),
@@ -1244,6 +1276,7 @@ describe("CommandBar — pinned rows (#3052)", () => {
     repos.error = "boom";
     const first = await render(CommandBar, {
       sessions: seedSessions(),
+      chips: [],
       workingBlocked: {},
       commands: [],
       onselectsession: vi.fn(),
@@ -1260,6 +1293,7 @@ describe("CommandBar — pinned rows (#3052)", () => {
     repos.entries = [];
     const second = await render(CommandBar, {
       sessions: seedSessions(),
+      chips: [],
       workingBlocked: {},
       commands: [],
       onselectsession: vi.fn(),

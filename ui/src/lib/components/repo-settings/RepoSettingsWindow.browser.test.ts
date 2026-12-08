@@ -1049,7 +1049,16 @@ it("reveals the clicked repository's refresh failure inside its settings window"
     ["/other" + repo]: { ...d, repoPath: "/other" + repo, reason: null, paused: false },
   };
   render(RepoChipTelemetry, {
-    chip: { repoPath: repo, count: 1, drain: d },
+    chip: {
+      repoPath: repo,
+      count: 1,
+      mirrored: 0,
+      paths: [repo],
+      repo: null,
+      label: repo.split("/").at(-1)!,
+      iconKeys: [repo],
+      drain: d,
+    },
     onnotice: async (notice) => {
       const view = await render(DrainNoticeDialog, {
         drain: notice,

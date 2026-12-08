@@ -1,7 +1,6 @@
 <script lang="ts">
   import { m } from "#lib/paraglide/messages.js";
   import { dialog } from "#lib/a11yDialog.js";
-  import { basename } from "#lib/basename.js";
   import type { RepoChip } from "#lib/components/queue-strip.js";
 
   // The phone's repo surface (D14, docs/design/mobile-herd). It replaces the top-edge repo rail,
@@ -91,7 +90,7 @@
       >
         <span class="rs-sheet-check" aria-hidden="true">{on ? "✓" : ""}</span>
         <span class="rs-sheet-glyph" aria-hidden="true">▣</span>
-        <span class="rs-sheet-name">{basename(chip.repoPath)}</span>
+        <span class="rs-sheet-name">{chip.label}</span>
         <span class="rs-sheet-count">{chip.count}</span>
       </button>
     {/each}

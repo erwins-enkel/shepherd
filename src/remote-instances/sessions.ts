@@ -12,8 +12,9 @@
  * Its PR state (#3055) comes the same way: `GET /api/git` alongside the snapshot, `session:git`
  * frames after it. Each reference carries its own as `git`, so the herd can place it in the
  * lifecycle group it belongs to; it never enters this server's PR cache. Its project comes from the
- * machine's probe (`RemoteInstanceService.repoSlugs`): a reference whose checkout the machine's repo
- * index knows carries that slug as `remoteSlug`, so a repo filter here can match it by project.
+ * machine's probe (`RemoteInstanceService.repoProjects`): a reference whose checkout the machine's
+ * repo index knows carries that slug as `remoteSlug` and, when the machine names it, the origin's
+ * host as `remoteHost` (both from one probe row), so a repo filter here can match it by project.
  * `host=local` asks the machine for its OWN sessions only — never the references it mirrors from
  * elsewhere — so two machines connected to each other neither loop nor duplicate; anything that
  * still carries a `host` is dropped here as well.
@@ -42,7 +43,14 @@
  */
 import { BATTERY_PAUSE_EVENT } from "../battery-pause-notice";
 import type { SessionStore } from "../store";
-import { type FetchLike, getRemoteJson, isRecord, type RemoteTarget, UUID_RE } from "./client";
+import {
+  type FetchLike,
+  getRemoteJson,
+  isRecord,
+  type RemoteProject,
+  type RemoteTarget,
+  UUID_RE,
+} from "./client";
 import { activeParents, asDrain, asEpic, type RemoteDrain, type RemoteEpicRow } from "./epics";
 import { mirrorIdentityHeaders } from "./identity";
 import type { RemoteInstanceService, RemoteInstanceSummary } from "./service";
@@ -81,21 +89,24 @@ export interface SessionConnection {
 type RemoteGit = Record<string, unknown>;
 
 /** `git` is present when the machine reported PR state for the session, `remoteSlug` when its
- *  repo index names the project of the session's checkout. */
+ *  repo index names the project of the session's checkout, `remoteHost` when it also names that
+ *  project's host. */
 export type MirroredSession = RemoteRow & {
   host: SessionHost;
   connection: SessionConnection;
   git?: RemoteGit;
   remoteSlug?: string;
+  remoteHost?: string;
 };
 
 /** An epic a connected machine leads, as that machine reported it, with the drain status of its
- *  repo there, its machine and the connection state. `remoteSlug` as for a session. */
+ *  repo there, its machine and the connection state. `remoteSlug`/`remoteHost` as for a session. */
 export type MirroredEpic = RemoteEpicRow & {
   drain: RemoteDrain;
   host: SessionHost;
   connection: SessionConnection;
   remoteSlug?: string;
+  remoteHost?: string;
 };
 
 /** A repo's led epic on a machine; `epic` null until it has been read. */
@@ -147,7 +158,7 @@ export type MachineEventHandler = (instanceId: string, event: string, data: unkn
 const MACHINE_EVENTS: ReadonlySet<string> = new Set(["project-icons:update", "steers:update"]);
 type Instances = Pick<
   RemoteInstanceService,
-  "list" | "check" | "repoSlugs" | "noteBatteryPause" | "noteTrustLoss"
+  "list" | "check" | "repoProjects" | "noteBatteryPause" | "noteTrustLoss"
 >;
 
 interface Link {
@@ -161,8 +172,8 @@ interface Link {
   sessions: Map<string, RemoteRow>;
   /** The machine's PR state per session ID, from its `GET /api/git` and `session:git` frames. */
   git: Map<string, RemoteGit>;
-  /** The machine's checkout paths → project slug, from its last successful probe. */
-  repoSlugs: ReadonlyMap<string, string>;
+  /** The machine's checkout paths → project (slug + host), from its last successful probe. */
+  repoProjects: ReadonlyMap<string, RemoteProject>;
   /** null until the socket first opened — a machine never synced has no references to show. */
   connection: SessionConnection | null;
   /** Identifies the current socket; callbacks from an older one are ignored. */
@@ -189,6 +200,18 @@ const openWebSocket: OpenSocket = (url, headers, on) => {
   ws.onerror = () => on.close();
   return ws;
 };
+
+/** The project fields a reference carries, both from the same repo-index entry: `remoteSlug`,
+ *  plus `remoteHost` when the probe named one. */
+function projectFields(project: RemoteProject | undefined): {
+  remoteSlug?: string;
+  remoteHost?: string;
+} {
+  if (!project) return {};
+  return project.host
+    ? { remoteSlug: project.slug, remoteHost: project.host }
+    : { remoteSlug: project.slug };
+}
 
 /** A machine's own session: a record with a UUID as its ID and no `host` (a `host` means it is
  *  itself a mirrored reference, which is never passed on). Every Shepherd mints session IDs with
@@ -405,7 +428,7 @@ export class RemoteSessionMirror {
         git: new Map(),
         epics: new Map(),
         publishedEpics: "[]",
-        repoSlugs: new Map(),
+        repoProjects: new Map(),
         connection: null,
         socketToken: null,
         socket: null,
@@ -423,7 +446,7 @@ export class RemoteSessionMirror {
       name,
       platform: machine.info?.platform ?? link.host.platform,
     };
-    link.repoSlugs = this.instances.repoSlugs(machine.instanceId);
+    link.repoProjects = this.instances.repoProjects(machine.instanceId);
     return link;
   }
 
@@ -804,14 +827,14 @@ export class RemoteSessionMirror {
           a.epic.parentIssueNumber - b.epic.parentIssueNumber,
       )
       .map(({ epic, drain }) => {
-        const remoteSlug = link.repoSlugs.get(epic.repoPath);
-        // Only this side derives `remoteSlug`, as for sessions: a machine-sent one is dropped.
+        // Only this side derives the project, as for sessions: a machine-sent one is dropped.
         const own = { ...epic };
         delete own.remoteSlug;
+        delete own.remoteHost;
         return {
           ...own,
           drain,
-          ...(remoteSlug ? { remoteSlug } : {}),
+          ...projectFields(link.repoProjects.get(epic.repoPath)),
           host: link.host,
           connection,
         };
@@ -825,18 +848,21 @@ export class RemoteSessionMirror {
 
   /** A row the machine sent with its own `git` (a `session:git` frame) keeps it; any other gets
    *  the held one, so every reference and relayed frame says where its PR stands. A row whose
-   *  checkout the machine's repo index knows names its project as `remoteSlug`. */
+   *  checkout the machine's repo index knows names its project as `remoteSlug` + `remoteHost`, both
+   *  from the same index entry. So a row (or relayed frame) that carries `repoPath` always states
+   *  the current identity — an absent field is withdrawn — and one without `repoPath` states none. */
   private annotate(link: Link, row: RemoteRow): MirroredSession {
     const git = link.git.get(row.id);
-    const remoteSlug =
-      typeof row.repoPath === "string" ? link.repoSlugs.get(row.repoPath) : undefined;
-    // Only this side derives `remoteSlug` (#3338): a machine-sent one is dropped, never trusted.
+    const project =
+      typeof row.repoPath === "string" ? link.repoProjects.get(row.repoPath) : undefined;
+    // Only this side derives the project (#3338): a machine-sent one is dropped, never trusted.
     const own = { ...row };
     delete own.remoteSlug;
+    delete own.remoteHost;
     return {
       ...(git ? { git } : {}),
       ...own,
-      ...(remoteSlug ? { remoteSlug } : {}),
+      ...projectFields(project),
       host: link.host,
       connection: link.connection!,
     };

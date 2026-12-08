@@ -5,6 +5,7 @@ import "../../app.css";
 import ClearMergedDialog from "./ClearMergedDialog.svelte";
 import type { Session } from "#lib/types.js";
 import { m } from "#lib/paraglide/messages.js";
+import { reportedRepo } from "#lib/remote-sessions.js";
 
 const s = (id: string, repo: string) =>
   ({ id, desig: `TASK-${id}`, name: `task-${id}`, repoPath: `/p/${repo}` }) as Session;
@@ -24,7 +25,9 @@ function renderDialog(overrides: Partial<Parameters<typeof ClearMergedDialog>[1]
     leftovers: {},
     probes: { here: false, machines: new Set<string>() },
     repoFilter: new Set(["/p/hunde-frontend"]),
+    filterName: "hunde-frontend",
     repos: [],
+    resolve: reportedRepo,
     onclose: vi.fn(),
     onconfirm: vi.fn(),
     ...overrides,
@@ -44,7 +47,7 @@ describe("ClearMergedDialog under a repo filter", () => {
       .element(page.getByText(m.clearmerged_scoped_desc({ repo: "hunde-frontend", count: 2 })))
       .toBeVisible();
     await page.getByRole("button", { name: m.clearmerged_confirm({ count: 2 }) }).click();
-    expect(props.onconfirm).toHaveBeenCalledWith(["h1", "h2"]);
+    expect(props.onconfirm).toHaveBeenCalledWith(["h1", "h2"], props.repoFilter);
   });
 
   it("summarizes the hidden repos and lists their sessions only when unfolded", async () => {
@@ -62,7 +65,7 @@ describe("ClearMergedDialog under a repo filter", () => {
   it("offers a separate action that decommissions every repo's merged sessions", async () => {
     const props = renderDialog();
     await page.getByRole("button", { name: m.clearmerged_confirm_all({ count: 5 }) }).click();
-    expect(props.onconfirm).toHaveBeenCalledWith(["h1", "x1", "h2", "x2", "b1"]);
+    expect(props.onconfirm).toHaveBeenCalledWith(["h1", "x1", "h2", "x2", "b1"], null);
   });
 
   it("relabels the hidden repos as decommissioned too while the all action is hovered", async () => {
@@ -84,6 +87,19 @@ describe("ClearMergedDialog under a repo filter", () => {
   });
 });
 
+describe("ClearMergedDialog names the filter by its chip (#4426)", () => {
+  it("names one chip covering two checkouts by its label, not as two repos", async () => {
+    renderDialog({
+      sessions: [s("a1", "app"), s("a2", "app-2"), s("b1", "BarTab")],
+      repoFilter: new Set(["/p/app", "/p/app-2"]),
+      filterName: "acme/app",
+    });
+    await expect
+      .element(page.getByText(m.clearmerged_scoped_desc({ repo: "acme/app", count: 2 })))
+      .toBeVisible();
+  });
+});
+
 describe("ClearMergedDialog without anything hidden", () => {
   it("clears every merged session with one action when the herd is unfiltered", async () => {
     const props = renderDialog({ repoFilter: new Set() });
@@ -92,7 +108,7 @@ describe("ClearMergedDialog without anything hidden", () => {
       page.getByRole("button", { name: m.clearmerged_confirm_all({ count: 5 }) }).elements(),
     ).toHaveLength(0);
     await page.getByRole("button", { name: m.clearmerged_confirm({ count: 5 }) }).click();
-    expect(props.onconfirm).toHaveBeenCalledWith(["h1", "x1", "h2", "x2", "b1"]);
+    expect(props.onconfirm).toHaveBeenCalledWith(["h1", "x1", "h2", "x2", "b1"], props.repoFilter);
   });
 
   it("keeps the plain layout when the filter already covers every merged session", async () => {
@@ -135,6 +151,7 @@ describe("ClearMergedDialog with sessions on connected machines (#2765)", () => 
         mac("m3"),
       ],
       repoFilter: new Set(["/p/shepherd"]),
+      filterName: "shepherd",
       repos: [
         { path: "/p/shepherd", realPath: "/p/shepherd", remoteSlug: "erwins-enkel/shepherd" },
       ],
@@ -145,7 +162,44 @@ describe("ClearMergedDialog with sessions on connected machines (#2765)", () => 
     await expect.element(page.getByText("macbook · TASK-m1")).toBeVisible();
     await expect.element(page.getByText("manufare-portal 1 · hundesport 1")).toBeVisible();
     await page.getByRole("button", { name: m.clearmerged_confirm({ count: 3 }) }).click();
-    expect(props.onconfirm).toHaveBeenCalledWith(["m1", "m2", "m3"]);
+    expect(props.onconfirm).toHaveBeenCalledWith(["m1", "m2", "m3"], props.repoFilter);
+  });
+});
+
+describe("ClearMergedDialog while a mirrored session's identity changes (#4426)", () => {
+  it("drops a session whose host was withdrawn while the dialog is open from the default batch", async () => {
+    const mac = (id: string, remoteHost?: string) =>
+      ({
+        ...s(id, "app"),
+        repoPath: "/Users/kai/app",
+        remoteSlug: "acme/app",
+        ...(remoteHost ? { remoteHost } : {}),
+        host: { instanceId: "m1", name: "macbook", platform: "macos" },
+        connection: { state: "connected", since: 1 },
+      }) as Session;
+    const onconfirm = vi.fn();
+    const repoFilter = new Set(["/p/app"]);
+    const props = {
+      sessions: [mac("m1", "github.com"), mac("m2", "github.com"), s("o1", "other")],
+      leftovers: {},
+      probes: { here: false, machines: new Set<string>() },
+      repoFilter,
+      filterName: "app",
+      repos: [
+        { path: "/p/app", realPath: "/p/app", remoteSlug: "acme/app", remoteHost: "github.com" },
+      ],
+      resolve: reportedRepo,
+      onclose: vi.fn(),
+      onconfirm,
+    };
+    const { rerender } = await render(ClearMergedDialog, props);
+    await expect
+      .element(page.getByRole("button", { name: m.clearmerged_confirm({ count: 2 }) }))
+      .toBeVisible();
+    // The page re-reads each merged id's current row: m1's machine no longer names its host.
+    await rerender({ ...props, sessions: [mac("m1"), mac("m2", "github.com"), s("o1", "other")] });
+    await page.getByRole("button", { name: m.clearmerged_confirm({ count: 1 }) }).click();
+    expect(onconfirm).toHaveBeenCalledWith(["m2"], repoFilter);
   });
 });
 

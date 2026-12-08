@@ -20,6 +20,7 @@ import { steersSettingsOpen } from "../../../routes/steers-settings-open";
 import { m } from "#lib/paraglide/messages.js";
 import { ApiError, getDrain, restartHerdrServer, uploadFile } from "#lib/api.js";
 import { repoSettingsWindow } from "#lib/repo-settings-window.svelte.js";
+import { reportedRepo } from "#lib/remote-sessions.js";
 
 // Overlays mount lazily (#3233). Warm every chunk up front so a cold dev-server transform
 // can't outlast a test's poll window.
@@ -156,6 +157,7 @@ function baseProps(): Props {
     onbroadcastclose: vi.fn(),
     showCommandBar: false,
     commandBarCommands: [],
+    commandBarChips: [],
     oncommandbarclose: vi.fn(),
     oncommandbarsession: vi.fn(),
     oncommandbarrepo: vi.fn(),
@@ -177,6 +179,8 @@ function baseProps(): Props {
     clearMergedLeftovers: {},
     clearMergedProbes: { here: false, machines: new Set<string>() },
     clearMergedRepoFilter: new Set<string>(),
+    clearMergedFilterName: "",
+    clearMergedResolve: reportedRepo,
     onclearmergedclose: vi.fn(),
     onclearmergedconfirm: vi.fn(),
     showBacklog: false,

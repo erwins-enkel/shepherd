@@ -54,6 +54,8 @@ import type {
   HeldReason,
   HeldTask,
   DispatchRecord,
+  QuestionAnswerOutcome,
+  QuestionAnswerRecord,
   DispatchOutcome,
   StandardCreateInput,
   SessionUsageRow,
@@ -1869,6 +1871,14 @@ const DISPATCHES_DDL = `CREATE TABLE IF NOT EXISTS dispatches (
   sessionId TEXT, heldId TEXT, reason TEXT, code TEXT, httpStatus INTEGER,
   createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)`;
 
+/** Keyed answers to one native question (#4352, src/question-answer.ts): reserved BEFORE any key is
+ *  typed, so a retried or concurrent request with the same key never types twice and its receipt
+ *  survives a restart. No question or answer text. Kept, not pruned — one row per keyed answer. */
+const QUESTION_ANSWERS_DDL = `CREATE TABLE IF NOT EXISTS question_answers (
+  key TEXT PRIMARY KEY, sessionId TEXT NOT NULL, repoPath TEXT NOT NULL, payloadHash TEXT NOT NULL,
+  decisionRef TEXT NOT NULL, revision TEXT NOT NULL, state TEXT NOT NULL, code TEXT,
+  keysSent INTEGER, keysTotal INTEGER, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)`;
+
 /** Tasks this Shepherd sent to a connected machine (#2763, src/remote-instances/dispatch.ts): stored
  *  BEFORE they are sent, so a retry goes out again under the same `id` to the same `instanceId`.
  *  `clientKey` is the submitter's Idempotency-Key; `id` is what the machine receives as its own.
@@ -2724,6 +2734,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       String(Date.now()),
     ]);
     this.db.run(DISPATCHES_DDL);
+    this.db.run(QUESTION_ANSWERS_DDL);
     this.db.run(REMOTE_DISPATCHES_DDL);
     this.db.run(HEAVY_SLOT_JOBS_DDL);
     // A table created before #3554 has no revision columns; a fresh one already has both.
@@ -10117,6 +10128,55 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          code = 'held_discarded', httpStatus = 409, updatedAt = ?
          WHERE heldId = ? AND state = 'held'`,
       [now, heldId],
+    );
+  }
+
+  // ── question_answers (keyed answers to one native question, #4352) ─────────
+
+  /** Claim `key` as a `pending` answer. True only for the ONE caller whose insert landed. */
+  reserveQuestionAnswer(
+    row: Pick<
+      QuestionAnswerRecord,
+      "key" | "sessionId" | "repoPath" | "payloadHash" | "decisionRef" | "revision"
+    >,
+    now = Date.now(),
+  ): boolean {
+    return (
+      this.db.run(
+        `INSERT INTO question_answers
+           (key, sessionId, repoPath, payloadHash, decisionRef, revision, state, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?) ON CONFLICT(key) DO NOTHING`,
+        [
+          row.key,
+          row.sessionId,
+          row.repoPath,
+          row.payloadHash,
+          row.decisionRef,
+          row.revision,
+          now,
+          now,
+        ],
+      ).changes === 1
+    );
+  }
+
+  getQuestionAnswer(key: string): QuestionAnswerRecord | null {
+    return (
+      (this.db
+        .query(
+          `SELECT key, sessionId, repoPath, payloadHash, decisionRef, revision, state, code,
+                  keysSent, keysTotal, createdAt, updatedAt FROM question_answers WHERE key = ?`,
+        )
+        .get(key) as QuestionAnswerRecord | null) ?? null
+    );
+  }
+
+  /** Record how a `pending` answer ended. A no-op on any other state: an outcome is written once. */
+  settleQuestionAnswer(key: string, o: QuestionAnswerOutcome, now = Date.now()): void {
+    this.db.run(
+      `UPDATE question_answers SET state = ?, code = ?, keysSent = ?, keysTotal = ?, updatedAt = ?
+         WHERE key = ? AND state = 'pending'`,
+      [o.state, o.code, o.keysSent, o.keysTotal, now, key],
     );
   }
 

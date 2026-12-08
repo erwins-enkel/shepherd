@@ -8,6 +8,9 @@ export interface NativeAttentionQuestion {
   question: string;
   kind: "single" | "multi" | "freeform";
   options: string[];
+  /** Content hash of the question as presented (#4352): an answer bound to it is refused once the
+   *  wording, the options or their order change. Optional only for older peers. */
+  revision?: string;
 }
 
 export interface AttentionPlanApproval {
@@ -89,7 +92,7 @@ interface PositionedQuestion {
 
 /** The questions of one ask that have a reference, in provider order. Shared by both projections
  *  so an attention reference always resolves in the detail view. */
-function positionedQuestions(
+export function positionedQuestions(
   instanceId: string,
   sessionId: string,
   provider: NativeAttentionQuestion["provider"],
@@ -109,6 +112,15 @@ function positionedQuestions(
 
 const questionKind = (item: AskQuestion) => item.kind ?? (item.multiSelect ? "multi" : "single");
 
+/** The presented question's content revision (#4351, #4352). Option order is part of it, so a
+ *  reordered list never accepts an index chosen against the old order. Attention and the question
+ *  detail both carry it; an answer is bound to it. */
+export function questionRevision(decisionRef: string, item: AskQuestion): string {
+  return createHash("sha256")
+    .update(JSON.stringify([decisionRef, detailContent(item)]))
+    .digest("hex");
+}
+
 export function projectNativeQuestions(
   instanceId: string,
   sessionId: string,
@@ -122,6 +134,7 @@ export function projectNativeQuestions(
       question: item.question,
       kind: questionKind(item),
       options: item.options.map(({ label }) => label),
+      revision: questionRevision(decisionRef, item),
     })),
   );
 }
@@ -166,9 +179,7 @@ export function projectNativeQuestionDetails(
       const content = detailContent(item);
       return {
         decisionRef,
-        revision: createHash("sha256")
-          .update(JSON.stringify([decisionRef, content]))
-          .digest("hex"),
+        revision: questionRevision(decisionRef, item),
         provider,
         requestId: ask.toolUseId,
         questionId: ask.questionIds[index] ?? item.id ?? String(index),
@@ -209,9 +220,10 @@ function parsePeerResult(value: unknown) {
 
 function parsePeerQuestion(value: unknown): NativeAttentionQuestion | null {
   if (!isRecord(value)) return null;
-  const { decisionRef, provider, question, kind, options } = value;
+  const { decisionRef, provider, question, kind, options, revision } = value;
   if (
     typeof decisionRef !== "string" ||
+    (revision !== undefined && typeof revision !== "string") ||
     (provider !== "claude" && provider !== "codex") ||
     typeof question !== "string" ||
     (kind !== "single" && kind !== "multi" && kind !== "freeform") ||
@@ -219,7 +231,14 @@ function parsePeerQuestion(value: unknown): NativeAttentionQuestion | null {
     !options.every((option) => typeof option === "string")
   )
     return null;
-  return { decisionRef, provider, question, kind, options };
+  return {
+    decisionRef,
+    provider,
+    question,
+    kind,
+    options,
+    ...(revision === undefined ? {} : { revision }),
+  };
 }
 
 function parsePeerPlanApproval(value: unknown): AttentionPlanApproval | null {

@@ -63,12 +63,14 @@ export class AskAnswerService {
 
   constructor(private deps: AskAnswerDeps) {}
 
-  /** `requestId` is the client's correlation ref (already sanitized by the route), logged only. */
+  /** `requestId` is the client's correlation ref (already sanitized by the route), logged only.
+   *  `onKeys` learns how many of the typed keys were sent, when that is known (#4352 receipts). */
   async answer(
     id: string,
     toolUseId: string,
     raw: RawAnswer[],
     requestId = "-",
+    onKeys?: (keys: { sent: number; total: number }) => void,
   ): Promise<AnswerAskOutcome> {
     const started = Date.now();
     const trace: AnswerTrace = { provider: this.deps.codex?.isSession(id) ? "codex" : "claude" };
@@ -77,6 +79,7 @@ export class AskAnswerService {
       out = await this.#answer(id, toolUseId, raw, trace);
       return out;
     } finally {
+      if (trace.keys) onKeys?.(trace.keys);
       logAnswer({ requestId, id, toolUseId, trace, out, ms: Date.now() - started });
     }
   }
@@ -118,10 +121,11 @@ export class AskAnswerService {
       const actual = await verdict;
       if (actual === null) return { ok: true, result: "unverified" };
       if (askAnswersMatch(expected, actual)) return { ok: true, result: "verified" };
-      console.warn(`[ask] answer mismatch session=${id} tool_use=${toolUseId}`, {
-        expected,
-        actual,
-      });
+      // Ids and counts only (#4352): question and answer text never reach a log line.
+      console.warn(
+        `[ask] answer mismatch session=${logSafe(id)} tool_use=${logSafe(toolUseId)} ` +
+          `expected=${Object.keys(expected).length} actual=${Object.keys(actual).length}`,
+      );
       return { ok: true, result: "mismatch" };
     } finally {
       this.#inflight.delete(id);

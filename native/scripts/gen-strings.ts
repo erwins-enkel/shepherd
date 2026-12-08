@@ -2162,6 +2162,7 @@ export const KEYS_SETTINGS: readonly string[] = [
   "settings_access_expired",
   "settings_access_scope_unknown",
   "settings_access_scope_read_hint",
+  "settings_access_scope_answer_hint",
   "settings_access_scope_submit_hint",
   "settings_access_scope_full_hint",
 
@@ -2424,6 +2425,7 @@ export const KEYS_SETTINGS: readonly string[] = [
   "native_settings_revoke_confirm",
   "native_settings_roles_push_notice",
   "native_settings_roles_save",
+  "native_settings_scope_answer",
   "native_settings_scope_full",
   "native_settings_scope_read",
   "native_settings_scope_submit",

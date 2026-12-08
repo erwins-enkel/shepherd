@@ -1750,6 +1750,7 @@
 "native_settings_revoke_confirm" = "Revoke this token? Clients using it will lose access.";
 "native_settings_roles_push_notice" = "This commits and pushes the reviewer and merger roles to the default branch.";
 "native_settings_roles_save" = "Save and push roles";
+"native_settings_scope_answer" = "Answer questions";
 "native_settings_scope_full" = "Full access";
 "native_settings_scope_read" = "Read only";
 "native_settings_scope_submit" = "Submit tasks";
@@ -2345,6 +2346,7 @@
 "settings_access_expires_never" = "Never expires";
 "settings_access_last_used" = "Last used %1$@";
 "settings_access_never_used" = "Never used";
+"settings_access_scope_answer_hint" = "Everything Read can do, plus answering one open agent question with the option you chose, and reading whether it arrived. Cannot steer, start work, release a plan or reach a terminal.";
 "settings_access_scope_full_hint" = "Can steer sessions, the live terminal included, within the repository grant. Instance-wide administration requires access to all repositories.";
 "settings_access_scope_read_hint" = "Can read the herd — sessions, holds, git status — and follow live updates. Cannot start work, and cannot reach a terminal.";
 "settings_access_scope_submit_hint" = "Everything Read can do, plus handing work in: start a session, queue or release a held task, attach a screenshot, file an issue. Cannot steer a running session or reach a terminal.";

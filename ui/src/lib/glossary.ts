@@ -298,7 +298,7 @@ const glossary: readonly GlossaryTerm[] = [
     bodyKey: "gloss_access_token_def",
   },
   {
-    // Internal: "scope" is an industry term, but what the three LEVELS mean is specific to
+    // Internal: "scope" is an industry term, but what the LEVELS mean is specific to
     // Shepherd's routes, and that is the part an operator needs at the mint form. Keep this note
     // inside the braces — see the access-token entry above for why.
     id: "token-scope",

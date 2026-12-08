@@ -438,13 +438,14 @@ test("mint: the chosen scope round-trips onto the row the list renders", async (
     await app.fetch(new Request("http://x/api/access-tokens", { headers: asOperator() }))
   ).json()) as { tokens: { name: string; scope: string }[] };
   expect(listed.tokens.map((t) => `${t.name}:${t.scope}`).sort()).toEqual([
+    "client-answer:answer",
     "client-full:full",
     "client-read:read",
     "client-submit:submit",
   ]);
 });
 
-test("validation: scope must be one of the three levels", async () => {
+test("validation: scope must be one of the four levels", async () => {
   const app = makeApp(makeDeps());
   for (const scope of ["", "admin", "READ", "read submit", ["read"], 1, null, {}]) {
     const res = await app.fetch(post({ name: "x", scope }));

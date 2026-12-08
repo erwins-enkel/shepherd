@@ -97,8 +97,8 @@ const CLI_V9_OPERATIONS = ["getSessionAttention"];
 /** Profile connection diagnosis (#4361). */
 const CLI_V10_OPERATIONS = ["getAuthenticatedIdentity", "listRepos"];
 
-/** Detail of one open native question for a known UUID (#4351). */
-const CLI_V11_OPERATIONS = ["getSessionQuestions"];
+/** Detail of one open native question (#4351); keyed answer to one and its receipt (#4352). */
+const CLI_V11_OPERATIONS = ["getSessionQuestions", "answerQuestion", "getQuestionAnswer"];
 
 function nodes(root: unknown): { path: string; node: Obj }[] {
   const out: { path: string; node: Obj }[] = [];

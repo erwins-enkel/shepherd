@@ -139,6 +139,7 @@ A token's scope, set when it is minted, limits what the CLI can do:
 | Scope    | Commands                                                                                                                                                                                                                                                                                                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `read`   | `sessions list`, `sessions show` (active sessions), `status`, `holds`, `attention`, `question`, `git` (all sessions), `reviews`, `events tail`, `wait` (active sessions), `login`                                                                                                                                                                                                          |
+| `answer` | everything `read` can, plus `answer` and `answer-receipt`                                                                                                                                                                                                                                                                                                                                  |
 | `submit` | everything `read` can, plus `new`, `held list\|spawn\|discard` and `train launch`                                                                                                                                                                                                                                                                                                          |
 | `full`   | everything else, including `steer`, `interrupt`, `archive`, `resume`, `merge`, `merge-pr`, `go`, `halt`, `retry`, `epics`, `schedule`, `drain`, `up-next`, `settings`, `repo-config`, `diagnose`, `messages`, `git <session>`, `diff`, `cat`, `sessions list --all`, `sessions show` or `wait` of an archived session, and the `awaitingInput`/`pendingQuestion` fields of `sessions show` |
 
@@ -244,9 +245,10 @@ JSON document with `backend` (`instanceId`, `name`) and `sessions`.
   `operator`, `usage_limit` or `error` for a stored halt, and `none` otherwise. A plain turn
   end is `none`.
 - When confirmed Claude or Codex questions are open, a `current` row also includes `nativeQuestions`.
-  Each entry carries `decisionRef`, `provider`, `question`, `kind` (`single`, `multi` or `freeform`)
-  and display labels in `options`. Use the opaque `decisionRef` to recognize the same question
-  across CLI calls and reconnections. A later question gets its own reference even if the wording
+  Each entry carries `decisionRef`, `provider`, `question`, `kind` (`single`, `multi` or `freeform`),
+  display labels in `options` and a content `revision`. Use the opaque `decisionRef` to recognize
+  the same question across CLI calls and reconnections. `revision` changes with the wording, the
+  options or their order. [`answer`](#answer-one-question) binds a choice to both. A later question gets its own reference even if the wording
   is identical. Answered or dismissed questions drop out of the snapshot.
 - When a plan approval is open, a `current` row includes `planApprovals`. Each entry contains
   `source` (`native` for the agent dialog or `shepherd` for the gate waiting for operator Go)
@@ -540,6 +542,63 @@ at once.
 `needs-input` covers what the server can tell. When an agent without autopilot ends its turn with
 a question in plain chat, the server doesn't know it asked anything. Its status is just `idle` or
 `done`, and `wait` doesn't report `needs-input`.
+
+### Answer one question
+
+| Command                                                                                                   | Route                                         | Scope    |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------- | -------- |
+| `shepherd --profile <p> answer --session <uuid> --decision <ref> --revision <rev> --option <n> --key <k>` | `POST /api/sessions/:id/question-answers`     | `answer` |
+| `shepherd --profile <p> answer-receipt --session <uuid> --key <k>`                                        | `GET /api/sessions/:id/question-answers/:key` | `answer` |
+
+`answer` delivers the option the user explicitly chose for **one** open native question from an
+[`attention`](#read) snapshot. Send it only after the user answered the question you presented.
+`--decision` and `--revision` are that question's `decisionRef` and `revision`. `--option` is the
+zero-based index into its `options`. `--key` is your own name for this answer. Choose it and
+save it with the originating chat **before** sending, so a lost response can still be read back.
+Both commands need an explicit `--profile`, a full session UUID and an `answer` or `full` token.
+
+Only a single-select question that stands alone in its request can be answered. Shepherd
+checks the backend, session, native request, question position, revision and option against
+the question that is open **now**, then types the answer and checks the provider's own record
+of it. Both commands print a receipt and exit 0 whenever the server returned one. Read `state`:
+
+| `state`       | Meaning                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `verified`    | The provider recorded exactly this answer.                                                                                        |
+| `mismatch`    | The provider recorded a different answer. Check the terminal.                                                                     |
+| `unverified`  | Fully typed, but no provider record arrived in time. HTTP success alone is not verification.                                      |
+| `stale`       | Refused before any key press. `code`: `not_open`, `revision_changed`, `ask_in_flight` or `unsupported_shape`.                     |
+| `unclear`     | Keys may have reached the terminal, but the outcome is unknown. `code`: `interrupted` (`keys` says how many), `restart`, `error`. |
+| `in_progress` | Still being typed or verified. Read the receipt again.                                                                            |
+
+A receipt is final for its key. Resending the same key with the same answer replays the receipt
+and types nothing. The same key with a different answer exits 6 (`answer_key_conflict`). Shepherd
+never retypes an answer, and neither should the assistant. After `stale`, read `attention` again
+and present the current question. After `mismatch` or `unclear`, ask the user to check the session.
+The receipt and the server logs contain no question or answer text.
+
+These synthetic examples use the `work` profile and session
+`abcd0000-0000-4000-8000-000000000001`. `$REF` and `$REV` come from its `attention` row.
+
+```bash
+# The user chose option 1 ("E2E"). Save the key with the chat first, then send.
+shepherd --profile work answer --session abcd0000-0000-4000-8000-000000000001 \
+  --decision "$REF" --revision "$REV" --option 1 --key chat-42-smoke-1
+# → {"key":"chat-42-smoke-1", …, "state":"verified"}
+
+# The user answered in the terminal before the assistant sent its answer.
+shepherd --profile work answer --session abcd0000-0000-4000-8000-000000000001 \
+  --decision "$REF" --revision "$REV" --option 0 --key chat-42-smoke-2
+# → {"key":"chat-42-smoke-2", …, "state":"stale","code":"not_open"}: nothing was typed
+
+# The connection dropped right after sending (no receipt, exit 7). Read, never resend anew.
+shepherd --profile work answer-receipt --session abcd0000-0000-4000-8000-000000000001 \
+  --key chat-42-smoke-3
+# → "in_progress" (read again later), a final state, or exit 5 if the answer never arrived
+```
+
+After a lost response, the next operation is always `answer-receipt` with the saved key.
+Exit 5 means the answer never reached the server. Sending it again with the **same** key is safe.
 
 ### Session control
 

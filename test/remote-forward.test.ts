@@ -138,6 +138,8 @@ describe("allowlist", () => {
     ["POST", "preview/stop"],
     ["POST", "review-feedback/send"],
     ["POST", "review-feedback/dismiss"],
+    ["POST", "question-answers"],
+    ["GET", "question-answers/demo-key-1"],
   ])("%s %s is forwarded", (method, leaf) => {
     expect(forwardedLeaf(method, parts(leaf))).toBe(leaf);
   });
@@ -157,6 +159,10 @@ describe("allowlist", () => {
     ["GET", "plan-edits"],
     ["GET", "review-feedback/send"],
     ["POST", "review-feedback"],
+    ["GET", "question-answers"],
+    ["GET", "question-answers/k1/x"],
+    ["POST", "question-answers/k1"],
+    ["DELETE", "question-answers/k1"],
   ])("%s %s is not", (method, leaf) => {
     expect(forwardedLeaf(method, parts(leaf))).toBeNull();
   });

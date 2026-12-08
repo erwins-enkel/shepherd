@@ -340,6 +340,45 @@ test("repo boundary: read and submit cannot steer; full forwards only allowed re
   expect(reply).toHaveBeenCalledWith(sessions[0]!.id, "continue");
 });
 
+test("#4352: an answer token answers and reads receipts only in its granted repository", async () => {
+  const reply = spyOn(deps.service, "operatorReply").mockResolvedValue(true);
+  const { token } = mint("answer");
+  const body = (key: string) => ({
+    key,
+    decisionRef: "a".repeat(64),
+    revision: "b".repeat(64),
+    optionIndex: 0,
+  });
+  const own = sessions[0]!.id,
+    other = sessions[1]!.id;
+  // No open question here: the receipt is stale, but the route was reached.
+  const res = await request(token, `/api/sessions/${own}/question-answers`, "POST", body("qa-1"));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ state: "stale", code: "not_open" });
+  expect((await request(token, `/api/sessions/${own}/question-answers/qa-1`)).status).toBe(200);
+  expect(
+    (await request(token, `/api/sessions/${other}/question-answers`, "POST", body("qa-2"))).status,
+  ).toBe(404);
+  expect(deps.store.getQuestionAnswer("qa-2")).toBeNull();
+  expect((await request(token, `/api/sessions/${other}/question-answers/qa-1`)).status).toBe(404);
+  // The answer scope grants no steer, Go, free-form answer or terminal.
+  for (const [path, method] of [
+    [`/api/sessions/${own}/reply`, "POST"],
+    [`/api/sessions/${own}/go`, "POST"],
+    [`/api/sessions/${own}/answer-ask`, "POST"],
+    ["/api/sessions", "POST"],
+    [`/pty/${own}`, "GET"],
+  ] as const)
+    expect((await request(token, path, method, {})).status).toBe(403);
+  expect(reply).not.toHaveBeenCalled();
+  // A read token reaches neither route.
+  const read = mint("read").token;
+  expect(
+    (await request(read, `/api/sessions/${own}/question-answers`, "POST", body("qa-3"))).status,
+  ).toBe(403);
+  expect((await request(read, `/api/sessions/${own}/question-answers/qa-1`)).status).toBe(403);
+});
+
 test("repo boundary: create and relaunch reject foreign targets before side effects", async () => {
   const create = spyOn(deps.service, "create").mockResolvedValue(sessions[0]!);
   const relaunch = spyOn(deps.service, "relaunch").mockResolvedValue(sessions[0]!);

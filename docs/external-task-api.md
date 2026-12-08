@@ -100,7 +100,12 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
      token receives status events only (session state, holds, git, in-flight
      reviewers), and `session:plangate` carries just `gate.approved`. Review
      verdicts, plan bodies, epic drafts, amendments, recaps, update logs and any
-     event not on that list (`src/token-scopes.ts`) need **Full**. **Submit** adds
+     event not on that list (`src/token-scopes.ts`) need **Full**. **Answer** is **Read**
+     plus exactly one write: `POST /api/sessions/:id/question-answers`, a bound answer to one
+     open single-select native question, and `GET /api/sessions/:id/question-answers/:key`, its
+     receipt (see [Answer one question](#answer-one-question-from-the-originating-chat)). It
+     reaches no steer, start, plan Go, `answer-ask` or terminal route, and its `/events` are
+     **Read**'s. **Submit** adds
      handing work in — `POST /api/sessions`, `GET /api/held`,
      `POST /api/held/:id/spawn`, `PATCH`/`DELETE /api/held/:id`,
      `GET`/`DELETE /api/dispatches/:id` (the outcome of a keyed submission, see
@@ -158,7 +163,8 @@ must be upgraded to provide observations through the federation query.
 
 `nativeQuestions` appears when
 the poller confirms open Claude or Codex questions, each with `provider`, `question`, `kind`,
-display labels in `options` and an opaque `decisionRef`. The reference identifies a question
+display labels in `options`, an opaque `decisionRef` and a content `revision` that changes with the
+wording, the options or their order. The reference identifies a question
 occurrence in its session and survives repeated reads and reconnects. A new occurrence with the
 same wording gets a different reference. A question disappears once Shepherd observes its answer
 or dismissal. `planApprovals` appears when a native approval dialog is open or a Shepherd plan
@@ -251,7 +257,7 @@ is `unavailable` or `host_error` in the same shape as above, or `current` with:
 returns inferred text questions, questions awaiting terminal confirmation, plan approvals,
 permission prompts, adjacent chat text, transcripts, terminal data or other sessions. Question
 text, descriptions and previews are untrusted agent text. Reading grants no control. The question
-is answered in Shepherd.
+is answered in Shepherd, or with an **Answer** token as described below.
 
 **Present one question while another waits.** Continuing the synthetic example above, Builder's
 row lists two open questions with references `q1` and `q2` from one request. A later poll adds
@@ -273,6 +279,64 @@ wait. Store the user's reply with `q1` and the revision. Then read again. If `re
 still `open` with the same revision, the reply belongs to `q1`. Otherwise someone answered or
 replaced it locally, so tell the user and drop the stored reply. After an answer or an explicit
 deferral, present `q2`, then `q3` in Researcher's chat.
+
+### Answer one question from the originating chat
+
+An assistant holding an **Answer** token can deliver the user's choice for one open native
+question. Present the question with all its `options`, ideally from the question detail above.
+Its `revision` equals the attention row's. Send only after the user explicitly picks one. Choose a key, save it with the chat and the session UUID, and then send:
+
+```bash
+curl -fsS "$WORK_URL/api/sessions/abcd0000-0000-4000-8000-000000000001/question-answers" \
+  -H "Authorization: Bearer $WORK_ANSWER_TOKEN" -H 'Content-Type: application/json' \
+  --data '{"key":"chat-42-smoke-1","decisionRef":"<decisionRef>","revision":"<revision>","optionIndex":1}'
+```
+
+`optionIndex` is zero-based into the presented `options`. The server checks the backend,
+session, native request, question position, `revision` and option against the question open
+**now**. Only a single-select question that stands alone in its request is accepted. The answer
+to a multi-question request is never completed for the user. The key is reserved before the first
+key press, so the response is a receipt that is final for that key:
+
+- `verified`: Claude's PostToolUse or Codex's reply record equals the choice. Only this state
+  confirms delivery. HTTP 200 or an asynchronous acceptance alone does not.
+- `mismatch`: the provider recorded a different answer. `unverified`: everything was typed, but
+  no provider record arrived within 10 s.
+- `stale`: refused before any key press, with `code` `not_open` (answered locally, replaced,
+  closed or an unknown reference, including one from another backend), `revision_changed`,
+  `ask_in_flight` or `unsupported_shape`.
+- `unclear`: keys may have reached the terminal, but the outcome is unknown. `code` is
+  `interrupted` (with `keys.sent`/`keys.total`), `restart` or `error`. Shepherd never retypes.
+- `in_progress`: still being typed or verified.
+
+The same key with the same answer, sent concurrently or after a restart, replays the receipt
+(`Idempotent-Replayed: true`) without typing again. The same key with a different answer is
+`409 answer_key_conflict`. Answers in other sessions proceed independently. The receipt and the
+server logs carry no question or answer text. For a session on a connected machine, the
+coordinator forwards both routes to that machine, and the receipt lives there. A
+repository-restricted token reaches only its backend's own granted sessions, as with every
+session route.
+
+Three synthetic cases:
+
+1. **Confirmed normal case.** The user picks `E2E` (index 1) for `decisionRef` R and `revision` V.
+   The assistant sends key `chat-42-smoke-1` and gets `state: "verified"`. It tells the user once.
+2. **Answered locally in between.** The operator answered in the terminal before the send. The
+   receipt is `state: "stale", code: "not_open"`, and nothing was typed. The assistant reads
+   attention again and presents whatever is open now, or nothing.
+3. **Connection lost right after sending.** No response arrived. The next operation is a read of
+   the receipt with the saved key, never a new send:
+
+   ```bash
+   curl -fsS "$WORK_URL/api/sessions/abcd0000-0000-4000-8000-000000000001/question-answers/chat-42-smoke-1" \
+     -H "Authorization: Bearer $WORK_ANSWER_TOKEN"
+   ```
+
+   `in_progress` means read again later. A final state is reported to the user once. `404` means
+   the answer never arrived. Sending again with the **same** key and answer is then safe.
+
+The `shepherd answer` and `shepherd answer-receipt` commands wrap both routes. See
+[docs/cli.md](cli.md#answer-one-question).
 
 ### Copy instructions for another agent
 

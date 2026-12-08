@@ -790,6 +790,32 @@ describe("actions on a mirrored session reach its machine", () => {
     untouched(a);
   });
 
+  test("#4352: a keyed question answer and its receipt live on the machine", async () => {
+    const { a, b, remote } = await pair();
+    const { token } = a.deps.accessTokens.mint("assistant", null, "answer", null);
+    const body = {
+      key: "remote-answer-1",
+      decisionRef: "a".repeat(64),
+      revision: "b".repeat(64),
+      optionIndex: 0,
+    };
+    const sent = await call(a, "POST", `/api/sessions/${remote.id}/question-answers`, {
+      json: body,
+      token,
+    });
+    expect(sent.status).toBe(200);
+    const receipt = await sent.json();
+    expect(receipt).toMatchObject({ key: body.key, sessionId: remote.id, state: "stale" });
+    expect(b.deps.store.getQuestionAnswer(body.key)).not.toBeNull();
+    expect(a.deps.store.getQuestionAnswer(body.key)).toBeNull();
+    const read = await call(a, "GET", `/api/sessions/${remote.id}/question-answers/${body.key}`, {
+      token,
+    });
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual(receipt);
+    untouched(a);
+  });
+
   test("the diff and a worktree download come from the machine", async () => {
     const { a, remote } = await pair();
 

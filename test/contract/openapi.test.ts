@@ -2838,6 +2838,7 @@ describe("session attention", () => {
           question: "Pick a color?",
           kind: "multi",
           options: ["Red", "Blue"],
+          revision: expect.stringMatching(/^[a-f0-9]{64}$/),
         },
       ]);
       expect(first.sessions[1]?.nativeQuestions?.[0]?.decisionRef).not.toBe(ref);

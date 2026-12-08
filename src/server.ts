@@ -92,6 +92,11 @@ import {
   readDispatchKey,
   runDispatch,
 } from "./dispatch";
+import {
+  parseQuestionAnswerRequest,
+  questionAnswerReceipt,
+  runQuestionAnswer,
+} from "./question-answer";
 import { RepoConfigService } from "./repo-config-service";
 import {
   isLeitrechner,
@@ -1158,6 +1163,7 @@ export interface AppDeps {
       toolUseId: string,
       answers: RawAnswer[],
       requestId?: string,
+      onKeys?: (keys: { sent: number; total: number }) => void,
     ): Promise<AnswerAskOutcome>;
   };
   /** Snapshot of critic verdicts keyed by session id (+ in-flight run ids); absent in tests that skip it. */
@@ -7848,6 +7854,64 @@ async function handleSessionAnswerAsk({ req, parts, deps }: Ctx): Promise<Respon
     : json({ error: out.error, code: out.error }, out.status);
 }
 
+// POST /api/sessions/:id/question-answers {key, decisionRef, revision, optionIndex} — answer exactly
+// one open single-select native question under a client-chosen key (#4352, src/question-answer.ts).
+// The reference and revision come from the attention snapshot; anything that no longer matches is a
+// `stale` receipt with nothing typed. 200 with the receipt for every settled or replayed key; 409
+// `answer_key_conflict` when the key was used with a different answer. A replay carries
+// `Idempotent-Replayed: true`.
+async function handleSessionQuestionAnswer({ req, parts, deps }: Ctx): Promise<Response | null> {
+  if (!(req.method === "POST" && parts[2] && parts[3] === "question-answers" && !parts[4]))
+    return null;
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const body = parseQuestionAnswerRequest(await readJsonBody(req));
+  if (!body)
+    return json(
+      {
+        error: "body must be {key, decisionRef, revision, optionIndex}",
+        code: "invalid",
+      },
+      400,
+    );
+  const s = deps.store.get(parts[2]);
+  if (!s) return json({ error: "not found" }, 404);
+  const answerable = ["claude", "codex"].includes(s.agentProvider ?? "claude");
+  const out = await runQuestionAnswer(
+    {
+      store: deps.store,
+      instanceId: instanceIdentity(deps.store).instanceId,
+      currentNativeAsks: (id) => deps.poller?.currentNativeAsks(id) ?? null,
+      answer:
+        answerable && deps.askAnswers
+          ? (id, toolUseId, raw, key, onKeys) =>
+              deps.askAnswers!.answer(id, toolUseId, raw, key, onKeys)
+          : undefined,
+    },
+    { id: s.id, repoPath: s.repoPath },
+    body,
+  );
+  if (out.status !== 200) return json({ error: out.error, code: out.code }, out.status);
+  return out.replayed
+    ? new Response(JSON.stringify(out.receipt), {
+        status: 200,
+        headers: { "content-type": "application/json", "Idempotent-Replayed": "true" },
+      })
+    : json(out.receipt);
+}
+
+// GET /api/sessions/:id/question-answers/:key — the receipt of a keyed answer (#4352). Read-only:
+// the next operation after a lost answer. A key still being typed reads `in_progress`; one a
+// restart cut off reads `unclear`. 404 for an unknown session or a key not sent to this session.
+function handleSessionQuestionAnswerReceipt({ req, parts, deps }: Ctx): Response | null {
+  if (!(req.method === "GET" && parts[2] && parts[3] === "question-answers" && parts[4]))
+    return null;
+  if (parts[5]) return null;
+  if (!deps.store.get(parts[2])) return json({ error: "not found" }, 404);
+  const receipt = questionAnswerReceipt(deps.store, parts[2], parts[4]);
+  return receipt ? json(receipt) : json({ error: "not found", code: "unknown_key" }, 404);
+}
+
 // POST /api/sessions/:id/answer-plan-questions — steer the operator's answers to the gate's
 // question-form blocks back into the live planning agent (#803). Planning-phase only: the gate +
 // its questions persist past approval and AUTO sessions auto-release into execution, so without the
@@ -10857,6 +10921,8 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handleSessionPlanEdits,
     handleSessionPlanRevisions,
     handleSessionAnswerAsk,
+    handleSessionQuestionAnswer,
+    handleSessionQuestionAnswerReceipt,
     handleSessionReviewPlan,
     handleSessionReviewPr,
     handleSessionReviewHold,
@@ -17483,7 +17549,8 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   if (url.pathname === "/api/usage/refresh") return 60;
   // answer-ask (#3165) types up to ~4 questions × ~8 keys at ASK_KEY_GAP_MS each (plus a queued
   // steer ahead of it on the serializer), then waits up to 10 s for the verifying PostToolUse.
-  if (/^\/api\/sessions\/[^/]+\/answer-ask$/.test(url.pathname)) return 60;
+  // question-answers (#4352) types one single-select question under the same bound.
+  if (/^\/api\/sessions\/[^/]+\/(?:answer-ask|question-answers)$/.test(url.pathname)) return 60;
   // browser_request_login long-polls up to LOGIN_WAIT_MS (50s) inside one MCP call (#2882).
   // Research publication resolves a credential, creates the issue and verifies it in GitHub.
   if (/^\/api\/sessions\/[^/]+\/(?:mcp|research-report-issue\/?)$/.test(url.pathname)) return 60;

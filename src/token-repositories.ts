@@ -92,6 +92,7 @@ const SESSION_POSTS = new Set([
   "answer-plan-questions",
   "plan-edits",
   "answer-ask",
+  "question-answers",
   "review-plan",
   "review-pr",
   "review-feedback/send",
@@ -150,6 +151,7 @@ function sessionRoutePolicy(method: string, id: string, leaf: string): Repositor
     (method === "POST" && SESSION_POSTS.has(leaf)) ||
     (method === "PUT" && leaf === "queue") ||
     (method === "POST" && /^queue\/steps\/[^/]+$/.test(leaf)) ||
+    (method === "GET" && /^question-answers\/[^/]+$/.test(leaf)) ||
     (method === "DELETE" && (leaf === "" || /^amendments\/[^/]+$/.test(leaf)))
   )
     return { kind: "session", id };

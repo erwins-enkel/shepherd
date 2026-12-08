@@ -78,6 +78,9 @@ const FORWARDED: ReadonlySet<string> = new Set([
   "GET plan/revisions",
   "POST plan-edits",
   "POST answer-ask",
+  // A keyed answer to one native question and its receipt (#4352): the receipt lives on the
+  // machine that typed it, so a lost answer is read back there.
+  "POST question-answers",
   "POST rename",
   "POST amendments",
   "PUT autopilot",
@@ -178,6 +181,9 @@ type MachineFailure = ProbeFailure["reason"] | "disconnected";
 export function forwardedLeaf(method: string, parts: readonly string[]): string | null {
   const leaf = parts.slice(3).join("/");
   if (FORWARDED.has(`${method} ${leaf}`)) return leaf;
+  // The receipt of one keyed answer: exactly one key segment below `question-answers`.
+  if (method === "GET" && parts[3] === "question-answers" && parts[4] && parts.length === 5)
+    return leaf;
   // Retracting one amendment: exactly one id segment below `amendments`.
   if (method === "DELETE" && parts[3] === "amendments" && parts[4] && parts.length === 5)
     return leaf;

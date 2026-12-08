@@ -80,6 +80,18 @@ pub enum Command {
         #[arg(long = "ref", value_name = "DECISION_REF")]
         decision_ref: Option<String>,
     },
+    /// Answer ONE open native question with the option the user explicitly chose, under a key you
+    /// keep (needs an `answer` token and --profile; prints the receipt)
+    Answer(AnswerArgs),
+    /// Read the receipt of a keyed answer — the next step after a lost response (needs --profile)
+    AnswerReceipt {
+        /// Full session UUID
+        #[arg(long, value_name = "UUID")]
+        session: String,
+        /// The key the answer was sent with
+        #[arg(long, value_name = "KEY")]
+        key: String,
+    },
     /// Every session's cached pull-request state; with a session, also its live worktree state
     /// (base, behind/ahead, unpushed commits, dirty; needs a `full` token)
     Git {
@@ -241,6 +253,25 @@ pub enum Command {
         #[arg(long, value_name = "TOKEN")]
         token: String,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct AnswerArgs {
+    /// Full session UUID
+    #[arg(long, value_name = "UUID")]
+    pub session: String,
+    /// The question's `decisionRef` from `attention`
+    #[arg(long, value_name = "REF")]
+    pub decision: String,
+    /// The question's `revision` from `attention`
+    #[arg(long, value_name = "REV")]
+    pub revision: String,
+    /// Zero-based index into the question's `options`
+    #[arg(long, value_name = "INDEX", value_parser = clap::value_parser!(i64).range(0..=7))]
+    pub option: i64,
+    /// Your key for this answer, chosen and kept BEFORE sending; resending it replays the receipt
+    #[arg(long, value_name = "KEY")]
+    pub key: String,
 }
 
 #[derive(Debug, Subcommand)]

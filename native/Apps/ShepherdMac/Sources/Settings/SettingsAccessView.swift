@@ -40,6 +40,7 @@ struct SettingsAccessView: View {
                 }
                 Picker(L.t("native_settings_token_scope"), selection: $scope) {
                     Text(L.t("native_settings_scope_read")).tag(Components.Schemas.TokenScope.read)
+                    Text(L.t("native_settings_scope_answer")).tag(Components.Schemas.TokenScope.answer)
                     Text(L.t("native_settings_scope_submit")).tag(Components.Schemas.TokenScope.submit)
                     Text(L.t("native_settings_scope_full")).tag(Components.Schemas.TokenScope.full)
                 }

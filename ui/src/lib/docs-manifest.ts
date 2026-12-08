@@ -99,7 +99,7 @@ export const DOCS_PAGES: readonly DocsPage[] = [
     title: "External Task API",
     path: "/reference/external-task-api/",
     keywords:
-      "submit tasks to shepherd from external agents over plain http. tl;dr why no new endpoint is needed cors / csrf does not block programmatic clients what actually gates access recommended setup for a remote agent copy instructions for another agent repository grants and changes request schema responses watching and cancelling a slow start idempotent submission (idempotency-key) running on a connected machine (target) automatic choice waiting for a machine requirements from the task usage-aware hold gate memory-pressure hold steering and ending a task exporting a whole session by task-id gaps are marked, never silent hud assistant runtime",
+      "submit tasks to shepherd from external agents over plain http. tl;dr why no new endpoint is needed cors / csrf does not block programmatic clients what actually gates access recommended setup for a remote agent answer one question from the originating chat copy instructions for another agent repository grants and changes request schema responses watching and cancelling a slow start idempotent submission (idempotency-key) running on a connected machine (target) automatic choice waiting for a machine requirements from the task usage-aware hold gate memory-pressure hold steering and ending a task exporting a whole session by task-id gaps are marked, never silent hud assistant runtime",
   },
   {
     title: "Concepts & glossary",
@@ -181,7 +181,7 @@ export const DOCS_PAGES: readonly DocsPage[] = [
     title: "shepherd CLI",
     path: "/reference/shepherd-cli/",
     keywords:
-      "read the herd, tail events and steer sessions from the terminal or an agent. install build connect and authenticate inspect profiles and access token scopes output exit codes commands read worktree state session phase events wait session control work intake reviews and merge epics schedules heavy-check slot settings and diagnostics",
+      "read the herd, tail events and steer sessions from the terminal or an agent. install build connect and authenticate inspect profiles and access token scopes output exit codes commands read worktree state session phase events wait answer one question session control work intake reviews and merge epics schedules heavy-check slot settings and diagnostics",
   },
   {
     title: "Stacked epic children",

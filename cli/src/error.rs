@@ -36,6 +36,7 @@ impl Exit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
     Read,
+    Answer,
     Submit,
     Full,
 }
@@ -44,6 +45,7 @@ impl Scope {
     pub fn as_str(self) -> &'static str {
         match self {
             Scope::Read => "read",
+            Scope::Answer => "answer",
             Scope::Submit => "submit",
             Scope::Full => "full",
         }

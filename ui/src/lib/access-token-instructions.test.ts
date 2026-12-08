@@ -44,12 +44,22 @@ describe("agent instructions", () => {
     expect(read).toContain("shp_test");
     expect(read).not.toContain("POST /api/sessions");
     expect(read).not.toContain("/reply");
+    expect(read).not.toContain("question-answers");
+    const answer = buildAccessTokenInstructions("https://host", "shp_test", {
+      ...entry,
+      scope: "answer",
+    });
+    expect(answer).toContain("POST /api/sessions/<id>/question-answers");
+    expect(answer).toContain("GET /api/sessions/<id>/question-answers/<key>");
+    expect(answer).not.toContain("POST /api/sessions with");
+    expect(answer).not.toContain("/reply");
     const submit = buildAccessTokenInstructions("https://host", "shp_test", {
       ...entry,
       scope: "submit",
     });
     expect(submit).toContain("POST /api/sessions");
     expect(submit).not.toContain("/reply");
+    expect(submit).not.toContain("question-answers");
     const full = buildAccessTokenInstructions("https://host", "shp_test", {
       ...entry,
       scope: "full",

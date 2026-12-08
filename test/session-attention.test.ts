@@ -72,10 +72,9 @@ describe("question revision (#4352)", () => {
   test("peer rows pass the revision through and stay valid without one", () => {
     const withRev = parsePeerAttention(peerRow({ revision: "abc" }), "s1", "inst");
     expect(withRev).toMatchObject({ nativeQuestions: [{ revision: "abc" }] });
-    const without = parsePeerAttention(peerRow({}), "s1", "inst") as {
-      nativeQuestions: Record<string, unknown>[];
-    };
-    expect(without.nativeQuestions[0]).not.toHaveProperty("revision");
+    const without = parsePeerAttention(peerRow({}), "s1", "inst");
+    expect(without).toMatchObject({ nativeQuestions: [{ decisionRef: "ref" }] });
+    expect(JSON.stringify(without)).not.toContain("revision");
     expect(parsePeerAttention(peerRow({ revision: 3 }), "s1", "inst")).toBeNull();
   });
 });

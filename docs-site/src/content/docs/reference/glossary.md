@@ -264,7 +264,9 @@ which every client presents identically. How far it reaches is its
 
 How far a minted [access token](#access-token) reaches, chosen when you create it
 and fixed for its lifetime; the app labels it simply **scope**. **Read** can list
-sessions, holds and git status and follow live updates. **Submit** adds handing
+sessions, holds and git status and follow live updates. **Answer** adds answering
+one open agent question with the option you chose and reading whether it arrived,
+with no steering, no starting work and no terminal. **Submit** adds handing
 work in — starting a session, queueing or releasing a held task, attaching a
 file, filing an issue. **Full** is the access you have yourself, including typing
 into a running agent's terminal. Anything a scope doesn't cover is refused, so a

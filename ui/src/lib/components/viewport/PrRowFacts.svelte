@@ -17,18 +17,20 @@
 </script>
 
 <p class="pr-facts">
-  {#each facts as f, i (f.id)}{#if i > 0}<span class="pr-dot" aria-hidden="true">·</span
-      >{/if}{#if f.id === "critic" && opensFindings}<button
+  {#each facts as f, i (f.id)}{#if i > 0}<span class="pr-dot" aria-hidden="true">
+        ·
+      </span>{/if}{#if f.id === "critic" && opensFindings}<button
         class={["fact", "fact-btn", f.tone]}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={findingsOpen}
         title={m.gitrail_review_title()}
         onclick={(e) => onfindings(e.currentTarget)}
-        ><span class="fg" aria-hidden="true">{FACT_GLYPH[f.tone]}</span>{f.text}</button
-      >{:else}<span class={["fact", f.tone]}
-        ><span class="fg" aria-hidden="true">{FACT_GLYPH[f.tone]}</span>{f.text}</span
-      >{/if}{/each}
+      >
+        <span class="fg" aria-hidden="true">{FACT_GLYPH[f.tone]}</span>{f.text}
+      </button>{:else}<span class={["fact", f.tone]}>
+        <span class="fg" aria-hidden="true">{FACT_GLYPH[f.tone]}</span>{f.text}
+      </span>{/if}{/each}
 </p>
 
 <style>

@@ -139,8 +139,10 @@
           class="grip"
           use:dragHandle
           aria-label={m.epicqueue_drag_aria({ epic: item.id })}
-          title={m.epicqueue_drag_aria({ epic: item.id })}>⠿</span
+          title={m.epicqueue_drag_aria({ epic: item.id })}
         >
+          ⠿
+        </span>
         <span class="pos">{i + 1}.</span>
         <button class="name" type="button" onclick={() => onselect(item.id)}>
           <span class="num">#{item.id}</span>
@@ -153,8 +155,10 @@
           disabled={i === 0}
           aria-label={m.epicqueue_up_aria({ epic: item.id })}
           title={m.epicqueue_up_aria({ epic: item.id })}
-          onclick={() => move(i, -1)}>↑</button
+          onclick={() => move(i, -1)}
         >
+          ↑
+        </button>
         <button
           class="gbtn move"
           type="button"
@@ -162,8 +166,10 @@
           disabled={i === items.length - 1}
           aria-label={m.epicqueue_down_aria({ epic: item.id })}
           title={m.epicqueue_down_aria({ epic: item.id })}
-          onclick={() => move(i, 1)}>↓</button
+          onclick={() => move(i, 1)}
         >
+          ↓
+        </button>
       </li>
     {/each}
   </ol>

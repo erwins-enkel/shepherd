@@ -544,9 +544,9 @@
 {#snippet headerBar()}
   <header class="chead">
     <button type="button" class="back" onclick={onclose} aria-label={m.planpanel_back_aria()}>
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"
-        ><path d="M10 3 5 8l5 5" /></svg
-      >
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M10 3 5 8l5 5" />
+      </svg>
     </button>
     <div class="htitle">
       <span class="micro">{m.planpanel_title()}</span>
@@ -603,9 +603,9 @@
         <strong>{m.planpanel_env_popover_title()}</strong>
         <span>{m.planpanel_env_popover_body()}</span>
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external docs URL -->
-        <a href={docsHref} target="_blank" rel="noopener noreferrer"
-          >{m.planpanel_env_docs_link()}</a
-        >
+        <a href={docsHref} target="_blank" rel="noopener noreferrer">
+          {m.planpanel_env_docs_link()}
+        </a>
       </div>
     {/if}
   </span>
@@ -632,8 +632,10 @@
           type="button"
           class="send"
           disabled={noteBusy || !noteText.trim()}
-          onclick={() => void sendNote()}>{m.planpanel_note_send()}</button
+          onclick={() => void sendNote()}
         >
+          {m.planpanel_note_send()}
+        </button>
       </div>
     {/if}
     {@render outcomeNotes()}
@@ -717,9 +719,9 @@
     onclick={review}
   >
     {#if inFlight}
-      <span class="rev-dot" aria-hidden="true"></span><span class="rev-text"
-        >{reviewingButtonLabel}</span
-      >
+      <span class="rev-dot" aria-hidden="true"></span><span class="rev-text">
+        {reviewingButtonLabel}
+      </span>
     {:else}
       {reviewLabel}
     {/if}

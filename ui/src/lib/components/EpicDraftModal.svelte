@@ -259,8 +259,10 @@
               type="button"
               class="btn"
               disabled={!sessionLive || !amendText.trim()}
-              onclick={() => void sendAmend()}>{m.epicdraft_amend_send()}</button
+              onclick={() => void sendAmend()}
             >
+              {m.epicdraft_amend_send()}
+            </button>
           </div>
           <div class="footer-row">
             <button
@@ -270,11 +272,12 @@
               onclick={() => void abort()}
               onmouseleave={() => (abortArmed = false)}
               onblur={() => (abortArmed = false)}
-              >{abortArmed ? m.epicdraft_abort_confirm() : m.epicdraft_abort()}</button
             >
-            <span class="seen-progress"
-              >{m.epicdraft_seen_progress({ seen: seen.size, total: children.length })}</span
-            >
+              {abortArmed ? m.epicdraft_abort_confirm() : m.epicdraft_abort()}
+            </button>
+            <span class="seen-progress">
+              {m.epicdraft_seen_progress({ seen: seen.size, total: children.length })}
+            </span>
             <div class="landing" role="radiogroup" aria-label={m.epicdraft_landing_label()}>
               <span class="landing-label" aria-hidden="true">{m.epicdraft_landing_label()}</span>
               <label class="landing-opt">
@@ -321,17 +324,17 @@
           {#if draft.progress}
             <div class="materialize" data-epic-materialize-progress>
               <div class="materialize-row">
-                <span class="note" aria-live="polite"
-                  >{draft.progress.phase === "links"
+                <span class="note" aria-live="polite">
+                  {draft.progress.phase === "links"
                     ? m.epicdraft_progress_links()
-                    : m.epicdraft_materializing_note()}</span
-                >
-                <span class="materialize-count"
-                  >{m.epicdraft_progress_count({
+                    : m.epicdraft_materializing_note()}
+                </span>
+                <span class="materialize-count">
+                  {m.epicdraft_progress_count({
                     done: draft.progress.done,
                     total: draft.progress.total,
-                  })}</span
-                >
+                  })}
+                </span>
               </div>
               <progress
                 class="materialize-bar"
@@ -353,8 +356,10 @@
                 class="link"
                 href={firstSafeHttpUrl(draft.parentUrl) ?? undefined}
                 target="_blank"
-                rel="noopener noreferrer">{m.epicdraft_view_parent({ n: draft.parentNumber })}</a
+                rel="noopener noreferrer"
               >
+                {m.epicdraft_view_parent({ n: draft.parentNumber })}
+              </a>
               <!-- eslint-enable svelte/no-navigation-without-resolve -->
             {/if}
           </p>

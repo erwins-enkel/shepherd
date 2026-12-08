@@ -129,8 +129,9 @@
           else open = true;
         }}
         onkeydown={(e) => e.stopPropagation()}
-        >{m.epic_row_fix()}{#if !mobile}<span aria-hidden="true"> ▾</span>{/if}</button
       >
+        {m.epic_row_fix()}{#if !mobile}<span aria-hidden="true"> ▾</span>{/if}
+      </button>
     {/if}
   </div>
 
@@ -191,9 +192,9 @@
           }
         >
           {#snippet extra()}
-            <button class="gbtn" type="button" onclick={() => close(true)}
-              >{m.common_cancel()}</button
-            >
+            <button class="gbtn" type="button" onclick={() => close(true)}>
+              {m.common_cancel()}
+            </button>
           {/snippet}
         </EpicAutoFixChooser>
       </div>
@@ -204,9 +205,9 @@
 {#snippet head()}
   <div class="fix-head">
     <span class="fix-title" id={`${id}-title`}>{m.epic_row_fix_title({ parent })}</span>
-    <button class="close" type="button" aria-label={m.common_close()} onclick={() => close(true)}
-      >✕</button
-    >
+    <button class="close" type="button" aria-label={m.common_close()} onclick={() => close(true)}>
+      ✕
+    </button>
   </div>
 {/snippet}
 

@@ -57,22 +57,23 @@
       type="button"
       disabled={busy}
       onclick={() => repoBootstrap.setOverride(repoPath, false)}
-      >{m.automation_bootstrap_override_revoke()}</button
     >
+      {m.automation_bootstrap_override_revoke()}
+    </button>
   {:else if arming}
     <p class="bs-note bs-warn" role="alert">{m.automation_bootstrap_override_warn()}</p>
     <div class="bs-actions">
-      <button class="bs-btn bs-danger" type="button" disabled={busy} onclick={confirmOverride}
-        >{m.automation_bootstrap_override_confirm()}</button
-      >
-      <button class="bs-btn" type="button" onclick={() => (arming = false)}
-        >{m.automation_bootstrap_override_cancel()}</button
-      >
+      <button class="bs-btn bs-danger" type="button" disabled={busy} onclick={confirmOverride}>
+        {m.automation_bootstrap_override_confirm()}
+      </button>
+      <button class="bs-btn" type="button" onclick={() => (arming = false)}>
+        {m.automation_bootstrap_override_cancel()}
+      </button>
     </div>
   {:else}
-    <button class="bs-btn" type="button" disabled={busy} onclick={() => (arming = true)}
-      >{m.automation_bootstrap_override()}</button
-    >
+    <button class="bs-btn" type="button" disabled={busy} onclick={() => (arming = true)}>
+      {m.automation_bootstrap_override()}
+    </button>
   {/if}
 </div>
 

@@ -26,8 +26,9 @@
       aria-pressed={mode === item.id}
       onclick={() => onselect(item.id)}
     >
-      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d={item.icon} /></svg
-      >
+      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+        <path d={item.icon} />
+      </svg>
       {item.label()}
     </button>
   {/each}

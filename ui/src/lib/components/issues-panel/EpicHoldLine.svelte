@@ -139,9 +139,9 @@
         <path d="M12 7.5v5.5M12 16.6h.01" />
       {/if}
     </svg>
-    <span class={["hc-chip", "hc-own", view.tone === "wait" && "wait"]}
-      >{scopeLabel(view.scope)}</span
-    >
+    <span class={["hc-chip", "hc-own", view.tone === "wait" && "wait"]}>
+      {scopeLabel(view.scope)}
+    </span>
     <span class="text"><span class="what">{view.what}</span> {view.text}</span>
     {#if actions.length}
       <span class="acts">
@@ -161,8 +161,10 @@
                   e.stopPropagation();
                   void releaseClaim();
                 }}
-                onkeydown={(e) => e.stopPropagation()}>{m.epic_rowhold_claim_yes()}</button
+                onkeydown={(e) => e.stopPropagation()}
               >
+                {m.epic_rowhold_claim_yes()}
+              </button>
               <button
                 class="hc-gbtn"
                 type="button"
@@ -172,8 +174,10 @@
                   e.stopPropagation();
                   confirming = null;
                 }}
-                onkeydown={(e) => e.stopPropagation()}>{m.common_cancel()}</button
+                onkeydown={(e) => e.stopPropagation()}
               >
+                {m.common_cancel()}
+              </button>
             </span>
           {:else}
             <button
@@ -186,8 +190,10 @@
                 e.stopPropagation();
                 void run(action);
               }}
-              onkeydown={(e) => e.stopPropagation()}>{holdActionLabel(action)}</button
+              onkeydown={(e) => e.stopPropagation()}
             >
+              {holdActionLabel(action)}
+            </button>
           {/if}
         {/each}
       </span>

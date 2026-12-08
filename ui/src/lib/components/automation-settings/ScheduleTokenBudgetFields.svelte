@@ -37,8 +37,8 @@
   {:else}
     {#if provider === ""}<p id={`${uid}-hint`}>{m.schedules_budget_default()}</p>{/if}
     {#if value !== null}
-      <label class="budget-input"
-        >{m.schedules_budget_input()}
+      <label class="budget-input">
+        {m.schedules_budget_input()}
         <input
           type="number"
           min="0.1"
@@ -53,9 +53,9 @@
       </label>
       <div class="presets" role="group" aria-label={m.schedules_budget_toggle()}>
         {#each [500_000, 1_000_000, 2_000_000, 5_000_000] as tokens (tokens)}
-          <button type="button" aria-pressed={value === tokens} onclick={() => (value = tokens)}
-            >{m.schedules_budget_unit({ n: scheduleBudgetNumber(tokens) })}</button
-          >
+          <button type="button" aria-pressed={value === tokens} onclick={() => (value = tokens)}>
+            {m.schedules_budget_unit({ n: scheduleBudgetNumber(tokens) })}
+          </button>
         {/each}
       </div>
       <p id={`${uid}-measure`}>{m.schedules_budget_measure()}</p>

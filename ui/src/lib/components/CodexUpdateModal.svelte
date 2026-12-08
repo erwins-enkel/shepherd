@@ -117,25 +117,25 @@
            server-side in a managed child independent of this modal, so dismissing
            never cancels it. A missed `done` event (WS drop) would otherwise trap
            the operator in the busy state. Backdrop/Esc stay gated on !busy. -->
-      <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}
-        >✕</button
-      >
+      <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}>
+        ✕
+      </button>
     </div>
 
     {#if displayedCurrent && displayedLatest}
       <div class="summary">
-        <span class="versions"
-          >{m.codexupdate_versions({
+        <span class="versions">
+          {m.codexupdate_versions({
             current: displayedCurrent,
             latest: displayedLatest,
-          })}</span
-        >
+          })}
+        </span>
       </div>
     {/if}
 
-    <a class="all-notes" href={CODEX_RELEASES_URL} target="_blank" rel="noopener noreferrer"
-      >{m.codexupdate_all_notes_link()} ↗</a
-    >
+    <a class="all-notes" href={CODEX_RELEASES_URL} target="_blank" rel="noopener noreferrer">
+      {m.codexupdate_all_notes_link()} ↗
+    </a>
 
     {#if !submitting}
       <section class="release-history" aria-labelledby="codex-release-notes-heading">
@@ -190,9 +190,9 @@
       {#if done}
         <button type="button" class="later" onclick={() => onclose?.()}>{m.common_close()}</button>
       {:else if !busy}
-        <button type="button" class="later" onclick={() => onclose?.()}
-          >{m.codexupdate_later()}</button
-        >
+        <button type="button" class="later" onclick={() => onclose?.()}>
+          {m.codexupdate_later()}
+        </button>
       {/if}
       {#if !done}
         <button type="button" class="run" onclick={confirm} disabled={busy}>

@@ -27,8 +27,9 @@
 </script>
 
 <details class="handoff">
-  <summary>{m.handoff_title()}: {phaseText}{gaps.length ? ` · ${m.handoff_partial()}` : ""}</summary
-  >
+  <summary>
+    {m.handoff_title()}: {phaseText}{gaps.length ? ` · ${m.handoff_partial()}` : ""}
+  </summary>
   <p>{m.handoff_route({ source: handoff.sourceProvider, target: handoff.targetProvider })}</p>
   {#if handoff.phase === "failed" && handoff.sourceStopped === false}<p>
       {m.handoff_source_unchanged()}

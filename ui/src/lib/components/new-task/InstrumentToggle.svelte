@@ -63,9 +63,9 @@
     {:else if loading}
       <span class="status loading">{m.common_loading()}</span>
     {:else}
-      <span class="status" class:on={checked} use:statusTip={{ text: defaultTip, still: true }}
-        >{checked ? m.newtask_toggle_on() : m.newtask_toggle_off()}</span
-      >
+      <span class="status" class:on={checked} use:statusTip={{ text: defaultTip, still: true }}>
+        {checked ? m.newtask_toggle_on() : m.newtask_toggle_off()}
+      </span>
     {/if}
   </span>
   <span class="sr-only" id="{uid}-default">{defaultTip}</span>

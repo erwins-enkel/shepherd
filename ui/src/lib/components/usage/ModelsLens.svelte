@@ -143,9 +143,9 @@
       <header class="provider-head">
         <h2>{provider.label}</h2>
         <div class="provider-meta">
-          <span
-            >{m.usage_models_total({ tokens: formatTokenLabel(provider.data.totalTokens) })}</span
-          >
+          <span>
+            {m.usage_models_total({ tokens: formatTokenLabel(provider.data.totalTokens) })}
+          </span>
           {#if provider.id === "codex" && roleRows.length === 0}
             <span class="role-unavailable">{m.usage_models_codex_roles_unavailable()}</span>
           {/if}

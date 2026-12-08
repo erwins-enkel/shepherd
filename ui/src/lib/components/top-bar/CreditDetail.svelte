@@ -28,10 +28,9 @@
       <span class="gp-period">{m.topbar_credits_period()}</span>
       <span class="g-pct credit-amount" style="color:{creditColor}">{creditAmount}</span>
     </div>
-    <span class="g-bar"
-      ><span class="g-fill" style="transform:scaleX({creditFill});background:{creditColor}"
-      ></span></span
-    >
+    <span class="g-bar">
+      <span class="g-fill" style="transform:scaleX({creditFill});background:{creditColor}"></span>
+    </span>
     <div class="credit-sub micro">
       {m.topbar_credits_amount({
         spent: `${credits.currency}${credits.spent.toFixed(2)}`,

@@ -152,10 +152,11 @@
         stroke-linecap="round"
         stroke-linejoin="round"
         aria-hidden="true"
-        ><path
-          d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6Z"
-        /></svg
       >
+        <path
+          d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6Z"
+        />
+      </svg>
     </button>
     {#if redrawOpen && redrawBtnEl}
       <RedrawMenu
@@ -197,8 +198,9 @@
         stroke-linecap="round"
         stroke-linejoin="round"
         aria-hidden="true"
-        ><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /></svg
       >
+        <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" />
+      </svg>
       {#if !compact}<span>{stranded ? m.stranded_revive() : m.cardmenu_resume_short()}</span>{/if}
     </button>
   {/if}
@@ -232,8 +234,10 @@
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
-          aria-hidden="true"><path d="M18 6 6 18" /><path d="M6 6l12 12" /></svg
+          aria-hidden="true"
         >
+          <path d="M18 6 6 18" /><path d="M6 6l12 12" />
+        </svg>
       {:else}
         {armed ? m.viewport_confirm_decommission() : m.viewport_decommission()}
       {/if}
@@ -260,8 +264,10 @@
         stroke-width="2"
         stroke-linecap="round"
         stroke-linejoin="round"
-        aria-hidden="true"><path d="M18 6 6 18" /><path d="M6 6l12 12" /></svg
+        aria-hidden="true"
       >
+        <path d="M18 6 6 18" /><path d="M6 6l12 12" />
+      </svg>
     </button>
   {/if}
 </div>

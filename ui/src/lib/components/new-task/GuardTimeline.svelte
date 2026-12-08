@@ -89,8 +89,10 @@
               class="gtl-open"
               aria-label={m.guardtl_open_automation()}
               aria-haspopup="dialog"
-              onclick={(e) => openSettings(e, step.id)}>↗</button
+              onclick={(e) => openSettings(e, step.id)}
             >
+              ↗
+            </button>
           </li>
         {/each}
       </ol>

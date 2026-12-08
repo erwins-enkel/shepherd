@@ -51,8 +51,10 @@
       stroke="currentColor"
       stroke-width="1.6"
       stroke-linecap="square"
-      aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg
-    >{m.actionbar_new_task_short()}
+      aria-hidden="true"
+    >
+      <path d="M8 3v10M3 8h10" />
+    </svg>{m.actionbar_new_task_short()}
   </button>
 </div>
 

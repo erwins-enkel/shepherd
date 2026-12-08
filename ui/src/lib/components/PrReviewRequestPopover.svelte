@@ -272,8 +272,10 @@
           class="gbtn"
           href={firstSafeHttpUrl(prUrl) ?? undefined}
           target="_blank"
-          rel="noopener noreferrer">{m.prbadge_open_pr()}</a
+          rel="noopener noreferrer"
         >
+          {m.prbadge_open_pr()}
+        </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
       {/if}
       {#if data}

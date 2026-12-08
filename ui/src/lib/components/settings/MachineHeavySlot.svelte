@@ -17,9 +17,9 @@
   <span class="mch-meta">
     {m.settings_machines_slot_title()}
     {#if slot?.stale}
-      <span class="mch-badge mch-warn" data-stale
-        >{m.settings_machines_slot_stale({ ago: formatAgo(now - slot.readAt) })}</span
-      >
+      <span class="mch-badge mch-warn" data-stale>
+        {m.settings_machines_slot_stale({ ago: formatAgo(now - slot.readAt) })}
+      </span>
     {/if}
   </span>
   {#if !slot || !snap}

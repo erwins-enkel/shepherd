@@ -320,9 +320,9 @@
 <p class="dm-footer">
   {m.settings_dm_footer()}
   {#if onopenusage}
-    <button type="button" class="dm-link" onclick={onopenusage}
-      >{m.settings_dm_footer_link()}</button
-    >
+    <button type="button" class="dm-link" onclick={onopenusage}>
+      {m.settings_dm_footer_link()}
+    </button>
   {/if}
 </p>
 

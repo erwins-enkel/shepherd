@@ -65,8 +65,10 @@
     role="img"
     aria-label={ariaLabel}
     use:statusTip={{ text: tip }}
-    use:coachTarget={coach ? "goal-chip" : ""}>{label}</span
+    use:coachTarget={coach ? "goal-chip" : ""}
   >
+    {label}
+  </span>
 {/if}
 
 <style>

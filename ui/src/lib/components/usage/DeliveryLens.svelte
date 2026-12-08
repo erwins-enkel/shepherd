@@ -257,17 +257,17 @@
         <div class="rows">
           {#each metrics.incidents as incident (incident.kind)}
             <div class="row incident-row">
-              <span class="repo-name"
-                >{incident.kind === "evidence_repo_mismatch"
+              <span class="repo-name">
+                {incident.kind === "evidence_repo_mismatch"
                   ? m.usage_delivery_evidence_repo_mismatch()
-                  : incident.kind}</span
-              >
-              <span class="numeric"
-                >{m.usage_delivery_incident_count({
+                  : incident.kind}
+              </span>
+              <span class="numeric">
+                {m.usage_delivery_incident_count({
                   occurrences: incident.occurrences,
                   sessions: incident.sessions,
-                })}</span
-              >
+                })}
+              </span>
             </div>
           {/each}
         </div>
@@ -314,8 +314,10 @@
                       class="issue-link"
                       href={firstSafeHttpUrl(run.issueUrl) ?? undefined}
                       target="_blank"
-                      rel="noreferrer">#{run.issueNumber}</a
+                      rel="noreferrer"
                     >
+                      #{run.issueNumber}
+                    </a>
                   {/if}
                 </span>
               </div>

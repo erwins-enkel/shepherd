@@ -432,8 +432,10 @@
               class:off={readOnly}
               use:dragHandle
               aria-label={m.steerseditor_reorder_aria()}
-              title={m.steerseditor_reorder_aria()}>⠿</span
+              title={m.steerseditor_reorder_aria()}
             >
+              ⠿
+            </span>
             <span class="etile" class:unset={!s.emoji}>{s.emoji ?? "+"}</span>
             <button
               type="button"
@@ -441,9 +443,9 @@
               aria-expanded={openId === s.id}
               onclick={() => toggle(s.id)}
             >
-              <span class="rname" class:empty={!s.label.trim()}
-                >{s.label.trim() || m.steerseditor_label_placeholder()}</span
-              >
+              <span class="rname" class:empty={!s.label.trim()}>
+                {s.label.trim() || m.steerseditor_label_placeholder()}
+              </span>
               {#if openId !== s.id}
                 {@const sc = scopeReadout(s)}
                 <span class="rpreview">{s.text}</span>
@@ -537,16 +539,16 @@
                 <span class="flabel">{m.steerseditor_field_show_in()}</span>
                 <label class="cbx" class:on={s.inSteerBar}>
                   <input type="checkbox" bind:checked={s.inSteerBar} onchange={onToggle} />
-                  <span class="box" aria-hidden="true"
-                    >{#if s.inSteerBar}✓{/if}</span
-                  >
+                  <span class="box" aria-hidden="true">
+                    {#if s.inSteerBar}✓{/if}
+                  </span>
                   <span class="cbx-txt">{m.steerseditor_placement_bar()}</span>
                 </label>
                 <label class="cbx" class:on={s.onIssues}>
                   <input type="checkbox" bind:checked={s.onIssues} onchange={onToggle} />
-                  <span class="box" aria-hidden="true"
-                    >{#if s.onIssues}✓{/if}</span
-                  >
+                  <span class="box" aria-hidden="true">
+                    {#if s.onIssues}✓{/if}
+                  </span>
                   <span class="cbx-txt">{m.steerseditor_placement_issues()}</span>
                 </label>
 
@@ -559,23 +561,29 @@
                         class="rc-yes"
                         aria-label={m.steerseditor_remove_yes_aria()}
                         onmousedown={preventDefault}
-                        onclick={() => confirmRemove(s.id)}>✓</button
+                        onclick={() => confirmRemove(s.id)}
                       >
+                        ✓
+                      </button>
                       <button
                         type="button"
                         class="rc-no"
                         aria-label={m.steerseditor_remove_no_aria()}
                         onmousedown={preventDefault}
-                        onclick={cancelRemove}>✕</button
+                        onclick={cancelRemove}
                       >
+                        ✕
+                      </button>
                     </span>
                   {:else}
                     <button
                       type="button"
                       class="rc-open"
                       onmousedown={preventDefault}
-                      onclick={() => requestRemove(s.id)}>{m.steerseditor_remove()}</button
+                      onclick={() => requestRemove(s.id)}
                     >
+                      {m.steerseditor_remove()}
+                    </button>
                   {/if}
                 </span>
               </div>
@@ -592,9 +600,9 @@
     {#if error}<div class="err">{error}</div>{/if}
 
     <div class="pfoot">
-      <button type="button" class="add" onclick={add} disabled={readOnly || draft.length >= MAX}
-        >{m.steerseditor_add()}</button
-      >
+      <button type="button" class="add" onclick={add} disabled={readOnly || draft.length >= MAX}>
+        {m.steerseditor_add()}
+      </button>
       <span class="foot-hint">{m.steerseditor_add_hint()}</span>
     </div>
   </div>

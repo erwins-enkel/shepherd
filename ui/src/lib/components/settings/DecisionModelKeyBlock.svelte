@@ -143,22 +143,23 @@
         stroke-linecap="round"
         stroke-linejoin="round"
         aria-hidden="true"
-        ><rect x="4" y="11" width="16" height="10" rx="1"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"
-        ></path></svg
       >
+        <rect x="4" y="11" width="16" height="10" rx="1"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"
+        ></path>
+      </svg>
       <code class="mask">JEV_API_KEY</code>
-      {#if status.keyLast4}<span class="mask"
-          >{m.settings_dm_key_masked({
+      {#if status.keyLast4}<span class="mask">
+          {m.settings_dm_key_masked({
             last4: status.keyLast4,
-          })}</span
-        >{/if}
+          })}
+        </span>{/if}
       {#if checkLine(status)}<span class="meta">{checkLine(status)}</span>{/if}
     </div>
     <p class="hint">{m.settings_dm_key_env()}</p>
     <div class="btns">
-      <button type="button" class="set-gbtn" disabled={testing} onclick={test}
-        >{testing ? m.settings_dm_key_verifying() : m.settings_dm_key_test()}</button
-      >
+      <button type="button" class="set-gbtn" disabled={testing} onclick={test}>
+        {testing ? m.settings_dm_key_verifying() : m.settings_dm_key_test()}
+      </button>
     </div>
   {:else if showForm}
     {#if status.staleKeyHost}
@@ -182,13 +183,13 @@
           keyInvalid = false;
         }}
       />
-      <button type="submit" class="set-run" disabled={saving || keyText.trim() === ""}
-        >{saving ? m.settings_dm_key_verifying() : m.settings_dm_key_save()}</button
-      >
+      <button type="submit" class="set-run" disabled={saving || keyText.trim() === ""}>
+        {saving ? m.settings_dm_key_verifying() : m.settings_dm_key_save()}
+      </button>
       {#if editing}
-        <button type="button" class="set-gbtn" disabled={saving} onclick={cancel}
-          >{m.common_cancel()}</button
-        >
+        <button type="button" class="set-gbtn" disabled={saving} onclick={cancel}>
+          {m.common_cancel()}
+        </button>
       {/if}
     </form>
     {#if saving}
@@ -196,32 +197,32 @@
     {/if}
   {:else}
     <div class="onfile">
-      <span class="mask"
-        >{status.keyLast4
+      <span class="mask">
+        {status.keyLast4
           ? m.settings_dm_key_masked({ last4: status.keyLast4 })
-          : m.settings_dm_key_masked_short()}</span
-      >
+          : m.settings_dm_key_masked_short()}
+      </span>
       {#if savedLine(status)}<span class="meta">{savedLine(status)}</span>{/if}
       {#if checkLine(status)}<span class="meta">{checkLine(status)}</span>{/if}
     </div>
     <div class="btns">
-      <button type="button" class="set-gbtn" disabled={testing} onclick={test}
-        >{testing ? m.settings_dm_key_verifying() : m.settings_dm_key_test()}</button
-      >
-      <button type="button" class="set-gbtn" onclick={() => (editing = true)}
-        >{m.settings_dm_key_replace()}</button
-      >
+      <button type="button" class="set-gbtn" disabled={testing} onclick={test}>
+        {testing ? m.settings_dm_key_verifying() : m.settings_dm_key_test()}
+      </button>
+      <button type="button" class="set-gbtn" onclick={() => (editing = true)}>
+        {m.settings_dm_key_replace()}
+      </button>
       {#if confirmRemove}
-        <button type="button" class="set-gbtn danger" disabled={removing} onclick={remove}
-          >{m.settings_dm_key_remove_confirm()}</button
-        >
-        <button type="button" class="set-gbtn" onclick={() => (confirmRemove = false)}
-          >{m.common_cancel()}</button
-        >
+        <button type="button" class="set-gbtn danger" disabled={removing} onclick={remove}>
+          {m.settings_dm_key_remove_confirm()}
+        </button>
+        <button type="button" class="set-gbtn" onclick={() => (confirmRemove = false)}>
+          {m.common_cancel()}
+        </button>
       {:else}
-        <button type="button" class="set-gbtn" onclick={() => (confirmRemove = true)}
-          >{m.settings_dm_key_remove()}</button
-        >
+        <button type="button" class="set-gbtn" onclick={() => (confirmRemove = true)}>
+          {m.settings_dm_key_remove()}
+        </button>
       {/if}
     </div>
   {/if}

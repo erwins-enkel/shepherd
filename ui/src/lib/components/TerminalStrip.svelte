@@ -47,9 +47,9 @@
     <span class="chev" aria-hidden="true">›</span>
     {#if session && status}
       <StatusPip {status} />
-      <span class="name" aria-hidden="true"
-        ><span class="name-desig">{session.desig}</span> · {session.name}</span
-      >
+      <span class="name" aria-hidden="true">
+        <span class="name-desig">{session.desig}</span> · {session.name}
+      </span>
     {/if}
   </button>
 {/if}

@@ -90,8 +90,9 @@
             class="badge risky"
             type="button"
             use:statusTip={{ text: egressRiskExplanation(t.reason) }}
-            >⚠ {m.egress_blocked_tier_risky({ reason: egressRiskLabel(t.reason) })}</button
           >
+            ⚠ {m.egress_blocked_tier_risky({ reason: egressRiskLabel(t.reason) })}
+          </button>
         {/if}
       </div>
       <div class="blk-meta">{item.meta}</div>
@@ -104,16 +105,19 @@
               type="button"
               disabled={busy !== null || !configLoaded}
               onclick={() => allow(item.host)}
-              >{t.tier === "risky"
-                ? m.egress_blocked_confirm_anyway()
-                : m.egress_blocked_confirm_allow()}</button
             >
+              {t.tier === "risky"
+                ? m.egress_blocked_confirm_anyway()
+                : m.egress_blocked_confirm_allow()}
+            </button>
             <button
               class="bs-btn"
               type="button"
               disabled={busy !== null}
-              onclick={() => (confirming = null)}>{m.common_cancel()}</button
+              onclick={() => (confirming = null)}
             >
+              {m.common_cancel()}
+            </button>
           </div>
         </div>
       {:else}
@@ -123,16 +127,20 @@
             type="button"
             aria-label={m.egress_blocked_allow_host({ host: item.host })}
             disabled={busy !== null || !configLoaded}
-            onclick={() => onAllow(item.host)}>{m.egress_blocked_allow()}</button
+            onclick={() => onAllow(item.host)}
           >
+            {m.egress_blocked_allow()}
+          </button>
           {#if onmute}
             <button
               class="bs-btn"
               type="button"
               aria-label={m.egress_blocked_mute_host({ host: item.host })}
               disabled={busy !== null}
-              onclick={() => mute(item.host)}>{m.egress_blocked_mute()}</button
+              onclick={() => mute(item.host)}
             >
+              {m.egress_blocked_mute()}
+            </button>
           {/if}
         </div>
       {/if}

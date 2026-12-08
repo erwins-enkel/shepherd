@@ -79,8 +79,9 @@
       <span
         class="health micro"
         style="color:{plugin.health === 'ok' ? 'var(--color-muted)' : health.color}"
-        >{health.label()}</span
       >
+        {health.label()}
+      </span>
     </button>
     {#if update?.latest}
       <span class="upd-badge micro">

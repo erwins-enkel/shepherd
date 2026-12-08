@@ -62,9 +62,9 @@
   <div class="rs-sheet-grip" aria-hidden="true"></div>
   <div class="rs-sheet-head">
     <span class="rs-sheet-title">{m.repos_sheet_title()}</span>
-    <button type="button" class="rs-sheet-close" onclick={onclose} aria-label={m.common_close()}
-      >✕</button
-    >
+    <button type="button" class="rs-sheet-close" onclick={onclose} aria-label={m.common_close()}>
+      ✕
+    </button>
   </div>
 
   <div class="rs-sheet-list">

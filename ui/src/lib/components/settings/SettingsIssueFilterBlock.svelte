@@ -110,8 +110,10 @@
             type="button"
             class={["seg-btn", { "seg-active": current === opt.value }]}
             aria-pressed={current === opt.value}
-            onclick={() => pick(opt.value)}>{opt.label()}</button
+            onclick={() => pick(opt.value)}
           >
+            {opt.label()}
+          </button>
         {/each}
       </div>
     {/snippet}
@@ -165,8 +167,10 @@
                 type="button"
                 class="lx"
                 aria-label={m.settings_issue_filter_remove_label({ label })}
-                onclick={() => removeLabel(label)}>×</button
+                onclick={() => removeLabel(label)}
               >
+                ×
+              </button>
             </span>
           {:else}
             {#if !adding}<span class="none">{m.settings_issue_filter_labels_none()}</span>{/if}

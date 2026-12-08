@@ -31,9 +31,9 @@
     <span class="un-chip" aria-hidden="true">{chip.text}</span>
   {/each}
   {#if hidden > 0}
-    <span class="un-chips-hidden" aria-hidden="true"
-      >{m.upnext_filter_hidden_count({ count: hidden })}</span
-    >
+    <span class="un-chips-hidden" aria-hidden="true">
+      {m.upnext_filter_hidden_count({ count: hidden })}
+    </span>
   {/if}
 </button>
 

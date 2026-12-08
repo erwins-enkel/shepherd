@@ -94,13 +94,15 @@
         type="button"
         class="un-link"
         aria-current={current ? "true" : undefined}
-        onclick={() => (upNextUi.previewKey = key)}>{pr.title}</button
+        onclick={() => (upNextUi.previewKey = key)}
       >
+        {pr.title}
+      </button>
       <UpNextPrRowStatus {pr} {showRepo} actions={prActions} />
     </div>
     <span class="un-meta">
-      <span class="un-num unpr-num"
-        ><svg
+      <span class="un-num unpr-num">
+        <svg
           width="12"
           height="12"
           viewBox="0 0 16 16"
@@ -109,15 +111,14 @@
           stroke-width="1.5"
           role="img"
           aria-label={m.upnext_pr_glyph()}
-          ><circle cx="4" cy="3.5" r="1.75" /><circle cx="4" cy="12.5" r="1.75" /><circle
+        >
+          <circle cx="4" cy="3.5" r="1.75" /><circle cx="4" cy="12.5" r="1.75" /><circle
             cx="12"
             cy="12.5"
             r="1.75"
-          /><path d="M4 5.25v5.5M12 10.75V6.5a2 2 0 0 0-2-2H7" /><path
-            d="M8.5 3 7 4.5 8.5 6"
-          /></svg
-        >#{pr.number}</span
-      >
+          /><path d="M4 5.25v5.5M12 10.75V6.5a2 2 0 0 0-2-2H7" /><path d="M8.5 3 7 4.5 8.5 6" />
+        </svg>#{pr.number}
+      </span>
       <span class="un-age">{formatAgo(clock.current - pr.createdAt)}</span>
     </span>
   </li>
@@ -153,21 +154,23 @@
               type="button"
               class="un-link"
               aria-current={current ? "true" : undefined}
-              onclick={() => (upNextUi.previewKey = key)}>{it.title}</button
+              onclick={() => (upNextUi.previewKey = key)}
             >
+              {it.title}
+            </button>
             {#if showRepo || it.kind === "epic" || it.fromFork || it.asOf !== undefined || labels.length > 0}
               <span class="un-sub">
                 {#if it.kind === "epic"}<span class="un-pill">{m.upnext_pill_epic()}</span>{/if}
-                {#if it.fromFork}<span class="un-pill un-fork"
-                    >{it.mine ? m.upnext_filter_tag_fork() : m.upnext_filter_tag_upstream()}</span
-                  >{/if}
+                {#if it.fromFork}<span class="un-pill un-fork">
+                    {it.mine ? m.upnext_filter_tag_fork() : m.upnext_filter_tag_upstream()}
+                  </span>{/if}
                 {#if showRepo}<span>{it.repoLabel || repoBase(it.repoPath)}</span>{/if}
                 <!-- A cold repo's row (#2837) comes from its cache, fetched at asOf. -->
-                {#if it.asOf !== undefined}<span class="un-pill un-asof"
-                    >{m.upnext_as_of({
+                {#if it.asOf !== undefined}<span class="un-pill un-asof">
+                    {m.upnext_as_of({
                       ago: relativeTimeAgo(it.asOf, clock.current, getLocale()),
-                    })}</span
-                  >{/if}
+                    })}
+                  </span>{/if}
                 <IssueLabelChips {labels} labelColors={it.labelColors} all />
               </span>
             {/if}

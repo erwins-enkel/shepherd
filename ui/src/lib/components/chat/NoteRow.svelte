@@ -26,8 +26,10 @@
         stroke-width="2"
         stroke-linecap="round"
         stroke-linejoin="round"
-        aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg
+        aria-hidden="true"
       >
+        <path d="m9 18 6-6-6-6" />
+      </svg>
       <span>{m.session_chat_steer_by({ kind: steerKindLabel(entry.steer) })}</span>
       {#if time}<time class="ac-steer-time">{time}</time>{/if}
     </summary>
@@ -42,8 +44,10 @@
       stroke-width="2"
       stroke-linecap="round"
       stroke-linejoin="round"
-      aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg
+      aria-hidden="true"
     >
+      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+    </svg>
     <span>{entry.text}</span>
   </p>
 {/if}

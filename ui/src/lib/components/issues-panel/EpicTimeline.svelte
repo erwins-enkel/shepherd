@@ -87,8 +87,10 @@
                     style:left={r.noteSide === "after" ? `calc(${pct(r.noteAt)} + 6px)` : undefined}
                     style:right={r.noteSide === "before"
                       ? `calc(${pct(1 - r.noteAt)} + 6px)`
-                      : undefined}>{r.note}</span
+                      : undefined}
                   >
+                    {r.note}
+                  </span>
                 {/if}
               </span>
             </li>
@@ -98,9 +100,9 @@
 
       {#if gantt.now}
         <div class="axis now-row" aria-hidden="true">
-          <span class="now-label edge-{edge(gantt.now.at)}" style:left={pct(gantt.now.at)}
-            >{gantt.now.label}</span
-          >
+          <span class="now-label edge-{edge(gantt.now.at)}" style:left={pct(gantt.now.at)}>
+            {gantt.now.label}
+          </span>
         </div>
       {/if}
     </div>

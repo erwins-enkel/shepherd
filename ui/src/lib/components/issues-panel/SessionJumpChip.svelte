@@ -32,8 +32,9 @@
     onopen();
   }}
   onkeydown={(e) => e.stopPropagation()}
-  ><span class="desig">{session.desig}</span><span aria-hidden="true">→</span></button
 >
+  <span class="desig">{session.desig}</span><span aria-hidden="true">→</span>
+</button>
 
 <style>
   .jump {

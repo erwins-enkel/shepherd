@@ -109,9 +109,9 @@
   {:else if recap.state === "failed"}
     <div class="recap-failed-row">
       <span class="recap-label">{m.recap_failed()}</span>
-      <button class="gbtn" onclick={handleRegenerate} disabled={regenerating}
-        >{m.recap_retry()}</button
-      >
+      <button class="gbtn" onclick={handleRegenerate} disabled={regenerating}>
+        {m.recap_retry()}
+      </button>
     </div>
     {#if regenFailed}
       <p class="recap-regen-error">{m.recap_regenerate_failed()}</p>
@@ -120,18 +120,18 @@
     <button class="recap-header" onclick={() => (expanded = !expanded)} aria-expanded={expanded}>
       {#if recap.verdict}{@render verdictChip(recap.verdict)}{/if}
       <span class="recap-headline">{recap.headline}</span>
-      <span class="recap-expand-icon" aria-hidden="true"
-        >{expanded ? m.recap_collapse() : m.recap_expand()}</span
-      >
+      <span class="recap-expand-icon" aria-hidden="true">
+        {expanded ? m.recap_collapse() : m.recap_expand()}
+      </span>
     </button>
     {#if showBody}
       <div class="recap-body">
         {#if detail.loading}<p role="status">{m.common_loading()}</p>{/if}
         {#if detail.error}
           <p role="alert">{m.recap_detail_load_failed()}</p>
-          <button class="gbtn" onclick={() => detail.load(session.id, summary)}
-            >{m.common_retry()}</button
-          >
+          <button class="gbtn" onclick={() => detail.load(session.id, summary)}>
+            {m.common_retry()}
+          </button>
         {/if}
         {#if recap.blocks && recap.blocks.length > 0}
           <VisualReview blocks={recap.blocks} />
@@ -150,9 +150,9 @@
           </div>
         {/if}
         <div class="recap-actions">
-          <button class="gbtn" onclick={handleRegenerate} disabled={regenerating}
-            >{m.recap_regenerate()}</button
-          >
+          <button class="gbtn" onclick={handleRegenerate} disabled={regenerating}>
+            {m.recap_regenerate()}
+          </button>
           {#if regenFailed}
             <p class="recap-regen-error">{m.recap_regenerate_failed()}</p>
           {/if}

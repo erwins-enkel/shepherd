@@ -27,9 +27,9 @@
     {/each}
   </select>
 </div>
-<label class="all-day"
-  ><input type="checkbox" bind:checked={allDay} />{m.schedules_interval_all_day()}</label
->
+<label class="all-day">
+  <input type="checkbox" bind:checked={allDay} />{m.schedules_interval_all_day()}
+</label>
 {#if !allDay}
   <div class="interval-window">
     <div class="field">

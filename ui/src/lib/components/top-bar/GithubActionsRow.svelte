@@ -114,8 +114,10 @@
             stroke-width="2"
             stroke-linecap="round"
             stroke-linejoin="round"
-            aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg
+            aria-hidden="true"
           >
+            <path d="m9 6 6 6-6 6" />
+          </svg>
           <span class="login">{a.login}</span>
         </button>
       {:else}
@@ -131,8 +133,10 @@
         <span
           class="fc-main"
           class:strong={tone !== "ok" && tone !== "quiet"}
-          style="color:{TONE_COLOR[tone]}">{forecast[0]}</span
+          style="color:{TONE_COLOR[tone]}"
         >
+          {forecast[0]}
+        </span>
         {#if forecast[1]}<span class="fc-sub">{forecast[1]}</span>{/if}
       </div>
       <span class="reset">{formatResetIn(resetAt, nowMs)}</span>
@@ -167,9 +171,9 @@
         </span>
       </div>
     {:else}
-      <span class="rest muted"
-        >{a.status === "no-access" ? m.topbar_gha_no_access() : m.topbar_gha_error()}</span
-      >
+      <span class="rest muted">
+        {a.status === "no-access" ? m.topbar_gha_no_access() : m.topbar_gha_error()}
+      </span>
     {/if}
   </div>
   {#if open}

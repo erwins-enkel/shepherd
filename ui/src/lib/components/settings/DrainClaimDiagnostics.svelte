@@ -19,7 +19,7 @@
   const checkFailed = $derived(scoped.some((s) => s.claimDiagnosticsFailed));
   let loaded = $state(false);
   let section = $state<HTMLElement>();
-  let focused = $state<typeof claimTarget>(null);
+  let focused = $state.raw<typeof claimTarget>(null);
   $effect(() => {
     if (!claimTarget) {
       focused = null;

@@ -116,15 +116,15 @@
     <p class="via">
       {via}
       {#if onselectepic}
-        · <button class="link" type="button" onclick={onselectepic}
-          >{m.childrun_settings_in_epic()}</button
-        >
+        · <button class="link" type="button" onclick={onselectepic}>
+          {m.childrun_settings_in_epic()}
+        </button>
       {/if}
     </p>
     {#if onstartanyway}
-      <button class="gbtn start-anyway" type="button" onclick={onstartanyway}
-        >{m.childrun_start_anyway()}</button
-      >
+      <button class="gbtn start-anyway" type="button" onclick={onstartanyway}>
+        {m.childrun_start_anyway()}
+      </button>
     {/if}
   {:else if view === "session"}
     <EpicChildSession {child} {live} {runSummary} {onopensession} />
@@ -134,8 +134,10 @@
       class="pr-link"
       href={firstSafeHttpUrl(mergedPr) ?? undefined}
       target="_blank"
-      rel="noopener noreferrer">{m.childrun_pr_link({ number: child.prNumber ?? 0 })} ↗</a
+      rel="noopener noreferrer"
     >
+      {m.childrun_pr_link({ number: child.prNumber ?? 0 })} ↗
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   {/if}
 </RunPanel>

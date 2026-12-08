@@ -127,23 +127,25 @@
     {#if error}<span class="hint err" role="alert">{error}</span>{/if}
   </div>
   <div class="btns">
-    <button type="button" class="set-gbtn" disabled={testing} onclick={sendTest}
-      >{testing ? m.settings_notify_testing() : m.settings_notify_test()}</button
-    >
+    <button type="button" class="set-gbtn" disabled={testing} onclick={sendTest}>
+      {testing ? m.settings_notify_testing() : m.settings_notify_test()}
+    </button>
     {#if confirming}
-      <button type="button" class="set-gbtn danger" disabled={removing} onclick={remove}
-        >{m.settings_notify_device_remove_yes()}</button
-      >
-      <button type="button" class="set-gbtn" onclick={() => (confirming = false)}
-        >{m.common_cancel()}</button
-      >
+      <button type="button" class="set-gbtn danger" disabled={removing} onclick={remove}>
+        {m.settings_notify_device_remove_yes()}
+      </button>
+      <button type="button" class="set-gbtn" onclick={() => (confirming = false)}>
+        {m.common_cancel()}
+      </button>
     {:else}
       <button
         type="button"
         class="set-gbtn"
         aria-label={m.settings_notify_device_remove_aria({ name })}
-        onclick={() => (confirming = true)}>{m.settings_notify_device_remove()}</button
+        onclick={() => (confirming = true)}
       >
+        {m.settings_notify_device_remove()}
+      </button>
     {/if}
   </div>
 </li>

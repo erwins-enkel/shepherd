@@ -101,9 +101,9 @@
             <th scope="col">{m.settings_repo_run_defaults_col_model()}</th>
             <th scope="col">{m.settings_repo_run_defaults_col_effort()}</th>
             <th scope="col">{m.settings_repo_run_defaults_col_execution()}</th>
-            <th scope="col"
-              ><span class="sr-only">{m.settings_repo_run_defaults_col_actions()}</span></th
-            >
+            <th scope="col">
+              <span class="sr-only">{m.settings_repo_run_defaults_col_actions()}</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -119,8 +119,10 @@
                   type="button"
                   class="set-gbtn"
                   aria-label={m.settings_repo_run_defaults_open_aria({ repo: r.name })}
-                  onclick={() => open(r.repoPath)}>{m.settings_repo_run_defaults_open()}</button
+                  onclick={() => open(r.repoPath)}
                 >
+                  {m.settings_repo_run_defaults_open()}
+                </button>
               </td>
             </tr>
           {/each}

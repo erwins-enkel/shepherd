@@ -37,8 +37,10 @@
       <button
         type="button"
         aria-label={m.newtask_requirements_remove({ capability: capabilityLabel(id) })}
-        onclick={() => onchange(requirements.filter((x) => x !== id))}>×</button
+        onclick={() => onchange(requirements.filter((x) => x !== id))}
       >
+        ×
+      </button>
     </span>
   {:else}
     {#if !quietEmpty}

@@ -74,26 +74,28 @@
       />
       <span class="rs-choice-text">
         <span class="rs-choice-name" {id}>{opt.label}</span>
-        <span class="rs-choice-desc" id="{id}-desc"
-          >{opt.desc}
+        <span class="rs-choice-desc" id="{id}-desc">
+          {opt.desc}
           {#if opt.id === "full"}
             <!-- eslint-disable svelte/no-navigation-without-resolve -- external docs URL -->
             <a
               class="guide"
               href={`${DOCS_URL}hands-off-epics/`}
               target="_blank"
-              rel="noopener noreferrer">{m.reposettings_autonomy_full_guide()}</a
+              rel="noopener noreferrer"
             >
+              {m.reposettings_autonomy_full_guide()}
+            </a>
             <!-- eslint-enable svelte/no-navigation-without-resolve -->
-          {/if}</span
-        >
+          {/if}
+        </span>
         {#if opt.sandbox}
-          <span class="halt" id="{id}-sandbox"
-            >⚠ {m.reposettings_autonomy_sandbox_halt()}
+          <span class="halt" id="{id}-sandbox">
+            ⚠ {m.reposettings_autonomy_sandbox_halt()}
             {haltNoted
               ? m.reposettings_autonomy_sandbox_see_hint()
-              : m.reposettings_autonomy_sandbox_change()}</span
-          >
+              : m.reposettings_autonomy_sandbox_change()}
+          </span>
         {/if}
         {#if opt.locked}<span class="rs-choice-lock" id="{id}-lock">{opt.locked}</span>{/if}
       </span>

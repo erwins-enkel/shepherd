@@ -23,9 +23,9 @@
     {field.name}
     {#if field.pk}<span class="dm-tag dm-pk">{m.vblock_datamodel_pk()}</span>{/if}
     {#if field.fk}<span class="dm-tag dm-fk">{m.vblock_datamodel_fk()}</span>{/if}
-    {#if field.nullable !== undefined && !field.nullable}<span class="dm-tag dm-nn"
-        >{m.vblock_datamodel_nullable()}</span
-      >{/if}
+    {#if field.nullable !== undefined && !field.nullable}<span class="dm-tag dm-nn">
+        {m.vblock_datamodel_nullable()}
+      </span>{/if}
   </td>
   <td class="dm-field-type">{field.type}</td>
   {#if field.was}

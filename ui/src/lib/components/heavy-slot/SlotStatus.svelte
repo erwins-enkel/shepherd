@@ -57,9 +57,9 @@
   {#if note}<p>{note}</p>{/if}
   {#if hold}
     <p class="hp-hold">
-      <span class="hp-hold-track" aria-hidden="true"
-        ><span class="hp-hold-fill" style:width="{(hold.done / hold.total) * 100}%"></span></span
-      >
+      <span class="hp-hold-track" aria-hidden="true">
+        <span class="hp-hold-fill" style:width="{(hold.done / hold.total) * 100}%"></span>
+      </span>
       <span class="hp-hold-label">{m.heavyslot_hold_progress(hold)}</span>
     </p>
   {/if}

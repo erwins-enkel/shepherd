@@ -47,12 +47,12 @@
           {m.repooverview_precheck_waits()}
           {#if view.ready}
             {m.repooverview_precheck_ready()}
-            <span
-              >{#each view.ready as check, i (check)}{i ? " · " : ""}<span aria-hidden="true"
-                  >✓</span
-                >
-                {check}{/each}</span
-            >
+            <span>
+              {#each view.ready as check, i (check)}{i ? " · " : ""}<span aria-hidden="true">
+                  ✓
+                </span>
+                {check}{/each}
+            </span>
           {/if}
         </span>
       </p>
@@ -60,13 +60,13 @@
       <div class="lines" class:held={view.kind === "halted"} data-epic-card-halt={view.kind}>
         {#each view.lines as line, i (i)}
           <p class="line">
-            <span class={["hc-chip", !line.pointer && "hc-own"]} data-scope={line.scope}
-              >{line.scopeLabel}</span
-            >
-            <span class="text"
-              >{#if line.what}<span class="what">{line.what}</span>{/if}
-              {line.text}</span
-            >
+            <span class={["hc-chip", !line.pointer && "hc-own"]} data-scope={line.scope}>
+              {line.scopeLabel}
+            </span>
+            <span class="text">
+              {#if line.what}<span class="what">{line.what}</span>{/if}
+              {line.text}
+            </span>
             {#if line.action}
               {@const code = line.action.code}
               <button
@@ -75,8 +75,10 @@
                 disabled={busy}
                 aria-busy={busy}
                 data-epic-card-fix={code}
-                onclick={() => act(code)}>{line.action.label}</button
+                onclick={() => act(code)}
               >
+                {line.action.label}
+              </button>
             {/if}
           </p>
         {/each}

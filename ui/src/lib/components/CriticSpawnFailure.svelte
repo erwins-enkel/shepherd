@@ -112,8 +112,10 @@
     onclick={(e) => {
       e.stopPropagation();
       open = !open;
-    }}>{m.spawnnotice_review_failed_badge()}</button
+    }}
   >
+    {m.spawnnotice_review_failed_badge()}
+  </button>
   <div
     id={popId}
     class="csf-pop"

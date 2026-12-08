@@ -10,9 +10,9 @@
 </script>
 
 {#if count > 0}
-  <span class="ready-badge" aria-label={m.upnext_pr_ready_badge({ count })}
-    >{count > 99 ? "99+" : count}</span
-  >
+  <span class="ready-badge" aria-label={m.upnext_pr_ready_badge({ count })}>
+    {count > 99 ? "99+" : count}
+  </span>
 {/if}
 
 <style>

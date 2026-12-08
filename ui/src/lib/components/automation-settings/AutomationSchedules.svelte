@@ -37,9 +37,9 @@
     </svg>
   {/snippet}
   {#snippet control()}
-    <button type="button" class="sc-btn" onclick={() => (editing = "new")}
-      >{m.schedules_add()}</button
-    >
+    <button type="button" class="sc-btn" onclick={() => (editing = "new")}>
+      {m.schedules_add()}
+    </button>
   {/snippet}
 </RepoSettingRow>
 {#if list.length === 0}

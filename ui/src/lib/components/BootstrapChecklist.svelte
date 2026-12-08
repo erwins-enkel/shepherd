@@ -209,8 +209,9 @@
           <span class="bsc-label">{STEP_LABEL[step.id]()}</span>
           <span
             class={["bsc-out", step.id === "exit" && mustHaves.length > 0 && !pending && "open"]}
-            >{STEP_OUT[step.id]()}</span
           >
+            {STEP_OUT[step.id]()}
+          </span>
         </li>
       {/each}
     </ol>
@@ -230,13 +231,13 @@
       </div>
       {#if action.kind !== "ci-waiting"}
         <div class="bsc-actions">
-          <button class="gbtn primary" type="button" onclick={() => run(action)}
-            >{buttonText(action)}</button
-          >
+          <button class="gbtn primary" type="button" onclick={() => run(action)}>
+            {buttonText(action)}
+          </button>
           {#if stepKind}
-            <button class="gbtn" type="button" onclick={() => run(action, true)}
-              >{m.bootstrap_checklist_adjust()}</button
-            >
+            <button class="gbtn" type="button" onclick={() => run(action, true)}>
+              {m.bootstrap_checklist_adjust()}
+            </button>
           {/if}
         </div>
       {/if}

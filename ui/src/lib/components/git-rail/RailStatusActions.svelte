@@ -184,15 +184,15 @@
      on mobile (see GitRail .rail.mobile). Each {#if} guard mirrors a `hasPassive` term. -->
 {#snippet passiveZone()}
   {#if readyToMerge}
-    <span class="status-chip info"
-      ><span class="dot" aria-hidden="true"></span>{m.gitrail_ready_to_merge()}
-      <span class="chip-num">#{git.number}</span></span
-    >
+    <span class="status-chip info">
+      <span class="dot" aria-hidden="true"></span>{m.gitrail_ready_to_merge()}
+      <span class="chip-num">#{git.number}</span>
+    </span>
   {/if}
   {#if plainPr}
-    <span class="status-chip info" title={m.prbadge_open({ number: git.number ?? 0 })}
-      ><span class="dot" aria-hidden="true"></span>{m.gitrail_pr_plain()}</span
-    >
+    <span class="status-chip info" title={m.prbadge_open({ number: git.number ?? 0 })}>
+      <span class="dot" aria-hidden="true"></span>{m.gitrail_pr_plain()}
+    </span>
   {/if}
   {#if ciStatus}
     <span
@@ -204,25 +204,25 @@
     </span>
   {/if}
   {#if mergedSpan}
-    <span class="status-chip parked"
-      ><span class="dot" aria-hidden="true"></span>{local
+    <span class="status-chip parked">
+      <span class="dot" aria-hidden="true"></span>{local
         ? m.gitrail_merged_locally()
         : m.gitrail_merged()}
-      {#if git.number}<span class="chip-num">#{git.number}</span>{/if}</span
-    >
+      {#if git.number}<span class="chip-num">#{git.number}</span>{/if}
+    </span>
   {/if}
   {#if closedSpan}
-    <span class="status-chip parked"
-      ><span class="dot" aria-hidden="true"></span>{m.gitrail_closed()}
-      {#if git.number}<span class="chip-num">#{git.number}</span>{/if}</span
-    >
+    <span class="status-chip parked">
+      <span class="dot" aria-hidden="true"></span>{m.gitrail_closed()}
+      {#if git.number}<span class="chip-num">#{git.number}</span>{/if}
+    </span>
   {/if}
   {#if epicStopped}
-    <span class="status-chip parked epic-stopped" title={m.gitrail_epic_stopped_title()}
-      ><span class="dot hollow" aria-hidden="true"></span>{epicStopped.paused
+    <span class="status-chip parked epic-stopped" title={m.gitrail_epic_stopped_title()}>
+      <span class="dot hollow" aria-hidden="true"></span>{epicStopped.paused
         ? m.gitrail_epic_paused({ epic: epicStopped.epic })
-        : m.gitrail_epic_stopped({ epic: epicStopped.epic })}</span
-    >
+        : m.gitrail_epic_stopped({ epic: epicStopped.epic })}
+    </span>
   {/if}
   {#if reviewingSpan}
     <span class="verdict-chip critic-reviewing" title={m.criticbadge_reviewing_title()}>
@@ -245,8 +245,9 @@
       rel="noopener"
       title={m.gitrail_issue_label({ number: issueNumber })}
       aria-label={m.gitrail_issue_label({ number: issueNumber })}
-      ><span class="dot" aria-hidden="true"></span>{m.gitrail_open_issue()}</a
     >
+      <span class="dot" aria-hidden="true"></span>{m.gitrail_open_issue()}
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   {/if}
   {#if prMenuBtn}
@@ -260,8 +261,9 @@
       aria-haspopup={reviewPopover ? "dialog" : "menu"}
       aria-expanded={prMenuOpen}
       onclick={togglePrMenu}
-      ><span class="dot" aria-hidden="true"></span>{m.gitrail_pr_link()}</button
     >
+      <span class="dot" aria-hidden="true"></span>{m.gitrail_pr_link()}
+    </button>
   {/if}
   {#if redeployBtn}
     <button

@@ -235,8 +235,10 @@
       role="img"
       aria-label={fullTitle}
       title={tip ? undefined : fullTitle}
-      use:statusTip={tip ? { text: fullTitle } : null}>{@render chipLabel()}</span
+      use:statusTip={tip ? { text: fullTitle } : null}
     >
+      {@render chipLabel()}
+    </span>
   {:else}
     <button
       bind:this={btnEl}
@@ -266,8 +268,10 @@
     title={tip ? undefined : (fallbackTitle ?? fallbackLabel)}
     role="img"
     aria-label={fallbackTitle ?? fallbackLabel}
-    use:statusTip={tip ? { text: fallbackTitle ?? fallbackLabel } : null}>{fallbackLabel}</span
+    use:statusTip={tip ? { text: fallbackTitle ?? fallbackLabel } : null}
   >
+    {fallbackLabel}
+  </span>
 {/if}
 
 {#if menu}

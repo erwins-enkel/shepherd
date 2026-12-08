@@ -55,9 +55,9 @@
           onmousemove={() => onhover(i)}
         >
           <div class="sc-line">
-            <span class="sc-name"
-              >{commandInvocation(cmd, commandInvocationProvider(cmd, provider))}</span
-            >
+            <span class="sc-name">
+              {commandInvocation(cmd, commandInvocationProvider(cmd, provider))}
+            </span>
             {#if cmd.argumentHint}<span class="sc-hint">{cmd.argumentHint}</span>{/if}
             <!-- raw source tag, matching the Commands-tab chip convention -->
             {#if cmd.scope !== "project"}<span class="sc-scope">{cmd.scope}</span>{/if}

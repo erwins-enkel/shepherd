@@ -95,10 +95,10 @@
       <section class="series">
         <div class="series-head">
           <span class="series-label">{s.label}</span>
-          <span class="series-stat"
-            >{m.usage_history_latest({ pct: Math.round(s.latest) })} ·
-            {m.usage_history_peak({ pct: Math.round(s.peak) })}</span
-          >
+          <span class="series-stat">
+            {m.usage_history_latest({ pct: Math.round(s.latest) })} ·
+            {m.usage_history_peak({ pct: Math.round(s.peak) })}
+          </span>
         </div>
 
         <div class="cycles" aria-hidden="true">
@@ -114,12 +114,12 @@
           {/each}
         </div>
 
-        <span class="span"
-          >{m.usage_history_span({
+        <span class="span">
+          {m.usage_history_span({
             from: formatReset(s.spanFrom, nowMs),
             to: formatReset(s.spanTo, nowMs),
-          })}</span
-        >
+          })}
+        </span>
       </section>
     {/each}
   {/if}

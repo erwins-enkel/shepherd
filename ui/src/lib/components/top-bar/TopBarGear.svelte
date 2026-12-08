@@ -152,9 +152,9 @@
     aria-haspopup="dialog"
     aria-expanded={menuOpen}
     aria-label={m.topbar_menu_aria()}
-    >⚙{#if gearPipTier}<span class="gear-pip" data-tier={gearPipTier} aria-hidden="true"
-      ></span>{/if}</button
   >
+    ⚙{#if gearPipTier}<span class="gear-pip" data-tier={gearPipTier} aria-hidden="true"></span>{/if}
+  </button>
   {#if menuOpen && !mobile}
     <!-- Telemetry popover (design handoff 3b): anchored NON-MODAL dialog — plain
          buttons/links (no role=menuitem), square chrome, grouped rows. Arrow-key

@@ -39,8 +39,10 @@
     stroke-width="2.4"
     stroke-linecap="round"
     stroke-linejoin="round"
-    aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg
+    aria-hidden="true"
   >
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </svg>
 {/snippet}
 {#snippet iconX()}
   <svg
@@ -49,8 +51,10 @@
     stroke="currentColor"
     stroke-width="2.4"
     stroke-linecap="round"
-    aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg
+    aria-hidden="true"
   >
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
 {/snippet}
 
 <div class="ca-sec">
@@ -65,18 +69,22 @@
           stroke-width="2.2"
           stroke-linecap="round"
           stroke-linejoin="round"
-          aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 5v6h-6" /></svg
-        >{m.cloneaccess_recheck()}
+          aria-hidden="true"
+        >
+          <path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 5v6h-6" />
+        </svg>{m.cloneaccess_recheck()}
       </button>
     {/if}
   </div>
   <div class="ca-table">
     <code>git</code>
-    <span
-      >{access ? helperLabel(access.git.kind, access.protocol) : m.cloneaccess_git_generic()}<span
-        class="ca-sub">{m.cloneaccess_git_hint()}</span
-      ></span
-    >
+    <span>
+      {access ? helperLabel(access.git.kind, access.protocol) : m.cloneaccess_git_generic()}<span
+        class="ca-sub"
+      >
+        {m.cloneaccess_git_hint()}
+      </span>
+    </span>
     <span class="ca-verdict bad"><span>{@render iconX()}{m.cloneaccess_git_refused()}</span></span>
 
     <code>gh</code>
@@ -84,35 +92,37 @@
       <span class="ca-sub">{m.cloneaccess_gh_question()}</span>
       <span class="ca-verdict pending" role="status"><span>{m.cloneaccess_checking()}</span></span>
     {:else if gh.state === "ok"}
-      <span
-        >{m.cloneaccess_gh_account({ login: gh.login })}<span class="ca-sub"
-          >{m.cloneaccess_gh_signed_in()}</span
-        ></span
-      >
+      <span>
+        {m.cloneaccess_gh_account({ login: gh.login })}<span class="ca-sub">
+          {m.cloneaccess_gh_signed_in()}
+        </span>
+      </span>
       <span class="ca-verdict" class:good={gh.pull} class:bad={!gh.pull}>
         {#if gh.pull}
           <span>{@render iconCheck()}{m.cloneaccess_gh_read()}</span>
-          <span class:ca-no={!gh.push}
-            >{#if gh.push}{@render iconCheck()}{:else}{@render iconX()}{/if}{m.cloneaccess_gh_push()}</span
-          >
+          <span class:ca-no={!gh.push}>
+            {#if gh.push}{@render iconCheck()}{:else}{@render iconX()}{/if}{m.cloneaccess_gh_push()}
+          </span>
         {:else}
           <span>{@render iconX()}{m.cloneaccess_gh_no_access()}</span>
         {/if}
       </span>
     {:else}
       <span>{ghPlain.label}<span class="ca-sub">{ghPlain.hint}</span></span>
-      <span class="ca-verdict unknown"
-        ><span
-          ><svg
+      <span class="ca-verdict unknown">
+        <span>
+          <svg
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
             stroke-width="2.4"
             stroke-linecap="round"
-            aria-hidden="true"><path d="M5 12h14" /></svg
-          >{m.cloneaccess_gh_unknown()}</span
-        ></span
-      >
+            aria-hidden="true"
+          >
+            <path d="M5 12h14" />
+          </svg>{m.cloneaccess_gh_unknown()}
+        </span>
+      </span>
     {/if}
   </div>
 </div>

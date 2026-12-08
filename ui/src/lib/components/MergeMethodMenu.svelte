@@ -131,8 +131,8 @@
     >
       <span class="mm-tile" aria-hidden="true">
         {#if method === "squash"}
-          <svg viewBox="0 0 16 16"
-            ><circle cx="3" cy="3" r="1.4" /><circle cx="3" cy="8" r="1.4" /><circle
+          <svg viewBox="0 0 16 16">
+            <circle cx="3" cy="3" r="1.4" /><circle cx="3" cy="8" r="1.4" /><circle
               cx="3"
               cy="13"
               r="1.4"
@@ -141,11 +141,11 @@
               cx="12.6"
               cy="8"
               r="2"
-            /></svg
-          >
+            />
+          </svg>
         {:else if method === "rebase"}
-          <svg viewBox="0 0 16 16"
-            ><path d="M1 8h14" /><circle class="mm-hole" cx="3" cy="8" r="1.6" /><circle
+          <svg viewBox="0 0 16 16">
+            <path d="M1 8h14" /><circle class="mm-hole" cx="3" cy="8" r="1.6" /><circle
               class="mm-hole"
               cx="6.5"
               cy="8"
@@ -155,11 +155,11 @@
               cx="13.5"
               cy="8"
               r="1.6"
-            /></svg
-          >
+            />
+          </svg>
         {:else}
-          <svg viewBox="0 0 16 16"
-            ><path d="M1 12h14M3 12V7q0-3 3-3h4q3 0 3 3v5" /><circle
+          <svg viewBox="0 0 16 16">
+            <path d="M1 12h14M3 12V7q0-3 3-3h4q3 0 3 3v5" /><circle
               class="mm-hole"
               cx="3"
               cy="12"
@@ -169,16 +169,16 @@
               cx="13"
               cy="12"
               r="2"
-            /></svg
-          >
+            />
+          </svg>
         {/if}
       </span>
       <span class="mm-text">
-        <span class="mm-name"
-          >{method}{#if method === defaultMethod}<span class="mm-default"
-              >{m.mergemethod_default()}</span
-            >{/if}</span
-        >
+        <span class="mm-name">
+          {method}{#if method === defaultMethod}<span class="mm-default">
+              {m.mergemethod_default()}
+            </span>{/if}
+        </span>
         <span class="mm-hint">{hint(method)}</span>
       </span>
     </button>

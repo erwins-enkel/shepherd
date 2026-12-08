@@ -19,13 +19,13 @@
 
 {#if who.length > 0}
   {#if framed}
-    <span class="assigned-pill framed" title={m.issuerow_assigned_notice({ who: whoText })}
-      >{m.issuerow_assigned_pill({ who: whoText })}</span
-    >
+    <span class="assigned-pill framed" title={m.issuerow_assigned_notice({ who: whoText })}>
+      {m.issuerow_assigned_pill({ who: whoText })}
+    </span>
   {:else}
-    <span class="assigned-pill neutral" title={m.issuerow_assignees_title({ who: whoText })}
-      ><span class="glyph" aria-hidden="true">👤</span>{whoText}</span
-    >
+    <span class="assigned-pill neutral" title={m.issuerow_assignees_title({ who: whoText })}>
+      <span class="glyph" aria-hidden="true">👤</span>{whoText}
+    </span>
   {/if}
 {/if}
 

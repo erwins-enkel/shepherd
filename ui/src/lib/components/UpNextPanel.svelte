@@ -437,8 +437,10 @@
         aria-busy={refreshing}
         title={m.upnext_refresh()}
         aria-label={m.upnext_refresh()}
-        onclick={refresh}>⟳</button
+        onclick={refresh}
       >
+        ⟳
+      </button>
       <div class="un-sortwrap">
         <button
           bind:this={sortBtn}
@@ -448,8 +450,10 @@
           aria-expanded={sortMenuOpen}
           title={m.upnext_sort_by({ mode: SORT_LABELS[sortMode]() })}
           aria-label={m.upnext_sort_by({ mode: SORT_LABELS[sortMode]() })}
-          onclick={toggleSortMenu}>⇅</button
+          onclick={toggleSortMenu}
         >
+          ⇅
+        </button>
       </div>
     </header>
 
@@ -487,9 +491,9 @@
             {/if}
           </p>
           {#if onbacklog}
-            <button type="button" class="un-backlog-link" onclick={() => onbacklog?.()}
-              >{m.upnext_open_backlog()}</button
-            >
+            <button type="button" class="un-backlog-link" onclick={() => onbacklog?.()}>
+              {m.upnext_open_backlog()}
+            </button>
           {/if}
         </div>
       {:else}

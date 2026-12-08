@@ -14,16 +14,14 @@
     <ol class="sq">
       {#each starts as s (s.position)}
         <li class="sq-row">
-          <span class="sq-name"
-            >{s.position}. <span class="sq-mono">{basename(s.repoPath)}</span></span
-          >
+          <span class="sq-name">
+            {s.position}. <span class="sq-mono">{basename(s.repoPath)}</span>
+          </span>
           {#if s.issueNumber != null}<span class="sq-dim sq-mono">#{s.issueNumber}</span>{/if}
           {#if s.label}<span class="sq-dim sq-label">{s.label}</span>{/if}
-          <span class="sq-dim sq-kind"
-            >{s.kind === "drain"
-              ? m.heavyslot_start_kind_drain()
-              : m.heavyslot_start_kind_task()}</span
-          >
+          <span class="sq-dim sq-kind">
+            {s.kind === "drain" ? m.heavyslot_start_kind_drain() : m.heavyslot_start_kind_task()}
+          </span>
         </li>
       {/each}
     </ol>

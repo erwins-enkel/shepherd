@@ -64,8 +64,10 @@
         class="cleanup-btn"
         type="button"
         onclick={clearDone}
-        title={m.todopanel_cleanup_title()}>{m.todopanel_clear_done()}</button
+        title={m.todopanel_cleanup_title()}
       >
+        {m.todopanel_clear_done()}
+      </button>
     {/if}
   </div>
 

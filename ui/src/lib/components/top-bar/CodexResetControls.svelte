@@ -87,17 +87,19 @@
 
 <div class="codex-resets">
   <div class="reset-heading">
-    <span
-      >{current.availableCount === null
+    <span>
+      {current.availableCount === null
         ? m.topbar_codex_reset_unknown()
-        : m.topbar_codex_reset_count({ count: current.availableCount })}</span
-    >
+        : m.topbar_codex_reset_count({ count: current.availableCount })}
+    </span>
     <button
       class="gbtn"
       type="button"
       use:statusTip={{ text: explanation }}
-      aria-label={m.topbar_codex_reset_title()}>?</button
+      aria-label={m.topbar_codex_reset_title()}
     >
+      ?
+    </button>
   </div>
   {#if current.nextExpiryAt !== null}
     <div>
@@ -113,16 +115,18 @@
         current.availableCount === null ||
         current.availableCount === 0 ||
         current.state === "account_changed" ||
-        current.state === "unavailable"}>{m.topbar_codex_reset_redeem()}</button
+        current.state === "unavailable"}
     >
-    <label
-      ><input
+      {m.topbar_codex_reset_redeem()}
+    </button>
+    <label>
+      <input
         type="checkbox"
         checked={current.autoEnabled}
         disabled={pending}
         onchange={toggle}
-      />{m.topbar_codex_reset_auto()}</label
-    >
+      />{m.topbar_codex_reset_auto()}
+    </label>
   </div>
   <div role="status">{stateText}</div>
   {#if current.waitingCount > 0}<div>

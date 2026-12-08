@@ -38,8 +38,10 @@
         class="seg-btn"
         class:seg-active={source === s.id}
         aria-pressed={source === s.id}
-        onclick={() => onswitch(s.id)}>{s.label()}</button
+        onclick={() => onswitch(s.id)}
       >
+        {s.label()}
+      </button>
     {/each}
   </div>
   <div class="seg-tip">

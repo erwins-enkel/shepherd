@@ -18,12 +18,12 @@
 </script>
 
 <div class="epics-heading">
-  <span class="rule"
-    >{m.issuespanel_epics_heading()} ·
-    <span class="lead" use:statusTip={{ text: epicLeadExplanation(), placement: "right" }}
-      >{m.issuespanel_epics_one_leads()}</span
-    ></span
-  >
+  <span class="rule">
+    {m.issuespanel_epics_heading()} ·
+    <span class="lead" use:statusTip={{ text: epicLeadExplanation(), placement: "right" }}>
+      {m.issuespanel_epics_one_leads()}
+    </span>
+  </span>
   {#if runSummary}
     <span class="slots">
       <span
@@ -34,8 +34,9 @@
           max: slotCap(repoPath, runSummary.slots.max),
         })}
         use:statusTip={{ text: agentSlotExplanation(), placement: "bottom" }}
-        >{runSummary.slots.used}/{slotCap(repoPath, runSummary.slots.max)}</span
       >
+        {runSummary.slots.used}/{slotCap(repoPath, runSummary.slots.max)}
+      </span>
       <SlotStepper {repoPath} max={runSummary.slots.max} />
     </span>
   {/if}

@@ -21,11 +21,13 @@
   );
 </script>
 
-<span class="role-badge" data-role={role}
-  >{#if short && role === "queued"}<span aria-hidden="true">{m.epic_role_queued_short()}</span><span
-      class="sr-only">{label}</span
-    >{:else}{label}{/if}</span
->
+<span class="role-badge" data-role={role}>
+  {#if short && role === "queued"}<span aria-hidden="true">{m.epic_role_queued_short()}</span><span
+      class="sr-only"
+    >
+      {label}
+    </span>{:else}{label}{/if}
+</span>
 
 <style>
   .role-badge {

@@ -191,8 +191,9 @@
             bind:this={startBtn}
             disabled={starter.starting}
             onclick={(e) => starter.request([item], e.currentTarget)}
-            >{chips.length > 0 ? m.upnext_start_ellipsis() : m.upnext_start()}</button
           >
+            {chips.length > 0 ? m.upnext_start_ellipsis() : m.upnext_start()}
+          </button>
           {#if overflow}
             <button
               type="button"
@@ -202,8 +203,10 @@
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               disabled={starter.starting}
-              onclick={() => (menuOpen = !menuOpen)}>▾</button
+              onclick={() => (menuOpen = !menuOpen)}
             >
+              ▾
+            </button>
           {/if}
         </span>
         {#if chips.length > 0}
@@ -215,9 +218,9 @@
               onfit: (n) => (chipFit = n),
             }}
           >
-            <span class="unp-fit-label" class:clipped={chipFit === 0}
-              >{m.upnext_quickstart_label()}</span
-            >
+            <span class="unp-fit-label" class:clipped={chipFit === 0}>
+              {m.upnext_quickstart_label()}
+            </span>
             {#each chips as chip, i (chip.provider)}
               <UpNextQuickStartChip
                 {chip}
@@ -252,9 +255,9 @@
       class="unp-fit unp-steers"
       use:fit={{ selector: ".unp-steer", items: issueSteers, onfit: (n) => (steerFit = n) }}
     >
-      <span class="unp-fit-label" class:clipped={steerFit === 0}
-        >{m.upnext_preview_steers_label()}</span
-      >
+      <span class="unp-fit-label" class:clipped={steerFit === 0}>
+        {m.upnext_preview_steers_label()}
+      </span>
       {#each issueSteers as s, i (s.id)}
         <button
           type="button"
@@ -269,10 +272,11 @@
             pinOnClick: false,
           }}
           onclick={() => startWith(s)}
-          ><span class="unp-steer-icon" class:glyph={!s.emoji} aria-hidden="true"
-            >{s.emoji || "⇥"}</span
-          ><span>{s.label}</span></button
         >
+          <span class="unp-steer-icon" class:glyph={!s.emoji} aria-hidden="true">
+            {s.emoji || "⇥"}
+          </span><span>{s.label}</span>
+        </button>
       {/each}
     </div>
   {/if}

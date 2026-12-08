@@ -25,13 +25,13 @@
   {#if split.ownPerHour !== null && split.otherPerHour !== null}
     <SplitBar a={split.ownPerHour} b={split.otherPerHour} />
     <div class="split-legend">
-      <span class="split-own"
-        >{m.github_lens_split_own({ rate: split.ownPerHour.toLocaleString() })}</span
-      >
+      <span class="split-own">
+        {m.github_lens_split_own({ rate: split.ownPerHour.toLocaleString() })}
+      </span>
       <span class="split-sep" aria-hidden="true">·</span>
-      <span class="split-other"
-        >{m.github_lens_split_other({ rate: split.otherPerHour.toLocaleString() })}</span
-      >
+      <span class="split-other">
+        {m.github_lens_split_other({ rate: split.otherPerHour.toLocaleString() })}
+      </span>
     </div>
   {:else}
     <span class="desc">{measuring}</span>

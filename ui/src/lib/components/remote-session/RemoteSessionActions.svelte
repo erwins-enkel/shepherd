@@ -99,8 +99,10 @@
     stroke-width="2"
     stroke-linecap="round"
     stroke-linejoin="round"
-    aria-hidden="true"><path d="M18 6 6 18" /><path d="M6 6l12 12" /></svg
+    aria-hidden="true"
   >
+    <path d="M18 6 6 18" /><path d="M6 6l12 12" />
+  </svg>
 {/snippet}
 {#if live}
   <div class="actions" role="group" aria-label={m.remote_detail_actions_live_aria({ machine })}>
@@ -112,8 +114,9 @@
       onclick={archive}
       title={armed ? m.viewport_confirm_decommission() : m.remote_detail_archive()}
       aria-label={armed ? m.viewport_confirm_decommission() : m.remote_detail_archive()}
-      >{@render cross()}</button
     >
+      {@render cross()}
+    </button>
   </div>
 {:else}
   <div
@@ -125,15 +128,19 @@
       type="button"
       class="stop"
       aria-disabled="true"
-      use:statusTip={{ text: tip, wide: true }}>{m.remote_detail_stop()}</button
+      use:statusTip={{ text: tip, wide: true }}
     >
+      {m.remote_detail_stop()}
+    </button>
     <button
       type="button"
       class="decom icon-btn"
       aria-disabled="true"
       aria-label={m.remote_detail_archive()}
-      use:statusTip={{ text: tip, wide: true }}>{@render cross()}</button
+      use:statusTip={{ text: tip, wide: true }}
     >
+      {@render cross()}
+    </button>
   </div>
 {/if}
 {#if pending}

@@ -56,9 +56,9 @@
     >
       <div class="chead">
         <span class="micro">{headingFor[k]()}</span>
-        <button type="button" class="x" onclick={closeFeedback} aria-label={m.common_close()}
-          >✕</button
-        >
+        <button type="button" class="x" onclick={closeFeedback} aria-label={m.common_close()}>
+          ✕
+        </button>
       </div>
 
       <div class="field">
@@ -72,8 +72,9 @@
       </div>
 
       <div class="field">
-        <label class="field-label" for="feedback-details">{m.feedback_dialog_details_label()}</label
-        >
+        <label class="field-label" for="feedback-details">
+          {m.feedback_dialog_details_label()}
+        </label>
         <textarea
           id="feedback-details"
           rows="5"

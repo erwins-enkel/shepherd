@@ -78,16 +78,17 @@
       href={CAPTURE_EXTENSION_URL}
       target="_blank"
       rel="external noreferrer noopener"
-      >{m.emptyherd_extension_link()} <span aria-hidden="true">↗</span></a
     >
+      {m.emptyherd_extension_link()} <span aria-hidden="true">↗</span>
+    </a>
   </p>
 
   {#if issueActionsUnset}
     <p class="nudge">
       {#if onsettings}
-        <button type="button" class="nudge-link" onclick={onsettings}
-          >{m.emptyherd_nudge_action()}</button
-        >
+        <button type="button" class="nudge-link" onclick={onsettings}>
+          {m.emptyherd_nudge_action()}
+        </button>
         {m.emptyherd_nudge_tail()}
       {:else}
         {m.emptyherd_nudge_action()}

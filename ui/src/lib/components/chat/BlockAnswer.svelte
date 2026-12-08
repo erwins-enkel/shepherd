@@ -53,9 +53,9 @@
 {#if card === "quota"}
   <div class="ac-notice" role="status">
     <p>{block.quotaKind ? QUOTA[block.quotaKind]() : m.chat_block_quota()}</p>
-    <button type="button" class="gbtn primary" onclick={onterminal}
-      >{m.assistant_chat_open_terminal()}</button
-    >
+    <button type="button" class="gbtn primary" onclick={onterminal}>
+      {m.assistant_chat_open_terminal()}
+    </button>
   </div>
 {:else}
   <div class="ba" role="group" aria-label={m.chat_block_aria()}>
@@ -68,8 +68,9 @@
         class="ba-plan-toggle"
         aria-expanded={planOpen}
         onclick={() => (planOpenFor = planOpen ? null : block.plan!.toolUseId)}
-        >{planOpen ? m.plan_banner_hide() : m.plan_banner_show()}</button
       >
+        {planOpen ? m.plan_banner_hide() : m.plan_banner_show()}
+      </button>
       {#if planOpen}
         <pre class="ba-plan">{block.plan.plan}</pre>
         {#if block.plan.truncated}<p class="ba-note">{m.plan_banner_truncated()}</p>{/if}
@@ -77,17 +78,17 @@
     {/if}
     <div class="ba-options">
       {#each choices as c (c.keys)}
-        <button type="button" class="gbtn" disabled={answered?.ok} onclick={() => answer(c.keys)}
-          >{c.label}</button
-        >
+        <button type="button" class="gbtn" disabled={answered?.ok} onclick={() => answer(c.keys)}>
+          {c.label}
+        </button>
       {/each}
     </div>
     {#if answered && !answered.ok}
       <div class="ac-notice" role="alert">
         <p>{m.chat_block_keys_failed()}</p>
-        <button type="button" class="gbtn primary" onclick={onterminal}
-          >{m.assistant_chat_open_terminal()}</button
-        >
+        <button type="button" class="gbtn primary" onclick={onterminal}>
+          {m.assistant_chat_open_terminal()}
+        </button>
       </div>
     {/if}
   </div>

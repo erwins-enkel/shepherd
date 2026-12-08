@@ -57,9 +57,9 @@
   <div class="hero-body">
     <div class="hero-eyebrow">{m.topbar_usage_binding_title()}</div>
     <div class="hero-head">
-      <span class="hero-pct" style="color:{bindingColor}"
-        >{hottest.window.usedPct}<span class="hero-unit">%</span></span
-      >
+      <span class="hero-pct" style="color:{bindingColor}">
+        {hottest.window.usedPct}<span class="hero-unit">%</span>
+      </span>
       <span class="hero-window">{bindingProvider} · {periodLabel(hottest.window.key)}</span>
     </div>
     <!-- What the limit is doing right now, named beside the number that causes it. -->
@@ -67,14 +67,14 @@
       <div class="hero-effects">
         {#if pausedCount > 0}
           <span class="effect effect-paused">
-            <svg viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"
-              ><rect x="2.5" y="2" width="2.5" height="8" /><rect
+            <svg viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+              <rect x="2.5" y="2" width="2.5" height="8" /><rect
                 x="7"
                 y="2"
                 width="2.5"
                 height="8"
-              /></svg
-            >{m.capacity_effect_paused()}
+              />
+            </svg>{m.capacity_effect_paused()}
           </span>
         {/if}
         {#if heldCount > 0}
@@ -97,27 +97,27 @@
       </div>
     {:else if heroLimit !== null}
       <div class="hero-effects">
-        <span class="effect-quiet"
-          >{heroOver ? m.capacity_over_limit() : m.capacity_below_limit()}</span
-        >
+        <span class="effect-quiet">
+          {heroOver ? m.capacity_over_limit() : m.capacity_below_limit()}
+        </span>
       </div>
     {/if}
     <div class="hero-track" class:limited={heroLimit !== null}>
       {#if heroLimit !== null}
-        <span class="hero-limit-label" style="left:{heroLimit}%;--shift:{limitShift}"
-          >{m.capacity_limit({ pct: heroLimit })}</span
-        >
+        <span class="hero-limit-label" style="left:{heroLimit}%;--shift:{limitShift}">
+          {m.capacity_limit({ pct: heroLimit })}
+        </span>
       {/if}
-      <span class="hero-bar"
-        ><span
+      <span class="hero-bar">
+        <span
           class="hero-fill"
           style="transform:scaleX({hottest.window.usedPct / 100});background:{bindingColor}"
         ></span>{#if heroOver && heroLimit !== null}<span
             class="hero-over"
             style="left:{heroLimit}%;width:{Math.min(hottest.window.usedPct, 100) - heroLimit}%"
             aria-hidden="true"
-          ></span>{/if}</span
-      >
+          ></span>{/if}
+      </span>
       {#if heroLimit !== null}
         <span class="hero-tick" style="left:{heroLimit}%" aria-hidden="true"></span>
       {/if}

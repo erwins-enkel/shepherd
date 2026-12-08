@@ -28,8 +28,9 @@
       </ul>
     {/if}
     {#if missing.length > 0}
-      <span class="mch-meta">{m.settings_machines_caps_missing({ list: missing.join(" · ") })}</span
-      >
+      <span class="mch-meta">
+        {m.settings_machines_caps_missing({ list: missing.join(" · ") })}
+      </span>
     {/if}
     {#if report.stale}<p class="mch-hint mch-warn">{m.settings_machines_caps_stale_hint()}</p>{/if}
   {:else}

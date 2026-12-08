@@ -42,9 +42,9 @@
 <nav class="toc" class:open aria-label={m.planpanel_toc_label()}>
   <button type="button" class="toc-toggle" aria-expanded={open} onclick={() => (open = !open)}>
     {m.planpanel_toc_label()}
-    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"
-      ><path d="M3 4.5 6 7.5l3-3" /></svg
-    >
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M3 4.5 6 7.5l3-3" />
+    </svg>
   </button>
   <div class="toc-list">
     <span class="toc-label">{m.planpanel_toc_label()}</span>
@@ -54,14 +54,14 @@
       </button>
     {/if}
     {#if hasBlocks}
-      <button type="button" class="toc-item" onclick={() => jump("blocks")}
-        >{m.planpanel_toc_blocks()}</button
-      >
+      <button type="button" class="toc-item" onclick={() => jump("blocks")}>
+        {m.planpanel_toc_blocks()}
+      </button>
     {/if}
     {#each sections as section, i (i)}
-      <button type="button" class="toc-item" onclick={() => jump(`part-${i}`)}
-        >{section.title ?? m.planpanel_toc_overview()}</button
-      >
+      <button type="button" class="toc-item" onclick={() => jump(`part-${i}`)}>
+        {section.title ?? m.planpanel_toc_overview()}
+      </button>
       {#if section.steps.length > 0}
         <ol class="toc-steps">
           {#each section.steps as step (step.index)}

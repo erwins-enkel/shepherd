@@ -302,9 +302,9 @@
           class:running={step.marker === "running"}
           class:flowing={steps[i + 1]?.marker === "running"}
         >
-          <span class="marker {step.marker}" aria-hidden="true"
-            >{step.marker === "done" ? "✓" : ""}</span
-          >
+          <span class="marker {step.marker}" aria-hidden="true">
+            {step.marker === "done" ? "✓" : ""}
+          </span>
           <div class="step-content">
             <div class="step-line">
               {#if step.href}
@@ -312,8 +312,10 @@
                 <a
                   href={firstSafeHttpUrl(step.href) ?? undefined}
                   target="_blank"
-                  rel="noopener noreferrer">{step.label}</a
+                  rel="noopener noreferrer"
                 >
+                  {step.label}
+                </a>
                 <!-- eslint-enable svelte/no-navigation-without-resolve -->
               {:else}<span>{step.label}</span>{/if}
               <span class="step-value">{step.value}</span>
@@ -339,20 +341,20 @@
     {/if}
     <div class="actions">
       {#if status.situation === "confirming"}
-        <button class="gbtn primary" type="button" onclick={handleLandConfirm}
-          >{m.integrated_epics_land_confirm()}</button
-        >
-        <button class="gbtn" type="button" onclick={() => (confirming = false)}
-          >{m.common_cancel()}</button
-        >
+        <button class="gbtn primary" type="button" onclick={handleLandConfirm}>
+          {m.integrated_epics_land_confirm()}
+        </button>
+        <button class="gbtn" type="button" onclick={() => (confirming = false)}>
+          {m.common_cancel()}
+        </button>
       {:else if status.situation === "landing"}
-        <button class="gbtn primary" type="button" disabled aria-busy="true"
-          >{m.integrated_epics_land_in_progress()}</button
-        >
+        <button class="gbtn primary" type="button" disabled aria-busy="true">
+          {m.integrated_epics_land_in_progress()}
+        </button>
       {:else if status.situation === "ready"}
-        <button class="gbtn primary" type="button" onclick={() => (confirming = true)}
-          >{m.integrated_epics_land()}</button
-        >
+        <button class="gbtn primary" type="button" onclick={() => (confirming = true)}>
+          {m.integrated_epics_land()}
+        </button>
       {:else if status.canRepairCi}
         <!-- #2872: primary once nothing automatic is left; secondary while Shepherd still retries. -->
         <button
@@ -362,20 +364,21 @@
           disabled={repairStarting}
           use:statusTip={{ text: landingCiRepairExplanation(), stopClickPropagation: false }}
           onclick={handleRepairCi}
-          >{status.ciVariant === "after-repair"
-            ? m.integrated_epics_repair_ci_again()
-            : m.integrated_epics_repair_ci()}</button
         >
+          {status.ciVariant === "after-repair"
+            ? m.integrated_epics_repair_ci_again()
+            : m.integrated_epics_repair_ci()}
+        </button>
         {#if status.ciVariant === "after-repair" && repairSessionId}
-          <button class="gbtn" type="button" onclick={() => onopensession(repairSessionId)}
-            >{m.integrated_epics_last_session()}</button
-          >
+          <button class="gbtn" type="button" onclick={() => onopensession(repairSessionId)}>
+            {m.integrated_epics_last_session()}
+          </button>
         {/if}
         {#if checksHref}
           <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL -->
-          <a class="gbtn" href={checksHref} target="_blank" rel="noopener noreferrer"
-            >{m.integrated_epics_view_checks()}</a
-          >
+          <a class="gbtn" href={checksHref} target="_blank" rel="noopener noreferrer">
+            {m.integrated_epics_view_checks()}
+          </a>
           <!-- eslint-enable svelte/no-navigation-without-resolve -->
         {/if}
       {:else if (status.situation === "ci-retrying" || status.situation === "ci-failed") && checksHref}
@@ -386,32 +389,35 @@
           class:primary={status.situation === "ci-failed"}
           href={checksHref}
           target="_blank"
-          rel="noopener noreferrer">{m.integrated_epics_view_checks()}</a
+          rel="noopener noreferrer"
         >
+          {m.integrated_epics_view_checks()}
+        </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
       {:else if status.situation === "repairing" && repairSessionId}
-        <button class="gbtn" type="button" onclick={() => onopensession(repairSessionId)}
-          >{m.integrated_epics_open_session()}</button
-        >
+        <button class="gbtn" type="button" onclick={() => onopensession(repairSessionId)}>
+          {m.integrated_epics_open_session()}
+        </button>
       {:else if status.situation === "conflicts" && status.canResolveConflicts}
         <button
           class="gbtn primary"
           type="button"
           use:statusTip={{ text: landingConflictReworkExplanation(), stopClickPropagation: false }}
           onclick={() => onresolveconflicts(epic.repoPath, epic.parentIssueNumber)}
-          >{m.integrated_epics_resolve_conflicts()}</button
         >
+          {m.integrated_epics_resolve_conflicts()}
+        </button>
       {:else if status.situation === "nothing-to-land" && parentHref}
         <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL -->
-        <a class="gbtn primary" href={parentHref} target="_blank" rel="noopener noreferrer"
-          >{m.integrated_epics_open_issue()}</a
-        >
+        <a class="gbtn primary" href={parentHref} target="_blank" rel="noopener noreferrer">
+          {m.integrated_epics_open_issue()}
+        </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
       {:else if status.situation === "not-ready" && landingPrHref}
         <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL -->
-        <a class="gbtn primary" href={landingPrHref} target="_blank" rel="noopener noreferrer"
-          >{m.integrated_epics_open_pr()}</a
-        >
+        <a class="gbtn primary" href={landingPrHref} target="_blank" rel="noopener noreferrer">
+          {m.integrated_epics_open_pr()}
+        </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
       {/if}
       {#if lockedLand}
@@ -423,10 +429,9 @@
               fill="none"
               stroke="currentColor"
               aria-hidden="true"
-              ><rect x="3" y="7" width="10" height="7" rx="1" /><path
-                d="M5 7V4a3 3 0 0 1 6 0v3"
-              /></svg
-            >{m.integrated_epics_land()}
+            >
+              <rect x="3" y="7" width="10" height="7" rx="1" /><path d="M5 7V4a3 3 0 0 1 6 0v3" />
+            </svg>{m.integrated_epics_land()}
           </button>
           <span class="blocked-reason" id={reasonId}>{copy.reason}</span>
         </div>
@@ -436,16 +441,18 @@
           class="gbtn primary"
           type="button"
           onclick={() => onackmigrations(epic.repoPath, epic.parentIssueNumber)}
-          >{m.integrated_epics_ack_migrations()}</button
         >
+          {m.integrated_epics_ack_migrations()}
+        </button>
       {:else if fieldRemoval}
         <button
           class="gbtn"
           class:primary={status.situation === "landed"}
           type="button"
           onclick={() => ondismiss(epic.repoPath, epic.parentIssueNumber)}
-          >{m.integrated_epics_dismiss()}</button
         >
+          {m.integrated_epics_dismiss()}
+        </button>
       {/if}
     </div>
     {#if status.canRepairCi}<p class="repair-hint">{m.integrated_epics_repair_ci_hint()}</p>{/if}
@@ -468,8 +475,9 @@
         class="gbtn"
         type="button"
         onclick={() => ondismiss(epic.repoPath, epic.parentIssueNumber)}
-        >{m.integrated_epics_dismiss()}</button
       >
+        {m.integrated_epics_dismiss()}
+      </button>
       <span class="remove-hint">{m.integrated_epics_dismiss_hint()}</span>
     </footer>
   {/if}

@@ -343,9 +343,9 @@
         {/if}
 
         <span class="text-gray-600">{m.options_pairing_command_label()}</span>
-        <code class="block overflow-x-auto rounded bg-gray-100 px-2 py-1 text-xs"
-          >{pairingCommand}</code
-        >
+        <code class="block overflow-x-auto rounded bg-gray-100 px-2 py-1 text-xs">
+          {pairingCommand}
+        </code>
       </div>
     </details>
   </form>

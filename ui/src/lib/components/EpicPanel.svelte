@@ -97,8 +97,10 @@
           class="num"
           href={firstSafeHttpUrl(c.url) ?? undefined}
           target="_blank"
-          rel="noopener noreferrer">#{c.number}</a
+          rel="noopener noreferrer"
         >
+          #{c.number}
+        </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
         <span class="title">{c.title}</span>
         <span class="chip chip-{chip.tone}">{stateLabel(c.state)}</span>
@@ -129,9 +131,9 @@
           </span>
         {/if}
         {#if c.state === "blocked" && c.blockedBy.length > 0}
-          <span class="deps"
-            >{m.epic_blocked_on({ deps: c.blockedBy.map((n) => `#${n}`).join(", ") })}</span
-          >
+          <span class="deps">
+            {m.epic_blocked_on({ deps: c.blockedBy.map((n) => `#${n}`).join(", ") })}
+          </span>
         {:else if c.state === "ready" && sandboxHeld}
           <span class="deps held">{m.epic_child_waits_sandbox()}</span>
         {/if}

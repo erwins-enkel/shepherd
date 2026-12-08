@@ -23,31 +23,39 @@
 </script>
 
 <section>
-  <button class="toggle" type="button" aria-expanded={open} onclick={() => (open = !open)}
-    ><span aria-hidden="true">{open ? "▾" : "▸"}</span>
-    {m.succeeded_epics_children_heading({ included, total: children.length })}</button
-  >
+  <button class="toggle" type="button" aria-expanded={open} onclick={() => (open = !open)}>
+    <span aria-hidden="true">{open ? "▾" : "▸"}</span>
+    {m.succeeded_epics_children_heading({ included, total: children.length })}
+  </button>
   {#if open}
     <ul>
       {#each rows as c (c.number)}
         <li>
           <div class="line">
-            <span class="mark" class:excluded={!c.integrated} aria-hidden="true"
-              >{c.integrated ? "✓" : "–"}</span
-            >
+            <span class="mark" class:excluded={!c.integrated} aria-hidden="true">
+              {c.integrated ? "✓" : "–"}
+            </span>
             <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URLs -->
-            <a class="ref" href={c.issueHref ?? undefined} target="_blank" rel="noopener noreferrer"
-              >#{c.number}</a
+            <a
+              class="ref"
+              href={c.issueHref ?? undefined}
+              target="_blank"
+              rel="noopener noreferrer"
             >
+              #{c.number}
+            </a>
             {#if c.showPr}<a
                 class="ref"
                 href={c.prHref ?? undefined}
                 target="_blank"
-                rel="noopener noreferrer">{c.prLabel}</a
-              >{/if}
+                rel="noopener noreferrer"
+              >
+                {c.prLabel}
+              </a>{/if}
             <!-- eslint-enable svelte/no-navigation-without-resolve -->
-            {#if !c.integrated}<span class="excluded">{m.integrated_epics_child_closed()}</span
-              >{/if}
+            {#if !c.integrated}<span class="excluded">
+                {m.integrated_epics_child_closed()}
+              </span>{/if}
           </div>
           {#if c.named}<div class="title">{c.title}</div>{/if}
         </li>

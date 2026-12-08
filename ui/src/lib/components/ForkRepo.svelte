@@ -80,9 +80,9 @@
   >
     <div class="chead">
       <span class="micro">{m.forkrepo_title()}</span>
-      <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}
-        >✕</button
-      >
+      <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}>
+        ✕
+      </button>
     </div>
 
     <label class="micro" for="fr-target">{m.forkrepo_input_label()}</label>

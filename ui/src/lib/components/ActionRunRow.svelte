@@ -141,8 +141,10 @@
       href={firstSafeHttpUrl(run.runUrl) ?? undefined}
       target="_blank"
       rel="noopener"
-      title={m.actionspanel_run_link()}>↗</a
+      title={m.actionspanel_run_link()}
     >
+      ↗
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
     {#if failed}<span class="wf-err">{m.actionspanel_action_failed()}</span>{/if}
     {#if cancelable && canCancel}
@@ -184,8 +186,10 @@
             href={firstSafeHttpUrl(job.url) ?? undefined}
             target="_blank"
             rel="noopener"
-            title={m.actionspanel_job_link()}>{job.name}</a
+            title={m.actionspanel_job_link()}
           >
+            {job.name}
+          </a>
           <!-- eslint-enable svelte/no-navigation-without-resolve -->
         {:else}
           <span class="job-name">{job.name}</span>
@@ -203,9 +207,9 @@
         {#if histLoading && !histLoaded}
           <div class="hist-muted">{m.common_loading()}</div>
         {:else if histFailed}
-          <button class="hist-muted retry" type="button" onclick={loadHistory}
-            >{m.actionspanel_history_failed()}</button
-          >
+          <button class="hist-muted retry" type="button" onclick={loadHistory}>
+            {m.actionspanel_history_failed()}
+          </button>
         {:else if history.length === 0}
           <div class="hist-muted">{m.actionspanel_history_empty()}</div>
         {:else}

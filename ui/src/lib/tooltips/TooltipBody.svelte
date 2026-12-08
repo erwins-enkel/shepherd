@@ -42,19 +42,21 @@
             <span
               class="tl-now-label"
               style:left={pct(strip.now.at)}
-              style:transform="translateX({nowShift(strip.now.at)})">{strip.now.label}</span
+              style:transform="translateX({nowShift(strip.now.at)})"
             >
+              {strip.now.label}
+            </span>
           </span>
         {/if}
         <span class="tl-legend">
           {#each strip.legend as entry, i (i)}
-            <span class="tl-key"
-              ><span
+            <span class="tl-key">
+              <span
                 class="tl-swatch tl-{entry.tone}"
                 class:tl-projected={entry.projected}
                 aria-hidden="true"
-              ></span>{entry.label}</span
-            >
+              ></span>{entry.label}
+            </span>
           {/each}
         </span>
       </span>

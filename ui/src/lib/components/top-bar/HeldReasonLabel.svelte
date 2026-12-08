@@ -8,11 +8,11 @@
 </script>
 
 {#if task.reason === "after"}
-  <span class="held-row-reason"
-    >{task.afterDesig
+  <span class="held-row-reason">
+    {task.afterDesig
       ? m.topbar_held_after({ task: task.afterDesig })
-      : m.topbar_held_after_unknown()}</span
-  >
+      : m.topbar_held_after_unknown()}
+  </span>
 {:else if task.reason === "memory"}
   <span class="held-row-reason">{m.topbar_held_memory()}</span>
 {/if}

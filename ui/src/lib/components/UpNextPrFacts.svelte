@@ -54,9 +54,9 @@
   <div class="unpr-fact">
     <dt>{m.upnext_pr_fact_ci()}</dt>
     <dd>
-      <span class="unpr-ci unpr-ci-{ciShown(pr)}"
-        ><span class="unpr-dot" aria-hidden="true"></span>{ciWord(pr)}</span
-      >
+      <span class="unpr-ci unpr-ci-{ciShown(pr)}">
+        <span class="unpr-dot" aria-hidden="true"></span>{ciWord(pr)}
+      </span>
       {#if jobs.length > 0}
         <button
           type="button"
@@ -64,9 +64,10 @@
           aria-expanded={jobsOpen}
           aria-controls={jobsId}
           onclick={() => (jobsOpen = !jobsOpen)}
-          >{jobsOpen ? m.prspanel_jobs_hide() : m.prspanel_jobs_show()}
-          {jobsOpen ? "▾" : "▸"}</button
         >
+          {jobsOpen ? m.prspanel_jobs_hide() : m.prspanel_jobs_show()}
+          {jobsOpen ? "▾" : "▸"}
+        </button>
       {/if}
       {#if jobsOpen && jobs.length > 0}
         <!-- key includes the index: a matrix build can repeat a check name. -->
@@ -80,9 +81,9 @@
               ></span>
               {#if job.url}
                 <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL -->
-                <a href={firstSafeHttpUrl(job.url) ?? undefined} target="_blank" rel="noopener"
-                  >{job.name}</a
-                >
+                <a href={firstSafeHttpUrl(job.url) ?? undefined} target="_blank" rel="noopener">
+                  {job.name}
+                </a>
                 <!-- eslint-enable svelte/no-navigation-without-resolve -->
               {:else}
                 <span>{job.name}</span>

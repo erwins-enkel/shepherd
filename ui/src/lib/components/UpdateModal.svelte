@@ -71,9 +71,9 @@
       <div class="chead">
         <span class="micro">{m.updatemodal_available()}</span>
         {#if !blocking}
-          <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}
-            >✕</button
-          >
+          <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}>
+            ✕
+          </button>
         {/if}
       </div>
 

@@ -52,9 +52,9 @@
 
 <h3>{m.schedules_limit_section()}</h3>
 <div class="limit-segments" role="group" aria-label={m.schedules_limit_section()}>
-  <button type="button" aria-pressed={value === null} onclick={() => (value = null)}
-    >{m.schedules_limit_none()}</button
-  >
+  <button type="button" aria-pressed={value === null} onclick={() => (value = null)}>
+    {m.schedules_limit_none()}
+  </button>
   <button
     type="button"
     aria-pressed={value?.kind === "upTo"}
@@ -65,8 +65,10 @@
           stopPct: 70,
           ...limitOptions,
         };
-    }}>{m.schedules_limit_up()}</button
+    }}
   >
+    {m.schedules_limit_up()}
+  </button>
   <button
     type="button"
     aria-pressed={value?.kind === "from"}
@@ -79,8 +81,10 @@
           stopPct: 95,
           ...limitOptions,
         };
-    }}>{m.schedules_limit_from()}</button
+    }}
   >
+    {m.schedules_limit_from()}
+  </button>
 </div>
 <label class="pause-option">
   <input
@@ -97,8 +101,8 @@
 <p id={`${uid}-pause-hint`}>{value ? m.schedules_pause_hint() : m.schedules_pause_disabled()}</p>
 {#if value}
   {#if value.kind === "from"}
-    <label class="field"
-      ><span>{m.schedules_limit_start()} (%) · {m.schedules_limit_used()}</span>
+    <label class="field">
+      <span>{m.schedules_limit_start()} (%) · {m.schedules_limit_used()}</span>
       <input type="number" min="0" max="95" step="5" required bind:value={value.startPct} />
     </label>
     <div class="limit-segments" role="group" aria-label={m.schedules_limit_window()}>
@@ -107,19 +111,23 @@
         aria-pressed={value.startWindow === "week"}
         onclick={() => {
           if (value?.kind === "from") value.startWindow = "week";
-        }}>{m.schedules_limit_week()}</button
+        }}
       >
+        {m.schedules_limit_week()}
+      </button>
       <button
         type="button"
         aria-pressed={value.startWindow === "5h"}
         onclick={() => {
           if (value?.kind === "from") value.startWindow = "5h";
-        }}>{m.schedules_limit_5h()}</button
+        }}
       >
+        {m.schedules_limit_5h()}
+      </button>
     </div>
   {/if}
-  <label class="field"
-    ><span>{m.schedules_limit_stop()} (%) · {m.schedules_limit_used()}</span>
+  <label class="field">
+    <span>{m.schedules_limit_stop()} (%) · {m.schedules_limit_used()}</span>
     <input
       type="number"
       min={value.kind === "from" ? value.startPct + 5 : 5}
@@ -151,9 +159,9 @@
     {#if pct !== null}<span class="marker" style:left={`${clamp(pct)}%`}></span>{/if}
   </div>
   <div class="meter-scale">
-    <span>0 %</span><span
-      >{pct === null ? m.schedules_limit_unknown() : m.schedules_limit_now({ pct })}</span
-    ><span>100 %</span>
+    <span>0 %</span><span>
+      {pct === null ? m.schedules_limit_unknown() : m.schedules_limit_now({ pct })}
+    </span><span>100 %</span>
   </div>
   <p>
     {value.kind === "upTo"
@@ -167,8 +175,8 @@
   </p>
   <fieldset class="mismatch-actions">
     <legend>{m.schedules_limit_action_heading()}</legend>
-    <label
-      ><input
+    <label>
+      <input
         type="radio"
         name={`${uid}-action`}
         value="skip"
@@ -176,10 +184,10 @@
         onchange={() => {
           if (value) value.onMismatch = "skip";
         }}
-      />{m.schedules_limit_action_skip()}</label
-    >
-    <label
-      ><input
+      />{m.schedules_limit_action_skip()}
+    </label>
+    <label>
+      <input
         type="radio"
         name={`${uid}-action`}
         value="wait"
@@ -187,10 +195,10 @@
         onchange={() => {
           if (value) value.onMismatch = "wait";
         }}
-      />{m.schedules_limit_action_wait()}</label
-    >
-    <label
-      ><input
+      />{m.schedules_limit_action_wait()}
+    </label>
+    <label>
+      <input
         type="radio"
         name={`${uid}-action`}
         value="otherProvider"
@@ -200,8 +208,8 @@
         onchange={() => {
           if (value) value.onMismatch = "otherProvider";
         }}
-      />{m.schedules_limit_action_other({ other: otherName })}</label
-    >
+      />{m.schedules_limit_action_other({ other: otherName })}
+    </label>
     {#if !otherReady}<p id={`${uid}-unready`}>
         {m.schedules_limit_other_unready({ other: otherName })}
       </p>{/if}

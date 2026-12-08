@@ -61,8 +61,10 @@
       href={firstSafeHttpUrl(run.runUrl) ?? undefined}
       target="_blank"
       rel="noopener"
-      title={m.actionspanel_run_link()}>↗</a
+      title={m.actionspanel_run_link()}
     >
+      ↗
+    </a>
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   </div>
 
@@ -70,9 +72,9 @@
     {#if loading && !loaded}
       <div class="muted">{m.common_loading()}</div>
     {:else if failed}
-      <button class="muted retry" type="button" onclick={loadJobs}
-        >{m.actionspanel_history_failed()}</button
-      >
+      <button class="muted retry" type="button" onclick={loadJobs}>
+        {m.actionspanel_history_failed()}
+      </button>
     {:else}
       <div class="jobs">
         {#each jobs as job, i (job.name + " " + i)}
@@ -89,8 +91,10 @@
                 href={firstSafeHttpUrl(job.url) ?? undefined}
                 target="_blank"
                 rel="noopener"
-                title={m.actionspanel_job_link()}>{job.name}</a
+                title={m.actionspanel_job_link()}
               >
+                {job.name}
+              </a>
               <!-- eslint-enable svelte/no-navigation-without-resolve -->
             {:else}
               <span class="job-name">{job.name}</span>

@@ -49,12 +49,13 @@
           <span class="glyph status-{file.status}" aria-hidden="true">
             {STATUS_GLYPH[file.status]}
           </span>
-          <span class="path"
-            >{#each pathParts(file) as part, i (i)}{#if i > 0}<span class="arrow" aria-hidden="true"
-                  >&nbsp;→&nbsp;</span
-                >{/if}<span class="dir">{part.dir}</span><span class="name">{part.name}</span
-              >{/each}</span
-          >
+          <span class="path">
+            {#each pathParts(file) as part, i (i)}{#if i > 0}<span class="arrow" aria-hidden="true">
+                  &nbsp;→&nbsp;
+                </span>{/if}<span class="dir">{part.dir}</span><span class="name">
+                {part.name}
+              </span>{/each}
+          </span>
           <span class="counts">
             <span class="add">+{file.additions}</span>
             <span class="del">−{file.deletions}</span>

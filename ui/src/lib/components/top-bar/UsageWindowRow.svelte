@@ -43,22 +43,22 @@
 
 <div class="uw-row">
   <span class="uw-label">{label}</span>
-  <span class="uw-track"
-    ><span class="uw-bar"
-      ><span class="uw-fill" style="transform:scaleX({fill});background:{color}"></span></span
-    >{#if ceilingPct !== null}<span
+  <span class="uw-track">
+    <span class="uw-bar">
+      <span class="uw-fill" style="transform:scaleX({fill});background:{color}"></span>
+    </span>{#if ceilingPct !== null}<span
         class="uw-tick"
         class:crossed={pct >= ceilingPct}
         style="left:{Math.min(Math.max(ceilingPct, 0), 100)}%"
         aria-hidden="true"
-      ></span>{/if}</span
-  >
+      ></span>{/if}
+  </span>
   <!-- Past its reset, the number describes the window BEFORE the rollover, so it must never be
        presented as a bare current value. The countdown cell is empty then, so the qualified label
        borrows its width. -->
-  <span class="uw-pct" class:before-reset={pending} style="color:{color}"
-    >{pending ? m.topbar_usage_before_reset({ pct }) : `${pct}%`}</span
-  >
+  <span class="uw-pct" class:before-reset={pending} style="color:{color}">
+    {pending ? m.topbar_usage_before_reset({ pct }) : `${pct}%`}
+  </span>
   {#if !pending}
     <span class="uw-rest">{resetAt === null ? "" : formatResetIn(resetAt, nowMs)}</span>
   {/if}

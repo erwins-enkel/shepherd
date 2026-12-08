@@ -130,13 +130,13 @@
       confirming = false;
     }}
   >
-    <span class="identity"
-      ><span class="chev" class:collapsed={!open} aria-hidden="true">▾</span><span class="num"
-        >{m.integrated_epics_identity({ number: epic.parentIssueNumber })}</span
-      ><span class="repo" title={repoName}>{repoName}</span><span class="ago"
-        >{m.integrated_epics_finished_ago({ ago: formatAgo(nowMs - epic.completedAt) })}</span
-      ></span
-    >
+    <span class="identity">
+      <span class="chev" class:collapsed={!open} aria-hidden="true">▾</span><span class="num">
+        {m.integrated_epics_identity({ number: epic.parentIssueNumber })}
+      </span><span class="repo" title={repoName}>{repoName}</span><span class="ago">
+        {m.integrated_epics_finished_ago({ ago: formatAgo(nowMs - epic.completedAt) })}
+      </span>
+    </span>
     <span class="epic-title" class:expanded={open}>{epic.parentTitle}</span>
   </button>
   <div class="chips">
@@ -148,8 +148,10 @@
         onclick={() => {
           open = true;
           confirming = true;
-        }}>{turnLabel}</button
+        }}
       >
+        {turnLabel}
+      </button>
     {:else}
       <button
         type="button"
@@ -157,31 +159,36 @@
         class:working
         aria-expanded={open}
         onclick={() => (open = true)}
-        >{#if working}<span class="work-pip" aria-hidden="true"></span>{/if}{turnLabel}</button
       >
+        {#if working}<span class="work-pip" aria-hidden="true"></span>{/if}{turnLabel}
+      </button>
     {/if}
     {#if landingStrandedNow(epic, nowMs)}<button
         type="button"
         class="waiting-chip"
         aria-expanded={open}
         onclick={() => (open = true)}
-        >{m.integrated_epics_land_stranded({ ago: formatAgo(nowMs - epic.completedAt) })}</button
-      >{/if}
+      >
+        {m.integrated_epics_land_stranded({ ago: formatAgo(nowMs - epic.completedAt) })}
+      </button>{/if}
     {#if epic.landingNoCiHold}<button
         type="button"
         class="waiting-chip"
         aria-expanded={open}
-        onclick={() => (open = true)}>{m.integrated_epics_land_no_ci()}</button
-      >{/if}
+        onclick={() => (open = true)}
+      >
+        {m.integrated_epics_land_no_ci()}
+      </button>{/if}
     {#if landingConflictStrandedNow(epic, nowMs) && epic.landingConflictSince != null}<button
         type="button"
         class="waiting-chip"
         aria-expanded={open}
         onclick={() => (open = true)}
-        >{m.integrated_epics_land_conflict_stranded({
+      >
+        {m.integrated_epics_land_conflict_stranded({
           ago: formatAgo(nowMs - epic.landingConflictSince),
-        })}</button
-      >{/if}
+        })}
+      </button>{/if}
     {#if !open}<span class="summary">{summary}</span>{/if}
   </div>
   {#if open}
@@ -203,17 +210,18 @@
           type="button"
           aria-expanded={childrenOpen}
           onclick={() => (childrenOpen = !childrenOpen)}
-          ><span aria-hidden="true">{childrenOpen ? "▾" : "▸"}</span>
-          {m.integrated_epics_children_heading({ included, total })}</button
         >
+          <span aria-hidden="true">{childrenOpen ? "▾" : "▸"}</span>
+          {m.integrated_epics_children_heading({ included, total })}
+        </button>
         {#if childrenOpen}
           <ul class="children">
             {#each epic.children as c (c.number)}
               <li class="child">
                 <div class="child-line">
-                  <span class="child-marker" class:excluded={!c.integrated} aria-hidden="true"
-                    >{c.integrated ? "✓" : "–"}</span
-                  >
+                  <span class="child-marker" class:excluded={!c.integrated} aria-hidden="true">
+                    {c.integrated ? "✓" : "–"}
+                  </span>
                   {#if c.integrated && c.prUrl}
                     <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL -->
                     <a
@@ -221,29 +229,32 @@
                       href={firstSafeHttpUrl(c.prUrl) ?? undefined}
                       target="_blank"
                       rel="noopener noreferrer"
-                      >{c.prNumber != null
+                    >
+                      {c.prNumber != null
                         ? m.integrated_epics_pr_ref({ number: c.prNumber })
-                        : m.integrated_epics_pr_ref_nonum()}</a
-                    >
+                        : m.integrated_epics_pr_ref_nonum()}
+                    </a>
                     <!-- eslint-enable svelte/no-navigation-without-resolve -->
-                  {:else if c.integrated && c.prNumber != null}<span class="ref"
-                      >{m.integrated_epics_pr_ref({ number: c.prNumber })}</span
-                    >
+                  {:else if c.integrated && c.prNumber != null}<span class="ref">
+                      {m.integrated_epics_pr_ref({ number: c.prNumber })}
+                    </span>
                   {:else}
                     <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL -->
                     <a
                       class="ref"
                       href={firstSafeHttpUrl(c.url) ?? undefined}
                       target="_blank"
-                      rel="noopener noreferrer">#{c.number}</a
+                      rel="noopener noreferrer"
                     >
+                      #{c.number}
+                    </a>
                     <!-- eslint-enable svelte/no-navigation-without-resolve -->
                   {/if}
-                  {#if c.integrated}<span class="child-ago"
-                      >{m.integrated_epics_child_merged_ago({
+                  {#if c.integrated}<span class="child-ago">
+                      {m.integrated_epics_child_merged_ago({
                         ago: formatAgo(nowMs - (c.mergedAt ?? epic.completedAt)),
-                      })}</span
-                    >
+                      })}
+                    </span>
                   {:else}<span class="excluded">{m.integrated_epics_child_closed()}</span>{/if}
                 </div>
                 {#if c.title !== `#${c.number}`}<div class="child-title">{c.title}</div>{/if}

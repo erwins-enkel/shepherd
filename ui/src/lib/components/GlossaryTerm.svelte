@@ -222,8 +222,10 @@
     aria-controls={presentation === "inline" && open ? tooltipId : undefined}
     onpointerenter={onPointerenter}
     onpointerleave={onPointerleave}
-    onclick={onClick}>{label}</button
+    onclick={onClick}
   >
+    {label}
+  </button>
 
   <!-- Shared definition body, rendered by both presentation branches below.
        .gt-body is a <span> (display:block), never a <p>: the inline branch lives inside
@@ -232,9 +234,9 @@
     <span class="gt-body"><TooltipBody content={explanation ?? bodyText} /></span>
     {#if term?.kind === "external" && wikiHref}
       <!-- eslint-disable svelte/no-navigation-without-resolve -- external Wikipedia URL -->
-      <a class="gt-wiki" href={wikiHref} target="_blank" rel="noopener noreferrer"
-        >{m.gloss_wikipedia_link()}</a
-      >
+      <a class="gt-wiki" href={wikiHref} target="_blank" rel="noopener noreferrer">
+        {m.gloss_wikipedia_link()}
+      </a>
       <!-- eslint-enable svelte/no-navigation-without-resolve -->
     {/if}
   {/snippet}

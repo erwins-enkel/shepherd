@@ -56,12 +56,14 @@
       <span
         class="mch-badge"
         class:mch-warn={mirror.direction === "one"}
-        data-direction={mirror.direction}>{direction}</span
+        data-direction={mirror.direction}
       >
+        {direction}
+      </span>
     </span>
-    <span class="mch-meta"
-      >{m.settings_machines_incoming_since({ at: lastKnownLabel(mirror.since, now) })} · {token}</span
-    >
+    <span class="mch-meta">
+      {m.settings_machines_incoming_since({ at: lastKnownLabel(mirror.since, now) })} · {token}
+    </span>
     {#if mirror.direction === "unknown"}
       <p class="mch-hint">{m.settings_machines_incoming_unknown_hint()}</p>
     {:else if mirror.direction === "one" && here}
@@ -74,9 +76,9 @@
   </div>
   {#if mirror.direction === "one" && !here}
     <div class="mch-actions">
-      <button type="button" class="set-gbtn" onclick={() => onconnect(claimed ?? "")}
-        >{m.settings_machines_connect_here({ name })}</button
-      >
+      <button type="button" class="set-gbtn" onclick={() => onconnect(claimed ?? "")}>
+        {m.settings_machines_connect_here({ name })}
+      </button>
     </div>
   {/if}
 </li>

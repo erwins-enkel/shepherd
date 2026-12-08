@@ -43,21 +43,21 @@
   {#each entries as entry (entry.command)}
     {@const custom = settings.heavyList.custom.some((e) => e.command === entry.command)}
     <li>
-      <label
-        ><input
+      <label>
+        <input
           type="checkbox"
           checked={!settings.heavyList.disabled.includes(entry.command)}
           {disabled}
           aria-label={m.resources_enable_command({ command: entry.command })}
           onchange={() => toggle(entry.command)}
-        /><code>{entry.command} {entry.subcommands.join(" / ")}</code></label
-      >
-      <span class="source"
-        >{custom ? m.resources_source_custom() : m.resources_source_default()}</span
-      >
-      <span class="peak"
-        >{m.resources_peak({ peak: formatBytes(settings.peaks[entry.command] ?? null) })}</span
-      >
+        /><code>{entry.command} {entry.subcommands.join(" / ")}</code>
+      </label>
+      <span class="source">
+        {custom ? m.resources_source_custom() : m.resources_source_default()}
+      </span>
+      <span class="peak">
+        {m.resources_peak({ peak: formatBytes(settings.peaks[entry.command] ?? null) })}
+      </span>
       <button
         class="set-gbtn"
         {disabled}
@@ -66,8 +66,10 @@
           command = entry.command;
           subcommands = entry.subcommands.join(" ");
           editing = true;
-        }}>{m.resources_edit()}</button
+        }}
       >
+        {m.resources_edit()}
+      </button>
       {#if custom}<button
           class="set-gbtn"
           {disabled}
@@ -76,27 +78,29 @@
             onsave({
               ...settings.heavyList,
               custom: settings.heavyList.custom.filter((e) => e.command !== entry.command),
-            })}>{m.resources_remove()}</button
-        >{/if}
+            })}
+        >
+          {m.resources_remove()}
+        </button>{/if}
     </li>
   {/each}
 </ul>
 {#if editing}
   <form onsubmit={submit}>
-    <label
-      >{m.resources_command()}<input
+    <label>
+      {m.resources_command()}<input
         bind:value={command}
         required
         pattern="[A-Za-z0-9][A-Za-z0-9._+\-]*"
         maxlength="64"
         {disabled}
-      /></label
-    >
+      />
+    </label>
     <label>{m.resources_subcommands()}<input bind:value={subcommands} {disabled} /></label>
     <button class="set-gbtn" type="submit" {disabled}>{m.common_save()}</button>
-    <button class="set-gbtn" type="button" {disabled} onclick={() => (editing = false)}
-      >{m.common_cancel()}</button
-    >
+    <button class="set-gbtn" type="button" {disabled} onclick={() => (editing = false)}>
+      {m.common_cancel()}
+    </button>
   </form>
 {:else}
   <button
@@ -106,8 +110,10 @@
       command = "";
       subcommands = "";
       editing = true;
-    }}>{m.resources_add()}</button
+    }}
   >
+    {m.resources_add()}
+  </button>
 {/if}
 
 <style>

@@ -18,5 +18,7 @@
       sections: [{ label: "Next turn", text: `${units} units` }],
     },
     wide: true,
-  }}>chip</span
+  }}
 >
+  chip
+</span>

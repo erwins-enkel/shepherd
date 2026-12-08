@@ -52,8 +52,10 @@
   data-keymap={id}
   in:revealIn
   out:revealOut
-  aria-hidden="true">{label}</span
+  aria-hidden="true"
 >
+  {label}
+</span>
 
 <style>
   .cap {

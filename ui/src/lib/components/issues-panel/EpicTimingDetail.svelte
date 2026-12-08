@@ -87,8 +87,10 @@
           stroke-width="1.6"
           stroke-linecap="round"
           stroke-linejoin="round"
-          aria-hidden="true"><path d="M4 6l7 6-7 6z"></path><path d="M13 6l7 6-7 6z"></path></svg
+          aria-hidden="true"
         >
+          <path d="M4 6l7 6-7 6z"></path><path d="M13 6l7 6-7 6z"></path>
+        </svg>
         <p class="hint-text">
           <strong><GlossaryText text={hint.title} /></strong>
           <span>{hint.body}</span>

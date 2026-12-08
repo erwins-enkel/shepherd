@@ -77,8 +77,10 @@
         class:on={theme.pref === t.pref}
         aria-pressed={theme.pref === t.pref}
         aria-label={m.actionbar_theme_option({ label: t.label() })}
-        onclick={() => theme.setPref(t.pref)}><ThemeIcon icon={t.icon} /></button
+        onclick={() => theme.setPref(t.pref)}
       >
+        <ThemeIcon icon={t.icon} />
+      </button>
     {/each}
   </div>
 </div>
@@ -92,8 +94,10 @@
         class="t-opt wide"
         class:on={theme.motion === mo.pref}
         aria-pressed={theme.motion === mo.pref}
-        onclick={() => theme.setMotion(mo.pref)}>{mo.label()}</button
+        onclick={() => theme.setMotion(mo.pref)}
       >
+        {mo.label()}
+      </button>
     {/each}
   </div>
 </div>
@@ -107,8 +111,10 @@
         class="t-opt wide"
         class:on={sessionStartTab.pref === st.pref}
         aria-pressed={sessionStartTab.pref === st.pref}
-        onclick={() => sessionStartTab.set(st.pref)}>{st.label()}</button
+        onclick={() => sessionStartTab.set(st.pref)}
       >
+        {st.label()}
+      </button>
     {/each}
   </div>
 </div>
@@ -123,9 +129,9 @@
     onclick={() => theme.toggleContrast()}
   >
     <span class="track" class:on={theme.contrast}><span class="knob"></span></span>
-    <span class="state"
-      >{theme.contrast ? m.settings_contrast_on() : m.settings_contrast_off()}</span
-    >
+    <span class="state">
+      {theme.contrast ? m.settings_contrast_on() : m.settings_contrast_off()}
+    </span>
   </button>
 </div>
 <div class="rc">
@@ -139,9 +145,9 @@
     onclick={() => theme.toggleColorblind()}
   >
     <span class="track" class:on={theme.colorblind}><span class="knob"></span></span>
-    <span class="state"
-      >{theme.colorblind ? m.settings_colorblind_on() : m.settings_colorblind_off()}</span
-    >
+    <span class="state">
+      {theme.colorblind ? m.settings_colorblind_on() : m.settings_colorblind_off()}
+    </span>
   </button>
 </div>
 <div class="rc">
@@ -155,9 +161,9 @@
     onclick={() => tabTicker.toggle()}
   >
     <span class="track" class:on={tabTicker.enabled}><span class="knob"></span></span>
-    <span class="state"
-      >{tabTicker.enabled ? m.settings_tab_ticker_on() : m.settings_tab_ticker_off()}</span
-    >
+    <span class="state">
+      {tabTicker.enabled ? m.settings_tab_ticker_on() : m.settings_tab_ticker_off()}
+    </span>
   </button>
 </div>
 <div class="rc">
@@ -171,9 +177,9 @@
     onclick={() => issueRef.toggle()}
   >
     <span class="track" class:on={issueRef.shown}><span class="knob"></span></span>
-    <span class="state"
-      >{issueRef.shown ? m.settings_card_issue_ref_on() : m.settings_card_issue_ref_off()}</span
-    >
+    <span class="state">
+      {issueRef.shown ? m.settings_card_issue_ref_on() : m.settings_card_issue_ref_off()}
+    </span>
   </button>
 </div>
 <div class="rc">
@@ -187,24 +193,24 @@
     onclick={() => infoTips.toggle()}
   >
     <span class="track" class:on={infoTips.hidden}><span class="knob"></span></span>
-    <span class="state"
-      >{infoTips.hidden ? m.settings_hide_info_tips_on() : m.settings_hide_info_tips_off()}</span
-    >
+    <span class="state">
+      {infoTips.hidden ? m.settings_hide_info_tips_on() : m.settings_hide_info_tips_off()}
+    </span>
   </button>
 </div>
 <div class="feedback">
   <span class="micro"><HighlightText text={m.settings_feedback_title()} {query} /></span>
   <p class="hint"><HighlightText text={m.settings_feedback_blurb()} {query} /></p>
   <div class="feedback-btns">
-    <button type="button" class="clone-trigger" onclick={() => onfeedback?.("bug")}
-      >{m.feedback_dialog_title_bug()}</button
-    >
-    <button type="button" class="clone-trigger" onclick={() => onfeedback?.("feature")}
-      >{m.feedback_dialog_title_feature()}</button
-    >
-    <button type="button" class="clone-trigger" onclick={() => onfeedback?.("feedback")}
-      >{m.feedback_dialog_title_feedback()}</button
-    >
+    <button type="button" class="clone-trigger" onclick={() => onfeedback?.("bug")}>
+      {m.feedback_dialog_title_bug()}
+    </button>
+    <button type="button" class="clone-trigger" onclick={() => onfeedback?.("feature")}>
+      {m.feedback_dialog_title_feature()}
+    </button>
+    <button type="button" class="clone-trigger" onclick={() => onfeedback?.("feedback")}>
+      {m.feedback_dialog_title_feedback()}
+    </button>
   </div>
 </div>
 <div class="extension">
@@ -215,8 +221,9 @@
     href={CAPTURE_EXTENSION_URL}
     target="_blank"
     rel="external noreferrer noopener"
-    >{m.settings_extension_link()} <span aria-hidden="true">↗</span></a
   >
+    {m.settings_extension_link()} <span aria-hidden="true">↗</span>
+  </a>
 </div>
 <div class="about">
   <span class="micro"><HighlightText text={m.settings_about_title()} {query} /></span>
@@ -225,9 +232,9 @@
     <dt>{m.settings_about_version()}</dt>
     <dd>
       v{version}
-      <button type="button" class="clone-trigger whatsnew-btn" onclick={() => onwhatsnew?.()}
-        >{m.whatsnew_open()}</button
-      >
+      <button type="button" class="clone-trigger whatsnew-btn" onclick={() => onwhatsnew?.()}>
+        {m.whatsnew_open()}
+      </button>
     </dd>
     <dt>{m.settings_about_commit()}</dt>
     <dd>
@@ -235,8 +242,10 @@
         href={commitUrl}
         target="_blank"
         rel="external noreferrer noopener"
-        title={m.actionbar_commit_title({ sha })}>{sha}</a
+        title={m.actionbar_commit_title({ sha })}
       >
+        {sha}
+      </a>
     </dd>
     <dt>{m.settings_about_repo()}</dt>
     <dd>
@@ -244,8 +253,10 @@
         href={REPO_URL}
         target="_blank"
         rel="external noreferrer noopener"
-        title={m.actionbar_repo_link({ repo: REPO })}>{REPO}</a
+        title={m.actionbar_repo_link({ repo: REPO })}
       >
+        {REPO}
+      </a>
     </dd>
   </dl>
 </div>

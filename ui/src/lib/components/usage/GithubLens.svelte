@@ -161,9 +161,9 @@
 
         <div class="window-meta">
           <span class="desc">{row.desc}</span>
-          <span class="reset-time"
-            >{m.usage_limits_resets_in({ time: formatResetIn(row.bucket.resetAt, nowMs) })}</span
-          >
+          <span class="reset-time">
+            {m.usage_limits_resets_in({ time: formatResetIn(row.bucket.resetAt, nowMs) })}
+          </span>
         </div>
 
         {#if row.rest && writeSplit}
@@ -194,14 +194,18 @@
               <a
                 href="https://github.com/settings/applications"
                 target="_blank"
-                rel="noopener noreferrer">{m.github_lens_foreign_link_apps()}</a
+                rel="noopener noreferrer"
               >
+                {m.github_lens_foreign_link_apps()}
+              </a>
               <span aria-hidden="true">·</span>
               <a
                 href="https://github.com/settings/security-log"
                 target="_blank"
-                rel="noopener noreferrer">{m.github_lens_foreign_link_log()}</a
+                rel="noopener noreferrer"
               >
+                {m.github_lens_foreign_link_log()}
+              </a>
             </p>
           </div>
         {/if}

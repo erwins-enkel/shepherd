@@ -52,8 +52,9 @@
       <span
         class="state-word micro"
         style="color:{state === 'installed' ? 'var(--color-muted)' : color[state]}"
-        >{stateWord(state)}</span
       >
+        {stateWord(state)}
+      </span>
     </div>
     {#if state !== "installed"}
       <p class="hint">{hint(state)}</p>

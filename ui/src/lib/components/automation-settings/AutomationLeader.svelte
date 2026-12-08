@@ -62,8 +62,8 @@
   <p role="status">{message}</p>
   <p>{m.automation_layers_running()}</p>
   {#if editor.shareable}
-    <label
-      >{m.automation_layers_leader_change()}
+    <label>
+      {m.automation_layers_leader_change()}
       <select
         class="afield-num afield-select"
         value={selected ?? ""}
@@ -73,11 +73,15 @@
         <option value="">{m.automation_layers_none()}</option>
         {#if self}<option value={self.instanceId}>{self.name}</option>{/if}
         {#each candidates.filter((machine) => machine.instanceId !== self?.instanceId && machine.membership === "present" && machine.reachable) as machine (machine.instanceId)}<option
-            value={machine.instanceId}>{machine.name}</option
-          >{/each}
+            value={machine.instanceId}
+          >
+            {machine.name}
+          </option>{/each}
         {#if selected && selected !== self?.instanceId && !candidates.some((machine) => machine.instanceId === selected && machine.membership === "present" && machine.reachable)}<option
-            value={selected}>{status?.name ?? selected}</option
-          >{/if}
+            value={selected}
+          >
+            {status?.name ?? selected}
+          </option>{/if}
       </select>
     </label>
   {/if}

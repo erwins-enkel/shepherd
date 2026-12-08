@@ -131,9 +131,10 @@
                       href={entry.ctaUrl}
                       target="_blank"
                       rel="external noreferrer noopener"
-                      >{featureMessage(entry.ctaLabelKey)?.()}
-                      <span aria-hidden="true">↗</span></a
                     >
+                      {featureMessage(entry.ctaLabelKey)?.()}
+                      <span aria-hidden="true">↗</span>
+                    </a>
                   {/if}
                 </li>
               {/each}

@@ -170,8 +170,9 @@
     {:else if loadError}
       <div class="muted" role="status">
         {m.prspanel_load_failed()}
-        <button type="button" class="gbtn" onclick={() => load(repoPath)}>{m.common_retry()}</button
-        >
+        <button type="button" class="gbtn" onclick={() => load(repoPath)}>
+          {m.common_retry()}
+        </button>
       </div>
     {:else if slug === null}
       <div class="muted">{m.issuespanel_no_host()}</div>

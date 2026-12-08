@@ -147,8 +147,10 @@
       <option value="inherit">{m.automation_default_effort_inherit()}</option>
       <option value="default">{m.effort_default()}</option>
       {#if defaultEffort !== "inherit" && defaultEffort !== "default" && !providerEfforts(cli).includes(defaultEffort)}<option
-          value={defaultEffort}>{defaultEffort}</option
-        >{/if}
+          value={defaultEffort}
+        >
+          {defaultEffort}
+        </option>{/if}
       {#each providerEfforts(cli) as tier (tier)}
         <option value={tier}>{effortLabel(tier)}</option>
       {/each}
@@ -192,8 +194,10 @@
         <span>{effortName(next.effort)}</span><span class="origin">{origin(next.effortFrom)}</span>
         {#if next.goEffort && next.goEffort !== next.effort}
           <span>{m.reposettings_next_start_go({ effort: effortLabel(next.goEffort) })}</span><span
-            class="origin">{origin(next.goFrom)}</span
+            class="origin"
           >
+            {origin(next.goFrom)}
+          </span>
         {/if}
       </p>
     {/snippet}

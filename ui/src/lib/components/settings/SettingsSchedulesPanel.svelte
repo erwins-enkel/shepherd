@@ -41,9 +41,9 @@
 {#if all === null && schedules.allFailed()}
   <p class="ssp-intro">
     {m.settings_schedules_load_failed()}
-    <button type="button" class="set-gbtn" onclick={() => void schedules.loadAll()}
-      >{m.common_retry()}</button
-    >
+    <button type="button" class="set-gbtn" onclick={() => void schedules.loadAll()}>
+      {m.common_retry()}
+    </button>
   </p>
 {:else if all === null}
   <p class="ssp-intro">{m.common_loading()}</p>

@@ -25,9 +25,9 @@
   {#each facts as fact (fact.label)}
     <dt>{fact.label}</dt>
     <dd>
-      {#if fact.at != null}<time datetime={new Date(fact.at).toISOString()}
-          >{successStamp(fact.at)}</time
-        >{:else}<span class="missing">{fact.missing}</span>{/if}
+      {#if fact.at != null}<time datetime={new Date(fact.at).toISOString()}>
+          {successStamp(fact.at)}
+        </time>{:else}<span class="missing">{fact.missing}</span>{/if}
     </dd>
   {/each}
 </dl>

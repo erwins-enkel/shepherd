@@ -52,8 +52,10 @@
           type="button"
           class="chip-x"
           aria-label={m.newproject_doc_remove_aria({ name: chip.name })}
-          onclick={() => (docs = removeDocChip(docs, chip))}>✕</button
+          onclick={() => (docs = removeDocChip(docs, chip))}
         >
+          ✕
+        </button>
       </li>
     {/each}
   </ul>

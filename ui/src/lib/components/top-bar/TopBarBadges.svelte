@@ -173,8 +173,10 @@
       class="whatsnew-dot-btn"
       type="button"
       onclick={() => onwhatsnew?.()}
-      aria-label={m.whatsnew_topbar_aria()}><span class="wn-pip" aria-hidden="true"></span></button
+      aria-label={m.whatsnew_topbar_aria()}
     >
+      <span class="wn-pip" aria-hidden="true"></span>
+    </button>
   {/if}
 {/if}
 <!-- Health pip: visible ONLY when diagnosticsOverall !== "ok" AND not mobile

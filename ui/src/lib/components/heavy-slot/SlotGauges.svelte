@@ -46,13 +46,13 @@
   <div class="g-head">
     {#if ram}{@render mark(ram.short)}{/if}
     <h3>{m.heavyslot_ram_row()}</h3>
-    <span class="g-val" class:g-bad={ram?.short}
-      >{ram ? m.heavyslot_ram_free({ bytes: formatBytes(ram.freeBytes) }) : "–"}</span
-    >
+    <span class="g-val" class:g-bad={ram?.short}>
+      {ram ? m.heavyslot_ram_free({ bytes: formatBytes(ram.freeBytes) }) : "–"}
+    </span>
     {#if ram}
-      <span class="g-dim g-mono"
-        >{m.heavyslot_of_total({ total: formatBytes(ram.totalBytes) })}</span
-      >
+      <span class="g-dim g-mono">
+        {m.heavyslot_of_total({ total: formatBytes(ram.totalBytes) })}
+      </span>
     {/if}
   </div>
   {#if ram}
@@ -67,9 +67,9 @@
   <div class="g-head">
     {#if psi}{@render mark(psi.over)}{/if}
     <h3>{m.heavyslot_mem_psi()}</h3>
-    <span class="g-val" class:g-bad={psi?.over}
-      >{p.memFullAvg10 == null ? "–" : `${p.memFullAvg10} %`}</span
-    >
+    <span class="g-val" class:g-bad={psi?.over}>
+      {p.memFullAvg10 == null ? "–" : `${p.memFullAvg10} %`}
+    </span>
     {#if psi}
       <span class="g-dim">{m.heavyslot_mem_psi_limit({ limit: psi.limit })}</span>
     {/if}

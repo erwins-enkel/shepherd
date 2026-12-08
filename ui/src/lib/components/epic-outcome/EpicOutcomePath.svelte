@@ -54,18 +54,20 @@
   <ol class="path">
     {#each steps as step, i (i)}
       <li class:final={step.final}>
-        <span class="marker"
-          ><svg viewBox="0 0 12 12" aria-hidden="true"
-            ><path
+        <span class="marker">
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            <path
               d="M2.5 6.4l2.3 2.3 4.7-5"
               fill="none"
               stroke="currentColor"
               stroke-width="2.2"
               stroke-linecap="round"
               stroke-linejoin="round"
-            /></svg
-          ></span
-        ><span class="step"><span>{step.label}</span><span class="value">{step.value}</span></span>
+            />
+          </svg>
+        </span><span class="step">
+          <span>{step.label}</span><span class="value">{step.value}</span>
+        </span>
         {#if step.detail}<span class="branch">{step.detail}</span>{/if}
       </li>
     {/each}

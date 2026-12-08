@@ -99,6 +99,21 @@ test("mismatch: PostToolUse disagrees → result mismatch, no retry", async () =
   expect(r.typedCalls).toHaveLength(1);
 });
 
+test("#4352: the mismatch log carries ids and counts, never question or answer text", async () => {
+  const r = rig({ reply: { "Color?": "Red", "Tops?": "Cheese, Kiwi" } });
+  const lines = await logged(() => r.svc.answer("s", "toolu_1", ANSWERS));
+  const all = lines.join("\n");
+  expect(all).toContain("[ask] answer mismatch session=s tool_use=toolu_1 expected=2 actual=2");
+  for (const text of ["Color?", "Tops?", "Red", "Blue", "Cheese", "Kiwi"])
+    expect(all).not.toContain(text);
+});
+
+test("#4352: onKeys reports sent/total keys, including a cut-short sequence", async () => {
+  const seen: unknown[] = [];
+  await rig({ sent: 3 }).svc.answer("s", "toolu_1", ANSWERS, "-", (k) => seen.push(k));
+  expect(seen).toEqual([{ sent: 3, total: 10 }]);
+});
+
 test("unverified: no PostToolUse within the timeout", async () => {
   const r = rig({ reply: null });
   expect(await r.svc.answer("s", "toolu_1", ANSWERS)).toEqual({ ok: true, result: "unverified" });

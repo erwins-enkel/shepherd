@@ -2,13 +2,13 @@
  * Per-token authorization policy for minted access tokens (issue #2083).
  *
  * #2082 shipped minted tokens at full parity with `SHEPHERD_TOKEN` — every gated surface, the
- * `/pty/:id` terminal upgrade included. This module is the other half: three coarse levels, chosen
+ * `/pty/:id` terminal upgrade included. This module is the other half: a few coarse levels, chosen
  * once at mint time, enforced at the ONE auth seam both entry points already share (`checkAuth` in
  * server.ts, called by `makeApp.fetch` for the HTTP chain and by `serve().fetch` for the `/events`
- * and `/pty/:id` upgrades). Three levels and not thirty: scopes fine enough to need a per-route UI
- * are scopes nobody sets correctly.
+ * and `/pty/:id` upgrades). Four levels and not thirty: scopes fine enough to need a per-route UI
+ * are scopes nobody sets correctly. `answer` (#4352) is `read` plus one bound question answer.
  *
- * DENY BY DEFAULT — the whole safety argument. `read` and `submit` are ALLOWLISTS; a route not
+ * DENY BY DEFAULT — the whole safety argument. `read`, `answer` and `submit` are ALLOWLISTS; a route not
  * named here requires `full`. A route added tomorrow is therefore `full`-only until someone
  * deliberately edits a table in this file, and a mistake fails CLOSED (a client gets a loud 403 it
  * reports) rather than open (a token quietly reaching more than the operator granted). Do NOT
@@ -21,7 +21,7 @@
 
 /** Ordered widest-last, but the order is documentation only — `scopeAllows` is not a rank compare,
  *  because `read` and `submit` are sets of routes rather than nested privilege levels. */
-export const TOKEN_SCOPES = ["read", "submit", "full"] as const;
+export const TOKEN_SCOPES = ["read", "answer", "submit", "full"] as const;
 
 export type TokenScope = (typeof TOKEN_SCOPES)[number];
 
@@ -87,6 +87,18 @@ const SUBMIT_ROUTES: ReadonlySet<string> = new Set([
   "POST /api/placement",
 ]);
 
+/**
+ * `answer` (#4352) adds exactly one write to `read`: answering ONE open single-select native
+ * question under a client key, and reading that answer's receipt. The handler binds the answer to
+ * the presented question (reference + revision) and refuses every other shape, so this is not a
+ * steer, a start, a plan Go or terminal access — `answer-ask` (free text, multi-select, the
+ * operator's panel) stays `full`. Repository grants apply as to every session route.
+ */
+const ANSWER_PATTERNS: readonly (readonly [string, RegExp])[] = [
+  ["POST", /^\/api\/sessions\/[^/]+\/question-answers$/],
+  ["GET", /^\/api\/sessions\/[^/]+\/question-answers\/[^/]+$/],
+];
+
 /** The `submit` routes carrying an id segment. Anchored, exactly one non-`/` segment — so
  *  `/api/held/x/y` matches nothing and falls through to the `full` requirement. */
 const SUBMIT_PATTERNS: readonly (readonly [string, RegExp])[] = [
@@ -148,7 +160,7 @@ export function scopeAllows(
   // Adding a fourth level to TOKEN_SCOPES is not enough — it lands here as "unrecognized" and
   // grants NOTHING until it gets its own branch. Deliberately: a level that silently inherited
   // another's routes would be a scope nobody could reason about.
-  if (scope !== "read" && scope !== "submit") return false;
+  if (scope !== "read" && scope !== "answer" && scope !== "submit") return false;
   const path = normalizePath(pathname);
   // Below the unrecognized-scope guard on purpose: a scope nobody recognizes still reaches nothing.
   if (method === "DELETE" && selfTokenId !== undefined) {
@@ -158,11 +170,12 @@ export function scopeAllows(
   const key = `${method} ${path}`;
   if (READ_ROUTES.has(key)) return true;
   if (scope === "read") return false;
+  if (scope === "answer") return ANSWER_PATTERNS.some(([m, re]) => m === method && re.test(path));
   return SUBMIT_ROUTES.has(key) || SUBMIT_PATTERNS.some(([m, re]) => m === method && re.test(path));
 }
 
 /**
- * `read`/`submit` on `GET /events`: the events forwarded unchanged. Same rule as `READ_ROUTES`, for
+ * `read`/`answer`/`submit` on `GET /events`: the events forwarded unchanged. Same rule as `READ_ROUTES`, for
  * the push side: an entry's payload must be something a `read`-scope route already serves (the
  * session row of `GET /api/sessions`, `GET /api/holds`, `GET /api/git`, the `/inflight` probes)
  * or invalidate an authorized snapshot by UUID. They carry no verdict, finding, plan, draft,
@@ -216,7 +229,7 @@ function planGateStatus(data: unknown): unknown {
  */
 export function scopeEventData(scope: string, event: string, data: unknown): unknown {
   if (scope === "full") return data;
-  if (scope !== "read" && scope !== "submit") return undefined;
+  if (scope !== "read" && scope !== "answer" && scope !== "submit") return undefined;
   if (event === "session:plangate") return planGateStatus(data);
   return STATUS_EVENTS.has(event) ? data : undefined;
 }

@@ -22,17 +22,21 @@ const MATRIX: readonly {
   selfTokenId?: string;
 }[] = [
   // read surfaces
-  { method: "GET", path: "/api/sessions", allowed: ["read", "submit", "full"] },
-  { method: "POST", path: "/api/attention", allowed: ["read", "submit", "full"] },
-  { method: "GET", path: "/api/holds", allowed: ["read", "submit", "full"] },
-  { method: "GET", path: "/api/git", allowed: ["read", "submit", "full"] },
-  { method: "GET", path: "/api/me", allowed: ["read", "submit", "full"] },
-  { method: "POST", path: "/api/ping", allowed: ["read", "submit", "full"] },
-  { method: "GET", path: "/events", allowed: ["read", "submit", "full"] },
+  { method: "GET", path: "/api/sessions", allowed: ["read", "answer", "submit", "full"] },
+  { method: "POST", path: "/api/attention", allowed: ["read", "answer", "submit", "full"] },
+  { method: "GET", path: "/api/holds", allowed: ["read", "answer", "submit", "full"] },
+  { method: "GET", path: "/api/git", allowed: ["read", "answer", "submit", "full"] },
+  { method: "GET", path: "/api/me", allowed: ["read", "answer", "submit", "full"] },
+  { method: "POST", path: "/api/ping", allowed: ["read", "answer", "submit", "full"] },
+  { method: "GET", path: "/events", allowed: ["read", "answer", "submit", "full"] },
   // #2421: whether a reviewer is mid-run, so a read client can reproduce the herd's
   // `reviewerRunning` stage instead of calling that session the operator's turn early.
-  { method: "GET", path: "/api/reviews/inflight", allowed: ["read", "submit", "full"] },
-  { method: "GET", path: "/api/plan-gates/inflight", allowed: ["read", "submit", "full"] },
+  { method: "GET", path: "/api/reviews/inflight", allowed: ["read", "answer", "submit", "full"] },
+  {
+    method: "GET",
+    path: "/api/plan-gates/inflight",
+    allowed: ["read", "answer", "submit", "full"],
+  },
   // …and the boundary that buys: the PARENT routes return verdict bodies (findings, summaries,
   // plan questions) and stay `full`-only. Exact matching, so the child grants nothing here.
   { method: "GET", path: "/api/reviews", allowed: ["full"] },
@@ -50,6 +54,15 @@ const MATRIX: readonly {
   { method: "POST", path: "/api/issues", allowed: ["submit", "full"] },
   // #3527: `shepherd new --on` resolves a machine name through the placement preview
   { method: "POST", path: "/api/placement", allowed: ["submit", "full"] },
+  // answer surfaces (#4352): one bound question answer and its receipt — nothing else writes.
+  { method: "POST", path: "/api/sessions/s1/question-answers", allowed: ["answer", "full"] },
+  { method: "GET", path: "/api/sessions/s1/question-answers/k1", allowed: ["answer", "full"] },
+  { method: "GET", path: "/api/sessions/s1/question-answers", allowed: ["full"] },
+  { method: "GET", path: "/api/sessions/s1/question-answers/k1/x", allowed: ["full"] },
+  { method: "POST", path: "/api/sessions/s1/question-answers/k1", allowed: ["full"] },
+  { method: "POST", path: "/api/sessions/s1/answer-ask", allowed: ["full"] },
+  { method: "POST", path: "/api/sessions/s1/go", allowed: ["full"] },
+  { method: "POST", path: "/api/sessions/s1/answer-plan-questions", allowed: ["full"] },
   // full-only: the terminal, and a sample of the reach a v1 token had
   { method: "GET", path: "/pty/abc", allowed: ["full"] },
   { method: "POST", path: "/api/sessions/s1/reply", allowed: ["full"] },
@@ -69,7 +82,7 @@ const MATRIX: readonly {
     method: "DELETE",
     path: "/api/access-tokens/t1",
     selfTokenId: "t1",
-    allowed: ["read", "submit", "full"],
+    allowed: ["read", "answer", "submit", "full"],
   },
   // Someone ELSE's id at the very same route: the carve-out is bound to the caller's own id, so a
   // read/submit token reaches nothing here — `full`'s blanket allow is the only reason this passes.
@@ -110,7 +123,7 @@ test("full reaches everything, including routes no table names", () => {
 test("deny by default: an unnamed route requires full, whatever the verb", () => {
   // The property that makes the map safe to get wrong: a route nobody listed is full-only, so a
   // route landing in a later PR cannot silently widen an existing read/submit token.
-  for (const scope of ["read", "submit"] as const) {
+  for (const scope of ["read", "answer", "submit"] as const) {
     for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE"] as const) {
       expect(scopeAllows(scope, method, "/api/route-from-the-future")).toBe(false);
     }
@@ -171,7 +184,7 @@ test("self-revoke is the ONLY access-token shape a non-full scope reaches, and o
   // Exactly one id segment, DELETE only, matching the caller's own id, and never the collection —
   // everything else about the token routes stays full-only (and, at the route,
   // operator-session-only).
-  for (const scope of ["read", "submit"] as const) {
+  for (const scope of ["read", "answer", "submit"] as const) {
     expect(scopeAllows(scope, "DELETE", "/api/access-tokens/t1", "t1")).toBe(true);
     // Someone else's id at the very same route: the carve-out does not open.
     expect(scopeAllows(scope, "DELETE", "/api/access-tokens/t1", "another-token-id")).toBe(false);
@@ -187,7 +200,7 @@ test("self-revoke is the ONLY access-token shape a non-full scope reaches, and o
 test("omitting selfTokenId never opens the carve-out, even on the token's own id path", () => {
   // `checkAuth` is the only call site that ever passes `selfTokenId` (`verified.id`). Every other
   // caller of `scopeAllows` omits it, and must never accidentally reach the self-revoke route.
-  for (const scope of ["read", "submit"] as const) {
+  for (const scope of ["read", "answer", "submit"] as const) {
     expect(scopeAllows(scope, "DELETE", "/api/access-tokens/t1")).toBe(false);
   }
 });
@@ -247,7 +260,7 @@ test("events: full receives every payload untouched", () => {
 });
 
 test("events: read and submit never receive verdict, plan, draft, amendment, recap or log bodies", () => {
-  for (const scope of ["read", "submit"] as const)
+  for (const scope of ["read", "answer", "submit"] as const)
     for (const [event, data] of BODY_EVENTS)
       expect(`${scope} ${event} → ${scopeEventData(scope, event, data) === undefined}`).toBe(
         `${scope} ${event} → true`,
@@ -263,12 +276,12 @@ test("events: read and submit receive status events verbatim", () => {
     ["session:archived", { id: "s1" }],
     ["held:changed", { count: 2 }],
   ] as const;
-  for (const scope of ["read", "submit"] as const)
+  for (const scope of ["read", "answer", "submit"] as const)
     for (const [event, data] of status) expect(scopeEventData(scope, event, data)).toBe(data);
 });
 
 test("events: read and submit see only whether a plan is approved", () => {
-  for (const scope of ["read", "submit"] as const) {
+  for (const scope of ["read", "answer", "submit"] as const) {
     expect(scopeEventData(scope, "session:plangate", { id: "s1", gate })).toEqual({
       id: "s1",
       gate: { approved: true },

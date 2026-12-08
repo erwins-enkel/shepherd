@@ -59,6 +59,15 @@ test("repository policy: method and full leaf must match, including normalized s
     kind: "session",
     id: "abc",
   });
+  // #4352: a keyed question answer and its receipt are scoped to their session's repository.
+  expect(policy("POST", "/api/sessions/abc/question-answers")).toEqual({
+    kind: "session",
+    id: "abc",
+  });
+  expect(policy("GET", "/api/sessions/abc/question-answers/k1")).toEqual({
+    kind: "session",
+    id: "abc",
+  });
   expect(policy("GET", "/api/dispatches/k1")).toEqual({ kind: "dispatch", id: "k1" });
   expect(policy("DELETE", "/api/dispatches/k1")).toEqual({ kind: "dispatch", id: "k1" });
   for (const [method, path] of [
@@ -78,6 +87,9 @@ test("repository policy: method and full leaf must match, including normalized s
     ["POST", "/api/sessions/abc/review-feedback"],
     ["POST", "/api/sessions/abc/review-feedback/send/extra"],
     ["GET", "/api/sessions/abc/review-feedback/send"],
+    ["GET", "/api/sessions/abc/question-answers"],
+    ["GET", "/api/sessions/abc/question-answers/k1/x"],
+    ["POST", "/api/sessions/abc/question-answers/k1"],
     ["POST", "/api/review-feedback/pending"],
     // #4293: a repository token cannot widen a session's tools.
     ["POST", "/api/sessions/abc/artifact"],

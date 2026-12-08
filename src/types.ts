@@ -1887,6 +1887,34 @@ export type DispatchOutcome = Pick<
   "state" | "sessionId" | "heldId" | "reason" | "code" | "httpStatus"
 >;
 
+/** Receipt states of a keyed answer to one native question (#4352, `src/question-answer.ts`).
+ *  `pending` is stored; the API reports it as `in_progress`. */
+export type QuestionAnswerState =
+  "pending" | "verified" | "mismatch" | "unverified" | "stale" | "unclear";
+
+/** One keyed answer, persisted before any key is typed. Never holds question or answer text. */
+export interface QuestionAnswerRecord {
+  key: string;
+  sessionId: string;
+  repoPath: string;
+  /** sha256 of the canonical `{sessionId, decisionRef, revision, optionIndex}`. */
+  payloadHash: string;
+  decisionRef: string;
+  revision: string;
+  state: QuestionAnswerState;
+  code: string | null;
+  keysSent: number | null;
+  keysTotal: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** How a `pending` keyed answer ended — what `settleQuestionAnswer` writes. */
+export type QuestionAnswerOutcome = Pick<
+  QuestionAnswerRecord,
+  "state" | "code" | "keysSent" | "keysTotal"
+>;
+
 // ── per-session usage snapshot ────────────────────────────────────────────────
 
 /** SQLite row type for session_usage (model maps stored as JSON TEXT). */

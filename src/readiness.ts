@@ -2074,7 +2074,7 @@ const PYTHON_CHURN_PLAIN: Record<PythonGuardrailId, string> = {
  *  would otherwise guess, and the exit-5 rule that keeps an empty test suite red. */
 const PYTHON_PRESCRIPTION_NOTE: Partial<Record<PythonGuardrailId, () => string[]>> = {
   pre_push_ci: () => [
-    `In \`.pre-commit-config.yaml\`, add \`local\` hooks (\`language: system\`) with \`stages: [pre-push]\` running ${PYTHON_VERIFY_CHAIN} — the CI mirror — and set \`default_install_hook_types: [pre-commit, pre-push]\`.`,
+    `In \`.pre-commit-config.yaml\`, add \`local\` hooks (\`language: system\`, \`pass_filenames: false\`, \`always_run: true\` — the chain takes no file arguments and runs on every push) with \`stages: [pre-push]\` running ${PYTHON_VERIFY_CHAIN} — the CI mirror — and set \`default_install_hook_types: [pre-commit, pre-push]\`.`,
   ],
   git_hooks: () => [
     "prek reads `.pre-commit-config.yaml`; run ruff on the pre-commit stage and the full chain on pre-push.",

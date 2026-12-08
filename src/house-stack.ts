@@ -59,9 +59,10 @@ const STABLE_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const SWIFT_RELEASE_RE = /^\d+\.\d+(\.\d+)?$/;
 /** A PyPI project name (PEP 508). */
 const PYPI_NAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/;
-/** A PEP 440 final release (no pre/post/dev/local/epoch) of 2–4 parts — PyPI has 2-part ones
- *  (`vulture 2.14`); a bare `1` has no line to pin, so it is not taken as stable. */
-const PYPI_FINAL_RE = /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){1,3}$/;
+/** A PEP 440 final release of 2–4 parts, optionally a post-release (`2.9.0.post0`, still final);
+ *  pre/dev/local/epoch are rejected. PyPI has 2-part ones (`vulture 2.14`); a bare `1` has no line
+ *  to pin, so it is not taken as stable. */
+const PYPI_FINAL_RE = /^(0|[1-9]\d*)(\.(0|[1-9]\d*)){1,3}(\.post(0|[1-9]\d*))?$/;
 /** A final CPython 3 release tag (`v3.14.2`); alphas, betas and rcs carry a suffix. */
 const CPYTHON_TAG_RE = /^v(3\.\d+\.\d+)$/;
 

@@ -305,15 +305,21 @@ describe("HouseStackResolver", () => {
     const { fetch, calls } = stubFetch({
       [`${PYPI}/pytest/json`]: { body: { info: { version: "9.0.2" } } },
       [`${PYPI}/vulture/json`]: { body: { info: { version: "2.14" } } },
+      [`${PYPI}/python-dateutil/json`]: { body: { info: { version: "2.9.0.post0" } } },
     });
     const res = await new HouseStackResolver({ fetch }).resolve(
-      stack({ pypi: ["pytest", "vulture"] }),
+      stack({ pypi: ["pytest", "vulture", "python-dateutil"] }),
     );
     expect(res.ok && res.pypi).toEqual([
       { name: "pytest", version: "9.0.2" },
       { name: "vulture", version: "2.14" },
+      { name: "python-dateutil", version: "2.9.0.post0" },
     ]);
-    expect(calls.map((c) => c.url)).toEqual([`${PYPI}/pytest/json`, `${PYPI}/vulture/json`]);
+    expect(calls.map((c) => c.url)).toEqual([
+      `${PYPI}/pytest/json`,
+      `${PYPI}/vulture/json`,
+      `${PYPI}/python-dateutil/json`,
+    ]);
   });
 
   test("PyPI pre-releases, odd versions and misses are per-package errors", async () => {
@@ -321,19 +327,19 @@ describe("HouseStackResolver", () => {
       [`${PYPI}/ok/json`]: { body: { info: { version: "1.0.0" } } },
       [`${PYPI}/rc/json`]: { body: { info: { version: "9.1.0rc1" } } },
       [`${PYPI}/dev/json`]: { body: { info: { version: "1.0.dev3" } } },
-      [`${PYPI}/post/json`]: { body: { info: { version: "1.0.post1" } } },
+      [`${PYPI}/local/json`]: { body: { info: { version: "1.0+local" } } },
       [`${PYPI}/noinfo/json`]: { body: {} },
       [`${PYPI}/bare/json`]: { body: { info: { version: "7" } } },
     });
     const res = await new HouseStackResolver({ fetch }).resolve(
-      stack({ pypi: ["ok", "rc", "dev", "post", "noinfo", "bare", "gone"] }),
+      stack({ pypi: ["ok", "rc", "dev", "local", "noinfo", "bare", "gone"] }),
     );
     expect(res).toEqual({
       ok: false,
       errors: [
         { ecosystem: "pypi", name: "rc", reason: 'no stable version (got "9.1.0rc1")' },
         { ecosystem: "pypi", name: "dev", reason: 'no stable version (got "1.0.dev3")' },
-        { ecosystem: "pypi", name: "post", reason: 'no stable version (got "1.0.post1")' },
+        { ecosystem: "pypi", name: "local", reason: 'no stable version (got "1.0+local")' },
         { ecosystem: "pypi", name: "noinfo", reason: "no stable version (got null)" },
         { ecosystem: "pypi", name: "bare", reason: 'no stable version (got "7")' },
         { ecosystem: "pypi", name: "gone", reason: "not found" },
@@ -541,6 +547,11 @@ describe("renderHouseStackRules", () => {
     );
     expect(r.claudeMd).toContain("`ruff>=0.14.5,<0.15`");
     expect(r.claudeMd).toContain("`vulture>=2.14,<3`");
+    const post = renderHouseStackRules({
+      ...resolved,
+      pypi: [{ name: "python-dateutil", version: "2.9.0.post0" }],
+    });
+    expect(post.claudeMd).toContain("`python-dateutil>=2.9.0.post0,<3`");
     expect(r.claudeMd).toContain(
       '- Use CPython `3.14.2` (latest final release on 2026-10-15, pinned in .python-version; `requires-python = ">=3.14"` in pyproject.toml), NEVER an older one.',
     );

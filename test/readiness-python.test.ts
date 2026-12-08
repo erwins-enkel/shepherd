@@ -200,4 +200,6 @@ test("the bootstrap checklist covers every Python guardrail and the verify chain
   expect(list.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(PYTHON_GUARDRAILS.length);
   for (const step of PYTHON_VERIFY_STEPS) expect(list).toContain(`\`${step}\``);
   expect(list).toContain("pytest exits 5 when it collects no tests");
+  expect(list).toContain("`pass_filenames: false`");
+  expect(list).toContain("`always_run: true`");
 });

@@ -22,11 +22,11 @@
   "devDependencies": {
     "@crxjs/vite-plugin": "^3.0.0",
     "@eslint/js": "^10.0.1",
-    "@inlang/paraglide-js": "^3.4.0",
+    "@inlang/paraglide-js": "^3.5.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
     "@tsconfig/svelte": "^5.0.9",
-    "@types/chrome": "^0.3.9",
+    "@types/chrome": "^0.3.10",
     "eslint": "^10.16.0",
     "eslint-plugin-svelte": "^3.24.1",
     "globals": "^17.15.0",

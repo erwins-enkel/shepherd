@@ -170,9 +170,11 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
             .await
             .map(|()| Exit::Ok.code());
     }
-    let attention_command = match cli.command {
+    let attention_command = match &cli.command {
         Command::Attention { .. } => Some("attention"),
         Command::Question { .. } => Some("question"),
+        Command::Answer(_) => Some("answer"),
+        Command::AnswerReceipt { .. } => Some("answer-receipt"),
         _ => None,
     };
     let attention_profile = if let Some(name) = attention_command {
@@ -275,6 +277,22 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
             session,
             decision_ref,
         } => commands::read::question(&mut ctx, &session, decision_ref.as_deref()).await,
+        Command::Answer(a) => {
+            commands::answer::answer(
+                &mut ctx,
+                commands::answer::AnswerInput {
+                    session: &a.session,
+                    decision: &a.decision,
+                    revision: &a.revision,
+                    option: a.option,
+                    key: &a.key,
+                },
+            )
+            .await
+        }
+        Command::AnswerReceipt { session, key } => {
+            commands::answer::receipt(&mut ctx, &session, &key).await
+        }
         Command::Git { session: None } => commands::read::git(&mut ctx).await,
         Command::Git {
             session: Some(session),

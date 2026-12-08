@@ -5062,6 +5062,7 @@
   {clearMergedLeftovers}
   {clearMergedProbes}
   clearMergedRepoFilter={repoScope}
+  clearMergedFilterName={repoFilterName ?? ""}
   clearMergedResolve={repoResolve}
   onclearmergedclose={() => (clearMergedIds = null)}
   onclearmergedconfirm={confirmClearMerged}

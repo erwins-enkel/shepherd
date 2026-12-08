@@ -16,6 +16,7 @@
     leftovers,
     probes,
     repoFilter,
+    filterName,
     repos,
     resolve,
     onclose,
@@ -31,9 +32,13 @@
      *  leftover totals of their sessions are "unknown" rather than real counts — a 0 must not
      *  read as "nothing is running" (#1923). Cautioned per batch, naming the machine (#3694). */
     probes: ClearMergedProbes;
-    /** The herd's repo filter (empty = every repo). The default action clears only the merged
-     *  sessions it shows; the ones it hides need the separate "all" action. */
+    /** The herd's repo scope (empty = every repo): the selected chips' keys and every checkout
+     *  they cover. The default action clears only the merged sessions it shows; the ones it hides
+     *  need the separate "all" action. Matching only — never named from (see `filterName`). */
     repoFilter: ReadonlySet<string>;
+    /** The filter's display name as the herd names it: the selected chip's label (`owner/repo`
+     *  where names collide), or "N repos" for several chips. */
+    filterName: string;
     /** This host's repos: their project slugs keep another machine's sessions under the filter,
      *  as the herd does. */
     repos: readonly IdentityRepo[];
@@ -48,11 +53,6 @@
   } = $props();
 
   const scope = $derived(scopeClearMerged(sessions, repoFilter, repos, resolve));
-  const filterName = $derived(
-    repoFilter.size === 1
-      ? basename([...repoFilter][0]!)
-      : m.repo_filter_multi_name({ count: repoFilter.size }),
-  );
   const insideLeftovers = $derived(sumLeftovers(scope.inside, leftovers));
   const outsideLeftovers = $derived(sumLeftovers(scope.outside, leftovers));
   // The default action's batch is cautioned in the main area; the hidden repos' box adds only

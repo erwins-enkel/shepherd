@@ -25,6 +25,7 @@ function renderDialog(overrides: Partial<Parameters<typeof ClearMergedDialog>[1]
     leftovers: {},
     probes: { here: false, machines: new Set<string>() },
     repoFilter: new Set(["/p/hunde-frontend"]),
+    filterName: "hunde-frontend",
     repos: [],
     resolve: reportedRepo,
     onclose: vi.fn(),
@@ -86,6 +87,19 @@ describe("ClearMergedDialog under a repo filter", () => {
   });
 });
 
+describe("ClearMergedDialog names the filter by its chip (#4426)", () => {
+  it("names one chip covering two checkouts by its label, not as two repos", async () => {
+    renderDialog({
+      sessions: [s("a1", "app"), s("a2", "app-2"), s("b1", "BarTab")],
+      repoFilter: new Set(["/p/app", "/p/app-2"]),
+      filterName: "acme/app",
+    });
+    await expect
+      .element(page.getByText(m.clearmerged_scoped_desc({ repo: "acme/app", count: 2 })))
+      .toBeVisible();
+  });
+});
+
 describe("ClearMergedDialog without anything hidden", () => {
   it("clears every merged session with one action when the herd is unfiltered", async () => {
     const props = renderDialog({ repoFilter: new Set() });
@@ -137,6 +151,7 @@ describe("ClearMergedDialog with sessions on connected machines (#2765)", () => 
         mac("m3"),
       ],
       repoFilter: new Set(["/p/shepherd"]),
+      filterName: "shepherd",
       repos: [
         { path: "/p/shepherd", realPath: "/p/shepherd", remoteSlug: "erwins-enkel/shepherd" },
       ],
@@ -169,6 +184,7 @@ describe("ClearMergedDialog while a mirrored session's identity changes (#4426)"
       leftovers: {},
       probes: { here: false, machines: new Set<string>() },
       repoFilter,
+      filterName: "app",
       repos: [
         { path: "/p/app", realPath: "/p/app", remoteSlug: "acme/app", remoteHost: "github.com" },
       ],

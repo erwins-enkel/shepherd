@@ -179,6 +179,7 @@ function baseProps(): Props {
     clearMergedLeftovers: {},
     clearMergedProbes: { here: false, machines: new Set<string>() },
     clearMergedRepoFilter: new Set<string>(),
+    clearMergedFilterName: "",
     clearMergedResolve: reportedRepo,
     onclearmergedclose: vi.fn(),
     onclearmergedconfirm: vi.fn(),

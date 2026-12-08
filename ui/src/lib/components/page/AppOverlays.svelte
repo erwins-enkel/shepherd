@@ -200,6 +200,7 @@
     clearMergedLeftovers,
     clearMergedProbes,
     clearMergedRepoFilter,
+    clearMergedFilterName,
     clearMergedResolve,
     onclearmergedclose,
     onclearmergedconfirm,
@@ -376,6 +377,8 @@
     clearMergedProbes: ClearMergedProbes;
     /** The herd's repo scope: the dialog clears only what it shows unless told "all". */
     clearMergedRepoFilter: ReadonlySet<string>;
+    /** The herd filter's display name (the chip's label), for the dialog's scoped copy. */
+    clearMergedFilterName: string;
     /** The herd's identity resolver (display only), for the dialog's hidden-repos summary. */
     clearMergedResolve: RepoResolve;
     onclearmergedclose: () => void;
@@ -853,6 +856,7 @@
         leftovers={clearMergedLeftovers}
         probes={clearMergedProbes}
         repoFilter={clearMergedRepoFilter}
+        filterName={clearMergedFilterName}
         repos={repos.entries}
         resolve={clearMergedResolve}
         onclose={onclearmergedclose}

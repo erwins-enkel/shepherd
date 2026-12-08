@@ -733,8 +733,12 @@ export async function clearMerged(ids: string[]): Promise<ClearMergedResult> {
   return r.json();
 }
 
-export async function listRepos(): Promise<{ repos: RepoEntry[]; recentWindowDays: number }> {
-  const r = await fetch("/api/repos");
+/** `rescan`: the server re-probes repos whose forge lookup last missed — for discovering a
+ *  checkout whose `origin` was added since. */
+export async function listRepos(
+  opts: { rescan?: boolean } = {},
+): Promise<{ repos: RepoEntry[]; recentWindowDays: number }> {
+  const r = await fetch(opts.rescan ? "/api/repos?rescan=1" : "/api/repos");
   if (!r.ok) throw await failed(r, "repos");
   return r.json();
 }

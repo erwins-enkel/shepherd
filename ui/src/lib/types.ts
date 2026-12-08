@@ -125,6 +125,9 @@ export interface RepoEntry {
   remoteSlug?: string;
   /** A fork's upstream repository identity (`owner/name`); absent on non-forks. */
   upstreamSlug?: string;
+  /** A lightweight checkout's `origin` (`owner/name`), whose forge names no project: matches other
+   *  machines' sessions to it (see `checkoutSlug`); never a dispatch identity like `remoteSlug`. */
+  originSlug?: string;
   path: string;
   display: string;
   /** Most-recent session createdAt for this repo; undefined if never used. */

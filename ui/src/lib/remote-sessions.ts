@@ -92,6 +92,14 @@ export function projectKeySlug(key: string): string | null {
   return key.startsWith(PROJECT_KEY_PREFIX) ? key.slice(PROJECT_KEY_PREFIX.length) : null;
 }
 
+/** The project a checkout here belongs to, as other machines' sessions name it: its forge's
+ *  `remoteSlug`, else a lightweight checkout's `origin` (`originSlug`). */
+export function checkoutSlug(
+  repo: Pick<RepoEntry, "remoteSlug" | "originSlug">,
+): string | undefined {
+  return repo.remoteSlug ?? repo.originSlug;
+}
+
 /**
  * The mirrored sessions (or remote epics) a repo filter keeps: those whose project (`remoteSlug`,
  * as their machine's repo index names it) is the project of a selected repo, or the project a
@@ -102,15 +110,16 @@ export function projectKeySlug(key: string): string | null {
 export function inRepoFilter<T extends { remoteSlug?: string }>(
   remote: readonly T[],
   repoFilter: ReadonlySet<string>,
-  repos: readonly Pick<RepoEntry, "path" | "realPath" | "remoteSlug">[],
+  repos: readonly Pick<RepoEntry, "path" | "realPath" | "remoteSlug" | "originSlug">[],
 ): T[] {
   if (repoFilter.size === 0) return [...remote];
   const slugs = new Set(
-    repos.flatMap((r) =>
-      r.remoteSlug && (repoFilter.has(r.path) || repoFilter.has(r.realPath))
-        ? [r.remoteSlug.toLowerCase()]
-        : [],
-    ),
+    repos.flatMap((r) => {
+      const slug = checkoutSlug(r);
+      return slug && (repoFilter.has(r.path) || repoFilter.has(r.realPath))
+        ? [slug.toLowerCase()]
+        : [];
+    }),
   );
   for (const key of repoFilter) {
     const slug = projectKeySlug(key);

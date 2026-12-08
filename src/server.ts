@@ -547,7 +547,8 @@ import {
   MergeNotCompletedError,
   StackUntestedError,
 } from "./forge/types";
-import { buildIssueUrl } from "./forge";
+import { buildIssueUrl, remoteUrl } from "./forge";
+import { parseRemote } from "./forge/remote";
 import { MERGE_ASYNC_MAX_WAIT_MS } from "./forge/github";
 import { attemptsOf } from "./forge/gh-attempt";
 import type { GithubRateLimitPayload } from "./forge/github-rate-limit";
@@ -12546,7 +12547,7 @@ async function createProjectFromRequest(
 // the count with the same window it was computed over (no duplicated literal).
 const RECENT_WINDOW_DAYS = 3;
 
-async function handleRepos({ req, parts, deps, token }: Ctx): Promise<Response | null> {
+async function handleRepos({ req, parts, url, deps, token }: Ctx): Promise<Response | null> {
   if (parts[0] === "api" && parts[1] === "repos" && !parts[2]) {
     if (req.method === "GET") {
       const lastUsed = deps.store.lastUsedByRepo();
@@ -12561,10 +12562,16 @@ async function handleRepos({ req, parts, deps, token }: Ctx): Promise<Response |
       // backlog payload) so a persisted hide matches its repo even under a symlinked root.
       // The picker (NewTask) hides these by default but reveals them on name search.
       const hiddenSet = reconcileRealPathsToRaw(deps.store.hiddenRepoPaths(), baseRepos);
+      // `rescan=1` (a client discovering a checkout): re-probe repos whose forge lookup last
+      // missed, so an `origin` added since then is seen now rather than after the miss's TTL.
+      const resolveOpts = url.searchParams.get("rescan") === "1" ? { retryMiss: true } : undefined;
       const repos = baseRepos.map((r) => {
+        // Only a checkout every repo route accepts carries a project identity, resolved by the
+        // canonical path its repo mode is stored under: a symlink escaping the root names none.
+        const dir = safeRepoDir(r.path, config.repoRoot);
         // Fork mode and remote identity are derived from one (memoized) forge resolution,
         // so the picker can offer "Sync fork" only on fork repos without repeating lookup.
-        const forge = deps.resolveForge?.(r.path) ?? null;
+        const forge = dir ? (deps.resolveForge?.(dir, resolveOpts) ?? null) : null;
         return {
           ...r,
           lastUsedAt: lastUsed[r.path],
@@ -12575,6 +12582,12 @@ async function handleRepos({ req, parts, deps, token }: Ctx): Promise<Response |
           remoteSlug: repoRemoteSlug(forge),
           // A fork's upstream, so a pasted upstream link still resolves to this clone.
           upstreamSlug: forge?.isFork ? forge.slug : undefined,
+          // A lightweight checkout's forge names no project; its origin still does, so other
+          // machines' sessions of that project can be matched to it. Never dispatch identity.
+          originSlug:
+            dir && forge?.isLightweight
+              ? parseRemote(remoteUrl(dir, "origin") ?? "")?.slug
+              : undefined,
           hidden: hiddenSet.has(r.path),
         };
       });

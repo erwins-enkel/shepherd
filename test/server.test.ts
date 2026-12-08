@@ -10,8 +10,11 @@ import {
   readFileSync,
   writeFileSync,
   utimesSync,
+  symlinkSync,
+  realpathSync,
 } from "node:fs";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { PtyBridge } from "../src/pty-bridge";
 import { AssistantViewRegistry } from "../src/operator-assistant-view";
@@ -1572,6 +1575,106 @@ test("GET /api/repos prefers originSlug, falls back to slug, omits remoteSlug wi
     rmSync(noRemoteRoot, { recursive: true, force: true });
     rmSync(slugOnlyRoot, { recursive: true, force: true });
   }
+});
+
+/** A git repo at `dir` whose `origin` is `url`. */
+function gitRepoWithOrigin(dir: string, url: string): void {
+  execFileSync("git", ["init", "-q", dir]);
+  execFileSync("git", ["-C", dir, "remote", "add", "origin", url]);
+}
+
+const LIGHTWEIGHT = { slug: null, isLightweight: true } as unknown as GitForge;
+
+async function listedRepos(deps: ReturnType<typeof makeDeps>, query = "") {
+  const res = await makeApp(deps).fetch(new Request(`http://localhost:7330/api/repos${query}`));
+  expect(res.status).toBe(200);
+  return (await res.json()).repos as Record<string, unknown>[];
+}
+
+test("GET /api/repos names a lightweight checkout's project by its origin (originSlug), never remoteSlug", async () => {
+  const lightRoot = mkdtempSync(join(config.repoRoot, "shepherd-srv-light-"));
+  gitRepoWithOrigin(lightRoot, "https://github.com/acct/light.git");
+  const deps = makeDeps();
+  deps.resolveForge = (repoPath) =>
+    repoPath === lightRoot
+      ? LIGHTWEIGHT
+      : repoPath === tmpRoot
+        ? ({ slug: "account/ordinary-project" } as GitForge)
+        : null;
+  try {
+    const repos = await listedRepos(deps);
+    const light = repos.find((r) => r.path === lightRoot);
+    expect(light).toMatchObject({ originSlug: "acct/light" });
+    expect(light).not.toHaveProperty("remoteSlug");
+    const forgeRepo = repos.find((r) => r.path === tmpRoot);
+    expect(forgeRepo).toMatchObject({ remoteSlug: "account/ordinary-project" });
+    expect(forgeRepo).not.toHaveProperty("originSlug");
+  } finally {
+    rmSync(lightRoot, { recursive: true, force: true });
+  }
+});
+
+test("GET /api/repos resolves a symlinked checkout inside the root by its canonical path", async () => {
+  const realRoot = mkdtempSync(join(config.repoRoot, "shepherd-srv-real-"));
+  const linkPath = `${realRoot}-link`;
+  gitRepoWithOrigin(realRoot, "https://github.com/acct/linked.git");
+  symlinkSync(realRoot, linkPath);
+  const canonical = realpathSync(realRoot);
+  const deps = makeDeps();
+  // Repo mode lives under the canonical path: only that form reads as lightweight.
+  deps.resolveForge = (repoPath) =>
+    repoPath === canonical
+      ? LIGHTWEIGHT
+      : repoPath === linkPath
+        ? ({ slug: "acct/linked" } as GitForge)
+        : null;
+  try {
+    const repos = await listedRepos(deps);
+    const link = repos.find((r) => r.path === linkPath);
+    expect(link).toMatchObject({ realPath: canonical, originSlug: "acct/linked" });
+    expect(link).not.toHaveProperty("remoteSlug");
+  } finally {
+    rmSync(linkPath, { force: true });
+    rmSync(realRoot, { recursive: true, force: true });
+  }
+});
+
+test("GET /api/repos gives a symlink escaping the root no project identity", async () => {
+  const outside = mkdtempSync(join(tmpdir(), "shepherd-srv-outside-"));
+  const linkPath = join(config.repoRoot, `shepherd-srv-escape-${Date.now()}`);
+  gitRepoWithOrigin(outside, "https://github.com/acct/escaped.git");
+  symlinkSync(outside, linkPath);
+  const deps = makeDeps();
+  const resolved: string[] = [];
+  deps.resolveForge = (repoPath) => {
+    resolved.push(repoPath);
+    return { slug: "upstream/escaped", originSlug: "acct/escaped", isFork: true } as GitForge;
+  };
+  try {
+    const repos = await listedRepos(deps);
+    const escaped = repos.find((r) => r.path === linkPath);
+    expect(escaped).toMatchObject({ isFork: false });
+    expect(escaped).not.toHaveProperty("remoteSlug");
+    expect(escaped).not.toHaveProperty("originSlug");
+    expect(escaped).not.toHaveProperty("upstreamSlug");
+    const outsideReal = realpathSync(outside);
+    expect(resolved.filter((p) => p === linkPath || p === outsideReal)).toEqual([]);
+  } finally {
+    rmSync(linkPath, { force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("GET /api/repos?rescan=1 asks the resolver to re-probe a cached miss; a plain read does not", async () => {
+  const deps = makeDeps();
+  const opts: unknown[] = [];
+  deps.resolveForge = (repoPath, o) => {
+    if (repoPath === realpathSync(tmpRoot)) opts.push(o);
+    return null;
+  };
+  await listedRepos(deps);
+  await listedRepos(deps, "?rescan=1");
+  expect(opts).toEqual([undefined, { retryMiss: true }]);
 });
 
 test("GET /api/branches?repo=<validRepo> → 200 with branches + current", async () => {

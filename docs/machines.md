@@ -31,8 +31,11 @@ for setup, the three settings layers and the two-machine acceptance checklist.
   (`owner/repo`), because the checkout paths differ between machines. The repo chips count them
   too, so a chip stays while only another machine still runs its project, and a project checked
   out only on another machine gets a chip of its own (its menu offers only pin and filter, since
-  there is no checkout here). The Herd, Busy, Idle and Blocked tallies in the top bar count
-  every machine's sessions; the emergency stop still halts only your own.
+  there is no checkout here). A checkout of it made here later, or one in lightweight mode
+  matched by its `origin`, is picked up without a reload: opening the chip's menu re-reads this
+  machine's repos, and the chip becomes that checkout's, with its full menu. The Herd, Busy, Idle
+  and Blocked tallies in the top bar count every machine's sessions; the emergency stop still
+  halts only your own.
 - **Its epics group their children.** An epic a machine's drain leads shows in your herd as its
   own group, labelled with that machine, with the child sessions running there nested under it —
   also while none runs. The group is view-only: run, pause and land the epic on that machine.

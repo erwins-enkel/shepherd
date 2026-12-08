@@ -24,6 +24,7 @@
     onpinrepo = () => {},
     oncleanterminal = () => {},
     onrepoassistant,
+    resolveProjectChip,
     assistantRepos = new Set(),
     noPrCiRepos = new Set(),
     mobile = false,
@@ -43,6 +44,9 @@
     oncleanterminal?: (repoPath: string) => void;
     // start (or open, when one runs) the repo's own Operator Assistant; absent = no menu item
     onrepoassistant?: (repoPath: string) => void;
+    // re-read this machine's repos for a `project:` chip's menu and name the chip that now stands
+    // for that project (a checkout made here since the page loaded), or null while none does
+    resolveProjectChip?: (key: string) => Promise<string | null>;
     // repos whose assistant runs: their item opens it instead of starting one
     assistantRepos?: ReadonlySet<string>;
     // repos whose PRs auto-merge holds for lack of PR CI (#3305): their chip and settings item
@@ -189,17 +193,41 @@
     menu = { chip, x, y, opener };
     menuRepoWeb = { repoPath: chip.repoPath, slug: null, webUrl: null, kind: null };
     menuPos = null;
-    if (!isLocalChip(chip)) return true;
-    getRepoWeb(chip.repoPath)
+    if (isLocalChip(chip)) loadRepoWeb(chip.repoPath);
+    else if (resolveProjectChip) void adoptCheckout(chip.repoPath);
+    return true;
+  }
+
+  // The forge page of the menu's checkout, looked up lazily; a stale answer for a chip the menu
+  // no longer shows is dropped.
+  function loadRepoWeb(repoPath: string) {
+    getRepoWeb(repoPath)
       .then((r) => {
-        if (menu?.chip.repoPath !== chip.repoPath) return;
-        menuRepoWeb = { repoPath: chip.repoPath, ...r };
+        if (menu?.chip.repoPath !== repoPath) return;
+        menuRepoWeb = { repoPath, ...r };
       })
       .catch(() => {
-        if (menu?.chip.repoPath !== chip.repoPath) return;
-        menuRepoWeb = { repoPath: chip.repoPath, slug: null, webUrl: null, kind: null };
+        if (menu?.chip.repoPath !== repoPath) return;
+        menuRepoWeb = { repoPath, slug: null, webUrl: null, kind: null };
       });
-    return true;
+  }
+
+  // A project chip whose checkout turned up here since the page loaded: once the re-read names
+  // the chip that now stands for it, the open menu becomes that checkout's own — its chip, its
+  // forge page, and its chip button as the focus target (the rail dropped the project chip's).
+  async function adoptCheckout(key: string) {
+    const local = await resolveProjectChip!(key).catch(() => null);
+    if (!local) return;
+    await tick();
+    const replacement = chips.find((c) => c.repoPath === local);
+    if (!replacement || menu?.chip.repoPath !== key) return;
+    menu = { ...menu, chip: replacement };
+    menuRepoWeb = { repoPath: local, slug: null, webUrl: null, kind: null };
+    loadRepoWeb(local);
+    await tick();
+    if (menu?.chip.repoPath !== local) return;
+    const button = track?.querySelector<HTMLElement>(`.rs-chip[data-repo="${CSS.escape(local)}"]`);
+    menu = { ...menu, opener: button ?? scroller ?? document.body };
   }
 
   function onContextMenu(e: MouseEvent, chip: RepoChip) {
@@ -321,7 +349,9 @@
     const left = Math.min(current.x, window.innerWidth - r.width - margin);
     const top = Math.min(current.y, window.innerHeight - r.height - margin);
     menuPos = { left: Math.max(margin, left), top: Math.max(margin, top) };
-    node.querySelector<HTMLElement>(".rs-menu-item")?.focus();
+    // A menu that grows in place (adoptCheckout) keeps the item the user already moved to.
+    if (!node.contains(document.activeElement))
+      node.querySelector<HTMLElement>(".rs-menu-item")?.focus();
   });
 
   $effect(() => {
@@ -389,6 +419,7 @@
             class="rs-chip"
             class:active
             class:pinned
+            data-repo={chip.repoPath}
             aria-pressed={active}
             aria-label={chipAria(chip, active, pinned)}
             oncontextmenu={(e) => onContextMenu(e, chip)}

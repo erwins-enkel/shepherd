@@ -136,7 +136,7 @@ test("the Python guardrail set is the house-stack set", () => {
       "dependency_vuln_scan",
       "issue_templates",
       "dead_code_audit",
-    ].sort(),
+    ].sort() as GuardrailId[],
   );
 });
 

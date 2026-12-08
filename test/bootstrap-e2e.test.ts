@@ -267,7 +267,7 @@ test("a Python scaffold satisfies the greenfield must-haves; P1+P2 advances only
     "ci_on_main",
     "hooks_pre_push",
     "dead_code_audit",
-  ])
+  ] as const)
     expect(green).toContain(id);
   expect(report.items.find((i) => i.id === "stack_pinned")?.evidence).toContain(".python-version");
   // Forge settings are the operator's (Readiness tab) — still held, so the gate stays closed.

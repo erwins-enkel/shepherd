@@ -31,6 +31,8 @@ export interface AskOption {
   description: string;
   /** Text the terminal shows beside the option (ASCII art, a draft); capped copy for the panel. */
   preview?: string;
+  /** Set when `preview` was capped; the terminal shows the full text. */
+  previewTruncated?: true;
 }
 
 export interface AskQuestion {
@@ -78,6 +80,13 @@ function usablePreview(opt: Record<string, unknown>, multiSelect: boolean): stri
   return !multiSelect && typeof opt.preview === "string" && opt.preview.trim() ? opt.preview : null;
 }
 
+/** The panel's copy of a preview, flagged when the cap cut it. */
+function cappedPreview(preview: string): Pick<AskOption, "preview" | "previewTruncated"> {
+  return preview.length > PREVIEW_MAX
+    ? { preview: preview.slice(0, PREVIEW_MAX), previewTruncated: true }
+    : { preview };
+}
+
 function parseQuestion(raw: unknown): AskQuestion | null {
   const q = obj(raw);
   if (!q || typeof q.question !== "string" || !q.question.trim()) return null;
@@ -94,7 +103,7 @@ function parseQuestion(raw: unknown): AskQuestion | null {
     options.push({
       label: opt.label,
       description: typeof opt.description === "string" ? opt.description : "",
-      ...(preview === null ? {} : { preview: preview.slice(0, PREVIEW_MAX) }),
+      ...(preview === null ? {} : cappedPreview(preview)),
     });
   }
   return {

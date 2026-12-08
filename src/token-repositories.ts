@@ -126,6 +126,7 @@ function collectionRoutePolicy(
     [
       "POST /api/sessions",
       "POST /api/attention",
+      "POST /api/attention/question",
       "POST /api/issues",
       "POST /api/placement",
       "POST /api/requirements/derive",

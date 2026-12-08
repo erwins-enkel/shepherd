@@ -583,9 +583,12 @@ import type { Presence } from "./presence";
 import type { StatusPoller } from "./poller";
 import {
   parsePeerAttention,
+  parsePeerQuestions,
+  projectNativeQuestionDetails,
   projectNativeQuestions,
   projectPlanApproval,
   projectResearchResult,
+  selectQuestions,
   unavailableAttention,
 } from "./session-attention";
 import { hasTaskConversation, effectiveAutopilot } from "./effective-autopilot";
@@ -1124,6 +1127,7 @@ export interface AppDeps {
     | "ingestActivity"
     | "ingestNotification"
     | "currentNativeAsks"
+    | "currentNativeAskDetails"
     | "currentNativePlanApproval"
   >;
   /** Phase-0 hook ingest ring buffer (issue #704); absent in tests/envs that skip it.
@@ -2801,6 +2805,34 @@ function attentionHostError(
   };
 }
 
+type PeerReply =
+  { kind: "ok"; body: Record<string, unknown> } | { kind: "refused" } | { kind: "failed" };
+
+/** One federation read. `refused`: the host rejected our credential or reported another identity. */
+async function postPeerQuery(
+  instances: RemoteInstanceService,
+  registration: RemoteInstanceRow,
+  path: string,
+  payload: object,
+): Promise<PeerReply> {
+  const answer = await postRemoteJson(registration, path, JSON.stringify(payload));
+  if (answer.kind === "no_answer") return { kind: "failed" };
+  const failure = lostReach(answer.status);
+  if (failure?.status === "unauthorized") {
+    instances.noteTrustLoss(registration, failure);
+    return { kind: "refused" };
+  }
+  const { body } = answer;
+  if (answer.status !== 200 || !isRecord(body) || !isRecord(body.backend))
+    return { kind: "failed" };
+  const peerId = body.backend.instanceId;
+  if (typeof peerId === "string" && peerId !== registration.instanceId) {
+    instances.noteTrustLoss(registration, { status: "identity_mismatch" });
+    return { kind: "refused" };
+  }
+  return peerId === registration.instanceId ? { kind: "ok", body } : { kind: "failed" };
+}
+
 /** Absence means the known host failed to answer. A refusal is an explicit unavailable row. */
 async function fetchPeerAttention(
   instances: RemoteInstanceService,
@@ -2808,27 +2840,14 @@ async function fetchPeerAttention(
   ids: string[],
 ): Promise<Map<string, object>> {
   const rows = new Map<string, object>();
-  const answer = await postRemoteJson(
-    registration,
-    "/api/attention?host=local",
-    JSON.stringify({ sessionIds: ids }),
-  );
-  if (answer.kind === "no_answer") return rows;
-  const failure = lostReach(answer.status);
-  if (failure?.status === "unauthorized") {
-    instances.noteTrustLoss(registration, failure);
-    return new Map(ids.map((id) => [id, unavailableAttention(id)]));
-  }
-  const { body } = answer;
-  if (answer.status !== 200 || !isRecord(body) || !isRecord(body.backend)) return rows;
+  const reply = await postPeerQuery(instances, registration, "/api/attention?host=local", {
+    sessionIds: ids,
+  });
+  if (reply.kind === "refused") return new Map(ids.map((id) => [id, unavailableAttention(id)]));
+  if (reply.kind === "failed") return rows;
+  const { body } = reply;
   const { instanceId } = registration;
-  const peerId = body.backend.instanceId;
-  if (typeof peerId === "string" && peerId !== instanceId) {
-    instances.noteTrustLoss(registration, { status: "identity_mismatch" });
-    return new Map(ids.map((id) => [id, unavailableAttention(id)]));
-  }
-  if (peerId !== instanceId || !Array.isArray(body.sessions) || body.sessions.length !== ids.length)
-    return rows;
+  if (!Array.isArray(body.sessions) || body.sessions.length !== ids.length) return rows;
   for (const [index, id] of ids.entries()) {
     const row: unknown = body.sessions[index];
     if (!isRecord(row) || row.id !== id) return new Map();
@@ -2867,6 +2886,18 @@ function assignAttentionRequests(
   return { rows, peers };
 }
 
+/** The registration a peer answer came through is still the one on file, and still trusted. */
+function peerRegistrationCurrent(deps: AppDeps, registration: RemoteInstanceRow): boolean {
+  const current = deps.store.getRemoteInstance(registration.instanceId);
+  return (
+    !!current &&
+    current.createdAt === registration.createdAt &&
+    current.url === registration.url &&
+    current.token === registration.token &&
+    attentionHostAllowed(deps, registration.instanceId)
+  );
+}
+
 async function collectPeerAttention(
   deps: AppDeps,
   peers: Iterable<AttentionPeer>,
@@ -2884,16 +2915,7 @@ async function collectPeerAttention(
   );
   for (const { route, peerIds, registration, observed } of answers) {
     const peerId = route.host.instanceId;
-    const current = deps.store.getRemoteInstance(peerId);
-    if (
-      !registration ||
-      !current ||
-      current.createdAt !== registration.createdAt ||
-      current.url !== registration.url ||
-      current.token !== registration.token ||
-      !attentionHostAllowed(deps, peerId)
-    )
-      continue;
+    if (!registration || !peerRegistrationCurrent(deps, registration)) continue;
     for (const id of peerIds) {
       if (deps.remoteSessions?.route(id)?.host.instanceId !== peerId) continue;
       rows.set(
@@ -2912,19 +2934,25 @@ function allowsPeerAttention({ req, deps, token }: Ctx): boolean {
   return grant?.scope === "full" && grant.repoPaths === null;
 }
 
-async function handleSessionAttention(ctx: Ctx): Promise<Response | null> {
-  const { req, url, deps } = ctx;
-  if (req.method !== "POST" || url.pathname !== "/api/attention") return null;
+/** The bounded JSON body shared by the attention reads, or the error response. */
+async function readAttentionBody(req: Request): Promise<{ body: unknown } | Response> {
   const ctErr = requireJsonContentType(req);
   if (ctErr) return ctErr;
   const text = await readCappedText(req, 4096);
   if (text === null) return json({ error: "payload too large" }, 413);
-  let body: unknown;
   try {
-    body = JSON.parse(text);
+    return { body: JSON.parse(text) as unknown };
   } catch {
     return json({ error: "invalid json" }, 400);
   }
+}
+
+async function handleSessionAttention(ctx: Ctx): Promise<Response | null> {
+  const { req, url, deps } = ctx;
+  if (req.method !== "POST" || url.pathname !== "/api/attention") return null;
+  const read = await readAttentionBody(req);
+  if (read instanceof Response) return read;
+  const { body } = read;
   if (!isAttentionBatch(body))
     return json({ error: `sessionIds must contain 1–${ATTENTION_MAX_SESSIONS} UUIDs` }, 400);
   if (url.searchParams.get("host") === "local" && !allowsPeerAttention(ctx))
@@ -2937,6 +2965,117 @@ async function handleSessionAttention(ctx: Ctx): Promise<Response | null> {
   await collectPeerAttention(deps, peers.values(), rows);
   const sessions = ids.map((id) => rows.get(id) ?? unavailableAttention(id));
   return json({ backend, sessions }, 200, { "Cache-Control": "no-store" });
+}
+
+const DECISION_REF_RE = /^[0-9a-f]{64}$/;
+
+function isQuestionRequest(body: unknown): body is { sessionId: string; decisionRef?: string } {
+  if (!isRecord(body)) return false;
+  const { sessionId, decisionRef, ...rest } = body;
+  return (
+    Object.keys(rest).length === 0 &&
+    typeof sessionId === "string" &&
+    sessionId.length === 36 &&
+    SESSION_ID_RE.test(sessionId) &&
+    (decisionRef === undefined ||
+      (typeof decisionRef === "string" && DECISION_REF_RE.test(decisionRef)))
+  );
+}
+
+/** Confirmed open native questions only: never recheck candidates, plans or adjacent chat text. */
+function localSessionQuestions(
+  deps: AppDeps,
+  token: Ctx["token"],
+  id: string,
+  repoPath: string,
+  backend: { instanceId: string; name: string },
+  decisionRef: string | undefined,
+) {
+  if (!tokenRepoAllowed(token, repoPath)) return unavailableAttention(id);
+  const session = deps.store.getSessionAttention(id, repoPath);
+  if (!session || session.status === "archived") return unavailableAttention(id);
+  const native = deps.poller?.currentNativeAskDetails(id);
+  const all = native
+    ? projectNativeQuestionDetails(backend.instanceId, id, native.provider, native.asks)
+    : [];
+  return {
+    id,
+    availability: "current",
+    title: session.name,
+    repoPath,
+    machine: backend.name,
+    machineInstanceId: backend.instanceId,
+    observedAt: Date.now(),
+    ...selectQuestions(all, decisionRef),
+  };
+}
+
+/** The peer's projected row, an explicit unavailable row on refusal, or null when it failed. */
+async function fetchPeerQuestions(
+  instances: RemoteInstanceService,
+  registration: RemoteInstanceRow,
+  id: string,
+  decisionRef: string | undefined,
+): Promise<object | null> {
+  const reply = await postPeerQuery(
+    instances,
+    registration,
+    "/api/attention/question?host=local",
+    decisionRef === undefined ? { sessionId: id } : { sessionId: id, decisionRef },
+  );
+  if (reply.kind === "refused") return unavailableAttention(id);
+  const row = reply.kind === "ok" ? reply.body.session : undefined;
+  if (!isRecord(row) || row.id !== id) return null;
+  return parsePeerQuestions(row, id, registration.instanceId, decisionRef);
+}
+
+async function sessionQuestions(
+  { deps, token, url, agentIngress }: Ctx,
+  id: string,
+  decisionRef: string | undefined,
+  backend: { instanceId: string; name: string },
+): Promise<object> {
+  const repoPath = deps.store.getSessionRepoPath(id);
+  if (repoPath !== null)
+    return localSessionQuestions(deps, token, id, repoPath, backend, decisionRef);
+  const route =
+    !agentIngress && reachesMachines(url, token) ? deps.remoteSessions?.route(id) : null;
+  if (!route || !attentionHostAllowed(deps, route.host.instanceId)) return unavailableAttention(id);
+  const peerId = route.host.instanceId;
+  const registration = deps.store.getRemoteInstance(peerId);
+  if (!registration) return unavailableAttention(id);
+  const observed = route.target
+    ? await fetchPeerQuestions(remoteInstances(deps), registration, id, decisionRef)
+    : undefined;
+  if (
+    !peerRegistrationCurrent(deps, registration) ||
+    deps.remoteSessions?.route(id)?.host.instanceId !== peerId
+  )
+    return unavailableAttention(id);
+  if (observed === undefined) return attentionHostError(id, route.host, "disconnected");
+  return observed ?? attentionHostError(id, route.host, "query_failed");
+}
+
+async function handleSessionQuestion(ctx: Ctx): Promise<Response | null> {
+  const { req, url, deps } = ctx;
+  if (req.method !== "POST" || url.pathname !== "/api/attention/question") return null;
+  const read = await readAttentionBody(req);
+  if (read instanceof Response) return read;
+  const { body } = read;
+  if (!isQuestionRequest(body))
+    return json({ error: "sessionId must be a UUID and decisionRef a 64-hex reference" }, 400);
+  if (url.searchParams.get("host") === "local" && !allowsPeerAttention(ctx))
+    return json({ error: "insufficient_scope" }, 403);
+
+  const { instanceId, name } = instanceIdentity(deps.store);
+  const backend = { instanceId, name };
+  const session = await sessionQuestions(
+    ctx,
+    body.sessionId.toLowerCase(),
+    body.decisionRef,
+    backend,
+  );
+  return json({ backend, session }, 200, { "Cache-Control": "no-store" });
 }
 
 function handleSubagentsSnapshot({ req, parts, deps }: Ctx): Response | null {
@@ -16733,6 +16872,7 @@ const ROUTE_HANDLERS = [
   handleBlocksSnapshot,
   handleHoldsSnapshot,
   handleSessionAttention,
+  handleSessionQuestion,
   handleSubagentsSnapshot,
   handlePreviewSnapshot,
   handleQueuesSnapshot,

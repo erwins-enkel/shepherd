@@ -1555,6 +1555,10 @@ components:
         preview:
           type: string
           description: Text the terminal shows beside the option; capped copy for answer forms.
+        previewTruncated:
+          type: boolean
+          const: true
+          description: Present when preview was capped; the terminal shows the full text.
     AnswerAskRequest:
       type: object
       additionalProperties: false
@@ -2792,6 +2796,131 @@ components:
           type: array
           description: Display labels in provider order.
           items: { type: string }
+    SessionQuestionRequest:
+      type: object
+      additionalProperties: false
+      required: [sessionId]
+      properties:
+        sessionId: { $ref: "#/components/schemas/SessionAttentionUuid" }
+        decisionRef:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: A `nativeQuestions[].decisionRef` from an attention snapshot.
+    SessionQuestionSnapshot:
+      type: object
+      additionalProperties: false
+      required: [backend, session]
+      properties:
+        backend:
+          type: object
+          additionalProperties: false
+          required: [instanceId, name]
+          properties:
+            instanceId:
+              { type: string, description: Stable ID of the backend serving the snapshot. }
+            name: { type: string }
+        session:
+          oneOf:
+            - $ref: "#/components/schemas/CurrentSessionQuestions"
+            - $ref: "#/components/schemas/UnavailableSessionAttention"
+            - $ref: "#/components/schemas/HostErrorSessionAttention"
+    CurrentSessionQuestions:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          availability,
+          title,
+          repoPath,
+          machine,
+          machineInstanceId,
+          observedAt,
+          openRefs,
+          questions,
+        ]
+      properties:
+        id: { $ref: "#/components/schemas/SessionAttentionUuid" }
+        availability: { type: string, enum: [current] }
+        title: { type: string, description: Full stored session name. }
+        repoPath: { type: string, description: Repository path on the execution host. }
+        machine: { type: string, description: Name of the execution host. }
+        machineInstanceId: { type: string, description: Stable ID of the execution host. }
+        observedAt:
+          type: integer
+          description: Observation time in Unix milliseconds on the execution host.
+        openRefs:
+          type: array
+          description: >-
+            References of every confirmed open native question in the session, in provider order.
+            A reference missing here is no longer open.
+          items: { type: string }
+        requested:
+          type: object
+          additionalProperties: false
+          description: Present only when the request named a decisionRef.
+          required: [decisionRef, state]
+          properties:
+            decisionRef: { type: string }
+            state:
+              type: string
+              enum: [open, closed]
+              description: closed means answered, replaced, dismissed or never open in this session.
+        questions:
+          type: array
+          description: The requested open question, or every open question when none was named.
+          items: { $ref: "#/components/schemas/NativeQuestionDetail" }
+    NativeQuestionDetail:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          decisionRef,
+          revision,
+          provider,
+          requestId,
+          questionId,
+          requestRefs,
+          header,
+          question,
+          kind,
+          multiSelect,
+          allowOther,
+          options,
+          incomplete,
+        ]
+      properties:
+        decisionRef:
+          type: string
+          description: Same opaque occurrence reference as in the attention snapshot.
+        revision:
+          type: string
+          description: Changes when the presented content under this reference changes.
+        provider: { $ref: "#/components/schemas/AgentProvider" }
+        requestId: { type: string, description: Native request ID (Claude tool use or Codex call). }
+        questionId: { type: string, description: Native question ID within the request. }
+        requestRefs:
+          type: array
+          description: References of the open questions in the same native request, in order.
+          items: { type: string }
+        header: { type: string }
+        question: { type: string, description: Original untrusted question text. }
+        kind: { type: string, enum: [single, multi, freeform] }
+        multiSelect: { type: boolean }
+        allowOther: { type: boolean, description: Whether a free-text answer is accepted. }
+        options:
+          type: array
+          description: Every offered option in provider order.
+          items: { $ref: "#/components/schemas/AskOption" }
+        incomplete:
+          type: array
+          description: >-
+            Explicit gaps in the presented data. header_missing and descriptions_missing mean the
+            provider supplied none; preview_truncated means a preview was capped.
+          items:
+            type: string
+            enum: [header_missing, descriptions_missing, preview_truncated]
+            x-shepherd-open-enum: true
     UnavailableSessionAttention:
       type: object
       additionalProperties: false
@@ -10668,6 +10797,56 @@ paths:
               schema: { $ref: "#/components/schemas/SessionAttentionSnapshot" }
         "400":
           description: Invalid JSON or UUID batch.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: The peer query requires an unrestricted Full bearer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          description: Request body exceeds the byte limit.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "415":
+          description: Expected application/json.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/attention/question:
+    post:
+      operationId: getSessionQuestions
+      description: >-
+        Read-only detail of the confirmed open native Claude or Codex questions in one known
+        session. Same Read scope, repository grants and host relay as getSessionAttention. With
+        `decisionRef` (from an attention snapshot) it returns exactly that question or marks it
+        closed. Never returns inferred text questions, questions awaiting terminal confirmation,
+        plan approvals, permission prompts, adjacent chat text, transcripts or terminal data. Request
+        bodies are limited to 4096 bytes.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: host
+          description: Restrict a peer query to this host. Requires an unrestricted Full bearer.
+          schema: { type: string, enum: [local] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionQuestionRequest" }
+      responses:
+        "200":
+          description: Question snapshot for the requested UUID, including a failed host query.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionQuestionSnapshot" }
+        "400":
+          description: Invalid JSON, UUID or decision reference.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

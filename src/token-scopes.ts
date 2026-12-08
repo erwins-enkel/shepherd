@@ -51,6 +51,7 @@ export function isTokenScope(raw: unknown): raw is TokenScope {
 const READ_ROUTES: ReadonlySet<string> = new Set([
   "GET /api/sessions",
   "POST /api/attention",
+  "POST /api/attention/question",
   "GET /api/repos",
   "GET /api/repo-config/project",
   "GET /api/repo-config/machine",

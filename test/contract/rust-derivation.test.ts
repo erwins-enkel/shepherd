@@ -97,6 +97,9 @@ const CLI_V9_OPERATIONS = ["getSessionAttention"];
 /** Profile connection diagnosis (#4361). */
 const CLI_V10_OPERATIONS = ["getAuthenticatedIdentity", "listRepos"];
 
+/** Detail of one open native question for a known UUID (#4351). */
+const CLI_V11_OPERATIONS = ["getSessionQuestions"];
+
 function nodes(root: unknown): { path: string; node: Obj }[] {
   const out: { path: string; node: Obj }[] = [];
   const walk = (v: unknown, path: string): void => {
@@ -189,6 +192,7 @@ describe("progenitor (OpenAPI 3.0) derivation", () => {
       ...CLI_V8_OPERATIONS,
       ...CLI_V9_OPERATIONS,
       ...CLI_V10_OPERATIONS,
+      ...CLI_V11_OPERATIONS,
     ]) {
       expect(ids).toContain(id);
       expect(RUST_EXCLUDED_OPERATIONS).not.toHaveProperty(id);

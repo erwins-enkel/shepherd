@@ -47,6 +47,7 @@ export function buildAccessTokenInstructions(
     }),
     m.settings_access_instruction_secret(),
     m.settings_access_instruction_bootstrap(),
+    m.settings_access_instruction_decisions(),
   ];
   if (entry.scope === "submit" || entry.scope === "full")
     sections.push(

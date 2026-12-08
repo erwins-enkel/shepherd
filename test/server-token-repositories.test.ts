@@ -204,6 +204,10 @@ test("attention bounds UUID lookups and only loads metadata for granted reposito
       nativeLookups.push(id);
       return null;
     },
+    currentNativeAskDetails: (id) => {
+      nativeLookups.push(id);
+      return null;
+    },
     currentNativePlanApproval: () => null,
     acknowledgeStall: () => false,
     ingestActivity: () => {},
@@ -220,6 +224,23 @@ test("attention bounds UUID lookups and only loads metadata for granted reposito
 
   expect((await batch([own.id, foreign.id, missing])).status).toBe(200);
   expect(repo.mock.calls).toEqual([[own.id], [foreign.id], [missing]]);
+  expect(metadata.mock.calls).toEqual([[own.id, a]]);
+  expect(nativeLookups).toEqual([own.id]);
+  expect(list).not.toHaveBeenCalled();
+  expect(get).not.toHaveBeenCalled();
+
+  const question = (sessionId: string) =>
+    request(token, "/api/attention/question", "POST", { sessionId });
+  expect((await question("TASK-01")).status).toBe(400);
+  repo.mockClear();
+  metadata.mockClear();
+  nativeLookups.length = 0;
+  for (const id of [foreign.id, missing]) {
+    const res = await question(id);
+    expect(res.status).toBe(200);
+    expect((await res.json()).session).toEqual({ id, availability: "unavailable" });
+  }
+  expect((await question(own.id)).status).toBe(200);
   expect(metadata.mock.calls).toEqual([[own.id, a]]);
   expect(nativeLookups).toEqual([own.id]);
   expect(list).not.toHaveBeenCalled();

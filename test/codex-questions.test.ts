@@ -186,6 +186,7 @@ describe("Codex native question lifecycle", () => {
     const rows = records("sync-multi-roundtrip");
     s.ingest(rows[0]);
     expect(s.candidates()[0]?.questions).toHaveLength(2);
+    expect(s.candidates()[0]?.nativeIds).toEqual(["color", "shape"]);
     s.ingest(rows[1]);
     expect(s.candidates()).toEqual([]);
     expect(s.answer("probe-multi", 0)).toEqual(["None of the above", "user_note: QPROBE-CUSTOM"]);
@@ -260,6 +261,7 @@ test("Codex tracker publishes a late adjacent message through the public ask", a
     await tracker.refresh(session);
     const expected = { ...original!, nearbyMessage: text };
     expect(tracker.pending(session.id)).toEqual([expected]);
+    expect(tracker.pendingNative(session.id)).toEqual([{ ...expected, nativeIds: ["0"] }]);
     expect(tracker.observe(session, singleFooter)).toEqual([expected]);
   } finally {
     await rm(dir, { recursive: true, force: true });

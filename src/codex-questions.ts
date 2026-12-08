@@ -141,6 +141,14 @@ export class CodexQuestionTracker {
     return (this.entries.get(id)?.visible ?? []).map(publicCodexAsk);
   }
 
+  /** Same confirmed asks as {@link pending}, with each question's native Codex ID. */
+  pendingNative(id: string): Array<PendingAsk & { nativeIds: string[] }> {
+    return (this.entries.get(id)?.visible ?? []).map((ask) => ({
+      ...publicCodexAsk(ask),
+      nativeIds: ask.nativeIds,
+    }));
+  }
+
   recheck(s: QuestionSession): { asks: PendingAsk[]; asynchronous: boolean } | null {
     const last = this.entry(s)?.lastObserved;
     if (!last?.length) return null;

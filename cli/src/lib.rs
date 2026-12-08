@@ -170,15 +170,20 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
             .await
             .map(|()| Exit::Ok.code());
     }
-    let attention_profile = if matches!(cli.command, Command::Attention { .. }) {
+    let attention_command = match cli.command {
+        Command::Attention { .. } => Some("attention"),
+        Command::Question { .. } => Some("question"),
+        _ => None,
+    };
+    let attention_profile = if let Some(name) = attention_command {
         let profile = cli
             .profile
             .as_deref()
-            .ok_or_else(|| CliError::new(Exit::Usage, "attention requires --profile"))?;
+            .ok_or_else(|| CliError::new(Exit::Usage, format!("{name} requires --profile")))?;
         if cli.url.is_some() {
             return Err(CliError::new(
                 Exit::Usage,
-                "choose the attention backend with --profile",
+                format!("choose the {name} backend with --profile"),
             ));
         }
         Some(profile)
@@ -266,6 +271,10 @@ async fn dispatch(cli: Cli, io: &mut Io) -> Result<i32> {
         Command::Status => commands::read::status(&mut ctx).await,
         Command::Holds => commands::read::holds(&mut ctx).await,
         Command::Attention { sessions } => commands::read::attention(&mut ctx, &sessions).await,
+        Command::Question {
+            session,
+            decision_ref,
+        } => commands::read::question(&mut ctx, &session, decision_ref.as_deref()).await,
         Command::Git { session: None } => commands::read::git(&mut ctx).await,
         Command::Git {
             session: Some(session),

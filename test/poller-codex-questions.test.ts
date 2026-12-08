@@ -17,6 +17,8 @@ const ASK: PendingAsk = {
   ],
 };
 
+const nativeId = (question: { id?: string }) => `native-${question.id}`;
+
 test("Codex poller publishes queued questions while working and clears native resolution", async () => {
   const store = new SessionStore(":memory:");
   const s = store.create({
@@ -70,6 +72,8 @@ test("Codex poller publishes queued questions while working and clears native re
     refresh: async () => {},
     observe: () => (visible = asks),
     pending: () => visible,
+    // A sync request keeps Codex's own question IDs, which differ from the positions.
+    pendingNative: () => visible.map((ask) => ({ ...ask, nativeIds: ask.questions.map(nativeId) })),
     recheck: () => (recheck.length ? { asks: recheck, asynchronous: true } : null),
     prune: () => {},
   };
@@ -82,6 +86,10 @@ test("Codex poller publishes queued questions while working and clears native re
   expect(poller.blockSnapshot()[s.id]?.asks).toEqual([ASK]);
   expect(poller.blockSnapshot()[s.id]?.ask).toEqual(ASK);
   expect(poller.currentNativeAsks(s.id)).toEqual({ provider: "codex", asks: [ASK] });
+  expect(poller.currentNativeAskDetails(s.id)).toEqual({
+    provider: "codex",
+    asks: [{ ...ASK, questionIds: ["native-0"] }],
+  });
   await poller.tick();
   expect(blocks.filter(Boolean)).toHaveLength(1);
 
@@ -112,6 +120,7 @@ test("Codex poller publishes queued questions while working and clears native re
   expect(poller.blockSnapshot()[s.id]?.ask).toBeUndefined();
   expect(poller.blockSnapshot()[s.id]?.recheckAsks).toEqual([ASK]);
   expect(poller.currentNativeAsks(s.id)).toBeNull();
+  expect(poller.currentNativeAskDetails(s.id)).toBeNull();
   expect(attention).toEqual([["q"], undefined]);
 
   // A local skip leaves the rollout unchanged and the block non-interactive.
@@ -131,6 +140,9 @@ test("Codex poller publishes queued questions while working and clears native re
   expect(attention).toEqual([["q"], undefined, ["q"], ["q", "q2"]]);
   visible = [second]; // A reply arrives before the published display block is repainted.
   expect(poller.currentNativeAsks(s.id)?.asks).toEqual([second]);
+  expect(poller.currentNativeAskDetails(s.id)?.asks).toEqual([
+    { ...second, questionIds: ["native-1"] },
+  ]);
 
   asks = [];
   recheck = [];

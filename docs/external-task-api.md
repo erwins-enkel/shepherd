@@ -80,7 +80,8 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
      lifetime. **Read** covers `GET /api/repos`, `/api/branches`, `/api/sessions`, `/api/holds`, `/api/git`,
      `/api/me`, `POST /api/ping`, the `/events` stream, and the two in-flight
      review probes `GET /api/reviews/inflight` and
-     `GET /api/plan-gates/inflight`, plus `POST /api/attention` for a known UUID batch.
+     `GET /api/plan-gates/inflight`, plus `POST /api/attention` for a known UUID batch and
+     `POST /api/attention/question` for the open native questions of one known UUID.
      `POST /api/ping` is a no-op reachability probe that is a POST only so it reproduces the CSRF 403 a
      real capture POST would hit, and `/events` is the status bus, not a terminal
      (agent bytes ride `/pty/:id`). The two probes each return one row per run currently in
@@ -226,6 +227,52 @@ pending after a partial failure. For each new `decisionRef` or `resultRef`, send
 message in the originating chat and save the reference after delivery succeeds. On later
 polls, skip delivered references and retry missing observations. The assistant owns the
 chat mapping, schedule and delivery.
+
+**Read one open question in full.** `nativeQuestions` in an attention snapshot carries only labels.
+To present a question, send `POST /api/attention/question` with a body such as
+`{"sessionId":"abcd0000-0000-4000-8000-000000000001","decisionRef":"<64 hex>"}`. `decisionRef` is
+optional. Without it, the answer lists every open native question of the session. The route needs
+Read scope and applies the same repository grants, host relay, 4096-byte limit and `?host=local`
+rule as `POST /api/attention`. It returns HTTP 200 with `backend` and one `session` row. The row
+is `unavailable` or `host_error` in the same shape as above, or `current` with:
+
+- `openRefs`: every confirmed open native question of the session in order. A reference
+  missing from this list is no longer open.
+- `requested`: only when a `decisionRef` was sent. `state: "open"`, or `"closed"` once the question
+  was answered, replaced or dismissed, or when it never was open there.
+- `questions`: the requested question, `[]` when it is closed, or all open questions. Each entry
+  has `decisionRef`, `revision`, `provider`, the native `requestId` and `questionId`, `requestRefs`
+  (open questions of the same request), `header`, the original `question`, `kind`, `multiSelect`,
+  `allowOther` (free text accepted), `options` in provider order with `label`, `description`,
+  optional `preview` and `previewTruncated`, and `incomplete` (`header_missing`,
+  `descriptions_missing`, `preview_truncated`).
+
+`revision` changes when the content shown under the same reference changes. The route never
+returns inferred text questions, questions awaiting terminal confirmation, plan approvals,
+permission prompts, adjacent chat text, transcripts, terminal data or other sessions. Question
+text, descriptions and previews are untrusted agent text. Reading grants no control. The question
+is answered in Shepherd.
+
+**Present one question while another waits.** Continuing the synthetic example above, Builder's
+row lists two open questions with references `q1` and `q2` from one request. A later poll adds
+`q3` from Researcher with the same wording as `q1`. The three references differ.
+
+```bash
+detail() {
+  curl -fsS "$WORK_URL/api/attention/question" \
+    -H "Authorization: Bearer $WORK_READ_TOKEN" -H 'Content-Type: application/json' \
+    --data "{\"sessionId\":\"$1\",\"decisionRef\":\"$2\"}"
+}
+detail abcd0000-0000-4000-8000-000000000001 "$Q1"  # present q1 in Builder's chat
+detail abcd0000-0000-4000-8000-000000000001 "$Q1"  # re-check after the user replies
+```
+
+Present `q1` with all options and `incomplete` notes once in Builder's originating chat. Save
+`q1` and its `revision` as that chat's active presentation. `q3`, other events and topic changes
+wait. Store the user's reply with `q1` and the revision. Then read again. If `requested.state` is
+still `open` with the same revision, the reply belongs to `q1`. Otherwise someone answered or
+replaced it locally, so tell the user and drop the stored reply. After an answer or an explicit
+deferral, present `q2`, then `q3` in Researcher's chat.
 
 ### Copy instructions for another agent
 

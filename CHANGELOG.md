@@ -1,5 +1,85 @@
 # Changelog
 
+## [2.10.0](https://github.com/erwins-enkel/shepherd/compare/v2.9.0...v2.10.0) (2026-12-08)
+
+
+### Features
+
+* **agent:** own-repo repo_automation read for agent sessions ([#4315](https://github.com/erwins-enkel/shepherd/issues/4315)) ([#4382](https://github.com/erwins-enkel/shepherd/issues/4382)) ([5f8b606](https://github.com/erwins-enkel/shepherd/commit/5f8b606f641f51875e90683450ad16495978c592))
+* answer one bound native question via CLI and read its receipt ([#4352](https://github.com/erwins-enkel/shepherd/issues/4352)) ([#4421](https://github.com/erwins-enkel/shepherd/issues/4421)) ([562fc4c](https://github.com/erwins-enkel/shepherd/commit/562fc4cb8ffcfc63f735d02f4516fbf65bb75c3c))
+* artefakt-Link in der Merge-Leiste – Artefakte des Agenten ohne Scrollen öffnen (epic [#3880](https://github.com/erwins-enkel/shepherd/issues/3880)) ([#4392](https://github.com/erwins-enkel/shepherd/issues/4392)) ([e5c465d](https://github.com/erwins-enkel/shepherd/commit/e5c465db59ce929974dafa0b58c2b9ae2294e523))
+* **cli:** add --no-autopilot to shepherd new ([#4388](https://github.com/erwins-enkel/shepherd/issues/4388)) ([b801db2](https://github.com/erwins-enkel/shepherd/commit/b801db2feabb312aa48bf6c6ba6f1d78813513f7))
+* **cli:** neue Projekte und Repositories anlegen und den bestehenden Bootstrap starten (epic [#4365](https://github.com/erwins-enkel/shepherd/issues/4365)) ([#4423](https://github.com/erwins-enkel/shepherd/issues/4423)) ([4e8cfa3](https://github.com/erwins-enkel/shepherd/commit/4e8cfa3c1f0c93f578d2d9ae7a0bf4b3aeb29c62))
+* **cli:** question detail for one open native decision ([#4351](https://github.com/erwins-enkel/shepherd/issues/4351)) ([#4417](https://github.com/erwins-enkel/shepherd/issues/4417)) ([576549e](https://github.com/erwins-enkel/shepherd/commit/576549e7ff609e39097f8436e3ffe760cbcbf15e))
+* **cli:** rückfragen, Planfreigaben und Ergebnisse für mehrere bekannte Sessions… (epic [#4362](https://github.com/erwins-enkel/shepherd/issues/4362)) ([#4377](https://github.com/erwins-enkel/shepherd/issues/4377)) ([c479d93](https://github.com/erwins-enkel/shepherd/commit/c479d937b2220ac9e4df8e5c1e54cecfb30ce692))
+* **codex:** expose Fast mode defaults and session speed ([#4234](https://github.com/erwins-enkel/shepherd/issues/4234)) ([f594072](https://github.com/erwins-enkel/shepherd/commit/f594072fd7aaa45a3e852da621422a91c49c7e55))
+* **codex:** follow the latest model in each family ([#4326](https://github.com/erwins-enkel/shepherd/issues/4326)) ([e0ebfd0](https://github.com/erwins-enkel/shepherd/commit/e0ebfd0fba3b948740e6d34be2c489b3c1affd24))
+* **diagnostics:** accept warning/error checks ([#4313](https://github.com/erwins-enkel/shepherd/issues/4313)) ([#4385](https://github.com/erwins-enkel/shepherd/issues/4385)) ([e67a29d](https://github.com/erwins-enkel/shepherd/commit/e67a29d4091544f0c372814936bcfce4c92c7b29))
+* **egress:** relay Playwright browser downloads for confined sessions ([#4270](https://github.com/erwins-enkel/shepherd/issues/4270)) ([16825ac](https://github.com/erwins-enkel/shepherd/commit/16825ac9e46cffc94a8252ba28b9c18d44c78c6e))
+* ein Kontextmenü für Epic, Kind, Issue und Sitzung (epic [#3888](https://github.com/erwins-enkel/shepherd/issues/3888)) ([#4402](https://github.com/erwins-enkel/shepherd/issues/4402)) ([b061cfc](https://github.com/erwins-enkel/shepherd/commit/b061cfceeabb21c35359c0ce70f73594b6c18f58))
+* **hold:** report operator-owned merge-train waits as session hold + push ([#3832](https://github.com/erwins-enkel/shepherd/issues/3832)) ([#4389](https://github.com/erwins-enkel/shepherd/issues/4389)) ([488a29a](https://github.com/erwins-enkel/shepherd/commit/488a29a01b8fe41cad708c890b359edafa596dfe))
+* **new-task:** start on this machine while requirements are still being read ([#4314](https://github.com/erwins-enkel/shepherd/issues/4314)) ([476e3af](https://github.com/erwins-enkel/shepherd/commit/476e3af01337ebb62e6d38b3701c3bba5566a9ea))
+* **postgres:** app contract + bootstrap/spawn steering for on-demand Postgres ([#4255](https://github.com/erwins-enkel/shepherd/issues/4255)) ([680a913](https://github.com/erwins-enkel/shepherd/commit/680a913b76f4b133a968a4fed8b149dbf9967837))
+* **postgres:** auto mode + env injection (incl. preview, Codex) ([#4268](https://github.com/erwins-enkel/shepherd/issues/4268)) ([3e91f5e](https://github.com/erwins-enkel/shepherd/commit/3e91f5e0644aa1672d295959872e6f8afb6949b3))
+* **postgres:** on-demand Postgres for Autonomous sessions + no-tool notice ([#4259](https://github.com/erwins-enkel/shepherd/issues/4259)) ([0fac5f6](https://github.com/erwins-enkel/shepherd/commit/0fac5f633e230798d922fe7f9e8500f39039aaf5)), closes [#4239](https://github.com/erwins-enkel/shepherd/issues/4239)
+* **postgres:** on-demand shared Postgres 18 with per-session clone DBs ([#4241](https://github.com/erwins-enkel/shepherd/issues/4241)) ([a4f50de](https://github.com/erwins-enkel/shepherd/commit/a4f50deacb984b2b093d9e34989deed39f774442))
+* **postgres:** per-repo RLS bypass for session roles ([#4295](https://github.com/erwins-enkel/shepherd/issues/4295)) ([dbd4a2a](https://github.com/erwins-enkel/shepherd/commit/dbd4a2a035fabd957802040baa095de722378a9d))
+* **postgres:** per-run test databases via CREATEDB + login guard ([#4271](https://github.com/erwins-enkel/shepherd/issues/4271)) ([1ea57db](https://github.com/erwins-enkel/shepherd/commit/1ea57db39e2eeb9b859a048500b3cbb180696691))
+* **postgres:** pick repos for on-demand Postgres in Settings ([#4256](https://github.com/erwins-enkel/shepherd/issues/4256)) ([1e7e353](https://github.com/erwins-enkel/shepherd/commit/1e7e353de0c14fab5a8398b51f9fc67dba19ae69))
+* **postgres:** promote session DB to repo template + postgres_reset/status ([#4265](https://github.com/erwins-enkel/shepherd/issues/4265)) ([a2b3b25](https://github.com/erwins-enkel/shepherd/commit/a2b3b25846e9e3c3f9437713ac296c0b9faf736a))
+* **postgres:** superuser-like test privileges opt-in ([#4296](https://github.com/erwins-enkel/shepherd/issues/4296)) ([91319be](https://github.com/erwins-enkel/shepherd/commit/91319be89dcda74ed2491c951727ccea0e525472))
+* **readiness:** dependency vuln scan guardrail (osv-scanner) + dogfood workflow ([#4400](https://github.com/erwins-enkel/shepherd/issues/4400)) ([bfadb1d](https://github.com/erwins-enkel/shepherd/commit/bfadb1deb71e098ff5f49c1ec11fb8eb0fcf48bb))
+* **readiness:** track PyPI packages in framework-majors drift ([#4425](https://github.com/erwins-enkel/shepherd/issues/4425)) ([e4e23f1](https://github.com/erwins-enkel/shepherd/commit/e4e23f1064748c75f7ef70cafaad7ac68a71e0ef))
+* **sessions:** enable Claude's Artifact tool for one session ([#4293](https://github.com/erwins-enkel/shepherd/issues/4293)) ([#4294](https://github.com/erwins-enkel/shepherd/issues/4294)) ([34ec2b7](https://github.com/erwins-enkel/shepherd/commit/34ec2b755ee67d7ba3da71d55f81b5fd623cb1d9))
+* **ui:** decision bar for a plan gate stopped at its round cap ([#4353](https://github.com/erwins-enkel/shepherd/issues/4353)) ([d79c73d](https://github.com/erwins-enkel/shepherd/commit/d79c73df824c16f540f5bc31400e892d6588b075))
+* **ui:** make repository drain warnings actionable ([#4348](https://github.com/erwins-enkel/shepherd/issues/4348)) ([09860a2](https://github.com/erwins-enkel/shepherd/commit/09860a2eb316e32b0ef42aef451879995d2511d1))
+* **ui:** offer Shape in New Task epic mode ([#4224](https://github.com/erwins-enkel/shepherd/issues/4224)) ([bed876f](https://github.com/erwins-enkel/shepherd/commit/bed876f5c336a4aeb6f0f8b361931b9259a57721))
+* **ui:** replace heat strip + chat trace with one activity fuse ([#4387](https://github.com/erwins-enkel/shepherd/issues/4387)) ([c2165db](https://github.com/erwins-enkel/shepherd/commit/c2165dbaaf6672a53d7c25e42132c123a736c58e))
+* **ui:** repo-grouped herd layout + global Merge status ([#4230](https://github.com/erwins-enkel/shepherd/issues/4230)) ([53274ca](https://github.com/erwins-enkel/shepherd/commit/53274ca48a8e188a6ff1ab9ab99151b6e68fdffc))
+* **ui:** scanner light on activity fuse; working rows drop pip; chat live readout ([#4390](https://github.com/erwins-enkel/shepherd/issues/4390)) ([712395d](https://github.com/erwins-enkel/shepherd/commit/712395d5adc43a10ba284140830ad4c27cec4172))
+* **ui:** show archived epic sessions with open pull requests ([#4243](https://github.com/erwins-enkel/shepherd/issues/4243)) ([9a2d9b2](https://github.com/erwins-enkel/shepherd/commit/9a2d9b27e236584713ab1784469261f1ced1bc9a))
+* **ui:** sticky save bar for pending repo rules ([#4276](https://github.com/erwins-enkel/shepherd/issues/4276)) ([825d7e3](https://github.com/erwins-enkel/shepherd/commit/825d7e33fe72c570e6ee590d747bcbadba447350))
+
+
+### Bug Fixes
+
+* **assistant:** keep Codex confirmations in web chat ([#4347](https://github.com/erwins-enkel/shepherd/issues/4347)) ([2cf520f](https://github.com/erwins-enkel/shepherd/commit/2cf520f875de5781ef253255a75f1fe105f2c6e9))
+* **browser-view:** screenshot fallback when host display sleeps ([#4302](https://github.com/erwins-enkel/shepherd/issues/4302)) ([02a826c](https://github.com/erwins-enkel/shepherd/commit/02a826c5b461790627cb3e04d1c35c5eca308355))
+* **codex:** ask interactive questions one decision at a time ([#4346](https://github.com/erwins-enkel/shepherd/issues/4346)) ([e333f70](https://github.com/erwins-enkel/shepherd/commit/e333f70d282d7087ea49dcf60761b29d41b56649))
+* **deps:** bump docs-site transitive dependency ([#4412](https://github.com/erwins-enkel/shepherd/issues/4412)) ([4ef6d78](https://github.com/erwins-enkel/shepherd/commit/4ef6d7854cdd23aaf1cda8754baa9b0ad8c98456))
+* **deps:** bump transitive dep in site lockfile ([#4409](https://github.com/erwins-enkel/shepherd/issues/4409)) ([0eedcba](https://github.com/erwins-enkel/shepherd/commit/0eedcba984ba68089b767cc4c326aa605655ef71))
+* **deps:** refresh docs-site lockfile ([#4410](https://github.com/erwins-enkel/shepherd/issues/4410)) ([c58a56b](https://github.com/erwins-enkel/shepherd/commit/c58a56b12e76ad28d241618172b3eec0ea5d2a14))
+* **deps:** refresh docs-site lockfile ([#4413](https://github.com/erwins-enkel/shepherd/issues/4413)) ([d87b218](https://github.com/erwins-enkel/shepherd/commit/d87b2183a4ba8201891eeb38539b46812ac46f63))
+* **drain:** trust issues/comments authored by agent GitHub App bot ([#4306](https://github.com/erwins-enkel/shepherd/issues/4306)) ([f61b5ec](https://github.com/erwins-enkel/shepherd/commit/f61b5ec0c52a57366fb53dc23b3b4a3651a77ab2)), closes [#4305](https://github.com/erwins-enkel/shepherd/issues/4305)
+* **egress:** allow Claude artifact hosts (*.claudeusercontent.com) by default ([#4304](https://github.com/erwins-enkel/shepherd/issues/4304)) ([638ac7d](https://github.com/erwins-enkel/shepherd/commit/638ac7dfa3969e2e447a429caa351a2fc23930e3))
+* **forge:** refresh covered epic structure after 5 min ([#4267](https://github.com/erwins-enkel/shepherd/issues/4267)) ([2a68a5e](https://github.com/erwins-enkel/shepherd/commit/2a68a5e6521de3306118b024bd37525799fff490))
+* **guard:** allow watching CI of a PR the session doesn't own ([#4399](https://github.com/erwins-enkel/shepherd/issues/4399)) ([a7f2f45](https://github.com/erwins-enkel/shepherd/commit/a7f2f458e1e618ae68d057ec0e0fe6b2a50d8c34))
+* **hud:** report plan-gate hold after steer/resume ([#4311](https://github.com/erwins-enkel/shepherd/issues/4311)) ([#4383](https://github.com/erwins-enkel/shepherd/issues/4383)) ([7ba5ae0](https://github.com/erwins-enkel/shepherd/commit/7ba5ae0f553eae7c4b33b20e6b947bb8470d9de8))
+* **newtask:** let the coaching hint follow Shape into Epic mode ([#4227](https://github.com/erwins-enkel/shepherd/issues/4227)) ([4460752](https://github.com/erwins-enkel/shepherd/commit/44607529510a1b610ced19367aac950d4a8311b8))
+* **postgres:** adopt only roles the session created ([#4273](https://github.com/erwins-enkel/shepherd/issues/4273)) ([32037fc](https://github.com/erwins-enkel/shepherd/commit/32037fcff5d51b9398bcd387542b764bde202336)), closes [#4272](https://github.com/erwins-enkel/shepherd/issues/4272)
+* **postgres:** let migrations create + share app roles ([#4264](https://github.com/erwins-enkel/shepherd/issues/4264)) ([49d3285](https://github.com/erwins-enkel/shepherd/commit/49d3285d8c9ca2b658889cca850b1c6db525d247))
+* reliable ask answers with distinguishable outcomes ([#4219](https://github.com/erwins-enkel/shepherd/issues/4219)) ([#4225](https://github.com/erwins-enkel/shepherd/issues/4225)) ([cbf0036](https://github.com/erwins-enkel/shepherd/commit/cbf0036b16c7f6c4e29fa68eee882d7cebed4147))
+* **repo-config:** bounded, isolated rule fetches with backoff and notice ([#4303](https://github.com/erwins-enkel/shepherd/issues/4303)) ([#4366](https://github.com/erwins-enkel/shepherd/issues/4366)) ([8a960d0](https://github.com/erwins-enkel/shepherd/commit/8a960d058559e03f955144148268b33addfb74f1))
+* retry tailnet host discovery when tailscaled is late at boot ([#4217](https://github.com/erwins-enkel/shepherd/issues/4217)) ([2e38d5c](https://github.com/erwins-enkel/shepherd/commit/2e38d5c450cc453cef22295ef7c098e9a5a26dd2)), closes [#4216](https://github.com/erwins-enkel/shepherd/issues/4216)
+* **sandbox:** sync OAuth credential mirror so host refresh reaches live membranes ([#4263](https://github.com/erwins-enkel/shepherd/issues/4263)) ([7764247](https://github.com/erwins-enkel/shepherd/commit/7764247d5d5a941d3997e5980f86732c58ab868a)), closes [#4260](https://github.com/erwins-enkel/shepherd/issues/4260)
+* **site:** refresh lockfile dependency ([#4414](https://github.com/erwins-enkel/shepherd/issues/4414)) ([180437b](https://github.com/erwins-enkel/shepherd/commit/180437b5056847e663c99855497d9ad9d1fefffb))
+* **spawn:** pre-trust agent-skills dir so sessions skip trust prompt ([#4329](https://github.com/erwins-enkel/shepherd/issues/4329)) ([#4380](https://github.com/erwins-enkel/shepherd/issues/4380)) ([1a6685a](https://github.com/erwins-enkel/shepherd/commit/1a6685adf3d3a0e45177993e17dab6e3b3088e05))
+* **ui:** answer gh grant + login requests in chat ([#4258](https://github.com/erwins-enkel/shepherd/issues/4258)) ([ebec68d](https://github.com/erwins-enkel/shepherd/commit/ebec68d989029774137297a0e402747d0128328d))
+* **ui:** clean node_modules on vercel demo install ([#4418](https://github.com/erwins-enkel/shepherd/issues/4418)) ([55ee573](https://github.com/erwins-enkel/shepherd/commit/55ee573b28c012fc30053954ffb97c16cdf7782d))
+* **ui:** focus terminal on Terminal tab click ([#4223](https://github.com/erwins-enkel/shepherd/issues/4223)) ([d43e2a7](https://github.com/erwins-enkel/shepherd/commit/d43e2a730e84af3605dc66608b28f4982d93df94)), closes [#4221](https://github.com/erwins-enkel/shepherd/issues/4221)
+* **ui:** fold assistant bars to one line when many are open ([#4257](https://github.com/erwins-enkel/shepherd/issues/4257)) ([a1fc994](https://github.com/erwins-enkel/shepherd/commit/a1fc994dd7c9ec32ee057fe4c5a77e60d9d1f8d0))
+* **ui:** hide epics-to-land summary when collapsed ([#4384](https://github.com/erwins-enkel/shepherd/issues/4384)) ([f199466](https://github.com/erwins-enkel/shepherd/commit/f199466d51e17954405c0b6f82aa001311e8f6f8))
+* **ui:** repo heading "N in groups above" jumps to its row ([#4237](https://github.com/erwins-enkel/shepherd/issues/4237)) ([9da86bb](https://github.com/erwins-enkel/shepherd/commit/9da86bb901411bc2751dffb5fb27d99b971748ad))
+* **ui:** run manual merges in background behind progress toast ([#4229](https://github.com/erwins-enkel/shepherd/issues/4229)) ([ee0ef72](https://github.com/erwins-enkel/shepherd/commit/ee0ef72d1c6c54204a4db9b3fc2bb9c827d0a766))
+* **ui:** show nearby Codex chat in open questions ([#4316](https://github.com/erwins-enkel/shepherd/issues/4316)) ([17f76b2](https://github.com/erwins-enkel/shepherd/commit/17f76b22bae0e2b4eb1cc7b693e0c6c3bf686b6e))
+* **ui:** stop restart poll loop after unmount ([#4218](https://github.com/erwins-enkel/shepherd/issues/4218)) ([56e9637](https://github.com/erwins-enkel/shepherd/commit/56e9637145ed02d6f3837f4daea1da207b17fd68)), closes [#4212](https://github.com/erwins-enkel/shepherd/issues/4212)
+
+
+### Documentation
+
+* **research:** codex ultrafast mode feasibility for [#4275](https://github.com/erwins-enkel/shepherd/issues/4275) ([#4277](https://github.com/erwins-enkel/shepherd/issues/4277)) ([c7334ad](https://github.com/erwins-enkel/shepherd/commit/c7334ad7c1b46351e0962fcbbef315379625e92c))
+* **research:** list published deepsec advisories ([#4214](https://github.com/erwins-enkel/shepherd/issues/4214)) ([8a64b6c](https://github.com/erwins-enkel/shepherd/commit/8a64b6c0ee17db859268d9fa7543b8315eebcb1a))
+
 ## [2.9.0](https://github.com/erwins-enkel/shepherd/compare/v2.8.0...v2.9.0) (2026-11-26)
 
 

@@ -138,7 +138,7 @@ A token's scope, set when it is minted, limits what the CLI can do:
 
 | Scope    | Commands                                                                                                                                                                                                                                                                                                                                                                                   |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `read`   | `sessions list`, `sessions show` (active sessions), `status`, `holds`, `attention`, `git` (all sessions), `reviews`, `events tail`, `wait` (active sessions), `login`                                                                                                                                                                                                                      |
+| `read`   | `sessions list`, `sessions show` (active sessions), `status`, `holds`, `attention`, `question`, `git` (all sessions), `reviews`, `events tail`, `wait` (active sessions), `login`                                                                                                                                                                                                          |
 | `submit` | everything `read` can, plus `new`, `held list\|spawn\|discard` and `train launch`                                                                                                                                                                                                                                                                                                          |
 | `full`   | everything else, including `steer`, `interrupt`, `archive`, `resume`, `merge`, `merge-pr`, `go`, `halt`, `retry`, `epics`, `schedule`, `drain`, `up-next`, `settings`, `repo-config`, `diagnose`, `messages`, `git <session>`, `diff`, `cat`, `sessions list --all`, `sessions show` or `wait` of an archived session, and the `awaitingInput`/`pendingQuestion` fields of `sessions show` |
 
@@ -153,7 +153,7 @@ The server's `403` doesn't say which scope was missing. The CLI names it for you
 - **JSON** when stdout is not a terminal, or when you pass `--json`. Each command prints one
   JSON document; list commands such as `sessions list` print one array.
 - **NDJSON** from `events tail`, always.
-- **JSON** from `attention`, also on a terminal.
+- **JSON** from `attention` and `question`, also on a terminal.
 - Errors and warnings go to **stderr** only, so stdout stays machine-readable.
 
 The CLI never prompts. It reads stdin only when you pass `-` as the text argument of `new`,
@@ -315,6 +315,66 @@ Researcher's fresh row and Builder's still-open question with the same reference
 references already delivered and send any new `decisionRef` or `resultRef` once in its own
 originating chat. An assistant tracks the chat mappings, decides when to poll, and delivers
 the messages.
+
+**Question detail for one open decision.** `question` shows everything needed to present one
+open native Claude or Codex question. Pass the session UUID and, optionally, a `decisionRef` from
+`attention`. Like `attention`, it needs `--profile`, rejects `--url`, needs only a Read token, and
+always prints one JSON document. It relays to the owning execution host under the same rules.
+
+```bash
+shepherd --profile work question --session abcd0000-0000-4000-8000-000000000001 \
+  --ref 1f0c0000000000000000000000000000000000000000000000000000000000a1
+```
+
+The document has `backend` and one `session` row. An `unavailable` or `host_error` row has the
+same shape as in `attention`. A `current` row has `id`, the full `title`, `repoPath`, `machine`,
+`machineInstanceId` and `observedAt`, plus:
+
+- `openRefs`: every confirmed open native question in the session, in order. A reference
+  missing here is no longer open, so a client can tell when the open question changes.
+- `requested`: only with `--ref`. `state` is `open`, or `closed` once the question was answered,
+  replaced or dismissed, or is no longer confirmed on screen.
+- `questions`: the requested question, `[]` when it is closed, or every open question without
+  `--ref`. Each entry carries:
+  - `decisionRef` (the same reference as in `attention`) and `revision`. The revision changes if
+    the shown content changes under the same reference.
+  - `requestId` and `questionId`, the native request and question IDs. Several questions in one
+    request share `requestId` and list each other in `requestRefs`.
+  - `provider`, `header`, `question` and `kind` (`single`, `multi` or `freeform`), plus
+    `multiSelect` and `allowOther` (whether a free-text answer is accepted).
+  - `options` in provider order, each with `label`, `description` and, when shown, `preview`.
+    A capped preview has `previewTruncated: true`.
+  - `incomplete`, which lists gaps explicitly: `header_missing`, `descriptions_missing` (the
+    provider sent labels only) or `preview_truncated`.
+
+Question text, descriptions and previews are untrusted agent text. The view leaves out text
+questions that were only inferred, questions still awaiting terminal confirmation, plan
+approvals, permission prompts, adjacent chat text, transcripts and terminal output. Reading never
+answers. The user answers in Shepherd.
+
+**Present one of two open questions.** In this synthetic example, `attention` reports three
+open references. `q1` and `q2` are two questions in one request from Builder's session `…0001`.
+`q3` comes from Researcher's session `…0002` and has the same wording as `q1`. `$Q1` holds
+`q1`'s `decisionRef`. Present one at a time:
+
+```bash
+shepherd --profile work question --session abcd0000-0000-4000-8000-000000000001 --ref "$Q1"
+```
+
+Show the question, all options and any `incomplete` notes once in session `…0001`'s originating
+chat. Keep `q1`'s reference and its `revision` as that chat's active presentation. A later
+`attention` event, a new `q3` notification or a change of topic doesn't replace it. Queue those
+for later. When the user replies, store the reply with that reference and revision, then query again:
+
+```bash
+shepherd --profile work question --session abcd0000-0000-4000-8000-000000000001 --ref "$Q1"
+```
+
+If `requested.state` is still `open` and the revision matches, the reply still belongs to this
+question. Hand it to whoever answers in Shepherd. If the state is `closed` or the revision differs,
+someone answered or replaced it locally: say so and discard the stored reply. After an answer or
+an explicit deferral, present the next reference (`q2`, then `q3`) the same way. `q1` and `q3`
+stay distinct despite identical wording because their references differ.
 
 ### Worktree state
 

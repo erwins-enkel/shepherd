@@ -98,6 +98,8 @@ describe("parseAskInput", () => {
       ],
     });
     expect(parsed?.[0]?.options[0]?.preview?.length).toBe(8000);
+    expect(parsed?.[0]?.options[0]?.previewTruncated).toBe(true);
+    expect(parsed?.[0]?.options[1]).not.toHaveProperty("previewTruncated");
     expect(parsed?.[1]?.allowOther).toBe(false);
   });
 

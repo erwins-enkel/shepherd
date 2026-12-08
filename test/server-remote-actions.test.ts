@@ -346,6 +346,7 @@ describe("attention across machines", () => {
               ],
             }
           : null,
+      currentNativeAskDetails: () => null,
       currentNativePlanApproval: () => null,
       acknowledgeStall: () => false,
       ingestActivity: () => {},
@@ -560,6 +561,156 @@ describe("attention across machines", () => {
       expect(outbound).not.toContain(b.base + localPath);
     },
   );
+});
+
+describe("question detail across machines", () => {
+  const path = "/api/attention/question";
+  const localPath = `${path}?host=local`;
+  const unknown = "abcd0000-0000-4000-8000-000000000001";
+  const unavailable = (id: string) => ({ id, availability: "unavailable" });
+  const ask = (toolUseId: string) => ({
+    toolUseId,
+    nearbyMessage: "PRIVATE_NEARBY",
+    questionIds: ["0", "1"],
+    questions: [
+      {
+        question: "Which smoke test?",
+        header: "Smoke",
+        multiSelect: false,
+        options: [
+          { label: "Fast", description: "Unit only.", preview: "bun test ./test/a.test.ts" },
+          { label: "Full", description: "Every suite." },
+        ],
+      },
+      {
+        question: "Which targets?",
+        header: "Targets",
+        multiSelect: true,
+        options: [
+          { label: "Linux", description: "Linux hosts." },
+          { label: "macOS", description: "Apple hosts." },
+        ],
+      },
+    ],
+  });
+
+  test("resolves an attention reference on the owning machine and marks it closed later", async () => {
+    const a = startNode();
+    const b = startNode();
+    setInstanceName(a.deps.store, "Coordinator");
+    setInstanceName(b.deps.store, "Builder");
+    const remote = startSession(b, "synthetic build");
+    let open: ReturnType<typeof ask> | null = ask("synthetic-request");
+    b.deps.poller = {
+      currentNativeAsks: (id) =>
+        id === remote.id && open ? { provider: "claude", asks: [open] } : null,
+      currentNativeAskDetails: (id) =>
+        id === remote.id && open ? { provider: "claude", asks: [open] } : null,
+      currentNativePlanApproval: () => null,
+      acknowledgeStall: () => false,
+      ingestActivity: () => {},
+      ingestNotification: () => {},
+    };
+    await connectWith(a, b, remote);
+    const bId = instanceIdentity(b.deps.store).instanceId;
+    const client = a.deps.accessTokens.mint("external reader", null, "read", null);
+    const attention = await call(a, "POST", "/api/attention", {
+      token: client.token,
+      json: { sessionIds: [remote.id] },
+    });
+    const refs = (await attention.json()).sessions[0].nativeQuestions.map(
+      (q: { decisionRef: string }) => q.decisionRef,
+    );
+    expect(refs).toHaveLength(2);
+    const bodies: unknown[] = [];
+    intercept = (url, init) => {
+      if (url === b.base + localPath) bodies.push(JSON.parse(String(init?.body)));
+    };
+    const detail = async (json: object, token = client.token) => {
+      const res = await call(a, "POST", path, { token, json });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      return res.json();
+    };
+
+    const first = await detail({ sessionId: remote.id.toUpperCase(), decisionRef: refs[1] });
+    expect(first.backend.name).toBe("Coordinator");
+    expect(first.session).toEqual({
+      id: remote.id,
+      availability: "current",
+      title: "synthetic build",
+      repoPath: repo,
+      machine: "Builder",
+      machineInstanceId: bId,
+      observedAt: expect.any(Number),
+      openRefs: refs,
+      requested: { decisionRef: refs[1], state: "open" },
+      questions: [
+        {
+          decisionRef: refs[1],
+          revision: expect.stringMatching(/^[a-f0-9]{64}$/),
+          provider: "claude",
+          requestId: "synthetic-request",
+          questionId: "1",
+          requestRefs: refs,
+          header: "Targets",
+          question: "Which targets?",
+          kind: "multi",
+          multiSelect: true,
+          allowOther: true,
+          options: [
+            { label: "Linux", description: "Linux hosts." },
+            { label: "macOS", description: "Apple hosts." },
+          ],
+          incomplete: [],
+        },
+      ],
+    });
+    expect(bodies).toEqual([{ sessionId: remote.id, decisionRef: refs[1] }]);
+    expect(JSON.stringify(first)).not.toContain("PRIVATE_");
+    expect(JSON.stringify(first)).not.toContain("do synthetic build");
+
+    const all = await detail({ sessionId: remote.id });
+    expect(all.session.questions.map((q: { decisionRef: string }) => q.decisionRef)).toEqual(refs);
+    expect(all.session.requested).toBeUndefined();
+
+    open = ask("synthetic-replacement");
+    const replaced = await detail({ sessionId: remote.id, decisionRef: refs[1] });
+    expect(replaced.session.requested).toEqual({ decisionRef: refs[1], state: "closed" });
+    expect(replaced.session.questions).toEqual([]);
+    expect(replaced.session.openRefs).toHaveLength(2);
+    expect(replaced.session.openRefs).not.toContain(refs[1]);
+    open = null;
+    expect((await detail({ sessionId: remote.id, decisionRef: refs[0] })).session).toMatchObject({
+      openRefs: [],
+      requested: { decisionRef: refs[0], state: "closed" },
+      questions: [],
+    });
+
+    const restricted = a.deps.accessTokens.mint("local only", null, "read", [repo]);
+    expect((await detail({ sessionId: remote.id }, restricted.token)).session).toEqual(
+      unavailable(remote.id),
+    );
+    expect((await detail({ sessionId: unknown })).session).toEqual(unavailable(unknown));
+    const peerRead = b.deps.accessTokens.mint("peer reader", null, "read", null);
+    expect(
+      (await call(b, "POST", localPath, { token: peerRead.token, json: { sessionId: remote.id } }))
+        .status,
+    ).toBe(403);
+    for (const json of [{}, { sessionId: "TASK-01" }, { sessionId: remote.id, decisionRef: "x" }])
+      expect((await call(a, "POST", path, { token: client.token, json })).status).toBe(400);
+
+    intercept = (url) => {
+      if (url === b.base + localPath) return new Response(null, { status: 404 });
+    };
+    expect((await detail({ sessionId: remote.id })).session).toEqual({
+      id: remote.id,
+      availability: "host_error",
+      machine: "Builder",
+      machineInstanceId: bId,
+      reason: "query_failed",
+    });
+  });
 });
 
 describe("actions on a mirrored session reach its machine", () => {

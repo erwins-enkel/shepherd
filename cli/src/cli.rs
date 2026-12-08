@@ -71,6 +71,15 @@ pub enum Command {
         #[arg(long = "session", required = true, value_name = "UUID")]
         sessions: Vec<String>,
     },
+    /// Fetch the full detail of a known session's open native questions from an explicit profile
+    Question {
+        /// Full session UUID
+        #[arg(long = "session", value_name = "UUID")]
+        session: String,
+        /// A `decisionRef` from `attention`: show just that question, or mark it closed
+        #[arg(long = "ref", value_name = "DECISION_REF")]
+        decision_ref: Option<String>,
+    },
     /// Every session's cached pull-request state; with a session, also its live worktree state
     /// (base, behind/ahead, unpushed commits, dirty; needs a `full` token)
     Git {

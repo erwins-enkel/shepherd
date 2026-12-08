@@ -39,6 +39,8 @@ describe("agent instructions", () => {
     overwriteGetLocale(() => "en");
     const read = buildAccessTokenInstructions("https://host", "shp_test", entry);
     expect(read).toContain("/api/me");
+    expect(read).toContain("POST /api/attention/question");
+    expect(read).toContain("decisionRef");
     expect(read).toContain("shp_test");
     expect(read).not.toContain("POST /api/sessions");
     expect(read).not.toContain("/reply");

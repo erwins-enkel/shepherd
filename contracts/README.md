@@ -24,6 +24,7 @@ read after `upnext:changed`; legacy `upnext:snapshot` frames remain receive-comp
 `shepherd git <session>`, `diff` and `cat` add `getSessionWorktreeStatus`, `getSessionDiff` and
 `getSessionWorktreeFile` (#2587).
 `shepherd attention` uses `getSessionAttention` for one bounded, repo-filtered UUID snapshot (#4354).
+`shepherd question` uses `getSessionQuestions` for the detail of one session's open native questions (#4351).
 `test/contract/rust-derivation.test.ts` pins both lists. The spec calls the terminal block `x-shepherd-protocol`;
 here it is `x-shepherd-pty`, next to `x-shepherd-events`, so the two socket catalogues read as a
 pair.

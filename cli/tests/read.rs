@@ -326,6 +326,167 @@ async fn attention_does_not_follow_backend_redirects() {
     assert!(redirect.received_requests().await.unwrap().is_empty());
 }
 
+const QUESTION_PATH: &str = "/api/attention/question";
+
+#[tokio::test]
+async fn question_reads_one_reference_on_the_named_profile_and_prints_json_on_tty() {
+    let backend = MockServer::start().await;
+    let reference = "a".repeat(64);
+    let sibling = "b".repeat(64);
+    let snapshot = json!({
+        "backend": {"instanceId": "00000000-0000-4000-8000-000000000042", "name": "Hofrechner"},
+        "session": {
+            "id": ATTENTION_FIRST,
+            "availability": "current",
+            "title": "Überprüfung der Entscheidung zum nächsten Arbeitsschritt",
+            "repoPath": "/repo/example",
+            "machine": "Builder",
+            "machineInstanceId": "00000000-0000-4000-8000-000000000043",
+            "observedAt": 1796313600000_i64,
+            "openRefs": [reference, sibling],
+            "requested": {"decisionRef": reference, "state": "open"},
+            "questions": [{
+                "decisionRef": reference,
+                "revision": "c".repeat(64),
+                "provider": "claude",
+                "requestId": "toolu_synthetic",
+                "questionId": "0",
+                "requestRefs": [reference, sibling],
+                "header": "Farbe",
+                "question": "Welche Farbe?",
+                "kind": "single",
+                "multiSelect": false,
+                "allowOther": false,
+                "options": [
+                    {"label": "Rot", "description": "Warm.", "preview": "████"},
+                    {"label": "Blau", "description": "", "preview": "x", "previewTruncated": true}
+                ],
+                "incomplete": ["descriptions_missing", "preview_truncated"]
+            }]
+        }
+    });
+    Mock::given(method("POST"))
+        .and(path(QUESTION_PATH))
+        .and(header("authorization", "Bearer shp_read_fixture"))
+        .and(body_json(
+            json!({"sessionId": ATTENTION_FIRST, "decisionRef": reference}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&snapshot))
+        .expect(1)
+        .mount(&backend)
+        .await;
+
+    let mut h = attention_profile(&backend.uri());
+    h.tty = true;
+    assert_eq!(
+        h.run(&[
+            "--profile",
+            "herd",
+            "question",
+            "--session",
+            &ATTENTION_FIRST.to_uppercase(),
+            "--ref",
+            &reference.to_uppercase(),
+        ])
+        .await,
+        0,
+        "{}",
+        h.err.text()
+    );
+    assert_eq!(h.json(), snapshot);
+}
+
+#[tokio::test]
+async fn question_without_reference_prints_closed_and_unavailable_rows() {
+    let backend = MockServer::start().await;
+    let snapshot = json!({
+        "backend": {"instanceId": "00000000-0000-4000-8000-000000000042", "name": "Hofrechner"},
+        "session": {"id": ATTENTION_FIRST, "availability": "unavailable"}
+    });
+    Mock::given(method("POST"))
+        .and(path(QUESTION_PATH))
+        .and(body_json(json!({"sessionId": ATTENTION_FIRST})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&snapshot))
+        .expect(1)
+        .mount(&backend)
+        .await;
+    let h = attention_profile(&backend.uri());
+    assert_eq!(
+        h.run(&[
+            "--profile",
+            "herd",
+            "question",
+            "--session",
+            ATTENTION_FIRST
+        ])
+        .await,
+        0,
+        "{}",
+        h.err.text()
+    );
+    assert_eq!(h.json(), snapshot);
+}
+
+#[tokio::test]
+async fn question_rejects_invalid_input_before_http() {
+    let backend = MockServer::start().await;
+    let url = backend.uri();
+    let short = "a".repeat(63);
+    for args in [
+        &["question", "--session", ATTENTION_FIRST][..],
+        &["--profile", "herd", "question"],
+        &["--profile", "herd", "question", "--session", "TASK-07"],
+        &[
+            "--profile",
+            "herd",
+            "question",
+            "--session",
+            ATTENTION_FIRST,
+            "--ref",
+            &short,
+        ],
+        &[
+            "--profile",
+            "herd",
+            "--url",
+            &url,
+            "question",
+            "--session",
+            ATTENTION_FIRST,
+        ],
+    ] {
+        let h = attention_profile(&url);
+        assert_eq!(h.run(args).await, 2, "{args:?}");
+        assert!(h.out.text().is_empty());
+    }
+    assert!(backend.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn question_reports_insufficient_scope() {
+    let backend = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path(QUESTION_PATH))
+        .respond_with(
+            ResponseTemplate::new(403).set_body_json(json!({"error": "insufficient_scope"})),
+        )
+        .mount(&backend)
+        .await;
+    let h = attention_profile(&backend.uri());
+    assert_eq!(
+        h.run(&[
+            "--profile",
+            "herd",
+            "question",
+            "--session",
+            ATTENTION_FIRST
+        ])
+        .await,
+        4
+    );
+    assert!(h.out.text().is_empty());
+}
+
 #[tokio::test]
 async fn sessions_list_json_when_piped() {
     let s = server().await;

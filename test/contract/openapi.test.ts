@@ -17,7 +17,7 @@ import { steeringTrend, type SteeringReport } from "../../src/steering-core";
 import { StatusPoller } from "../../src/poller";
 import type { PendingAsk } from "../../src/ask-user-question";
 import type { PositionedPaneHistory } from "../../src/herdr";
-import type { NativeAttentionQuestion } from "../../src/session-attention";
+import type { NativeAttentionQuestion, NativeQuestionDetail } from "../../src/session-attention";
 import { validateHookEvent } from "../../src/hooks-ingest";
 import { CodexCapacityGate } from "../../src/codex-capacity";
 import { planReleaseFingerprint } from "../../src/plan-approval";
@@ -2193,24 +2193,51 @@ describe("contract structure", () => {
 
 describe("session attention", () => {
   const path = "/api/attention";
+  const questionPath = "/api/attention/question";
 
   test("requires an unrestricted Full bearer for peer-local attention", async () => {
-    const body = JSON.stringify({ sessionIds: ["abcd0000-0000-4000-8000-000000000001"] });
+    const uuid = "abcd0000-0000-4000-8000-000000000001";
     for (const grant of [
       s.deps.accessTokens!.mint("restricted Full", null, "full", [s.validRepo]),
       s.deps.accessTokens!.mint("unrestricted Read", null, "read", null),
     ]) {
       try {
-        const res = await fetch(`${s.baseUrl}${path}?host=local`, {
-          method: "POST",
-          headers: { ...bearer(grant.token), "content-type": "application/json" },
-          body,
-        });
-        expect(res.status).toBe(403);
-        await validateResponse("POST", path, res);
+        for (const [route, body] of [
+          [path, { sessionIds: [uuid] }],
+          [questionPath, { sessionId: uuid }],
+        ] as const) {
+          const res = await fetch(`${s.baseUrl}${route}?host=local`, {
+            method: "POST",
+            headers: { ...bearer(grant.token), "content-type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          expect(res.status).toBe(403);
+          await validateResponse("POST", route, res);
+        }
       } finally {
         s.deps.accessTokens!.revoke(grant.entry.id);
       }
+    }
+  });
+
+  test("rejects malformed, oversized and non-JSON question requests", async () => {
+    const uuid = "00000000-0000-4000-8000-000000000001";
+    const invalid = { sessionId: uuid, decisionRef: "A".repeat(64) };
+    expect(() => validateRequest("POST", questionPath, invalid)).toThrow();
+    for (const [status, contentType, body] of [
+      [400, "application/json", JSON.stringify(invalid)],
+      [400, "application/json", JSON.stringify({ sessionId: uuid, extra: true })],
+      [400, "application/json", "{ malformed"],
+      [413, "application/json", JSON.stringify({ sessionId: "x".repeat(4096) })],
+      [415, "text/plain", JSON.stringify({ sessionId: uuid })],
+    ] as const) {
+      const res = await fetch(s.baseUrl + questionPath, {
+        method: "POST",
+        headers: { ...bearer(token), "content-type": contentType },
+        body,
+      });
+      expect(res.status).toBe(status);
+      await validateResponse("POST", questionPath, res);
     }
   });
 
@@ -2743,6 +2770,11 @@ describe("session attention", () => {
       refresh: async () => {},
       observe: () => visibleCodex,
       pending: () => visibleCodex,
+      pendingNative: () =>
+        visibleCodex.map((ask) => ({
+          ...ask,
+          nativeIds: ask.questions.map(({ id }) => `codex-native-${id}`),
+        })),
       recheck: () => null,
       prune: () => {},
     };
@@ -2761,6 +2793,20 @@ describe("session attention", () => {
         expect(response.status).toBe(200);
         return (await validateResponse("POST", path, response)) as {
           sessions: { nativeQuestions?: NativeAttentionQuestion[] }[];
+        };
+      };
+      const detail = async (sessionId: string, decisionRef?: string) => {
+        const response = await fetch(s.baseUrl + questionPath, {
+          method: "POST",
+          headers: { ...bearer(read), "content-type": "application/json", connection: "close" },
+          body: JSON.stringify({ sessionId, ...(decisionRef ? { decisionRef } : {}) }),
+        });
+        expect(response.status).toBe(200);
+        return (await validateResponse("POST", questionPath, response)) as {
+          session: Record<string, unknown> & {
+            openRefs?: string[];
+            questions?: NativeQuestionDetail[];
+          };
         };
       };
       await tick();
@@ -2799,6 +2845,41 @@ describe("session attention", () => {
       const secondCodexRef = first.sessions[2]?.nativeQuestions?.[1]?.decisionRef;
       expect(secondCodexRef).not.toBe(first.sessions[2]?.nativeQuestions?.[0]?.decisionRef);
       expect(JSON.stringify(first)).not.toContain("PRIVATE_");
+      const claudeDetail = await detail(claude.id, ref);
+      expect(claudeDetail.session).toMatchObject({
+        availability: "current",
+        title: claude.name,
+        openRefs: [ref],
+        requested: { decisionRef: ref, state: "open" },
+        questions: [
+          {
+            decisionRef: ref,
+            provider: "claude",
+            requestId: "PRIVATE_TOOL_ID",
+            questionId: "0",
+            requestRefs: [ref],
+            header: "Color",
+            question: "Pick a color?",
+            kind: "multi",
+            multiSelect: true,
+            allowOther: true,
+            options: [
+              { label: "Red", description: "PRIVATE_DESCRIPTION", preview: "PRIVATE_PREVIEW" },
+              { label: "Blue", description: "" },
+            ],
+            incomplete: ["descriptions_missing"],
+          },
+        ],
+      });
+      expect(JSON.stringify(claudeDetail)).not.toContain("PRIVATE_NEARBY");
+      const codexDetail = await detail(codex.id);
+      expect(codexDetail.session.questions?.map((q) => q.questionId)).toEqual([
+        "codex-native-0",
+        "codex-native-1",
+      ]);
+      expect(codexDetail.session.openRefs).toEqual(
+        first.sessions[2]?.nativeQuestions?.map((q) => q.decisionRef),
+      );
       visibleCodex = [{ ...codexAsk, questions: [codexAsk.questions[1]!] }];
       pane =
         "Review your answers\n│ ● Pick a color?\n→ PRIVATE_ANSWER\nReady to submit your answers?\n❯ 1. Submit answers\n  2. Cancel";
@@ -2815,6 +2896,11 @@ describe("session attention", () => {
       history = { ...history, previous: { preceding: history.preceding, appended: "" } };
       await tick();
       expect((await snapshot()).sessions[0]?.nativeQuestions).toBeUndefined();
+      expect((await detail(claude.id, ref)).session).toMatchObject({
+        openRefs: [],
+        requested: { decisionRef: ref, state: "closed" },
+        questions: [],
+      });
       history = {
         ...history,
         boundary: 1002,

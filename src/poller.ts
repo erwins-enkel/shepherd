@@ -46,7 +46,7 @@ import {
 } from "./activity-signal";
 import { readTranscriptTail } from "./activity";
 import type { PendingAsk } from "./ask-user-question";
-import { projectNativeQuestions } from "./session-attention";
+import { projectNativeQuestions, type NativeAskDetail } from "./session-attention";
 import type { CodexQuestionTracker } from "./codex-questions";
 import type { PendingPlan } from "./plan-approval";
 import { detectAuthUrl, detectPendingAuthUrl, detectLoginAuthUrl } from "./auth-url";
@@ -435,7 +435,7 @@ export class StatusPoller {
   onNativeAttentionChanged?: (id: string) => void;
   codexQuestions?: Pick<
     CodexQuestionTracker,
-    "refresh" | "observe" | "pending" | "recheck" | "prune"
+    "refresh" | "observe" | "pending" | "pendingNative" | "recheck" | "prune"
   >;
   /** #2779: the ExitPlanMode approval dialog each session's agent is waiting on, from the
    *  PreToolUse hook — same lifecycle as `pendingAsk`, attached as `plan`. A rejected plan sends no
@@ -2511,6 +2511,28 @@ export class StatusPoller {
     }
     const ask = this.confirmedClaudeAsk(id);
     return ask ? { provider: "claude", asks: [ask] } : null;
+  }
+
+  /** {@link currentNativeAsks} plus the native question IDs aligned to each ask's questions. */
+  currentNativeAskDetails(
+    id: string,
+  ): { provider: "claude" | "codex"; asks: NativeAskDetail[] } | null {
+    if (this.lastBlockReason.get(id)?.asks) {
+      const asks = this.codexQuestions?.pendingNative(id);
+      return asks?.length
+        ? {
+            provider: "codex",
+            asks: asks.map(({ nativeIds, ...ask }) => ({ ...ask, questionIds: nativeIds })),
+          }
+        : null;
+    }
+    const ask = this.confirmedClaudeAsk(id);
+    return ask
+      ? {
+          provider: "claude",
+          asks: [{ ...ask, questionIds: ask.questions.map((_, index) => String(index)) }],
+        }
+      : null;
   }
 
   private confirmedClaudePlan(id: string): string | null {

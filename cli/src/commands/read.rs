@@ -1,4 +1,5 @@
-//! Read verbs: `sessions list|show`, `status`, `holds`, `attention`, `git`, `reviews`, `messages`.
+//! Read verbs: `sessions list|show`, `status`, `holds`, `attention`, `question`, `git`, `reviews`,
+//! `messages`.
 
 use std::collections::BTreeMap;
 
@@ -8,6 +9,7 @@ use super::{VersionCheck, label, list_sessions, warn_mismatch};
 use crate::api::Client;
 use crate::api::types::{
     Session, SessionAttentionRequest, SessionAttentionSnapshot, SessionMessages,
+    SessionQuestionRequest,
 };
 use crate::error::{CliError, Exit, Op, Result, Scope, api_error};
 use crate::output::{self, Mode, ago, or_dash};
@@ -24,6 +26,7 @@ const STATUS: Op = Op::new("status", Scope::Read);
 const HOLDS: Op = Op::new("holds", Scope::Read);
 const ATTENTION: Op = Op::new("attention", Scope::Read);
 const ATTENTION_MAX_SESSIONS: usize = 32;
+const QUESTION: Op = Op::new("question", Scope::Read);
 const GIT: Op = Op::new("git", Scope::Read);
 const REVIEWS: Op = Op::new("reviews", Scope::Read);
 /// `GET /api/sessions/{id}/messages` is transcript text, so `full` only.
@@ -73,6 +76,40 @@ pub(super) async fn attention_snapshot(
         Ok(response) => Ok(response.into_inner()),
         Err(error) => Err(api_error(error, op).await),
     }
+}
+
+pub async fn question(ctx: &mut Ctx<'_>, session: &str, decision_ref: Option<&str>) -> Result<()> {
+    let session_id = session
+        .to_ascii_lowercase()
+        .parse()
+        .map_err(|_| CliError::new(Exit::Usage, format!("invalid session UUID: {session:?}")))?;
+    let decision_ref = decision_ref
+        .map(|r| {
+            r.to_ascii_lowercase().parse().map_err(|_| {
+                CliError::new(
+                    Exit::Usage,
+                    format!("invalid decision reference (64 hex characters): {r:?}"),
+                )
+            })
+        })
+        .transpose()?;
+
+    ctx.guard()?;
+    let request = SessionQuestionRequest {
+        session_id,
+        decision_ref,
+    };
+    let snapshot = match ctx
+        .client
+        .get_session_questions()
+        .body(request)
+        .send()
+        .await
+    {
+        Ok(response) => response.into_inner(),
+        Err(error) => return Err(api_error(error, QUESTION).await),
+    };
+    output::json(&mut ctx.io.stdout, &snapshot)
 }
 
 pub async fn sessions_list(ctx: &mut Ctx<'_>, all: bool) -> Result<()> {

@@ -16,6 +16,9 @@ import {
   type ContractServer,
 } from "./harness";
 import { eventsForStream, operationsForStream } from "./stream-blocks";
+import type { PendingAsk } from "../../src/ask-user-question";
+import { instanceIdentity } from "../../src/remote-instances/identity";
+import { projectNativeQuestions } from "../../src/session-attention";
 
 const OPERATIONS = operationsForStream("plan");
 const EVENTS = eventsForStream("plan");
@@ -159,6 +162,83 @@ describe("answer ask (#3165)", () => {
       expect(await validateResponse("POST", path, ok)).toEqual({ result: "verified" });
     } finally {
       s.stubs.askAnswers.outcome = null;
+    }
+  });
+});
+
+describe("keyed question answers (#4352)", () => {
+  test("POST 400/401/404/409/200 and GET 200/401/404 for a bound single-select answer", async () => {
+    const id = await createSession("answer one question");
+    const post = "/api/sessions/{id}/question-answers";
+    const read = "/api/sessions/{id}/question-answers/{key}";
+    const ask: PendingAsk = {
+      toolUseId: "toolu_qa",
+      questions: [
+        {
+          question: "Which smoke test?",
+          header: "Smoke",
+          multiSelect: false,
+          options: [
+            { label: "Unit", description: "" },
+            { label: "E2E", description: "" },
+          ],
+        },
+      ],
+    };
+    const [q] = projectNativeQuestions(instanceIdentity(s.deps.store).instanceId, id, "claude", [
+      ask,
+    ]);
+    const body = {
+      key: "contract-qa-1",
+      decisionRef: q!.decisionRef,
+      revision: q!.revision!,
+      optionIndex: 1,
+    };
+    const previousPoller = s.deps.poller;
+    s.deps.poller = { currentNativeAsks: () => ({ provider: "claude", asks: [ask] }) } as never;
+    s.stubs.askAnswers.outcome = { ok: true, result: "verified" };
+    try {
+      const bad = await postJson(`/api/sessions/${id}/question-answers`, { key: "x" });
+      expect(bad.status).toBe(400);
+      await validateResponse("POST", post, bad);
+
+      const anon = await postJson(`/api/sessions/${id}/question-answers`, body, false);
+      expect(anon.status).toBe(401);
+      await validateResponse("POST", post, anon);
+
+      const unknown = await postJson("/api/sessions/nope/question-answers", body);
+      expect(unknown.status).toBe(404);
+      await validateResponse("POST", post, unknown);
+
+      const ok = await postJson(`/api/sessions/${id}/question-answers`, body);
+      expect(ok.status).toBe(200);
+      const receipt = await validateResponse("POST", post, ok);
+      expect(receipt).toMatchObject({ key: body.key, sessionId: id, state: "verified" });
+
+      const conflict = await postJson(`/api/sessions/${id}/question-answers`, {
+        ...body,
+        optionIndex: 0,
+      });
+      expect(conflict.status).toBe(409);
+      expect(await validateResponse("POST", post, conflict)).toMatchObject({
+        code: "answer_key_conflict",
+      });
+
+      const got = await get(`/api/sessions/${id}/question-answers/${body.key}`);
+      expect(got.status).toBe(200);
+      expect(await validateResponse("GET", read, got)).toEqual(receipt);
+
+      const missing = await get(`/api/sessions/${id}/question-answers/never-sent`);
+      expect(missing.status).toBe(404);
+      await validateResponse("GET", read, missing);
+
+      const anonRead = await get(`/api/sessions/${id}/question-answers/${body.key}`, false);
+      expect(anonRead.status).toBe(401);
+      await validateResponse("GET", read, anonRead);
+    } finally {
+      s.stubs.askAnswers.outcome = null;
+      delete s.deps.poller;
+      if (previousPoller) s.deps.poller = previousPoller;
     }
   });
 });

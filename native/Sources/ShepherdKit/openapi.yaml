@@ -259,8 +259,10 @@ components:
       type: string
       enum:
         - read
+        - answer
         - submit
         - full
+      description: "`answer` (#4352) is `read` plus POST /api/sessions/{id}/question-answers and reading its receipts: one bound answer to an open single-select native question, no other write."
     AccessTokenRepositoryRequest:
       type: object
       additionalProperties: false
@@ -1177,7 +1179,7 @@ components:
         - instanceId
         - name
         - platform
-      description: "Set only on a session mirrored from a connected machine. Absent on this instance's own sessions. Mirrored session updates carry the same `host` and `connection`. Its actions and reads under `/api/sessions/{id}` are forwarded to the machine when they are on the forwarded list (reply, interrupt, archive and its leftovers, go, answer-plan-questions, the plan and its edits, answer-ask, rename, amendments, autopilot, automerge, ready, artifact hiding, diff and its annotations, messages, activity, usage, worktree and scratchpad listings, downloads and upload, and the preview: its start, stop and where it opens, a URL on the machine's own host); any other route answers 409 `remote_unsupported`, an id more than one machine reports 409 `remote_ambiguous`, and a machine that gives no usable answer 502 `machine_unreachable`, `machine_timeout` or `machine_unauthorized`."
+      description: "Set only on a session mirrored from a connected machine. Absent on this instance's own sessions. Mirrored session updates carry the same `host` and `connection`. Its actions and reads under `/api/sessions/{id}` are forwarded to the machine when they are on the forwarded list (reply, interrupt, archive and its leftovers, go, answer-plan-questions, the plan and its edits, answer-ask, keyed question answers and their receipts, rename, amendments, autopilot, automerge, ready, artifact hiding, diff and its annotations, messages, activity, usage, worktree and scratchpad listings, downloads and upload, and the preview: its start, stop and where it opens, a URL on the machine's own host); any other route answers 409 `remote_unsupported`, an id more than one machine reports 409 `remote_ambiguous`, and a machine that gives no usable answer 502 `machine_unreachable`, `machine_timeout` or `machine_unauthorized`."
       properties:
         instanceId:
           type: string
@@ -1970,6 +1972,82 @@ components:
                 - mismatch
                 - unverified
             - type: string
+    QuestionAnswerRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - key
+        - decisionRef
+        - revision
+        - optionIndex
+      description: One option for one open single-select native question, as presented in the attention snapshot. Send only after the user explicitly chose it.
+      properties:
+        key:
+          type: string
+          pattern: ^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$
+          description: Chosen by the client BEFORE sending and kept, so a lost answer can be read back. The same key with the same answer replays its receipt; never reuse it for another answer.
+        decisionRef:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: The question's `decisionRef` from the attention snapshot.
+        revision:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: The question's `revision` from the attention snapshot.
+        optionIndex:
+          type: integer
+          minimum: 0
+          maximum: 7
+          description: Zero-based index into the presented `options`.
+    QuestionAnswerReceipt:
+      type: object
+      additionalProperties: false
+      required:
+        - key
+        - sessionId
+        - decisionRef
+        - revision
+        - state
+        - createdAt
+        - updatedAt
+      description: What became of a keyed answer. Final for its key once not `in_progress`; Shepherd never types an answer again. Carries no question or answer text.
+      properties:
+        key:
+          type: string
+        sessionId:
+          type: string
+        decisionRef:
+          type: string
+        revision:
+          type: string
+        state:
+          type: string
+          enum:
+            - in_progress
+            - verified
+            - mismatch
+            - unverified
+            - stale
+            - unclear
+          description: "`in_progress`: being typed or verified — read again. `verified`: the provider recorded exactly this answer. `mismatch`: it recorded a different one — check the terminal. `unverified`: typed completely, no provider record in time (HTTP success or an async acceptance is not verification). `stale`: refused before any key was typed — `code` `not_open` (answered locally, replaced, closed or unknown reference), `revision_changed`, `ask_in_flight` (another answer was being typed) or `unsupported_shape` (not one single-select question alone in its request). `unclear`: keys may have reached the terminal but the outcome is unknown — `code` `interrupted`, `restart` or `error`."
+        code:
+          type: string
+        keys:
+          type: object
+          additionalProperties: false
+          required:
+            - sent
+            - total
+          description: Key presses sent of those needed, when known.
+          properties:
+            sent:
+              type: integer
+            total:
+              type: integer
+        createdAt:
+          type: integer
+        updatedAt:
+          type: integer
     AutoMergeStatus:
       type: object
       additionalProperties: true
@@ -3811,6 +3889,9 @@ components:
           description: Display labels in provider order.
           items:
             type: string
+        revision:
+          type: string
+          description: "Content hash of the question as presented: wording, options and their order. Equals the question detail's revision. Bind an answer to it (POST /api/sessions/{id}/question-answers); it changes when the question does. Absent only from older execution hosts."
     SessionQuestionRequest:
       type: object
       additionalProperties: false
@@ -3931,7 +4012,7 @@ components:
           description: Same opaque occurrence reference as in the attention snapshot.
         revision:
           type: string
-          description: Changes when the presented content under this reference changes.
+          description: Changes when the presented content under this reference changes. Equals the attention snapshot's revision; bind an answer to it.
         provider:
           $ref: "#/components/schemas/AgentProvider"
         requestId:
@@ -17349,6 +17430,79 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: '"ask_not_open" — no open dialog with that toolUseId (answered in the terminal first, or not a supported provider), nothing was typed; "ask_in_flight" — an answer is already being typed; "ask_interrupted" — typing stopped after some keys reached the terminal, so what landed is unknown. `code` repeats `error`.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/question-answers:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: answerQuestion
+      description: "Answer exactly one open single-select native question (#4352), bound to the `decisionRef` and `revision` the attention snapshot presented. The key is reserved before any key press: a retry, a concurrent duplicate or a retry after a restart with the same key and answer replays the first receipt (header `Idempotent-Replayed: true`) without typing again. A question that no longer matches is a `stale` receipt with nothing typed. Missing answers of a multi-question request are never filled in. Needs an `answer` or `full` token."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuestionAnswerRequest"
+      responses:
+        "200":
+          description: The receipt, settled or replayed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionAnswerReceipt"
+        "400":
+          description: Malformed body, or an `optionIndex` the presented question does not offer. Nothing is reserved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Unknown session, or one outside the token's repositories.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: '"answer_key_conflict" — the key was already used with a different answer; nothing was typed.'
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/question-answers/{key}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getQuestionAnswer
+      description: The receipt of a keyed answer — the next operation after a lost response. Read-only; it never types. A key still being delivered reads `in_progress`; one a restart cut off reads `unclear`.
+      responses:
+        "200":
+          description: The receipt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuestionAnswerReceipt"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Unknown session, or no answer with this key was sent to it. Sending it now is safe.
           content:
             application/json:
               schema:

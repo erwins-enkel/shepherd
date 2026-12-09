@@ -123,6 +123,24 @@ export function upNextReadinessExplanation(): TooltipExplanation {
   };
 }
 
+/** Settings → Session prompt A/B experiment: what the variant changes, how sessions are split, what
+ *  it costs and how to read the result. `changes` is the experiment's own "what changes" text. */
+export function promptExperimentExplanation(changes: string): TooltipExplanation {
+  return {
+    title: m.tooltip_prompt_experiment_title(),
+    summary: m.tooltip_prompt_experiment_summary(),
+    sections: [
+      { label: m.tooltip_prompt_experiment_changes(), text: changes },
+      { label: m.tooltip_prompt_experiment_arms(), text: m.tooltip_prompt_experiment_arms_body() },
+      { label: m.tooltip_prompt_experiment_cost(), text: m.tooltip_prompt_experiment_cost_body() },
+      {
+        label: m.tooltip_prompt_experiment_results(),
+        text: m.tooltip_prompt_experiment_results_body(),
+      },
+    ],
+  };
+}
+
 /** Settings → Decision model "Fast stop classifier" (#3071) — what JEV decides and what it costs. */
 export function stopClassifierExplanation(): TooltipExplanation {
   return {

@@ -370,6 +370,31 @@ spawned/resumed sessions only and is also configurable from the Settings panel
 | `SHEPHERD_TUI_FULLSCREEN`    | `0` (off) | Set `1` to opt the main agent session into Claude Code's fullscreen renderer (research preview). Implies `SHEPHERD_TUI_DISABLE_MOUSE`.                                     |
 | `SHEPHERD_TUI_DISABLE_MOUSE` | `0` (off) | Set `1` to disable Claude Code mouse capture for the main agent session, so fullscreen mouse-capture escape sequences don't leak into the web terminal's keystroke stream. |
 
+## Prompt experiments (A/B)
+
+Opt-in, default-off, no env var: toggle each experiment under **Settings → Session**
+(persisted in the SQLite `settings` table as `promptExperiments`). While one is on,
+every fresh Claude spawn is enrolled: a hash of the experiment id and session id puts it in
+`control` (today's prompt, byte-identical) or `treatment` (the variant), 50/50. The arm is
+stored in `prompt_experiment_arms` and kept for the session's whole life, across resumes and
+the plan's Go message. Codex sessions, and sessions spawned before the toggle went on, are
+never enrolled. Turning an experiment off stops new enrollments only.
+
+| Experiment    | Treatment drops                                                                                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `self-review` | The "self-review the diff before opening the PR" sentence (autopilot directive and plan-gate Go message) and the posture's "never declare work done before verifying" clause. The lint/check/test instruction stays. |
+
+Compare the arms with `bun run experiment-report <experiment> [--since YYYY-MM-DD] [--md]`.
+It opens the live DB read-only and reports, per arm: task cost-units, post-Go execution
+cost from the transcripts still on disk, reviewer tokens, critic rounds and verdicts, first
+CI result, plan-gate rounds, time to PR and merge rate, each with a 95% interval for the
+difference, plus a breakdown by enrollment path (plan-gate, autopilot, attended).
+Enrollments are pruned on the delivery-facts retention window.
+
+To add an experiment: add its id to `PROMPT_EXPERIMENTS` in `src/prompt-experiments.ts`, give
+it UI copy in `ui/src/lib/prompt-experiments.ts` (EN + DE), and branch on the session's stored
+arm at the prompt site it changes.
+
 ## Up Next quick-start
 
 Opt-in, default-off. Configurable from the Settings panel (persisted in the SQLite

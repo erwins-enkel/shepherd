@@ -131,6 +131,12 @@ import {
   type OperatorLanguage,
 } from "./operator-language";
 import { joinPromptBlocks, measurePromptBlocks, type PromptBlock } from "./prompt-budget";
+import {
+  armFor,
+  parseEnabledExperiments,
+  PROMPT_EXPERIMENTS_SETTING,
+  type PromptExperimentPath,
+} from "./prompt-experiments";
 import { readCodexExtensions, skillNameFrom, type CodexExtensions } from "./commands";
 import { buildToolGuardFragment, toolGuardMembranePaths } from "./tool-guard-hook";
 import {
@@ -1396,7 +1402,7 @@ const CONTEXT_TRIM_NOTICE =
  * Agent-facing prompt text (not operator UI), so fixed English — same precedent as
  * BRANCH_RENAME_NOTICE and the critic spawn prompts.
  */
-const ENGINEERING_POSTURE =
+const ENGINEERING_POSTURE_BASE =
   "Standing engineering posture for every change — adopt it regardless of the task.\n" +
   "- Simplicity first: write the minimum code that solves the stated problem, nothing speculative — " +
   "no features beyond what was asked, no abstractions for single-use code, no unrequested " +
@@ -1405,7 +1411,15 @@ const ENGINEERING_POSTURE =
   "reformat, or polish adjacent code/comments; match existing style. Delete only what YOUR change " +
   "orphaned; surface pre-existing dead code rather than silently expanding the diff.\n" +
   "- Goal-driven execution: turn the task into explicit, verifiable success criteria up front, then " +
-  "loop until they actually pass — never declare work done before verifying against them.";
+  "loop until they actually pass";
+
+/** The posture's verification-ritual clause, dropped for the `self-review` prompt experiment's
+ *  treatment arm (src/prompt-experiments.ts). Control keeps the posture byte-identical. */
+const POSTURE_VERIFY_CLAUSE = " — never declare work done before verifying against them";
+
+function engineeringPosture(selfReviewAblated: boolean): string {
+  return `${ENGINEERING_POSTURE_BASE}${selfReviewAblated ? "" : POSTURE_VERIFY_CLAUSE}.`;
+}
 
 /**
  * Fixed, repo-independent standing guidance injected into every spawn (issue #347, sourced from
@@ -1568,19 +1582,29 @@ const PREVIEW_HINT_NOTICE =
  * research / issue-creation task isn't pushed to open a meaningless PR. Not user-facing chrome
  * (an instruction to the agent), so no i18n.
  */
-const AUTOPILOT_DIRECTIVE =
+const AUTOPILOT_DIRECTIVE_HEAD =
   "You are running unattended in Shepherd autopilot. Do not stop to ask for permission on " +
   "procedural or workflow steps — writing a spec or plan, committing, pushing, or opening a " +
   "pull request. Make a reasonable decision and keep going until the task's deliverable is " +
   "complete; for a code change that means verified local changes and an open PR (`gh pr create`). " +
   "Before committing, pushing, or opening the PR for a code change, run the relevant local " +
   "lint/check/test commands from the repository instructions for the files you touched, and fix " +
-  "failures before proceeding. Then self-review the diff you produced — read your own changes for " +
+  "failures before proceeding. ";
+/** Dropped for the `self-review` prompt experiment's treatment arm (src/prompt-experiments.ts). */
+const AUTOPILOT_SELF_REVIEW =
+  "Then self-review the diff you produced — read your own changes for " +
   "bugs, security issues, and quality defects and fix what you find BEFORE opening the PR; keep this " +
-  "to the code you changed, do not expand scope or add unrequested improvements. Before every push, " +
+  "to the code you changed, do not expand scope or add unrequested improvements. ";
+const AUTOPILOT_DIRECTIVE_TAIL =
+  "Before every push, " +
   "fetch origin and rebase onto your PR's base branch (never merge it in), then push with " +
   "`--force-with-lease`. Only stop to ask when " +
   "you hit a genuine product or requirements decision that only a human can make.";
+
+function autopilotDirective(selfReviewAblated: boolean): string {
+  const selfReview = selfReviewAblated ? "" : AUTOPILOT_SELF_REVIEW;
+  return AUTOPILOT_DIRECTIVE_HEAD + selfReview + AUTOPILOT_DIRECTIVE_TAIL;
+}
 
 /**
  * The structural epic-recognition contract (issue #1391), shared verbatim by the single-PR
@@ -2369,13 +2393,18 @@ const GOAL_SET_RE = /Goal set:/g;
 /** Steered into a planning session when its plan is approved and the operator hits Go (or an
  *  auto session auto-releases). Hands the agent from the grill/plan phase into execution. NOT i18n'd.
  *  When `draftMode` is true, appends the draft-PR note so the agent opens a draft PR. */
-const PLAN_GO_STEER_BASE =
+const PLAN_GO_STEER_HEAD =
   "Plan approved. Execute `.shepherd-plan.md` now, autonomously — implement it fully, commit, push, " +
   "and open a pull request (`gh pr create`). Before committing, pushing, or opening the PR, run the " +
   "relevant local lint/check/test commands from the repository instructions for the files you " +
-  "touched, and fix failures before proceeding. Then self-review the diff you produced — read your " +
+  "touched, and fix failures before proceeding. ";
+/** Dropped for the `self-review` prompt experiment's treatment arm (src/prompt-experiments.ts). */
+const PLAN_GO_SELF_REVIEW =
+  "Then self-review the diff you produced — read your " +
   "own changes for bugs, security issues, and quality defects and fix what you find before opening " +
-  "the PR; keep this to the code you changed, do not expand scope. Before every push, `git fetch " +
+  "the PR; keep this to the code you changed, do not expand scope. ";
+const PLAN_GO_STEER_TAIL =
+  "Before every push, `git fetch " +
   "origin` and rebase onto `origin/<base>` (the branch your PR targets; never merge it in), then push " +
   "with `--force-with-lease`. Don't re-litigate the plan;";
 const PLAN_GO_ATTENDED =
@@ -2466,13 +2495,14 @@ export function planGoSteer(
   draftMode: boolean,
   queue?: { agentProvider: AgentProvider },
   operatorEdits?: string,
-  release?: { agentProvider?: AgentProvider; automatic?: boolean },
+  release?: { agentProvider?: AgentProvider; automatic?: boolean; selfReviewAblated?: boolean },
 ): string {
   const decision =
     release?.agentProvider === "codex" && release.automatic
       ? "the interactive question rule ends for this unattended execution phase. If additional authorization is required, report the blocker and leave the dependent action pending."
       : PLAN_GO_ATTENDED;
-  const parts = [PLAN_GO_STEER_BASE, decision];
+  const selfReview = release?.selfReviewAblated ? "" : PLAN_GO_SELF_REVIEW;
+  const parts = [PLAN_GO_STEER_HEAD + selfReview + PLAN_GO_STEER_TAIL, decision];
   if (queue)
     parts.push(queue.agentProvider === "codex" ? PLAN_GO_QUEUE_CODEX : PLAN_GO_QUEUE_CLAUDE);
   if (draftMode) parts.push(DRAFT_PR_NOTE);
@@ -2480,7 +2510,7 @@ export function planGoSteer(
   return operatorEdits ? `${steer}\n\n${operatorEdits}` : steer;
 }
 
-/** The inverse of {@link PLAN_GO_STEER_BASE}: sent when a re-review of an edited plan requests
+/** The inverse of {@link planGoSteer}: sent when a re-review of an edited plan requests
  *  changes on a session that was already EXECUTING (#2224), returning it to the planning phase.
  *  Deliberately says nothing about the findings — applyChangesRequested steers those separately,
  *  immediately after, so this message stays true whether or not that steer lands. Work already
@@ -2542,6 +2572,7 @@ function primaryDirectiveBlock(
     landingRepair?: boolean;
     planGate?: "interactive" | "auto";
     operatorLanguage?: OperatorLanguage;
+    selfReviewAblated?: boolean;
   },
 ): PromptBlock | null {
   // Epic authoring is the highest-priority directive when set: like research it replaces the
@@ -2572,7 +2603,7 @@ function primaryDirectiveBlock(
     return taggedBlock("plan-gate-directive", variant);
   }
   if (autopilotActive) {
-    return taggedBlock("autopilot-directive", AUTOPILOT_DIRECTIVE);
+    return taggedBlock("autopilot-directive", autopilotDirective(opts.selfReviewAblated === true));
   }
   return null;
 }
@@ -2732,6 +2763,10 @@ function selfStatusBlocks(
  *  blocks form and the joined form can never drift in signature. */
 export interface ComposeSystemPromptOptions {
   auto?: boolean;
+  /** The session sits in the `self-review` prompt experiment's treatment arm
+   *  (src/prompt-experiments.ts): the posture and autopilot directive drop their verification-ritual
+   *  clauses. Absent/false → byte-identical to today. */
+  selfReviewAblated?: boolean;
   providerHandoffBootstrap?: boolean;
   research?: boolean;
   /** Pre-baked epic-authoring directive text (endpoint + session id), or null/absent when off.
@@ -2863,7 +2898,10 @@ export function composeSystemPromptBlocks(
   const claudeFamily = agentProvider !== "codex";
   const guard = claudeFamily && (opts.toolGuard ?? config.toolGuard);
   const skills = claudeFamily && (opts.agentSkills ?? agentSkillsAvailable());
-  const posture = taggedBlock("engineering-posture", ENGINEERING_POSTURE);
+  const posture = taggedBlock(
+    "engineering-posture",
+    engineeringPosture(opts.selfReviewAblated === true),
+  );
   const untrustedBoundary = taggedBlock("untrusted-content-boundary", UNTRUSTED_CONTENT_DIRECTIVE);
   const research = taggedBlock("research-first-notice", RESEARCH_FIRST_NOTICE);
   // Steer provenance sits directly behind the boundary it qualifies. Claude-family only: the
@@ -5249,6 +5287,7 @@ export class SessionService {
     profileOverride: string | null | undefined;
   }): string {
     const { input, sessionId } = args;
+    this.enrollPromptExperiments(args);
     const blocks = this.directiveBlocks(input, {
       sessionId,
       profileOverride: args.profileOverride,
@@ -5366,6 +5405,7 @@ export class SessionService {
             postgres,
           });
     return composeSystemPromptBlocks(autopilotActive, {
+      selfReviewAblated: this.selfReviewAblated(sessionId, ctx.agentProvider),
       providerHandoffBootstrap:
         !ctx.handoffDelivery && this.deps.store.providerHandoffHeld(sessionId),
       research: input.research,
@@ -5413,6 +5453,56 @@ export class SessionService {
       repoOn: postgresRepoOn(repoConfig.postgresMode),
       injected: session.host !== null && this.postgresInjects(session),
     };
+  }
+
+  /**
+   * Enroll a FRESH Claude spawn in every enabled prompt experiment (src/prompt-experiments.ts).
+   * Fresh = no sessions row yet: create() assembles the prompt before inserting it, while a
+   * provider replacement reuses the row — so a session spawned while an experiment was off is never
+   * enrolled mid-life. Like the prompt budget this is an instrument: a failure logs and the spawn
+   * proceeds with the control prompt.
+   */
+  private enrollPromptExperiments(args: {
+    sessionId: string;
+    agentProvider: AgentProvider;
+    planGateOn: boolean | undefined;
+    autopilotActive: boolean;
+  }): void {
+    if (args.agentProvider !== "claude") return;
+    try {
+      const enabled = parseEnabledExperiments(
+        this.deps.store.getSetting(PROMPT_EXPERIMENTS_SETTING),
+      );
+      if (enabled.length === 0 || this.deps.store.get(args.sessionId)) return;
+      const path: PromptExperimentPath =
+        args.planGateOn === true ? "plan-gate" : args.autopilotActive ? "autopilot" : "attended";
+      for (const experiment of enabled) {
+        this.deps.store.enrollPromptExperiment({
+          sessionId: args.sessionId,
+          experiment,
+          arm: armFor(args.sessionId, experiment),
+          path,
+          enrolledAt: Date.now(),
+        });
+      }
+    } catch (e) {
+      console.warn(`[prompt-experiments] enrollment failed: ${String(e)}`);
+    }
+  }
+
+  /** Whether this session's prompts drop the verification ritual: Claude sessions enrolled in the
+   *  `self-review` experiment's treatment arm. Reads the stored arm, never the live toggle. */
+  private selfReviewAblated(
+    sessionId: string,
+    agentProvider: AgentProvider | null | undefined,
+  ): boolean {
+    if ((agentProvider ?? "claude") !== "claude") return false;
+    try {
+      return this.deps.store.getPromptExperimentArm(sessionId, "self-review") === "treatment";
+    } catch (e) {
+      console.warn(`[prompt-experiments] arm lookup failed: ${String(e)}`);
+      return false;
+    }
   }
 
   /** Persist the per-block accounting for one spawn's assembled prompt (issue #1999). Never lets a
@@ -10232,6 +10322,7 @@ export class SessionService {
     const steer = planGoSteer(draftMode, queue, this.#releasedPlanEdits(gate), {
       agentProvider: s.agentProvider,
       automatic: opts.automatic,
+      selfReviewAblated: this.selfReviewAblated(s.id, s.agentProvider),
     });
     const effortSwitch = this.#goEffortSwitch(s);
     if (!samePlanApproval(this.deps.store.getPlanGateApproval(id), approval)) return false;

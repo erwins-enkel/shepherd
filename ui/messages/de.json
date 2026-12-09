@@ -9826,5 +9826,20 @@
   "agent_report_cat_environment": "Umgebung",
   "agent_report_cat_other": "Sonstiges",
   "feat_agent_problem_reports_title": "Agenten melden Harness-Probleme",
-  "feat_agent_problem_reports_body": "Agenten können jetzt Probleme melden, die sie nicht selbst beheben können — eine fehlende Datei, fehlerhafte Zugangsdaten, ein still scheiterndes Tool, ein blockierter Host. Ein MELDUNG-Chip erscheint an der Session; öffne ihn, um die Meldungen zu lesen und zu verwerfen. Agenten sehen außerdem, wie lange sie laufen und wo die Nutzung im Verhältnis zur Hold-Schwelle steht."
+  "feat_agent_problem_reports_body": "Agenten können jetzt Probleme melden, die sie nicht selbst beheben können — eine fehlende Datei, fehlerhafte Zugangsdaten, ein still scheiterndes Tool, ein blockierter Host. Ein MELDUNG-Chip erscheint an der Session; öffne ihn, um die Meldungen zu lesen und zu verwerfen. Agenten sehen außerdem, wie lange sie laufen und wo die Nutzung im Verhältnis zur Hold-Schwelle steht.",
+  "settings_prompt_experiment_self_review_label": "Experiment: Selbstprüfung weglassen",
+  "settings_prompt_experiment_self_review_hint": "A/B-Test für neue Claude-Sitzungen. Die Hälfte erhält Prompts ohne den Schritt „eigenen Diff selbst prüfen“; die andere Hälfte behält die heutigen Prompts.",
+  "settings_prompt_experiment_self_review_changes": "Sitzungen der Testgruppe verlieren den Satz „Diff vor dem PR selbst prüfen“ (Autopilot-Anweisung und Go-Nachricht des Plans) und die Klausel „Arbeit nie ohne Prüfung für fertig erklären“. Die Anweisung zu Lint/Check/Tests bleibt.",
+  "settings_prompt_experiment_save_failed": "Das Prompt-Experiment konnte nicht gespeichert werden. Bitte erneut versuchen.",
+  "tooltip_prompt_experiment_title": "Prompt-A/B-Experiment",
+  "tooltip_prompt_experiment_summary": "Misst, ob eine Prompt-Anweisung ihre Kosten wert ist, indem Sitzungen mit und ohne sie verglichen werden.",
+  "tooltip_prompt_experiment_changes": "Was sich ändert",
+  "tooltip_prompt_experiment_arms": "Wer welchen Prompt bekommt",
+  "tooltip_prompt_experiment_arms_body": "Jede neue Claude-Sitzung wird anhand ihrer ID 50/50 der Kontroll- oder Testgruppe zugeordnet. Sie behält diesen Prompt ihr ganzes Leben lang, auch nach dem Fortsetzen. Codex-Sitzungen und Sitzungen, die vor dem Einschalten gestartet wurden, nehmen nicht teil.",
+  "tooltip_prompt_experiment_cost": "Folge",
+  "tooltip_prompt_experiment_cost_body": "Die Hälfte deiner neuen Sitzungen läuft mit dem geänderten Prompt. Ausschalten stoppt neue Zuordnungen; laufende Sitzungen behalten ihren Start-Prompt.",
+  "tooltip_prompt_experiment_results": "Ergebnis lesen",
+  "tooltip_prompt_experiment_results_body": "Führe bun run experiment-report self-review im Shepherd-Checkout aus. Es vergleicht beide Gruppen bei Kosten, Kritiker-Runden, Kritiker-Befunden, erstem CI-Ergebnis, Plan-Review-Runden und Zeit bis zum PR. Ziel sind etwa 120 Sitzungen mit PR pro Gruppe.",
+  "feat_prompt_experiments_title": "Prompt-A/B-Experimente",
+  "feat_prompt_experiments_body": "Unter Einstellungen → Sitzung lässt sich jetzt eine Prompt-Änderung an neuen Claude-Sitzungen per A/B-Test prüfen. Das erste Experiment lässt die Selbstprüfung weg, und bun run experiment-report zeigt, ob das Kosten oder Qualität verändert."
 }

@@ -24,6 +24,7 @@
   import SettingRow from "./SettingRow.svelte";
   import SettingToggle from "./SettingToggle.svelte";
   import SettingsEgressBlock from "./SettingsEgressBlock.svelte";
+  import SettingsPromptExperimentsBlock from "./SettingsPromptExperimentsBlock.svelte";
   import "./settings-controls.css";
   import { toasts } from "#lib/toasts.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -661,6 +662,8 @@
     />
   {/snippet}
 </SettingRow>
+
+<SettingsPromptExperimentsBlock {payload} {query} />
 
 {#if restartOpen}
   <RestartShepherdDialog onclose={() => (restartOpen = false)} />

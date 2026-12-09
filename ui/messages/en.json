@@ -9826,5 +9826,20 @@
   "agent_report_cat_environment": "Environment",
   "agent_report_cat_other": "Other",
   "feat_agent_problem_reports_title": "Agents report harness problems",
-  "feat_agent_problem_reports_body": "Agents can now report problems they can't fix themselves — a missing file, a failing credential, a tool that fails silently, a blocked host. A REPORT chip shows on the session; open it to read the reports and dismiss them. Agents also see how long they've run and where usage stands against the hold threshold."
+  "feat_agent_problem_reports_body": "Agents can now report problems they can't fix themselves — a missing file, a failing credential, a tool that fails silently, a blocked host. A REPORT chip shows on the session; open it to read the reports and dismiss them. Agents also see how long they've run and where usage stands against the hold threshold.",
+  "settings_prompt_experiment_self_review_label": "Experiment: skip the self-review step",
+  "settings_prompt_experiment_self_review_hint": "A/B test for new Claude sessions. Half get prompts without the \"self-review your diff\" step; the other half keep today's prompts.",
+  "settings_prompt_experiment_self_review_changes": "Treatment sessions lose the \"self-review the diff before opening the PR\" sentence (autopilot directive and the plan's Go message) and the \"never declare work done before verifying\" clause. The lint/check/test instruction stays.",
+  "settings_prompt_experiment_save_failed": "Couldn't save the prompt experiment. Try again.",
+  "tooltip_prompt_experiment_title": "Prompt A/B experiment",
+  "tooltip_prompt_experiment_summary": "Measures whether one prompt instruction earns its cost, by comparing sessions with and without it.",
+  "tooltip_prompt_experiment_changes": "What changes",
+  "tooltip_prompt_experiment_arms": "Who gets which prompt",
+  "tooltip_prompt_experiment_arms_body": "Each new Claude session is assigned to control or treatment, 50/50, by its ID. It keeps that prompt for its whole life, across resumes. Codex sessions and sessions started before you turned this on are not included.",
+  "tooltip_prompt_experiment_cost": "Consequence",
+  "tooltip_prompt_experiment_cost_body": "Half of your new sessions run the variant prompt. Turning it off stops new enrollments; sessions already running keep the prompt they started with.",
+  "tooltip_prompt_experiment_results": "Reading the result",
+  "tooltip_prompt_experiment_results_body": "Run bun run experiment-report self-review in the Shepherd checkout. It compares both groups on cost, critic rounds, critic findings, first CI result, plan-review rounds and time to PR. Aim for about 120 sessions with a PR per group.",
+  "feat_prompt_experiments_title": "Prompt A/B experiments",
+  "feat_prompt_experiments_body": "Settings → Session can now A/B-test a prompt change on new Claude sessions. The first experiment drops the self-review step, and bun run experiment-report shows whether that changes cost or quality."
 }

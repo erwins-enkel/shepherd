@@ -1,4 +1,5 @@
 import { m } from "#lib/paraglide/messages.js";
+import { promptExperimentSearchRows } from "#lib/prompt-experiments.js";
 
 export const SETTINGS_SECTION_IDS = [
   "workspace",
@@ -207,6 +208,7 @@ function sessionRows(ctx: SessionRowsCtx): string[][] {
     [m.settings_fable_available_label(), m.settings_fable_available_hint()],
     [m.settings_tui_fullscreen_label(), m.settings_tui_fullscreen_hint()],
     [m.settings_tui_disable_mouse_label(), m.settings_tui_disable_mouse_hint()],
+    ...promptExperimentSearchRows(),
   ];
 }
 

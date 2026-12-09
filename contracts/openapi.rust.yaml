@@ -9982,6 +9982,18 @@ components:
             type: string
         upNextReadiness:
           type: boolean
+        promptExperiments:
+          description: Toggle one prompt A/B experiment; it applies from the next fresh spawn, and enrolled sessions keep their arm.
+          type: object
+          additionalProperties: false
+          required:
+            - id
+            - enabled
+          properties:
+            id:
+              type: string
+            enabled:
+              type: boolean
         tuiFullscreen:
           type: boolean
         tuiDisableMouse:

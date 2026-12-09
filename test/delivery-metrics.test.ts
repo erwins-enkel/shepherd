@@ -315,6 +315,15 @@ test("repeat incidents group signals by kind with distinct sessions", () => {
   expect(m.incidents.find((i) => i.kind === "critic")!.sessions).toBe(0);
 });
 
+test("agent problem reports never count as incidents", () => {
+  const s = mk();
+  seedTask(s, { id: "t1", createdAt: NOW - DAY, mergedAt: NOW - DAY });
+  s.addSignal({ repoPath: "/repos/alpha", sessionId: "t1", kind: "agent_report", payload: "{}" });
+  s.addSignal({ repoPath: "/repos/alpha", sessionId: "t1", kind: "stall", payload: "x" });
+  const m = build(s, "all");
+  expect(m.incidents.map((i) => i.kind)).toEqual(["stall"]);
+});
+
 test("only this task's spawns count toward its rounds", () => {
   const s = mk();
   seedTask(s, {

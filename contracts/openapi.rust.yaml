@@ -2539,6 +2539,58 @@ components:
           nullable: true
         updatedAt:
           type: integer
+    AgentReport:
+      type: object
+      additionalProperties: true
+      description: An agent's harness/environment problem report, filed with the `report_problem` MCP tool (src/agent-control.ts). Agent-authored text — render as plain text.
+      required:
+        - id
+        - category
+        - message
+        - detail
+        - ts
+      properties:
+        id:
+          type: string
+        category:
+          type: string
+        message:
+          type: string
+        detail:
+          type: string
+          nullable: true
+        ts:
+          type: integer
+    AgentReportMap:
+      type: object
+      additionalProperties:
+        type: array
+        items:
+          $ref: "#/components/schemas/AgentReport"
+      description: GET /api/agent-reports. Session id -> undismissed reports, oldest first. Absent means none.
+    AgentReportsDismissResult:
+      type: object
+      additionalProperties: true
+      required:
+        - dismissed
+      properties:
+        dismissed:
+          type: boolean
+          enum:
+            - true
+    SessionAgentReportsEvent:
+      type: object
+      additionalProperties: true
+      required:
+        - id
+        - reports
+      properties:
+        id:
+          type: string
+        reports:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentReport"
     SessionSpawnNoticesEvent:
       type: object
       additionalProperties: true
@@ -14313,6 +14365,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/agent-reports:
+    get:
+      operationId: listAgentReports
+      description: Every live session's undismissed agent problem reports in one read. Bootstraps the HUD badge.
+      responses:
+        "200":
+          description: Session id to reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentReportMap"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/agent-reports/{id}/dismiss:
+    post:
+      operationId: dismissAgentReports
+      description: Hide the session's current agent problem reports in the HUD. Later reports show again; history is kept.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Dismissed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentReportsDismissResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such session (or outside the token's repositories).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/sessions/{id}/reply:
     parameters:
       - name: id
@@ -20700,6 +20790,10 @@ x-shepherd-events:
     description: The session's clamp/refusal notices changed. Always the FULL current list.
     schema:
       $ref: "#/components/schemas/SessionSpawnNoticesEvent"
+  session:agent-reports:
+    description: The session's undismissed agent problem reports changed (new report or dismiss). Always the FULL current list.
+    schema:
+      $ref: "#/components/schemas/SessionAgentReportsEvent"
   session:subagents:
     description: The session's sub-agent roster changed. Always the FULL current roster.
     schema:

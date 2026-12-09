@@ -90,6 +90,7 @@
   import AutopilotBadge from "#lib/components/AutopilotBadge.svelte";
   import PlanGateBadge from "#lib/components/PlanGateBadge.svelte";
   import GhGrantBadge from "#lib/components/GhGrantBadge.svelte";
+  import AgentReportBadge from "#lib/components/AgentReportBadge.svelte";
   import GoalChip from "#lib/components/GoalChip.svelte";
   import { reviews, planGates, repoConfig } from "#lib/reviews.svelte.js";
   import { amendments } from "#lib/amendments.svelte.js";
@@ -3451,6 +3452,8 @@
         <!-- #4119: opt-in gh permissions granted to this sandboxed session; Revoke lives here. -->
         <GhGrantBadge {session} coach />
       {/if}
+      <!-- Harness problems the agent filed via `report_problem`; Dismiss lives here. -->
+      <AgentReportBadge sessionId={session.id} />
       <!-- #2596: the session's Claude Code /goal — held until Go while planning, or active. -->
       <GoalChip {session} coach />
       {#if !compact}

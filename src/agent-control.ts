@@ -48,6 +48,7 @@ import {
  * chrome), so no i18n — same precedent as the spawn directives in src/service.ts.
  */
 import { basename } from "node:path";
+import { effectiveAutopilot } from "./effective-autopilot";
 import type { CiDownloads } from "./ci-download";
 import { egressApplies, isSandboxProfile } from "./sandbox";
 import { pinnedVersionError, validateEpicDraft } from "./epic-author";
@@ -79,6 +80,7 @@ import type { PrCache } from "./pr-poller";
 import type { AddressedItemResult, ReviewFeedbackService } from "./review-feedback";
 import { MAX_REPLY_CHARS, reviewFeedbackResolveOn } from "./review-feedback-core";
 import type { RepoConfig, SessionStore } from "./store";
+import type { UsageLimits } from "./usage-limits";
 import type { BuildQueue, EpicDraft, PreviewReach, Session } from "./types";
 import type { SessionPhase } from "./session-phase";
 import { fenceUntrusted, randomFenceToken } from "./untrusted";
@@ -142,6 +144,16 @@ export interface AgentControlDeps {
   /** Where this session reaches Postgres (#4239): a host, or null when its sandbox can't (an
    *  egress-confined spawn that did not open the port). Absent ⇒ the host loopback. */
   postgresHost?: (sessionId: string) => Promise<string | null>;
+  /** Limits behind `self_status.resources`; absent ⇒ its usage/autopilot fields read null. */
+  resourceLimits?: ResourceLimits;
+}
+
+/** What `self_status.resources` reads beyond the session row. All reads are cached/in-memory. */
+export interface ResourceLimits {
+  usage: () => Pick<UsageLimits, "session5h" | "week" | "stale" | "subscriptionOnly" | "providers">;
+  /** Usage % at which Shepherd holds new spawns; null when the hold is off. */
+  holdPct: () => number | null;
+  autopilotStepCap: () => number;
 }
 
 /** `self_status.preview`: the HUD's `PreviewReach` plus the dev port the slot proxies to. */
@@ -435,8 +447,135 @@ function applySelfStatus(deps: AgentControlDeps, sessionId: string): ApplyResult
       github: deps.githubBackoff ? githubBudget(deps.githubBackoff(), Date.now()) : null,
       preview: deps.previewOf?.(sessionId) ?? null,
       egressBlocked: deps.egressBlocked?.(sessionId) ?? null,
+      resources: resourcesBlock(deps, s, Date.now()),
     },
   };
+}
+
+const isoAt = (ms: number) => new Date(ms).toISOString();
+
+/** `self_status.usage`: the session provider's 5h/week windows next to Shepherd's hold threshold. */
+function usageBlock(limits: ResourceLimits, provider: Session["agentProvider"]) {
+  const all = limits.usage();
+  if (all.subscriptionOnly) return null;
+  const src =
+    (provider ?? "claude") === "codex" ? all.providers?.find((p) => p.provider === "codex") : all;
+  if (!src || (!src.session5h && !src.week)) return null;
+  return {
+    session5hPct: src.session5h?.pct ?? null,
+    session5hResetAt: src.session5h ? isoAt(src.session5h.resetAt) : null,
+    weekPct: src.week?.pct ?? null,
+    weekResetAt: src.week ? isoAt(src.week.resetAt) : null,
+    holdPct: limits.holdPct(),
+    stale: src.stale,
+  };
+}
+
+/**
+ * `self_status.resources`: the real limits a session can plan around. Shepherd sets no wall-clock
+ * deadline, so `deadline` is an explicit null rather than an absent field the agent would guess at.
+ */
+function resourcesBlock(deps: AgentControlDeps, s: Session, now: number) {
+  const since = s.createdAt;
+  const limits = deps.resourceLimits;
+  const autopilotOn =
+    effectiveAutopilot(s, deps.store.getRepoConfig(s.repoPath).autopilotEnabled) && !s.plain;
+  const budget = s.scheduleId ? deps.store.scheduleBudget(s.id) : null;
+  return {
+    runningSince: isoAt(since),
+    elapsedMin: Math.max(0, Math.floor((now - since) / 60_000)),
+    deadline: null,
+    autopilot:
+      limits && autopilotOn ? { step: s.autopilotStepCount, cap: limits.autopilotStepCap() } : null,
+    budget: budget && { tokenBudget: budget.tokenBudget, tokensUsed: budget.tokensUsed },
+    usage: limits ? usageBlock(limits, s.agentProvider) : null,
+  };
+}
+
+// ── report_problem ───────────────────────────────────────────────────────────
+
+const AGENT_REPORT_CATEGORIES = [
+  "missing_file",
+  "credential",
+  "tool_failure",
+  "egress",
+  "environment",
+  "other",
+] as const;
+export type AgentReportCategory = (typeof AGENT_REPORT_CATEGORIES)[number];
+/** Reports one session may ever file — bounds an agent stuck in a reporting loop. */
+const AGENT_REPORT_CAP = 20;
+const MAX_REPORT_MESSAGE_CHARS = 500;
+const MAX_REPORT_DETAIL_CHARS = 2000;
+
+/** One agent problem report as the HUD and its event carry it. */
+export interface AgentReport {
+  id: string;
+  category: AgentReportCategory;
+  message: string;
+  detail: string | null;
+  ts: number;
+}
+
+/** Parse stored `agent_report` signals; a row with an unreadable payload is skipped. */
+export function toAgentReports(rows: { id: string; payload: string; ts: number }[]): AgentReport[] {
+  const out: AgentReport[] = [];
+  for (const r of rows) {
+    try {
+      const p = JSON.parse(r.payload) as Partial<AgentReport>;
+      if (typeof p.message !== "string") continue;
+      const category = AGENT_REPORT_CATEGORIES.includes(p.category as AgentReportCategory)
+        ? (p.category as AgentReportCategory)
+        : "other";
+      out.push({ id: r.id, category, message: p.message, detail: p.detail ?? null, ts: r.ts });
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
+
+/** The `session:agent-reports` event: always the session's FULL visible list. */
+export const AGENT_REPORTS_EVENT = "session:agent-reports";
+
+function applyReportProblem(
+  deps: AgentControlDeps,
+  sessionId: string,
+  args: Record<string, unknown>,
+): ApplyResult<unknown> {
+  const category = args.category;
+  if (!AGENT_REPORT_CATEGORIES.includes(category as AgentReportCategory))
+    return {
+      ok: false,
+      status: 400,
+      error: `category must be one of ${AGENT_REPORT_CATEGORIES.join(", ")}`,
+    };
+  const message = typeof args.message === "string" ? args.message.trim() : "";
+  if (!message || message.length > MAX_REPORT_MESSAGE_CHARS)
+    return { ok: false, status: 400, error: `message must be 1–${MAX_REPORT_MESSAGE_CHARS} chars` };
+  if (args.detail !== undefined && typeof args.detail !== "string")
+    return { ok: false, status: 400, error: "detail must be a string" };
+  const detail = typeof args.detail === "string" ? args.detail.trim() : "";
+  if (detail.length > MAX_REPORT_DETAIL_CHARS)
+    return { ok: false, status: 400, error: `detail must be ≤${MAX_REPORT_DETAIL_CHARS} chars` };
+  const s = deps.store.get(sessionId);
+  if (!s) return { ok: false, status: 404, error: "session not found" };
+  const visible = toAgentReports(deps.store.listAgentReports(sessionId));
+  if (visible.some((r) => r.category === category && r.message === message))
+    return { ok: true, data: { status: "duplicate" } };
+  if (deps.store.countAgentReports(sessionId) >= AGENT_REPORT_CAP)
+    return { ok: false, status: 409, error: "report cap reached for this session" };
+  deps.store.addSignal({
+    repoPath: s.repoPath,
+    sessionId,
+    kind: "agent_report",
+    payload: JSON.stringify({ category, message, ...(detail && { detail }) }),
+  });
+  deps.events?.emit(AGENT_REPORTS_EVENT, {
+    id: sessionId,
+    reports: toAgentReports(deps.store.listAgentReports(sessionId)),
+  });
+  return { ok: true, data: { status: "reported" } };
 }
 
 // ── login request (#2882) ────────────────────────────────────────────────────
@@ -870,9 +1009,37 @@ const SELF_STATUS: McpTool = {
     "link to hand the operator, `preview.devPort` the server it proxies (scratchpad servers " +
     "included); it lives on a Shepherd slot port, never your dev port. `egressBlocked` lists " +
     "hosts the sandbox egress allowlist blocked for you (null = no egress firewall): don't retry " +
-    "them, ask the operator to allow them." +
+    "them, ask the operator to allow them. `resources` shows how long you have run, that there " +
+    "is no wall-clock deadline, any autopilot step cap or scheduled token budget, and the usage " +
+    "window next to `holdPct`, where Shepherd stops starting new work." +
     READ_NOTE,
   inputSchema: { type: "object", properties: {}, additionalProperties: false },
+};
+
+const REPORT_PROBLEM: McpTool = {
+  name: "report_problem",
+  description:
+    "Tell the operator about a problem in Shepherd's harness or your environment that blocks or " +
+    "degrades this task and that you can't fix yourself: a missing file, a failing credential, a " +
+    "tool that fails silently, a blocked host. The report shows on this session in Shepherd's " +
+    "HUD. It does not wait for an answer: carry on as far as you can. Not for product or " +
+    "requirements questions (ask the operator) or bugs in the repository's own code.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      category: { type: "string", enum: [...AGENT_REPORT_CATEGORIES] },
+      message: {
+        type: "string",
+        description: `What happened, in one or two sentences (≤${MAX_REPORT_MESSAGE_CHARS} chars).`,
+      },
+      detail: {
+        type: "string",
+        description: `Optional evidence: the command, error output, path (≤${MAX_REPORT_DETAIL_CHARS} chars).`,
+      },
+    },
+    required: ["category", "message"],
+    additionalProperties: false,
+  },
 };
 
 /** The Operator Assistant's `repo_automation`, for an agent session (#4315): same applier, but
@@ -1153,7 +1320,7 @@ function toolsFor(caps: AgentCapabilities): McpTool[] {
   if (caps.buildQueue) tools.push(QUEUE_WRITE, QUEUE_STEP);
   if (caps.epicDraft) tools.push(EPIC_DRAFT);
   if (caps.sessionRead)
-    tools.push(SESSIONS_LIST, SESSIONS_SHOW, SELF_STATUS, SESSION_REPO_AUTOMATION);
+    tools.push(SESSIONS_LIST, SESSIONS_SHOW, SELF_STATUS, SESSION_REPO_AUTOMATION, REPORT_PROBLEM);
   if (caps.browserLogin) tools.push(BROWSER_REQUEST_LOGIN);
   if (caps.scheduleNoop) tools.push(SCHEDULE_NOOP);
   if (caps.ciDownload) tools.push(CI_DOWNLOAD);
@@ -1404,6 +1571,7 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
   sessions_list: (deps, id) => applySessionsList(deps, id),
   sessions_show: (deps, id, args) => applySessionsShow(deps, id, args),
   self_status: (deps, id) => applySelfStatus(deps, id),
+  report_problem: (deps, id, args) => applyReportProblem(deps, id, args),
   browser_request_login: (deps, id, args, signal) =>
     applyBrowserRequestLogin(deps, id, args, signal),
   schedule_noop: (deps, id, args) => applyScheduleNoop(deps, id, args),

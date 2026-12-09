@@ -636,6 +636,8 @@ import {
   applyQueueWrite,
   handleMcpRequest,
   type AgentControlDeps,
+  AGENT_REPORTS_EVENT,
+  toAgentReports,
   type ApplyResult,
   type GithubBackoff,
 } from "./agent-control";
@@ -3143,6 +3145,32 @@ function handleSpawnNotices({ req, parts, deps }: Ctx): Response | null {
     if (kind !== "plan" && kind !== "review") return json({ error: "bad kind" }, 400);
     const cleared = deps.spawnNotices?.retry(parts[2], kind) ?? false;
     return json({ cleared });
+  }
+  return null;
+}
+
+// GET  /api/agent-reports                     — undismissed agent problem reports, by session id
+// POST /api/agent-reports/:sessionId/dismiss   — hide that session's current reports in the HUD
+//
+// Reports are `agent_report` signals an agent filed through the `report_problem` MCP tool. Dismiss
+// moves a per-session watermark; the signal rows stay as history.
+function handleAgentReports({ req, parts, deps, token }: Ctx): Response | null {
+  if (parts[0] !== "api" || parts[1] !== "agent-reports") return null;
+  if (req.method === "GET" && !parts[2]) {
+    const snap = Object.fromEntries(
+      Object.entries(deps.store.snapshotAgentReports()).map(([id, rows]) => [
+        id,
+        toAgentReports(rows),
+      ]),
+    );
+    return json(tokenMap(token, deps, snap));
+  }
+  if (req.method === "POST" && parts[2] && parts[3] === "dismiss" && !parts[4]) {
+    const id = parts[2];
+    if (!tokenSessionAllowed(token, deps, id) || !deps.store.dismissAgentReports(id, Date.now()))
+      return json({ error: "session not found" }, 404);
+    deps.events.emit(AGENT_REPORTS_EVENT, { id, reports: [] });
+    return json({ dismissed: true });
   }
   return null;
 }
@@ -10466,6 +10494,11 @@ function mcpDeps(deps: AppDeps): AgentControlDeps {
     sessionPhase: (s) => sessionPhases(deps).phaseOf(s),
     egressBlocked: (id) => deps.egress?.blockedHosts(id) ?? null,
     postgresHost: (id) => deps.service.postgresHostFor(id),
+    resourceLimits: {
+      usage: () => deps.usageLimits.limits(Date.now()),
+      holdPct: () => (config.usageHoldEnabled ? config.usageHoldPct : null),
+      autopilotStepCap: () => config.autopilotStepCap,
+    },
     ciDownloads: ciDownloadsFor(deps),
     scheduleNoop: {
       hasLocalWork,
@@ -16970,6 +17003,7 @@ const ROUTE_HANDLERS = [
   handleReviews,
   handlePlanGates,
   handleSpawnNotices,
+  handleAgentReports,
   handleRecaps,
   handleSteeringReport,
   handleAmendments,

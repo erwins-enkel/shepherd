@@ -11,6 +11,7 @@ import type {
   RepoAgentProviderSetting,
   SpawnNotice,
   SpawnNoticeKind,
+  AgentReport,
   ReviewFeedbackMode,
   PostgresMode,
 } from "./types";
@@ -27,6 +28,7 @@ import {
   getPlanGates,
   getPlanGatesInflight,
   getSpawnNotices,
+  getAgentReports,
   getRepoConfig,
   putRepoConfig,
 } from "./api";
@@ -394,6 +396,38 @@ class SpawnNoticeStore {
   }
 }
 export const spawnNotices = new SpawnNoticeStore();
+
+/** Undismissed agent problem reports per session (`report_problem` MCP tool). Like the spawn
+ *  notices, the WS event always carries the FULL list, so an empty array clears the session. */
+export class AgentReportStore {
+  map = $state<Record<string, AgentReport[]>>({});
+
+  bootstrap(map: Record<string, AgentReport[]>) {
+    this.map = map;
+  }
+
+  async load() {
+    try {
+      this.bootstrap(await getAgentReports());
+    } catch {
+      /* best-effort; `session:agent-reports` events still populate it */
+    }
+  }
+
+  apply(id: string, reports: AgentReport[]) {
+    if (reports.length) this.map = setKey(this.map, id, reports);
+    else this.drop(id);
+  }
+
+  for(id: string): AgentReport[] {
+    return this.map[id] ?? [];
+  }
+
+  drop(id: string) {
+    if (id in this.map) this.map = dropKey(this.map, id);
+  }
+}
+export const agentReports = new AgentReportStore();
 
 /** Which per-repo overlay map RepoConfigStore.write() updates optimistically for each patch field.
  *  A field without one (the preview script) is PUT + ingest only. */

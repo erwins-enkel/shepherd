@@ -216,6 +216,7 @@ const SESSION_EVENTS = new Set([
   "session:critic-activity",
   "session:plangate-activity",
   "session:spawn-notices",
+  "session:agent-reports",
   "session:amendments",
   "session:subagents",
   "session:artifacts",

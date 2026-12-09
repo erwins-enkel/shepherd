@@ -1814,7 +1814,9 @@ export type SignalKind =
   | "untrusted_author"
   | "evidence_repo_mismatch"
   | "target_repo_unregistered"
-  | "update_call";
+  | "update_call"
+  /** An agent reported a harness/environment problem via the `report_problem` MCP tool. */
+  | "agent_report";
 
 export interface Signal {
   id: string;

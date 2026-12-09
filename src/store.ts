@@ -8136,6 +8136,52 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       .all(sessionId, limit) as Signal[];
   }
 
+  /** One session's agent problem reports the operator has not dismissed, oldest first. */
+  listAgentReports(sessionId: string): Signal[] {
+    return this.db
+      .query(
+        `SELECT g.id, g.repoPath, g.sessionId, g.kind, g.payload, g.ts FROM signals g
+         JOIN sessions s ON s.id = g.sessionId
+         WHERE g.sessionId = ? AND g.kind = 'agent_report'
+           AND g.ts > COALESCE(s.agentReportsDismissedAt, 0)
+         ORDER BY g.ts, g.rowid`,
+      )
+      .all(sessionId) as Signal[];
+  }
+
+  /** Every session's undismissed agent problem reports, keyed by session id (bootstrap). */
+  snapshotAgentReports(): Record<string, Signal[]> {
+    const rows = this.db
+      .query(
+        `SELECT g.id, g.repoPath, g.sessionId, g.kind, g.payload, g.ts FROM signals g
+         JOIN sessions s ON s.id = g.sessionId
+         WHERE g.kind = 'agent_report' AND s.archivedAt IS NULL
+           AND g.ts > COALESCE(s.agentReportsDismissedAt, 0)
+         ORDER BY g.sessionId, g.ts, g.rowid`,
+      )
+      .all() as Signal[];
+    const out: Record<string, Signal[]> = {};
+    for (const r of rows) (out[r.sessionId as string] ??= []).push(r);
+    return out;
+  }
+
+  /** Count of ALL agent problem reports a session ever filed (dismissed included) — the cap. */
+  countAgentReports(sessionId: string): number {
+    const row = this.db
+      .query(`SELECT COUNT(*) AS n FROM signals WHERE sessionId = ? AND kind = 'agent_report'`)
+      .get(sessionId) as { n: number };
+    return row.n;
+  }
+
+  /** Hide a session's current agent problem reports from the HUD; later reports show again. */
+  dismissAgentReports(sessionId: string, now: number): boolean {
+    const res = this.db.run(`UPDATE sessions SET agentReportsDismissedAt = ? WHERE id = ?`, [
+      now,
+      sessionId,
+    ]);
+    return res.changes > 0;
+  }
+
   /** In-window signal tally by kind across every repo (#2151 R1's repeat-incident indicator).
    *  `sessions` counts DISTINCT non-null sessionIds, which is what separates one thrashing task
    *  from a class of problem recurring across many. Aggregated in SQL so the read stays bounded
@@ -8503,6 +8549,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       if (!cols.some((c) => c.name === name)) this.db.run(`ALTER TABLE sessions ADD COLUMN ${ddl}`);
     };
     add("model", `model TEXT`);
+    // Agent problem reports (`agent_report` signals) at or before this are dismissed in the HUD.
+    add("agentReportsDismissedAt", `agentReportsDismissedAt INTEGER`);
     add("effort", `effort TEXT`);
     // Observed runtime identity (#1823) — what the agent ACTUALLY ran, read out of its
     // transcript/rollout by the poller. Distinct from `model`/`effort` above, which are what the

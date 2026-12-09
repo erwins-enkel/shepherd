@@ -14,6 +14,7 @@
   import ClaudeShipBadge from "../ClaudeShipBadge.svelte";
   import BuildQueueBadge from "../BuildQueueBadge.svelte";
   import PlanGateBadge from "../PlanGateBadge.svelte";
+  import AgentReportBadge from "../AgentReportBadge.svelte";
   import GoalChip from "../GoalChip.svelte";
   import AutopilotBadge from "../AutopilotBadge.svelte";
   import MachineBadge from "../MachineBadge.svelte";
@@ -281,6 +282,8 @@
       interactive={badgesInteractive}
     />
     <GoalChip {session} compact />
+    <!-- Harness problems the agent filed via `report_problem`; read + dismiss in the HUD header. -->
+    <AgentReportBadge sessionId={session.id} interactive={false} />
     {#if quotaKind && quotaKind !== "plan"}
       <span
         class="badge quota-stalled"

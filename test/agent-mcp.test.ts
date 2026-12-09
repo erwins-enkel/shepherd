@@ -119,7 +119,13 @@ function toolPayload(outcome: Awaited<ReturnType<typeof handleMcpRequest>>): {
 
 // ── tool catalog ─────────────────────────────────────────────────────────────
 
-const READ_TOOLS = ["sessions_list", "sessions_show", "self_status", "repo_automation"];
+const READ_TOOLS = [
+  "sessions_list",
+  "sessions_show",
+  "self_status",
+  "repo_automation",
+  "report_problem",
+];
 
 test("no build queue and no epic authoring → only the read tools (#2485)", () => {
   const { deps, sessionId } = harness();
@@ -1877,5 +1883,137 @@ describe("postgres_request", () => {
     const out = toolPayload(await call(deps, h.sessionId, "postgres_request", {}));
     expect(out.isError).toBe(true);
     expect(JSON.stringify(out.payload)).toContain("port is already allocated");
+  });
+});
+
+// ── self_status.resources + report_problem ───────────────────────────────────
+
+const resourceLimits = (over: Partial<NonNullable<AgentControlDeps["resourceLimits"]>> = {}) => ({
+  usage: () => ({
+    session5h: { pct: 42, resetAt: Date.UTC(2026, 11, 9, 15) },
+    week: { pct: 61, resetAt: Date.UTC(2026, 11, 12) },
+    stale: false,
+    subscriptionOnly: false,
+  }),
+  holdPct: () => 80,
+  autopilotStepCap: () => 10,
+  ...over,
+});
+
+test("self_status.resources: elapsed time, explicit null deadline, null limits without deps", async () => {
+  const { deps, sessionId, store } = harness();
+  const created = store.get(sessionId)!.createdAt;
+  const { payload } = toolPayload(await call(deps, sessionId, "self_status", {}));
+  expect(payload.resources).toEqual({
+    runningSince: new Date(created).toISOString(),
+    elapsedMin: expect.any(Number),
+    deadline: null,
+    autopilot: null,
+    budget: null,
+    usage: null,
+  });
+});
+
+test("self_status.resources: usage windows + hold threshold, autopilot step cap", async () => {
+  const { deps, sessionId, store } = harness();
+  store.setAutopilotState(sessionId, { enabled: true, stepCount: 3 });
+  const withLimits: AgentControlDeps = { ...deps, resourceLimits: resourceLimits() };
+  const { payload } = toolPayload(await call(withLimits, sessionId, "self_status", {}));
+  expect(payload.resources.autopilot).toEqual({ step: 3, cap: 10 });
+  expect(payload.resources.usage).toEqual({
+    session5hPct: 42,
+    session5hResetAt: "2026-12-09T15:00:00.000Z",
+    weekPct: 61,
+    weekResetAt: "2026-12-12T00:00:00.000Z",
+    holdPct: 80,
+    stale: false,
+  });
+});
+
+test("self_status.resources: api-key mode reads usage null; autopilot off reads null", async () => {
+  const { deps, sessionId } = harness();
+  const withLimits: AgentControlDeps = {
+    ...deps,
+    resourceLimits: resourceLimits({
+      usage: () => ({ session5h: null, week: null, stale: false, subscriptionOnly: true }),
+    }),
+  };
+  const { payload } = toolPayload(await call(withLimits, sessionId, "self_status", {}));
+  expect(payload.resources.usage).toBeNull();
+  expect(payload.resources.autopilot).toBeNull();
+});
+
+describe("report_problem", () => {
+  test("stores an agent_report signal and emits the full visible list", async () => {
+    const { deps, sessionId, store, emitted } = harness();
+    const r = toolPayload(
+      await call(deps, sessionId, "report_problem", {
+        category: "credential",
+        message: "  gh auth fails with 401  ",
+        detail: "gh api user → HTTP 401",
+      }),
+    );
+    expect(r).toEqual({ isError: false, payload: { status: "reported" } });
+    const [row] = store.listAgentReports(sessionId);
+    expect(JSON.parse(row!.payload)).toEqual({
+      category: "credential",
+      message: "gh auth fails with 401",
+      detail: "gh api user → HTTP 401",
+    });
+    expect(emitted.at(-1)).toEqual({
+      event: "session:agent-reports",
+      data: {
+        id: sessionId,
+        reports: [
+          {
+            id: row!.id,
+            category: "credential",
+            message: "gh auth fails with 401",
+            detail: "gh api user → HTTP 401",
+            ts: row!.ts,
+          },
+        ],
+      },
+    });
+  });
+
+  test("rejects a bad category, an empty or oversized message, a non-string detail", async () => {
+    const { deps, sessionId, store } = harness();
+    for (const args of [
+      { category: "nope", message: "x" },
+      { category: "other", message: "   " },
+      { category: "other", message: "x".repeat(501) },
+      { category: "other", message: "x", detail: 5 },
+      { category: "other", message: "x", detail: "d".repeat(2001) },
+    ])
+      expect(toolPayload(await call(deps, sessionId, "report_problem", args)).isError).toBe(true);
+    expect(store.listAgentReports(sessionId)).toEqual([]);
+  });
+
+  test("an identical visible report is a duplicate, not a new row", async () => {
+    const { deps, sessionId, store } = harness();
+    const args = { category: "egress", message: "registry.npmjs.org blocked" };
+    await call(deps, sessionId, "report_problem", args);
+    const again = toolPayload(await call(deps, sessionId, "report_problem", args));
+    expect(again.payload).toEqual({ status: "duplicate" });
+    expect(store.listAgentReports(sessionId).length).toBe(1);
+  });
+
+  test("refuses past the per-session cap", async () => {
+    const { deps, sessionId } = harness();
+    for (let i = 0; i < 20; i++)
+      await call(deps, sessionId, "report_problem", { category: "other", message: `m${i}` });
+    const over = toolPayload(
+      await call(deps, sessionId, "report_problem", { category: "other", message: "m20" }),
+    );
+    expect(over.isError).toBe(true);
+  });
+
+  test("a plain session cannot call it", async () => {
+    const { deps, sessionId } = harness({ plain: true });
+    const body = (
+      await call(deps, sessionId, "report_problem", { category: "other", message: "x" })
+    ).body as { error?: { code: number } };
+    expect(body.error?.code).toBe(-32602);
   });
 });

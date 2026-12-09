@@ -73,13 +73,13 @@ function contextOf(r: ParsedRecord): number {
   return r.input + r.cacheRead + r.cacheWrite5m + r.cacheWrite1h;
 }
 
-interface RawLine {
+export interface RawLine {
   type?: unknown;
   isSidechain?: unknown;
   message?: { content?: unknown };
 }
 
-function parseRaw(line: string): RawLine | null {
+export function parseRaw(line: string): RawLine | null {
   const t = line.trim();
   if (!t) return null;
   try {
@@ -91,7 +91,7 @@ function parseRaw(line: string): RawLine | null {
 }
 
 /** A main-thread user turn's text (string content, or its text blocks), else null. */
-function userText(o: RawLine): string | null {
+export function userText(o: RawLine): string | null {
   if (o.type !== "user" || o.isSidechain === true) return null;
   const c = o.message?.content;
   if (typeof c === "string") return c;
@@ -102,7 +102,7 @@ function userText(o: RawLine): string | null {
     .join(" ");
 }
 
-function steerStartsWith(text: string, marker: string): boolean {
+export function steerStartsWith(text: string, marker: string): boolean {
   return text.trim().replace(PASTE_WRAPPER, "").startsWith(marker);
 }
 

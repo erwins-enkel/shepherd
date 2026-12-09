@@ -21,6 +21,13 @@ export interface ExperimentSessionRow {
   execUnits: number | null;
   /** Tokens spent by this session's critic and plan-review runs (reviewer_spawns). */
   reviewerTokens: number;
+  /** Critic / plan-review runs that reached an outcome, and how many of those ended in `error` (no
+   *  parseable verdict, among others). Runs without an outcome (superseded, capacity-interrupted,
+   *  failed to spawn) say nothing about the prompt and count in neither. */
+  criticRuns: number;
+  criticErrors: number;
+  planReviewRuns: number;
+  planReviewErrors: number;
   /** Critic (PR review) runs, and how many requested changes. */
   reviews: number;
   changesRequested: number;
@@ -43,6 +50,8 @@ export interface ArmSummary {
   execN: number;
   execGeomean: number | null;
   reviewerTokensMean: number | null;
+  criticErrors: Rate;
+  planReviewErrors: Rate;
   criticRounds: number | null;
   firstVerdictChanges: Rate;
   changesShare: Rate;
@@ -91,6 +100,9 @@ function geomean(xs: number[]): number | null {
 
 const rate = (hits: number, of: number): Rate => ({ hits, of });
 
+const sum = (rows: ExperimentSessionRow[], f: (r: ExperimentSessionRow) => number): number =>
+  rows.reduce((a, r) => a + f(r), 0);
+
 export function summarizeArm(rows: ExperimentSessionRow[]): ArmSummary {
   const pr = rows.filter((r) => r.prOpened);
   const units = positive(rows.map((r) => r.units));
@@ -108,6 +120,14 @@ export function summarizeArm(rows: ExperimentSessionRow[]): ArmSummary {
     execN: exec.length,
     execGeomean: geomean(exec),
     reviewerTokensMean: mean(rows.map((r) => r.reviewerTokens)),
+    criticErrors: rate(
+      sum(rows, (r) => r.criticErrors),
+      sum(rows, (r) => r.criticRuns),
+    ),
+    planReviewErrors: rate(
+      sum(rows, (r) => r.planReviewErrors),
+      sum(rows, (r) => r.planReviewRuns),
+    ),
     criticRounds: mean(pr.map((r) => r.reviews)),
     firstVerdictChanges: rate(
       verdicts.filter((r) => r.firstVerdict === "changes_requested").length,
@@ -216,6 +236,18 @@ export function compareArms(rows: ExperimentSessionRow[]): MetricRow[] {
         ),
         0,
       ),
+    },
+    {
+      metric: "critic runs ending in error",
+      control: pct(c.criticErrors),
+      treatment: pct(t.criticErrors),
+      diff: ppCell(proportionDiff(c.criticErrors, t.criticErrors)),
+    },
+    {
+      metric: "plan-review runs ending in error",
+      control: pct(c.planReviewErrors),
+      treatment: pct(t.planReviewErrors),
+      diff: ppCell(proportionDiff(c.planReviewErrors, t.planReviewErrors)),
     },
     {
       metric: "critic rounds per PR",

@@ -3,6 +3,7 @@ import { ingressConfig } from "../scripts/heavy-slot.mjs";
 import { codexLaunchMarker } from "../src/codex-session-id";
 import { describe, test, expect, spyOn } from "bun:test";
 import { armFor, PROMPT_EXPERIMENTS_SETTING } from "../src/prompt-experiments";
+import { deboost } from "../src/prompt-deboost";
 import {
   mkdtempSync,
   mkdirSync,
@@ -5764,6 +5765,86 @@ test("resume keeps the stored arm and never enrolls a session mid-life", async (
   await svc.resume(unenrolled.id);
   expect(store.getPromptExperimentArm(unenrolled.id, "self-review")).toBeNull();
   expect(sysPrompt(calls.argv!)).toContain(VERIFY_CLAUSE);
+});
+
+// ── boosters prompt experiment (src/prompt-experiments.ts, src/prompt-deboost.ts) ──────────────
+
+const POSTURE_CAPS = "Delete only what YOUR change orphaned";
+const POSTURE_PLAIN = "Delete only what your change orphaned";
+
+test("composeSystemPromptBlocks: the boosters treatment de-boosts every block but the untrusted boundary and bootstrap", () => {
+  const opts = { planGate: "interactive" as const, bootstrap: "BOOTSTRAP: NEVER skip P1." };
+  const control = composeSystemPromptBlocks(true, opts);
+  const treated = composeSystemPromptBlocks(true, { ...opts, boostersAblated: true });
+  expect(treated.map((b) => b.name)).toEqual(control.map((b) => b.name));
+  expect(control.map((b) => b.name)).toEqual(
+    expect.arrayContaining(["untrusted-content-boundary", "bootstrap-directive"]),
+  );
+  for (const [i, b] of treated.entries()) {
+    const exempt = b.name === "untrusted-content-boundary" || b.name === "bootstrap-directive";
+    expect(b.text).toBe(exempt ? control[i]!.text : deboost(control[i]!.text));
+  }
+  expect(treated.some((b, i) => b.text !== control[i]!.text)).toBe(true);
+  expect(composeSystemPromptBlocks(true, { ...opts, boostersAblated: false })).toEqual(control);
+});
+
+test("create enrolls both experiments independently and assembles the boosters arm", async () => {
+  const store = new SessionStore(":memory:");
+  store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify(["self-review", "boosters"]));
+  const captured: { argv?: string[] } = {};
+  const svc = new SessionService(injectDeps(store, captured) as any);
+  const seen = new Set<string>();
+  for (let i = 0; i < 24 && seen.size < 2; i++) {
+    const s = await svc.create({
+      repoPath: "/repo",
+      baseBranch: "main",
+      prompt: "do the thing",
+      model: null,
+      images: [],
+    });
+    expect(store.getPromptExperimentArm(s.id, "self-review")).toBe(armFor(s.id, "self-review"));
+    const arm = store.getPromptExperimentArm(s.id, "boosters");
+    expect(arm).toBe(armFor(s.id, "boosters"));
+    seen.add(arm!);
+    expect(sysPrompt(captured.argv!)).toContain(arm === "treatment" ? POSTURE_PLAIN : POSTURE_CAPS);
+  }
+  expect([...seen].sort()).toEqual(["control", "treatment"]);
+});
+
+test("resume keeps a boosters treatment arm", async () => {
+  const store = new SessionStore(":memory:");
+  const calls: { argv?: string[] } = {};
+  const svc = new SessionService({
+    transcriptExists: () => true,
+    store,
+    namer: async () => "x",
+    worktree: {
+      create: () => ({}) as any,
+      ensureBaseRef: async () => {},
+      remove: () => {},
+      branchExists: () => false,
+    } as any,
+    herdr: {
+      start: async (_n: string, cwd: string, argv: string[]) => {
+        calls.argv = inlineSpawnFiles(argv);
+        return { terminalId: "term_new", cwd, agentStatus: "working" } as any;
+      },
+      listAsync: async () => [],
+      stop: async () => {},
+      send: () => {},
+    } as any,
+  });
+  const treated = resumable(store);
+  store.enrollPromptExperiment({
+    sessionId: treated.id,
+    experiment: "boosters",
+    arm: "treatment",
+    path: "attended",
+    enrolledAt: 1,
+  });
+  await svc.resume(treated.id);
+  expect(sysPrompt(calls.argv!)).toContain(POSTURE_PLAIN);
+  expect(sysPrompt(calls.argv!)).not.toContain(POSTURE_CAPS);
 });
 
 test("create omits the autopilot directive when the repo has autopilot off", async () => {

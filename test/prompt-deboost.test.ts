@@ -255,3 +255,44 @@ describe("reviewer prompts in the treatment arm", () => {
     expect(treated).toContain(PLAN);
   });
 });
+
+describe("system prompt in the treatment arm", () => {
+  const epicAuthoring = (agentProvider: "claude" | "codex") =>
+    epicAuthoringDirective({ sessionId: "s", baseUrl: "http://x", agentProvider });
+  const buildQueue = (agentProvider: "claude" | "codex", autopilot: boolean) =>
+    buildQueueDirective({ sessionId: "s", baseUrl: "http://x", autopilot, agentProvider });
+  const base = { toolGuard: false, agentSkills: false };
+  const shapes = [
+    { planGate: "interactive", buildQueue: buildQueue("claude", false), previewHint: true },
+    { planGate: "auto", buildQueue: buildQueue("codex", true), draftMode: true, trimmed: true },
+    {
+      branchRename: true,
+      epicIntent: true,
+      scheduled: true,
+      postgres: "worktree",
+      postgresTool: true,
+    },
+    { research: true, postgres: "injected" },
+    { epicAuthoring: epicAuthoring("claude") },
+    { epicAuthoring: epicAuthoring("codex"), agentProvider: "codex" },
+    { landingRepair: true, postgres: "no-tool" },
+    { mergeTrain: true, postgres: "shared-checkout", operatorLanguage: "de" },
+  ] as const;
+
+  for (const [i, shape] of shapes.entries()) {
+    for (const autopilot of [false, true]) {
+      test(`shape ${i} (autopilot ${autopilot}): no emphasis caps outside the allowlist`, () => {
+        const blocks = composeSystemPromptBlocks(autopilot, {
+          ...base,
+          ...shape,
+          boostersAblated: true,
+        });
+        const text = blocks
+          .filter((b) => b.name !== "untrusted-content-boundary")
+          .map((b) => b.text)
+          .join("\n\n");
+        expect(strayCaps(text, [])).toEqual([]);
+      });
+    }
+  }
+});

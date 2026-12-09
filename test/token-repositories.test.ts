@@ -68,6 +68,9 @@ test("repository policy: method and full leaf must match, including normalized s
     kind: "session",
     id: "abc",
   });
+  // Agent problem reports: the map is filtered, a dismiss is scoped to its session's repository.
+  expect(policy("GET", "/api/agent-reports")).toEqual({ kind: "collection" });
+  expect(policy("POST", "/api/agent-reports/abc/dismiss")).toEqual({ kind: "session", id: "abc" });
   expect(policy("GET", "/api/dispatches/k1")).toEqual({ kind: "dispatch", id: "k1" });
   expect(policy("DELETE", "/api/dispatches/k1")).toEqual({ kind: "dispatch", id: "k1" });
   for (const [method, path] of [
@@ -91,6 +94,8 @@ test("repository policy: method and full leaf must match, including normalized s
     ["GET", "/api/sessions/abc/question-answers/k1/x"],
     ["POST", "/api/sessions/abc/question-answers/k1"],
     ["POST", "/api/review-feedback/pending"],
+    ["GET", "/api/agent-reports/abc/dismiss"],
+    ["POST", "/api/agent-reports/abc/dismiss/extra"],
     // #4293: a repository token cannot widen a session's tools.
     ["POST", "/api/sessions/abc/artifact"],
   ] as const)

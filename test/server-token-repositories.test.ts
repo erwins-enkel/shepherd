@@ -975,3 +975,23 @@ test("attention report references respect repository grants without Forge or wri
     (await request(token, `/api/sessions/${own}/reply`, "POST", { text: "private" })).status,
   ).toBe(403);
 });
+
+test("agent reports: a repository token reads and dismisses only its own repository's reports", async () => {
+  const [own, foreign] = sessions as [(typeof sessions)[0], (typeof sessions)[0]];
+  for (const s of [own, foreign])
+    deps.store.addSignal({
+      repoPath: s.repoPath,
+      sessionId: s.id,
+      kind: "agent_report",
+      payload: JSON.stringify({ category: "other", message: "m" }),
+    });
+  const token = mint("full", [a]).token;
+  const list = await request(token, "/api/agent-reports");
+  expect(list.status).toBe(200);
+  expect(Object.keys(await list.json())).toEqual([own.id]);
+  expect((await request(token, `/api/agent-reports/${own.id}/dismiss`, "POST")).status).toBe(200);
+  expect((await request(token, `/api/agent-reports/${foreign.id}/dismiss`, "POST")).status).toBe(
+    404,
+  );
+  expect(deps.store.listAgentReports(foreign.id).length).toBe(1);
+});

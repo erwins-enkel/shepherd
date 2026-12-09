@@ -249,6 +249,12 @@ describe("reviewer prompts in the treatment arm", () => {
 });
 
 describe("system prompt in the treatment arm", () => {
+  // Held constant across arms (service.ts DEBOOST_EXEMPT_BLOCKS); service.test.ts pins the set.
+  const SYSTEM_EXEMPT = new Set([
+    "untrusted-content-boundary",
+    "steer-provenance-notice",
+    "bootstrap-directive",
+  ]);
   const epicAuthoring = (agentProvider: "claude" | "codex") =>
     epicAuthoringDirective({ sessionId: "s", baseUrl: "http://x", agentProvider });
   const buildQueue = (agentProvider: "claude" | "codex", autopilot: boolean) =>
@@ -280,7 +286,7 @@ describe("system prompt in the treatment arm", () => {
           boostersAblated: true,
         });
         const text = blocks
-          .filter((b) => b.name !== "untrusted-content-boundary")
+          .filter((b) => !SYSTEM_EXEMPT.has(b.name))
           .map((b) => b.text)
           .join("\n\n");
         expect(strayCaps(text, [])).toEqual([]);

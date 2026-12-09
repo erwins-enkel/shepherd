@@ -383,7 +383,7 @@ never enrolled. Turning an experiment off stops new enrollments only.
 | Experiment    | Treatment changes |
 | ------------- | ----------------- |
 | `self-review` | Drops the "self-review the diff before opening the PR" sentence (autopilot directive and plan-gate Go message) and the posture's "never declare work done before verifying" clause. The lint/check/test instruction stays. |
-| `boosters`    | Lowers ALL-CAPS emphasis (NEVER, MUST, ONLY, STOP, …) to normal case in the spawn directives and in the session's critic and plan-review prompts, and lets a few rules state their reason (`src/prompt-deboost.ts`). Acronyms, contract tokens, section labels, the untrusted-content boundary, steers and quoted data (task, plan, prior findings, fenced content) stay as written. |
+| `boosters`    | Lowers ALL-CAPS emphasis (NEVER, MUST, ONLY, STOP, …) to normal case in the spawn directives and in the session's critic and plan-review prompts, and lets a few rules state their reason (`src/prompt-deboost.ts`). Acronyms, contract tokens, section labels, the untrusted-content boundary and steer-provenance notice, steers and quoted data (task, plan, prior findings, fenced content) stay as written. |
 
 Compare the arms with `bun run experiment-report <experiment> [--since YYYY-MM-DD] [--md]`.
 It opens the live DB read-only and reports, per arm: task cost-units, post-Go execution

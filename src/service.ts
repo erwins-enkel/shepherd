@@ -2771,7 +2771,8 @@ export interface ComposeSystemPromptOptions {
    *  clauses. Absent/false → byte-identical to today. */
   selfReviewAblated?: boolean;
   /** The session sits in the `boosters` prompt experiment's treatment arm: every block except the
-   *  untrusted-content boundary and the bootstrap directive is de-boosted (src/prompt-deboost.ts).
+   *  untrusted-content boundary, the steer-provenance notice and the bootstrap directive is
+   *  de-boosted (src/prompt-deboost.ts).
    *  Absent/false → byte-identical to today. */
   boostersAblated?: boolean;
   providerHandoffBootstrap?: boolean;
@@ -2963,10 +2964,12 @@ export function composeSystemPromptBlocks(
   return deboostBlocks(blocks, opts.boostersAblated === true);
 }
 
-/** Blocks the `boosters` treatment leaves as written: the untrusted-content boundary (a security
- *  rule, held constant across arms) and the bootstrap directive (outside the experiment). */
+/** Blocks the `boosters` treatment leaves as written: the untrusted-content boundary and the
+ *  steer-provenance notice (security rules on what counts as data vs. an operator message, held
+ *  constant across arms), and the bootstrap directive (outside the experiment). */
 const DEBOOST_EXEMPT_BLOCKS: ReadonlySet<string> = new Set([
   "untrusted-content-boundary",
+  "steer-provenance-notice",
   "bootstrap-directive",
 ]);
 

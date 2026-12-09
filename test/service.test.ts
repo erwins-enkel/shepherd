@@ -5772,16 +5772,19 @@ test("resume keeps the stored arm and never enrolls a session mid-life", async (
 const POSTURE_CAPS = "Delete only what YOUR change orphaned";
 const POSTURE_PLAIN = "Delete only what your change orphaned";
 
-test("composeSystemPromptBlocks: the boosters treatment de-boosts every block but the untrusted boundary and bootstrap", () => {
+test("composeSystemPromptBlocks: the boosters treatment de-boosts every block but the untrusted boundary, steer provenance and bootstrap", () => {
   const opts = { planGate: "interactive" as const, bootstrap: "BOOTSTRAP: NEVER skip P1." };
   const control = composeSystemPromptBlocks(true, opts);
   const treated = composeSystemPromptBlocks(true, { ...opts, boostersAblated: true });
   expect(treated.map((b) => b.name)).toEqual(control.map((b) => b.name));
-  expect(control.map((b) => b.name)).toEqual(
-    expect.arrayContaining(["untrusted-content-boundary", "bootstrap-directive"]),
-  );
+  const exemptNames = [
+    "untrusted-content-boundary",
+    "steer-provenance-notice",
+    "bootstrap-directive",
+  ];
+  expect(control.map((b) => b.name)).toEqual(expect.arrayContaining(exemptNames));
   for (const [i, b] of treated.entries()) {
-    const exempt = b.name === "untrusted-content-boundary" || b.name === "bootstrap-directive";
+    const exempt = exemptNames.includes(b.name);
     expect(b.text).toBe(exempt ? control[i]!.text : deboost(control[i]!.text));
   }
   expect(treated.some((b, i) => b.text !== control[i]!.text)).toBe(true);

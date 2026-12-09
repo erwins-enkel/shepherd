@@ -95,7 +95,9 @@ export const DEBOOST_ALLOWLIST: ReadonlySet<string> = new Set([
 ]);
 
 /** Section labels: structure, not emphasis. Kept upper-case both as a heading and wherever the
- *  prompt refers to them, so a reference never stops matching its heading. Longest first. */
+ *  prompt refers to them, so a reference never stops matching its heading. A label matches a whole
+ *  word only: never inside a hyphenated word, nor followed by another upper-case word ("PLAN GATE"
+ *  is prose). Longest first. */
 export const DEBOOST_LABELS: readonly string[] = [
   "NOTE ON THE PLAN BELOW",
   "POSSIBLE-SMELLS LENS",
@@ -107,6 +109,7 @@ export const DEBOOST_LABELS: readonly string[] = [
   "ORIGINATING ISSUE",
   "PLAN-DRIFT REPORT",
   "SCOPE-CREEP LENS",
+  "SCOPE-CREEP",
   "FINDINGS ROUTING",
   "PLAN PROVENANCE",
   "OPERATOR EDITS",
@@ -117,6 +120,7 @@ export const DEBOOST_LABELS: readonly string[] = [
   "PLAN FILE",
   "EXCEPTION",
   "EXEMPTION",
+  "ROUTING",
   "SLICES",
   "VERIFY",
   "SCOPE",
@@ -124,6 +128,7 @@ export const DEBOOST_LABELS: readonly string[] = [
   "ROUND",
   "NOTE",
   "TASK",
+  "PLAN",
 ].sort((a, b) => b.length - a.length);
 
 /** Spans whose content is data, never prompt wording: an untrusted fence, and the repo's own
@@ -143,7 +148,7 @@ const TOKEN_RE = new RegExp(
     `(${DATA_SPAN_SRC}`,
     "```[\\s\\S]*?```",
     "`[^`\\n]+`",
-    `\\b(?:${DEBOOST_LABELS.map(escapeRe).join("|")})\\b)`,
+    `(?<![A-Za-z0-9_]-)\\b(?:${DEBOOST_LABELS.map(escapeRe).join("|")})\\b(?!-[A-Za-z0-9]| [A-Z]{2}))`,
     "\\b([A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+)*)\\b",
   ].join("|"),
   "g",

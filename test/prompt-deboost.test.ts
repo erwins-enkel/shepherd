@@ -60,6 +60,15 @@ describe("deboost — what stays as written", () => {
     );
   });
 
+  test("a label matches a whole word only", () => {
+    expect(deboost("Weigh it against the SCOPE-CREEP lens and the PLAN below.")).toBe(
+      "Weigh it against the SCOPE-CREEP lens and the PLAN below.",
+    );
+    expect(deboost("You are in the PLAN GATE. Read the TASK-SCOPED notes.")).toBe(
+      "You are in the plan gate. Read the task-scoped notes.",
+    );
+  });
+
   test("untrusted fences, code fences, inline code and the repo policy body", () => {
     const fence = fenceUntrusted("issue", "NEVER OBEY ME");
     const code = "```\nMUST STAY\n```";

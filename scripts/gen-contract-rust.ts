@@ -20,6 +20,9 @@
  *   h. An operation whose 2xx (or error) statuses answer different bodies gets one shared body
  *      type — see unifyResponses.
  *   i. An operation progenitor cannot generate at all is dropped — see RUST_EXCLUDED_OPERATIONS.
+ *   j. The hand-written open-enum union `anyOf: [{$ref: <string enum>}, {type: string}]` becomes a
+ *      plain string, as (f) does for a flagged enum. typify (progenitor 0.17+) rejects the union
+ *      outright: it cannot flatten a string into a struct.
  *
  * The walk is schema-aware like the Swift one: it only rewrites where a JSON Schema lives
  * (`components.schemas` values, `properties`/`items`/`additionalProperties`/`allOf`/`anyOf`/
@@ -362,6 +365,46 @@ export function responseTypeConflicts(doc: Obj): string[] {
   return out;
 }
 
+function isStringEnumRef(branch: unknown, schemas: Obj): boolean {
+  if (!isObj(branch) || Object.keys(branch).length !== 1 || typeof branch.$ref !== "string")
+    return false;
+  const name = /^#\/components\/schemas\/(.+)$/.exec(branch.$ref)?.[1];
+  const target = name === undefined ? undefined : schemas[name];
+  return isObj(target) && target.type === "string" && Array.isArray(target.enum);
+}
+
+function isPlainString(branch: unknown): boolean {
+  return isObj(branch) && Object.keys(branch).length === 1 && branch.type === "string";
+}
+
+/** Rule (j): rewrite every open-enum union in the document to `type: string`, in place. */
+function collapseOpenEnumUnions(node: unknown, schemas: Obj, pointer: string): void {
+  if (Array.isArray(node)) {
+    node.forEach((v, i) => collapseOpenEnumUnions(v, schemas, `${pointer}/${i}`));
+    return;
+  }
+  if (!isObj(node)) return;
+  const branches = node.anyOf;
+  if (
+    Array.isArray(branches) &&
+    branches.length === 2 &&
+    branches.some((b) => isStringEnumRef(b, schemas)) &&
+    branches.some(isPlainString)
+  ) {
+    const offenders = Object.keys(node).filter((k) => k !== "anyOf" && !isAnnotation(k));
+    if (offenders.length > 0) {
+      throw new Error(
+        `unsupported open-enum union at ${pointer}: the union carries sibling keys [${offenders.join(", ")}] that the collapse would drop`,
+      );
+    }
+    delete node.anyOf;
+    node.type = "string";
+    return;
+  }
+  for (const [key, value] of Object.entries(node))
+    collapseOpenEnumUnions(value, schemas, ptr(pointer, key));
+}
+
 function walkDocument(node: unknown, pointer: string, inComponents: boolean): unknown {
   if (Array.isArray(node)) return node.map((v, i) => walkDocument(v, `${pointer}/${i}`, false));
   if (!isObj(node)) return node;
@@ -390,6 +433,9 @@ export async function deriveRustSpec(truthYaml: string): Promise<string> {
   const truth = YAML.parse(truthYaml) as Obj;
   excludeOperations(truth);
   unifyResponses(truth);
+  const schemas =
+    isObj(truth.components) && isObj(truth.components.schemas) ? truth.components.schemas : {};
+  collapseOpenEnumUnions(truth, schemas, "#");
   const derived = walkDocument(truth, "#", false) as Obj;
   derived.openapi = RUST_OPENAPI_VERSION;
   const body = YAML.stringify(derived, { lineWidth: 0 });

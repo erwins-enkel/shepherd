@@ -170,6 +170,7 @@ contract.
 | `const: v`                                            | `enum: [v]`                                                     |
 | `null` inside an `enum` array                         | dropped (nullability rides on `nullable`)                       |
 | `x-shepherd-open-enum: true`                          | the `enum` list dropped: a plain string                         |
+| `anyOf: [{$ref: <Name>Known}, {type: string}]`        | a plain string (typify cannot flatten a string into a struct)   |
 | differing bodies across one operation's 2xx or errors | one `<OperationId>Success`/`Error` `oneOf` component            |
 
 **Open enums are plain strings.** typify's generated enums are closed, so an unknown member would

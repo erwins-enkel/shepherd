@@ -43,6 +43,30 @@ export function armFor(sessionId: string, experiment: PromptExperimentId): Promp
   return (digest[0]! & 1) === 1 ? "treatment" : "control";
 }
 
+/** The one store read every prompt site needs. */
+export interface PromptArmReader {
+  getPromptExperimentArm(
+    sessionId: string,
+    experiment: PromptExperimentId,
+  ): PromptExperimentArm | null;
+}
+
+/** Whether `sessionId` was enrolled in `experiment`'s treatment arm. Reads the stored arm, never the
+ *  live toggle. A lookup failure reads as control (with a warning): the arm is an instrument, never a
+ *  reason to fail a prompt. */
+export function storedTreatment(
+  store: PromptArmReader,
+  sessionId: string,
+  experiment: PromptExperimentId,
+): boolean {
+  try {
+    return store.getPromptExperimentArm(sessionId, experiment) === "treatment";
+  } catch (e) {
+    console.warn(`[prompt-experiments] arm lookup failed: ${String(e)}`);
+    return false;
+  }
+}
+
 /** The enabled ids from the stored setting. Unknown ids and malformed JSON read as "none". */
 export function parseEnabledExperiments(raw: string | null): PromptExperimentId[] {
   if (raw === null) return [];

@@ -61,6 +61,7 @@ import {
   type ClampRecord,
 } from "./prompt-fit";
 import { type PromptLine, renderPromptLines, verbatim } from "./prompt-deboost";
+import { storedTreatment } from "./prompt-experiments";
 import { UNTRUSTED_CONTENT_DIRECTIVE, fenceUntrusted } from "./untrusted";
 import { amendmentBlock, type TaskAmendment } from "./task-amendments";
 import { diffLines, operatorEditsReviewerBlock, standingOperatorEdits } from "./plan-provenance";
@@ -623,6 +624,7 @@ export interface PlanGateServiceDeps extends MembraneSeams {
     | "getSpawnNotice"
     | "bumpSpawnNoticeSteers"
     | "clearSpawnNotice"
+    | "getPromptExperimentArm"
   >;
   /** `readAsync` is OPTIONAL and used on the no-verdict error path only (see `logReviewerTail`),
    *  so a driver stub without it degrades to today's silent behaviour rather than failing. */
@@ -1124,6 +1126,8 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
       this.deps.store.listPlanRevisions(session.id),
       fullPlan,
     );
+    // The plan reviewer of a `boosters` treatment session reads the de-boosted wording.
+    const boostersAblated = storedTreatment(this.deps.store, session.id, "boosters");
     return (plan, planClamped = false) =>
       planReviewPrompt(
         taskPrompt,
@@ -1142,6 +1146,7 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
           // A clamped CURRENT plan can elide exactly the changed span that makes a point a
           // regression, so the reviewer could not classify origins: no enforced wording either.
           baseline: baseline && !planClamped,
+          boostersAblated,
         },
       );
   }

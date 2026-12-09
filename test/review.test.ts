@@ -54,6 +54,7 @@ async function withAuth<T>(
 }
 import type { GitForge, GitState, PrComment, PrStatus } from "../src/forge/types";
 import type { Session, ReviewVerdict } from "../src/types";
+import { UNTRUSTED_CONTENT_DIRECTIVE } from "../src/untrusted";
 
 function session(over: Partial<Session> = {}): Session {
   return {
@@ -244,6 +245,7 @@ function makeDeps(
       // #2225: the operator's standing task amendments. Default none — an un-amended session is
       // the ordinary case and keeps every prompt assertion here byte-identical.
       listActiveTaskAmendments: () => opts.amendments ?? [],
+      getPromptExperimentArm: () => null,
       // #3518: no operator plan edits by default.
       listPlanRevisions: () => opts.planRevisions ?? [],
       getReview: (id: string) => reviews[id] ?? null,
@@ -5062,6 +5064,28 @@ test("tab baseline: repeated critic runs (finalize + forget) leave zero open tab
 // ── #1948: the effective round briefed to the PR critic, at the service seam ───────────────────
 
 const criticPrompt = (started: any[]) => started[0]!.argv.at(-1) as string;
+
+// ── boosters prompt experiment: the critic reads its task session's stored arm ─────────────────
+
+test("boosters: a treatment session's critic gets de-boosted wording; control stays as is", async () => {
+  const run = async (arm: "treatment" | "control" | null) => {
+    const { deps: d, started } = makeDeps({});
+    const asked: string[] = [];
+    d.store.getPromptExperimentArm = (id: string, experiment: string) => {
+      asked.push(`${id}:${experiment}`);
+      return experiment === "boosters" ? arm : null;
+    };
+    await new ReviewService(d as any).consider(session(), OPEN_GREEN);
+    return { prompt: criticPrompt(started), asked };
+  };
+  const control = await run(null);
+  expect((await run("control")).prompt).toBe(control.prompt);
+  const treated = await run("treatment");
+  expect(treated.asked).toEqual([`${session().id}:boosters`]);
+  expect(control.prompt).toContain("Judge ONLY whether");
+  expect(treated.prompt).toContain("Judge only whether");
+  expect(treated.prompt).toContain(UNTRUSTED_CONTENT_DIRECTIVE);
+});
 
 test("#1948: a first review briefs round 1 of the cap", async () => {
   const { deps: d, started } = makeDeps({ cap: 8 });

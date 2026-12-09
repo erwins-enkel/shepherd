@@ -137,6 +137,7 @@ import {
   PROMPT_EXPERIMENTS_SETTING,
   type PromptExperimentId,
   type PromptExperimentPath,
+  storedTreatment,
 } from "./prompt-experiments";
 import { deboost } from "./prompt-deboost";
 import { readCodexExtensions, skillNameFrom, type CodexExtensions } from "./commands";
@@ -5520,12 +5521,7 @@ export class SessionService {
     experiment: PromptExperimentId,
   ): boolean {
     if ((agentProvider ?? "claude") !== "claude") return false;
-    try {
-      return this.deps.store.getPromptExperimentArm(sessionId, experiment) === "treatment";
-    } catch (e) {
-      console.warn(`[prompt-experiments] arm lookup failed: ${String(e)}`);
-      return false;
-    }
+    return storedTreatment(this.deps.store, sessionId, experiment);
   }
 
   /** Persist the per-block accounting for one spawn's assembled prompt (issue #1999). Never lets a

@@ -82,13 +82,6 @@ const REWRITE_SOURCES: Record<string, () => string> = {
   "single-pr-restatement": () => singlePrBlock(),
   "epic-draft-no-writes": () =>
     epicAuthoringDirective({ sessionId: "s", baseUrl: "http://x", agentProvider: "claude" }),
-  "build-queue-important": () =>
-    buildQueueDirective({
-      sessionId: "s",
-      baseUrl: "http://x",
-      autopilot: false,
-      agentProvider: "codex",
-    }),
   "critic-finding-path-why": () => reviewPrompt("abc", "task", [], [], null, null),
   "plan-findings-why": () => planReviewPrompt("task", "plan"),
 };
@@ -113,11 +106,10 @@ describe("BOOSTER_REWRITES", () => {
     });
   }
 
-  test("treatment of the epic-authoring directive and the build queue holds no rewritten emphasis", () => {
+  test("treatment of the epic-authoring directive holds no rewritten emphasis", () => {
     const epic = deboost(REWRITE_SOURCES["epic-draft-no-writes"]!());
     expect(epic).toContain("- No GitHub writes: don't run `gh issue create`/`gh issue edit`");
     expect(epic).not.toContain("HARD RULE");
-    expect(deboost(REWRITE_SOURCES["build-queue-important"]!())).not.toContain("IMPORTANT");
   });
 });
 

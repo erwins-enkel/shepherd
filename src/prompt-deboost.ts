@@ -54,12 +54,6 @@ export const BOOSTER_REWRITES: readonly BoosterRewrite[] = [
       "endpoint, or open a pull request.",
   },
   {
-    // buildQueueDirective(): an IMPORTANT label on a sentence that already says why.
-    id: "build-queue-important",
-    from: "IMPORTANT: ids you assign yourself",
-    to: "Ids you assign yourself",
-  },
-  {
     // critic-core scopeAndOutputTail(): the path-prefix rule never said what the path is for
     // (scopeFindings drops out-of-diff paths; the Diff tab routes by the same classifier).
     id: "critic-finding-path-why",

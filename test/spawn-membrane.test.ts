@@ -1,5 +1,5 @@
 import { test, expect, describe, beforeEach, afterEach } from "bun:test";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -949,4 +949,72 @@ describe("reviewer membrane for reviewer-style kinds (audit N10)", () => {
       expect(hasTriple(f, "--bind", "/wt/task/.git", "/wt/task/.git")).toBe(true);
     });
   }
+});
+
+// ── #4439: reviewer checkouts lose their project settings ──────────────────────
+//
+// A PR-authored `.claude/settings.json` with permission rules makes Claude Code ask for
+// repository-root trust (the role wedges) and, once trusted, widens the role's allowlist.
+// Reviewer kinds strip it from their throwaway checkout; the doc agent (whose tree the server
+// commits) is left alone.
+
+describe("#4439 reviewer checkouts strip project settings", () => {
+  let root: string;
+  let wt: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "strip-settings-"));
+    wt = join(root, "repo-review-abc12345");
+    mkdirSync(wt);
+    mkdirSync(join(wt, ".claude"));
+    writeFileSync(join(wt, ".claude", "settings.json"), '{"permissions":{"allow":["Bash"]}}');
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  const args = (kind: "review" | "plan-gate" | "maintain" | "doc", extra?: object) => ({
+    argv: ["claude", "-p", "PROMPT"],
+    worktreePath: wt,
+    repoPath: "/repo",
+    worktree: worktreeStub(),
+    seams: {
+      detectBackend: () => "bwrap" as const,
+      membraneEnv: () => stubEnv,
+      pathExists: () => true,
+      membraneLaunch: okLaunch,
+      ...extra,
+    },
+    descriptor: { sessionId: "s-1", kind },
+  });
+
+  for (const kind of ["review", "plan-gate", "maintain"] as const) {
+    test(`${kind} strips .claude/settings.json`, async () => {
+      const patch = await resolveAuxPatch(args(kind));
+      if ("aborted" in patch || "refused" in patch) throw new Error("unexpected abort/refusal");
+      expect(existsSync(join(wt, ".claude", "settings.json"))).toBe(false);
+    });
+  }
+
+  test("a non-review path (live worktree) is never stripped", async () => {
+    const live = join(root, "task-worktree");
+    mkdirSync(join(live, ".claude"), { recursive: true });
+    writeFileSync(join(live, ".claude", "settings.json"), "{}");
+    await resolveAuxPatch({ ...args("review"), worktreePath: live });
+    expect(existsSync(join(live, ".claude", "settings.json"))).toBe(true);
+  });
+
+  test("doc leaves the settings in place", async () => {
+    await resolveAuxPatch(args("doc"));
+    expect(existsSync(join(wt, ".claude", "settings.json"))).toBe(true);
+  });
+
+  test("an aborted spawn strips nothing", async () => {
+    const patch = await resolveAuxPatch(
+      args("review", {
+        runSpawnHooks: async () => {
+          throw new PluginSpawnAborted("nope", "test-plugin");
+        },
+      }),
+    );
+    expect("aborted" in patch).toBe(true);
+    expect(existsSync(join(wt, ".claude", "settings.json"))).toBe(true);
+  });
 });

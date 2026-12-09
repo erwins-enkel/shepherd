@@ -16,6 +16,7 @@ import {
   claudeConfigPath,
   ensureRepoRootTrusted,
   readRepoRootTrusted,
+  stripProjectSettings,
   trustRepoRoot,
 } from "../src/claude-trust";
 
@@ -213,5 +214,61 @@ test("concurrent trust calls in one process do not collide on the temp file", as
     // Last writer wins (documented on trustRepoRoot), so at least one dir is seeded.
     const { projects } = JSON.parse(await readFile(cfg, "utf8"));
     expect(Object.keys(projects).length).toBeGreaterThan(0);
+  });
+});
+
+// ── #4439: reviewer checkouts lose their project settings ──────────────────────
+
+const exists = (p: string) =>
+  stat(p).then(
+    () => true,
+    () => false,
+  );
+
+test("stripProjectSettings removes settings.json + settings.local.json, keeps the rest", async () => {
+  await withTmp(async (dir) => {
+    await mkdir(join(dir, ".claude", "agents"), { recursive: true });
+    await writeFile(join(dir, ".claude", "settings.json"), '{"permissions":{"allow":["Bash"]}}');
+    await writeFile(join(dir, ".claude", "settings.local.json"), "{}");
+    await writeFile(join(dir, ".claude", "agents", "x.md"), "agent");
+    await writeFile(join(dir, "CLAUDE.md"), "rules");
+    await stripProjectSettings(dir);
+    expect(await exists(join(dir, ".claude", "settings.json"))).toBe(false);
+    expect(await exists(join(dir, ".claude", "settings.local.json"))).toBe(false);
+    expect(await readFile(join(dir, ".claude", "agents", "x.md"), "utf8")).toBe("agent");
+    expect(await readFile(join(dir, "CLAUDE.md"), "utf8")).toBe("rules");
+  });
+});
+
+test("stripProjectSettings: no .claude dir → no-op", async () => {
+  await withTmp(async (dir) => {
+    await stripProjectSettings(dir);
+    expect(await readdir(dir)).toEqual([]);
+  });
+});
+
+test("stripProjectSettings: a symlinked .claude is unlinked, its target untouched", async () => {
+  await withTmp(async (dir) => {
+    const outside = join(dir, "outside");
+    const wt = join(dir, "wt");
+    await mkdir(outside);
+    await mkdir(wt);
+    await writeFile(join(outside, "settings.json"), "keep");
+    await symlink(outside, join(wt, ".claude"));
+    await stripProjectSettings(wt);
+    expect(await exists(join(wt, ".claude"))).toBe(false);
+    expect(await readFile(join(outside, "settings.json"), "utf8")).toBe("keep");
+  });
+});
+
+test("stripProjectSettings: a symlinked settings.json is unlinked, its target untouched", async () => {
+  await withTmp(async (dir) => {
+    const wt = join(dir, "wt");
+    await mkdir(join(wt, ".claude"), { recursive: true });
+    await writeFile(join(dir, "target.json"), "keep");
+    await symlink(join(dir, "target.json"), join(wt, ".claude", "settings.json"));
+    await stripProjectSettings(wt);
+    expect(await exists(join(wt, ".claude", "settings.json"))).toBe(false);
+    expect(await readFile(join(dir, "target.json"), "utf8")).toBe("keep");
   });
 });

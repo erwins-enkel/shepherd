@@ -3,7 +3,15 @@ import { reviewPrompt } from "../src/critic-core";
 import { parseEpicBody } from "../src/epic-parse";
 import { parseManualSteps } from "../src/manual-steps";
 import { planReviewPrompt } from "../src/plan-gate";
-import { BOOSTER_REWRITES, deboost, renderPromptLines, verbatim } from "../src/prompt-deboost";
+import { amendmentBlock } from "../src/task-amendments";
+import {
+  BOOSTER_REWRITES,
+  DEBOOST_ALLOWLIST,
+  DEBOOST_LABELS,
+  deboost,
+  renderPromptLines,
+  verbatim,
+} from "../src/prompt-deboost";
 import {
   EPIC_SHAPE_CONTRACT,
   MANUAL_STEPS_NOTICE,
@@ -11,7 +19,7 @@ import {
   composeSystemPromptBlocks,
   epicAuthoringDirective,
 } from "../src/service";
-import { fenceUntrusted } from "../src/untrusted";
+import { UNTRUSTED_CONTENT_DIRECTIVE, fenceUntrusted } from "../src/untrusted";
 
 describe("deboost — caps emphasis", () => {
   test("lowercases emphasis words mid-sentence", () => {
@@ -155,5 +163,95 @@ describe("renderPromptLines", () => {
     expect(renderPromptLines(["NOTE: MUST apply", ...policy], true)).toBe(
       ["NOTE: must apply", ...policy].join("\n"),
     );
+  });
+});
+
+/** Upper-case words left in `text` once the spans that legitimately keep caps are cut out: data
+ *  (`data` strings, untrusted fences, the policy body, code), the untrusted directive and section
+ *  labels. Whatever remains must be on the allowlist. */
+function strayCaps(text: string, data: string[]): string[] {
+  let rest = text;
+  for (const d of [...data, UNTRUSTED_CONTENT_DIRECTIVE, ...DEBOOST_LABELS])
+    rest = rest.replaceAll(d, " ");
+  rest = rest
+    .replace(/⟦UNTRUSTED:[^⟧]*⟧[\s\S]*?⟦\/UNTRUSTED:[^⟧]*⟧/g, " ")
+    .replace(/--- BEGIN REPO REVIEW POLICY ---[\s\S]*?--- END REPO REVIEW POLICY ---/g, " ")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`[^`\n]+`/g, " ");
+  const words = rest.match(/\b[A-Z][A-Z0-9_]*(?:-[A-Z0-9_]+)*\b/g) ?? [];
+  return [
+    ...new Set(words.filter((w) => w.length > 1 && !/[0-9_]/.test(w) && !/^PG[A-Z]+$/.test(w))),
+  ].filter((w) => !DEBOOST_ALLOWLIST.has(w));
+}
+
+describe("reviewer prompts in the treatment arm", () => {
+  const TASK = "DO NOT TOUCH the billing API";
+  const PRIOR = "src/a.ts: NEVER call X";
+  const AMEND = "ALWAYS keep Y";
+  const PLAN = "## Plan\nSHIP IT NOW";
+  const amendment = { id: "a1", sessionId: "s", text: AMEND, createdAt: 1, retractedAt: null };
+  const epic = { base: "epic/1-x", baseSha: "abc123", delta: null };
+
+  const critic = (boostersAblated: boolean) =>
+    reviewPrompt("abc", TASK, [PRIOR], ["NOTE FROM AUTHOR"], "ISSUE BODY", epic, {
+      plan: PLAN,
+      planCurrent: "LATER PLAN",
+      smellLens: true,
+      round: 3,
+      cap: 3,
+      planClamped: true,
+      reviewPolicy: "ALWAYS CHECK MIGRATIONS",
+      amendments: [amendment],
+      baselineHead: "def456",
+      boostersAblated,
+    });
+  const planReviewer = (boostersAblated: boolean) =>
+    planReviewPrompt(
+      TASK,
+      PLAN,
+      [PRIOR],
+      "ISSUE BODY",
+      "en",
+      { sha: "abc", ahead: 2 } as never,
+      { behind: 3, changedSince: ["README.md"], more: 0 } as never,
+      {
+        round: 3,
+        cap: 3,
+        planClamped: true,
+        baseline: true,
+        amendments: [amendment],
+        boostersAblated,
+      },
+    );
+
+  for (const [name, build] of [
+    ["critic", critic],
+    ["plan reviewer", planReviewer],
+  ] as const) {
+    test(`${name}: no emphasis caps outside data, labels and the allowlist`, () => {
+      // The amendment block passes through whole: its header restates the untrusted-fence rule.
+      const amendments = [
+        ...amendmentBlock([amendment], { priorFindings: true }),
+        ...amendmentBlock([amendment]),
+      ];
+      expect(strayCaps(build(true), [TASK, PRIOR, PLAN, ...amendments])).toEqual([]);
+    });
+
+    test(`${name}: data and the untrusted directive pass through verbatim`, () => {
+      const treated = build(true);
+      for (const d of [TASK, `1. ${PRIOR}`, AMEND, UNTRUSTED_CONTENT_DIRECTIVE])
+        expect(treated).toContain(d);
+    });
+
+    test(`${name}: control is unchanged and differs from treatment`, () => {
+      expect(build(false)).not.toBe(build(true));
+      expect(build(false)).toContain("NEVER");
+    });
+  }
+
+  test("critic treatment keeps the policy body and fenced plan as written", () => {
+    const treated = critic(true);
+    expect(treated).toContain("ALWAYS CHECK MIGRATIONS");
+    expect(treated).toContain(PLAN);
   });
 });

@@ -25,6 +25,7 @@ import type { SessionUsage } from "./usage";
 import { tolerantParseJson } from "./json-tolerant";
 import type { VerdictRead } from "./json-tolerant";
 import { clampBlock } from "./prompt-fit";
+import { type PromptLine, renderPromptLines, verbatim } from "./prompt-deboost";
 import { UNTRUSTED_CONTENT_DIRECTIVE, fenceUntrusted } from "./untrusted";
 
 /** Gitdir pin for the critic's disposable worktree, from the trusted repo path when known.
@@ -361,29 +362,36 @@ export function reviewPrompt(
      *  It is the "regression" baseline and switches the ROUND block to its enforced wording.
      *  Null/absent ⇒ no baseline line, request wording — byte-identical to before. */
     baselineHead?: string | null;
+    /** The task session is in the `boosters` experiment's treatment arm: builder-owned wording is
+     *  de-boosted (see prompt-deboost.ts). Data lines and the untrusted-content directive pass
+     *  through as written. Absent ⇒ the plain join, byte-identical to before. */
+    boostersAblated?: boolean;
   } = {},
 ): string {
   // The clamp caveats speak about "the plan shown above", so they are only coherent when a plan is
   // actually shown. Without this, a plan-less review carrying a stale flag would emit a lens
   // caveat pointing at nothing.
   const planClamped = Boolean(opts.planClamped && opts.plan && opts.plan.trim());
-  const lines = [
+  const lines: PromptLine[] = [
     "You are a code critic reviewing a pull request. Do NOT modify, build, commit, or run anything — read-only inspection only.",
     `The PR branch is checked out here at its head commit. Review the changes with: git diff ${diffBase}...HEAD`,
     "",
     // #2002: the one home for the fence contract in this prompt. It used to be restated inside
     // every fence — eight of them here — which is exactly the duplication the epic is removing.
-    UNTRUSTED_CONTENT_DIRECTIVE,
+    verbatim(UNTRUSTED_CONTENT_DIRECTIVE),
     "",
     "The task this PR is meant to accomplish:",
-    taskPrompt,
+    verbatim(taskPrompt),
     "",
     // #2225: the operator's own amendments to that task. They sit HERE — directly under the task,
     // above every fenced block — because that is what they are: operator-authored ground truth that
     // ranks with the task, not context about it. The drop rule rides only on a RE-review: on a
     // first review there is no earlier round to have raised a since-authorized point, so the line
     // would name something that does not exist.
-    ...amendmentBlock(opts.amendments ?? [], { priorFindings: priorFindings.length > 0 }),
+    // Verbatim as a whole: operator text, under a header that restates the untrusted-fence rule.
+    ...amendmentBlock(opts.amendments ?? [], { priorFindings: priorFindings.length > 0 }).map(
+      verbatim,
+    ),
   ];
   if (issueBody && issueBody.trim()) {
     lines.push(
@@ -406,7 +414,7 @@ export function reviewPrompt(
   if (priorFindings.length) {
     lines.push(
       `This is a RE-REVIEW. The previous revision raised the points below. For EACH, confirm the new diff actually addresses it; if it does not, re-raise it verbatim in your findings — do not let it slide — UNLESS its file is not in \`git diff ${diffBase}...HEAD\`, in which case drop it per the scope rule below (do NOT re-raise it):`,
-      ...priorFindings.map((f, i) => `${i + 1}. ${f}`),
+      ...priorFindings.map((f, i) => verbatim(`${i + 1}. ${f}`)),
       // Severity-based drop, alongside the out-of-diff drop above (#1948). Prior findings PERSIST in
       // `reviews.findings` across a deploy, so without this every nit recorded under the old
       // "a non-blocking nit STILL goes in findings" contract is re-raised verbatim on the first
@@ -471,7 +479,7 @@ export function reviewPrompt(
       },
     ),
   );
-  return lines.join("\n");
+  return renderPromptLines(lines, opts.boostersAblated);
 }
 
 /** Session-LESS variant of {@link reviewPrompt} for the standalone repo-level PR critic. A

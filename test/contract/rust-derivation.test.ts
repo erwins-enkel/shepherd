@@ -260,6 +260,30 @@ describe("derivation rules", () => {
     });
   });
 
+  test("an open-enum union of a string-enum $ref and a string is a plain string", async () => {
+    const out = schemasOf(
+      await derive(
+        [
+          "    ColorKnown: { type: string, enum: [red, blue] }",
+          "    Color:",
+          "      description: c",
+          "      anyOf: [{ $ref: '#/components/schemas/ColorKnown' }, { type: string }]",
+          "    Thing:",
+          "      type: object",
+          "      properties:",
+          "        a: { anyOf: [{ $ref: '#/components/schemas/ColorKnown' }, { type: string }] }",
+          "        b: { anyOf: [{ $ref: '#/components/schemas/Thing' }, { type: string }] }",
+        ].join("\n"),
+      ),
+    );
+    expect(out.Color).toEqual({ description: "c", type: "string" });
+    const props = (out.Thing as Obj).properties as Obj;
+    expect(props.a).toEqual({ type: "string" });
+    expect(props.b).toEqual({
+      anyOf: [{ $ref: "#/components/schemas/Thing" }, { type: "string" }],
+    });
+  });
+
   test("properties named after keywords are data, not keywords", async () => {
     const out = schemasOf(
       await derive(

@@ -12,8 +12,8 @@ fn main() {
         serde_norway::from_reader(file).expect("parse openapi.rust.yaml");
     let mut settings = progenitor::GenerationSettings::default();
     settings.with_interface(progenitor::InterfaceStyle::Builder);
-    let mut generator = progenitor::Generator::new(&settings);
-    let tokens = generator.generate_tokens(&spec).expect("generate client");
+    let generator = progenitor::Generator::build(&settings, &spec).expect("generate client");
+    let tokens = generator.generate_sdk().into_stream();
     let ast = syn::parse2(tokens).expect("parse generated client");
     let out = Path::new(&env::var("OUT_DIR").unwrap()).join("codegen.rs");
     fs::write(out, prettyplease::unparse(&ast)).expect("write generated client");

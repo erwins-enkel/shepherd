@@ -5946,9 +5946,7 @@ components:
         - popover
         - panel
     WireframeSurface:
-      anyOf:
-        - $ref: "#/components/schemas/WireframeSurfaceKnown"
-        - type: string
+      type: string
     VisualBlockWireframe:
       type: object
       additionalProperties: true
@@ -6568,9 +6566,7 @@ components:
         - planning
         - executing
     PlanGatePhase:
-      anyOf:
-        - $ref: "#/components/schemas/PlanGatePhaseKnown"
-        - type: string
+      type: string
     SessionPlanGateEvent:
       type: object
       additionalProperties: true

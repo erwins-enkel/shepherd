@@ -31,16 +31,19 @@ test("parseEnabledExperiments drops unknown ids and junk", () => {
 });
 
 test("toggleExperiment round-trips through the view", () => {
+  const sp = { id: "superpowers-off-attended" as const, enabled: false };
   const on = toggleExperiment(null, "self-review", true);
   expect(promptExperimentsView(on)).toEqual([
     { id: "self-review", enabled: true },
     { id: "boosters", enabled: false },
+    sp,
   ]);
   expect(toggleExperiment(on, "self-review", true)).toBe(on);
   const off = toggleExperiment(on, "self-review", false);
   expect(promptExperimentsView(off)).toEqual([
     { id: "self-review", enabled: false },
     { id: "boosters", enabled: false },
+    sp,
   ]);
 });
 

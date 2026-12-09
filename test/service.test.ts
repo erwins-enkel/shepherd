@@ -37,6 +37,7 @@ import {
   composeSystemPromptBlocks,
   readInstalledPluginIds,
   readEnabledPluginIds,
+  superpowersPluginIds,
   installedPluginIds,
   resetPluginIdsCacheForTests,
   readSkillNames,
@@ -8311,6 +8312,211 @@ test("resume of an attended session re-applies the repo allowlists (#3780)", asy
   expect(overlay.enabledPlugins).toEqual({ "vercel@v": false });
   expect(overlay.skillOverrides).toEqual({ tdd: "off" });
   expect(overlay.disableBundledSkills).toBeUndefined();
+});
+
+const SP_EXPERIMENT = "superpowers-off-attended";
+
+/** trimDeps plus the enabled-plugin seam the superpowers experiment reads, counting its reads. */
+function superpowersDeps(
+  store: SessionStore,
+  captured: { argv?: string[] },
+  enabled: string[] = ["superpowers@sp", "vercel@v"],
+) {
+  let enabledReads = 0;
+  const base = trimDeps(store, captured, enabled);
+  return {
+    deps: {
+      ...base.deps,
+      enabledPluginIds: async () => {
+        enabledReads++;
+        return enabled;
+      },
+    },
+    enabledReads: () => enabledReads,
+  };
+}
+
+async function createIn(svc: SessionService, auto = false) {
+  return svc.create({
+    repoPath: "/repo",
+    baseBranch: "main",
+    prompt: "do the thing",
+    model: null,
+    images: [],
+    auto,
+  });
+}
+
+test("superpowersPluginIds: superpowers@* only, minus what the overlay already switches off", () => {
+  const enabled = ["superpowers@a", "superpowers@b", "my-superpowers@x", "superpowers-x@y", "v@v"];
+  expect(superpowersPluginIds(enabled, [])).toEqual(["superpowers@a", "superpowers@b"]);
+  expect(superpowersPluginIds(enabled, ["superpowers@a"])).toEqual(["superpowers@b"]);
+  expect(superpowersPluginIds(["v@v"], [])).toEqual([]);
+});
+
+test("superpowers experiment off: attended overlay unchanged, no enrollment, no plugin read", async () => {
+  const store = new SessionStore(":memory:");
+  const captured: { argv?: string[] } = {};
+  const { deps, enabledReads } = superpowersDeps(store, captured);
+  const s = await createIn(new SessionService(deps as any));
+  expect(settingsOverlay(captured.argv!).enabledPlugins).toBeUndefined();
+  expect(store.getPromptExperimentArm(s.id, SP_EXPERIMENT)).toBeNull();
+  expect(enabledReads()).toBe(0);
+});
+
+test("superpowers experiment on: fresh attended spawn enrolled; treatment disables only superpowers", async () => {
+  const store = new SessionStore(":memory:");
+  store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify([SP_EXPERIMENT]));
+  const captured: { argv?: string[] } = {};
+  const svc = new SessionService(superpowersDeps(store, captured).deps as any);
+  const seen = new Set<string>();
+  for (let i = 0; i < 24 && seen.size < 2; i++) {
+    const s = await createIn(svc);
+    const arm = store.getPromptExperimentArm(s.id, SP_EXPERIMENT);
+    expect(arm).toBe(armFor(s.id, SP_EXPERIMENT));
+    seen.add(arm!);
+    const overlay = settingsOverlay(captured.argv!);
+    if (arm === "treatment") expect(overlay.enabledPlugins).toEqual({ "superpowers@sp": false });
+    else expect(overlay.enabledPlugins).toBeUndefined();
+    expect(overlay.skillOverrides).toBeUndefined();
+    expect(overlay.disableBundledSkills).toBeUndefined();
+  }
+  expect([...seen].sort()).toEqual(["control", "treatment"]);
+});
+
+test("superpowers experiment: drain-trimmed spawn never enrolled, full trim as before", async () => {
+  const prev = config.trimAutoContext;
+  try {
+    config.trimAutoContext = true;
+    const store = new SessionStore(":memory:");
+    store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify([SP_EXPERIMENT]));
+    const captured: { argv?: string[] } = {};
+    const { deps, enabledReads } = superpowersDeps(store, captured);
+    const s = await createIn(new SessionService(deps as any), true);
+    expect(store.getPromptExperimentArm(s.id, SP_EXPERIMENT)).toBeNull();
+    expect(settingsOverlay(captured.argv!).enabledPlugins).toEqual({
+      "superpowers@sp": false,
+      "vercel@v": false,
+    });
+    expect(enabledReads()).toBe(0);
+  } finally {
+    config.trimAutoContext = prev;
+  }
+});
+
+test("superpowers experiment: plugin off, or excluded by the repo allowlist (#3780) → never enrolled", async () => {
+  const store = new SessionStore(":memory:");
+  store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify([SP_EXPERIMENT]));
+  const captured: { argv?: string[] } = {};
+  // Not enabled on this machine: nothing to switch off, so both arms would be the same spawn.
+  const off = await createIn(
+    new SessionService(superpowersDeps(store, captured, ["vercel@v"]).deps as any),
+  );
+  expect(store.getPromptExperimentArm(off.id, SP_EXPERIMENT)).toBeNull();
+  expect(settingsOverlay(captured.argv!).enabledPlugins).toBeUndefined();
+  // The repo allowlist already drops it for every session of this repo.
+  setAllowlists(store, "/repo", ["vercel@v"], null);
+  const excluded = await createIn(new SessionService(superpowersDeps(store, captured).deps as any));
+  expect(store.getPromptExperimentArm(excluded.id, SP_EXPERIMENT)).toBeNull();
+  expect(settingsOverlay(captured.argv!).enabledPlugins).toEqual({ "superpowers@sp": false });
+});
+
+test("superpowers experiment: a codex spawn is never enrolled", async () => {
+  const { store, service } = codexHarness(true, "unknown", undefined, {
+    enabledPluginIds: async () => ["superpowers@sp"],
+  });
+  store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify([SP_EXPERIMENT]));
+  const s = await service.create({
+    repoPath: "/repo",
+    baseBranch: "main",
+    prompt: "flatten it",
+    agentProvider: "codex",
+    model: null,
+    images: [],
+  });
+  expect(store.getPromptExperimentArm(s.id, SP_EXPERIMENT)).toBeNull();
+});
+
+test("superpowers experiment: a failed enrollment leaves the overlay untouched and the spawn proceeds", async () => {
+  const store = new SessionStore(":memory:");
+  store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify([SP_EXPERIMENT]));
+  store.enrollPromptExperiment = () => {
+    throw new Error("disk full");
+  };
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const captured: { argv?: string[] } = {};
+    const s = await createIn(new SessionService(superpowersDeps(store, captured).deps as any));
+    expect(store.get(s.id)).not.toBeNull();
+    expect(settingsOverlay(captured.argv!).enabledPlugins).toBeUndefined();
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+test("superpowers experiment: resume keeps the frozen arm after the toggle is off, never enrolls", async () => {
+  const store = new SessionStore(":memory:");
+  const calls: any = {};
+  let enabledReads = 0;
+  const svc = new SessionService({
+    transcriptExists: () => true,
+    store,
+    namer: async () => "x",
+    worktree: {
+      create: () => ({}) as any,
+      ensureBaseRef: async () => {},
+      branchExists: () => false,
+      remove: () => {},
+    } as any,
+    herdr: {
+      start: async (_n: string, _c: string, argv: string[]) => {
+        calls.argv = inlineSpawnFiles(argv);
+        return { terminalId: "term_new", agentStatus: "working" } as any;
+      },
+      listAsync: async () => [],
+      stop: async () => {},
+      send: () => {},
+    } as any,
+    pluginIds: async () => ["superpowers@sp", "vercel@v"],
+    enabledPluginIds: async () => {
+      enabledReads++;
+      return ["superpowers@sp", "vercel@v"];
+    },
+    skillNames: async () => [],
+    userSkills: async () => [],
+  });
+  // Enrolled in treatment at spawn; the toggle has since been switched off.
+  const treated = resumable(store);
+  store.enrollPromptExperiment({
+    sessionId: treated.id,
+    experiment: SP_EXPERIMENT,
+    arm: "treatment",
+    path: "attended",
+    enrolledAt: Date.now(),
+  });
+  await svc.resume(treated.id);
+  expect(settingsOverlay(calls.argv).enabledPlugins).toEqual({ "superpowers@sp": false });
+  // A frozen control arm resumes untouched, without even reading the plugin settings.
+  const control = resumable(store, { claudeSessionId: "ctl-789" });
+  store.enrollPromptExperiment({
+    sessionId: control.id,
+    experiment: SP_EXPERIMENT,
+    arm: "control",
+    path: "attended",
+    enrolledAt: Date.now(),
+  });
+  enabledReads = 0;
+  await svc.resume(control.id);
+  expect(settingsOverlay(calls.argv).enabledPlugins).toBeUndefined();
+  expect(enabledReads).toBe(0);
+  // Spawned before the toggle went on: a resume with it on still never enrolls it.
+  store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify([SP_EXPERIMENT]));
+  const unenrolled = resumable(store, { claudeSessionId: "def-456" });
+  enabledReads = 0;
+  await svc.resume(unenrolled.id);
+  expect(store.getPromptExperimentArm(unenrolled.id, SP_EXPERIMENT)).toBeNull();
+  expect(settingsOverlay(calls.argv).enabledPlugins).toBeUndefined();
+  expect(enabledReads).toBe(0);
 });
 
 test("resume of an auto session re-applies the trim: plugin-off + skill overlay", async () => {

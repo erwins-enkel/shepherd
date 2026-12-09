@@ -1,4 +1,4 @@
-# Attended spawns: what operator plugins cost, and a proposed A/B arm for superpowers
+# Attended spawns: what operator plugins cost, and an A/B arm for superpowers
 
 **Measured:** 2026-12-09, window 2026-11-09 → 2026-12-09 · **Claude Code:** as installed on the host
 
@@ -12,7 +12,7 @@ tokens (≈ 1.3% of cost). The other ≈ 7k come from plugins that ship large MC
 Existing data **cannot** say whether the plugins change outcomes. "Trimmed" and "untrimmed" are the
 same split as drain versus attended, so the plugin effect is mixed up with the session mode. No
 repo has a plugin allowlist (#3780) set, so attended sessions offer no comparison of their own.
-The answer needs an opt-in randomized arm, proposed below. No default changes.
+This PR therefore adds an opt-in randomized arm and changes no default.
 
 ## Resident cost per plugin
 
@@ -63,21 +63,20 @@ Sessions that invoke systematic-debugging or brainstorming are the harder tasks,
 is selection-biased. The last row differs from the others in mode (unattended, autopilot), not only
 in plugins. Neither comparison isolates the plugin.
 
-## Proposed A/B arm (not built yet)
+## The A/B arm
 
-**Status: blocked on #4442.** The arm needs the generic prompt-experiment seam from #4442: the
-experiment registry, the `prompt_experiment_arms` table, the Settings → Session toggle and
-`bun run experiment-report`. None of these is on `main` yet, so nothing below is in the code. The arm is planned as experiment `superpowers-off-attended`, off until the operator enables it.
+Experiment `superpowers-off-attended`, on the generic prompt-experiment seam
+(`src/prompt-experiments.ts`). It is off until the operator enables it in Settings.
 
 - **Enrolled:** attended Claude task spawns (not drain-trimmed) where superpowers is enabled and
-  the repo allowlist doesn't already exclude it. A session would be enrolled once, at create, with
-  a 50/50 deterministic arm.
-- **Treatment:** the spawn overlay would also switch off every `superpowers@*` plugin, removing
-  the SessionStart booster and its skills. No notice would tell the agent, since a notice is a
-  confound of its own. Control stays byte-identical to today.
-- **Resume / restore:** they would re-apply the frozen arm and never enroll. Turning the toggle off
-  would stop new enrollment only.
-- **Readout:** through the seam's report (`bun run experiment-report superpowers-off-attended`). At current volume that is
+  the repo allowlist doesn't already exclude it. A session is enrolled once, at create, with a
+  50/50 deterministic arm.
+- **Treatment:** the spawn overlay also switches off every `superpowers@*` plugin, which removes
+  the SessionStart booster and its skills. No notice tells the agent, since a notice would be a
+  confound of its own. Control is byte-identical to today.
+- **Resume / restore:** they re-apply the frozen arm and never enroll. Turning the toggle off
+  stops new enrollment only.
+- **Readout:** `bun run experiment-report superpowers-off-attended`. At current volume that is
   about 420 sessions per arm per month; read it after four weeks or more. The 1.3% resident-context
   saving is below the noise floor on its own. The signals that matter are session cost (including
   subagents), critic rounds, first-CI-green, plan-gate rounds and time to PR.

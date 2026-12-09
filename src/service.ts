@@ -136,6 +136,7 @@ import {
   parseEnabledExperiments,
   PROMPT_EXPERIMENTS_SETTING,
   type PromptExperimentId,
+  SITE_ENROLLED_EXPERIMENTS,
   type PromptExperimentPath,
   storedTreatment,
 } from "./prompt-experiments";
@@ -564,6 +565,9 @@ export interface ServiceDeps {
   /** Plugin ids to disable on trimmed auto spawns; defaults to the memoized read of
    *  ~/.claude/settings.json `enabledPlugins` (installedPluginIds). Inject point for tests. */
   pluginIds?: () => Promise<string[]>;
+  /** Plugin ids switched ON in ~/.claude/settings.json, for the `superpowers-off-attended` prompt
+   *  experiment's eligibility; defaults to readEnabledPluginIds. Inject point for tests. */
+  enabledPluginIds?: () => Promise<string[]>;
   /** Skill names installed under one `.claude/skills` root — the session repo's, for the trim's
    *  collision guard; defaults to the real readSkillNames. Inject point for tests. */
   skillNames?: (dir: string) => Promise<string[] | null>;
@@ -731,6 +735,22 @@ export async function readEnabledPluginIds(
   } catch {
     return [];
   }
+}
+
+/** The enabled superpowers plugin ids (`superpowers@<marketplace>`) a spawn's overlay doesn't
+ *  already switch off: what the `superpowers-off-attended` prompt experiment's treatment arm
+ *  disables. `[]` means the spawn is not eligible: the plugin is off or not installed, or the repo's
+ *  plugin allowlist (#3780) already excludes it, so both arms would get the same spawn. */
+export function superpowersPluginIds(enabled: string[], alreadyOff: readonly string[]): string[] {
+  return enabled.filter((id) => id.split("@")[0] === "superpowers" && !alreadyOff.includes(id));
+}
+
+/** The spawn shape a prompt-experiment enrollment is recorded under (the report stratifies by it). */
+function experimentPath(
+  planGateOn: boolean | undefined,
+  autopilotActive: boolean,
+): PromptExperimentPath {
+  return planGateOn === true ? "plan-gate" : autopilotActive ? "autopilot" : "attended";
 }
 
 let pluginIdsCache: Promise<string[]> | null = null;
@@ -5500,9 +5520,9 @@ export class SessionService {
         this.deps.store.getSetting(PROMPT_EXPERIMENTS_SETTING),
       );
       if (enabled.length === 0 || this.deps.store.get(args.sessionId)) return;
-      const path: PromptExperimentPath =
-        args.planGateOn === true ? "plan-gate" : args.autopilotActive ? "autopilot" : "attended";
+      const path = experimentPath(args.planGateOn, args.autopilotActive);
       for (const experiment of enabled) {
+        if (SITE_ENROLLED_EXPERIMENTS.includes(experiment)) continue;
         this.deps.store.enrollPromptExperiment({
           sessionId: args.sessionId,
           experiment,
@@ -5525,6 +5545,58 @@ export class SessionService {
   ): boolean {
     if ((agentProvider ?? "claude") !== "claude") return false;
     return storedTreatment(this.deps.store, sessionId, experiment);
+  }
+
+  /**
+   * The `superpowers-off-attended` prompt experiment applied to one Claude spawn's trim overlay: the
+   * treatment arm adds the superpowers plugin ids to `disablePlugins`. Control, or no enrollment,
+   * returns the overlay untouched, so the spawn is byte-identical to one without the experiment.
+   *
+   * `enrollPath` set (a fresh create): enroll, but only while the experiment is enabled and the
+   * spawn is eligible ({@link superpowersPluginIds}; never a drain-trimmed spawn, whose overlay has
+   * every plugin off already). `null` (resume, restore): read the stored arm only, so flipping the
+   * toggle never changes a running session's plugins. An instrument, like enrollPromptExperiments:
+   * a failure logs and the spawn proceeds with the overlay it would have had.
+   */
+  private async superpowersExperimentTrim(
+    sessionId: string,
+    trim: TrimDecision,
+    enrollPath: PromptExperimentPath | null,
+  ): Promise<SpawnTrimOverlay> {
+    const opts = trim.overlayOpts;
+    if (trim.trimmed) return opts;
+    const experiment = "superpowers-off-attended";
+    try {
+      const { store } = this.deps;
+      const stored = store.getPromptExperimentArm(sessionId, experiment);
+      if (stored === "control") return opts;
+      const enrollAs =
+        stored === null &&
+        parseEnabledExperiments(store.getSetting(PROMPT_EXPERIMENTS_SETTING)).includes(experiment)
+          ? enrollPath
+          : null;
+      if (stored === null && enrollAs === null) return opts;
+      const ids = superpowersPluginIds(
+        await (this.deps.enabledPluginIds ?? readEnabledPluginIds)(),
+        opts.disablePlugins ?? [],
+      );
+      if (ids.length === 0) return opts;
+      if (enrollAs !== null) {
+        const arm = armFor(sessionId, experiment);
+        store.enrollPromptExperiment({
+          sessionId,
+          experiment,
+          arm,
+          path: enrollAs,
+          enrolledAt: Date.now(),
+        });
+        if (arm === "control") return opts;
+      }
+      return { ...opts, disablePlugins: [...(opts.disablePlugins ?? []), ...ids] };
+    } catch (e) {
+      console.warn(`[prompt-experiments] superpowers arm failed: ${String(e)}`);
+      return opts;
+    }
   }
 
   /** Persist the per-block accounting for one spawn's assembled prompt (issue #1999). Never lets a
@@ -5605,13 +5677,25 @@ export class SessionService {
         globalEnabled: this.deps.postgres?.settings().enabled ?? false,
       }),
     };
+    // Claude honors the effective session override, but unlike Codex it is not isolation-gated.
+    const autopilotActive = effectiveAutopilot(
+      { autopilotEnabled: input.autopilotEnabled ?? null },
+      repoConfig.autopilotEnabled,
+    );
+    // A fresh create enrolls; a provider replacement reuses the row and only reads its arm.
+    const fresh = !this.deps.store.get(sessionId);
+    const trimOverlay = await this.superpowersExperimentTrim(
+      sessionId,
+      trim,
+      fresh ? experimentPath(planGateOn, autopilotActive) : null,
+    );
     // #3337: `--settings` / `--mcp-config` as 0600 file paths carrying the ingress key.
     argv.push(
       ...(await this.sessionSpawnFileArgs(
         sessionId,
         baseUrl,
         {
-          ...trim.overlayOpts,
+          ...trimOverlay,
           claudeAiConnectors: repoConfig.claudeAiConnectorsEnabled,
           pauseAtUsageStop:
             !!input.scheduleId &&
@@ -5632,11 +5716,7 @@ export class SessionService {
         planGateOn,
         isolated,
         baseUrl,
-        // Claude honors the effective session override, but unlike Codex it is not isolation-gated.
-        autopilotActive: effectiveAutopilot(
-          { autopilotEnabled: input.autopilotEnabled ?? null },
-          repoConfig.autopilotEnabled,
-        ),
+        autopilotActive,
         trimmed: trim.trimmed,
         agentProvider: "claude",
         postgresTool: caps.postgresRequest === true,
@@ -5764,7 +5844,7 @@ export class SessionService {
         s.id,
         baseUrl,
         {
-          ...trim.overlayOpts,
+          ...(await this.superpowersExperimentTrim(s.id, trim, null)),
           claudeAiConnectors: connectors,
           pauseAtUsageStop:
             !!s.usagePause ||

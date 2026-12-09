@@ -1303,6 +1303,7 @@ function buildSettings(): Settings {
     promptExperiments: [
       { id: "self-review", enabled: false },
       { id: "boosters", enabled: false },
+      { id: "superpowers-off-attended", enabled: false },
     ],
   };
 }

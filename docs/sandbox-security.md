@@ -514,6 +514,15 @@ which does all forge writes. They get a narrower membrane
 `~/.config/gh` bind, and the git common dir bound **RO**. The doc agent and plugin agents keep the task-session
 membrane.
 
+Before a reviewer role spawns, its throwaway checkout loses
+`.claude/settings.json` and `.claude/settings.local.json`
+(`stripProjectSettings` in `src/claude-trust.ts`, #4439; symlinks are unlinked,
+never followed; only `-review-` checkout paths). PR-authored permission rules and additional directories never
+apply to the role, and Shepherd writes no repository-root trust
+(Claude Code asks for it whenever project settings declare permission rules).
+This holds with and without a sandbox backend. The doc agent is not covered:
+the server commits its tree.
+
 With no sandbox backend, nothing confines a role. The standalone critic then
 **refuses fork PRs** (`isCrossRepository`; logged once per head). Same-repo PRs,
 the session critic, the plan gate and maintain still run unconfined there, an

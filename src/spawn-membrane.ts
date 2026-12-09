@@ -1,8 +1,9 @@
 import type { CapacityCheck, CapacityInterruptionCheck } from "./codex-capacity";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { basename } from "node:path";
 import { config } from "./config";
-import { claudeConfigPath } from "./claude-trust";
+import { claudeConfigPath, stripProjectSettings } from "./claude-trust";
 import type { MembraneStateInputs } from "./membrane-state";
 import { apiKeyMembraneFields, apiKeyPassthroughEnv } from "./spawn-auth";
 import { PluginSpawnAborted, type SpawnDescriptor, type SpawnPatch } from "./plugins/types";
@@ -62,6 +63,11 @@ export interface MembraneSeams {
    *  end-state as a crashed launcher, which is why it hid behind #2110. Claude only skips the
    *  dialog in non-interactive mode (`-p` / no TTY), which a pane-hosted role cannot use, and no
    *  flag or settings key suppresses it; pre-seeding the flag is the only unattended path (#1075).
+   *
+   *  Claude Code 2.1.337+: when the checkout's project settings declare permission rules, trust
+   *  on the cwd is not enough — it asks for trust on the REPOSITORY ROOT (main-checkout realpath).
+   *  Reviewer kinds avoid that by stripping those settings first (`stripProjectSettings`, #4439)
+   *  rather than trusting the whole repo.
    *
    *  Absent ⇒ no seeding (same convention as `runSpawnHooks`), which keeps tests off the real
    *  `$HOME`: this is the one seam here that WRITES to host state. Wired in index.ts. */
@@ -359,6 +365,23 @@ export async function resolveAuxPatch(
 
   const folded = await foldAuxPatch(args, baseEnv);
   if ("aborted" in folded) return folded;
+
+  // #4439: a reviewer checkout is untrusted PR content. Strip its project settings so PR-authored
+  // permission rules never widen the role's allowlist — and so Claude Code doesn't ask for
+  // repository-root trust (see MembraneSeams.trustDir). Not the doc agent: the server commits its
+  // tree. Best-effort: a failure leaves today's behavior, it must not cost the spawn.
+  // The `-review-` path guard is fail-safe: only a createDetached checkout carries it, so a future
+  // caller handing a live task worktree to a reviewer kind can never lose tracked settings.
+  if (
+    reviewerMembraneKind(args.descriptor.kind) &&
+    basename(args.worktreePath).includes("-review-")
+  ) {
+    try {
+      await stripProjectSettings(args.worktreePath);
+    } catch (err) {
+      console.warn(`[spawn] could not strip project settings in ${args.worktreePath}:`, err);
+    }
+  }
 
   // Pre-accept the workspace-trust dialog for the spawn's cwd — see MembraneSeams.trustDir. Uses
   // the SAME effective env as the spawn will, so a plugin-routed (or api-key mirror)

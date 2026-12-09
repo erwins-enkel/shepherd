@@ -3,14 +3,15 @@
  * `.claude.json` config file, so an ephemeral spawn (the /usage probe) doesn't wedge
  * on the "Do you trust the files in this folder?" dialog. `--dangerously-skip-permissions`
  * does NOT suppress that dialog, and no flag/env skips it — pre-seeding the flag is the
- * only unattended path (#1075).
+ * only unattended path (#1075). Also strips project settings from throwaway reviewer
+ * checkouts ({@link stripProjectSettings}, #4439) — the other half of keeping them dialog-free.
  *
  * Pure + injectable: every function takes explicit paths so the caller resolves the
  * config-dir target once and tests never touch a real `$HOME`.
  */
 
 import { randomUUID } from "node:crypto";
-import { readFile, writeFile, rename, rm } from "node:fs/promises";
+import { lstat, readFile, writeFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 /** Claude's unshortened project directory encoding: every non-ASCII-alphanumeric character → `-`. */
@@ -98,4 +99,32 @@ export async function trustRepoRoot(configPath: string, dir: string): Promise<vo
  */
 export async function ensureRepoRootTrusted(configPath: string, dir: string): Promise<void> {
   if (!(await readRepoRootTrusted(configPath, dir))) await trustRepoRoot(configPath, dir);
+}
+
+/**
+ * Remove the project settings files (`.claude/settings.json`, `.claude/settings.local.json`) from a
+ * throwaway reviewer checkout (#4439). A PR can ship permission rules there; Claude Code 2.1.337+
+ * then wants explicit trust on the REPOSITORY ROOT (a dialog no one answers on an unattended pane),
+ * and once trusted those rules widen the role's `--allowedTools`. Without the files the per-checkout
+ * trust seed suffices and no PR-authored rule reaches the role.
+ *
+ * Never follows a symlink: a non-directory `.claude` (symlink included) is unlinked itself, and
+ * `rm` on the final component removes a symlinked settings file, not its target.
+ */
+export async function stripProjectSettings(dir: string): Promise<void> {
+  const claude = join(dir, ".claude");
+  let st;
+  try {
+    st = await lstat(claude);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return; // no .claude → nothing to strip
+    throw err;
+  }
+  if (!st.isDirectory()) {
+    await rm(claude, { force: true });
+    return;
+  }
+  for (const name of ["settings.json", "settings.local.json"]) {
+    await rm(join(claude, name), { recursive: true, force: true });
+  }
 }

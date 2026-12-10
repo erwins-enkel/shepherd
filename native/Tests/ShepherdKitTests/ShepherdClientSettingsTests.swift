@@ -31,7 +31,7 @@ struct ShepherdClientSettingsTests {
             _ = try await client(server).patchSettings(body: .init(defaultCodexSpeed: .fast))
         }
     }
-    @Test func codexSpeedRoutesAndReturnedSelection() async throws {
+    @Test(.timeLimit(.minutes(1))) func codexSpeedRoutesAndReturnedSelection() async throws {
         let server = FakeShepherdServer(); defer { server.tearDown() }
         server.on("GET", "/api/settings/codex-speed") { _ in
             FakeResponse(body: Data(#"{"fastUnavailable":null}"#.utf8))
@@ -51,7 +51,7 @@ struct ShepherdClientSettingsTests {
         #expect(try await client.getCodexSpeedOptions(sessionID: "s1").standardAvailable == false)
         #expect(try await client.putSessionCodexSpeed(id: "s1", speed: .fast).codexSpeed == .fast)
     }
-    @Test func codexSpeedMapsForbiddenConflictAndMissingSession() async throws {
+    @Test(.timeLimit(.minutes(1))) func codexSpeedMapsForbiddenConflictAndMissingSession() async throws {
         let server = FakeShepherdServer(); defer { server.tearDown() }
         for path in ["/api/settings/codex-speed", "/api/sessions/s1/codex-speed"] {
             server.on("GET", path) { _ in FakeResponse(statusCode: 403, body: Data(#"{"error":"operator_session_required"}"#.utf8)) }

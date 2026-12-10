@@ -175,6 +175,39 @@ final class IOSEpicGroupingTests: XCTestCase {
             "#102, #103, " + L.t("native_ios_epic_parallel", "2")))
     }
 
+    func testArchivedReviewsKeepConfirmedOpenPRsOfChildrenWithoutALiveSession() throws {
+        // 101: archived, confirmed open PR → shown. 102: same, but a live session lists it → its row.
+        // 103: merged. 104: only the unconfirmed retiredPrNumber. 105: on another machine whose
+        // mirrored session is live. 106: non-http URL → shown without a link.
+        func child(_ number: Int, state: String = "in-review", review: String? = "https://github.com/o/r/pull/9",
+                   extra: String = "") -> String {
+            #"{"number":\#(number),"title":"T\#(number)","url":"https://github.com/o/r/issues/\#(number)","order":0,"body":"","blockedBy":[],"state":"\#(state)","sessionId":null,"prNumber":null,"issueClosed":false,"integrationMerged":false,"claimed":true"#
+                + (review.map { #","archivedReview":{"number":\#(number + 800),"url":"\#($0)"}"# } ?? "") + extra + "}"
+        }
+        let children = [child(101), child(102), child(103, state: "merged"),
+            child(104, review: nil, extra: #","retiredPrNumber":904"#),
+            child(105, extra: #","elsewhere":{"host":{"instanceId":"mac","name":"Mac","platform":"macos"},"sessionId":"m1","prNumber":905}"#),
+            child(106, review: "javascript:alert(1)")].joined(separator: ",")
+        let epic = try JSONDecoder().decode(Epic.self, from: Data(#"""
+            {"repoPath":"/repos/app","parentIssueNumber":100,"parentTitle":"Epic","source":"native",
+            "children":[\#(children)],
+            "warnings":[],"run":{"repoPath":"/repos/app","parentIssueNumber":100,"mode":"auto","status":"running"},
+            "timing":{"startedAt":0,"pausedAt":null,"pausedMs":0,"landingStartedAt":null,"landedAt":null,"agentMs":0,"idleMs":0}}
+            """#.utf8))
+        var mirrored = session("m1")
+        mirrored.host = SessionHost(instanceId: "mac", name: "Mac", platform: InstancePlatform(known: .macos))
+        var archived = session("old", parent: 100, issue: 101)
+        archived.status = .init(known: .archived)
+        let reviews = IOSEpicPolicy.archivedReviews(epic, sessions: [archived, session("live", parent: 100, issue: 102),
+            session("other", parent: 100, issue: 101, repo: "/repos/other")], mirrored: [mirrored])
+        XCTAssertEqual(reviews, [
+            .init(issue: 101, title: "T101", number: 901, url: URL(string: "https://github.com/o/r/pull/9")),
+            .init(issue: 106, title: "T106", number: 906, url: nil),
+        ])
+        XCTAssertEqual(IOSEpicPolicy.archivedReviews(epic, sessions: [], mirrored: []).map(\.issue), [101, 102, 105, 106],
+            "once the sessions end, their open PRs show")
+    }
+
     func testJumpTaskNamesOnlyTheConfirmedSessionOfARunningChild() throws {
         func child(_ state: String, _ id: String?) throws -> EpicChild {
             try JSONDecoder().decode(EpicChild.self, from: Data("""
@@ -414,7 +447,7 @@ final class IOSEpicGroupingTests: XCTestCase {
                         "native_ios_epic_more_steps", "native_ios_epic_fold_next_after", "native_ios_epic_open_aria",
                         "native_ios_epic_chain_aria", "native_ios_epic_slots_hint", "native_ios_epic_open_web",
                         "epic_group_cue_no_agent", "epic_sessionless_running", "epic_sessionless_paused",
-                        "epic_sessionless_reason_paused"] {
+                        "epic_sessionless_reason_paused", "epic_archived_review_status"] {
                 XCTAssertNotEqual(bundle.localizedString(forKey: key, value: nil, table: nil), key)
             }
         }
@@ -609,7 +642,8 @@ final class IOSEpicGroupingTests: XCTestCase {
             "children":[
             {"number":101,"title":"First","url":"https://x/101","order":0,"body":"","blockedBy":[],"state":"running","sessionId":"01","prNumber":112,"issueClosed":false,"integrationMerged":false,"claimed":true},
             {"number":102,"title":"Second","url":"https://x/102","order":1,"body":"","blockedBy":[101],"state":"blocked","sessionId":null,"prNumber":null,"issueClosed":false,"integrationMerged":false,"claimed":false},
-            {"number":103,"title":"Third","url":"https://x/103","order":2,"body":"","blockedBy":[101],"state":"blocked","sessionId":null,"prNumber":null,"issueClosed":false,"integrationMerged":false,"claimed":false}],
+            {"number":103,"title":"Third","url":"https://x/103","order":2,"body":"","blockedBy":[101],"state":"blocked","sessionId":null,"prNumber":null,"issueClosed":false,"integrationMerged":false,"claimed":false},
+            {"number":104,"title":"Fourth","url":"https://x/104","order":3,"body":"","blockedBy":[],"state":"in-review","sessionId":null,"prNumber":null,"issueClosed":false,"integrationMerged":false,"claimed":true,"archivedReview":{"number":140,"url":"https://x/pull/140"}}],
             "warnings":[],"run":{"repoPath":"/repos/app","parentIssueNumber":100,"mode":"auto","status":"running"}}
             """#.utf8))
         let digest = EpicDigest(epic)
@@ -624,7 +658,12 @@ final class IOSEpicGroupingTests: XCTestCase {
                         .listRowBackground(IOSEpicRailBackground()).listRowSeparator(.hidden)
                 }
                 if group.parentNumber == 100 {
-                    IOSEpicFoldRow(fold: digest.fold(shown: [101]), parent: 100, expanded: true, toggle: {}, open: {})
+                    ForEach(IOSEpicPolicy.archivedReviews(epic, sessions: group.rows.map(\.session), mirrored: [])) {
+                        IOSEpicArchivedReviewRow(review: $0)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 10))
+                            .listRowBackground(IOSEpicRailBackground()).listRowSeparator(.hidden)
+                    }
+                    IOSEpicFoldRow(fold: digest.fold(shown: [101, 104]), parent: 100, expanded: true, toggle: {}, open: {})
                         .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 10))
                         .listRowBackground(IOSEpicRailBackground()).listRowSeparator(.hidden)
                 }
@@ -675,6 +714,8 @@ final class IOSEpicGroupingTests: XCTestCase {
             "The needs column must remain visible at iPhone width: \(visibleText)")
         XCTAssertTrue(visibleText.contains(L.t("native_ios_epic_more_steps", "2").uppercased()),
             "The folded-step count must remain readable at iPhone width: \(visibleText)")
+        XCTAssertTrue(visibleText.contains(L.t("native_ios_epic_open_pr", "140").uppercased()),
+            "An ended child's open PR must stay visible in its epic (#4254): \(visibleText)")
         let renderer = ImageRenderer(content: Image(uiImage: image).resizable().frame(width: size.width, height: size.height))
         renderer.scale = 2
         let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("render")

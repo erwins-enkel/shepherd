@@ -438,6 +438,7 @@
 "effort_label_ultra" = "Ultra";
 "effort_label_xhigh" = "X-High";
 "epic_approve_failed" = "Approve failed";
+"epic_archived_review_status" = "Session ended · PR open";
 "epic_badge" = "EPIC %1$@/%2$@";
 "epic_effort_label" = "Effort";
 "epic_group_collapse_aria" = "Collapse epic #%1$@";

@@ -609,10 +609,12 @@ describe("DiagnoseRows accepted checks (#4313)", () => {
         ],
       },
     });
-    await page.getByRole("button", { name: m.diagnostics_accept() }).click();
-    expect(onaccept).toHaveBeenLastCalledWith("open", true);
+    // Revoke first: clicking Accept leaves the real cursor on it, opening its hover tooltip,
+    // which can cover Revoke on a slow runner.
     await page.getByRole("button", { name: m.diagnostics_unaccept() }).click();
     expect(onaccept).toHaveBeenLastCalledWith("done", false);
+    await page.getByRole("button", { name: m.diagnostics_accept() }).click();
+    expect(onaccept).toHaveBeenLastCalledWith("open", true);
   });
 
   it("labels an accepted row and counts open vs accepted", () => {

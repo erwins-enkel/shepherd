@@ -30,6 +30,7 @@ struct IOSRemoteSessionDetailView: View {
                 Text(L.t("native_ios_detail_info")).tag(IOSSessionDetailTab.info)
             }
             .pickerStyle(.segmented).padding()
+            IOSGhPermissionStrip(sessionID: session.id)
             IOSRemotePulseActionStrip(session: session)
             if tab == .chat {
                 IOSChatView(session: session, model: chat, allowsInput: app.allowsTerminalInput)
@@ -75,6 +76,7 @@ struct IOSRemoteSessionDetailView: View {
                     .foregroundStyle(SessionStatusStyle.tint(session.status))
             }
             .sessionFont(label: true, weight: .semibold)
+            IOSGhGrantChips(session: session)
         }
     }
 

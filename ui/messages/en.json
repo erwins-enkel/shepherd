@@ -9864,5 +9864,6 @@
   "native_compose_shape_wait_long": "Taking a little longer. You can already set the branch and sandbox above.",
   "native_compose_shape_engine_change": "Tap the engine chip: it opens the engine setting. The choice applies to shaping and to the session you start afterwards.",
   "native_compose_shape_engine_effect": "Changing the CLI or model ends this round. Shape again to use the new engine.",
-  "native_compose_shape_engine_info": "About the shaping engine"
+  "native_compose_shape_engine_info": "About the shaping engine",
+  "native_ios_gh_deny_hint": "Deny this request without granting the extra GitHub permission."
 }

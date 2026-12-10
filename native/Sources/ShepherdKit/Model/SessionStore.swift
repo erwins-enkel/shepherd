@@ -787,6 +787,9 @@ public final class SessionStore {
         patch(id: event.id) {
           $0.planPhase = .init(value1: .init(rawValue: phase.rawValue), value2: phase.rawValue)
         }
+      } else if name == "session:gh-grants", let payload,
+                let event = try? JSONDecoder().decode(Components.Schemas.SessionGhGrantsEvent.self, from: payload) {
+        patch(id: event.id) { $0.ghGrants = event.ghGrants }
       } else if name == "session:halt", let payload,
                 let event = try? JSONDecoder().decode(Components.Schemas.SessionHaltEvent.self, from: payload) {
         patch(id: event.id) {
@@ -897,6 +900,9 @@ public final class SessionStore {
                   let encoded = try? JSONSerialization.data(withJSONObject: data["manualSteps"] ?? []),
                   let steps = try? JSONDecoder().decode(Session.ManualStepsPayload.self, from: encoded) {
           session.manualSteps = steps
+        } else if name == "session:gh-grants",
+                  let event = try? JSONDecoder().decode(Components.Schemas.SessionGhGrantsEvent.self, from: payload) {
+          session.ghGrants = event.ghGrants
         } else if name == "session:artifacts",
                   let event = try? JSONDecoder().decode(Components.Schemas.SessionArtifactsEvent.self, from: payload) {
           session.artifacts = event.artifacts

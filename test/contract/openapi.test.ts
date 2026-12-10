@@ -12,6 +12,7 @@ import { PTY_GONE_CODE, PTY_SUPERSEDED_CODE, type AppDeps } from "../../src/serv
 import { TOKEN_SCOPES } from "../../src/token-scopes";
 import { AGENT_PROVIDERS, DISPATCH_STATES, EFFORTS } from "../../src/types";
 import { WorktreeMissingBaseError } from "../../src/worktree";
+import { GhPermissionRequestService, type GhGrantResult } from "../../src/gh-grant";
 import { CiRestartHolds } from "../../src/ci-restart-hold";
 import { steeringTrend, type SteeringReport } from "../../src/steering-core";
 import { StatusPoller } from "../../src/poller";
@@ -3048,6 +3049,75 @@ describe("session attention", () => {
       });
       expect(res.status).toBe(status);
       await validateResponse("POST", path, res);
+    }
+  });
+});
+
+describe("GitHub permission requests and grants", () => {
+  test("snapshots, answers, revocation and failures match the native contract", async () => {
+    const oldRequests = s.deps.ghPermissionRequests,
+      oldGrants = s.deps.ghGrants;
+    const requests = new GhPermissionRequestService({ events: s.deps.events });
+    let result: GhGrantResult = { ok: true };
+    s.deps.ghPermissionRequests = requests;
+    s.deps.ghGrants = { grant: async () => result, revoke: async () => result };
+    const answerPath = "/api/sessions/{id}/gh-permission-request";
+    const revokePath = "/api/sessions/{id}/gh-grants/{permission}";
+    const send = async (
+      method: string,
+      template: string,
+      body?: unknown,
+      permission = "workflows",
+    ) => {
+      const path = template.replace("{id}", "gh-contract").replace("{permission}", permission);
+      const res = await fetch(`${s.baseUrl}${path}`, {
+        method,
+        headers: { cookie, "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      await validateResponse(method, template, res);
+      return res.status;
+    };
+    try {
+      requests.request("gh-contract", "workflows", "Fix CI", [".github/workflows/ci.yml"]);
+      expect(await send("GET", "/api/gh-permission-requests")).toBe(200);
+      expect(await send("POST", answerPath, { outcome: "maybe" })).toBe(400);
+      expect(await send("POST", answerPath, { outcome: "granted" })).toBe(200);
+      for (const [status, code] of [
+        [404, "not-found"],
+        [409, "installation-lacks-permission"],
+        [502, "mint-failed"],
+      ] as const) {
+        result = { ok: false, status, code, error: "server explanation" };
+        expect(await send("POST", answerPath, { outcome: "granted" })).toBe(status);
+        expect(await send("DELETE", revokePath)).toBe(status);
+      }
+      result = { ok: true };
+      expect(await send("DELETE", revokePath)).toBe(200);
+      expect(await send("DELETE", revokePath, undefined, "contents")).toBe(400);
+      expect(await send("POST", answerPath, { outcome: "denied" })).toBe(200);
+      expect(await send("POST", answerPath, { outcome: "denied" })).toBe(404);
+      s.deps.ghGrants = undefined;
+      expect(await send("DELETE", revokePath)).toBe(503);
+      validateEvent("session:gh-permission-request", { id: "gh-contract", request: null });
+      validateEvent("session:gh-permission-request", {
+        id: "gh-contract",
+        request: {
+          id: "request",
+          permission: "workflows",
+          reason: "Fix CI",
+          files: [],
+          createdAt: 1,
+        },
+      });
+      validateEvent("session:gh-grants", {
+        id: "gh-contract",
+        ghGrants: [{ permission: "workflows", grantedAt: 1, grantedBy: "token:iPhone" }],
+      });
+      validateEvent("session:gh-grants", { id: "gh-contract", ghGrants: [] });
+    } finally {
+      s.deps.ghPermissionRequests = oldRequests;
+      s.deps.ghGrants = oldGrants;
     }
   });
 });

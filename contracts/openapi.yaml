@@ -634,6 +634,54 @@ components:
             description: "A bounded slice of redacted evidence JSON. Concatenate pages before parsing.",
           }
         nextCursor: { type: [string, "null"] }
+    GhGrant:
+      type: object
+      additionalProperties: true
+      required: [permission, grantedAt, grantedBy]
+      properties:
+        permission: { type: string, enum: [workflows] }
+        grantedAt: { type: integer, description: Unix time in milliseconds. }
+        grantedBy: { type: string, description: "operator or token:<name>." }
+    GhPermissionRequest:
+      type: object
+      additionalProperties: true
+      required: [id, permission, reason, files, createdAt]
+      properties:
+        id: { type: string }
+        permission: { type: string, enum: [workflows] }
+        reason: { type: string }
+        files:
+          type: array
+          items: { type: string }
+        createdAt: { type: integer, description: Unix time in milliseconds. }
+    GhPermissionRequestMap:
+      type: object
+      additionalProperties: { $ref: "#/components/schemas/GhPermissionRequest" }
+    GhPermissionAnswer:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [granted, denied] }
+    SessionGhPermissionRequestEvent:
+      type: object
+      additionalProperties: true
+      required: [id, request]
+      properties:
+        id: { type: string }
+        request:
+          oneOf:
+            - $ref: "#/components/schemas/GhPermissionRequest"
+            - type: "null"
+    SessionGhGrantsEvent:
+      type: object
+      additionalProperties: true
+      required: [id, ghGrants]
+      properties:
+        id: { type: string }
+        ghGrants:
+          type: array
+          items: { $ref: "#/components/schemas/GhGrant" }
     Session:
       type: object
       additionalProperties: true
@@ -672,6 +720,9 @@ components:
         - haltedAt
         - manualSteps
       properties:
+        ghGrants:
+          type: array
+          items: { $ref: "#/components/schemas/GhGrant" }
         providerHandoff: { $ref: "#/components/schemas/ProviderHandoffStatus" }
         usagePause:
           oneOf:
@@ -10621,6 +10672,108 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
 paths:
+  /api/gh-permission-requests:
+    get:
+      operationId: listGhPermissionRequests
+      description: Open GitHub permission requests keyed by session ID, scoped to the caller's token.
+      parameters:
+        - name: host
+          in: query
+          description: Owning connected machine, or local for this server.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Snapshot.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GhPermissionRequestMap" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/sessions/{id}/gh-permission-request:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: answerGhPermissionRequest
+      description: Explicitly grant or deny the session's open GitHub permission request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GhPermissionAnswer" }
+      responses:
+        "200":
+          description: Answered.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ok" }
+        "400":
+          description: Invalid outcome.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: No open request when code is absent (already answered); a coded failure remains an error.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Grant refused. Codes include not-sandboxed, app-mode-off, no-membrane-token and installation-lacks-permission. Keep the request open.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: Token mint failed (mint-failed). Keep the request open.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/sessions/{id}/gh-grants/{permission}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: permission
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      operationId: revokeGhGrant
+      description: Revoke a session's extra GitHub permission and rotate its credential.
+      responses:
+        "200":
+          description: Revoked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ok" }
+        "400":
+          description: Unknown permission.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Session not found (not-found).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Revocation refused; error and code explain why.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: Credential rotation failed; error and code explain why.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: GitHub grants unavailable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/health:
     get:
       operationId: getHealth
@@ -17777,6 +17930,12 @@ paths:
         or commits. A fetch failure returns 502. Used for post-commit notifications.
   # ── /stream: settings ──
 x-shepherd-events:
+  session:gh-permission-request:
+    description: Current open request, or null once answered or dropped.
+    schema: { $ref: "#/components/schemas/SessionGhPermissionRequestEvent" }
+  session:gh-grants:
+    description: Replace the session's active GitHub grants.
+    schema: { $ref: "#/components/schemas/SessionGhGrantsEvent" }
   description: 'WebSocket /events. Same auth gate as HTTP (send Authorization on the upgrade). Every frame is an EventEnvelope: {"event": string, "data": object}. Client may send {"type":"presence","active":boolean}; the server never replies to it.'
   envelope:
     $ref: "#/components/schemas/EventEnvelope"

@@ -8371,6 +8371,303 @@
         }
       }
     },
+    "gh_grant_answer_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Antwort konnte nicht gesendet werden — versuch es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't send your answer — try again."
+          }
+        }
+      }
+    },
+    "gh_grant_badge_aria": {
+      "comment": "%1$@ = permission",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub-Berechtigung %1$@ erteilt — öffnen zum Entziehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub %1$@ permission granted — open to revoke"
+          }
+        }
+      }
+    },
+    "gh_grant_by_operator": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dir"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "you"
+          }
+        }
+      }
+    },
+    "gh_grant_by_token": {
+      "comment": "%1$@ = name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriffstoken %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "access token %1$@"
+          }
+        }
+      }
+    },
+    "gh_grant_menu_label": {
+      "comment": "%1$@ = permission",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub-Berechtigung %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub %1$@ permission"
+          }
+        }
+      }
+    },
+    "gh_grant_revoke_action": {
+      "comment": "%1$@ = permission",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berechtigung %1$@ entziehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revoke %1$@ permission"
+          }
+        }
+      }
+    },
+    "gh_grant_revoke_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Berechtigung konnte nicht entzogen werden — versuch es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't revoke the permission — try again."
+          }
+        }
+      }
+    },
+    "gh_grant_tip_allows": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was sie erlaubt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What it allows"
+          }
+        }
+      }
+    },
+    "gh_grant_tip_allows_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent kann Änderungen an .github/workflows/* pushen — neue Trigger, weitere permissions:-Blöcke, Verweise auf Secrets. Beachte: Schon contents: write erlaubt ihm, Code zu ändern, den bestehende Workflows ausführen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent can push changes to .github/workflows/* — new triggers, wider permissions: blocks, secret references. Note that contents: write already lets it change code that existing workflows run."
+          }
+        }
+      }
+    },
+    "gh_grant_tip_revoke": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entziehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revoke"
+          }
+        }
+      }
+    },
+    "gh_grant_tip_revoke_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Entziehen wird sofort wieder ein Standard-Token geschrieben und das erweiterte Token bei GitHub widerrufen. Ist GitHub nicht erreichbar, bleibt das erweiterte Token gültig, bis es abläuft (höchstens 1 h)."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Revoking writes a default token back and revokes the widened token at GitHub at once. If GitHub can't be reached, the widened token stays valid until it expires (at most 1 h)."
+          }
+        }
+      }
+    },
+    "gh_grant_tip_summary": {
+      "comment": "%1$@ = time, %2$@ = who",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erteilt %1$@ von %2$@. Das GitHub-Token dieser Session trägt die zusätzliche Berechtigung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Granted %1$@ by %2$@. This session's GitHub token carries the extra permission."
+          }
+        }
+      }
+    },
+    "gh_grant_tip_title": {
+      "comment": "%1$@ = permission",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub-Berechtigung %1$@ erteilt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub %1$@ permission granted"
+          }
+        }
+      }
+    },
+    "gh_request_banner_more": {
+      "comment": "%1$@ = count",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%1$@ weitere"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%1$@ more"
+          }
+        }
+      }
+    },
+    "gh_request_banner_title": {
+      "comment": "%1$@ = permission",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent braucht die GitHub-Berechtigung %1$@ zum Pushen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent needs the GitHub %1$@ permission to push"
+          }
+        }
+      }
+    },
+    "gh_request_deny": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ablehnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deny"
+          }
+        }
+      }
+    },
+    "gh_request_grant": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erteilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grant"
+          }
+        }
+      }
+    },
     "gitrail_ci_failing": {
       "extractionState": "manual",
       "localizations": {
@@ -22086,6 +22383,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Complete server setup in the web app, then retry."
+          }
+        }
+      }
+    },
+    "native_ios_gh_deny_hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Anfrage ablehnen, ohne die zusätzliche GitHub-Berechtigung zu erteilen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deny this request without granting the extra GitHub permission."
           }
         }
       }

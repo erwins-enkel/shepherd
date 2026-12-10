@@ -82,6 +82,7 @@ final class IOSLaunchEnvironment {
         app.register(IOSInstanceIdentity.self)
         app.register(IssueFilterSettingsModel.self)
         CoreStreamInstallers.installIOSSessionActions(into: app)
+        app.register(IOSGhGrants.self)
         app.register(IOSSessionActions.self)
         app.register(IOSUpNextPrController.self)
         app.register(ServerUpdateModel.self)

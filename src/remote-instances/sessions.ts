@@ -65,6 +65,7 @@ import {
 const SIDE_MAP_EVENTS: ReadonlySet<string> = new Set([
   "session:activity",
   "session:review-feedback",
+  "session:gh-permission-request",
 ]);
 
 /** Backoff for re-probing a machine whose socket dropped; the regular 60 s round takes over after. */
@@ -698,6 +699,10 @@ export class RemoteSessionMirror {
         break;
       case "session:automerge":
         patch = { autoMergeEnabled: data.enabled };
+        break;
+      case "session:gh-grants":
+        if (!Array.isArray(data.ghGrants)) return;
+        patch = { ghGrants: data.ghGrants };
         break;
       case "session:artifacts":
         if (!Array.isArray(data.artifacts)) return;

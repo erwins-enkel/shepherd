@@ -35,9 +35,12 @@ public enum ChatTimeline {
         public let id: UUID
         public let text: String
         public let at: Int
+        /// The newest transcript stamp when the send left; nil when no transcript had loaded.
+        /// Rows stamped later came after it.
+        public let after: Int?
         public var echoTS: Int?
-        public init(text: String, at: Int) {
-            id = UUID(); self.text = text; self.at = at
+        public init(text: String, at: Int, after: Int? = nil) {
+            id = UUID(); self.text = text; self.at = at; self.after = after
         }
     }
 
@@ -115,6 +118,23 @@ public enum ChatTimeline {
             if let time { shown = time }
             return Mark(time: time, turn: turn)
         }
+    }
+
+    /// Where unlogged sends go: each above the first row stamped later than its `after`
+    /// (what the agent wrote since, its answer among it), else below every row.
+    /// `before[i]` goes ahead of row `i`. Only transcript stamps are compared, so the
+    /// device clock never decides the order. Mirrors `waitingSlots` in chat-timeline.ts.
+    public static func waitingSlots(_ rows: [Row], _ waiting: [Pending]) -> (before: [[Pending]], tail: [Pending]) {
+        var before = Array(repeating: [Pending](), count: rows.count)
+        var tail: [Pending] = []
+        for send in waiting {
+            if let after = send.after, let index = rows.firstIndex(where: { $0.ts > after }) {
+                before[index].append(send)
+            } else {
+                tail.append(send)
+            }
+        }
+        return (before, tail)
     }
 
     /// One transcript row settles one send, with the web's one-minute clock-skew

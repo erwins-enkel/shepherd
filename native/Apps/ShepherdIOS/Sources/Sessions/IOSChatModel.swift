@@ -129,6 +129,10 @@ final class IOSChatModel {
         }
     }
 
+    /// What the operator saw when sending: the answer will be stamped later than this.
+    /// nil while no transcript has loaded (#4068).
+    private var transcriptAnchor: Int? { data == nil ? nil : max(0, rows.map(\.ts).max() ?? 0) }
+
     /// `isCurrent` gates the start only. The reply belongs to this session, so a late
     /// result lands here even after the operator moved on: success clears just the text
     /// it sent (#4321), failure keeps the draft and shows the error in this chat.
@@ -139,11 +143,12 @@ final class IOSChatModel {
         let sentDraft = draft
         let text = IOSAttachmentPaste.reply(paths: rows.compactMap(\.path), draft: sentDraft)
         let at = now()
+        let after = transcriptAnchor
         sending = true; sendFailed = false; steerFailed = false
         defer { sending = false }
         do {
             try await reply(text)
-            pending.append(.init(text: text, at: at))
+            pending.append(.init(text: text, at: at, after: after))
             pending = ChatTimeline.settle(pending, entries: entries)
             if draft == sentDraft { draft = "" }
             clearReveal()
@@ -159,7 +164,7 @@ final class IOSChatModel {
     func echoSteer(_ text: String, now: () -> Int = { Int(Date().timeIntervalSince1970 * 1000) },
                    sent: () async -> Bool) async -> Bool {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        let echo = ChatTimeline.Pending(text: text, at: now())
+        let echo = ChatTimeline.Pending(text: text, at: now(), after: transcriptAnchor)
         pending.append(echo)
         steerFailed = false
         steersInFlight += 1

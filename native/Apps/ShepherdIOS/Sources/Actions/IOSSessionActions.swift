@@ -851,8 +851,8 @@ final class IOSSessionActionState {
         return session.autopilotEnabled ?? repoAutopilot ?? false
     }
 
-    /// Reads the repo's Steward-defer rule (#4189). The card calls it each time Steward starts
-    /// watching the PR, so a rule changed meanwhile shows on the next watch.
+    /// Reads the repo's Steward-defer rule (#4189). The card calls it when Steward starts watching
+    /// the PR and on each new head, so a rule changed meanwhile shows on the next push.
     func loadRepoStewardDefer() async {
         guard let session = readSession(),
               let value = try? await operations.repoStewardDefer(session.repoPath),

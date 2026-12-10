@@ -61,7 +61,9 @@ struct IOSMergeCard: View {
         .accessibilityLabel(L.t("prrow_aria", String(git.number ?? 0)))
         .accessibilityIdentifier("merge-card")
         .task(id: session.id) { await state.loadRepoAutopilot() }
-        .task(id: stewardWatching) { if stewardWatching { await state.loadRepoStewardDefer() } }
+        // No server event announces a repo-rule change: re-read it on each new head while Steward
+        // watches, the moments a rebase or CI-fix steer would matter.
+        .task(id: stewardWatching ? git.headSha ?? "" : nil) { if stewardWatching { await state.loadRepoStewardDefer() } }
     }
 
     private var kind: MergeRowRules.Kind { MergeRowRules.kind(git, merging: state.merging) }

@@ -7,6 +7,28 @@ import ShepherdKit
 
 @MainActor
 final class IOSSessionViewTests: XCTestCase {
+    /// #3887: a clean terminal is a bare shell — no Chat tab, and the Chat start tab (or a
+    /// "Show in Chat" reveal) lands on the terminal. An agent session keeps Chat first.
+    func testCleanTerminalDropsChatAndOpensOnTerminal() {
+        var shell = PreviewData.session(id: "shell")
+        shell.terminal = true
+        let agent = PreviewData.session(id: "agent")
+        typealias Content = IOSSessionDetailContent<EmptyView>
+        XCTAssertEqual(Content.tabs(session: shell, hasPlan: false), [.terminal, .activity, .info])
+        XCTAssertEqual(Content.tabs(session: agent, hasPlan: true), IOSSessionDetailTab.allCases)
+        func content(_ session: Session) -> Content {
+            Content(session: session, model: DetailModel(loaders: .stubbed()),
+                terminal: IOSTerminalPresentation(session: TerminalSessionModel(sessionID: session.id, reply: { _ in },
+                    makeAttachment: { _, _ in fatalError("No PTY in a tab test") }), reply: { _ in }),
+                allowsInput: true, fontSize: .constant(12),
+                surface: EmptyView())
+        }
+        XCTAssertEqual(content(shell).shownTab, .terminal)
+        XCTAssertEqual(content(agent).shownTab, .chat)
+        XCTAssertFalse(IOSRemoteSessionDetailView.offersChat(shell))
+        XCTAssertTrue(IOSRemoteSessionDetailView.offersChat(agent))
+    }
+
     func testOwedNavigationLabelHas44PointMinimumAtDefaultAndLargeType() {
         for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
             let parent = UIViewController()

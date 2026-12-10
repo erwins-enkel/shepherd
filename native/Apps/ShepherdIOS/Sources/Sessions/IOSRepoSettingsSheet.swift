@@ -60,6 +60,7 @@ struct IOSRepoSettingsContent: View {
     let control: IOSRepoSettingsControl
     @State private var query = ""
     @State private var searching = false
+    @State private var explanation: IOSExplanation?
     @AccessibilityFocusState private var focused: Target?
     var body: some View {
         ScrollViewReader { proxy in
@@ -70,6 +71,9 @@ struct IOSRepoSettingsContent: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await control.load() }
         .accessibilityIdentifier("repo-settings")
+        .sheet(item: $explanation) { item in
+            IOSExplanationSheet(explanation: item.explanation) { explanation = nil }
+        }
     }
 
     private func form(_ proxy: ScrollViewProxy) -> some View {
@@ -115,7 +119,7 @@ struct IOSRepoSettingsContent: View {
                 Section(L.t("reposettings_section_merge")) {
                     Picker(L.t("reposettings_merge_mode_name"), selection: Binding(
                         get: { RepoSettingsForm.effectiveMergeMode(config) },
-                        set: { value in Task { await control.save(RepoSettingsForm.mergePatch(value)) } })) {
+                        set: { value in Task { await control.save(IOSClaudeReviewSettings.mergePatch(value, config: config)) } })) {
                         ForEach(RepoSettingsForm.MergeMode.allCases, id: \.self) { mode in
                             Text(verbatim: IOSRepoSettingsControl.mergeName(mode)).tag(mode)
                                 .selectionDisabled(mode == .draft && RepoSettingsForm.isLightweight(config))
@@ -136,6 +140,7 @@ struct IOSRepoSettingsContent: View {
         let mode = config.reviewFeedbackMode ?? "autopilot"
         let disabled = !control.writable || control.busy || lightweight
         return Section {
+            if IOSClaudeReviewSettings.supported(config) { claudeReview(config) }
             Picker(L.t("reposettings_review_feedback_name"), selection: Binding(
                 get: { mode }, set: { value in Task { await control.save(.init(reviewFeedbackMode: value)) } })) {
                 ForEach(IOSReviewFeedbackSettings.modes, id: \.self) { mode in
@@ -161,6 +166,25 @@ struct IOSRepoSettingsContent: View {
                     }
             }
         } header: { Text(L.t("reposettings_section_review")) }
+    }
+
+    /// Claude Code Review replaces the Critic (#4188); hidden on servers that predate the switch.
+    @ViewBuilder private func claudeReview(_ config: RepoConfig) -> some View {
+        let lock = IOSClaudeReviewSettings.lockReason(config)
+        Toggle(isOn: Binding(
+            get: { IOSClaudeReviewSettings.isOn(config) },
+            set: { value in Task { await control.save(.init(claudeReviewSkipsCritic: value)) } })) {
+            Text(L.t("automation_claudereview_name"))
+        }
+        .disabled(lock != nil || !control.writable || control.busy)
+        .id(Target.claudeReviewSkipsCritic).accessibilityFocused($focused, equals: .claudeReviewSkipsCritic)
+        .accessibilityIdentifier("repo-settings-claude-review")
+        Text(L.t("automation_claudereview_desc")).font(.caption).foregroundStyle(.secondary)
+        if let lock { Text(verbatim: lock).font(.caption) }
+        Button { explanation = IOSExplanation(explanation: IOSClaudeReviewSettings.explanation()) } label: {
+            Label(L.t("native_ios_claudereview_explain"), systemImage: "info.circle").font(.caption)
+        }
+        .accessibilityIdentifier("repo-settings-claude-review-info")
     }
 
     /// Results replace the sections; choosing one closes the search and scrolls to its control.

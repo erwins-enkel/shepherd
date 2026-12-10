@@ -9867,5 +9867,15 @@
   "native_compose_shape_engine_change": "Tap the engine chip: it opens the engine setting. The choice applies to shaping and to the session you start afterwards.",
   "native_compose_shape_engine_effect": "Changing the CLI or model ends this round. Shape again to use the new engine.",
   "native_compose_shape_engine_info": "About the shaping engine",
-  "native_ios_gh_deny_hint": "Deny this request without granting the extra GitHub permission."
+  "native_ios_gh_deny_hint": "Deny this request without granting the extra GitHub permission.",
+  "native_ios_claudereview_explain": "How it works",
+  "native_ios_claudereview_tip_summary": "On a commit that already carries a Claude Code Review check, running or finished, Shepherd starts no Critic run. For GitHub repos running Anthropic's Claude Ship.",
+  "native_ios_claudereview_tip_cost_label": "Review cost",
+  "native_ios_claudereview_tip_cost": "The same code isn't reviewed and paid for twice. Code Review's findings arrive as PR review comments and reach the agent through PR review feedback.",
+  "native_ios_claudereview_tip_merge_label": "Merge approval",
+  "native_ios_claudereview_tip_merge": "Full auto-merge, the drain and autopilot wait for the Code Review check instead of a Critic verdict: success or neutral clears the PR, running or failed holds it. A missing Critic verdict is expected there, not an error.",
+  "native_ios_claudereview_tip_fallback_label": "Commits without the check",
+  "native_ios_claudereview_tip_fallback": "Code Review runs once per PR or may not be installed. Commits without its check still get the Critic once CI is green.",
+  "native_ios_claudereview_tip_requires_label": "Requirements",
+  "native_ios_claudereview_tip_requires": "Off by default. Works only while the Critic is on. A Draft sign-off by the Critic alone can't be combined with it; use Human or Human or Critic."
 }

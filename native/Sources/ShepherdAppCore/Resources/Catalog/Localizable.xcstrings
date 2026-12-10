@@ -1045,6 +1045,74 @@
         }
       }
     },
+    "automation_claudereview_desc": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Kritiker auf Commits, die Claude Code Review prüft — Merges warten stattdessen auf dessen Check"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip the Critic on commits Claude Code Review reviews — merges wait for its check instead"
+          }
+        }
+      }
+    },
+    "automation_claudereview_name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Review ersetzt den Kritiker"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Review replaces the Critic"
+          }
+        }
+      }
+    },
+    "automation_claudereview_needs_critic": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erfordert aktiven Kritiker"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs the Critic on"
+          }
+        }
+      }
+    },
+    "automation_claudereview_needs_signoff": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Freigabe durch“ Kritiker braucht den Kritiker — stell sie erst auf „Mensch“ oder „Mensch oder Kritiker“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-off by “Critic” needs the Critic — switch it to “Human” or “Human or Critic” first"
+          }
+        }
+      }
+    },
     "automation_coding_cli_inherit": {
       "extractionState": "manual",
       "localizations": {
@@ -2194,6 +2262,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stacked PR, merge it manually"
+          }
+        }
+      }
+    },
+    "automergebanner_code_review_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Claude-Code-Review-Check ist fehlgeschlagen — ein Push, der ihn behebt, startet das Review neu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the Claude Code Review check failed — a push that addresses it re-runs the review"
+          }
+        }
+      }
+    },
+    "automergebanner_code_review_pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wartet auf den Claude-Code-Review-Check"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for the Claude Code Review check"
+          }
+        }
+      }
+    },
+    "automergebanner_tip_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voll-Auto-Merge"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full auto-merge"
           }
         }
       }
@@ -22132,6 +22251,176 @@
           "stringUnit": {
             "state": "translated",
             "value": "No transcript is available. Open Terminal to see the session."
+          }
+        }
+      }
+    },
+    "native_ios_claudereview_explain": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So funktioniert es"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How it works"
+          }
+        }
+      }
+    },
+    "native_ios_claudereview_tip_cost": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Derselbe Code wird nicht zweimal geprüft und bezahlt. Die Findings von Code Review kommen als PR-Review-Kommentare und erreichen den Agenten über das PR-Review-Feedback."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same code isn't reviewed and paid for twice. Code Review's findings arrive as PR review comments and reach the agent through PR review feedback."
+          }
+        }
+      }
+    },
+    "native_ios_claudereview_tip_cost_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review-Kosten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review cost"
+          }
+        }
+      }
+    },
+    "native_ios_claudereview_tip_fallback": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code Review läuft nur einmal pro PR oder ist nicht installiert. Commits ohne seinen Check bekommen weiterhin den Kritiker, sobald die CI grün ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code Review runs once per PR or may not be installed. Commits without its check still get the Critic once CI is green."
+          }
+        }
+      }
+    },
+    "native_ios_claudereview_tip_fallback_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commits ohne den Check"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commits without the check"
+          }
+        }
+      }
+    },
+    "native_ios_claudereview_tip_merge": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voller Auto-Merge, die Drain und der Autopilot warten auf den Code-Review-Check statt auf ein Kritiker-Urteil: Erfolg oder neutral gibt den PR frei, laufend oder fehlgeschlagen hält ihn. Ein fehlendes Kritiker-Urteil ist dort erwartet, kein Fehler."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full auto-merge, the drain and autopilot wait for the Code Review check instead of a Critic verdict: success or neutral clears the PR, running or failed holds it. A missing Critic verdict is expected there, not an error."
+          }
+        }
+      }
+    },
+    "native_ios_claudereview_tip_merge_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge-Freigabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge approval"
+          }
+        }
+      }
+    },
+    "native_ios_claudereview_tip_requires": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardmäßig aus. Funktioniert nur, solange der Kritiker an ist. Eine Draft-Freigabe allein durch den Kritiker lässt sich damit nicht kombinieren; nutze „Mensch“ oder „Mensch oder Kritiker“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off by default. Works only while the Critic is on. A Draft sign-off by the Critic alone can't be combined with it; use Human or Human or Critic."
+          }
+        }
+      }
+    },
+    "native_ios_claudereview_tip_requires_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voraussetzungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requirements"
+          }
+        }
+      }
+    },
+    "native_ios_claudereview_tip_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf einem Commit, der bereits einen Claude-Code-Review-Check trägt — laufend oder fertig —, startet Shepherd keinen Kritiker. Für GitHub-Repos mit Anthropics Claude Ship."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On a commit that already carries a Claude Code Review check, running or finished, Shepherd starts no Critic run. For GitHub repos running Anthropic's Claude Ship."
           }
         }
       }

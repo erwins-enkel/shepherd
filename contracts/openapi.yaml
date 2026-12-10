@@ -10663,6 +10663,50 @@ components:
           type: boolean
         remoteSlug:
           type: string
+    RepoSecret:
+      type: object
+      additionalProperties: true
+      description: A repo's task-agent secret (#4122) as listed — the name and timestamps, never the value.
+      required: [name, updatedAt, lastInjectedAt]
+      properties:
+        name: { type: string }
+        updatedAt: { type: number, description: Epoch ms of the last save. }
+        lastInjectedAt:
+          type: [number, "null"]
+          description: Epoch ms a task agent last received it; null = never.
+    RepoSecretList:
+      type: object
+      additionalProperties: true
+      required: [secrets]
+      properties:
+        secrets:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepoSecret"
+    RepoSecretWrite:
+      type: object
+      additionalProperties: false
+      required: [name, value]
+      properties:
+        name:
+          type: string
+          description: "Environment variable name: [A-Za-z_][A-Za-z0-9_]{0,63}, not reserved."
+        value:
+          type: string
+          description: Write-only; trailing line breaks are dropped. Never returned.
+    RepoSecretSaved:
+      type: object
+      additionalProperties: true
+      required: [name, updatedAt]
+      properties:
+        name: { type: string }
+        updatedAt: { type: number }
+    RepoSecretDeleted:
+      type: object
+      additionalProperties: true
+      required: [deleted]
+      properties:
+        deleted: { type: boolean, description: false when the secret was already gone. }
     # ── /stream: settings ──
   responses:
     Unauthorized:
@@ -16053,6 +16097,107 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /api/repo-secrets:
+    get:
+      operationId: getRepoSecrets
+      description: Machine-local per-repo task-agent secrets (#4122) — names and timestamps, never values. Operator only; repo-scoped tokens get 403.
+      parameters:
+        - name: repo
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoSecretList"
+        "400":
+          description: Invalid repo, name or value; error is invalid repo, invalid-name, reserved-name, invalid-value or too-many.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          description: The secret store is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: putRepoSecret
+      description: Add or replace one secret. Task agents receive it on their next start or resume.
+      parameters:
+        - name: repo
+          in: query
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepoSecretWrite"
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoSecretSaved"
+        "400":
+          description: Invalid repo, name or value; error is invalid repo, invalid-name, reserved-name, invalid-value or too-many.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          description: The secret store is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteRepoSecret
+      parameters:
+        - name: repo
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoSecretDeleted"
+        "400":
+          description: Invalid repo, name or value; error is invalid repo, invalid-name, reserved-name, invalid-value or too-many.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          description: The secret store is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/agent-extensions:
     get:
       operationId: getAgentExtensions

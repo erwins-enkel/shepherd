@@ -109,6 +109,8 @@ struct IOSRepoSettingsContent: View {
                     .disabled(!control.writable || control.busy)
                     .id(Target.agentProvider).accessibilityFocused($focused, equals: .agentProvider)
                 }
+                IOSRepoSecretsSection(settings: control, autonomous: RepoSettingsForm.effectiveSandbox(config) == "autonomous")
+                    .id(Target.agentSecrets)
                 Section(L.t("reposettings_section_merge")) {
                     Picker(L.t("reposettings_merge_mode_name"), selection: Binding(
                         get: { RepoSettingsForm.effectiveMergeMode(config) },

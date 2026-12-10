@@ -32,6 +32,7 @@ import type { TypeSafeProbeResult } from "../../src/judge-typesafe";
 import type { Judge } from "../../src/judge";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { AgentSecretStore } from "../../src/agent-secrets";
 let s: ContractServer, token: string, cookie: string;
 const OPS = operationsForStream("settings"),
   EVENTS = eventsForStream("settings");
@@ -1459,6 +1460,36 @@ test("Codex speed settings contract exposes availability and an operator-only pr
   } finally {
     config.defaultCodexSpeed = saved;
     s.deps.service.codexFastAvailability = original;
+  }
+});
+
+test("repo secrets contract lists, saves and deletes without ever returning a value", async () => {
+  const path = "/api/repo-secrets";
+  const at = `${path}?repo=${encodeURIComponent(s.validRepo)}`;
+  const del = (name: string) => `${at}&name=${name}`;
+  const saved = s.deps.agentSecrets;
+  try {
+    s.deps.agentSecrets = undefined;
+    await request("GET", path, 503, undefined, at);
+    await request("PUT", path, 503, { name: "TOKEN", value: "x" }, at);
+    await request("DELETE", path, 503, undefined, del("TOKEN"));
+    s.deps.agentSecrets = new AgentSecretStore(join(s.tmpRoot, "agent-secrets.json"));
+    await s.deps.agentSecrets.load();
+    expect(await request("PUT", path, 200, { name: "TOKEN", value: "hunter2\n" }, at)).toEqual({
+      name: "TOKEN",
+      updatedAt: expect.any(Number),
+    });
+    const list = (await request("GET", path, 200, undefined, at)) as any;
+    expect(list.secrets).toEqual([
+      { name: "TOKEN", updatedAt: expect.any(Number), lastInjectedAt: null },
+    ]);
+    expect(JSON.stringify(list)).not.toContain("hunter2");
+    await request("GET", path, 400, undefined, `${path}?repo=`);
+    await request("PUT", path, 400, { name: "1BAD", value: "x" }, at);
+    await request("DELETE", path, 400, undefined, del("bad-name"));
+    expect(await request("DELETE", path, 200, undefined, del("TOKEN"))).toEqual({ deleted: true });
+  } finally {
+    s.deps.agentSecrets = saved;
   }
 });
 

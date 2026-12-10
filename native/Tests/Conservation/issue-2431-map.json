@@ -13135,7 +13135,9 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ProviderHandoffCopyTests.swift\",\"CoreSeamTests.ProviderHandoffCopyTests\",\"phasesRouteAndWaitingNotesFollowTheWeb()\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ProviderHandoffCopyTests.swift\",\"CoreSeamTests.ProviderHandoffCopyTests\",\"uncertainOrFailedDeliveryWarnsAndSaysItIsNeverReplayed()\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ProviderHandoffCopyTests.swift\",\"CoreSeamTests.ProviderHandoffCopyTests\",\"gapsCollapseToTheirExplanationsOnce()\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ProviderHandoffCopyTests.swift\",\"CoreSeamTests.ProviderHandoffCopyTests\",\"anUnknownPhaseReadsAsPausedAndStillWaiting() throws\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ProviderHandoffCopyTests.swift\",\"CoreSeamTests.ProviderHandoffCopyTests\",\"anUnknownPhaseReadsAsPausedAndStillWaiting() throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientRepoSecretsTests.swift\",\"ShepherdClientRepoSecretsTests\",\"listSaveAndDeleteUseRepoQueryAndNeverReadAValue() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientRepoSecretsTests.swift\",\"ShepherdClientRepoSecretsTests\",\"refusalsKeepTheServerCode() async throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",
@@ -13223,6 +13225,10 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSGhGrantTests.swift\",\"IOSGhGrantTests\",\"testRevokeFailureFallbackAndTeardownFenceLateWork() async\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSGhGrantTests.swift\",\"IOSGhGrantTests\",\"testRenderStripAndChipFixtures() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSGhGrantTests.swift\",\"IOSGhGrantTests\",\"testLiveExtensionsKeepServerClientsAndMirroredSessionOwnership() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testProviderHandoffStripExpandsToWrappedNotesAndGaps()\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testProviderHandoffStripExpandsToWrappedNotesAndGaps()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testSecretsAddClearsValueAndValidatesBeforeAnyWrite() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testSecretsReplaceAndDeleteMapRefusalsAndKeepFailedValue() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testSecretsReadOnlyAndDeactivatedRejectWritesAndFailedLoadIsShown() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testSecretMetaNamesUpdateAndInjection()\"]"
   ]
 }

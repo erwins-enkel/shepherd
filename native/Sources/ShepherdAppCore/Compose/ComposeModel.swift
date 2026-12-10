@@ -5,6 +5,7 @@ import ShepherdKit
 /// One presentation, one issue listing shared by the panel and the prompt's # menu.
 @Observable @MainActor
 public final class ComposeModel {
+    public let coaching: PromptCoachModel
     public let shaping: ShapeRoundModel
     public let attachments: AttachmentModel
     public let repoBranches: RepoBranchModel
@@ -149,7 +150,7 @@ public final class ComposeModel {
                      initialModel: String? = nil, initialEffort: String? = nil, initialProvider: AgentProvider? = nil) {
         self.init(defaults: defaults, repoBranches: RepoBranchModel(client: client), loadIssues: { try await client.issues(repoPath: $0) },
                   loadCommands: { try await client.commands(repoPath: $0, provider: $1) },
-                  loadEpics: { try await client.epics(repoPath: $0) }, attachments: AttachmentModel(client: client), shaping: ShapeRoundModel(client: client),
+                  loadEpics: { try await client.epics(repoPath: $0) }, attachments: AttachmentModel(client: client), shaping: ShapeRoundModel(client: client), coaching: PromptCoachModel(client: client),
                   runDefaults: runDefaults, initialModel: initialModel, initialEffort: initialEffort, initialProvider: initialProvider,
                   runOn: RunOnModel(client: client))
     }
@@ -158,9 +159,10 @@ public final class ComposeModel {
     init(defaults: UserDefaults, repoBranches: RepoBranchModel, loadIssues: @escaping (String) async throws -> IssueListing,
          loadCommands: @escaping (String, AgentProvider) async throws -> CommandListing,
          loadEpics: @escaping (String) async throws -> EpicListing, attachments: AttachmentModel? = nil,
-         shaping: ShapeRoundModel? = nil,
+         shaping: ShapeRoundModel? = nil, coaching: PromptCoachModel? = nil,
          runDefaults: ComposeRunConfig.Defaults = .init(), initialModel: String? = nil, initialEffort: String? = nil,
          initialProvider: AgentProvider? = nil, runOn: RunOnModel? = nil) {
+        self.coaching = coaching ?? PromptCoachModel(hint: { _ in false })
         self.shaping = shaping ?? ShapeRoundModel(shape: { _ in throw ShepherdError.cancelled },
                                                  brief: { _ in throw ShepherdError.cancelled })
         self.runOn = runOn ?? RunOnModel(reads: .inactive)
@@ -247,6 +249,17 @@ public final class ComposeModel {
     public var shapeBlocker: String? {
         ShapeRoundModel.blocker(running: shaping.running || shaping.composing, mode: mode,
                                 repoPath: repoPath, prompt: prompt)
+    }
+
+    /// Driven by the iOS view's onChange; Mac composers never start passive coaching.
+    public var promptCoachKey: PromptCoachModel.Input {
+        .init(prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
+              applies: shapingOffered && shapeBlocker == nil && !shaping.visible)
+    }
+
+    public func promptCoachChanged() {
+        let input = promptCoachKey
+        coaching.update(prompt: input.prompt, applies: input.applies)
     }
 
     public func startShaping() async {
@@ -363,6 +376,7 @@ public final class ComposeModel {
     }
 
     public func teardown() {
+        coaching.teardown()
         shaping.teardown()
         repoBranches.teardown()
         attachments.teardown()

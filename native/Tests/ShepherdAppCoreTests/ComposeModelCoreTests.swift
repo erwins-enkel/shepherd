@@ -354,7 +354,7 @@ extension CoreSeamTests {
         #expect(model.issueQuery.isEmpty)
     }
 
-    static func composer(attachments: AttachmentModel? = nil, shaping: ShapeRoundModel? = nil,
+    static func composer(attachments: AttachmentModel? = nil, shaping: ShapeRoundModel? = nil, coaching: PromptCoachModel? = nil,
                          runDefaults: ComposeRunConfig.Defaults = .init(), initialProvider: AgentProvider? = nil) -> ComposeModel {
         ComposeModel(defaults: UserDefaults(suiteName: "ComposeModeTests.\(UUID())")!,
                      repoBranches: RepoBranchModel(
@@ -362,7 +362,7 @@ extension CoreSeamTests {
                         loadStatus: { _, _ in .init(behind: 0, ahead: 0, diverged: false, hasUpstream: false, localExists: false) },
                         repair: { _, branch in .init(branch: branch) }),
                      loadIssues: { _ in .init(issues: []) }, loadCommands: { _, _ in .init(commands: []) },
-                     loadEpics: { _ in .init(epics: [], subIssues: []) }, attachments: attachments, shaping: shaping,
+                     loadEpics: { _ in .init(epics: [], subIssues: []) }, attachments: attachments, shaping: shaping, coaching: coaching,
                      runDefaults: runDefaults, initialProvider: initialProvider)
     }
 

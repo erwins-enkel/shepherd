@@ -38,6 +38,8 @@ struct IOSEpicSettingsSheet: View {
                     running: epic.run.status.rawValue == "running", busy: control.busy, writable: control.writable,
                     fableAvailable: ComposeRunConfig.defaults(from: control.owner.store?.settings).fableAvailable,
                     mythosAvailable: ComposeRunConfig.defaults(from: control.owner.store?.settings).mythosAvailable,
+                    machines: IOSEpicPolicy.machineOptions(available: control.machines, stored: epic.run.machine,
+                        known: epic.children.compactMap { $0.elsewhere?.host }),
                     error: control.error, save: {
                         Task {
                             await control.update(values.patch(start: starting, running: epic.run.status.rawValue == "running"))
@@ -50,6 +52,7 @@ struct IOSEpicSettingsSheet: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L.t("common_close")) { dismiss() } } }
         }.presentationDetents([.large]).preferredColorScheme(.dark).tint(SessionListStyle.amber)
             .modifier(IOSEpicConfirmation(control: control))
+            .task { await control.loadMachines() }
             .onDisappear { control.cancelStart() }
             .onChange(of: control.digest?.epic.run.status.rawValue) { _, value in
                 if value == "running", starting, control.error == nil { dismiss() }
@@ -65,6 +68,7 @@ struct IOSEpicSettingsContent: View {
     var writable = true
     var fableAvailable = true
     var mythosAvailable = false
+    var machines: [IOSEpicPolicy.MachineOption] = []
     var error: String?
     var save: () -> Void = {}
     var body: some View {
@@ -99,6 +103,16 @@ struct IOSEpicSettingsContent: View {
                 }
             }.background(SessionListStyle.panel)
                 .overlay { Rectangle().stroke(SessionListStyle.line, lineWidth: 1) }
+            if !machines.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    menu("epic_machine_label", value: machines.first { $0.id == values.machine }?.label ?? "", selection: $values.machine) {
+                        ForEach(machines) { option in Text(verbatim: option.label).tag(option.id) }
+                    }.background(SessionListStyle.panel)
+                        .overlay { Rectangle().stroke(SessionListStyle.line, lineWidth: 1) }
+                    Text(verbatim: L.t("tooltip_epic_machine_summary"))
+                        .sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
+                }
+            }
             Toggle(L.t("native_ios_epic_ignore_ceiling"), isOn: $values.ignoreUsageCeiling)
                 .sessionFont(label: true).tint(SessionListStyle.amber).disabled(!start && !running)
             if let error { Text(verbatim: error).sessionFont(label: true).foregroundStyle(SessionListStyle.red) }

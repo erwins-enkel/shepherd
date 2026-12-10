@@ -6190,6 +6190,59 @@
         }
       }
     },
+    "epic_machine_here": {
+      "comment": "%1$@ = machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier · %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Here · %1$@"
+          }
+        }
+      }
+    },
+    "epic_machine_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechner"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Machine"
+          }
+        }
+      }
+    },
+    "epic_machine_offline": {
+      "comment": "%1$@ = machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (nicht verbunden)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (not connected)"
+          }
+        }
+      }
+    },
     "epic_migrations_pending": {
       "comment": "%1$@ = count",
       "extractionState": "manual",
@@ -19093,6 +19146,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not load this epic. Try again."
+          }
+        }
+      }
+    },
+    "native_ios_epic_machine_pending": {
+      "comment": "%1$@ = machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startet auf %1$@ – wartet auf die Bestätigung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting on %1$@ — waiting for it to confirm."
           }
         }
       }
@@ -43339,6 +43410,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shepherd doesn't send the task again. If it reached %1$@ before the cancel, it shows up here as started."
+          }
+        }
+      }
+    },
+    "tooltip_epic_machine_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jedes Kind startet auf einem Rechner. „Automatisch“ lässt es hier, außer es braucht etwas, das nur ein anderer Rechner hat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each child starts on one machine. Automatic keeps it here unless it needs something only another machine has."
           }
         }
       }

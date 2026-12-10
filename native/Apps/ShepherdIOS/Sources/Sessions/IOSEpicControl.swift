@@ -13,9 +13,13 @@ final class IOSEpicControl {
     @ObservationIgnored private let readLeader: (ShepherdClient, String) async throws -> Int?
     @ObservationIgnored private let write: (ShepherdClient, String, Int, Components.Schemas.EpicRunPatch, Bool) async throws -> Epic
     @ObservationIgnored private let approveNext: (ShepherdClient, String, Int) async throws -> Epic
+    @ObservationIgnored private let readMachines: (ShepherdClient, String) async throws -> [SessionHost]
     var busy = false
     var error: String?
     var leader: Int?
+    /// The machines the epic's children can be pinned to, this one first; empty while none other
+    /// is connected (the placement preview is inactive then) or before it answered.
+    var machines: [SessionHost] = []
     private var pendingStart: Components.Schemas.EpicRunPatch?
     var current: Bool { owner.activationGeneration == activation && owner.store === store && store != nil && owner.activeProfile?.id == group.profile.id }
     var writable: Bool { current && owner.liveRequestAudit == nil }
@@ -28,10 +32,20 @@ final class IOSEpicControl {
              try await $0.updateEpic(repoPath: $1, parent: $2, patch: $3, requeueLeader: $4)
          }, approveNext: @escaping (ShepherdClient, String, Int) async throws -> Epic = {
              try await $0.approveEpicNext(repoPath: $1, parent: $2)
+         }, readMachines: @escaping (ShepherdClient, String) async throws -> [SessionHost] = {
+             // A native token cannot list remote instances; the placement preview names them.
+             try await $0.previewPlacement(.init(repoPath: $1)).machines ?? []
          }) {
         self.group = group; self.owner = owner; self.directory = directory
         activation = owner.activationGeneration; store = owner.store
         self.readLeader = readLeader; self.write = write; self.approveNext = approveNext
+        self.readMachines = readMachines
+    }
+    func loadMachines() async {
+        guard current, let store else { return }
+        // A server without the machine choice, or a failed read, offers no picker: nothing changes.
+        let value = (try? await readMachines(store.client, group.repoPath)) ?? []
+        if current { machines = value }
     }
     func load() async {
         guard current, !busy else { return }

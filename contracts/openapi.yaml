@@ -7301,7 +7301,7 @@ components:
         effort: { type: [string, "null"] }
         ignoreUsageCeiling: { type: boolean }
         landing: { type: string, enum: [integration, incremental] }
-        machine: { type: [string, "null"] }
+        machine: { type: [string, "null"], x-shepherd-explicit-null: true }
     EpicUpdateResult:
       description: >-
         PUT /api/epic and POST /api/epic/approve-next answer the re-assembled Epic, or `{ok: true}`

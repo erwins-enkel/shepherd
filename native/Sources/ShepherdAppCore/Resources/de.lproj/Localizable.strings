@@ -359,6 +359,9 @@
 "epic_group_cue_merge_blocked" = "%1$@ Merge blockiert";
 "epic_group_cue_ready" = "%1$@ bereit zum Mergen";
 "epic_group_expand_aria" = "Epic #%1$@ aufklappen";
+"epic_machine_here" = "Hier · %1$@";
+"epic_machine_label" = "Rechner";
+"epic_machine_offline" = "%1$@ (nicht verbunden)";
 "epic_migrations_pending" = "%1$@ Migrationsdatei(en) — vor dem Merge prüfen (nicht im Harness ausgeführt)";
 "epic_model_label" = "Modell";
 "epic_pause" = "Pausieren";
@@ -1111,6 +1114,7 @@
 "native_ios_epic_lands_next" = "dann landet das Epic";
 "native_ios_epic_less" = "Weniger anzeigen";
 "native_ios_epic_load_failed" = "Epic konnte nicht geladen werden. Bitte erneut versuchen.";
+"native_ios_epic_machine_pending" = "Startet auf %1$@ – wartet auf die Bestätigung.";
 "native_ios_epic_more" = "Mehr anzeigen";
 "native_ios_epic_more_steps" = "Weitere Schritte (%1$@)";
 "native_ios_epic_need_open" = "%1$@ offen";
@@ -2522,6 +2526,7 @@
 "tooltip_dispatch_unknown_summary" = "Diese Aufgabe wurde an %1$@ gesendet, aber es kam keine Antwort zurück. Sie läuft dort womöglich schon.";
 "tooltip_dispatch_until" = "Bis dahin";
 "tooltip_dispatch_until_body" = "Shepherd schickt die Aufgabe nicht erneut. Hat sie %1$@ vor dem Abbruch erreicht, erscheint sie hier als gestartet.";
+"tooltip_epic_machine_summary" = "Jedes Kind startet auf einem Rechner. „Automatisch“ lässt es hier, außer es braucht etwas, das nur ein anderer Rechner hat.";
 "tooltip_held_cancel_body" = "Verwirft sie auf %1$@. Ist sie dort inzwischen gestartet, läuft sie weiter.";
 "tooltip_held_elsewhere" = "Anderer Rechner";
 "tooltip_held_elsewhere_body" = "Eine gehaltene Aufgabe wird nicht verschoben: Um sie auf einem anderen Rechner auszuführen, brich sie ab und starte sie neu.";

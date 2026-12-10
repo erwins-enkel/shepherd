@@ -72,9 +72,13 @@ struct SessionListView: View {
                 TimelineView(.periodic(from: .now, by: 20)) { context in
                     IOSEpicSheet(control: epicDirectory.control(group, owner: owner),
                         now: Int(context.date.timeIntervalSince1970 * 1_000), session: { child in
-                            guard selection.resolve(in: presentation.epicGroups)?.row(for: child) != nil else { return nil }
+                            let row = {
+                                IOSEpicPolicy.row(for: child, group: selection.resolve(in: presentation.epicGroups),
+                                    rows: presentation.groups.flatMap(\.rows))
+                            }
+                            guard row() != nil else { return nil }
                             return {
-                                guard let row = selection.resolve(in: presentation.epicGroups)?.row(for: child) else { return }
+                                guard let row = row() else { return }
                                 epicSheet = nil; selectRow(row.id)
                             }
                         }, created: { id in

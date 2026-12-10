@@ -187,6 +187,19 @@ struct CompletedEpicCardTests {
         #expect(conflict.flags == [L.t("integrated_epics_land_conflict_stranded", "2h")])
     }
 
+    @Test func strandedChipsFlipOnTheClientClock() throws {
+        let start = 1_800_000_000_000
+        let epic = try F.epic(["landingChecks": "success", "landingMergeable": true, "landingReady": true,
+            "landingStranded": false, "landingStrandedAt": start + 86_400_000,
+            "landingConflictSince": start, "landingConflictStranded": false,
+            "landingConflictStrandedAt": start + 3_600_000])
+        #expect(CompletedEpicCard(epic, now: start + 60_000).flags.isEmpty)
+        #expect(CompletedEpicCard(epic, now: start + 2 * 86_400_000).flags == [
+            L.t("integrated_epics_land_stranded", "2d"),
+            L.t("integrated_epics_land_conflict_stranded", "2d"),
+        ])
+    }
+
     @Test func everyCardStringResolves() throws {
         let situations: [[String: Any?]] = [
             ["landingState": "pending"], ["landingChecks": "pending"], ["landingRepairing": true],
@@ -246,8 +259,22 @@ actor CompletedEpicsProbe {
     private(set) var landed: [Int] = []
     var rows: [CompletedEpic] = []
     var failDismiss = false
+    /// Holds the next list() after it read `rows`, until `release()`.
+    var hold = false
+    private var gate: CheckedContinuation<Void, Never>?
+    var waiting: Bool { gate != nil }
 
-    func list() -> [CompletedEpic] { lists += 1; return rows }
+    func list() async -> [CompletedEpic] {
+        lists += 1
+        let snapshot = rows
+        if hold {
+            hold = false
+            await withCheckedContinuation { gate = $0 }
+        }
+        return snapshot
+    }
+    func release() { gate?.resume(); gate = nil }
+    func set(hold: Bool) { self.hold = hold }
     func dismiss(_ parent: Int) throws {
         dismissed.append(parent)
         if failDismiss { throw ShepherdError.badRequest("refused") }
@@ -295,7 +322,6 @@ struct CompletedEpicsModelTests {
         await model.refresh()
         #expect(model.loaded)
         #expect(model.epics.map(\.parentIssueNumber) == [15])
-        #expect(model.hasOpenLanding)
 
         let merged: [String: Any] = [
             "repoPath": "/repos/eemockup", "parentIssueNumber": 22, "parentTitle": "Epic #22",
@@ -309,6 +335,48 @@ struct CompletedEpicsModelTests {
         model.receive(name: "epic:completed-cleared",
             payload: try frame(["repoPath": "/repos/eemockup", "parentIssueNumber": 15]))
         #expect(model.epics.map(\.parentIssueNumber) == [22])
+    }
+
+    @Test func aLandingGateFrameReplacesTheRowButNeverAddsOne() async throws {
+        let probe = CompletedEpicsProbe()
+        await probe.set(rows: [try F.epic(parent: 15, ["landingChecks": "pending"])])
+        let model = makeModel(probe)
+        defer { model.teardown() }
+        await model.refresh()
+
+        let gate: [String: Any?] = ["landingChecks": "success", "landingMergeable": true, "landingReady": true,
+            "landingRepairing": false, "landingStrandedAt": 1_900_000_000_000]
+        model.receive(name: "epic:landing-gate", payload: try JSONEncoder().encode(F.epic(parent: 15, gate)))
+        #expect(model.epics.count == 1)
+        #expect(model.epics[0].landingReady == true)
+        #expect(model.epics[0].landingMergeable == true)
+        #expect(model.epics[0].landingStrandedAt == 1_900_000_000_000)
+        #expect(model.status(model.epics[0]).canLand)
+
+        // A late frame for a dismissed or unknown row stays out.
+        model.receive(name: "epic:landing-gate", payload: try JSONEncoder().encode(F.epic(parent: 16, gate)))
+        #expect(model.epics.map(\.parentIssueNumber) == [15])
+        #expect(await probe.lists == 1)
+    }
+
+    @Test func aLandingGateFrameDuringTheReadForcesAReread() async throws {
+        let probe = CompletedEpicsProbe()
+        await probe.set(rows: [try F.epic(parent: 15, ["landingChecks": "pending"])])
+        await probe.set(hold: true)
+        let model = makeModel(probe)
+        defer { model.teardown() }
+        let read = Task { await model.refresh() }
+        #expect(await eventually { await probe.waiting })
+
+        // The frame finds no row yet (bootstrap), but the held answer is now stale.
+        let fresh = try F.epic(parent: 15, ["landingChecks": "success"])
+        await probe.set(rows: [fresh])
+        model.receive(name: "epic:landing-gate", payload: try JSONEncoder().encode(fresh))
+        await probe.release()
+        await read.value
+
+        #expect(await probe.lists == 2)
+        #expect(model.epics.map(\.landingChecks?.rawValue) == ["success"])
     }
 
     @Test func dismissIsOptimisticAndRestoresTheRowWhenTheServerRefuses() async throws {

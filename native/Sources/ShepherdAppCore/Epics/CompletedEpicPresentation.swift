@@ -227,11 +227,13 @@ public struct CompletedEpicCard: Identifiable, Sendable {
         case .done: L.t("integrated_epics_turn_done")
         }
         var flags: [String] = []
-        if epic.landingStranded == true {
+        // The `…At` timestamps flip the chips on the client clock; the booleans are the fallback.
+        if epic.landingStrandedAt.map({ now > $0 }) ?? (epic.landingStranded == true) {
             flags.append(L.t("integrated_epics_land_stranded", CompletedEpicsBand.ago(now - epic.completedAt)))
         }
         if epic.landingNoCiHold == true { flags.append(L.t("integrated_epics_land_no_ci")) }
-        if epic.landingConflictStranded == true, let since = epic.landingConflictSince {
+        if epic.landingConflictStrandedAt.map({ now > $0 }) ?? (epic.landingConflictStranded == true),
+           let since = epic.landingConflictSince {
             flags.append(L.t("integrated_epics_land_conflict_stranded", CompletedEpicsBand.ago(now - since)))
         }
         self.flags = flags

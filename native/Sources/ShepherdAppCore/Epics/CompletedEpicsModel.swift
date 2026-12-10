@@ -23,12 +23,12 @@ struct CompletedEpicsAPI: Sendable {
 }
 
 /// The "Epics to land" band of one server (#2856, #2857): bootstrapped from
-/// GET /api/epics/completed, kept live by epic:completed / epic:completed-cleared, re-read on
-/// every connection to `.live`.
+/// GET /api/epics/completed, kept live by epic:completed / epic:landing-gate /
+/// epic:completed-cleared, re-read on every connection to `.live`.
 ///
-/// The frames never carry the live landing signals (green CI, ready to land, stranded), and no
-/// frame fires when they change, so a view re-reads `refresh()` while `hasOpenLanding` holds —
-/// the web does so every 60 s while visible.
+/// The live landing gate (CI, mergeability, repair, automation) arrives in epic:landing-gate
+/// whenever it moves (#3762), so nothing polls. Stranded chips need no frame: the card compares
+/// `landingStrandedAt` / `landingConflictStrandedAt` with its clock.
 @Observable @MainActor
 public final class CompletedEpicsModel: AppExtension {
     /// Newest first, as the server lists them. `CompletedEpicsBand.sorted` orders the band.
@@ -41,8 +41,6 @@ public final class CompletedEpicsModel: AppExtension {
     public private(set) var starting: Set<String> = []
     /// The last action that failed, worded for the operator. The next action clears it.
     public private(set) var actionError: String?
-
-    public var hasOpenLanding: Bool { epics.contains { $0.landingState.rawValue == "open" } }
 
     @ObservationIgnored let api: CompletedEpicsAPI
     @ObservationIgnored private weak var app: AppModel?
@@ -102,6 +100,18 @@ public final class CompletedEpicsModel: AppExtension {
             pruneLanding()
             // The frame drops the live signals; an open landing needs the GET to show them again.
             if epic.landingState.rawValue == "open" { invalidate() }
+        case "epic:landing-gate":
+            guard let payload, let epic = try? JSONDecoder().decode(CompletedEpic.self, from: payload) else {
+                invalidate()
+                return
+            }
+            // Either way a GET in flight is now suspect and re-reads (see refresh).
+            revision &+= 1
+            // Replace in place, never insert: a late frame must not bring back a dismissed row.
+            let key = CompletedEpicsBand.key(epic)
+            guard let index = epics.firstIndex(where: { CompletedEpicsBand.key($0) == key }) else { return }
+            epics[index] = epic
+            pruneLanding()
         case "epic:completed-cleared":
             guard let payload,
                   let cleared = try? JSONDecoder().decode(CompletedEpicClearedEvent.self, from: payload) else {

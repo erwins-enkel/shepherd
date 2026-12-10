@@ -21,6 +21,7 @@ struct IOSMergeCard: View {
     var rendersStaticFixture = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.openURL) private var openURL
+    @State private var shipExplanation: IOSExplanation?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -104,6 +105,26 @@ struct IOSMergeCard: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(facts.map(\.text).joined(separator: ", "))
                 .accessibilityIdentifier("merge-card-facts")
+            claudeShipChip
+        }
+    }
+
+    /// Claude Ship on this PR (#4166): its review gates are not CI; amber while Claude Approvals
+    /// waits on a human, which also holds full auto-merge. Tapping explains what it is doing.
+    @ViewBuilder private var claudeShipChip: some View {
+        if let signal = ClaudeShipCopy.signal(git), let badge = ClaudeShipCopy.badge(git) {
+            Button { shipExplanation = IOSExplanation(explanation: ClaudeShipCopy.explanation(signal)) } label: {
+                Label(badge.text.uppercased(), systemImage: "info.circle")
+                    .sessionFont(label: true).foregroundStyle(SessionListStyle.badgeTint(badge.tint))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(badge.text)
+            .accessibilityHint(L.t("tooltip_claude_ship_title"))
+            .accessibilityIdentifier("merge-card-claude-ship")
+            .sheet(item: $shipExplanation) { item in
+                IOSExplanationSheet(explanation: item.explanation) { shipExplanation = nil }
+            }
         }
     }
 

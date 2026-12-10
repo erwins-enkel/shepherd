@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import ShepherdKit
 @testable import ShepherdAppCore
 @testable import ShepherdIOS
@@ -52,6 +53,40 @@ final class IOSSessionListPresentationTests: XCTestCase {
         XCTAssertNil(goalBadge("future"))
         XCTAssertNil(goalBadge(nil, condition: nil))
         XCTAssertNil(goalBadge("active", condition: "  "))
+    }
+
+    func testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws {
+        func ship(_ signal: String?, state: PrStateKnown = .open) throws -> GitState {
+            let field = signal.map { #","claudeShip":\#($0)"# } ?? ""
+            return try JSONDecoder().decode(GitState.self, from: Data("""
+                {"state":"\(state.rawValue)","checks":"success","deployConfigured":false,"number":189\(field)}
+                """.utf8))
+        }
+        let raw = session("one")
+        func card(_ git: GitState) -> IOSSessionListPresentation.Card {
+            IOSSessionListPresentation.card(raw, displayed: raw, git: git, now: now)
+        }
+        // Older servers omit the field: no badge.
+        XCTAssertNil(card(try ship(nil)).badges.first { $0.id == "claude-ship" })
+        let watching = card(try ship(#"{"stewardWatching":true,"codeReview":"failure"}"#))
+        XCTAssertEqual(watching.badges.map(\.id), ["pr", "claude-ship"])
+        XCTAssertEqual(watching.badges[1].text, L.t("claude_ship_badge"))
+        XCTAssertEqual(watching.badges[1].tint, Color.secondary)
+        // Claude's checks never reach `checks`: CI stays green beside a Code Review with findings.
+        XCTAssertEqual(watching.badges[0].markers.first?.text, L.t("activity_ci_success"))
+        let waiting = card(try ship(#"{"stewardWatching":false,"approvals":"failure"}"#))
+        XCTAssertEqual(waiting.badges[1].text, L.t("claude_ship_badge_waiting"))
+        XCTAssertEqual(waiting.badges[1].tint, Color.orange)
+        XCTAssertNil(card(try ship(#"{"stewardWatching":true}"#, state: .merged)).badges.first { $0.id == "claude-ship" })
+
+        let signal = try XCTUnwrap(ClaudeShipCopy.signal(try ship(#"{"stewardWatching":false,"codeReview":"pending","approvals":"none"}"#)))
+        let explanation = ClaudeShipCopy.explanation(signal)
+        XCTAssertEqual(explanation.title, L.t("tooltip_claude_ship_title"))
+        XCTAssertEqual(explanation.sections.map(\.label), [L.t("tooltip_claude_ship_doing"), L.t("tooltip_claude_ship_shepherd")])
+        XCTAssertEqual(explanation.sections[0].text, [
+            L.t("tooltip_claude_ship_steward_idle"), L.t("tooltip_claude_ship_review_running"),
+            L.t("tooltip_claude_ship_approvals_observe"),
+        ].map { "• \($0)" }.joined(separator: "\n"))
     }
 
     func testReadyLensExcludesWorkAndForeignHandoffsButKeepsFailedCI() {

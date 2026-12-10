@@ -2737,6 +2737,40 @@
         }
       }
     },
+    "claude_ship_badge": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Ship"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Ship"
+          }
+        }
+      }
+    },
+    "claude_ship_badge_waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf Freigabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Awaiting approval"
+          }
+        }
+      }
+    },
     "clearmerged_confirm": {
       "comment": "%1$@ = count",
       "extractionState": "manual",
@@ -46119,6 +46153,244 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@'s platform is not released for tasks."
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_approvals_observe": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Approvals ohne Urteil beendet (Beobachtungsmodus)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Approvals finished without a verdict (observe mode)"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_approvals_ok": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Approvals hat freigegeben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Approvals approved"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_approvals_waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Approvals wartet auf eine menschliche Freigabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Approvals waits on a human approval"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_doing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was es gerade tut"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What it is doing"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_review_done": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Review ohne Urteil beendet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Review finished without a verdict"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_review_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Review hat Befunde gemeldet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Review reported findings"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_review_passed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Review bestanden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Review passed"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_review_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Review läuft"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code Review is running"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_shepherd": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Shepherd tut"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What Shepherd does"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_shepherd_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seine Checks zählen als Review-Schranken, nicht als CI: kein CI-Fix-Steer dafür, und der Merge-Zug wartet, solange Claude Approvals wartet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its checks count as review gates, not CI: no CI-fix steer for them, and the merge train waits while Claude Approvals does."
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_steward_idle": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR Steward beobachtet den PR nicht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR Steward is not watching"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_steward_watching": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR Steward beobachtet den PR und kann darauf pushen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR Steward is watching and may push to this PR"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anthropics Claude Ship arbeitet über die Claude-GitHub-App ebenfalls an diesem Pull Request."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anthropic's Claude Ship acts on this pull request too, through the Claude GitHub App."
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Ship ist auf diesem PR aktiv"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Ship is active on this PR"
           }
         }
       }

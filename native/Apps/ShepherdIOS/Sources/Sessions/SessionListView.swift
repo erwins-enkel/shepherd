@@ -110,17 +110,6 @@ struct SessionListView: View {
         .sheet(item: $repoSettings) { IOSRepoSettingsSheet(control: $0) }
         .sheet(isPresented: $showingRepos) { IOSServerReposSheet(model: model) }
         .sheet(isPresented: $showingEpicsHelp) { IOSCompletedEpicsHelpSheet() }
-        // Live landing signals (green CI, ready, stranded) ride only the GET and no frame fires when
-        // they change: re-read every 60 s while a landing PR is open and the app is in front.
-        .task(id: epicPollKey) {
-            guard epicPollKey == [true, true] else { return }
-            while !Task.isCancelled {
-                for owner in hub?.connected ?? [app] {
-                    await owner.extension(CompletedEpicsModel.self)?.refresh()
-                }
-                do { try await Task.sleep(for: .seconds(60)) } catch { return }
-            }
-        }
         .sheet(isPresented: Binding(get: { explainingStage != nil }, set: { if !$0 { explainingStage = nil } })) {
             if let stage = explainingStage, let explanation = IOSSessionListPresentation.groupHelp(stage) {
                 NavigationStack {
@@ -203,11 +192,6 @@ struct SessionListView: View {
         case .command(.newTask): if let hub { hub.openComposer() } else { IOSComposer.open(app) }
         case .command(.servers): if let hub { hub.managingServers = true } else { app.deactivate() }
         }
-    }
-
-    private var epicPollKey: [Bool] {
-        [(hub?.connected ?? [app]).contains { $0.extension(CompletedEpicsModel.self)?.hasOpenLanding == true },
-         scenePhase == .active]
     }
 
     private var epicLoadIdentity: [String] {

@@ -1282,6 +1282,7 @@
 "native_ios_open_session_hint" = "Opens session details.";
 "native_ios_plan_open_hint" = "Opens the plan and its questions.";
 "native_ios_plan_readonly" = "Plan actions are unavailable while this view is read-only, offline or inactive.";
+"native_ios_pulse_remote" = "Act on this from its own machine.";
 "native_ios_push_denied" = "Turned off for Shepherd in the iOS Settings app";
 "native_ios_push_failed" = "Registration failed: %1$@";
 "native_ios_push_pending" = "Registering with this server…";
@@ -2262,6 +2263,9 @@
 "pulse_event_queue" = "Queue reconcile";
 "pulse_event_rebase" = "Rebase steer";
 "pulse_event_review" = "Critic findings";
+"pulse_polling_note" = "Not needed: Shepherd steers the agent when CI turns red and starts the critic when it turns green.";
+"pulse_polling_row" = "%1$@ polls · ≈%2$@ tokens";
+"pulse_section_polling" = "Agent polls CI itself";
 "pulse_slot_gib" = "%1$@ GiB";
 "pulse_slot_note_informed" = "The agent learns when it's its turn.";
 "pulse_slot_note_next" = "Starts next. The agent learns when it's its turn.";
@@ -2269,6 +2273,20 @@
 "pulse_slot_place" = "Place %1$@";
 "pulse_state_slot_running" = "Checking";
 "pulse_state_slot_waiting" = "Waiting for check slot";
+"pulse_summary_looping" = "%1$@ CI-fix steers in a row on the same head and CI is still not green — look at it yourself.";
+"pulse_summary_overdue" = "%1$@ has run %2$@ min against a usual %3$@ min. The runner may be stuck.";
+"pulse_title_ci_overdue" = "Stalling — CI well past its usual time";
+"pulse_title_looping" = "Going in circles";
+"pulseactions_open_run" = "Open run";
+"pulseactions_rerun" = "Re-run";
+"pulseactions_rerun_busy" = "Restarting…";
+"pulseactions_rerun_confirm" = "Cancel & re-run?";
+"pulseactions_rerun_failed" = "Couldn't restart the job.";
+"pulseactions_rerun_started" = "Cancelling %1$@; it re-runs once the cancel lands.";
+"pulseactions_rerun_unsupported" = "Re-run isn't supported for this repo's forge — open the run instead.";
+"pulseactions_stop" = "Stop";
+"pulseactions_stop_failed" = "Couldn't stop the agent.";
+"pulseactions_take_over" = "Take over";
 "qform_freeform_placeholder" = "Free-text answer";
 "qform_kind_freeform" = "Free response";
 "qform_kind_multi" = "Select all that apply";
@@ -2415,6 +2433,7 @@
 "session_autopilot_complete_title" = "Autopilot finished: task complete, nothing to open as a PR: %1$@";
 "session_autopilot_paused_label" = "Needs you";
 "session_autopilot_paused_title" = "Autopilot handed this back for a decision: %1$@";
+"session_autopilot_toggle_failed" = "Couldn't change autopilot for this session. Try again.";
 "session_autopilot_unavailable_label" = "AP unavailable";
 "session_autopilot_unavailable_title" = "Autopilot is waiting for an unambiguous task conversation.";
 "session_chat_empty" = "No messages yet. Write to the agent below.";
@@ -2577,6 +2596,8 @@
 "toast_broadcast_delivered" = "Broadcast steered %1$@ agents now.";
 "toast_broadcast_result" = "Broadcast · %1$@ steered now, %2$@ queued on busy agents (act after current turn), %3$@ unreachable.";
 "toast_broadcast_skipped_terminals" = "%1$@ terminal session(s) skipped — terminals receive no steers";
+"toast_ci_restart_cancel_failed" = "%1$@: couldn't cancel the overdue run. CI is unchanged.";
+"toast_ci_restart_rerun_failed" = "%1$@: the overdue run was cancelled but couldn't be re-run. Re-run it from the run page; Shepherd holds the agent's CI steers for a few minutes.";
 "toast_clear_merged_failed" = "Couldn't decommission merged sessions";
 "toast_dispatch_cancel_failed" = "Couldn't cancel the task.";
 "toast_dispatch_cancel_pending" = "%1$@ can't be reached — the cancel is delivered as soon as it answers.";

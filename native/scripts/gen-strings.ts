@@ -734,6 +734,31 @@ export const KEYS_IOS_ACTIONS: readonly string[] = [
   "viewport_decommission_title",
 ];
 
+// #3779 — overdue CI, fix loops and agent polling in iOS session detail.
+export const KEYS_IOS_PULSE: readonly string[] = [
+  "pulse_title_looping",
+  "pulse_title_ci_overdue",
+  "pulse_summary_looping",
+  "pulse_summary_overdue",
+  "pulseactions_open_run",
+  "pulseactions_rerun",
+  "pulseactions_rerun_confirm",
+  "pulseactions_rerun_busy",
+  "pulseactions_rerun_started",
+  "pulseactions_rerun_unsupported",
+  "pulseactions_rerun_failed",
+  "pulseactions_take_over",
+  "pulseactions_stop",
+  "pulseactions_stop_failed",
+  "session_autopilot_toggle_failed",
+  "toast_ci_restart_cancel_failed",
+  "toast_ci_restart_rerun_failed",
+  "pulse_section_polling",
+  "pulse_polling_row",
+  "pulse_polling_note",
+  "native_ios_pulse_remote",
+];
+
 // #3542 — iOS merge card above the steer capsule (web: viewport/pr-action-row.ts).
 export const KEYS_IOS_MERGE_CARD: readonly string[] = [
   "artifactrow_aria",
@@ -3059,6 +3084,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_SERVERS,
   ...KEYS_ACTIONS,
   ...KEYS_IOS_ACTIONS,
+  ...KEYS_IOS_PULSE,
   ...KEYS_IOS_MERGE_CARD,
   ...KEYS_LOCALSERVER,
   ...KEYS_NOTIFICATIONS,

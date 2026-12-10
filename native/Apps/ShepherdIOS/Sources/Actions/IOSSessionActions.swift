@@ -12,6 +12,7 @@ final class IOSSessionActions: AppExtension {
     private weak var app: AppModel?
     private var store: SessionStore?
     private let generation: Int
+    private var pulseEvents: Task<Void, Never>?
     private var pruneWatcher: Task<Void, Never>?
     private var pruneSignal: AsyncStream<Void>.Continuation?
     var cachedSessionIDs: Set<String> { Set(states.keys) }
@@ -20,6 +21,13 @@ final class IOSSessionActions: AppExtension {
         self.store = store
         self.app = app
         generation = app.activationGeneration
+        let events = store.events(includeMirrored: true)
+        pulseEvents = Task { [weak self] in
+            for await event in events {
+                guard let self, self.store != nil else { return }
+                self.applyPulseEvent(event)
+            }
+        }
         let (changes, signal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         pruneSignal = signal
         pruneWatcher = Task { [weak self, weak store, weak app] in
@@ -45,7 +53,10 @@ final class IOSSessionActions: AppExtension {
         guard let store, let app, let actions = app.extension(ActionsModel.self),
               let merge = app.extension(MergeModel.self) else { preconditionFailure("Actions must be installed before presentation") }
         let id = session.id, generation = generation
-        let state = IOSSessionActionState(operations: .live(store), merge: merge,
+        let state = IOSSessionActionState(operations: .live(store, isCurrent: { [weak app, weak store] in
+                guard let app, let store else { return false }
+                return app.store === store && app.activationGeneration == generation
+            }), merge: merge,
             session: { [weak store] in store?.visibleSession(id: id) },
             actions: { [weak actions] in actions?.actions(for: $0) ?? [] },
             contextMenu: { [weak actions] in actions?.contextMenu(for: $0) ?? [] },
@@ -89,6 +100,15 @@ final class IOSSessionActions: AppExtension {
         return store.visibleSession(id: response.id)
     }
 
+    /// Only local sessions can start a restart, so only their failures land here.
+    func applyPulseEvent(_ event: ServerEvent) {
+        guard case .unknown(let name, let payload) = event.sessionPresentationEvent,
+              name == "session:ci-restart-failed", let payload,
+              let frame = try? JSONDecoder().decode(Components.Schemas.SessionCiRestartFailedEvent.self, from: payload),
+              let session = store?.session(id: frame.id) else { return }
+        state(for: session).applyPulseEvent(event)
+    }
+
     private func reconcile(keeping ids: Set<String>) {
         for id in states.keys.filter({ !ids.contains($0) }) {
             states.removeValue(forKey: id)?.invalidate()
@@ -96,6 +116,7 @@ final class IOSSessionActions: AppExtension {
     }
 
     func teardown() {
+        pulseEvents?.cancel(); pulseEvents = nil
         pruneSignal?.finish(); pruneSignal = nil
         pruneWatcher?.cancel(); pruneWatcher = nil
         states.values.forEach { $0.invalidate() }
@@ -135,7 +156,11 @@ struct IOSActionOperations {
     var move: (String, SessionMoveRequest) async throws -> SessionMoveResponse = { _, _ in throw ShepherdError.cancelled }
     var placement: (PlacementRequest) async throws -> PlacementPreview = { _ in .init(active: false) }
 
-    static func live(_ store: SessionStore) -> Self {
+    var restartCi: (String, String) async throws -> Void = { _, _ in }
+    var setAutopilot: (String, Bool) async throws -> Void = { _, _ in }
+    var steerLog: (String) async throws -> [Components.Schemas.SteerLogEntry] = { _ in [] }
+
+    static func live(_ store: SessionStore, isCurrent: @escaping () -> Bool = { true }) -> Self {
         let client = store.client
         return .init(stop: { try await store.interrupt(id: $0) },
             resume: { _ = try await client.resume(sessionID: $0) },
@@ -159,7 +184,15 @@ struct IOSActionOperations {
                 try? await store.refresh()
                 return session
             }, move: { try await client.moveSession(id: $0, request: $1) },
-            placement: { try await client.previewPlacement($0) })
+            placement: { try await client.previewPlacement($0) },
+            restartCi: { try await client.restartCiJob(sessionID: $0, job: $1) },
+            setAutopilot: { id, enabled in
+                let session = try await client.setSessionAutopilot(id: id, body: .value(enabled))
+                // An activation that has stopped must not accept a late HTTP result.
+                guard isCurrent() else { return }
+                store.acceptSession(session)
+            },
+            steerLog: { try await client.steerLog(sessionID: $0) })
     }
 }
 
@@ -223,6 +256,11 @@ final class IOSSessionActionState {
     private var stepSentReset: Task<Void, Never>?
     /// `repoConfig.isAutopilotEnabled`: nil until the repo config is read.
     private(set) var repoAutopilot: Bool?
+    private(set) var steerLog: [Components.Schemas.SteerLogEntry] = []
+    var restartConfirmation: String?
+    private var restarting: (job: String, at: Date)?
+    private var restartRevision = 0
+    private var steerReadRevision = 0
     private var repoAutopilotRequested = false
     private let operations: IOSActionOperations
     private let readSession: () -> Session?
@@ -315,6 +353,8 @@ final class IOSSessionActionState {
     func invalidate() {
         invalidated = true; presentationRevision &+= 1
         continuation?.teardown(); continuation = nil
+        restartRevision &+= 1; steerReadRevision &+= 1
+        restartConfirmation = nil; restarting = nil
         sheet = nil; candidate = nil; presentedAt = nil; outcome.note = nil; command.clear()
         decommission = IOSDecommissionDraft()
         mergeBusy = false; merging = false; mergeError = nil
@@ -356,6 +396,108 @@ final class IOSSessionActionState {
             }
         case .rename, .amend, .relaunch: break
         }
+    }
+
+    var steerLogRefreshKey: String? {
+        guard !invalidated, let session = readSession(), session.host == nil,
+              session.status.known != .done, session.status.known != .archived else { return nil }
+        return "\(session.id)|\(session.status.rawValue)|\(readGit()?.checks.rawValue ?? "")|\(readGit()?.headSha ?? "")"
+    }
+
+    func refreshSteers() async {
+        guard let key = steerLogRefreshKey, let session = readSession() else { return }
+        steerReadRevision &+= 1
+        let revision = steerReadRevision
+        guard let log = try? await operations.steerLog(session.id), !Task.isCancelled,
+              !invalidated, revision == steerReadRevision, key == steerLogRefreshKey else { return }
+        steerLog = log
+    }
+
+    func pulse(now: Date) -> IOSPulseKind? {
+        guard !invalidated, !isReviewing(), let session = readSession() else { return nil }
+        return IOSPulseActions.verdict(session: session, git: readGit(), steers: steerLog,
+            nowMs: now.timeIntervalSince1970 * 1000)
+    }
+
+    var pulseAllowsWrites: Bool {
+        guard allowsWrites, !busy, !isReviewing(), let session = readSession() else { return false }
+        return session.host == nil && session.status.known != .blocked && session.status.known != .archived
+    }
+
+    func isRestarting(job: String, now: Date) -> Bool {
+        guard let restarting, restarting.job == job,
+              case .overdue(let current) = pulse(now: now), current.name == job else { return false }
+        return now.timeIntervalSince(restarting.at) < 180
+    }
+
+    func updatePulse(now: Date) {
+        if let restarting, !isRestarting(job: restarting.job, now: now) { self.restarting = nil }
+        if let confirmation = restartConfirmation {
+            if case .overdue(let job) = pulse(now: now), job.name == confirmation { return }
+            restartConfirmation = nil
+        }
+    }
+
+    func requestCiRestart(job: String, now: Date = .now) {
+        guard pulseAllowsWrites, !isRestarting(job: job, now: now),
+              case .overdue(let current) = pulse(now: now), current.name == job else { return }
+        restartConfirmation = job
+    }
+
+    func confirmCiRestart(confirmedJob: String? = nil, now: Date = .now) async {
+        guard let job = confirmedJob ?? restartConfirmation else { return }
+        restartConfirmation = nil
+        guard pulseAllowsWrites, !isRestarting(job: job, now: now), let session = readSession(),
+              case .overdue(let current) = pulse(now: now), current.name == job else { return }
+        restartRevision &+= 1
+        let revision = restartRevision
+        restarting = (job, now); mergeError = nil; outcome.note = nil
+        var unsupported = false
+        let ok = await command.run({
+            do { try await operations.restartCi(session.id, job) }
+            catch {
+                if case ShepherdError.badRequest = error { unsupported = true }
+                throw error
+            }
+        }, failureCopy: { _ in L.t(unsupported ? "pulseactions_rerun_unsupported" : "pulseactions_rerun_failed") },
+            isCurrent: { self.allowsWrites && self.readSession()?.id == session.id && self.restartRevision == revision })
+        guard revision == restartRevision else { return }
+        if ok { outcome.note = .success(L.t("pulseactions_rerun_started", IOSPulseActions.shortName(job))) }
+        else { restarting = nil }
+    }
+
+    func takeOverPulse() async {
+        guard pulseAllowsWrites, autopilot, case .looping = pulse(now: .now), let session = readSession() else { return }
+        mergeError = nil; outcome.note = nil
+        await command.run({ try await operations.setAutopilot(session.id, false) },
+            failureCopy: { _ in L.t("session_autopilot_toggle_failed") },
+            isCurrent: { self.allowsWrites && self.readSession()?.id == session.id })
+    }
+
+    func stopPulse() async {
+        guard pulseAllowsWrites, readSession()?.status.known == .running,
+              case .looping = pulse(now: .now), let session = readSession() else { return }
+        mergeError = nil; outcome.note = nil
+        let ok = await command.run({ try await operations.stop(session.id) },
+            failureCopy: { _ in L.t("pulseactions_stop_failed") },
+            isCurrent: { self.allowsWrites && self.readSession()?.id == session.id })
+        if ok { outcome.note = .success(L.t("cardmenu_stop_toast", session.name)) }
+    }
+
+    func applyPulseEvent(_ event: ServerEvent) {
+        guard !invalidated, case .unknown(let name, let payload) = event.sessionPresentationEvent,
+              name == "session:ci-restart-failed", let payload,
+              let frame = try? JSONDecoder().decode(Components.Schemas.SessionCiRestartFailedEvent.self, from: payload),
+              let session = readSession(), frame.id == session.id else { return }
+        let key: StaticString
+        switch frame.reason.value1 {
+        case .cancel: key = "toast_ci_restart_cancel_failed"
+        case .rerun: key = "toast_ci_restart_rerun_failed"
+        case nil: return
+        }
+        restartRevision &+= 1
+        restarting = nil; restartConfirmation = nil
+        command.clear(); outcome.note = nil; mergeError = L.t(key, session.name)
     }
 
     var canSubmit: Bool {

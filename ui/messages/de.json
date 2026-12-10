@@ -9856,5 +9856,6 @@
   "settings_prompt_experiment_superpowers_hint": "A/B-Test für neue begleitete Claude-Sitzungen, solange das superpowers-Plugin an ist. Die Hälfte startet mit ausgeschaltetem Plugin; die andere Hälfte behält es.",
   "settings_prompt_experiment_superpowers_changes": "Sitzungen der Testgruppe starten mit ausgeschaltetem superpowers-Plugin: kein SessionStart-Prompt, der dem Agenten vorschreibt, einen Skill aufzurufen, und keine Skills des Plugins. Andere Plugins und Skills bleiben.",
   "settings_prompt_experiment_superpowers_arms": "Nur neue begleitete Claude-Sitzungen mit eingeschaltetem superpowers-Plugin nehmen teil. Drain-Sitzungen, Codex-Sitzungen und Repos, deren Plugin-Allowlist es schon ausschließt, bleiben außen vor. Jede Sitzung wird anhand ihrer ID 50/50 der Kontroll- oder Testgruppe zugeordnet und behält das ihr ganzes Leben lang, auch nach dem Fortsetzen.",
-  "settings_prompt_experiment_superpowers_results": "Führe bun run experiment-report superpowers-off-attended im Shepherd-Checkout aus. Lies es nach etwa vier Wochen, rund 400 Sitzungen pro Gruppe. Die Ausgangsmessung steht in docs/research/attended-plugin-context-2026-12-09.md."
+  "settings_prompt_experiment_superpowers_results": "Führe bun run experiment-report superpowers-off-attended im Shepherd-Checkout aus. Lies es nach etwa vier Wochen, rund 400 Sitzungen pro Gruppe. Die Ausgangsmessung steht in docs/research/attended-plugin-context-2026-12-09.md.",
+  "native_ios_pulse_remote": "Das geht nur auf der Maschine der Session."
 }

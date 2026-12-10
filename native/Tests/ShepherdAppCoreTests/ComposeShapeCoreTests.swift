@@ -223,6 +223,77 @@ extension CoreSeamTests {
         composer.teardown()
     }
 
+    @Test func waitPhasesCountTowardTheServerDeadlineWithoutInventingProgress() {
+        #expect(ShapeProgress.wait(0) == .reading)
+        #expect(ShapeProgress.wait(44.9) == .reading)
+        #expect(ShapeProgress.wait(45) == .long)
+        #expect(ShapeProgress.wait(149.9) == .long)
+        #expect(ShapeProgress.wait(150) == .closing)
+        #expect(ShapeProgress.wait(400) == .closing)
+        #expect(ShapeProgress.remaining(170) == 10)
+        #expect(ShapeProgress.remaining(400) == 0)
+        #expect(ShapeProgress.minuteSecond(65.7) == "1:05")
+        #expect(ShapeProgress.clock(65) == "1:05")
+        #expect(ShapeProgress.clock(155) == L.t("shape_clock_remaining", "0:25"))
+        #expect(Set([ShapeWait.reading, .long, .closing].map(ShapeProgress.waitCopy)).count == 3)
+    }
+
+    @Test func tipsAdvanceEverySevenSecondsAndPageBothWays() {
+        #expect(ShapeProgress.tipIndex(0, offset: 0) == 0)
+        #expect(ShapeProgress.tipIndex(6.9, offset: 0) == 0)
+        #expect(ShapeProgress.tipIndex(7, offset: 0) == 1)
+        #expect(ShapeProgress.tipIndex(28, offset: 0) == 0)
+        #expect(ShapeProgress.tipIndex(0, offset: -1) == 3)
+        #expect(ShapeProgress.tipIndex(0, offset: -9) == 3)
+        #expect(ShapeProgress.tipIndex(7, offset: 2) == 3)
+        #expect(Set((0..<ShapeProgress.tipCount).map(ShapeProgress.tip)).count == ShapeProgress.tipCount)
+        #expect(ShapeProgress.tip(3).contains("3"))
+    }
+
+    @Test func roundKeepsItsStartEngineAndClockUntilDiscarded() async throws {
+        var pending: CheckedContinuation<ShapeRound, any Error>?
+        let shape = ShapeRoundModel(shape: { _ in try await withCheckedThrowingContinuation { pending = $0 } },
+                                    brief: { _ in "Brief" })
+        let composer = ComposeModelTests.composer(shaping: shape)
+        defer { composer.teardown() }
+        composer.repoPath = "/repo"; composer.prompt = "Rough prompt"
+        composer.provider = .codex; composer.model = "codex-latest-sol"
+        let label = ShapeProgress.engineLabel(provider: .codex, model: "codex-latest-sol")
+        #expect(label == "\(L.t("agent_provider_codex")) · \(L.t("model_configured_codex_sol_latest"))")
+        let task = Task { await composer.startShaping() }
+        try await eventually { pending != nil }
+        #expect(shape.running)
+        #expect(shape.startedAt != nil)
+        #expect(shape.engineLabel == label)
+        pending?.resume(returning: Self.round())
+        await task.value
+        #expect(shape.startedAt == nil)
+        #expect(shape.engineLabel == label)
+        // A picker change ends the round; nothing keeps ticking or claims the old engine.
+        composer.model = "codex-latest-luna"
+        #expect(!shape.visible)
+        #expect(shape.engineLabel.isEmpty)
+        #expect(shape.startedAt == nil)
+        let explanation = ShapeProgress.engineExplanation(label)
+        #expect(explanation.summary.contains(label))
+        #expect(explanation.sections.count == 4)
+    }
+
+    @Test func onlyRoundsThatNeverCameBackOfferRetryAndPlainStart() async {
+        for (slug, recoverable) in [("timeout", true), ("spawn-failed", true), ("future-slug", true),
+                                    ("unavailable", false), ("empty-prompt", false)] {
+            let model = ShapeRoundModel(shape: { _ in throw ComposeShapeError.failed(slug) }, brief: { _ in "" })
+            await model.start(Self.request, engine: "Claude Code · default")
+            #expect(model.errorRecoverable == recoverable)
+            #expect(model.engineLabel == "Claude Code · default")
+            #expect(!model.running && model.startedAt == nil)
+        }
+        let compose = ShapeRoundModel(shape: { _ in Self.round() }, brief: { _ in throw ShepherdError.badRequest("x") })
+        await compose.start(Self.request)
+        _ = await compose.useBrief([])
+        #expect(!compose.errorRecoverable)
+    }
+
     private func eventually(_ condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(10)
         while ContinuousClock.now < deadline {

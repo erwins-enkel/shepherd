@@ -9860,5 +9860,9 @@
   "settings_prompt_experiment_superpowers_changes": "Treatment sessions start with the superpowers plugin switched off: no SessionStart prompt telling the agent it must invoke a skill, and none of the plugin's skills. Other plugins and skills stay.",
   "settings_prompt_experiment_superpowers_arms": "Only new attended Claude sessions with the superpowers plugin on take part. Drain sessions, Codex sessions and repos whose plugin allowlist already excludes it are left out. Each session is assigned to control or treatment, 50/50, by its ID, and keeps that for its whole life, across resumes.",
   "settings_prompt_experiment_superpowers_results": "Run bun run experiment-report superpowers-off-attended in the Shepherd checkout. Read it after about four weeks, roughly 400 sessions per group. The baseline is in docs/research/attended-plugin-context-2026-12-09.md.",
-  "native_ios_pulse_remote": "Act on this from its own machine."
+  "native_ios_pulse_remote": "Act on this from its own machine.",
+  "native_compose_shape_wait_long": "Taking a little longer. You can already set the branch and sandbox above.",
+  "native_compose_shape_engine_change": "Tap the engine chip: it opens the engine setting. The choice applies to shaping and to the session you start afterwards.",
+  "native_compose_shape_engine_effect": "Changing the CLI or model ends this round. Shape again to use the new engine.",
+  "native_compose_shape_engine_info": "About the shaping engine"
 }

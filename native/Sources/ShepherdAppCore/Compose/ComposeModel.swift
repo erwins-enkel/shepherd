@@ -253,7 +253,8 @@ public final class ComposeModel {
         normalizeRunConfig()
         guard shapeBlocker == nil else { return }
         await shaping.start(.init(repoPath: repoPath, prompt: prompt, provider: provider,
-                                  model: model == "default" ? nil : model))
+                                  model: model == "default" ? nil : model),
+                            engine: ShapeProgress.engineLabel(provider: provider, model: model))
     }
 
     public func useBrief(_ answers: [RawAnswer]) async {

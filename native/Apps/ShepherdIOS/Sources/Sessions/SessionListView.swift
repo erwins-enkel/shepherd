@@ -281,6 +281,9 @@ struct SessionListView: View {
         let chips = presentation.chips
         let snapshot = presentation
         let groups = snapshot.groups
+        let epicGroups = snapshot.epicGroups.filter {
+            epicDirectory.showsSessionless($0, owner: hub?.models[$0.profile.id] ?? app)
+        }
         let showCli = SessionBadges.showsCli(for: (snapshot.epicGroups.flatMap(\.rows) + groups.flatMap(\.rows)).map(\.session))
         let band = epicsBand
         return VStack(spacing: 0) {
@@ -324,12 +327,12 @@ struct SessionListView: View {
                 if band.onTop, lens != .done, lens != .owed { completedEpicsSection(band, now: now) }
                 switch lens {
                 case .all, .ready:
-                    if groups.isEmpty, snapshot.epicGroups.isEmpty,
+                    if groups.isEmpty, epicGroups.isEmpty,
                        hub?.hasLoadedList ?? (app.store?.connection == .live) {
                         empty(originFilter.map { IOSSessionOrigin.emptyText($0, lens: lens, repos: activeRepos) }
                             ?? SidebarCopy.empty(lens: lens, repos: activeRepos))
                     }
-                    ForEach(snapshot.epicGroups) { group in
+                    ForEach(epicGroups) { group in
                         let owner = hub?.models[group.profile.id] ?? app
                         let digest = epicDirectory.digest(group, owner: owner)
                         let control = epicDirectory.control(group, owner: owner)

@@ -313,6 +313,98 @@ final class IOSEpicGroupingTests: XCTestCase {
         XCTAssertEqual(result.tallies.total, 2)
         XCTAssertEqual(result.chips.map(\.count), [2, 2])
     }
+    func testDrainFindsARunningEpicWithoutChildSessionsOncePerServer() throws {
+        let one = profile("one"), two = profile("two")
+        func withDrain(_ source: IOSMergedSessionPresentation.Source, _ drains: [DrainStatus],
+                       finished: [Session] = []) -> IOSMergedSessionPresentation.Source {
+            .init(profile: source.profile, groups: source.groups, sessions: source.sessions + finished,
+                rendered: source.rendered, git: [:], finished: finished, owed: [], drain: drains)
+        }
+        let drain = try drainStatus(parent: 200)
+        let member = session("m", parent: 100, issue: 101)
+        let result = IOSMergedSessionPresentation.merge([withDrain(source(one, active: [member]), [drain])],
+            selectedRepos: [])
+        XCTAssertEqual(result.epicGroups.map(\.parentNumber), [100, 200], "Session-less groups trail")
+        XCTAssertEqual(result.epicGroups.map(\.sessionless), [false, true])
+        XCTAssertEqual(result.epicGroups[1].id, "\(one.id):/repos/app#200")
+        XCTAssertTrue(result.epicGroups[1].rows.isEmpty)
+        // A child session (also arriving later) forms the one group; no session-less copy beside it.
+        let arrived = IOSMergedSessionPresentation.merge([withDrain(source(one,
+            active: [session("c", parent: 200, issue: 201)]), [drain])], selectedRepos: [])
+        XCTAssertEqual(arrived.epicGroups.map(\.sessionless), [false])
+        XCTAssertEqual(arrived.epicGroups.map(\.parentNumber), [200])
+        // A member listed outside the lifecycle groups still counts as listed.
+        let listed = IOSMergedSessionPresentation.merge([withDrain(source(one, active: []), [drain],
+            finished: [session("s", parent: 200, issue: 202)])], selectedRepos: [])
+        XCTAssertTrue(listed.epicGroups.isEmpty)
+        // Each server keeps its own drain's epic; a lens, origin or repo filter hides it.
+        let both = IOSMergedSessionPresentation.merge([withDrain(source(one, active: []), [drain]),
+            withDrain(source(two, active: []), [drain])], selectedRepos: [])
+        XCTAssertEqual(Set(both.epicGroups.map(\.profile.id)), [one.id, two.id])
+        XCTAssertEqual(both.epicGroups.count, 2)
+        let plain = [withDrain(source(one, active: [session("x", repo: "/repos/other")]), [drain])]
+        XCTAssertTrue(IOSMergedSessionPresentation.merge(plain, selectedRepos: [], lens: .ready).epicGroups.isEmpty)
+        XCTAssertTrue(IOSMergedSessionPresentation.merge(plain, selectedRepos: [], origin: .manual).epicGroups.isEmpty)
+        XCTAssertTrue(IOSMergedSessionPresentation.merge(plain, selectedRepos: ["/repos/other"]).epicGroups.isEmpty)
+        XCTAssertTrue(IOSMergedSessionPresentation.merge([withDrain(source(one, active: []),
+            [try drainStatus(parent: nil)])], selectedRepos: []).epicGroups.isEmpty)
+    }
+
+    func testDirectoryShowsASessionlessGroupOnlyForAConfirmedRunningOrPausedEpic() async throws {
+        URLProtocol.registerClass(IOSMultiServerFixtureTransport.self)
+        let launch = try IOSLaunchEnvironment(configuration: .init(isIsolated: true))
+        let hub = IOSServerHub(launch: launch)
+        let profile = try hub.catalogue.addRemoteProfile(name: "Sessionless", address: "https://epics-sessionless.multi.fixture.invalid")
+        try launch.credentials.save(.init(token: "fixture", tokenId: "fixture"), for: profile.credentialKey)
+        IOSMultiServerFixtureTransport.set([], for: profile.baseURL)
+        await hub.connect(profile)
+        defer { hub.disconnect(profile.id) }
+        let owner = try XCTUnwrap(hub.models[profile.id])
+        try await owner.store?.bootstrap()
+        var status = "running", childState = "running", fail = false
+        let directory = IOSEpicDirectory(read: { _, _ in throw URLError(.badServerResponse) }, readEpic: { _, _, parent in
+            if fail { throw URLError(.notConnectedToInternet) }
+            return try JSONDecoder().decode(Epic.self, from: Data(#"""
+                {"repoPath":"/repos/app","parentIssueNumber":\#(parent),"parentTitle":"Epic","source":"native",
+                "children":[{"number":201,"title":"One","url":"https://x/201","order":0,"body":"","blockedBy":[],
+                "state":"\#(childState)","sessionId":null,"prNumber":null,"issueClosed":false,"integrationMerged":false,"claimed":true}],
+                "warnings":[],"run":{"repoPath":"/repos/app","parentIssueNumber":\#(parent),"mode":"auto","status":"\#(status)"}}
+                """#.utf8))
+        })
+        let groups = IOSMergedSessionPresentation.merge([.init(profile: profile, groups: [], sessions: [],
+            rendered: [], git: [:], finished: [], owed: [], drain: [try drainStatus(parent: 200)])],
+            selectedRepos: []).epicGroups
+        let group = try XCTUnwrap(groups.first)
+        XCTAssertFalse(directory.showsSessionless(group, owner: owner), "Hidden until the epic confirms its run")
+        fail = true
+        await directory.load(groups, owners: hub.models, fallback: owner, force: true)
+        XCTAssertFalse(directory.showsSessionless(group, owner: owner), "A failed read never shows it as active")
+        fail = false
+        for (run, child, shows) in [("running", "running", true), ("paused", "blocked", true),
+                                    ("idle", "running", false), ("running", "merged", false)] {
+            status = run; childState = child
+            await directory.load(groups, owners: hub.models, fallback: owner, force: true)
+            XCTAssertEqual(directory.showsSessionless(group, owner: owner), shows, "\(run) / \(child)")
+        }
+        status = "paused"; childState = "blocked"
+        await directory.load(groups, owners: hub.models, fallback: owner, force: true)
+        fail = true
+        await directory.load(groups, owners: hub.models, fallback: owner, force: true)
+        XCTAssertTrue(directory.showsSessionless(group, owner: owner), "A failed re-read keeps the known copy")
+        let header = IOSEpicGroupHeader(group: group, summary: nil, digest: directory.digest(group, owner: owner),
+            collapsed: true, toggle: {})
+        XCTAssertTrue(header.accessibilityValue.contains(L.t("epic_sessionless_paused")))
+        let member = session("a", parent: 100, issue: 101)
+        let regular = IOSMergedSessionPresentation.merge([source(profile, active: [member])], selectedRepos: []).epicGroups[0]
+        XCTAssertTrue(directory.showsSessionless(regular, owner: owner), "Groups with sessions always show")
+    }
+
+    private func drainStatus(parent: Int?, repo: String = "/repos/app") throws -> DrainStatus {
+        let json: [String: Any] = ["repoPath": repo, "enabled": true, "paused": false, "reason": NSNull(),
+            "detail": NSNull(), "queued": 0, "inFlight": 0, "max": 1, "epicParent": parent as Any? ?? NSNull()]
+        return try JSONDecoder().decode(DrainStatus.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+
     func testEpicStringsResolveInBothLocales() throws {
         for locale in ["en", "de"] {
             let bundle = try XCTUnwrap(Bundle(path: CoreResources.bundle.path(forResource: locale, ofType: "lproj")!))
@@ -320,7 +412,9 @@ final class IOSEpicGroupingTests: XCTestCase {
                         "epic_role_leading", "epic_group_cue_ready", "epicflow_title", "epicflow_merged",
                         "childrun_step_unlocks", "native_ios_epic_needs", "native_ios_epic_stage",
                         "native_ios_epic_more_steps", "native_ios_epic_fold_next_after", "native_ios_epic_open_aria",
-                        "native_ios_epic_chain_aria", "native_ios_epic_slots_hint", "native_ios_epic_open_web"] {
+                        "native_ios_epic_chain_aria", "native_ios_epic_slots_hint", "native_ios_epic_open_web",
+                        "epic_group_cue_no_agent", "epic_sessionless_running", "epic_sessionless_paused",
+                        "epic_sessionless_reason_paused"] {
                 XCTAssertNotEqual(bundle.localizedString(forKey: key, value: nil, table: nil), key)
             }
         }

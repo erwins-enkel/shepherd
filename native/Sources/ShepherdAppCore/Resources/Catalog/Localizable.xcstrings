@@ -6941,6 +6941,23 @@
         }
       }
     },
+    "epic_group_cue_no_agent": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kein Agent"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no agent"
+          }
+        }
+      }
+    },
     "epic_group_cue_ready": {
       "comment": "%1$@ = count",
       "extractionState": "manual",
@@ -7251,6 +7268,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Run"
+          }
+        }
+      }
+    },
+    "epic_sessionless_paused": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert · kein Agent hier aktiv"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused · no agent active here"
+          }
+        }
+      }
+    },
+    "epic_sessionless_reason_paused": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Lauf ist pausiert — bis zur Fortsetzung startet keine Teilaufgabe."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The run is paused — no child starts until it resumes."
+          }
+        }
+      }
+    },
+    "epic_sessionless_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läuft · kein Agent hier aktiv"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running · no agent active here"
           }
         }
       }

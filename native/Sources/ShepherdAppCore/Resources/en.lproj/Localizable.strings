@@ -403,6 +403,7 @@
 "epic_group_cue_changes_requested" = "%1$@ with requested changes";
 "epic_group_cue_ci_failed" = "%1$@ failing CI";
 "epic_group_cue_merge_blocked" = "%1$@ merge blocked";
+"epic_group_cue_no_agent" = "no agent";
 "epic_group_cue_ready" = "%1$@ ready to merge";
 "epic_group_expand_aria" = "Expand epic #%1$@";
 "epic_hold_epic_claim_orphaned" = "Paused: #%1$@ carries the drain's claim label, but no session or PR holds it. Release the claim so the drain can start it, unless someone holds it by hand.";
@@ -421,6 +422,9 @@
 "epic_rowhold_claim_what" = "Orphaned claim";
 "epic_rowhold_claim_yes" = "Confirm";
 "epic_run_label" = "Run";
+"epic_sessionless_paused" = "Paused · no agent active here";
+"epic_sessionless_reason_paused" = "The run is paused — no child starts until it resumes.";
+"epic_sessionless_running" = "Running · no agent active here";
 "epic_start" = "Start";
 "epic_state_in_review" = "in review";
 "epic_state_running" = "running";

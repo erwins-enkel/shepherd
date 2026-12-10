@@ -1299,6 +1299,168 @@ final class IOSSessionActionsTests: XCTestCase {
         XCTAssertTrue(fixture.calls.isEmpty)
     }
 
+    func testPulseRestartNeedsConfirmationAndKeepsBusyThroughGrace() async {
+        let fixture = IOSActionFixture(); defer { fixture.merge.teardown() }
+        fixture.makeOverdue()
+        fixture.state.requestCiRestart(job: "verify / tests")
+        XCTAssertTrue(fixture.calls.isEmpty)
+        XCTAssertEqual(fixture.state.restartConfirmation, "verify / tests")
+        await fixture.state.confirmCiRestart()
+        XCTAssertEqual(fixture.restartJob, "verify / tests")
+        XCTAssertEqual(fixture.calls, ["restartCi"])
+        XCTAssertTrue(fixture.state.isRestarting(job: "verify / tests", now: .now))
+        XCTAssertFalse(fixture.state.isRestarting(job: "verify / tests", now: .now.addingTimeInterval(181)))
+        XCTAssertEqual(fixture.state.outcome.note, .success(L.t("pulseactions_rerun_started", "tests")))
+        fixture.git.jobs = []
+        fixture.state.updatePulse(now: .now)
+        XCTAssertFalse(fixture.state.isRestarting(job: "verify / tests", now: .now))
+    }
+
+    func testPulseRestartMapsUnsupportedAndFailure() async {
+        let fixture = IOSActionFixture(); defer { fixture.merge.teardown() }
+        fixture.makeOverdue()
+        for (error, key) in [(ShepherdError.badRequest("unsupported"), "pulseactions_rerun_unsupported" as StaticString),
+                             (.notFound, "pulseactions_rerun_failed")] {
+            fixture.error = error
+            fixture.state.requestCiRestart(job: "verify / tests")
+            await fixture.state.confirmCiRestart()
+            XCTAssertEqual(fixture.state.error, L.t(key))
+            XCTAssertFalse(fixture.state.isRestarting(job: "verify / tests", now: .now))
+        }
+    }
+
+    func testPulseWritesRespectReadOnlyRemoteReviewBusyAndInvalidation() async {
+        let fixture = IOSActionFixture(); defer { fixture.merge.teardown() }
+        fixture.makeOverdue()
+        fixture.writable = false
+        fixture.state.requestCiRestart(job: "verify / tests"); await fixture.state.confirmCiRestart()
+        await fixture.state.takeOverPulse(); await fixture.state.stopPulse()
+        XCTAssertTrue(fixture.calls.isEmpty)
+        fixture.writable = true; fixture.reviewing = true
+        fixture.state.requestCiRestart(job: "verify / tests")
+        XCTAssertNil(fixture.state.restartConfirmation)
+        XCTAssertNil(fixture.state.pulse(now: .now))
+        fixture.reviewing = false
+        fixture.session.host = .init(instanceId: "remote", name: "other", platform: .init(known: .macos))
+        fixture.state.requestCiRestart(job: "verify / tests"); await fixture.state.stopPulse(); await fixture.state.takeOverPulse()
+        XCTAssertTrue(fixture.calls.isEmpty)
+        fixture.session.host = nil; fixture.makeLoop(); await fixture.state.refreshSteers(); fixture.calls = []
+        fixture.session.autopilotEnabled = true
+        fixture.session.host = .init(instanceId: "remote", name: "other", platform: .init(known: .macos))
+        await fixture.state.stopPulse(); await fixture.state.takeOverPulse()
+        XCTAssertTrue(fixture.calls.isEmpty)
+        fixture.session.host = nil; fixture.makeOverdue(); fixture.pulseSteers = []
+        await fixture.state.refreshSteers(); fixture.calls = []; fixture.hold = true
+        fixture.state.requestCiRestart(job: "verify / tests")
+        let task = Task { await fixture.state.confirmCiRestart() }
+        await settle { fixture.pending != nil }
+        XCTAssertTrue(fixture.state.busy)
+        fixture.state.requestCiRestart(job: "verify / tests"); await fixture.state.stopPulse()
+        XCTAssertEqual(fixture.calls, ["restartCi"])
+        fixture.state.invalidate(); fixture.release(); await task.value
+        XCTAssertNil(fixture.state.outcome.note)
+        XCTAssertFalse(fixture.state.isRestarting(job: "verify / tests", now: .now))
+    }
+
+    func testLoopTakeOverUsesOffOverrideAndStopOnlyWhileRunning() async {
+        let fixture = IOSActionFixture(); defer { fixture.merge.teardown() }
+        fixture.makeLoop(); await fixture.state.refreshSteers(); fixture.calls = []
+        fixture.session.autopilotEnabled = true
+        await fixture.state.takeOverPulse()
+        XCTAssertEqual(fixture.autopilotValue, false)
+        XCTAssertFalse(fixture.state.autopilot)
+        await fixture.state.stopPulse()
+        XCTAssertEqual(fixture.calls, ["setAutopilot", "stop"])
+        fixture.session.status = .init(known: .idle)
+        await fixture.state.stopPulse()
+        XCTAssertEqual(fixture.calls, ["setAutopilot", "stop"])
+        fixture.session.status = .init(known: .running); fixture.error = .notFound
+        await fixture.state.stopPulse()
+        XCTAssertEqual(fixture.state.error, L.t("pulseactions_stop_failed"))
+        fixture.session.autopilotEnabled = true
+        await fixture.state.takeOverPulse()
+        XCTAssertEqual(fixture.state.error, L.t("session_autopilot_toggle_failed"))
+    }
+
+    func testRestartFailedFrameNamesSessionAndClearsGraceEvenBeforeAccepted() async {
+        let fixture = IOSActionFixture(); defer { fixture.merge.teardown() }
+        fixture.makeOverdue(); fixture.hold = true
+        fixture.state.requestCiRestart(job: "verify / tests")
+        let task = Task { await fixture.state.confirmCiRestart() }
+        await settle { fixture.pending != nil }
+        fixture.state.applyPulseEvent(.unknown(name: "session:ci-restart-failed", payload: Data("{\"id\":\"\(fixture.session.id)\",\"reason\":\"cancel\"}".utf8)))
+        fixture.release(); await task.value
+        XCTAssertFalse(fixture.state.isRestarting(job: "verify / tests", now: .now))
+        XCTAssertNil(fixture.state.outcome.note)
+        XCTAssertEqual(fixture.state.error, L.t("toast_ci_restart_cancel_failed", fixture.session.name))
+        fixture.state.applyPulseEvent(.unknown(name: "session:ci-restart-failed", payload: Data("{\"id\":\"\(fixture.session.id)\",\"reason\":\"rerun\"}".utf8)))
+        XCTAssertEqual(fixture.state.error, L.t("toast_ci_restart_rerun_failed", fixture.session.name))
+        fixture.state.applyPulseEvent(.unknown(name: "session:ci-restart-failed", payload: Data(#"{"id":"other","reason":"cancel"}"#.utf8)))
+        XCTAssertEqual(fixture.state.error, L.t("toast_ci_restart_rerun_failed", fixture.session.name))
+    }
+
+    func testSteerRefreshKeyAndFailedReadPreserveLastLog() async {
+        let fixture = IOSActionFixture(); defer { fixture.merge.teardown() }
+        fixture.makeLoop()
+        let key = fixture.state.steerLogRefreshKey
+        await fixture.state.refreshSteers()
+        XCTAssertEqual(fixture.state.steerLog.count, 3)
+        fixture.error = .notFound
+        fixture.git.headSha = "new-head"
+        XCTAssertNotEqual(fixture.state.steerLogRefreshKey, key)
+        await fixture.state.refreshSteers()
+        XCTAssertEqual(fixture.state.steerLog.count, 3)
+        fixture.session.status = .init(known: .done)
+        XCTAssertNil(fixture.state.steerLogRefreshKey)
+        fixture.session.status = .init(known: .running)
+        fixture.session.host = .init(instanceId: "remote", name: "other", platform: .init(known: .macos))
+        XCTAssertNil(fixture.state.steerLogRefreshKey)
+    }
+
+    func testRestartFailureArrivesThroughOwningStoreTapAndTeardownDropsLateFrames() async throws {
+        resetStreamSeams(); defer { resetStreamSeams() }
+        let launch = try IOSLaunchEnvironment(configuration: .init(isIsolated: true))
+        let app = launch.makeModel()
+        let profile = try app.addRemoteProfile(name: "Fixture", address: "http://127.0.0.1:1")
+        await app.activate(profile); defer { app.deactivate() }
+        let store = try SessionStore(profile: ServerProfile(name: "fixture",
+            baseURL: URL(string: "http://127.0.0.1:1")!, mode: .local), credentials: InMemoryCredentialStore())
+        let controller = IOSSessionActions(store: store, app: app); defer { controller.teardown() }
+        let session = PreviewData.session()
+        store.apply(.sessionNew(session))
+        let state = controller.state(for: session)
+        store.apply(.unknown(name: "session:ci-restart-failed",
+            payload: Data(#"{"id":"s1","reason":"cancel"}"#.utf8)))
+        await settle { state.error != nil }
+        XCTAssertEqual(state.error, L.t("toast_ci_restart_cancel_failed", session.name))
+        controller.teardown()
+        store.apply(.unknown(name: "session:ci-restart-failed",
+            payload: Data(#"{"id":"s1","reason":"rerun"}"#.utf8)))
+        XCTAssertNil(state.error)
+        XCTAssertTrue(controller.cachedSessionIDs.isEmpty)
+    }
+
+    func testRenderPulseFixtureImages() async throws {
+        let fixture = IOSActionFixture(); defer { fixture.merge.teardown() }
+        fixture.makeOverdue()
+        let directory = URL(fileURLWithPath: "/private/tmp/claude-501/s/713354982190/scratchpad")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        func render(_ name: String, kind: IOSPulseKind?, polling: Components.Schemas.SessionActivitySignal.CiPollingPayload? = nil) throws {
+            let view = IOSPulseActionStripContent(session: fixture.session, state: fixture.state, kind: kind, polling: polling, now: .now)
+                .padding(16).frame(width: 390, height: 330, alignment: .topLeading)
+                .background(SessionListStyle.background).preferredColorScheme(.dark)
+            let renderer = ImageRenderer(content: view); renderer.scale = 2
+            try XCTUnwrap(renderer.uiImage?.pngData()).write(to: directory.appendingPathComponent("pulse-" + name + ".png"))
+        }
+        try render("overdue", kind: fixture.state.pulse(now: .now))
+        fixture.makeLoop(); await fixture.state.refreshSteers(); fixture.session.autopilotEnabled = true
+        try render("looping", kind: fixture.state.pulse(now: .now))
+        try render("polling", kind: nil, polling: .init(polls: 12, inputTokens: 3400, since: 1))
+        fixture.makeOverdue(); fixture.pulseSteers = []; await fixture.state.refreshSteers()
+        fixture.session.host = .init(instanceId: "remote", name: "other", platform: .init(known: .macos))
+        try render("remote-locked", kind: fixture.state.pulse(now: .now))
+    }
+
     private func settle(line: UInt = #line, _ condition: () -> Bool) async {
         let deadline = ContinuousClock.now + .seconds(15)
         while !condition(), ContinuousClock.now < deadline { await Task.yield() }
@@ -1313,6 +1475,10 @@ private final class IOSActionFixture {
     var sessionPresent = true
     var continuationNote: ActionNote?
     var selected = true
+    var reviewing = false
+    var restartJob: String?
+    var autopilotValue: Bool?
+    var pulseSteers: [Components.Schemas.SteerLogEntry] = []
     var replacementAllowed = true
     var calls: [String] = []
     var error: ShepherdError?
@@ -1352,7 +1518,7 @@ private final class IOSActionFixture {
     lazy var state = IOSSessionActionState(operations: operations, merge: merge,
         session: { self.sessionPresent ? self.session : nil }, actions: { self.rules.actions(for: $0) },
         contextMenu: { self.rules.contextMenu(for: $0) }, git: { self.git },
-        canWrite: { self.writable }, isSelected: { self.selected },
+        canWrite: { self.writable }, isSelected: { self.selected }, isReviewing: { self.reviewing },
         canSelectReplacement: { self.replacementAllowed },
         decommissioned: { self.decommissionedID = $0 },
         reportContinuation: { self.continuationNote = $0 },
@@ -1397,7 +1563,22 @@ private final class IOSActionFixture {
                     .init(instanceId: "own", name: "Mac", platform: .init(known: .macos)),
                     .init(instanceId: "linux", name: "Linux", platform: .init(known: .linux)),
                 ], withoutCheckout: ["linux"])
-            })
+            },
+            restartCi: { _, job in self.restartJob = job; try await self.record("restartCi") },
+            setAutopilot: { _, value in
+                self.autopilotValue = value; try await self.record("setAutopilot")
+                self.session.autopilotEnabled = value
+            },
+            steerLog: { _ in try await self.record("steerLog"); return self.pulseSteers })
+    }
+    func makeOverdue() {
+        git.checks = .init(known: .pending)
+        git.jobs = [.init(name: "verify / tests", state: .init(known: .pending),
+            url: "https://github.com/example/project/actions/runs/42/job/7", startedAt: Int(Date.now.timeIntervalSince1970 * 1000) - 300_000, typicalMs: 60_000)]
+    }
+    func makeLoop() {
+        git.checks = .init(known: .failure)
+        pulseSteers = (0..<3).map { .init(ts: $0, kind: "ci_fix", headSha: "head") }
     }
     func record(_ call: String) async throws {
         calls.append(call)

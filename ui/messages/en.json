@@ -9856,5 +9856,6 @@
   "settings_prompt_experiment_superpowers_hint": "A/B test for new attended Claude sessions while the superpowers plugin is on. Half start with the plugin off; the other half keep it.",
   "settings_prompt_experiment_superpowers_changes": "Treatment sessions start with the superpowers plugin switched off: no SessionStart prompt telling the agent it must invoke a skill, and none of the plugin's skills. Other plugins and skills stay.",
   "settings_prompt_experiment_superpowers_arms": "Only new attended Claude sessions with the superpowers plugin on take part. Drain sessions, Codex sessions and repos whose plugin allowlist already excludes it are left out. Each session is assigned to control or treatment, 50/50, by its ID, and keeps that for its whole life, across resumes.",
-  "settings_prompt_experiment_superpowers_results": "Run bun run experiment-report superpowers-off-attended in the Shepherd checkout. Read it after about four weeks, roughly 400 sessions per group. The baseline is in docs/research/attended-plugin-context-2026-12-09.md."
+  "settings_prompt_experiment_superpowers_results": "Run bun run experiment-report superpowers-off-attended in the Shepherd checkout. Read it after about four weeks, roughly 400 sessions per group. The baseline is in docs/research/attended-plugin-context-2026-12-09.md.",
+  "native_ios_pulse_remote": "Act on this from its own machine."
 }

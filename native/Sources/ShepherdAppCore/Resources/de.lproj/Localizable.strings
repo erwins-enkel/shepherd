@@ -1299,6 +1299,7 @@
 "native_ios_open_session_hint" = "Öffnet die Session-Details.";
 "native_ios_plan_open_hint" = "Öffnet den Plan und seine Fragen.";
 "native_ios_plan_readonly" = "Planaktionen sind bei schreibgeschützter Ansicht, offline oder im Hintergrund nicht verfügbar.";
+"native_ios_pulse_remote" = "Das geht nur auf der Maschine der Session.";
 "native_ios_push_denied" = "In der iOS-Einstellungen-App für Shepherd ausgeschaltet";
 "native_ios_push_failed" = "Registrierung fehlgeschlagen: %1$@";
 "native_ios_push_pending" = "Wird bei diesem Server registriert…";
@@ -2279,6 +2280,9 @@
 "pulse_event_queue" = "Queue-Abgleich";
 "pulse_event_rebase" = "Rebase-Hinweis";
 "pulse_event_review" = "Befunde des Kritikers";
+"pulse_polling_note" = "Nicht nötig: Shepherd meldet sich beim Agenten, wenn die CI rot wird, und startet bei Grün den Kritiker.";
+"pulse_polling_row" = "%1$@ Abfragen · ≈%2$@ Tokens";
+"pulse_section_polling" = "Agent fragt die CI selbst ab";
 "pulse_slot_gib" = "%1$@ GiB";
 "pulse_slot_note_informed" = "Der Agent erfährt, wann er dran ist.";
 "pulse_slot_note_next" = "Startet als Nächstes. Der Agent erfährt, wann er dran ist.";
@@ -2286,6 +2290,20 @@
 "pulse_slot_place" = "Platz %1$@";
 "pulse_state_slot_running" = "Prüft";
 "pulse_state_slot_waiting" = "Wartet auf Prüfslot";
+"pulse_summary_looping" = "%1$@ CI-Fix-Hinweise in Folge auf demselben Stand, und die CI ist immer noch nicht grün – sieh selbst nach.";
+"pulse_summary_overdue" = "%1$@ läuft %2$@ min, üblich sind %3$@ min. Der Runner hängt womöglich.";
+"pulse_title_ci_overdue" = "Stockt – CI weit über Richtwert";
+"pulse_title_looping" = "Dreht sich im Kreis";
+"pulseactions_open_run" = "Lauf öffnen";
+"pulseactions_rerun" = "Neu starten";
+"pulseactions_rerun_busy" = "Startet neu…";
+"pulseactions_rerun_confirm" = "Abbrechen & neu starten?";
+"pulseactions_rerun_failed" = "Der Job konnte nicht neu gestartet werden.";
+"pulseactions_rerun_started" = "%1$@ wird abgebrochen und danach neu gestartet.";
+"pulseactions_rerun_unsupported" = "Neustart wird für die Forge dieses Repos nicht unterstützt – öffne stattdessen den Lauf.";
+"pulseactions_stop" = "Stoppen";
+"pulseactions_stop_failed" = "Der Agent konnte nicht gestoppt werden.";
+"pulseactions_take_over" = "Übernehmen";
 "qform_freeform_placeholder" = "Freitextantwort";
 "qform_kind_freeform" = "Freie Antwort";
 "qform_kind_multi" = "Alle zutreffenden auswählen";
@@ -2432,6 +2450,7 @@
 "session_autopilot_complete_title" = "Autopilot fertig: Aufgabe erledigt, kein PR zu öffnen: %1$@";
 "session_autopilot_paused_label" = "Braucht dich";
 "session_autopilot_paused_title" = "Autopilot hat dies für eine Entscheidung zurückgegeben: %1$@";
+"session_autopilot_toggle_failed" = "Autopilot für diese Session konnte nicht geändert werden. Erneut versuchen.";
 "session_autopilot_unavailable_label" = "AP nicht verfügbar";
 "session_autopilot_unavailable_title" = "Autopilot wartet auf eine eindeutig zugeordnete Unterhaltung der Aufgabe.";
 "session_chat_empty" = "Noch keine Nachrichten. Schreib dem Agenten unten.";
@@ -2594,6 +2613,8 @@
 "toast_broadcast_delivered" = "Broadcast hat %1$@ Agenten sofort gesteuert.";
 "toast_broadcast_result" = "Broadcast · %1$@ sofort gesteuert, %2$@ bei beschäftigten Agenten in Warteschlange (wird nach aktuellem Zug ausgeführt), %3$@ nicht erreichbar.";
 "toast_broadcast_skipped_terminals" = "%1$@ Terminal-Session(s) übersprungen — Terminals erhalten keine Steers";
+"toast_ci_restart_cancel_failed" = "%1$@: Der überfällige Lauf konnte nicht abgebrochen werden. Die CI ist unverändert.";
+"toast_ci_restart_rerun_failed" = "%1$@: Der überfällige Lauf wurde abgebrochen, konnte aber nicht neu gestartet werden. Starte ihn auf der Lauf-Seite neu; Shepherd hält die CI-Hinweise an den Agenten ein paar Minuten zurück.";
 "toast_clear_merged_failed" = "Gemergte Sessions konnten nicht stillgelegt werden";
 "toast_dispatch_cancel_failed" = "Die Aufgabe konnte nicht abgebrochen werden.";
 "toast_dispatch_cancel_pending" = "%1$@ ist nicht erreichbar – der Abbruch wird zugestellt, sobald es antwortet.";

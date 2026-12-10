@@ -3494,6 +3494,11 @@ components:
         mergeable: { type: [boolean, "null"], description: null while the host is still computing. }
         checks:
           $ref: "#/components/schemas/ChecksState"
+        jobs:
+          type: array
+          description: Per-check breakdown of the head commit with start/end times; absent on the REST fallback and Gitea. Order is not stable.
+          items:
+            $ref: "#/components/schemas/WorkflowJob"
         mergeStateStatus:
           $ref: "#/components/schemas/MergeStateStatus"
         isDraft: { type: boolean }

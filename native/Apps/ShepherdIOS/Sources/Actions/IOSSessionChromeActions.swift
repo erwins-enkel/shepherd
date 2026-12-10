@@ -20,7 +20,11 @@ struct IOSSessionChromeActions: View {
                     placement: placement, continueOnly: continueOnly, git: MergeInputs.git(app)[session.id],
                     verdict: app.extension(HerdSignals.self)?.verdicts[session.id],
                     reviewing: MergeInputs.reviewing(app, session.id),
-                    alive: app.extension(HerdSignals.self)?.agentAlive(session.id))
+                    alive: app.extension(HerdSignals.self)?.agentAlive(session.id),
+                    activity: app.extension(HerdSignals.self)?.activity[session.id])
+                .task(id: placement == .inline ? state.steerLogRefreshKey : nil) {
+                    if placement == .inline { await state.refreshSteers() }
+                }
                 .onAppear {
                     if placement == .menu, let note = app.extension(ActionsModel.self)?.consumeOutcomeNote(forSessionID: session.id) {
                         state.outcome.note = .success(note)
@@ -49,6 +53,7 @@ struct IOSSessionChromeActionContent: View {
     var verdict: ReviewVerdict?
     var reviewing = false
     var alive: Bool?
+    var activity: SessionActivitySignal?
     @State private var showsRecap = false
     @Environment(\.iosShowArtifactInChat) private var showArtifactInChat
 
@@ -69,6 +74,7 @@ struct IOSSessionChromeActionContent: View {
             IOSActionFeedback(error: state.error, note: state.outcome.note, busy: state.busy)
                 .padding(.horizontal, 12)
         case .inline:
+            IOSPulseActionStrip(session: session, state: state, git: git, activity: activity, reviewing: reviewing)
             if let git, MergeRowRules.visible(git), session.status.known != .archived {
                 IOSMergeCard(session: session, state: state, git: git, verdict: verdict, reviewing: reviewing, canMerge: canMerge,
                     alive: alive, artifacts: ArtifactRowRules.shown(session.artifacts), artifactActions: artifactActions)

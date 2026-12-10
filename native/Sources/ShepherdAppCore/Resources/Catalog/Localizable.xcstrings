@@ -22344,6 +22344,23 @@
         }
       }
     },
+    "native_ios_pulse_remote": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das geht nur auf der Maschine der Session."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Act on this from its own machine."
+          }
+        }
+      }
+    },
     "native_ios_push_denied": {
       "extractionState": "manual",
       "localizations": {
@@ -39185,6 +39202,58 @@
         }
       }
     },
+    "pulse_polling_note": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht nötig: Shepherd meldet sich beim Agenten, wenn die CI rot wird, und startet bei Grün den Kritiker."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not needed: Shepherd steers the agent when CI turns red and starts the critic when it turns green."
+          }
+        }
+      }
+    },
+    "pulse_polling_row": {
+      "comment": "%1$@ = polls, %2$@ = tokens",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ Abfragen · ≈%2$@ Tokens"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ polls · ≈%2$@ tokens"
+          }
+        }
+      }
+    },
+    "pulse_section_polling": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent fragt die CI selbst ab"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent polls CI itself"
+          }
+        }
+      }
+    },
     "pulse_slot_gib": {
       "comment": "%1$@ = gib",
       "extractionState": "manual",
@@ -39302,6 +39371,247 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waiting for check slot"
+          }
+        }
+      }
+    },
+    "pulse_summary_looping": {
+      "comment": "%1$@ = count",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ CI-Fix-Hinweise in Folge auf demselben Stand, und die CI ist immer noch nicht grün – sieh selbst nach."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ CI-fix steers in a row on the same head and CI is still not green — look at it yourself."
+          }
+        }
+      }
+    },
+    "pulse_summary_overdue": {
+      "comment": "%1$@ = job, %2$@ = elapsed, %3$@ = typical",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ läuft %2$@ min, üblich sind %3$@ min. Der Runner hängt womöglich."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ has run %2$@ min against a usual %3$@ min. The runner may be stuck."
+          }
+        }
+      }
+    },
+    "pulse_title_ci_overdue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stockt – CI weit über Richtwert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stalling — CI well past its usual time"
+          }
+        }
+      }
+    },
+    "pulse_title_looping": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dreht sich im Kreis"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Going in circles"
+          }
+        }
+      }
+    },
+    "pulseactions_open_run": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lauf öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open run"
+          }
+        }
+      }
+    },
+    "pulseactions_rerun": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu starten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-run"
+          }
+        }
+      }
+    },
+    "pulseactions_rerun_busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startet neu…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restarting…"
+          }
+        }
+      }
+    },
+    "pulseactions_rerun_confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbrechen & neu starten?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel & re-run?"
+          }
+        }
+      }
+    },
+    "pulseactions_rerun_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Job konnte nicht neu gestartet werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't restart the job."
+          }
+        }
+      }
+    },
+    "pulseactions_rerun_started": {
+      "comment": "%1$@ = job",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ wird abgebrochen und danach neu gestartet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelling %1$@; it re-runs once the cancel lands."
+          }
+        }
+      }
+    },
+    "pulseactions_rerun_unsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neustart wird für die Forge dieses Repos nicht unterstützt – öffne stattdessen den Lauf."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-run isn't supported for this repo's forge — open the run instead."
+          }
+        }
+      }
+    },
+    "pulseactions_stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stoppen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
+          }
+        }
+      }
+    },
+    "pulseactions_stop_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent konnte nicht gestoppt werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't stop the agent."
+          }
+        }
+      }
+    },
+    "pulseactions_take_over": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übernehmen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take over"
           }
         }
       }
@@ -41802,6 +42112,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Autopilot handed this back for a decision: %1$@"
+          }
+        }
+      }
+    },
+    "session_autopilot_toggle_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autopilot für diese Session konnte nicht geändert werden. Erneut versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't change autopilot for this session. Try again."
           }
         }
       }
@@ -44577,6 +44904,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ terminal session(s) skipped — terminals receive no steers"
+          }
+        }
+      }
+    },
+    "toast_ci_restart_cancel_failed": {
+      "comment": "%1$@ = name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: Der überfällige Lauf konnte nicht abgebrochen werden. Die CI ist unverändert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: couldn't cancel the overdue run. CI is unchanged."
+          }
+        }
+      }
+    },
+    "toast_ci_restart_rerun_failed": {
+      "comment": "%1$@ = name",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: Der überfällige Lauf wurde abgebrochen, konnte aber nicht neu gestartet werden. Starte ihn auf der Lauf-Seite neu; Shepherd hält die CI-Hinweise an den Agenten ein paar Minuten zurück."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: the overdue run was cancelled but couldn't be re-run. Re-run it from the run page; Shepherd holds the agent's CI steers for a few minutes."
           }
         }
       }

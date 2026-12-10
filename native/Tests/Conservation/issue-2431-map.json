@@ -13102,7 +13102,10 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeContinuationTests.swift\",\"CoreSeamTests.ComposeContinuationTests\",\"moveOutcomeCombinesHeldAndArchiveWarningAndReplaceNotes() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeContinuationTests.swift\",\"CoreSeamTests.ComposeContinuationTests\",\"moveRequestUsesOnlyExplicitRunOverridesAndChosenTarget() throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientComposeTests.swift\",\"ShepherdClientComposeTests\",\"movePreservesCodedFailuresWithoutRetry(_ status: Int) async throws\"]",
-    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientComposeTests.swift\",\"ShepherdClientComposeTests\",\"moveReturnsMovedAndHeldBodies(_ status: Int) async throws\"]"
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientComposeTests.swift\",\"ShepherdClientComposeTests\",\"moveReturnsMovedAndHeldBodies(_ status: Int) async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPulseTests.swift\",\"ShepherdClientPulseTests\",\"steerLogAndRestartUseSessionRoutesAndJobBody() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPulseTests.swift\",\"ShepherdClientPulseTests\",\"restartMapsUnsupportedAndOtherFailures() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPulseTests.swift\",\"ShepherdClientPulseTests\",\"gitDecodesTypedJobs() throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testUnchangedSettingsOmitProviderModelAndEffortOnSaveAndStart() throws\"]",
@@ -13155,6 +13158,19 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueSuccessfulReplaceDoesNotFailWhenRefreshFails() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueHeldNoticeSurvivesSourceRemoval() async\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueLiveControllerSeesMirroredSessions() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueInteractiveDismissDoesNotLeakItsFailureIntoNextAction() async\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueInteractiveDismissDoesNotLeakItsFailureIntoNextAction() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPulseActionsTests.swift\",\"IOSPulseActionsTests\",\"testOverdueThresholdIncludesThreeMinuteSlackAndStrictBoundary()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPulseActionsTests.swift\",\"IOSPulseActionsTests\",\"testMostOverrunUsesRatioAndRequiresTypicalAndRunningStart()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPulseActionsTests.swift\",\"IOSPulseActionsTests\",\"testLoopRequiresThreeTrailingFixesOnUnmovedHead()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPulseActionsTests.swift\",\"IOSPulseActionsTests\",\"testPrecedenceAndEligibility()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPulseActionsTests.swift\",\"IOSPulseActionsTests\",\"testSafeRunURLsAndWebFormatting()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testPulseRestartNeedsConfirmationAndKeepsBusyThroughGrace() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testPulseRestartMapsUnsupportedAndFailure() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testPulseWritesRespectReadOnlyRemoteReviewBusyAndInvalidation() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testLoopTakeOverUsesOffOverrideAndStopOnlyWhileRunning() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testRestartFailedFrameNamesSessionAndClearsGraceEvenBeforeAccepted() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testSteerRefreshKeyAndFailedReadPreserveLastLog() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testRenderPulseFixtureImages() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testRestartFailureArrivesThroughOwningStoreTapAndTeardownDropsLateFrames() async throws\"]"
   ]
 }

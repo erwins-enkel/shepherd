@@ -13163,7 +13163,8 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"remoteSessionsTriggersMirroredReread() async\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeShapeCoreTests.swift\",\"CoreSeamTests.ComposeShapingRoundTests\",\"epicModeShapesAndKeepsEpicWhenTheBriefLands() async throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/HerdBadgesCoreTests.swift\",\"CoreSeamTests.HerdBadgesTests\",\"keptPrNumberNamesTerminalPrsAndLinksOnlySafeNumberedUrls() throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/HerdPartitionTests.swift\",\"CoreSeamTests.HerdPartitionTests\",\"theReadyLensAlwaysKeepsACleanTerminal()\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/HerdPartitionTests.swift\",\"CoreSeamTests.HerdPartitionTests\",\"theReadyLensAlwaysKeepsACleanTerminal()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CompletedEpicsTests.swift\",\"CoreSeamTests.CompletedEpicCardTests\",\"onlyAWorkingCardRunsItsLandingStep() throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",

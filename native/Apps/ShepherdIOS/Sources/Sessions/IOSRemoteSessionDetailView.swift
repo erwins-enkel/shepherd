@@ -32,6 +32,7 @@ struct IOSRemoteSessionDetailView: View {
             .pickerStyle(.segmented).padding()
             IOSGhPermissionStrip(sessionID: session.id)
             IOSRemotePulseActionStrip(session: session)
+            IOSReviewFeedbackEntry(session: session)
             if tab == .chat {
                 IOSChatView(session: session, model: chat, allowsInput: app.allowsTerminalInput)
             } else { information }

@@ -13137,7 +13137,24 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ProviderHandoffCopyTests.swift\",\"CoreSeamTests.ProviderHandoffCopyTests\",\"gapsCollapseToTheirExplanationsOnce()\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ProviderHandoffCopyTests.swift\",\"CoreSeamTests.ProviderHandoffCopyTests\",\"anUnknownPhaseReadsAsPausedAndStillWaiting() throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientRepoSecretsTests.swift\",\"ShepherdClientRepoSecretsTests\",\"listSaveAndDeleteUseRepoQueryAndNeverReadAValue() async throws\"]",
-    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientRepoSecretsTests.swift\",\"ShepherdClientRepoSecretsTests\",\"refusalsKeepTheServerCode() async throws\"]"
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientRepoSecretsTests.swift\",\"ShepherdClientRepoSecretsTests\",\"refusalsKeepTheServerCode() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"bootstrapLoadsPending() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"eventReplacesFullListAndEmptyUnpausedDropsEntry()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"failedRefreshKeepsItemsAndLateReadAfterTeardownIsDropped() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"mirroredFrameSurvivesLocalRefreshAndTeardownFencesBufferedFrames() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"olderSnapshotCannotOverwriteNewerRead() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"reconnectReloadsOnEveryTransitionToLive() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"snapshotCannotOverwriteNewerEventOrResurrectClearedEntry() async\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientReviewFeedbackTests.swift\",\"ShepherdClientReviewFeedbackTests\",\"pendingAndDismissUseContractRoutes() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientReviewFeedbackTests.swift\",\"ShepherdClientReviewFeedbackTests\",\"sendConflictReturnsEveryRefusalAndNormalizesUnknown() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientReviewFeedbackTests.swift\",\"ShepherdClientReviewFeedbackTests\",\"sendSuccessCarriesOnlySelectedIDs() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientReviewFeedbackTests.swift\",\"ShepherdClientReviewFeedbackTests\",\"writeFailuresThrowAndDoNotRetry() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"mirroredIDsDoNotLeakIntoLocalSessions()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"reconnectIsObservedWhileEarlierReadIsSuspended() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"rapidReconnectReloadsWhenIntermediateStateIsCoalesced() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"mirroredSnapshotSeedsHostAndFailedHostReadKeepsEntries() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"mirroredFrameDuringReadWinsIncludingClear() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"remoteSessionsTriggersMirroredReread() async\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",
@@ -13229,6 +13246,17 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testSecretsAddClearsValueAndValidatesBeforeAnyWrite() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testSecretsReplaceAndDeleteMapRefusalsAndKeepFailedValue() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testSecretsReadOnlyAndDeactivatedRejectWritesAndFailedLoadIsShown() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testSecretMetaNamesUpdateAndInjection()\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testSecretMetaNamesUpdateAndInjection()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testWhereLabelsMirrorWebIncludingOutdatedAndUnknownReviews() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testSelectionKeepsUntickedItemsAndSelectsNewArrivals() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testRefusalCopyCoversAllReasonsAndUnknownFallback()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testFailedCommandsKeepSelectionAndWritableGateRejectsWrites() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testBusyRejectsDuplicateCommandsUntilResponseArrives() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testBotValidationMatchesWebAndPresetCanBeRestored()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testSharedRulesDraftIncludesReviewFieldsWithoutMachinePatch() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testOwnerMatchingRejectsRemovalHostChangeAndDisconnection()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testMarkdownPreservesInlineFormattingAndDropsUnsafeLinks()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testReviewFeedbackPatchStaysOnOwningRepoAndReadOnlyRetainsConfig() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testBusyReviewBotSaveReportsNoPersistence() async throws\"]"
   ]
 }

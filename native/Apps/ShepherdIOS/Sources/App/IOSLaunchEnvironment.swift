@@ -84,6 +84,7 @@ final class IOSLaunchEnvironment {
         CoreStreamInstallers.installIOSSessionActions(into: app)
         app.register(IOSGhGrants.self)
         app.register(IOSSessionActions.self)
+        app.register(ReviewFeedbackModel.self)
         app.register(IOSUpNextPrController.self)
         app.register(ServerUpdateModel.self)
         app.allowsQueueRecomputation = false

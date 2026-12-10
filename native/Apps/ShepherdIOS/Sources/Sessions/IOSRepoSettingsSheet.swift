@@ -111,6 +111,7 @@ struct IOSRepoSettingsContent: View {
                 }
                 IOSRepoSecretsSection(settings: control, autonomous: RepoSettingsForm.effectiveSandbox(config) == "autonomous")
                     .id(Target.agentSecrets)
+                review(config)
                 Section(L.t("reposettings_section_merge")) {
                     Picker(L.t("reposettings_merge_mode_name"), selection: Binding(
                         get: { RepoSettingsForm.effectiveMergeMode(config) },
@@ -128,6 +129,38 @@ struct IOSRepoSettingsContent: View {
             } else if control.error == nil { ProgressView(L.t("common_loading")) }
             if control.busy && control.config != nil { ProgressView(L.t("common_loading")) }
         }
+    }
+
+    private func review(_ config: RepoConfig) -> some View {
+        let lightweight = RepoSettingsForm.isLightweight(config)
+        let mode = config.reviewFeedbackMode ?? "autopilot"
+        let disabled = !control.writable || control.busy || lightweight
+        return Section {
+            Picker(L.t("reposettings_review_feedback_name"), selection: Binding(
+                get: { mode }, set: { value in Task { await control.save(.init(reviewFeedbackMode: value)) } })) {
+                ForEach(IOSReviewFeedbackSettings.modes, id: \.self) { mode in
+                    Text(verbatim: IOSReviewFeedbackSettings.modeName(mode)).tag(mode)
+                }
+            }.disabled(disabled)
+                .id(Target.reviewFeedbackMode).accessibilityFocused($focused, equals: .reviewFeedbackMode)
+            Text(L.t("reposettings_review_feedback_desc")).font(.caption).foregroundStyle(.secondary)
+            if lightweight { Text(L.t("automation_lightweight_unavailable")).font(.caption) }
+            Toggle(L.t("reposettings_review_resolve_name"), isOn: Binding(
+                get: { config.reviewFeedbackResolve ?? false },
+                set: { value in Task { await control.save(.init(reviewFeedbackResolve: value)) } }))
+                .disabled(disabled || mode == "off")
+                .id(Target.reviewFeedbackResolve).accessibilityFocused($focused, equals: .reviewFeedbackResolve)
+            Text(L.t(mode == "off" ? "reposettings_review_resolve_needs_feedback" : "reposettings_review_resolve_desc"))
+                .font(.caption).foregroundStyle(.secondary)
+            if !lightweight {
+                Text(L.t("reposettings_review_bots_name")).font(.subheadline)
+                    .id(Target.reviewFeedbackBots).accessibilityFocused($focused, equals: .reviewFeedbackBots)
+                IOSReviewFeedbackBotsEditor(bots: config.reviewFeedbackBots ?? IOSReviewFeedbackSettings.presetBots,
+                    disabled: disabled || mode == "off") { bots in
+                        await control.save(.init(reviewFeedbackBots: bots))
+                    }
+            }
+        } header: { Text(L.t("reposettings_section_review")) }
     }
 
     /// Results replace the sections; choosing one closes the search and scrolls to its control.

@@ -10,6 +10,7 @@ struct SessionCardView: View {
     /// The member's place in its epic; nil outside an epic group or before the epic loaded.
     var chain: EpicChain? = nil
     let select: () -> Void
+    @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The color of the machine a mirrored session runs on, while its link is up (#3055).
     private var machine: Color? {
@@ -37,6 +38,11 @@ struct SessionCardView: View {
                         }
                         .fixedSize(horizontal: true, vertical: true)
                     }
+                }
+                if reviewCount > 0 {
+                    Text(verbatim: IOSReviewFeedback.countLabel(reviewCount))
+                        .sessionFont(label: true).foregroundStyle(SessionListStyle.amber)
+                        .padding(.leading, typeSize.isAccessibilitySize ? 0 : 22)
                 }
                 if !card.heartbeat.isEmpty { heartbeat.padding(.leading, 22) }
                 if let chain {
@@ -138,6 +144,8 @@ struct SessionCardView: View {
         .fixedSize()
     }
 
+    private var reviewCount: Int { app?.extension(ReviewFeedbackModel.self)?.items(for: card.session.id, host: card.session.host?.instanceId).count ?? 0 }
+
     private var accessibilityLabel: String {
         [card.session.desig, card.session.name,
          card.progress.terminal != nil ? card.progress.accessibilityLabel
@@ -148,6 +156,7 @@ struct SessionCardView: View {
          card.heartbeat.isEmpty ? "" : L.t("heartbeat_pop_intro") + ": " +
             (card.heartbeat.contains { $0.error } ? L.t("heartbeat_legend_error_label")
                 : card.heartbeat.contains { $0.level > 0 } ? L.t("heartbeat_legend_active_label") : L.t("heartbeat_legend_idle_label")),
+         reviewCount > 0 ? IOSReviewFeedback.countLabel(reviewCount) : "",
          chain.map(IOSEpicChainStrip.accessibilityText) ?? ""]
             .filter { !$0.isEmpty }.joined(separator: ". ")
     }

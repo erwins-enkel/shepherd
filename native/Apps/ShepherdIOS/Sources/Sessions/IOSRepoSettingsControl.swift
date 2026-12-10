@@ -45,15 +45,20 @@ final class IOSRepoSettingsControl: Identifiable {
         await save(RepoSettingsForm.autonomyPatch(level))
     }
 
-    func save(_ patch: RepoConfigPatch) async {
-        guard writable, config != nil, !busy, let store else { return }
+    @discardableResult
+    func save(_ patch: RepoConfigPatch) async -> Bool {
+        guard writable, config != nil, !busy, !Task.isCancelled, let store else { return false }
         busy = true; error = nil
         defer { busy = false }
         do {
             let value = try await write(store.client, path, patch)
-            guard current, !Task.isCancelled else { return }
+            guard current, !Task.isCancelled else { return false }
             config = value
-        } catch { if current, !Task.isCancelled { self.error = ShepherdErrorCopy.message(error) } }
+            return true
+        } catch {
+            if current, !Task.isCancelled { self.error = ShepherdErrorCopy.message(error) }
+            return false
+        }
     }
 
     var summary: String? {

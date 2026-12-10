@@ -3263,6 +3263,50 @@ export const KEYS_PROVIDER_HANDOFF: readonly string[] = [
   "handoff_transcript_gap",
 ];
 
+/** iOS PR review comments and repository review controls. Keep alphabetical. */
+export const KEYS_IOS_REVIEW_FEEDBACK: readonly string[] = [
+  "reposettings_review_bots_add",
+  "reposettings_review_bots_default",
+  "reposettings_review_bots_empty",
+  "reposettings_review_bots_err_duplicate",
+  "reposettings_review_bots_err_empty",
+  "reposettings_review_bots_err_full",
+  "reposettings_review_bots_err_invalid",
+  "reposettings_review_bots_name",
+  "reposettings_review_bots_placeholder",
+  "reposettings_review_bots_remove",
+  "reposettings_review_bots_reset",
+  "reposettings_review_feedback_always",
+  "reposettings_review_feedback_autopilot",
+  "reposettings_review_feedback_desc",
+  "reposettings_review_feedback_manual",
+  "reposettings_review_feedback_name",
+  "reposettings_review_feedback_off",
+  "reposettings_review_resolve_desc",
+  "reposettings_review_resolve_name",
+  "reposettings_review_resolve_needs_feedback",
+  "reviewfeedback_badge_one",
+  "reviewfeedback_badge_other",
+  "reviewfeedback_bot",
+  "reviewfeedback_dismiss",
+  "reviewfeedback_failed",
+  "reviewfeedback_intro",
+  "reviewfeedback_kind_comment",
+  "reviewfeedback_kind_inline",
+  "reviewfeedback_kind_review",
+  "reviewfeedback_not_running",
+  "reviewfeedback_paused_note",
+  "reviewfeedback_refused_busy",
+  "reviewfeedback_refused_no_pr",
+  "reviewfeedback_refused_nothing_pending",
+  "reviewfeedback_refused_pr_closed",
+  "reviewfeedback_send",
+  "reviewfeedback_state_approved",
+  "reviewfeedback_state_changes_requested",
+  "reviewfeedback_state_commented",
+  "reviewfeedback_title",
+];
+
 /**
  * The manifest the catalog is generated from. Order here does not reach the
  * output — `build()` sorts before emitting — but is fixed so the concatenation
@@ -3309,6 +3353,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_COMMAND_BAR,
   ...KEYS_IOS_ORIGIN_FILTER,
   ...KEYS_PROVIDER_HANDOFF,
+  ...KEYS_IOS_REVIEW_FEEDBACK,
 ];
 
 /**

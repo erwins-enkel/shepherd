@@ -33,6 +33,9 @@ struct SessionDetailView: View {
         ZStack {
             swipeReveal
             detailContent
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if !gesture.focused { IOSReviewFeedbackEntry(session: session) }
+                }
                 .offset(x: gesture.swipe.offset)
             if gesture.steersOpen { steerPanel }
         }

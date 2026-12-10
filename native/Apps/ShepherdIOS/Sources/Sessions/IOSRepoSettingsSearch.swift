@@ -4,7 +4,7 @@ import ShepherdAppCore
 /// Search over the repo settings this form actually offers (web: `repo-settings/search.ts`).
 /// Matches the setting's name, description and section label in the current locale.
 enum IOSRepoSettingsSearch {
-    enum Target: String, CaseIterable, Hashable { case autonomy, chain, agentProvider, agentSecrets, mergeMode }
+    enum Target: String, CaseIterable, Hashable { case autonomy, chain, agentProvider, agentSecrets, mergeMode, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve }
 
     struct Entry: Equatable, Identifiable {
         let target: Target
@@ -24,7 +24,13 @@ enum IOSRepoSettingsSearch {
          Entry(target: .agentSecrets, name: L.t("automation_secrets_name"),
                description: L.t("automation_secrets_desc"), section: L.t("reposettings_section_agent")),
          Entry(target: .mergeMode, name: L.t("reposettings_merge_mode_name"),
-               description: "", section: L.t("reposettings_section_merge"))]
+               description: "", section: L.t("reposettings_section_merge")),
+         Entry(target: .reviewFeedbackMode, name: L.t("reposettings_review_feedback_name"),
+               description: L.t("reposettings_review_feedback_desc"), section: L.t("reposettings_section_review")),
+         Entry(target: .reviewFeedbackBots, name: L.t("reposettings_review_bots_name"),
+               description: L.t("reposettings_review_bots_default"), section: L.t("reposettings_section_review")),
+         Entry(target: .reviewFeedbackResolve, name: L.t("reposettings_review_resolve_name"),
+               description: L.t("reposettings_review_resolve_desc"), section: L.t("reposettings_section_review"))]
     }
 
     static func matches(_ query: String) -> [Entry] {

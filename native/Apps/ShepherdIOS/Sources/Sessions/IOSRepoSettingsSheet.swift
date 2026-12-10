@@ -56,8 +56,23 @@ struct IOSRepoSettingsSheet: View {
 }
 
 struct IOSRepoSettingsContent: View {
+    typealias Target = IOSRepoSettingsSearch.Target
     let control: IOSRepoSettingsControl
+    @State private var query = ""
+    @State private var searching = false
+    @AccessibilityFocusState private var focused: Target?
     var body: some View {
+        ScrollViewReader { proxy in
+            form(proxy)
+        }
+        .searchable(text: $query, isPresented: $searching, prompt: L.t("reposettings_search_label"))
+        .navigationTitle(L.t("reposettings_title"))
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await control.load() }
+        .accessibilityIdentifier("repo-settings")
+    }
+
+    private func form(_ proxy: ScrollViewProxy) -> some View {
         Form {
             Section {
                 Text(verbatim: control.path).font(.caption).textSelection(.enabled)
@@ -70,12 +85,17 @@ struct IOSRepoSettingsContent: View {
                     Button(L.t("common_retry")) { Task { await control.load() } }.disabled(control.busy || !control.current)
                 }
             }
-            if let config = control.config {
+            if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                results(proxy)
+            } else if let config = control.config {
                 autonomy(config)
                 Section(L.t("reposettings_chain_name")) {
                     ForEach(RepoSettingsForm.AutonomyStep.allCases, id: \.self) { step in
-                        LabeledContent(step.name, value: L.t(RepoSettingsForm.shepherdHandles(step, config: config)
+                        let row = LabeledContent(step.name, value: L.t(RepoSettingsForm.shepherdHandles(step, config: config)
                             ? "reposettings_chain_shepherd" : "guardtl_marker_you"))
+                        if step == RepoSettingsForm.AutonomyStep.allCases.first {
+                            row.id(Target.chain).accessibilityFocused($focused, equals: .chain)
+                        } else { row }
                     }
                 }
                 Section(L.t("reposettings_section_agent")) {
@@ -87,6 +107,7 @@ struct IOSRepoSettingsContent: View {
                         Text(L.t("agent_provider_codex")).tag("codex")
                     }
                     .disabled(!control.writable || control.busy)
+                    .id(Target.agentProvider).accessibilityFocused($focused, equals: .agentProvider)
                 }
                 Section(L.t("reposettings_section_merge")) {
                     Picker(L.t("reposettings_merge_mode_name"), selection: Binding(
@@ -97,6 +118,7 @@ struct IOSRepoSettingsContent: View {
                                 .selectionDisabled(mode == .draft && RepoSettingsForm.isLightweight(config))
                         }
                     }.disabled(!control.writable || control.busy)
+                        .id(Target.mergeMode).accessibilityFocused($focused, equals: .mergeMode)
                 }
                 if config.noPrCi == true && !config.mergeWithoutCi && !RepoSettingsForm.isLightweight(config) {
                     Section(L.t("automation_no_pr_ci_title")) { Text(L.t("automation_no_pr_ci_body")) }
@@ -104,15 +126,43 @@ struct IOSRepoSettingsContent: View {
             } else if control.error == nil { ProgressView(L.t("common_loading")) }
             if control.busy && control.config != nil { ProgressView(L.t("common_loading")) }
         }
-        .navigationTitle(L.t("reposettings_title"))
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await control.load() }
-        .accessibilityIdentifier("repo-settings")
+    }
+
+    /// Results replace the sections; choosing one closes the search and scrolls to its control.
+    @ViewBuilder private func results(_ proxy: ScrollViewProxy) -> some View {
+        let matches = IOSRepoSettingsSearch.matches(query)
+        if matches.isEmpty {
+            Section { Text(L.t("reposettings_search_empty")).foregroundStyle(.secondary) }
+        } else {
+            Section(L.t("reposettings_search_results")) {
+                ForEach(matches) { entry in
+                    Button { jump(to: entry.target, proxy) } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: entry.name).foregroundStyle(.primary)
+                            Text(verbatim: entry.section).font(.caption).foregroundStyle(.secondary)
+                        }.frame(minHeight: 44, alignment: .leading)
+                    }
+                    .disabled(control.config == nil)
+                    .accessibilityIdentifier("repo-settings-search-\(entry.target.rawValue)")
+                }
+            }
+        }
+    }
+
+    private func jump(to target: Target, _ proxy: ScrollViewProxy) {
+        query = ""; searching = false
+        Task { @MainActor in
+            // Let the form rebuild its sections before scrolling to the anchor.
+            await Task.yield()
+            withAnimation { proxy.scrollTo(target, anchor: .top) }
+            focused = target
+        }
     }
 
     private func autonomy(_ config: RepoConfig) -> some View {
         Section {
             Text(L.t("reposettings_autonomy_desc")).font(.caption).foregroundStyle(.secondary)
+                .id(Target.autonomy).accessibilityFocused($focused, equals: .autonomy)
             ForEach(RepoSettingsForm.AutonomyLevel.allCases, id: \.self) { level in
                 let locked = RepoSettingsForm.isLightweight(config) && level.needsForge
                 Button { Task { await control.select(level) } } label: {

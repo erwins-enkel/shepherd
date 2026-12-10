@@ -40217,6 +40217,23 @@
         }
       }
     },
+    "reposettings_autonomy_name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autonomie-Stufe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autonomy level"
+          }
+        }
+      }
+    },
     "reposettings_autonomy_oncall": {
       "extractionState": "manual",
       "localizations": {
@@ -40298,6 +40315,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "With Sandbox Standard the work halts at the first unattended start. This level leaves the sandbox as it is."
+          }
+        }
+      }
+    },
+    "reposettings_chain_desc": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live aus den Einstellungen: Shepherd übernimmt einen Schritt selbst, oder der Schritt wartet auf dich."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live from the settings: Shepherd takes a step on its own, or the step waits for you."
           }
         }
       }
@@ -40502,6 +40536,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finished PRs"
+          }
+        }
+      }
+    },
+    "reposettings_search_empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passenden Einstellungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching settings"
+          }
+        }
+      }
+    },
+    "reposettings_search_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo-Einstellungen durchsuchen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search repo settings"
+          }
+        }
+      }
+    },
+    "reposettings_search_results": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passende Einstellungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matching settings"
           }
         }
       }

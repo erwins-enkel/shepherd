@@ -2340,11 +2340,13 @@
 "reposettings_autonomy_desc" = "Wie viel Shepherd in diesem Repo allein macht. Eine Stufe setzt fünf Einstellungen auf einmal.";
 "reposettings_autonomy_full" = "Voll-Auto";
 "reposettings_autonomy_full_desc" = "Wie Backlog, dazu landet der Merge-Zug fertige PRs (Voll-Auto-Merge): Epics laufen ohne dich durch.";
+"reposettings_autonomy_name" = "Autonomie-Stufe";
 "reposettings_autonomy_oncall" = "Auf Zuruf";
 "reposettings_autonomy_oncall_desc" = "Shepherd führt die Aufgaben aus, die du startest, und überlässt dir jeden weiteren Schritt: kein Review, nichts startet von selbst.";
 "reposettings_autonomy_review" = "Mit Review";
 "reposettings_autonomy_review_desc" = "Der Kritiker prüft jeden Push, die Auto-Korrektur behebt seine Befunde und Autopilot bringt Aufgaben über Routine-Stopps. Du wählst die Issues und mergst.";
 "reposettings_autonomy_sandbox_halt" = "Mit Sandbox „Standard“ hält die Abarbeitung beim ersten unbeaufsichtigten Start an. Die Stufe lässt die Sandbox, wie sie ist.";
+"reposettings_chain_desc" = "Live aus den Einstellungen: Shepherd übernimmt einen Schritt selbst, oder der Schritt wartet auf dich.";
 "reposettings_chain_fix" = "Befunde beheben";
 "reposettings_chain_merge" = "Mergen";
 "reposettings_chain_name" = "Wer macht welchen Schritt";
@@ -2357,6 +2359,9 @@
 "reposettings_merge_mode_manual" = "Du mergst";
 "reposettings_merge_mode_manual_desc" = "Fertige PRs warten, bis du sie mergst.";
 "reposettings_merge_mode_name" = "Fertige PRs";
+"reposettings_search_empty" = "Keine passenden Einstellungen";
+"reposettings_search_label" = "Repo-Einstellungen durchsuchen";
+"reposettings_search_results" = "Passende Einstellungen";
 "reposettings_section_agent" = "Agent-Umgebung";
 "reposettings_section_autonomy" = "Autonomie";
 "reposettings_section_display" = "Darstellung";

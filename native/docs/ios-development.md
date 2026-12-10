@@ -545,7 +545,9 @@ auto. Sandbox Standard and missing PR CI show their holds; selecting a preset do
 not grant sandbox permissions or consent to merging without CI.
 
 The same form offers coding CLI and merge mode. The wider repo settings sections
-remain tracked in #3903. Each form captures its owning server activation: changing
+remain tracked in #3903. Its search field (web parity, #3964) matches the offered
+settings by name, description and section label; choosing a result clears the
+search, scrolls to the control and moves VoiceOver focus there. Each form captures its owning server activation: changing
 the focused server cannot redirect a write, and disconnecting rejects late
 responses. Failed saves retain the last confirmed config. Isolated read-only
 launches display the settings with mutations disabled.

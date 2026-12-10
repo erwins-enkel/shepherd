@@ -228,6 +228,21 @@ final class IOSRepoSettingsTests: XCTestCase {
         XCTAssertEqual(control.hints.count, 2)
     }
 
+    func testSearchFindsOfferedSettingsAcrossSections() {
+        typealias Search = IOSRepoSettingsSearch
+        XCTAssertTrue(Search.matches("").isEmpty)
+        XCTAssertTrue(Search.matches("   ").isEmpty)
+        XCTAssertEqual(Search.matches(L.t("automation_coding_cli_label")).map(\.target), [.agentProvider])
+        XCTAssertEqual(Search.matches(L.t("reposettings_merge_mode_name").uppercased()).map(\.target), [.mergeMode])
+        // A section label finds every setting filed under it, the chain included.
+        XCTAssertEqual(Search.matches(L.t("reposettings_section_autonomy")).map(\.target), [.autonomy, .chain])
+        // Descriptions match too.
+        let description = String(L.t("reposettings_chain_desc").prefix(12))
+        XCTAssertTrue(Search.matches(description).map(\.target).contains(.chain))
+        XCTAssertTrue(Search.matches("zz-no-such-setting").isEmpty)
+        XCTAssertEqual(Set(Search.entries.map(\.target)), Set(Search.Target.allCases))
+    }
+
     private func context() async throws -> (IOSServerHub, AppModel, ServerProfile) {
         URLProtocol.registerClass(IOSMultiServerFixtureTransport.self)
         let launch = try IOSLaunchEnvironment(configuration: .init(isIsolated: true))

@@ -86,17 +86,18 @@ struct ServerListView: View {
     /// A machine `via` mirrors: its sessions come through its own connection (and the copy is
     /// hidden), or only through `via`, and then it can be added as a server of its own.
     private func mirroredRow(_ machine: IOSMergedSessionPresentation.MirroredMachine, via: ServerProfile) -> some View {
-        let offline = RemoteSessionCopy.isDisconnected(machine.connection)
-        let relation = L.t(machine.direct ? "native_ios_server_mirror_direct" : "native_ios_server_mirror_only")
+        let status = IOSMergedSessionPresentation.mirroredStatus(machine,
+            now: Int(Date().timeIntervalSince1970 * 1_000))
         return HStack(spacing: 8) {
             Circle().fill(SessionListStyle.machineTint(machine.host.instanceId)).frame(width: 6, height: 6)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: machine.host.name)
-                Text(verbatim: "\(RemoteSessionCopy.stateLabel(machine.connection)) · \(relation)")
-                    .font(.caption).foregroundStyle(offline ? Color.orange : .secondary)
+                Text(verbatim: status.text)
+                    .font(.caption).foregroundStyle(status.warns ? Color.orange : .secondary)
             }
             .accessibilityElement(children: .combine)
+            .accessibilityHint(status.hint.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
             Spacer(minLength: 0)
             if !machine.direct {
                 Button(L.t("native_ios_server_mirror_add")) { addingName = machine.host.name; adding = true }

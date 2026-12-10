@@ -13090,7 +13090,8 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"onlyClaudeArtifactLinksAreShown() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"factsAndVoiceOverNameVersionAndAge() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"menuListsTheEarlierOnesNewestFirstAndNothingWhileHidden() throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"cardFactsNameTheCountOnceThereAreSeveral() throws\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"cardFactsNameTheCountOnceThereAreSeveral() throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/SessionStoreRemoteTests.swift\",\"SessionStoreRemoteTests\",\"connectionDecodesBatteryPause() throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testUnchangedSettingsOmitProviderModelAndEffortOnSaveAndStart() throws\"]",
@@ -13128,6 +13129,8 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testLocalOnlyRepoRejectsForgePresets() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testDeactivationRejectsLateReadAndFutureWrites() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testDuplicateTapsAndLateSaveAfterDisconnectAreIgnored() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testLoadCanRetryAndHintsFollowEffectiveConfig() async throws\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testLoadCanRetryAndHintsFollowEffectiveConfig() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSMergedServerPresentationTests.swift\",\"IOSMergedServerPresentationTests\",\"testABatteryPausedMachineSaysSoQuietlyWithItsStartTime()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSMergedServerPresentationTests.swift\",\"IOSMergedServerPresentationTests\",\"testAPlainLossOrAnOlderServerKeepsTheDisconnectAndAReconnectClearsThePause()\"]"
   ]
 }

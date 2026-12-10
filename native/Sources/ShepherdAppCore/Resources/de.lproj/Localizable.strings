@@ -2377,6 +2377,7 @@
 "settings_issue_filter_summary" = "Gilt für Als Nächstes, Backlog und Neue Aufgabe. Auf dem Server gespeichert, also auf jedem Gerät gleich.";
 "settings_issue_filter_title" = "Standardfilter für Issues";
 "settings_issue_filter_unavailable" = "Dieser Server unterstützt noch keinen Standardfilter für Issues.";
+"settings_machines_battery_pause_since" = "Akku-Pause · seit %1$@";
 "settings_machines_cap_agent_claude" = "Claude Code";
 "settings_machines_cap_agent_codex" = "Codex";
 "settings_machines_cap_android_sdk" = "Android-SDK";
@@ -2400,9 +2401,11 @@
 "settings_machines_cap_sdk_ios" = "iOS-SDK";
 "settings_machines_cap_sdk_macos" = "macOS-SDK";
 "settings_machines_cap_xcode" = "Xcode";
+"settings_machines_hint_battery_pause" = "Der Mac hat seinen Shepherd pausiert, um Akku zu sparen. Er meldet sich von selbst wieder, sobald er am Netzstrom hängt.";
 "settings_machines_platform_linux" = "Linux";
 "settings_machines_platform_macos" = "macOS";
 "settings_machines_platform_windows" = "Windows";
+"settings_machines_status_battery_pause" = "Akku-Pause";
 "settings_machines_status_checking" = "Wird geprüft …";
 "settings_machines_status_identity_mismatch" = "Andere Instanz";
 "settings_machines_status_incompatible" = "Inkompatibel";

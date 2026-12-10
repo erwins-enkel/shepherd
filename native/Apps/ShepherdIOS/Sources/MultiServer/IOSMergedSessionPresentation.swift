@@ -77,6 +77,23 @@ enum IOSMergedSessionPresentation {
         let repos: Set<String>
         let tallies: Tallies
     }
+    /// A mirrored machine's state line in the server list: "disconnected · …" in orange, or the
+    /// quiet "Battery pause · since 14:32 · …" with its hint while the server reports the pause
+    /// (#3810). Without that report (an older server) a lost link stays a plain disconnect.
+    struct MirroredStatus: Equatable {
+        let text: String
+        let warns: Bool
+        let hint: String?
+    }
+    static func mirroredStatus(_ machine: MirroredMachine, now: Int) -> MirroredStatus {
+        let relation = L.t(machine.direct ? "native_ios_server_mirror_direct" : "native_ios_server_mirror_only")
+        if let pause = RemoteSessionCopy.batteryPauseLabel(machine.connection, now: now) {
+            return .init(text: "\(pause) · \(relation)", warns: false,
+                hint: L.t("settings_machines_hint_battery_pause"))
+        }
+        return .init(text: "\(RemoteSessionCopy.stateLabel(machine.connection)) · \(relation)",
+            warns: RemoteSessionCopy.isDisconnected(machine.connection), hint: nil)
+    }
     static func serverHint(_ profile: ServerProfile, connectedCount: Int) -> String? {
         connectedCount > 1 ? profile.name : nil
     }

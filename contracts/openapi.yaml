@@ -900,6 +900,16 @@ components:
         since:
           type: integer
           description: When this state began (ms). For `disconnected`, when the shown data was last current.
+        reason:
+          type: string
+          enum: [battery_pause]
+          x-shepherd-open-enum: true
+          description: >-
+            Set only while `disconnected` because the machine's Mac app paused its Shepherd on
+            battery (#3810). Absent for any other loss, and from servers before this field.
+        batteryPauseSince:
+          type: integer
+          description: With `reason` battery_pause, when the pause was announced (ms, this server's clock).
     RemoteSessionsEvent:
       type: object
       additionalProperties: true

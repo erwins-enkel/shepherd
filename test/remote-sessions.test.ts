@@ -543,6 +543,42 @@ describe("session mirror", () => {
     off();
   });
 
+  test("a battery pause names itself on the connection until the machine answers again", async () => {
+    const t = setup();
+    await t.live();
+    t.tick(5_000);
+    t.state.machines = [
+      machine({ status: "unreachable", reason: "battery_pause", batteryPauseSince: 5_500 }),
+    ];
+    t.mirror.sync(B);
+    const paused = {
+      state: "disconnected" as const,
+      since: 6_000,
+      reason: "battery_pause" as const,
+      batteryPauseSince: 5_500,
+    };
+    expect(t.mirror.list().map((s) => s.connection)).toEqual([paused, paused]);
+    // A later probe that still sees the pause changes nothing.
+    t.events.length = 0;
+    t.mirror.sync(B);
+    expect(t.events).toEqual([]);
+    // Any other loss ends the pause note but keeps when the data was last current.
+    t.state.machines = [machine({ status: "identity_mismatch" })];
+    t.mirror.sync(B);
+    const lost = { state: "disconnected" as const, since: 6_000 };
+    expect(t.mirror.list().map((s) => s.connection)).toEqual([lost, lost]);
+    // Back on its answer: connected again, without the pause.
+    t.state.machines = [
+      machine({ status: "unreachable", reason: "battery_pause", batteryPauseSince: 5_500 }),
+    ];
+    t.mirror.sync(B);
+    t.state.machines = [machine()];
+    t.tick(1_000);
+    await t.live();
+    const back = { state: "connected" as const, since: 7_000 };
+    expect(t.mirror.list().map((s) => s.connection)).toEqual([back, back]);
+  });
+
   test("a probe that is not connected closes the socket and never reopens it by itself", async () => {
     const t = setup();
     const socket = await t.live();

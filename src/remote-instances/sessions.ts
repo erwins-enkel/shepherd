@@ -83,6 +83,10 @@ export interface SessionConnection {
   state: "connected" | "disconnected";
   /** When this state began; for `disconnected` it is when the shown data was last current. */
   since: number;
+  /** Set only while `disconnected` because the machine's Mac app paused it on battery. */
+  reason?: "battery_pause";
+  /** When that battery pause was announced, on this clock. */
+  batteryPauseSince?: number;
 }
 
 /** A session's PR state exactly as its machine reported it (that machine's own GitState JSON). */
@@ -411,7 +415,8 @@ export class RemoteSessionMirror {
     if (!machine) return this.drop(instanceId);
     const link = this.link(machine, hostNames(machines).get(instanceId)!);
     if (machine.status === "connected") this.ensureLive(link);
-    else if (machine.status !== "checking") this.disconnect(link);
+    else if (machine.status !== "checking")
+      this.disconnect(link, machine.batteryPauseSince ?? null);
   }
 
   stop(): void {
@@ -728,17 +733,27 @@ export class RemoteSessionMirror {
 
   /** Socket gone — dropped by the machine, failed, or closed because the probe failed. The
    *  references stay, marked disconnected; a probe is re-tried on a short backoff. */
-  private disconnect(link: Link): void {
+  private disconnect(link: Link, pausedSince: number | null = null): void {
     const socket = link.socket;
     link.socketToken = null;
     link.socket = null;
     link.open = false;
     socket?.close();
     this.endTerminals(link);
-    if (link.connection?.state === "connected") {
-      link.connection = { state: "disconnected", since: this.now() };
-      this.publish(link);
-      this.publishEpics(link);
+    const current = link.connection;
+    if (current) {
+      // A battery pause names itself on the connection; a later loss of any other kind does not.
+      const since = current.state === "connected" ? this.now() : current.since;
+      const pause =
+        pausedSince !== null
+          ? { reason: "battery_pause" as const, batteryPauseSince: pausedSince }
+          : {};
+      const next: SessionConnection = { state: "disconnected", since, ...pause };
+      if (JSON.stringify(next) !== JSON.stringify(current)) {
+        link.connection = next;
+        this.publish(link);
+        this.publishEpics(link);
+      }
     }
     this.scheduleRecheck(link);
   }

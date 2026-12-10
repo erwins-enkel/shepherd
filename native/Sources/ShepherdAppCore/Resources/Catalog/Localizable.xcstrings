@@ -40849,6 +40849,24 @@
         }
       }
     },
+    "settings_machines_battery_pause_since": {
+      "comment": "%1$@ = time",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akku-Pause · seit %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery pause · since %1$@"
+          }
+        }
+      }
+    },
     "settings_machines_cap_agent_claude": {
       "extractionState": "manual",
       "localizations": {
@@ -41240,6 +41258,23 @@
         }
       }
     },
+    "settings_machines_hint_battery_pause": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Mac hat seinen Shepherd pausiert, um Akku zu sparen. Er meldet sich von selbst wieder, sobald er am Netzstrom hängt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Mac paused its Shepherd to save battery. It answers again on its own once it is on external power."
+          }
+        }
+      }
+    },
     "settings_machines_platform_linux": {
       "extractionState": "manual",
       "localizations": {
@@ -41287,6 +41322,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Windows"
+          }
+        }
+      }
+    },
+    "settings_machines_status_battery_pause": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akku-Pause"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery pause"
           }
         }
       }

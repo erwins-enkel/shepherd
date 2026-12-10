@@ -33,6 +33,9 @@ struct SessionListView: View {
     @State private var showingEpicsHelp = false
     /// The origin filter without a hub (single-server fixtures); the hub owns it otherwise.
     @State private var localOrigin: IOSSessionOrigin?
+    @State private var localStatus: IOSHerdStatus?
+    @AppStorage(IOSHerdLayout.defaultsKey) private var localLayout: IOSHerdLayout = .stage
+    @AppStorage(IOSHerdLayout.collapsedKey) private var localCollapsedRepos: Data = Data()
     @State private var doneViewEpics = false
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
@@ -204,6 +207,32 @@ struct SessionListView: View {
     private var lens: HerdLens { hub?.lens ?? model.lens }
     private var activeRepos: Set<String> { hub == nil ? model.activeRepos : presentation.repos }
     private var collapsedStages: Set<HerdStage> { hub?.collapsedStages ?? model.collapsedStages }
+    private var statusFilter: IOSHerdStatus? { hub.map(\.statusFilter) ?? localStatus }
+    private var herdLayout: Binding<IOSHerdLayout> {
+        Binding(get: { hub?.herdLayout ?? localLayout }, set: {
+            if let hub { hub.herdLayout = $0 } else { localLayout = $0 }
+        })
+    }
+    private var collapsedRepos: Set<String> {
+        hub?.collapsedRepos ?? Set((try? JSONDecoder().decode([String].self, from: localCollapsedRepos)) ?? [])
+    }
+    private func toggleRepoCollapsed(_ key: String) {
+        if let hub { hub.toggleRepoCollapsed(key) } else {
+            var collapsed = collapsedRepos
+            if !collapsed.insert(key).inserted { collapsed.remove(key) }
+            localCollapsedRepos = (try? JSONEncoder().encode(collapsed.sorted())) ?? Data()
+        }
+    }
+    private func pickStatus(_ status: IOSHerdStatus?) {
+        if let hub { hub.pickStatus(status) } else { localStatus = localStatus == status ? nil : status }
+    }
+    private var statusEmpty: String? {
+        statusFilter.map { status in
+            activeRepos.isEmpty ? L.t("herd_status_filter_empty", status.label)
+                : L.t("herd_status_repo_filter_empty", status.label,
+                    Set(activeRepos.map { ($0 as NSString).lastPathComponent }).sorted().joined(separator: ", "))
+        }
+    }
     private var originFilter: IOSSessionOrigin? { hub.map(\.originFilter) ?? localOrigin }
     private func pickOrigin(_ origin: IOSSessionOrigin?) {
         if let hub { hub.pickOrigin(origin) } else { localOrigin = localOrigin == origin ? nil : origin }
@@ -216,8 +245,11 @@ struct SessionListView: View {
         return IOSMergedSessionPresentation.merge([.init(profile: profile, groups: model.groups,
             sessions: app.store?.sessions ?? model.sessions, rendered: (app.store?.sessions ?? model.sessions).map(model.rendered),
             git: herd?.git ?? [:], finished: queues?.finishedSessions ?? [], owed: merge?.snapshot.owed ?? [],
-            remote: app.store?.remoteSessions ?? [], repos: app.store?.repos ?? [])], selectedRepos: model.activeRepos, lens: model.lens,
-            origin: localOrigin)
+            remote: app.store?.remoteSessions ?? [], repos: app.store?.repos ?? [],
+            reviewing: Set((app.store?.sessions ?? model.sessions).filter {
+                herd?.isReviewing($0.id) == true || app.extension(PlanModel.self)?.reviewing.contains($0.id) == true
+            }.map(\.id)))], selectedRepos: model.activeRepos, lens: model.lens,
+            origin: localOrigin, statusFilter: localStatus)
     }
     private func setLens(_ value: HerdLens) { if let hub { hub.setLens(value) } else { model.lens = value } }
     private func toggleRepo(_ paths: Set<String>) {
@@ -286,6 +318,10 @@ struct SessionListView: View {
                 }
             }
             if !layout.bottomBar { lensStrip }
+            if lens == .all || lens == .ready || statusFilter != nil {
+                IOSHerdGroupBar(layout: herdLayout, status: statusFilter,
+                    showSwitch: lens == .all || lens == .ready, clear: { pickStatus(nil) })
+            }
             if layout.repoRail, (chips.count >= 2 || !activeRepos.isEmpty) { repoRail(chips) }
             if IOSSessionOrigin.offered(lens: lens, filter: originFilter, counts: snapshot.originCounts) {
                 originRail(snapshot.originCounts)
@@ -319,7 +355,7 @@ struct SessionListView: View {
                 case .all, .ready:
                     if groups.isEmpty, epicGroups.isEmpty,
                        hub?.hasLoadedList ?? (app.store?.connection == .live) {
-                        empty(originFilter.map { IOSSessionOrigin.emptyText($0, lens: lens, repos: activeRepos) }
+                        empty(statusEmpty ?? originFilter.map { IOSSessionOrigin.emptyText($0, lens: lens, repos: activeRepos) }
                             ?? SidebarCopy.empty(lens: lens, repos: activeRepos))
                     }
                     ForEach(epicGroups) { group in
@@ -366,13 +402,31 @@ struct SessionListView: View {
                             }
                         }
                     }
-                    ForEach(groups) { group in
-                        if let heading = group.heading {
-                            groupHeader(group.stage, title: heading, rows: group.rows)
+                    if herdLayout.wrappedValue == .repo {
+                        IOSHerdRepoSections(sections: IOSMergedSessionPresentation.repoSections(snapshot),
+                            collapsed: collapsedRepos, status: statusFilter, toggle: toggleRepoCollapsed,
+                            pickStatus: { pickStatus($0) },
+                            card: { card($0, showCli: showCli, now: now, repoLayout: true) },
+                            mirroredCard: { mirroredCard($0, now: now, repoLayout: true) })
+                        if let merged = groups.first(where: { $0.stage == .merged }),
+                           !merged.rows.isEmpty, merged.rows.allSatisfy({ canWrite(owner(for: $0)) }) {
+                            HStack {
+                                Text(verbatim: L.t("herd_repo_actions_scope")).foregroundStyle(SessionListStyle.muted)
+                                Spacer(minLength: 6)
+                                clearMergedButton(merged.rows)
+                            }
+                            .sessionFont(label: true)
+                            .listRowBackground(SessionListStyle.background).listRowSeparator(.hidden)
                         }
-                        if group.stage == .active || !collapsedStages.contains(group.stage) {
-                            ForEach(group.rows) { row in
-                                if row.mirrored { mirroredCard(row, now: now) } else { card(row, showCli: showCli, now: now) }
+                    } else {
+                        ForEach(groups) { group in
+                            if let heading = group.heading {
+                                groupHeader(group.stage, title: heading, rows: group.rows)
+                            }
+                            if group.stage == .active || !collapsedStages.contains(group.stage) {
+                                ForEach(group.rows) { row in
+                                    if row.mirrored { mirroredCard(row, now: now) } else { card(row, showCli: showCli, now: now) }
+                                }
                             }
                         }
                     }
@@ -536,19 +590,7 @@ struct SessionListView: View {
     }
 
     private var tallies: some View {
-        HStack(spacing: 8) {
-            tally("", presentation.tallies.total, key: "native_herd_counter_total", tint: SessionListStyle.ink)
-            tally("●", presentation.tallies.active, key: "native_herd_counter_active", tint: SessionListStyle.amber)
-            tally("·", presentation.tallies.idle, key: "native_herd_counter_idle", tint: SessionListStyle.muted)
-            tally("!", presentation.tallies.blocked, key: "native_herd_counter_blocked", tint: SessionListStyle.red)
-        }
-        .sessionFont(label: true)
-        .accessibilityIdentifier("herd-tallies")
-    }
-
-    private func tally(_ glyph: String, _ count: Int, key: StaticString, tint: Color) -> some View {
-        Text(verbatim: "\(glyph)\(count)").foregroundStyle(tint).monospacedDigit()
-            .accessibilityLabel(Text(verbatim: "\(L.t(key)): \(count)"))
+        IOSHerdTallies(tallies: presentation.tallies, status: statusFilter, pick: { pickStatus($0) })
     }
 
     private var settingsMenu: some View {
@@ -713,15 +755,7 @@ struct SessionListView: View {
             .accessibilityValue(collapsed ? L.t("native_ios_group_collapsed") : L.t("native_ios_group_expanded"))
             .accessibilityIdentifier("herd-group-\(stage.rawValue)")
             if stage == .merged, !rows.isEmpty, rows.allSatisfy({ canWrite(owner(for: $0)) }) {
-                Button { clearingMerged = rows } label: {
-                    Text(verbatim: L.t("herd_clear_merged_action").uppercased())
-                        .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(SessionListStyle.amber)
-                .disabled(clearMergedBusy)
-                .accessibilityHint(Text(verbatim: L.t("herd_clear_merged_title")))
-                .accessibilityIdentifier("herd-clear-merged")
+                clearMergedButton(rows)
             }
             if IOSSessionListPresentation.groupHelp(stage) != nil {
                 Button { explanationTitle = title; explainingStage = stage } label: {
@@ -739,8 +773,18 @@ struct SessionListView: View {
         .listRowBackground(SessionListStyle.background).listRowSeparator(.hidden)
     }
 
+    private func clearMergedButton(_ rows: [IOSMergedSessionPresentation.Row]) -> some View {
+        Button { clearingMerged = rows } label: {
+            Text(verbatim: L.t("herd_clear_merged_action").uppercased())
+                .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).foregroundStyle(SessionListStyle.amber).disabled(clearMergedBusy)
+        .accessibilityHint(Text(verbatim: L.t("herd_clear_merged_title")))
+        .accessibilityIdentifier("herd-clear-merged")
+    }
+
     private func card(_ row: IOSMergedSessionPresentation.Row, showCli: Bool, now: Int, leading: CGFloat = 10,
-                      inEpic: Bool = false, chain: EpicChain? = nil) -> some View {
+                      inEpic: Bool = false, chain: EpicChain? = nil, repoLayout: Bool = false) -> some View {
         let session = row.session
         let app = hub?.models[row.profile.id] ?? app
         let model = app.extension(SidebarModel.self) ?? model
@@ -754,7 +798,9 @@ struct SessionListView: View {
             showCli: showCli, repoAutopilotDefault: herd?.repoAutopilotDefault(session.repoPath), now: now)
         return SessionCardView(card: presentation, selected: app.selectedSessionID == session.id,
             serverName: IOSMergedSessionPresentation.serverHint(row.profile, connectedCount: hub?.connected.count ?? 1),
-            rowID: (hub?.connected.count ?? 1) > 1 ? "\(row.profile.id)-\(session.id)" : nil, chain: chain) { selectRow(row.id) }
+            rowID: (hub?.connected.count ?? 1) > 1 ? "\(row.profile.id)-\(session.id)" : nil, chain: chain,
+            stageTag: repoLayout ? row.stageTagKey.map { L.t($0) } : nil,
+            stageTagTint: row.status == .merge ? SessionListStyle.green : SessionListStyle.muted) { selectRow(row.id) }
             .modifier(IOSSessionSwipeActions(session: session))
             .environment(app)
             .listRowInsets(EdgeInsets(top: 0, leading: leading, bottom: 0, trailing: 10))
@@ -792,12 +838,14 @@ struct SessionListView: View {
     /// A session mirrored from a connected machine: read-only, so no swipe actions and none of
     /// this server's per-session signals.
     private func mirroredCard(_ row: IOSMergedSessionPresentation.Row, now: Int, leading: CGFloat = 10,
-                              inEpic: Bool = false, chain: EpicChain? = nil) -> some View {
+                              inEpic: Bool = false, chain: EpicChain? = nil, repoLayout: Bool = false) -> some View {
         let app = hub?.models[row.profile.id] ?? app
         return SessionCardView(card: IOSSessionListPresentation.card(row.session, displayed: row.session, now: now),
             selected: app.selectedSessionID == row.session.id,
             serverName: IOSMergedSessionPresentation.serverHint(row.profile, connectedCount: hub?.connected.count ?? 1),
-            rowID: (hub?.connected.count ?? 1) > 1 ? "\(row.profile.id)-\(row.session.id)" : nil, chain: chain) { selectRow(row.id) }
+            rowID: (hub?.connected.count ?? 1) > 1 ? "\(row.profile.id)-\(row.session.id)" : nil, chain: chain,
+            stageTag: repoLayout ? row.stageTagKey.map { L.t($0) } : nil,
+            stageTagTint: row.status == .merge ? SessionListStyle.green : SessionListStyle.muted) { selectRow(row.id) }
             .environment(app)
             .listRowInsets(EdgeInsets(top: 0, leading: leading, bottom: 0, trailing: 10))
             .listRowBackground(IOSEpicRailBackground(rail: inEpic)).listRowSeparator(.hidden)

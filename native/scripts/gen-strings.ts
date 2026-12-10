@@ -3281,6 +3281,33 @@ export const KEYS_IOS_PR_BADGE: readonly string[] = [
   "prbadge_merged_pr",
 ];
 
+/** iOS repo-grouped herd and global status controls (#4231). Keep alphabetical. */
+export const KEYS_IOS_HERD_REPO_LAYOUT: readonly string[] = [
+  "herd_group_aria",
+  "herd_group_label",
+  "herd_group_repo",
+  "herd_group_stage",
+  "herd_repo_actions_scope",
+  "herd_repo_count_aria",
+  "herd_repo_count_tip_blocked",
+  "herd_repo_count_tip_clear",
+  "herd_repo_count_tip_filter",
+  "herd_repo_count_tip_idle",
+  "herd_repo_count_tip_merge",
+  "herd_repo_count_tip_running",
+  "herd_repo_in_groups_above",
+  "herd_stage_name_waiting_merger",
+  "herd_stage_name_waiting_reviewer",
+  "herd_status_chip_aria",
+  "herd_status_filter_empty",
+  "herd_status_repo_filter_empty",
+  "topbar_blocked_label",
+  "topbar_idle_label",
+  "topbar_merge_label",
+  "topbar_tally_status_aria",
+  "topbar_working_label",
+];
+
 /** iOS PR review comments and repository review controls. Keep alphabetical. */
 export const KEYS_IOS_REVIEW_FEEDBACK: readonly string[] = [
   "reposettings_review_bots_add",
@@ -3383,6 +3410,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_PROVIDER_HANDOFF,
   ...KEYS_IOS_REVIEW_FEEDBACK,
   ...KEYS_IOS_PR_BADGE,
+  ...KEYS_IOS_HERD_REPO_LAYOUT,
 ];
 
 /**

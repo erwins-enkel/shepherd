@@ -9,6 +9,9 @@ struct SessionCardView: View {
     var rowID: String?
     /// The member's place in its epic; nil outside an epic group or before the epic loaded.
     var chain: EpicChain? = nil
+    /// Only Repo layout needs the lifecycle cue that its section heading cannot convey.
+    var stageTag: String? = nil
+    var stageTagTint = SessionListStyle.muted
     let select: () -> Void
     @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -39,6 +42,10 @@ struct SessionCardView: View {
                         }
                         .fixedSize(horizontal: true, vertical: true)
                     }
+                }
+                if let stageTag {
+                    Text(verbatim: stageTag).sessionFont(label: true).foregroundStyle(stageTagTint)
+                        .padding(.leading, typeSize.isAccessibilitySize ? 0 : 22)
                 }
                 if reviewCount > 0 {
                     Text(verbatim: IOSReviewFeedback.countLabel(reviewCount))
@@ -154,7 +161,7 @@ struct SessionCardView: View {
     private var reviewCount: Int { app?.extension(ReviewFeedbackModel.self)?.items(for: card.session.id, host: card.session.host?.instanceId).count ?? 0 }
 
     private var accessibilityLabel: String {
-        [card.session.desig, card.session.name,
+        [card.session.desig, card.session.name, stageTag ?? "",
          card.progress.terminal != nil ? card.progress.accessibilityLabel
             : card.displayed.readyToMerge ? L.t("status_ready_to_merge") : SessionStatusStyle.label(card.displayed.status),
          L.t("native_ios_session_age", card.age), card.session.prompt, card.summary ?? "",

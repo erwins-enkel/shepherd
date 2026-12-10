@@ -25,12 +25,24 @@ enum IOSMergedSessionPresentation {
         /// The full epics this server leads, as loaded for its epic groups (`IOSEpicDirectory`):
         /// each child's `elsewhere` names the session on another machine the drain sent it to (#4285).
         var epics: [Epic] = []
+        /// Reviews hidden by the Ready lens still affect the unfiltered top-bar tallies.
+        var reviewing: Set<String> = []
     }
     struct Row: Identifiable {
         let profile: ServerProfile
         let session: Session
         /// Mirrored from a connected machine (#2768): read-only, labelled with that machine.
         var mirrored = false
+        var stage: HerdStage = .active
+        var status: IOSHerdStatus? = nil
+        var stageTagKey: StaticString? {
+            if status == .merge { return "topbar_merge_label" }
+            switch stage {
+            case .waitingOnReviewer: return "herd_stage_name_waiting_reviewer"
+            case .waitingOnMerger: return "herd_stage_name_waiting_merger"
+            default: return nil
+            }
+        }
         var id: IOSSessionIdentity { .init(profileID: profile.id, sessionID: session.id) }
     }
     struct OwedRow: Identifiable {
@@ -46,7 +58,49 @@ enum IOSMergedSessionPresentation {
         let count: Int
         var id: String { name }
     }
-    struct Tallies { var active = 0; var idle = 0; var blocked = 0; var total = 0 }
+    struct Tallies {
+        var active = 0; var idle = 0; var blocked = 0; var merge = 0; var total = 0
+        subscript(_ status: IOSHerdStatus) -> Int {
+            switch status {
+            case .running: active
+            case .idle: idle
+            case .blocked: blocked
+            case .merge: merge
+            }
+        }
+    }
+    struct RepoSection: Identifiable {
+        let key: String
+        let name: String
+        var rows: [Row] = []
+        var above = 0
+        var counts: [IOSHerdStatus: Int] = [:]
+        var id: String { key }
+    }
+
+    /// Epic members stay above the sections but contribute to their repo's heading counts.
+    /// A checkout name is global across servers, just like the repo chips.
+    static func repoSections(_ snapshot: Snapshot) -> [RepoSection] {
+        let lifecycle = snapshot.groups.flatMap(\.rows)
+        let above = snapshot.epicGroups.flatMap(\.rows)
+        let localNames = Set((lifecycle + above).filter { !$0.mirrored }
+            .map { ($0.session.repoPath as NSString).lastPathComponent })
+        var sections: [String: RepoSection] = [:]
+        func add(_ row: Row, above: Bool) {
+            let name = (row.session.repoPath as NSString).lastPathComponent
+            let key = row.mirrored && !localNames.contains(name) ? "remote:\(name)" : name
+            var section = sections[key] ?? RepoSection(key: key, name: name)
+            if above { section.above += 1 } else { section.rows.append(row) }
+            if let status = row.status { section.counts[status, default: 0] += 1 }
+            sections[key] = section
+        }
+        for row in lifecycle { add(row, above: false) }
+        for row in above { add(row, above: true) }
+        return sections.values.sorted {
+            let order = $0.name.localizedStandardCompare($1.name)
+            return order == .orderedSame ? $0.key < $1.key : order == .orderedAscending
+        }
+    }
     struct Group: Identifiable {
         let stage: HerdStage
         let rows: [Row]
@@ -148,7 +202,7 @@ enum IOSMergedSessionPresentation {
     }
 
     static func merge(_ sources: [Source], selectedRepos: Set<String>, lens: HerdLens = .all,
-                      origin: IOSSessionOrigin? = nil,
+                      origin: IOSSessionOrigin? = nil, statusFilter: IOSHerdStatus? = nil,
                       now: Int = Int(Date().timeIntervalSince1970 * 1_000)) -> Snapshot {
         let ownership = Ownership(sources)
         let index = sources.flatMap(\.repos)
@@ -186,24 +240,49 @@ enum IOSMergedSessionPresentation {
             .map { "\($0.host!.instanceId)\u{1}\($0.id)" })
         let keptLive = live.filter { keptKeys.contains("\($0.session.host!.instanceId)\u{1}\($0.session.id)") }
         var tallies = Tallies()
-        func tally(_ status: SessionStatus) {
+        let rendered = Dictionary(uniqueKeysWithValues: sources.flatMap { source in
+            source.rendered.map { (IOSSessionIdentity(profileID: source.profile.id, sessionID: $0.id), $0.status) }
+        })
+        let stages = Dictionary(uniqueKeysWithValues: sources.flatMap { source in
+            source.groups.flatMap { group in group.sessions.map {
+                (IOSSessionIdentity(profileID: source.profile.id, sessionID: $0.id), group.stage)
+            } }
+        })
+        func stageOf(_ session: Session, source: Source) -> HerdStage {
+            if let stage = stages[.init(profileID: source.profile.id, sessionID: session.id)] { return stage }
+            // Panel lenses have no lifecycle rows. Classify their tallies from the same PR
+            // snapshot, with the review signal the connected-machine classifier does not carry.
+            var copy = session; copy.git = source.git[session.id]
+            let stage = HerdClassifier.mirroredStage(copy, now: now)
+            if source.reviewing.contains(session.id), stage != .merged, stage != .merging, stage != .ready {
+                return .reviewerRunning
+            }
+            return stage
+        }
+        func statusOf(_ session: Session, source: Source, stage: HerdStage) -> IOSHerdStatus? {
+            IOSHerdStatus.of(rendered: rendered[.init(profileID: source.profile.id, sessionID: session.id)]
+                ?? session.status, stage: stage)
+        }
+        func tally(_ status: SessionStatus, stage: HerdStage) {
             guard status.known != .archived else { return }
             tallies.total += 1
-            switch status.known {
+            switch IOSHerdStatus.of(rendered: status, stage: stage) {
             case .running: tallies.active += 1
             case .blocked: tallies.blocked += 1
             case .idle: tallies.idle += 1
-            default: break
+            case .merge: tallies.merge += 1
+            case nil: break
             }
         }
         for source in sources {
+            let rawSessions = Dictionary(uniqueKeysWithValues: source.sessions.map { ($0.id, $0) })
             for session in source.rendered where shown(session.repoPath) && ownership.shows(session, from: source) {
-                tally(session.status)
+                // Stage decisions use raw status; only the global status uses the rendered copy.
+                let raw = rawSessions[session.id] ?? session
+                tally(session.status, stage: stageOf(raw, source: source))
             }
         }
-        // Every machine's sessions count, as the herd lists them; a mirrored one by the status
-        // its machine reports.
-        for (_, session) in keptLive { tally(session.status) }
+        for (_, session) in keptLive { tally(session.status, stage: HerdClassifier.mirroredStage(session, now: now)) }
         // Sessions of connected machines join the lifecycle groups in the All lens (#3055), placed
         // by the PR state their machine reports. The repo filter's chips name checkouts of the
         // connected servers, so it keeps the mirrored sessions of the same project by slug (#3083).
@@ -214,9 +293,11 @@ enum IOSMergedSessionPresentation {
         var mirrored: [HerdStage: [Row]] = [:]
         for (source, session) in keptLive where lens == .all {
             originCounts.add(session)
-            guard kept(session) else { continue }
-            mirrored[HerdClassifier.mirroredStage(session, now: now), default: []]
-                .append(Row(profile: source.profile, session: session, mirrored: true))
+            let stage = HerdClassifier.mirroredStage(session, now: now)
+            let status = IOSHerdStatus.of(rendered: session.status, stage: stage)
+            guard kept(session), statusFilter == nil || status == statusFilter else { continue }
+            mirrored[stage, default: []]
+                .append(Row(profile: source.profile, session: session, mirrored: true, stage: stage, status: status))
         }
         // A child the drain sent to another machine joins its epic's group on the server that leads
         // the epic once that machine confirms the start (#4285, the web's `sentIndex`): keyed by the
@@ -258,12 +339,13 @@ enum IOSMergedSessionPresentation {
             var rows = sources.flatMap { source in
                 source.groups.filter { $0.stage == stage }.flatMap(\.sessions)
                     .filter { shown($0.repoPath) && ownership.shows($0, from: source) }
-                    .map { Row(profile: source.profile, session: $0) }
+                    .map { Row(profile: source.profile, session: $0, stage: stage,
+                        status: statusOf($0, source: source, stage: stage)) }
             }
             if lens == .all || lens == .ready {
                 for row in rows { originCounts.add(row.session) }
             }
-            rows = rows.filter { kept($0.session) }
+            rows = rows.filter { kept($0.session) && (statusFilter == nil || $0.status == statusFilter) }
             guard !rows.isEmpty || mirrored[stage] != nil else { return nil }
             // Core preserves the server's ORDER BY createdAt. Across servers use that same
             // key, with a stable tie; a single server keeps its exact existing ordering.
@@ -355,7 +437,7 @@ enum IOSMergedSessionPresentation {
         // without an origin filter, after the groups with sessions. Any listed member, also one
         // outside the lifecycle groups, keeps the epic from showing twice.
         var sessionless: [EpicGroup] = []
-        if lens == .all, origin == nil {
+        if lens == .all, origin == nil, statusFilter == nil {
             for source in sources {
                 for drain in source.drain {
                     guard let parent = drain.epicParent, shown(drain.repoPath) else { continue }
@@ -423,7 +505,8 @@ enum IOSMergedSessionPresentation {
     /// `epics`: each server's loaded epics by profile ID (`IOSEpicDirectory.epics`), which place
     /// the children it sent to other machines in its epic groups (#4285).
     @MainActor static func snapshot(_ hub: IOSServerHub, epics: [UUID: [Epic]] = [:]) -> Snapshot {
-        merge(sources(hub, epics: epics), selectedRepos: hub.selectedRepos, lens: hub.lens, origin: hub.originFilter)
+        merge(sources(hub, epics: epics), selectedRepos: hub.selectedRepos, lens: hub.lens, origin: hub.originFilter,
+            statusFilter: hub.statusFilter)
     }
 
     @MainActor static func sources(_ hub: IOSServerHub, epics: [UUID: [Epic]] = [:]) -> [Source] {
@@ -436,7 +519,11 @@ enum IOSMergedSessionPresentation {
                 owed: app.extension(MergeModel.self)?.snapshot.owed ?? [],
                 instanceID: app.extension(IOSInstanceIdentity.self)?.instanceID,
                 remote: app.store?.remoteSessions ?? [], repos: app.store?.repos ?? [],
-                drain: app.extension(MergeModel.self)?.snapshot.drain ?? [], epics: epics[profile.id] ?? [])
+                drain: app.extension(MergeModel.self)?.snapshot.drain ?? [], epics: epics[profile.id] ?? [],
+                reviewing: Set(sessions.filter {
+                    app.extension(HerdSignals.self)?.isReviewing($0.id) == true
+                        || app.extension(PlanModel.self)?.reviewing.contains($0.id) == true
+                }.map(\.id)))
         }
     }
 }

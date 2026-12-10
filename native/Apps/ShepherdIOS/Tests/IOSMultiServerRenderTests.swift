@@ -44,6 +44,11 @@ final class IOSMultiServerRenderTests: XCTestCase {
         let two = SessionListView(model: sidebar, select: { _ in }).environment(app).environment(hub)
             .environment(\.horizontalSizeClass, .compact).preferredColorScheme(.dark)
         try await saveHosted(two, name: "sessions-two-servers")
+        hub.herdLayout = .repo
+        try await saveHosted(two, name: "sessions-two-servers-repo")
+        hub.pickStatus(.merge)
+        try await saveHosted(two, name: "sessions-two-servers-merge")
+        hub.pickStatus(.merge); hub.herdLayout = .stage
 
         app.liveRequestAudit = nil; app.sheet = .newSession
         let store = try XCTUnwrap(app.store)

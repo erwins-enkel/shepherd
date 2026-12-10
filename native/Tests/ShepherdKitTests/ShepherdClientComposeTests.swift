@@ -42,7 +42,7 @@ struct ShepherdClientComposeTests {
         #expect(bodies[2]["provider"] as? String == "codex")
     }
 
-    @Test(arguments: [200, 201])
+    @Test(.timeLimit(.minutes(1)), arguments: [200, 201])
     func moveReturnsMovedAndHeldBodies(_ status: Int) async throws {
         let server = FakeShepherdServer()
         defer { server.tearDown() }
@@ -68,7 +68,7 @@ struct ShepherdClientComposeTests {
         #expect(server.requests().count == 1)
     }
 
-    @Test(arguments: [400, 401, 404, 409, 422, 502, 504])
+    @Test(.timeLimit(.minutes(1)), arguments: [400, 401, 404, 409, 422, 502, 504])
     func movePreservesCodedFailuresWithoutRetry(_ status: Int) async throws {
         let server = FakeShepherdServer()
         defer { server.tearDown() }

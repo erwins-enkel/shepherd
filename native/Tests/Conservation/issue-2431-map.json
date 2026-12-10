@@ -13105,7 +13105,9 @@
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientComposeTests.swift\",\"ShepherdClientComposeTests\",\"moveReturnsMovedAndHeldBodies(_ status: Int) async throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPulseTests.swift\",\"ShepherdClientPulseTests\",\"steerLogAndRestartUseSessionRoutesAndJobBody() async throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPulseTests.swift\",\"ShepherdClientPulseTests\",\"restartMapsUnsupportedAndOtherFailures() async throws\"]",
-    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPulseTests.swift\",\"ShepherdClientPulseTests\",\"gitDecodesTypedJobs() throws\"]"
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPulseTests.swift\",\"ShepherdClientPulseTests\",\"gitDecodesTypedJobs() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/UpNextTests.swift\",\"CoreSeamTests.UpNextTests\",\"coldRowsShowTheirCacheAgeAndWarmRowsNone()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/UpNextTests.swift\",\"CoreSeamTests.UpNextTests\",\"skippedColdReposAreNamedInPlainTextAndSummedAcrossServers() throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testRelaunchAsTrustedIsOfferedOnlyOnConfinedSessionsAndSendsTrusted() async throws\"]",

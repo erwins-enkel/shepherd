@@ -16,6 +16,7 @@ struct IOSUpNextRows: View {
     var body: some View {
         let groups = UpNextPresentation.groups(model?.upNext, sort: sort, repos: repos)
         let prRows = IOSUpNextPrRow.rows([app], named: false)
+        let coldNote = UpNextPresentation.coldSkipped([model?.upNext])
         IOSUpNextFilterHeader(filter: filter, repos: repos, sort: $sort, open: $filterOpen)
         if model?.upNext == nil {
             Text(L.t("native_ios_next_waiting")).sessionFont().foregroundStyle(SessionListStyle.muted)
@@ -25,7 +26,9 @@ struct IOSUpNextRows: View {
             switch UpNextPresentation.phase(model?.upNext, failed: model?.upNextLoadFailed ?? false, groups: groups) {
             case .failed: Text(L.t("common_issues_load_failed"))
             case .empty:
-                if case let .filtered(hidden, reasons) = IOSUpNextEmpty.choose(filter, repos: repos) {
+                // Skipped cold repos are not "all caught up": the note below says so instead.
+                if coldNote != nil, repos.isEmpty { EmptyView() }
+                else if case let .filtered(hidden, reasons) = IOSUpNextEmpty.choose(filter, repos: repos) {
                     IOSUpNextFilteredEmpty(hidden: hidden, reasons: reasons) { filterOpen = true }
                 } else {
                     Text(repos.isEmpty ? L.t("upnext_empty")
@@ -55,11 +58,23 @@ struct IOSUpNextRows: View {
                     }.sessionFont().listRowBackground(SessionListStyle.background)
                 }
             }
+            if let coldNote { IOSUpNextColdNote(text: coldNote) }
         }
     }
 }
 
-/// The item's repo, tagged FORK or UPSTREAM in a fork repo.
+/// Cold repos the server left out of Up Next (#2837): named, not shown as an error or an empty
+/// queue. Pull to refresh reads them.
+struct IOSUpNextColdNote: View {
+    let text: String
+    var body: some View {
+        Text(verbatim: text).sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
+            .listRowBackground(SessionListStyle.background)
+            .accessibilityIdentifier("queues-upnext-cold-skipped")
+    }
+}
+
+/// The item's repo, tagged FORK or UPSTREAM in a fork repo, and how old a cold repo's row is.
 struct IOSUpNextRepoLine: View {
     let item: UpNextItem
     var body: some View {
@@ -70,6 +85,9 @@ struct IOSUpNextRepoLine: View {
                     .overlay { RoundedRectangle(cornerRadius: 2).stroke(SessionListStyle.line, lineWidth: 0.5) }
                     .accessibilityLabel(Text(verbatim: tag))
                     .accessibilityIdentifier("queues-upnext-tag-\(UpNextPresentation.key(item))")
+            }
+            if let asOf = UpNextPresentation.asOf(item) {
+                Text(verbatim: asOf).accessibilityIdentifier("queues-upnext-asof-\(UpNextPresentation.key(item))")
             }
         }
         .sessionFont(label: true).foregroundStyle(SessionListStyle.muted)

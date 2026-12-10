@@ -87,6 +87,34 @@ struct UpNextTests {
         #expect(defaults.string(forKey: "shepherd.upnext.sort") == "recommended")
     }
 
+    @Test func coldRowsShowTheirCacheAgeAndWarmRowsNone() {
+        let now = Date(timeIntervalSince1970: 10_000)
+        var cold = item(1)
+        cold.asOf = 10_000_000 - 2 * 3_600_000
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        let ago = formatter.localizedString(for: now.addingTimeInterval(-7_200), relativeTo: now)
+        #expect(UpNextPresentation.asOf(cold, now: now) == L.t("upnext_as_of", ago))
+        #expect(UpNextPresentation.asOf(item(2), now: now) == nil)
+        // A clock behind the server never reads as "in 5 min".
+        cold.asOf = 10_300_000
+        #expect(UpNextPresentation.asOf(cold, now: now)
+            == L.t("upnext_as_of", formatter.localizedString(for: now, relativeTo: now)))
+    }
+
+    @Test func skippedColdReposAreNamedInPlainTextAndSummedAcrossServers() throws {
+        var one = snapshot([]), two = snapshot([])
+        one.coldSkippedCount = 1
+        two.coldSkippedCount = 2
+        #expect(UpNextPresentation.coldSkipped([snapshot([]), nil]) == nil)
+        let single = try #require(UpNextPresentation.coldSkipped([one]))
+        #expect(single == PlacementCopy.plain(L.t("upnext_cold_skipped_one")) && !single.contains("[["))
+        let merged = try #require(UpNextPresentation.coldSkipped([one, nil, two]))
+        #expect(merged == PlacementCopy.plain(L.t("upnext_cold_skipped", "3")) && merged.contains("3"))
+        // Skipped repos are neither a load failure nor the computing state.
+        #expect(UpNextPresentation.phase(two, failed: false, groups: []) == .empty)
+    }
+
     @Test func recommendedPreservesSectionAndItemOrderWithIndependentCaps() {
         let priority = (1...12).reversed().map { item($0, priority: true) }
         let normal = (20...27).reversed().map { item($0) }

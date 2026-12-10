@@ -1,14 +1,19 @@
 import SwiftUI
+import UIKit
 import ShepherdAppCore
 
 struct IOSCommandBarSheet: View {
     let snapshot: IOSMergedSessionPresentation.Snapshot
     let facts: [IOSSessionIdentity: IOSCommandBarPresentation.SessionFacts]
+    let pins: IOSCommandBarPins
+    var pinSources = IOSCommandBarPinSources()
     var availability = IOSCommandBarPresentation.Availability()
     var app: AppModel? = nil
     var initialQuery = ""
     let activate: (IOSCommandBarPresentation.Action) -> Void
     @State private var query = ""
+    @State private var pinStatus = ""
+    @State private var pinStatusID = UUID()
     @State private var dictation: IOSDictationSession?
     @State private var acceptingTranscript = false
     @FocusState private var focused: Bool
@@ -17,7 +22,7 @@ struct IOSCommandBarSheet: View {
     @Environment(\.openURL) private var openURL
 
     private var groups: [IOSCommandBarPresentation.Group] {
-        IOSCommandBarPresentation.groups(query: query, snapshot: snapshot, facts: facts, availability: availability)
+        IOSCommandBarPresentation.groups(query: query, snapshot: snapshot, facts: facts, availability: availability, pins: pins.keys)
     }
 
     var body: some View {
@@ -71,13 +76,23 @@ struct IOSCommandBarSheet: View {
                 }.padding(.horizontal, 16).padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
+            Text(verbatim: pinStatus.isEmpty ? L.t("commandbar_foot_longpress_hint") : pinStatus)
+                .sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.vertical, 10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(SessionListStyle.panel).foregroundStyle(SessionListStyle.ink)
         .buttonStyle(.plain).tint(SessionListStyle.amber)
         .presentationDetents([.large]).preferredColorScheme(.dark)
         .accessibilityIdentifier("command-bar")
-        .onAppear { query = initialQuery; focused = true; prepareDictation() }
+        .onAppear { query = initialQuery; focused = true; pins.prune(keep: pinSources.keeps); prepareDictation() }
+        .onChange(of: pinSources) { _, sources in pins.prune(keep: sources.keeps) }
+        .task(id: pinStatusID) {
+            guard !pinStatus.isEmpty else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            pinStatus = ""
+        }
         .onChange(of: dictation?.voice.active) { _, active in if active == true { focused = false } }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
@@ -102,32 +117,60 @@ struct IOSCommandBarSheet: View {
     }
 
     private func option(_ row: IOSCommandBarPresentation.Row) -> some View {
-        Button { run(row) } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Group {
-                    if let glyph = row.glyph { Text(verbatim: glyph) }
-                    else { Image(systemName: row.symbol) }
-                }.frame(width: 20).foregroundStyle(SessionListStyle.muted).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(highlight(row.title, positions: row.positions, color: SessionListStyle.bright))
-                        .sessionFont(weight: .semibold).fixedSize(horizontal: false, vertical: true)
-                    if !row.designationPositions.isEmpty {
-                        Text(highlight(row.designation, positions: row.designationPositions, color: SessionListStyle.muted))
-                            .sessionFont(label: true)
-                    }
-                    if !row.subtitle.isEmpty {
-                        Text(highlight(row.subtitle, positions: row.repoPositions, color: SessionListStyle.muted))
-                            .sessionFont(label: true).fixedSize(horizontal: false, vertical: true)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                if row.index == 0 { Image(systemName: "return").foregroundStyle(SessionListStyle.amber).accessibilityHidden(true) }
+        let pinned = pins.keys.contains(row.pinKey)
+        return HStack(alignment: .top, spacing: 10) {
+            Group {
+                if let glyph = row.glyph { Text(verbatim: glyph) }
+                else { Image(systemName: row.symbol) }
+            }.frame(width: 20).foregroundStyle(SessionListStyle.muted).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(highlight(row.title, positions: row.positions, color: SessionListStyle.bright))
+                    .sessionFont(weight: .semibold).fixedSize(horizontal: false, vertical: true)
+                if !row.designationPositions.isEmpty {
+                    Text(highlight(row.designation, positions: row.designationPositions, color: SessionListStyle.muted))
+                        .sessionFont(label: true)
+                }
+                if !row.subtitle.isEmpty {
+                    Text(highlight(row.subtitle, positions: row.repoPositions, color: SessionListStyle.muted))
+                        .sessionFont(label: true).fixedSize(horizontal: false, vertical: true)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if pinned {
+                Image(systemName: "pin.fill").font(.caption)
+                    .foregroundStyle(SessionListStyle.amber).accessibilityHidden(true)
             }
-            .padding(10).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .background(row.index == 0 ? SessionListStyle.selected : SessionListStyle.panel)
-            .overlay { Rectangle().stroke(row.index == 0 ? SessionListStyle.amber : SessionListStyle.line) }
-            .contentShape(Rectangle())
+            if row.index == 0 { Image(systemName: "return").foregroundStyle(SessionListStyle.amber).accessibilityHidden(true) }
         }
+        .padding(10).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .background(row.index == 0 ? SessionListStyle.selected : SessionListStyle.panel)
+        .overlay { Rectangle().stroke(row.index == 0 ? SessionListStyle.amber : SessionListStyle.line) }
+        .contentShape(Rectangle())
+        // Exclusive recognition: a successful hold cannot also activate on release. There is
+        // deliberately no Button here, whose release action would compete with the hold.
+        .gesture(LongPressGesture().exclusively(before: TapGesture()).onEnded { value in
+            switch value {
+            case .first(true): togglePin(row)
+            case .second: run(row)
+            default: break
+            }
+        })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.accessibilityLabel(pinned: pinned))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { run(row) }
+        .accessibilityAction(named: row.pinActionName(pinned: pinned)) { togglePin(row) }
         .accessibilityIdentifier("command-bar-row-\(row.index)")
+    }
+
+    private func togglePin(_ row: IOSCommandBarPresentation.Row) {
+        switch pins.toggle(row.pinKey) {
+        case .pinned: pinStatus = L.t("commandbar_status_pinned", row.title)
+        case .unpinned: pinStatus = L.t("commandbar_status_unpinned", row.title)
+        case .full: pinStatus = L.t("commandbar_status_pin_limit", String(IOSCommandBarPins.maxPins))
+        }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        AccessibilityNotification.Announcement(pinStatus).post()
+        pinStatusID = UUID()
     }
 
     private func highlight(_ text: String, positions: [Int], color: Color) -> AttributedString {

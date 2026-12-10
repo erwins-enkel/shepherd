@@ -15,6 +15,7 @@ struct SessionListView: View {
     @State private var showingRepos = false
     @State private var showingRepoSettings = false
     @State private var repoSettings: IOSRepoSettingsControl?
+    @State private var commandPins: IOSCommandBarPins?
     @State private var showingCommandBar = false
     @State private var commandAction: IOSCommandBarPresentation.Action?
     @State private var commandPull = IOSCommandBarPull()
@@ -87,10 +88,12 @@ struct SessionListView: View {
         .sheet(isPresented: $showingCommandBar, onDismiss: {
             if let action = commandAction { commandAction = nil; runCommandBar(action) }
         }) {
-            IOSCommandBarSheet(snapshot: presentation, facts: commandFacts,
-                availability: .init(newTask: app.liveRequestAudit == nil && (hub.map { $0.composeModel != nil } ?? (app.store != nil)),
-                    selected: hub?.selection ?? app.activeProfile.flatMap { profile in app.selectedSessionID.map { .init(profileID: profile.id, sessionID: $0) } }),
-                app: hub?.focused ?? app) { commandAction = $0; showingCommandBar = false }
+            if let commandPins {
+                IOSCommandBarSheet(snapshot: presentation, facts: commandFacts, pins: commandPins, pinSources: commandPinSources,
+                    availability: .init(newTask: app.liveRequestAudit == nil && (hub.map { $0.composeModel != nil } ?? (app.store != nil)),
+                        selected: hub?.selection ?? app.activeProfile.flatMap { profile in app.selectedSessionID.map { .init(profileID: profile.id, sessionID: $0) } }),
+                    app: hub?.focused ?? app) { commandAction = $0; showingCommandBar = false }
+            }
         }
         .background {
             Button(L.t("commandbar_title")) { openCommandBar() }
@@ -163,6 +166,7 @@ struct SessionListView: View {
     }
     private func openCommandBar() {
         guard !commandSheetOpen else { return }
+        if commandPins == nil { commandPins = IOSCommandBarPins(defaults: app.composerDefaults) }
         commandPull = IOSCommandBarPull(); showingCommandBar = true
     }
     private func refreshFromCommandBar() {
@@ -172,6 +176,16 @@ struct SessionListView: View {
     }
     private var commandFacts: [IOSSessionIdentity: IOSCommandBarPresentation.SessionFacts] {
         IOSCommandBarContext.facts(presentation, owners: hub?.models ?? [:], fallback: app, sidebar: model)
+    }
+    private var commandPinSources: IOSCommandBarPinSources {
+        var sources = IOSCommandBarPinSources()
+        for owner in hub?.connected ?? [app] {
+            guard let profile = owner.activeProfile, let store = owner.store,
+                  store.hasLoadedSessions, store.lastError == nil,
+                  store.connection == .live || store.connection == .firstRunPending else { continue }
+            sources.sessionIDs[profile.id] = Set((store.sessions + store.remoteSessions).map(\.id))
+        }
+        return sources
     }
     private func runCommandBar(_ action: IOSCommandBarPresentation.Action) {
         switch action {

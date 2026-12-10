@@ -2487,6 +2487,57 @@
         }
       }
     },
+    "commandbar_foot_longpress_hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergebnis lange drücken, um es anzuheften"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Long-press a result to pin it"
+          }
+        }
+      }
+    },
+    "commandbar_foot_pin": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "anheften"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pin"
+          }
+        }
+      }
+    },
+    "commandbar_foot_unpin": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lösen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unpin"
+          }
+        }
+      }
+    },
     "commandbar_group_commands": {
       "extractionState": "manual",
       "localizations": {
@@ -2517,6 +2568,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lenses"
+          }
+        }
+      }
+    },
+    "commandbar_group_pinned": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angeheftet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned"
           }
         }
       }
@@ -2572,6 +2640,23 @@
         }
       }
     },
+    "commandbar_pinned_sr": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "angeheftet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pinned"
+          }
+        }
+      }
+    },
     "commandbar_placeholder": {
       "extractionState": "manual",
       "localizations": {
@@ -2585,6 +2670,60 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jump to a session, repo, or lens — or run a command or search docs…"
+          }
+        }
+      }
+    },
+    "commandbar_status_pin_limit": {
+      "comment": "%1$@ = max",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Höchstens %1$@ Einträge anheftbar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin limit reached: %1$@ max"
+          }
+        }
+      }
+    },
+    "commandbar_status_pinned": {
+      "comment": "%1$@ = label",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ angeheftet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned %1$@"
+          }
+        }
+      }
+    },
+    "commandbar_status_unpinned": {
+      "comment": "%1$@ = label",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ gelöst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpinned %1$@"
           }
         }
       }
@@ -2687,6 +2826,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "loading…"
+          }
+        }
+      }
+    },
+    "common_needs_you": {
+      "comment": "%1$@ = count",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BRAUCHT DICH · %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NEEDS YOU · %1$@"
           }
         }
       }
@@ -15769,6 +15926,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop backend too"
+          }
+        }
+      }
+    },
+    "native_commandbar_pin_action": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anheften"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin"
+          }
+        }
+      }
+    },
+    "native_commandbar_unpin_action": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lösen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpin"
           }
         }
       }

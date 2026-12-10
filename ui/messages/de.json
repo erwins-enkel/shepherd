@@ -8225,6 +8225,8 @@
   "feat_github_write_split_title": "Sieh, wer dein GitHub-Schreibkontingent verbraucht",
   "feat_github_write_split_body": "Der GitHub-Tab im Verbrauch teilt jetzt auch REST-Schreibzugriffe auf: was der Shepherd-Server pro Stunde schreibt und was alles andere auf deinem Konto schreibt. GitHub zählt Schreibzugriffe getrennt von Lesezugriffen, und Schreibzugriffe anderer Werkzeuge können Shepherds Hintergrund-Schreibzugriffe in eine Pause zwingen.",
   "commandbar_group_pinned": "Angeheftet",
+  "native_commandbar_pin_action": "Anheften",
+  "native_commandbar_unpin_action": "Lösen",
   "commandbar_pinned_sr": "angeheftet",
   "commandbar_foot_move": "bewegen",
   "commandbar_foot_open": "öffnen",

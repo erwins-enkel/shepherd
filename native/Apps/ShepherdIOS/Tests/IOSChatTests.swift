@@ -190,6 +190,18 @@ final class IOSChatTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(blocks.count, 4)
     }
 
+    // MARK: - Task references (#4283)
+
+    func testChatBlocksLinkKnownTaskReferencesOutsideCode() {
+        let live = ["TASK-31": "s31"]
+        let linked = IOSPlanMarkdownView.blocks("- Siehe TASK-31 und TASK-99\n- `TASK-31` bleibt Code\n\n```\nTASK-31\n```")
+            .map { SessionDesigLinks.linkify($0.text, live: live) }
+        let ids = linked.map { text in text.runs.compactMap { $0.link.flatMap(SessionDesigLinks.sessionID) } }
+        XCTAssertEqual(ids.first, ["s31"])
+        XCTAssertEqual(ids.dropFirst().flatMap { $0 }, [])
+        XCTAssertEqual(IOSChatMarkdown(source: "TASK-31").sessionDesigs, [:])
+    }
+
     // MARK: - Show in Chat (#3879)
 
     private func messages(toolUseIDs: [String]) -> SessionMessages {

@@ -11,6 +11,7 @@ public typealias LandingStageStatusKnown = Components.Schemas.LandingStageStatus
 public typealias LandingCiAutomation = Components.Schemas.LandingCiAutomation
 public typealias LandingCiChecks = Components.Schemas.LandingCiChecks
 
+extension Components.Schemas.CompletedEpic.OutcomePayload: OpenEnum {}
 extension Components.Schemas.EpicLandingState: OpenEnum {}
 extension Components.Schemas.LandingStageStatus: OpenEnum {}
 extension Components.Schemas.CompletedEpic.LandingRebasePauseReasonPayload: OpenEnum {}
@@ -32,6 +33,35 @@ extension ShepherdClient {
         throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "listCompletedEpics")
       }
     } catch { throw ShepherdError.from(error, route: "listCompletedEpics") }
+  }
+
+  /// `POST /api/epics/completed/acknowledge`. Records that the operator saw the success.
+  public func acknowledgeCompletedEpic(repo: String, parent: Int) async throws {
+    do {
+      switch try await generated.acknowledgeCompletedEpic(.init(body: .json(.init(repo: repo, parent: parent)))) {
+      case .ok: return
+      case .badRequest(let bad): throw ShepherdError.badRequest(try bad.body.json.error)
+      case .unauthorized: throw ShepherdError.unauthenticated
+      case .conflict(let conflict): throw ShepherdError.fromConflict(try conflict.body.json)
+      case .undocumented(let status, let payload):
+        throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "acknowledgeCompletedEpic")
+      }
+    } catch { throw ShepherdError.from(error, route: "acknowledgeCompletedEpic") }
+  }
+
+  /// `GET /api/epics/history`. All finished epics, including confirmed successes.
+  public func epicHistory(repo: String? = nil) async throws -> [CompletedEpic] {
+    do {
+      switch try await generated.listEpicHistory(.init(query: .init(repo: repo))) {
+      case .ok(let ok): return try ok.body.json
+      case .badRequest(let bad): throw ShepherdError.badRequest(try bad.body.json.error)
+      case .unauthorized: throw ShepherdError.unauthenticated
+      case .undocumented(let status, let payload):
+        // Pre-history servers have no route. Preserve that as an identifiable unsupported state.
+        if status == 404 { throw ShepherdError.notFound }
+        throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "listEpicHistory")
+      }
+    } catch { throw ShepherdError.from(error, route: "listEpicHistory") }
   }
 
   /// `POST /api/epics/completed/land`. Merges the landing PR; answers once the merge is done.

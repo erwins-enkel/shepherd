@@ -33,6 +33,7 @@ struct SessionListView: View {
     @State private var showingEpicsHelp = false
     /// The origin filter without a hub (single-server fixtures); the hub owns it otherwise.
     @State private var localOrigin: IOSSessionOrigin?
+    @State private var doneViewEpics = false
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -308,7 +309,10 @@ struct SessionListView: View {
                         .listRowBackground(SessionListStyle.background).listRowSeparator(.hidden)
                 }
                 // An epic that waits on the operator leads the list; otherwise the band trails it.
-                if band.onTop, lens != .done, lens != .owed { completedEpicsSection(band, now: now) }
+                if band.onTop, lens != .done, lens != .owed {
+                    completedEpicsSection(band, now: now)
+                    IOSSucceededEpicsSection(owners: hub?.connected ?? [app], repos: activeRepos, now: now)
+                }
                 switch lens {
                 case .all, .ready:
                     if groups.isEmpty, epicGroups.isEmpty,
@@ -356,23 +360,36 @@ struct SessionListView: View {
                         }
                     }
                 case .done:
-                    let sessions = presentation.finished
-                    if doneModels.contains(where: { $0.isLoadingDone || (!$0.hasLoadedDone && !$0.doneLoadFailed) }), sessions.isEmpty {
-                        ProgressView(L.t("common_loading"))
-                    } else if doneModels.contains(where: { $0.doneLoadFailed }) {
-                        Text(L.t("native_error_offline")).foregroundStyle(SessionListStyle.red)
-                        Button(L.t("common_retry")) { Task { await refresh() } }
-                    } else if sessions.isEmpty {
-                        empty(originFilter.map { IOSSessionOrigin.emptyText($0, lens: lens, repos: activeRepos) }
-                            ?? L.t("herd_done_empty"))
+                    Picker(L.t("herd_done_view_label"), selection: $doneViewEpics) {
+                        Text(verbatim: L.t("herd_done_view_sessions")).tag(false)
+                        Text(verbatim: L.t("herd_done_view_epics")).tag(true)
                     }
-                    ForEach(sessions) { row in card(row, showCli: SessionBadges.showsCli(for: sessions.map(\.session)), now: now) }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(SessionListStyle.background).listRowSeparator(.hidden)
+                    if doneViewEpics {
+                        IOSEpicHistoryView(owners: hub?.connected ?? [app], repos: activeRepos, now: now)
+                    } else {
+                        let sessions = presentation.finished
+                        if doneModels.contains(where: { $0.isLoadingDone || (!$0.hasLoadedDone && !$0.doneLoadFailed) }), sessions.isEmpty {
+                            ProgressView(L.t("common_loading"))
+                        } else if doneModels.contains(where: { $0.doneLoadFailed }) {
+                            Text(L.t("native_error_offline")).foregroundStyle(SessionListStyle.red)
+                            Button(L.t("common_retry")) { Task { await refresh() } }
+                        } else if sessions.isEmpty {
+                            empty(originFilter.map { IOSSessionOrigin.emptyText($0, lens: lens, repos: activeRepos) }
+                                ?? L.t("herd_done_empty"))
+                        }
+                        ForEach(sessions) { row in card(row, showCli: SessionBadges.showsCli(for: sessions.map(\.session)), now: now) }
+                    }
                 case .next:
                     if let hub, hub.connected.count > 1 { IOSMergedNextRows(hub: hub, repos: activeRepos, select: selectRow) }
                     else { IOSUpNextRows(model: queues, repos: activeRepos, filter: .of([app]), select: select) }
                 case .owed: IOSMergedOwedRows(rows: presentation.owed, owners: hub?.models ?? [:], fallback: app, showServers: (hub?.connected.count ?? 1) > 1, select: selectRow)
                 }
-                if !band.onTop, lens != .done, lens != .owed { completedEpicsSection(band, now: now) }
+                if !band.onTop, lens != .done, lens != .owed {
+                    completedEpicsSection(band, now: now)
+                    IOSSucceededEpicsSection(owners: hub?.connected ?? [app], repos: activeRepos, now: now)
+                }
             }
             .confirmationDialog(Text(verbatim: pendingLand?.confirmation.prompt ?? ""),
                 isPresented: Binding(get: { pendingLand != nil }, set: { if !$0 { pendingLand = nil } }),
@@ -838,7 +855,7 @@ extension SessionListView {
         var rows: [EpicToLand] = []
         for owner in hub?.connected ?? [app] {
             guard let model = owner.extension(CompletedEpicsModel.self) else { continue }
-            for epic in model.epics where repos.isEmpty || repos.contains(epic.repoPath) {
+            for epic in model.landingEpics where repos.isEmpty || repos.contains(epic.repoPath) {
                 rows.append(.init(owner: owner, profile: owner.activeProfile, epic: epic, status: model.status(epic)))
             }
         }

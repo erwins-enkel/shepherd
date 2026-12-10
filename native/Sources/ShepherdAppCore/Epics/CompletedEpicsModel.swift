@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import ShepherdKit
 
-/// The band's one read and five writes. Swappable so tests drive the model without a server.
+/// Completed-epic reads and writes. Swappable so tests drive the model without a server.
 struct CompletedEpicsAPI: Sendable {
     var list: @Sendable () async throws -> [CompletedEpic]
     var land: @Sendable (String, Int) async throws -> Void = { _, _ in }
@@ -11,6 +11,9 @@ struct CompletedEpicsAPI: Sendable {
     var resolveConflicts: @Sendable (String, Int) async throws -> Void = { _, _ in }
     var repairCi: @Sendable (String, Int) async throws -> Void = { _, _ in }
 
+    var acknowledge: @Sendable (String, Int) async throws -> Void = { _, _ in }
+    var history: @Sendable () async throws -> [CompletedEpic] = { [] }
+
     static func live(_ client: ShepherdClient) -> Self {
         .init(
             list: { try await client.completedEpics() },
@@ -18,7 +21,9 @@ struct CompletedEpicsAPI: Sendable {
             dismiss: { try await client.dismissCompletedEpic(repo: $0, parent: $1) },
             ackMigrations: { try await client.ackCompletedEpicMigrations(repo: $0, parent: $1) },
             resolveConflicts: { try await client.resolveCompletedEpicConflicts(repo: $0, parent: $1) },
-            repairCi: { try await client.repairCompletedEpicCi(repo: $0, parent: $1) })
+            repairCi: { try await client.repairCompletedEpicCi(repo: $0, parent: $1) },
+            acknowledge: { try await client.acknowledgeCompletedEpic(repo: $0, parent: $1) },
+            history: { try await client.epicHistory() })
     }
 }
 
@@ -41,6 +46,21 @@ public final class CompletedEpicsModel: AppExtension {
     public private(set) var starting: Set<String> = []
     /// The last action that failed, worded for the operator. The next action clears it.
     public private(set) var actionError: String?
+
+    /// Additive projections: legacy consumers keep their original completed list.
+    public var landingEpics: [CompletedEpic] { epics.filter { !EpicOutcomeRow.isSucceeded($0) } }
+    public var succeededEpics: [CompletedEpic] {
+        epics.filter(EpicOutcomeRow.isSucceeded).sorted { EpicOutcomeRow.successTime($0) > EpicOutcomeRow.successTime($1) }
+    }
+    public private(set) var acknowledging: Set<String> = []
+    public private(set) var acknowledgeFailed: Set<String> = []
+    /// nil means not loaded or stale. A failed read retains the failure state for Retry.
+    public private(set) var history: [CompletedEpic]?
+    public private(set) var historyFailed = false
+    public private(set) var historyUnsupported = false
+    public private(set) var historyLoading = false
+    /// Changes even while history is already nil, so visible history can retry after a frame.
+    public private(set) var historyRevision = 0
 
     @ObservationIgnored let api: CompletedEpicsAPI
     @ObservationIgnored private weak var app: AppModel?
@@ -89,6 +109,7 @@ public final class CompletedEpicsModel: AppExtension {
     func receive(name: String, payload: Data?) {
         switch name {
         case "epic:completed":
+            staleHistory()
             guard let payload, let epic = try? JSONDecoder().decode(CompletedEpic.self, from: payload) else {
                 invalidate()
                 return
@@ -113,6 +134,7 @@ public final class CompletedEpicsModel: AppExtension {
             epics[index] = epic
             pruneLanding()
         case "epic:completed-cleared":
+            staleHistory()
             guard let payload,
                   let cleared = try? JSONDecoder().decode(CompletedEpicClearedEvent.self, from: payload) else {
                 invalidate()
@@ -160,6 +182,64 @@ public final class CompletedEpicsModel: AppExtension {
                 loadFailed = true
             }
         } while pending && !stopped
+    }
+
+    private func staleHistory() {
+        historyRevision &+= 1
+        history = nil
+    }
+
+    /// One history GET at a time; frames/confirmations during a read force a fresh answer.
+    public func loadHistory() async {
+        guard !stopped, !historyLoading else { return }
+        historyLoading = true
+        historyFailed = false
+        historyUnsupported = false
+        let activation = app?.activationGeneration
+        defer { historyLoading = false }
+        repeat {
+            let started = historyRevision
+            do {
+                let rows = try await api.history()
+                guard valid(activation), !Task.isCancelled else { return }
+                if started != historyRevision { continue }
+                history = rows
+                return
+            } catch {
+                guard valid(activation), !Task.isCancelled else { return }
+                if started != historyRevision { continue }
+                historyFailed = true
+                historyUnsupported = (error as? ShepherdError) == .notFound
+                return
+            }
+        } while !stopped
+    }
+
+    /// Explicit confirmation only. Unlike legacy dismissal, the row stays until the server agrees.
+    /// Also works on unconfirmed rows that exist only in the history.
+    public func acknowledge(_ epic: CompletedEpic) {
+        let key = CompletedEpicsBand.key(epic)
+        guard !stopped, EpicOutcomeRow.isSucceeded(epic), epic.acknowledgedAt == nil,
+              !acknowledging.contains(key) else { return }
+        acknowledging.insert(key)
+        acknowledgeFailed.remove(key)
+        let activation = app?.activationGeneration
+        let send = !epic.migrationPaths.isEmpty && epic.migrationsAckedAt == nil ? api.ackMigrations : api.acknowledge
+        Task { [weak self] in
+            do {
+                try await send(epic.repoPath, epic.parentIssueNumber)
+                guard let self, self.valid(activation) else { return }
+                self.acknowledging.remove(key)
+                self.epics.removeAll { CompletedEpicsBand.key($0) == key }
+                self.revision &+= 1
+                self.pruneLanding()
+                self.staleHistory()
+            } catch {
+                guard let self, self.valid(activation) else { return }
+                self.acknowledging.remove(key)
+                self.acknowledgeFailed.insert(key)
+            }
+        }
     }
 
     /// A land stays in flight only while its row is still listed with an open landing PR.

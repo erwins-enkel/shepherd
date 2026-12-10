@@ -520,8 +520,10 @@ Before a reviewer role spawns, its throwaway checkout loses
 never followed; only `-review-` checkout paths). PR-authored permission rules and additional directories never
 apply to the role, and Shepherd writes no repository-root trust
 (Claude Code asks for it whenever project settings declare permission rules).
-This holds with and without a sandbox backend. The doc agent is not covered:
-the server commits its tree.
+This holds with and without a sandbox backend. The doc agent's fresh
+`docs-update-*` worktree is stripped the same way (#4440). Its scope gate
+tolerates only those unstaged deletions, and finalize stages only the in-scope
+docs, so the deletion never reaches the doc commit.
 
 With no sandbox backend, nothing confines a role. The standalone critic then
 **refuses fork PRs** (`isCrossRepository`; logged once per head). Same-repo PRs,

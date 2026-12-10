@@ -25,6 +25,7 @@ import type { RoleEnvironment } from "./default-model";
 import type { SessionUsage } from "./usage";
 import { readReviewerSpawnUsage } from "./reviewer-usage";
 import { apiKeyFailClosed } from "./spawn-auth";
+import { stripProjectSettings } from "./claude-trust";
 import { execGit, resolveWorktreePin, type GitPin } from "./safe-git";
 import { resolveAuxSpawn, type MembraneSeams } from "./spawn-membrane";
 import type { WorktreeMgr } from "./worktree";
@@ -224,12 +225,31 @@ function scopeSeams(
   };
 }
 
-/** Paths `git status --porcelain=v1 -z --no-renames` reports (one per NUL record, `XY path`). */
-export function porcelainPaths(out: string): string[] {
+/** Records `git status --porcelain=v1 -z --no-renames` reports (one per NUL record, `XY path`). */
+export function porcelainRecords(out: string): { xy: string; path: string }[] {
   return out
     .split("\0")
     .filter((r) => r.length > 3)
-    .map((r) => r.slice(3));
+    .map((r) => ({ xy: r.slice(0, 2), path: r.slice(3) }));
+}
+
+/** Paths `git status --porcelain=v1 -z --no-renames` reports. */
+export function porcelainPaths(out: string): string[] {
+  return porcelainRecords(out).map((r) => r.path);
+}
+
+/** What {@link stripProjectSettings} may delete from the doc worktree before spawn (#4440). */
+const STRIPPED_SETTINGS: ReadonlySet<string> = new Set([
+  ".claude",
+  ".claude/settings.json",
+  ".claude/settings.local.json",
+]);
+
+/** A status record the scope gate tolerates: an in-scope path, or the settings strip's own
+ *  unstaged deletion (XY ` D`). Never staged — finalize adds only the in-scope list — so the
+ *  deletion can't reach the commit. Any other change to those files stays out of scope. */
+function isAllowedStatus(r: { xy: string; path: string }, allowed: ReadonlySet<string>): boolean {
+  return allowed.has(r.path) || (r.xy === " D" && STRIPPED_SETTINGS.has(r.path));
 }
 
 /** Prefix for ephemeral doc-agent herdr names. Each run appends 8 hex of a fresh UUID so an
@@ -839,6 +859,15 @@ export class DocAgentService {
     }
 
     removeCheckedOutSentinel(wt.worktreePath);
+    // #4440: project permission rules make Claude Code 2.1.337+ ask for repository-root trust (a
+    // dialog no one answers) and would widen the agent's allowlist. Strip them, as the reviewer
+    // kinds do (#4439); the scope gate tolerates the deletion and finalize never stages it.
+    // Best-effort: a failure leaves today's behavior, it must not cost the run.
+    try {
+      await stripProjectSettings(wt.worktreePath);
+    } catch (err) {
+      console.warn(`[doc-agent] could not strip project settings in ${wt.worktreePath}:`, err);
+    }
     afterCreate?.(wt.worktreePath);
 
     const spawned = await this.spawnAgent(
@@ -1111,7 +1140,9 @@ export class DocAgentService {
       { pin },
     );
     const allowed = new Set([...IN_SCOPE_PATHS, SENTINEL]);
-    const stray = porcelainPaths(status).filter((p) => !allowed.has(p));
+    const stray = porcelainRecords(status)
+      .filter((r) => !isAllowedStatus(r, allowed))
+      .map((r) => r.path);
     if (stray.length > 0) {
       throw new DocScopeError(f.repoPath, `out-of-scope changes: ${stray.join(", ")}`);
     }

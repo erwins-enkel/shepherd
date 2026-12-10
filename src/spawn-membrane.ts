@@ -66,8 +66,8 @@ export interface MembraneSeams {
    *
    *  Claude Code 2.1.337+: when the checkout's project settings declare permission rules, trust
    *  on the cwd is not enough — it asks for trust on the REPOSITORY ROOT (main-checkout realpath).
-   *  Reviewer kinds avoid that by stripping those settings first (`stripProjectSettings`, #4439)
-   *  rather than trusting the whole repo.
+   *  Reviewer kinds and the doc agent avoid that by stripping those settings first
+   *  (`stripProjectSettings`, #4439/#4440) rather than trusting the whole repo.
    *
    *  Absent ⇒ no seeding (same convention as `runSpawnHooks`), which keeps tests off the real
    *  `$HOME`: this is the one seam here that WRITES to host state. Wired in index.ts. */
@@ -368,8 +368,9 @@ export async function resolveAuxPatch(
 
   // #4439: a reviewer checkout is untrusted PR content. Strip its project settings so PR-authored
   // permission rules never widen the role's allowlist — and so Claude Code doesn't ask for
-  // repository-root trust (see MembraneSeams.trustDir). Not the doc agent: the server commits its
-  // tree. Best-effort: a failure leaves today's behavior, it must not cost the spawn.
+  // repository-root trust (see MembraneSeams.trustDir). The doc agent strips its own worktree
+  // (DocAgentService.launchRun, #4440) so its scope gate can tolerate the deletion. Best-effort: a
+  // failure leaves today's behavior, it must not cost the spawn.
   // The `-review-` path guard is fail-safe: only a createDetached checkout carries it, so a future
   // caller handing a live task worktree to a reviewer kind can never lose tracked settings.
   if (

@@ -381,6 +381,61 @@ final class IOSEpicControlTests: XCTestCase {
         await control.approve()
         XCTAssertEqual(writes, 2)
     }
+    func testOrphanedClaimReadsPausedAndReleasesOnlyThatChildAfterConfirmation() async throws {
+        XCTAssertEqual(IOSEpicPolicy.orphanedClaim(try drain(detail: "188"), parent: 193), 188)
+        XCTAssertNil(IOSEpicPolicy.orphanedClaim(try drain(detail: "188"), parent: 194), "Another epic's hold")
+        XCTAssertNil(IOSEpicPolicy.orphanedClaim(try drain(reason: "usage", detail: "188"), parent: 193))
+        XCTAssertNil(IOSEpicPolicy.orphanedClaim(try drain(detail: "x"), parent: 193))
+        XCTAssertNil(IOSEpicPolicy.orphanedClaim(nil, parent: 193))
+        let epic = try fixture()
+        XCTAssertEqual(IOSEpicCopy.runChip(epic, held: true), L.t("native_ios_epic_paused"))
+        XCTAssertEqual(IOSEpicCopy.runChip(epic), L.t("epic_role_leading"))
+
+        let (hub, owner, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let directory = IOSEpicDirectory(readEpic: { _, _, _ in epic })
+        var current: DrainStatus? = try drain(detail: "188")
+        var released: [Int] = [], refusal: Error?
+        let control = IOSEpicControl(group: group, owner: owner, directory: directory,
+            readDrain: { _, path in XCTAssertEqual(path, group.repoPath); return current },
+            release: { _, path, number in
+                XCTAssertEqual(path, group.repoPath)
+                if let refusal { throw refusal }
+                released.append(number); current = try self.drain(reason: nil, detail: nil)
+            })
+        await control.load()
+        XCTAssertEqual(control.orphanedClaim, 188)
+        XCTAssertNotNil(control.digest)
+
+        await control.releaseClaim(189)
+        XCTAssertTrue(released.isEmpty, "Only the child the hold names")
+
+        refusal = ShepherdError.conflict(code: nil, message: "live session")
+        await control.releaseClaim(188)
+        XCTAssertEqual(control.error, L.t("drain_claims_changed"))
+        XCTAssertEqual(control.orphanedClaim, 188, "A refusal keeps the hold visible")
+        refusal = URLError(.notConnectedToInternet)
+        await control.releaseClaim(188)
+        XCTAssertEqual(control.error, L.t("drain_claims_failed"))
+
+        owner.liveRequestAudit = ReadOnlyRequestAudit()
+        await control.releaseClaim(188)
+        XCTAssertTrue(released.isEmpty, "Read-only launches never release")
+        owner.liveRequestAudit = nil
+
+        refusal = nil
+        await control.releaseClaim(188)
+        XCTAssertEqual(released, [188])
+        XCTAssertNil(control.error)
+        XCTAssertNil(control.orphanedClaim, "The reread drain no longer holds")
+        XCTAssertFalse(control.busy)
+    }
+    private func drain(reason: String? = "epic_claim_orphaned", detail: String?) throws -> DrainStatus {
+        let json: [String: Any] = ["repoPath": "/repos/calendar", "enabled": true, "paused": reason != nil,
+            "reason": reason as Any? ?? NSNull(), "detail": detail as Any? ?? NSNull(), "queued": 0, "inFlight": 0,
+            "max": 1, "epicParent": 193]
+        return try JSONDecoder().decode(DrainStatus.self, from: JSONSerialization.data(withJSONObject: json))
+    }
     func testComposerUsesTheOwningRepoAndPickedChild() async throws {
         let (hub, owner, group) = try await context()
         defer { hub.disconnect(group.profile.id) }
@@ -422,6 +477,26 @@ final class IOSEpicControlTests: XCTestCase {
             contains: [L.t("native_ios_epic_start"), L.t("native_ios_epic_ignore_ceiling"), L.t("epic_provider_label"), L.t("epic_model_label"), L.t("epic_effort_label")])
     }
 
+    func testRenderOrphanedClaimHoldOnHeaderAndSheet() async throws {
+        let (hub, owner, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let epic = try fixture(), digest = EpicDigest(epic)
+        let directory = IOSEpicDirectory(readEpic: { _, _, _ in epic })
+        directory.accept(epic, group: group, owner: owner)
+        let control = IOSEpicControl(group: group, owner: owner, directory: directory,
+            readDrain: { _, _ in try self.drain(detail: "188") })
+        await control.loadHold()
+        XCTAssertEqual(control.orphanedClaim, 188)
+        let header = VStack {
+            IOSEpicGroupHeader(group: group, summary: nil, digest: digest, collapsed: true, now: 13_920_000,
+                toggle: {}, open: {}, control: control).padding(.horizontal, 10)
+            Spacer()
+        }.background(SessionListStyle.background)
+        try await render(header, name: "epic-claim-hold-herd-dark",
+            contains: [L.t("epic_rowhold_claim_what"), L.t("epic_rowhold_claim_release"), L.t("native_ios_epic_paused")])
+        try await render(IOSEpicDetailContent(repo: group.repoName, digest: digest, now: 13_920_000, orphanedClaim: 188),
+            name: "epic-claim-hold-detail-dark", contains: [L.t("epic_rowhold_claim_release"), "188"], height: 1500)
+    }
     private func until(_ condition: () -> Bool) async {
         let deadline = ContinuousClock.now.advanced(by: .seconds(15))
         while !condition(), ContinuousClock.now < deadline { await Task.yield() }

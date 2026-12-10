@@ -98,6 +98,8 @@ export const KEYS_IOS_REPO_SETTINGS: readonly string[] = [
   "native_repo_writer",
   "native_settings_repo_automergeenabled",
   "native_settings_repo_draftmode",
+  "automation_epic_claim_release_desc",
+  "automation_epic_claim_release_name",
   "signoff_authority_critic",
   "signoff_authority_either",
   "signoff_authority_human",
@@ -1066,6 +1068,14 @@ export const KEYS_IOS_EPICS: readonly string[] = [
   "epic_supersede_title",
   "epic_supersede_requeue",
   "epic_supersede_now",
+  "epic_rowhold_claim_what",
+  "epic_rowhold_claim_text",
+  "epic_rowhold_claim_release",
+  "epic_rowhold_claim_confirm",
+  "epic_rowhold_claim_yes",
+  "epic_hold_epic_claim_orphaned",
+  "drain_claims_changed",
+  "drain_claims_failed",
 ];
 
 /** Epics to land (#2856, #2857): the completed-epics band and its cards, shared by both apps.

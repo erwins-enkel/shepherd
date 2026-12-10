@@ -61,6 +61,10 @@ struct IOSEpicGroupHeader: View {
                     }.padding(.leading, 44)
                 }
             }
+            if let control, let number = control.orphanedClaim {
+                IOSEpicClaimHold(number: number, writable: control.writable, busy: control.busy,
+                    release: { value in Task { await control.releaseClaim(value) } }).padding(.leading, 44)
+            }
             if let error = control?.error {
                 Text(verbatim: error).foregroundStyle(SessionListStyle.red).padding(.leading, 44)
             }
@@ -71,6 +75,8 @@ struct IOSEpicGroupHeader: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 10))
         .listRowBackground(SessionListStyle.background).listRowSeparator(.hidden)
     }
+
+    private var held: Bool { control?.orphanedClaim != nil }
 
     private var title: String? {
         (digest?.epic.parentTitle ?? summary?.parentTitle).map(EpicText.displayTitle)
@@ -100,7 +106,7 @@ struct IOSEpicGroupHeader: View {
 
     private var statusLine: some View {
         HStack(spacing: 8) {
-            if let chip = digest.flatMap({ IOSEpicCopy.runChip($0.epic) }) { IOSEpicRunChip(text: chip) }
+            if let chip = digest.flatMap({ IOSEpicCopy.runChip($0.epic, held: held) }) { IOSEpicRunChip(text: chip) }
             if let clock = digest.flatMap({ IOSEpicCopy.clock($0.epic, now: now) }) { Text(verbatim: clock) }
             if let stage = digest.flatMap(IOSEpicCopy.stage) { Text(verbatim: stage) }
             Spacer(minLength: 0)
@@ -121,8 +127,9 @@ struct IOSEpicGroupHeader: View {
         ]
         let cues = counts.compactMap { count, key in count > 0 ? L.t(key, String(count)) : nil }
         let details = [group.repoName, digest?.epic.parentTitle ?? summary?.parentTitle, badgeText,
-            digest.flatMap { IOSEpicCopy.runChip($0.epic) },
-            digest.flatMap { IOSEpicCopy.clock($0.epic, now: now) }, digest.flatMap(IOSEpicCopy.stage)]
+            digest.flatMap { IOSEpicCopy.runChip($0.epic, held: held) },
+            digest.flatMap { IOSEpicCopy.clock($0.epic, now: now) }, digest.flatMap(IOSEpicCopy.stage),
+            control?.orphanedClaim.map { L.t("epic_rowhold_claim_text", String($0)) }]
             .compactMap { $0 }
         return (details + cues).joined(separator: ", ")
     }

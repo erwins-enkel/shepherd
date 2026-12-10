@@ -76,6 +76,8 @@
 "automation_egress_hosts_placeholder" = "registry.example.com";
 "automation_egress_hosts_remove" = "%1$@ entfernen";
 "automation_egress_hosts_wildcard_warn" = "Ein *.-Eintrag öffnet jede Subdomain dieses Hosts, auch solche, die jeder registrieren kann (etwa auf github.io). Trag wo möglich exakte Hosts ein.";
+"automation_epic_claim_release_desc" = "Nach 30 Minuten ohne Session oder PR gibt der Drain den Claim am nächsten Child des laufenden Epics frei, damit der Lauf weitergeht. Standardmäßig aus, weil jemand das Label bewusst von Hand halten kann.";
+"automation_epic_claim_release_name" = "Verwaiste Epic-Claims freigeben";
 "automation_lightweight_unavailable" = "Nicht verfügbar im Lightweight-Modus";
 "automation_no_pr_ci_body" = "In diesem Repo läuft kein Workflow auf Pull Requests, also prüft nichts einen PR vor dem Merge. Auto-Merge hält seine PRs an, bis du CI einrichtest oder „Ohne CI mergen“ einschaltest.";
 "automation_no_pr_ci_title" = "Keine PR-CI";
@@ -376,6 +378,8 @@
 "done_recap_panel_aria" = "Zusammenfassung für %1$@";
 "donerecap_bringback" = "Zurückholen";
 "donerecap_bringback_confirm" = "Zurückholen?";
+"drain_claims_changed" = "Das Issue hat sich geändert oder hat jetzt eine lebende Session oder einen offenen PR. Vor einem erneuten Versuch aktualisieren.";
+"drain_claims_failed" = "Die Claim-Aktion ist fehlgeschlagen. Es wurde kein Erfolg bestätigt; aktualisiere die Anzeige und versuche es erneut.";
 "drain_paused_blocked" = "Pausiert: %1$@ ist blockiert";
 "drain_paused_changes" = "Pausiert: %1$@ braucht Änderungen";
 "drain_paused_credits" = "Pausiert: Zusatzguthaben wird verbraucht";
@@ -400,6 +404,7 @@
 "epic_group_cue_merge_blocked" = "%1$@ Merge blockiert";
 "epic_group_cue_ready" = "%1$@ bereit zum Mergen";
 "epic_group_expand_aria" = "Epic #%1$@ aufklappen";
+"epic_hold_epic_claim_orphaned" = "Pausiert: #%1$@ trägt das Claim-Label des Drains, aber keine Session und kein PR hält es. Gib den Claim frei, damit der Drain es starten kann – außer jemand hält es bewusst von Hand.";
 "epic_machine_here" = "Hier · %1$@";
 "epic_machine_label" = "Rechner";
 "epic_machine_offline" = "%1$@ (nicht verbunden)";
@@ -409,6 +414,11 @@
 "epic_provider_inherit" = "erben";
 "epic_provider_label" = "CLI";
 "epic_role_leading" = "führt";
+"epic_rowhold_claim_confirm" = "#%1$@ freigeben?";
+"epic_rowhold_claim_release" = "Claim freigeben";
+"epic_rowhold_claim_text" = "#%1$@ ist reserviert, aber keine Session und kein PR hält den Claim.";
+"epic_rowhold_claim_what" = "Verwaister Claim";
+"epic_rowhold_claim_yes" = "Bestätigen";
 "epic_run_label" = "Abarbeitung";
 "epic_start" = "Starten";
 "epic_state_in_review" = "in Überprüfung";

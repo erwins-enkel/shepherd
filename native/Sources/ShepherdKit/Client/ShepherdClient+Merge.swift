@@ -152,6 +152,27 @@ extension ShepherdClient {
             }
         } catch { throw ShepherdError.from(error, route: "listDrain") }
     }
+    /// Releases an orphaned drain claim on an issue (#4025). The server refuses (409) while a live
+    /// session or an open linked PR still holds it.
+    public func releaseDrainClaim(repo: String, number: Int) async throws {
+        do {
+            switch try await generated.updateIssueDrain(.init(path: .init(number: number), query: .init(repo: repo),
+                                                              body: .json(.case3(.init(operation: .release))))) {
+            case .ok: return
+            case .badRequest(let bad): throw ShepherdError.badRequest(try bad.body.json.error)
+            case .unauthorized: throw ShepherdError.unauthenticated
+            case .forbidden: throw ShepherdError.forbidden
+            case .notFound: throw ShepherdError.notFound
+            case .conflict(let conflict): throw ShepherdError.fromConflict(try conflict.body.json)
+            case .unsupportedMediaType:
+                throw ShepherdError.contractMismatch(route: "updateIssueDrain", underlying: "server rejected application/json")
+            case .badGateway(let bad): throw ShepherdError.fromUpstream(try bad.body.json)
+            case .serviceUnavailable(let unavailable): throw ShepherdError.fromUpstream(try unavailable.body.json)
+            case .undocumented(let status, let payload):
+                throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "updateIssueDrain")
+            }
+        } catch { throw ShepherdError.from(error, route: "updateIssueDrain") }
+    }
     public func listDrainQueue(repo: String) async throws -> [Components.Schemas.DrainQueuedItem] {
         do {
             switch try await generated.listDrainQueue(.init(query: .init(repo: repo))) {

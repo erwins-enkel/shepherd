@@ -2413,6 +2413,7 @@
 "settings_issue_filter_summary" = "Applies to Up Next, Backlog and New Task. Saved on the server, so it's the same on every device.";
 "settings_issue_filter_title" = "Default issue filter";
 "settings_issue_filter_unavailable" = "This server doesn't support a default issue filter yet.";
+"settings_machines_battery_pause_since" = "Battery pause · since %1$@";
 "settings_machines_cap_agent_claude" = "Claude Code";
 "settings_machines_cap_agent_codex" = "Codex";
 "settings_machines_cap_android_sdk" = "Android SDK";
@@ -2436,9 +2437,11 @@
 "settings_machines_cap_sdk_ios" = "iOS SDK";
 "settings_machines_cap_sdk_macos" = "macOS SDK";
 "settings_machines_cap_xcode" = "Xcode";
+"settings_machines_hint_battery_pause" = "The Mac paused its Shepherd to save battery. It answers again on its own once it is on external power.";
 "settings_machines_platform_linux" = "Linux";
 "settings_machines_platform_macos" = "macOS";
 "settings_machines_platform_windows" = "Windows";
+"settings_machines_status_battery_pause" = "Battery pause";
 "settings_machines_status_checking" = "Checking…";
 "settings_machines_status_identity_mismatch" = "Different instance";
 "settings_machines_status_incompatible" = "Incompatible";

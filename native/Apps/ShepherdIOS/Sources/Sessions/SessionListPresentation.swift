@@ -49,12 +49,15 @@ enum IOSSessionListPresentation {
         }
         // A session mirrored from a connected machine names it, and says when its link is down
         // (#2768): the status shown is then the last one known.
+        // A battery pause the server reports is on purpose and ends by itself: quiet, not a warning
+        // (#3810).
+        let batteryPause = RemoteSessionCopy.batteryPauseLabel(session.connection, now: now)
         if let host = session.host, session.connection != nil {
-            let offline = RemoteSessionCopy.isDisconnected(session.connection)
+            let offline = RemoteSessionCopy.isDisconnected(session.connection) && batteryPause == nil
             badges.insert(.init(id: "machine", text: (offline ? "⚠ " : "") + host.name,
                 tint: offline ? .orange : .gray), at: 0)
         }
-        let summary = RemoteSessionCopy.disconnectedLine(session, now: now)
+        let summary = batteryPause ?? RemoteSessionCopy.disconnectedLine(session, now: now)
             ?? (recap?.state.known == .ready ? recap?.headline : activity?.summary)
         var metadata = [RemoteSessionCopy.qualifiedDesig(session)]
         if let model = activity?.runtimeModel ?? session.runtimeModel ?? session.model, !model.isEmpty {

@@ -60,6 +60,26 @@ struct SessionStoreRemoteTests {
     return condition()
   }
 
+  @Test("a connection decodes the battery pause a server reports, and its absence (#3810)")
+  func connectionDecodesBatteryPause() throws {
+    let decoder = JSONDecoder()
+    let paused = try decoder.decode(
+      SessionConnection.self,
+      from: Data(
+        #"{"state":"disconnected","since":5,"reason":"battery_pause","batteryPauseSince":4}"#.utf8))
+    #expect(paused.reason?.known == .batteryPause)
+    #expect(paused.batteryPauseSince == 4)
+    let older = try decoder.decode(
+      SessionConnection.self, from: Data(#"{"state":"disconnected","since":5}"#.utf8))
+    #expect(older.reason == nil)
+    #expect(older.batteryPauseSince == nil)
+    let unknown = try decoder.decode(
+      SessionConnection.self,
+      from: Data(#"{"state":"disconnected","since":5,"reason":"lid_closed"}"#.utf8))
+    #expect(unknown.reason?.known == nil)
+    #expect(unknown.reason?.rawValue == "lid_closed")
+  }
+
   @Test("a snapshot puts mirrored sessions apart from the server's own")
   func snapshotSplitsMirroredSessions() async throws {
     let server = FakeShepherdServer()

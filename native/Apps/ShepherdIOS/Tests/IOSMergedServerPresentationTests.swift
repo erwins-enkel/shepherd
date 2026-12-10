@@ -312,4 +312,50 @@ final class IOSMergedServerPresentationTests: XCTestCase {
         XCTAssertEqual(card.badges.first?.text, "⚠ MacBook")
         XCTAssertEqual(card.summary, RemoteSessionCopy.disconnectedLine(mirrored("m1", connected: false), now: 1_800_000_000_000))
     }
+
+    // MARK: - A Mac on battery pause (#3810)
+
+    private func paused(_ id: String, since: Int? = 1_799_999_000_000) -> Session {
+        var copy = mirrored(id, connected: false)
+        copy.connection?.reason = .init(known: .batteryPause)
+        copy.connection?.batteryPauseSince = since
+        return copy
+    }
+    private func machine(_ session: Session) -> IOSMergedSessionPresentation.MirroredMachine {
+        .init(host: session.host!, connection: session.connection!, direct: false)
+    }
+
+    func testABatteryPausedMachineSaysSoQuietlyWithItsStartTime() {
+        let now = 1_800_000_000_000
+        let status = IOSMergedSessionPresentation.mirroredStatus(machine(paused("m1")), now: now)
+        let pause = L.t("settings_machines_battery_pause_since",
+            RemoteSessionCopy.lastKnown(since: 1_799_999_000_000, now: now))
+        XCTAssertEqual(status.text, "\(pause) · \(L.t("native_ios_server_mirror_only"))")
+        XCTAssertFalse(status.warns)
+        XCTAssertEqual(status.hint, L.t("settings_machines_hint_battery_pause"))
+        // Without a start time it still names the pause, never a made-up time.
+        XCTAssertEqual(IOSMergedSessionPresentation.mirroredStatus(machine(paused("m1", since: nil)), now: now).text,
+            "\(L.t("settings_machines_status_battery_pause")) · \(L.t("native_ios_server_mirror_only"))")
+        let card = IOSSessionListPresentation.card(paused("m1"), displayed: paused("m1"), now: now)
+        XCTAssertEqual(card.badges.first?.text, "MacBook")
+        XCTAssertEqual(card.summary, pause)
+    }
+
+    func testAPlainLossOrAnOlderServerKeepsTheDisconnectAndAReconnectClearsThePause() {
+        let now = 1_800_000_000_000
+        // An older server sends no reason: a lost link stays a plain, orange disconnect.
+        let lost = IOSMergedSessionPresentation.mirroredStatus(machine(mirrored("m1", connected: false)), now: now)
+        XCTAssertEqual(lost, .init(text: "\(L.t("remote_state_disconnected")) · \(L.t("native_ios_server_mirror_only"))",
+            warns: true, hint: nil))
+        // A connected link never shows a pause, even with stale pause fields.
+        var back = paused("m1")
+        back.connection?.state = .init(known: .connected)
+        XCTAssertNil(RemoteSessionCopy.batteryPauseLabel(back.connection, now: now))
+        XCTAssertEqual(IOSMergedSessionPresentation.mirroredStatus(machine(back), now: now).warns, false)
+        XCTAssertEqual(IOSSessionListPresentation.card(back, displayed: back, now: now).badges.first?.text, "MacBook")
+        // A reason this client does not know is no pause.
+        var unknown = mirrored("m1", connected: false)
+        unknown.connection?.reason = .init(unknown: "lid_closed")
+        XCTAssertNil(RemoteSessionCopy.batteryPauseLabel(unknown.connection, now: now))
+    }
 }

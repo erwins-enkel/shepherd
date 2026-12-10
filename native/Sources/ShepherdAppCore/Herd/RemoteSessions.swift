@@ -52,6 +52,16 @@ public enum RemoteSessionCopy {
         return L.t("remote_disconnected_line", lastKnown(since: connection.since, now: now))
     }
 
+    /// "Battery pause · since 14:32" while the server reports that the machine's Mac app paused it
+    /// on battery (#3810) — only what the connection says, never guessed from a plain disconnect.
+    /// `nil` while connected, out of reach for any other reason, or from a server without the field.
+    public static func batteryPauseLabel(_ connection: SessionConnection?, now: Int) -> String? {
+        guard let connection, isDisconnected(connection),
+              connection.reason?.known == .batteryPause else { return nil }
+        guard let since = connection.batteryPauseSince else { return L.t("settings_machines_status_battery_pause") }
+        return L.t("settings_machines_battery_pause_since", lastKnown(since: since, now: now))
+    }
+
     /// Where the session runs, the state of the link and why its actions are not offered.
     /// `terminalHere` is false where the app has no terminal for it (iOS), whose actions
     /// section says so instead of promising one.

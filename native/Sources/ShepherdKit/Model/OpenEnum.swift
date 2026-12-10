@@ -63,6 +63,7 @@ extension Components.Schemas.BlockReason.QuotaKindPayload: OpenEnum {}
 extension Components.Schemas.Session.PlanPhasePayload: OpenEnum {}
 extension Components.Schemas.Session.HaltReasonPayload: OpenEnum {}
 extension Components.Schemas.SessionConnection.StatePayload: OpenEnum {}
+extension Components.Schemas.SessionConnection.ReasonPayload: OpenEnum {}
 extension Components.Schemas.ClaudeUsageProviderSnapshot.ProviderPayload: OpenEnum {}
 extension Components.Schemas.ClaudeUsageProviderSnapshot.KindPayload: OpenEnum {}
 extension Components.Schemas.CodexUsageProviderSnapshot.ProviderPayload: OpenEnum {}

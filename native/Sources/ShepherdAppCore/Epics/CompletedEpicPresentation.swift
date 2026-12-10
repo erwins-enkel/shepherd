@@ -546,6 +546,10 @@ public enum CompletedEpicsBand {
         epics.filter { CompletedEpicStatus($0, landing: landing.contains(key($0))).needsOperator }.count
     }
 
+    /// The band always leads the herd; it folds itself away while Shepherd lands on its own, until
+    /// the operator picks a side with the toggle.
+    public static func collapsedByDefault(waiting: Int) -> Bool { waiting == 0 }
+
     public static func title(count: Int) -> String { L.t("integrated_epics_band_title", String(count)) }
 
     public static func waitingLabel(_ count: Int) -> String {

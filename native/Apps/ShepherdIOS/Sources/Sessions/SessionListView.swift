@@ -310,8 +310,9 @@ struct SessionListView: View {
                         .foregroundStyle(SessionListStyle.amber).accessibilityAddTraits(.isHeader)
                         .listRowBackground(SessionListStyle.background).listRowSeparator(.hidden)
                 }
-                // An epic that waits on the operator leads the list; otherwise the band trails it.
-                if band.onTop, lens != .done, lens != .owed {
+                // The band leads the list in every landing state (#4288), so an epic Shepherd is still
+                // landing sits above the queued work that waits for it.
+                if lens != .done, lens != .owed {
                     completedEpicsSection(band, now: now)
                     IOSSucceededEpicsSection(owners: hub?.connected ?? [app], repos: activeRepos, now: now)
                 }
@@ -402,10 +403,6 @@ struct SessionListView: View {
                     if let hub, hub.connected.count > 1 { IOSMergedNextRows(hub: hub, repos: activeRepos, select: selectRow) }
                     else { IOSUpNextRows(model: queues, repos: activeRepos, filter: .of([app]), select: select) }
                 case .owed: IOSMergedOwedRows(rows: presentation.owed, owners: hub?.models ?? [:], fallback: app, showServers: (hub?.connected.count ?? 1) > 1, select: selectRow)
-                }
-                if !band.onTop, lens != .done, lens != .owed {
-                    completedEpicsSection(band, now: now)
-                    IOSSucceededEpicsSection(owners: hub?.connected ?? [app], repos: activeRepos, now: now)
                 }
             }
             .confirmationDialog(Text(verbatim: pendingLand?.confirmation.prompt ?? ""),
@@ -856,7 +853,6 @@ extension SessionListView {
     fileprivate struct EpicsBand {
         let rows: [EpicToLand]
         let waiting: Int
-        var onTop: Bool { waiting > 0 }
     }
 
     /// The land confirmation, bound to the server and row it was opened for.
@@ -888,7 +884,7 @@ extension SessionListView {
     @ViewBuilder
     fileprivate func completedEpicsSection(_ band: EpicsBand, now: Int) -> some View {
         if !band.rows.isEmpty {
-            let collapsed = epicsBandCollapsed ?? !band.onTop
+            let collapsed = epicsBandCollapsed ?? CompletedEpicsBand.collapsedByDefault(waiting: band.waiting)
             IOSCompletedEpicsHeader(count: band.rows.count, waiting: band.waiting, collapsed: collapsed,
                 toggle: { epicsBandCollapsed = !collapsed }, explain: { showingEpicsHelp = true })
                 .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 10))

@@ -243,6 +243,16 @@ struct CompletedEpicsBandTests {
         #expect(CompletedEpicsBand.waiting([ready], landing: [key]) == 0)
     }
 
+    @Test func bandFoldsAwayOnlyWhileNothingWaitsOnTheOperator() throws {
+        // The band always leads the herd (#4288); in-flight landings start collapsed, a turn opens it.
+        let checking = try F.epic(parent: 2, ["landingChecks": "pending"])
+        let ready = try F.epic(parent: 4, ["landingReady": true])
+        #expect(CompletedEpicsBand.collapsedByDefault(waiting: CompletedEpicsBand.waiting([checking])))
+        #expect(!CompletedEpicsBand.collapsedByDefault(waiting: CompletedEpicsBand.waiting([checking, ready])))
+        #expect(CompletedEpicsBand.collapsedByDefault(
+            waiting: CompletedEpicsBand.waiting([ready], landing: [CompletedEpicsBand.key(ready)])))
+    }
+
     @Test func agoMatchesTheWebsFormat() {
         #expect(CompletedEpicsBand.ago(45_000) == "45s")
         #expect(CompletedEpicsBand.ago(12 * 60_000) == "12m")

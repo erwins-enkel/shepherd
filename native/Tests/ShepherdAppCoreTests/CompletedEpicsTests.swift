@@ -413,4 +413,177 @@ struct CompletedEpicsModelTests {
         #expect(await probe.landed == [16])
     }
 }
+
+@Suite(.serialized) @MainActor
+struct CompletedEpicsOutcomeTests {
+    private typealias F = CompletedEpicFixtures
+
+    private func eventually(_ condition: () async -> Bool) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !(await condition()), ContinuousClock.now < deadline { await Task.yield() }
+        return await condition()
+    }
+
+    @Test func successesLeaveLandingAndSortBySuccessTime() async throws {
+        let old = try F.epic(parent: 1)
+        let closed = try F.epic(parent: 2, ["outcome": "closed-unlanded"])
+        let landed = try F.epic(parent: 3, ["outcome": "landed", "succeededAt": 1_800_000_001_000])
+        let incremental = try F.epic(parent: 4, ["outcome": "incremental"])
+        let model = CompletedEpicsModel(api: .init(list: { [incremental, old, closed, landed] }))
+        defer { model.teardown() }
+        await model.refresh()
+        #expect(model.landingEpics.map(\.parentIssueNumber) == [1, 2])
+        #expect(model.succeededEpics.map(\.parentIssueNumber) == [3, 4])
+        #expect(!EpicOutcomeRow.isSucceeded(closed))
+        #expect(!EpicOutcomeRow.isSucceeded(old))
+    }
+
+    @Test func acknowledgeWaitsForOKAndCoalescesDuplicates() async throws {
+        let epic = try F.epic(["outcome": "landed"])
+        let gate = OutcomeGate()
+        let model = CompletedEpicsModel(api: .init(list: { [epic] }, acknowledge: { _, _ in try await gate.send() }))
+        defer { model.teardown() }
+        await model.refresh()
+        model.acknowledge(epic)
+        model.acknowledge(epic)
+        #expect(model.epics.count == 1)
+        #expect(model.acknowledging == [CompletedEpicsBand.key(epic)])
+        #expect(await eventually { await gate.calls == 1 })
+        #expect(model.epics.count == 1)
+        await gate.finish()
+        #expect(await eventually { model.epics.isEmpty && model.acknowledging.isEmpty })
+        #expect(model.history == nil)
+    }
+
+    @Test func failedAcknowledgeKeepsTheRowAndCanRetry() async throws {
+        let epic = try F.epic(["outcome": "incremental"])
+        let model = CompletedEpicsModel(api: .init(list: { [epic] }, acknowledge: { _, _ in throw ShepherdError.notFound }))
+        defer { model.teardown() }
+        await model.refresh()
+        model.acknowledge(epic)
+        #expect(await eventually { !model.acknowledgeFailed.isEmpty })
+        #expect(model.epics.count == 1)
+        #expect(model.acknowledging.isEmpty)
+        model.acknowledge(epic)
+        #expect(model.acknowledgeFailed.isEmpty)
+        #expect(await eventually { !model.acknowledgeFailed.isEmpty })
+    }
+
+    @Test func pendingMigrationsUseTheirEndpointAndHistoryRereads() async throws {
+        let epic = try F.epic(["outcome": "landed", "migrationPaths": ["001.sql"]])
+        let gate = OutcomeGate()
+        let model = CompletedEpicsModel(api: .init(list: { [epic] },
+            ackMigrations: { _, _ in try await gate.send() },
+            acknowledge: { _, _ in Issue.record("must acknowledge migrations instead") }, history: { [epic] }))
+        defer { model.teardown() }
+        await model.loadHistory()
+        #expect(model.history?.count == 1)
+        model.acknowledge(epic)
+        #expect(await eventually { await gate.calls == 1 })
+        await gate.finish()
+        #expect(await eventually { model.acknowledging.isEmpty })
+        #expect(model.history == nil)
+        await model.loadHistory()
+        #expect(model.history?.count == 1)
+    }
+
+    @Test func historyLoadsFailsAndRecognisesAnOlderServer() async throws {
+        let epic = try F.epic(["outcome": "closed-unlanded"])
+        let success = CompletedEpicsModel(api: .init(list: { [] }, history: { [epic] }))
+        await success.loadHistory()
+        #expect(success.history?.count == 1)
+        #expect(!success.historyFailed && !success.historyUnsupported)
+        success.teardown()
+        let failure = CompletedEpicsModel(api: .init(list: { [] }, history: { throw ShepherdError.transport("offline") }))
+        await failure.loadHistory()
+        #expect(failure.historyFailed && !failure.historyUnsupported)
+        failure.teardown()
+        let older = CompletedEpicsModel(api: .init(list: { [] }, history: { throw ShepherdError.notFound }))
+        await older.loadHistory()
+        #expect(older.historyFailed && older.historyUnsupported)
+        older.teardown()
+    }
+
+    @Test func historyCoalescesAndDropsResultsAfterTeardown() async throws {
+        let gate = OutcomeGate()
+        let model = CompletedEpicsModel(api: .init(list: { [] }, history: { try await gate.send(); return [] }))
+        let read = Task { await model.loadHistory() }
+        #expect(await eventually { await gate.calls == 1 })
+        await model.loadHistory()
+        #expect(await gate.calls == 1)
+        model.teardown()
+        await gate.finish()
+        await read.value
+        #expect(model.history == nil)
+    }
+
+    @Test func completedClearedInvalidatesAnInflightHistoryRead() async throws {
+        let epic = try F.epic(["outcome": "landed"])
+        var confirmed = epic
+        confirmed.acknowledgedAt = 1_800_000_001_000
+        let fresh = confirmed
+        let gate = OutcomeGate()
+        let model = CompletedEpicsModel(api: .init(list: { [epic] }, history: {
+            if await gate.calls == 0 { try await gate.send(); return [epic] }
+            return [fresh]
+        }))
+        defer { model.teardown() }
+        await model.refresh()
+        let read = Task { await model.loadHistory() }
+        #expect(await eventually { await gate.calls == 1 })
+        model.receive(name: "epic:completed-cleared", payload: try JSONSerialization.data(withJSONObject: [
+            "repoPath": epic.repoPath, "parentIssueNumber": epic.parentIssueNumber,
+        ]))
+        #expect(model.epics.isEmpty)
+        await gate.finish()
+        await read.value
+        #expect(model.history?.first?.acknowledgedAt == fresh.acknowledgedAt)
+    }
+
+    @Test func lateAcknowledgeAfterTeardownCannotChangeRows() async throws {
+        let epic = try F.epic(["outcome": "landed"])
+        let gate = OutcomeGate()
+        let model = CompletedEpicsModel(api: .init(list: { [epic] }, acknowledge: { _, _ in try await gate.send() }))
+        await model.refresh()
+        model.acknowledge(epic)
+        #expect(await eventually { await gate.calls == 1 })
+        model.teardown()
+        await gate.finish()
+        // A yield gives the resumed task its main-actor turn; the stopped model rejects it.
+        await Task.yield()
+        #expect(model.epics.count == 1)
+        #expect(model.acknowledgeFailed.isEmpty)
+    }
+
+    @Test func outcomeStringsResolveAndFactsStayTruthful() throws {
+        for fields: [String: Any?] in [
+            ["outcome": "landed"], ["outcome": "landed", "landingPrNumber": NSNull()],
+            ["outcome": "incremental"], ["outcome": "closed-unlanded"],
+        ] {
+            let epic = try F.epic(fields)
+            let row = EpicOutcomeRow(epic, now: 1_800_000_060_000)
+            for text in [row.chip, row.summary, row.ago ?? "", row.ackLabel, row.ackHint] + row.facts.flatMap({ [$0.label, $0.value] }) {
+                #expect(!text.contains("succeeded_epics_") && !text.contains("epic_history_"))
+                #expect(!text.contains("%@") && !text.contains("$@"))
+            }
+            #expect(row.issueURL?.absoluteString == "https://github.com/acme/widgets/issues/15")
+            #expect(row.canAck == row.succeeded)
+            #expect(row.facts.count == (row.succeeded ? 2 : 1))
+        }
+        let confirmed = EpicOutcomeRow(try F.epic(["outcome": "landed", "acknowledgedAt": 1_800_000_001_000]), now: 1_800_000_060_000)
+        #expect(!confirmed.canAck)
+        #expect(confirmed.facts[1].value != L.t("epic_history_unconfirmed"))
+    }
+}
+
+actor OutcomeGate {
+    private(set) var calls = 0
+    private var continuation: CheckedContinuation<Void, any Error>?
+    func send() async throws {
+        calls += 1
+        try await withCheckedThrowingContinuation { continuation = $0 }
+    }
+    func finish() { continuation?.resume(); continuation = nil }
+}
+
 }

@@ -27,6 +27,45 @@ const OUT = join(ROOT, "native", "Sources", "ShepherdAppCore", "Resources");
  * Core: the shell — window, welcome, login, first run, session list, detail
  * header, shared status and effort labels.
  */
+// iOS completed success confirmation and finished-epic history (#3856).
+export const KEYS_IOS_EPIC_OUTCOMES: readonly string[] = [
+  "epic_history_closed_body",
+  "epic_history_closed_chip",
+  "epic_history_completed_label",
+  "epic_history_confirmed_label",
+  "epic_history_done_label",
+  "epic_history_empty",
+  "epic_history_failed",
+  "epic_history_unconfirmed",
+  "herd_done_view_epics",
+  "herd_done_view_label",
+  "herd_done_view_sessions",
+  "succeeded_epics_ack",
+  "succeeded_epics_ack_busy",
+  "succeeded_epics_ack_failed",
+  "succeeded_epics_ack_hint",
+  "succeeded_epics_ack_migrations",
+  "succeeded_epics_acked_toast",
+  "succeeded_epics_ago",
+  "succeeded_epics_band_summary",
+  "succeeded_epics_band_title",
+  "succeeded_epics_children_heading",
+  "succeeded_epics_chip",
+  "succeeded_epics_help_confirm",
+  "succeeded_epics_help_not",
+  "succeeded_epics_help_not_label",
+  "succeeded_epics_help_scope",
+  "succeeded_epics_help_scope_label",
+  "succeeded_epics_help_summary",
+  "succeeded_epics_help_title",
+  "succeeded_epics_path_closed",
+  "succeeded_epics_path_no_landing",
+  "succeeded_epics_path_tasks_incremental",
+  "succeeded_epics_short_incremental",
+  "succeeded_epics_short_landed",
+  "succeeded_epics_short_landed_nonum",
+];
+
 export const KEYS_PAIRING: readonly string[] = [
   "native_pairing_camera_denied",
   "native_pairing_connect",
@@ -3174,6 +3213,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_HERD,
   ...KEYS_IOS_EPICS,
   ...KEYS_EPICS_TO_LAND,
+  ...KEYS_IOS_EPIC_OUTCOMES,
   ...KEYS_PLAN,
   ...KEYS_IOS_PLAN,
   ...KEYS_IOS_ASK,

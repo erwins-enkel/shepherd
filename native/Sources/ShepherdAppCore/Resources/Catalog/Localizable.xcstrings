@@ -7028,6 +7028,142 @@
         }
       }
     },
+    "epic_history_closed_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Epic-Issue wurde geschlossen, bevor sein Landing-PR gemergt war – das zählt nicht als Erfolg."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The epic issue closed before its landing PR merged — not counted as a success."
+          }
+        }
+      }
+    },
+    "epic_history_closed_chip": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OHNE LANDING GESCHLOSSEN"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLOSED WITHOUT LANDING"
+          }
+        }
+      }
+    },
+    "epic_history_completed_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgeschlossen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed"
+          }
+        }
+      }
+    },
+    "epic_history_confirmed_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestätigt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmed"
+          }
+        }
+      }
+    },
+    "epic_history_done_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilaufgaben fertig"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sub-tasks done"
+          }
+        }
+      }
+    },
+    "epic_history_empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine abgeschlossenen Epics."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No finished epics yet."
+          }
+        }
+      }
+    },
+    "epic_history_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgeschlossene Epics konnten nicht geladen werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the finished epics."
+          }
+        }
+      }
+    },
+    "epic_history_unconfirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nicht bestätigt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not confirmed yet"
+          }
+        }
+      }
+    },
     "epic_hold_epic_claim_orphaned": {
       "comment": "%1$@ = num",
       "extractionState": "manual",
@@ -10609,6 +10745,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show finished (archived) sessions and their recaps"
+          }
+        }
+      }
+    },
+    "herd_done_view_epics": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epics"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epics"
+          }
+        }
+      }
+    },
+    "herd_done_view_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fertig-Ansicht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done view"
+          }
+        }
+      }
+    },
+    "herd_done_view_sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessions"
           }
         }
       }
@@ -45430,6 +45617,422 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open session"
+          }
+        }
+      }
+    },
+    "succeeded_epics_ack": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschluss bestätigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm completion"
+          }
+        }
+      }
+    },
+    "succeeded_epics_ack_busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird bestätigt…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirming…"
+          }
+        }
+      }
+    },
+    "succeeded_epics_ack_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschluss konnte nicht bestätigt werden – bitte erneut versuchen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't confirm the completion — try again"
+          }
+        }
+      }
+    },
+    "succeeded_epics_ack_hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "quittiert nur · kein Merge, keine Freigabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "acknowledges only · no merge, no approval"
+          }
+        }
+      }
+    },
+    "succeeded_epics_ack_migrations": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Migrationen & Abschluss bestätigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm migrations & completion"
+          }
+        }
+      }
+    },
+    "succeeded_epics_acked_toast": {
+      "comment": "%1$@ = number",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epic #%1$@ bestätigt – zu finden unter Fertig → Epics"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epic #%1$@ confirmed — find it under Done → Epics"
+          }
+        }
+      }
+    },
+    "succeeded_epics_ago": {
+      "comment": "%1$@ = ago",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "abgeschlossen vor %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "completed %1$@ ago"
+          }
+        }
+      }
+    },
+    "succeeded_epics_band_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In main gelandet. Jedes Epic bleibt hier, bis du den Abschluss bestätigst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Landed in main. Each epic stays here until you confirm its completion."
+          }
+        }
+      }
+    },
+    "succeeded_epics_band_title": {
+      "comment": "%1$@ = count",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erfolgreich abgeschlossen (%1$@)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Successfully completed (%1$@)"
+          }
+        }
+      }
+    },
+    "succeeded_epics_children_heading": {
+      "comment": "%1$@ = included, %2$@ = total",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In main · %1$@ von %2$@ Teilaufgaben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In main · %1$@ of %2$@ sub-tasks"
+          }
+        }
+      }
+    },
+    "succeeded_epics_chip": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ERFOLGREICH ABGESCHLOSSEN"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SUCCESSFULLY COMPLETED"
+          }
+        }
+      }
+    },
+    "succeeded_epics_help_confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hält fest, dass du den Erfolg gesehen hast. Danach verlässt das Epic diese Ansicht; unter Fertig → Epics bleibt es mit Zeitpunkt, Issues und PRs."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Records that you saw the success. The epic then leaves this view; Done → Epics keeps it with its time, issues and PRs."
+          }
+        }
+      }
+    },
+    "succeeded_epics_help_not": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Epic öffnen oder ansehen, neu laden, das Gerät wechseln oder eine zugehörige Session archivieren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opening or viewing the epic, reloading, switching devices, or archiving a related session."
+          }
+        }
+      }
+    },
+    "succeeded_epics_help_not_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Bestätigung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not a confirmation"
+          }
+        }
+      }
+    },
+    "succeeded_epics_help_scope": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Bestätigung mergt nichts und gibt nichts frei. Folgende Epics laufen so oder so weiter."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirming merges nothing and approves nothing. Following epics keep running either way."
+          }
+        }
+      }
+    },
+    "succeeded_epics_help_scope_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Freigabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No approval"
+          }
+        }
+      }
+    },
+    "succeeded_epics_help_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier erscheint ein Epic, sobald es wirklich fertig ist: Sein Landing-PR ist in main gemergt, oder bei einem inkrementellen Epic wurde jede Teilaufgabe einzeln gemergt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An epic shows here once it is really done: its landing PR merged into main, or every sub-task of an incremental epic merged on its own."
+          }
+        }
+      }
+    },
+    "succeeded_epics_help_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erfolgreich abgeschlossene Epics"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Successfully completed epics"
+          }
+        }
+      }
+    },
+    "succeeded_epics_path_closed": {
+      "comment": "%1$@ = number",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epic #%1$@ geschlossen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Epic #%1$@ closed"
+          }
+        }
+      }
+    },
+    "succeeded_epics_path_no_landing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kein Landing-PR nötig"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no landing PR needed"
+          }
+        }
+      }
+    },
+    "succeeded_epics_path_tasks_incremental": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilaufgaben einzeln in main gemergt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sub-tasks merged into main one by one"
+          }
+        }
+      }
+    },
+    "succeeded_epics_short_incremental": {
+      "comment": "%1$@ = total",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ Teilaufgaben einzeln in main gemergt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ sub-tasks merged into main one by one"
+          }
+        }
+      }
+    },
+    "succeeded_epics_short_landed": {
+      "comment": "%1$@ = done, %2$@ = total, %3$@ = number",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@/%2$@ Teilaufgaben · Landing-PR #%3$@ gemergt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@/%2$@ sub-tasks · landing PR #%3$@ merged"
+          }
+        }
+      }
+    },
+    "succeeded_epics_short_landed_nonum": {
+      "comment": "%1$@ = done, %2$@ = total",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@/%2$@ Teilaufgaben · in main gelandet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@/%2$@ sub-tasks · landed in main"
           }
         }
       }

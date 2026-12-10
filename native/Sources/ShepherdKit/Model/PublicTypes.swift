@@ -20,6 +20,8 @@ public typealias SessionConnection = Components.Schemas.SessionConnection
 public typealias RemoteSessionsEvent = Components.Schemas.RemoteSessionsEvent
 public typealias InstanceIdentity = Components.Schemas.InstanceIdentity
 public typealias InstancePlatform = Components.Schemas.InstancePlatform
+// A session's in-progress or held CLI handoff (#3987).
+public typealias ProviderHandoffStatus = Components.Schemas.ProviderHandoffStatus
 
 // The closed enum each named open enum splits off (see OpenEnum.swift).
 // Switch on `<wrapper>.known` and get one of these back.

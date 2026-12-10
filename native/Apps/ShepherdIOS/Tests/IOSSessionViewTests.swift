@@ -20,6 +20,23 @@ final class IOSSessionViewTests: XCTestCase {
         }
     }
 
+    /// #3998: an uncertain handoff with gaps stays one line until opened, then wraps its notes and
+    /// gaps inside a phone width instead of clipping them.
+    func testProviderHandoffStripExpandsToWrappedNotesAndGaps() {
+        let handoff = ProviderHandoffStatus(id: "h1", phase: .init(known: .uncertain), sourceProvider: .claude,
+            targetProvider: .codex, gaps: ["git:dirty", "plan:changed"], omitted: 0)
+        let copy = ProviderHandoffCopy(handoff)
+        func height(expanded: Bool) -> CGFloat {
+            let host = UIHostingController(rootView: IOSProviderHandoffStrip(copy: copy, expanded: expanded))
+            host.loadViewIfNeeded()
+            return host.sizeThatFits(in: CGSize(width: 320, height: 2000)).height
+        }
+        let collapsed = height(expanded: false)
+        XCTAssertGreaterThanOrEqual(collapsed, 32)
+        XCTAssertLessThan(collapsed, 60)
+        XCTAssertGreaterThan(height(expanded: true), collapsed * 3)
+    }
+
     func testPhoneMovesLiveLensesAndReposToBottomAndPanelLensesToMenu() {
         for sizeClass: UserInterfaceSizeClass? in [.compact, nil] {
             let layout = IOSSessionListLayout(sizeClass: sizeClass)

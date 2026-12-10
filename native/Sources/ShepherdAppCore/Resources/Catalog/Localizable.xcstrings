@@ -9867,6 +9867,57 @@
         }
       }
     },
+    "handoff_gaps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontextlücken"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Context gaps"
+          }
+        }
+      }
+    },
+    "handoff_git_gap": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Worktree-Zustand ließ sich nicht prüfen. Änderungen vor dem Bearbeiten kontrollieren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The worktree state could not be verified. Inspect changes before editing."
+          }
+        }
+      }
+    },
+    "handoff_observed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auftragszustellung beobachtet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task delivery observed"
+          }
+        }
+      }
+    },
     "handoff_partial": {
       "extractionState": "manual",
       "localizations": {
@@ -9880,6 +9931,262 @@
           "stringUnit": {
             "state": "translated",
             "value": "Context is partly available. Check the gaps before continuing dependent work."
+          }
+        }
+      }
+    },
+    "handoff_paused": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übergabe pausiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handoff paused"
+          }
+        }
+      }
+    },
+    "handoff_phase_bootstrap": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zielagent wird gestartet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Target agent starting"
+          }
+        }
+      }
+    },
+    "handoff_phase_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übergabe fehlgeschlagen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handoff failed"
+          }
+        }
+      }
+    },
+    "handoff_phase_pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auftrag wartet auf Zustellung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task awaiting delivery"
+          }
+        }
+      }
+    },
+    "handoff_phase_preparing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontext wird erfasst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collecting context"
+          }
+        }
+      }
+    },
+    "handoff_phase_sent": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auftrag gesendet, Empfang wird geprüft"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task sent, checking receipt"
+          }
+        }
+      }
+    },
+    "handoff_phase_stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quellagent gestoppt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source agent stopped"
+          }
+        }
+      }
+    },
+    "handoff_phase_uncertain": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auftragszustellung unklar"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task delivery uncertain"
+          }
+        }
+      }
+    },
+    "handoff_plan_gap": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der aktuelle Plan weicht vom geprüften Plan ab. Seine Freigabe prüfen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current plan differs from the reviewed plan. Check its approval."
+          }
+        }
+      }
+    },
+    "handoff_route": {
+      "comment": "%1$@ = source, %2$@ = target",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von %1$@ zu %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %1$@ to %2$@"
+          }
+        }
+      }
+    },
+    "handoff_source_unchanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Quellagent blieb unverändert und kann weiter genutzt werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The source agent was left unchanged. You can continue using it."
+          }
+        }
+      }
+    },
+    "handoff_storage_gap": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Belege wurden ausgelassen. Vor Verlass darauf verfügbare frühere Übergaben nachlesen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some evidence was omitted. Read available earlier handoff generations before relying on it."
+          }
+        }
+      }
+    },
+    "handoff_summary_waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zusammenfassungsmodus: Automatische Arbeit wartet auf deine nächste Anweisung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summary mode: automatic work waits for your next instruction."
+          }
+        }
+      }
+    },
+    "handoff_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontextübergabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Context handoff"
+          }
+        }
+      }
+    },
+    "handoff_transcript_gap": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das frühere Gespräch fehlt, ist gekürzt oder sein Umfang ist unbekannt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier conversation is missing, truncated or its coverage is unknown."
           }
         }
       }

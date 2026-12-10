@@ -180,6 +180,38 @@ extension CoreSeamTests {
         #expect(!updated.readyToMerge)
     }
 
+    /// #3998: a transport failure keeps the replace request's ID so confirming the same choice
+    /// again retries the same handoff; a server answer settles it, a different choice is new.
+    @Test func replaceRetriesTheSameChoiceWithItsRequestIDUntilTheServerAnswers() async throws {
+        let actions = ComposeActions(provider: .codex)
+        defer { actions.teardown() }
+        func attempt(_ id: String, _ choice: ComposeReplaceRequest, failing error: ShepherdError) async -> String? {
+            var sent: String?
+            _ = await actions.replace(id: id, choice: choice, operation: { _, request in
+                sent = request.requestId
+                throw error
+            }, select: { _ in }, isCurrent: { true })
+            return sent
+        }
+        let offline = ShepherdError.transport("offline")
+        let held = ShepherdError.conflict(code: "handoff_in_progress", message: "held")
+        let codex = ComposeReplaceRequest(agentProvider: .codex, model: "gpt-6-astra", handoffMode: .resume)
+        let first = try #require(await attempt("rid-a", codex, failing: offline))
+        #expect(await attempt("rid-a", codex, failing: offline) == first)
+        let other = await attempt("rid-a", .init(agentProvider: .claude, handoffMode: .resume), failing: offline)
+        #expect(other != nil && other != first)
+        // The newest choice is the one retained; going back to the first is a new action.
+        let back = await attempt("rid-a", codex, failing: offline)
+        #expect(back != nil && back != first && back != other)
+        // A server answer (409 held handoff) settles it: the next confirmation is a new request.
+        let answered = try #require(await attempt("rid-b", codex, failing: held))
+        let after = await attempt("rid-b", codex, failing: offline)
+        #expect(after != nil && after != answered)
+        // An explicit ID is never replaced.
+        var explicit = codex; explicit.requestId = "operator-chosen"
+        #expect(await attempt("rid-c", explicit, failing: offline) == "operator-chosen")
+    }
+
     private static func closeHeldStore(_ mode: String) throws -> (SessionStore, URLSession) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ComposeCloseHeldProtocol.self]

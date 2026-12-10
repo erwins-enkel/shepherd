@@ -383,6 +383,107 @@ final class IOSEpicGroupingTests: XCTestCase {
             [try drainStatus(parent: nil)])], selectedRepos: []).epicGroups.isEmpty)
     }
 
+    private func sentEpic(parent: Int = 200, elsewhere: [(issue: Int, machine: String, session: String?)]) throws -> Epic {
+        let children = elsewhere.map { child in
+            #"{"number":\#(child.issue),"title":"T\#(child.issue)","url":"https://github.com/o/r/issues/\#(child.issue)","order":0,"body":"","blockedBy":[],"state":"running","sessionId":null,"prNumber":null,"issueClosed":false,"integrationMerged":false,"claimed":true,"elsewhere":{"host":{"instanceId":"\#(child.machine)","name":"Mac","platform":"macos"},"sessionId":\#(child.session.map { "\"\($0)\"" } ?? "null"),"prNumber":null}}"#
+        }.joined(separator: ",")
+        return try JSONDecoder().decode(Epic.self, from: Data(#"""
+            {"repoPath":"/repos/app","parentIssueNumber":\#(parent),"parentTitle":"Epic","source":"native",
+            "children":[\#(children)],
+            "warnings":[],"run":{"repoPath":"/repos/app","parentIssueNumber":\#(parent),"mode":"auto","status":"running"},
+            "timing":{"startedAt":0,"pausedAt":null,"pausedMs":0,"landingStartedAt":null,"landedAt":null,"agentMs":0,"idleMs":0}}
+            """#.utf8))
+    }
+
+    private func mirrored(_ id: String, machine: String = "mac-id", issue: Int? = nil) -> Session {
+        var copy = session(id, issue: issue, repo: "/Users/kai/app")
+        copy.host = SessionHost(instanceId: machine, name: "MacBook", platform: InstancePlatform(known: .macos))
+        copy.connection = SessionConnection(state: .init(known: .connected), since: 1)
+        return copy
+    }
+
+    func testAMirroredChildTheDrainSentJoinsItsEpicByMachineAndSession() throws {
+        let coordinator = profile("coordinator")
+        var child = mirrored("m1", issue: 201)
+        child.git = GitState(state: .init(known: .open), checks: .init(known: .failure), deployConfigured: false)
+        child.git?.number = 77
+        func merged(_ remote: [Session], epics: [Epic], drain: Int? = 200,
+                    lens: HerdLens = .all) throws -> IOSMergedSessionPresentation.Snapshot {
+            var source = source(coordinator, active: [session("local", parent: 200, issue: 202)])
+            source.instanceID = "linux-id"
+            source.remote = remote
+            source.epics = epics
+            source.drain = [try drainStatus(parent: drain)]
+            return IOSMergedSessionPresentation.merge([source], selectedRepos: [], lens: lens)
+        }
+        let epic = try sentEpic(elsewhere: [(201, "mac-id", "m1")])
+        let joined = try merged([child], epics: [epic])
+        XCTAssertEqual(joined.epicGroups.count, 1)
+        let group = joined.epicGroups[0]
+        XCTAssertEqual(group.id, "\(coordinator.id):/repos/app#200")
+        XCTAssertEqual(group.rows.map(\.session.id), ["local", "m1"])
+        XCTAssertEqual(group.rows.map(\.mirrored), [false, true])
+        XCTAssertEqual(group.stages["m1"], .ciFailed, "staged by the PR state its machine reports")
+        XCTAssertEqual(group.prNumbers["m1"], 77)
+        XCTAssertFalse(joined.groups.flatMap(\.rows).contains { $0.session.id == "m1" }, "no second row")
+        XCTAssertEqual(IOSEpicPolicy.row(for: epic.children[0], group: group, rows: group.rows)?.id, group.rows[1].id)
+        XCTAssertEqual(EpicDigest(epic).child(session: "m1", host: "mac-id", issue: nil)?.number, 201)
+        XCTAssertNil(EpicDigest(epic).child(session: "m1", host: "other-id", issue: nil))
+
+        // A drain-found epic with only the sent child is one group with that member, never session-less.
+        var only = source(coordinator, active: [])
+        only.instanceID = "linux-id"; only.remote = [child]; only.epics = [epic]
+        only.drain = [try drainStatus(parent: 200)]
+        let alone = IOSMergedSessionPresentation.merge([only], selectedRepos: [])
+        XCTAssertEqual(alone.epicGroups.map(\.sessionless), [false])
+        XCTAssertEqual(alone.epicGroups[0].rows.map(\.session.id), ["m1"])
+
+        func stray(_ snapshot: IOSMergedSessionPresentation.Snapshot) -> Bool {
+            snapshot.groups.flatMap(\.rows).contains { $0.session.id == "m1" && $0.mirrored }
+                && !snapshot.epicGroups.flatMap(\.rows).contains { $0.session.id == "m1" }
+        }
+        // Another machine's session with the same ID, a start not confirmed, an archived copy and
+        // an epic the drain no longer leads all stay in the lifecycle list.
+        XCTAssertTrue(stray(try merged([mirrored("m1", machine: "other-id", issue: 201)], epics: [epic])))
+        XCTAssertTrue(stray(try merged([child], epics: [try sentEpic(elsewhere: [(201, "mac-id", nil)])])))
+        XCTAssertTrue(stray(try merged([child], epics: [epic], drain: nil)))
+        XCTAssertTrue(stray(try merged([child], epics: [])))
+        var archived = child
+        archived.status = .init(known: .archived)
+        XCTAssertFalse(try merged([archived], epics: [epic]).epicGroups.flatMap(\.rows).contains { $0.session.id == "m1" })
+        // A plain issue-number match on another machine never groups.
+        XCTAssertTrue(stray(try merged([mirrored("m1", issue: 202)], epics: [try sentEpic(elsewhere: [(201, "mac-id", "m9")])])))
+    }
+
+    func testADirectlyConnectedMachinesOwnSentChildJoinsTheCoordinatorsEpicOnce() throws {
+        let linux = profile("coordinator"), mac = profile("macbook")
+        var coordinator = source(linux, active: [])
+        coordinator.instanceID = "linux-id"
+        coordinator.remote = [mirrored("m1", issue: 201)]
+        coordinator.epics = [try sentEpic(elsewhere: [(201, "mac-id", "m1")])]
+        coordinator.drain = [try drainStatus(parent: 200)]
+        var own = session("m1", issue: 201, repo: "/Users/kai/app")
+        own.status = .init(known: .blocked)
+        var macbook = IOSMergedSessionPresentation.Source(profile: mac, groups: [.init(stage: .active, sessions: [own])],
+            sessions: [own], rendered: [own], git: [:], finished: [], owed: [])
+        macbook.instanceID = "mac-id"
+        // The same session ID on a machine the epic did not send it to stays put.
+        var bystander = IOSMergedSessionPresentation.Source(profile: profile("bystander"),
+            groups: [.init(stage: .active, sessions: [own])], sessions: [own], rendered: [own], git: [:], finished: [], owed: [])
+        bystander.instanceID = "third-id"
+        for order in [[coordinator, macbook, bystander], [macbook, bystander, coordinator]] {
+            let merged = IOSMergedSessionPresentation.merge(order, selectedRepos: [])
+            XCTAssertEqual(merged.epicGroups.count, 1)
+            let group = merged.epicGroups[0]
+            XCTAssertEqual(group.profile.id, linux.id, "the group belongs to the server leading the epic")
+            XCTAssertEqual(group.rows.map(\.session.id), ["m1"])
+            XCTAssertEqual(group.rows[0].profile.id, mac.id, "it opens through its own machine")
+            XCTAssertFalse(group.rows[0].mirrored)
+            XCTAssertEqual(group.cues.blocked, 1)
+            XCTAssertEqual(merged.groups.flatMap(\.rows).filter { $0.session.id == "m1" }.map(\.profile.id), [order.first { $0.instanceID == "third-id" }!.profile.id])
+        }
+    }
+
     func testDirectoryShowsASessionlessGroupOnlyForAConfirmedRunningOrPausedEpic() async throws {
         URLProtocol.registerClass(IOSMultiServerFixtureTransport.self)
         let launch = try IOSLaunchEnvironment(configuration: .init(isIsolated: true))

@@ -145,9 +145,9 @@ struct IOSRepoSettingsContent: View {
                 .id(Target.reviewFeedbackMode).accessibilityFocused($focused, equals: .reviewFeedbackMode)
             Text(L.t("reposettings_review_feedback_desc")).font(.caption).foregroundStyle(.secondary)
             if lightweight { Text(L.t("automation_lightweight_unavailable")).font(.caption) }
-            Toggle(L.t("reposettings_review_resolve_name"), isOn: Binding(
-                get: { config.reviewFeedbackResolve ?? false },
-                set: { value in Task { await control.save(.init(reviewFeedbackResolve: value)) } }))
+            IOSReviewResolveToggle(isOn: config.reviewFeedbackResolve ?? false) { value in
+                Task { await control.save(.init(reviewFeedbackResolve: value)) }
+            }
                 .disabled(disabled || mode == "off")
                 .id(Target.reviewFeedbackResolve).accessibilityFocused($focused, equals: .reviewFeedbackResolve)
             Text(L.t(mode == "off" ? "reposettings_review_resolve_needs_feedback" : "reposettings_review_resolve_desc"))

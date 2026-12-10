@@ -37,6 +37,34 @@ enum IOSReviewFeedbackSettings {
         default: L.t("reposettings_review_feedback_autopilot")
         }
     }
+    /// The web's resolve explanation (tooltips/explanations.ts::reviewFeedbackResolveExplanation),
+    /// shown before switching resolve on: the reply is public and posted under the GitHub account.
+    static var resolveExplanation: String {
+        let sections: [(StaticString, StaticString)] = [
+            ("tooltip_review_resolve_what", "tooltip_review_resolve_what_body"),
+            ("tooltip_review_resolve_when", "tooltip_review_resolve_when_body"),
+            ("tooltip_review_resolve_cost", "tooltip_review_resolve_cost_body"),
+            ("tooltip_review_resolve_resume", "tooltip_review_resolve_resume_body"),
+        ]
+        return ([L.t("tooltip_review_resolve_summary")] + sections.map { L.t($0.0) + ": " + L.t($0.1) })
+            .joined(separator: "\n\n")
+    }
+}
+
+/// Resolve toggle for both settings surfaces. Switching on asks first (#4183); switching off doesn't.
+struct IOSReviewResolveToggle: View {
+    let isOn: Bool
+    let set: (Bool) -> Void
+    @State private var confirming = false
+
+    var body: some View {
+        Toggle(L.t("reposettings_review_resolve_name"), isOn: Binding(
+            get: { isOn }, set: { value in if value { confirming = true } else { set(false) } }))
+            .alert(L.t("tooltip_review_resolve_title"), isPresented: $confirming) {
+                Button(L.t("reposettings_review_resolve_name")) { set(true) }
+                Button(L.t("common_cancel"), role: .cancel) {}
+            } message: { Text(verbatim: IOSReviewFeedbackSettings.resolveExplanation) }
+    }
 }
 
 /// Shared immediate-save and project-draft editor. The owner supplies write permission and

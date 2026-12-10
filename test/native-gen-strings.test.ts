@@ -51,6 +51,7 @@ import {
   KEYS_IOS_SERVER_UPDATE,
   KEYS_IOS_COMMAND_BAR,
   KEYS_IOS_ORIGIN_FILTER,
+  KEYS_PROVIDER_HANDOFF,
   placeholderOrder,
 } from "../native/scripts/gen-strings";
 
@@ -295,6 +296,7 @@ describe("gen-strings manifest", () => {
     KEYS_IOS_SERVER_UPDATE,
     KEYS_IOS_COMMAND_BAR,
     KEYS_IOS_ORIGIN_FILTER,
+    KEYS_PROVIDER_HANDOFF,
   ];
 
   test("iOS ended-session overlay reuses the web resume and reconnect copy", () => {

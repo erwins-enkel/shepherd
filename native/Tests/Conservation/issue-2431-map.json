@@ -13130,7 +13130,12 @@
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientGhGrantsTests.swift\",\"ShepherdClientGhGrantsTests\",\"snapshotAnswerAndRevokeUseTypedRoutes() async throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientGhGrantsTests.swift\",\"ShepherdClientGhGrantsTests\",\"staleAnswerIsDoneButCodedFailuresPreserveDetails() async throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientGhGrantsTests.swift\",\"ShepherdClientGhGrantsTests\",\"revokeNeverTreats404AsSuccess() async throws\"]",
-    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientGhGrantsTests.swift\",\"ShepherdClientGhGrantsTests\",\"grantEventsPatchLocalAndMirroredSessions() throws\"]"
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientGhGrantsTests.swift\",\"ShepherdClientGhGrantsTests\",\"grantEventsPatchLocalAndMirroredSessions() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeModelCoreTests.swift\",\"CoreSeamTests.ComposeModelTests\",\"replaceRetriesTheSameChoiceWithItsRequestIDUntilTheServerAnswers() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ProviderHandoffCopyTests.swift\",\"CoreSeamTests.ProviderHandoffCopyTests\",\"phasesRouteAndWaitingNotesFollowTheWeb()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ProviderHandoffCopyTests.swift\",\"CoreSeamTests.ProviderHandoffCopyTests\",\"uncertainOrFailedDeliveryWarnsAndSaysItIsNeverReplayed()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ProviderHandoffCopyTests.swift\",\"CoreSeamTests.ProviderHandoffCopyTests\",\"gapsCollapseToTheirExplanationsOnce()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ProviderHandoffCopyTests.swift\",\"CoreSeamTests.ProviderHandoffCopyTests\",\"anUnknownPhaseReadsAsPausedAndStillWaiting() throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",
@@ -13217,6 +13222,7 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSGhGrantTests.swift\",\"IOSGhGrantTests\",\"testBusyAnswerAndNewRequestRaceCannotClearTheNewRequest() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSGhGrantTests.swift\",\"IOSGhGrantTests\",\"testRevokeFailureFallbackAndTeardownFenceLateWork() async\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSGhGrantTests.swift\",\"IOSGhGrantTests\",\"testRenderStripAndChipFixtures() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSGhGrantTests.swift\",\"IOSGhGrantTests\",\"testLiveExtensionsKeepServerClientsAndMirroredSessionOwnership() async throws\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSGhGrantTests.swift\",\"IOSGhGrantTests\",\"testLiveExtensionsKeepServerClientsAndMirroredSessionOwnership() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testProviderHandoffStripExpandsToWrappedNotesAndGaps()\"]"
   ]
 }

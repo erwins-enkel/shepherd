@@ -2,7 +2,7 @@ import Foundation
 import ShepherdKit
 import Testing
 @testable import ShepherdAppCore
-
+extension CoreSeamTests {
 /// #3998: the iOS handoff strip reads the web's `ProviderHandoffStatus.svelte` copy.
 @Suite struct ProviderHandoffCopyTests {
     private static func handoff(_ phase: ProviderHandoffStatus.PhasePayload, gaps: [String] = [],
@@ -52,4 +52,5 @@ import Testing
         #expect(copy.notes == [L.t("handoff_waiting")])
         #expect(copy.tone == .attention)
     }
+}
 }

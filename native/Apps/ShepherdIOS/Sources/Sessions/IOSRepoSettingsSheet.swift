@@ -122,6 +122,7 @@ struct IOSRepoSettingsContent: View {
                         }
                     }.disabled(!control.writable || control.busy)
                         .id(Target.mergeMode).accessibilityFocused($focused, equals: .mergeMode)
+                    stewardDefer(config)
                 }
                 if config.noPrCi == true && !config.mergeWithoutCi && !RepoSettingsForm.isLightweight(config) {
                     Section(L.t("automation_no_pr_ci_title")) { Text(L.t("automation_no_pr_ci_body")) }
@@ -129,6 +130,23 @@ struct IOSRepoSettingsContent: View {
             } else if control.error == nil { ProgressView(L.t("common_loading")) }
             if control.busy && control.config != nil { ProgressView(L.t("common_loading")) }
         }
+    }
+
+    /// #4146 (iOS #4189): leave a PR's rebase / CI fixes to Claude's PR Steward while it watches.
+    /// Off by default; needs GitHub, so a lightweight repo shows it locked and off.
+    private func stewardDefer(_ config: RepoConfig) -> some View {
+        let lightweight = RepoSettingsForm.isLightweight(config)
+        return Toggle(isOn: Binding(get: { config.claudeShipStewardDefer && !lightweight },
+                                    set: { value in Task { await control.save(.init(claudeShipStewardDefer: value)) } })) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L.t("automation_claude_ship_steward_defer_name"))
+                Text(L.t(lightweight ? "automation_lightweight_unavailable" : "automation_claude_ship_steward_defer_desc"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .disabled(!control.writable || control.busy || lightweight)
+        .id(Target.stewardDefer).accessibilityFocused($focused, equals: .stewardDefer)
+        .accessibilityIdentifier("repo-claude-ship-steward-defer")
     }
 
     private func review(_ config: RepoConfig) -> some View {

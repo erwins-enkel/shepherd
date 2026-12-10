@@ -59,6 +59,8 @@
 "assistant_chat_send" = "Senden";
 "automation_automerge_desc" = "Fertige PRs automatisch mergen (vorher rebasen & erneut prüfen).";
 "automation_automerge_name" = "Voll-Auto-Merge";
+"automation_claude_ship_steward_defer_desc" = "Solange PR Steward einen PR beobachtet, schickt Shepherd keinen Rebase- oder CI-Fix-Steer, damit nur ein Agent pusht. Entfernst du das Label claude-pr-steward-watching, laufen sie wieder. Nötig außerhalb des GitHub-App-Modus.";
+"automation_claude_ship_steward_defer_name" = "Korrekturen Claudes PR Steward überlassen";
 "automation_coding_cli_inherit" = "Erben (globaler Standard)";
 "automation_coding_cli_label" = "Coding-CLI";
 "automation_default_effort_inherit" = "erben (globaler Standard)";
@@ -126,6 +128,8 @@
 "automerge_state_rebase_cap" = "Rebase-Limit erreicht, Eingriff nötig";
 "automerge_state_rebasing" = "Rebase auf main…";
 "automerge_state_stacked" = "Gestapelter PR, manuell mergen";
+"automergebanner_steward_behind" = "der PR liegt hinter seiner Basis, und Shepherd rebased ihn nicht, solange PR Steward ihn beobachtet. Aktualisiere den Branch auf GitHub oder entferne das Label claude-pr-steward-watching";
+"automergebanner_steward_watching" = "Claudes PR Steward behebt den Konflikt oder die rote CI selbst — Shepherd hält sich raus";
 "broadcast_clear_all" = "Auswahl aufheben";
 "broadcast_confirm_send" = "Bestätigen · an %1$@ senden";
 "broadcast_failed" = "Broadcast fehlgeschlagen: keine Steers zugestellt. Ziele prüfen, dann erneut versuchen.";
@@ -194,6 +198,7 @@
 "chat_tools_one" = "1 Tool-Aufruf";
 "childrun_step_unlocks" = "Gibt frei";
 "claude_ship_badge" = "Claude Ship";
+"claude_ship_badge_deferring" = "Steward behebt";
 "claude_ship_badge_waiting" = "Wartet auf Freigabe";
 "clearmerged_confirm" = "%1$@ stilllegen";
 "clearmerged_desc" = "Diese %1$@ Sessions liegen auf gemergten Branches. Beim Stilllegen wird jeder Agent gestoppt, sein Worktree entfernt und der gemergte Branch gelöscht.";
@@ -2834,6 +2839,8 @@
 "tooltip_claude_ship_approvals_observe" = "Claude Approvals ohne Urteil beendet (Beobachtungsmodus)";
 "tooltip_claude_ship_approvals_ok" = "Claude Approvals hat freigegeben";
 "tooltip_claude_ship_approvals_waiting" = "Claude Approvals wartet auf eine menschliche Freigabe";
+"tooltip_claude_ship_deferring" = "Shepherd-Steers pausiert";
+"tooltip_claude_ship_deferring_body" = "Solange PR Steward diesen PR beobachtet, schickt Shepherd keinen Rebase- oder CI-Fix-Steer, damit nur ein Agent pusht. Entfernst du das Label claude-pr-steward-watching, laufen sie wieder.";
 "tooltip_claude_ship_doing" = "Was es gerade tut";
 "tooltip_claude_ship_review_done" = "Claude Code Review ohne Urteil beendet";
 "tooltip_claude_ship_review_failed" = "Claude Code Review hat Befunde gemeldet";

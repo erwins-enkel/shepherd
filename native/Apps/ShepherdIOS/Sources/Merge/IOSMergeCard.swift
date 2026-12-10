@@ -61,6 +61,7 @@ struct IOSMergeCard: View {
         .accessibilityLabel(L.t("prrow_aria", String(git.number ?? 0)))
         .accessibilityIdentifier("merge-card")
         .task(id: session.id) { await state.loadRepoAutopilot() }
+        .task(id: stewardWatching) { if stewardWatching { await state.loadRepoStewardDefer() } }
     }
 
     private var kind: MergeRowRules.Kind { MergeRowRules.kind(git, merging: state.merging) }
@@ -109,11 +110,25 @@ struct IOSMergeCard: View {
         }
     }
 
+    private var stewardWatching: Bool { ClaudeShipCopy.signal(git)?.stewardWatching == true }
+    /// #4189: the repo leaves this PR's rebase / CI fixes to Claude's PR Steward while it watches.
+    private var stewardDeferring: Bool {
+        ClaudeShipCopy.deferring(git, stewardDefer: state.repoStewardDefer)
+    }
+    /// Full auto-merge waits on PR Steward for this PR (#4189); the server's wait code, live.
+    private var stewardMergeWait: String? {
+        let wait = state.mergeModel.snapshot.automation.lazy
+            .compactMap { $0.waiting?.first { $0.sessionId == session.id } }.first
+        return ClaudeShipCopy.mergeWait(wait.map { $0.code.value1?.rawValue ?? $0.code.value2 ?? "" })
+    }
+
     /// Claude Ship on this PR (#4166): its review gates are not CI; amber while Claude Approvals
     /// waits on a human, which also holds full auto-merge. Tapping explains what it is doing.
     @ViewBuilder private var claudeShipChip: some View {
-        if let signal = ClaudeShipCopy.signal(git), let badge = ClaudeShipCopy.badge(git) {
-            Button { shipExplanation = IOSExplanation(explanation: ClaudeShipCopy.explanation(signal)) } label: {
+        if let signal = ClaudeShipCopy.signal(git), let badge = ClaudeShipCopy.badge(git, deferring: stewardDeferring) {
+            Button {
+                shipExplanation = IOSExplanation(explanation: ClaudeShipCopy.explanation(signal, deferring: stewardDeferring))
+            } label: {
                 Label(badge.text.uppercased(), systemImage: "info.circle")
                     .sessionFont(label: true).foregroundStyle(SessionListStyle.badgeTint(badge.tint))
                     .fixedSize(horizontal: false, vertical: true)
@@ -125,6 +140,11 @@ struct IOSMergeCard: View {
             .sheet(item: $shipExplanation) { item in
                 IOSExplanationSheet(explanation: item.explanation) { shipExplanation = nil }
             }
+        }
+        if let wait = stewardMergeWait {
+            Text(verbatim: wait).sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("merge-card-steward-wait")
         }
     }
 

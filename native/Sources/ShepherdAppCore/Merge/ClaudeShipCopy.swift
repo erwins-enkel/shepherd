@@ -21,16 +21,34 @@ public enum ClaudeShipCopy {
         }
     }
 
+    /// The repo's `claudeShipStewardDefer` rule is on and Steward watches this PR (#4146, iOS #4189):
+    /// Shepherd sends it no rebase or CI-fix steer. Removing the watching label ends it.
+    public static func deferring(_ git: GitState?, stewardDefer: Bool) -> Bool {
+        stewardDefer && signal(git)?.stewardWatching == true
+    }
+
     /// Amber while Approvals waits on a human, never red: nothing is broken. Muted otherwise.
-    public static func badge(_ git: GitState?) -> SessionBadge? {
+    /// `deferring` reads "Steward fixes"; waiting on approvals keeps the label's priority.
+    public static func badge(_ git: GitState?, deferring: Bool = false) -> SessionBadge? {
         guard let signal = signal(git) else { return nil }
         let waiting = waiting(signal)
         return .init(id: "claude-ship",
-            text: L.t(waiting ? "claude_ship_badge_waiting" : "claude_ship_badge"),
+            text: L.t(waiting ? "claude_ship_badge_waiting" : deferring ? "claude_ship_badge_deferring" : "claude_ship_badge"),
             tint: waiting ? .orange : .secondary)
     }
 
-    public static func explanation(_ signal: Components.Schemas.ClaudeShipSignal) -> RemoteExplanation {
+    /// Full auto-merge's wait reason when PR Steward owns the fix (`steward_watching`) or nobody
+    /// rebases a behind PR while it watches (`steward_behind`); nil for every other code.
+    public static func mergeWait(_ code: String?) -> String? {
+        switch code {
+        case "steward_watching": L.t("automergebanner_steward_watching")
+        case "steward_behind": L.t("automergebanner_steward_behind")
+        default: nil
+        }
+    }
+
+    public static func explanation(_ signal: Components.Schemas.ClaudeShipSignal,
+                                   deferring: Bool = false) -> RemoteExplanation {
         var rows = [L.t(signal.stewardWatching
             ? "tooltip_claude_ship_steward_watching" : "tooltip_claude_ship_steward_idle")]
         if let review = signal.codeReview {
@@ -52,6 +70,8 @@ public enum ClaudeShipCopy {
             sections: [
                 .init(label: L.t("tooltip_claude_ship_doing"), text: rows.map { "• \($0)" }.joined(separator: "\n")),
                 .init(label: L.t("tooltip_claude_ship_shepherd"), text: L.t("tooltip_claude_ship_shepherd_body")),
-            ])
+            ] + (deferring
+                ? [.init(label: L.t("tooltip_claude_ship_deferring"), text: L.t("tooltip_claude_ship_deferring_body"))]
+                : []))
     }
 }

@@ -149,6 +149,8 @@ struct IOSActionOperations {
     var reply: (String, String) async throws -> Void = { _, _ in }
     /// The repo's autopilot default, for sessions without their own override.
     var repoAutopilot: (String) async throws -> Bool = { _ in false }
+    /// The repo's `claudeShipStewardDefer` rule (#4146, iOS #4189).
+    var repoStewardDefer: (String) async throws -> Bool = { _ in false }
     /// "Hide for this session" for the artifact rows (#3879): server state, so it holds on every client.
     var hideArtifacts: (String) async throws -> Void = { _ in }
 
@@ -177,6 +179,7 @@ struct IOSActionOperations {
             archive: { try await store.archive(id: $0, reap: $1) },
             reply: { try await client.replySession(id: $0, text: $1) },
             repoAutopilot: { try await client.getRepoConfig(repo: $0).autopilotEnabled },
+            repoStewardDefer: { try await client.getRepoConfig(repo: $0).claudeShipStewardDefer },
             hideArtifacts: { try await store.hideArtifacts(id: $0) },
             replace: { id, choice in
                 let session = try await client.replaceSessionAgent(id: id, choice: choice)
@@ -264,6 +267,8 @@ final class IOSSessionActionState {
     private var stepSentReset: Task<Void, Never>?
     /// `repoConfig.isAutopilotEnabled`: nil until the repo config is read.
     private(set) var repoAutopilot: Bool?
+    /// `repoConfig.claudeShipStewardDeferOn`: false until the repo config is read.
+    private(set) var repoStewardDefer = false
     private(set) var steerLog: [Components.Schemas.SteerLogEntry] = []
     var restartConfirmation: String?
     private var restarting: (job: String, at: Date)?
@@ -844,6 +849,15 @@ final class IOSSessionActionState {
     var autopilot: Bool {
         guard let session = readSession() else { return false }
         return session.autopilotEnabled ?? repoAutopilot ?? false
+    }
+
+    /// Reads the repo's Steward-defer rule (#4189). The card calls it each time Steward starts
+    /// watching the PR, so a rule changed meanwhile shows on the next watch.
+    func loadRepoStewardDefer() async {
+        guard let session = readSession(),
+              let value = try? await operations.repoStewardDefer(session.repoPath),
+              readSession()?.id == session.id else { return }
+        repoStewardDefer = value
     }
 
     /// Reads the repo default once, only for a session that has no override of its own.

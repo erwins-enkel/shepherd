@@ -77,3 +77,7 @@ extension Components.Schemas.TerminalClientInfo.KindPayload: OpenEnum {}
 extension Components.Schemas.TerminalClientInfo.PlatformPayload: OpenEnum {}
 // Why an integrated epic child's settle on its machine is still open (#3016).
 extension Components.Schemas.RemoteSettleReason: OpenEnum {}
+
+extension Components.Schemas.ShapeStyle: OpenEnum {}
+extension Components.Schemas.ShapeMissing: OpenEnum {}
+extension Components.Schemas.ShapeHint: OpenEnum {}

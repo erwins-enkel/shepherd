@@ -13215,7 +13215,13 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeModelCoreTests.swift\",\"CoreSeamTests.ComposeModelTests\",\"executionEffortIsSentOnlyWithAnActivePlanGate() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeModelCoreTests.swift\",\"CoreSeamTests.ComposeModelTests\",\"executionEffortFollowsRepoGlobalDefaultsAndProviderRules()\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PlanModelCoreTests.swift\",\"CoreSeamTests.PlanTabTests\",\"withheldGoOffersRetryAndPlanningEffortFallback() async throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PlanModelCoreTests.swift\",\"CoreSeamTests.PlanTabTests\",\"effortSwitchStateResolvesGateCodes() async throws\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PlanModelCoreTests.swift\",\"CoreSeamTests.PlanTabTests\",\"effortSwitchStateResolvesGateCodes() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PromptCoachTests.swift\",\"CoreSeamTests.PromptCoachTests\",\"verdictRecognizesStylesAndCanonicalMissingWithoutInventingCompleteness() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PromptCoachTests.swift\",\"CoreSeamTests.PromptCoachTests\",\"debounceCoalescesEditsAndCachesSettledTrimmedText() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PromptCoachTests.swift\",\"CoreSeamTests.PromptCoachTests\",\"staleAnswersAndTeardownCannotRestoreAHint() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PromptCoachTests.swift\",\"CoreSeamTests.PromptCoachTests\",\"availabilityHidesHintsAndFalseAnswersAreCached() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PromptCoachTests.swift\",\"CoreSeamTests.PromptCoachTests\",\"composeAvailabilityFollowsShapeRulesAndNeverChangesPrompt() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientComposeTests.swift\",\"ShepherdClientComposeTests\",\"shapeHintDecodesKnownAndFailsOpenForEveryOtherResponse() async throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",
@@ -13341,6 +13347,8 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPlanTests.swift\",\"IOSPlanTests\",\"testCodexRequestsKeepQuestionIDsOtherRulesAndEveryOpenRequest() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testClaudeReviewSwitchHidesOnOlderServersAndNamesItsLocks() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testClaudeReviewWritesOnlyItsFieldAndDraftMovesACriticOnlySignoff() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testMergeCardNamesOnlyTheClaudeCodeReviewWait() throws\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testMergeCardNamesOnlyTheClaudeCodeReviewWait() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSComposeTests.swift\",\"IOSComposeTests\",\"testPromptCoachHintRendersAtAccessibilitySizesWithoutEditingPrompt() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSComposeTests.swift\",\"IOSComposeTests\",\"testPromptCoachObserverFollowsPromptAndShapeAvailability() async throws\"]"
   ]
 }

@@ -49,9 +49,11 @@ public final class PromptCoachModel {
             // Record the attempt before suspending so cancellation or a failed answer cannot retry it.
             self.answers[text] = false
             let answer = await hint(text)
-            guard !Task.isCancelled, self.sequence == mine, !self.stopped else { return }
+            // Keyed by its own text, an answer cannot go stale: keep it even after an edit, so
+            // returning to this prompt shows it without asking again.
+            guard !self.stopped else { return }
             self.answers[text] = answer
-            self.task = nil
+            if self.sequence == mine { self.task = nil }
         }
     }
 

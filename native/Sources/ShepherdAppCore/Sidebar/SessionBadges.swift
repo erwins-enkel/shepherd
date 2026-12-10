@@ -10,14 +10,18 @@ public struct SessionBadgeMarker: Identifiable, Equatable {
 }
 
 public struct SessionBadge: Identifiable, Equatable {
-    public init(id: String, text: String, tint: Color, url: URL? = nil, markers: [SessionBadgeMarker] = []) {
+    public init(id: String, text: String, tint: Color, url: URL? = nil, markers: [SessionBadgeMarker] = [],
+        linkLabel: String? = nil) {
         self.id = id; self.text = text; self.tint = tint; self.url = url; self.markers = markers
+        self.linkLabel = linkLabel
     }
     public let id: String
     public let text: String
     public let tint: Color
     public var url: URL? = nil
     public var markers: [SessionBadgeMarker] = []
+    /// Set when the badge is meant to be a tappable link to `url`; names that link for VoiceOver.
+    public var linkLabel: String? = nil
 }
 
 public enum SessionBadges {
@@ -29,7 +33,7 @@ public enum SessionBadges {
     public static func items(
         for session: Session, block: BlockReason?, git: GitState? = nil,
         verdict: ReviewVerdict? = nil, reviewing: Bool = false, showCli: Bool = false,
-        now: Int = 0, repoAutopilotDefault: Bool? = nil
+        now: Int = 0, repoAutopilotDefault: Bool? = nil, keepsPrNumber: Bool = false
     ) -> [SessionBadge] {
         var items: [SessionBadge] = []
         if showCli {
@@ -43,7 +47,7 @@ public enum SessionBadges {
             items.append(.init(id: "terminal", text: L.t("terminal_badge_label"), tint: .secondary))
         }
         if let issue = issue(session, git: git) { items.append(issue) }
-        if let pr = pr(git) { items.append(pr) }
+        if let pr = pr(git, keepsNumber: keepsPrNumber) { items.append(pr) }
         if let critic = critic(verdict, reviewing: reviewing, now: now) { items.append(critic) }
         if let kind = HerdPartition.quotaKind(block), let text = quotaLabel(kind) {
             items.append(.init(id: "quota", text: text, tint: .orange))
@@ -106,14 +110,25 @@ public enum SessionBadges {
         }
     }
 
-    public static func pr(_ git: GitState?) -> SessionBadge? {
+    /// `keepsNumber` (iOS, #4282 — web #3859) keeps a merged/closed PR's number in the label and
+    /// marks a numbered PR's safe URL as a link; without a number there is no link.
+    public static func pr(_ git: GitState?, keepsNumber: Bool = false) -> SessionBadge? {
         guard let git else { return nil }
+        let number = keepsNumber ? git.number : nil
         let text: String
         let tint: Color
+        let linkLabel: String?
         switch git.state.known {
-        case .open: text = L.t("prbadge_open", "\(git.number ?? 0)"); tint = .secondary
-        case .merged: text = L.t("prbadge_merged"); tint = .secondary
-        case .closed: text = L.t("prbadge_closed"); tint = .secondary.opacity(0.65)
+        case .open:
+            text = L.t("prbadge_open", "\(git.number ?? 0)"); tint = .secondary
+            linkLabel = number.map { L.t("native_ios_epic_open_pr", "\($0)") }
+        case .merged:
+            text = number.map { L.t("prbadge_merged_pr", "\($0)") } ?? L.t("prbadge_merged"); tint = .secondary
+            linkLabel = number.map { L.t("prbadge_merged_open_label", "\($0)") }
+        case .closed:
+            text = number.map { L.t("prbadge_closed_pr", "\($0)") } ?? L.t("prbadge_closed")
+            tint = .secondary.opacity(0.65)
+            linkLabel = number.map { L.t("prbadge_closed_open_label", "\($0)") }
         default: return nil
         }
         var markers: [SessionBadgeMarker] = []
@@ -136,7 +151,9 @@ public enum SessionBadges {
         case .conflict: markers.append(.init(id: "stale", text: L.t("prbadge_conflict"), tint: .orange))
         default: break
         }
-        return .init(id: "pr", text: text, tint: tint, url: safeURL(git.url), markers: markers)
+        let url = safeURL(git.url)
+        return .init(id: "pr", text: text, tint: tint, url: url, markers: markers,
+            linkLabel: url == nil ? nil : linkLabel)
     }
 
     static func critic(_ verdict: ReviewVerdict?, reviewing: Bool, now: Int) -> SessionBadge? {

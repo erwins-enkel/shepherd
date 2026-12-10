@@ -39,7 +39,7 @@ enum IOSSessionListPresentation {
     ) -> Card {
         var badges = SessionBadges.items(for: session, block: block, git: git,
             verdict: verdict, reviewing: reviewing, showCli: showCli, now: now,
-            repoAutopilotDefault: repoAutopilotDefault)
+            repoAutopilotDefault: repoAutopilotDefault, keepsPrNumber: true)
         // #4166: Claude Ship beside the PR badge (iOS-only, so the Mac row stays unchanged).
         if let ship = ClaudeShipCopy.badge(git) {
             badges.insert(ship, at: (badges.firstIndex { $0.id == "pr" }).map { $0 + 1 } ?? badges.endIndex)

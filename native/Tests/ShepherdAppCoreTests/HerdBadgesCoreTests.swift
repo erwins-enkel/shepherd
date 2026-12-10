@@ -104,6 +104,37 @@ struct HerdBadgesTests {
         }
     }
 
+    @Test func keptPrNumberNamesTerminalPrsAndLinksOnlySafeNumberedUrls() throws {
+        var state = git(.merged)
+        state.url = "https://forge.example/pull/42"
+        // Default (Mac) stays unchanged: state word, no link label.
+        #expect(SessionBadges.pr(state)?.text == L.t("prbadge_merged"))
+        #expect(SessionBadges.pr(state)?.linkLabel == nil)
+        var badge = try #require(SessionBadges.pr(state, keepsNumber: true))
+        #expect(badge.text == L.t("prbadge_merged_pr", "42"))
+        #expect(badge.url?.host == "forge.example")
+        #expect(badge.linkLabel == L.t("prbadge_merged_open_label", "42"))
+        state.state = .init(known: .closed)
+        badge = try #require(SessionBadges.pr(state, keepsNumber: true))
+        #expect(badge.text == L.t("prbadge_closed_pr", "42"))
+        #expect(badge.linkLabel == L.t("prbadge_closed_open_label", "42"))
+        state.state = .init(known: .open)
+        #expect(SessionBadges.pr(state, keepsNumber: true)?.linkLabel == L.t("native_ios_epic_open_pr", "42"))
+        // Unsafe or missing URL: no link; markers survive.
+        state.checks = .init(known: .failure)
+        state.url = "javascript:alert(1)"
+        badge = try #require(SessionBadges.pr(state, keepsNumber: true))
+        #expect(badge.url == nil && badge.linkLabel == nil)
+        #expect(badge.markers.map(\.id) == ["ci"])
+        // Missing number: state word, no link.
+        state.state = .init(known: .merged)
+        state.url = "https://forge.example/pull/42"
+        state.number = nil
+        badge = try #require(SessionBadges.pr(state, keepsNumber: true))
+        #expect(badge.text == L.t("prbadge_merged"))
+        #expect(badge.linkLabel == nil)
+    }
+
     @Test func criticSelectsExactlyOneVerdictRoundFinalStalledOrReviewingLabel() throws {
         #expect(SessionBadges.critic(nil, reviewing: false, now: 0) == nil)
         for (decision, key) in [(ReviewDecisionKnown.changesRequested, "criticbadge_changes"),

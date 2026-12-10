@@ -3273,6 +3273,14 @@ export const KEYS_PROVIDER_HANDOFF: readonly string[] = [
   "handoff_transcript_gap",
 ];
 
+/** iOS session cards keep a merged/closed PR's number and link (#4282). Keep alphabetical. */
+export const KEYS_IOS_PR_BADGE: readonly string[] = [
+  "prbadge_closed_open_label",
+  "prbadge_closed_pr",
+  "prbadge_merged_open_label",
+  "prbadge_merged_pr",
+];
+
 /** iOS PR review comments and repository review controls. Keep alphabetical. */
 export const KEYS_IOS_REVIEW_FEEDBACK: readonly string[] = [
   "reposettings_review_bots_add",
@@ -3374,6 +3382,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_ORIGIN_FILTER,
   ...KEYS_PROVIDER_HANDOFF,
   ...KEYS_IOS_REVIEW_FEEDBACK,
+  ...KEYS_IOS_PR_BADGE,
 ];
 
 /**

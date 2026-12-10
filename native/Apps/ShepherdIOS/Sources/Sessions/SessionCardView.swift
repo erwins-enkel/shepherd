@@ -12,6 +12,7 @@ struct SessionCardView: View {
     let select: () -> Void
     @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.openURL) private var openURL
     /// The color of the machine a mirrored session runs on, while its link is up (#3055).
     private var machine: Color? {
         guard let host = card.session.host, !RemoteSessionCopy.isDisconnected(card.session.connection) else { return nil }
@@ -67,6 +68,12 @@ struct SessionCardView: View {
         .accessibilityHint(L.t(card.opensPlan
             ? "native_ios_plan_open_hint" : "native_ios_open_session_hint"))
         .accessibilityIdentifier("session-row-\(rowID ?? card.id)")
+        // The row hides its children from VoiceOver, so badge links (#4282) surface as actions.
+        .accessibilityActions {
+            ForEach(card.badges.filter { $0.linkLabel != nil && $0.url != nil }) { badge in
+                Button(badge.linkLabel ?? "") { if let url = badge.url { openURL(url) } }
+            }
+        }
     }
 
     @ViewBuilder private var promptAndSummary: some View {
@@ -176,24 +183,34 @@ struct SessionBadgeFlow: View {
     }
     private var badgeItems: some View {
         ForEach(badges) { badge in
-            let machine = badge.id == "machine" ? self.machine : nil
-            HStack(spacing: 4) {
-                if let machine { Circle().fill(machine).frame(width: 5, height: 5) }
-                Text(verbatim: badge.text.uppercased())
-                ForEach(badge.markers) { marker in
-                    if let symbol = marker.symbol {
-                        Image(systemName: symbol).foregroundStyle(SessionListStyle.badgeTint(marker.tint))
-                    } else {
-                        Text(verbatim: marker.text).foregroundStyle(SessionListStyle.badgeTint(marker.tint))
-                    }
+            if let url = badge.url, let label = badge.linkLabel {
+                // A nested Link takes the tap, so opening the PR does not select the session (#4282).
+                Link(destination: url) { chip(badge) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: label))
+                    .accessibilityIdentifier("session-badge-link-\(badge.id)")
+            } else {
+                chip(badge).accessibilityLabel(Text(verbatim: badge.text))
+            }
+        }
+    }
+    private func chip(_ badge: SessionBadge) -> some View {
+        let machine = badge.id == "machine" ? self.machine : nil
+        return HStack(spacing: 4) {
+            if let machine { Circle().fill(machine).frame(width: 5, height: 5) }
+            Text(verbatim: badge.text.uppercased())
+            ForEach(badge.markers) { marker in
+                if let symbol = marker.symbol {
+                    Image(systemName: symbol).foregroundStyle(SessionListStyle.badgeTint(marker.tint))
+                } else {
+                    Text(verbatim: marker.text).foregroundStyle(SessionListStyle.badgeTint(marker.tint))
                 }
             }
-            .sessionFont(label: true, weight: .medium)
-            .foregroundStyle(SessionListStyle.badgeTint(badge.tint))
-            .padding(.horizontal, 5).padding(.vertical, 2)
-            .overlay { RoundedRectangle(cornerRadius: 2).stroke(machine ?? SessionListStyle.badgeTint(badge.tint), lineWidth: 0.5) }
-            .accessibilityLabel(Text(verbatim: badge.text))
         }
+        .sessionFont(label: true, weight: .medium)
+        .foregroundStyle(SessionListStyle.badgeTint(badge.tint))
+        .padding(.horizontal, 5).padding(.vertical, 2)
+        .overlay { RoundedRectangle(cornerRadius: 2).stroke(machine ?? SessionListStyle.badgeTint(badge.tint), lineWidth: 0.5) }
     }
 }
 

@@ -34,6 +34,7 @@ struct IOSRepoSettingsView: View {
                     Section(L.t("native_repo_every_machine")) {
                         ruleHeading("reposettings_section_review")
                         rule("native_settings_repo_criticenabled", \.criticEnabled)
+                        if model.draft?.original.claudeReviewSkipsCritic != nil { claudeReviewRule }
                         rule("native_settings_repo_autoaddressenabled", \.autoAddressEnabled)
                         reviewFeedbackRules
                         ruleHeading("reposettings_section_agent")
@@ -62,6 +63,7 @@ struct IOSRepoSettingsView: View {
                             set: { model.draft?.rules.signoffAuthority = $0 })) {
                             Text(L.t("signoff_authority_human")).tag("human")
                             Text(L.t("signoff_authority_critic")).tag("critic")
+                                .selectionDisabled(claudeReviewReplacesCritic)
                             Text(L.t("signoff_authority_either")).tag("either")
                         }.disabled(model.busy)
                         DisclosureGroup(L.t("native_repo_more_rules")) {
@@ -149,6 +151,25 @@ struct IOSRepoSettingsView: View {
         }.disabled(model.busy || model.writerID == nil)
     }
 
+    private var claudeReviewReplacesCritic: Bool {
+        model.draft?.rules.criticEnabled == true && model.draft?.rules.claudeReviewSkipsCritic == true
+    }
+
+    /// Claude Code Review replaces the Critic (#4188): needs the Critic, and a Draft sign-off by the
+    /// Critic alone would never arrive, so the Critic-only sign-off is not offered alongside it.
+    private var claudeReviewRule: some View {
+        let critic = model.draft?.rules.criticEnabled == true
+        let wedged = model.draft?.rules.draftMode == true && model.draft?.rules.signoffAuthority == "critic"
+        return Group {
+            Toggle(L.t("automation_claudereview_name"), isOn: Binding(
+                get: { claudeReviewReplacesCritic },
+                set: { model.draft?.rules.claudeReviewSkipsCritic = $0 }))
+                .disabled(model.busy || !critic || wedged)
+            Text(L.t(!critic ? "automation_claudereview_needs_critic"
+                : wedged ? "automation_claudereview_needs_signoff" : "automation_claudereview_desc"))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
     private func ruleHeading(_ title: StaticString) -> some View {
         Text(L.t(title)).sessionFont(label: true).foregroundStyle(SessionListStyle.amber)
             .accessibilityAddTraits(.isHeader)
@@ -159,6 +180,12 @@ struct IOSRepoSettingsView: View {
                                             model.draft?.rules[keyPath: key] = value
                                             if value, key == \RepoRules.autoMergeEnabled { model.draft?.rules.draftMode = false }
                                             if value, key == \RepoRules.draftMode { model.draft?.rules.autoMergeEnabled = false }
+                                            // #4188: a Critic-only sign-off never promotes a draft while
+                                            // Claude Code Review replaces the Critic; the server refuses it.
+                                            if value, key == \RepoRules.draftMode, claudeReviewReplacesCritic,
+                                               model.draft?.rules.signoffAuthority == "critic" {
+                                                model.draft?.rules.signoffAuthority = "human"
+                                            }
                                         }))
             .disabled(model.busy)
     }
@@ -235,6 +262,7 @@ struct IOSRepoSettingsView: View {
         case "criticEnabled": L.t("native_settings_repo_criticenabled")
         case "criticAllPrs": L.t("native_settings_repo_criticallprs")
         case "criticSmellLensEnabled": L.t("native_settings_repo_criticsmelllensenabled")
+        case "claudeReviewSkipsCritic": L.t("automation_claudereview_name")
         case "autoAddressEnabled": L.t("native_settings_repo_autoaddressenabled")
         case "autopilotEnabled": L.t("native_settings_repo_autopilotenabled")
         case "planGateEnabled": L.t("native_settings_repo_plangateenabled")

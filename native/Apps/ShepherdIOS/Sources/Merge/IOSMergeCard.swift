@@ -106,6 +106,17 @@ struct IOSMergeCard: View {
                 .accessibilityLabel(facts.map(\.text).joined(separator: ", "))
                 .accessibilityIdentifier("merge-card-facts")
             claudeShipChip
+            codeReviewWait
+        }
+    }
+
+    /// Full auto-merge waiting on the Claude Code Review check instead of a Critic verdict (#4188).
+    @ViewBuilder private var codeReviewWait: some View {
+        if let wait = IOSClaudeReviewSettings.mergeWait(state.mergeModel.snapshot.automation, session: session) {
+            Text(verbatim: wait.text).sessionFont(label: true)
+                .foregroundStyle(wait.failed ? SessionListStyle.amber : SessionListStyle.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("merge-card-code-review-wait")
         }
     }
 

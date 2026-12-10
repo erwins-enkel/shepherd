@@ -249,6 +249,7 @@ final class IOSRepoSettingsTests: XCTestCase {
         // Descriptions match too.
         let description = String(L.t("reposettings_chain_desc").prefix(12))
         XCTAssertTrue(Search.matches(description).map(\.target).contains(.chain))
+        XCTAssertTrue(Search.matches(L.t("automation_claudereview_name")).map(\.target).contains(.claudeReviewSkipsCritic))
         XCTAssertTrue(Search.matches("zz-no-such-setting").isEmpty)
         XCTAssertEqual(Set(Search.entries.map(\.target)), Set(Search.Target.allCases))
     }
@@ -413,6 +414,75 @@ final class IOSRepoSettingsTests: XCTestCase {
         // All writes are injected; production isolated launches retain their audit.
         owner.liveRequestAudit = nil
         return (hub, owner, profile)
+    }
+
+    func testClaudeReviewSwitchHidesOnOlderServersAndNamesItsLocks() throws {
+        XCTAssertFalse(IOSClaudeReviewSettings.supported(try config()), "An older server omits the field")
+        let on = try config(["criticEnabled": true, "claudeReviewSkipsCritic": true])
+        XCTAssertTrue(IOSClaudeReviewSettings.supported(on))
+        XCTAssertTrue(IOSClaudeReviewSettings.isOn(on))
+        XCTAssertNil(IOSClaudeReviewSettings.lockReason(on))
+        let criticOff = try config(["criticEnabled": false, "claudeReviewSkipsCritic": true])
+        XCTAssertFalse(IOSClaudeReviewSettings.isOn(criticOff), "Only counts while the Critic is on")
+        XCTAssertEqual(IOSClaudeReviewSettings.lockReason(criticOff), L.t("automation_claudereview_needs_critic"))
+        let lightweight = try config(["criticEnabled": true, "claudeReviewSkipsCritic": true, "repoMode": "lightweight"])
+        XCTAssertFalse(IOSClaudeReviewSettings.isOn(lightweight))
+        XCTAssertEqual(IOSClaudeReviewSettings.lockReason(lightweight), L.t("automation_lightweight_unavailable"))
+        let wedged = try config(["criticEnabled": true, "claudeReviewSkipsCritic": false, "draftMode": true,
+            "signoffAuthority": "critic"])
+        XCTAssertEqual(IOSClaudeReviewSettings.lockReason(wedged), L.t("automation_claudereview_needs_signoff"))
+        let explanation = IOSClaudeReviewSettings.explanation()
+        XCTAssertEqual(explanation.sections.count, 4)
+        XCTAssertFalse(explanation.sections.contains { $0.label.isEmpty || $0.text.isEmpty })
+    }
+
+    func testClaudeReviewWritesOnlyItsFieldAndDraftMovesACriticOnlySignoff() async throws {
+        let (hub, owner, profile) = try await context()
+        defer { hub.disconnect(profile.id) }
+        let initial = try config(["criticEnabled": true, "claudeReviewSkipsCritic": false, "signoffAuthority": "critic"])
+        var writes: [RepoConfigPatch] = []
+        let control = IOSRepoSettingsControl(owner: owner, path: "/repos/calendar", read: { _, _ in initial },
+            write: { _, _, patch in writes.append(patch); return initial })
+        await control.load()
+        await control.save(.init(claudeReviewSkipsCritic: true))
+        func body(_ patch: RepoConfigPatch) throws -> NSDictionary {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(patch)) as? NSDictionary)
+        }
+        XCTAssertEqual(try body(try XCTUnwrap(writes.first)), ["claudeReviewSkipsCritic": true])
+
+        let replaced = try config(["criticEnabled": true, "claudeReviewSkipsCritic": true, "signoffAuthority": "critic"])
+        XCTAssertEqual(try body(IOSClaudeReviewSettings.mergePatch(.draft, config: replaced)),
+            ["autoMergeEnabled": false, "draftMode": true, "signoffAuthority": "human"])
+        XCTAssertEqual(try body(IOSClaudeReviewSettings.mergePatch(.draft, config: initial)),
+            ["autoMergeEnabled": false, "draftMode": true], "Without the switch the sign-off stays")
+        XCTAssertEqual(try body(IOSClaudeReviewSettings.mergePatch(.auto, config: replaced)),
+            ["autoMergeEnabled": true, "draftMode": false])
+
+        var rules = try XCTUnwrap(try project().rules)
+        rules.claudeReviewSkipsCritic = false
+        var draft = RepoProjectDraft(rules: rules, leader: nil)
+        draft.rules.claudeReviewSkipsCritic = true
+        XCTAssertEqual(try draft.changes().map(\.id), ["claudeReviewSkipsCritic"])
+        let projectBody = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(draft.patch())) as? NSDictionary)
+        XCTAssertEqual(projectBody, ["rules": ["claudeReviewSkipsCritic": true]], "Leaves every other rule alone")
+        XCTAssertEqual(IOSRepoSettingsView.fieldName("claudeReviewSkipsCritic"), L.t("automation_claudereview_name"))
+    }
+
+    func testMergeCardNamesOnlyTheClaudeCodeReviewWait() throws {
+        let session = PreviewData.session(name: "Code review wait", prompt: "Wait for Claude Code Review.")
+        func automation(_ code: String, session id: String? = nil) throws -> [Components.Schemas.AutoMergeStatus] {
+            let json: [String: Any] = ["repoPath": session.repoPath, "enabled": true, "state": NSNull(), "detail": NSNull(),
+                "sessionId": NSNull(), "waiting": [["sessionId": id ?? session.id, "code": code]]]
+            return [try JSONDecoder().decode(Components.Schemas.AutoMergeStatus.self,
+                from: JSONSerialization.data(withJSONObject: json))]
+        }
+        let pending = IOSClaudeReviewSettings.mergeWait(try automation("code_review_pending"), session: session)
+        XCTAssertEqual(pending?.failed, false)
+        XCTAssertEqual(pending?.text, "\(L.t("automergebanner_tip_title")) — \(L.t("automergebanner_code_review_pending"))")
+        XCTAssertEqual(IOSClaudeReviewSettings.mergeWait(try automation("code_review_failed"), session: session)?.failed, true)
+        XCTAssertNil(IOSClaudeReviewSettings.mergeWait(try automation("critic_pending"), session: session))
+        XCTAssertNil(IOSClaudeReviewSettings.mergeWait(try automation("code_review_pending", session: "other"), session: session))
+        XCTAssertNil(IOSClaudeReviewSettings.mergeWait([], session: session))
     }
 
     private func config(_ overrides: [String: Any] = [:]) throws -> RepoConfig {

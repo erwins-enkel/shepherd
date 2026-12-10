@@ -59,6 +59,10 @@
 "assistant_chat_send" = "Senden";
 "automation_automerge_desc" = "Fertige PRs automatisch mergen (vorher rebasen & erneut prüfen).";
 "automation_automerge_name" = "Voll-Auto-Merge";
+"automation_claudereview_desc" = "Kein Kritiker auf Commits, die Claude Code Review prüft — Merges warten stattdessen auf dessen Check";
+"automation_claudereview_name" = "Claude Code Review ersetzt den Kritiker";
+"automation_claudereview_needs_critic" = "Erfordert aktiven Kritiker";
+"automation_claudereview_needs_signoff" = "„Freigabe durch“ Kritiker braucht den Kritiker — stell sie erst auf „Mensch“ oder „Mensch oder Kritiker“";
 "automation_coding_cli_inherit" = "Erben (globaler Standard)";
 "automation_coding_cli_label" = "Coding-CLI";
 "automation_default_effort_inherit" = "erben (globaler Standard)";
@@ -126,6 +130,9 @@
 "automerge_state_rebase_cap" = "Rebase-Limit erreicht, Eingriff nötig";
 "automerge_state_rebasing" = "Rebase auf main…";
 "automerge_state_stacked" = "Gestapelter PR, manuell mergen";
+"automergebanner_code_review_failed" = "der Claude-Code-Review-Check ist fehlgeschlagen — ein Push, der ihn behebt, startet das Review neu";
+"automergebanner_code_review_pending" = "wartet auf den Claude-Code-Review-Check";
+"automergebanner_tip_title" = "Voll-Auto-Merge";
 "broadcast_clear_all" = "Auswahl aufheben";
 "broadcast_confirm_send" = "Bestätigen · an %1$@ senden";
 "broadcast_failed" = "Broadcast fehlgeschlagen: keine Steers zugestellt. Ziele prüfen, dann erneut versuchen.";
@@ -1287,6 +1294,16 @@
 "native_ios_chat_pending" = "Warte auf Gesprächsprotokoll…";
 "native_ios_chat_send_failed" = "Nachricht nicht gesendet. Dein Entwurf bleibt erhalten; versuche es erneut.";
 "native_ios_chat_unavailable" = "Kein Gesprächsprotokoll verfügbar. Öffne das Terminal, um die Sitzung zu sehen.";
+"native_ios_claudereview_explain" = "So funktioniert es";
+"native_ios_claudereview_tip_cost" = "Derselbe Code wird nicht zweimal geprüft und bezahlt. Die Findings von Code Review kommen als PR-Review-Kommentare und erreichen den Agenten über das PR-Review-Feedback.";
+"native_ios_claudereview_tip_cost_label" = "Review-Kosten";
+"native_ios_claudereview_tip_fallback" = "Code Review läuft nur einmal pro PR oder ist nicht installiert. Commits ohne seinen Check bekommen weiterhin den Kritiker, sobald die CI grün ist.";
+"native_ios_claudereview_tip_fallback_label" = "Commits ohne den Check";
+"native_ios_claudereview_tip_merge" = "Voller Auto-Merge, die Drain und der Autopilot warten auf den Code-Review-Check statt auf ein Kritiker-Urteil: Erfolg oder neutral gibt den PR frei, laufend oder fehlgeschlagen hält ihn. Ein fehlendes Kritiker-Urteil ist dort erwartet, kein Fehler.";
+"native_ios_claudereview_tip_merge_label" = "Merge-Freigabe";
+"native_ios_claudereview_tip_requires" = "Standardmäßig aus. Funktioniert nur, solange der Kritiker an ist. Eine Draft-Freigabe allein durch den Kritiker lässt sich damit nicht kombinieren; nutze „Mensch“ oder „Mensch oder Kritiker“.";
+"native_ios_claudereview_tip_requires_label" = "Voraussetzungen";
+"native_ios_claudereview_tip_summary" = "Auf einem Commit, der bereits einen Claude-Code-Review-Check trägt — laufend oder fertig —, startet Shepherd keinen Kritiker. Für GitHub-Repos mit Anthropics Claude Ship.";
 "native_ios_connecting" = "Verbinde…";
 "native_ios_detail_branch" = "Branch";
 "native_ios_detail_info" = "Info";

@@ -4,7 +4,7 @@ import ShepherdKit
 
 /// Value-only quick-switcher ranking. No navigation, network calls, or mutable app state.
 enum IOSCommandBarPresentation {
-    enum Kind: Int { case sessions, repos, lenses, commands }
+    enum Kind: Int { case sessions, repos, lenses, commands, pinned, needsYou }
     enum Command: Equatable { case newTask, nextNeedsYou(IOSSessionIdentity), servers }
     enum Action: Equatable {
         case session(IOSSessionIdentity), repo(Set<String>), lens(HerdLens), command(Command)
@@ -22,6 +22,23 @@ enum IOSCommandBarPresentation {
         var rank = 0
         var index = 0
         var id: Int { index }
+        var pinKey: String {
+            switch action {
+            case .session(let id): "s:\(id.profileID.uuidString)/\(id.sessionID)"
+            case .repo: "r:" + title
+            case .lens(let lens): "l:" + lens.rawValue
+            case .command(.newTask): "c:newTask"
+            case .command(.nextNeedsYou): "c:nextNeedsYou"
+            case .command(.servers): "c:servers"
+            }
+        }
+        func accessibilityLabel(pinned: Bool) -> String {
+            [title, designation, subtitle, pinned ? L.t("commandbar_pinned_sr") : ""]
+                .filter { !$0.isEmpty }.joined(separator: ", ")
+        }
+        func pinActionName(pinned: Bool) -> String {
+            pinned ? L.t("native_commandbar_unpin_action") : L.t("native_commandbar_pin_action")
+        }
     }
     struct Group: Identifiable {
         let kind: Kind
@@ -64,7 +81,7 @@ enum IOSCommandBarPresentation {
 
     static func groups(query: String, snapshot: IOSMergedSessionPresentation.Snapshot,
                        facts: [IOSSessionIdentity: SessionFacts], lenses: [HerdLens] = HerdLens.allCases,
-                       availability: Availability = .init()) -> [Group] {
+                       availability: Availability = .init(), pins: [String] = []) -> [Group] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         var sessionRows: [Row] = []
         for row in orderedSessions(snapshot, facts: facts) {
@@ -101,7 +118,7 @@ enum IOSCommandBarPresentation {
             commands.append((.nextNeedsYou(next), L.t("commandbar_cmd_next_needs_you"), L.t("commandbar_cmd_next_needs_you_kw"), "arrow.right"))
         }
         if availability.servers { commands.append((.servers, L.t("native_toolbar_servers"), "", "server.rack")) }
-        let commandRows: [Row] = q.isEmpty ? [] : commands.compactMap { command, label, keywords, symbol in
+        let commandRows: [Row] = commands.compactMap { command, label, keywords, symbol in
             let result = IOSFuzzy.fuzzyScore(q, label)
             guard result != nil || keywords.lowercased().contains(q) else { return nil }
             return Row(action: .command(command), title: label, positions: result?.positions ?? [],
@@ -118,12 +135,36 @@ enum IOSCommandBarPresentation {
                 $0.element.rank == $1.element.rank ? $0.offset < $1.offset : $0.element.rank > $1.element.rank
             }.map(\.element)
         }
-        if !q.isEmpty {
+        let allRows = groups.flatMap(\.rows)
+        var seen: Set<String> = []
+        let pinned = pins.compactMap { key -> Row? in
+            guard seen.insert(key).inserted else { return nil }
+            return allRows.first { $0.pinKey == key }
+        }
+        let pinKeys = Set(pins)
+        for i in groups.indices { groups[i].rows.removeAll { pinKeys.contains($0.pinKey) } }
+        if q.isEmpty {
+            var waiting: [Row] = []
+            for i in groups.indices where groups[i].kind == .sessions {
+                waiting = groups[i].rows.filter {
+                    if case .session(let id) = $0.action { return facts[id]?.needsYou == true }
+                    return false
+                }
+                let waitingKeys = Set(waiting.map(\.pinKey))
+                groups[i].rows.removeAll { waitingKeys.contains($0.pinKey) }
+            }
+            groups.removeAll { $0.kind == .commands }
+            groups.insert(Group(kind: .needsYou, title: L.t("common_needs_you", String(waiting.count)), rows: waiting), at: 0)
+        } else {
+            // Removing a pinned best match can change a group's best remaining rank.
+            groups.removeAll { $0.rows.isEmpty }
             groups.sort {
                 let a = $0.rows[0].rank, b = $1.rows[0].rank
                 return a == b ? $0.kind.rawValue < $1.kind.rawValue : a > b
             }
         }
+        groups.insert(Group(kind: .pinned, title: L.t("commandbar_group_pinned"), rows: pinned), at: 0)
+        groups.removeAll { $0.rows.isEmpty }
         var index = 0
         for i in groups.indices {
             for j in groups[i].rows.indices { groups[i].rows[j].index = index; index += 1 }

@@ -23,6 +23,152 @@ final class IOSCommandBarTests: XCTestCase {
         Dictionary(uniqueKeysWithValues: rows.map { ($0.id, .init(status: SessionStatusStyle.label($0.session.status), needsYou: needs.contains($0.session.id))) })
     }
 
+    private var defaults: UserDefaults!
+    private var defaultsSuite: String!
+    override func setUp() {
+        super.setUp()
+        defaultsSuite = "IOSCommandBarTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: defaultsSuite)!
+    }
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: defaultsSuite)
+        defaults = nil; defaultsSuite = nil
+        super.tearDown()
+    }
+
+    func testPinsPersistInOrderAndUnpin() {
+        let pins = IOSCommandBarPins(defaults: defaults)
+        XCTAssertEqual(pins.toggle("r:shepherd"), .pinned)
+        XCTAssertEqual(pins.toggle("c:servers"), .pinned)
+        XCTAssertEqual(IOSCommandBarPins(defaults: defaults).keys, ["r:shepherd", "c:servers"])
+        XCTAssertEqual(pins.toggle("r:shepherd"), .unpinned)
+        XCTAssertEqual(IOSCommandBarPins(defaults: defaults).keys, ["c:servers"])
+        XCTAssertEqual(pins.toggle("c:servers"), .unpinned)
+        XCTAssertTrue(IOSCommandBarPins(defaults: defaults).keys.isEmpty)
+    }
+
+    func testPinsTolerateInvalidStorageAndCapDeduplicatedStrings() {
+        for raw in ["garbage", "{}", "null", "42"] {
+            defaults.set(raw, forKey: IOSCommandBarPins.storageKey)
+            XCTAssertTrue(IOSCommandBarPins(defaults: defaults).keys.isEmpty)
+        }
+        defaults.set("[1, \"\", \"r:a\", \"r:a\", null, \"l:all\"]", forKey: IOSCommandBarPins.storageKey)
+        XCTAssertEqual(IOSCommandBarPins(defaults: defaults).keys, ["r:a", "l:all"])
+        let keys = (0..<12).map { "r:\($0)" }
+        defaults.set(keys, forKey: IOSCommandBarPins.storageKey)
+        XCTAssertEqual(IOSCommandBarPins(defaults: defaults).keys, Array(keys.prefix(9)))
+    }
+
+    func testTenthPinIsRefusedWithoutWritingAndPruneOnlyWritesWhenDropping() {
+        let pins = IOSCommandBarPins(defaults: defaults)
+        let keys = (0..<9).map { "r:\($0)" }
+        for key in keys { XCTAssertEqual(pins.toggle(key), .pinned) }
+        let stored = defaults.object(forKey: IOSCommandBarPins.storageKey) as? [String]
+        XCTAssertEqual(pins.toggle("r:10"), .full)
+        XCTAssertEqual(pins.keys, keys)
+        XCTAssertEqual(defaults.object(forKey: IOSCommandBarPins.storageKey) as? [String], stored)
+        // A sentinel detects an unnecessary write even if the value would be unchanged.
+        defaults.set(["sentinel"], forKey: IOSCommandBarPins.storageKey)
+        pins.prune { _ in true }
+        XCTAssertEqual(defaults.stringArray(forKey: IOSCommandBarPins.storageKey), ["sentinel"])
+        pins.prune { $0 != "r:0" }
+        XCTAssertEqual(IOSCommandBarPins(defaults: defaults).keys, Array(keys.dropFirst()))
+    }
+
+    func testBlankPinsLeadNeedsYouAndKeepPinOrderWithoutDuplicates() {
+        let rows = [row("old", name: "Old"), row("new", name: "New", updated: 300),
+                    row("blocked", name: "Needs input"), row("pinned", name: "Pinned input")]
+        let key = "s:\(profile.id.uuidString)/pinned"
+        let groups = IOSCommandBarPresentation.groups(query: "", snapshot: snapshot(rows),
+            facts: facts(rows, needs: ["blocked", "pinned"]), pins: ["l:all", key])
+        XCTAssertEqual(groups.map(\.kind), [.pinned, .needsYou, .sessions, .repos, .lenses])
+        XCTAssertEqual(groups[0].rows.map(\.pinKey), ["l:all", key])
+        XCTAssertEqual(groups[1].title, L.t("common_needs_you", "1"))
+        XCTAssertEqual(groups[1].rows.map(\.title), ["Needs input"])
+        XCTAssertEqual(groups[2].rows.map(\.title), ["New", "Old"])
+        let all = groups.flatMap(\.rows)
+        XCTAssertEqual(Set(all.map(\.pinKey)).count, all.count)
+        XCTAssertEqual(Set(groups.map(\.id)).count, groups.count)
+        XCTAssertEqual(all.map(\.index), Array(all.indices))
+    }
+
+    func testTypedPinsOnlyShowMatchingRowsAndKeepHiddenTargetsStored() {
+        let rows = [row("1", name: "Shepherd fix"), row("2", name: "Other", repo: "/repos/other")]
+        let pins = IOSCommandBarPins(defaults: defaults)
+        let key = "s:\(profile.id.uuidString)/1"
+        for key in ["c:servers", "r:shepherd", key, "s:\(profile.id.uuidString)/2", "s:\(profile.id.uuidString)/missing"] { _ = pins.toggle(key) }
+        let groups = IOSCommandBarPresentation.groups(query: "shepherd", snapshot: snapshot(rows), facts: facts(rows), pins: pins.keys)
+        XCTAssertEqual(groups.map(\.kind), [.pinned])
+        XCTAssertEqual(groups[0].rows.map(\.pinKey), ["r:shepherd", key])
+        XCTAssertEqual(pins.keys.count, 5)
+    }
+
+    func testTypedTailRanksUseBestRemainingRowAfterPinning() {
+        let rows = [row("exact", name: "Shepherd"), row("prefix", name: "Shepherd fix")]
+        let groups = IOSCommandBarPresentation.groups(query: "shepherd", snapshot: snapshot(rows), facts: facts(rows),
+            pins: ["s:\(profile.id.uuidString)/exact"])
+        XCTAssertEqual(groups.map(\.kind), [.pinned, .repos, .sessions])
+        XCTAssertEqual(groups.last?.rows.map(\.title), ["Shepherd fix"])
+        XCTAssertEqual(groups.flatMap(\.rows).map(\.index), [0, 1, 2])
+    }
+
+    func testPinnedCommandsAppearOnBlankQueryOnlyWhileAvailable() {
+        let groups = IOSCommandBarPresentation.groups(query: "", snapshot: snapshot([]), facts: [:],
+            availability: .init(newTask: true), pins: ["c:servers", "c:newTask"])
+        XCTAssertEqual(groups.first?.kind, .pinned)
+        XCTAssertEqual(groups.first?.rows.map(\.pinKey), ["c:servers", "c:newTask"])
+        let unavailable = IOSCommandBarPresentation.groups(query: "", snapshot: snapshot([]), facts: [:],
+            availability: .init(servers: false), pins: ["c:servers", "c:newTask", "c:nextNeedsYou"])
+        XCTAssertFalse(unavailable.contains { $0.kind == .pinned || $0.kind == .commands })
+        let rows = [row("1", name: "Waiting"), row("2", name: "Also waiting")]
+        for selected in rows {
+            let command = IOSCommandBarPresentation.groups(query: "", snapshot: snapshot(rows), facts: facts(rows, needs: ["1", "2"]),
+                availability: .init(selected: selected.id), pins: ["c:nextNeedsYou"]).first?.rows.first
+            XCTAssertEqual(command?.pinKey, "c:nextNeedsYou")
+        }
+    }
+
+    func testPruneKeepsUnknownUnloadedOrFailedProfilesUntilTrustedLoad() {
+        let pin = "s:\(profile.id.uuidString)/missing"
+        // An absent entry (nil) represents an unknown, disconnected, not loaded or failed profile.
+        XCTAssertTrue(IOSCommandBarPinSources().keeps(pin))
+        let other = UUID()
+        let loaded = IOSCommandBarPinSources(sessionIDs: [profile.id: ["local", "remote"], other: ["missing"]])
+        XCTAssertFalse(loaded.keeps(pin))
+        XCTAssertTrue(loaded.keeps("s:\(profile.id.uuidString)/local"))
+        XCTAssertTrue(loaded.keeps("s:\(profile.id.uuidString)/remote"))
+        XCTAssertTrue(loaded.keeps("s:\(other.uuidString)/missing"))
+        XCTAssertTrue(loaded.keeps("s:\(UUID().uuidString)/unknown"))
+        XCTAssertFalse(IOSCommandBarPinSources(sessionIDs: [profile.id: []]).keeps(pin))
+        XCTAssertTrue(loaded.keeps("r:missing")) // Chips are derived from sessions, never authoritative.
+        XCTAssertTrue(loaded.keeps("l:all")); XCTAssertFalse(loaded.keeps("l:removed"))
+        for command in ["newTask", "nextNeedsYou", "servers"] { XCTAssertTrue(loaded.keeps("c:" + command)) }
+        XCTAssertFalse(loaded.keeps("c:removed")); XCTAssertFalse(loaded.keeps("d:docs"))
+        let pins = IOSCommandBarPins(defaults: defaults)
+        for key in [pin, "r:missing", "c:newTask"] { _ = pins.toggle(key) }
+        pins.prune(keep: IOSCommandBarPinSources().keeps)
+        XCTAssertEqual(pins.keys, [pin, "r:missing", "c:newTask"])
+        pins.prune(keep: loaded.keeps)
+        XCTAssertEqual(IOSCommandBarPins(defaults: defaults).keys, ["r:missing", "c:newTask"])
+    }
+
+    func testPinKeysAndAccessibilityCopyAreStable() {
+        let a = row("same", name: "One")
+        let other = ServerProfile(name: "Other", baseURL: profile.baseURL, mode: .remote, credentialKey: "other")
+        let b = IOSMergedSessionPresentation.Row(profile: other, session: a.session)
+        let groups = IOSCommandBarPresentation.groups(query: "", snapshot: snapshot([a, b]), facts: [:])
+        let rows = groups.flatMap(\.rows)
+        XCTAssertTrue(rows.contains { $0.pinKey == "s:\(profile.id.uuidString)/same" })
+        XCTAssertTrue(rows.contains { $0.pinKey == "s:\(other.id.uuidString)/same" })
+        let repo = rows.first { $0.pinKey == "r:shepherd" }!
+        XCTAssertEqual(repo.pinActionName(pinned: false), L.t("native_commandbar_pin_action"))
+        XCTAssertEqual(repo.pinActionName(pinned: true), L.t("native_commandbar_unpin_action"))
+        XCTAssertEqual(repo.accessibilityLabel(pinned: true), "shepherd, " + L.t("commandbar_pinned_sr"))
+        XCTAssertEqual(repo.accessibilityLabel(pinned: false), "shepherd")
+        let session = rows.first!
+        XCTAssertTrue(session.accessibilityLabel(pinned: true).contains(session.subtitle))
+    }
+
     func testFuzzyTiersAndWebScores() throws {
         let exact = try XCTUnwrap(IOSFuzzy.fuzzyScore("shep", "Shep"))
         let prefix = try XCTUnwrap(IOSFuzzy.fuzzyScore("shep", "Shepherd"))
@@ -57,8 +203,9 @@ final class IOSCommandBarTests: XCTestCase {
     func testBlankOrderNeedsYouThenRecencyAndNoCommands() {
         let rows = [row("old", name: "Old", updated: 1), row("new", name: "New", updated: 300), row("blocked", name: "Needs input", updated: 2)]
         let groups = IOSCommandBarPresentation.groups(query: "  ", snapshot: snapshot(rows), facts: facts(rows, needs: ["blocked"]), availability: .init(newTask: true))
-        XCTAssertEqual(groups.map(\.kind), [.sessions, .repos, .lenses])
-        XCTAssertEqual(groups[0].rows.map(\.title), ["Needs input", "New", "Old"])
+        XCTAssertEqual(groups.map(\.kind), [.needsYou, .sessions, .repos, .lenses])
+        XCTAssertEqual(groups[0].rows.map(\.title), ["Needs input"])
+        XCTAssertEqual(groups[1].rows.map(\.title), ["New", "Old"])
         XCTAssertEqual(groups.flatMap(\.rows).map(\.index), Array(0..<9))
         XCTAssertEqual(groups[0].rows[0].subtitle, "shepherd · " + SessionStatusStyle.label(rows[2].session.status))
     }
@@ -146,10 +293,12 @@ final class IOSCommandBarTests: XCTestCase {
     func testSheetFixtureSnapshots() async throws {
         let rows = [row("1", name: "Shepherd command bar", updated: 3, status: .blocked),
                     row("2", name: "Ship iOS voice input", updated: 2), row("3", name: "Review plan gates")]
-        let directory = URL(fileURLWithPath: "/private/tmp/claude-501/-Users-kai-osthoff-githubrepos--shepherd-worktrees-shepherd-coole-command-bar-ios/4cd85f70-4ebb-4543-bf8b-d6e20fbf9340/scratchpad/shots", isDirectory: true)
+        let directory = URL(fileURLWithPath: "/private/tmp/claude-501/s/076317752299/scratchpad", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let pins = IOSCommandBarPins(defaults: defaults)
+        _ = pins.toggle("c:newTask"); _ = pins.toggle("l:all")
         for query in ["", "shep"] {
-            let sheet = IOSCommandBarSheet(snapshot: snapshot(rows), facts: facts(rows, needs: ["1"]),
+            let sheet = IOSCommandBarSheet(snapshot: snapshot(rows), facts: facts(rows, needs: ["1"]), pins: pins,
                 availability: .init(newTask: true), initialQuery: query, activate: { _ in XCTFail("Rendering must not activate rows") })
             let size = CGSize(width: 390, height: 844)
             let host = UIHostingController(rootView: sheet.frame(width: size.width, height: size.height).ignoresSafeArea(.container))
@@ -174,7 +323,7 @@ final class IOSCommandBarTests: XCTestCase {
             XCTAssertTrue(rendered)
             let renderer = ImageRenderer(content: Image(uiImage: image).resizable().frame(width: size.width, height: size.height))
             renderer.scale = 2
-            try XCTUnwrap(renderer.uiImage?.pngData()).write(to: directory.appendingPathComponent("command-bar-\(query.isEmpty ? "blank" : query).png"))
+            try XCTUnwrap(renderer.uiImage?.pngData()).write(to: directory.appendingPathComponent(query.isEmpty ? "commandbar-pins.png" : "commandbar-pins-filtered.png"))
         }
     }
 }

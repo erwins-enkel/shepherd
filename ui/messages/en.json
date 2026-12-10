@@ -8225,6 +8225,8 @@
   "feat_github_write_split_title": "See who spends your GitHub write budget",
   "feat_github_write_split_body": "The GitHub tab in Usage now also splits REST writes into what the Shepherd server writes and what everything else on your account writes, per hour. GitHub counts writes apart from reads, and other tools' writes can push Shepherd's background writes into a pause.",
   "commandbar_group_pinned": "Pinned",
+  "native_commandbar_pin_action": "Pin",
+  "native_commandbar_unpin_action": "Unpin",
   "commandbar_pinned_sr": "pinned",
   "commandbar_foot_move": "move",
   "commandbar_foot_open": "open",

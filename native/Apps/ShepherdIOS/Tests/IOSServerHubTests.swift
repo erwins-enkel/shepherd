@@ -35,6 +35,25 @@ final class IOSServerHubTests: XCTestCase {
     }
     private func stop(_ hub: IOSServerHub) { for id in hub.connectedIDs { hub.disconnect(id) } }
 
+    func testPickingTheActiveOriginAgainClearsTheFilter() throws {
+        let (_, hub, _, _) = try fixture()
+        defer { stop(hub) }
+        XCTAssertNil(hub.originFilter)
+        hub.pickOrigin(.scheduled)
+        XCTAssertEqual(hub.originFilter, .scheduled)
+        hub.pickOrigin(.drain)
+        XCTAssertEqual(hub.originFilter, .drain)
+        hub.pickOrigin(.drain)
+        XCTAssertNil(hub.originFilter)
+        hub.pickOrigin(.manual)
+        hub.pickOrigin(nil)
+        XCTAssertNil(hub.originFilter)
+        // The filter outlives a lens switch, as on the web.
+        hub.pickOrigin(.scheduled)
+        hub.setLens(.done)
+        XCTAssertEqual(hub.originFilter, .scheduled)
+    }
+
     func testFailedArchiveNotificationLookupCanRetry() async throws {
         let (_, hub, a, _) = try fixture()
         defer { stop(hub) }

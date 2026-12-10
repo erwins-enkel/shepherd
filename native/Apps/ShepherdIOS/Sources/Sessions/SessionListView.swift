@@ -31,6 +31,8 @@ struct SessionListView: View {
     @State private var expandedEpicChildren: Set<String> = []
     @State private var pendingLand: PendingLand?
     @State private var showingEpicsHelp = false
+    /// The origin filter without a hub (single-server fixtures); the hub owns it otherwise.
+    @State private var localOrigin: IOSSessionOrigin?
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -217,13 +219,18 @@ struct SessionListView: View {
     private var lens: HerdLens { hub?.lens ?? model.lens }
     private var activeRepos: Set<String> { hub == nil ? model.activeRepos : presentation.repos }
     private var collapsedStages: Set<HerdStage> { hub?.collapsedStages ?? model.collapsedStages }
+    private var originFilter: IOSSessionOrigin? { hub.map(\.originFilter) ?? localOrigin }
+    private func pickOrigin(_ origin: IOSSessionOrigin?) {
+        if let hub { hub.pickOrigin(origin) } else { localOrigin = localOrigin == origin ? nil : origin }
+    }
     private var presentation: IOSMergedSessionPresentation.Snapshot {
         if let hub { return IOSMergedSessionPresentation.snapshot(hub) }
         let profile = app.activeProfile ?? ServerProfile(id: UUID(uuidString: "00000000-0000-0000-0000-000000000000")!, name: "", baseURL: URL(string: "https://fixture.invalid")!, mode: .remote, credentialKey: "fixture")
         return IOSMergedSessionPresentation.merge([.init(profile: profile, groups: model.groups,
             sessions: app.store?.sessions ?? model.sessions, rendered: (app.store?.sessions ?? model.sessions).map(model.rendered),
             git: herd?.git ?? [:], finished: queues?.finishedSessions ?? [], owed: merge?.snapshot.owed ?? [],
-            remote: app.store?.remoteSessions ?? [], repos: app.store?.repos ?? [])], selectedRepos: model.activeRepos, lens: model.lens)
+            remote: app.store?.remoteSessions ?? [], repos: app.store?.repos ?? [])], selectedRepos: model.activeRepos, lens: model.lens,
+            origin: localOrigin)
     }
     private func setLens(_ value: HerdLens) { if let hub { hub.setLens(value) } else { model.lens = value } }
     private func toggleRepo(_ paths: Set<String>) {
@@ -290,6 +297,9 @@ struct SessionListView: View {
             }
             if !layout.bottomBar { lensStrip }
             if layout.repoRail, (chips.count >= 2 || !activeRepos.isEmpty) { repoRail(chips) }
+            if IOSSessionOrigin.offered(lens: lens, filter: originFilter, counts: snapshot.originCounts) {
+                originRail(snapshot.originCounts)
+            }
             if let limits = model.limits {
                 let warnings = UsageMeter.bars(limits).filter { $0.pct > 50 }
                 if !warnings.isEmpty {
@@ -316,7 +326,8 @@ struct SessionListView: View {
                 case .all, .ready:
                     if groups.isEmpty, snapshot.epicGroups.isEmpty,
                        hub?.hasLoadedList ?? (app.store?.connection == .live) {
-                        empty(SidebarCopy.empty(lens: lens, repos: activeRepos))
+                        empty(originFilter.map { IOSSessionOrigin.emptyText($0, lens: lens, repos: activeRepos) }
+                            ?? SidebarCopy.empty(lens: lens, repos: activeRepos))
                     }
                     ForEach(snapshot.epicGroups) { group in
                         let owner = hub?.models[group.profile.id] ?? app
@@ -364,7 +375,10 @@ struct SessionListView: View {
                     } else if doneModels.contains(where: { $0.doneLoadFailed }) {
                         Text(L.t("native_error_offline")).foregroundStyle(SessionListStyle.red)
                         Button(L.t("common_retry")) { Task { await refresh() } }
-                    } else if sessions.isEmpty { empty(L.t("herd_done_empty")) }
+                    } else if sessions.isEmpty {
+                        empty(originFilter.map { IOSSessionOrigin.emptyText($0, lens: lens, repos: activeRepos) }
+                            ?? L.t("herd_done_empty"))
+                    }
                     ForEach(sessions) { row in card(row, showCli: SessionBadges.showsCli(for: sessions.map(\.session)), now: now) }
                 case .next:
                     if let hub, hub.connected.count > 1 { IOSMergedNextRows(hub: hub, repos: activeRepos, select: selectRow) }
@@ -599,6 +613,43 @@ struct SessionListView: View {
         .scrollIndicators(.never)
         .overlay(alignment: .bottom) { Rectangle().fill(SessionListStyle.line).frame(height: 1) }
         .accessibilityLabel(L.t("repo_switcher_label"))
+    }
+
+    /// The origin filter's chip row (#3999): All, Scheduled, Auto-drain, Manual, each with the count
+    /// picking it would show. Picking the active chip again clears the filter.
+    private func originRail(_ counts: IOSSessionOrigin.Counts) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                originChip(nil, label: L.t("herd_origin_all"), count: counts.total)
+                ForEach(IOSSessionOrigin.allCases) { origin in
+                    originChip(origin, label: L.t(origin.labelKey), count: counts[origin])
+                }
+            }.padding(.horizontal, 6)
+        }
+        .scrollIndicators(.never)
+        .overlay(alignment: .bottom) { Rectangle().fill(SessionListStyle.line).frame(height: 1) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L.t("herd_origins_label"))
+        .accessibilityIdentifier("herd-origin-filter")
+    }
+
+    private func originChip(_ origin: IOSSessionOrigin?, label: String, count: Int) -> some View {
+        let selected = originFilter == origin
+        return Button { pickOrigin(origin) } label: {
+            HStack(spacing: 5) {
+                Text(verbatim: label)
+                Text(verbatim: String(count)).monospacedDigit()
+            }
+            .sessionFont(label: true)
+            .foregroundStyle(selected ? SessionListStyle.amber : SessionListStyle.muted)
+            .padding(.horizontal, 8).frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: label))
+        .accessibilityValue(Text(verbatim: String(count)))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("origin-chip-\(origin?.rawValue ?? "all")")
     }
 
     private func repoSettingsMenu(_ paths: Set<String>) -> some View {

@@ -46,6 +46,8 @@ final class IOSServerHub {
     var managingServers = false
     var lens: HerdLens = .all
     var selectedRepos: Set<String> = []
+    /// The herd's origin filter (#3999); nil lists every origin.
+    var originFilter: IOSSessionOrigin?
     var collapsedStages: Set<HerdStage> = []
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let makeModel: (UUID) -> AppModel
@@ -401,6 +403,8 @@ final class IOSServerHub {
     }
 
     func toggleRepo(_ paths: Set<String>) { selectedRepos = selectedRepos == paths ? [] : paths }
+    /// Picking the active origin chip again clears the filter, as on the web.
+    func pickOrigin(_ origin: IOSSessionOrigin?) { originFilter = originFilter == origin ? nil : origin }
     func toggleCollapsed(_ stage: HerdStage) {
         if !collapsedStages.insert(stage).inserted { collapsedStages.remove(stage) }
     }

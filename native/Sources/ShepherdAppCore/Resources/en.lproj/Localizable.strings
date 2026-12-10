@@ -610,6 +610,13 @@
 "herd_merged_group" = "Merged (%1$@)";
 "herd_merging_group" = "Merging (%1$@)";
 "herd_next_title" = "Up Next — a cross-repo ranked queue of un-started work to start";
+"herd_origin_all" = "All origins";
+"herd_origin_drain" = "Auto-drain";
+"herd_origin_filter_empty" = "No %1$@ sessions right now.";
+"herd_origin_filters_empty" = "No %1$@ sessions match the active filters.";
+"herd_origin_manual" = "Manual";
+"herd_origin_scheduled" = "Scheduled";
+"herd_origins_label" = "Origin";
 "herd_owed_title" = "Post-merge manual steps you still owe";
 "herd_ready_empty" = "Nothing waiting. All hands working";
 "herd_ready_group" = "Ready to merge (%1$@)";

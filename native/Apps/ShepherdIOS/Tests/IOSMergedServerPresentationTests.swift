@@ -138,6 +138,74 @@ final class IOSMergedServerPresentationTests: XCTestCase {
         }
     }
 
+    // MARK: - Origin filter (#3999)
+
+    private func origin(_ session: Session, schedule: String? = nil, auto: Bool = false) -> Session {
+        var copy = session
+        copy.scheduleId = schedule; copy.auto = auto
+        return copy
+    }
+
+    func testTheOriginFilterNarrowsEveryServerAndMirrorButKeepsTheGroups() {
+        let a = profile("studio"), b = profile("laptop")
+        var coordinator = source(a, sessions: [origin(session("nightly", created: 10), schedule: "sch-1", auto: true),
+            origin(session("drained", created: 20), auto: true), session("mine", created: 30),
+            origin(session("landed", created: 1, status: .done), schedule: "sch-1")], stages: ["landed": .merged])
+        coordinator.instanceID = "linux-id"
+        coordinator.remote = [origin(mirrored("m1"), schedule: "sch-2")]
+        let laptop = source(b, sessions: [origin(session("other", created: 15, repo: "/repos/b"), auto: true)])
+        let all = IOSMergedSessionPresentation.merge([coordinator, laptop], selectedRepos: [])
+        XCTAssertEqual(all.originCounts, counts(scheduled: 3, drain: 2, manual: 1))
+        XCTAssertTrue(IOSSessionOrigin.offered(lens: .all, filter: nil, counts: all.originCounts))
+        let scheduled = IOSMergedSessionPresentation.merge([coordinator, laptop], selectedRepos: [], origin: .scheduled)
+        XCTAssertEqual(scheduled.groups.map(\.stage), [.active, .merged])
+        XCTAssertEqual(scheduled.groups.map { $0.rows.map(\.session.id) }, [["m1", "nightly"], ["landed"]])
+        // The chips keep counting what picking them would show.
+        XCTAssertEqual(scheduled.originCounts, all.originCounts)
+        let drain = IOSMergedSessionPresentation.merge([coordinator, laptop], selectedRepos: [], origin: .drain)
+        XCTAssertEqual(drain.groups.flatMap(\.rows).map(\.session.id), ["other", "drained"])
+        let manual = IOSMergedSessionPresentation.merge([coordinator, laptop], selectedRepos: [], origin: .manual)
+        XCTAssertEqual(manual.groups.flatMap(\.rows).map(\.session.id), ["mine"])
+        // Combined with the repo filter, both narrow; counts follow the repo scope.
+        let none = IOSMergedSessionPresentation.merge([coordinator, laptop], selectedRepos: ["/repos/b"], origin: .manual)
+        XCTAssertTrue(none.groups.isEmpty)
+        XCTAssertEqual(none.originCounts[.drain], 1)
+        XCTAssertEqual(none.originCounts[.manual], 0)
+    }
+
+    func testTheOriginFilterNarrowsDoneAndEpicChildrenAndCountsTheLens() {
+        let a = profile("studio")
+        var child = origin(session("child", created: 10), auto: true)
+        child.epicParent = 7; child.issueNumber = 8
+        let finished = [origin(session("night", created: 1, status: .archived), schedule: "sch-1"),
+            session("hand", created: 2, status: .archived)]
+        let src = source(a, sessions: [child, session("mine", created: 20)], finished: finished)
+        let drain = IOSMergedSessionPresentation.merge([src], selectedRepos: [], origin: .drain)
+        XCTAssertEqual(drain.epicGroups.flatMap(\.rows).map(\.session.id), ["child"])
+        XCTAssertTrue(drain.groups.isEmpty)
+        let manual = IOSMergedSessionPresentation.merge([src], selectedRepos: [], origin: .manual)
+        XCTAssertTrue(manual.epicGroups.isEmpty)
+        let done = IOSMergedSessionPresentation.merge([src], selectedRepos: [], lens: .done, origin: .scheduled)
+        XCTAssertEqual(done.finished.map(\.session.id), ["night"])
+        XCTAssertEqual(done.originCounts, counts(scheduled: 1, drain: 0, manual: 1))
+        // A manual-only herd keeps its chrome; an active filter keeps the row so it can be cleared.
+        let manualOnly = IOSMergedSessionPresentation.merge([source(a, sessions: [session("x", created: 1)])], selectedRepos: [])
+        XCTAssertFalse(IOSSessionOrigin.offered(lens: .all, filter: nil, counts: manualOnly.originCounts))
+        XCTAssertTrue(IOSSessionOrigin.offered(lens: .all, filter: .drain, counts: manualOnly.originCounts))
+        XCTAssertFalse(IOSSessionOrigin.offered(lens: .next, filter: .drain, counts: done.originCounts))
+        XCTAssertFalse(IOSSessionOrigin.offered(lens: .owed, filter: nil, counts: done.originCounts))
+    }
+
+    private func counts(scheduled: Int, drain: Int, manual: Int) -> IOSSessionOrigin.Counts {
+        var counts = IOSSessionOrigin.Counts()
+        for (origin, n) in [(IOSSessionOrigin.scheduled, scheduled), (.drain, drain), (.manual, manual)] {
+            for _ in 0..<n {
+                counts.add(self.origin(session("c", created: 0), schedule: origin == .scheduled ? "s" : nil, auto: origin == .drain))
+            }
+        }
+        return counts
+    }
+
     // MARK: - Sessions mirrored from connected machines (#2768)
 
     private func mirrored(_ id: String, machine: String = "mac-id", name: String = "MacBook",

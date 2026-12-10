@@ -76,6 +76,9 @@ enum IOSMergedSessionPresentation {
         let chips: [Chip]
         let repos: Set<String>
         let tallies: Tallies
+        /// What the origin chips count (#3999): the sessions the lens and repo filter list, before
+        /// the origin filter.
+        var originCounts = IOSSessionOrigin.Counts()
     }
     /// A mirrored machine's state line in the server list: "disconnected · …" in orange, or the
     /// quiet "Battery pause · since 14:32 · …" with its hint while the server reports the pause
@@ -136,6 +139,7 @@ enum IOSMergedSessionPresentation {
     }
 
     static func merge(_ sources: [Source], selectedRepos: Set<String>, lens: HerdLens = .all,
+                      origin: IOSSessionOrigin? = nil,
                       now: Int = Int(Date().timeIntervalSince1970 * 1_000)) -> Snapshot {
         let ownership = Ownership(sources)
         var counts: [String: Int] = [:]
@@ -163,6 +167,10 @@ enum IOSMergedSessionPresentation {
         // Sessions of connected machines join the lifecycle groups in the All lens (#3055), placed
         // by the PR state their machine reports. The repo filter's chips name checkouts of the
         // connected servers, so it keeps the mirrored sessions of the same project by slug (#3083).
+        // The origin filter (#3999) narrows every list it applies to after counting it, so the
+        // lifecycle groups, epic groups and Done keep their shape.
+        var originCounts = IOSSessionOrigin.Counts()
+        func kept(_ session: Session) -> Bool { origin == nil || IOSSessionOrigin(session) == origin }
         var mirrored: [HerdStage: [Row]] = [:]
         var seenMirrored: Set<String> = []
         let index = sources.flatMap(\.repos)
@@ -170,6 +178,8 @@ enum IOSMergedSessionPresentation {
             for session in MirroredRepoFilter.kept(source.remote, selected: repos, repos: index) {
                 guard let host = session.host, session.connection != nil, !ownership.ownedDirectly(session),
                       seenMirrored.insert("\(host.instanceId)\u{1}\(session.id)").inserted else { continue }
+                originCounts.add(session)
+                guard kept(session) else { continue }
                 mirrored[HerdClassifier.mirroredStage(session, now: now), default: []]
                     .append(Row(profile: source.profile, session: session, mirrored: true))
             }
@@ -181,6 +191,10 @@ enum IOSMergedSessionPresentation {
                     .filter { shown($0.repoPath) && ownership.shows($0, from: source) }
                     .map { Row(profile: source.profile, session: $0) }
             }
+            if lens == .all || lens == .ready {
+                for row in rows { originCounts.add(row.session) }
+            }
+            rows = rows.filter { kept($0.session) }
             guard !rows.isEmpty || mirrored[stage] != nil else { return nil }
             // Core preserves the server's ORDER BY createdAt. Across servers use that same
             // key, with a stable tie; a single server keeps its exact existing ordering.
@@ -241,9 +255,11 @@ enum IOSMergedSessionPresentation {
             } else { heading = nil }
             return Group(stage: stage, rows: rows, heading: heading)
         }
-        let finished = sources.flatMap { source in
+        let scopedFinished = sources.flatMap { source in
             source.finished.filter { shown($0.repoPath) }.map { Row(profile: source.profile, session: $0) }
-        }.enumerated().sorted {
+        }
+        if lens == .done { for row in scopedFinished { originCounts.add(row.session) } }
+        let finished = scopedFinished.filter { kept($0.session) }.enumerated().sorted {
             let a = $0.element.session, b = $1.element.session
             let left = a.archivedAt ?? a.updatedAt, right = b.archivedAt ?? b.updatedAt
             return left == right ? (a.id == b.id ? $0.offset < $1.offset : a.id < b.id) : left > right
@@ -264,7 +280,7 @@ enum IOSMergedSessionPresentation {
             chips: Dictionary(grouping: counts.keys) { ($0 as NSString).lastPathComponent }
                 .map { Chip(name: $0.key, paths: Set($0.value), count: $0.value.reduce(0) { $0 + counts[$1]! }) }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending },
-            repos: repos, tallies: tallies)
+            repos: repos, tallies: tallies, originCounts: originCounts)
     }
 
     /// The machines each connected server mirrors, keyed by that server's profile, in the order
@@ -295,7 +311,7 @@ enum IOSMergedSessionPresentation {
     }
 
     @MainActor static func snapshot(_ hub: IOSServerHub) -> Snapshot {
-        merge(sources(hub), selectedRepos: hub.selectedRepos, lens: hub.lens)
+        merge(sources(hub), selectedRepos: hub.selectedRepos, lens: hub.lens, origin: hub.originFilter)
     }
 
     @MainActor static func sources(_ hub: IOSServerHub) -> [Source] {

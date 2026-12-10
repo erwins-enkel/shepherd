@@ -243,6 +243,26 @@ behind it is `POST /api/restart` `{ "herdr": bool }`; the detached restart logs 
 `journalctl --user -u shepherd-restart`. It only works on the systemd unit itself — a Shepherd
 started from a terminal or dev worktree answers `not_systemd`.
 
+### Agent problem reports and resource signals
+
+**Problem reports.** Every Claude session with Shepherd's MCP tools can call `report_problem`
+(`category`: `missing_file`, `credential`, `tool_failure`, `egress`, `environment` or `other`;
+`message` ≤500 chars; optional `detail` ≤2000) when the harness or environment gets in its way
+and it can't fix the cause itself. The call doesn't wait for an answer. Unattended spawns
+(autopilot, auto-drain, scheduled runs) get a one-line `<problem-report-notice>` pointing at it.
+A report shows as an amber **REPORT n** chip on the session row and in the HUD header; open the
+header chip to read the reports and **Dismiss** them. Dismiss hides the current reports, and a
+later report shows the chip again. Reports are stored as `agent_report` signals (history is kept,
+capped at 20 per session, identical visible reports deduplicated) and count neither toward the
+maintain loop's `incident_spike` band nor the Delivery lens incidents. API:
+`GET /api/agent-reports`, `POST /api/agent-reports/:id/dismiss`, event `session:agent-reports`.
+
+**Resource signals.** `self_status.resources` gives an agent the limits it can plan around:
+`runningSince`/`elapsedMin`, `deadline: null` (Shepherd sets no wall-clock deadline), the autopilot
+step count and cap, a scheduled run's token budget, and the provider's 5h/weekly usage next to
+`holdPct`, the usage-hold threshold at which Shepherd stops starting new work. Every Claude
+session with the tools gets a `<resource-signals-notice>` saying so.
+
 ### Shipping a code change
 
 The unit runs straight from the working tree, so **whatever is checked out is what runs**. To

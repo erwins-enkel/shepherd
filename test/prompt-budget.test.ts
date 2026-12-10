@@ -135,11 +135,13 @@ test("#1999 reproduces the epic's measured spawn-payload baseline (chars)", () =
   // Every shape then gained 329 chars / 329 bytes for the operator-files notice (#3997: agents
   // linked reports saved outside the worktree/scratchpad, which the operator cannot open).
   // Research gained 568 chars / 568 bytes for verified GitHub publishing and its fallback (#4358).
+  // Every shape then gained 410 chars / 410 bytes for the resource-signals notice, and autopilot
+  // shapes the problem-report notice on top (`self_status.resources` / `report_problem`).
   const baseline: [string, number, string][] = [
-    ["attended Claude", 4353, "4399"],
-    ["+ autopilot", 5439, "5489"],
-    ["plan-gate interactive", 9656, "9746"],
-    ["research", 5730, "5780"],
+    ["attended Claude", 4763, "4809"],
+    ["+ autopilot", 6142, "6196"],
+    ["plan-gate interactive", 10359, "10453"],
+    ["research", 6140, "6190"],
   ];
   const payloads = [
     composeSystemPrompt(false),
@@ -185,8 +187,9 @@ test("#1999 kitchen sink: build queue + preview + draft + trim", () => {
   // before #2002 moved the situational blocks behind the guard + skills (3,813); +657 for the
   // steer-provenance notice; +552 for the GitHub rate-limit notice (#2860); +209 for the
   // research-first notice's framework-major clause (#3108); -64 for the retired house-rules block
-  // (#3139); +324 for the CI-wait notice (#2852), +134 when it said deploy runs stay watchable.
-  expect(measured.totalChars).toBe(5954);
+  // (#3139); +324 for the CI-wait notice (#2852), +134 when it said deploy runs stay watchable;
+  // +410 for the resource-signals notice.
+  expect(measured.totalChars).toBe(6364);
   expect(measured.totalChars).toBe(
     composeSystemPrompt(false, {
       buildQueue,
@@ -209,6 +212,7 @@ test("#1999 the unconditional floor is every spawn's standing notices", () => {
     "github-rate-limit-notice",
     "ci-wait-notice",
     "operator-files-notice",
+    "resource-signals-notice",
     "research-directive",
   ]);
 });

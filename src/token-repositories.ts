@@ -55,6 +55,7 @@ const COLLECTION_READS = new Set([
   "/api/plan-gates",
   "/api/amendments",
   "/api/review-feedback/pending",
+  "/api/agent-reports",
 ]);
 const SESSION_READS = new Set([
   "recap",
@@ -158,28 +159,42 @@ function sessionRoutePolicy(method: string, id: string, leaf: string): Repositor
   return null;
 }
 
+type ResourcePolicy = (method: string, id: string, leaf: string) => RepositoryRoute | null;
+
+/** Per-collection policies for `/api/<collection>/<id>/<leaf>`. A Map, so a crafted collection
+ *  segment can never resolve to an inherited object key. */
+const RESOURCE_POLICIES = new Map<string, ResourcePolicy>([
+  [
+    "tasks",
+    (method, id, leaf) =>
+      method === "GET" && ["export", "transcript"].includes(leaf) ? { kind: "task", id } : null,
+  ],
+  [
+    "held",
+    (method, id, leaf) =>
+      ["PATCH ", "DELETE ", "POST spawn"].includes(`${method} ${leaf}`)
+        ? { kind: "held", id }
+        : null,
+  ],
+  [
+    "dispatches",
+    (method, id, leaf) =>
+      ["GET ", "DELETE "].includes(`${method} ${leaf}`) ? { kind: "dispatch", id } : null,
+  ],
+  ["sessions", sessionRoutePolicy],
+  [
+    "agent-reports",
+    (method, id, leaf) =>
+      method === "POST" && leaf === "dismiss" ? { kind: "session", id } : null,
+  ],
+]);
+
 function resourceRoutePolicy(method: string, parts: string[]): RepositoryRoute | null {
   if (method === "GET" && (parts[0] === "pty" || parts[0] === "browser-view") && parts.length === 2)
     return { kind: "session", id: parts[1]! };
   if (parts[0] !== "api" || !parts[2]) return null;
-  const id = parts[2],
-    leaf = parts.slice(3).join("/");
-  switch (parts[1]) {
-    case "tasks":
-      return method === "GET" && ["export", "transcript"].includes(leaf)
-        ? { kind: "task", id }
-        : null;
-    case "held":
-      return ["PATCH ", "DELETE ", "POST spawn"].includes(`${method} ${leaf}`)
-        ? { kind: "held", id }
-        : null;
-    case "dispatches":
-      return ["GET ", "DELETE "].includes(`${method} ${leaf}`) ? { kind: "dispatch", id } : null;
-    case "sessions":
-      return sessionRoutePolicy(method, id, leaf);
-    default:
-      return null;
-  }
+  const policy = RESOURCE_POLICIES.get(parts[1]!);
+  return policy ? policy(method, parts[2], parts.slice(3).join("/")) : null;
 }
 
 /** Same segment normalization as the dispatcher; matching still requires an exact leaf. */
@@ -216,6 +231,7 @@ const SESSION_EVENTS = new Set([
   "session:critic-activity",
   "session:plangate-activity",
   "session:spawn-notices",
+  "session:agent-reports",
   "session:amendments",
   "session:subagents",
   "session:artifacts",

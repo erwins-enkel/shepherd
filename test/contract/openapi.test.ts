@@ -1695,6 +1695,51 @@ describe("usage snapshots", () => {
   });
 });
 
+describe("agent reports", () => {
+  test("GET /api/agent-reports lists undismissed reports; dismiss hides them; unknown session 404", async () => {
+    const row = s.deps.store.create({
+      name: "agent-report-contract",
+      prompt: "p",
+      repoPath: s.validRepo,
+      baseBranch: "main",
+      branch: null,
+      worktreePath: s.tmpRoot,
+      isolated: false,
+      herdrSession: "default",
+      herdrAgentId: "term_agent_report",
+      claudeSessionId: "claude-agent-report",
+      model: null,
+    });
+    s.deps.store.addSignal({
+      repoPath: s.validRepo,
+      sessionId: row.id,
+      kind: "agent_report",
+      payload: JSON.stringify({ category: "credential", message: "gh auth 401" }),
+    });
+    const list = await fetch(`${s.baseUrl}/api/agent-reports`, { headers: bearer(token) });
+    expect(list.status).toBe(200);
+    const body = (await validateResponse("GET", "/api/agent-reports", list)) as Record<string, any>;
+    expect(body[row.id][0]).toMatchObject({ category: "credential", message: "gh auth 401" });
+
+    const dismiss = (id: string) =>
+      fetch(`${s.baseUrl}/api/agent-reports/${id}/dismiss`, {
+        method: "POST",
+        headers: bearer(token),
+      });
+    const ok = await dismiss(row.id);
+    expect(ok.status).toBe(200);
+    expect(await validateResponse("POST", "/api/agent-reports/{id}/dismiss", ok)).toEqual({
+      dismissed: true,
+    });
+    const after = await fetch(`${s.baseUrl}/api/agent-reports`, { headers: bearer(token) });
+    expect(((await after.json()) as Record<string, unknown>)[row.id]).toBeUndefined();
+
+    const missing = await dismiss("nope");
+    expect(missing.status).toBe(404);
+    await validateResponse("POST", "/api/agent-reports/{id}/dismiss", missing);
+  });
+});
+
 describe("steering report", () => {
   const wire = (report: SteeringReport | null) => {
     let running = false;

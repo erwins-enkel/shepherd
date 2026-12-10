@@ -5763,6 +5763,20 @@ test("<operator-files-notice> rides Claude non-plain spawns only (#3997)", () =>
   }
 });
 
+test("<resource-signals-notice> rides Claude non-plain spawns; <problem-report-notice> only unattended", () => {
+  const names = (autopilot: boolean, opts: Parameters<typeof composeSystemPromptBlocks>[1] = {}) =>
+    composeSystemPromptBlocks(autopilot, opts).map((b) => b.name);
+  expect(names(false)).toContain("resource-signals-notice");
+  expect(names(false)).not.toContain("problem-report-notice");
+  expect(names(true)).toContain("problem-report-notice");
+  expect(names(false, { auto: true })).toContain("problem-report-notice");
+  expect(names(false, { scheduled: true })).toContain("problem-report-notice");
+  for (const opts of [{ agentProvider: "codex" as const }, { plain: true }]) {
+    expect(names(true, opts)).not.toContain("resource-signals-notice");
+    expect(names(true, opts)).not.toContain("problem-report-notice");
+  }
+});
+
 test("<scheduled-run-notice> rides only scheduled, non-plain Claude spawns (#3469)", () => {
   const names = (opts: Parameters<typeof composeSystemPromptBlocks>[1]) =>
     composeSystemPromptBlocks(false, opts).map((b) => b.name);
@@ -6842,6 +6856,7 @@ test("create research in a buildQueueEnabled repo: no queue tools — the same s
     "sessions_show",
     "self_status",
     "repo_automation",
+    "report_problem",
   ]);
 });
 
@@ -6865,7 +6880,7 @@ test("create epic-authoring in a buildQueueEnabled repo: epic_draft only, no que
   expect(sysPrompt(captured.argv!)).not.toContain("<build-queue>");
   expect(agentTools({ store }, s.id).map((t) => t.name)).toEqual([
     "epic_draft",
-    ...["sessions_list", "sessions_show", "self_status", "repo_automation"],
+    ...["sessions_list", "sessions_show", "self_status", "repo_automation", "report_problem"],
   ]);
 });
 
@@ -6902,6 +6917,7 @@ test("resume of a research session re-passes no queue tools either (#2003)", asy
     "sessions_show",
     "self_status",
     "repo_automation",
+    "report_problem",
   ]);
 });
 
@@ -6924,6 +6940,7 @@ test("create with buildQueueEnabled=false: --mcp-config serves the read tools on
     "sessions_show",
     "self_status",
     "repo_automation",
+    "report_problem",
   ]);
 });
 

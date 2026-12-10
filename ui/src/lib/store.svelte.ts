@@ -51,7 +51,7 @@ import { steers } from "./steers.svelte";
 import { settingsSource } from "./settings-source.svelte";
 import { repoBootstrap } from "./repo-bootstrap.svelte";
 import { schedules } from "./schedules.svelte";
-import { reviews, planGates, spawnNotices, repoConfig } from "./reviews.svelte";
+import { reviews, planGates, spawnNotices, agentReports, repoConfig } from "./reviews.svelte";
 import { recaps } from "./recaps.svelte";
 import { steeringReport } from "./steering-report.svelte";
 import { amendments } from "./amendments.svelte";
@@ -773,6 +773,7 @@ export class HerdStore {
         reviews.drop(ev.data.id);
         planGates.drop(ev.data.id);
         spawnNotices.drop(ev.data.id);
+        agentReports.drop(ev.data.id);
         // Drop the recap from the live cache on archive. DELIBERATELY re-populated later:
         // the post-archive `session:recap` finalize event re-adds this id (and the Done
         // lens calls recaps.load() to repopulate archived recaps from /api/recaps). This is
@@ -1085,6 +1086,9 @@ export class HerdStore {
         return true;
       case "session:postgres":
         this.patchSession(ev.data.id, { postgresDb: ev.data.postgresDb });
+        return true;
+      case "session:agent-reports":
+        agentReports.apply(ev.data.id, ev.data.reports ?? []);
         return true;
       default:
         return false;

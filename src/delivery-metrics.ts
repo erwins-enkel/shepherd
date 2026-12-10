@@ -252,9 +252,10 @@ function taskRows(tasks: TaskView[]): DeliveryTaskRow[] {
 function incidents(
   rows: { kind: DeliveryIncidentRow["kind"]; occurrences: number; sessions: number }[],
 ): DeliveryIncidentRow[] {
-  // An update_call is an audit record of a self-update (#3623), not an incident.
+  // An update_call is an audit record of a self-update (#3623), not an incident; an agent_report
+  // is an agent's problem report, shown per session in the HUD only.
   return rows
-    .filter((r) => r.kind !== "update_call")
+    .filter((r) => r.kind !== "update_call" && r.kind !== "agent_report")
     .map((r) => ({ kind: r.kind, occurrences: r.occurrences, sessions: r.sessions }));
 }
 

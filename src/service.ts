@@ -1444,6 +1444,25 @@ const OPERATOR_FILES_NOTICE =
   "open those from Shepherd's Files tab; a file anywhere else on the host is out of their reach.";
 
 /**
+ * Rides every spawn with `self_status` (Claude-family, non-plain): points at the real limits in
+ * `self_status.resources` so the agent can pace itself instead of guessing at a deadline.
+ */
+const RESOURCE_SIGNALS_NOTICE =
+  "`self_status.resources` shows how long you have run, the usage window and Shepherd's hold " +
+  "threshold (`holdPct`), and any autopilot step cap or scheduled token budget. There is no " +
+  "wall-clock deadline: take the time needed to finish and verify. When usage nears `holdPct` or " +
+  "a budget nears its end, finish the current deliverable rather than widening scope.";
+
+/**
+ * Rides unattended spawns with the shepherd MCP (autopilot, auto-drain, scheduled runs): nobody
+ * watches the pane, so harness problems the agent works around would otherwise go unseen.
+ */
+const PROBLEM_REPORT_NOTICE =
+  "Nobody is watching this run. If Shepherd's harness or environment gets in your way — a " +
+  "missing file, a failing credential, a tool that fails silently, a blocked host — call " +
+  "`report_problem` with what happened, then carry on as far as you can.";
+
+/**
  * Rides every spawn whose MCP config carries `self_status` — Claude-family, non-plain (issue #2860).
  * Claude Code's own rate-limit reminder tells agents to run `gh api rate_limit` and sleep until its
  * reset, but on this account that endpoint misreports both the budget and the window, so agents
@@ -2692,6 +2711,23 @@ function situationalBlocks(
   return blocks;
 }
 
+/** The notices that ride every spawn with `self_status` (Claude-family, non-plain); the
+ *  problem-report notice only where nobody watches the run (autopilot, auto-drain, scheduled). */
+function selfStatusBlocks(
+  opts: ComposeSystemPromptOptions,
+  autopilotActive: boolean,
+): PromptBlock[] {
+  const blocks = [
+    taggedBlock("github-rate-limit-notice", GITHUB_RATE_LIMIT_NOTICE),
+    taggedBlock("ci-wait-notice", ciWaitNotice(opts)),
+    taggedBlock("operator-files-notice", OPERATOR_FILES_NOTICE),
+    taggedBlock("resource-signals-notice", RESOURCE_SIGNALS_NOTICE),
+  ];
+  if (autopilotActive || opts.auto || opts.scheduled)
+    blocks.push(taggedBlock("problem-report-notice", PROBLEM_REPORT_NOTICE));
+  return blocks;
+}
+
 /** Options accepted by {@link composeSystemPromptBlocks} / {@link composeSystemPrompt}. Named so the
  *  blocks form and the joined form can never drift in signature. */
 export interface ComposeSystemPromptOptions {
@@ -2845,11 +2881,7 @@ export function composeSystemPromptBlocks(
     return blocks;
   }
   // #2860: only where `self_status` exists — Codex has no MCP wiring, a plain session no read tools.
-  if (claudeFamily && !opts.plain) {
-    blocks.push(taggedBlock("github-rate-limit-notice", GITHUB_RATE_LIMIT_NOTICE));
-    blocks.push(taggedBlock("ci-wait-notice", ciWaitNotice(opts)));
-    blocks.push(taggedBlock("operator-files-notice", OPERATOR_FILES_NOTICE));
-  }
+  if (claudeFamily && !opts.plain) blocks.push(...selfStatusBlocks(opts, autopilotActive));
   blocks.push(...situationalBlocks(agentProvider, guard, opts, autopilotActive));
   // One-session-one-PR invariant (issue #839): rides every code spawn, suppressed for a research
   // session (caps at one report-PR/issue), an epic-authoring session (issue #1507 — its

@@ -365,6 +365,8 @@ const ambientGetRoutes: Record<string, GetHandler> = {
   "/api/blocks": () => json({}),
   "/api/amendments": () => json({}),
   "/api/spawn-notices": () => json({}),
+  // No seeded session filed an agent problem report.
+  "/api/agent-reports": () => json({}),
   "/api/login-requests": () => json({}),
   "/api/gh-permission-requests": () => json({}),
   "/api/action-requests": () => json({}),

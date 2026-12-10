@@ -78,6 +78,8 @@ const INCIDENT_KINDS_EXCLUDED: ReadonlySet<SignalKind> = new Set<SignalKind>([
   "critic",
   "egress_drop",
   "update_call",
+  // Agent problem reports surface per session in the HUD only, by operator decision.
+  "agent_report",
 ]);
 
 /** How long a band is suppressed after a run COMPLETES, whatever its outcome or tier. */

@@ -317,6 +317,16 @@ export const cliSessionEvents: [string, unknown][] = [
     },
   ],
   ["session:spawn-notices", { id: "sess_fixture", notices: [] }],
+  [
+    "session:agent-reports",
+    {
+      id: "sess_fixture",
+      reports: [
+        { id: "sig_1", category: "credential", message: "gh auth 401", detail: null, ts: 1 },
+      ],
+    },
+  ],
+  ["session:agent-reports", { id: "sess_fixture", reports: [] }],
   ["session:subagents", { id: "sess_fixture", subagents }],
   ["session:artifacts", { id: "sess_fixture", artifacts }],
   ["session:artifacts", { id: "sess_fixture", artifacts: [] }],

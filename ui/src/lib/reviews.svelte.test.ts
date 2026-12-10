@@ -8,9 +8,10 @@ vi.mock("./api", () => ({
   getPlanGatesInflight: vi.fn(),
   getRepoConfig: vi.fn(),
   putRepoConfig: vi.fn(),
+  getAgentReports: vi.fn(),
 }));
 
-import { reviews, planGates, repoConfig } from "./reviews.svelte";
+import { reviews, planGates, repoConfig, AgentReportStore } from "./reviews.svelte";
 import {
   getReviews,
   getReviewingIds,
@@ -1279,4 +1280,16 @@ test("pending rule proposals stay separate from effective maps and clear on relo
   await repoConfig.reload("/proposal");
   expect(repoConfig.isEnabled("/proposal")).toBe(false);
   expect(repoConfig.pendingRules["/proposal"]).toBeNull();
+});
+
+test("AgentReportStore: apply replaces the list, an empty list clears, drop forgets", () => {
+  const store = new AgentReportStore();
+  const r = { id: "r1", category: "egress" as const, message: "m", detail: null, ts: 1 };
+  store.apply("s1", [r]);
+  expect(store.for("s1")).toEqual([r]);
+  store.apply("s1", []);
+  expect("s1" in store.map).toBe(false);
+  store.apply("s1", [r]);
+  store.drop("s1");
+  expect(store.for("s1")).toEqual([]);
 });

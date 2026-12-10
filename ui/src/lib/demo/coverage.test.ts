@@ -265,6 +265,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/blocks"),
   get("/api/amendments"),
   get("/api/spawn-notices"),
+  get("/api/agent-reports"),
   get("/api/login-requests"),
   get("/api/gh-permission-requests"),
   get("/api/action-requests"),
@@ -371,6 +372,8 @@ const DELIBERATE_TAIL: Readonly<Record<string, readonly string[]>> = {
     // #4126: no seeded session has pending review feedback, so the dialog never opens.
     "/api/sessions/:p/review-feedback/send",
     "/api/sessions/:p/review-feedback/dismiss",
+    // No seeded session carries an agent problem report, so the Dismiss popover never opens.
+    "/api/agent-reports/:p/dismiss",
     "/api/sessions/:p/recap/regenerate",
     // #3165: the demo's blocks never carry an AskUserQuestion `ask`, so the dialog never opens;
     // `answerAsk` would read the tail's `{ok:true}` as "unverified" rather than throw.

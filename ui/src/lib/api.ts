@@ -67,6 +67,7 @@ import type {
   ReviewVerdict,
   PlanGate,
   SpawnNotice,
+  AgentReport,
   SpawnNoticeKind,
   ReviewerEnv,
   RepoConfig,
@@ -3122,6 +3123,20 @@ export async function retrySpawnNotice(
     `/api/spawn-notices/${encodeURIComponent(sessionId)}/${kind}/retry`,
     {},
     "spawn-notice retry",
+  );
+}
+
+/** Every live session's undismissed agent problem reports, keyed by session id (bootstrap). */
+export async function getAgentReports(): Promise<Record<string, AgentReport[]>> {
+  return getJson("/api/agent-reports", "agent-reports");
+}
+
+/** Hide a session's current agent problem reports in the HUD; later reports show again. */
+export async function dismissAgentReports(sessionId: string): Promise<{ dismissed: true }> {
+  return postJson(
+    `/api/agent-reports/${encodeURIComponent(sessionId)}/dismiss`,
+    {},
+    "agent-reports dismiss",
   );
 }
 

@@ -124,7 +124,13 @@
   import { projectIcons } from "#lib/projectIcons.svelte.js";
   import { settingsSource } from "#lib/settings-source.svelte.js";
   import { repos } from "#lib/repos.svelte.js";
-  import { reviews, planGates, spawnNotices, repoConfig } from "#lib/reviews.svelte.js";
+  import {
+    reviews,
+    planGates,
+    spawnNotices,
+    agentReports,
+    repoConfig,
+  } from "#lib/reviews.svelte.js";
   import { openPreviewInNewTab } from "#lib/previewOpen.js";
   import { recaps } from "#lib/recaps.svelte.js";
   import { amendments } from "#lib/amendments.svelte.js";
@@ -1360,6 +1366,7 @@
     reviews.load();
     planGates.load();
     spawnNotices.load();
+    agentReports.load();
     recaps.load();
     amendments.load();
     reviewFeedback.load();
@@ -2899,6 +2906,7 @@
     reviews.load();
     planGates.load();
     spawnNotices.load();
+    agentReports.load();
     recaps.load();
     amendments.load();
     reviewFeedback.load();

@@ -1074,6 +1074,17 @@ export type SpawnNoticeKind = "plan" | "review";
  *  verdict was formed on less than the whole input. `failed` — it was refused and never ran. */
 export type SpawnNoticeSeverity = "clamped" | "failed";
 export type SpawnNoticeReason = "over-budget" | "plan-unreviewable";
+/** Mirrors server `AgentReport` (src/agent-control.ts): a harness/environment problem an agent
+ *  filed with the `report_problem` MCP tool. Agent-authored text — render as plain text only. */
+export type AgentReportCategory =
+  "missing_file" | "credential" | "tool_failure" | "egress" | "environment" | "other";
+export interface AgentReport {
+  id: string;
+  category: AgentReportCategory;
+  message: string;
+  detail: string | null;
+  ts: number;
+}
 /** Mirrors server `SpawnNotice`. NEVER a verdict — see the `spawn_notices` table in src/store.ts. */
 export interface SpawnNotice {
   sessionId: string;
@@ -4195,6 +4206,7 @@ export type WsEvent =
     }
   // #1944: the session's FULL spawn-notice list; an empty array is a genuine all-clear.
   | { event: "session:spawn-notices"; data: { id: string; notices: SpawnNotice[] } }
+  | { event: "session:agent-reports"; data: { id: string; reports: AgentReport[] } }
   | {
       event: "plugin:status";
       data: { id: string; health: PluginInfo["health"]; status: unknown };

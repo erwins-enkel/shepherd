@@ -799,6 +799,13 @@ public final class SessionStore {
                 let event = try? JSONDecoder().decode(Components.Schemas.SessionArtifactsEvent.self, from: payload) {
         // #3875: always the session's full list.
         patch(id: event.id) { $0.artifacts = event.artifacts }
+      } else if name == "session:goal", let payload,
+                let event = try? JSONDecoder().decode(Components.Schemas.SessionGoalEvent.self, from: payload) {
+        // #3782: held until Go, armed at Go; both null clears the goal.
+        patch(id: event.id) {
+          $0.goalCondition = event.goalCondition
+          $0.goalState = event.goalState.map { .init(value1: .init(rawValue: $0.rawValue), value2: $0.rawValue) }
+        }
       } else {
         ShepherdLog.store.debug("ignoring event \(name, privacy: .public)")
       }
@@ -895,6 +902,9 @@ public final class SessionStore {
           session.artifacts = event.artifacts
         } else if name == "session:automerge" {
           session.autoMergeEnabled = data["enabled"] as? Bool
+        } else if name == "session:goal" {
+          session.goalCondition = data["goalCondition"] as? String
+          session.goalState = (data["goalState"] as? String).map { .init(value1: .init(rawValue: $0), value2: $0) }
         }
       }
     default:

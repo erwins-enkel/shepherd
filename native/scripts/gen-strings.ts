@@ -1392,6 +1392,15 @@ export const KEYS_HERD: readonly string[] = [
 export const KEYS_IOS_PLAN: readonly string[] = [
   "native_ios_plan_open_hint",
   "native_ios_plan_readonly",
+  // #3782: the /goal chip beside the plan chip (card badge + plan panel).
+  "goalchip_label",
+  "goalchip_label_held",
+  "goalchip_aria_held",
+  "goalchip_aria_active",
+  "goalchip_tip_held_summary",
+  "goalchip_tip_on_go_body",
+  "goalchip_tip_active_summary",
+  "goalchip_tip_what_it_does_body",
 ];
 
 /** iOS conversation tab; reuse mobile-web chat copy. */

@@ -62,6 +62,8 @@ extension Components.Schemas.BlockReason.ShapePayload: OpenEnum {}
 extension Components.Schemas.BlockReason.QuotaKindPayload: OpenEnum {}
 extension Components.Schemas.Session.PlanPhasePayload: OpenEnum {}
 extension Components.Schemas.Session.HaltReasonPayload: OpenEnum {}
+extension Components.Schemas.Session.GoalStatePayload: OpenEnum {}
+extension Components.Schemas.SessionGoalEvent.GoalStatePayload: OpenEnum {}
 extension Components.Schemas.SessionConnection.StatePayload: OpenEnum {}
 extension Components.Schemas.SessionConnection.ReasonPayload: OpenEnum {}
 extension Components.Schemas.ClaudeUsageProviderSnapshot.ProviderPayload: OpenEnum {}

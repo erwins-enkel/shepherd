@@ -38,6 +38,22 @@ final class IOSSessionListPresentationTests: XCTestCase {
         XCTAssertEqual(SidebarCopy.heading(groups.last!, git: [:]), L.t("herd_merged_group", "1"))
     }
 
+    func testGoalBadgeShowsHeldWhilePlanningAndActiveInAnyPhase() {
+        func goalBadge(_ state: String?, condition: String? = "tests pass", phase: Session.PlanPhasePayload.Value1Payload? = .planning) -> SessionBadge? {
+            var s = session("g", status: .running)
+            s.planPhase = phase.map { .init(known: $0) }
+            s.goalCondition = condition
+            s.goalState = state.map { .init(value1: .init(rawValue: $0), value2: $0) }
+            return IOSSessionListPresentation.card(s, displayed: s, now: now).badges.first { $0.id == "goal" }
+        }
+        XCTAssertEqual(goalBadge("held")?.text, L.t("goalchip_label"))
+        XCTAssertEqual(goalBadge("active", phase: .executing)?.text, L.t("goalchip_label"))
+        XCTAssertNil(goalBadge("held", phase: .executing), "a held goal outside planning is stale")
+        XCTAssertNil(goalBadge("future"))
+        XCTAssertNil(goalBadge(nil, condition: nil))
+        XCTAssertNil(goalBadge("active", condition: "  "))
+    }
+
     func testReadyLensExcludesWorkAndForeignHandoffsButKeepsFailedCI() {
         let model = sidebar([session("run", status: .running), session("mine"), session("foreign"), session("failed"), session("review")])
         model.gitStage = { $0.id == "foreign" ? .waitingOnReviewer : $0.id == "failed" ? .ciFailed : nil }

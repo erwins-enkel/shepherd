@@ -46,7 +46,9 @@ final class IOSMultiServerFixtureTransport: URLProtocol, @unchecked Sendable {
         guard let stream = request.httpBodyStream else { return Data() }
         stream.open(); defer { stream.close() }
         var data = Data(), buffer = [UInt8](repeating: 0, count: 4096)
-        while stream.hasBytesAvailable {
+        // Read to EOF: `hasBytesAvailable` can be false on a just-opened stream before its
+        // bytes arrive, which recorded an empty create body on CI. `read` blocks until data or EOF.
+        while true {
             let read = stream.read(&buffer, maxLength: buffer.count)
             guard read > 0 else { break }
             data.append(buffer, count: read)

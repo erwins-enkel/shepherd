@@ -117,12 +117,22 @@ struct MergeRowRulesTests {
             #expect(MergeRowRules.agentLive(session, alive: true))
             #expect(!MergeRowRules.agentLive(session, alive: false))
         }
-        for status in [SessionStatusKnown.done, .archived] {
-            session.status = .init(known: status)
+        // #3854: a finished turn with a confirmed live agent takes the next step; unknown or
+        // swept-dead liveness keeps it locked.
+        session.status = .init(known: .done)
+        #expect(MergeRowRules.agentLive(session, alive: true))
+        #expect(!MergeRowRules.agentLive(session, alive: nil))
+        #expect(!MergeRowRules.agentLive(session, alive: false))
+        #expect(MergeRowRules.nextStep(.ciFailed, autopilot: false, criticReviewing: false,
+            live: MergeRowRules.agentLive(session, alive: true)) == .init(action: .fixCI, mode: .button, reason: nil))
+        #expect(MergeRowRules.nextStep(.behind, autopilot: false, criticReviewing: false,
+            live: MergeRowRules.agentLive(session, alive: nil)).mode == .locked)
+        session.status = .init(known: .archived)
+        #expect(!MergeRowRules.agentLive(session, alive: true))
+        for status in [SessionStatusKnown.running, .done] {
+            session.status = .init(known: status); session.terminal = true
             #expect(!MergeRowRules.agentLive(session, alive: true))
         }
-        session.status = .init(known: .running); session.terminal = true
-        #expect(!MergeRowRules.agentLive(session, alive: true))
     }
 
     @Test func steersMatchTheWebText() throws {

@@ -125,12 +125,14 @@ public enum MergeRowRules {
     }
 
     /// `agentLive`: a steerable agent is a non-terminal session whose agent runs. `alive` is the
-    /// herd's swept liveness; unknown counts as live, a swept husk or strand does not. Resuming
-    /// a dead agent stays on the Resume path; a steer never revives it.
+    /// herd's swept liveness; unknown counts as live, a swept husk or strand does not. `done`
+    /// means "turn finished", not "agent gone" (#3854): it counts only with confirmed liveness.
+    /// Resuming a dead agent stays on the Resume path; a steer never revives it.
     public static func agentLive(_ session: Session, alive: Bool?) -> Bool {
         guard session.terminal != true, alive != false else { return false }
         switch session.status.known {
         case .running, .idle, .blocked: return true
+        case .done: return alive == true
         default: return false
         }
     }

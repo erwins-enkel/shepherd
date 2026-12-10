@@ -60,6 +60,10 @@ interface Row {
   mergedAt: number | null;
   firstCiConclusion: string | null;
   reviewerTokens: number;
+  criticRuns: number;
+  criticErrors: number;
+  planReviewRuns: number;
+  planReviewErrors: number;
   reviews: number;
   changesRequested: number;
   firstVerdict: string | null;
@@ -76,6 +80,18 @@ const ROWS_SQL = `
     df.prNumber, df.prOpenedAt, df.mergedAt, df.firstCiConclusion,
     (SELECT COALESCE(SUM(r.totalTokens), 0) FROM reviewer_spawns r
        WHERE r.taskSessionId = a.sessionId AND r.kind IN ('review', 'plan_gate')) AS reviewerTokens,
+    (SELECT COUNT(*) FROM reviewer_spawns r
+       WHERE r.taskSessionId = a.sessionId AND r.kind = 'review'
+         AND r.outcome IS NOT NULL) AS criticRuns,
+    (SELECT COUNT(*) FROM reviewer_spawns r
+       WHERE r.taskSessionId = a.sessionId AND r.kind = 'review'
+         AND r.outcome = 'error') AS criticErrors,
+    (SELECT COUNT(*) FROM reviewer_spawns r
+       WHERE r.taskSessionId = a.sessionId AND r.kind = 'plan_gate'
+         AND r.outcome IS NOT NULL) AS planReviewRuns,
+    (SELECT COUNT(*) FROM reviewer_spawns r
+       WHERE r.taskSessionId = a.sessionId AND r.kind = 'plan_gate'
+         AND r.outcome = 'error') AS planReviewErrors,
     (SELECT COUNT(*) FROM reviewer_spawns r
        WHERE r.taskSessionId = a.sessionId AND r.kind = 'review') AS reviews,
     (SELECT COUNT(*) FROM reviewer_spawns r
@@ -138,6 +154,10 @@ async function toSessionRow(r: Row, locate: (r: Row) => string | null) {
     units: r.units,
     execUnits: await execUnits(locate(r)),
     reviewerTokens: r.reviewerTokens,
+    criticRuns: r.criticRuns,
+    criticErrors: r.criticErrors,
+    planReviewRuns: r.planReviewRuns,
+    planReviewErrors: r.planReviewErrors,
     reviews: r.reviews,
     changesRequested: r.changesRequested,
     firstVerdict: verdict === "clean" || verdict === "changes_requested" ? verdict : null,

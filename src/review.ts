@@ -34,6 +34,7 @@ import { failingChecks } from "./ci-steer";
 import { stewardDefers } from "./forge/claude-ship";
 import { isDefiniteConflict } from "./pr-conflict";
 import { stuckOnPrompt } from "./critic-stuck";
+import { storedTreatment } from "./prompt-experiments";
 import type { BlockShape } from "./blocked";
 import { isSpawnAlive, decideVerdictAction, STARTUP_GRACE_MS } from "./json-tolerant";
 import type { VerdictAction, VerdictRead } from "./json-tolerant";
@@ -407,6 +408,7 @@ export interface ReviewServiceDeps extends MembraneSeams {
     | "getSpawnNotice"
     | "clearSpawnNotice"
     | "get"
+    | "getPromptExperimentArm"
   >;
   // `readAsync` now serves TWO callers: the diagnostics-only no-verdict pane tail, and detectStuck,
   // which drives a CONTROL-FLOW decision (finalize a wedged pane early instead of waiting out the
@@ -1054,6 +1056,8 @@ export class ReviewService extends ReviewerRuns<InFlight> {
       amendments,
       planCtx.provenance,
       baselineHead,
+      // The critic of a `boosters` treatment session reads the de-boosted wording.
+      storedTreatment(this.deps.store, session.id, "boosters"),
     );
     const argvFor = (p: string): string[] =>
       this.criticArgvFor(p, reviewerEnv, criticSessionId, planCtx.planShown);
@@ -1423,6 +1427,7 @@ export class ReviewService extends ReviewerRuns<InFlight> {
     amendments: readonly TaskAmendment[],
     planProvenance: PlanProvenance | null,
     baselineHead: string | null,
+    boostersAblated: boolean,
   ): (v: ComposeVars) => string {
     // Shared with the plan reviewer: same read-only injection-contained sandbox (the PR diff is
     // UNTRUSTED). The prompt is the only critic-specific part. `diffBase` is the resolved base
@@ -1453,6 +1458,7 @@ export class ReviewService extends ReviewerRuns<InFlight> {
         amendments,
         planProvenance,
         baselineHead,
+        boostersAblated,
       });
   }
 

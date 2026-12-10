@@ -9,6 +9,7 @@ import { SessionService } from "../src/service";
 import { SessionRouter } from "../src/session-router";
 import { SessionStore } from "../src/store";
 import { CODEX_ROLE_OUTPUT_SCHEMAS } from "../src/codex-role-output-schema";
+import { UNTRUSTED_CONTENT_DIRECTIVE } from "../src/untrusted";
 
 const CODEX_FIXTURE = join(import.meta.dir, "fixtures/codex-activity/rollout-role-exec.jsonl");
 
@@ -79,6 +80,7 @@ function harness(over: any = {}) {
     getPlanGate: () => null,
     // #2225: no amendments by default — the ordinary un-amended session.
     listActiveTaskAmendments: () => [],
+    getPromptExperimentArm: () => null,
     putPlanGate(g: any, approvalRunId?: string) {
       (store as any).gate = g;
       (store as any).approvalRunId = approvalRunId;
@@ -3103,6 +3105,28 @@ test("operator-language: reviewer prompt reads operatorLanguage per spawn, not c
   expect(s2).toBe("started");
   expect(calls).toBe(2);
   expect(h.started[1].argv.at(-1)).toContain("German");
+});
+
+// ── boosters prompt experiment: the plan reviewer reads its task session's stored arm ─────────
+
+test("boosters: a treatment session's plan reviewer gets de-boosted wording; control stays as is", async () => {
+  const run = async (arm: "treatment" | "control" | null) => {
+    const h = harness();
+    const asked: string[] = [];
+    h.store.getPromptExperimentArm = (id: string, experiment: string) => {
+      asked.push(`${id}:${experiment}`);
+      return experiment === "boosters" ? arm : null;
+    };
+    expect(await h.svc.consider(planningSession() as any)).toBe("started");
+    return { prompt: h.started[0].argv.at(-1) as string, asked };
+  };
+  const control = await run(null);
+  expect((await run("control")).prompt).toBe(control.prompt);
+  const treated = await run("treatment");
+  expect(treated.asked).toEqual(["s1:boosters"]);
+  expect(control.prompt).toContain("Read-only — do NOT modify");
+  expect(treated.prompt).toContain("Read-only — do not modify");
+  expect(treated.prompt).toContain(UNTRUSTED_CONTENT_DIRECTIVE);
 });
 
 // ── Deterministic tab-baseline (#1852) ────────────────────────────────────────

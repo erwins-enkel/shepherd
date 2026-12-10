@@ -89,6 +89,8 @@ test("reports per-arm metrics from enrollments, usage, delivery facts, reviews a
   expect(out).toContain("| first CI red | 50.0% (1/2) | 0.0% (0/2) |");
   expect(out).toContain("| first critic verdict = changes | 50.0% (1/2) | 0.0% (0/2) |");
   expect(out).toContain("| minutes to PR, median | 30 | 30 |  |");
+  expect(out).toContain("| critic runs ending in error | 0.0% (0/2) | 0.0% (0/2) |");
+  expect(out).toContain("| plan-review runs ending in error | – | – |");
   expect(out).toContain("| plan-gate | control | 2 | 2 |");
 });
 

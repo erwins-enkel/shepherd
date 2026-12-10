@@ -17,6 +17,10 @@ const row = (over: Partial<ExperimentSessionRow>): ExperimentSessionRow => ({
   units: 4,
   execUnits: null,
   reviewerTokens: 1000,
+  criticRuns: 1,
+  criticErrors: 0,
+  planReviewRuns: 1,
+  planReviewErrors: 0,
   reviews: 1,
   changesRequested: 0,
   firstVerdict: "clean",
@@ -31,8 +35,17 @@ const row = (over: Partial<ExperimentSessionRow>): ExperimentSessionRow => ({
 test("summarizeArm: cost over archived sessions, quality over PR sessions", () => {
   const s = summarizeArm([
     row({ units: 2, reviews: 2, changesRequested: 1, firstVerdict: "changes_requested" }),
-    row({ units: 8, firstCi: "failure", merged: false }),
-    row({ units: null, prOpened: false, reviews: 0, firstVerdict: null, firstCi: null }),
+    row({ units: 8, firstCi: "failure", merged: false, criticErrors: 1 }),
+    row({
+      units: null,
+      prOpened: false,
+      reviews: 0,
+      firstVerdict: null,
+      firstCi: null,
+      criticRuns: 0,
+      planReviewRuns: 2,
+      planReviewErrors: 1,
+    }),
   ]);
   expect(s.n).toBe(3);
   expect(s.withPr).toBe(2);
@@ -45,6 +58,8 @@ test("summarizeArm: cost over archived sessions, quality over PR sessions", () =
   expect(s.ciRed).toEqual({ hits: 1, of: 2 });
   expect(s.merged).toEqual({ hits: 1, of: 2 });
   expect(s.minutesToPrMedian).toBe(30);
+  expect(s.criticErrors).toEqual({ hits: 1, of: 2 });
+  expect(s.planReviewErrors).toEqual({ hits: 1, of: 4 });
 });
 
 test("welchDiff and ratioOfGeomeans on fixed samples", () => {

@@ -135,8 +135,11 @@ import {
   armFor,
   parseEnabledExperiments,
   PROMPT_EXPERIMENTS_SETTING,
+  type PromptExperimentId,
   type PromptExperimentPath,
+  storedTreatment,
 } from "./prompt-experiments";
+import { deboost } from "./prompt-deboost";
 import { readCodexExtensions, skillNameFrom, type CodexExtensions } from "./commands";
 import { buildToolGuardFragment, toolGuardMembranePaths } from "./tool-guard-hook";
 import {
@@ -2767,6 +2770,11 @@ export interface ComposeSystemPromptOptions {
    *  (src/prompt-experiments.ts): the posture and autopilot directive drop their verification-ritual
    *  clauses. Absent/false → byte-identical to today. */
   selfReviewAblated?: boolean;
+  /** The session sits in the `boosters` prompt experiment's treatment arm: every block except the
+   *  untrusted-content boundary, the steer-provenance notice and the bootstrap directive is
+   *  de-boosted (src/prompt-deboost.ts).
+   *  Absent/false → byte-identical to today. */
+  boostersAblated?: boolean;
   providerHandoffBootstrap?: boolean;
   research?: boolean;
   /** Pre-baked epic-authoring directive text (endpoint + session id), or null/absent when off.
@@ -2953,7 +2961,24 @@ export function composeSystemPromptBlocks(
   });
   if (primary) blocks.push(primary);
   blocks.push(...trailingBlocks(opts, nonCodeMode, operatorLanguage, skills));
-  return blocks;
+  return deboostBlocks(blocks, opts.boostersAblated === true);
+}
+
+/** Blocks the `boosters` treatment leaves as written: the untrusted-content boundary and the
+ *  steer-provenance notice (security rules on what counts as data vs. an operator message, held
+ *  constant across arms), and the bootstrap directive (outside the experiment). */
+const DEBOOST_EXEMPT_BLOCKS: ReadonlySet<string> = new Set([
+  "untrusted-content-boundary",
+  "steer-provenance-notice",
+  "bootstrap-directive",
+]);
+
+/** The treatment-arm form of an assembled block list; the list itself when `ablated` is false. */
+function deboostBlocks(blocks: PromptBlock[], ablated: boolean): PromptBlock[] {
+  if (!ablated) return blocks;
+  return blocks.map((b) =>
+    DEBOOST_EXEMPT_BLOCKS.has(b.name) ? b : { ...b, text: deboost(b.text) },
+  );
 }
 
 /**
@@ -5405,7 +5430,8 @@ export class SessionService {
             postgres,
           });
     return composeSystemPromptBlocks(autopilotActive, {
-      selfReviewAblated: this.selfReviewAblated(sessionId, ctx.agentProvider),
+      selfReviewAblated: this.inPromptTreatment(sessionId, ctx.agentProvider, "self-review"),
+      boostersAblated: this.inPromptTreatment(sessionId, ctx.agentProvider, "boosters"),
       providerHandoffBootstrap:
         !ctx.handoffDelivery && this.deps.store.providerHandoffHeld(sessionId),
       research: input.research,
@@ -5490,19 +5516,15 @@ export class SessionService {
     }
   }
 
-  /** Whether this session's prompts drop the verification ritual: Claude sessions enrolled in the
-   *  `self-review` experiment's treatment arm. Reads the stored arm, never the live toggle. */
-  private selfReviewAblated(
+  /** Whether this session's prompts take `experiment`'s treatment variant: Claude sessions enrolled
+   *  in its treatment arm. Reads the stored arm, never the live toggle. */
+  private inPromptTreatment(
     sessionId: string,
     agentProvider: AgentProvider | null | undefined,
+    experiment: PromptExperimentId,
   ): boolean {
     if ((agentProvider ?? "claude") !== "claude") return false;
-    try {
-      return this.deps.store.getPromptExperimentArm(sessionId, "self-review") === "treatment";
-    } catch (e) {
-      console.warn(`[prompt-experiments] arm lookup failed: ${String(e)}`);
-      return false;
-    }
+    return storedTreatment(this.deps.store, sessionId, experiment);
   }
 
   /** Persist the per-block accounting for one spawn's assembled prompt (issue #1999). Never lets a
@@ -10322,7 +10344,7 @@ export class SessionService {
     const steer = planGoSteer(draftMode, queue, this.#releasedPlanEdits(gate), {
       agentProvider: s.agentProvider,
       automatic: opts.automatic,
-      selfReviewAblated: this.selfReviewAblated(s.id, s.agentProvider),
+      selfReviewAblated: this.inPromptTreatment(s.id, s.agentProvider, "self-review"),
     });
     const effortSwitch = this.#goEffortSwitch(s);
     if (!samePlanApproval(this.deps.store.getPlanGateApproval(id), approval)) return false;

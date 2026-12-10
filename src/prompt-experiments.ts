@@ -18,8 +18,11 @@ import { createHash } from "node:crypto";
 
 /** Every experiment Shepherd knows. `self-review`: drop the self-review sentence from the
  *  autopilot directive and the plan-Go steer, and the "never declare work done before verifying"
- *  clause from the engineering posture. */
-export const PROMPT_EXPERIMENTS = ["self-review"] as const;
+ *  clause from the engineering posture. `boosters`: de-boost the spawn directives and the session's
+ *  critic and plan-reviewer prompts (ALL-CAPS emphasis lowered, a few rules gain their reason —
+ *  src/prompt-deboost.ts); the untrusted-content boundary and steer-provenance notice stay as
+ *  written. */
+export const PROMPT_EXPERIMENTS = ["self-review", "boosters"] as const;
 
 export type PromptExperimentId = (typeof PROMPT_EXPERIMENTS)[number];
 
@@ -39,6 +42,30 @@ export function isPromptExperimentId(v: unknown): v is PromptExperimentId {
 export function armFor(sessionId: string, experiment: PromptExperimentId): PromptExperimentArm {
   const digest = createHash("sha256").update(`${experiment}:${sessionId}`).digest();
   return (digest[0]! & 1) === 1 ? "treatment" : "control";
+}
+
+/** The one store read every prompt site needs. */
+export interface PromptArmReader {
+  getPromptExperimentArm(
+    sessionId: string,
+    experiment: PromptExperimentId,
+  ): PromptExperimentArm | null;
+}
+
+/** Whether `sessionId` was enrolled in `experiment`'s treatment arm. Reads the stored arm, never the
+ *  live toggle. A lookup failure reads as control (with a warning): the arm is an instrument, never a
+ *  reason to fail a prompt. */
+export function storedTreatment(
+  store: PromptArmReader,
+  sessionId: string,
+  experiment: PromptExperimentId,
+): boolean {
+  try {
+    return store.getPromptExperimentArm(sessionId, experiment) === "treatment";
+  } catch (e) {
+    console.warn(`[prompt-experiments] arm lookup failed: ${String(e)}`);
+    return false;
+  }
 }
 
 /** The enabled ids from the stored setting. Unknown ids and malformed JSON read as "none". */

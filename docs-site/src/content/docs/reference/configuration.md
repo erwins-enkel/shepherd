@@ -380,20 +380,21 @@ stored in `prompt_experiment_arms` and kept for the session's whole life, across
 the plan's Go message. Codex sessions, and sessions spawned before the toggle went on, are
 never enrolled. Turning an experiment off stops new enrollments only.
 
-| Experiment    | Treatment drops                                                                                                                                                                       |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `self-review` | The "self-review the diff before opening the PR" sentence (autopilot directive and plan-gate Go message) and the posture's "never declare work done before verifying" clause. The lint/check/test instruction stays. |
+| Experiment    | Treatment changes |
+| ------------- | ----------------- |
+| `self-review` | Drops the "self-review the diff before opening the PR" sentence (autopilot directive and plan-gate Go message) and the posture's "never declare work done before verifying" clause. The lint/check/test instruction stays. |
+| `boosters`    | Lowers ALL-CAPS emphasis (NEVER, MUST, ONLY, STOP, …) to normal case in the spawn directives and in the session's critic and plan-review prompts, and lets a few rules state their reason (`src/prompt-deboost.ts`). Acronyms, contract tokens, section labels, the untrusted-content boundary and steer-provenance notice, steers and quoted data (task, plan, prior findings, fenced content) stay as written. |
 
 Compare the arms with `bun run experiment-report <experiment> [--since YYYY-MM-DD] [--md]`.
 It opens the live DB read-only and reports, per arm: task cost-units, post-Go execution
-cost from the transcripts still on disk, reviewer tokens, critic rounds and verdicts, first
-CI result, plan-gate rounds, time to PR and merge rate, each with a 95% interval for the
+cost from the transcripts still on disk, reviewer tokens, critic and plan-review runs ending in
+error, critic rounds and verdicts, first CI result, plan-gate rounds, time to PR and merge rate, each with a 95% interval for the
 difference, plus a breakdown by enrollment path (plan-gate, autopilot, attended).
 Enrollments are pruned on the delivery-facts retention window.
 
 To add an experiment: add its id to `PROMPT_EXPERIMENTS` in `src/prompt-experiments.ts`, give
 it UI copy in `ui/src/lib/prompt-experiments.ts` (EN + DE), and branch on the session's stored
-arm at the prompt site it changes.
+arm at the prompt site it changes (`storedTreatment()` reads it).
 
 ## Up Next quick-start
 

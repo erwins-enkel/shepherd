@@ -54,6 +54,7 @@ function world(over: any = {}) {
     addSignal() {},
     setPlanPhase() {},
     listActiveTaskAmendments: () => [],
+    getPromptExperimentArm: () => null,
     recordReviewerSpawn: (r: any) => state.spawns.push({ ...r, completedAt: null }),
     completeReviewerSpawn: (id: string, _u: unknown, at: number) => {
       const row = state.spawns.find((s) => s.reviewerSessionId === id);

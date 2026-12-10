@@ -32,10 +32,16 @@ test("parseEnabledExperiments drops unknown ids and junk", () => {
 
 test("toggleExperiment round-trips through the view", () => {
   const on = toggleExperiment(null, "self-review", true);
-  expect(promptExperimentsView(on)).toEqual([{ id: "self-review", enabled: true }]);
+  expect(promptExperimentsView(on)).toEqual([
+    { id: "self-review", enabled: true },
+    { id: "boosters", enabled: false },
+  ]);
   expect(toggleExperiment(on, "self-review", true)).toBe(on);
   const off = toggleExperiment(on, "self-review", false);
-  expect(promptExperimentsView(off)).toEqual([{ id: "self-review", enabled: false }]);
+  expect(promptExperimentsView(off)).toEqual([
+    { id: "self-review", enabled: false },
+    { id: "boosters", enabled: false },
+  ]);
 });
 
 test("store: first enrollment wins and prune honours the horizon", () => {

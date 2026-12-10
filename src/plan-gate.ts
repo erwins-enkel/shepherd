@@ -60,6 +60,8 @@ import {
   describeClamps,
   type ClampRecord,
 } from "./prompt-fit";
+import { type PromptLine, renderPromptLines, verbatim } from "./prompt-deboost";
+import { storedTreatment } from "./prompt-experiments";
 import { UNTRUSTED_CONTENT_DIRECTIVE, fenceUntrusted } from "./untrusted";
 import { amendmentBlock, type TaskAmendment } from "./task-amendments";
 import { diffLines, operatorEditsReviewerBlock, standingOperatorEdits } from "./plan-provenance";
@@ -290,12 +292,16 @@ export function planReviewPrompt(
      *  reviewer worktree as {@link PLAN_BASELINE_FILE} (PlanGateService.resolvePlanBaseline). It is
      *  the "regression" baseline and switches the ROUND block to its enforced wording. */
     baseline?: boolean;
+    /** The task session is in the `boosters` experiment's treatment arm: builder-owned wording is
+     *  de-boosted (see prompt-deboost.ts). Data lines and the untrusted-content directive pass
+     *  through as written. Absent ⇒ the plain join, byte-identical to before. */
+    boostersAblated?: boolean;
   } = {},
 ): string {
-  const lines = [
+  const lines: PromptLine[] = [
     "You are an adversarial plan reviewer. Read-only — do NOT modify, build, commit, or run anything.",
     // #2002: the one home for the fence contract in this prompt — fences carry label + nonce only.
-    UNTRUSTED_CONTENT_DIRECTIVE,
+    verbatim(UNTRUSTED_CONTENT_DIRECTIVE),
     "A coding agent wrote the PLAN below to accomplish a TASK, BEFORE writing any code. Your job is to",
     "try to REFUTE the plan: does it actually satisfy the task? What are the hidden risks, missing steps,",
     "wrong assumptions, or a materially simpler approach it ignored? You MAY inspect the codebase",
@@ -334,12 +340,13 @@ export function planReviewPrompt(
       : []),
     "",
     "TASK:",
-    task,
+    verbatim(task),
     "",
     // #2225: directly under the task, above every fenced block — the operator's amendments ARE task
     // ground truth, and a plan written after one has to satisfy the amended task, not the original.
     // No `priorFindings` flag: this prompt's re-raise rules are its own (see below).
-    ...amendmentBlock(opts.amendments ?? []),
+    // Verbatim as a whole: operator text, under a header that restates the untrusted-fence rule.
+    ...amendmentBlock(opts.amendments ?? []).map(verbatim),
   ];
   if (issueBody && issueBody.trim()) {
     lines.push(
@@ -350,7 +357,7 @@ export function planReviewPrompt(
   }
   // Line refs are stripped from the PLAN only — never from `task`/`issueBody` above (human-authored
   // ground truth) nor from the prior findings below (re-raised verbatim). See stripPlanLineRefs.
-  lines.push("PLAN (.shepherd-plan.md):", stripPlanLineRefs(plan), "");
+  lines.push("PLAN (.shepherd-plan.md):", verbatim(stripPlanLineRefs(plan)), "");
   // #3518: the passages quote the plan, so they read as the plan above does, line refs stripped.
   lines.push(
     ...operatorEditsReviewerBlock(
@@ -365,7 +372,7 @@ export function planReviewPrompt(
   if (priorFindings.length) {
     lines.push(
       "This is a RE-REVIEW. For EACH prior point, confirm the revised plan addresses it; if it does not, re-raise it verbatim:",
-      ...priorFindings.map((f, i) => `${i + 1}. ${f}`),
+      ...priorFindings.map((f, i) => verbatim(`${i + 1}. ${f}`)),
       // #1948 severity-based drop. `PlanGate.findings` PERSIST across a deploy, so without this every
       // point recorded under the old "best reasonable path" bar is re-raised verbatim on the first
       // review after that bar changed — and the sessions this change exists for converge no faster.
@@ -406,7 +413,7 @@ export function planReviewPrompt(
         "Keep code, identifiers, paths, commands, and quoted material in their original language.",
     );
   }
-  return lines.join("\n");
+  return renderPromptLines(lines, opts.boostersAblated);
 }
 
 /**
@@ -617,6 +624,7 @@ export interface PlanGateServiceDeps extends MembraneSeams {
     | "getSpawnNotice"
     | "bumpSpawnNoticeSteers"
     | "clearSpawnNotice"
+    | "getPromptExperimentArm"
   >;
   /** `readAsync` is OPTIONAL and used on the no-verdict error path only (see `logReviewerTail`),
    *  so a driver stub without it degrades to today's silent behaviour rather than failing. */
@@ -1118,6 +1126,8 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
       this.deps.store.listPlanRevisions(session.id),
       fullPlan,
     );
+    // The plan reviewer of a `boosters` treatment session reads the de-boosted wording.
+    const boostersAblated = storedTreatment(this.deps.store, session.id, "boosters");
     return (plan, planClamped = false) =>
       planReviewPrompt(
         taskPrompt,
@@ -1136,6 +1146,7 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
           // A clamped CURRENT plan can elide exactly the changed span that makes a point a
           // regression, so the reviewer could not classify origins: no enforced wording either.
           baseline: baseline && !planClamped,
+          boostersAblated,
         },
       );
   }

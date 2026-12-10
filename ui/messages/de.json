@@ -9839,7 +9839,10 @@
   "tooltip_prompt_experiment_cost": "Folge",
   "tooltip_prompt_experiment_cost_body": "Die Hälfte deiner neuen Sitzungen läuft mit dem geänderten Prompt. Ausschalten stoppt neue Zuordnungen; laufende Sitzungen behalten ihren Start-Prompt.",
   "tooltip_prompt_experiment_results": "Ergebnis lesen",
-  "tooltip_prompt_experiment_results_body": "Führe bun run experiment-report self-review im Shepherd-Checkout aus. Es vergleicht beide Gruppen bei Kosten, Kritiker-Runden, Kritiker-Befunden, erstem CI-Ergebnis, Plan-Review-Runden und Zeit bis zum PR. Ziel sind etwa 120 Sitzungen mit PR pro Gruppe.",
+  "tooltip_prompt_experiment_results_body": "Führe bun run experiment-report {experiment} im Shepherd-Checkout aus. Es vergleicht beide Gruppen bei Kosten, Kritiker-Runden, Kritiker-Befunden, fehlgeschlagenen Kritiker- und Plan-Review-Läufen, erstem CI-Ergebnis, Plan-Review-Runden und Zeit bis zum PR. Ziel sind etwa 120 Sitzungen mit PR pro Gruppe.",
   "feat_prompt_experiments_title": "Prompt-A/B-Experimente",
-  "feat_prompt_experiments_body": "Unter Einstellungen → Sitzung lässt sich jetzt eine Prompt-Änderung an neuen Claude-Sitzungen per A/B-Test prüfen. Das erste Experiment lässt die Selbstprüfung weg, und bun run experiment-report zeigt, ob das Kosten oder Qualität verändert."
+  "feat_prompt_experiments_body": "Unter Einstellungen → Sitzung lässt sich jetzt eine Prompt-Änderung an neuen Claude-Sitzungen per A/B-Test prüfen. Das erste Experiment lässt die Selbstprüfung weg, und bun run experiment-report zeigt, ob das Kosten oder Qualität verändert.",
+  "settings_prompt_experiment_boosters_label": "Experiment: Verstärker-Abschwächung",
+  "settings_prompt_experiment_boosters_hint": "A/B-Test für neue Claude-Sitzungen. Die Hälfte erhält Prompts ohne Hervorhebung in Großbuchstaben wie NEVER, MUST oder ONLY; die andere Hälfte behält die heutigen Prompts.",
+  "settings_prompt_experiment_boosters_changes": "Sitzungen der Testgruppe erhalten ihre Start-Anweisungen sowie ihre Kritiker- und Planprüfungs-Prompts mit normal geschriebenen statt großgeschriebenen Hervorhebungen, und einige Regeln nennen stattdessen ihren Grund. Die Regeln selbst, Abschnittsüberschriften und die Grenze für nicht vertrauenswürdige Inhalte bleiben unverändert."
 }

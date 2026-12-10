@@ -180,6 +180,29 @@ final class IOSSessionListPresentationTests: XCTestCase {
         XCTAssertEqual(IOSSessionListPresentation.elapsed(now - 86_400_000, now: now), "1d 00h")
     }
 
+    func testSessionOriginFollowsTheWebRuleAndItsCopyResolves() {
+        var raw = session("s")
+        XCTAssertEqual(IOSSessionOrigin(raw), .manual)
+        raw.auto = true
+        XCTAssertEqual(IOSSessionOrigin(raw), .drain)
+        raw.scheduleId = ""
+        XCTAssertEqual(IOSSessionOrigin(raw), .drain)
+        raw.scheduleId = "sch-1"
+        XCTAssertEqual(IOSSessionOrigin(raw), .scheduled)
+        XCTAssertEqual(IOSSessionOrigin.emptyText(.scheduled, lens: .all, repos: []),
+            L.t("herd_origin_filter_empty", L.t("herd_origin_scheduled")))
+        XCTAssertEqual(IOSSessionOrigin.emptyText(.drain, lens: .done, repos: ["/repos/a"]),
+            L.t("herd_origin_filters_empty", L.t("herd_origin_drain")))
+        XCTAssertEqual(IOSSessionOrigin.emptyText(.manual, lens: .ready, repos: []),
+            L.t("herd_origin_filters_empty", L.t("herd_origin_manual")))
+        let keys = ["herd_origins_label", "herd_origin_all", "herd_origin_scheduled", "herd_origin_drain",
+            "herd_origin_manual", "herd_origin_filter_empty", "herd_origin_filters_empty"]
+        for locale in ["en", "de"] {
+            let bundle = Bundle(path: CoreResources.bundle.path(forResource: locale, ofType: "lproj")!)!
+            for key in keys { XCTAssertNotEqual(bundle.localizedString(forKey: key, value: nil, table: nil), key) }
+        }
+    }
+
     func testIOSCopyResolvesInBothLocales() {
         let keys = ["native_ios_open_session_hint", "native_ios_group_expanded", "native_ios_next_waiting", "actionbar_backlog", "topbar_settings_aria", "herd_help_reviewing", "newtask_info_aria"]
         for locale in ["en", "de"] {

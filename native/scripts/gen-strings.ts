@@ -2992,6 +2992,16 @@ export const KEYS_IOS_COMMAND_BAR: readonly string[] = [
   "native_commandbar_unpin_action",
 ];
 
+export const KEYS_IOS_ORIGIN_FILTER: readonly string[] = [
+  "herd_origin_all",
+  "herd_origin_drain",
+  "herd_origin_filter_empty",
+  "herd_origin_filters_empty",
+  "herd_origin_manual",
+  "herd_origin_scheduled",
+  "herd_origins_label",
+];
+
 /**
  * The manifest the catalog is generated from. Order here does not reach the
  * output — `build()` sorts before emitting — but is fixed so the concatenation
@@ -3033,6 +3043,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_UPNEXT_PRS,
   ...KEYS_IOS_SERVER_UPDATE,
   ...KEYS_IOS_COMMAND_BAR,
+  ...KEYS_IOS_ORIGIN_FILTER,
 ];
 
 /**

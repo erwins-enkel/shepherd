@@ -571,6 +571,13 @@
 "herd_merged_group" = "Gemergt (%1$@)";
 "herd_merging_group" = "Merge läuft (%1$@)";
 "herd_next_title" = "Als Nächstes — eine repo-übergreifende, gereihte Warteschlange noch nicht begonnener Arbeit";
+"herd_origin_all" = "Alle Herkünfte";
+"herd_origin_drain" = "Auto-Drain";
+"herd_origin_filter_empty" = "Gerade keine Sessions der Herkunft %1$@.";
+"herd_origin_filters_empty" = "Keine Sessions der Herkunft %1$@ passen zu den aktiven Filtern.";
+"herd_origin_manual" = "Manuell";
+"herd_origin_scheduled" = "Geplant";
+"herd_origins_label" = "Herkunft";
 "herd_owed_title" = "Manuelle Schritte nach dem Merge, die noch offen sind";
 "herd_ready_empty" = "Nichts wartet. Alle sind beschäftigt";
 "herd_ready_group" = "Bereit zum Mergen (%1$@)";

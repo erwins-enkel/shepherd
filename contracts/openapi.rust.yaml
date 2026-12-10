@@ -7564,6 +7564,9 @@ components:
         author:
           type: string
           description: The issue author's login. Standalone rows only; an epic unit's child author comes from the body read.
+        asOf:
+          type: integer
+          description: "The repo is cold (#2837): the row comes from its cached issues, fetched at this time (epoch ms). Absent for a warm repo and from servers before it."
       description: For an epic, number/title/url/issueRef describe the next-actionable child; createdAt is the parent age.
     UpNextFilterStats:
       type: object
@@ -7855,6 +7858,9 @@ components:
           items:
             $ref: "#/components/schemas/UpNextPr"
           description: "Open PRs waiting on the operator, classified server-side and ordered: band (ready, review, blocked, dependabot), then rows with an action before CI-running ones, then newest first. Absent from servers before it."
+        coldSkippedCount:
+          type: integer
+          description: Cold repos left out because nothing of theirs is cached (#2837); a manual refresh reads them. Omitted when zero and from servers before it.
       description: The Up Next queue, fetched after upnext:changed invalidates the cached snapshot read.
     UpNextCachedSnapshot:
       type: object
@@ -7884,6 +7890,9 @@ components:
           items:
             $ref: "#/components/schemas/UpNextPr"
           description: "Open PRs waiting on the operator, classified server-side and ordered: band (ready, review, blocked, dependabot), then rows with an action before CI-running ones, then newest first. Absent from servers before it."
+        coldSkippedCount:
+          type: integer
+          description: Cold repos left out because nothing of theirs is cached (#2837); a manual refresh reads them. Omitted when zero and from servers before it.
       description: Cached snapshot or JSON null before the first computation; event snapshots remain non-nullable.
     UpNextStartItem:
       type: object

@@ -2756,8 +2756,11 @@
 "updatemodal_unreachable" = "The server stayed unreachable for too long. The update may have failed. Reload the app or check the logs.";
 "updatemodal_update_now" = "Update now";
 "updatemodal_updating" = "Updating…";
+"upnext_as_of" = "as of %1$@";
 "upnext_batch_aria" = "Batch start actions";
 "upnext_clear_selection" = "Clear";
+"upnext_cold_skipped" = "%1$@ [[cold-repo|cold repos]] not loaded — refresh to include them";
+"upnext_cold_skipped_one" = "1 [[cold-repo|cold repo]] not loaded — refresh to include it";
 "upnext_confirm" = "Start %1$@ sessions at once?";
 "upnext_confirm_yes" = "Start all";
 "upnext_empty" = "You're all caught up — nothing queued to start.";

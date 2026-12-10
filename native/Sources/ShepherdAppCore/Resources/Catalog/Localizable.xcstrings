@@ -47388,6 +47388,24 @@
         }
       }
     },
+    "upnext_as_of": {
+      "comment": "%1$@ = ago",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stand %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "as of %1$@"
+          }
+        }
+      }
+    },
     "upnext_batch_aria": {
       "extractionState": "manual",
       "localizations": {
@@ -47418,6 +47436,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clear"
+          }
+        }
+      }
+    },
+    "upnext_cold_skipped": {
+      "comment": "%1$@ = count",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ [[cold-repo|kalte Repos]] nicht geladen — aktualisieren, um sie einzubeziehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ [[cold-repo|cold repos]] not loaded — refresh to include them"
+          }
+        }
+      }
+    },
+    "upnext_cold_skipped_one": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 [[cold-repo|kaltes Repo]] nicht geladen — aktualisieren, um es einzubeziehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 [[cold-repo|cold repo]] not loaded — refresh to include it"
           }
         }
       }

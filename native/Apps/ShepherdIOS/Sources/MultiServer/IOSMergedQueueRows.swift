@@ -91,6 +91,7 @@ struct IOSMergedNextRows: View {
         }
         let groups = IOSMergedQueuePresentation.groups(sources, sort: sort, repos: repos)
         let prRows = IOSUpNextPrRow.rows(hub.connected, named: hub.connected.count > 1)
+        let coldNote = UpNextPresentation.coldSkipped(sources.map(\.snapshot))
         IOSUpNextFilterHeader(filter: filter, repos: repos, sort: $sort, open: $filterOpen)
         IOSUpNextPrSection(rows: prRows, sort: sort, repos: repos, select: { app, id in
             if let profileID = app.activeProfile?.id { select(.init(profileID: profileID, sessionID: id)) }
@@ -102,7 +103,7 @@ struct IOSMergedNextRows: View {
                 Text(L.t("native_ios_next_waiting"))
             } else if case let .filtered(hidden, reasons) = IOSUpNextEmpty.choose(filter, repos: repos) {
                 IOSUpNextFilteredEmpty(hidden: hidden, reasons: reasons) { filterOpen = true }
-            } else { Text(L.t("upnext_empty")) }
+            } else if coldNote == nil || !repos.isEmpty { Text(L.t("upnext_empty")) }
         } else {
             IOSUpNextSectionLabel(title: L.t("native_ios_upnext_pr_issue_section"),
                                   count: groups.reduce(0) { $0 + $1.totalCount }, identifier: "queues-upnext-issue-section")
@@ -124,6 +125,7 @@ struct IOSMergedNextRows: View {
                 }.sessionFont().listRowBackground(SessionListStyle.background)
             }
         }
+        if let coldNote { IOSUpNextColdNote(text: coldNote) }
     }
 }
 

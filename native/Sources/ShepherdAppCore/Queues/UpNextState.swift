@@ -47,6 +47,24 @@ public enum UpNextPresentation {
 
     public static func key(_ item: UpNextItem) -> String { "\(item.repoPath)#\(item.number)" }
 
+    /// "as of 2 hr. ago" for a cold repo's row, read from its cache (#2837); nil for a warm one.
+    public static func asOf(_ item: UpNextItem, now: Date = Date()) -> String? {
+        guard let asOf = item.asOf else { return nil }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .abbreviated
+        let fetched = Date(timeIntervalSince1970: Double(asOf) / 1_000)
+        return L.t("upnext_as_of", formatter.localizedString(for: min(fetched, now), relativeTo: now))
+    }
+
+    /// "2 cold repos not loaded — refresh to include them", summed over the snapshots (#2837);
+    /// nil when none were skipped or the server predates the field.
+    public static func coldSkipped(_ snapshots: [UpNextSnapshot?]) -> String? {
+        let count = snapshots.reduce(0) { $0 + ($1?.coldSkippedCount ?? 0) }
+        guard count > 0 else { return nil }
+        return PlacementCopy.plain(count == 1 ? L.t("upnext_cold_skipped_one")
+            : L.t("upnext_cold_skipped", String(count)))
+    }
+
     public static func labels(_ item: UpNextItem) -> [String] {
         item.labels.filter { $0 != "shepherd:priority" && !(item.kind.rawValue == "epic" && $0 == "epic") }
     }

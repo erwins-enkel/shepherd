@@ -2756,8 +2756,11 @@
 "updatemodal_unreachable" = "Server zu lange nicht erreichbar. Das Update ist möglicherweise fehlgeschlagen. App neu laden oder Logs prüfen.";
 "updatemodal_update_now" = "Update jetzt";
 "updatemodal_updating" = "Aktualisiere…";
+"upnext_as_of" = "Stand %1$@";
 "upnext_batch_aria" = "Aktionen für Stapelstart";
 "upnext_clear_selection" = "Leeren";
+"upnext_cold_skipped" = "%1$@ [[cold-repo|kalte Repos]] nicht geladen — aktualisieren, um sie einzubeziehen";
+"upnext_cold_skipped_one" = "1 [[cold-repo|kaltes Repo]] nicht geladen — aktualisieren, um es einzubeziehen";
 "upnext_confirm" = "%1$@ Sessions auf einmal starten?";
 "upnext_confirm_yes" = "Alle starten";
 "upnext_empty" = "Alles erledigt — nichts zum Starten in der Warteschlange.";

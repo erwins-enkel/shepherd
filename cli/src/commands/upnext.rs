@@ -78,6 +78,7 @@ async fn snapshot_from(
                     failed_repo_count: snap.failed_repo_count,
                     filter: snap.filter,
                     pull_requests: snap.pull_requests,
+                    cold_skipped_count: snap.cold_skipped_count,
                 });
             }
             if event != Some("upnext:snapshot") {

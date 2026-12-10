@@ -13115,6 +13115,7 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeShapeCoreTests.swift\",\"CoreSeamTests.ComposeShapingRoundTests\",\"onlyRoundsThatNeverCameBackOfferRetryAndPlainStart() async\"]"
   ],
   "iosFeatureAdded": [
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testDrainFindsARunningEpicWithoutChildSessionsOncePerServer() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testDirectoryShowsASessionlessGroupOnlyForAConfirmedRunningOrPausedEpic() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testRelaunchAsTrustedIsOfferedOnlyOnConfinedSessionsAndSendsTrusted() async throws\"]",

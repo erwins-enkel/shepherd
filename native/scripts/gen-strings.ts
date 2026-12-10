@@ -767,6 +767,23 @@ export const KEYS_IOS_PULSE: readonly string[] = [
 
 // #3542 — iOS merge card above the steer capsule (web: viewport/pr-action-row.ts).
 export const KEYS_IOS_MERGE_CARD: readonly string[] = [
+  // #4166: the Claude Ship badge (card + merge card) and its explanation sheet.
+  "claude_ship_badge",
+  "claude_ship_badge_waiting",
+  "tooltip_claude_ship_approvals_observe",
+  "tooltip_claude_ship_approvals_ok",
+  "tooltip_claude_ship_approvals_waiting",
+  "tooltip_claude_ship_doing",
+  "tooltip_claude_ship_review_done",
+  "tooltip_claude_ship_review_failed",
+  "tooltip_claude_ship_review_passed",
+  "tooltip_claude_ship_review_running",
+  "tooltip_claude_ship_shepherd",
+  "tooltip_claude_ship_shepherd_body",
+  "tooltip_claude_ship_steward_idle",
+  "tooltip_claude_ship_steward_watching",
+  "tooltip_claude_ship_summary",
+  "tooltip_claude_ship_title",
   "artifactrow_aria",
   "artifactrow_chat_missing",
   "artifactrow_copy",

@@ -142,6 +142,7 @@
 "cardmenu_label" = "Session actions";
 "cardmenu_relaunch" = "Relaunch";
 "cardmenu_relaunch_elsewhere" = "Relaunch in another repo…";
+"cardmenu_relaunch_trusted" = "Relaunch as trusted";
 "cardmenu_rename" = "Rename";
 "cardmenu_replace_with" = "Continue with…";
 "cardmenu_resume" = "Resume session";
@@ -1155,6 +1156,9 @@
 "native_ios_actions_not_ready" = "Mark not ready";
 "native_ios_actions_read_only" = "Session actions are disabled in read-only mode.";
 "native_ios_actions_ready" = "Mark ready";
+"native_ios_actions_relaunch_trusted_action" = "Discard & relaunch unconfined";
+"native_ios_actions_relaunch_trusted_body" = "A fresh session starts with the same task, but without a sandbox: the agent can read and write outside its worktree and reach any host. This session is decommissioned — its worktree is removed. Uncommitted work in it is lost.";
+"native_ios_actions_relaunch_trusted_hint" = "Discards this session and starts the same task unconfined.";
 "native_ios_actions_remaining" = "%1$@ characters remaining";
 "native_ios_actions_revision" = "Revision";
 "native_ios_actions_server_default" = "Server default";

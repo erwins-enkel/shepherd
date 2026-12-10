@@ -694,6 +694,7 @@ export const KEYS_ACTIONS: readonly string[] = [
 // Stream A — iOS session actions and merge confirmation.
 export const KEYS_IOS_ACTIONS: readonly string[] = [
   "cardmenu_label",
+  "cardmenu_relaunch_trusted",
   "decommission_pr_close",
   "decommission_pr_desc",
   "decommission_pr_keep",
@@ -726,6 +727,9 @@ export const KEYS_IOS_ACTIONS: readonly string[] = [
   "native_ios_actions_not_ready",
   "native_ios_actions_read_only",
   "native_ios_actions_ready",
+  "native_ios_actions_relaunch_trusted_action",
+  "native_ios_actions_relaunch_trusted_body",
+  "native_ios_actions_relaunch_trusted_hint",
   "native_ios_actions_remaining",
   "native_ios_actions_revision",
   "native_ios_actions_server_default",

@@ -144,6 +144,14 @@ struct IOSSessionChromeActionContent: View {
                 .disabled(state.busy || !state.allowsWrites)
                 .accessibilityIdentifier("menu-action-replace")
             }
+            if !continueOnly && state.canRelaunchTrusted {
+                Button(role: .destructive, action: state.presentRelaunchTrusted) {
+                    Label(L.t("cardmenu_relaunch_trusted"), systemImage: "lock.open")
+                }
+                .disabled(state.busy || !state.allowsWrites)
+                .accessibilityHint(L.t("native_ios_actions_relaunch_trusted_hint"))
+                .accessibilityIdentifier("menu-action-relaunchTrusted")
+            }
             if !continueOnly && state.canDecommission {
                 Divider()
                 Button(role: .destructive, action: state.presentDecommission) {

@@ -118,11 +118,15 @@ extension CoreSeamTests {
         model.repoPath = "/repo"
         model.promptCoachChanged()
         try await until { coach.visible }
-        for mode in [ComposeMode.research, .epic, .plain] {
+        for mode in [ComposeMode.research, .plain] {
             model.setMode(mode)
             model.promptCoachChanged()
             #expect(!model.promptCoachKey.applies && !coach.visible)
         }
+        // Epic mode offers Shape (#4226), so the hint that points at it applies there too.
+        model.setMode(.epic)
+        model.promptCoachChanged()
+        #expect(model.promptCoachKey.applies && coach.visible)
         model.setMode(.code)
         model.promptCoachChanged()
         #expect(coach.visible)

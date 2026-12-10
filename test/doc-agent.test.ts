@@ -24,6 +24,7 @@ import {
   defaultReadSentinel,
   isDocRelevantMerge,
   porcelainPaths,
+  porcelainRecords,
   type DocAgentFinalize,
   type DocAgentDeps,
 } from "../src/doc-agent";
@@ -1362,6 +1363,45 @@ test("scope gate: no trusted git pin aborts the run", async () => {
   expect(h.finalizes).toEqual([{ repoPath: "/repo", url: null, outcome: "error" }]);
 });
 
+test("scope gate: the settings strip's own unstaged deletions pass and are never staged (#4440)", async () => {
+  const h = mkHarness({
+    act: true,
+    worktreeStatus:
+      " D .claude/settings.json\0 D .claude/settings.local.json\0 M docs/sandbox-security.md\0?? .shepherd-doc-update.md\0",
+  });
+  await h.svc.consider("/repo");
+  await h.svc.tick();
+
+  expect(h.finalizes[0]!.outcome).toBe("pr");
+  const adds = h.gitCalls.filter((c) => c.args[0] === "add");
+  expect(adds.length).toBeGreaterThan(0);
+  for (const c of adds) expect(c.args.some((a) => a.startsWith(".claude"))).toBe(false);
+});
+
+for (const status of [
+  " M .claude/settings.json\0",
+  "?? .claude/settings.json\0",
+  "D  .claude/settings.json\0",
+  " D .claude/agents/x.md\0",
+]) {
+  test(`scope gate: ${JSON.stringify(status)} is still out of scope (#4440)`, async () => {
+    const h = mkHarness({ act: true, worktreeStatus: status });
+    await h.svc.consider("/repo");
+    await h.svc.tick();
+
+    expect(h.gitCalls.some((c) => c.args[0] === "add" || c.args[0] === "commit")).toBe(false);
+    expect(h.finalizes).toEqual([{ repoPath: "/repo", url: null, outcome: "error" }]);
+  });
+}
+
+test("porcelainRecords: splits NUL-separated porcelain v1 records into XY + path", () => {
+  expect(porcelainRecords(" D .claude\0?? dir/b c.ts\0")).toEqual([
+    { xy: " D", path: ".claude" },
+    { xy: "??", path: "dir/b c.ts" },
+  ]);
+  expect(porcelainRecords("")).toEqual([]);
+});
+
 test("porcelainPaths: parses NUL-separated porcelain v1 records", () => {
   expect(porcelainPaths(" M a.md\0?? dir/b c.ts\0")).toEqual(["a.md", "dir/b c.ts"]);
   expect(porcelainPaths("")).toEqual([]);
@@ -2540,6 +2580,20 @@ test("launch: a sentinel the checked-out commit already carries is removed befor
     expect((await h2.svc.consider("/repo")).status).toBe("started");
     expect(() => lstatSync(join(wt!, SENTINEL_FILE))).toThrow();
     expect(readFileSync(target, "utf8")).toBe("outside\n");
+  }));
+
+test("launch: project settings are stripped from the doc worktree before spawn (#4440)", () =>
+  withTmpDirs(1, async (wt) => {
+    mkdirSync(join(wt!, ".claude"));
+    writeFileSync(join(wt!, ".claude", "settings.json"), '{"permissions":{"allow":["Bash"]}}');
+    writeFileSync(join(wt!, ".claude", "settings.local.json"), "{}");
+    writeFileSync(join(wt!, ".claude", "other.md"), "keep\n");
+    const h = mkHarness({ worktreePath: wt });
+    expect((await h.svc.consider("/repo")).status).toBe("started");
+    expect(h.starts).toHaveLength(1);
+    expect(existsSync(join(wt!, ".claude", "settings.json"))).toBe(false);
+    expect(existsSync(join(wt!, ".claude", "settings.local.json"))).toBe(false);
+    expect(readFileSync(join(wt!, ".claude", "other.md"), "utf8")).toBe("keep\n");
   }));
 
 test("re-target state: deleted at finalize and prune, never left by a failed launch", async () => {

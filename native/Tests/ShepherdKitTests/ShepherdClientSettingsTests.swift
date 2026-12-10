@@ -31,6 +31,46 @@ struct ShepherdClientSettingsTests {
             _ = try await client(server).patchSettings(body: .init(defaultCodexSpeed: .fast))
         }
     }
+    @Test func codexSpeedRoutesAndReturnedSelection() async throws {
+        let server = FakeShepherdServer(); defer { server.tearDown() }
+        server.on("GET", "/api/settings/codex-speed") { _ in
+            FakeResponse(body: Data(#"{"fastUnavailable":null}"#.utf8))
+        }
+        server.on("GET", "/api/sessions/s1/codex-speed") { _ in
+            FakeResponse(body: Data(#"{"fastUnavailable":"model","standardAvailable":false}"#.utf8))
+        }
+        server.on("PUT", "/api/sessions/s1/codex-speed") { request in
+            let data = try #require(request.body)
+            let body = try #require(JSONSerialization.jsonObject(with: data) as? [String: String])
+            #expect(body == ["speed": "fast"])
+            var session = Fixtures.session(id: "s1"); session.codexSpeed = .fast
+            return FakeResponse(body: try Fixtures.json(session))
+        }
+        let client = try client(server)
+        #expect(try await client.getCodexSpeedOptions(sessionID: nil).fastUnavailable == nil)
+        #expect(try await client.getCodexSpeedOptions(sessionID: "s1").standardAvailable == false)
+        #expect(try await client.putSessionCodexSpeed(id: "s1", speed: .fast).codexSpeed == .fast)
+    }
+    @Test func codexSpeedMapsForbiddenConflictAndMissingSession() async throws {
+        let server = FakeShepherdServer(); defer { server.tearDown() }
+        for path in ["/api/settings/codex-speed", "/api/sessions/s1/codex-speed"] {
+            server.on("GET", path) { _ in FakeResponse(statusCode: 403, body: Data(#"{"error":"operator_session_required"}"#.utf8)) }
+        }
+        let client = try client(server)
+        for id: String? in [nil, "s1"] {
+            await #expect(throws: ShepherdError.forbidden) { _ = try await client.getCodexSpeedOptions(sessionID: id) }
+        }
+        server.on("PUT", "/api/sessions/s1/codex-speed") { _ in FakeResponse(statusCode: 403, body: Data(#"{"error":"operator_session_required"}"#.utf8)) }
+        await #expect(throws: ShepherdError.forbidden) { _ = try await client.putSessionCodexSpeed(id: "s1", speed: .fast) }
+        server.on("PUT", "/api/sessions/s1/codex-speed") { _ in FakeResponse(statusCode: 409, body: Data(#"{"error":"Fast unavailable","code":"model"}"#.utf8)) }
+        await #expect(throws: ShepherdError.conflict(code: "model", message: "Fast unavailable")) { _ = try await client.putSessionCodexSpeed(id: "s1", speed: .fast) }
+        server.on("GET", "/api/sessions/s1/codex-speed") { _ in FakeResponse(statusCode: 404, body: Data(#"{"error":"not found"}"#.utf8)) }
+        await #expect(throws: ShepherdError.notFound) { _ = try await client.getCodexSpeedOptions(sessionID: "s1") }
+        server.on("PUT", "/api/sessions/s1/codex-speed") { _ in FakeResponse(statusCode: 404, body: Data(#"{"error":"not found"}"#.utf8)) }
+        await #expect(throws: ShepherdError.notFound) { _ = try await client.putSessionCodexSpeed(id: "s1", speed: .fast) }
+        server.on("PUT", "/api/sessions/s1/codex-speed") { _ in FakeResponse(statusCode: 400, body: Data(#"{"error":"invalid speed"}"#.utf8)) }
+        await #expect(throws: ShepherdError.badRequest("invalid speed")) { _ = try await client.putSessionCodexSpeed(id: "s1", speed: .fast) }
+    }
     @Test func adminUsesCookieWithoutBearerAndAnotherJarCannotSeeIt() async throws {
         let server = FakeShepherdServer(); defer { server.tearDown() }
         server.on("POST", "/api/login") { request in

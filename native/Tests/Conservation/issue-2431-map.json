@@ -13171,7 +13171,19 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CompletedEpicsTests.swift\",\"CoreSeamTests.CompletedEpicCardTests\",\"onlyAWorkingCardRunsItsLandingStep() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/DrainSlotWaitTests.swift\",\"DrainSlotWaitTests\",\"standaloneIssueWaitsOnlyWhileEverySharedSlotIsTaken() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/DrainSlotWaitTests.swift\",\"DrainSlotWaitTests\",\"olderServerWithoutStandaloneNextNeverShowsTheHint() throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/RepoProjectDraftTests.swift\",\"RepoProjectDraftTests\",\"alongsideEpicsRuleMissingFromAnOlderServerCommitsOnlyWhenSwitchedOn() throws\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/RepoProjectDraftTests.swift\",\"RepoProjectDraftTests\",\"alongsideEpicsRuleMissingFromAnOlderServerCommitsOnlyWhenSwitchedOn() throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientSettingsTests.swift\",\"ShepherdClientSettingsTests\",\"codexSpeedRoutesAndReturnedSelection() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientSettingsTests.swift\",\"ShepherdClientSettingsTests\",\"codexSpeedMapsForbiddenConflictAndMissingSession() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/SessionStoreTests.swift\",\"SessionStoreTests\",\"codexSpeedPushPreservesAbsentFieldsAndClearsNull() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/SessionStoreRemoteTests.swift\",\"SessionStoreRemoteTests\",\"mirroredCodexSpeedPreservesAbsentFieldsAndClearsNull() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CodexSpeedTests.swift\",\"CoreSeamTests.CodexSpeedTests\",\"reasonsTiersAndLaunchLabelsMatchWeb()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CodexSpeedTests.swift\",\"CoreSeamTests.CodexSpeedTests\",\"observationMustBelongToLatestLaunch()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CodexSpeedTests.swift\",\"CoreSeamTests.CodexSpeedTests\",\"notesKeepRefusalPendingAndFallbackSeparate()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CodexSpeedTests.swift\",\"CoreSeamTests.CodexSpeedTests\",\"controlLoadsAvailabilityAndPreservesSavedValueOnErrors() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CodexSpeedTests.swift\",\"CoreSeamTests.CodexSpeedTests\",\"controlFailsClosedAndDefaultNeverOffersStandard() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CodexSpeedTests.swift\",\"CoreSeamTests.CodexSpeedTests\",\"controlSerializesSaves() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/SessionStoreTests.swift\",\"SessionStoreTests\",\"codexSpeedHTTPResultPreservesNewerSessionAndNeverResurrects() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/SessionStoreTests.swift\",\"SessionStoreTests\",\"acknowledgedCodexDefaultSurvivesOlderAndFailedRefresh() async throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",

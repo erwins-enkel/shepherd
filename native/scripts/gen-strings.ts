@@ -3262,6 +3262,33 @@ export const KEYS_IOS_ORIGIN_FILTER: readonly string[] = [
 ];
 
 /** A session's CLI handoff status (#3998, web #3987): phase, route, waiting notes and context gaps. */
+export const KEYS_CODEX_SPEED: readonly string[] = [
+  "codex_speed_api_pricing",
+  "codex_speed_at_launch",
+  "codex_speed_checking",
+  "codex_speed_cost",
+  "codex_speed_default_label",
+  "codex_speed_effective",
+  "codex_speed_fallback",
+  "codex_speed_fast",
+  "codex_speed_inherit",
+  "codex_speed_pending",
+  "codex_speed_pending_archived",
+  "codex_speed_pricing",
+  "codex_speed_sandboxed",
+  "codex_speed_save_failed",
+  "codex_speed_session_label",
+  "codex_speed_standard",
+  "codex_speed_standard_refused",
+  "codex_speed_ultrafast",
+  "codex_speed_unavailable_login",
+  "codex_speed_unavailable_model",
+  "codex_speed_unavailable_policy",
+  "codex_speed_unavailable_unknown",
+  "codex_speed_unavailable_version",
+  "codex_speed_unknown",
+];
+
 export const KEYS_PROVIDER_HANDOFF: readonly string[] = [
   "handoff_gaps",
   "handoff_git_gap",
@@ -3431,6 +3458,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_SERVER_UPDATE,
   ...KEYS_IOS_COMMAND_BAR,
   ...KEYS_IOS_ORIGIN_FILTER,
+  ...KEYS_CODEX_SPEED,
   ...KEYS_PROVIDER_HANDOFF,
   ...KEYS_IOS_REVIEW_FEEDBACK,
   ...KEYS_IOS_PR_BADGE,

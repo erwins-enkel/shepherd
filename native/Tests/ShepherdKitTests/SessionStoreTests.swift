@@ -800,6 +800,73 @@ struct SessionStoreTests {
     #expect(store.session(id: "a")?.planPhase?.known == .executing)
   }
 
+  @Test func codexSpeedHTTPResultPreservesNewerSessionAndNeverResurrects() async throws {
+    let server = FakeShepherdServer(); defer { server.tearDown() }
+    var original = Fixtures.session(id: "a"); original.codexSpeed = .codex
+    try stubBootstrap(server, sessions: [original])
+    let store = try makeStore(server); try await store.bootstrap()
+    var response = original; response.codexSpeed = .fast; response.codexStandardBlocked = false
+    store.apply(.unknown(name: "session:codex-speed", payload: Data(#"{"id":"a","codexSpeedObserved":{"tier":"priority","at":20}}"#.utf8)))
+    store.apply(.sessionRenamed(.init(id: "a", name: "new name", branch: "new-branch")))
+    store.acceptSessionCodexSpeed(response)
+    #expect(store.session(id: "a")?.name == "new name")
+    #expect(store.session(id: "a")?.codexSpeedObserved?.at == 20)
+    #expect(store.session(id: "a")?.codexSpeed == .fast)
+    store.apply(.sessionArchived(.init(id: "a")))
+    store.acceptSessionCodexSpeed(response)
+    #expect(store.session(id: "a") == nil)
+  }
+
+  @Test func acknowledgedCodexDefaultSurvivesOlderAndFailedRefresh() async throws {
+    let server = FakeShepherdServer(); defer { server.tearDown() }
+    try stubBootstrap(server)
+    let store = try makeStore(server); try await store.bootstrap()
+    let started = Box(false), release = DispatchSemaphore(value: 0)
+    defer { release.signal() }
+    server.on("GET", "/api/settings") { _ in
+      started.set(true)
+      _ = release.wait(timeout: .now() + 10)
+      return FakeResponse(body: try Fixtures.json(Fixtures.settings()))
+    }
+    let refreshing = Task { try await store.refresh() }
+    let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+    while !started.get() && ContinuousClock.now < deadline { await Task.yield() }
+    #expect(started.get())
+    store.acceptDefaultCodexSpeed(.fast)
+    release.signal()
+    try await refreshing.value
+    #expect(store.settings?.defaultCodexSpeed == .fast)
+    server.stub("GET", "/api/settings", status: 200, json: try Fixtures.json(Fixtures.settings()))
+    server.stub("GET", "/api/repos", status: 500, json: Data(#"{"error":"offline"}"#.utf8))
+    await #expect(throws: ShepherdError.self) { try await store.refresh() }
+    #expect(store.settings?.defaultCodexSpeed == .fast)
+  }
+
+  @Test func codexSpeedPushPreservesAbsentFieldsAndClearsNull() async throws {
+    let server = FakeShepherdServer(); defer { server.tearDown() }
+    try stubBootstrap(server, sessions: [Fixtures.session(id: "a")])
+    let store = try makeStore(server); try await store.bootstrap()
+    func push(_ json: String) throws {
+      let frame = "{\"event\":\"session:codex-speed\",\"data\":\(json)}"
+      store.apply(try JSONDecoder().decode(ServerEvent.self, from: Data(frame.utf8)))
+    }
+    try push(#"{"id":"a","codexSpeed":"fast","codexSpeedLaunch":{"applied":"codex","reason":"model","startedAt":10},"codexSpeedObserved":{"tier":"priority","at":11},"codexStandardBlocked":true}"#)
+    let original = try #require(store.session(id: "a"))
+    #expect(original.codexSpeed == .fast)
+    #expect(original.codexSpeedLaunch != nil); #expect(original.codexSpeedObserved != nil)
+    #expect(original.codexStandardBlocked == true)
+    try push(#"{"id":"a","codexSpeed":"standard"}"#)
+    #expect(store.session(id: "a")?.codexSpeedLaunch == original.codexSpeedLaunch)
+    #expect(store.session(id: "a")?.codexSpeedObserved == original.codexSpeedObserved)
+    #expect(store.session(id: "a")?.codexStandardBlocked == true)
+    try push(#"{"id":"a","codexSpeedLaunch":null,"codexSpeedObserved":null,"codexStandardBlocked":false}"#)
+    #expect(store.session(id: "a")?.codexSpeed == .standard)
+    #expect(store.session(id: "a")?.codexSpeedLaunch == nil)
+    #expect(store.session(id: "a")?.codexSpeedObserved == nil)
+    #expect(store.session(id: "a")?.codexStandardBlocked == false)
+    #expect(store.session(id: "a")?.name == original.name)
+  }
+
   @Test func artifactsPushPatchesSessionWithoutClobberingOtherFields() async throws {
     let server = FakeShepherdServer()
     defer { server.tearDown() }

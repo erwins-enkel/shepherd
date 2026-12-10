@@ -35,6 +35,7 @@ struct IOSRemoteSessionDetailView: View {
                 .pickerStyle(.segmented).padding()
             }
             IOSGhPermissionStrip(sessionID: session.id)
+            IOSSessionCodexSpeed(session: session)
             IOSRemotePulseActionStrip(session: session)
             IOSRemoteMergeCard(session: session)
             IOSReviewFeedbackEntry(session: session)

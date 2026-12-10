@@ -31,6 +31,38 @@ extension Components.Schemas.RepoRolesPatch {
 }
 
 extension ShepherdClient {
+    public func getCodexSpeedOptions(sessionID: String?) async throws -> Components.Schemas.CodexSpeedOptions {
+        do {
+            if let sessionID {
+                switch try await generated.getSessionCodexSpeedOptions(.init(path: .init(id: sessionID))) {
+                case .ok(let value): return try value.body.json
+                case .unauthorized: throw ShepherdError.unauthenticated
+                case .forbidden: throw ShepherdError.forbidden
+                case .notFound: throw ShepherdError.notFound
+                case .undocumented(let status, let payload): throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "getSessionCodexSpeedOptions")
+                }
+            }
+            switch try await generated.getDefaultCodexSpeedOptions(.init()) {
+            case .ok(let value): return try value.body.json
+            case .unauthorized: throw ShepherdError.unauthenticated
+            case .forbidden: throw ShepherdError.forbidden
+            case .undocumented(let status, let payload): throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "getDefaultCodexSpeedOptions")
+            }
+        } catch { throw ShepherdError.from(error, route: sessionID == nil ? "getDefaultCodexSpeedOptions" : "getSessionCodexSpeedOptions") }
+    }
+    public func putSessionCodexSpeed(id: String, speed: Components.Schemas.CodexSpeed) async throws -> Session {
+        do {
+            switch try await generated.putSessionCodexSpeed(.init(path: .init(id: id), body: .json(.init(speed: speed)))) {
+            case .ok(let value): return try value.body.json
+            case .badRequest(let value): throw ShepherdError.badRequest(try value.body.json.error)
+            case .unauthorized: throw ShepherdError.unauthenticated
+            case .forbidden: throw ShepherdError.forbidden
+            case .notFound: throw ShepherdError.notFound
+            case .conflict(let value): throw ShepherdError.fromConflict(try value.body.json)
+            case .undocumented(let status, let payload): throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "putSessionCodexSpeed")
+            }
+        } catch { throw ShepherdError.from(error, route: "putSessionCodexSpeed") }
+    }
     public func getRepoConfig(repo: String) async throws -> Components.Schemas.RepoConfig {
         do {
             switch try await generated.getRepoConfig(.init(query: .init(repo: repo))) {

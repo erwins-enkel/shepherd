@@ -83,6 +83,9 @@ struct ComposeEngineSheet: View {
             }.accessibilityIdentifier("compose.sandbox")
             Text(verbatim: L.t("newtask_sandbox_hint")).font(.caption)
             if model.provider == .codex { Text(verbatim: L.t("newtask_agent_provider_codex_alpha_note")).font(.caption) }
+            if model.provider == .codex, let store = app.store, store.settings?.defaultCodexSpeed != nil {
+                IOSCodexSpeedDefaultSection(owner: app, store: store).id(app.activationGeneration)
+            }
         }.navigationTitle(L.t("newtask_agent_provider_label"))
     }
     private func effortLabel(_ effort: String) -> String {

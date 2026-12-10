@@ -80,6 +80,31 @@ struct SessionStoreRemoteTests {
     #expect(unknown.reason?.rawValue == "lid_closed")
   }
 
+  @Test func mirroredCodexSpeedPreservesAbsentFieldsAndClearsNull() async throws {
+    let server = FakeShepherdServer(); defer { server.tearDown() }
+    let remote = mirrored("remote")
+    try stubBootstrap(server, sessions: [Fixtures.session(id: "local"), remote])
+    let store = try makeStore(server); try await store.refresh()
+    let host = try #require(remote.host)
+    func push(_ body: String) {
+      store.apply(.mirrored(host: host, event: .unknown(name: "session:codex-speed", payload: Data(body.utf8))))
+    }
+    push(#"{"id":"remote","codexSpeed":"fast","codexSpeedLaunch":{"applied":"fast","reason":null,"startedAt":10},"codexSpeedObserved":{"tier":"fast","at":11},"codexStandardBlocked":true}"#)
+    let original = try #require(store.remoteSession(id: "remote"))
+    #expect(original.codexSpeed == .fast)
+    push(#"{"id":"remote","codexSpeed":"standard"}"#)
+    #expect(store.remoteSession(id: "remote")?.codexSpeedLaunch == original.codexSpeedLaunch)
+    #expect(store.remoteSession(id: "remote")?.codexSpeedObserved == original.codexSpeedObserved)
+    #expect(store.remoteSession(id: "remote")?.codexStandardBlocked == true)
+    push(#"{"id":"remote","codexSpeedLaunch":null,"codexSpeedObserved":null,"codexStandardBlocked":false}"#)
+    #expect(store.remoteSession(id: "remote")?.codexSpeed == .standard)
+    #expect(store.remoteSession(id: "remote")?.codexSpeedLaunch == nil)
+    #expect(store.remoteSession(id: "remote")?.codexSpeedObserved == nil)
+    #expect(store.remoteSession(id: "remote")?.codexStandardBlocked == false)
+    #expect(store.remoteSession(id: "remote")?.host == host)
+    #expect(store.session(id: "local")?.codexSpeed == nil)
+  }
+
   @Test("a snapshot puts mirrored sessions apart from the server's own")
   func snapshotSplitsMirroredSessions() async throws {
     let server = FakeShepherdServer()

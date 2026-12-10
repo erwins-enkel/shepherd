@@ -162,6 +162,7 @@ public final class SessionStore {
   /// overlap (the reconnect watcher and a `resolveFirstRun`, say), and the one
   /// that started earlier holds the older lists by construction.
   @ObservationIgnored private var snapshotGeneration = 0
+  @ObservationIgnored private var codexSpeedDefaultRevision = 0
   @ObservationIgnored private let usesConditionalListReads: Bool
   @ObservationIgnored private var sessionsETag: String?
   @ObservationIgnored private var refreshTask: Task<Void, any Error>?
@@ -241,6 +242,22 @@ public final class SessionStore {
     if session.host != nil { upsertRemote(session) }
     else if let index = sessions.firstIndex(where: { $0.id == session.id }) { sessions[index] = session }
     else { addSession(session) }
+  }
+
+  /// A speed PUT acknowledges only these fields. Keep newer observations, unrelated fields,
+  /// and removals that may have arrived while the request was in flight.
+  public func acceptSessionCodexSpeed(_ result: Session) {
+    patch(id: result.id) {
+      if let speed = result.codexSpeed { $0.codexSpeed = speed }
+      if let blocked = result.codexStandardBlocked { $0.codexStandardBlocked = blocked }
+    }
+  }
+
+  /// Install the PATCH acknowledgement immediately, including when a bootstrap read fails.
+  /// An already-running snapshot must not undo the operator's newer saved default.
+  public func acceptDefaultCodexSpeed(_ speed: Components.Schemas.DefaultCodexSpeed) {
+    codexSpeedDefaultRevision &+= 1
+    settings?.defaultCodexSpeed = speed
   }
 
   /// Merge one snapshot per machine. Failed reads retain that source's last value; a successful
@@ -621,6 +638,7 @@ public final class SessionStore {
   private func loadSnapshot() async throws {
     snapshotGeneration += 1
     let generation = snapshotGeneration
+    let speedDefaultRevision = codexSpeedDefaultRevision
     loadsInFlight += 1
     defer {
       loadsInFlight -= 1
@@ -657,7 +675,11 @@ public final class SessionStore {
           throw ShepherdError.contractMismatch(route: "listSessions", underlying: "304 without a snapshot")
         }
       }
-      self.settings = loadedSettings
+      var reconciledSettings = loadedSettings
+      if speedDefaultRevision != codexSpeedDefaultRevision {
+        reconciledSettings.defaultCodexSpeed = self.settings?.defaultCodexSpeed
+      }
+      self.settings = reconciledSettings
       self.repos = loadedRepos.repos
       lastError = nil
       publishLoadedState()
@@ -781,7 +803,10 @@ public final class SessionStore {
         broadcast(event, mirroredOnly: true)
         return
       }
-      if name == "session:plangate", let payload,
+      if name == "session:codex-speed", let payload,
+         let event = try? JSONDecoder().decode(Components.Schemas.SessionCodexSpeedEvent.self, from: payload) {
+        patch(id: event.id) { Self.patchCodexSpeed(&$0, event: event, payload: payload) }
+      } else if name == "session:plangate", let payload,
          let event = try? JSONDecoder().decode(Components.Schemas.SessionPlanGateEvent.self, from: payload),
          let phase = event.planPhase {
         patch(id: event.id) {
@@ -886,7 +911,10 @@ public final class SessionStore {
             let data = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
             let id = data["id"] as? String else { return }
       patchRemote(id: id) { session in
-        if name == "session:plangate", let phase = data["planPhase"] as? String {
+        if name == "session:codex-speed",
+           let event = try? JSONDecoder().decode(Components.Schemas.SessionCodexSpeedEvent.self, from: payload) {
+          Self.patchCodexSpeed(&session, event: event, payload: payload)
+        } else if name == "session:plangate", let phase = data["planPhase"] as? String {
           session.planPhase = .init(value1: .init(rawValue: phase), value2: phase)
         } else if name == "session:halt" {
           session.haltReason = (data["haltReason"] as? String).map { .init(value1: .init(rawValue: $0), value2: $0) }
@@ -916,6 +944,17 @@ public final class SessionStore {
     default:
       break
     }
+  }
+
+  /// Generated nullable oneOf properties collapse absent and null to nil. Preserve wire key
+  /// presence so a partial event does not clear unrelated launch/observation state.
+  private static func patchCodexSpeed(_ session: inout Session,
+      event: Components.Schemas.SessionCodexSpeedEvent, payload: Data) {
+    guard let fields = try? JSONSerialization.jsonObject(with: payload) as? [String: Any] else { return }
+    if let speed = event.codexSpeed { session.codexSpeed = speed }
+    if fields["codexSpeedLaunch"] != nil { session.codexSpeedLaunch = event.codexSpeedLaunch }
+    if fields["codexSpeedObserved"] != nil { session.codexSpeedObserved = event.codexSpeedObserved }
+    if let blocked = event.codexStandardBlocked { session.codexStandardBlocked = blocked }
   }
 
   /// `remote:sessions`: one machine's whole mirrored set replaces what was held for it — an

@@ -3997,6 +3997,416 @@
         }
       }
     },
+    "codex_speed_api_pricing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API-Preise"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "API pricing"
+          }
+        }
+      }
+    },
+    "codex_speed_at_launch": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Agent-Start angefordert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requested at agent start"
+          }
+        }
+      }
+    },
+    "codex_speed_checking": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verfügbarkeit von Fast wird geprüft …"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking Fast availability…"
+          }
+        }
+      }
+    },
+    "codex_speed_cost": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast kann dein enthaltenes Kontingent schneller aufbrauchen und die Kosten für Guthaben oder API-Nutzung erhöhen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast can use your included allowance faster and increase credit or API costs."
+          }
+        }
+      }
+    },
+    "codex_speed_default_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardvorgabe für Codex-Tempo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default Codex speed"
+          }
+        }
+      }
+    },
+    "codex_speed_effective": {
+      "comment": "%1$@ = speed",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tempo: %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speed: %1$@"
+          }
+        }
+      }
+    },
+    "codex_speed_fallback": {
+      "comment": "%1$@ = reason",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim letzten Start galt die Codex-Einstellung. %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last launch used the Codex setting. %1$@"
+          }
+        }
+      }
+    },
+    "codex_speed_fast": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast"
+          }
+        }
+      }
+    },
+    "codex_speed_inherit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex-Einstellung übernehmen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Codex setting"
+          }
+        }
+      }
+    },
+    "codex_speed_pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für den nächsten Codex-Prozess gespeichert. Nutze „Agent zurückholen“, um die Änderung jetzt anzuwenden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved for the next Codex process. Use Bring agent back to apply it now."
+          }
+        }
+      }
+    },
+    "codex_speed_pending_archived": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für den nächsten Codex-Prozess gespeichert. Hole die Sitzung zurück, um die Änderung anzuwenden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved for the next Codex process. Bring back this session to apply it."
+          }
+        }
+      }
+    },
+    "codex_speed_pricing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex-Preise"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex pricing"
+          }
+        }
+      }
+    },
+    "codex_speed_sandboxed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd kann Fast oder Standard für diese Codex-Sitzung in der Sandbox nicht anwenden. Wähle „Codex-Einstellung übernehmen“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd cannot apply Fast or Standard to this sandboxed Codex session. Choose Use Codex setting."
+          }
+        }
+      }
+    },
+    "codex_speed_save_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Codex-Tempo konnte nicht gespeichert werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save the Codex speed."
+          }
+        }
+      }
+    },
+    "codex_speed_session_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex-Tempo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex speed"
+          }
+        }
+      }
+    },
+    "codex_speed_standard": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        }
+      }
+    },
+    "codex_speed_standard_refused": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd kann Standard für diesen Start nicht garantieren. Aktualisiere Codex oder wähle „Codex-Einstellung übernehmen“, um das von Codex gewählte Tempo zuzulassen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd cannot guarantee Standard for this launch. Update Codex or choose Use Codex setting to allow the Codex speed."
+          }
+        }
+      }
+    },
+    "codex_speed_ultrafast": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultrafast"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ultrafast"
+          }
+        }
+      }
+    },
+    "codex_speed_unavailable_login": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Melde dich bei Codex an, um die Verfügbarkeit von Fast zu prüfen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to Codex to check Fast availability."
+          }
+        }
+      }
+    },
+    "codex_speed_unavailable_model": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast ist für dieses Modell oder Konto nicht verfügbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast is unavailable for this model or account."
+          }
+        }
+      }
+    },
+    "codex_speed_unavailable_policy": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast ist durch die Codex-Konfiguration oder eine Workspace-Richtlinie deaktiviert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast is disabled by Codex configuration or workspace policy."
+          }
+        }
+      }
+    },
+    "codex_speed_unavailable_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd konnte Fast für diesen Start nicht bestätigen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd could not verify Fast for this launch."
+          }
+        }
+      }
+    },
+    "codex_speed_unavailable_version": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die Erkennung von Fast ist eine neuere Codex-CLI nötig."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fast detection requires a newer Codex CLI."
+          }
+        }
+      }
+    },
+    "codex_speed_unknown": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbekannt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unknown"
+          }
+        }
+      }
+    },
     "coldresume_chip": {
       "comment": "%1$@ = units",
       "extractionState": "manual",

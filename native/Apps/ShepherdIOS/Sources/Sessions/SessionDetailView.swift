@@ -85,7 +85,8 @@ struct SessionDetailView: View {
             chatRevealTick: chatRevealTick,
             buildQueue: buildQueue,
             ghPermissionStrip: AnyView(IOSGhPermissionStrip(sessionID: session.id)),
-            ghGrantChips: AnyView(IOSGhGrantChips(session: session)))
+            ghGrantChips: AnyView(IOSGhGrantChips(session: session)),
+            codexSpeedStrip: AnyView(IOSSessionCodexSpeed(session: session)))
             .environment(\.iosShowArtifactInChat, { [chat] id in
                 chat.requestReveal(id)
                 chatRevealTick += 1
@@ -312,6 +313,7 @@ struct IOSSessionDetailContent<Surface: View>: View {
     var buildQueue: AnyView? = nil
     var ghPermissionStrip: AnyView? = nil
     var ghGrantChips: AnyView? = nil
+    var codexSpeedStrip: AnyView? = nil
     @State private var fontSettings = false
     @State private var planNavigation = IOSPlanNavigation()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -328,6 +330,7 @@ struct IOSSessionDetailContent<Surface: View>: View {
             if !focused, let handoff = session.providerHandoff {
                 IOSProviderHandoffStrip(copy: .init(handoff)).id(handoff.id)
             }
+            if !focused, let codexSpeedStrip { codexSpeedStrip }
             if shownTab != .terminal, let inlineActions { inlineActions }
             switch shownTab {
             case .chat:

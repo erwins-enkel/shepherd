@@ -59,6 +59,7 @@ struct IOSSessionActionBarContent: View {
             switch sheet {
             case .merge: IOSMergeConfirmationSheet(session: session, state: state)
             case .decommission: IOSDecommissionSheet(session: session, state: state)
+            case .continueWith: IOSContinueWithSheet(session: session, state: state)
             default: IOSActionEditorSheet(session: session, state: state, repos: repos, kind: sheet)
             }
         }

@@ -64,11 +64,13 @@ public final class SessionCommandState {
 public enum NoticeTone: Equatable, Sendable {
     case warning
     case success
+    case info
 
     public var systemImage: String {
         switch self {
         case .warning: "exclamationmark.triangle.fill"
         case .success: "checkmark.circle.fill"
+        case .info: "info.circle"
         }
     }
 
@@ -76,6 +78,7 @@ public enum NoticeTone: Equatable, Sendable {
         switch self {
         case .warning: .orange
         case .success: .green
+        case .info: .secondary
         }
     }
 }

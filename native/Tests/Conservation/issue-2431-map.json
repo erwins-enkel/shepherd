@@ -13091,7 +13091,13 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"factsAndVoiceOverNameVersionAndAge() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"menuListsTheEarlierOnesNewestFirstAndNothingWhileHidden() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ArtifactRowRulesTests.swift\",\"CoreSeamTests.ArtifactRowRulesTests\",\"cardFactsNameTheCountOnceThereAreSeveral() throws\"]",
-    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/SessionStoreRemoteTests.swift\",\"SessionStoreRemoteTests\",\"connectionDecodesBatteryPause() throws\"]"
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/SessionStoreRemoteTests.swift\",\"SessionStoreRemoteTests\",\"connectionDecodesBatteryPause() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeContinuationTests.swift\",\"CoreSeamTests.ComposeContinuationTests\",\"machineOptionsRequireLocalIsolatedBranchAndActiveAlternatives()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeContinuationTests.swift\",\"CoreSeamTests.ComposeContinuationTests\",\"moveAndReplaceFailureCopyPreservesStableCodes()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeContinuationTests.swift\",\"CoreSeamTests.ComposeContinuationTests\",\"moveOutcomeCombinesHeldAndArchiveWarningAndReplaceNotes() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeContinuationTests.swift\",\"CoreSeamTests.ComposeContinuationTests\",\"moveRequestUsesOnlyExplicitRunOverridesAndChosenTarget() throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientComposeTests.swift\",\"ShepherdClientComposeTests\",\"movePreservesCodedFailuresWithoutRetry(_ status: Int) async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientComposeTests.swift\",\"ShepherdClientComposeTests\",\"moveReturnsMovedAndHeldBodies(_ status: Int) async throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testUnchangedSettingsOmitProviderModelAndEffortOnSaveAndStart() throws\"]",
@@ -13131,6 +13137,19 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testDuplicateTapsAndLateSaveAfterDisconnectAreIgnored() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testLoadCanRetryAndHintsFollowEffectiveConfig() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSMergedServerPresentationTests.swift\",\"IOSMergedServerPresentationTests\",\"testABatteryPausedMachineSaysSoQuietlyWithItsStartTime()\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSMergedServerPresentationTests.swift\",\"IOSMergedServerPresentationTests\",\"testAPlainLossOrAnOlderServerKeepsTheDisconnectAndAReconnectClearsThePause()\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSMergedServerPresentationTests.swift\",\"IOSMergedServerPresentationTests\",\"testAPlainLossOrAnOlderServerKeepsTheDisconnectAndAReconnectClearsThePause()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueMenuUsesSharedContextRulesAndReadOnlyDisablesPresentation() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueOnOwnMachineReplacesOnlyAndKeepsChosenConfiguration() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueOnAnotherMachineMovesOnlyAndSelectsResult() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinuePlacementFailureAndMirrorsFallBackToPlainReplace() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueHeldAndArchiveFailureNotesBothSurvive() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueMoveCodedFailuresAndReplaceHandoffFailure() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueRejectsSecondConfirmAndLateCompletionsAfterNavigation() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueReadOnlyAfterOpeningRejectsConfirm() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueSelectionKeepsRefreshedStateAndAcceptsOnlyNewDestinations() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueSuccessfulReplaceDoesNotFailWhenRefreshFails() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueHeldNoticeSurvivesSourceRemoval() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueLiveControllerSeesMirroredSessions() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testContinueInteractiveDismissDoesNotLeakItsFailureIntoNextAction() async\"]"
   ]
 }

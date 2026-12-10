@@ -49,6 +49,8 @@ extension Components.Schemas.IssueFetchAttempt.ReasonPayload: OpenEnum {}
 public typealias ComposeSteer = Components.Schemas.ComposeSteer
 public typealias ComposeVariantRequest = Components.Schemas.ComposeVariantRequest
 public typealias ComposeReplaceRequest = Components.Schemas.ComposeReplaceRequest
+public typealias SessionMoveRequest = Components.Schemas.SessionMoveRequest
+public typealias SessionMoveResponse = Components.Schemas.SessionMoveResponse
 public typealias ComposeLeftovers = Components.Schemas.ComposeLeftovers
 
 public enum ComposeRecommendationError: Error, Equatable, Sendable {
@@ -109,6 +111,29 @@ extension ShepherdClient {
                 throw await ShepherdError.fromUndocumented(statusCode: code, payload: payload, route: "replaceSessionAgent")
             }
         } catch { throw ShepherdError.from(error, route: "replaceSessionAgent") }
+    }
+
+    /// A hold and a completed move both carry an outcome. Preserve failure codes so callers
+    /// can distinguish refused moves from an unanswered dispatch, which must not be replayed.
+    public func moveSession(id: String, request: SessionMoveRequest) async throws -> SessionMoveResponse {
+        do {
+            switch try await generated.moveSession(.init(path: .init(id: id), body: .json(request))) {
+            case .ok(let ok): return try ok.body.json
+            case .created(let created): return try created.body.json
+            case .badRequest(let bad): throw ShepherdError.badRequest(try bad.body.json.error)
+            case .unauthorized: throw ShepherdError.unauthenticated
+            case .notFound: throw ShepherdError.notFound
+            case .conflict(let bad): throw ShepherdError.fromConflict(try bad.body.json)
+            case .unprocessableContent(let bad):
+                // Move's 422 is a coded refusal. Keep other routes' code-less 422 mapping intact.
+                let body = try bad.body.json
+                throw ShepherdError.conflict(code: body.code, message: body.error)
+            case .badGateway(let bad): throw ShepherdError.fromUpstream(try bad.body.json)
+            case .gatewayTimeout(let bad): throw ShepherdError.fromUpstream(try bad.body.json)
+            case .undocumented(let code, let payload):
+                throw await ShepherdError.fromUndocumented(statusCode: code, payload: payload, route: "moveSession")
+            }
+        } catch { throw ShepherdError.from(error, route: "moveSession") }
     }
 
     public func sessionLeftovers(id: String) async throws -> ComposeLeftovers {

@@ -8,6 +8,7 @@ import ShepherdKit
 @MainActor
 final class IOSSessionActions: AppExtension {
     private var states: [String: IOSSessionActionState] = [:]
+    let continuationOutcome = ActionBarOutcome()
     private weak var app: AppModel?
     private var store: SessionStore?
     private let generation: Int
@@ -45,8 +46,9 @@ final class IOSSessionActions: AppExtension {
               let merge = app.extension(MergeModel.self) else { preconditionFailure("Actions must be installed before presentation") }
         let id = session.id, generation = generation
         let state = IOSSessionActionState(operations: .live(store), merge: merge,
-            session: { [weak store] in store?.session(id: id) },
+            session: { [weak store] in store?.visibleSession(id: id) },
             actions: { [weak actions] in actions?.actions(for: $0) ?? [] },
+            contextMenu: { [weak actions] in actions?.contextMenu(for: $0) ?? [] },
             git: { [weak app] in
                 guard let app else { return nil }
                 return MergeInputs.git(app)[id]
@@ -62,19 +64,29 @@ final class IOSSessionActions: AppExtension {
                 return MergeInputs.reviewing(app, id)
             },
             canSelectReplacement: { [weak app, weak store] in
-                app?.selectedSessionID == id || (app?.selectedSessionID == nil && store?.session(id: id) == nil)
+                app?.selectedSessionID == id || (app?.selectedSessionID == nil && store?.visibleSession(id: id) == nil)
             },
             resumeSucceeded: { [weak app] id in
                 app?.extension(IOSTerminalController.self)?.resumeSucceeded(sessionID: id)
             },
             decommissioned: { [weak app] _ in app?.selectedSessionID = nil },
-            selectReplacement: { [weak app, weak actions] result, note in
-                actions?.recordOutcomeNote(note.text, forSessionID: result.id)
+            reportContinuation: { [weak self] in self?.continuationOutcome.note = $0 },
+            selectReplacement: { [weak self, weak app, weak store] response, note in
+                guard let store, let result = Self.replacementSession(response, originalID: id, store: store) else { return }
+                self?.state(for: result).outcome.note = note
                 app?.selectedSessionID = result.id
             })
         states[id] = state
         pruneSignal?.yield(())
         return state
+    }
+
+    /// Replacement refresh already installed a snapshot plus buffered events: do not overwrite
+    /// it with the older HTTP response, or resurrect an original removed in the meantime.
+    /// A newly moved destination may arrive before its machine's session-new frame.
+    static func replacementSession(_ response: Session, originalID: String, store: SessionStore) -> Session? {
+        if response.id != originalID, store.visibleSession(id: response.id) == nil { store.acceptSession(response) }
+        return store.visibleSession(id: response.id)
     }
 
     private func reconcile(keeping ids: Set<String>) {
@@ -88,6 +100,7 @@ final class IOSSessionActions: AppExtension {
         pruneWatcher?.cancel(); pruneWatcher = nil
         states.values.forEach { $0.invalidate() }
         states.removeAll()
+        continuationOutcome.note = nil
         store = nil
         app = nil
     }
@@ -118,6 +131,10 @@ struct IOSActionOperations {
     /// "Hide for this session" for the artifact rows (#3879): server state, so it holds on every client.
     var hideArtifacts: (String) async throws -> Void = { _ in }
 
+    var replace: (String, ComposeReplaceRequest) async throws -> Session = { _, _ in throw ShepherdError.cancelled }
+    var move: (String, SessionMoveRequest) async throws -> SessionMoveResponse = { _, _ in throw ShepherdError.cancelled }
+    var placement: (PlacementRequest) async throws -> PlacementPreview = { _ in .init(active: false) }
+
     static func live(_ store: SessionStore) -> Self {
         let client = store.client
         return .init(stop: { try await store.interrupt(id: $0) },
@@ -135,7 +152,14 @@ struct IOSActionOperations {
             archive: { try await store.archive(id: $0, reap: $1) },
             reply: { try await client.replySession(id: $0, text: $1) },
             repoAutopilot: { try await client.getRepoConfig(repo: $0).autopilotEnabled },
-            hideArtifacts: { try await store.hideArtifacts(id: $0) })
+            hideArtifacts: { try await store.hideArtifacts(id: $0) },
+            replace: { id, choice in
+                let session = try await client.replaceSessionAgent(id: id, choice: choice)
+                // The POST succeeded. A failed reconciliation must not invite another replace.
+                try? await store.refresh()
+                return session
+            }, move: { try await client.moveSession(id: $0, request: $1) },
+            placement: { try await client.previewPlacement($0) })
     }
 }
 
@@ -169,7 +193,7 @@ struct IOSDecommissionDraft {
 @Observable
 @MainActor
 final class IOSSessionActionState {
-    enum Sheet: String, Identifiable { case rename, amend, relaunch, merge, decommission; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case rename, amend, relaunch, merge, decommission, continueWith; var id: String { rawValue } }
     let command = SessionCommandState()
     let outcome = ActionBarOutcome()
     let mergeModel: MergeModel
@@ -183,6 +207,9 @@ final class IOSSessionActionState {
     var method: MergeMethod?
     var deleteBranch = true
     var decommission = IOSDecommissionDraft()
+    private(set) var continuation: ComposeActions?
+    var continueOptions = ContinueWithOptions()
+    private var continueLoaded = false
     private(set) var candidate: GitState?
     private(set) var presentedAt: Date?
     private var presentationRevision = 0
@@ -200,33 +227,40 @@ final class IOSSessionActionState {
     private let operations: IOSActionOperations
     private let readSession: () -> Session?
     private let readActions: (Session) -> [SessionAction]
+    private let readContextMenu: (Session) -> [SessionContextAction]
     private let readGit: () -> GitState?
     private let canWrite: () -> Bool
     private let isSelected: () -> Bool
     private let isReviewing: () -> Bool
     private let canSelectReplacement: () -> Bool
-    private let selectReplacement: (Session, ActionNote) -> Void
+    private let selectReplacement: (Session, ActionNote?) -> Void
+    private let reportContinuation: (ActionNote) -> Void
     private let resumeSucceeded: (String) -> Void
     private let decommissioned: (String) -> Void
 
     init(operations: IOSActionOperations, merge: MergeModel, session: @escaping () -> Session?,
-         actions: @escaping (Session) -> [SessionAction], git: @escaping () -> GitState? = { nil },
+         actions: @escaping (Session) -> [SessionAction],
+         contextMenu: @escaping (Session) -> [SessionContextAction] = { _ in [] },
+         git: @escaping () -> GitState? = { nil },
          canWrite: @escaping () -> Bool,
          isSelected: @escaping () -> Bool, isReviewing: @escaping () -> Bool = { false },
          canSelectReplacement: @escaping () -> Bool,
          resumeSucceeded: @escaping (String) -> Void = { _ in },
          decommissioned: @escaping (String) -> Void = { _ in },
-         selectReplacement: @escaping (Session, ActionNote) -> Void) {
+         reportContinuation: @escaping (ActionNote) -> Void = { _ in },
+         selectReplacement: @escaping (Session, ActionNote?) -> Void) {
         self.operations = operations; mergeModel = merge; readSession = session
-        readActions = actions; readGit = git; self.canWrite = canWrite; self.isSelected = isSelected
+        readActions = actions; readContextMenu = contextMenu; readGit = git; self.canWrite = canWrite; self.isSelected = isSelected
         self.resumeSucceeded = resumeSucceeded; self.decommissioned = decommissioned
+        self.reportContinuation = reportContinuation
         self.isReviewing = isReviewing; self.canSelectReplacement = canSelectReplacement; self.selectReplacement = selectReplacement
     }
 
     var allowsWrites: Bool { !invalidated && canWrite() }
-    var busy: Bool { command.busy || mergeBusy }
+    var busy: Bool { command.busy || mergeBusy || continuation?.busy == true }
     var actions: [SessionAction] {
-        guard let session = readSession() else { return [] }
+        // Mirrored sessions gain Continue here; their other lifecycle commands stay unavailable.
+        guard let session = readSession(), session.host == nil else { return [] }
         // The core's settled-session gate is shared; iOS also has the full Herd
         // git cache, so honor the web rail's open-PR-or-already-ready predicate.
         return readActions(session).filter {
@@ -237,7 +271,9 @@ final class IOSSessionActionState {
     static func swipeActions(from actions: [SessionAction]) -> [SessionAction] {
         [.stop, .resume, .toggleReady].filter { actions.contains($0) }
     }
-    var error: String? { command.message ?? mergeError }
+    var error: String? {
+        command.message ?? mergeError ?? (sheet == .continueWith ? continuation?.error : nil)
+    }
 
     static func label(_ action: SessionAction, session: Session) -> String {
         if action == .toggleReady {
@@ -262,6 +298,7 @@ final class IOSSessionActionState {
     func dismiss() {
         guard !busy else { return }
         presentationRevision &+= 1
+        continuation?.teardown(); continuation = nil
         sheet = nil; candidate = nil; presentedAt = nil; decommission = IOSDecommissionDraft()
     }
 
@@ -270,12 +307,14 @@ final class IOSSessionActionState {
         // Explicit navigation revokes the presentation even if a write is in flight.
         if !isSelected(), !canSelectReplacement() {
             presentationRevision &+= 1
+            continuation?.teardown(); continuation = nil
             sheet = nil; candidate = nil; presentedAt = nil; decommission = IOSDecommissionDraft()
         } else if !busy { dismiss() }
     }
 
     func invalidate() {
         invalidated = true; presentationRevision &+= 1
+        continuation?.teardown(); continuation = nil
         sheet = nil; candidate = nil; presentedAt = nil; outcome.note = nil; command.clear()
         decommission = IOSDecommissionDraft()
         mergeBusy = false; merging = false; mergeError = nil
@@ -328,7 +367,7 @@ final class IOSSessionActionState {
             return actions.contains(.relaunch) && !repo.isEmpty
                 && !branch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        case .merge, .decommission, nil: return false
+        case .continueWith, .merge, .decommission, nil: return false
         }
     }
 
@@ -365,7 +404,7 @@ final class IOSSessionActionState {
                     archived = result.archived; replacement = result.session
                     note = result.archived ? .success(L.t("relaunch_done", result.session.desig))
                         : .warning(L.t("relaunch_archive_failed"))
-                case .merge, .decommission: return
+                case .continueWith, .merge, .decommission: return
                 }
             } catch { thrown = error; throw error }
         }, failureCopy: { raw in
@@ -373,7 +412,7 @@ final class IOSSessionActionState {
             case .rename: RenameSubmission.failureCopy(raw)
             case .amend: L.t("amend_failed")
             case .relaunch: ActionErrorCopy.relaunchFailure(thrown, fallback: raw)
-            case .merge, .decommission: raw
+            case .continueWith, .merge, .decommission: raw
             }
         }, isCurrent: {
             if sheet == .relaunch, archived {
@@ -388,7 +427,7 @@ final class IOSSessionActionState {
     }
 
     var canDecommission: Bool {
-        allowsWrites && readSession().map { $0.status.known != .archived } == true
+        allowsWrites && readSession().map { $0.host == nil && $0.status.known != .archived } == true
     }
 
     /// Opens the sheet at once, then fills it from a fresh probe of leftovers and the PR. A failed
@@ -678,6 +717,80 @@ final class IOSSessionActionState {
                 }
                 throw error
             }
+        }
+    }
+}
+
+extension IOSSessionActionState {
+    var offersContinueWith: Bool {
+        readSession().map { readContextMenu($0).contains(.replace) } ?? false
+    }
+
+    var canConfirmContinue: Bool {
+        allowsWrites && !busy && isSelected() && sheet == .continueWith && offersContinueWith
+            && continuation != nil
+    }
+
+    func presentContinueWith() {
+        guard allowsWrites, !busy, isSelected(), offersContinueWith, let session = readSession() else { return }
+        command.clear(); mergeError = nil; outcome.note = nil
+        presentationRevision &+= 1
+        continuation?.teardown()
+        continuation = ComposeActions(provider: session.agentProvider ?? .claude)
+        continueOptions = ContinueWithOptions(); continueLoaded = false
+        sheet = .continueWith
+    }
+
+    /// A failed preview removes only machine choice; replacement stays available.
+    func loadContinueWith() async {
+        guard sheet == .continueWith, !continueLoaded, allowsWrites, isSelected(),
+              let session = readSession(), let continuation else { return }
+        continueLoaded = true
+        guard ContinueWithOptions.canMove(session) else { return }
+        let revision = presentationRevision
+        await continuation.run(operation: {
+            try? await operations.placement(.init(repoPath: session.repoPath))
+        }, apply: { preview in
+            continueOptions = ContinueWithOptions(session: session, preview: preview)
+        }, isCurrent: {
+            self.allowsWrites && self.isSelected() && self.sheet == .continueWith
+                && revision == self.presentationRevision
+        })
+    }
+
+    func confirmContinueWith() async {
+        guard canConfirmContinue, let session = readSession(), let continuation else { return }
+        let revision = presentationRevision
+        let choice = continuation.replaceRequest
+        let current = {
+            self.allowsWrites && self.sheet == .continueWith && revision == self.presentationRevision
+                && (self.isSelected() || self.canSelectReplacement())
+        }
+        if let target = continueOptions.target {
+            let request = ContinueWithOptions.moveRequest(target: target, choice: choice)
+            await continuation.run(operation: { try await operations.move(session.id, request) }, apply: { result in
+                let note = ContinueWithCopy.moveNote(result, machine: target.name)
+                self.sheet = nil
+                if let moved = result.session { selectReplacement(moved, note) }
+                else {
+                    outcome.note = note
+                    if let note { reportContinuation(note) }
+                }
+            }, isCurrent: current, failureCopy: {
+                let message = ContinueWithCopy.moveFailure($0, machine: target.name)
+                if ContinueWithCopy.isUncertain($0) {
+                    // No second confirm: close the sheet and keep only the warning.
+                    self.sheet = nil
+                    self.outcome.note = .warning(message)
+                    self.reportContinuation(.warning(message))
+                } else if self.readSession() == nil { self.reportContinuation(.warning(message)) }
+                return message
+            })
+        } else {
+            await continuation.replace(id: session.id, choice: choice, operation: operations.replace, select: { result in
+                self.sheet = nil
+                selectReplacement(result, ContinueWithCopy.replaceNote(result))
+            }, isCurrent: current, failureCopy: ContinueWithCopy.replaceFailure)
         }
     }
 }

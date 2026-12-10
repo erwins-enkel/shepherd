@@ -42,6 +42,54 @@ struct ShepherdClientComposeTests {
         #expect(bodies[2]["provider"] as? String == "codex")
     }
 
+    @Test(.timeLimit(.minutes(1)), arguments: [200, 201])
+    func moveReturnsMovedAndHeldBodies(_ status: Int) async throws {
+        let server = FakeShepherdServer()
+        defer { server.tearDown() }
+        let session = try Fixtures.minimalSessionJSON(overrides: ["id": "moved"])
+        let body = status == 201
+            ? Data("{\"archived\":true,\"session\":".utf8) + session + Data("}".utf8)
+            : Data(#"{"held":true,"archived":false}"#.utf8)
+        server.stub("POST", "/api/sessions/source/move", status: status, json: body)
+        let client = try makeClient(server)
+        let result = try await client.moveSession(id: "source", request: .init(target: .init(instanceId: "linux"),
+            agentProvider: .codex, model: "gpt-6.2-sol", effort: "high", handoffMode: .summarize))
+        #expect(result.archived == (status == 201))
+        #expect(result.held == (status == 200 ? true : nil))
+        #expect(result.session?.id == (status == 201 ? "moved" : nil))
+        let request = try #require(server.requests().first)
+        let requestBody = try #require(request.body)
+        let payload = try #require(JSONSerialization.jsonObject(with: requestBody) as? [String: Any])
+        #expect((payload["target"] as? [String: String])?["instanceId"] == "linux")
+        #expect(payload["agentProvider"] as? String == "codex")
+        #expect(payload["model"] as? String == "gpt-6.2-sol")
+        #expect(payload["effort"] as? String == "high")
+        #expect(payload["handoffMode"] as? String == "summarize")
+        #expect(server.requests().count == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [400, 401, 404, 409, 422, 502, 504])
+    func movePreservesCodedFailuresWithoutRetry(_ status: Int) async throws {
+        let server = FakeShepherdServer()
+        defer { server.tearDown() }
+        let code = status == 504 ? "move_target_unknown" : status == 422 ? "move_no_branch" : "handoff_in_progress"
+        server.stub("POST", "/api/sessions/source/move", status: status,
+            json: Data("{\"error\":\"reason\",\"code\":\"\(code)\"}".utf8))
+        let client = try makeClient(server)
+        let expected: ShepherdError
+        switch status {
+        case 400: expected = .badRequest("reason")
+        case 401: expected = .unauthenticated
+        case 404: expected = .notFound
+        case 409, 422: expected = .conflict(code: code, message: "reason")
+        default: expected = .upstreamFailure(code: code, message: "reason")
+        }
+        await #expect(throws: expected) {
+            _ = try await client.moveSession(id: "source", request: .init(target: .init(instanceId: "linux")))
+        }
+        #expect(server.requests().count == 1)
+    }
+
     @Test func steersAndLeftoversPreserveWireMetadata() async throws {
         let server = FakeShepherdServer()
         defer { server.tearDown() }

@@ -1044,6 +1044,261 @@ final class IOSSessionActionsTests: XCTestCase {
         for over in unavailable { XCTAssertFalse(MergeConfirmationRules.mergeAvailable(try pr(over)), "\(over)") }
     }
 
+    func testContinueSelectionKeepsRefreshedStateAndAcceptsOnlyNewDestinations() throws {
+        let store = try SessionStore(profile: ServerProfile(name: "fixture",
+            baseURL: URL(string: "http://127.0.0.1:1")!, mode: .local), credentials: InMemoryCredentialStore())
+        defer { store.stop() }
+        let response = PreviewData.session(id: "source")
+        var refreshed = response
+        refreshed.status = .init(known: .done); refreshed.agentProvider = .codex
+        store.acceptSession(refreshed)
+        XCTAssertEqual(IOSSessionActions.replacementSession(response, originalID: "source", store: store), refreshed)
+        XCTAssertEqual(store.session(id: "source"), refreshed)
+        store.apply(.sessionArchived(.init(id: "source")))
+        XCTAssertNil(IOSSessionActions.replacementSession(response, originalID: "source", store: store))
+        XCTAssertNil(store.session(id: "source"))
+        var moved = PreviewData.session(id: "moved")
+        moved.host = .init(instanceId: "linux", name: "Linux", platform: .init(known: .linux))
+        XCTAssertEqual(IOSSessionActions.replacementSession(moved, originalID: "source", store: store), moved)
+        XCTAssertEqual(store.remoteSession(id: "moved"), moved)
+    }
+
+    func testContinueSuccessfulReplaceDoesNotFailWhenRefreshFails() async throws {
+        let response = PreviewData.session(id: "source")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [IOSContinueProtocol.self]
+        configuration.httpAdditionalHeaders = ["X-Continue-Fixture": try JSONEncoder().encode(response).base64EncodedString()]
+        let transport = URLSession(configuration: configuration)
+        defer { transport.invalidateAndCancel() }
+        let client = try ShepherdClient(profile: .init(name: "fixture", baseURL: URL(string: "https://continue.invalid")!,
+            mode: .remote), credentials: InMemoryCredentialStore(), urlSession: transport)
+        let store = SessionStore(client: client)
+        defer { store.stop() }
+        store.acceptSession(response)
+        let operations = IOSActionOperations.live(store)
+        let choice = ComposeActions(provider: .codex)
+        var selected: String?
+        let success = await choice.replace(id: response.id, choice: choice.replaceRequest, operation: operations.replace,
+            select: { selected = $0.id }, isCurrent: { true })
+        XCTAssertTrue(success)
+        XCTAssertNil(choice.error)
+        XCTAssertEqual(selected, response.id)
+    }
+
+    func testContinueHeldNoticeSurvivesSourceRemoval() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        fixture.moveHeld = true
+        fixture.state.presentContinueWith(); await fixture.state.loadContinueWith()
+        fixture.state.continueOptions.pick = "linux"; fixture.hold = true
+        let task = Task { await fixture.state.confirmContinueWith() }
+        await settle { fixture.pending != nil }
+        fixture.sessionPresent = false; fixture.selected = false
+        fixture.state.detailDidDisappear()
+        fixture.release(); await task.value
+        XCTAssertEqual(fixture.continuationNote, .info(L.t("experiment_move_held", "Linux")))
+        XCTAssertNil(fixture.selectedReplacement)
+    }
+
+    func testContinueLiveControllerSeesMirroredSessions() async throws {
+        resetStreamSeams()
+        defer { resetStreamSeams() }
+        let app = try IOSLaunchEnvironment(configuration: .init(isIsolated: true)).makeModel()
+        let profile = try app.addRemoteProfile(name: "Fixture", address: "http://127.0.0.1:1")
+        await app.activate(profile)
+        defer { app.deactivate() }
+        let store = try SessionStore(profile: ServerProfile(name: "fixture",
+            baseURL: URL(string: "http://127.0.0.1:1")!, mode: .local), credentials: InMemoryCredentialStore())
+        let controller = IOSSessionActions(store: store, app: app)
+        defer { controller.teardown() }
+        var session = PreviewData.session(id: "mirrored-continue")
+        session.host = .init(instanceId: "linux", name: "Linux", platform: .init(known: .linux))
+        store.acceptSession(session)
+        app.selectedSessionID = session.id
+        let state = controller.state(for: session)
+        XCTAssertTrue(state.offersContinueWith)
+        XCTAssertTrue(state.actions.isEmpty)
+        XCTAssertTrue(state.swipeActions.isEmpty)
+        XCTAssertFalse(state.canDecommission)
+        XCTAssertFalse(state.allowsWrites)
+    }
+
+    func testContinueMenuUsesSharedContextRulesAndReadOnlyDisablesPresentation() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        for status in [SessionStatusKnown.running, .blocked, .done, .idle, .archived] {
+            for comparison in [false, true] {
+                fixture.session.status = .init(known: status)
+                fixture.session.experimentRole = comparison ? .init(known: .comparison) : nil
+                XCTAssertEqual(fixture.state.offersContinueWith, fixture.rules.contextMenu(for: fixture.session).contains(.replace))
+            }
+        }
+        fixture.session.status = .init(known: .done); fixture.session.experimentRole = nil
+        fixture.writable = false
+        XCTAssertTrue(fixture.state.offersContinueWith)
+        fixture.state.presentContinueWith()
+        XCTAssertNil(fixture.state.sheet)
+        await fixture.state.confirmContinueWith()
+        XCTAssertTrue(fixture.calls.isEmpty)
+    }
+
+    func testContinueOnOwnMachineReplacesOnlyAndKeepsChosenConfiguration() async throws {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        fixture.state.presentContinueWith()
+        await fixture.state.loadContinueWith()
+        let choice = try XCTUnwrap(fixture.state.continuation)
+        XCTAssertEqual(fixture.placementRepo, fixture.session.repoPath)
+        XCTAssertEqual(fixture.state.continueOptions.pick, "own")
+        choice.provider = .codex; choice.model = "gpt-6.2-sol"; choice.effort = "high"; choice.handoff = .summarize
+        await fixture.state.confirmContinueWith()
+        XCTAssertEqual(fixture.calls, ["placement", "replace"])
+        XCTAssertEqual(fixture.replaceRequest?.agentProvider, .codex)
+        XCTAssertEqual(fixture.replaceRequest?.model, "gpt-6.2-sol")
+        XCTAssertEqual(fixture.replaceRequest?.effort, "high")
+        XCTAssertEqual(fixture.replaceRequest?.handoffMode, .summarize)
+        XCTAssertEqual(fixture.selectedReplacement?.id, fixture.session.id)
+        XCTAssertNil(fixture.state.sheet)
+    }
+
+    func testContinueOnAnotherMachineMovesOnlyAndSelectsResult() async throws {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        fixture.state.presentContinueWith(); await fixture.state.loadContinueWith()
+        fixture.state.continueOptions.pick = "linux"
+        let choice = try XCTUnwrap(fixture.state.continuation)
+        choice.provider = .codex; choice.model = "gpt-6.2-astra"; choice.effort = "max"; choice.handoff = .summarize
+        await fixture.state.confirmContinueWith()
+        XCTAssertEqual(fixture.calls, ["placement", "move"])
+        XCTAssertEqual(fixture.moveRequest?.target.instanceId, "linux")
+        XCTAssertEqual(fixture.moveRequest?.agentProvider, .codex)
+        XCTAssertEqual(fixture.moveRequest?.model, "gpt-6.2-astra")
+        XCTAssertEqual(fixture.moveRequest?.effort, "max")
+        XCTAssertEqual(fixture.moveRequest?.handoffMode, .summarize)
+        XCTAssertEqual(fixture.selectedReplacement?.id, "moved")
+        XCTAssertNil(fixture.replaceRequest)
+    }
+
+    func testContinuePlacementFailureAndMirrorsFallBackToPlainReplace() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        fixture.failures["placement"] = .notFound
+        fixture.state.presentContinueWith(); await fixture.state.loadContinueWith()
+        XCTAssertTrue(fixture.state.continueOptions.machines.isEmpty)
+        XCTAssertNil(fixture.state.error)
+        await fixture.state.confirmContinueWith()
+        XCTAssertEqual(fixture.calls, ["placement", "replace"])
+        fixture.calls = []; fixture.failures = [:]
+        fixture.session.host = .init(instanceId: "remote", name: "Remote", platform: .init(known: .linux))
+        fixture.state.presentContinueWith(); await fixture.state.loadContinueWith()
+        XCTAssertTrue(fixture.state.continueOptions.machines.isEmpty)
+        await fixture.state.confirmContinueWith()
+        XCTAssertEqual(fixture.calls, ["replace"])
+    }
+
+    func testContinueHeldAndArchiveFailureNotesBothSurvive() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        fixture.moveHeld = true; fixture.archived = false
+        fixture.state.presentContinueWith(); await fixture.state.loadContinueWith()
+        fixture.state.continueOptions.pick = "linux"
+        await fixture.state.confirmContinueWith()
+        XCTAssertNil(fixture.selectedReplacement)
+        XCTAssertEqual(fixture.state.outcome.note?.tone, .warning)
+        XCTAssertEqual(fixture.state.outcome.note?.text,
+            L.t("experiment_move_held", "Linux") + "\n" + L.t("experiment_move_not_archived", "Linux"))
+        fixture.archived = true
+        fixture.state.presentContinueWith(); await fixture.state.loadContinueWith()
+        fixture.state.continueOptions.pick = "linux"
+        await fixture.state.confirmContinueWith()
+        XCTAssertEqual(fixture.state.outcome.note, .info(L.t("experiment_move_held", "Linux")))
+    }
+
+    func testContinueMoveCodedFailuresAndReplaceHandoffFailure() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        let cases: [(ShepherdError, String)] = [
+            (.conflict(code: "move_merging", message: "409"), L.t("experiment_move_merging")),
+            (.conflict(code: "move_no_branch", message: "422"), L.t("experiment_move_no_branch")),
+            (.upstreamFailure(code: "handoff_push_failed", message: "push reason"), L.t("experiment_move_push_failed", "push reason")),
+            (.conflict(code: "remote_target_unavailable", message: "offline"), L.t("newtask_runon_unavailable", "Linux")),
+        ]
+        for (error, expected) in cases {
+            fixture.state.presentContinueWith(); await fixture.state.loadContinueWith()
+            fixture.state.continueOptions.pick = "linux"; fixture.error = error
+            await fixture.state.confirmContinueWith()
+            XCTAssertEqual(fixture.state.error, expected)
+            XCTAssertEqual(fixture.state.sheet, .continueWith)
+            fixture.error = nil; fixture.state.dismiss()
+        }
+        XCTAssertEqual(fixture.calls.filter { $0 == "move" }.count, cases.count)
+        XCTAssertFalse(fixture.calls.contains("replace"))
+        fixture.state.presentContinueWith()
+        fixture.error = .conflict(code: "handoff_in_progress", message: "waiting")
+        await fixture.state.confirmContinueWith()
+        XCTAssertEqual(fixture.state.error, L.t("handoff_failed"))
+    }
+
+    func testContinueUncertainMoveClosesSheetSoItCannotStartTwice() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        for error in [ShepherdError.upstreamFailure(code: "move_target_unknown", message: "504"), .transport("lost")] {
+            fixture.state.presentContinueWith(); await fixture.state.loadContinueWith()
+            fixture.state.continueOptions.pick = "linux"; fixture.error = error
+            await fixture.state.confirmContinueWith()
+            XCTAssertNil(fixture.state.sheet)
+            XCTAssertEqual(fixture.state.outcome.note?.tone, .warning)
+            XCTAssertFalse(fixture.state.canConfirmContinue)
+            await fixture.state.confirmContinueWith()
+            fixture.error = nil
+        }
+        XCTAssertEqual(fixture.calls.filter { $0 == "move" }.count, 2)
+        XCTAssertFalse(fixture.calls.contains("replace"))
+    }
+
+    func testContinueRejectsSecondConfirmAndLateCompletionsAfterNavigation() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        fixture.state.presentContinueWith(); await fixture.state.loadContinueWith()
+        fixture.state.continueOptions.pick = "linux"; fixture.hold = true
+        let first = Task { await fixture.state.confirmContinueWith() }
+        await settle { fixture.pending != nil }
+        XCTAssertTrue(fixture.state.busy)
+        await fixture.state.confirmContinueWith()
+        XCTAssertEqual(fixture.calls, ["placement", "move"])
+        fixture.selected = false; fixture.replacementAllowed = false
+        fixture.state.detailDidDisappear()
+        fixture.release(); await first.value
+        XCTAssertNil(fixture.selectedReplacement)
+        XCTAssertNil(fixture.state.outcome.note)
+        XCTAssertNil(fixture.state.error)
+        XCTAssertFalse(fixture.state.busy)
+    }
+
+    func testContinueInteractiveDismissDoesNotLeakItsFailureIntoNextAction() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        fixture.state.presentContinueWith()
+        fixture.error = .conflict(code: "handoff_in_progress", message: "waiting")
+        await fixture.state.confirmContinueWith()
+        XCTAssertEqual(fixture.state.error, L.t("handoff_failed"))
+        // SwiftUI's interactive sheet dismissal clears its binding directly.
+        fixture.state.sheet = nil; fixture.error = nil
+        await fixture.state.execute(.stop)
+        XCTAssertNil(fixture.state.error)
+        XCTAssertEqual(fixture.state.outcome.note, .success(L.t("cardmenu_stop_toast", fixture.session.name)))
+    }
+
+    func testContinueReadOnlyAfterOpeningRejectsConfirm() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        fixture.state.presentContinueWith()
+        fixture.writable = false
+        XCTAssertFalse(fixture.state.canConfirmContinue)
+        await fixture.state.confirmContinueWith()
+        XCTAssertTrue(fixture.calls.isEmpty)
+    }
+
     private func settle(line: UInt = #line, _ condition: () -> Bool) async {
         let deadline = ContinuousClock.now + .seconds(15)
         while !condition(), ContinuousClock.now < deadline { await Task.yield() }
@@ -1055,6 +1310,8 @@ final class IOSSessionActionsTests: XCTestCase {
 private final class IOSActionFixture {
     var session = PreviewData.session(name: "iPhone session actions")
     var writable = true
+    var sessionPresent = true
+    var continuationNote: ActionNote?
     var selected = true
     var replacementAllowed = true
     var calls: [String] = []
@@ -1068,6 +1325,10 @@ private final class IOSActionFixture {
     var renameName: String?
     var amendedText: String?
     var readyValue: Bool?
+    var replaceRequest: ComposeReplaceRequest?
+    var moveRequest: SessionMoveRequest?
+    var placementRepo: String?
+    var moveHeld = false
     var relaunchRequest: RelaunchRequest?
     var selectedReplacement: Session?
     var replacementNote: ActionNote?
@@ -1085,13 +1346,16 @@ private final class IOSActionFixture {
     let merge: MergeModel
     init(merge: MergeModel? = nil) {
         self.merge = merge ?? MergeModel(reads: .init(snapshot: { MergeSnapshot() }))
+        session.isolated = true; session.branch = "work/continue"
     }
     lazy var rules = ActionsModel(reads: .init(recaps: { [:] }), now: { 1 })
     lazy var state = IOSSessionActionState(operations: operations, merge: merge,
-        session: { self.session }, actions: { self.rules.actions(for: $0) }, git: { self.git },
+        session: { self.sessionPresent ? self.session : nil }, actions: { self.rules.actions(for: $0) },
+        contextMenu: { self.rules.contextMenu(for: $0) }, git: { self.git },
         canWrite: { self.writable }, isSelected: { self.selected },
         canSelectReplacement: { self.replacementAllowed },
         decommissioned: { self.decommissionedID = $0 },
+        reportContinuation: { self.continuationNote = $0 },
         selectReplacement: { self.selectedReplacement = $0; self.replacementNote = $1 })
     var operations: IOSActionOperations {
         .init(stop: { _ in try await self.record("stop") },
@@ -1121,7 +1385,19 @@ private final class IOSActionFixture {
             archive: { _, reap in self.reap = reap; try await self.record("archive") },
             reply: { _, text in self.replies.append(text); try await self.record("reply") },
             repoAutopilot: { _ in try await self.record("repoConfig"); return self.repoAutopilotDefault },
-            hideArtifacts: { _ in try await self.record("hideArtifacts") })
+            hideArtifacts: { _ in try await self.record("hideArtifacts") },
+            replace: { _, request in
+                self.replaceRequest = request; try await self.record("replace"); return self.session
+            }, move: { _, request in
+                self.moveRequest = request; try await self.record("move")
+                return .init(session: self.moveHeld ? nil : PreviewData.session(id: "moved"), held: self.moveHeld, archived: self.archived)
+            }, placement: { request in
+                self.placementRepo = request.repoPath; try await self.record("placement")
+                return .init(active: true, machines: [
+                    .init(instanceId: "own", name: "Mac", platform: .init(known: .macos)),
+                    .init(instanceId: "linux", name: "Linux", platform: .init(known: .linux)),
+                ], withoutCheckout: ["linux"])
+            })
     }
     func record(_ call: String) async throws {
         calls.append(call)
@@ -1141,4 +1417,21 @@ private final class IOSActionFixture {
         }]
         return try JSONDecoder().decode(ComposeLeftovers.self, from: JSONSerialization.data(withJSONObject: payload))
     }
+}
+
+
+private final class IOSContinueProtocol: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "continue.invalid" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let replacing = request.httpMethod == "POST" && request.url?.path == "/api/sessions/source/replace"
+        let data = request.value(forHTTPHeaderField: "X-Continue-Fixture").flatMap { Data(base64Encoded: $0) } ?? Data()
+        let body = replacing ? Data("{\"session\":".utf8) + data + Data("}".utf8) : Data(#"{"error":"refresh unavailable"}"#.utf8)
+        let response = HTTPURLResponse(url: request.url!, statusCode: replacing ? 200 : 400,
+            httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }

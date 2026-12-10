@@ -7542,6 +7542,23 @@
         }
       }
     },
+    "epic_archived_review_status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session beendet · PR offen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session ended · PR open"
+          }
+        }
+      }
+    },
     "epic_badge": {
       "comment": "%1$@ = merged, %2$@ = total",
       "extractionState": "manual",

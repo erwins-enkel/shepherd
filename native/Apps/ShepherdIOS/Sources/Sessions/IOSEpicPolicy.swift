@@ -75,6 +75,32 @@ enum IOSEpicPolicy {
         guard let slug, !slug.isEmpty else { return name }
         return slug
     }
+    /// An open PR of a child whose session ended (#4254).
+    struct ArchivedReview: Identifiable, Equatable {
+        let issue: Int
+        let title: String
+        let number: Int
+        /// nil when the forge URL is not http(s): the row still shows, without a link.
+        let url: URL?
+        var id: Int { issue }
+    }
+    /// The web's `reviewsFor`: children with a server-confirmed open PR (`archivedReview`, never the
+    /// unconfirmed `retiredPrNumber`) and no live session listed — its own in this repo, or the
+    /// mirrored one its `elsewhere` names — so a child with a session row never shows twice.
+    /// `sessions` / `mirrored` are every session the server lists, not the filtered view.
+    static func archivedReviews(_ epic: Epic, sessions: [Session], mirrored: [Session]) -> [ArchivedReview] {
+        let own = Set(sessions.filter { $0.status.known != .archived && $0.repoPath == epic.repoPath }
+            .compactMap(\.issueNumber))
+        let there = Set(mirrored.filter { $0.status.known != .archived }
+            .compactMap { session in session.host.map { "\($0.instanceId)\u{1}\(session.id)" } })
+        return epic.children.compactMap { child in
+            guard let review = child.archivedReview, !child.isMerged, !own.contains(child.number) else { return nil }
+            if let elsewhere = child.elsewhere, let id = elsewhere.sessionId,
+               there.contains("\(elsewhere.host.instanceId)\u{1}\(id)") { return nil }
+            let url = URL(string: review.url).flatMap { ["http", "https"].contains($0.scheme ?? "") && $0.host != nil ? $0 : nil }
+            return ArchivedReview(issue: child.number, title: child.title, number: review.number, url: url)
+        }
+    }
     static func prURL(_ child: EpicChild) -> URL? {
         (child.prNumber ?? child.elsewhere?.prNumber).flatMap { issueURL(child.url, kind: "pull", number: $0) }
     }

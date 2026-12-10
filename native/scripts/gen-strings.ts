@@ -1123,6 +1123,8 @@ export const KEYS_IOS_EPICS: readonly string[] = [
   "epic_group_cue_merge_blocked",
   "epic_group_cue_ready",
   "epic_group_cue_no_agent",
+  // #4254: a child whose session ended keeps its open PR in the epic group.
+  "epic_archived_review_status",
   "epic_sessionless_paused",
   "epic_sessionless_reason_paused",
   "epic_sessionless_running",

@@ -335,9 +335,19 @@ struct SessionListView: View {
                                 card(row, showCli: showCli, now: now, leading: 22, inEpic: true, chain: chain(row, digest))
                             }
                             if let digest {
+                                // In All without an origin filter, children whose session ended keep their open PR
+                                // here (#4254) instead of folding away.
+                                let reviews = lens == .all && originFilter == nil
+                                    ? IOSEpicPolicy.archivedReviews(digest.epic, sessions: owner.store?.sessions ?? [],
+                                        mirrored: owner.store?.remoteSessions ?? []) : []
+                                ForEach(reviews) { review in
+                                    IOSEpicArchivedReviewRow(review: review)
+                                        .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 10))
+                                        .listRowBackground(IOSEpicRailBackground()).listRowSeparator(.hidden)
+                                }
                                 let fold = digest.fold(shown: Set(group.rows.compactMap {
                                     digest.child(session: $0.session.id, issue: $0.session.issueNumber)?.number
-                                }))
+                                } + reviews.map(\.issue)))
                                 if fold.count > 0 {
                                     IOSEpicFoldRow(fold: fold, parent: group.parentNumber,
                                         expanded: expandedFolds.contains(group.id),

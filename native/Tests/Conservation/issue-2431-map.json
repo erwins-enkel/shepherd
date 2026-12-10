@@ -4904,7 +4904,9 @@
         "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeModelCoreTests.swift\",\"CoreSeamTests.ComposeModelTests\",\"modeIsDerivedWithResearchThenEpicThenPlainPrecedence()\"]"
       ],
       "reason": "Shared scenario moved to ShepherdAppCoreTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
-      "assertionChanges": []
+      "assertionChanges": [
+        "current-module: shapingOffered now also holds in epic mode (web #4224, iOS #4226); the mode, modeLocked and sandboxLocked assertions are retained, only the shapingOffered expectation widens from code-only to code or epic."
+      ]
     },
     {
       "oldID": "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/ComposeModelTests.swift\",\"ComposeModelTests\",\"modeSelectionPinsGuardsAndResetsOnlyAnIncompatibleSandbox(_ next: ComposeMode)\"]",
@@ -5074,7 +5076,9 @@
         "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeShapeCoreTests.swift\",\"CoreSeamTests.ComposeShapeTests\",\"eachModeSerializesEveryFlagAndGuard(_ mode: ComposeMode, touched: Bool) throws\"]"
       ],
       "reason": "Shared scenario moved to ShepherdAppCoreTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
-      "assertionChanges": []
+      "assertionChanges": [
+        "current-module: shapingOffered now also holds in epic mode (web #4224, iOS #4226); every flag, guard and sandbox assertion is retained, only the shapingOffered expectation widens from code-only to code or epic."
+      ]
     },
     {
       "oldID": "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/ComposeShapeTests.swift\",\"ComposeShapeTests\",\"guardControlsPreserveInheritanceUntilEachControlIsTouched() throws\"]",
@@ -5132,7 +5136,9 @@
         "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeShapeCoreTests.swift\",\"CoreSeamTests.ComposeShapingRoundTests\",\"blockersHaveTheRequiredPrecedence()\"]"
       ],
       "reason": "Shared scenario moved to ShepherdAppCoreTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
-      "assertionChanges": []
+      "assertionChanges": [
+        "current-module: epic mode is no longer wrong_mode (web #4224, iOS #4226); the running-first precedence and the research/plain wrong_mode, no_repo, empty_prompt and nil assertions are retained, with epic no_repo/nil cases added."
+      ]
     },
     {
       "oldID": "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/ComposeShapeTests.swift\",\"ComposeShapingRoundTests\",\"discardAndTeardownDropBufferedResults() async throws\"]",
@@ -13154,7 +13160,8 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"rapidReconnectReloadsWhenIntermediateStateIsCoalesced() async\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"mirroredSnapshotSeedsHostAndFailedHostReadKeepsEntries() async\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"mirroredFrameDuringReadWinsIncludingClear() async\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"remoteSessionsTriggersMirroredReread() async\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"remoteSessionsTriggersMirroredReread() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeShapeCoreTests.swift\",\"CoreSeamTests.ComposeShapingRoundTests\",\"epicModeShapesAndKeepsEpicWhenTheBriefLands() async throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",

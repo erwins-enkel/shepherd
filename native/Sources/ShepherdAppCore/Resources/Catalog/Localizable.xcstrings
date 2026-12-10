@@ -18290,6 +18290,74 @@
         }
       }
     },
+    "native_compose_shape_engine_change": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe auf den Engine-Chip: Er öffnet die Engine-Einstellung. Die Wahl gilt fürs Schärfen und für die Session, die du danach startest."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the engine chip: it opens the engine setting. The choice applies to shaping and to the session you start afterwards."
+          }
+        }
+      }
+    },
+    "native_compose_shape_engine_effect": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Wechsel von CLI oder Modell beendet diese Runde. Schärfe erneut, um die neue Engine zu nutzen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing the CLI or model ends this round. Shape again to use the new engine."
+          }
+        }
+      }
+    },
+    "native_compose_shape_engine_info": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Engine des Schärfens"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "About the shaping engine"
+          }
+        }
+      }
+    },
+    "native_compose_shape_wait_long": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Braucht etwas länger. Oben kannst du schon Branch und Sandbox einstellen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Taking a little longer. You can already set the branch and sandbox above."
+          }
+        }
+      }
+    },
     "native_compose_share_prompt": {
       "extractionState": "manual",
       "localizations": {
@@ -35420,6 +35488,23 @@
         }
       }
     },
+    "newtask_shape_running_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schärft"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shaping"
+          }
+        }
+      }
+    },
     "newtask_spawn_cancel": {
       "extractionState": "manual",
       "localizations": {
@@ -44000,6 +44085,24 @@
         }
       }
     },
+    "shape_clock_remaining": {
+      "comment": "%1$@ = remaining",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "noch %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ left"
+          }
+        }
+      }
+    },
     "shape_discard": {
       "extractionState": "manual",
       "localizations": {
@@ -44013,6 +44116,161 @@
           "stringUnit": {
             "state": "translated",
             "value": "Discard"
+          }
+        }
+      }
+    },
+    "shape_engine_aria": {
+      "comment": "%1$@ = engine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine des Schärfens: %1$@. Engine-Einstellung zeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shaping engine: %1$@. Show the engine setting"
+          }
+        }
+      }
+    },
+    "shape_engine_tip_change_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ändern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change"
+          }
+        }
+      }
+    },
+    "shape_engine_tip_cost": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schärfen läuft auf dem Kostenniveau des gewählten Modells."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shaping runs at the chosen model's cost level."
+          }
+        }
+      }
+    },
+    "shape_engine_tip_cost_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kosten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cost"
+          }
+        }
+      }
+    },
+    "shape_engine_tip_default": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo-Einstellungen › Agent, wenn dieses Repo eine eigene Coding-CLI oder ein eigenes Standardmodell festlegt; sonst Einstellungen › Standard-Coding-CLI und das Modell dieser CLI."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo settings › Agent, if this repo sets its own coding CLI or default model; otherwise Settings › Default coding CLI and that CLI's model."
+          }
+        }
+      }
+    },
+    "shape_engine_tip_default_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorauswahl"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preselected"
+          }
+        }
+      }
+    },
+    "shape_engine_tip_effect_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wirkung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takes effect"
+          }
+        }
+      }
+    },
+    "shape_engine_tip_summary": {
+      "comment": "%1$@ = engine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein kurzlebiger Helfer-Agent mit der Engine dieser Aufgabe: %1$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A short-lived helper agent on this task's engine: %1$@."
+          }
+        }
+      }
+    },
+    "shape_engine_tip_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer schärft gerade?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who is shaping?"
           }
         }
       }
@@ -44137,6 +44395,23 @@
         }
       }
     },
+    "shape_retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut schärfen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shape again"
+          }
+        }
+      }
+    },
     "shape_running": {
       "extractionState": "manual",
       "localizations": {
@@ -44222,6 +44497,160 @@
         }
       }
     },
+    "shape_skeleton_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Briefing entsteht"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Brief taking shape"
+          }
+        }
+      }
+    },
+    "shape_start_plain": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Schärfen starten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start without shaping"
+          }
+        }
+      }
+    },
+    "shape_tip_brief": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus deinen Antworten wird ein Briefing mit Problem, Ergebnis, Randbedingungen und Nicht-Zielen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your answers become a brief with problem, outcome, constraints and non-goals."
+          }
+        }
+      }
+    },
+    "shape_tip_deadline": {
+      "comment": "%1$@ = minutes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spätestens nach %1$@ Minuten bricht die Runde ab. Dein Prompt bleibt dabei unverändert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The round gives up after %1$@ minutes at the latest. Your prompt stays as it is."
+          }
+        }
+      }
+    },
+    "shape_tip_next_aria": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nächster Hinweis"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next hint"
+          }
+        }
+      }
+    },
+    "shape_tip_no_session": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch läuft keine Session: kein Branch, kein Worktree. Beides entsteht erst, wenn du startest."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No session is running yet: no branch, no worktree. Both only appear once you start."
+          }
+        }
+      }
+    },
+    "shape_tip_prev_aria": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorheriger Hinweis"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous hint"
+          }
+        }
+      }
+    },
+    "shape_tip_questions": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gleich kommen ein paar Rückfragen, nur zu dem, was das Repository nicht selbst beantwortet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A few questions are coming, only about what the repository can't answer itself."
+          }
+        }
+      }
+    },
+    "shape_tips_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gut zu wissen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Good to know"
+          }
+        }
+      }
+    },
     "shape_use_brief": {
       "extractionState": "manual",
       "localizations": {
@@ -44235,6 +44664,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use brief"
+          }
+        }
+      }
+    },
+    "shape_wait_closing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Runde bricht gleich ab. Dein Prompt bleibt erhalten, du kannst auch ohne Schärfen starten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The round is about to give up. Your prompt is kept, and you can also start without shaping."
           }
         }
       }

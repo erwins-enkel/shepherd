@@ -9,6 +9,10 @@ public final class ShapeRoundModel {
     public private(set) var running = false
     public private(set) var composing = false
     private(set) var errorKey: String?
+    /// When the running round started; the clock counts from here, never past the server's verdict.
+    public private(set) var startedAt: Date?
+    /// The CLI and model the round was started with; a later picker change does not relabel it.
+    public private(set) var engineLabel = ""
     public var single: [String: Int] = [:]
     public var multi: [String: Set<Int>] = [:]
     public var freeform: [String: String] = [:]
@@ -46,6 +50,10 @@ public final class ShapeRoundModel {
         }
     }
 
+    /// Only a round that never came back is worth another go or a plain start; the other
+    /// failures name their own fix (a key, a prompt, the answers).
+    public var errorRecoverable: Bool { errorKey == "shape_err_timeout" || errorKey == "shape_err_spawn_failed" }
+
     public var visible: Bool { running || round != nil || errorKey != nil }
     public var canUseBrief: Bool {
         guard let round, !running, !composing, !stopped else { return false }
@@ -80,12 +88,14 @@ public final class ShapeRoundModel {
         }
     }
 
-    func start(_ request: ShapeRequest) async {
+    func start(_ request: ShapeRequest, engine: String = "", now: Date = .now) async {
         guard !stopped, !running, !composing else { return }
         discard()
         let mine = sequence
         running = true
-        defer { if mine == sequence { running = false } }
+        startedAt = now
+        engineLabel = engine
+        defer { if mine == sequence { running = false; startedAt = nil } }
         do {
             let result = try await shape(request)
             guard mine == sequence, !stopped, !Task.isCancelled else { return }
@@ -127,6 +137,8 @@ public final class ShapeRoundModel {
         sequence += 1
         running = false
         composing = false
+        startedAt = nil
+        engineLabel = ""
         round = nil
         errorKey = nil
         single = [:]; multi = [:]; freeform = [:]

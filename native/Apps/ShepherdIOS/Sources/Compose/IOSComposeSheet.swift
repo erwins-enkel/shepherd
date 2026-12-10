@@ -199,6 +199,10 @@ struct IOSComposeContent: View {
                     IOSRunOnNotices(model: model, explain: { explanation = IOSExplanation(explanation: $0) })
                         .disabled(voice.active || submission.busy || autoStart.armed)
                     prompt
+                    IOSShapeRoundPanel(model: model, showEngine: { promptFocused = false; options = .engine },
+                                       explain: { explanation = IOSExplanation(explanation: $0) },
+                                       startPlain: startWithoutShaping)
+                        .disabled(voice.active || submission.busy || autoStart.armed)
                     attachments
                     if voice.capturing || voice.state == .finalizing { TranscriptPreview(voice: voice, audioEngine: audioEngine) }
                     if voice.canUndo {
@@ -354,7 +358,16 @@ struct IOSComposeContent: View {
     }
     private var prompt: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: L.t("native_compose_prompt_label").uppercased()).font(.system(.caption2, design: .monospaced)).tracking(1.2).foregroundStyle(ComposePalette.faint)
+            HStack {
+                Text(verbatim: L.t("native_compose_prompt_label").uppercased()).font(.system(.caption2, design: .monospaced)).tracking(1.2).foregroundStyle(ComposePalette.faint)
+                Spacer(minLength: 8)
+                if model.shapingOffered {
+                    IOSShapeButton(model: model, disabled: voice.active || submission.busy || autoStart.armed) {
+                        promptFocused = false
+                        Task { await model.startShaping() }
+                    }
+                }
+            }
             ZStack(alignment: .topLeading) {
                 if model.prompt.isEmpty { Text(verbatim: L.t("native_compose_voice_placeholder")).foregroundStyle(ComposePalette.faint).padding(12).allowsHitTesting(false) }
                 if rendering {
@@ -506,6 +519,11 @@ struct IOSComposeContent: View {
                     .foregroundStyle(ComposePalette.amber)
             }
         }
+    }
+    /// Drops the round and starts the task from the rough prompt as it stands.
+    private func startWithoutShaping() {
+        model.shaping.discard()
+        submit(force: false)
     }
     private func dismiss() { if let closeSheet { closeSheet() } else { app.sheet = nil } }
     /// The Home Screen "Dictate Task" starts the same hands-free recording as a tap on the mic.

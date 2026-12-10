@@ -9860,5 +9860,9 @@
   "settings_prompt_experiment_superpowers_changes": "Sitzungen der Testgruppe starten mit ausgeschaltetem superpowers-Plugin: kein SessionStart-Prompt, der dem Agenten vorschreibt, einen Skill aufzurufen, und keine Skills des Plugins. Andere Plugins und Skills bleiben.",
   "settings_prompt_experiment_superpowers_arms": "Nur neue begleitete Claude-Sitzungen mit eingeschaltetem superpowers-Plugin nehmen teil. Drain-Sitzungen, Codex-Sitzungen und Repos, deren Plugin-Allowlist es schon ausschließt, bleiben außen vor. Jede Sitzung wird anhand ihrer ID 50/50 der Kontroll- oder Testgruppe zugeordnet und behält das ihr ganzes Leben lang, auch nach dem Fortsetzen.",
   "settings_prompt_experiment_superpowers_results": "Führe bun run experiment-report superpowers-off-attended im Shepherd-Checkout aus. Lies es nach etwa vier Wochen, rund 400 Sitzungen pro Gruppe. Die Ausgangsmessung steht in docs/research/attended-plugin-context-2026-12-09.md.",
-  "native_ios_pulse_remote": "Das geht nur auf der Maschine der Session."
+  "native_ios_pulse_remote": "Das geht nur auf der Maschine der Session.",
+  "native_compose_shape_wait_long": "Braucht etwas länger. Oben kannst du schon Branch und Sandbox einstellen.",
+  "native_compose_shape_engine_change": "Tippe auf den Engine-Chip: Er öffnet die Engine-Einstellung. Die Wahl gilt fürs Schärfen und für die Session, die du danach startest.",
+  "native_compose_shape_engine_effect": "Ein Wechsel von CLI oder Modell beendet diese Runde. Schärfe erneut, um die neue Engine zu nutzen.",
+  "native_compose_shape_engine_info": "Zur Engine des Schärfens"
 }

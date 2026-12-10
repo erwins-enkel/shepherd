@@ -222,6 +222,52 @@ final class IOSComposeTests: XCTestCase {
         XCTAssertEqual(copy.buffer.floatChannelData![0][0], 0.5)
         XCTAssertEqual(copy.buffer.frameLength, 2)
     }
+    /// Shape on iOS (#3945): the running round names its engine and clock, a timeout offers retry
+    /// and a plain start, a returned round shows its questions; closing the composer ends it.
+    func testShapingRoundStatesRenderAndEndWithTheComposer() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ios-shape", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { IOSComposeFixtureTransport.shapeAnswer = .round }
+        for (answer, name) in [(IOSComposeFixtureTransport.ShapeAnswer.hold, "running"), (.timeout, "timeout"), (.round, "round")] {
+            let (app, store, model) = try fixture()
+            try await store.bootstrap()
+            model.prompt = "Dark Mode in den Einstellungen"
+            XCTAssertTrue(model.shapingOffered)
+            XCTAssertNil(model.shapeBlocker)
+            IOSComposeFixtureTransport.shapeAnswer = answer
+            let shaping = Task { await model.startShaping() }
+            let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+            if answer == .hold {
+                while !model.shaping.running, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+                XCTAssertTrue(model.shaping.running)
+                XCTAssertNotNil(model.shaping.startedAt)
+                XCTAssertEqual(model.shaping.engineLabel, ShapeProgress.engineLabel(provider: model.provider, model: model.model))
+                XCTAssertEqual(model.shapeBlocker, "running")
+            } else {
+                await shaping.value
+                XCTAssertFalse(model.shaping.running)
+                XCTAssertEqual(model.shaping.errorRecoverable, answer == .timeout)
+                XCTAssertEqual(model.shaping.round != nil, answer == .round)
+            }
+            let voice = DictationController(engine: FakeDictationEngine(), getText: { model.prompt }, setText: { model.prompt = $0 })
+            let composer = ImageRenderer(content: IOSComposeContent(app: app, store: store, activation: 0, model: model, voice: voice)
+                .environment(\.composeRendering, true).environment(\.locale, Locale(identifier: "de")).frame(width: 390, height: 1400))
+            composer.scale = 2
+            try XCTUnwrap(composer.uiImage?.pngData()).write(to: directory.appendingPathComponent("shape-\(name).png"))
+            // The panel alone at an accessibility size: every row wraps instead of clipping.
+            let panel = ImageRenderer(content: IOSShapeRoundPanel(model: model, showEngine: {}, explain: { _ in }, startPlain: {})
+                .environment(\.composeRendering, true).environment(\.dynamicTypeSize, .accessibility3)
+                .frame(width: 390).fixedSize(horizontal: false, vertical: true).background(Color.black))
+            panel.scale = 2
+            try XCTUnwrap(panel.uiImage?.pngData()).write(to: directory.appendingPathComponent("shape-\(name)-ax.png"))
+            // Closing the composer tears the round down: nothing keeps ticking or lands later.
+            model.teardown(); voice.teardown()
+            XCTAssertFalse(model.shaping.visible)
+            XCTAssertNil(model.shaping.startedAt)
+            shaping.cancel()
+        }
+        print("shape renders: \(directory.path)")
+    }
     func testRenderApprovedComposerStates() async throws {
         let directory = URL(fileURLWithPath: "/private/tmp/claude-501/-Users-kai-osthoff-githubrepos-shepherd/36c6a6cb-46a0-4781-99da-a39e745b0a43/scratchpad/ios-compose/")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

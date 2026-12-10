@@ -209,7 +209,9 @@ struct SessionListView: View {
         if let hub { hub.pickOrigin(origin) } else { localOrigin = localOrigin == origin ? nil : origin }
     }
     private var presentation: IOSMergedSessionPresentation.Snapshot {
-        if let hub { return IOSMergedSessionPresentation.snapshot(hub) }
+        if let hub {
+            return IOSMergedSessionPresentation.snapshot(hub, epics: epicDirectory.epics(owners: hub.models, fallback: app))
+        }
         let profile = app.activeProfile ?? ServerProfile(id: UUID(uuidString: "00000000-0000-0000-0000-000000000000")!, name: "", baseURL: URL(string: "https://fixture.invalid")!, mode: .remote, credentialKey: "fixture")
         return IOSMergedSessionPresentation.merge([.init(profile: profile, groups: model.groups,
             sessions: app.store?.sessions ?? model.sessions, rendered: (app.store?.sessions ?? model.sessions).map(model.rendered),
@@ -332,7 +334,11 @@ struct SessionListView: View {
                             .task(id: ObjectIdentifier(control)) { await control.observe() }
                         if !collapsedEpics.contains(group.id) {
                             ForEach(group.rows) { row in
-                                card(row, showCli: showCli, now: now, leading: 22, inEpic: true, chain: chain(row, digest))
+                                if row.mirrored {
+                                    mirroredCard(row, now: now, leading: 22, inEpic: true, chain: chain(row, digest))
+                                } else {
+                                    card(row, showCli: showCli, now: now, leading: 22, inEpic: true, chain: chain(row, digest))
+                                }
                             }
                             if let digest {
                                 // In All without an origin filter, children whose session ended keep their open PR
@@ -346,7 +352,8 @@ struct SessionListView: View {
                                         .listRowBackground(IOSEpicRailBackground()).listRowSeparator(.hidden)
                                 }
                                 let fold = digest.fold(shown: Set(group.rows.compactMap {
-                                    digest.child(session: $0.session.id, issue: $0.session.issueNumber)?.number
+                                    digest.child(session: $0.session.id, host: $0.mirrored ? $0.session.host?.instanceId : nil,
+                                        issue: $0.session.issueNumber)?.number
                                 } + reviews.map(\.issue)))
                                 if fold.count > 0 {
                                     IOSEpicFoldRow(fold: fold, parent: group.parentNumber,
@@ -755,7 +762,8 @@ struct SessionListView: View {
     }
 
     private func chain(_ row: IOSMergedSessionPresentation.Row, _ digest: EpicDigest?) -> EpicChain? {
-        guard let digest, let child = digest.child(session: row.session.id, issue: row.session.issueNumber) else { return nil }
+        guard let digest, let child = digest.child(session: row.session.id,
+            host: row.mirrored ? row.session.host?.instanceId : nil, issue: row.session.issueNumber) else { return nil }
         return digest.chain(child.number)
     }
 
@@ -783,15 +791,16 @@ struct SessionListView: View {
 
     /// A session mirrored from a connected machine: read-only, so no swipe actions and none of
     /// this server's per-session signals.
-    private func mirroredCard(_ row: IOSMergedSessionPresentation.Row, now: Int) -> some View {
+    private func mirroredCard(_ row: IOSMergedSessionPresentation.Row, now: Int, leading: CGFloat = 10,
+                              inEpic: Bool = false, chain: EpicChain? = nil) -> some View {
         let app = hub?.models[row.profile.id] ?? app
         return SessionCardView(card: IOSSessionListPresentation.card(row.session, displayed: row.session, now: now),
             selected: app.selectedSessionID == row.session.id,
             serverName: IOSMergedSessionPresentation.serverHint(row.profile, connectedCount: hub?.connected.count ?? 1),
-            rowID: (hub?.connected.count ?? 1) > 1 ? "\(row.profile.id)-\(row.session.id)" : nil) { selectRow(row.id) }
+            rowID: (hub?.connected.count ?? 1) > 1 ? "\(row.profile.id)-\(row.session.id)" : nil, chain: chain) { selectRow(row.id) }
             .environment(app)
-            .listRowInsets(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10))
-            .listRowBackground(SessionListStyle.background).listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 0, leading: leading, bottom: 0, trailing: 10))
+            .listRowBackground(IOSEpicRailBackground(rail: inEpic)).listRowSeparator(.hidden)
     }
 
     private func empty(_ text: String) -> some View {

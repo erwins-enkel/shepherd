@@ -22,6 +22,9 @@ enum IOSMergedSessionPresentation {
         /// This server's per-repo drain (`GET /api/drain`): its `epicParent` names the epic each
         /// repo's run leads, running or paused (#4072).
         var drain: [DrainStatus] = []
+        /// The full epics this server leads, as loaded for its epic groups (`IOSEpicDirectory`):
+        /// each child's `elsewhere` names the session on another machine the drain sent it to (#4285).
+        var epics: [Epic] = []
     }
     struct Row: Identifiable {
         let profile: ServerProfile
@@ -215,7 +218,42 @@ enum IOSMergedSessionPresentation {
             mirrored[HerdClassifier.mirroredStage(session, now: now), default: []]
                 .append(Row(profile: source.profile, session: session, mirrored: true))
         }
+        // A child the drain sent to another machine joins its epic's group on the server that leads
+        // the epic once that machine confirms the start (#4285, the web's `sentIndex`): keyed by the
+        // machine's instance ID and the session there, so a same-named session on another machine
+        // never matches. Only an epic its repo's drain still leads (the web's `activeEpicKeys`).
+        struct Sent { let profile: ServerProfile; let repoPath: String; let parent: Int }
+        var sent: [String: Sent] = [:]
+        for source in sources {
+            for epic in source.epics where shown(epic.repoPath) && source.drain.contains(where: {
+                $0.repoPath == epic.repoPath && $0.epicParent == epic.parentIssueNumber
+            }) {
+                for child in epic.children {
+                    guard let there = child.elsewhere, let id = there.sessionId else { continue }
+                    let key = "\(there.host.instanceId)\u{1}\(id)"
+                    if sent[key] == nil {
+                        sent[key] = Sent(profile: source.profile, repoPath: epic.repoPath, parent: epic.parentIssueNumber)
+                    }
+                }
+            }
+        }
+        /// The sent child a session on `instance` is, never an archived one.
+        func sentEpic(_ session: Session, on instance: String?) -> Sent? {
+            guard let instance, session.status.known != .archived else { return nil }
+            return sent["\(instance)\u{1}\(session.id)"]
+        }
         var epics: [String: EpicGroup] = [:]
+        func join(_ row: Row, profile: ServerProfile, repoPath: String, parent: Int, stage: HerdStage,
+                  status: SessionStatus?, pr: Int?) {
+            let key = "\(profile.id):\(repoPath)#\(parent)"
+            if epics[key] == nil {
+                epics[key] = EpicGroup(id: key, profile: profile, repoPath: repoPath, parentNumber: parent, rows: [])
+            }
+            epics[key]?.rows.append(row)
+            epics[key]?.stages[row.session.id] = stage
+            epics[key]?.renderedStatuses[row.session.id] = status
+            epics[key]?.prNumbers[row.session.id] = pr
+        }
         let groups = HerdStage.allCases.compactMap { stage -> Group? in
             var rows = sources.flatMap { source in
                 source.groups.filter { $0.stage == stage }.flatMap(\.sessions)
@@ -236,25 +274,30 @@ enum IOSMergedSessionPresentation {
                 }.map(\.element)
             }
             rows = rows.filter { row in
+                let source = sources.first { $0.profile.id == row.profile.id }
+                let status = source?.rendered.first { $0.id == row.session.id }?.status
+                let pr = source?.git[row.session.id]?.number
+                // A connected machine's own session the drain of another connected server sent.
+                if let target = sentEpic(row.session, on: source?.instanceID) {
+                    join(row, profile: target.profile, repoPath: target.repoPath, parent: target.parent,
+                        stage: stage, status: status, pr: pr)
+                    return false
+                }
                 guard let parent = row.session.epicParent,
                     row.session.issueNumber != parent else { return true }
-                let key = "\(row.profile.id):\(row.session.repoPath)#\(parent)"
-                if epics[key] == nil {
-                    epics[key] = EpicGroup(id: key, profile: row.profile,
-                        repoPath: row.session.repoPath, parentNumber: parent, rows: [])
-                }
-                epics[key]?.rows.append(row)
-                epics[key]?.stages[row.session.id] = stage
-                let source = sources.first { $0.profile.id == row.profile.id }
-                epics[key]?.renderedStatuses[row.session.id] = source?.rendered.first {
-                    $0.id == row.session.id
-                }?.status
-                epics[key]?.prNumbers[row.session.id] = source?.git[row.session.id]?.number
+                join(row, profile: row.profile, repoPath: row.session.repoPath, parent: parent,
+                    stage: stage, status: status, pr: pr)
                 return false
             }
-            // Mirrored sessions skip epic grouping (they are not this server's own) and interleave
-            // by start time, the local order kept — the web's `joinMirrored`.
-            if let remote = mirrored[stage] {
+            // A mirrored session joins only the epic that sent it there, staged by the PR state its
+            // machine reports; the others interleave by start time, the local order kept — the
+            // web's `joinMirrored`.
+            if let remote = mirrored[stage]?.filter({ row in
+                guard let target = sentEpic(row.session, on: row.session.host?.instanceId) else { return true }
+                join(row, profile: target.profile, repoPath: target.repoPath, parent: target.parent,
+                    stage: stage, status: row.session.status, pr: row.session.git?.number)
+                return false
+            }), !remote.isEmpty {
                 var joined: [Row] = []
                 var next = 0
                 let byStart = remote.enumerated().sorted {
@@ -377,11 +420,13 @@ enum IOSMergedSessionPresentation {
         return result
     }
 
-    @MainActor static func snapshot(_ hub: IOSServerHub) -> Snapshot {
-        merge(sources(hub), selectedRepos: hub.selectedRepos, lens: hub.lens, origin: hub.originFilter)
+    /// `epics`: each server's loaded epics by profile ID (`IOSEpicDirectory.epics`), which place
+    /// the children it sent to other machines in its epic groups (#4285).
+    @MainActor static func snapshot(_ hub: IOSServerHub, epics: [UUID: [Epic]] = [:]) -> Snapshot {
+        merge(sources(hub, epics: epics), selectedRepos: hub.selectedRepos, lens: hub.lens, origin: hub.originFilter)
     }
 
-    @MainActor static func sources(_ hub: IOSServerHub) -> [Source] {
+    @MainActor static func sources(_ hub: IOSServerHub, epics: [UUID: [Epic]] = [:]) -> [Source] {
         hub.connected.compactMap { app -> Source? in
             guard let profile = app.activeProfile, let sidebar = app.extension(SidebarModel.self) else { return nil }
             let sessions = app.store?.sessions ?? []
@@ -391,7 +436,7 @@ enum IOSMergedSessionPresentation {
                 owed: app.extension(MergeModel.self)?.snapshot.owed ?? [],
                 instanceID: app.extension(IOSInstanceIdentity.self)?.instanceID,
                 remote: app.store?.remoteSessions ?? [], repos: app.store?.repos ?? [],
-                drain: app.extension(MergeModel.self)?.snapshot.drain ?? [])
+                drain: app.extension(MergeModel.self)?.snapshot.drain ?? [], epics: epics[profile.id] ?? [])
         }
     }
 }

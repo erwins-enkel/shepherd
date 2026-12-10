@@ -8,6 +8,7 @@ import ShepherdKit
 @Observable
 final class IOSEpicDirectory {
     private struct Entry {
+        let profile: UUID
         let owner: ObjectIdentifier
         let generation: Int
         let request: UUID
@@ -68,6 +69,19 @@ final class IOSEpicDirectory {
         return (status == "running" || status == "paused") && !(total > 0 && merged == total)
     }
 
+    /// The full epics loaded for each server's current activation, by profile ID: their children's
+    /// `elsewhere` places the sessions the drain sent to other machines in the epic groups (#4285).
+    func epics(owners: [UUID: AppModel], fallback: AppModel) -> [UUID: [Epic]] {
+        var result: [UUID: [Epic]] = [:]
+        for entry in entries.values {
+            let owner = owners[entry.profile] ?? fallback
+            guard owner.activeProfile?.id == entry.profile, entry.owner == ObjectIdentifier(owner),
+                  entry.generation == owner.activationGeneration else { continue }
+            result[entry.profile, default: []] += entry.digests.keys.sorted().compactMap { entry.digests[$0]?.epic }
+        }
+        return result
+    }
+
     func control(_ group: IOSMergedSessionPresentation.EpicGroup, owner: AppModel) -> IOSEpicControl {
         let id = "\(group.id):\(ObjectIdentifier(owner)):\(owner.activationGeneration)"
         if let control = controls[id] { return control }
@@ -84,7 +98,7 @@ final class IOSEpicDirectory {
         let id = key(group)
         revisions[revisionKey(group), default: 0] += 1
         if entry(group, owner: owner) == nil {
-            entries[id] = Entry(owner: ObjectIdentifier(owner), generation: owner.activationGeneration,
+            entries[id] = Entry(profile: group.profile.id, owner: ObjectIdentifier(owner), generation: owner.activationGeneration,
                 request: UUID(), parents: [], summaries: [], digests: [:])
         }
         entries[id]?.digests[epic.parentIssueNumber] = EpicDigest(epic)
@@ -123,7 +137,7 @@ final class IOSEpicDirectory {
             if !force, sameActivation, parents.isSubset(of: old?.parents ?? []),
                old?.fingerprint == fingerprint { continue }
             let request = UUID()
-            entries[key] = Entry(owner: identity, generation: generation, request: request,
+            entries[key] = Entry(profile: group.profile.id, owner: identity, generation: generation, request: request,
                 parents: sameActivation ? old?.parents ?? [] : [],
                 // An attempted refresh invalidates completion, even for an unchanged fingerprint.
                 fingerprint: nil,

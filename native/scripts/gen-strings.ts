@@ -1782,6 +1782,7 @@ export const KEYS_MERGE: readonly string[] = [
   "clearmerged_desc",
   "clearmerged_leftovers",
   "clearmerged_probes_unavailable",
+  "clearmerged_probes_unavailable_machines",
   "clearmerged_title",
   "herd_clear_merged_action",
   "herd_clear_merged_title",
@@ -1790,6 +1791,7 @@ export const KEYS_MERGE: readonly string[] = [
   "mergeconfirm_handoff_merger",
   "mergeconfirm_handoff_reviewer",
   "mergeconfirm_review_block",
+  "native_ios_clearmerged_preview_failed",
   "native_merge_ack",
   "native_merge_action_failed",
   "native_merge_add",
@@ -1821,6 +1823,7 @@ export const KEYS_MERGE: readonly string[] = [
   "owed_post_merge_badge",
   "owed_tracking_issue",
   "toast_clear_merged_failed",
+  "toast_clear_merged_unchecked",
 ];
 
 /** S10 — held tasks, up-next, done/recaps, halt and retry. */

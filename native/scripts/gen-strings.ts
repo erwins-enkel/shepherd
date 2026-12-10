@@ -1008,6 +1008,8 @@ export const KEYS_IOS_EPICS: readonly string[] = [
   "native_ios_epic_less",
   "native_ios_epic_supersede_message",
   "native_ios_epic_machine_pending",
+  "native_ios_epic_open_task",
+  "native_ios_epic_open_task_a11y",
   "epic_machine_label",
   "epic_machine_here",
   "epic_machine_offline",

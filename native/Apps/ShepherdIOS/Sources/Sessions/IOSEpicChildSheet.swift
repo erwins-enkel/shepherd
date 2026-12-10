@@ -6,7 +6,7 @@ struct IOSEpicChildSheet: View {
     let control: IOSEpicControl
     let digest: EpicDigest
     let child: EpicChild
-    let session: (() -> Void)?
+    let session: IOSEpicJump?
     let created: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var composing = false
@@ -14,7 +14,7 @@ struct IOSEpicChildSheet: View {
         NavigationStack {
             ScrollView {
                 IOSEpicChildContent(digest: digest, child: child, writable: control.writable,
-                    start: { composing = true }, session: session.map { open in { open(); dismiss() } })
+                    start: { composing = true }, session: session.map { jump in .init(task: jump.task, machine: jump.machine) { jump.open(); dismiss() } })
             }.background(SessionListStyle.background)
                 .navigationTitle(Text(verbatim: "#\(child.number)"))
                 .navigationBarTitleDisplayMode(.inline)
@@ -33,7 +33,7 @@ struct IOSEpicChildContent: View {
     let child: EpicChild
     var writable = true
     var start: () -> Void = {}
-    var session: (() -> Void)?
+    var session: IOSEpicJump?
     @State private var description = false
     @State private var expanded = false
     var body: some View {
@@ -48,7 +48,12 @@ struct IOSEpicChildContent: View {
             if let host = child.elsewhere?.host { IOSEpicMachineBadge(host: host) }
             if let chain = digest.chain(child.number) { IOSEpicChainStrip(chain: chain) }
             if let session {
-                IOSEpicActionButton(title: L.t("native_ios_epic_open_session"), icon: "terminal", action: session)
+                if let task = session.task {
+                    IOSEpicActionButton(title: L.t("native_ios_epic_open_task", task), icon: "terminal", action: session.open)
+                        .accessibilityLabel(Text(verbatim: L.t("native_ios_epic_open_task_a11y", task, session.machine)))
+                } else {
+                    IOSEpicActionButton(title: L.t("native_ios_epic_open_session"), icon: "terminal", action: session.open)
+                }
             } else if let elsewhere = child.elsewhere, elsewhere.sessionId == nil {
                 Text(verbatim: L.t("native_ios_epic_machine_pending", elsewhere.host.name))
                     .sessionFont(label: true).foregroundStyle(SessionListStyle.muted)

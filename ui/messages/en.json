@@ -6725,6 +6725,8 @@
   "native_ios_epic_less": "Show less",
   "native_ios_epic_supersede_message": "Epic #{leader} already leads this repository. Queue it next to resume automatically later, or supersede it without queueing. Running sessions finish.",
   "native_ios_epic_machine_pending": "Starting on {machine} — waiting for it to confirm.",
+  "native_ios_epic_open_task": "Open {task}",
+  "native_ios_epic_open_task_a11y": "Open session {task} on {machine}",
   "native_ios_reconnect_awake": "Is {server} awake and reachable?",
   "native_ios_reconnect_check": "Check connection again",
   "native_ios_reconnect_checking": "Checking connection …",

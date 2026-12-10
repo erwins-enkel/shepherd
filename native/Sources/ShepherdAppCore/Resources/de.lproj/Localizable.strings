@@ -1169,6 +1169,8 @@
 "native_ios_epic_open_issue" = "Issue auf GitHub öffnen";
 "native_ios_epic_open_pr" = "PR #%1$@ öffnen";
 "native_ios_epic_open_session" = "Session öffnen";
+"native_ios_epic_open_task" = "%1$@ öffnen";
+"native_ios_epic_open_task_a11y" = "Session %1$@ auf %2$@ öffnen";
 "native_ios_epic_open_web" = "Im Browser öffnen";
 "native_ios_epic_parallel" = "%1$@ parallel";
 "native_ios_epic_parent_link" = "Epic-Issue #%1$@ auf GitHub";

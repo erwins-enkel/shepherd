@@ -9157,6 +9157,23 @@
         }
       }
     },
+    "heavyslot_blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gesperrt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "blocked"
+          }
+        }
+      }
+    },
     "heavyslot_chip_aria": {
       "comment": "%1$@ = held, %2$@ = capacity, %3$@ = waiting",
       "extractionState": "manual",
@@ -9171,6 +9188,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Check slot: %1$@ of %2$@ held, %3$@ waiting. Open host details."
+          }
+        }
+      }
+    },
+    "heavyslot_chip_aria_status": {
+      "comment": "%1$@ = status, %2$@ = held, %3$@ = capacity, %4$@ = waiting",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfslot: %1$@; %2$@ von %3$@ belegt, %4$@ wartend. Host-Details öffnen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check slot: %1$@; %2$@ of %3$@ held, %4$@ waiting. Open host details."
           }
         }
       }
@@ -9209,19 +9244,55 @@
         }
       }
     },
-    "heavyslot_holders": {
+    "heavyslot_free": {
+      "comment": "%1$@ = n",
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hält den Slot"
+            "value": "%1$@ frei"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Holding the slot"
+            "value": "%1$@ free"
+          }
+        }
+      }
+    },
+    "heavyslot_full": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "voll"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "full"
+          }
+        }
+      }
+    },
+    "heavyslot_hold_progress": {
+      "comment": "%1$@ = done, %2$@ = total",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ / %2$@ s ruhig"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ / %2$@ s calm"
           }
         }
       }
@@ -9256,6 +9327,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "Last check results"
+          }
+        }
+      }
+    },
+    "heavyslot_legend_over": {
+      "comment": "%1$@ = bytes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in der Bremszone"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ into the brake zone"
+          }
+        }
+      }
+    },
+    "heavyslot_legend_reserve": {
+      "comment": "%1$@ = bytes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bremszone %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "brake zone %1$@"
+          }
+        }
+      }
+    },
+    "heavyslot_legend_usable": {
+      "comment": "%1$@ = bytes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nutzbar %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "usable %1$@"
+          }
+        }
+      }
+    },
+    "heavyslot_legend_used": {
+      "comment": "%1$@ = bytes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "belegt %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "used %1$@"
           }
         }
       }
@@ -9308,6 +9451,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nobody holds a slot."
+          }
+        }
+      }
+    },
+    "heavyslot_of_total": {
+      "comment": "%1$@ = total",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "von %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "of %1$@"
           }
         }
       }
@@ -9376,6 +9537,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nobody is waiting."
+          }
+        }
+      }
+    },
+    "heavyslot_ram_free": {
+      "comment": "%1$@ = bytes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ frei"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ free"
           }
         }
       }
@@ -9482,6 +9661,93 @@
         }
       }
     },
+    "heavyslot_seconds": {
+      "comment": "%1$@ = n",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ s"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ s"
+          }
+        }
+      }
+    },
+    "heavyslot_slot_blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gesperrt · Bremse"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "blocked · brake"
+          }
+        }
+      }
+    },
+    "heavyslot_slot_free": {
+      "comment": "%1$@ = n",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slot %1$@ frei"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slot %1$@ free"
+          }
+        }
+      }
+    },
+    "heavyslot_slot_ready": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "startet sofort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "starts right away"
+          }
+        }
+      }
+    },
+    "heavyslot_slots": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slots"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slots"
+          }
+        }
+      }
+    },
     "heavyslot_source": {
       "extractionState": "manual",
       "localizations": {
@@ -9533,19 +9799,159 @@
         }
       }
     },
-    "heavyslot_strip_brake": {
+    "heavyslot_status_blocked": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bremse aktiv: Speicherdruck hält neue Starts zurück"
+            "value": "Neue Prüfungen und Starts gesperrt"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Brake on: memory pressure holds back new starts"
+            "value": "New checks and starts held back"
+          }
+        }
+      }
+    },
+    "heavyslot_status_free": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frei: Prüfungen starten sofort"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free: checks start right away"
+          }
+        }
+      }
+    },
+    "heavyslot_status_full": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Slots belegt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All slots in use"
+          }
+        }
+      }
+    },
+    "heavyslot_status_full_next": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine neue Prüfung wartet auf einen freien Slot."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A new check waits for a free slot."
+          }
+        }
+      }
+    },
+    "heavyslot_status_full_waiting": {
+      "comment": "%1$@ = n",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ wartend; die nächste startet, sobald ein Slot frei wird."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ waiting; the next one starts as soon as a slot frees up."
+          }
+        }
+      }
+    },
+    "heavyslot_status_hold": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAM und Speicherdruck sind wieder unter ihren Grenzen. Die Bremse löst, sobald sie dort bleiben."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAM and memory pressure are back under their limits. The brake lets go once they stay there."
+          }
+        }
+      }
+    },
+    "heavyslot_status_left": {
+      "comment": "%1$@ = n",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "noch %1$@ s"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ s left"
+          }
+        }
+      }
+    },
+    "heavyslot_status_pressure": {
+      "comment": "%1$@ = pct, %2$@ = limit",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicherdruck %1$@ %% liegt über der Grenze von %2$@ %%."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memory pressure %1$@ %% is over the %2$@ %% limit."
+          }
+        }
+      }
+    },
+    "heavyslot_status_ram": {
+      "comment": "%1$@ = free, %2$@ = min",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur %1$@ RAM frei, die Bremse greift unter %2$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only %1$@ RAM free; the brake holds below %2$@."
           }
         }
       }
@@ -42336,6 +42742,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Windows"
+          }
+        }
+      }
+    },
+    "settings_machines_slot_held": {
+      "comment": "%1$@ = held, %2$@ = capacity",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ von %2$@ belegt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ of %2$@ in use"
           }
         }
       }

@@ -1220,7 +1220,6 @@ final class IOSSessionActionsTests: XCTestCase {
         let cases: [(ShepherdError, String)] = [
             (.conflict(code: "move_merging", message: "409"), L.t("experiment_move_merging")),
             (.conflict(code: "move_no_branch", message: "422"), L.t("experiment_move_no_branch")),
-            (.upstreamFailure(code: "move_target_unknown", message: "504"), L.t("experiment_move_unknown", "Linux")),
             (.upstreamFailure(code: "handoff_push_failed", message: "push reason"), L.t("experiment_move_push_failed", "push reason")),
             (.conflict(code: "remote_target_unavailable", message: "offline"), L.t("newtask_runon_unavailable", "Linux")),
         ]
@@ -1238,6 +1237,23 @@ final class IOSSessionActionsTests: XCTestCase {
         fixture.error = .conflict(code: "handoff_in_progress", message: "waiting")
         await fixture.state.confirmContinueWith()
         XCTAssertEqual(fixture.state.error, L.t("handoff_failed"))
+    }
+
+    func testContinueUncertainMoveClosesSheetSoItCannotStartTwice() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        for error in [ShepherdError.upstreamFailure(code: "move_target_unknown", message: "504"), .transport("lost")] {
+            fixture.state.presentContinueWith(); await fixture.state.loadContinueWith()
+            fixture.state.continueOptions.pick = "linux"; fixture.error = error
+            await fixture.state.confirmContinueWith()
+            XCTAssertNil(fixture.state.sheet)
+            XCTAssertEqual(fixture.state.outcome.note?.tone, .warning)
+            XCTAssertFalse(fixture.state.canConfirmContinue)
+            await fixture.state.confirmContinueWith()
+            fixture.error = nil
+        }
+        XCTAssertEqual(fixture.calls.filter { $0 == "move" }.count, 2)
+        XCTAssertFalse(fixture.calls.contains("replace"))
     }
 
     func testContinueRejectsSecondConfirmAndLateCompletionsAfterNavigation() async {

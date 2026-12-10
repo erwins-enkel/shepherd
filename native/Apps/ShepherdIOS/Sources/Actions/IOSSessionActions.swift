@@ -778,7 +778,12 @@ extension IOSSessionActionState {
                 }
             }, isCurrent: current, failureCopy: {
                 let message = ContinueWithCopy.moveFailure($0, machine: target.name)
-                if self.readSession() == nil { self.reportContinuation(.warning(message)) }
+                if ContinueWithCopy.isUncertain($0) {
+                    // No second confirm: close the sheet and keep only the warning.
+                    self.sheet = nil
+                    self.outcome.note = .warning(message)
+                    self.reportContinuation(.warning(message))
+                } else if self.readSession() == nil { self.reportContinuation(.warning(message)) }
                 return message
             })
         } else {

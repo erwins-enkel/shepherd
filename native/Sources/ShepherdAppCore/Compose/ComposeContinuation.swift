@@ -79,6 +79,13 @@ public enum ContinueWithCopy {
         return PlacementCopy.failure(error, machine: machine) ?? L.t("experiment_action_failed")
     }
 
+    /// The move may have started on the target (no answer, or the request may have gone
+    /// through): the sheet must not offer the same confirm again — no second start.
+    public static func isUncertain(_ error: any Error) -> Bool {
+        codeAndMessage(error)?.0 == "move_target_unknown" || PlacementCopy.isUnanswered(error)
+            || { if case .serverFailure? = error as? ShepherdError { true } else { false } }()
+    }
+
     private static func codeAndMessage(_ error: any Error) -> (String, String)? {
         switch error as? ShepherdError {
         case .conflict(let code?, let message), .upstreamFailure(let code?, let message): (code, message)

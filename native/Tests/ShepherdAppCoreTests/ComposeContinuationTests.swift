@@ -92,6 +92,9 @@ extension CoreSeamTests {
             #expect(ContinueWithCopy.moveFailure(ShepherdError.transport("lost"), machine: "Linux") == L.t("newtask_runon_unknown", "Linux"))
             #expect(ContinueWithCopy.replaceFailure(ShepherdError.conflict(code: "handoff_busy", message: "wait")) == L.t("handoff_failed"))
             #expect(ContinueWithCopy.replaceFailure(ShepherdError.notFound) == L.t("experiment_action_failed"))
+            #expect(ContinueWithCopy.isUncertain(ShepherdError.upstreamFailure(code: "move_target_unknown", message: "504")))
+            #expect(ContinueWithCopy.isUncertain(ShepherdError.transport("lost")))
+            #expect(!ContinueWithCopy.isUncertain(ShepherdError.conflict(code: "move_merging", message: "409")))
         }
     }
 }

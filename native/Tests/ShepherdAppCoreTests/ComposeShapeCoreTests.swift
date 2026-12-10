@@ -28,7 +28,7 @@ extension CoreSeamTests {
         #expect(request.planGateEnabled == guardValue)
         #expect(request.autopilotEnabled == guardValue)
         #expect(request.sandboxProfile == nil)
-        #expect(m.shapingOffered == (mode == .code))
+        #expect(m.shapingOffered == (mode == .code || mode == .epic))
         let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any])
         #expect(json["research"] as? Bool == (mode == .research))
         #expect(json["epicAuthoring"] as? Bool == (mode == .epic))
@@ -102,12 +102,14 @@ extension CoreSeamTests {
 
     @Test func blockersHaveTheRequiredPrecedence() {
         #expect(ShapeRoundModel.blocker(running: true, mode: .epic, repoPath: "", prompt: "") == "running")
-        for mode in [ComposeMode.research, .epic, .plain] {
+        for mode in [ComposeMode.research, .plain] {
             #expect(ShapeRoundModel.blocker(running: false, mode: mode, repoPath: "", prompt: "") == "wrong_mode")
         }
         #expect(ShapeRoundModel.blocker(running: false, mode: .code, repoPath: "", prompt: "") == "no_repo")
         #expect(ShapeRoundModel.blocker(running: false, mode: .code, repoPath: "/repo", prompt: " \n") == "empty_prompt")
         #expect(ShapeRoundModel.blocker(running: false, mode: .code, repoPath: "/repo", prompt: "go") == nil)
+        #expect(ShapeRoundModel.blocker(running: false, mode: .epic, repoPath: "", prompt: "") == "no_repo")
+        #expect(ShapeRoundModel.blocker(running: false, mode: .epic, repoPath: "/repo", prompt: "go") == nil)
     }
 
     @Test func answersAreGeneratedAndDraftOnlyRoundsCanBeUsed() async throws {
@@ -221,6 +223,26 @@ extension CoreSeamTests {
             #expect(shape.round == nil)
         }
         composer.teardown()
+    }
+
+    /// #4226 (web #4224): an epic prompt is shaped too; the brief lands in the epic prompt and
+    /// the mode stays Epic. Switching to Code drops the epic round like any mode change.
+    @Test func epicModeShapesAndKeepsEpicWhenTheBriefLands() async throws {
+        var captured: ShapeRequest?
+        let shape = ShapeRoundModel(shape: { request in captured = request; return Self.round() },
+                                    brief: { _ in "Epic brief" })
+        let composer = ComposeModelTests.composer(shaping: shape)
+        defer { composer.teardown() }
+        composer.repoPath = "/repo"; composer.prompt = "Rough epic"
+        composer.setMode(.epic)
+        #expect(composer.shapingOffered && composer.shapeBlocker == nil)
+        await composer.startShaping()
+        #expect(captured?.prompt == "Rough epic" && shape.round != nil)
+        await composer.useBrief([])
+        #expect(composer.prompt == "Epic brief" && composer.mode == .epic && composer.epicAuthoring)
+        await composer.startShaping()
+        composer.setMode(.code)
+        #expect(shape.round == nil)
     }
 
     @Test func waitPhasesCountTowardTheServerDeadlineWithoutInventingProgress() {

@@ -162,6 +162,7 @@
 "clearmerged_desc" = "Diese %1$@ Sessions liegen auf gemergten Branches. Beim Stilllegen wird jeder Agent gestoppt, sein Worktree entfernt und der gemergte Branch gelöscht.";
 "clearmerged_leftovers" = "%1$@ Hintergrundprozesse dieser Sessions werden ebenfalls beendet.";
 "clearmerged_probes_unavailable" = "Shepherd kann auf diesem Host keine laufenden Prozesse erkennen. Hintergrundprozesse dieser Sessions werden daher nicht aufgeführt und laufen möglicherweise weiter. Siehe Diagnose.";
+"clearmerged_probes_unavailable_machines" = "Shepherd kann auf %1$@ keine laufenden Prozesse erkennen. Hintergrundprozesse dieser Sessions werden daher nicht aufgeführt und laufen möglicherweise weiter. Siehe Diagnose.";
 "clearmerged_title" = "Gemergte Sessions stilllegen";
 "clibadge_label_claude" = "Claude";
 "clibadge_label_codex" = "Codex";
@@ -1188,6 +1189,7 @@
 "native_ios_chat_pending" = "Warte auf Gesprächsprotokoll…";
 "native_ios_chat_send_failed" = "Nachricht nicht gesendet. Dein Entwurf bleibt erhalten; versuche es erneut.";
 "native_ios_chat_unavailable" = "Kein Gesprächsprotokoll verfügbar. Öffne das Terminal, um die Sitzung zu sehen.";
+"native_ios_clearmerged_preview_failed" = "Shepherd konnte %1$@ nicht auf laufende Prozesse prüfen. Hintergrundprozesse dieser Sessions laufen daher möglicherweise weiter.";
 "native_ios_connecting" = "Verbinde…";
 "native_ios_detail_branch" = "Branch";
 "native_ios_detail_info" = "Info";
@@ -2620,6 +2622,7 @@
 "toast_ci_restart_cancel_failed" = "%1$@: Der überfällige Lauf konnte nicht abgebrochen werden. Die CI ist unverändert.";
 "toast_ci_restart_rerun_failed" = "%1$@: Der überfällige Lauf wurde abgebrochen, konnte aber nicht neu gestartet werden. Starte ihn auf der Lauf-Seite neu; Shepherd hält die CI-Hinweise an den Agenten ein paar Minuten zurück.";
 "toast_clear_merged_failed" = "Gemergte Sessions konnten nicht stillgelegt werden";
+"toast_clear_merged_unchecked" = "Keine Antwort von %1$@ – deren gemergte Sessions fehlen in der Liste";
 "toast_dispatch_cancel_failed" = "Die Aufgabe konnte nicht abgebrochen werden.";
 "toast_dispatch_cancel_pending" = "%1$@ ist nicht erreichbar – der Abbruch wird zugestellt, sobald es antwortet.";
 "toast_dispatch_canceled_on" = "Abgebrochen – die Aufgabe startet nicht auf %1$@";

@@ -24,6 +24,7 @@ struct SessionListView: View {
     @State private var explanationTitle = ""
     @State private var clearingMerged: [IOSMergedSessionPresentation.Row] = []
     @State private var clearMergedBusy = false
+    @State private var clearMergedCaution = IOSClearMergedCaution()
     /// nil follows the band's default: open while an epic waits on the operator.
     @State private var epicsBandCollapsed: Bool?
     /// Cards the operator opened or closed; the rest follow the default (first waiting one open).
@@ -145,7 +146,7 @@ struct SessionListView: View {
             Button(L.t("clearmerged_confirm", String(rows.count)), role: .destructive) { Task { await clearMerged(rows) } }
             Button(L.t("common_cancel"), role: .cancel) {}
         } message: { rows in
-            Text(verbatim: L.t("clearmerged_desc", String(rows.count)))
+            Text(verbatim: IOSClearMergedCaution.message(count: rows.count, caution: clearMergedCaution))
         }
         .navigationTitle("")
         .toolbar(.hidden, for: .navigationBar)
@@ -692,7 +693,7 @@ struct SessionListView: View {
             .accessibilityValue(collapsed ? L.t("native_ios_group_collapsed") : L.t("native_ios_group_expanded"))
             .accessibilityIdentifier("herd-group-\(stage.rawValue)")
             if stage == .merged, !rows.isEmpty, rows.allSatisfy({ canWrite(owner(for: $0)) }) {
-                Button { clearingMerged = rows } label: {
+                Button { Task { await prepareClearMerged(rows) } } label: {
                     Text(verbatim: L.t("herd_clear_merged_action").uppercased())
                         .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
                 }
@@ -747,6 +748,22 @@ struct SessionListView: View {
 
     private func owner(for row: IOSMergedSessionPresentation.Row) -> AppModel { hub?.models[row.profile.id] ?? app }
     private func canWrite(_ owner: AppModel) -> Bool { owner.store != nil && owner.allowsTerminalInput && owner.liveRequestAudit == nil }
+
+    /// Reads each affected server's clear-merged preview before the confirmation opens, so its
+    /// caution covers exactly these rows. A failed preview is named rather than read as "no
+    /// leftovers"; nothing is cleared until the operator confirms.
+    private func prepareClearMerged(_ rows: [IOSMergedSessionPresentation.Row]) async {
+        guard !clearMergedBusy else { return }
+        clearMergedBusy = true
+        defer { clearMergedBusy = false }
+        var previews: [UUID: ClearMergedPreview] = [:]
+        for (profileID, serverRows) in Dictionary(grouping: rows, by: { $0.profile.id }) {
+            guard let store = owner(for: serverRows[0]).store else { continue }
+            previews[profileID] = try? await store.client.previewClearMerged()
+        }
+        clearMergedCaution = IOSClearMergedCaution.derive(rows, previews: previews, multiServer: (hub?.connected.count ?? 1) > 1)
+        clearingMerged = rows
+    }
 
     /// Decommissions the merged group per server. Each server re-validates the ids against
     /// its own merged set, so a stale list can never archive a still-live session.

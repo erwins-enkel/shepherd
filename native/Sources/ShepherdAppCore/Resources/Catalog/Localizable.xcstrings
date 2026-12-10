@@ -1403,6 +1403,145 @@
         }
       }
     },
+    "automation_layers_bar_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen an Repo-Regeln"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repository rule changes"
+          }
+        }
+      }
+    },
+    "automation_layers_dismiss": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausblenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "automation_layers_notify": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln gespeichert. Einige Rechner konnten noch nicht aktualisieren und verwenden weiterhin ihre zuletzt geladenen Regeln."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules saved. Some machines could not refresh yet; they still use their last fetched rules."
+          }
+        }
+      }
+    },
+    "automation_layers_pending_count": {
+      "comment": "%1$@ = count",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungespeicherte Regeländerungen: %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsaved rule changes: %1$@"
+          }
+        }
+      }
+    },
+    "automation_layers_review": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen prüfen und speichern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review and save changes"
+          }
+        }
+      }
+    },
+    "automation_layers_saved": {
+      "comment": "%1$@ = commit",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln in Commit %1$@ gespeichert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules saved in commit %1$@."
+          }
+        }
+      }
+    },
+    "automation_layers_saved_pr": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Default-Branch hat den Commit abgelehnt, deshalb hat Shepherd einen Pull Request geöffnet. Bis zum Merge gelten die bisherigen Regeln."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The default branch refused the commit, so Shepherd opened a pull request. The current rules apply until it merges."
+          }
+        }
+      }
+    },
+    "automation_layers_saved_value": {
+      "comment": "%1$@ = field, %2$@ = value",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichert: %1$@ %2$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved: %1$@ %2$@"
+          }
+        }
+      }
+    },
     "automation_lightweight_unavailable": {
       "extractionState": "manual",
       "localizations": {
@@ -30608,6 +30747,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "No lead machine"
+          }
+        }
+      }
+    },
+    "native_repo_no_writer": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein erreichbarer Rechner kann die Regeln speichern. Deine Änderungen bleiben hier, bis einer online ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reachable machine can save the rules. Your changes stay here until one is online."
           }
         }
       }

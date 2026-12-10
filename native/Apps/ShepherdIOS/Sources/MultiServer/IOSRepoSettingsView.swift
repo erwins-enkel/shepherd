@@ -47,6 +47,7 @@ struct IOSRepoSettingsView: View {
                                 Text(verbatim: Self.effortName($0)).tag($0)
                             }
                         }.disabled(model.busy)
+                        savedNote("defaultEffort")
                         ForEach(project.machines, id: \.instanceId) { machine in
                             if let defaults = machine.config?.inheritedRunDefaults {
                                 Text(verbatim: L.t("native_repo_inherited", machine.name,
@@ -64,6 +65,7 @@ struct IOSRepoSettingsView: View {
                             Text(L.t("signoff_authority_critic")).tag("critic")
                             Text(L.t("signoff_authority_either")).tag("either")
                         }.disabled(model.busy)
+                        savedNote("signoffAuthority")
                         rule("automation_claude_ship_steward_defer_name", \.claudeShipStewardDefer)
                         DisclosureGroup(L.t("native_repo_more_rules")) {
                             rule("native_settings_repo_criticsmelllensenabled", \.criticSmellLensEnabled)
@@ -84,10 +86,6 @@ struct IOSRepoSettingsView: View {
                         rule("native_settings_repo_autodrainenabled", \.autoDrainEnabled)
                         rule("native_settings_repo_criticallprs", \.criticAllPrs)
                     }
-                    if !model.changes.isEmpty {
-                        Button(L.t("native_repo_review_changes", String(model.changes.count))) { confirming = true }
-                            .disabled(model.busy || model.writerID == nil)
-                    }
                 }
                 Section {
                     Picker(L.t("native_repo_machine"), selection: $model.machineID) {
@@ -100,13 +98,8 @@ struct IOSRepoSettingsView: View {
                 } header: { Text(L.t("native_repo_this_machine")) }
                   footer: { Text(L.t("native_repo_machine_footer")) }
             } else if model.busy { ProgressView() }
-            if let receipt = model.receipt {
+            if let receipt = model.receipt, !receipt.notifications.isEmpty {
                 Section {
-                    if let pending = receipt.pendingRepoConfig, let url = URL(string: pending.url) {
-                        Link(L.t("native_repo_pending_pr", String(pending.number)), destination: url)
-                    } else if let commit = receipt.repoConfigCommit {
-                        Text(verbatim: L.t("native_repo_saved_commit", String(commit.prefix(12))))
-                    }
                     ForEach(receipt.notifications, id: \.instanceId) { notice in
                         Text(verbatim: L.t(notice.ok ? "native_repo_adopted" : "native_repo_adopt_later", notice.name))
                     }
@@ -115,11 +108,12 @@ struct IOSRepoSettingsView: View {
             if let pending = model.project?.pendingRepoConfig, model.receipt == nil, let url = URL(string: pending.url) {
                 Link(L.t("native_repo_pending_pr", String(pending.number)), destination: url)
             }
-            if let error = model.error { Text(verbatim: error).foregroundStyle(SessionListStyle.red) }
+            if let error = model.error, model.saveBar == .hidden { Text(verbatim: error).foregroundStyle(SessionListStyle.red) }
             Button(L.t("native_repo_reload")) { Task { await model.load() } }.disabled(model.busy)
         }
         .sessionFont().scrollContentBackground(.hidden).background(SessionListStyle.background)
         .tint(SessionListStyle.amber).navigationTitle(model.slug)
+        .safeAreaInset(edge: .bottom, spacing: 0) { saveBar }
         .task { await model.load() }
         .sheet(isPresented: $confirming) { confirmation }
         .sheet(isPresented: $resolving) { IOSRepoResolutionSheet(model: model, merging: true) }
@@ -135,11 +129,13 @@ struct IOSRepoSettingsView: View {
                     Text(verbatim: IOSReviewFeedbackSettings.modeName(mode)).tag(mode)
                 }
             }
+            savedNote("reviewFeedbackMode")
             Text(L.t("reposettings_review_feedback_desc")).font(.caption).foregroundStyle(.secondary)
             IOSReviewResolveToggle(isOn: model.draft?.rules.reviewFeedbackResolve ?? false) {
                 model.draft?.rules.reviewFeedbackResolve = $0
             }
                 .disabled(model.draft?.rules.reviewFeedbackMode == "off")
+            savedNote("reviewFeedbackResolve")
             Text(L.t("reposettings_review_resolve_desc")).font(.caption).foregroundStyle(.secondary)
             Text(L.t("reposettings_review_bots_name")).font(.subheadline)
             IOSReviewFeedbackBotsEditor(bots: model.draft?.rules.reviewFeedbackBots ?? IOSReviewFeedbackSettings.presetBots,
@@ -147,6 +143,7 @@ struct IOSRepoSettingsView: View {
                     model.draft?.rules.reviewFeedbackBots = bots
                     return true
                 }
+            savedNote("reviewFeedbackBots")
         }.disabled(model.busy || model.writerID == nil)
     }
 
@@ -155,6 +152,12 @@ struct IOSRepoSettingsView: View {
             .accessibilityAddTraits(.isHeader)
     }
     private func rule(_ title: StaticString, _ key: WritableKeyPath<RepoRules, Bool>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ruleToggle(title, key)
+            savedNote(title: title)
+        }
+    }
+    private func ruleToggle(_ title: StaticString, _ key: WritableKeyPath<RepoRules, Bool>) -> some View {
         Toggle(L.t(title), isOn: Binding(get: { model.draft?.rules[keyPath: key] ?? false },
                                         set: { value in
                                             model.draft?.rules[keyPath: key] = value
@@ -169,7 +172,78 @@ struct IOSRepoSettingsView: View {
             TextField(L.t(title), text: Binding(get: { model.draft?.rules[keyPath: key] ?? "" },
                                               set: { model.draft?.rules[keyPath: key] = $0 }))
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
+            savedNote(title: title)
         }.disabled(model.busy)
+    }
+    /// A row's title is the same catalog entry `fieldName` maps its rule key to.
+    private func savedNote(title: StaticString) -> some View {
+        savedNote(model.changes.first { Self.fieldName($0.id) == L.t(title) }?.id ?? "")
+    }
+    /// Under a changed rule: its saved value, so the draft never hides what is committed.
+    @ViewBuilder private func savedNote(_ field: String) -> some View {
+        if let before = model.savedValue(field) {
+            Text(verbatim: L.t("automation_layers_saved_value", Self.fieldName(field), display(before, field: field)))
+                .font(.footnote).foregroundStyle(SessionListStyle.amber)
+                .accessibilityIdentifier("repo-rule-saved-\(field)")
+        }
+    }
+    /// The bar that keeps pending rule edits, the one save path and the last outcome in view.
+    @ViewBuilder private var saveBar: some View {
+        switch model.saveBar {
+        case .hidden: EmptyView()
+        case .pending(let count):
+            barChrome(pending: true) {
+                Label {
+                    Text(verbatim: L.t("automation_layers_pending_count", String(count)))
+                } icon: { Circle().fill(SessionListStyle.amber).frame(width: 8, height: 8) }
+                    .fontWeight(.semibold).foregroundStyle(SessionListStyle.amber)
+                if model.writerID == nil {
+                    Text(L.t("native_repo_no_writer")).font(.footnote).foregroundStyle(SessionListStyle.muted)
+                }
+                if let error = model.error {
+                    Text(verbatim: error).font(.footnote).foregroundStyle(SessionListStyle.red)
+                }
+                HStack(spacing: 10) {
+                    Button(L.t("automation_layers_review")) { confirming = true }
+                        .buttonStyle(IOSPlanButtonStyle())
+                        .disabled(model.busy || model.writerID == nil)
+                        .accessibilityIdentifier("repo-rules-review")
+                    if model.busy { ProgressView() }
+                }
+            }
+        case .saved:
+            barChrome(pending: false) {
+                if let pending = model.receipt?.pendingRepoConfig {
+                    Text(L.t("automation_layers_saved_pr"))
+                    if let url = URL(string: pending.url) {
+                        Link(L.t("native_repo_pending_pr", String(pending.number)), destination: url)
+                    }
+                } else {
+                    Text(verbatim: L.t("automation_layers_saved", String((model.receipt?.repoConfigCommit ?? "").prefix(12))))
+                }
+                if model.receipt?.notifications.contains(where: { !$0.ok }) == true {
+                    Text(L.t("automation_layers_notify")).font(.footnote).foregroundStyle(SessionListStyle.muted)
+                }
+                if let error = model.error {
+                    Text(verbatim: error).font(.footnote).foregroundStyle(SessionListStyle.red)
+                }
+                Button(L.t("automation_layers_dismiss")) { model.receipt = nil }.buttonStyle(IOSPlanButtonStyle())
+            }
+        }
+    }
+    private func barChrome(pending: Bool, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) { content() }
+            .sessionFont(label: true).foregroundStyle(SessionListStyle.ink).tint(SessionListStyle.amber)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(SessionListStyle.panel)
+            .overlay(alignment: .top) {
+                Rectangle().fill(pending ? SessionListStyle.amber : SessionListStyle.brightLine).frame(height: 1)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(L.t("automation_layers_bar_label"))
+            .accessibilityIdentifier("repo-rules-bar")
     }
     private var confirmation: some View {
         NavigationStack {

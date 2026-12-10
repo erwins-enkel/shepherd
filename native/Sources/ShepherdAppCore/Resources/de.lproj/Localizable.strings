@@ -80,6 +80,14 @@
 "automation_egress_hosts_wildcard_warn" = "Ein *.-Eintrag öffnet jede Subdomain dieses Hosts, auch solche, die jeder registrieren kann (etwa auf github.io). Trag wo möglich exakte Hosts ein.";
 "automation_epic_claim_release_desc" = "Nach 30 Minuten ohne Session oder PR gibt der Drain den Claim am nächsten Child des laufenden Epics frei, damit der Lauf weitergeht. Standardmäßig aus, weil jemand das Label bewusst von Hand halten kann.";
 "automation_epic_claim_release_name" = "Verwaiste Epic-Claims freigeben";
+"automation_layers_bar_label" = "Änderungen an Repo-Regeln";
+"automation_layers_dismiss" = "Ausblenden";
+"automation_layers_notify" = "Regeln gespeichert. Einige Rechner konnten noch nicht aktualisieren und verwenden weiterhin ihre zuletzt geladenen Regeln.";
+"automation_layers_pending_count" = "Ungespeicherte Regeländerungen: %1$@";
+"automation_layers_review" = "Änderungen prüfen und speichern";
+"automation_layers_saved" = "Regeln in Commit %1$@ gespeichert.";
+"automation_layers_saved_pr" = "Der Default-Branch hat den Commit abgelehnt, deshalb hat Shepherd einen Pull Request geöffnet. Bis zum Merge gelten die bisherigen Regeln.";
+"automation_layers_saved_value" = "Gespeichert: %1$@ %2$@";
 "automation_lightweight_unavailable" = "Nicht verfügbar im Lightweight-Modus";
 "automation_no_pr_ci_body" = "In diesem Repo läuft kein Workflow auf Pull Requests, also prüft nichts einen PR vor dem Merge. Auto-Merge hält seine PRs an, bis du CI einrichtest oder „Ohne CI mergen“ einschaltest.";
 "automation_no_pr_ci_title" = "Keine PR-CI";
@@ -1779,6 +1787,7 @@
 "native_repo_more_rules" = "Weitere Regeln";
 "native_repo_multiple_drain" = "Die Backlog-Abarbeitung ist auf mehreren Rechnern aktiv. Wähle den Leitrechner: Nach dem Speichern arbeitet nur dieser Rechner den Backlog ab.";
 "native_repo_no_leader" = "Kein Leitrechner";
+"native_repo_no_writer" = "Kein erreichbarer Rechner kann die Regeln speichern. Deine Änderungen bleiben hier, bis einer online ist.";
 "native_repo_not_shared" = "Noch nicht geteilt";
 "native_repo_off" = "Aus";
 "native_repo_offline" = "Offline · übernimmt Regeln nach erneuter Verbindung";

@@ -80,6 +80,14 @@
 "automation_egress_hosts_wildcard_warn" = "A *. entry opens every subdomain of that host, including ones anyone can register (such as on github.io). List exact hosts where you can.";
 "automation_epic_claim_release_desc" = "After 30 minutes with no session or PR, the drain releases the claim on the running epic's next child so the run continues. Off by default because a person may hold the label by hand.";
 "automation_epic_claim_release_name" = "Release orphaned epic claims";
+"automation_layers_bar_label" = "Repository rule changes";
+"automation_layers_dismiss" = "Dismiss";
+"automation_layers_notify" = "Rules saved. Some machines could not refresh yet; they still use their last fetched rules.";
+"automation_layers_pending_count" = "Unsaved rule changes: %1$@";
+"automation_layers_review" = "Review and save changes";
+"automation_layers_saved" = "Rules saved in commit %1$@.";
+"automation_layers_saved_pr" = "The default branch refused the commit, so Shepherd opened a pull request. The current rules apply until it merges.";
+"automation_layers_saved_value" = "Saved: %1$@ %2$@";
 "automation_lightweight_unavailable" = "Unavailable in lightweight mode";
 "automation_no_pr_ci_body" = "No workflow runs on pull requests in this repo, so nothing checks a PR before it merges. Auto-merge holds its PRs until you set up CI or turn on Merge without CI.";
 "automation_no_pr_ci_title" = "No PR CI";
@@ -1779,6 +1787,7 @@
 "native_repo_more_rules" = "More rules";
 "native_repo_multiple_drain" = "Backlog processing is enabled on several machines. Choose the Leitrechner: only that machine will process the backlog after saving.";
 "native_repo_no_leader" = "No lead machine";
+"native_repo_no_writer" = "No reachable machine can save the rules. Your changes stay here until one is online.";
 "native_repo_not_shared" = "Not shared yet";
 "native_repo_off" = "Off";
 "native_repo_offline" = "Offline · adopts rules after reconnecting";

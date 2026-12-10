@@ -7,6 +7,11 @@ export interface PromptExperimentCopy {
   hint: () => string;
   /** The tooltip's "What changes" section. */
   changes: () => string;
+  /** Replaces the tooltip's generic "Who gets which prompt" text, for an experiment that enrolls
+   *  only some sessions. */
+  arms?: () => string;
+  /** Replaces the tooltip's generic "Reading the result" text. */
+  results?: () => string;
 }
 
 export const PROMPT_EXPERIMENT_COPY: Record<string, PromptExperimentCopy> = {
@@ -19,6 +24,13 @@ export const PROMPT_EXPERIMENT_COPY: Record<string, PromptExperimentCopy> = {
     label: () => m.settings_prompt_experiment_boosters_label(),
     hint: () => m.settings_prompt_experiment_boosters_hint(),
     changes: () => m.settings_prompt_experiment_boosters_changes(),
+  },
+  "superpowers-off-attended": {
+    label: () => m.settings_prompt_experiment_superpowers_label(),
+    hint: () => m.settings_prompt_experiment_superpowers_hint(),
+    changes: () => m.settings_prompt_experiment_superpowers_changes(),
+    arms: () => m.settings_prompt_experiment_superpowers_arms(),
+    results: () => m.settings_prompt_experiment_superpowers_results(),
   },
 };
 

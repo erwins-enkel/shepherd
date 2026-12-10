@@ -1635,17 +1635,18 @@ test("PATCH promptExperiments toggles one experiment, persists it, and GET lists
   const get = async () =>
     (await (await app.fetch(new Request("http://x/api/settings"))).json()).promptExperiments;
   const boosters = { id: "boosters", enabled: false };
-  expect(await get()).toEqual([{ id: "self-review", enabled: false }, boosters]);
+  const sp = { id: "superpowers-off-attended", enabled: false };
+  expect(await get()).toEqual([{ id: "self-review", enabled: false }, boosters, sp]);
   for (const enabled of [true, false]) {
     const res = await put(app, { promptExperiments: { id: "self-review", enabled } });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      promptExperiments: [{ id: "self-review", enabled }, boosters],
+      promptExperiments: [{ id: "self-review", enabled }, boosters, sp],
     });
     expect(store.getSetting("promptExperiments")).toBe(
       JSON.stringify(enabled ? ["self-review"] : []),
     );
-    expect(await get()).toEqual([{ id: "self-review", enabled }, boosters]);
+    expect(await get()).toEqual([{ id: "self-review", enabled }, boosters, sp]);
   }
 });
 

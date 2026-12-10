@@ -21,10 +21,20 @@ import { createHash } from "node:crypto";
  *  clause from the engineering posture. `boosters`: de-boost the spawn directives and the session's
  *  critic and plan-reviewer prompts (ALL-CAPS emphasis lowered, a few rules gain their reason —
  *  src/prompt-deboost.ts); the untrusted-content boundary and steer-provenance notice stay as
- *  written. */
-export const PROMPT_EXPERIMENTS = ["self-review", "boosters"] as const;
+ *  written. `superpowers-off-attended`: switch the operator's superpowers plugin (its SessionStart
+ *  "you MUST invoke a skill" booster and its skills) off in an attended Claude spawn; see
+ *  docs/research/attended-plugin-context-2026-12-09.md. */
+export const PROMPT_EXPERIMENTS = ["self-review", "boosters", "superpowers-off-attended"] as const;
 
 export type PromptExperimentId = (typeof PROMPT_EXPERIMENTS)[number];
+
+/** Experiments that enroll at their own spawn site, behind an eligibility check, instead of in the
+ *  generic every-fresh-Claude-spawn enrollment. `superpowers-off-attended` only applies where the
+ *  plugin would otherwise load (an untrimmed spawn with superpowers on), so enrolling every spawn
+ *  would put sessions it cannot change into both arms. */
+export const SITE_ENROLLED_EXPERIMENTS: readonly PromptExperimentId[] = [
+  "superpowers-off-attended",
+];
 
 export type PromptExperimentArm = "control" | "treatment";
 

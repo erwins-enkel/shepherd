@@ -13151,7 +13151,10 @@
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientReviewFeedbackTests.swift\",\"ShepherdClientReviewFeedbackTests\",\"writeFailuresThrowAndDoNotRetry() async throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"mirroredIDsDoNotLeakIntoLocalSessions()\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"reconnectIsObservedWhileEarlierReadIsSuspended() async throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"rapidReconnectReloadsWhenIntermediateStateIsCoalesced() async\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"rapidReconnectReloadsWhenIntermediateStateIsCoalesced() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"mirroredSnapshotSeedsHostAndFailedHostReadKeepsEntries() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"mirroredFrameDuringReadWinsIncludingClear() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ReviewFeedbackModelTests.swift\",\"ReviewFeedbackModelTests\",\"remoteSessionsTriggersMirroredReread() async\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",

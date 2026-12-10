@@ -6,8 +6,9 @@ import Testing
 struct ShepherdClientReviewFeedbackTests {
     @Test func pendingAndDismissUseContractRoutes() async throws {
         let server = FakeShepherdServer(); defer { server.tearDown() }
-        server.on("GET", "/api/review-feedback/pending") { _ in
-            FakeResponse(body: Data(#"{"a":{"items":[],"autoPaused":true}}"#.utf8))
+        server.on("GET", "/api/review-feedback/pending") { request in
+            #expect(request.query == "host=mac")
+            return FakeResponse(body: Data(#"{"a":{"items":[],"autoPaused":true}}"#.utf8))
         }
         server.on("POST", "/api/sessions/a/review-feedback/dismiss") { request in
             let body = try #require(request.body)
@@ -15,7 +16,7 @@ struct ShepherdClientReviewFeedbackTests {
             return FakeResponse(body: Data(#"{"ok":true}"#.utf8))
         }
         let client = try ShepherdClientMergeTests().client(server)
-        #expect(try await client.pendingReviewFeedback()["a"]?.autoPaused == true)
+        #expect(try await client.pendingReviewFeedback(host: "mac")["a"]?.autoPaused == true)
         try await client.dismissReviewFeedback(sessionID: "a", ids: ["rc:1"])
         #expect(server.requests().map(\.method) == ["GET", "POST"])
     }

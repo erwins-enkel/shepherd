@@ -20,6 +20,55 @@ struct ReviewFeedbackModelTests {
         return .unknown(name: "session:review-feedback", payload: Data("{\"id\":\"\(id)\",\"pending\":\(items),\"autoPaused\":\(paused)}".utf8))
     }
 
+    @Test func mirroredSnapshotSeedsHostAndFailedHostReadKeepsEntries() async {
+        var fail = false
+        let model = ReviewFeedbackModel(read: { throw URLError(.notConnectedToInternet) },
+            readRemote: { fail ? [:] : ["mac": ["a": Pending(items: [], autoPaused: true)]] })
+        defer { model.teardown() }
+        #expect(await settle { model.remote["mac"]?["a"] != nil })
+        #expect(model.pending.isEmpty)
+        fail = true
+        await model.refresh()
+        #expect(model.autoPaused(for: "a", host: "mac"))
+        fail = false
+        // A successful host snapshot replaces its old list, including event-only entries.
+        let host = SessionHost(instanceId: "mac", name: "Mac", platform: .init(known: .macos))
+        model.apply(.mirrored(host: host, event: frame("removed")))
+        await model.refresh()
+        #expect(model.remote["mac"]?["removed"] == nil)
+    }
+
+    @Test func mirroredFrameDuringReadWinsIncludingClear() async {
+        let gate = FeedbackReadGate()
+        let model = ReviewFeedbackModel(read: { [:] }, readRemote: { ["mac": await gate.read()] })
+        defer { model.teardown() }
+        #expect(await settle { gate.waiters.count == 1 })
+        let host = SessionHost(instanceId: "mac", name: "Mac", platform: .init(known: .macos))
+        model.apply(.mirrored(host: host, event: frame()))
+        model.apply(.mirrored(host: host, event: frame("cleared", item: nil)))
+        gate.release(["a": Pending(items: [], autoPaused: true),
+                      "cleared": Pending(items: [], autoPaused: true),
+                      "other": Pending(items: [], autoPaused: true)])
+        #expect(await settle { model.autoPaused(for: "other", host: "mac") })
+        #expect(model.items(for: "a", host: "mac").map(\.id) == ["rc:1"])
+        #expect(model.remote["mac"]?["cleared"] == nil)
+        #expect(model.pending.isEmpty)
+    }
+
+    @Test func remoteSessionsTriggersMirroredReread() async {
+        var reads = 0
+        let (events, signal) = AsyncStream<ServerEvent>.makeStream()
+        let model = ReviewFeedbackModel(read: { [:] }, readRemote: {
+            reads += 1
+            return ["mac": ["a": Pending(items: [], autoPaused: reads > 1)]]
+        }, events: events)
+        defer { model.teardown(); signal.finish() }
+        #expect(await settle { reads == 1 })
+        signal.yield(.unknown(name: "remote:sessions", payload: Data("{}".utf8)))
+        #expect(await settle { model.autoPaused(for: "a", host: "mac") })
+        #expect(reads == 2)
+    }
+
     @Test func bootstrapLoadsPending() async {
         let model = ReviewFeedbackModel(read: { ["a": Pending(items: [], autoPaused: true)] })
         defer { model.teardown() }

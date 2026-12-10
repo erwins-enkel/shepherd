@@ -49,8 +49,8 @@ struct IOSReviewFeedbackSheet: View {
                     if model.autoPaused(for: session.id, host: session.host?.instanceId) {
                         Text(L.t("reviewfeedback_paused_note")).foregroundStyle(SessionListStyle.amber)
                     }
-                    if let git = MergeInputs.git(app)[session.id], let url = IOSPulseActions.safeRunURL(git.url) {
-                        Link(git.number.map { "PR #\($0)" } ?? L.t("reviewfeedback_kind_review"), destination: url)
+                    if let git = MergeInputs.git(app)[session.id], let url = IOSPulseActions.safeRunURL(git.url), let number = git.number {
+                        Link("PR #\(number)", destination: url)
                     }
                 }
                 Section {

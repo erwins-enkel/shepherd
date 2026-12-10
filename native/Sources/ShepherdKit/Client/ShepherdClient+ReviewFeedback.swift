@@ -9,11 +9,10 @@ extension Components.Schemas.ReviewFeedbackItem.KindPayload: OpenEnum {}
 extension Components.Schemas.ReviewFeedbackItem.ReviewStatePayload: OpenEnum {}
 
 extension ShepherdClient {
-    /// Local snapshot only: the current contract has no host query. Mirrored feedback comes
-    /// from validated relayed frames, and must not be replaced by this map.
-    public func pendingReviewFeedback() async throws -> [String: ReviewFeedbackPending] {
+    /// Pending feedback owned by the local server or a connected mirrored machine.
+    public func pendingReviewFeedback(host: String? = nil) async throws -> [String: ReviewFeedbackPending] {
         do {
-            switch try await generated.listPendingReviewFeedback(.init()) {
+            switch try await generated.listPendingReviewFeedback(.init(query: .init(host: host))) {
             case .ok(let ok): return try ok.body.json.additionalProperties
             case .unauthorized: throw ShepherdError.unauthenticated
             case .undocumented(let status, let payload):

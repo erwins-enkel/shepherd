@@ -10,6 +10,8 @@ public final class ReviewFeedbackModel: AppExtension {
     public private(set) var remote: [String: [String: ReviewFeedbackPending]] = [:]
     private(set) var observedConnection: ConnectionState?
     @ObservationIgnored private let read: @MainActor () async throws -> [String: ReviewFeedbackPending]
+    @ObservationIgnored private let readRemote: @MainActor () async -> [String: [String: ReviewFeedbackPending]]
+    @ObservationIgnored private var remoteEventIDs: [String: Set<String>] = [:]
     @ObservationIgnored private var tornDown = false
     @ObservationIgnored private var readSequence = 0
     @ObservationIgnored private var eventIDs: Set<String> = []
@@ -21,13 +23,29 @@ public final class ReviewFeedbackModel: AppExtension {
 
     public convenience init(store: SessionStore, app: AppModel) {
         self.init(read: { try await store.client.pendingReviewFeedback() },
+            readRemote: {
+                let hosts = Set(store.remoteSessions.filter {
+                    $0.connection?.state.known == .connected
+                }.compactMap { $0.host?.instanceId })
+                let client = store.client
+                return await withTaskGroup(of: (String, [String: ReviewFeedbackPending]?).self) { group in
+                    for host in hosts {
+                        group.addTask { (host, try? await client.pendingReviewFeedback(host: host)) }
+                    }
+                    var snapshots: [String: [String: ReviewFeedbackPending]] = [:]
+                    for await (host, snapshot) in group { snapshots[host] = snapshot }
+                    return snapshots
+                }
+            },
             connection: ConnectionSource(read: { [weak store] in store?.connection }, abandon: {}),
             events: store.events(includeMirrored: true))
     }
 
     init(read: @escaping @MainActor () async throws -> [String: ReviewFeedbackPending],
+         readRemote: @escaping @MainActor () async -> [String: [String: ReviewFeedbackPending]] = { [:] },
          connection: ConnectionSource? = nil, events: AsyncStream<ServerEvent>? = nil) {
         self.read = read
+        self.readRemote = readRemote
         if let events {
             tap = Task { [weak self] in
                 for await event in events {
@@ -58,6 +76,25 @@ public final class ReviewFeedbackModel: AppExtension {
         readSequence &+= 1
         let sequence = readSequence
         eventIDs.removeAll()
+        remoteEventIDs.removeAll()
+        async let local: Void = refreshLocal(sequence: sequence)
+        async let mirrored: Void = refreshRemote(sequence: sequence)
+        _ = await (local, mirrored)
+    }
+
+    private func refreshRemote(sequence: Int) async {
+        let snapshots = await readRemote()
+        guard !tornDown, !Task.isCancelled, sequence == readSequence else { return }
+        // Missing hosts represent failed reads and retain their previous entries. Successful
+        // empty snapshots clear a host; relayed updates, including clears, always win.
+        for (host, snapshot) in snapshots {
+            var loaded = snapshot
+            for id in remoteEventIDs[host] ?? [] { loaded[id] = remote[host]?[id] }
+            remote[host] = loaded.isEmpty ? nil : loaded
+        }
+    }
+
+    private func refreshLocal(sequence: Int) async {
         do {
             var loaded = try await read()
             guard !tornDown, !Task.isCancelled, sequence == readSequence else { return }
@@ -68,13 +105,19 @@ public final class ReviewFeedbackModel: AppExtension {
     }
 
     func apply(_ event: ServerEvent) {
-        guard !tornDown,
-              case .unknown(let name, let payload) = event.sessionPresentationEvent,
+        guard !tornDown else { return }
+        if case .unknown("remote:sessions", _) = event.sessionPresentationEvent {
+            bootstrap?.cancel()
+            bootstrap = Task { [weak self] in await self?.refresh() }
+            return
+        }
+        guard case .unknown(let name, let payload) = event.sessionPresentationEvent,
               name == "session:review-feedback", let payload,
               let frame = try? JSONDecoder().decode(Components.Schemas.SessionReviewFeedbackEvent.self, from: payload) else { return }
         let entry: ReviewFeedbackPending? = frame.pending.isEmpty && !frame.autoPaused
             ? nil : .init(items: frame.pending, autoPaused: frame.autoPaused)
         if case .mirrored(let host, _) = event {
+            remoteEventIDs[host.instanceId, default: []].insert(frame.id)
             var entries = remote[host.instanceId] ?? [:]
             entries[frame.id] = entry
             remote[host.instanceId] = entries.isEmpty ? nil : entries
@@ -122,6 +165,6 @@ public final class ReviewFeedbackModel: AppExtension {
         signal?.finish(); signal = nil
         watcher?.cancel(); watcher = nil
         reconnectRead?.cancel(); reconnectRead = nil
-        pending.removeAll(); remote.removeAll(); eventIDs.removeAll()
+        pending.removeAll(); remote.removeAll(); eventIDs.removeAll(); remoteEventIDs.removeAll()
     }
 }

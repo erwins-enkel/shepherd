@@ -15248,6 +15248,12 @@ paths:
   /api/review-feedback/pending:
     get:
       operationId: listPendingReviewFeedback
+      parameters:
+        - name: host
+          in: query
+          description: Registered machine instance ID, or local (default). Unknown or restricted machines return 404; unreachable machines return 502.
+          schema:
+            type: string
       description: Every session's pending PR review feedback (#4126), keyed by session id; sessions with nothing pending are absent. Bootstrap for session:review-feedback. A repository-scoped token sees only its repositories' sessions.
       responses:
         "200":

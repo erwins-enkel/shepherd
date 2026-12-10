@@ -9876,5 +9876,15 @@
   "native_ios_clearmerged_preview_failed": "Shepherd konnte {servers} nicht auf laufende Prozesse prüfen. Hintergrundprozesse dieser Sessions laufen daher möglicherweise weiter.",
   "native_ios_ask_strip_title": "{agent} stellt {count} Frage(n)",
   "native_ios_codex_questions_open": "Fragen öffnen · {key}",
-  "native_ios_codex_questions_open_a11y": "Codex-Fragen im Terminal öffnen"
+  "native_ios_codex_questions_open_a11y": "Codex-Fragen im Terminal öffnen",
+  "native_ios_claudereview_explain": "So funktioniert es",
+  "native_ios_claudereview_tip_summary": "Auf einem Commit, der bereits einen Claude-Code-Review-Check trägt — laufend oder fertig —, startet Shepherd keinen Kritiker. Für GitHub-Repos mit Anthropics Claude Ship.",
+  "native_ios_claudereview_tip_cost_label": "Review-Kosten",
+  "native_ios_claudereview_tip_cost": "Derselbe Code wird nicht zweimal geprüft und bezahlt. Die Findings von Code Review kommen als PR-Review-Kommentare und erreichen den Agenten über das PR-Review-Feedback.",
+  "native_ios_claudereview_tip_merge_label": "Merge-Freigabe",
+  "native_ios_claudereview_tip_merge": "Voller Auto-Merge, die Drain und der Autopilot warten auf den Code-Review-Check statt auf ein Kritiker-Urteil: Erfolg oder neutral gibt den PR frei, laufend oder fehlgeschlagen hält ihn. Ein fehlendes Kritiker-Urteil ist dort erwartet, kein Fehler.",
+  "native_ios_claudereview_tip_fallback_label": "Commits ohne den Check",
+  "native_ios_claudereview_tip_fallback": "Code Review läuft nur einmal pro PR oder ist nicht installiert. Commits ohne seinen Check bekommen weiterhin den Kritiker, sobald die CI grün ist.",
+  "native_ios_claudereview_tip_requires_label": "Voraussetzungen",
+  "native_ios_claudereview_tip_requires": "Standardmäßig aus. Funktioniert nur, solange der Kritiker an ist. Eine Draft-Freigabe allein durch den Kritiker lässt sich damit nicht kombinieren; nutze „Mensch“ oder „Mensch oder Kritiker“."
 }

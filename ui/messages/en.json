@@ -9876,5 +9876,15 @@
   "native_ios_clearmerged_preview_failed": "Shepherd couldn't check {servers} for running processes, so background processes from these sessions may survive.",
   "native_ios_ask_strip_title": "{agent} is asking {count} question(s)",
   "native_ios_codex_questions_open": "Open questions · {key}",
-  "native_ios_codex_questions_open_a11y": "Open the Codex questions in the terminal"
+  "native_ios_codex_questions_open_a11y": "Open the Codex questions in the terminal",
+  "native_ios_claudereview_explain": "How it works",
+  "native_ios_claudereview_tip_summary": "On a commit that already carries a Claude Code Review check, running or finished, Shepherd starts no Critic run. For GitHub repos running Anthropic's Claude Ship.",
+  "native_ios_claudereview_tip_cost_label": "Review cost",
+  "native_ios_claudereview_tip_cost": "The same code isn't reviewed and paid for twice. Code Review's findings arrive as PR review comments and reach the agent through PR review feedback.",
+  "native_ios_claudereview_tip_merge_label": "Merge approval",
+  "native_ios_claudereview_tip_merge": "Full auto-merge, the drain and autopilot wait for the Code Review check instead of a Critic verdict: success or neutral clears the PR, running or failed holds it. A missing Critic verdict is expected there, not an error.",
+  "native_ios_claudereview_tip_fallback_label": "Commits without the check",
+  "native_ios_claudereview_tip_fallback": "Code Review runs once per PR or may not be installed. Commits without its check still get the Critic once CI is green.",
+  "native_ios_claudereview_tip_requires_label": "Requirements",
+  "native_ios_claudereview_tip_requires": "Off by default. Works only while the Critic is on. A Draft sign-off by the Critic alone can't be combined with it; use Human or Human or Critic."
 }

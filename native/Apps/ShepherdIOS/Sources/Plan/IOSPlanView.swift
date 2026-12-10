@@ -54,6 +54,7 @@ struct IOSPlanBody: View {
             if let note = actions.chip.iosStatus(stalled: actions.stalled) {
                 Text(verbatim: note).foregroundStyle(SessionListStyle.muted)
             }
+            if let goal = IOSGoalChip(session: actions.session) { goalNote(goal) }
             if !presentation.access.allowed {
                 Text(verbatim: L.t("native_ios_plan_readonly")).foregroundStyle(SessionListStyle.muted)
                     .accessibilityIdentifier("plan-readonly")
@@ -107,6 +108,19 @@ struct IOSPlanBody: View {
             Button(L.t("planpanel_go")) { Task { await actions.release() } }
             Button(L.t("common_cancel"), role: .cancel) { actions.cancelConfirmation() }
         } message: { Text(verbatim: actions.confirmationMessage) }
+    }
+
+    /// #3782: the held/active goal with its condition; Go below stays the only way to arm it.
+    private func goalNote(_ goal: IOSGoalChip) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: goal.label(compact: false)).sessionFont(label: true)
+                .foregroundStyle(SessionListStyle.muted)
+            Text(verbatim: goal.condition)
+            Text(verbatim: goal.summary + " " + goal.nextStep).foregroundStyle(SessionListStyle.muted)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(goal.accessibilityLabel + ". " + goal.summary + " " + goal.nextStep)
+        .accessibilityIdentifier("plan-goal")
     }
 
     private var environments: some View {

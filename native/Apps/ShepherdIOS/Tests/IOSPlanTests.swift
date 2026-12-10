@@ -70,6 +70,27 @@ final class IOSPlanTests: XCTestCase {
         XCTAssertFalse(IOSPlanPresentation.opensPlan(session: s, gate: nil, questionsUnanswered: false))
     }
 
+    func testGoalChipNamesConditionAndWhatGoDoes() {
+        var s = session()
+        s.goalCondition = " tests pass "
+        s.goalState = .init(known: .held)
+        let held = IOSGoalChip(session: s)
+        XCTAssertEqual(held, .held(condition: "tests pass"))
+        XCTAssertEqual(held?.label(compact: false), L.t("goalchip_label_held"))
+        XCTAssertEqual(held?.accessibilityLabel, L.t("goalchip_aria_held", "tests pass"))
+        XCTAssertEqual(held?.nextStep, L.t("goalchip_tip_on_go_body"))
+        // Go arms the goal server-side; the session:goal push flips the chip to active.
+        s.planPhase = .init(known: .executing)
+        s.goalState = .init(known: .active)
+        let active = IOSGoalChip(session: s)
+        XCTAssertEqual(active, .active(condition: "tests pass"))
+        XCTAssertEqual(active?.label(compact: false), L.t("goalchip_label"))
+        XCTAssertEqual(active?.nextStep, L.t("goalchip_tip_what_it_does_body"))
+        s.goalCondition = nil
+        s.goalState = nil
+        XCTAssertNil(IOSGoalChip(session: s))
+    }
+
     func testReadyAndStalledGatesOpenPlanWithoutQuestions() {
         XCTAssertTrue(IOSPlanPresentation.opensPlan(session: session(), gate: gate(), questionsUnanswered: false))
         var stalled = gate(approved: false)

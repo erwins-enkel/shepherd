@@ -498,6 +498,14 @@
 "gitrail_review_skipped" = "Prüfung nicht gestartet – Bedingungen geändert oder läuft bereits.";
 "gitrail_status_failed" = "PR-Status nicht verfügbar";
 "gloss_cold_cache_term" = "kalter Cache";
+"goalchip_aria_active" = "Ziel aktiv: %1$@";
+"goalchip_aria_held" = "Ziel wartet auf dein Los: %1$@";
+"goalchip_label" = "Ziel";
+"goalchip_label_held" = "Ziel · wartet";
+"goalchip_tip_active_summary" = "In dieser Session läuft ein /goal, dessen Bedingung noch nicht erfüllt ist.";
+"goalchip_tip_held_summary" = "Diese Session hat ein /goal, aber Shepherd hält es zurück, solange das Plan-Gate plant.";
+"goalchip_tip_on_go_body" = "Shepherd aktiviert das Ziel, sobald der Plan freigegeben ist. Ab dann arbeitet der Agent, bis die Bedingung erfüllt ist.";
+"goalchip_tip_what_it_does_body" = "Statt nach einem Turn anzuhalten, arbeitet der Agent weiter, bis die Bedingung erfüllt ist.";
 "guardtl_divider" = "Danach, per Repo-Einstellung";
 "guardtl_head_nogate_auto" = "Diese Aufgabe: Shepherd zieht ohne Rückfragen durch";
 "guardtl_head_nogate_auto_codex" = "Diese Aufgabe: Shepherd macht ohne Rückfrage weiter — sobald die Codex-Unterhaltung zugeordnet ist";

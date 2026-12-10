@@ -820,6 +820,31 @@ struct SessionStoreTests {
     #expect(store.sessions.count == 1)
   }
 
+  @Test func goalPushHoldsArmsAndClearsTheSessionGoal() async throws {
+    let server = FakeShepherdServer()
+    defer { server.tearDown() }
+    try stubBootstrap(server, sessions: [Fixtures.session(id: "a")])
+    let store = try makeStore(server)
+    try await store.bootstrap()
+    func push(_ json: String) {
+      store.apply(.unknown(name: "session:goal", payload: Data(json.utf8)))
+    }
+    push(#"{"id":"a","goalCondition":"tests pass","goalState":"held"}"#)
+    #expect(store.session(id: "a")?.goalCondition == "tests pass")
+    #expect(store.session(id: "a")?.goalState?.known == .held)
+    push(#"{"id":"a","goalCondition":"tests pass","goalState":"active"}"#)
+    #expect(store.session(id: "a")?.goalState?.known == .active)
+    #expect(store.session(id: "a")?.name == "session")
+    push(#"{"id":"a","goalCondition":"tests pass","goalState":"parked"}"#)
+    #expect(store.session(id: "a")?.goalState?.known == nil)
+    #expect(store.session(id: "a")?.goalState?.rawValue == "parked")
+    push(#"{"id":"a","goalCondition":null,"goalState":null}"#)
+    #expect(store.session(id: "a")?.goalCondition == nil)
+    #expect(store.session(id: "a")?.goalState == nil)
+    push(#"{"id":"missing","goalCondition":"x","goalState":"held"}"#)
+    #expect(store.sessions.count == 1)
+  }
+
   @Test("session:status patches status without clobbering the scratchpad flag")
   func applyStatusKeepsScratchpadFlag() async throws {
     let server = FakeShepherdServer()

@@ -498,6 +498,14 @@
 "gitrail_review_skipped" = "Review not started — conditions changed or one's already running.";
 "gitrail_status_failed" = "PR status unavailable";
 "gloss_cold_cache_term" = "cold cache";
+"goalchip_aria_active" = "Goal active: %1$@";
+"goalchip_aria_held" = "Goal held until Go: %1$@";
+"goalchip_label" = "Goal";
+"goalchip_label_held" = "Goal · held";
+"goalchip_tip_active_summary" = "A /goal is running in this session and its condition is not met yet.";
+"goalchip_tip_held_summary" = "This session has a /goal, but Shepherd keeps it back while the plan gate is planning.";
+"goalchip_tip_on_go_body" = "Shepherd arms the goal as the plan is released. From then on the agent works until the condition holds.";
+"goalchip_tip_what_it_does_body" = "Instead of stopping after a turn, the agent keeps working until the condition holds.";
 "guardtl_divider" = "After that, per repo setting";
 "guardtl_head_nogate_auto" = "This task: Shepherd carries on without asking";
 "guardtl_head_nogate_auto_codex" = "This task: Shepherd carries on without asking — once the Codex conversation is identified";

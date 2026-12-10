@@ -44,6 +44,9 @@ enum IOSSessionListPresentation {
         if let label = planChip.iosLabel {
             badges.append(.init(id: "plan", text: label, tint: planChip.iosBadgeTint))
         }
+        if let goal = IOSGoalChip(session: session) {
+            badges.append(.init(id: "goal", text: goal.label(compact: true), tint: .gray))
+        }
         if (questionsUnanswered && session.planPhase?.known == .planning) || session.autopilotPaused || block?.shape.known == .yesNo {
             badges.append(.init(id: "answer", text: L.t("hold_cta_answer"), tint: .blue))
         }

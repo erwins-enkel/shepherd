@@ -8576,6 +8576,144 @@
         }
       }
     },
+    "goalchip_aria_active": {
+      "comment": "%1$@ = condition",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel aktiv: %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goal active: %1$@"
+          }
+        }
+      }
+    },
+    "goalchip_aria_held": {
+      "comment": "%1$@ = condition",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel wartet auf dein Los: %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goal held until Go: %1$@"
+          }
+        }
+      }
+    },
+    "goalchip_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goal"
+          }
+        }
+      }
+    },
+    "goalchip_label_held": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel · wartet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goal · held"
+          }
+        }
+      }
+    },
+    "goalchip_tip_active_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In dieser Session läuft ein /goal, dessen Bedingung noch nicht erfüllt ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A /goal is running in this session and its condition is not met yet."
+          }
+        }
+      }
+    },
+    "goalchip_tip_held_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Session hat ein /goal, aber Shepherd hält es zurück, solange das Plan-Gate plant."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This session has a /goal, but Shepherd keeps it back while the plan gate is planning."
+          }
+        }
+      }
+    },
+    "goalchip_tip_on_go_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd aktiviert das Ziel, sobald der Plan freigegeben ist. Ab dann arbeitet der Agent, bis die Bedingung erfüllt ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd arms the goal as the plan is released. From then on the agent works until the condition holds."
+          }
+        }
+      }
+    },
+    "goalchip_tip_what_it_does_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Statt nach einem Turn anzuhalten, arbeitet der Agent weiter, bis die Bedingung erfüllt ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instead of stopping after a turn, the agent keeps working until the condition holds."
+          }
+        }
+      }
+    },
     "guardtl_divider": {
       "extractionState": "manual",
       "localizations": {

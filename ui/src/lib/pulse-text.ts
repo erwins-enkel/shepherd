@@ -269,7 +269,7 @@ function pollingSection(
   };
 }
 
-/** How to read the working row's left edge (ActivityFuse): one row per state it can show. */
+/** How to read the working row's bottom edge (ActivityFuse): one row per state it can show. */
 function activityEdgeSection(): TooltipSection {
   return {
     label: m.pulse_section_activity_edge(),
@@ -285,7 +285,7 @@ function activityEdgeSection(): TooltipSection {
 
 /** The session status panel's content: the verdict as title, what it rests on as summary, and
  *  one idea per section — a CI-polling caution, CI, history, loop check, what happens next, and
- *  (`activityEdge`: the row shows the activity fuse) how to read the row's left edge. */
+ *  (`activityEdge`: the row shows the activity fuse) how to read the row's bottom edge. */
 export function pulseExplanation(input: {
   pulse: Pulse;
   session: Session;

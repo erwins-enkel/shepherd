@@ -1104,7 +1104,7 @@ describe("UnitRow working-while-blocked (full working treatment)", () => {
   // What the FULL working treatment looks like on a row — asserted identically
   // for a raw-running session and a blocked+flagged one, so the two renders
   // can't drift apart: no pip at all (not the red "!" alarm badge) because the
-  // moving activity fuse on the left edge carries the running state, the status
+  // moving activity fuse on the bottom edge carries the running state, the status
   // word in the row's accessible description, and the typing caret.
   async function expectWorkingAffordances(root: HTMLElement) {
     await expect.element(page.getByText(m.status_blocked())).not.toBeInTheDocument();
@@ -1112,7 +1112,7 @@ describe("UnitRow working-while-blocked (full working treatment)", () => {
     expect(root.querySelector("[id^='u-act-']")?.textContent).toContain(statusWord);
     expect(root.querySelector(".pip-col .pip"), "no pip: the edge carries working").toBeNull();
     expect(root.querySelector(".car"), "typing caret present").not.toBeNull();
-    expect(root.querySelector(".unit .u-fuse"), "activity fuse on the left edge").not.toBeNull();
+    expect(root.querySelector(".unit .u-fuse"), "activity fuse on the bottom edge").not.toBeNull();
   }
 
   it("a blocked session flagged working renders identical to a raw-running one", async () => {
@@ -1161,7 +1161,7 @@ describe("UnitRow activity fuse", () => {
     ...p,
   });
 
-  it("a running row carries the fuse on its left edge and no activity line", async () => {
+  it("a running row carries the fuse on its bottom edge and no activity line", async () => {
     const { container } = await render(UnitRow, {
       session: session({ id: "run", status: "running" }),
       selected: false,
@@ -1186,6 +1186,36 @@ describe("UnitRow activity fuse", () => {
     );
     // the moving edge replaces the pip: no dot on a working row
     expect(container.querySelector(".pip-col .pip")).toBeNull();
+  });
+
+  it("lies along the row's full bottom edge, 2px tall", async () => {
+    const { container } = await render(UnitRow, {
+      session: session({ id: "geo", status: "running" }),
+      selected: false,
+      nowMs: NOW,
+      onselect: () => {},
+      activity: activity(),
+    });
+    const row = container.querySelector(".unit")!.getBoundingClientRect();
+    const fuse = container.querySelector(".u-fuse .fuse")!.getBoundingClientRect();
+    expect(fuse.height).toBeCloseTo(2);
+    expect(fuse.width).toBeCloseTo(row.width, 0);
+    expect(fuse.left).toBeCloseTo(row.left, 0);
+    expect(fuse.bottom).toBeCloseTo(row.bottom, 0);
+  });
+
+  it("keeps the selected row's bright bottom frame under the fuse track", async () => {
+    const { container } = await render(UnitRow, {
+      session: session({ id: "sel", status: "running" }),
+      selected: true,
+      nowMs: NOW,
+      onselect: () => {},
+      activity: activity(),
+    });
+    const fuse = container.querySelector<HTMLElement>(".u-fuse .fuse")!;
+    const bright = getComputedStyle(fuse).getPropertyValue("--color-line-bright").trim();
+    expect(bright).not.toBe("");
+    expect(getComputedStyle(fuse).getPropertyValue("--fuse-track").trim()).toBe(bright);
   });
 
   it("keeps the pip on rows that are not working", async () => {
@@ -1220,7 +1250,7 @@ describe("UnitRow activity fuse", () => {
       activity: activity({ lastActivityTs: failed, recentTs: [failed], recentErrTs: [failed] }),
     });
     const fill = container.querySelector(".u-fuse .fuse[data-tone='error'] .fill")!;
-    expect(getComputedStyle(fill, "::after").width).toBe("7px");
+    expect(getComputedStyle(fill, "::after").height).toBe("7px");
   });
 
   it("a resting row has no fuse and no recency in its describedby chain", async () => {

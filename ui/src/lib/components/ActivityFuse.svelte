@@ -1,18 +1,15 @@
 <script lang="ts">
   import { SWEEP_BASE_MS, type FuseState } from "#lib/fuse.js";
 
-  // The activity fuse (fuse.ts): a 3px track whose fill every agent activity refills and that
+  // The activity fuse (fuse.ts): a thin track whose fill every agent activity refills and that
   // burns down over the 8-min stall window. A light sweeps back and forth over what is left of
   // the fill: the shorter the fill, the shorter its run; the more tool calls in the last minute,
   // the faster it goes; quiet, it drifts. It rests after 60s without input, or once Shepherd
   // leaves the foreground (motion-settle, data-settle="long"), parked at the tip: only an empty
-  // fuse means stalled. Vertical (the running row's left
-  // edge) fills its parent from the bottom up; horizontal (the chat's working line) is 40px
-  // wide and fills from the left. Decorative: the caller carries the recency in text.
-  let {
-    fuse,
-    orientation = "vertical",
-  }: { fuse: FuseState; orientation?: "vertical" | "horizontal" } = $props();
+  // fuse means stalled. It fills its parent and fills from the left; the caller sizes it (the
+  // running row's bottom edge, the chat's 40px working line). A caller may set --fuse-track to
+  // recolour the bare track. Decorative: the caller carries the recency in text.
+  let { fuse }: { fuse: FuseState } = $props();
 
   let beam = $state<HTMLSpanElement>();
   // Tempo changes go through the playback rate, which keeps the light where it is. A new
@@ -26,7 +23,7 @@
 </script>
 
 <span
-  class="fuse {orientation}"
+  class="fuse"
   data-tone={fuse.tone}
   data-settle="long"
   style:--level={fuse.level}
@@ -49,28 +46,19 @@
     --band: 14px;
     position: relative;
     display: block;
-    overflow: visible;
-    pointer-events: none;
-    background: var(--color-line);
-  }
-  .vertical {
     width: 100%;
     height: 100%;
-  }
-  .horizontal {
-    display: inline-block;
-    width: 40px;
-    height: 3px;
-    vertical-align: middle;
-  }
-  .vertical[data-tone="starting"] {
-    background: repeating-linear-gradient(to top, var(--color-line) 0 3px, transparent 3px 6px);
-  }
-  .horizontal[data-tone="starting"] {
-    background: repeating-linear-gradient(to right, var(--color-line) 0 3px, transparent 3px 6px);
+    overflow: visible;
+    pointer-events: none;
+    background: var(--fuse-track, var(--color-line));
   }
   .fuse[data-tone="starting"] {
     --beam-c: var(--color-line-bright);
+    background: repeating-linear-gradient(
+      to right,
+      var(--fuse-track, var(--color-line)) 0 3px,
+      transparent 3px 6px
+    );
   }
   .fuse[data-tone="quiet"] {
     --fuse-c: var(--color-muted);
@@ -79,34 +67,21 @@
     --fuse-c: var(--color-red);
   }
 
+  /* max(2px, …): a nearly burnt fuse still shows its tip inside the track */
   .fill {
     position: absolute;
-    /* a refill grows in a beat; the drain follows the caller's 1s clock in sub-pixel steps */
-    transition:
-      height 0.25s ease-out,
-      width 0.25s ease-out;
-  }
-  .fuse[data-tone="empty"] .fill {
-    visibility: hidden;
-  }
-  /* max(2px, …): a nearly burnt fuse still shows its tip inside the track */
-  .vertical .fill {
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: max(2px, calc(var(--level) * 100%));
-  }
-  .horizontal .fill {
     top: 0;
     bottom: 0;
     left: 0;
     width: max(2px, calc(var(--level) * 100%));
+    /* a refill grows in a beat; the drain follows the caller's 1s clock in sub-pixel steps */
+    transition: width 0.25s ease-out;
+  }
+  .fuse[data-tone="empty"] .fill {
+    visibility: hidden;
   }
   /* starting: the light runs the whole dashed track; no fill, no tip */
-  .vertical[data-tone="starting"] .fill {
-    height: 100%;
-  }
-  .horizontal[data-tone="starting"] .fill {
+  .fuse[data-tone="starting"] .fill {
     width: 100%;
   }
   .fuse[data-tone="starting"] .fill::before,
@@ -123,24 +98,13 @@
   .fill::after {
     content: "";
     position: absolute;
-    background: var(--beam-c);
-  }
-  .vertical .fill::after {
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 2px;
-  }
-  .horizontal .fill::after {
     top: 0;
     right: 0;
     width: 2px;
     height: 100%;
+    background: var(--beam-c);
   }
-  .vertical[data-tone="error"] .fill::after {
-    width: 7px;
-  }
-  .horizontal[data-tone="error"] .fill::after {
+  .fuse[data-tone="error"] .fill::after {
     top: 50%;
     height: 7px;
     transform: translateY(-50%);
@@ -158,20 +122,6 @@
   .beam {
     position: absolute;
     inset: 0;
-    animation: var(--sweep) ease-in-out infinite alternate;
-  }
-  .vertical .beam {
-    background: linear-gradient(
-      to top,
-      transparent 0,
-      var(--beam-c) calc(var(--band) * 0.4),
-      var(--beam-c) calc(var(--band) * 0.6),
-      transparent var(--band)
-    );
-    transform: translateY(calc(var(--band) - 100%));
-    animation-name: fuse-sweep-v;
-  }
-  .horizontal .beam {
     background: linear-gradient(
       to right,
       transparent 0,
@@ -180,17 +130,12 @@
       transparent var(--band)
     );
     transform: translateX(calc(100% - var(--band)));
-    animation-name: fuse-sweep-h;
+    animation: fuse-sweep var(--sweep) ease-in-out infinite alternate;
   }
   .fuse[data-tone="empty"] .beam {
     animation: none;
   }
-  @keyframes fuse-sweep-v {
-    from {
-      transform: translateY(0);
-    }
-  }
-  @keyframes fuse-sweep-h {
+  @keyframes fuse-sweep {
     from {
       transform: translateX(0);
     }

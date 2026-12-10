@@ -1,5 +1,5 @@
 /** Activity fuse: one bar that every agent activity refills and that burns down over the stall
- *  window, for the running row's left edge and the chat's working line. Pure + unit-tested. */
+ *  window, for the running row's bottom edge and the chat's working line. Pure + unit-tested. */
 
 /** Burn-down span. Equals the server's 8-min stall threshold (src/stall.ts
  *  DEFAULT_STALL.stallMs), so an empty fuse coincides with the stall alarm. Kept as a

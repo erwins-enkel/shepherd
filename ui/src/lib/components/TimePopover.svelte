@@ -26,7 +26,7 @@
     /** The session's progress verdict; when present the popover leads with the full status
      *  panel (verdict, CI, history, loop check, next) and the time lines become its footer. */
     pulse?: Pulse | null;
-    /** The row shows the activity fuse on its left edge: the status panel explains how to read it. */
+    /** The row shows the activity fuse on its bottom edge: the status panel explains how to read it. */
     activityEdge?: boolean;
     steers?: SteerLogEntry[];
     nowMs: number;

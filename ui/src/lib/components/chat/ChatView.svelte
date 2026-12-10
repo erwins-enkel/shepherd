@@ -964,7 +964,7 @@
       {/each}
       {#if working}
         <p class="ac-row ac-working" role="status">
-          <span class="ac-gutter"><ActivityFuse {fuse} orientation="horizontal" /></span>
+          <span class="ac-gutter"><span class="ac-fuse"><ActivityFuse {fuse} /></span></span>
           {#if workingReadout}
             <span class="ac-working-readout" aria-hidden="true">{workingReadout}</span>
             <span class="sr-only">{workingLabel}</span>
@@ -1226,6 +1226,13 @@
     color: var(--color-amber);
     font-size: var(--fs-meta);
     align-items: center;
+  }
+  /* the activity fuse lies flat in the gutter: a 40×3 track */
+  .ac-fuse {
+    display: inline-block;
+    width: 40px;
+    height: 3px;
+    vertical-align: middle;
   }
   /* tool summaries are verbatim and can run long: one line, cut at the measure */
   .ac-working-readout {

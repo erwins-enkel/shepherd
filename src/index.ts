@@ -3981,6 +3981,8 @@ const runDailySweep = (opts?: { skipTmpSweep?: boolean }) => {
   store.pruneReviewerSpawns(Date.now() - REVIEWER_SPAWN_RETENTION_MS);
   // Delivery facts (#2151 R1); same window as reviewer_spawns above — they are read together.
   store.pruneDeliveryFacts(Date.now() - DELIVERY_FACT_RETENTION_MS);
+  // Prompt A/B enrollments are read with the delivery facts, so they share that window.
+  store.prunePromptExperimentArms(Date.now() - DELIVERY_FACT_RETENTION_MS);
   // Maintain-loop diagnosis runs (#2157); same 90-day window. Only COMPLETED rows are eligible —
   // an in-flight row is the boot-adoption set, and dropping one would strand its worktree.
   store.pruneMaintainRuns(Date.now() - REVIEWER_SPAWN_RETENTION_MS);

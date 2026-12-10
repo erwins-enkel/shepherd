@@ -619,6 +619,14 @@ export interface Settings {
   /** Up Next readiness rerank (#2535): reorders the Recommended sort within each group by a judge
    *  readiness band. Priority and repo groups never move. Inert unless the judge is armed. */
   upNextReadiness: boolean;
+  /** Prompt A/B experiments (src/prompt-experiments.ts): every registered one and whether it's on.
+   *  Turning one on enrolls new Claude sessions from their next fresh spawn. */
+  promptExperiments?: PromptExperiment[];
+}
+
+export interface PromptExperiment {
+  id: string;
+  enabled: boolean;
 }
 
 export interface DirEntry {

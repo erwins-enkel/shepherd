@@ -1630,6 +1630,36 @@ test("PUT upNextReadiness accepts a boolean, persists, kicks an Up Next refresh;
   }
 });
 
+test("PATCH promptExperiments toggles one experiment, persists it, and GET lists every one", async () => {
+  const { app, store } = harness();
+  const get = async () =>
+    (await (await app.fetch(new Request("http://x/api/settings"))).json()).promptExperiments;
+  expect(await get()).toEqual([{ id: "self-review", enabled: false }]);
+  for (const enabled of [true, false]) {
+    const res = await put(app, { promptExperiments: { id: "self-review", enabled } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ promptExperiments: [{ id: "self-review", enabled }] });
+    expect(store.getSetting("promptExperiments")).toBe(
+      JSON.stringify(enabled ? ["self-review"] : []),
+    );
+    expect(await get()).toEqual([{ id: "self-review", enabled }]);
+  }
+});
+
+test("PATCH promptExperiments rejects unknown ids and non-boolean flags", async () => {
+  const { app, store } = harness();
+  for (const bad of [
+    null,
+    true,
+    { id: "nope", enabled: true },
+    { id: "self-review", enabled: "true" },
+    { id: "self-review" },
+  ]) {
+    expect((await put(app, { promptExperiments: bad })).status).toBe(400);
+  }
+  expect(store.getSetting("promptExperiments")).toBeNull();
+});
+
 test("PUT upNextReadiness rejects non-booleans", async () => {
   const { app, store } = harness();
   const prev = config.upNextReadiness;

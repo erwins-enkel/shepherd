@@ -72,6 +72,11 @@ import type { SteeringReport } from "./steering-core";
 import type { ManualStep } from "./manual-steps";
 import type { SessionArtifact } from "./session-artifacts";
 import type { PromptBlockMeasure } from "./prompt-budget";
+import type {
+  PromptExperimentArm,
+  PromptExperimentId,
+  PromptExperimentPath,
+} from "./prompt-experiments";
 import type { TaskAmendment } from "./task-amendments";
 import type {
   CapRow,
@@ -2613,6 +2618,15 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       sessionId TEXT PRIMARY KEY, delivery TEXT NOT NULL,
       totalChars INTEGER NOT NULL, totalBytes INTEGER NOT NULL, totalTokens INTEGER NOT NULL,
       blocks TEXT NOT NULL, createdAt INTEGER NOT NULL)`);
+    // Prompt A/B enrollment (src/prompt-experiments.ts): which arm a session's spawn prompt was
+    // assembled under. Written at assembly, before the sessions row exists — so no foreign key, the
+    // session_prompt_budget reasoning above. Outlives the session on purpose: the report joins it
+    // with the archive-time usage snapshot, delivery facts and reviewer spawns, and it is pruned on
+    // their retention window instead.
+    this.db.run(`CREATE TABLE IF NOT EXISTS prompt_experiment_arms (
+      sessionId TEXT NOT NULL, experiment TEXT NOT NULL, arm TEXT NOT NULL,
+      path TEXT NOT NULL, enrolledAt INTEGER NOT NULL,
+      PRIMARY KEY (sessionId, experiment))`);
     this.db.run(`CREATE TABLE IF NOT EXISTS push_subscriptions (
       endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
       ua TEXT NOT NULL DEFAULT '', locale TEXT NOT NULL DEFAULT 'en',
@@ -7956,6 +7970,38 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     ).c;
     this.db.run(`DELETE FROM delivery_facts WHERE createdAt < ?`, [beforeTs]);
     return n;
+  }
+
+  // ── prompt A/B enrollment (src/prompt-experiments.ts) ───────────────────────
+  /** Record a session's arm. First write wins: a relaunch never re-rolls or re-dates it. */
+  enrollPromptExperiment(r: {
+    sessionId: string;
+    experiment: PromptExperimentId;
+    arm: PromptExperimentArm;
+    path: PromptExperimentPath;
+    enrolledAt: number;
+  }): void {
+    this.db.run(
+      `INSERT OR IGNORE INTO prompt_experiment_arms (sessionId, experiment, arm, path, enrolledAt)
+       VALUES (?,?,?,?,?)`,
+      [r.sessionId, r.experiment, r.arm, r.path, r.enrolledAt],
+    );
+  }
+
+  /** The arm a session was enrolled under, or null when it never was. */
+  getPromptExperimentArm(
+    sessionId: string,
+    experiment: PromptExperimentId,
+  ): PromptExperimentArm | null {
+    const row = this.db
+      .query(`SELECT arm FROM prompt_experiment_arms WHERE sessionId = ? AND experiment = ?`)
+      .get(sessionId, experiment) as { arm: string } | null;
+    return row?.arm === "treatment" || row?.arm === "control" ? row.arm : null;
+  }
+
+  /** Drop enrollments older than `beforeTs` (delivery facts' window — they are read together). */
+  prunePromptExperimentArms(beforeTs: number): void {
+    this.db.run(`DELETE FROM prompt_experiment_arms WHERE enrolledAt < ?`, [beforeTs]);
   }
 
   // ── judge spend (issue #2369) ────────────────────────────────────────────────

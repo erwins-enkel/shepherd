@@ -126,6 +126,7 @@ import type {
   OperatorAssistantUnavailableReason,
   AgentProvider,
   UpNextQuickStart,
+  PromptExperiment,
   UpNextQuickStarts,
   UpNextSnapshot,
   UpNextItem,
@@ -522,6 +523,13 @@ export const putBlockJudgeMode = (
 // agent could finish the issue unattended in one PR. Inert unless the judge is armed.
 export const putUpNextReadiness = (enabled: boolean): Promise<{ upNextReadiness: boolean }> =>
   patchSettings({ upNextReadiness: enabled });
+
+/** Toggle one prompt A/B experiment; answers with the full list. */
+export const putPromptExperiment = (
+  id: string,
+  enabled: boolean,
+): Promise<{ promptExperiments: PromptExperiment[] }> =>
+  patchSettings({ promptExperiments: { id, enabled } });
 
 // Toggle the global reduced-notifications mode (only ready-after-5s + cost alerts when on).
 export const putReducedPushMode = (enabled: boolean): Promise<{ reducedPushMode: boolean }> =>

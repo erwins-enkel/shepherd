@@ -388,6 +388,22 @@ describe('POST plan-edits with mode "go" releases the plan with the edits (#3518
     });
   }
 
+  test("a self-review treatment session's Go steer drops the self-review sentence", async () => {
+    const h = harness("claude", { paneLive: true });
+    h.store.enrollPromptExperiment({
+      sessionId: h.s.id,
+      experiment: "self-review",
+      arm: "treatment",
+      path: "plan-gate",
+      enrolledAt: 1,
+    });
+    expect((await h.post(go())).status).toBe(200);
+    const steer = h.steers()[0]!.text;
+    expect(steer).toContain("Plan approved. Execute `.shepherd-plan.md` now");
+    expect(steer).toContain("lint/check/test");
+    expect(steer).not.toContain("self-review");
+  });
+
   test("a second request while the first is delivering is refused: one Go, one revision", async () => {
     const h = harness("claude", { paneLive: true });
     const comment = { ...EDITS[1] };

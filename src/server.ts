@@ -12,6 +12,12 @@ import { PostgresError, type PostgresService } from "./postgres";
 import { handoffPage, providerHandoffStatus, ProviderHandoffError } from "./provider-handoff";
 import { RepoLeitrechnerService } from "./repo-leitrechner";
 import {
+  isPromptExperimentId,
+  PROMPT_EXPERIMENTS_SETTING,
+  promptExperimentsView,
+  toggleExperiment,
+} from "./prompt-experiments";
+import {
   AgentSecretError,
   type AgentSecretStore,
   MAX_SECRET_VALUE_BYTES,
@@ -12897,6 +12903,8 @@ async function handleSettings({ req, parts, deps }: Ctx): Promise<Response | nul
       blockJudgeMode: config.blockJudgeMode,
       // Up Next readiness rerank (#2535). Same inertness rule as above.
       upNextReadiness: config.upNextReadiness,
+      // Prompt A/B experiments (src/prompt-experiments.ts): every registered one + whether it's on.
+      promptExperiments: promptExperimentsView(deps.store.getSetting(PROMPT_EXPERIMENTS_SETTING)),
     });
   }
   if (req.method === "PATCH") return patchSetting(req, deps);
@@ -12985,6 +12993,7 @@ const SETTING_PATCHES: [
   ["judgeDailyUsd", putJudgeDailyUsd],
   ["blockJudgeMode", putBlockJudgeMode],
   ["upNextReadiness", putUpNextReadiness],
+  ["promptExperiments", putPromptExperiment],
   ["tuiFullscreen", putTuiFullscreen],
   ["tuiDisableMouse", putTuiDisableMouse],
   ["machinePlatformOrder", putMachinePlatformOrder],
@@ -13502,6 +13511,26 @@ function putUpNextReadiness(value: unknown, deps: Ctx["deps"]): Response {
   deps.store.setSetting("upNextReadiness", value ? "1" : "0");
   void deps.upNext?.refresh().catch((err) => console.warn("[up-next] readiness toggle:", err));
   return json({ upNextReadiness: config.upNextReadiness });
+}
+
+/** Toggle ONE prompt experiment (`{id, enabled}`), so two toggles never overwrite each other. Takes
+ *  effect at the next fresh spawn; enrolled sessions keep their arm (src/prompt-experiments.ts). */
+function putPromptExperiment(value: unknown, deps: Ctx["deps"]): Response {
+  const v = value as { id?: unknown; enabled?: unknown } | null;
+  if (
+    !v ||
+    typeof v !== "object" ||
+    !isPromptExperimentId(v.id) ||
+    typeof v.enabled !== "boolean"
+  ) {
+    return json(
+      { error: "promptExperiments must be {id: <known experiment>, enabled: boolean}" },
+      400,
+    );
+  }
+  const next = toggleExperiment(deps.store.getSetting(PROMPT_EXPERIMENTS_SETTING), v.id, v.enabled);
+  deps.store.setSetting(PROMPT_EXPERIMENTS_SETTING, next);
+  return json({ promptExperiments: promptExperimentsView(next) });
 }
 
 function putUsageHoldPct(value: unknown, deps: Ctx["deps"]): Response {

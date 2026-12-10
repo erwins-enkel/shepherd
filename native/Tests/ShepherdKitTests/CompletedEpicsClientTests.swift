@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ShepherdKit
 
-@Suite("Completed epics client")
+@Suite("Completed epics client", .timeLimit(.minutes(1)))
 struct CompletedEpicsClientTests {
     private func client(_ server: FakeShepherdServer) throws -> ShepherdClient {
         let credentials = InMemoryCredentialStore()

@@ -264,9 +264,10 @@ final class IOSMergedServerPresentationTests: XCTestCase {
         XCTAssertEqual(merged.groups[0].rows.map(\.session.id), ["m1", "b1", "l1"])
         XCTAssertEqual(merged.groups[0].rows.map(\.mirrored), [true, true, false])
         XCTAssertEqual(mirroredRows(merged).map(\.profile.id), [linux.id, linux.id])
-        XCTAssertEqual(merged.tallies.total, 1)
+        XCTAssertEqual(merged.tallies.total, 3)
         XCTAssertEqual(merged.chips.map(\.name), ["app"])
         XCTAssertEqual(merged.chips.map(\.paths), [["/repos/app"]])
+        XCTAssertEqual(merged.chips.map(\.count), [3])
     }
 
     func testAMirroredSessionSitsInTheStageItsMachinesPRStateGivesItAndOnlyInTheAllLens() {
@@ -309,6 +310,75 @@ final class IOSMergedServerPresentationTests: XCTestCase {
 
         let app = IOSMergedSessionPresentation.merge([coordinator], selectedRepos: ["/repos/app"])
         XCTAssertEqual(Set(mirroredRows(app).map(\.session.id)), ["working", "landed"])
+    }
+
+    // MARK: - Repo chips and tallies count other machines' sessions (#3704)
+
+    func testOnlyMirroredSessionsKeepTheirChipAndCountInTheTallies() {
+        var coordinator = source(profile("coordinator"), sessions: [])
+        coordinator.instanceID = "linux-id"
+        coordinator.repos = [repo("/repos/app", slug: "owner/app")]
+        var blocked = mirrored("m2", slug: "owner/app")
+        blocked.status = .init(known: .blocked)
+        var archived = mirrored("gone", slug: "owner/app")
+        archived.status = .init(known: .archived)
+        coordinator.remote = [mirrored("m1", repo: "/Users/me/app", slug: "Owner/App"), blocked, archived,
+            mirrored("x1", slug: "owner/cli"), mirrored("unslugged")]
+
+        let all = IOSMergedSessionPresentation.merge([coordinator], selectedRepos: [])
+        // A checkout here names the chip; a project no server has checked out gets its own.
+        XCTAssertEqual(all.chips.map(\.name), ["app", "cli"])
+        XCTAssertEqual(all.chips.map(\.paths), [["/repos/app"], [MirroredRepoFilter.projectKey("owner/cli")]])
+        XCTAssertEqual(all.chips.map(\.count), [2, 1])
+        XCTAssertEqual(all.tallies.total, 4)
+        XCTAssertEqual(all.tallies.active, 3)
+        XCTAssertEqual(all.tallies.blocked, 1)
+
+        let app = IOSMergedSessionPresentation.merge([coordinator], selectedRepos: ["/repos/app"])
+        XCTAssertEqual(app.repos, ["/repos/app"])
+        XCTAssertEqual(app.tallies.total, 2)
+        XCTAssertTrue(Set(mirroredRows(app).map(\.session.id)).isSuperset(of: ["m1", "m2"]))
+        XCTAssertFalse(mirroredRows(app).contains { $0.session.id == "x1" || $0.session.id == "unslugged" })
+
+        let cli = IOSMergedSessionPresentation.merge([coordinator],
+            selectedRepos: [MirroredRepoFilter.projectKey("owner/cli")])
+        XCTAssertEqual(mirroredRows(cli).map(\.session.id), ["x1"])
+        XCTAssertEqual(cli.tallies.total, 1)
+    }
+
+    func testASessionConnectedDirectlyAndMirroredCountsOnce() {
+        let linux = profile("coordinator"), mac = profile("macbook")
+        var coordinator = source(linux, sessions: [])
+        coordinator.instanceID = "linux-id"
+        coordinator.repos = [repo("/repos/app", slug: "owner/app")]
+        coordinator.remote = [mirrored("m1", repo: "/Users/me/app", slug: "owner/app"),
+            mirrored("b1", machine: "box-id", name: "Box", slug: "owner/app")]
+        var macbook = source(mac, sessions: [session("m1", created: 20, repo: "/Users/me/app")])
+        macbook.instanceID = "mac-id"
+        var other = source(profile("other"), sessions: [])
+        other.instanceID = "other-id"
+        other.remote = [mirrored("b1", machine: "box-id", name: "Box", slug: "owner/app")]
+        for order in [[coordinator, macbook, other], [other, macbook, coordinator]] {
+            let merged = IOSMergedSessionPresentation.merge(order, selectedRepos: [])
+            XCTAssertEqual(merged.tallies.total, 2)
+            XCTAssertEqual(merged.chips.reduce(0) { $0 + $1.count }, 2)
+        }
+        // Before the MacBook's /api/instance answers, its own copy still stands in for the mirror.
+        macbook.instanceID = nil
+        XCTAssertEqual(IOSMergedSessionPresentation.merge([coordinator, macbook], selectedRepos: []).tallies.total, 2)
+    }
+
+    func testAProjectOfTheSameNameStaysOnItsOwnChip() {
+        var coordinator = source(profile("coordinator"), sessions: [session("l1", created: 10, repo: "/repos/app")])
+        coordinator.instanceID = "linux-id"
+        coordinator.repos = [repo("/repos/app", slug: "owner/app")]
+        coordinator.remote = [mirrored("m1", slug: "stranger/app"), mirrored("m2", slug: "owner/app")]
+        let merged = IOSMergedSessionPresentation.merge([coordinator], selectedRepos: [])
+        XCTAssertEqual(merged.chips.map(\.name), ["app", "stranger/app"])
+        XCTAssertEqual(merged.chips.map(\.count), [2, 1])
+        let app = IOSMergedSessionPresentation.merge([coordinator], selectedRepos: ["/repos/app"])
+        XCTAssertEqual(Set(shownIDs(app)), ["l1", "m2"])
+        XCTAssertEqual(app.tallies.total, 2)
     }
 
     func testOneSessionMirroredByTwoCoordinatorsOrServedUnderTwoProfilesAppearsOnce() {

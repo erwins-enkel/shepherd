@@ -104,15 +104,26 @@ public struct RemoteExplanation: Equatable, Sendable {
 /// machine's repo index names it) is the project of a selected repo. The filter names this server's
 /// checkouts by path or real path, which a session on another machine never shares, so the match
 /// is by slug, ignoring case; a mirrored session without one falls out. Every session while no repo
-/// is selected. DRIFT: mirrors `inRepoFilter` in `ui/src/lib/remote-sessions.ts`.
+/// is selected. A selected `projectKey` names a project no connected server has checked out, by
+/// its slug. DRIFT: mirrors `inRepoFilter` in `ui/src/lib/remote-sessions.ts`.
 public enum MirroredRepoFilter {
+    private static let projectPrefix = "project:"
+
+    /// The repo-filter key of a project only other machines run (#3704): never a checkout's path.
+    public static func projectKey(_ slug: String) -> String { projectPrefix + slug.lowercased() }
+
+    /// The slug a `projectKey` names, or nil for a checkout's path.
+    public static func projectSlug(_ key: String) -> String? {
+        key.hasPrefix(projectPrefix) ? String(key.dropFirst(projectPrefix.count)) : nil
+    }
+
     public static func kept(_ remote: [Session], selected: Set<String>, repos: [Repo]) -> [Session] {
         guard !selected.isEmpty else { return remote }
         let slugs = Set(repos.compactMap { repo -> String? in
             guard let slug = repo.remoteSlug, !slug.isEmpty,
                   selected.contains(repo.path) || selected.contains(repo.realPath) else { return nil }
             return slug.lowercased()
-        })
+        }).union(selected.compactMap(projectSlug))
         return remote.filter { session in session.remoteSlug.map { slugs.contains($0.lowercased()) } ?? false }
     }
 }

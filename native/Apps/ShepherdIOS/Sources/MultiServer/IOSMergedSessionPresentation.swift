@@ -142,6 +142,17 @@ enum IOSMergedSessionPresentation {
                       origin: IOSSessionOrigin? = nil,
                       now: Int = Int(Date().timeIntervalSince1970 * 1_000)) -> Snapshot {
         let ownership = Ownership(sources)
+        let index = sources.flatMap(\.repos)
+        // Sessions of connected machines that no connection lists as its own, each once however
+        // many servers mirror it (#2768).
+        var seenMirrored: Set<String> = []
+        let live = sources.flatMap { source in
+            source.remote.compactMap { session -> (source: Source, session: Session)? in
+                guard let host = session.host, session.connection != nil, !ownership.ownedDirectly(session),
+                      seenMirrored.insert("\(host.instanceId)\u{1}\(session.id)").inserted else { return nil }
+                return (source, session)
+            }
+        }
         var counts: [String: Int] = [:]
         for source in sources {
             for session in source.sessions
@@ -149,21 +160,41 @@ enum IOSMergedSessionPresentation {
                 counts[session.repoPath, default: 0] += 1
             }
         }
+        // A mirrored session counts on the chip of a checkout of its project (by slug, as the
+        // repo filter keeps it, #3704): one that runs sessions here first, else the first one
+        // indexed, else a chip of the project itself. Without a slug it has no chip.
+        let localPaths = Set(counts.keys)
+        for (_, session) in live where session.status.known != .archived {
+            guard let slug = session.remoteSlug?.lowercased(), !slug.isEmpty else { continue }
+            let checkouts = Set(index.filter { $0.remoteSlug?.lowercased() == slug }.map(\.path)).sorted()
+            let key = checkouts.first(where: localPaths.contains) ?? checkouts.first
+                ?? MirroredRepoFilter.projectKey(slug)
+            counts[key, default: 0] += 1
+        }
         let repos = selectedRepos.intersection(counts.keys)
         func shown(_ path: String) -> Bool { repos.isEmpty || repos.contains(path) }
+        let keptKeys = Set(MirroredRepoFilter.kept(live.map(\.session), selected: repos, repos: index)
+            .map { "\($0.host!.instanceId)\u{1}\($0.id)" })
+        let keptLive = live.filter { keptKeys.contains("\($0.session.host!.instanceId)\u{1}\($0.session.id)") }
         var tallies = Tallies()
-        for source in sources {
-            for session in source.rendered
-            where session.status.known != .archived && shown(session.repoPath) && ownership.shows(session, from: source) {
-                tallies.total += 1
-                switch session.status.known {
-                case .running: tallies.active += 1
-                case .blocked: tallies.blocked += 1
-                case .idle: tallies.idle += 1
-                default: break
-                }
+        func tally(_ status: SessionStatus) {
+            guard status.known != .archived else { return }
+            tallies.total += 1
+            switch status.known {
+            case .running: tallies.active += 1
+            case .blocked: tallies.blocked += 1
+            case .idle: tallies.idle += 1
+            default: break
             }
         }
+        for source in sources {
+            for session in source.rendered where shown(session.repoPath) && ownership.shows(session, from: source) {
+                tally(session.status)
+            }
+        }
+        // Every machine's sessions count, as the herd lists them; a mirrored one by the status
+        // its machine reports.
+        for (_, session) in keptLive { tally(session.status) }
         // Sessions of connected machines join the lifecycle groups in the All lens (#3055), placed
         // by the PR state their machine reports. The repo filter's chips name checkouts of the
         // connected servers, so it keeps the mirrored sessions of the same project by slug (#3083).
@@ -172,17 +203,11 @@ enum IOSMergedSessionPresentation {
         var originCounts = IOSSessionOrigin.Counts()
         func kept(_ session: Session) -> Bool { origin == nil || IOSSessionOrigin(session) == origin }
         var mirrored: [HerdStage: [Row]] = [:]
-        var seenMirrored: Set<String> = []
-        let index = sources.flatMap(\.repos)
-        for source in sources where lens == .all {
-            for session in MirroredRepoFilter.kept(source.remote, selected: repos, repos: index) {
-                guard let host = session.host, session.connection != nil, !ownership.ownedDirectly(session),
-                      seenMirrored.insert("\(host.instanceId)\u{1}\(session.id)").inserted else { continue }
-                originCounts.add(session)
-                guard kept(session) else { continue }
-                mirrored[HerdClassifier.mirroredStage(session, now: now), default: []]
-                    .append(Row(profile: source.profile, session: session, mirrored: true))
-            }
+        for (source, session) in keptLive where lens == .all {
+            originCounts.add(session)
+            guard kept(session) else { continue }
+            mirrored[HerdClassifier.mirroredStage(session, now: now), default: []]
+                .append(Row(profile: source.profile, session: session, mirrored: true))
         }
         var epics: [String: EpicGroup] = [:]
         let groups = HerdStage.allCases.compactMap { stage -> Group? in
@@ -277,10 +302,25 @@ enum IOSMergedSessionPresentation {
             return $0.id < $1.id
         }
         return Snapshot(epicGroups: epicGroups, groups: groups, finished: finished, owed: owed,
-            chips: Dictionary(grouping: counts.keys) { ($0 as NSString).lastPathComponent }
-                .map { Chip(name: $0.key, paths: Set($0.value), count: $0.value.reduce(0) { $0 + counts[$1]! }) }
-                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending },
-            repos: repos, tallies: tallies, originCounts: originCounts)
+            chips: chips(counts), repos: repos, tallies: tallies, originCounts: originCounts)
+    }
+
+    /// One chip per checkout name; a project only other machines run is named by its repo, or by
+    /// its `owner/repo` where a chip of that name exists, so another project of the same name
+    /// never joins it.
+    private static func chips(_ counts: [String: Int]) -> [Chip] {
+        let paths = counts.keys.filter { MirroredRepoFilter.projectSlug($0) == nil }
+        var chips = Dictionary(grouping: paths) { ($0 as NSString).lastPathComponent }
+            .map { Chip(name: $0.key, paths: Set($0.value), count: $0.value.reduce(0) { $0 + counts[$1]! }) }
+        let projects = counts.keys.compactMap { key in MirroredRepoFilter.projectSlug(key).map { (key, $0) } }
+        let short = { (slug: String) in (slug as NSString).lastPathComponent }
+        for (key, slug) in projects {
+            let name = short(slug)
+            let collides = chips.contains { $0.name.lowercased() == name }
+                || projects.contains { $0.1 != slug && short($0.1) == name }
+            chips.append(Chip(name: collides ? slug : name, paths: [key], count: counts[key]!))
+        }
+        return chips.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// The machines each connected server mirrors, keyed by that server's profile, in the order

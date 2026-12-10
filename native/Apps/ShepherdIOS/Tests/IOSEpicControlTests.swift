@@ -124,6 +124,96 @@ final class IOSEpicControlTests: XCTestCase {
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(decoded)) as? [String: Any]
         XCTAssertEqual(encoded?.count, 0)
     }
+    func testMachineChoiceIsKeptAndAutomaticSendsExplicitNull() throws {
+        var run = try fixture().run
+        XCTAssertNil(IOSEpicSettings(run).machine)
+        var pick = IOSEpicSettings(run)
+        pick.machine = "mac"
+        XCTAssertEqual(try settingsJSON(pick) as NSDictionary, ["machine": "mac"] as NSDictionary)
+        run.machine = "mac"
+        let kept = IOSEpicSettings(run)
+        XCTAssertEqual(kept.machine, "mac")
+        XCTAssertTrue(try settingsJSON(kept).isEmpty, "An unchanged machine is not re-sent")
+        XCTAssertEqual(try settingsJSON(kept, start: true) as NSDictionary, ["status": "running"] as NSDictionary)
+        var automatic = IOSEpicSettings(run)
+        automatic.machine = nil
+        XCTAssertEqual(try settingsJSON(automatic) as NSDictionary, ["machine": NSNull()] as NSDictionary)
+        // A stored machine that is offline right now stays the choice until changed.
+        var other = IOSEpicSettings(run)
+        other.machine = "linux"
+        XCTAssertEqual(try settingsJSON(other) as NSDictionary, ["machine": "linux"] as NSDictionary)
+    }
+    func testMachineOptionsListAutomaticHereConnectedAndAStoredOfflineMachine() {
+        let here = host("self", "Server"), mac = host("mac-1234567890", "MacBook"), studio = host("studio-1234567890", "Studio")
+        XCTAssertEqual(IOSEpicPolicy.machineOptions(available: [], stored: nil, known: []), [])
+        XCTAssertEqual(IOSEpicPolicy.machineOptions(available: [here], stored: nil, known: []), [], "No other machine: no picker")
+        let connected = IOSEpicPolicy.machineOptions(available: [here, mac], stored: nil, known: [])
+        XCTAssertEqual(connected.map(\.id), [nil, "self", "mac-1234567890"])
+        XCTAssertEqual(connected.map(\.label), [L.t("newtask_runon_auto"), L.t("epic_machine_here", "Server"), PlacementCopy.machineLabel(mac)])
+        XCTAssertEqual(IOSEpicPolicy.machineOptions(available: [here, mac], stored: "mac-1234567890", known: []).count, 3)
+        let offline = IOSEpicPolicy.machineOptions(available: [here, mac], stored: studio.instanceId, known: [studio])
+        XCTAssertEqual(offline.last, .init(id: studio.instanceId, label: L.t("epic_machine_offline", "Studio")))
+        let unknown = IOSEpicPolicy.machineOptions(available: [], stored: "abcdef123456", known: [])
+        XCTAssertEqual(unknown.map(\.id), [nil, "abcdef123456"])
+        XCTAssertEqual(unknown.last?.label, L.t("epic_machine_offline", "abcdef12"))
+    }
+    func testControlReadsMachinesForTheEpicRepo() async throws {
+        let (hub, owner, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let control = IOSEpicControl(group: group, owner: owner, directory: IOSEpicDirectory(),
+            readMachines: { _, path in XCTAssertEqual(path, group.repoPath); return [self.host("self", "Server"), self.host("mac", "MacBook")] })
+        await control.loadMachines()
+        XCTAssertEqual(control.machines.map(\.instanceId), ["self", "mac"])
+        let failing = IOSEpicControl(group: group, owner: owner, directory: IOSEpicDirectory(),
+            readMachines: { _, _ in throw ShepherdError.notFound })
+        await failing.loadMachines()
+        XCTAssertTrue(failing.machines.isEmpty)
+    }
+    func testRemoteChildOpensItsMirroredSessionAndNeverStartsHere() async throws {
+        let (hub, _, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let epic = try fixture()
+        let ready = try XCTUnwrap(epic.children.first { $0.number == 188 })
+        var pending = try remote(ready, sessionId: nil, prNumber: nil)
+        XCTAssertFalse(IOSEpicPolicy.canStart(pending), "A child sent to another machine never starts here")
+        var mirrored = PreviewData.session(id: "remote-188", desig: "TASK-9", status: .init(known: .running))
+        mirrored.issueNumber = 188
+        mirrored.host = host("mac", "MacBook")
+        let rows = [IOSMergedSessionPresentation.Row(profile: group.profile, session: mirrored, mirrored: true)]
+        XCTAssertNil(IOSEpicPolicy.row(for: pending, group: group, rows: rows), "Unconfirmed start: nothing to open")
+        pending = try remote(ready, sessionId: "remote-188", prNumber: 301)
+        XCTAssertEqual(IOSEpicPolicy.row(for: pending, group: group, rows: rows)?.session.id, "remote-188")
+        XCTAssertEqual(IOSEpicPolicy.prURL(pending)?.absoluteString, "https://github.com/team/calendar/pull/301")
+        mirrored.host = host("linux", "Linux")
+        XCTAssertNil(IOSEpicPolicy.row(for: pending, group: group,
+            rows: [.init(profile: group.profile, session: mirrored, mirrored: true)]), "Same id on another machine is not it")
+        let local = try XCTUnwrap(epic.children.first { $0.number == 189 })
+        XCTAssertEqual(IOSEpicPolicy.row(for: local, group: group, rows: [])?.session.id, "189")
+    }
+    func testRenderRemoteChildPendingAndPickerOnEpicSettings() async throws {
+        let (hub, _, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let epic = try fixture(), digest = EpicDigest(epic)
+        let pending = try remote(try XCTUnwrap(epic.children.first { $0.number == 188 }), sessionId: nil, prNumber: nil)
+        try await render(IOSEpicChildContent(digest: digest, child: pending).background(SessionListStyle.background),
+            name: "epic-child-remote-pending-dark", contains: ["MacBook", L.t("native_ios_epic_machine_pending", "MacBook").components(separatedBy: " ")[0]])
+        var values = IOSEpicSettings(epic.run)
+        values.machine = "studio"
+        let options = IOSEpicPolicy.machineOptions(available: [host("self", "Server"), host("mac", "MacBook")],
+            stored: "studio", known: [host("studio", "Studio")])
+        try await render(IOSEpicSettingsContent(values: .constant(values), start: false, running: true, machines: options)
+            .background(SessionListStyle.background), name: "epic-settings-machine-dark",
+            contains: [L.t("epic_machine_label"), L.t("epic_machine_offline", "Studio")])
+    }
+    private func host(_ id: String, _ name: String) -> SessionHost {
+        SessionHost(instanceId: id, name: name, platform: InstancePlatform(known: .macos))
+    }
+    private func remote(_ child: EpicChild, sessionId: String?, prNumber: Int?) throws -> EpicChild {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(child)) as? [String: Any])
+        json["elsewhere"] = ["host": ["instanceId": "mac", "name": "MacBook", "platform": "macos"],
+                             "sessionId": sessionId.map { $0 as Any } ?? NSNull(), "prNumber": prNumber.map { $0 as Any } ?? NSNull()]
+        return try JSONDecoder().decode(EpicChild.self, from: JSONSerialization.data(withJSONObject: json))
+    }
     private func settingsJSON(_ settings: IOSEpicSettings, start: Bool = false) throws -> [String: Any] {
         try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(
             settings.patch(start: start, running: true))) as? [String: Any])

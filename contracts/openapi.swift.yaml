@@ -10226,9 +10226,7 @@ components:
             - integration
             - incremental
         machine:
-          type:
-            - string
-            - "null"
+          description: Required JSON scalar; use the stream's typed value factory.
     EpicUpdateResult:
       description: "PUT /api/epic and POST /api/epic/approve-next answer the re-assembled Epic, or `{ok: true}` when the drain can no longer assemble it (the run was still saved / approved)."
       oneOf:

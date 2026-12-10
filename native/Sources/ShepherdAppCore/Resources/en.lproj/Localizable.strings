@@ -368,6 +368,9 @@
 "epic_group_cue_merge_blocked" = "%1$@ merge blocked";
 "epic_group_cue_ready" = "%1$@ ready to merge";
 "epic_group_expand_aria" = "Expand epic #%1$@";
+"epic_machine_here" = "Here · %1$@";
+"epic_machine_label" = "Machine";
+"epic_machine_offline" = "%1$@ (not connected)";
 "epic_migrations_pending" = "%1$@ migration file(s) — verify before merge (not run in-harness)";
 "epic_model_label" = "Model";
 "epic_pause" = "Pause";
@@ -1122,6 +1125,7 @@
 "native_ios_epic_lands_next" = "then the epic lands";
 "native_ios_epic_less" = "Show less";
 "native_ios_epic_load_failed" = "Could not load this epic. Try again.";
+"native_ios_epic_machine_pending" = "Starting on %1$@ — waiting for it to confirm.";
 "native_ios_epic_more" = "Show more";
 "native_ios_epic_more_steps" = "More steps (%1$@)";
 "native_ios_epic_need_open" = "%1$@ open";
@@ -2533,6 +2537,7 @@
 "tooltip_dispatch_unknown_summary" = "This task was sent to %1$@, but no answer came back. It may already be running there.";
 "tooltip_dispatch_until" = "Until then";
 "tooltip_dispatch_until_body" = "Shepherd doesn't send the task again. If it reached %1$@ before the cancel, it shows up here as started.";
+"tooltip_epic_machine_summary" = "Each child starts on one machine. Automatic keeps it here unless it needs something only another machine has.";
 "tooltip_held_cancel_body" = "Discards it on %1$@. If it started there in the meantime, it keeps running.";
 "tooltip_held_elsewhere" = "Another machine";
 "tooltip_held_elsewhere_body" = "A held task is not moved: to run it on another machine, cancel it and start it again.";

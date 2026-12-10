@@ -14,13 +14,42 @@ enum IOSEpicPolicy {
         }
     }
     static func canStart(_ child: EpicChild) -> Bool {
-        child.sessionId == nil && ["ready", "blocked"].contains(child.state.rawValue)
+        child.sessionId == nil && child.elsewhere == nil && ["ready", "blocked"].contains(child.state.rawValue)
+    }
+    /// One entry of the epic's machine picker; `id` nil = Automatic.
+    struct MachineOption: Identifiable, Equatable {
+        let id: String?
+        let label: String
+    }
+    /// Web `EpicRunSettings`: Automatic, this machine, every connected one, then a stored machine
+    /// that is not connected right now, marked so. Empty (no picker) while no other machine is
+    /// connected and none is stored. `available` is the placement preview's list, this one first.
+    static func machineOptions(available: [SessionHost], stored: String?, known: [SessionHost]) -> [MachineOption] {
+        guard available.count > 1 || stored != nil else { return [] }
+        var options = [MachineOption(id: nil, label: L.t("newtask_runon_auto"))]
+        for (index, host) in available.enumerated() {
+            options.append(.init(id: host.instanceId,
+                label: index == 0 ? L.t("epic_machine_here", host.name) : PlacementCopy.machineLabel(host)))
+        }
+        if let stored, !available.contains(where: { $0.instanceId == stored }) {
+            let name = known.first { $0.instanceId == stored }?.name ?? String(stored.prefix(8))
+            options.append(.init(id: stored, label: L.t("epic_machine_offline", name)))
+        }
+        return options
+    }
+    /// The session a child runs as: a child on another machine opens its mirrored session there
+    /// (by its confirmed id, never by issue number), so nothing starts here.
+    static func row(for child: EpicChild, group: IOSMergedSessionPresentation.EpicGroup?,
+                    rows: [IOSMergedSessionPresentation.Row]) -> IOSMergedSessionPresentation.Row? {
+        guard let elsewhere = child.elsewhere else { return group?.row(for: child) }
+        guard let id = elsewhere.sessionId else { return nil }
+        return rows.first { $0.session.id == id && ($0.session.host?.instanceId ?? elsewhere.host.instanceId) == elsewhere.host.instanceId }
     }
     static func parentURL(_ epic: Epic) -> URL? {
         epic.children.lazy.compactMap { issueURL($0.url, kind: "issues", number: epic.parentIssueNumber) }.first
     }
     static func prURL(_ child: EpicChild) -> URL? {
-        child.prNumber.flatMap { issueURL(child.url, kind: "pull", number: $0) }
+        (child.prNumber ?? child.elsewhere?.prNumber).flatMap { issueURL(child.url, kind: "pull", number: $0) }
     }
     static func issueURL(_ raw: String, kind: String, number: Int) -> URL? {
         guard number > 0, var url = URLComponents(string: raw),
@@ -43,6 +72,8 @@ struct IOSEpicSettings {
     var model: String
     var effort: String
     var ignoreUsageCeiling: Bool
+    /// nil = Automatic, else the instance ID every child runs on.
+    var machine: String?
     private let original: Components.Schemas.EpicRun
     init(_ run: Components.Schemas.EpicRun) {
         original = run
@@ -50,6 +81,7 @@ struct IOSEpicSettings {
         provider = run.agentProvider
         model = run.model ?? "default"; effort = run.effort ?? "default"
         ignoreUsageCeiling = run.ignoreUsageCeiling ?? false
+        machine = run.machine
     }
     func patch(start: Bool, running: Bool) -> Components.Schemas.EpicRunPatch {
         // Generated EpicRunPatch has single optionals and synthesized encodeIfPresent:
@@ -57,12 +89,15 @@ struct IOSEpicSettings {
         // Until the generated contract supports nullable patches, omit inherit changes
         // rather than pinning server defaults. Existing overrides can be cleared on web.
         let ceiling = (start || running) && ignoreUsageCeiling
-        return .init(mode: mode.rawValue != original.mode.iosValue ? mode : nil,
+        var patch = Components.Schemas.EpicRunPatch(mode: mode.rawValue != original.mode.iosValue ? mode : nil,
               status: start ? .running : nil,
               agentProvider: provider != original.agentProvider ? provider : nil,
               model: provider != nil && model != (original.model ?? "default") && model != "default" ? model : nil,
               effort: provider != nil && effort != (original.effort ?? "default") && effort != "default" ? effort : nil,
               ignoreUsageCeiling: ceiling != (original.ignoreUsageCeiling ?? false) ? ceiling : nil)
+        // Explicit JSON null makes it automatic again; omitted keeps the stored machine.
+        if machine != original.machine { patch.machine = try? .init(unvalidatedValue: machine) }
+        return patch
     }
     mutating func normalize(fableAvailable: Bool, mythosAvailable: Bool) {
         guard let provider else { model = "default"; effort = "default"; return }

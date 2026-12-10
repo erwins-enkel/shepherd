@@ -169,7 +169,10 @@ struct IOSEpicDetailContent: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(verbatim: "#\(value.number)  " + EpicText.stepTitle(value.title, parent: epic.parentIssueNumber))
                                     .foregroundStyle(value.isMerged ? SessionListStyle.muted : SessionListStyle.bright)
-                                Text(verbatim: IOSEpicCopy.state(value)).foregroundStyle(SessionListStyle.muted)
+                                HStack(spacing: 8) {
+                                    Text(verbatim: IOSEpicCopy.state(value)).foregroundStyle(SessionListStyle.muted)
+                                    if let host = value.elsewhere?.host { IOSEpicMachineBadge(host: host) }
+                                }
                                 if !value.isMerged, !value.isReady, !value.isInFlight, !value.blockedBy.isEmpty {
                                     Text(verbatim: L.t("native_ios_epic_waits_on", EpicText.numbers(value.blockedBy)))
                                         .foregroundStyle(SessionListStyle.muted)

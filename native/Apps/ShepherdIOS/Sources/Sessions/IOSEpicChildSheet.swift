@@ -45,15 +45,19 @@ struct IOSEpicChildContent: View {
                 IOSEpicRunChip(text: IOSEpicCopy.state(child))
             }.sessionFont(label: true)
             Text(verbatim: child.title).sessionFont(weight: .semibold).foregroundStyle(SessionListStyle.bright)
+            if let host = child.elsewhere?.host { IOSEpicMachineBadge(host: host) }
             if let chain = digest.chain(child.number) { IOSEpicChainStrip(chain: chain) }
             if let session {
                 IOSEpicActionButton(title: L.t("native_ios_epic_open_session"), icon: "terminal", action: session)
-            } else if child.sessionId != nil {
+            } else if let elsewhere = child.elsewhere, elsewhere.sessionId == nil {
+                Text(verbatim: L.t("native_ios_epic_machine_pending", elsewhere.host.name))
+                    .sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
+            } else if child.sessionId != nil || child.elsewhere != nil {
                 Text(verbatim: L.t("native_ios_epic_session_unavailable")).sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
             } else if writable, IOSEpicPolicy.canStart(child) {
                 IOSEpicActionButton(title: L.t(child.isReady ? "native_ios_epic_start_child" : "native_ios_epic_start_anyway"), icon: "play", action: start)
             }
-            if let url = IOSEpicPolicy.prURL(child), let number = child.prNumber {
+            if let url = IOSEpicPolicy.prURL(child), let number = child.prNumber ?? child.elsewhere?.prNumber {
                 link(L.t("native_ios_epic_open_pr", String(number)), url: url)
             }
             if let url = URL(string: child.url), ["http", "https"].contains(url.scheme ?? "") {
@@ -75,6 +79,22 @@ struct IOSEpicChildContent: View {
             Label(title, systemImage: "arrow.up.right.square").sessionFont(label: true)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         }.foregroundStyle(SessionListStyle.blue)
+    }
+}
+
+/// The machine a child runs on elsewhere, in its machine's colour (the web's `MachineBadge`).
+struct IOSEpicMachineBadge: View {
+    let host: SessionHost
+    var body: some View {
+        let tint = SessionListStyle.machineTint(host.instanceId)
+        HStack(spacing: 5) {
+            Circle().fill(tint).frame(width: 6, height: 6)
+            Text(verbatim: host.name).lineLimit(1)
+        }.sessionFont(label: true).foregroundStyle(tint)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .overlay { RoundedRectangle(cornerRadius: 2).stroke(tint.opacity(0.6), lineWidth: 1) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: L.t("epic_machine_label") + ": " + host.name))
     }
 }
 

@@ -13257,6 +13257,9 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testOwnerMatchingRejectsRemovalHostChangeAndDisconnection()\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testMarkdownPreservesInlineFormattingAndDropsUnsafeLinks()\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testReviewFeedbackPatchStaysOnOwningRepoAndReadOnlyRetainsConfig() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testBusyReviewBotSaveReportsNoPersistence() async throws\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testBusyReviewBotSaveReportsNoPersistence() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testClaudeReviewSwitchHidesOnOlderServersAndNamesItsLocks() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testClaudeReviewWritesOnlyItsFieldAndDraftMovesACriticOnlySignoff() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testMergeCardNamesOnlyTheClaudeCodeReviewWait() throws\"]"
   ]
 }

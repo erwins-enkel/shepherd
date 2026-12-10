@@ -3307,6 +3307,27 @@ export const KEYS_IOS_REVIEW_FEEDBACK: readonly string[] = [
   "reviewfeedback_title",
 ];
 
+/** iOS: Claude Code Review replaces the Critic (#4188). Keep alphabetical. */
+export const KEYS_IOS_CLAUDE_REVIEW: readonly string[] = [
+  "automation_claudereview_desc",
+  "automation_claudereview_name",
+  "automation_claudereview_needs_critic",
+  "automation_claudereview_needs_signoff",
+  "automergebanner_code_review_failed",
+  "automergebanner_code_review_pending",
+  "automergebanner_tip_title",
+  "native_ios_claudereview_explain",
+  "native_ios_claudereview_tip_cost",
+  "native_ios_claudereview_tip_cost_label",
+  "native_ios_claudereview_tip_fallback",
+  "native_ios_claudereview_tip_fallback_label",
+  "native_ios_claudereview_tip_merge",
+  "native_ios_claudereview_tip_merge_label",
+  "native_ios_claudereview_tip_requires",
+  "native_ios_claudereview_tip_requires_label",
+  "native_ios_claudereview_tip_summary",
+];
+
 /**
  * The manifest the catalog is generated from. Order here does not reach the
  * output — `build()` sorts before emitting — but is fixed so the concatenation
@@ -3354,6 +3375,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_ORIGIN_FILTER,
   ...KEYS_PROVIDER_HANDOFF,
   ...KEYS_IOS_REVIEW_FEEDBACK,
+  ...KEYS_IOS_CLAUDE_REVIEW,
 ];
 
 /**

@@ -1011,6 +1011,159 @@
         }
       }
     },
+    "automation_alongside_epics_desc": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Während ein Epic läuft, nutzen einzelne gelabelte Issues ebenfalls freie Agenten-Plätze"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While an epic runs, standalone labeled issues also use free agent slots"
+          }
+        }
+      }
+    },
+    "automation_alongside_epics_detail_intro": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normalerweise pausiert ein laufendes oder pausiertes Epic die Backlog-Abarbeitung für das ganze Repo. Sind dieser Schalter und die Backlog-Abarbeitung beide an, kann ein gelabeltes Issue außerhalb des Epics auf einem freien Platz starten und seinen üblichen PR-Ablauf durchlaufen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Normally a running or paused epic suspends Auto-Drain for the whole repo. With this switch and Auto-Drain both on, a labeled issue outside the epic can start in a free slot and follow its usual PR workflow."
+          }
+        }
+      }
+    },
+    "automation_alongside_epics_detail_off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelabelte Issues warten, bis das Epic fertig ist oder gestoppt wird. Deine Einstellung der Backlog-Abarbeitung bleibt erhalten und gilt danach wieder."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labeled issues wait until the epic finishes or is stopped. Your Auto-Drain setting stays as it is and applies again afterwards."
+          }
+        }
+      }
+    },
+    "automation_alongside_epics_detail_off_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn der Schalter aus ist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the switch is off"
+          }
+        }
+      }
+    },
+    "automation_alongside_epics_detail_order": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kinder des Epics kommen immer zuerst. Ein gelabeltes Issue startet nur, wenn das Epic kein startbereites Kind hat. Beide teilen sich dasselbe Limit: Sind alle Plätze belegt, zeigt das Issue im Backlog „wartet auf freien Platz“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The epic's children always come first. A labeled issue only starts when the epic has no child ready to start. Both share the same Limit, so when every slot is taken the issue shows \"waiting for a free slot\" in the backlog."
+          }
+        }
+      }
+    },
+    "automation_alongside_epics_detail_order_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer einen freien Platz bekommt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who gets a free slot"
+          }
+        }
+      }
+    },
+    "automation_alongside_epics_detail_paused": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kinder des Epics starten nicht und werden nicht übergeben. Gelabelte Issues außerhalb des Epics starten weiter und übergeben ihre PRs."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The epic's children neither start nor hand off. Labeled issues outside the epic keep starting and handing off their PRs."
+          }
+        }
+      }
+    },
+    "automation_alongside_epics_detail_paused_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Während das Epic pausiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While the epic is paused"
+          }
+        }
+      }
+    },
+    "automation_alongside_epics_name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelabelte Issues neben Epics"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Labeled issues alongside epics"
+          }
+        }
+      }
+    },
     "automation_automerge_desc": {
       "extractionState": "manual",
       "localizations": {
@@ -16376,6 +16529,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Spawned for issue #%1$@"
+          }
+        }
+      }
+    },
+    "issuelist_waiting_slot": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wartet auf freien Platz"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for a free slot"
           }
         }
       }

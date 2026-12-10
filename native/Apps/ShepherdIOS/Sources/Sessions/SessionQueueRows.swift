@@ -48,6 +48,7 @@ struct IOSUpNextRows: View {
                         Text(verbatim: "#\(item.number) \(item.title)").sessionFont(weight: .semibold)
                         IOSUpNextRepoLine(item: item)
                         if item.priority { Text(L.t("upnext_pill_priority")).sessionFont(label: true).foregroundStyle(SessionListStyle.amber) }
+                        IOSUpNextSlotWait(item: item, drain: app.extension(MergeModel.self)?.snapshot.drain ?? [])
                     }
                     .padding(.vertical, 6).listRowBackground(SessionListStyle.panel)
                     .accessibilityIdentifier("queues-upnext-row-\(UpNextPresentation.key(item))")
@@ -91,6 +92,18 @@ struct IOSUpNextRepoLine: View {
             }
         }
         .sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
+    }
+}
+
+/// #4103: the server queued this standalone labeled issue beside an epic, but every shared slot is taken.
+struct IOSUpNextSlotWait: View {
+    let item: UpNextItem
+    let drain: [DrainStatus]
+    var body: some View {
+        if DrainSlotWait.waiting(drain, repoPath: item.repoPath, issue: item.number) {
+            Text(L.t("issuelist_waiting_slot")).sessionFont(label: true).foregroundStyle(SessionListStyle.amber)
+                .accessibilityIdentifier("queues-upnext-waiting-\(UpNextPresentation.key(item))")
+        }
     }
 }
 

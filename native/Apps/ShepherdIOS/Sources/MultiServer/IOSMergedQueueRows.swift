@@ -116,6 +116,8 @@ struct IOSMergedNextRows: View {
                     Text(verbatim: "#\(row.item.number) \(row.item.title)").sessionFont(weight: .semibold)
                     IOSUpNextRepoLine(item: row.item)
                     if row.item.priority { Text(L.t("upnext_pill_priority")).sessionFont(label: true).foregroundStyle(SessionListStyle.amber) }
+                    IOSUpNextSlotWait(item: row.item, drain: hub.connected.first { $0.activeProfile?.id == row.profile.id }?
+                        .extension(MergeModel.self)?.snapshot.drain ?? [])
                     if hub.connected.count > 1 { IOSServerHint(name: row.profile.name) }
                 }.padding(.vertical, 6).listRowBackground(SessionListStyle.panel)
             }

@@ -23,6 +23,15 @@ struct RepoProjectDraftTests {
         #expect(draft.original.criticEnabled == false)
     }
 
+    @Test func alongsideEpicsRuleMissingFromAnOlderServerCommitsOnlyWhenSwitchedOn() throws {
+        var draft = RepoProjectDraft(rules: Self.rules, leader: nil)
+        #expect(draft.rules.labelDrainAlongsideEpics == nil)
+        draft.rules.labelDrainAlongsideEpics = true
+        #expect(try draft.changes().map(\.id) == ["labelDrainAlongsideEpics"])
+        let body = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(draft.patch())) as? [String: Any])
+        #expect(body["rules"] as? [String: Bool] == ["labelDrainAlongsideEpics": true])
+    }
+
     @Test func revertingAnEditRemovesItFromTheCommit() throws {
         var draft = RepoProjectDraft(rules: Self.rules, leader: nil)
         draft.rules.defaultEffort = "high"

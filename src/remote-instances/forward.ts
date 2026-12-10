@@ -78,6 +78,8 @@ const FORWARDED: ReadonlySet<string> = new Set([
   "GET plan/revisions",
   "POST plan-edits",
   "POST answer-ask",
+  "POST gh-permission-request",
+  "DELETE gh-grants/workflows",
   // A keyed answer to one native question and its receipt (#4352): the receipt lives on the
   // machine that typed it, so a lost answer is read back there.
   "POST question-answers",
@@ -120,6 +122,7 @@ export const MACHINE_READS: ReadonlySet<string> = new Set([
   "/api/reviews",
   "/api/reviews/inflight",
   "/api/recaps",
+  "/api/gh-permission-requests",
   "/api/plan-gates",
   "/api/plan-gates/inflight",
   "/api/queues",

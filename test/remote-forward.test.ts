@@ -6,6 +6,7 @@ import {
   forwardSessionRequest,
   forwardSessionUpload,
   forwardedLeaf,
+  MACHINE_READS,
 } from "../src/remote-instances/forward";
 import type { MachineRoute } from "../src/remote-instances/sessions";
 
@@ -68,6 +69,14 @@ async function forward(
 }
 
 describe("allowlist", () => {
+  test("GitHub grants route only the explicit permission and owning snapshot", () => {
+    expect(MACHINE_READS.has("/api/gh-permission-requests")).toBe(true);
+    expect(forwardedLeaf("POST", ["api", "sessions", ID, "gh-permission-request"])).not.toBeNull();
+    expect(
+      forwardedLeaf("DELETE", ["api", "sessions", ID, "gh-grants", "workflows"]),
+    ).not.toBeNull();
+    expect(forwardedLeaf("DELETE", ["api", "sessions", ID, "gh-grants", "contents"])).toBeNull();
+  });
   const parts = (leaf: string) => ["api", "sessions", ID, ...leaf.split("/").filter(Boolean)];
 
   test("remote parity routes support the complete native session controls", () => {

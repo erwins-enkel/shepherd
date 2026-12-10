@@ -80,7 +80,9 @@ struct SessionDetailView: View {
             inlineActions: AnyView(IOSSessionChromeActions(session: session, placement: .inline)),
             recap: AnyView(IOSSessionChromeActions(session: session, placement: .recap)),
             chatRevealTick: chatRevealTick,
-            buildQueue: buildQueue)
+            buildQueue: buildQueue,
+            ghPermissionStrip: AnyView(IOSGhPermissionStrip(sessionID: session.id)),
+            ghGrantChips: AnyView(IOSGhGrantChips(session: session)))
             .environment(\.iosShowArtifactInChat, { [chat] id in
                 chat.requestReveal(id)
                 chatRevealTick += 1
@@ -305,6 +307,8 @@ struct IOSSessionDetailContent<Surface: View>: View {
     /// Bumped by the artifact rows' "Show in Chat" (#3879): switches to the Chat tab.
     var chatRevealTick = 0
     var buildQueue: AnyView? = nil
+    var ghPermissionStrip: AnyView? = nil
+    var ghGrantChips: AnyView? = nil
     @State private var fontSettings = false
     @State private var planNavigation = IOSPlanNavigation()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -312,6 +316,7 @@ struct IOSSessionDetailContent<Surface: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             if focused { focusBar } else { header; tabRow }
+            if let ghPermissionStrip { ghPermissionStrip }
             if let buildQueue {
                 // Keep disclosure state across focus toggles; input and accessibility stay hidden.
                 buildQueue.frame(height: focused ? 0 : nil).clipped()
@@ -382,6 +387,7 @@ struct IOSSessionDetailContent<Surface: View>: View {
                         IOSLatencyIndicator(monitor: latency, compact: true)
                     }
                 }.font(.system(.caption2)).foregroundStyle(IOSTerminalStyle.muted)
+                if let ghGrantChips { ghGrantChips }
             }.frame(maxWidth: .infinity, alignment: .leading)
             if let actionMenu { actionMenu }
             else { Image(systemName: "ellipsis").frame(width: 44, height: 44).accessibilityHidden(true) }

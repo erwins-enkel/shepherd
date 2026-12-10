@@ -1127,3 +1127,19 @@ test("a relayed session:artifacts frame updates the mirrored session (#3875)", a
   send(socket, "session:artifacts", { id: S1, artifacts: "junk" });
   expect(t.mirror.session(S1)).toMatchObject({ artifacts });
 });
+
+test("GitHub grant events persist in mirrored snapshots and requests relay as side maps", async () => {
+  const t = setup();
+  const socket = await t.live();
+  t.events.length = 0;
+  const ghGrants = [{ permission: "workflows", grantedAt: 1, grantedBy: "operator" }];
+  send(socket, "session:gh-grants", { id: S1, ghGrants });
+  expect(t.mirror.session(S1)).toMatchObject({ ghGrants });
+  send(socket, "session:gh-permission-request", { id: S1, request: null });
+  expect(t.events.map(([event]) => event)).toEqual([
+    "session:gh-grants",
+    "session:gh-permission-request",
+  ]);
+  send(socket, "session:gh-grants", { id: S1, ghGrants: [] });
+  expect(t.mirror.session(S1)).toMatchObject({ ghGrants: [] });
+});

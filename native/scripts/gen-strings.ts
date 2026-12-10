@@ -779,6 +779,28 @@ export const KEYS_IOS_ACTIONS: readonly string[] = [
   "viewport_decommission_title",
 ];
 
+// #4121 — explicit GitHub credential widening and revocation in iOS.
+export const KEYS_IOS_GH_GRANTS: readonly string[] = [
+  "gh_grant_answer_failed",
+  "gh_grant_revoke_failed",
+  "gh_request_banner_title",
+  "gh_request_banner_more",
+  "gh_request_grant",
+  "gh_request_deny",
+  "native_ios_gh_deny_hint",
+  "gh_grant_badge_aria",
+  "gh_grant_menu_label",
+  "gh_grant_revoke_action",
+  "gh_grant_by_operator",
+  "gh_grant_by_token",
+  "gh_grant_tip_title",
+  "gh_grant_tip_summary",
+  "gh_grant_tip_allows",
+  "gh_grant_tip_allows_body",
+  "gh_grant_tip_revoke",
+  "gh_grant_tip_revoke_body",
+];
+
 // #3779 — overdue CI, fix loops and agent polling in iOS session detail.
 export const KEYS_IOS_PULSE: readonly string[] = [
   "pulse_title_looping",
@@ -3207,6 +3229,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_ACTIONS,
   ...KEYS_IOS_ACTIONS,
   ...KEYS_IOS_PULSE,
+  ...KEYS_IOS_GH_GRANTS,
   ...KEYS_IOS_MERGE_CARD,
   ...KEYS_LOCALSERVER,
   ...KEYS_NOTIFICATIONS,

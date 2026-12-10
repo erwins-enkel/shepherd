@@ -83,6 +83,27 @@ struct ChatTimelineTests {
         #expect(ChatTimeline.settle(settled, entries: []).first?.echoTS == 95_000)
     }
 
+    @Test func waitingSendsSitAboveTheFirstRowWrittenAfterThem() {
+        let rows = ChatTimeline.rows([entry(.assistant, 10), entry(.user, 20), entry(.assistant, 0), entry(.assistant, 30)])
+        // The device clock (`at`) is far off; only transcript stamps decide.
+        let sends = [ChatTimeline.Pending(text: "a", at: 999_999, after: 10), .init(text: "b", at: 1, after: 20)]
+        let slots = ChatTimeline.waitingSlots(rows, sends)
+        #expect(slots.before.map { $0.map(\.text) } == [[], ["a"], [], ["b"]])
+        #expect(slots.tail.isEmpty)
+    }
+
+    @Test func waitingSendsStayLastWithoutNewerRowsOrTranscript() {
+        let rows = ChatTimeline.rows([entry(.assistant, 10), entry(.assistant, 0), entry(.assistant, 30)])
+        let slots = ChatTimeline.waitingSlots(rows, [.init(text: "a", at: 0, after: 30), .init(text: "b", at: 0),
+            .init(text: "c", at: 0, after: 10)])
+        // An unstamped row never pulls a send up; "c" goes above the reply at 30.
+        #expect(slots.before.map { $0.map(\.text) } == [[], [], ["c"]])
+        #expect(slots.tail.map(\.text) == ["a", "b"])
+        let empty = ChatTimeline.waitingSlots([], [.init(text: "a", at: 0, after: 0)])
+        #expect(empty.before.isEmpty && empty.tail.map(\.text) == ["a"])
+        #expect(ChatTimeline.waitingSlots(rows, [.init(text: "a", at: 0, after: 0)]).before.first?.map(\.text) == ["a"])
+    }
+
     @Test func repeatedSendsNeedSeparateTranscriptEchoes() {
         let sends = [ChatTimeline.Pending(text: "yes", at: 100_000), .init(text: "yes", at: 101_000)]
         let echo = ChatTimeline.Entry(kind: .user, text: "yes", ts: 101_000)

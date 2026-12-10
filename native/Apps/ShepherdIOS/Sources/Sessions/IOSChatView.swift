@@ -179,7 +179,10 @@ struct IOSChatContent: View {
             }
             let rows = model.rows
             let marks = ChatTimeline.ledger(rows)
+            // An unlogged send sits above what the agent wrote after it, even when its echo never matches.
+            let slots = ChatTimeline.waitingSlots(rows, model.waiting)
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                ForEach(slots.before[index]) { send in waitingBubble(send) }
                 HStack(alignment: .top, spacing: 8) {
                     Text(verbatim: marks[index].time ?? "")
                         .font(.system(.caption2, design: .monospaced)).monospacedDigit()
@@ -196,12 +199,7 @@ struct IOSChatContent: View {
                     if marks[index].turn { Rectangle().fill(ComposePalette.line).frame(height: 1) }
                 }
             }
-            ForEach(model.waiting) { send in
-                VStack(alignment: .trailing, spacing: 4) {
-                    operatorBubble(send.text)
-                    Text(L.t("native_ios_chat_pending")).font(.caption2).foregroundStyle(ComposePalette.muted)
-                }.frame(maxWidth: .infinity, alignment: .trailing)
-            }
+            ForEach(slots.tail) { send in waitingBubble(send) }
         }
         .font(.system(.subheadline))
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -305,6 +303,13 @@ struct IOSChatContent: View {
                 } catch { attachments.finishImport(nil, error: ShepherdErrorCopy.message(error), generation: stamp) }
             }
         }
+    }
+
+    private func waitingBubble(_ send: ChatTimeline.Pending) -> some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            operatorBubble(send.text)
+            Text(L.t("native_ios_chat_pending")).font(.caption2).foregroundStyle(ComposePalette.muted)
+        }.frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     @ViewBuilder private func operatorBubble(_ text: String) -> some View {

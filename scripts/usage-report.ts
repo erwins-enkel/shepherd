@@ -12,12 +12,16 @@
  *   bun run scripts/usage-report.ts --md             # markdown tables
  *   bun run scripts/usage-report.ts --include-excluded
  *   bun run scripts/usage-report.ts --phase-split --md  # plan/execute split (#1951)
+ *   bun run scripts/usage-report.ts --plan-gate-review --md  # plan-gate reviewer cost vs value
+ *   bun run scripts/usage-report.ts --plan-gate-review --since 2026-12-01 --until 2027-01-01
+ *   bun run scripts/usage-report.ts --plan-gate-review --dump-reworks /path/reworks.jsonl
  *
  * NOTE: the "cost-units" everywhere below are the RELATIVE per-Mtok cost-proxy
  * from src/pricing.ts (`weightedUnits`) — never dollars. Only ratios matter.
  */
 import { Database } from "bun:sqlite";
-import { readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync, writeFileSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { dashify } from "../src/claude-trust";
 import {
@@ -47,6 +51,36 @@ import {
   SUMMARY_HEADERS,
   type PhaseRow,
 } from "./usage-phase-split";
+import {
+  ALL_TIME,
+  COHORT_HEADERS,
+  COST_HEADERS,
+  EFFORT_HEADERS,
+  MONTH_HEADERS,
+  REWORK_HEADERS,
+  SUMMARY_HEADERS as GATE_SUMMARY_HEADERS,
+  cohortCells,
+  cohortRows,
+  costCells,
+  effortCells,
+  effortRows,
+  gateCost,
+  gateSummary,
+  gatesInWindow,
+  groupGates,
+  isReworked,
+  monthCells,
+  monthRows,
+  reworkCells,
+  reworkEvents,
+  reworkSummary,
+  revisionTurns,
+  summaryCells as gateSummaryCells,
+  type Gate,
+  type ReworkEvent,
+  type Window,
+} from "./usage-plan-gate-review";
+import type { DeliveryFact, ReviewerSpawnRow as FullSpawnRow } from "../src/types";
 
 // ── DB shape ────────────────────────────────────────────────────────────────
 
@@ -97,25 +131,57 @@ interface Args {
   md: boolean;
   includeExcluded: boolean;
   phaseSplit: boolean;
+  planGateReview: boolean;
+  /** --plan-gate-review window, epoch ms: inclusive start / exclusive end (UTC days). */
+  since: number | null;
+  until: number | null;
+  dumpReworks: string | null;
 }
 
 /** The five sample tasks used when no designations and no --recent are given. */
 const DEFAULT_SAMPLE = ["TASK-286", "TASK-287", "TASK-288", "TASK-290", "TASK-295"];
 
-function parseArgs(argv: string[]): Args {
+/** A `YYYY-MM-DD` flag value as UTC-midnight epoch ms. */
+function parseDay(flag: string, raw: string | undefined): number {
+  const ms = raw && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? Date.parse(`${raw}T00:00:00Z`) : NaN;
+  if (!Number.isFinite(ms))
+    throw new Error(`${flag} expects YYYY-MM-DD, got: ${raw ?? "(missing)"}`);
+  return ms;
+}
+
+/** Flags that only mean something under --plan-gate-review. */
+function checkPlanGateFlags(args: Args): void {
+  const used = args.since != null || args.until != null || args.dumpReworks != null;
+  if (used && !args.planGateReview) {
+    throw new Error("--since, --until and --dump-reworks require --plan-gate-review");
+  }
+}
+
+export function parseArgs(argv: string[]): Args {
   const args: Args = {
     desigs: [],
     recent: null,
     md: false,
     includeExcluded: false,
     phaseSplit: false,
+    planGateReview: false,
+    since: null,
+    until: null,
+    dumpReworks: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--md") args.md = true;
     else if (a === "--include-excluded") args.includeExcluded = true;
     else if (a === "--phase-split") args.phaseSplit = true;
-    else if (a === "--recent") {
+    else if (a === "--plan-gate-review") args.planGateReview = true;
+    else if (a === "--since") args.since = parseDay(a, argv[++i]);
+    else if (a === "--until") args.until = parseDay(a, argv[++i]);
+    else if (a === "--dump-reworks") {
+      const raw = argv[++i];
+      if (!raw || raw.startsWith("--")) throw new Error("--dump-reworks expects a file path");
+      args.dumpReworks = raw;
+    } else if (a === "--recent") {
       const raw = argv[++i];
       const n = Number(raw);
       if (!Number.isFinite(n) || n <= 0) {
@@ -128,6 +194,7 @@ function parseArgs(argv: string[]): Args {
       args.desigs.push(a);
     }
   }
+  checkPlanGateFlags(args);
   return args;
 }
 
@@ -602,7 +669,10 @@ interface ResolvedSession {
 
 function openDb(): Database {
   const path = process.env.SHEPHERD_DB ?? `${process.env.HOME}/.shepherd/shepherd.db`;
-  return new Database(path, { readonly: true });
+  const db = new Database(path, { readonly: true });
+  // The live server keeps writing: wait out a held write lock instead of failing with SQLITE_BUSY.
+  db.run("PRAGMA busy_timeout = 5000");
+  return db;
 }
 
 const SESSION_COLS =
@@ -984,6 +1054,125 @@ async function runPhaseSplit(db: Database, args: Args): Promise<string> {
   ].join("\n\n");
 }
 
+// ── --plan-gate-review ────────────────────────────────────────────────────---
+
+interface UsageRow {
+  sessionId: string;
+  weightedUnits: number;
+  claudeSessionId: string;
+}
+
+/** `<id>.jsonl` → path for the wanted ids, across the projects root's immediate directories. Task
+ *  sessions rows are pruned at 30 days, taking their worktree path (the transcript dir) with them;
+ *  the transcript id survives in `session_usage`, so the root is indexed once instead. */
+async function indexTranscripts(root: string, wanted: Set<string>): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (wanted.size === 0) return out;
+  const dirs = await readdir(root).catch(() => [] as string[]);
+  for (const d of dirs) {
+    const files = await readdir(join(root, d)).catch(() => [] as string[]);
+    for (const f of files) {
+      const id = f.endsWith(".jsonl") ? f.slice(0, -".jsonl".length) : "";
+      if (wanted.has(id)) out.set(id, join(root, d, f));
+    }
+  }
+  return out;
+}
+
+/** One gate's rework events. Transcripts are read per gate and dropped after, so memory stays
+ *  bounded by one gate's reviewer runs rather than the whole window's. */
+async function gateEvents(g: Gate, taskPath: string | undefined): Promise<ReworkEvent[]> {
+  const reviewerLines = new Map<string, string[]>();
+  for (const sp of g.spawns) {
+    const lines = await readLines(jsonlPathFor(sp.worktreePath, sp.reviewerSessionId));
+    if (lines) reviewerLines.set(sp.reviewerSessionId, lines);
+  }
+  const taskLines = taskPath ? await readLines(taskPath) : null;
+  return reworkEvents(g, { reviewerLines, turns: taskLines ? revisionTurns(taskLines) : null });
+}
+
+async function collectEvents(gates: Gate[], usage: Map<string, UsageRow>): Promise<ReworkEvent[]> {
+  const reworked = gates.filter(isReworked);
+  const idOf = (g: Gate) => usage.get(g.taskSessionId)?.claudeSessionId || null;
+  const ids = new Set(reworked.map(idOf).filter((id): id is string => id != null));
+  const paths = await indexTranscripts(config.claudeProjectsDir, ids);
+  const events: ReworkEvent[] = [];
+  for (const g of reworked) {
+    const id = idOf(g);
+    events.push(...(await gateEvents(g, id ? paths.get(id) : undefined)));
+  }
+  return events;
+}
+
+const PLAN_GATE_LEGEND = [
+  "Legend:",
+  "  Gates       task sessions whose FIRST plan review started in the window; verdict runs = approved + rework; error runs are counted apart and never as a round",
+  "  Units       RELATIVE per-Mtok cost-proxy (src/pricing.ts weightedUnits) — NOT dollars; only ratios are meaningful. Units/gate counts every reviewer run, errors included",
+  "  Re-review share  reviewer units spent after each gate's first review (re-reviews and retries)",
+  "  Reviewer ÷ task  Σ reviewer units ÷ Σ task-session units (session_usage, current transcript only) over gates whose task has a usage row",
+  "  Critic units/task  mean critic (review spawn) units per gated task with at least one critic run — for scale",
+  "  Latency     spawn → finalize of verdict runs, nearest-rank percentiles",
+  "  Cohorts     merged tasks CREATED in the window; ungated = no plan_gate spawn on record; indicators come from buildDeliveryMetrics (the Delivery lens's own definitions). Observational, not randomized: reworked gates are harder tasks",
+  "  Rework      one row per rework verdict; plan before/after = the plan text in consecutive reviewer prompts; lines +/− = multiset line delta; revision turn = task transcript from the rework steer to the planner's first end_turn. Only transcripts still on disk count",
+];
+
+function windowLabel(w: Window): string {
+  const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const from = w.since > 0 ? day(w.since) : "start of retained data";
+  const to = Number.isFinite(w.until) ? day(w.until) : "now";
+  return `${from} → ${to}`;
+}
+
+async function runPlanGateReview(db: Database, args: Args): Promise<string> {
+  const w: Window = { since: args.since ?? ALL_TIME.since, until: args.until ?? ALL_TIME.until };
+  const spawns = db
+    .query<FullSpawnRow, []>("SELECT * FROM reviewer_spawns ORDER BY spawnedAt")
+    .all();
+  const facts = db
+    .query<DeliveryFact, []>("SELECT * FROM delivery_facts WHERE mergedAt IS NOT NULL")
+    .all();
+  const usage = new Map(
+    db
+      .query<UsageRow, []>("SELECT sessionId, weightedUnits, claudeSessionId FROM session_usage")
+      .all()
+      .map((r) => [r.sessionId, r] as const),
+  );
+  const taskUnits = new Map([...usage].map(([id, r]) => [id, r.weightedUnits] as const));
+  const allGates = groupGates(spawns);
+  const gates = gatesInWindow(allGates, w);
+  const events = await collectEvents(gates, usage);
+  if (args.dumpReworks) {
+    // Holds plan text and findings from every repo: owner-only, and never meant to be committed.
+    const body = events.map((e) => JSON.stringify(e)).join("\n");
+    writeFileSync(args.dumpReworks, body ? `${body}\n` : "", { mode: 0o600 });
+  }
+  const table = (cells: string[][], headers: string[]) =>
+    args.md ? renderMarkdownTable(cells, headers) : renderPlainTable(cells, headers);
+  const h = (t: string) => (args.md ? `## ${t}` : `=== ${t} ===`);
+  const legend = args.md
+    ? PLAN_GATE_LEGEND.map((l) => (l === "Legend:" ? `**${l}**` : `- ${l.trim()}`))
+    : PLAN_GATE_LEGEND;
+  const cohorts = (mixedOnly: boolean) =>
+    cohortRows(facts, spawns, allGates, taskUnits, w, mixedOnly).map(cohortCells);
+  return [
+    h(`Plan-gate reviewer — ${gates.length} gates, ${windowLabel(w)}`),
+    table([gateSummaryCells(gateSummary(gates))], GATE_SUMMARY_HEADERS),
+    h("Reviewer cost and latency"),
+    table([costCells(gateCost(gates, spawns, taskUnits))], COST_HEADERS),
+    h("By reviewer effort"),
+    table(effortRows(gates).map(effortCells), EFFORT_HEADERS),
+    h("By month"),
+    table(monthRows(gates).map(monthCells), MONTH_HEADERS),
+    h("Merged tasks by gate cohort — all repos"),
+    table(cohorts(false), COHORT_HEADERS),
+    h("Merged tasks by gate cohort — repos with both ungated and gated tasks"),
+    table(cohorts(true), COHORT_HEADERS),
+    h("Rework rounds (from transcripts)"),
+    table([reworkCells(reworkSummary(gates.filter(isReworked).length, events))], REWORK_HEADERS),
+    legend.join("\n"),
+  ].join("\n\n");
+}
+
 // ── main ──────────────────────────────────────────────────────────────────--
 
 async function buildGroup(
@@ -1013,6 +1202,12 @@ async function main(): Promise<void> {
   const db = openDb();
   if (args.phaseSplit) {
     const out = await runPhaseSplit(db, args);
+    db.close();
+    process.stdout.write(out + "\n");
+    return;
+  }
+  if (args.planGateReview) {
+    const out = await runPlanGateReview(db, args);
     db.close();
     process.stdout.write(out + "\n");
     return;

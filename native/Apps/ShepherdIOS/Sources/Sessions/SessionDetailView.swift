@@ -79,7 +79,8 @@ struct SessionDetailView: View {
             actionMenu: AnyView(IOSSessionChromeActions(session: session, placement: .menu)),
             inlineActions: AnyView(IOSSessionChromeActions(session: session, placement: .inline)),
             recap: AnyView(IOSSessionChromeActions(session: session, placement: .recap)),
-            chatRevealTick: chatRevealTick)
+            chatRevealTick: chatRevealTick,
+            buildQueue: buildQueue)
             .environment(\.iosShowArtifactInChat, { [chat] id in
                 chat.requestReveal(id)
                 chatRevealTick += 1
@@ -239,6 +240,12 @@ struct SessionDetailView: View {
         })
     }
 
+    private var buildQueue: AnyView? {
+        guard let model = app.extension(MergeModel.self), let store = app.store else { return nil }
+        return AnyView(IOSBuildQueueBar(app: app, store: store, session: session, model: model)
+            .id("\(session.id)-\(app.activationGeneration)"))
+    }
+
     private var planSurface: AnyView? {
         guard let plan = app.extension(PlanModel.self), let store = app.store,
               session.planPhase != nil || plan.gates[session.id] != nil else { return nil }
@@ -297,6 +304,7 @@ struct IOSSessionDetailContent<Surface: View>: View {
     var fixtureThumbnails: [UUID: UIImage] = [:]
     /// Bumped by the artifact rows' "Show in Chat" (#3879): switches to the Chat tab.
     var chatRevealTick = 0
+    var buildQueue: AnyView? = nil
     @State private var fontSettings = false
     @State private var planNavigation = IOSPlanNavigation()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -304,6 +312,11 @@ struct IOSSessionDetailContent<Surface: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             if focused { focusBar } else { header; tabRow }
+            if let buildQueue {
+                // Keep disclosure state across focus toggles; input and accessibility stay hidden.
+                buildQueue.frame(height: focused ? 0 : nil).clipped()
+                    .disabled(focused).allowsHitTesting(!focused).accessibilityHidden(focused)
+            }
             if tab != .terminal, let inlineActions { inlineActions }
             switch tab {
             case .chat:

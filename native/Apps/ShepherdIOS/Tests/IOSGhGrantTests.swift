@@ -184,8 +184,12 @@ final class IOSGhGrantTests: XCTestCase {
         remote.connection = .init(state: .init(known: .connected), since: 1)
         let store = try XCTUnwrap(apps[1].store)
         store.acceptSession(remote)
-        store.apply(.mirrored(host: remote.host!, event: try event(request("remote"), sessionID: remote.id)))
-        await settle { second.requests[remote.id]?.id == "remote" }
+        // `acceptSession` triggers a grant re-read whose fixture snapshot lists no request for the
+        // mirrored session; landing after the event it would replace it (#4498). Hand the model the
+        // frame its mirrored event tap delivers and answer with no suspension in between, so only
+        // the answer's routing is under test.
+        second.receive(try event(request("remote"), sessionID: remote.id))
+        XCTAssertEqual(second.requests[remote.id]?.id, "remote")
         await second.answer(sessionID: remote.id, requestID: "remote", outcome: .denied)
         XCTAssertTrue(IOSMultiServerFixtureTransport.requests(at: secondURL).contains("/api/sessions/mirrored/gh-permission-request"))
         XCTAssertFalse(IOSMultiServerFixtureTransport.requests(at: firstURL).contains("/api/sessions/mirrored/gh-permission-request"))

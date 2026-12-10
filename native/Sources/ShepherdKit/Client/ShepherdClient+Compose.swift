@@ -224,6 +224,19 @@ extension ShepherdClient {
         catch { throw ShepherdError.from(error, route: "shapeTask") }
     }
 
+    /// Optional coaching must never block composing, including on cancellation or a newer server.
+    public func shapeHint(prompt: String) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        do {
+            switch try await generated.shapeHint(.init(body: .json(.init(prompt: prompt)))) {
+            case .ok(let ok):
+                let hint = try ok.body.json.hint
+                return !Task.isCancelled && hint?.known == .prescribing
+            default: return false
+            }
+        } catch { return false }
+    }
+
     public func shapeBrief(_ request: ShapeBriefRequest) async throws -> String {
         do {
             switch try await generated.shapeBrief(.init(body: .json(request))) {

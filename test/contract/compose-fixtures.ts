@@ -248,3 +248,7 @@ export const autoBlockersCaseA: AutoBlockers = autoBlockers(
   { profile: "standard", remoteHttps: true },
   { bwrap: true, egress: true },
 );
+
+export const shapeHintRequest = {
+  prompt: "Change the cache function to use Redis for every request",
+};

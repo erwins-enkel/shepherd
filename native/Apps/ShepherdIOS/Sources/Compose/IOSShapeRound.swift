@@ -63,7 +63,7 @@ struct IOSShapeRoundPanel: View {
                     failure(message)
                 }
                 if let round = shaping.round, !shaping.running {
-                    IOSShapeRoundQuestions(model: shaping, round: round) { answers in
+                    IOSShapeRoundQuestions(model: shaping, round: round, explain: explain) { answers in
                         Task { await model.useBrief(answers) }
                     }
                 }
@@ -234,10 +234,12 @@ private struct IOSShapeBar: View {
 private struct IOSShapeRoundQuestions: View {
     @Bindable var model: ShapeRoundModel
     let round: ShapeRound
+    let explain: (RemoteExplanation) -> Void
     let useBrief: ([RawAnswer]) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            verdictHeader
             section(L.t("shape_s_problem"), lines: [round.draft.problem])
             section(L.t("shape_s_outcome"), lines: [round.draft.outcome])
             section(L.t("shape_s_constraints"), lines: round.draft.constraints)
@@ -254,6 +256,31 @@ private struct IOSShapeRoundQuestions: View {
                     .accessibilityIdentifier("compose.shape.useBrief")
                 if model.composing { ProgressView() }
             }
+        }
+    }
+
+    @ViewBuilder private var verdictHeader: some View {
+        if let style = ShapeVerdictCopy.style(round.verdict) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(verbatim: ShapeVerdictCopy.label(style).uppercased())
+                        .foregroundStyle(style == .prescribing ? ComposePalette.amber : ComposePalette.green)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .overlay(RoundedRectangle(cornerRadius: 2).stroke(style == .prescribing ? ComposePalette.amber : ComposePalette.green))
+                    if let line = ShapeVerdictCopy.missingLine(round.verdict) {
+                        Text(verbatim: line).foregroundStyle(ComposePalette.muted)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel([ShapeVerdictCopy.label(style), ShapeVerdictCopy.missingLine(round.verdict)].compactMap { $0 }.joined(separator: ". "))
+                Button { explain(ShapeVerdictCopy.explanation) } label: {
+                    Image(systemName: "info.circle").frame(width: 44, height: 44)
+                }.buttonStyle(.plain).foregroundStyle(ComposePalette.muted)
+                    .accessibilityLabel(L.t("shape_verdict_tip_title"))
+                    .accessibilityIdentifier("compose.shape.verdict.info")
+            }.accessibilityIdentifier("compose.shape.verdict")
         }
     }
 
@@ -308,5 +335,27 @@ private struct IOSShapeRoundQuestions: View {
             }.frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Quiet coaching in Shape's slot. The operator chooses Shape; this row never edits the prompt.
+struct IOSPromptCoachHint: View {
+    let explain: (RemoteExplanation) -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(verbatim: L.t("newtask_coach_hint"))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button { explain(PromptCoachModel.explanation) } label: {
+                Image(systemName: "info.circle").frame(width: 44, height: 44)
+            }.buttonStyle(.plain).accessibilityLabel(L.t("newtask_coach_tip_title"))
+                .accessibilityIdentifier("compose.coach.info")
+        }
+        .font(.system(.caption, design: .monospaced)).foregroundStyle(ComposePalette.muted)
+        .padding(.leading, 10)
+        .overlay(alignment: .leading) { Rectangle().fill(ComposePalette.amber).frame(width: 2) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("compose.coach.hint")
     }
 }

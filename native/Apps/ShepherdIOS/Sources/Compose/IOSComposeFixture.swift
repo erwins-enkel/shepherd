@@ -132,6 +132,7 @@ final class IOSComposeFixtureTransport: URLProtocol, @unchecked Sendable {
             } else {
                 json = #"{"path":"/fixtures/uploads/fixture.txt","size":18}"#
             }
+        case "/api/shape/hint": json = #"{"hint":"prescribing"}"#
         case "/api/shape":
             switch Self.shapeAnswer {
             case .hold: return
@@ -151,7 +152,7 @@ final class IOSComposeFixtureTransport: URLProtocol, @unchecked Sendable {
         else { deliver() }
     }
     override func stopLoading() {}
-    static let shapeRoundJSON = #"{"draft":{"problem":"Die Einstellungen haben keinen Dark Mode.","outcome":"Ein Schalter wechselt das Farbschema sofort.","constraints":["Bestehende Farben bleiben Standard"],"nonGoals":["Eigene Themes"]},"block":{"type":"question-form","id":"shape-questions","questions":[{"id":"scope","prompt":"Wo soll der Schalter sitzen?","kind":"single","options":["Einstellungen › Darstellung","Menüleiste"]},{"id":"checks","prompt":"Welche Tests braucht es?","kind":"multi","options":["Unit","UI"]},{"id":"detail","prompt":"Was muss sonst noch stimmen?","kind":"freeform"}]}}"#
+    static let shapeRoundJSON = #"{"verdict":{"style":"prescribing","missing":["acceptance","symptom"]},"draft":{"problem":"Die Einstellungen haben keinen Dark Mode.","outcome":"Ein Schalter wechselt das Farbschema sofort.","constraints":["Bestehende Farben bleiben Standard"],"nonGoals":["Eigene Themes"]},"block":{"type":"question-form","id":"shape-questions","questions":[{"id":"scope","prompt":"Wo soll der Schalter sitzen?","kind":"single","options":["Einstellungen › Darstellung","Menüleiste"]},{"id":"checks","prompt":"Welche Tests braucht es?","kind":"multi","options":["Unit","UI"]},{"id":"detail","prompt":"Was muss sonst noch stimmen?","kind":"freeform"}]}}"#
     static let sessionJSON = #"{"id":"compose-created","desig":"TASK-01","name":"voice-task","prompt":"Add tests","repoPath":"/fixtures/shepherd","baseBranch":"main","branch":null,"worktreePath":"/fixtures/worktree","isolated":false,"herdrSession":"h1","herdrAgentId":"a1","claudeSessionId":"c1","model":null,"effort":null,"readyToMerge":false,"mergingSince":null,"autopilotEnabled":null,"autopilotPaused":false,"autopilotComplete":false,"planGateEnabled":null,"autoMergeEnabled":null,"auto":false,"issueNumber":null,"sandboxApplied":null,"status":"running","lastState":"working","createdAt":1700000000,"updatedAt":1700000001,"archivedAt":null,"archiveReason":null,"haltedAt":null,"manualSteps":[],"experimentRole":null}"#
 }
 #endif

@@ -253,6 +253,104 @@ final class IOSRepoSettingsTests: XCTestCase {
         XCTAssertEqual(Set(Search.entries.map(\.target)), Set(Search.Target.allCases))
     }
 
+    func testSecretsAddClearsValueAndValidatesBeforeAnyWrite() async throws {
+        let (hub, owner, profile) = try await context()
+        defer { hub.disconnect(profile.id) }
+        var stored: [RepoSecret] = []
+        var writes: [(String, String, String)] = []
+        let settings = IOSRepoSettingsControl(owner: owner, path: "/repos/calendar", read: { _, _ in try self.config() })
+        let control = IOSRepoSecretsControl(settings: settings, list: { _, path in
+            XCTAssertEqual(path, "/repos/calendar"); return stored
+        }, put: { _, path, name, value in
+            writes.append((path, name, value))
+            stored = [RepoSecret(name: name, updatedAt: 1_700_000_000_000, lastInjectedAt: nil)]
+        }, delete: { _, _, _ in XCTFail("no delete") })
+        await control.load()
+        XCTAssertTrue(control.secrets.isEmpty)
+        control.name = "1BAD"; control.value = "x"
+        await control.add()
+        XCTAssertEqual(control.error, L.t("automation_secrets_err_name"))
+        control.name = "NPM_TOKEN"; control.value = "\n"
+        await control.add()
+        XCTAssertEqual(control.error, L.t("automation_secrets_err_value"))
+        XCTAssertTrue(writes.isEmpty)
+        control.value = "s3cret\n"
+        await control.add()
+        XCTAssertEqual(writes.map(\.1), ["NPM_TOKEN"])
+        XCTAssertEqual(writes.first?.0, "/repos/calendar")
+        XCTAssertEqual(control.name, "")
+        XCTAssertEqual(control.value, "")
+        XCTAssertEqual(control.secrets.map(\.name), ["NPM_TOKEN"])
+        XCTAssertEqual(control.notice, L.t("automation_secrets_saved", "NPM_TOKEN"))
+        XCTAssertFalse(control.notice?.contains("s3cret") ?? true)
+        control.name = "NPM_TOKEN"; control.value = "again"
+        await control.add()
+        XCTAssertEqual(control.error, L.t("automation_secrets_err_exists"))
+        XCTAssertEqual(writes.count, 1)
+    }
+
+    func testSecretsReplaceAndDeleteMapRefusalsAndKeepFailedValue() async throws {
+        let (hub, owner, profile) = try await context()
+        defer { hub.disconnect(profile.id) }
+        var stored = [RepoSecret(name: "NPM_TOKEN", updatedAt: 1, lastInjectedAt: 2)]
+        var putError: (any Error)? = ShepherdError.badRequest("invalid-value")
+        let settings = IOSRepoSettingsControl(owner: owner, path: "/repos/calendar", read: { _, _ in try self.config() })
+        let control = IOSRepoSecretsControl(settings: settings, list: { _, _ in stored }, put: { _, _, _, _ in
+            if let putError { throw putError }
+        }, delete: { _, _, name in stored.removeAll { $0.name == name } })
+        await control.load()
+        control.openReplace("NPM_TOKEN"); control.replaceValue = "too-long"
+        await control.replace("NPM_TOKEN")
+        XCTAssertEqual(control.notice, L.t("automation_secrets_err_invalid_value", "NPM_TOKEN"))
+        XCTAssertTrue(control.noticeIsError)
+        XCTAssertEqual(control.replacing, "NPM_TOKEN")
+        XCTAssertEqual(control.replaceValue, "too-long")
+        putError = nil
+        await control.replace("NPM_TOKEN")
+        XCTAssertNil(control.replacing)
+        XCTAssertEqual(control.replaceValue, "")
+        XCTAssertEqual(IOSRepoSecretsControl.writeError(ShepherdError.forbidden, secret: "A", fallback: "automation_secrets_save_failed"),
+                       L.t("automation_secrets_err_scope"))
+        XCTAssertEqual(IOSRepoSecretsControl.writeError(ShepherdError.serverFailure(status: 503, message: nil), secret: "A",
+                                                        fallback: "automation_secrets_save_failed"),
+                       L.t("automation_secrets_err_unavailable"))
+        XCTAssertEqual(IOSRepoSecretsControl.writeError(URLError(.timedOut), secret: "A", fallback: "automation_secrets_delete_failed"),
+                       L.t("automation_secrets_delete_failed", "A"))
+        await control.remove("NPM_TOKEN")
+        XCTAssertTrue(control.secrets.isEmpty)
+        XCTAssertEqual(control.notice, L.t("automation_secrets_deleted", "NPM_TOKEN"))
+    }
+
+    func testSecretsReadOnlyAndDeactivatedRejectWritesAndFailedLoadIsShown() async throws {
+        let (hub, owner, profile) = try await context()
+        defer { hub.disconnect(profile.id) }
+        var writes = 0
+        let settings = IOSRepoSettingsControl(owner: owner, path: "/repos/calendar", read: { _, _ in try self.config() })
+        let control = IOSRepoSecretsControl(settings: settings, list: { _, _ in throw URLError(.notConnectedToInternet) },
+            put: { _, _, _, _ in writes += 1 }, delete: { _, _, _ in writes += 1 })
+        await control.load()
+        XCTAssertTrue(control.loadFailed)
+        owner.liveRequestAudit = ReadOnlyRequestAudit()
+        XCTAssertFalse(control.writable)
+        control.name = "OK"; control.value = "x"
+        await control.add()
+        await control.remove("OK")
+        owner.liveRequestAudit = nil
+        owner.deactivate()
+        await control.add()
+        XCTAssertEqual(writes, 0)
+        XCTAssertEqual(control.value, "x")
+    }
+
+    func testSecretMetaNamesUpdateAndInjection() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let never = IOSRepoSecretsSection.meta(RepoSecret(name: "A", updatedAt: 1_700_000_000_000, lastInjectedAt: nil), now: now)
+        XCTAssertTrue(never.hasSuffix(L.t("automation_secrets_never_injected")))
+        let injected = IOSRepoSecretsSection.meta(RepoSecret(name: "A", updatedAt: 1_699_999_000_000, lastInjectedAt: 1_699_999_900_000), now: now)
+        XCTAssertFalse(injected.contains(L.t("automation_secrets_never_injected")))
+        XCTAssertEqual(IOSRepoSettingsSearch.matches(L.t("automation_secrets_name")).map(\.target), [.agentSecrets])
+    }
+
     private func context() async throws -> (IOSServerHub, AppModel, ServerProfile) {
         URLProtocol.registerClass(IOSMultiServerFixtureTransport.self)
         let launch = try IOSLaunchEnvironment(configuration: .init(isIsolated: true))

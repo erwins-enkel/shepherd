@@ -6,7 +6,7 @@ import ShepherdKit
 struct IOSEpicSheet: View {
     let control: IOSEpicControl
     let now: Int
-    let session: (EpicChild) -> (() -> Void)?
+    let session: (EpicChild) -> IOSEpicJump?
     let created: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var child: EpicChildSelection?
@@ -23,8 +23,8 @@ struct IOSEpicSheet: View {
                         busy: control.busy, writable: control.writable, error: control.error,
                         update: { patch in Task { await control.update(patch) } },
                         approve: { Task { await control.approve() } },
-                        settings: { settings = true }, stop: { stopping = true }, child: { value in
-                            if value.isInFlight, let open = session(value) { open(); dismiss() }
+                        settings: { settings = true }, stop: { stopping = true }, task: { session($0)?.task }, child: { value in
+                            if value.isInFlight, let jump = session(value) { jump.open(); dismiss() }
                             else { child = .init(number: value.number) }
                         })
                 } else {
@@ -80,6 +80,8 @@ struct IOSEpicDetailContent: View {
     var approve: () -> Void = {}
     var settings: () -> Void = {}
     var stop: () -> Void = {}
+    /// The confirmed task ID of a running / in-review child's session, shown on its row.
+    var task: (EpicChild) -> String? = { _ in nil }
     var child: (EpicChild) -> Void = { _ in }
     private var epic: Epic { digest.epic }
     private var ordered: [EpicChild] { digest.flow.stages.flatMap(\.children) }
@@ -171,6 +173,10 @@ struct IOSEpicDetailContent: View {
                                     .foregroundStyle(value.isMerged ? SessionListStyle.muted : SessionListStyle.bright)
                                 HStack(spacing: 8) {
                                     Text(verbatim: IOSEpicCopy.state(value)).foregroundStyle(SessionListStyle.muted)
+                                    if let task = task(value) {
+                                        Text(verbatim: task).foregroundStyle(SessionListStyle.amber)
+                                            .accessibilityIdentifier("epic-child-task-\(value.number)")
+                                    }
                                     if let host = value.elsewhere?.host { IOSEpicMachineBadge(host: host) }
                                 }
                                 if !value.isMerged, !value.isReady, !value.isInFlight, !value.blockedBy.isEmpty {

@@ -190,6 +190,31 @@ final class IOSEpicControlTests: XCTestCase {
         let local = try XCTUnwrap(epic.children.first { $0.number == 189 })
         XCTAssertEqual(IOSEpicPolicy.row(for: local, group: group, rows: [])?.session.id, "189")
     }
+    func testRunningMirroredChildNamesItsTaskAndMachineOnOpen() async throws {
+        let (hub, _, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let epic = try fixture(), digest = EpicDigest(epic)
+        let base = try remote(try XCTUnwrap(epic.children.first { $0.number == 188 }), sessionId: "remote-188", prNumber: nil)
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(base)) as? [String: Any])
+        json["state"] = "running"
+        let running = try JSONDecoder().decode(EpicChild.self, from: JSONSerialization.data(withJSONObject: json))
+        var mirrored = PreviewData.session(id: "remote-188", desig: "TASK-42", status: .init(known: .running))
+        mirrored.host = host("mac", "MacBook")
+        let row = try XCTUnwrap(IOSEpicPolicy.row(for: running, group: group,
+            rows: [.init(profile: group.profile, session: mirrored, mirrored: true)]))
+        XCTAssertEqual(IOSEpicPolicy.jumpTask(running, row: row), "TASK-42")
+        XCTAssertNil(IOSEpicPolicy.jumpTask(base, row: row), "A ready child names no task")
+        let jump = IOSEpicJump(task: "TASK-42", machine: "MacBook") {}
+        try await render(IOSEpicChildContent(digest: digest, child: running, session: jump).background(SessionListStyle.background),
+            name: "epic-child-remote-task-dark", contains: [L.t("native_ios_epic_open_task", "TASK-42")])
+        try await render(IOSEpicDetailContent(repo: group.repoName, digest: digest, now: 0,
+            task: { $0.number == 188 ? "TASK-42" : nil }).background(SessionListStyle.background),
+            name: "epic-detail-child-task-dark", contains: ["TASK-42"])
+        // Unconfirmed: the generic label, never an invented task ID.
+        let unconfirmed = IOSEpicJump(task: nil, machine: "MacBook") {}
+        try await render(IOSEpicChildContent(digest: digest, child: running, session: unconfirmed).background(SessionListStyle.background),
+            name: "epic-child-remote-untasked-dark", contains: [L.t("native_ios_epic_open_session")])
+    }
     func testRenderRemoteChildPendingAndPickerOnEpicSettings() async throws {
         let (hub, _, group) = try await context()
         defer { hub.disconnect(group.profile.id) }

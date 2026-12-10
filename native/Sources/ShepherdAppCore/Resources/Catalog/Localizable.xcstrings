@@ -20095,6 +20095,42 @@
         }
       }
     },
+    "native_ios_epic_open_task": {
+      "comment": "%1$@ = task",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open %1$@"
+          }
+        }
+      }
+    },
+    "native_ios_epic_open_task_a11y": {
+      "comment": "%1$@ = task, %2$@ = machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session %1$@ auf %2$@ öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open session %1$@ on %2$@"
+          }
+        }
+      }
+    },
     "native_ios_epic_open_web": {
       "extractionState": "manual",
       "localizations": {

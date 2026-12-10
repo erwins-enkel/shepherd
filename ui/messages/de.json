@@ -6725,6 +6725,8 @@
   "native_ios_epic_less": "Weniger anzeigen",
   "native_ios_epic_supersede_message": "Epic #{leader} führt dieses Repo bereits. Als Nächstes einreihen setzt es später automatisch fort; beim Ablösen ohne Einreihen bleibt es stehen. Laufende Sessions arbeiten weiter.",
   "native_ios_epic_machine_pending": "Startet auf {machine} – wartet auf die Bestätigung.",
+  "native_ios_epic_open_task": "{task} öffnen",
+  "native_ios_epic_open_task_a11y": "Session {task} auf {machine} öffnen",
   "native_ios_reconnect_awake": "Ist {server} wach und erreichbar?",
   "native_ios_reconnect_check": "Verbindung erneut prüfen",
   "native_ios_reconnect_checking": "Prüfe Verbindung …",

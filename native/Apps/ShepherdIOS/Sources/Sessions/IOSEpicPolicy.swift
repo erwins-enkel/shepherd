@@ -2,6 +2,14 @@ import Foundation
 import ShepherdKit
 import ShepherdAppCore
 
+/// Where an epic child's session opens: its confirmed task ID (nil when unconfirmed) and the
+/// machine it runs on, so the button and VoiceOver can name both.
+struct IOSEpicJump {
+    var task: String?
+    var machine: String
+    let open: () -> Void
+}
+
 /// iOS decisions live outside view bodies so the offered actions and wire patches agree.
 enum IOSEpicPolicy {
     enum Action: Equatable { case pause, resume, approve }
@@ -44,6 +52,14 @@ enum IOSEpicPolicy {
         guard let elsewhere = child.elsewhere else { return group?.row(for: child) }
         guard let id = elsewhere.sessionId else { return nil }
         return rows.first { $0.session.id == id && ($0.session.host?.instanceId ?? elsewhere.host.instanceId) == elsewhere.host.instanceId }
+    }
+    /// The task ID a running / in-review child's open button names (the web's `childJumpSession`):
+    /// only when the resolved row IS the session the epic record confirms (its own or the mirrored
+    /// one) — never a row matched by issue number alone or a start the machine hasn't confirmed.
+    static func jumpTask(_ child: EpicChild, row: IOSMergedSessionPresentation.Row) -> String? {
+        guard child.isInFlight, let id = child.sessionId ?? child.elsewhere?.sessionId,
+              row.session.id == id else { return nil }
+        return row.session.desig
     }
     static func parentURL(_ epic: Epic) -> URL? {
         epic.children.lazy.compactMap { issueURL($0.url, kind: "issues", number: epic.parentIssueNumber) }.first

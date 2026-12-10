@@ -175,6 +175,29 @@ final class IOSEpicGroupingTests: XCTestCase {
             "#102, #103, " + L.t("native_ios_epic_parallel", "2")))
     }
 
+    func testJumpTaskNamesOnlyTheConfirmedSessionOfARunningChild() throws {
+        func child(_ state: String, _ id: String?) throws -> EpicChild {
+            try JSONDecoder().decode(EpicChild.self, from: Data("""
+                {"number":101,"title":"A","url":"https://x/101","order":0,"body":"","blockedBy":[],
+                "state":"\(state)","sessionId":\(id.map { "\"\($0)\"" } ?? "null"),"prNumber":null,
+                "issueClosed":false,"integrationMerged":false,"claimed":true}
+                """.utf8))
+        }
+        let group = IOSMergedSessionPresentation.merge([source(profile("jump"), active: [
+            session("replacement", parent: 100, issue: 101), session("a", parent: 100, issue: 999)])],
+            selectedRepos: []).epicGroups[0]
+        let confirmed = try child("running", "a")
+        XCTAssertEqual(IOSEpicPolicy.jumpTask(confirmed, row: try XCTUnwrap(group.row(for: confirmed))), "TASK-a")
+        let review = try child("in-review", "a")
+        XCTAssertEqual(IOSEpicPolicy.jumpTask(review, row: try XCTUnwrap(group.row(for: review))), "TASK-a")
+        for unconfirmed in [try child("running", "stale"), try child("running", nil)] {
+            let fallback = try XCTUnwrap(group.row(for: unconfirmed), "the issue match still opens")
+            XCTAssertNil(IOSEpicPolicy.jumpTask(unconfirmed, row: fallback), "an issue-number match names no task")
+        }
+        let ready = try child("ready", "a")
+        XCTAssertNil(IOSEpicPolicy.jumpTask(ready, row: try XCTUnwrap(group.row(for: ready))), "only running / in review")
+    }
+
     func testSheetMatchesSessionIDThenIssueEvenWhenIDIsStale() throws {
         var child = try JSONDecoder().decode(EpicChild.self, from: Data(#"""
             {"number":101,"title":"A","url":"https://x/101","order":0,"body":"","blockedBy":[],

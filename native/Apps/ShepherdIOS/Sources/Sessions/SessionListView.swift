@@ -77,8 +77,9 @@ struct SessionListView: View {
                                 IOSEpicPolicy.row(for: child, group: selection.resolve(in: presentation.epicGroups),
                                     rows: presentation.groups.flatMap(\.rows))
                             }
-                            guard row() != nil else { return nil }
-                            return {
+                            guard let found = row() else { return nil }
+                            return IOSEpicJump(task: IOSEpicPolicy.jumpTask(child, row: found),
+                                machine: found.session.host?.name ?? found.profile.name) {
                                 guard let row = row() else { return }
                                 epicSheet = nil; selectRow(row.id)
                             }

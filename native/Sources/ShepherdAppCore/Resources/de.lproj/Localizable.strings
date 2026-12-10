@@ -403,6 +403,7 @@
 "epic_group_cue_changes_requested" = "%1$@ mit angeforderten Änderungen";
 "epic_group_cue_ci_failed" = "%1$@ CI fehlgeschlagen";
 "epic_group_cue_merge_blocked" = "%1$@ Merge blockiert";
+"epic_group_cue_no_agent" = "kein Agent";
 "epic_group_cue_ready" = "%1$@ bereit zum Mergen";
 "epic_group_expand_aria" = "Epic #%1$@ aufklappen";
 "epic_hold_epic_claim_orphaned" = "Pausiert: #%1$@ trägt das Claim-Label des Drains, aber keine Session und kein PR hält es. Gib den Claim frei, damit der Drain es starten kann – außer jemand hält es bewusst von Hand.";
@@ -421,6 +422,9 @@
 "epic_rowhold_claim_what" = "Verwaister Claim";
 "epic_rowhold_claim_yes" = "Bestätigen";
 "epic_run_label" = "Abarbeitung";
+"epic_sessionless_paused" = "Pausiert · kein Agent hier aktiv";
+"epic_sessionless_reason_paused" = "Der Lauf ist pausiert — bis zur Fortsetzung startet keine Teilaufgabe.";
+"epic_sessionless_running" = "Läuft · kein Agent hier aktiv";
 "epic_start" = "Starten";
 "epic_state_in_review" = "in Überprüfung";
 "epic_state_running" = "läuft";

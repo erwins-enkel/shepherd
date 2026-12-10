@@ -40,6 +40,7 @@ struct IOSEpicGroupHeader: View {
                             Text(verbatim: "#\(group.parentNumber)").foregroundStyle(SessionListStyle.blue).fixedSize()
                         }
                         if digest != nil || !group.cues.isEmpty { statusLine }
+                        if let sessionlessPaused { sessionlessLine(paused: sessionlessPaused) }
                     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(.isHeader)
                     .accessibilityLabel(L.t("native_ios_epic_detail", String(group.parentNumber)))
@@ -74,6 +75,33 @@ struct IOSEpicGroupHeader: View {
         .overlay(alignment: .top) { Rectangle().fill(SessionListStyle.epicRail).frame(height: 1) }
         .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 10))
         .listRowBackground(SessionListStyle.background).listRowSeparator(.hidden)
+    }
+
+    /// "Running · no agent active here" for a drain-found group without child sessions (#4072).
+    private var sessionlessPaused: Bool? {
+        guard group.sessionless else { return nil }
+        return (digest?.epic.run.status.rawValue ?? summary?.status.rawValue) == "paused"
+    }
+
+    private var sessionlessStatus: String? {
+        sessionlessPaused.map { L.t($0 ? "epic_sessionless_paused" : "epic_sessionless_running") }
+    }
+
+    private func sessionlessLine(paused: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Text(verbatim: L.t("epic_group_cue_no_agent"))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .overlay { RoundedRectangle(cornerRadius: 2).stroke(SessionListStyle.muted, lineWidth: 1) }
+                    .fixedSize()
+                    .accessibilityIdentifier("herd-epic-no-agent-\(group.parentNumber)")
+                Text(verbatim: sessionlessStatus ?? "").lineLimit(1)
+            }
+            if !collapsed, paused {
+                Text(verbatim: L.t("epic_sessionless_reason_paused")).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .foregroundStyle(SessionListStyle.muted)
     }
 
     private var held: Bool { control?.orphanedClaim != nil }
@@ -129,7 +157,7 @@ struct IOSEpicGroupHeader: View {
         let details = [group.repoName, digest?.epic.parentTitle ?? summary?.parentTitle, badgeText,
             digest.flatMap { IOSEpicCopy.runChip($0.epic, held: held) },
             digest.flatMap { IOSEpicCopy.clock($0.epic, now: now) }, digest.flatMap(IOSEpicCopy.stage),
-            control?.orphanedClaim.map { L.t("epic_rowhold_claim_text", String($0)) }]
+            control?.orphanedClaim.map { L.t("epic_rowhold_claim_text", String($0)) }, sessionlessStatus]
             .compactMap { $0 }
         return (details + cues).joined(separator: ", ")
     }

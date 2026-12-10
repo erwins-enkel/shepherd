@@ -54,6 +54,20 @@ final class IOSEpicDirectory {
         entry(group, owner: owner)?.digests[group.parentNumber]
     }
 
+    /// Whether a drain-found group without child sessions (#4072) shows: only while the loaded
+    /// epic confirms a running or paused run that is not all-merged. Before its read answers, or
+    /// after a failed one with no known copy, the drain alone never shows an epic as active.
+    func showsSessionless(_ group: IOSMergedSessionPresentation.EpicGroup, owner: AppModel) -> Bool {
+        guard group.sessionless else { return true }
+        let status: String, merged: Int, total: Int
+        if let digest = digest(group, owner: owner) {
+            (status, merged, total) = (digest.epic.run.status.rawValue, digest.merged, digest.total)
+        } else if let summary = summary(group, owner: owner) {
+            (status, merged, total) = (summary.status.rawValue, summary.merged, summary.total)
+        } else { return false }
+        return (status == "running" || status == "paused") && !(total > 0 && merged == total)
+    }
+
     func control(_ group: IOSMergedSessionPresentation.EpicGroup, owner: AppModel) -> IOSEpicControl {
         let id = "\(group.id):\(ObjectIdentifier(owner)):\(owner.activationGeneration)"
         if let control = controls[id] { return control }

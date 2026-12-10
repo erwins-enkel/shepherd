@@ -19,6 +19,9 @@ enum IOSMergedSessionPresentation {
         /// This server's repo index (`GET /api/repos`): a repo filter keeps mirrored sessions by
         /// the project slug of the repos it names (#3083).
         var repos: [Repo] = []
+        /// This server's per-repo drain (`GET /api/drain`): its `epicParent` names the epic each
+        /// repo's run leads, running or paused (#4072).
+        var drain: [DrainStatus] = []
     }
     struct Row: Identifiable {
         let profile: ServerProfile
@@ -66,6 +69,9 @@ enum IOSMergedSessionPresentation {
         var renderedStatuses: [String: SessionStatus] = [:]
         var prNumbers: [String: Int] = [:]
         var rows: [Row]
+        /// Found through the repo's drain, with no child session listed here (#4072). It shows
+        /// only once the loaded epic confirms a running or paused run (`IOSEpicDirectory`).
+        var sessionless = false
         var repoName: String { (repoPath as NSString).lastPathComponent }
     }
     struct Snapshot {
@@ -270,12 +276,33 @@ enum IOSMergedSessionPresentation {
             let left = $0.element.record.createdAt, right = $1.element.record.createdAt
             return left == right ? $0.offset < $1.offset : left > right
         }.map(\.element)
-        let epicGroups = epics.values.sorted {
-            let byRepo = $0.repoName.localizedStandardCompare($1.repoName)
+        func byRepoThenParent(_ a: EpicGroup, _ b: EpicGroup) -> Bool {
+            let byRepo = a.repoName.localizedStandardCompare(b.repoName)
             if byRepo != .orderedSame { return byRepo == .orderedAscending }
-            if $0.parentNumber != $1.parentNumber { return $0.parentNumber < $1.parentNumber }
-            return $0.id < $1.id
+            if a.parentNumber != b.parentNumber { return a.parentNumber < b.parentNumber }
+            return a.id < b.id
         }
+        // A repo's drain names the epic its run leads (#4072, the web's `sessionlessEpicGroups`).
+        // Without a child session listed on that server it still gets a group, in the All lens
+        // without an origin filter, after the groups with sessions. Any listed member, also one
+        // outside the lifecycle groups, keeps the epic from showing twice.
+        var sessionless: [EpicGroup] = []
+        if lens == .all, origin == nil {
+            for source in sources {
+                for drain in source.drain {
+                    guard let parent = drain.epicParent, shown(drain.repoPath) else { continue }
+                    let key = "\(source.profile.id):\(drain.repoPath)#\(parent)"
+                    guard epics[key] == nil, !sessionless.contains(where: { $0.id == key }),
+                          !source.sessions.contains(where: {
+                              $0.status.known != .archived && $0.repoPath == drain.repoPath
+                                  && $0.epicParent == parent && $0.issueNumber != parent
+                          }) else { continue }
+                    sessionless.append(EpicGroup(id: key, profile: source.profile, repoPath: drain.repoPath,
+                        parentNumber: parent, rows: [], sessionless: true))
+                }
+            }
+        }
+        let epicGroups = epics.values.sorted(by: byRepoThenParent) + sessionless.sorted(by: byRepoThenParent)
         return Snapshot(epicGroups: epicGroups, groups: groups, finished: finished, owed: owed,
             chips: Dictionary(grouping: counts.keys) { ($0 as NSString).lastPathComponent }
                 .map { Chip(name: $0.key, paths: Set($0.value), count: $0.value.reduce(0) { $0 + counts[$1]! }) }
@@ -323,7 +350,8 @@ enum IOSMergedSessionPresentation {
                 finished: app.extension(QueuesModel.self)?.finishedSessions ?? [],
                 owed: app.extension(MergeModel.self)?.snapshot.owed ?? [],
                 instanceID: app.extension(IOSInstanceIdentity.self)?.instanceID,
-                remote: app.store?.remoteSessions ?? [], repos: app.store?.repos ?? [])
+                remote: app.store?.remoteSessions ?? [], repos: app.store?.repos ?? [],
+                drain: app.extension(MergeModel.self)?.snapshot.drain ?? [])
         }
     }
 }

@@ -31,9 +31,10 @@ public final class ShapeRoundModel {
         self.init(shape: { try await client.shapeTask($0) }, brief: { try await client.shapeBrief($0) })
     }
 
+    /// Shaping writes a brief for code and epic tasks; research and plain have none (web: shape.ts).
     static func blocker(running: Bool, mode: ComposeMode, repoPath: String, prompt: String) -> String? {
         if running { return "running" }
-        if mode != .code { return "wrong_mode" }
+        if mode != .code && mode != .epic { return "wrong_mode" }
         if repoPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "no_repo" }
         if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "empty_prompt" }
         return nil

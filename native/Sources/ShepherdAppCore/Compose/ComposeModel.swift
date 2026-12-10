@@ -242,7 +242,7 @@ public final class ComposeModel {
 
     public var modeLocked: Bool { research || epicAuthoring || plain }
     public var sandboxLocked: Bool { research || epicAuthoring }
-    public var shapingOffered: Bool { mode == .code }
+    public var shapingOffered: Bool { mode == .code || mode == .epic }
 
     public var shapeBlocker: String? {
         ShapeRoundModel.blocker(running: shaping.running || shaping.composing, mode: mode,

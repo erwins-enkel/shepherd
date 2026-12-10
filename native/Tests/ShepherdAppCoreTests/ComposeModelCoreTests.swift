@@ -712,7 +712,7 @@ extension CoreSeamTests {
                     #expect(m.mode == (research ? .research : epic ? .epic : plain ? .plain : .code))
                     #expect(m.modeLocked == (research || epic || plain))
                     #expect(m.sandboxLocked == (research || epic))
-                    #expect(m.shapingOffered == !(research || epic || plain))
+                    #expect(m.shapingOffered == !(research || (plain && !epic)))
                 }
             }
         }

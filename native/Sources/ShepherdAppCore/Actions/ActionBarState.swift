@@ -59,6 +59,7 @@ public struct ActionNote: Equatable, Sendable {
 
     public static func success(_ text: String) -> ActionNote { ActionNote(text: text, tone: .success) }
     public static func warning(_ text: String) -> ActionNote { ActionNote(text: text, tone: .warning) }
+    public static func info(_ text: String) -> ActionNote { ActionNote(text: text, tone: .info) }
 }
 
 /// The bar's actual outcome state, shared by the command closures and tests. Keeping the

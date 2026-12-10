@@ -7410,6 +7410,23 @@
         }
       }
     },
+    "experiment_action_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lauf konnte nicht gestartet werden — bitte erneut versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start that run — please try again."
+          }
+        }
+      }
+    },
     "experiment_continue_handoff_label": {
       "extractionState": "manual",
       "localizations": {
@@ -7474,6 +7491,215 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keeps this Shepherd session, branch and worktree. Only the live agent process changes."
+          }
+        }
+      }
+    },
+    "experiment_machine_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechner"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Machine"
+          }
+        }
+      }
+    },
+    "experiment_move_confirm": {
+      "comment": "%1$@ = machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf %1$@ weiterführen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue on %1$@"
+          }
+        }
+      }
+    },
+    "experiment_move_held": {
+      "comment": "%1$@ = machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hält die umgezogene Session zurück und startet sie, sobald Platz ist. Das Original ist archiviert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ holds the moved session and starts it once it has room. The original is archived."
+          }
+        }
+      }
+    },
+    "experiment_move_in_progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Session zieht bereits um."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This session is already moving."
+          }
+        }
+      }
+    },
+    "experiment_move_merging": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Session wird gerade gemergt. Ziehe sie um, wenn der Merge fertig ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This session is being merged. Move it once the merge is done."
+          }
+        }
+      }
+    },
+    "experiment_move_no_branch": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Session hat keinen eigenen Arbeitsbranch und kann deshalb nicht auf einen anderen Rechner umziehen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This session has no work branch of its own, so it can't move to another machine."
+          }
+        }
+      }
+    },
+    "experiment_move_not_archived": {
+      "comment": "%1$@ = machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Session läuft auf %1$@ weiter, aber das Original konnte nicht archiviert werden. Archiviere es selbst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The session continues on %1$@, but the original could not be archived. Archive it yourself."
+          }
+        }
+      }
+    },
+    "experiment_move_note": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zieht mit dem Arbeitsstand um: Nicht Committetes wird committet, der Branch gepusht, dort setzt eine neue Session auf demselben Branch fort, und diese wird archiviert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moves the work: whatever is uncommitted is committed, the branch is pushed, a new session continues on that same branch there, and this one is archived."
+          }
+        }
+      }
+    },
+    "experiment_move_project_missing_here": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Rechner hat keinen Checkout dieses Projekts, deshalb kann die Session nicht hierher umziehen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This machine has no checkout of this project, so the session can't move here."
+          }
+        }
+      }
+    },
+    "experiment_move_push_failed": {
+      "comment": "%1$@ = reason",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Arbeitsstand konnte nicht gepusht werden. Nichts ist umgezogen, der Agent arbeitet hier weiter: %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The work could not be pushed, so nothing moved and the agent continues here: %1$@"
+          }
+        }
+      }
+    },
+    "experiment_move_unknown": {
+      "comment": "%1$@ = machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Antwort von %1$@ – die Session ist dort vielleicht gestartet. Das Original bleibt gestoppt: Archiviere es, sobald die neue Session erscheint, oder setze es fort."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No answer from %1$@ — the session may have started there. The original stays stopped: archive it once the new session appears, or resume it."
+          }
+        }
+      }
+    },
+    "experiment_move_unsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Art von Session kann nicht auf einen anderen Rechner umziehen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This kind of session can't move to another machine."
           }
         }
       }
@@ -8757,6 +8983,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Halt herd · %1$@"
+          }
+        }
+      }
+    },
+    "handoff_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Übergabe ist angehalten. Vor erneutem Versuch den Status prüfen; eine unklare Zustellung wird nie automatisch doppelt gesendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handoff is held. Check its status before retrying; an uncertain delivery is never sent twice automatically."
+          }
+        }
+      }
+    },
+    "handoff_partial": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Kontext ist teilweise vorhanden. Vor abhängiger Arbeit die Lücken prüfen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Context is partly available. Check the gaps before continuing dependent work."
+          }
+        }
+      }
+    },
+    "handoff_waiting": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kontextübergabe wartet auf bestätigte Zustellung. Automatische Arbeit bleibt pausiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Context handoff is waiting for confirmed delivery. Automatic work remains paused."
           }
         }
       }

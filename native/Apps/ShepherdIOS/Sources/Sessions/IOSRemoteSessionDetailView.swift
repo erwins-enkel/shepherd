@@ -15,7 +15,12 @@ struct IOSRemoteSessionDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header.padding(.horizontal).padding(.top, 8)
+            HStack(alignment: .top) {
+                header
+                Spacer(minLength: 0)
+                IOSSessionChromeActions(session: session, placement: .menu, continueOnly: true)
+            }.padding(.horizontal).padding(.top, 8)
+            IOSSessionChromeActions(session: session, placement: .feedback)
             if let line = RemoteSessionCopy.disconnectedLine(session, now: now) {
                 Text(verbatim: line).sessionFont(label: true).foregroundStyle(SessionListStyle.amber)
                     .padding(8).accessibilityIdentifier("remote-detail-disconnected")

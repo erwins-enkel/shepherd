@@ -5,23 +5,26 @@ import ShepherdKit
 /// All detail command entry points share one state; only the persistent header
 /// owns command sheets, so switching tabs cannot dismiss a pending command.
 struct IOSSessionChromeActions: View {
-    enum Placement { case menu, inline, recap }
+    enum Placement { case menu, inline, recap, feedback }
     let session: Session
     let placement: Placement
+    var continueOnly = false
     @Environment(AppModel.self) private var app
     var body: some View {
         if let controller = app.extension(IOSSessionActions.self), let store = app.store {
             let state = controller.state(for: session)
-            IOSSessionChromeActionContent(session: session, state: state, repos: store.repos,
-                recap: app.extension(ActionsModel.self)?.recap(for: session.id),
-                canMerge: state.canMerge(session, git: MergeInputs.git(app), reviewing: MergeInputs.reviewing(app, session.id)),
-                placement: placement, git: MergeInputs.git(app)[session.id],
-                verdict: app.extension(HerdSignals.self)?.verdicts[session.id],
-                reviewing: MergeInputs.reviewing(app, session.id),
-                alive: app.extension(HerdSignals.self)?.agentAlive(session.id))
-            .onAppear {
-                if placement == .menu, let note = app.extension(ActionsModel.self)?.consumeOutcomeNote(forSessionID: session.id) {
-                    state.outcome.note = .success(note)
+            if !continueOnly || state.offersContinueWith {
+                IOSSessionChromeActionContent(session: session, state: state, repos: store.repos,
+                    recap: app.extension(ActionsModel.self)?.recap(for: session.id),
+                    canMerge: state.canMerge(session, git: MergeInputs.git(app), reviewing: MergeInputs.reviewing(app, session.id)),
+                    placement: placement, continueOnly: continueOnly, git: MergeInputs.git(app)[session.id],
+                    verdict: app.extension(HerdSignals.self)?.verdicts[session.id],
+                    reviewing: MergeInputs.reviewing(app, session.id),
+                    alive: app.extension(HerdSignals.self)?.agentAlive(session.id))
+                .onAppear {
+                    if placement == .menu, let note = app.extension(ActionsModel.self)?.consumeOutcomeNote(forSessionID: session.id) {
+                        state.outcome.note = .success(note)
+                    }
                 }
             }
         }
@@ -41,6 +44,7 @@ struct IOSSessionChromeActionContent: View {
     let recap: Recap?
     let canMerge: Bool
     let placement: IOSSessionChromeActions.Placement
+    var continueOnly = false
     var git: GitState?
     var verdict: ReviewVerdict?
     var reviewing = false
@@ -56,10 +60,14 @@ struct IOSSessionChromeActionContent: View {
                     switch sheet {
                     case .merge: IOSMergeConfirmationSheet(session: session, state: state)
                     case .decommission: IOSDecommissionSheet(session: session, state: state)
+                    case .continueWith: IOSContinueWithSheet(session: session, state: state)
                     default: IOSActionEditorSheet(session: session, state: state, repos: repos, kind: sheet)
                     }
                 }
                 .onDisappear { state.detailDidDisappear() }
+        case .feedback:
+            IOSActionFeedback(error: state.error, note: state.outcome.note, busy: state.busy)
+                .padding(.horizontal, 12)
         case .inline:
             if let git, MergeRowRules.visible(git), session.status.known != .archived {
                 IOSMergeCard(session: session, state: state, git: git, verdict: verdict, reviewing: reviewing, canMerge: canMerge,
@@ -114,11 +122,11 @@ struct IOSSessionChromeActionContent: View {
     private var primaryReady: Bool { state.swipeActions.contains(.toggleReady) }
     private var menu: some View {
         Menu {
-            if canMerge {
+            if !continueOnly && canMerge {
                 Button(L.t("prbadge_merge"), systemImage: "arrow.triangle.merge", action: state.prepareMerge)
                     .disabled(state.busy || !state.allowsWrites || state.mergeModel.busy)
             }
-            ForEach(IOSSessionHeaderActions.actions(state)) { action in
+            ForEach(continueOnly ? [] : IOSSessionHeaderActions.actions(state)) { action in
                 Button(role: action == .relaunch ? .destructive : nil) {
                     switch action {
                     case .rename, .amend, .relaunch: state.present(action)
@@ -129,7 +137,14 @@ struct IOSSessionChromeActionContent: View {
                     .accessibilityHint(action.help(for: session))
                     .accessibilityIdentifier("menu-action-\(action.id)")
             }
-            if state.canDecommission {
+            if state.offersContinueWith {
+                Button(action: state.presentContinueWith) {
+                    Label(L.t("cardmenu_replace_with"), systemImage: SessionContextAction.replace.systemImage)
+                }
+                .disabled(state.busy || !state.allowsWrites)
+                .accessibilityIdentifier("menu-action-replace")
+            }
+            if !continueOnly && state.canDecommission {
                 Divider()
                 Button(role: .destructive, action: state.presentDecommission) {
                     Label(L.t("cardmenu_decommission"), systemImage: "archivebox")

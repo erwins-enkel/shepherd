@@ -19,6 +19,9 @@ struct RootView: View {
                 Text(verbatim: warning).foregroundStyle(.orange)
             }
             if !composeFixtureEnabled { ConnectionStatusView() }
+            if let actions = app.extension(IOSSessionActions.self) {
+                IOSContinuationNotice(outcome: actions.continuationOutcome)
+            }
             if composeFixtureEnabled {
                 #if DEBUG
                 IOSComposeFixtureView(app: app)

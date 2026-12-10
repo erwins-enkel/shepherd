@@ -61,7 +61,7 @@ public final class ComposeActions {
 
     @discardableResult
     public func run<Value: Sendable>(operation: () async throws -> Value, apply: (Value) -> Void,
-                              isCurrent: () -> Bool) async -> Bool {
+                              isCurrent: () -> Bool, failureCopy: ((any Error) -> String)? = nil) async -> Bool {
         guard active, !busy, isCurrent() else { return false }
         let stamp = generation
         busy = true; error = nil
@@ -73,7 +73,7 @@ public final class ComposeActions {
             return true
         } catch {
             guard active, generation == stamp, isCurrent(), !Task.isCancelled else { return false }
-            self.error = Self.message(error)
+            self.error = failureCopy?(error) ?? Self.message(error)
             return false
         }
     }
@@ -83,15 +83,26 @@ public final class ComposeActions {
     @discardableResult
     public func replace(id: String, choice: ComposeReplaceRequest, store: SessionStore,
                  select: (Session) -> Void, isCurrent: () -> Bool) async -> Bool {
-        let stamp = generation
-        return await run(operation: {
+        await replace(id: id, choice: choice, operation: { id, choice in
+            let stamp = generation
             let session = try await store.client.replaceSessionAgent(id: id, choice: choice)
             guard active, generation == stamp, isCurrent(), !Task.isCancelled else {
                 throw ShepherdError.cancelled
             }
             try await store.refresh()
             return session
-        }, apply: select, isCurrent: isCurrent)
+        }, select: select, isCurrent: isCurrent)
+    }
+
+    /// The same replacement path with an injected transport, for iOS command ownership.
+    /// The live operation refreshes the store just as the store overload above does.
+    @discardableResult
+    public func replace(id: String, choice: ComposeReplaceRequest,
+                        operation: (String, ComposeReplaceRequest) async throws -> Session,
+                        select: (Session) -> Void, isCurrent: () -> Bool,
+                        failureCopy: ((any Error) -> String)? = nil) async -> Bool {
+        await run(operation: { try await operation(id, choice) }, apply: select,
+                  isCurrent: isCurrent, failureCopy: failureCopy)
     }
 
     public static func matchesSelection(sessionID: String?, selectedID: String?) -> Bool {

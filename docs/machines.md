@@ -439,6 +439,8 @@ returns to this Shepherd's own. While a source is set:
 
 ## Move a session to another machine
 
+The iOS app also offers **Continue with…** with machine choice for sessions owned by the server it is connected to.
+
 **Continue with…** in a session's menu shows a **Machine** field while another machine is connected:
 this Shepherd and every connected machine released for tasks. It starts on the machine the session
 runs on, and keeping it there continues the session in place, as before. Picking another machine

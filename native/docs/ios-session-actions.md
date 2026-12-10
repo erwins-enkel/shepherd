@@ -16,7 +16,7 @@ sits above the steer capsule (#3542),
 the iOS counterpart of the web's merge row (`viewport/PrActionRow.svelte`). Without an
 open PR, only Ready is repeated above the terminal footer; once the agent has published an
 artifact, the [artifact card](#artifact-card) takes the merge card's place. Recap opens from Info. The header owns Rename, Amend,
-Relaunch and Merge confirmation sheets, keeping them reachable across tabs.
+Relaunch, Continue with… and Merge confirmation sheets, keeping them reachable across tabs.
 Errors, progress, outcome notes and read-only copy remain inline above the footer
 or other tab content.
 
@@ -29,6 +29,26 @@ analytics. Full swipe never executes a command. System swipe buttons expose
 VoiceOver actions; the detail also offers explicit labeled buttons and a menu.
 Dynamic Type is uncapped; menus and sheets keep commands reachable at larger
 text sizes. Controls have at least a 44-point hit target.
+
+## Continue with…
+
+The header menu offers **Continue with…** whenever `ActionsModel.contextMenu(for:)`
+allows replacement. Its sheet selects CLI, model, effort and handoff mode (resume or
+summarize). Keeping the session's machine uses the shared `ComposeActions.replace`
+path and keeps its ID. Pending or partial context handoffs show the web's notices.
+
+For an isolated session with a work branch owned by the connected server, an active
+`previewPlacement` response listing at least two machines adds **Machine**, with the
+session's own machine selected first and clone hints beside other machines. Choosing
+another machine sends only `moveSession`, carries the selected run configuration and
+selects the returned session. Mirrored detail has the same Continue entry and feedback;
+its existing Stop and Archive controls remain disabled. Held tasks show a dismissible
+notice above navigation, so archiving the source cannot discard the result. Failed
+archival shows a warning. An unanswered move explains the uncertain result and is
+never retried automatically.
+Placement failures omit the field. Mirrored sessions still support replacement, but
+moving them to another machine remains a web-only capability. Read-only mode disables
+the action; busy and generation fences reject duplicate or stale completions.
 
 ## Merge card
 
@@ -157,7 +177,7 @@ UIKit-backed TextEditor/Picker/Menu/Toggle controls use static labels or
 checkboxes inside the production field layout; the progress fixture uses an hourglass because UIKit-backed controls do not draw into ImageRenderer.
 
 The recap sheet displays the core verdict/headline, body, open items and changed
-files. Rich visual recap blocks remain a web/Mac parity gap. Variant/continue
+files. Rich visual recap blocks remain a web/Mac parity gap. Variant
 provider pickers, Decommission, automation controls, build-queue commands and merge
 trains are outside this stream. Plan approval/rejection remains another stream.
 These fixtures and injected command tests do not constitute a live-server or

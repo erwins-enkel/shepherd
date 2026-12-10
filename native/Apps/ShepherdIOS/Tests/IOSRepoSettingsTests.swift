@@ -351,6 +351,11 @@ final class IOSRepoSettingsTests: XCTestCase {
         XCTAssertEqual(IOSRepoSettingsSearch.matches(L.t("automation_secrets_name")).map(\.target), [.agentSecrets])
     }
 
+    func testStewardDeferRuleIsSearchableAndNamedInTheChangeReview() {
+        XCTAssertEqual(IOSRepoSettingsSearch.matches(L.t("automation_claude_ship_steward_defer_name")).map(\.target), [.stewardDefer])
+        XCTAssertEqual(IOSRepoSettingsView.fieldName("claudeShipStewardDefer"), L.t("automation_claude_ship_steward_defer_name"))
+    }
+
     func testReviewFeedbackPatchStaysOnOwningRepoAndReadOnlyRetainsConfig() async throws {
         let (hub, owner, profile) = try await context()
         defer { hub.disconnect(profile.id) }

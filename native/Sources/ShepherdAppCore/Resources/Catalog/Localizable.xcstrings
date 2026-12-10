@@ -1045,6 +1045,40 @@
         }
       }
     },
+    "automation_claude_ship_steward_defer_desc": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solange PR Steward einen PR beobachtet, schickt Shepherd keinen Rebase- oder CI-Fix-Steer, damit nur ein Agent pusht. Entfernst du das Label claude-pr-steward-watching, laufen sie wieder. Nötig außerhalb des GitHub-App-Modus."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While PR Steward watches a PR, Shepherd sends no rebase or CI-fix steer, so only one agent pushes. Removing the claude-pr-steward-watching label resumes them. Needed outside GitHub App mode."
+          }
+        }
+      }
+    },
+    "automation_claude_ship_steward_defer_name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korrekturen Claudes PR Steward überlassen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave fixes to Claude's PR Steward"
+          }
+        }
+      }
+    },
     "automation_coding_cli_inherit": {
       "extractionState": "manual",
       "localizations": {
@@ -2194,6 +2228,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stacked PR, merge it manually"
+          }
+        }
+      }
+    },
+    "automergebanner_steward_behind": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der PR liegt hinter seiner Basis, und Shepherd rebased ihn nicht, solange PR Steward ihn beobachtet. Aktualisiere den Branch auf GitHub oder entferne das Label claude-pr-steward-watching"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the PR is behind its base and Shepherd won't rebase it while PR Steward watches. Update the branch on GitHub or remove the claude-pr-steward-watching label"
+          }
+        }
+      }
+    },
+    "automergebanner_steward_watching": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claudes PR Steward behebt den Konflikt oder die rote CI selbst — Shepherd hält sich raus"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude's PR Steward is fixing the conflict or failing CI itself — Shepherd stays out"
           }
         }
       }
@@ -3357,6 +3425,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Ship"
+          }
+        }
+      }
+    },
+    "claude_ship_badge_deferring": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steward behebt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steward fixes"
           }
         }
       }
@@ -48717,6 +48802,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Approvals waits on a human approval"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_deferring": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd-Steers pausiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd steers paused"
+          }
+        }
+      }
+    },
+    "tooltip_claude_ship_deferring_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solange PR Steward diesen PR beobachtet, schickt Shepherd keinen Rebase- oder CI-Fix-Steer, damit nur ein Agent pusht. Entfernst du das Label claude-pr-steward-watching, laufen sie wieder."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While PR Steward watches this PR, Shepherd sends no rebase or CI-fix steer, so only one agent pushes. Removing the claude-pr-steward-watching label resumes them."
           }
         }
       }

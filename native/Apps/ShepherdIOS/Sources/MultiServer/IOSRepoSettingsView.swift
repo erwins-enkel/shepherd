@@ -64,6 +64,7 @@ struct IOSRepoSettingsView: View {
                             Text(L.t("signoff_authority_critic")).tag("critic")
                             Text(L.t("signoff_authority_either")).tag("either")
                         }.disabled(model.busy)
+                        rule("automation_claude_ship_steward_defer_name", \.claudeShipStewardDefer)
                         DisclosureGroup(L.t("native_repo_more_rules")) {
                             rule("native_settings_repo_criticsmelllensenabled", \.criticSmellLensEnabled)
                             rule("native_settings_repo_buildqueueenabled", \.buildQueueEnabled)
@@ -246,6 +247,7 @@ struct IOSRepoSettingsView: View {
         case "manualStepsIssueEnabled": L.t("native_settings_repo_manualstepsissueenabled")
         case "preWarmEpicLandingCi": L.t("native_settings_repo_prewarmepiclandingci")
         case "epicStacksEnabled": L.t("native_settings_repo_epicstacksenabled")
+        case "claudeShipStewardDefer": L.t("automation_claude_ship_steward_defer_name")
         case "autoLabel": L.t("native_settings_repo_autolabel")
         default: field
         }

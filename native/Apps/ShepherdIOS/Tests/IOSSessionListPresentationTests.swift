@@ -89,6 +89,35 @@ final class IOSSessionListPresentationTests: XCTestCase {
         ].map { "• \($0)" }.joined(separator: "\n"))
     }
 
+    func testClaudeShipReadsStewardFixesOnlyWhileTheDeferRuleIsOnAndStewardWatches() throws {
+        func ship(_ signal: String) throws -> GitState {
+            try JSONDecoder().decode(GitState.self, from: Data("""
+                {"state":"open","checks":"failure","deployConfigured":false,"number":189,"claudeShip":\(signal)}
+                """.utf8))
+        }
+        let watching = try ship(#"{"stewardWatching":true}"#)
+        XCTAssertTrue(ClaudeShipCopy.deferring(watching, stewardDefer: true))
+        XCTAssertFalse(ClaudeShipCopy.deferring(watching, stewardDefer: false))
+        // Removing the watching label restores Shepherd's steers, so the badge reverts.
+        let unlabeled = try ship(#"{"stewardWatching":false}"#)
+        XCTAssertFalse(ClaudeShipCopy.deferring(unlabeled, stewardDefer: true))
+        XCTAssertEqual(ClaudeShipCopy.badge(watching, deferring: true)?.text, L.t("claude_ship_badge_deferring"))
+        // Approvals waiting on a human keeps the label's priority.
+        let waiting = try ship(#"{"stewardWatching":true,"approvals":"pending"}"#)
+        XCTAssertEqual(ClaudeShipCopy.badge(waiting, deferring: true)?.text, L.t("claude_ship_badge_waiting"))
+
+        let signal = try XCTUnwrap(ClaudeShipCopy.signal(watching))
+        XCTAssertEqual(ClaudeShipCopy.explanation(signal, deferring: true).sections.map(\.label), [
+            L.t("tooltip_claude_ship_doing"), L.t("tooltip_claude_ship_shepherd"), L.t("tooltip_claude_ship_deferring"),
+        ])
+        XCTAssertEqual(ClaudeShipCopy.explanation(signal).sections.count, 2)
+
+        XCTAssertEqual(ClaudeShipCopy.mergeWait("steward_watching"), L.t("automergebanner_steward_watching"))
+        XCTAssertEqual(ClaudeShipCopy.mergeWait("steward_behind"), L.t("automergebanner_steward_behind"))
+        XCTAssertNil(ClaudeShipCopy.mergeWait("conflict"))
+        XCTAssertNil(ClaudeShipCopy.mergeWait(nil))
+    }
+
     func testReadyLensExcludesWorkAndForeignHandoffsButKeepsFailedCI() {
         let model = sidebar([session("run", status: .running), session("mine"), session("foreign"), session("failed"), session("review")])
         model.gitStage = { $0.id == "foreign" ? .waitingOnReviewer : $0.id == "failed" ? .ciFailed : nil }

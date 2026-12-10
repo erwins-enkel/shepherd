@@ -9839,7 +9839,7 @@
   "tooltip_prompt_experiment_cost": "Consequence",
   "tooltip_prompt_experiment_cost_body": "Half of your new sessions run the variant prompt. Turning it off stops new enrollments; sessions already running keep the prompt they started with.",
   "tooltip_prompt_experiment_results": "Reading the result",
-  "tooltip_prompt_experiment_results_body": "Run bun run experiment-report self-review in the Shepherd checkout. It compares both groups on cost, critic rounds, critic findings, first CI result, plan-review rounds and time to PR. Aim for about 120 sessions with a PR per group.",
+  "tooltip_prompt_experiment_results_body": "Run bun run experiment-report {experiment} in the Shepherd checkout. It compares both groups on cost, critic rounds, critic findings, critic and plan-review runs ending in error, first CI result, plan-review rounds and time to PR. Aim for about 120 sessions with a PR per group.",
   "feat_prompt_experiments_title": "Prompt A/B experiments",
   "feat_prompt_experiments_body": "Settings → Session can now A/B-test a prompt change on new Claude sessions. The first experiment drops the self-review step, and bun run experiment-report shows whether that changes cost or quality.",
   "settings_prompt_experiment_boosters_label": "Experiment: booster de-emphasis",

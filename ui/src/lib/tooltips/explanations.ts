@@ -124,8 +124,12 @@ export function upNextReadinessExplanation(): TooltipExplanation {
 }
 
 /** Settings → Session prompt A/B experiment: what the variant changes, how sessions are split, what
- *  it costs and how to read the result. `changes` is the experiment's own "what changes" text. */
-export function promptExperimentExplanation(changes: string): TooltipExplanation {
+ *  it costs and how to read the result. `experiment` is the id the report takes; `changes` is the
+ *  experiment's own "what changes" text. */
+export function promptExperimentExplanation(
+  experiment: string,
+  changes: string,
+): TooltipExplanation {
   return {
     title: m.tooltip_prompt_experiment_title(),
     summary: m.tooltip_prompt_experiment_summary(),
@@ -135,7 +139,7 @@ export function promptExperimentExplanation(changes: string): TooltipExplanation
       { label: m.tooltip_prompt_experiment_cost(), text: m.tooltip_prompt_experiment_cost_body() },
       {
         label: m.tooltip_prompt_experiment_results(),
-        text: m.tooltip_prompt_experiment_results_body(),
+        text: m.tooltip_prompt_experiment_results_body({ experiment }),
       },
     ],
   };

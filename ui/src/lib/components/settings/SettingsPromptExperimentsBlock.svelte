@@ -41,7 +41,7 @@
     <SettingRow
       title={copy.label()}
       description={copy.hint()}
-      explanation={promptExperimentExplanation(copy.changes())}
+      explanation={promptExperimentExplanation(e.id, copy.changes())}
       {query}
       inlineOnMobile
       onrowclick={() => void toggle(e)}

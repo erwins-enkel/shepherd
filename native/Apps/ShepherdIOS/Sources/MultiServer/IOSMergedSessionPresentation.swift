@@ -240,14 +240,14 @@ enum IOSMergedSessionPresentation {
             .map { "\($0.host!.instanceId)\u{1}\($0.id)" })
         let keptLive = live.filter { keptKeys.contains("\($0.session.host!.instanceId)\u{1}\($0.session.id)") }
         var tallies = Tallies()
-        let rendered = Dictionary(uniqueKeysWithValues: sources.flatMap { source in
+        let rendered = Dictionary(sources.flatMap { source in
             source.rendered.map { (IOSSessionIdentity(profileID: source.profile.id, sessionID: $0.id), $0.status) }
-        })
-        let stages = Dictionary(uniqueKeysWithValues: sources.flatMap { source in
+        }, uniquingKeysWith: { first, _ in first })
+        let stages = Dictionary(sources.flatMap { source in
             source.groups.flatMap { group in group.sessions.map {
                 (IOSSessionIdentity(profileID: source.profile.id, sessionID: $0.id), group.stage)
             } }
-        })
+        }, uniquingKeysWith: { first, _ in first })
         func stageOf(_ session: Session, source: Source) -> HerdStage {
             if let stage = stages[.init(profileID: source.profile.id, sessionID: session.id)] { return stage }
             // Panel lenses have no lifecycle rows. Classify their tallies from the same PR
@@ -275,7 +275,7 @@ enum IOSMergedSessionPresentation {
             }
         }
         for source in sources {
-            let rawSessions = Dictionary(uniqueKeysWithValues: source.sessions.map { ($0.id, $0) })
+            let rawSessions = Dictionary(source.sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             for session in source.rendered where shown(session.repoPath) && ownership.shows(session, from: source) {
                 // Stage decisions use raw status; only the global status uses the rendered copy.
                 let raw = rawSessions[session.id] ?? session

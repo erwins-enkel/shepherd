@@ -2899,6 +2899,16 @@
 "tooltip_remote_connection" = "Connection";
 "tooltip_remote_disconnected_body" = "Disconnected since %1$@. The status shown is the last one known: a lost connection is not an end, and the session updates once %2$@ is reachable again.";
 "tooltip_remote_summary" = "This session runs on %1$@ (%2$@), a connected Shepherd. It is shown here as that machine reports it; nothing of it runs on this one.";
+"tooltip_review_resolve_cost" = "Consequences";
+"tooltip_review_resolve_cost_body" = "The reply is public and posted under the GitHub account Shepherd is signed in with, usually yours. Only inline review comment threads are resolved, never reviews or PR conversation comments. GitHub only.";
+"tooltip_review_resolve_resume" = "Running sessions";
+"tooltip_review_resolve_resume_body" = "A session started before you switched this on can't resolve threads until you resume it.";
+"tooltip_review_resolve_summary" = "Closes the loop on inline review comments: once the agent has fixed one, Shepherd replies on its thread and resolves it.";
+"tooltip_review_resolve_title" = "Resolve addressed threads";
+"tooltip_review_resolve_what" = "What happens";
+"tooltip_review_resolve_what_body" = "Shepherd posts the agent's one-line note and the commit that fixed it as a reply on the thread, then marks the thread resolved.";
+"tooltip_review_resolve_when" = "When";
+"tooltip_review_resolve_when_body" = "Only after the agent has pushed a new commit since the comment was sent and declares that comment addressed. Points it disagrees with stay open.";
 "tooltip_runon_attachments" = "Attachments";
 "tooltip_runon_attachments_body" = "Uploaded to the machine right before the task is sent, so they are in the session's worktree there. If one can't be sent, the task doesn't start.";
 "tooltip_runon_auto" = "Automatic";

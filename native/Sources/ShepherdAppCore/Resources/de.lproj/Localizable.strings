@@ -2899,6 +2899,16 @@
 "tooltip_remote_connection" = "Verbindung";
 "tooltip_remote_disconnected_body" = "Getrennt seit %1$@. Der gezeigte Status ist der letzte bekannte: Ein Verbindungsabbruch ist kein Ende, die Session aktualisiert sich, sobald %2$@ wieder erreichbar ist.";
 "tooltip_remote_summary" = "Diese Session läuft auf %1$@ (%2$@), einem verbundenen Shepherd. Sie wird hier so gezeigt, wie dieser Rechner sie meldet; auf diesem Rechner läuft davon nichts.";
+"tooltip_review_resolve_cost" = "Folgen";
+"tooltip_review_resolve_cost_body" = "Die Antwort ist öffentlich und erscheint unter dem GitHub-Konto, mit dem Shepherd angemeldet ist, meist deinem. Aufgelöst werden nur Threads von Inline-Review-Kommentaren, nie Reviews oder PR-Kommentare. Nur GitHub.";
+"tooltip_review_resolve_resume" = "Laufende Sessions";
+"tooltip_review_resolve_resume_body" = "Eine Session, die vor dem Einschalten gestartet wurde, kann Threads erst auflösen, wenn du sie fortsetzt.";
+"tooltip_review_resolve_summary" = "Schließt Inline-Review-Kommentare ab: Hat der Agent einen umgesetzt, antwortet Shepherd im Thread und löst ihn auf.";
+"tooltip_review_resolve_title" = "Erledigte Threads auflösen";
+"tooltip_review_resolve_what" = "Was passiert";
+"tooltip_review_resolve_what_body" = "Shepherd postet die einzeilige Notiz des Agenten und den Commit mit dem Fix als Antwort im Thread und markiert den Thread dann als aufgelöst.";
+"tooltip_review_resolve_when" = "Wann";
+"tooltip_review_resolve_when_body" = "Erst wenn der Agent seit dem Senden des Kommentars einen neuen Commit gepusht hat und den Kommentar als erledigt meldet. Punkte, denen er nicht zustimmt, bleiben offen.";
 "tooltip_runon_attachments" = "Anhänge";
 "tooltip_runon_attachments_body" = "Werden direkt vor dem Senden der Aufgabe auf den Rechner hochgeladen und liegen dort im Worktree der Session. Lässt sich einer nicht senden, startet die Aufgabe nicht.";
 "tooltip_runon_auto" = "Automatisch";

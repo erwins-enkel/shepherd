@@ -3305,6 +3305,16 @@ export const KEYS_IOS_REVIEW_FEEDBACK: readonly string[] = [
   "reviewfeedback_state_changes_requested",
   "reviewfeedback_state_commented",
   "reviewfeedback_title",
+  "tooltip_review_resolve_cost",
+  "tooltip_review_resolve_cost_body",
+  "tooltip_review_resolve_resume",
+  "tooltip_review_resolve_resume_body",
+  "tooltip_review_resolve_summary",
+  "tooltip_review_resolve_title",
+  "tooltip_review_resolve_what",
+  "tooltip_review_resolve_what_body",
+  "tooltip_review_resolve_when",
+  "tooltip_review_resolve_when_body",
 ];
 
 /**

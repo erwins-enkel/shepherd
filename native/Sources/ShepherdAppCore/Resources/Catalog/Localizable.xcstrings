@@ -49840,6 +49840,176 @@
         }
       }
     },
+    "tooltip_review_resolve_cost": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folgen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consequences"
+          }
+        }
+      }
+    },
+    "tooltip_review_resolve_cost_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antwort ist öffentlich und erscheint unter dem GitHub-Konto, mit dem Shepherd angemeldet ist, meist deinem. Aufgelöst werden nur Threads von Inline-Review-Kommentaren, nie Reviews oder PR-Kommentare. Nur GitHub."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The reply is public and posted under the GitHub account Shepherd is signed in with, usually yours. Only inline review comment threads are resolved, never reviews or PR conversation comments. GitHub only."
+          }
+        }
+      }
+    },
+    "tooltip_review_resolve_resume": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufende Sessions"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running sessions"
+          }
+        }
+      }
+    },
+    "tooltip_review_resolve_resume_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Session, die vor dem Einschalten gestartet wurde, kann Threads erst auflösen, wenn du sie fortsetzt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A session started before you switched this on can't resolve threads until you resume it."
+          }
+        }
+      }
+    },
+    "tooltip_review_resolve_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließt Inline-Review-Kommentare ab: Hat der Agent einen umgesetzt, antwortet Shepherd im Thread und löst ihn auf."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Closes the loop on inline review comments: once the agent has fixed one, Shepherd replies on its thread and resolves it."
+          }
+        }
+      }
+    },
+    "tooltip_review_resolve_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erledigte Threads auflösen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resolve addressed threads"
+          }
+        }
+      }
+    },
+    "tooltip_review_resolve_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was passiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What happens"
+          }
+        }
+      }
+    },
+    "tooltip_review_resolve_what_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd postet die einzeilige Notiz des Agenten und den Commit mit dem Fix als Antwort im Thread und markiert den Thread dann als aufgelöst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd posts the agent's one-line note and the commit that fixed it as a reply on the thread, then marks the thread resolved."
+          }
+        }
+      }
+    },
+    "tooltip_review_resolve_when": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wann"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When"
+          }
+        }
+      }
+    },
+    "tooltip_review_resolve_when_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erst wenn der Agent seit dem Senden des Kommentars einen neuen Commit gepusht hat und den Kommentar als erledigt meldet. Punkte, denen er nicht zustimmt, bleiben offen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only after the agent has pushed a new commit since the comment was sent and declares that comment addressed. Points it disagrees with stay open."
+          }
+        }
+      }
+    },
     "tooltip_runon_attachments": {
       "extractionState": "manual",
       "localizations": {

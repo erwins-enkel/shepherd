@@ -101,6 +101,16 @@ final class IOSReviewFeedbackTests: XCTestCase {
         XCTAssertTrue(IOSRepoSettingsSearch.matches(L.t("reposettings_review_bots_name")).contains { $0.target == .reviewFeedbackBots })
     }
 
+    func testResolveExplanationNamesAccountConsequenceBeforeSwitchingOn() {
+        let text = IOSReviewFeedbackSettings.resolveExplanation
+        XCTAssertTrue(text.hasPrefix(L.t("tooltip_review_resolve_summary")))
+        for key: StaticString in ["tooltip_review_resolve_what_body", "tooltip_review_resolve_when_body",
+                                  "tooltip_review_resolve_cost_body", "tooltip_review_resolve_resume_body"] {
+            XCTAssertTrue(text.contains(L.t(key)))
+        }
+        XCTAssertTrue(text.contains("GitHub"))
+    }
+
     func testOwnerMatchingRejectsRemovalHostChangeAndDisconnection() {
         var session = PreviewData.session(id: "same")
         XCTAssertTrue(IOSReviewFeedback.matchesOwner(session, current: session))

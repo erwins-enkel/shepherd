@@ -135,9 +135,9 @@ struct IOSRepoSettingsView: View {
                 }
             }
             Text(L.t("reposettings_review_feedback_desc")).font(.caption).foregroundStyle(.secondary)
-            Toggle(L.t("reposettings_review_resolve_name"), isOn: Binding(
-                get: { model.draft?.rules.reviewFeedbackResolve ?? false },
-                set: { model.draft?.rules.reviewFeedbackResolve = $0 }))
+            IOSReviewResolveToggle(isOn: model.draft?.rules.reviewFeedbackResolve ?? false) {
+                model.draft?.rules.reviewFeedbackResolve = $0
+            }
                 .disabled(model.draft?.rules.reviewFeedbackMode == "off")
             Text(L.t("reposettings_review_resolve_desc")).font(.caption).foregroundStyle(.secondary)
             Text(L.t("reposettings_review_bots_name")).font(.subheadline)

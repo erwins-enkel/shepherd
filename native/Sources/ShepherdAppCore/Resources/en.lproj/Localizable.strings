@@ -598,6 +598,7 @@
 "gitrail_merge_blocked_checks" = "Merge unavailable: a CI check is failing.";
 "gitrail_merge_blocked_conflict" = "Merge blocked: branch has conflicts — resolve on the PR first.";
 "gitrail_merge_blocked_draft" = "Merge unavailable: this PR is still a draft.";
+"gitrail_merge_blocked_no_checks" = "Merge unavailable: CI reported no checks for this head.";
 "gitrail_merge_blocked_pending" = "Merge unavailable: CI is still running.";
 "gitrail_merge_blocked_protected" = "Merge blocked: required checks or reviews aren't satisfied — see the PR.";
 "gitrail_ready" = "Ready";
@@ -2415,6 +2416,7 @@
 "prrow_fact_base_behind" = "behind %1$@";
 "prrow_fact_base_current" = "up to date with %1$@";
 "prrow_fact_ci_failed" = "CI failed";
+"prrow_fact_ci_no_checks" = "no checks reported";
 "prrow_fact_ci_none" = "no CI";
 "prrow_fact_ci_passing" = "CI passed";
 "prrow_fact_ci_running" = "CI running";
@@ -2442,6 +2444,7 @@
 "prrow_state_conflict" = "Conflict";
 "prrow_state_draft" = "Draft";
 "prrow_state_merged" = "Merged";
+"prrow_state_no_checks" = "No checks";
 "prrow_state_protected" = "Protected";
 "prrow_tip_decommission" = "Opens the decommission confirmation. Nothing is sent to the agent.";
 "prrow_tip_fix_ci" = "Steers the agent once to read the failing checks' logs, fix the cause and push.";

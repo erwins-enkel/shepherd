@@ -10301,6 +10301,23 @@
         }
       }
     },
+    "gitrail_merge_blocked_no_checks": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge nicht verfügbar: Für diesen Stand hat die CI keine Checks gemeldet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge unavailable: CI reported no checks for this head."
+          }
+        }
+      }
+    },
     "gitrail_merge_blocked_pending": {
       "extractionState": "manual",
       "localizations": {
@@ -41533,6 +41550,23 @@
         }
       }
     },
+    "prrow_fact_ci_no_checks": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "keine Checks gemeldet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no checks reported"
+          }
+        }
+      }
+    },
     "prrow_fact_ci_none": {
       "extractionState": "manual",
       "localizations": {
@@ -41989,6 +42023,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Merged"
+          }
+        }
+      }
+    },
+    "prrow_state_no_checks": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Checks"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No checks"
           }
         }
       }

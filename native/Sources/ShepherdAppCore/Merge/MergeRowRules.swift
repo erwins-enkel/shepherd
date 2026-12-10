@@ -7,7 +7,7 @@ import ShepherdKit
 public enum MergeRowRules {
     /// Every kind but `ready` locks Merge and names its reason.
     public enum Kind: String, Sendable {
-        case merging, draft, conflict, behind, ciFailed, ciRunning, protected, ready, merged
+        case merging, draft, conflict, behind, ciFailed, ciRunning, noChecks, protected, ready, merged
     }
 
     public enum Tone: String, Sendable { case ok, pending, fail }
@@ -43,7 +43,16 @@ public enum MergeRowRules {
         }
         if git.checks.known == .failure { return .ciFailed }
         if git.checks.known == .pending { return .ciRunning }
+        if awaitsChecks(git) { return .noChecks }
         return block == .blocked ? .protected : .ready
+    }
+
+    /// `awaitsChecks` (#3831): a GitHub PR in a repo with PR CI that reports no checks at all —
+    /// CI has not started, skipped this PR, or failed before creating a job. Not ready: the merge
+    /// train holds it too. A repo without PR CI (`noCi`), Gitea and local forges keep `none` as
+    /// "no CI".
+    public static func awaitsChecks(_ git: GitState) -> Bool {
+        git.checks.known == ChecksStateKnown.none && git.kind?.known == .github && git.noCi != true
     }
 
     /// `mergeBlockedText`: why Merge is locked, or nil when it is free.
@@ -55,6 +64,7 @@ public enum MergeRowRules {
         case .behind: L.t("gitrail_merge_blocked_behind")
         case .ciFailed: L.t("gitrail_merge_blocked_checks")
         case .ciRunning: L.t("gitrail_merge_blocked_pending")
+        case .noChecks: L.t("gitrail_merge_blocked_no_checks")
         case .protected: L.t("gitrail_merge_blocked_protected")
         case .ready, .merged: nil
         }
@@ -69,6 +79,7 @@ public enum MergeRowRules {
         case .behind: L.t("prrow_state_behind", base)
         case .ciFailed: L.t("prrow_state_ci_failed")
         case .ciRunning: L.t("prrow_state_ci_running")
+        case .noChecks: L.t("prrow_state_no_checks")
         case .protected: L.t("prrow_state_protected")
         case .ready: L.t("gitrail_ready_to_merge")
         case .merged: L.t("prrow_state_merged")
@@ -164,12 +175,21 @@ public enum MergeRowRules {
             + "\(conflict ? ", resolve the conflicts" : "") and push with --force-with-lease."
     }
 
-    /// `logsHref` without per-job data: the PR's checks tab.
+    /// `logsHref`: the first failing job's link — for a CI run that failed before any job
+    /// (`startupFailure`, #3831) that is the run itself — else the PR's checks tab.
     public static func logsURL(_ git: GitState) -> URL? {
-        guard let raw = git.url, let url = URL(string: raw), url.scheme == "https" || url.scheme == "http" else { return nil }
+        if let job = (git.jobs ?? []).first(where: { $0.state.known == .failure && safeURL($0.url) != nil }) {
+            return safeURL(job.url)
+        }
+        guard let url = safeURL(git.url) else { return nil }
         var path = url.absoluteString
         while path.hasSuffix("/") { path.removeLast() }
         return URL(string: path + "/checks")
+    }
+
+    private static func safeURL(_ raw: String?) -> URL? {
+        guard let raw, let url = URL(string: raw), url.scheme == "https" || url.scheme == "http" else { return nil }
+        return url
     }
 
     /// pr-conflict.ts `isConflicting`: dirty, or mergeable:false on a non-draft.
@@ -189,7 +209,8 @@ public enum MergeRowRules {
         case .success: .init(id: .ci, tone: .ok, text: L.t("prrow_fact_ci_passing"))
         case .failure: .init(id: .ci, tone: .fail, text: L.t("prrow_fact_ci_failed"))
         case .pending: .init(id: .ci, tone: .pending, text: L.t("prrow_fact_ci_running"))
-        default: .init(id: .ci, tone: .pending, text: L.t("prrow_fact_ci_none"))
+        default: .init(id: .ci, tone: .pending,
+                       text: L.t(awaitsChecks(git) ? "prrow_fact_ci_no_checks" : "prrow_fact_ci_none"))
         }
     }
 

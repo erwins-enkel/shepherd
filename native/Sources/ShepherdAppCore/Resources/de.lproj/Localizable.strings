@@ -598,6 +598,7 @@
 "gitrail_merge_blocked_checks" = "Merge nicht verfügbar: Ein CI-Check schlägt fehl.";
 "gitrail_merge_blocked_conflict" = "Merge blockiert: Branch hat Konflikte — zuerst im PR auflösen.";
 "gitrail_merge_blocked_draft" = "Merge nicht verfügbar: Dieser PR ist noch ein Entwurf.";
+"gitrail_merge_blocked_no_checks" = "Merge nicht verfügbar: Für diesen Stand hat die CI keine Checks gemeldet.";
 "gitrail_merge_blocked_pending" = "Merge nicht verfügbar: CI läuft noch.";
 "gitrail_merge_blocked_protected" = "Merge blockiert: Erforderliche Checks oder Reviews fehlen — siehe PR.";
 "gitrail_ready" = "Bereit";
@@ -2415,6 +2416,7 @@
 "prrow_fact_base_behind" = "hinter %1$@";
 "prrow_fact_base_current" = "aktuell mit %1$@";
 "prrow_fact_ci_failed" = "CI fehlgeschlagen";
+"prrow_fact_ci_no_checks" = "keine Checks gemeldet";
 "prrow_fact_ci_none" = "kein CI";
 "prrow_fact_ci_passing" = "CI bestanden";
 "prrow_fact_ci_running" = "CI läuft";
@@ -2442,6 +2444,7 @@
 "prrow_state_conflict" = "Konflikt";
 "prrow_state_draft" = "Entwurf";
 "prrow_state_merged" = "Gemergt";
+"prrow_state_no_checks" = "Keine Checks";
 "prrow_state_protected" = "Geschützt";
 "prrow_tip_decommission" = "Öffnet die Stilllegen-Bestätigung. Es wird nichts an den Agenten gesendet.";
 "prrow_tip_fix_ci" = "Steuert den Agenten einmal: Logs der fehlschlagenden Checks lesen, Ursache beheben, pushen.";

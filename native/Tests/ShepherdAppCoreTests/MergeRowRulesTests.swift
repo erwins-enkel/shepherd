@@ -151,6 +151,42 @@ struct MergeRowRulesTests {
         #expect(MergeRowRules.steer(.merge, git: red, base: "main") == nil)
     }
 
+    /// #3831: a GitHub PR in a repo with PR CI that reports no checks waits, Merge locked.
+    @Test func noChecksOnAGitHubPRWithCILocksMerge() throws {
+        let none = try git(["kind": "github", "checks": "none", "mergeStateStatus": "clean"])
+        #expect(MergeRowRules.kind(none, merging: false) == .noChecks)
+        #expect(MergeRowRules.blockedText(.noChecks) == L.t("gitrail_merge_blocked_no_checks"))
+        #expect(MergeRowRules.label(.noChecks, base: "main") == L.t("prrow_state_no_checks"))
+        #expect(MergeRowRules.nextStep(.noChecks, autopilot: false, criticReviewing: false, live: true).action == .merge)
+        #expect(MergeRowRules.facts(none, verdict: nil, reviewing: false, base: "main").first
+            == .init(id: .ci, tone: .pending, text: L.t("prrow_fact_ci_no_checks")))
+        // Branch protection does not mask it: the missing checks are the reason.
+        #expect(MergeRowRules.kind(try git(["kind": "github", "checks": "none", "mergeStateStatus": "blocked"]),
+            merging: false) == .noChecks)
+    }
+
+    @Test func noCiReposAndOtherForgesKeepNoneAsNoCI() throws {
+        for extra: [String: Any] in [["kind": "github", "noCi": true], ["kind": "gitea"], ["kind": "local"]] {
+            let none = try git(extra.merging(["checks": "none"]) { $1 })
+            #expect(MergeRowRules.kind(none, merging: false) == .ready)
+            #expect(MergeRowRules.facts(none, verdict: nil, reviewing: false, base: "main").first?.text
+                == L.t("prrow_fact_ci_none"))
+        }
+    }
+
+    /// #3831: the server reports a run that failed before any job as red CI with one
+    /// `startupFailure` job linking the run; the logs link opens that run.
+    @Test func startupFailureReadsAsRedCIWithItsRunLink() throws {
+        let red = try git(["kind": "github", "checks": "failure", "url": "https://github.com/o/r/pull/7",
+            "jobs": [["name": "CI", "state": "failure", "startupFailure": true,
+                      "url": "https://github.com/o/r/actions/runs/42"]]])
+        #expect(MergeRowRules.kind(red, merging: false) == .ciFailed)
+        #expect(MergeRowRules.logsURL(red)?.absoluteString == "https://github.com/o/r/actions/runs/42")
+        let unsafe = try git(["checks": "failure", "url": "https://github.com/o/r/pull/7",
+            "jobs": [["name": "CI", "state": "failure", "url": "javascript:alert(1)"]]])
+        #expect(MergeRowRules.logsURL(unsafe)?.absoluteString == "https://github.com/o/r/pull/7/checks")
+    }
+
     @Test func logsOpenThePRChecksTab() throws {
         #expect(MergeRowRules.logsURL(try git(["url": "https://github.com/o/r/pull/7/"]))?.absoluteString
             == "https://github.com/o/r/pull/7/checks")

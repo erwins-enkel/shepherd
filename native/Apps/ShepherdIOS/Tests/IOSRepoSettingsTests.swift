@@ -351,6 +351,54 @@ final class IOSRepoSettingsTests: XCTestCase {
         XCTAssertEqual(IOSRepoSettingsSearch.matches(L.t("automation_secrets_name")).map(\.target), [.agentSecrets])
     }
 
+    func testReviewFeedbackPatchStaysOnOwningRepoAndReadOnlyRetainsConfig() async throws {
+        let (hub, owner, profile) = try await context()
+        defer { hub.disconnect(profile.id) }
+        let initial = try config(["reviewFeedbackMode": "manual", "reviewFeedbackBots": ["claude"]])
+        let updated = try config(["reviewFeedbackMode": "always", "reviewFeedbackBots": ["copilot"], "reviewFeedbackResolve": true])
+        var writes: [(String, RepoConfigPatch)] = []
+        let control = IOSRepoSettingsControl(owner: owner, path: "/repos/review-target", read: { _, _ in initial },
+            write: { _, path, patch in writes.append((path, patch)); return updated })
+        await control.load()
+        let patch = RepoConfigPatch(reviewFeedbackMode: "always", reviewFeedbackBots: ["copilot"], reviewFeedbackResolve: true)
+        owner.liveRequestAudit = ReadOnlyRequestAudit()
+        await control.save(patch)
+        XCTAssertTrue(writes.isEmpty)
+        XCTAssertEqual(control.config, initial)
+        owner.liveRequestAudit = nil
+        await control.save(patch)
+        XCTAssertEqual(writes.count, 1)
+        XCTAssertEqual(writes.first?.0, "/repos/review-target")
+        XCTAssertEqual(writes.first?.1.reviewFeedbackMode, "always")
+        XCTAssertEqual(writes.first?.1.reviewFeedbackBots, ["copilot"])
+        XCTAssertEqual(writes.first?.1.reviewFeedbackResolve, true)
+        XCTAssertEqual(control.config, updated)
+    }
+
+    func testBusyReviewBotSaveReportsNoPersistence() async throws {
+        let (hub, owner, profile) = try await context()
+        defer { hub.disconnect(profile.id) }
+        let config = try config(["reviewFeedbackMode": "manual"])
+        var response: CheckedContinuation<RepoConfig, Never>?
+        var writes = 0
+        let control = IOSRepoSettingsControl(owner: owner, path: "/repos/review-target", read: { _, _ in config },
+            write: { _, _, _ in
+                writes += 1
+                return await withCheckedContinuation { response = $0 }
+            })
+        await control.load()
+        let first = Task { await control.save(.init(reviewFeedbackMode: "always")) }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while response == nil, ContinuousClock.now < deadline { await Task.yield() }
+        XCTAssertNotNil(response)
+        let saved = await control.save(.init(reviewFeedbackBots: ["claude"]))
+        XCTAssertFalse(saved, "A skipped save must not clear the bot editor's draft")
+        XCTAssertEqual(writes, 1)
+        response?.resume(returning: config)
+        let firstSaved = await first.value
+        XCTAssertTrue(firstSaved)
+    }
+
     private func context() async throws -> (IOSServerHub, AppModel, ServerProfile) {
         URLProtocol.registerClass(IOSMultiServerFixtureTransport.self)
         let launch = try IOSLaunchEnvironment(configuration: .init(isIsolated: true))

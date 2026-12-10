@@ -35,6 +35,7 @@ struct IOSRepoSettingsView: View {
                         ruleHeading("reposettings_section_review")
                         rule("native_settings_repo_criticenabled", \.criticEnabled)
                         rule("native_settings_repo_autoaddressenabled", \.autoAddressEnabled)
+                        reviewFeedbackRules
                         ruleHeading("reposettings_section_agent")
                         rule("native_settings_repo_autopilotenabled", \.autopilotEnabled)
                         rule("native_settings_repo_plangateenabled", \.planGateEnabled)
@@ -124,6 +125,30 @@ struct IOSRepoSettingsView: View {
         .sheet(isPresented: $switchingLeader) { IOSRepoResolutionSheet(model: model, merging: false) }
     }
 
+    private var reviewFeedbackRules: some View {
+        Group {
+            Picker(L.t("reposettings_review_feedback_name"), selection: Binding(
+                get: { model.draft?.rules.reviewFeedbackMode ?? "autopilot" },
+                set: { model.draft?.rules.reviewFeedbackMode = $0 })) {
+                ForEach(IOSReviewFeedbackSettings.modes, id: \.self) { mode in
+                    Text(verbatim: IOSReviewFeedbackSettings.modeName(mode)).tag(mode)
+                }
+            }
+            Text(L.t("reposettings_review_feedback_desc")).font(.caption).foregroundStyle(.secondary)
+            Toggle(L.t("reposettings_review_resolve_name"), isOn: Binding(
+                get: { model.draft?.rules.reviewFeedbackResolve ?? false },
+                set: { model.draft?.rules.reviewFeedbackResolve = $0 }))
+                .disabled(model.draft?.rules.reviewFeedbackMode == "off")
+            Text(L.t("reposettings_review_resolve_desc")).font(.caption).foregroundStyle(.secondary)
+            Text(L.t("reposettings_review_bots_name")).font(.subheadline)
+            IOSReviewFeedbackBotsEditor(bots: model.draft?.rules.reviewFeedbackBots ?? IOSReviewFeedbackSettings.presetBots,
+                disabled: model.busy || model.writerID == nil || model.draft?.rules.reviewFeedbackMode == "off") { bots in
+                    model.draft?.rules.reviewFeedbackBots = bots
+                    return true
+                }
+        }.disabled(model.busy || model.writerID == nil)
+    }
+
     private func ruleHeading(_ title: StaticString) -> some View {
         Text(L.t(title)).sessionFont(label: true).foregroundStyle(SessionListStyle.amber)
             .accessibilityAddTraits(.isHeader)
@@ -182,6 +207,7 @@ struct IOSRepoSettingsView: View {
         if field == "leitrechner" {
             return model.project?.machines.first { $0.instanceId == value }?.name ?? L.t("native_repo_no_leader")
         }
+        if field == "reviewFeedbackMode" { return IOSReviewFeedbackSettings.modeName(value) }
         if value == "1" { return L.t("native_repo_on") }
         if value == "0" { return L.t("native_repo_off") }
         return value
@@ -200,6 +226,9 @@ struct IOSRepoSettingsView: View {
     }
     static func fieldName(_ field: String) -> String {
         switch field {
+        case "reviewFeedbackMode": L.t("reposettings_review_feedback_name")
+        case "reviewFeedbackBots": L.t("reposettings_review_bots_name")
+        case "reviewFeedbackResolve": L.t("reposettings_review_resolve_name")
         case "leitrechner": L.t("native_repo_leader")
         case "defaultModel": L.t("automation_default_model_label")
         case "defaultEffort": L.t("automation_default_effort_label")

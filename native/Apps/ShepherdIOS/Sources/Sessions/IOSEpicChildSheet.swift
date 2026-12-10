@@ -13,7 +13,7 @@ struct IOSEpicChildSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                IOSEpicChildContent(digest: digest, child: child, writable: control.writable,
+                IOSEpicChildContent(repo: control.repoLabel, digest: digest, child: child, writable: control.writable,
                     start: { composing = true }, session: session.map { jump in .init(task: jump.task, machine: jump.machine) { jump.open(); dismiss() } })
             }.background(SessionListStyle.background)
                 .navigationTitle(Text(verbatim: "#\(child.number)"))
@@ -29,6 +29,8 @@ struct IOSEpicChildSheet: View {
 }
 
 struct IOSEpicChildContent: View {
+    /// Named with the number so same-numbered issues of different repos stay apart (#4066).
+    var repo: String?
     let digest: EpicDigest
     let child: EpicChild
     var writable = true
@@ -44,6 +46,10 @@ struct IOSEpicChildContent: View {
                 Spacer(minLength: 0)
                 IOSEpicRunChip(text: IOSEpicCopy.state(child))
             }.sessionFont(label: true)
+            if let repo {
+                Text(verbatim: "\(repo) #\(child.number)").sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("epic-child-repo")
+            }
             Text(verbatim: child.title).sessionFont(weight: .semibold).foregroundStyle(SessionListStyle.bright)
             if let host = child.elsewhere?.host { IOSEpicMachineBadge(host: host) }
             if let chain = digest.chain(child.number) { IOSEpicChainStrip(chain: chain) }

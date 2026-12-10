@@ -11,7 +11,7 @@ struct ShepherdClientComposeTests {
         return try ShepherdClient(profile: profile, credentials: credentials, urlSession: server.urlSession())
     }
 
-    @Test func shapeHintDecodesKnownAndFailsOpenForEveryOtherResponse() async throws {
+    @Test(.timeLimit(.minutes(1))) func shapeHintDecodesKnownAndFailsOpenForEveryOtherResponse() async throws {
         let server = FakeShepherdServer()
         defer { server.tearDown() }
         let client = try makeClient(server)

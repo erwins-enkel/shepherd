@@ -15110,7 +15110,7 @@ async function handleShape({ req, parts, deps }: Ctx): Promise<Response | null> 
   return "error" in result ? json({ error: result.error }, 422) : json(result);
 }
 
-// POST /api/shape/hint — the passive New Task coaching hint (#4177). Web-only (not in the contract).
+// POST /api/shape/hint — the passive New Task coaching hint (#4177). Contract operation: shapeHint.
 // 200 {hint: "prescribing" | null}: null whenever the judge is unarmed, refuses, fails, or the prompt
 // is too short to judge — the hint is optional coaching, never an error the card has to show.
 async function handleShapeHint({ req, parts, deps }: Ctx): Promise<Response | null> {

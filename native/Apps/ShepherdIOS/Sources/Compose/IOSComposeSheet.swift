@@ -161,6 +161,7 @@ struct IOSComposeContent: View {
             // the requirements are read from the task a beat after the last edit.
             .task(id: model.placementKey) { if current { await model.refreshPlacement() } }
             .task(id: model.deriveKey) { if current { await model.deriveRequirements() } }
+            .onChange(of: model.promptCoachKey, initial: true) { _, _ in model.promptCoachChanged() }
             .onChange(of: store.repos) { _, _ in seedRepo() }
             .onChange(of: model.repoPath, initial: true) { _, path in repoCatalogue?.repoChanged(path) }
             .task(id: model.repoPath) { await loadRepoSandboxDefault() }
@@ -203,6 +204,9 @@ struct IOSComposeContent: View {
                                        explain: { explanation = IOSExplanation(explanation: $0) },
                                        startPlain: startWithoutShaping)
                         .disabled(voice.active || submission.busy || autoStart.armed)
+                    if !model.shaping.visible, model.coaching.visible {
+                        IOSPromptCoachHint(explain: { explanation = IOSExplanation(explanation: $0) })
+                    }
                     attachments
                     if voice.capturing || voice.state == .finalizing { TranscriptPreview(voice: voice, audioEngine: audioEngine) }
                     if voice.canUndo {

@@ -75,3 +75,7 @@ extension Components.Schemas.CodexUsageProviderSnapshot.RateLimitSourcePayload: 
 
 extension Components.Schemas.TerminalClientInfo.KindPayload: OpenEnum {}
 extension Components.Schemas.TerminalClientInfo.PlatformPayload: OpenEnum {}
+
+extension Components.Schemas.ShapeStyle: OpenEnum {}
+extension Components.Schemas.ShapeMissing: OpenEnum {}
+extension Components.Schemas.ShapeHint: OpenEnum {}

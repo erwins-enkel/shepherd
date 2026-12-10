@@ -35533,6 +35533,159 @@
         }
       }
     },
+    "newtask_coach_hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Prompt nennt eine Lösung vor dem Problem. Schärfen macht daraus ein Briefing, das beim Problem ansetzt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This prompt names a fix before the problem. Shape can turn it into a problem-first brief."
+          }
+        }
+      }
+    },
+    "newtask_coach_tip_cost": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Aufruf des Entscheidungsmodells pro fertig getipptem Prompt, angerechnet auf sein Tageslimit. Die Aufgabe so zu starten, wie sie ist, ist immer in Ordnung."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One decision-model call per settled prompt, counted against its daily ceiling. Starting the task as written is always fine."
+          }
+        }
+      }
+    },
+    "newtask_coach_tip_cost_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kosten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cost"
+          }
+        }
+      }
+    },
+    "newtask_coach_tip_shape": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stellt ein paar Fragen und entwirft dann ein Briefing mit Symptom, Ziel und Abnahmekriterium. Außerdem sagt es dir, was dem Prompt fehlt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asks a few questions, then drafts a brief with the symptom, the outcome and an acceptance check. It also tells you what the prompt is missing."
+          }
+        }
+      }
+    },
+    "newtask_coach_tip_shape_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Schärfen tut"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What Shape does"
+          }
+        }
+      }
+    },
+    "newtask_coach_tip_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Entscheidungsmodell liest diesen Prompt als vorschreibend: Er sagt, was geändert werden soll, bevor er sagt, was falsch ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The decision model reads this prompt as prescribing: it says what to change before what is wrong."
+          }
+        }
+      }
+    },
+    "newtask_coach_tip_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt nennt zuerst eine Lösung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prompt names a fix first"
+          }
+        }
+      }
+    },
+    "newtask_coach_tip_why": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent setzt deine erste Vermutung um, statt die beste Lösung zu suchen. Dein Steuerungsbericht stellt vorschreibende Prompts der Nacharbeit gegenüber, die sie gekostet haben."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent executes your first guess instead of finding the best fix. Your steering report sets prescribing prompts against the rework they took."
+          }
+        }
+      }
+    },
+    "newtask_coach_tip_why_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warum das zählt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why it matters"
+          }
+        }
+      }
+    },
     "newtask_compose_hide_keyboard_aria": {
       "extractionState": "manual",
       "localizations": {
@@ -46969,6 +47122,228 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use brief"
+          }
+        }
+      }
+    },
+    "shape_verdict_complete": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nennt Symptom, Ziel und Abnahmekriterium"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "States symptom, outcome and acceptance check"
+          }
+        }
+      }
+    },
+    "shape_verdict_describing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschreibend"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Describing"
+          }
+        }
+      }
+    },
+    "shape_verdict_missing": {
+      "comment": "%1$@ = items",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlt: %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing: %1$@"
+          }
+        }
+      }
+    },
+    "shape_verdict_missing_acceptance": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abnahmekriterium"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "acceptance check"
+          }
+        }
+      }
+    },
+    "shape_verdict_missing_outcome": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "outcome"
+          }
+        }
+      }
+    },
+    "shape_verdict_missing_symptom": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symptom"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "symptom"
+          }
+        }
+      }
+    },
+    "shape_verdict_prescribing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschreibend"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prescribing"
+          }
+        }
+      }
+    },
+    "shape_verdict_tip_describing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschreibt das Problem und überlässt die Lösung dem Agenten. Ein Lösungsvorschlag nach dem Problem zählt trotzdem."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "States the problem and leaves the fix to the agent. Suggesting a fix after the problem still counts."
+          }
+        }
+      }
+    },
+    "shape_verdict_tip_missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symptom (was ist falsch, für wen), Ziel (der gewünschte Endzustand) und Abnahmekriterium (woran du merkst, dass es fertig ist). Deine Antworten auf die Fragen unten tragen sie ins Briefing ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Symptom (what is wrong, for whom), outcome (the end state you want) and an acceptance check (how you will know it is done). Your answers to the questions below fill these into the brief."
+          }
+        }
+      }
+    },
+    "shape_verdict_tip_missing_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing"
+          }
+        }
+      }
+    },
+    "shape_verdict_tip_prescribing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nennt eine Lösung (Datei, Funktion oder Mechanismus) vor dem Problem. Der Agent setzt deine erste Vermutung um, statt die beste Lösung zu suchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names a fix (a file, function or mechanism) before the problem. The agent executes your first guess instead of finding the best fix."
+          }
+        }
+      }
+    },
+    "shape_verdict_tip_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Klärungsrunde hat deinen Rohprompt so bewertet, wie du ihn geschrieben hast, vor dem Briefing unten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The shaping round judged your rough prompt as you wrote it, before the brief below."
+          }
+        }
+      }
+    },
+    "shape_verdict_tip_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie dein Prompt wirkt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How your prompt reads"
           }
         }
       }

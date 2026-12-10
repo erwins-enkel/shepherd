@@ -9,7 +9,7 @@ import { clearBranchStatusCacheForTests } from "../../src/server";
 import { SpawnPhaseTracker, registerSpawn, releaseSpawn } from "../../src/spawn-progress";
 import type { Epic, EpicRun } from "../../src/epic-core";
 import * as fx from "./compose-fixtures";
-import { FEDERATION_API_VERSION } from "../../src/remote-instances/identity";
+import { FEDERATION_API_VERSION, instanceIdentity } from "../../src/remote-instances/identity";
 import type {
   RemoteInstanceService,
   RemoteInstanceSummary,
@@ -688,6 +688,33 @@ describe("shaping round", () => {
     await validateResponse("POST", "/api/shape", anon);
   });
 
+  test("hint returns prescribing or null, rejects invalid prompts, and requires auth", async () => {
+    const previous = s.deps.promptHint;
+    try {
+      for (const hint of ["prescribing", null] as const) {
+        s.deps.promptHint = async () => hint;
+        validateRequest("POST", "/api/shape/hint", fx.shapeHintRequest);
+        const res = await post("/api/shape/hint", fx.shapeHintRequest);
+        expect(res.status).toBe(200);
+        expect(await validateResponse("POST", "/api/shape/hint", res)).toEqual({ hint });
+      }
+      s.deps.promptHint = undefined;
+      const off = await post("/api/shape/hint", fx.shapeHintRequest);
+      expect(off.status).toBe(200);
+      expect(await validateResponse("POST", "/api/shape/hint", off)).toEqual({ hint: null });
+      const bad = await post("/api/shape/hint", {});
+      expect(bad.status).toBe(400);
+      expect(await validateResponse("POST", "/api/shape/hint", bad)).toEqual({
+        error: "body must be {prompt: string}",
+      });
+      const anon = await post("/api/shape/hint", fx.shapeHintRequest, false);
+      expect(anon.status).toBe(401);
+      await validateResponse("POST", "/api/shape/hint", anon);
+    } finally {
+      s.deps.promptHint = previous;
+    }
+  });
+
   test("brief resolves answers, supports draft-only rounds, rejects an invalid round, and requires auth", async () => {
     const answers = [
       { blockId: "shape-questions", questionId: "scope", optionIndices: [0] },
@@ -1015,6 +1042,8 @@ describe("session move", () => {
       repoPath: s.validRepo,
       baseBranch: "main",
       prompt: "Move me",
+      // Seed the source here even when automatic placement prefers the fake peer.
+      target: { instanceId: instanceIdentity(s.deps.store).instanceId },
     });
     expect(res.status).toBe(201);
     const { id } = (await res.json()) as { id: string };

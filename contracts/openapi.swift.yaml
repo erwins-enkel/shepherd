@@ -10698,6 +10698,29 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ShapeMissing"
+    ShapeHintRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - prompt
+      properties:
+        prompt:
+          type: string
+    ShapeHint:
+      anyOf:
+        - $ref: "#/components/schemas/ShapeHintKnown"
+        - type: string
+    ShapeHintKnown:
+      type: string
+      enum:
+        - prescribing
+    ShapeHintResponse:
+      type: object
+      additionalProperties: true
+      required: []
+      properties:
+        hint:
+          $ref: "#/components/schemas/ShapeHint"
     ShapeBriefRequest:
       type: object
       additionalProperties: false
@@ -19853,6 +19876,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ShapeUnavailable"
+  /api/shape/hint:
+    post:
+      operationId: shapeHint
+      description: Optional passive prompt coaching; returns null when the decision model is off, the prompt is too short, the daily ceiling is reached, or judging fails.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShapeHintRequest"
+      responses:
+        "200":
+          description: A prescribing hint, or null when no coaching is available.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShapeHintResponse"
+        "400":
+          description: The body must contain a string prompt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /api/shape/brief:
     post:
       operationId: shapeBrief

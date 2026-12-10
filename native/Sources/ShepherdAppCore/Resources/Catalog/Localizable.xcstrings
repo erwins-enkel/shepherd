@@ -2808,6 +2808,24 @@
         }
       }
     },
+    "clearmerged_probes_unavailable_machines": {
+      "comment": "%1$@ = machines",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd kann auf %1$@ keine laufenden Prozesse erkennen. Hintergrundprozesse dieser Sessions werden daher nicht aufgeführt und laufen möglicherweise weiter. Siehe Diagnose."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd can't detect running processes on %1$@, so background processes from these sessions aren't listed and may survive. See Diagnose."
+          }
+        }
+      }
+    },
     "clearmerged_title": {
       "extractionState": "manual",
       "localizations": {
@@ -20426,6 +20444,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "No transcript is available. Open Terminal to see the session."
+          }
+        }
+      }
+    },
+    "native_ios_clearmerged_preview_failed": {
+      "comment": "%1$@ = servers",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd konnte %1$@ nicht auf laufende Prozesse prüfen. Hintergrundprozesse dieser Sessions laufen daher möglicherweise weiter."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd couldn't check %1$@ for running processes, so background processes from these sessions may survive."
           }
         }
       }
@@ -45025,6 +45061,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn't decommission merged sessions"
+          }
+        }
+      }
+    },
+    "toast_clear_merged_unchecked": {
+      "comment": "%1$@ = machines",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Antwort von %1$@ – deren gemergte Sessions fehlen in der Liste"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't check %1$@ for merged sessions — theirs aren't included"
           }
         }
       }

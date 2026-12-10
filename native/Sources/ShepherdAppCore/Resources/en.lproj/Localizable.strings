@@ -162,6 +162,7 @@
 "clearmerged_desc" = "These %1$@ sessions are on merged branches. Decommissioning them stops each agent, removes its worktree, and deletes the merged branch.";
 "clearmerged_leftovers" = "%1$@ background processes from these sessions will also be terminated.";
 "clearmerged_probes_unavailable" = "Shepherd can't detect running processes on this host, so background processes from these sessions aren't listed and may survive. See Diagnose.";
+"clearmerged_probes_unavailable_machines" = "Shepherd can't detect running processes on %1$@, so background processes from these sessions aren't listed and may survive. See Diagnose.";
 "clearmerged_title" = "Decommission merged sessions";
 "clibadge_label_claude" = "Claude";
 "clibadge_label_codex" = "Codex";
@@ -1188,6 +1189,7 @@
 "native_ios_chat_pending" = "Waiting for transcript…";
 "native_ios_chat_send_failed" = "Message not sent. Your draft is kept; try again.";
 "native_ios_chat_unavailable" = "No transcript is available. Open Terminal to see the session.";
+"native_ios_clearmerged_preview_failed" = "Shepherd couldn't check %1$@ for running processes, so background processes from these sessions may survive.";
 "native_ios_connecting" = "Connecting…";
 "native_ios_detail_branch" = "Branch";
 "native_ios_detail_info" = "Info";
@@ -2620,6 +2622,7 @@
 "toast_ci_restart_cancel_failed" = "%1$@: couldn't cancel the overdue run. CI is unchanged.";
 "toast_ci_restart_rerun_failed" = "%1$@: the overdue run was cancelled but couldn't be re-run. Re-run it from the run page; Shepherd holds the agent's CI steers for a few minutes.";
 "toast_clear_merged_failed" = "Couldn't decommission merged sessions";
+"toast_clear_merged_unchecked" = "Couldn't check %1$@ for merged sessions — theirs aren't included";
 "toast_dispatch_cancel_failed" = "Couldn't cancel the task.";
 "toast_dispatch_cancel_pending" = "%1$@ can't be reached — the cancel is delivered as soon as it answers.";
 "toast_dispatch_canceled_on" = "Canceled — the task won't start on %1$@";

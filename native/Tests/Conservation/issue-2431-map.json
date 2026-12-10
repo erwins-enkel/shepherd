@@ -13173,6 +13173,10 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testRestartFailedFrameNamesSessionAndClearsGraceEvenBeforeAccepted() async\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testSteerRefreshKeyAndFailedReadPreserveLastLog() async\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testRenderPulseFixtureImages() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testRestartFailureArrivesThroughOwningStoreTapAndTeardownDropsLateFrames() async throws\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionActionsTests.swift\",\"IOSSessionActionsTests\",\"testRestartFailureArrivesThroughOwningStoreTapAndTeardownDropsLateFrames() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSClearMergedCautionTests.swift\",\"IOSClearMergedCautionTests\",\"testOnlyTheChosenRowsBlindMachineIsNamed() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSClearMergedCautionTests.swift\",\"IOSClearMergedCautionTests\",\"testBlindHostCautionsWithoutClaimingZeroLeftovers() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSClearMergedCautionTests.swift\",\"IOSClearMergedCautionTests\",\"testUnansweredMachineAndFailedPreviewAreNamedNeverReadAsSafe() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSClearMergedCautionTests.swift\",\"IOSClearMergedCautionTests\",\"testOlderServerWithoutPerMachineDetailFallsBackToTheOverallFlag() throws\"]"
   ]
 }

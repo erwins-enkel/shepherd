@@ -14,10 +14,11 @@ enum IOSEpicCopy {
         }
     }
 
-    /// The run's chip: "führt" while it runs, "pausiert" while paused, none when idle.
-    static func runChip(_ epic: Epic) -> String? {
+    /// The run's chip: "führt" while it runs, "pausiert" while paused — or while a drain hold such
+    /// as an orphaned claim (#4025) stops the running epic — none when idle.
+    static func runChip(_ epic: Epic, held: Bool = false) -> String? {
         switch epic.run.status.rawValue {
-        case "running": L.t("epic_role_leading")
+        case "running": L.t(held ? "native_ios_epic_paused" : "epic_role_leading")
         case "paused": L.t("native_ios_epic_paused")
         default: nil
         }

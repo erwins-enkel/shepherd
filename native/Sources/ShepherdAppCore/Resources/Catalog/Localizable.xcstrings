@@ -1335,6 +1335,40 @@
         }
       }
     },
+    "automation_epic_claim_release_desc": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach 30 Minuten ohne Session oder PR gibt der Drain den Claim am nächsten Child des laufenden Epics frei, damit der Lauf weitergeht. Standardmäßig aus, weil jemand das Label bewusst von Hand halten kann."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After 30 minutes with no session or PR, the drain releases the claim on the running epic's next child so the run continues. Off by default because a person may hold the label by hand."
+          }
+        }
+      }
+    },
+    "automation_epic_claim_release_name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwaiste Epic-Claims freigeben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release orphaned epic claims"
+          }
+        }
+      }
+    },
     "automation_lightweight_unavailable": {
       "extractionState": "manual",
       "localizations": {
@@ -6471,6 +6505,40 @@
         }
       }
     },
+    "drain_claims_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Issue hat sich geändert oder hat jetzt eine lebende Session oder einen offenen PR. Vor einem erneuten Versuch aktualisieren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The issue changed or now has a live session or open PR. Refresh before trying again."
+          }
+        }
+      }
+    },
+    "drain_claims_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Claim-Aktion ist fehlgeschlagen. Es wurde kein Erfolg bestätigt; aktualisiere die Anzeige und versuche es erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The claim action failed. Nothing was confirmed; refresh and try again."
+          }
+        }
+      }
+    },
     "drain_paused_blocked": {
       "comment": "%1$@ = desig",
       "extractionState": "manual",
@@ -6892,6 +6960,24 @@
         }
       }
     },
+    "epic_hold_epic_claim_orphaned": {
+      "comment": "%1$@ = num",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert: #%1$@ trägt das Claim-Label des Drains, aber keine Session und kein PR hält es. Gib den Claim frei, damit der Drain es starten kann – außer jemand hält es bewusst von Hand."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused: #%1$@ carries the drain's claim label, but no session or PR holds it. Release the claim so the drain can start it, unless someone holds it by hand."
+          }
+        }
+      }
+    },
     "epic_machine_here": {
       "comment": "%1$@ = machine",
       "extractionState": "manual",
@@ -7044,6 +7130,93 @@
           "stringUnit": {
             "state": "translated",
             "value": "leads"
+          }
+        }
+      }
+    },
+    "epic_rowhold_claim_confirm": {
+      "comment": "%1$@ = num",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#%1$@ freigeben?"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release #%1$@?"
+          }
+        }
+      }
+    },
+    "epic_rowhold_claim_release": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claim freigeben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Release claim"
+          }
+        }
+      }
+    },
+    "epic_rowhold_claim_text": {
+      "comment": "%1$@ = num",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#%1$@ ist reserviert, aber keine Session und kein PR hält den Claim."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#%1$@ is claimed, but no session or PR holds it."
+          }
+        }
+      }
+    },
+    "epic_rowhold_claim_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwaister Claim"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orphaned claim"
+          }
+        }
+      }
+    },
+    "epic_rowhold_claim_yes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bestätigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm"
           }
         }
       }

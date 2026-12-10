@@ -237,6 +237,16 @@ struct IOSRepoMachineFields: View {
                 Text(verbatim: option == "inherit" ? L.t("native_repo_inherit_sandbox", config.sandboxDefaultProfile?.rawValue ?? "—") : option).tag(option)
             }
         }
+        // #4025: off by default — a person may hold the claim label by hand. Needs GitHub.
+        let lightweight = config.repoMode == "lightweight"
+        Toggle(isOn: Binding(get: { config.epicClaimAutoRelease && !lightweight },
+                             set: { save(.init(epicClaimAutoRelease: $0)) })) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L.t("automation_epic_claim_release_name"))
+                Text(L.t(lightweight ? "automation_lightweight_unavailable" : "automation_epic_claim_release_desc"))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }.disabled(lightweight).accessibilityIdentifier("repo-epic-claim-auto-release")
         Toggle(L.t("native_settings_repo_sharedbrowserenabled"), isOn: Binding(
             get: { config.sharedBrowserEnabled }, set: { save(.init(sharedBrowserEnabled: $0)) }))
         Toggle(L.t("native_settings_repo_hidden"), isOn: Binding(

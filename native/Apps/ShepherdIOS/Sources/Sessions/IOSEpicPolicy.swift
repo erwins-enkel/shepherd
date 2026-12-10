@@ -21,6 +21,12 @@ enum IOSEpicPolicy {
         default: return []
         }
     }
+    /// #4025 `epic_claim_orphaned`: the drain names this epic's blocked child by number in `detail`.
+    static func orphanedClaim(_ drain: DrainStatus?, parent: Int) -> Int? {
+        guard let drain, drain.reason == "epic_claim_orphaned", drain.epicParent == parent,
+              let number = drain.detail.flatMap({ Int($0) }), number > 0 else { return nil }
+        return number
+    }
     static func canStart(_ child: EpicChild) -> Bool {
         child.sessionId == nil && child.elsewhere == nil && ["ready", "blocked"].contains(child.state.rawValue)
     }

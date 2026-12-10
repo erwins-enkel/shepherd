@@ -14,7 +14,12 @@ final class IOSEpicControl {
     @ObservationIgnored private let write: (ShepherdClient, String, Int, Components.Schemas.EpicRunPatch, Bool) async throws -> Epic
     @ObservationIgnored private let approveNext: (ShepherdClient, String, Int) async throws -> Epic
     @ObservationIgnored private let readMachines: (ShepherdClient, String) async throws -> [SessionHost]
+    @ObservationIgnored private let readDrain: (ShepherdClient, String) async throws -> DrainStatus?
+    @ObservationIgnored private let release: (ShepherdClient, String, Int) async throws -> Void
     var busy = false
+    /// #4025: the child whose drain claim holds this running epic although no session or PR owns
+    /// it — the run reads as paused until the claim goes.
+    var orphanedClaim: Int?
     var error: String?
     var leader: Int?
     /// The machines the epic's children can be pinned to, this one first; empty while none other
@@ -35,11 +40,15 @@ final class IOSEpicControl {
          }, readMachines: @escaping (ShepherdClient, String) async throws -> [SessionHost] = {
              // A native token cannot list remote instances; the placement preview names them.
              try await $0.previewPlacement(.init(repoPath: $1)).machines ?? []
+         }, readDrain: @escaping (ShepherdClient, String) async throws -> DrainStatus? = { client, path in
+             try await client.listDrain().first { $0.repoPath == path }
+         }, release: @escaping (ShepherdClient, String, Int) async throws -> Void = {
+             try await $0.releaseDrainClaim(repo: $1, number: $2)
          }) {
         self.group = group; self.owner = owner; self.directory = directory
         activation = owner.activationGeneration; store = owner.store
         self.readLeader = readLeader; self.write = write; self.approveNext = approveNext
-        self.readMachines = readMachines
+        self.readMachines = readMachines; self.readDrain = readDrain; self.release = release
     }
     func loadMachines() async {
         guard current, let store else { return }
@@ -53,6 +62,32 @@ final class IOSEpicControl {
         defer { busy = false }
         do { try await directory?.loadDetail(group, owner: owner) }
         catch { if current { self.error = L.t("native_ios_epic_load_failed") } }
+        await loadHold()
+    }
+    /// A failed read keeps the known hold; a later read or `drain:status` corrects it.
+    func loadHold() async {
+        guard current, let store else { return }
+        let drain: DrainStatus?
+        do { drain = try await readDrain(store.client, group.repoPath) } catch { return }
+        if current { orphanedClaim = IOSEpicPolicy.orphanedClaim(drain, parent: group.parentNumber) }
+    }
+    /// Releases the claim only while this epic still reports it (the web asks first, so does the
+    /// caller), then rereads the hold and the graph. A refusal stays visible.
+    func releaseClaim(_ number: Int) async {
+        guard writable, !busy, let store, orphanedClaim == number else { return }
+        busy = true; error = nil
+        defer { busy = false }
+        do {
+            try await release(store.client, group.repoPath, number)
+            guard current else { return }
+            orphanedClaim = nil
+        } catch {
+            guard current else { return }
+            if case .conflict = error as? ShepherdError { self.error = L.t("drain_claims_changed") }
+            else { self.error = L.t("drain_claims_failed") }
+        }
+        await loadHold()
+        if current { try? await directory?.loadDetail(group, owner: owner) }
     }
     func update(_ patch: Components.Schemas.EpicRunPatch, requeueLeader: Bool? = nil) async {
         guard writable, !busy, let store else { return }
@@ -86,9 +121,14 @@ final class IOSEpicControl {
     }
     func observe() async {
         guard current, let store else { return }
+        await loadHold()
         // Events carry whole graphs; every presentation also reloads, so a dropped event heals.
         for await event in store.events() {
             guard !Task.isCancelled, current else { return }
+            if case .unknown(let name, let payload) = event, name == "drain:status", let payload,
+               let drain = try? JSONDecoder().decode(DrainStatus.self, from: payload), drain.repoPath == group.repoPath {
+                orphanedClaim = IOSEpicPolicy.orphanedClaim(drain, parent: group.parentNumber)
+            }
             if case .unknown(let name, let payload) = event, name == "epic:update", let payload,
                let epic = try? JSONDecoder().decode(Epic.self, from: payload),
                epic.repoPath == group.repoPath, epic.parentIssueNumber == group.parentNumber {

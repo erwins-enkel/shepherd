@@ -76,6 +76,8 @@
 "automation_egress_hosts_placeholder" = "registry.example.com";
 "automation_egress_hosts_remove" = "Remove %1$@";
 "automation_egress_hosts_wildcard_warn" = "A *. entry opens every subdomain of that host, including ones anyone can register (such as on github.io). List exact hosts where you can.";
+"automation_epic_claim_release_desc" = "After 30 minutes with no session or PR, the drain releases the claim on the running epic's next child so the run continues. Off by default because a person may hold the label by hand.";
+"automation_epic_claim_release_name" = "Release orphaned epic claims";
 "automation_lightweight_unavailable" = "Unavailable in lightweight mode";
 "automation_no_pr_ci_body" = "No workflow runs on pull requests in this repo, so nothing checks a PR before it merges. Auto-merge holds its PRs until you set up CI or turn on Merge without CI.";
 "automation_no_pr_ci_title" = "No PR CI";
@@ -376,6 +378,8 @@
 "done_recap_panel_aria" = "Recap for %1$@";
 "donerecap_bringback" = "Bring back";
 "donerecap_bringback_confirm" = "Bring back?";
+"drain_claims_changed" = "The issue changed or now has a live session or open PR. Refresh before trying again.";
+"drain_claims_failed" = "The claim action failed. Nothing was confirmed; refresh and try again.";
 "drain_paused_blocked" = "Paused: %1$@ is blocked";
 "drain_paused_changes" = "Paused: %1$@ needs changes";
 "drain_paused_credits" = "Paused: spending extra credits";
@@ -400,6 +404,7 @@
 "epic_group_cue_merge_blocked" = "%1$@ merge blocked";
 "epic_group_cue_ready" = "%1$@ ready to merge";
 "epic_group_expand_aria" = "Expand epic #%1$@";
+"epic_hold_epic_claim_orphaned" = "Paused: #%1$@ carries the drain's claim label, but no session or PR holds it. Release the claim so the drain can start it, unless someone holds it by hand.";
 "epic_machine_here" = "Here · %1$@";
 "epic_machine_label" = "Machine";
 "epic_machine_offline" = "%1$@ (not connected)";
@@ -409,6 +414,11 @@
 "epic_provider_inherit" = "inherit";
 "epic_provider_label" = "CLI";
 "epic_role_leading" = "leads";
+"epic_rowhold_claim_confirm" = "Release #%1$@?";
+"epic_rowhold_claim_release" = "Release claim";
+"epic_rowhold_claim_text" = "#%1$@ is claimed, but no session or PR holds it.";
+"epic_rowhold_claim_what" = "Orphaned claim";
+"epic_rowhold_claim_yes" = "Confirm";
 "epic_run_label" = "Run";
 "epic_start" = "Start";
 "epic_state_in_review" = "in review";

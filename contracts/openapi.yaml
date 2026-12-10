@@ -10214,6 +10214,12 @@ components:
       type: object
       additionalProperties: false
       properties:
+        epicClaimAutoRelease:
+          type: boolean
+          description:
+            "Release an orphaned `shepherd:active` claim once it has blocked the running epic's next
+            child for 30 minutes (no session, no open PR). Off by default: a person may hold the label
+            by hand."
         mergeWithoutCi:
           type: boolean
           description:

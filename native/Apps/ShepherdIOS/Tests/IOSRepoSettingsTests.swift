@@ -48,6 +48,16 @@ final class IOSRepoSettingsTests: XCTestCase {
         XCTAssertEqual(IOSRepoSettingsModel.status(try XCTUnwrap(model.project)), L.t("native_repo_local_only"))
     }
 
+    func testEpicClaimAutoReleaseIsAMachinePatchThatTheLocalTargetAccepts() throws {
+        let patch = RepoMachinePatch(epicClaimAutoRelease: true)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(patch)) as? [String: Any])
+        XCTAssertEqual(json as NSDictionary, ["epicClaimAutoRelease": true] as NSDictionary, "Sends only the toggle")
+        let local = try JSONDecoder().decode(RepoConfigPatch.self, from: JSONEncoder().encode(patch))
+        XCTAssertEqual(local.epicClaimAutoRelease, true)
+        let config = try XCTUnwrap(try project().machines.first?.config)
+        XCTAssertFalse(config.epicClaimAutoRelease, "Off by default")
+    }
+
     func testSettingsFormRendersWithOfflinePeer() async throws {
         let profile = ServerProfile(name: "fixture", baseURL: URL(string: "https://settings.multi.fixture.invalid")!, mode: .remote)
         let configuration = URLSessionConfiguration.ephemeral

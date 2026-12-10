@@ -108,6 +108,10 @@ struct IOSCompletedEpicCardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(SessionListStyle.panel)
+        .overlay(alignment: .bottom) {
+            // #3874: a collapsed working card shows Shepherd's activity along its bottom edge.
+            if card.isWorking && !expanded { IOSWorkSweep() }
+        }
         .overlay { Rectangle().stroke(IOSCompletedEpicTone.border(card.status.tone), lineWidth: 1) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("epic-to-land-\(card.parentNumber)")
@@ -163,7 +167,20 @@ struct IOSCompletedEpicCardView: View {
     @ViewBuilder private var turnChip: some View {
         let label = Text(verbatim: card.turnLabel).sessionFont(label: true, weight: .bold)
             .padding(.horizontal, 7).padding(.vertical, 3)
-        if card.status.tone == .quiet {
+        if card.isWorking {
+            HStack(spacing: 6) {
+                IOSWorkPip()
+                Text(verbatim: card.turnLabel)
+            }
+            .sessionFont(label: true, weight: .bold)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .foregroundStyle(SessionListStyle.amber)
+            .background(SessionListStyle.amber.opacity(0.12), in: RoundedRectangle(cornerRadius: 2))
+            .overlay { RoundedRectangle(cornerRadius: 2).stroke(SessionListStyle.amber, lineWidth: 1) }
+            .fixedSize()
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.updatesFrequently)
+        } else if card.status.tone == .quiet {
             label.foregroundStyle(SessionListStyle.muted)
                 .overlay { RoundedRectangle(cornerRadius: 2).stroke(SessionListStyle.brightLine, lineWidth: 1) }
                 .fixedSize()
@@ -182,19 +199,26 @@ struct IOSCompletedEpicCardView: View {
                 .sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
                 .accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(card.steps) { step in
-                    stepRow(step, last: step.id == card.steps.last?.id)
+                ForEach(Array(card.steps.enumerated()), id: \.element.id) { index, step in
+                    let next = card.steps.indices.contains(index + 1) ? card.steps[index + 1] : nil
+                    stepRow(step, last: next == nil, flowing: next?.marker == .running)
                 }
             }
         }
     }
 
-    private func stepRow(_ step: CompletedEpicCard.Step, last: Bool) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+    /// `flowing`: the connector below leads into the running step and carries Shepherd's flow.
+    private func stepRow(_ step: CompletedEpicCard.Step, last: Bool, flowing: Bool) -> some View {
+        let running = step.marker == .running
+        return HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 0) {
                 IOSCompletedEpicMarker(marker: step.marker)
-                Rectangle().fill(last ? Color.clear : SessionListStyle.brightLine).frame(width: 1)
-                    .frame(maxHeight: .infinity)
+                if flowing {
+                    IOSFlowConnector().frame(maxHeight: .infinity)
+                } else {
+                    Rectangle().fill(last ? Color.clear : SessionListStyle.brightLine).frame(width: 1)
+                        .frame(maxHeight: .infinity)
+                }
             }
             .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
@@ -211,6 +235,7 @@ struct IOSCompletedEpicCardView: View {
                     Text(verbatim: detail).sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
                         .lineLimit(1).truncationMode(.middle)
                 }
+                if running { IOSWorkSweep().padding(.top, 6) }
             }
             .sessionFont()
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,6 +246,8 @@ struct IOSCompletedEpicCardView: View {
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: step.value.isEmpty ? step.label : "\(step.label), \(step.value)"))
+        .accessibilityValue(running ? L.t("epic_state_running") : "")
+        .accessibilityAddTraits(running ? .updatesFrequently : [])
     }
 
     private func stepText(_ marker: CompletedEpicCard.Marker) -> Color {
@@ -411,6 +438,7 @@ struct IOSCompletedEpicCardView: View {
 /// A "Path to main" marker: a ring whose glyph and colour say the step's state, never colour alone.
 struct IOSCompletedEpicMarker: View {
     let marker: CompletedEpicCard.Marker
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static func tint(_ marker: CompletedEpicCard.Marker) -> Color {
         switch marker {
@@ -427,6 +455,15 @@ struct IOSCompletedEpicMarker: View {
         let ring = marker == .done ? SessionListStyle.slate : marker == .open ? SessionListStyle.brightLine : tint
         let filled = marker == .failure || marker == .warn || marker == .ready
         ZStack {
+            // #3874: Shepherd is acting on this step — an expanding halo (decorative, off under
+            // reduced motion, where the amber ring and dot still read as running).
+            if marker == .running && !reduceMotion {
+                TimelineView(.animation) { context in
+                    let phase = context.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 1.8) / 1.8
+                    Circle().fill(tint.opacity(0.5 * (1 - phase))).scaleEffect(1 + phase)
+                }
+            }
             Circle().fill(filled ? tint.opacity(0.14) : Color.clear)
             Circle().stroke(ring, lineWidth: 1.5)
             glyph.font(.system(size: 9, weight: .bold)).foregroundStyle(tint)
@@ -443,6 +480,74 @@ struct IOSCompletedEpicMarker: View {
         case .running: Circle().frame(width: 7, height: 7)
         case .open: EmptyView()
         }
+    }
+}
+
+/// #3874: the live pip in a working card's chip. Its opacity pulse is status, not decoration, and
+/// stays under reduced motion like the web's StatusPip; only the expanding halo stops there.
+struct IOSWorkPip: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            let pulse = (cos(time / 1.4 * 2 * .pi) + 1) / 2
+            let halo = time.truncatingRemainder(dividingBy: 1.8) / 1.8
+            ZStack {
+                if !reduceMotion {
+                    Circle().opacity(0.6 * (1 - halo)).scaleEffect(1 + 1.5 * halo)
+                }
+                Circle().opacity(0.4 + 0.6 * pulse)
+            }
+        }
+        .frame(width: 6, height: 6)
+        .accessibilityHidden(true)
+    }
+}
+
+/// #3874: an indeterminate amber sweep on a line — decorative, hidden under reduced motion, where a
+/// frozen bar would read as stuck progress.
+struct IOSWorkSweep: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if !reduceMotion {
+            GeometryReader { geometry in
+                TimelineView(.animation) { context in
+                    let phase = context.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 1.6) / 1.6
+                    let width = geometry.size.width * 0.38
+                    let eased = phase < 0.5 ? 2 * phase * phase : 1 - pow(-2 * phase + 2, 2) / 2
+                    SessionListStyle.amber.frame(width: width)
+                        .offset(x: -width + (geometry.size.width + width) * eased)
+                }
+            }
+            .frame(height: 2)
+            .background(SessionListStyle.line)
+            .clipped()
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// #3874: the connector into the running step, flowing downward. Reduced motion freezes it into a
+/// dashed amber line, which still reads as in progress.
+struct IOSFlowConnector: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { context in
+            let phase = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+                .truncatingRemainder(dividingBy: 0.9) / 0.9
+            Path { path in
+                path.move(to: CGPoint(x: 1, y: 0))
+                path.addLine(to: CGPoint(x: 1, y: 10_000))
+            }
+            .stroke(SessionListStyle.amber, style: StrokeStyle(lineWidth: 2, dash: [4, 6], dashPhase: -10 * phase))
+        }
+        .frame(width: 2)
+        .clipped()
+        .accessibilityHidden(true)
     }
 }
 

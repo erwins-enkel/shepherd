@@ -722,10 +722,10 @@
   // live signals (the activity fuse) only make sense while the agent works
   const live = $derived(dStatus === "running");
   const merging = $derived(isMerging(session, nowMs) || inMergeQueue(git));
-  // A working row has no pip: its moving left edge says "working". Ready and merging keep
+  // A working row has no pip: its moving bottom edge says "working". Ready and merging keep
   // theirs, since those override the status.
   const edgeOnly = $derived(live && !session.readyToMerge && !merging);
-  // The left-edge fuse (fuse.ts) is decorative; its recency rides the aria-describedby chain
+  // The bottom-edge fuse (fuse.ts) is decorative; its recency rides the aria-describedby chain
   // as text — "starting" before the first beat — led by the status word the pip no longer carries.
   const fuse = $derived(fuseState(activity, nowMs));
   const activityRecency = $derived.by(() => {
@@ -742,7 +742,7 @@
   });
 
   // The status slot renders only for merging / ready; every other state (incl.
-  // running — the left edge carries that) shows nothing, so only then does
+  // running — the bottom edge carries that) shows nothing, so only then does
   // #u-status-{id} exist. Build the overlay's aria-describedby so it omits that id
   // when the slot is empty — no dangling IDREF.
   const describedBy = $derived(
@@ -1672,18 +1672,18 @@
     transition: opacity 0.18s ease;
   }
 
-  /* The activity fuse on a working row's left edge (ActivityFuse, fuse.ts): a 3px gauge whose
-     fill — anchored at the bottom — every agent activity refills and that burns down to empty at
-     the 8-min stall. The one vertical mark the ledger allows: it reads time since activity, not
-     status (the pip carries that) or selection. Inside the padding box, so it starts below the
-     row's top hairline; above .unit-hit in paint order but pointer-transparent, so the row stays
-     one click target. Its error notch spills into the row's left padding. */
+  /* The activity fuse on a working row's bottom edge (ActivityFuse, fuse.ts): a 2px gauge the
+     full width of the row whose fill — anchored at the left — every agent activity refills and
+     that burns down to empty at the 8-min stall. It reads time since activity, not status (the
+     pip carries that) or selection. Inside the padding box, so it sits on the row's bottom, just
+     above the next row's hairline; above .unit-hit in paint order but pointer-transparent, so the
+     row stays one click target. Its error notch spills past the row's bottom. */
   .u-fuse {
     position: absolute;
-    top: 0;
-    bottom: 0;
     left: 0;
-    width: 3px;
+    right: 0;
+    bottom: 0;
+    height: 2px;
     pointer-events: none;
   }
 
@@ -1832,6 +1832,10 @@
     background: var(--color-sel);
     border-top-color: var(--color-line-bright);
     box-shadow: inset 0 -1px 0 var(--color-line-bright);
+  }
+  /* the fuse covers that bottom hairline: its bare track keeps the brightened frame */
+  .unit.sel .u-fuse {
+    --fuse-track: var(--color-line-bright);
   }
 
   /* Post-jump flash: a global jump (command bar, deep link, notification) scrolled this

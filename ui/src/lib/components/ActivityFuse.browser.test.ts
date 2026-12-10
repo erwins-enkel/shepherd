@@ -28,14 +28,18 @@ describe("ActivityFuse scanner", () => {
 
   it("rests at the burning end when motion-settle cancels the sweep", async () => {
     document.documentElement.dataset.motion = "full";
+    const host = document.createElement("div");
+    host.style.cssText = "width: 40px; height: 3px";
+    document.body.append(host);
     const { container } = await render(ActivityFuse, {
-      fuse: state({ level: 0.8 }),
-      orientation: "horizontal",
+      target: host,
+      props: { fuse: state({ level: 0.8 }) },
     });
     const el = beam(container);
     el.getAnimations().forEach((a) => a.cancel());
     // 40px track × 0.8 = 32px fill; the 14px band's start sits 18px in, at the tip
     expect(new DOMMatrix(getComputedStyle(el).transform).m41).toBeCloseTo(18);
+    host.remove();
   });
 
   it("stands still once the fuse is empty", async () => {

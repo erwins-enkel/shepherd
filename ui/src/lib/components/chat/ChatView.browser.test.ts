@@ -125,7 +125,7 @@ describe("ChatView working line", () => {
     recentTs: [],
     recentErrTs: [],
   });
-  const fuse = () => document.querySelector<HTMLElement>(".ac-working .fuse.horizontal");
+  const fuse = () => document.querySelector<HTMLElement>(".ac-working .ac-fuse .fuse");
 
   it("shows the fuse filled by recent activity beside the working label", async () => {
     render(ChatView, props({ status: "running", activity: activity(NOW - 60_000), nowMs: NOW }));

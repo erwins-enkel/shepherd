@@ -70,9 +70,11 @@ extension CoreSeamTests {
         coach.update(prompt: "short", applies: true)
         response.release()
         try await until { completions == 1 }
+        // The answer belongs to the short-lived text, not to what the field holds now…
         #expect(!coach.visible)
+        // …and returning to that text shows it without asking again.
         coach.update(prompt: text, applies: true)
-        #expect(!coach.visible && calls == 1)
+        #expect(coach.visible && calls == 1)
         coach.update(prompt: text + " again", applies: true)
         try await until { calls == 2 }
         coach.teardown()

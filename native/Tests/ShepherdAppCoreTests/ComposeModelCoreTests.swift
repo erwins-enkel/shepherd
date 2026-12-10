@@ -180,6 +180,43 @@ extension CoreSeamTests {
         #expect(!updated.readyToMerge)
     }
 
+    /// #3998: a transport failure keeps the replace request's ID so confirming the same choice
+    /// again retries the same handoff; a server answer settles it, a different choice is new.
+    @Test func replaceRetriesTheSameChoiceWithItsRequestIDUntilTheServerAnswers() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ComposeReplaceRequestIDProtocol.self]
+        let transport = URLSession(configuration: configuration)
+        defer { transport.invalidateAndCancel() }
+        let client = try ShepherdClient(profile: .init(name: "fixture", baseURL: URL(string: "https://request-id.invalid")!,
+            mode: .remote), credentials: InMemoryCredentialStore(), urlSession: transport)
+        let store = SessionStore(client: client)
+        defer { store.stop() }
+        let actions = ComposeActions(provider: .codex)
+        defer { actions.teardown() }
+        func attempt(_ path: String, _ choice: ComposeReplaceRequest) async -> String? {
+            ComposeReplaceRequestIDProtocol.reset()
+            _ = await actions.replace(id: path, choice: choice, store: store, select: { _ in }, isCurrent: { true })
+            let ids = ComposeReplaceRequestIDProtocol.requestIDs()
+            #expect(Set(ids).count == 1, "\(path): \(ids)")
+            return ids.first
+        }
+        let codex = ComposeReplaceRequest(agentProvider: .codex, model: "gpt-6-astra", handoffMode: .resume)
+        let first = try #require(await attempt("offline", codex))
+        #expect(await attempt("offline", codex) == first)
+        let other = await attempt("offline", .init(agentProvider: .claude, handoffMode: .resume))
+        #expect(other != nil && other != first)
+        // The newest choice is the one retained; going back to the first is a new action.
+        let back = await attempt("offline", codex)
+        #expect(back != nil && back != first && back != other)
+        // A server answer (409 held handoff) settles it: the next confirmation is a new request.
+        let held = try #require(await attempt("held", codex))
+        let after = await attempt("held", codex)
+        #expect(after != nil && after != held)
+        // An explicit ID is never replaced.
+        var explicit = codex; explicit.requestId = "operator-chosen"
+        #expect(await attempt("offline", explicit) == "operator-chosen")
+    }
+
     private static func closeHeldStore(_ mode: String) throws -> (SessionStore, URLSession) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ComposeCloseHeldProtocol.self]
@@ -1201,6 +1238,45 @@ private final class ComposeReplacementProtocol: URLProtocol {
                                        headerFields: ["Content-Type": "application/json"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+/// Records each replace body's `requestId`; `offline` fails like a lost connection, `held`
+/// answers a server 409.
+private final class ComposeReplaceRequestIDProtocol: URLProtocol {
+    nonisolated(unsafe) private static var recorded: [String] = []
+    private static let lock = NSLock()
+    static func reset() { lock.withLock { recorded = [] } }
+    static func requestIDs() -> [String] { lock.withLock { recorded } }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url else { return }
+        var body = request.httpBody ?? Data()
+        if body.isEmpty, let stream = request.httpBodyStream {
+            stream.open(); defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let read = stream.read(&buffer, maxLength: buffer.count)
+                if read <= 0 { break }
+                body.append(buffer, count: read)
+            }
+        }
+        if let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+           let id = json["requestId"] as? String {
+            Self.lock.withLock { Self.recorded.append(id) }
+        }
+        guard url.path == "/api/sessions/held/replace" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        let response = HTTPURLResponse(url: url, statusCode: 409, httpVersion: nil,
+                                       headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"error":"held handoff","code":"handoff_in_progress"}"#.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}

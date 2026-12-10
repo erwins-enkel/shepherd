@@ -96,13 +96,47 @@ public final class ComposeActions {
 
     /// The same replacement path with an injected transport, for iOS command ownership.
     /// The live operation refreshes the store just as the store overload above does.
+    /// The request carries a `requestId` the server dedupes on: a transport failure keeps it, so
+    /// confirming the same choice again (even from a reopened sheet) retries the same handoff
+    /// instead of starting a second one; any server answer settles it (#3998).
     @discardableResult
     public func replace(id: String, choice: ComposeReplaceRequest,
                         operation: (String, ComposeReplaceRequest) async throws -> Session,
                         select: (Session) -> Void, isCurrent: () -> Bool,
                         failureCopy: ((any Error) -> String)? = nil) async -> Bool {
-        await run(operation: { try await operation(id, choice) }, apply: select,
-                  isCurrent: isCurrent, failureCopy: failureCopy)
+        var request = choice
+        let requestID = choice.requestId ?? Self.replaceRequestID(sessionID: id, choice: choice)
+        request.requestId = requestID
+        return await run(operation: {
+            do {
+                let session = try await operation(id, request)
+                Self.settleReplaceRequest(sessionID: id, requestID: requestID)
+                return session
+            } catch {
+                switch error as? ShepherdError {
+                case .transport?, .cancelled?: break
+                default: Self.settleReplaceRequest(sessionID: id, requestID: requestID)
+                }
+                throw error
+            }
+        }, apply: select, isCurrent: isCurrent, failureCopy: failureCopy)
+    }
+
+    /// Unsettled replace requests per session, keyed by the choice they were made for (web:
+    /// `provider-handoff.ts`). A different choice is a deliberate new action with a new ID.
+    private static var replaceRequests: [String: (choice: String, id: String)] = [:]
+
+    static func replaceRequestID(sessionID: String, choice: ComposeReplaceRequest) -> String {
+        let key = [choice.agentProvider?.rawValue ?? "", choice.model ?? "", choice.effort ?? "",
+                   (choice.handoffMode ?? .resume).rawValue].joined(separator: "\u{1F}")
+        if let pending = replaceRequests[sessionID], pending.choice == key { return pending.id }
+        let id = UUID().uuidString
+        replaceRequests[sessionID] = (key, id)
+        return id
+    }
+
+    static func settleReplaceRequest(sessionID: String, requestID: String) {
+        if replaceRequests[sessionID]?.id == requestID { replaceRequests[sessionID] = nil }
     }
 
     public static func matchesSelection(sessionID: String?, selectedID: String?) -> Bool {

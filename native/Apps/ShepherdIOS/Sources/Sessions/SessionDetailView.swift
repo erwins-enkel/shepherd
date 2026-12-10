@@ -322,6 +322,9 @@ struct IOSSessionDetailContent<Surface: View>: View {
                 buildQueue.frame(height: focused ? 0 : nil).clipped()
                     .disabled(focused).allowsHitTesting(!focused).accessibilityHidden(focused)
             }
+            if !focused, let handoff = session.providerHandoff {
+                IOSProviderHandoffStrip(copy: .init(handoff)).id(handoff.id)
+            }
             if tab != .terminal, let inlineActions { inlineActions }
             switch tab {
             case .chat:

@@ -66,6 +66,7 @@ extension Components.Schemas.Session.GoalStatePayload: OpenEnum {}
 extension Components.Schemas.SessionGoalEvent.GoalStatePayload: OpenEnum {}
 extension Components.Schemas.SessionConnection.StatePayload: OpenEnum {}
 extension Components.Schemas.SessionConnection.ReasonPayload: OpenEnum {}
+extension Components.Schemas.ProviderHandoffStatus.PhasePayload: OpenEnum {}
 extension Components.Schemas.ClaudeUsageProviderSnapshot.ProviderPayload: OpenEnum {}
 extension Components.Schemas.ClaudeUsageProviderSnapshot.KindPayload: OpenEnum {}
 extension Components.Schemas.CodexUsageProviderSnapshot.ProviderPayload: OpenEnum {}

@@ -3206,6 +3206,28 @@ export const KEYS_IOS_ORIGIN_FILTER: readonly string[] = [
   "herd_origins_label",
 ];
 
+/** A session's CLI handoff status (#3998, web #3987): phase, route, waiting notes and context gaps. */
+export const KEYS_PROVIDER_HANDOFF: readonly string[] = [
+  "handoff_gaps",
+  "handoff_git_gap",
+  "handoff_observed",
+  "handoff_paused",
+  "handoff_phase_bootstrap",
+  "handoff_phase_failed",
+  "handoff_phase_pending",
+  "handoff_phase_preparing",
+  "handoff_phase_sent",
+  "handoff_phase_stopped",
+  "handoff_phase_uncertain",
+  "handoff_plan_gap",
+  "handoff_route",
+  "handoff_source_unchanged",
+  "handoff_storage_gap",
+  "handoff_summary_waiting",
+  "handoff_title",
+  "handoff_transcript_gap",
+];
+
 /**
  * The manifest the catalog is generated from. Order here does not reach the
  * output — `build()` sorts before emitting — but is fixed so the concatenation
@@ -3251,6 +3273,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_SERVER_UPDATE,
   ...KEYS_IOS_COMMAND_BAR,
   ...KEYS_IOS_ORIGIN_FILTER,
+  ...KEYS_PROVIDER_HANDOFF,
 ];
 
 /**

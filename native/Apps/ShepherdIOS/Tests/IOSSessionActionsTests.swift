@@ -218,6 +218,70 @@ final class IOSSessionActionsTests: XCTestCase {
         XCTAssertEqual(fixture.replacementNote, .success(L.t("relaunch_done", "TASK-02")))
     }
 
+    func testRelaunchAsTrustedIsOfferedOnlyOnConfinedSessionsAndSendsTrusted() async throws {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        XCTAssertFalse(fixture.state.canRelaunchTrusted, "a legacy row without a profile has no sandbox to drop")
+        fixture.session.sandboxApplied = .trusted
+        XCTAssertFalse(fixture.state.canRelaunchTrusted)
+        fixture.session.sandboxApplied = .standard; fixture.session.agentProvider = .codex
+        XCTAssertFalse(fixture.state.canRelaunchTrusted, "Codex never runs confined")
+        fixture.session.agentProvider = .claude
+        XCTAssertTrue(fixture.state.canRelaunchTrusted)
+        fixture.writable = false
+        fixture.state.presentRelaunchTrusted()
+        XCTAssertNil(fixture.state.sheet)
+        fixture.writable = true; fixture.session.sandboxApplied = .autonomous
+        fixture.session.launchMetadata = try Self.launchMetadata(sandbox: "autonomous")
+        fixture.state.presentRelaunchTrusted()
+        XCTAssertEqual(fixture.state.sheet, .relaunchTrusted)
+        XCTAssertTrue(fixture.calls.isEmpty, "the sheet is the explicit consent; nothing is sent before it")
+        fixture.hold = true
+        let submit = Task { await fixture.state.submit() }
+        await settle { fixture.calls == ["relaunch"] }
+        XCTAssertFalse(fixture.state.canSubmit)
+        fixture.state.presentRelaunchTrusted()
+        XCTAssertEqual(fixture.state.sheet, .relaunchTrusted)
+        fixture.release(); await submit.value
+        XCTAssertEqual(fixture.calls, ["relaunch"])
+        XCTAssertEqual(fixture.relaunchRequest?.sandboxProfile, .trusted)
+        XCTAssertNil(fixture.relaunchRequest?.repoPath); XCTAssertNil(fixture.relaunchRequest?.prompt)
+        XCTAssertEqual(fixture.selectedReplacement?.id, "replacement")
+    }
+
+    func testRelaunchKeepsTheSubmittedSandboxAndSendsOnlyAChangedPick() async throws {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        fixture.session.launchMetadata = try Self.launchMetadata(sandbox: "standard")
+        fixture.state.present(.relaunch)
+        XCTAssertEqual(fixture.state.sandboxSeed, .standard)
+        XCTAssertEqual(fixture.state.sandbox, .standard)
+        XCTAssertNil(IOSSessionActionState.relaunchRequest(session: fixture.session, repo: fixture.session.repoPath,
+            branch: fixture.session.baseBranch, prompt: fixture.session.prompt,
+            sandbox: .standard, seed: .standard).sandboxProfile, "unchanged: the server keeps the original's choice")
+        fixture.state.repo = "/repos/elsewhere"; fixture.state.sandbox = .autonomous
+        await fixture.state.submit()
+        XCTAssertEqual(fixture.relaunchRequest?.repoPath, "/repos/elsewhere")
+        XCTAssertEqual(fixture.relaunchRequest?.sandboxProfile, .autonomous)
+
+        let inherited = IOSActionFixture()
+        defer { inherited.merge.teardown() }
+        inherited.session.launchMetadata = try Self.launchMetadata(sandbox: nil)
+        inherited.state.present(.relaunch)
+        XCTAssertNil(inherited.state.sandboxSeed); XCTAssertNil(inherited.state.sandbox)
+        inherited.state.repo = "/repos/elsewhere"
+        await inherited.state.submit()
+        XCTAssertNil(inherited.relaunchRequest?.sandboxProfile, "absent = the inherited repo default")
+        let body = try XCTUnwrap(String(data: JSONEncoder().encode(XCTUnwrap(inherited.relaunchRequest)), encoding: .utf8))
+        XCTAssertFalse(body.contains("sandboxProfile"))
+    }
+
+    private static func launchMetadata(sandbox: String?) throws -> Components.Schemas.SessionLaunchMetadata {
+        let payload: [String: Any] = ["submittedChoices": ["sandboxProfile": sandbox.map { $0 as Any } ?? NSNull()]]
+        return try JSONDecoder().decode(Components.Schemas.SessionLaunchMetadata.self,
+            from: JSONSerialization.data(withJSONObject: payload))
+    }
+
     func testRelaunchAcceptsAnUnchangedLongStoredPrompt() async {
         let fixture = IOSActionFixture()
         defer { fixture.merge.teardown() }
@@ -703,6 +767,9 @@ final class IOSSessionActionsTests: XCTestCase {
         fixture.state.present(.relaunch)
         try render(IOSActionEditorContent(session: fixture.session, state: fixture.state, repos: [], kind: .relaunch,
             rendersStaticFixture: true), "relaunch")
+        fixture.session.sandboxApplied = .standard; fixture.state.presentRelaunchTrusted()
+        try render(IOSActionEditorContent(session: fixture.session, state: fixture.state, repos: [], kind: .relaunchTrusted,
+            rendersStaticFixture: true), "relaunch-trusted")
         fixture.state.dismiss(); fixture.session.readyToMerge = true
         fixture.state.prepareMerge(); await settle { fixture.state.candidate != nil }
         try render(IOSMergeConfirmationContent(session: fixture.session, state: fixture.state,

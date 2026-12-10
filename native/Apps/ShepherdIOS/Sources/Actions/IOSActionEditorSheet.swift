@@ -25,6 +25,7 @@ struct IOSActionEditorSheet: View {
         case .rename: L.t("viewport_rename_aria")
         case .amend: L.t("amend_title", session.name)
         case .relaunch: L.t("native_actions_relaunch_confirm_title")
+        case .relaunchTrusted: L.t("cardmenu_relaunch_trusted")
         case .merge: L.t("prbadge_merge")
         case .decommission: L.t("cardmenu_decommission")
         case .continueWith: L.t("experiment_replace_title")
@@ -74,10 +75,14 @@ struct IOSActionEditorContent: View {
                     }.pickerStyle(.menu).frame(minHeight: 44).accessibilityIdentifier("relaunch-repo")
                 }
                 field(L.t("newtask_branch_label"), text: $state.branch, id: "relaunch-branch")
+                sandboxPicker
                 editor(L.t("newtask_prompt_label"), text: $state.prompt, id: "relaunch-prompt")
+            case .relaunchTrusted:
+                Text(L.t("native_ios_actions_relaunch_trusted_body"))
+                    .foregroundStyle(SessionListStyle.amber).fixedSize(horizontal: false, vertical: true)
             case .continueWith, .merge, .decommission: EmptyView()
             }
-            Button(role: kind == .relaunch ? .destructive : nil) { Task { await state.submit() } } label: {
+            Button(role: kind == .relaunch || kind == .relaunchTrusted ? .destructive : nil) { Task { await state.submit() } } label: {
                 Text(verbatim: submitTitle).frame(maxWidth: .infinity)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -93,9 +98,28 @@ struct IOSActionEditorContent: View {
         case .rename: L.t("common_save")
         case .amend: L.t("amend_submit")
         case .relaunch: L.t("native_actions_relaunch_confirm_action")
+        case .relaunchTrusted: L.t("native_ios_actions_relaunch_trusted_action")
         case .merge: L.t("mergeconfirm_confirm")
         case .decommission: L.t("cardmenu_decommission")
         case .continueWith: L.t("experiment_replace_title")
+        }
+    }
+    /// The repo default is offered only when the original inherited it: the request can omit the
+    /// profile (keep the original's) but not send null (`IOSSessionActionState.relaunchRequest`).
+    @ViewBuilder private var sandboxPicker: some View {
+        if rendersStaticFixture {
+            staticField(L.t("newtask_sandbox_label"),
+                value: state.sandbox.map(ComposeSandboxCopy.name) ?? L.t("newtask_sandbox_default"))
+        } else {
+            Picker(L.t("newtask_sandbox_label"), selection: $state.sandbox) {
+                if state.sandboxSeed == nil {
+                    Text(verbatim: L.t("newtask_sandbox_default")).tag(IOSSessionActionState.SandboxProfile?.none)
+                }
+                ForEach([IOSSessionActionState.SandboxProfile.trusted, .standard, .autonomous], id: \.self) { profile in
+                    Text(verbatim: ComposeSandboxCopy.name(profile)).tag(Optional(profile))
+                }
+            }.pickerStyle(.menu).frame(minHeight: 44)
+                .accessibilityLabel(L.t("newtask_sandbox_label")).accessibilityIdentifier("relaunch-sandbox")
         }
     }
     @ViewBuilder private func field(_ title: String, text: Binding<String>, id: String) -> some View {

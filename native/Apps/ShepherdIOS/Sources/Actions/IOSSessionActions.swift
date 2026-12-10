@@ -226,7 +226,11 @@ struct IOSDecommissionDraft {
 @Observable
 @MainActor
 final class IOSSessionActionState {
-    enum Sheet: String, Identifiable { case rename, amend, relaunch, merge, decommission, continueWith; var id: String { rawValue } }
+    typealias SandboxProfile = Components.Schemas.SandboxProfile
+    enum Sheet: String, Identifiable {
+        case rename, amend, relaunch, relaunchTrusted, merge, decommission, continueWith
+        var id: String { rawValue }
+    }
     let command = SessionCommandState()
     let outcome = ActionBarOutcome()
     let mergeModel: MergeModel
@@ -237,6 +241,10 @@ final class IOSSessionActionState {
     var repo = ""
     var branch = ""
     var prompt = ""
+    /// The relaunch sheet's sandbox pick; nil = the target repo's profile.
+    var sandbox: SandboxProfile?
+    /// The original's submitted sandbox choice the sheet was seeded with (nil = it inherited).
+    private(set) var sandboxSeed: SandboxProfile?
     var method: MergeMethod?
     var deleteBranch = true
     var decommission = IOSDecommissionDraft()
@@ -328,9 +336,35 @@ final class IOSSessionActionState {
         case .rename: name = session.name; sheet = .rename
         case .amend: amendment = ""; steer = true; sheet = .amend
         case .relaunch:
-            repo = session.repoPath; branch = session.baseBranch; prompt = session.prompt; sheet = .relaunch
+            repo = session.repoPath; branch = session.baseBranch; prompt = session.prompt
+            sandboxSeed = Self.submittedSandbox(session); sandbox = sandboxSeed; sheet = .relaunch
         default: break
         }
+    }
+
+    /// Web `UnitRow.relaunchTrustedAble`: only a session that actually ran confined has a sandbox
+    /// to drop (legacy rows without a profile and Codex, which never runs confined, do not).
+    static func offersRelaunchTrusted(_ session: Session, actions: [SessionAction]) -> Bool {
+        actions.contains(.relaunch) && session.agentProvider != .codex
+            && (session.sandboxApplied == .standard || session.sandboxApplied == .autonomous)
+    }
+    var canRelaunchTrusted: Bool {
+        guard let session = readSession() else { return false }
+        return Self.offersRelaunchTrusted(session, actions: actions)
+    }
+    /// The confirmation sheet is the explicit consent to run the replacement unconfined.
+    func presentRelaunchTrusted() {
+        guard allowsWrites, !busy, isSelected(), canRelaunchTrusted else { return }
+        command.clear(); mergeError = nil; outcome.note = nil
+        presentationRevision &+= 1
+        sheet = .relaunchTrusted
+    }
+
+    /// The sandbox profile the operator submitted at launch (`launchMetadata.submittedChoices`),
+    /// which a plain relaunch keeps server-side; nil when the task inherited its repo's profile.
+    static func submittedSandbox(_ session: Session) -> SandboxProfile? {
+        let choices = session.launchMetadata?.additionalProperties.value["submittedChoices"] as? [String: (any Sendable)?]
+        return ((choices?["sandboxProfile"] ?? nil) as? String).flatMap(SandboxProfile.init(rawValue:))
     }
 
     func dismiss() {
@@ -509,13 +543,19 @@ final class IOSSessionActionState {
             return actions.contains(.relaunch) && !repo.isEmpty
                 && !branch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .relaunchTrusted: return canRelaunchTrusted
         case .continueWith, .merge, .decommission, nil: return false
         }
     }
 
-    static func relaunchRequest(session: Session, repo: String, branch: String, prompt: String) -> RelaunchRequest {
+    /// Absent fields inherit server-side, the sandbox included: an absent profile keeps the
+    /// original's submitted choice, so only a changed pick is sent (the sheet offers the repo
+    /// default only when that choice was already the default, since the Swift contract has no null).
+    static func relaunchRequest(session: Session, repo: String, branch: String, prompt: String,
+                                sandbox: SandboxProfile? = nil, seed: SandboxProfile? = nil) -> RelaunchRequest {
         .init(repoPath: repo == session.repoPath ? nil : repo,
-            baseBranch: branch == session.baseBranch ? nil : branch, prompt: prompt == session.prompt ? nil : prompt)
+            baseBranch: branch == session.baseBranch ? nil : branch, prompt: prompt == session.prompt ? nil : prompt,
+            sandboxProfile: sandbox == seed ? nil : sandbox)
     }
 
     func submit() async {
@@ -532,7 +572,9 @@ final class IOSSessionActionState {
         var thrown: (any Error)?
         let typedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let typedAmendment = amendment.trimmingCharacters(in: .whitespacesAndNewlines), alsoSteer = steer
-        let overrides = Self.relaunchRequest(session: session, repo: repo, branch: branch, prompt: prompt)
+        let overrides = sheet == .relaunchTrusted ? RelaunchRequest(sandboxProfile: .trusted)
+            : Self.relaunchRequest(session: session, repo: repo, branch: branch, prompt: prompt,
+                sandbox: sandbox, seed: sandboxSeed)
         let ok = await command.run({
             do {
                 switch sheet {
@@ -541,7 +583,7 @@ final class IOSSessionActionState {
                 case .amend:
                     let result = try await operations.amend(session.id, typedAmendment, alsoSteer)
                     note = .success(alsoSteer ? AmendSubmission.note(steered: result.steered) : L.t("amend_recorded"))
-                case .relaunch:
+                case .relaunch, .relaunchTrusted:
                     let result = try await operations.relaunch(session.id, overrides)
                     archived = result.archived; replacement = result.session
                     note = result.archived ? .success(L.t("relaunch_done", result.session.desig))
@@ -553,11 +595,11 @@ final class IOSSessionActionState {
             switch sheet {
             case .rename: RenameSubmission.failureCopy(raw)
             case .amend: L.t("amend_failed")
-            case .relaunch: ActionErrorCopy.relaunchFailure(thrown, fallback: raw)
+            case .relaunch, .relaunchTrusted: ActionErrorCopy.relaunchFailure(thrown, fallback: raw)
             case .continueWith, .merge, .decommission: raw
             }
         }, isCurrent: {
-            if sheet == .relaunch, archived {
+            if sheet == .relaunch || sheet == .relaunchTrusted, archived {
                 return self.allowsWrites && revision == self.presentationRevision && self.canSelectReplacement()
             }
             return current()

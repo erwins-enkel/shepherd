@@ -2495,6 +2495,23 @@
         }
       }
     },
+    "cardmenu_relaunch_trusted": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als vertraut neu starten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relaunch as trusted"
+          }
+        }
+      }
+    },
     "cardmenu_rename": {
       "extractionState": "manual",
       "localizations": {
@@ -20031,6 +20048,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mark ready"
+          }
+        }
+      }
+    },
+    "native_ios_actions_relaunch_trusted_action": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwerfen & ohne Sandbox neu starten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard & relaunch unconfined"
+          }
+        }
+      }
+    },
+    "native_ios_actions_relaunch_trusted_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine frische Sitzung startet mit derselben Aufgabe, aber ohne Sandbox: Der Agent kann außerhalb seines Worktrees lesen und schreiben und jeden Host erreichen. Diese Sitzung wird stillgelegt — ihr Worktree wird entfernt. Nicht committete Arbeit darin geht verloren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A fresh session starts with the same task, but without a sandbox: the agent can read and write outside its worktree and reach any host. This session is decommissioned — its worktree is removed. Uncommitted work in it is lost."
+          }
+        }
+      }
+    },
+    "native_ios_actions_relaunch_trusted_hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwirft diese Sitzung und startet dieselbe Aufgabe ohne Sandbox."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discards this session and starts the same task unconfined."
           }
         }
       }

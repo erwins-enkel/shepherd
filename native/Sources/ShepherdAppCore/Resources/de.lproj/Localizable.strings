@@ -144,6 +144,7 @@
 "cardmenu_label" = "Sitzungs-Aktionen";
 "cardmenu_relaunch" = "Neu starten";
 "cardmenu_relaunch_elsewhere" = "In anderem Repo neu starten…";
+"cardmenu_relaunch_trusted" = "Als vertraut neu starten";
 "cardmenu_rename" = "Umbenennen";
 "cardmenu_replace_with" = "Weiterführen mit…";
 "cardmenu_resume" = "Sitzung fortsetzen";
@@ -1165,6 +1166,9 @@
 "native_ios_actions_not_ready" = "Als nicht bereit markieren";
 "native_ios_actions_read_only" = "Sitzungsaktionen sind im schreibgeschützten Modus deaktiviert.";
 "native_ios_actions_ready" = "Als bereit markieren";
+"native_ios_actions_relaunch_trusted_action" = "Verwerfen & ohne Sandbox neu starten";
+"native_ios_actions_relaunch_trusted_body" = "Eine frische Sitzung startet mit derselben Aufgabe, aber ohne Sandbox: Der Agent kann außerhalb seines Worktrees lesen und schreiben und jeden Host erreichen. Diese Sitzung wird stillgelegt — ihr Worktree wird entfernt. Nicht committete Arbeit darin geht verloren.";
+"native_ios_actions_relaunch_trusted_hint" = "Verwirft diese Sitzung und startet dieselbe Aufgabe ohne Sandbox.";
 "native_ios_actions_remaining" = "Noch %1$@ Zeichen";
 "native_ios_actions_revision" = "Revision";
 "native_ios_actions_server_default" = "Server-Standard";

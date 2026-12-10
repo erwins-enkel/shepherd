@@ -70,6 +70,11 @@ enum IOSEpicPolicy {
     static func parentURL(_ epic: Epic) -> URL? {
         epic.children.lazy.compactMap { issueURL($0.url, kind: "issues", number: epic.parentIssueNumber) }.first
     }
+    /// The repo named before a child's number (#4066): the forge slug, else the checkout name.
+    static func repoLabel(slug: String?, name: String) -> String {
+        guard let slug, !slug.isEmpty else { return name }
+        return slug
+    }
     static func prURL(_ child: EpicChild) -> URL? {
         (child.prNumber ?? child.elsewhere?.prNumber).flatMap { issueURL(child.url, kind: "pull", number: $0) }
     }

@@ -29,6 +29,11 @@ final class IOSEpicControl {
     var current: Bool { owner.activationGeneration == activation && owner.store === store && store != nil && owner.activeProfile?.id == group.profile.id }
     var writable: Bool { current && owner.liveRequestAudit == nil }
     var digest: EpicDigest? { directory?.digest(group, owner: owner) }
+    /// The epic's repo as the child detail names it: the repo list's slug, else a member's.
+    var repoLabel: String {
+        IOSEpicPolicy.repoLabel(slug: store?.repos.first { $0.path == group.repoPath }?.remoteSlug
+            ?? group.rows.lazy.compactMap(\.session.remoteSlug).first { !$0.isEmpty }, name: group.repoName)
+    }
 
     init(group: IOSMergedSessionPresentation.EpicGroup, owner: AppModel, directory: IOSEpicDirectory,
          readLeader: @escaping (ShepherdClient, String) async throws -> Int? = { client, path in

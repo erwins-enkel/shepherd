@@ -215,6 +215,23 @@ final class IOSEpicControlTests: XCTestCase {
         try await render(IOSEpicChildContent(digest: digest, child: running, session: unconfirmed).background(SessionListStyle.background),
             name: "epic-child-remote-untasked-dark", contains: [L.t("native_ios_epic_open_session")])
     }
+    func testChildDetailNamesItsRepoWithTheNumber() async throws {
+        XCTAssertEqual(IOSEpicPolicy.repoLabel(slug: "team/calendar", name: "calendar"), "team/calendar")
+        XCTAssertEqual(IOSEpicPolicy.repoLabel(slug: nil, name: "calendar"), "calendar")
+        XCTAssertEqual(IOSEpicPolicy.repoLabel(slug: "", name: "calendar"), "calendar")
+        let (hub, owner, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        XCTAssertEqual(IOSEpicControl(group: group, owner: owner, directory: IOSEpicDirectory()).repoLabel, "calendar",
+            "Without a forge slug the checkout name stands in")
+        let epic = try fixture(), digest = EpicDigest(epic)
+        let child = try XCTUnwrap(epic.children.first { $0.number == 188 })
+        // Same number, two repos: each detail names its own; a long slug wraps at accessibility sizes.
+        try await render(IOSEpicChildContent(repo: "team/calendar", digest: digest, child: child)
+            .background(SessionListStyle.background), name: "epic-child-repo-dark", contains: ["team/calendar #188"])
+        try await render(IOSEpicChildContent(repo: "erwins-enkel/mehrsprachigkeit-kalender-veroeffentlichen-integrationen",
+            digest: digest, child: child).dynamicTypeSize(.accessibility3).background(SessionListStyle.background),
+            name: "epic-child-repo-long-dark", contains: ["erwins-enkel/", "integrationen", "#188"])
+    }
     func testRenderRemoteChildPendingAndPickerOnEpicSettings() async throws {
         let (hub, _, group) = try await context()
         defer { hub.disconnect(group.profile.id) }

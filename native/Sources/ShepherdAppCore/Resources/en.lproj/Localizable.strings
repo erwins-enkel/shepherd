@@ -3184,3 +3184,6 @@
 "viewport_rename_placeholder" = "New name";
 "viewport_resume_sub" = "Tap to bring it back";
 "viewport_resume_title" = "Resume session";
+"viewport_select_text" = "Select text";
+"viewport_select_text_done" = "Done";
+"viewport_select_text_hint" = "Long-press to select, then copy from the menu";

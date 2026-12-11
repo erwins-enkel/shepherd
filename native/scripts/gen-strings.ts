@@ -538,6 +538,9 @@ export const KEYS_IOS_TERMINAL: readonly string[] = [
   "viewport_reconnect_title",
   "viewport_resume_sub",
   "viewport_resume_title",
+  "viewport_select_text",
+  "viewport_select_text_done",
+  "viewport_select_text_hint",
 ];
 
 export const KEYS_MAC_STEERS: readonly string[] = [

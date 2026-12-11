@@ -40,6 +40,13 @@ final class IOSTerminalPresentation {
     }
     func closeWriting() { writing = false; writingWantsKeyboard = false }
     var clipboard = IOSClipboardVisibility()
+    /// The open select-text sheet; closing it sends nothing to the terminal.
+    var textSelection: IOSTerminalTextSelection?
+    @ObservationIgnored var readBufferText: (@MainActor () -> String)?
+    func openTextSelection() {
+        guard let text = readBufferText?() else { return }
+        textSelection = IOSTerminalTextSelection(text: text)
+    }
     var hasDraft: Bool {
         !session.promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || attachments?.rows.isEmpty == false
     }

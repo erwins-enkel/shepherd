@@ -25281,13 +25281,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lies hier den Chat, antworte, beantworte Rückfragen und hänge Bilder an; diese Anfragen laufen auf %1$@. Terminal, Stoppen, Archivieren und Mergen gibt es hier noch nicht – öffne dafür Shepherd auf %1$@."
+            "value": "Lies hier den Chat, antworte, beantworte Rückfragen und hänge Bilder an; diese Anfragen laufen auf %1$@, ebenso Mergen und nach dem Merge Stilllegen über die PR-Karte, solange die Verbindung steht. Terminal, Stoppen und Archivieren gibt es hier noch nicht – öffne dafür Shepherd auf %1$@."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read the conversation, reply, answer questions and attach images here; these requests run on %1$@. Its terminal, stopping, archiving and merging are not offered here yet — open Shepherd on %1$@ for those."
+            "value": "Read the conversation, reply, answer questions and attach images here; these requests run on %1$@, as do Merge and, once merged, Decommission on its PR card while it is connected. Its terminal, Stop and Archive are not offered here yet — open Shepherd on %1$@ for those."
           }
         }
       }
@@ -43152,6 +43152,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "Actions — not available here for sessions on other machines"
+          }
+        }
+      }
+    },
+    "remote_detail_actions_unavailable_aria": {
+      "comment": "%1$@ = machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktionen – nicht verfügbar, solange %1$@ getrennt ist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actions — unavailable while %1$@ is disconnected"
           }
         }
       }

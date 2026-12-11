@@ -61,7 +61,7 @@ struct IOSSessionChromeActionContent: View {
         switch placement {
         case .menu:
             menu
-                .sheet(item: $state.sheet) { sheet in
+                .sheet(item: continueOnly ? state.sheetBinding([.continueWith]) : $state.sheet) { sheet in
                     switch sheet {
                     case .merge: IOSMergeConfirmationSheet(session: session, state: state)
                     case .decommission: IOSDecommissionSheet(session: session, state: state)

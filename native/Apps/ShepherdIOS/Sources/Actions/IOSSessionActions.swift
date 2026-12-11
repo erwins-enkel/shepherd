@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 import ShepherdAppCore
 import ShepherdKit
 
@@ -68,6 +69,8 @@ final class IOSSessionActions: AppExtension {
                 guard let app, let store else { return false }
                 return app.store === store && app.activationGeneration == generation
                     && app.allowsTerminalInput && app.liveRequestAudit == nil
+                    // A mirrored session's requests run on its machine (#4290): none while it is out of reach.
+                    && (store.visibleSession(id: id) == nil || store.canOperateSession(id: id))
             },
             isSelected: { [weak app] in app?.selectedSessionID == id },
             isReviewing: { [weak app] in
@@ -305,6 +308,13 @@ final class IOSSessionActionState {
         self.resumeSucceeded = resumeSucceeded; self.decommissioned = decommissioned
         self.reportContinuation = reportContinuation
         self.isReviewing = isReviewing; self.canSelectReplacement = canSelectReplacement; self.selectReplacement = selectReplacement
+    }
+
+    /// The sheet, as seen by a host that presents only `kinds` (#4290): the mirrored detail splits
+    /// its sheets between the Continue menu and the merge card, so one sheet never has two hosts.
+    func sheetBinding(_ kinds: Set<Sheet>) -> Binding<Sheet?> {
+        Binding(get: { self.sheet.flatMap { kinds.contains($0) ? $0 : nil } },
+                set: { if $0 != nil || self.sheet.map(kinds.contains) == true { self.sheet = $0 } })
     }
 
     var allowsWrites: Bool { !invalidated && canWrite() }
@@ -616,7 +626,8 @@ final class IOSSessionActionState {
     }
 
     var canDecommission: Bool {
-        allowsWrites && readSession().map { $0.host == nil && $0.status.known != .archived } == true
+        // A mirrored session archives on its machine (#4290); allowsWrites holds while it is connected.
+        allowsWrites && readSession().map { $0.status.known != .archived } == true
     }
 
     /// Opens the sheet at once, then fills it from a fresh probe of leftovers and the PR. A failed
@@ -854,7 +865,8 @@ final class IOSSessionActionState {
     /// Reads the repo's Steward-defer rule (#4189). The card calls it when Steward starts watching
     /// the PR and on each new head, so a rule changed meanwhile shows on the next push.
     func loadRepoStewardDefer() async {
-        guard let session = readSession(),
+        // A mirrored session's repo path is its machine's checkout, unknown to this server (#4290).
+        guard let session = readSession(), session.host == nil,
               let value = try? await operations.repoStewardDefer(session.repoPath),
               readSession()?.id == session.id else { return }
         repoStewardDefer = value
@@ -862,7 +874,8 @@ final class IOSSessionActionState {
 
     /// Reads the repo default once, only for a session that has no override of its own.
     func loadRepoAutopilot() async {
-        guard !repoAutopilotRequested, let session = readSession(), session.autopilotEnabled == nil else { return }
+        guard !repoAutopilotRequested, let session = readSession(), session.host == nil,
+              session.autopilotEnabled == nil else { return }
         repoAutopilotRequested = true
         if let value = try? await operations.repoAutopilot(session.repoPath) { repoAutopilot = value }
         else { repoAutopilotRequested = false }

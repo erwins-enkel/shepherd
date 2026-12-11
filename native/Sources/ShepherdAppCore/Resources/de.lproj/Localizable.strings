@@ -1469,7 +1469,7 @@
 "native_ios_reconnect_reconnected" = "Wieder verbunden";
 "native_ios_reconnect_try_again" = "Erneut versuchen";
 "native_ios_reconnect_unreachable" = "%1$@ nicht erreichbar";
-"native_ios_remote_actions_body" = "Lies hier den Chat, antworte, beantworte Rückfragen und hänge Bilder an; diese Anfragen laufen auf %1$@. Terminal, Stoppen, Archivieren und Mergen gibt es hier noch nicht – öffne dafür Shepherd auf %1$@.";
+"native_ios_remote_actions_body" = "Lies hier den Chat, antworte, beantworte Rückfragen und hänge Bilder an; diese Anfragen laufen auf %1$@, ebenso Mergen und nach dem Merge Stilllegen über die PR-Karte, solange die Verbindung steht. Terminal, Stoppen und Archivieren gibt es hier noch nicht – öffne dafür Shepherd auf %1$@.";
 "native_ios_remove_body" = "Die gespeicherte Anmeldung wird von diesem Gerät entfernt. Der serverseitige Widerruf ist nicht bestätigt.";
 "native_ios_reply_draft" = "Entwurf gespeichert";
 "native_ios_server_connected" = "Verbunden";
@@ -2510,6 +2510,7 @@
 "relaunch_in_progress" = "Neustart läuft bereits";
 "relaunch_issue_unresolved" = "Das verknüpfte Issue konnte nicht erneut aufgelöst werden – Original behalten, später erneut versuchen";
 "remote_detail_actions_aria" = "Aktionen – für Sessions auf anderen Rechnern hier nicht verfügbar";
+"remote_detail_actions_unavailable_aria" = "Aktionen – nicht verfügbar, solange %1$@ getrennt ist";
 "remote_detail_archive" = "Archivieren";
 "remote_detail_base" = "Basis";
 "remote_detail_branch" = "Branch";

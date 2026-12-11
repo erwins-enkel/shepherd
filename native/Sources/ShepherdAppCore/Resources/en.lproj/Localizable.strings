@@ -1469,7 +1469,7 @@
 "native_ios_reconnect_reconnected" = "Reconnected";
 "native_ios_reconnect_try_again" = "Try again";
 "native_ios_reconnect_unreachable" = "%1$@ unreachable";
-"native_ios_remote_actions_body" = "Read the conversation, reply, answer questions and attach images here; these requests run on %1$@. Its terminal, stopping, archiving and merging are not offered here yet — open Shepherd on %1$@ for those.";
+"native_ios_remote_actions_body" = "Read the conversation, reply, answer questions and attach images here; these requests run on %1$@, as do Merge and, once merged, Decommission on its PR card while it is connected. Its terminal, Stop and Archive are not offered here yet — open Shepherd on %1$@ for those.";
 "native_ios_remove_body" = "This removes the saved sign-in from this device. Server-side revocation is not confirmed.";
 "native_ios_reply_draft" = "Draft saved";
 "native_ios_server_connected" = "Connected";
@@ -2510,6 +2510,7 @@
 "relaunch_in_progress" = "Relaunch already in progress";
 "relaunch_issue_unresolved" = "Couldn't re-resolve the linked issue; original kept, retry later";
 "remote_detail_actions_aria" = "Actions — not available here for sessions on other machines";
+"remote_detail_actions_unavailable_aria" = "Actions — unavailable while %1$@ is disconnected";
 "remote_detail_archive" = "Archive";
 "remote_detail_base" = "Base";
 "remote_detail_branch" = "Branch";

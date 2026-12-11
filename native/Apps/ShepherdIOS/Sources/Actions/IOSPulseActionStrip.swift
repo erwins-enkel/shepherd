@@ -58,10 +58,10 @@ struct IOSPulseActionStripContent: View {
                     Text(verbatim: title(kind)).foregroundStyle(tint).fontWeight(.semibold)
                     Text(verbatim: summary(kind)).foregroundStyle(SessionListStyle.bright)
                     actions(kind)
+                    // A mirrored session's own note covers it; its writes also lock on a disconnect (#4290).
                     if session.host != nil {
                         Text(verbatim: L.t("native_ios_pulse_remote")).foregroundStyle(SessionListStyle.muted)
-                    }
-                    if !state.allowsWrites {
+                    } else if !state.allowsWrites {
                         Text(verbatim: L.t("native_ios_actions_read_only")).foregroundStyle(SessionListStyle.muted)
                     }
                 }

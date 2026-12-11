@@ -430,6 +430,12 @@ struct SessionListView: View {
                             }
                         }
                     }
+                    // #3016: open settles no listed row carries, under the lifecycle groups.
+                    ForEach(snapshot.pendingSettles) { settle in
+                        IOSPendingSettleRow(settle: settle)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10))
+                            .listRowBackground(SessionListStyle.background).listRowSeparator(.hidden)
+                    }
                 case .done:
                     Picker(L.t("herd_done_view_label"), selection: $doneViewEpics) {
                         Text(verbatim: L.t("herd_done_view_sessions")).tag(false)
@@ -800,7 +806,8 @@ struct SessionListView: View {
             serverName: IOSMergedSessionPresentation.serverHint(row.profile, connectedCount: hub?.connected.count ?? 1),
             rowID: (hub?.connected.count ?? 1) > 1 ? "\(row.profile.id)-\(session.id)" : nil, chain: chain,
             stageTag: repoLayout ? row.stageTagKey.map { L.t($0) } : nil,
-            stageTagTint: row.status == .merge ? SessionListStyle.green : SessionListStyle.muted) { selectRow(row.id) }
+            stageTagTint: row.status == .merge ? SessionListStyle.green : SessionListStyle.muted,
+            integrated: row.integrated) { selectRow(row.id) }
             .modifier(IOSSessionSwipeActions(session: session))
             .environment(app)
             .listRowInsets(EdgeInsets(top: 0, leading: leading, bottom: 0, trailing: 10))
@@ -845,7 +852,8 @@ struct SessionListView: View {
             serverName: IOSMergedSessionPresentation.serverHint(row.profile, connectedCount: hub?.connected.count ?? 1),
             rowID: (hub?.connected.count ?? 1) > 1 ? "\(row.profile.id)-\(row.session.id)" : nil, chain: chain,
             stageTag: repoLayout ? row.stageTagKey.map { L.t($0) } : nil,
-            stageTagTint: row.status == .merge ? SessionListStyle.green : SessionListStyle.muted) { selectRow(row.id) }
+            stageTagTint: row.status == .merge ? SessionListStyle.green : SessionListStyle.muted,
+            integrated: row.integrated) { selectRow(row.id) }
             .environment(app)
             .listRowInsets(EdgeInsets(top: 0, leading: leading, bottom: 0, trailing: 10))
             .listRowBackground(IOSEpicRailBackground(rail: inEpic)).listRowSeparator(.hidden)

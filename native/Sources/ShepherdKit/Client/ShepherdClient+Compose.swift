@@ -29,6 +29,10 @@ public typealias EpicSummary = Components.Schemas.EpicSummary
 public typealias EpicListing = Components.Schemas.EpicListing
 public typealias Epic = Components.Schemas.Epic
 public typealias EpicChild = Components.Schemas.EpicChild
+// Why an integrated child's settle on its machine is still open, and one a drain lists (#3016).
+public typealias RemoteSettleReason = Components.Schemas.RemoteSettleReason
+public typealias RemoteSettleReasonKnown = Components.Schemas.RemoteSettleReasonKnown
+public typealias RemoteSettlePending = Components.Schemas.RemoteSettlePending
 public typealias EpicTiming = Components.Schemas.EpicTiming
 public typealias EpicForecast = Components.Schemas.EpicForecast
 

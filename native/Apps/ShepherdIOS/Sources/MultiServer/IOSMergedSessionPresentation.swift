@@ -35,6 +35,9 @@ enum IOSMergedSessionPresentation {
         var mirrored = false
         var stage: HerdStage = .active
         var status: IOSHerdStatus? = nil
+        /// Integrated into its epic (#3016): merged work listed under the lifecycle groups, with its
+        /// epic and — on another machine — how its settle there stands.
+        var integrated: IntegratedChildNote? = nil
         var stageTagKey: StaticString? {
             if status == .merge { return "topbar_merge_label" }
             switch stage {
@@ -142,6 +145,9 @@ enum IOSMergedSessionPresentation {
         /// What the origin chips count (#3999): the sessions the lens and repo filter list, before
         /// the origin filter.
         var originCounts = IOSSessionOrigin.Counts()
+        /// Open settles of integrated children (#3016) whose session no connection lists — not
+        /// mirrored yet, or gone there. The repo's drain reports them past the epic's record.
+        var pendingSettles: [PendingSettle] = []
     }
     /// A mirrored machine's state line in the server list: "disconnected · …" in orange, or the
     /// quiet "Battery pause · since 14:32 · …" with its hint while the server reports the pause
@@ -303,7 +309,7 @@ enum IOSMergedSessionPresentation {
         // the epic once that machine confirms the start (#4285, the web's `sentIndex`): keyed by the
         // machine's instance ID and the session there, so a same-named session on another machine
         // never matches. Only an epic its repo's drain still leads (the web's `activeEpicKeys`).
-        struct Sent { let profile: ServerProfile; let repoPath: String; let parent: Int }
+        struct Sent { let profile: ServerProfile; let repoPath: String; let parent: Int; let child: EpicChild }
         var sent: [String: Sent] = [:]
         for source in sources {
             for epic in source.epics where shown(epic.repoPath) && source.drain.contains(where: {
@@ -313,7 +319,8 @@ enum IOSMergedSessionPresentation {
                     guard let there = child.elsewhere, let id = there.sessionId else { continue }
                     let key = "\(there.host.instanceId)\u{1}\(id)"
                     if sent[key] == nil {
-                        sent[key] = Sent(profile: source.profile, repoPath: epic.repoPath, parent: epic.parentIssueNumber)
+                        sent[key] = Sent(profile: source.profile, repoPath: epic.repoPath, parent: epic.parentIssueNumber,
+                            child: child)
                     }
                 }
             }
@@ -322,6 +329,32 @@ enum IOSMergedSessionPresentation {
         func sentEpic(_ session: Session, on instance: String?) -> Sent? {
             guard let instance, session.status.known != .archived else { return nil }
             return sent["\(instance)\u{1}\(session.id)"]
+        }
+        // A session whose own PR its loaded epic integrated for its child is merged work, not active
+        // epic work (#3016, the web's `isIntegratedMember`): it stays in the lifecycle groups with
+        // a note instead of joining its epic. An older server never sends `integratedPrNumber`.
+        var children: [String: EpicChild] = [:]
+        for source in sources {
+            for epic in source.epics {
+                for child in epic.children {
+                    children["\(source.profile.id)\u{1}\(epic.repoPath)#\(epic.parentIssueNumber)#\(child.number)"] = child
+                }
+            }
+        }
+        var integrated: [IOSSessionIdentity: IntegratedChildNote] = [:]
+        func integratedLocally(_ row: Row, parent: Int, git: GitState?) -> Bool {
+            guard let issue = row.session.issueNumber,
+                  IntegratedChildNote.isIntegrated(children["\(row.profile.id)\u{1}\(row.session.repoPath)#\(parent)#\(issue)"],
+                      git: git) else { return false }
+            integrated[row.id] = .init(parentIssueNumber: parent, host: row.session.host, settle: nil)
+            return true
+        }
+        func integratedThere(_ row: Row, _ target: Sent, git: GitState?) -> Bool {
+            guard IntegratedChildNote.isIntegrated(target.child, git: git) else { return false }
+            let open = target.child.remoteSettle.flatMap { $0.sessionId == row.session.id ? $0 : nil }
+            integrated[row.id] = .init(parentIssueNumber: target.parent,
+                host: open?.host ?? target.child.elsewhere?.host ?? row.session.host, settle: open?.reason)
+            return true
         }
         var epics: [String: EpicGroup] = [:]
         func join(_ row: Row, profile: ServerProfile, repoPath: String, parent: Int, stage: HerdStage,
@@ -334,6 +367,18 @@ enum IOSMergedSessionPresentation {
             epics[key]?.stages[row.session.id] = stage
             epics[key]?.renderedStatuses[row.session.id] = status
             epics[key]?.prNumbers[row.session.id] = pr
+        }
+        // The repos' drains list the open settles of integrated children on other machines, keyed by
+        // machine and session (#3016); a listed row's note takes what its epic grouping lacks.
+        let settles = PendingSettle.all(sources.flatMap(\.drain))
+        let openSettle = Dictionary(settles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func noted(_ row: Row) -> Row {
+            var row = row
+            let instance = row.mirrored ? row.session.host?.instanceId
+                : sources.first { $0.profile.id == row.profile.id }?.instanceID
+            row.integrated = PendingSettle.note(integrated[row.id],
+                open: instance.flatMap { openSettle[PendingSettle.key(instance: $0, session: row.session.id)] })
+            return row
         }
         let groups = HerdStage.allCases.compactMap { stage -> Group? in
             var rows = sources.flatMap { source in
@@ -361,12 +406,14 @@ enum IOSMergedSessionPresentation {
                 let pr = source?.git[row.session.id]?.number
                 // A connected machine's own session the drain of another connected server sent.
                 if let target = sentEpic(row.session, on: source?.instanceID) {
+                    if integratedThere(row, target, git: source?.git[row.session.id]) { return true }
                     join(row, profile: target.profile, repoPath: target.repoPath, parent: target.parent,
                         stage: stage, status: status, pr: pr)
                     return false
                 }
                 guard let parent = row.session.epicParent,
                     row.session.issueNumber != parent else { return true }
+                if integratedLocally(row, parent: parent, git: source?.git[row.session.id]) { return true }
                 join(row, profile: row.profile, repoPath: row.session.repoPath, parent: parent,
                     stage: stage, status: status, pr: pr)
                 return false
@@ -376,6 +423,7 @@ enum IOSMergedSessionPresentation {
             // web's `joinMirrored`.
             if let remote = mirrored[stage]?.filter({ row in
                 guard let target = sentEpic(row.session, on: row.session.host?.instanceId) else { return true }
+                if integratedThere(row, target, git: row.session.git) { return true }
                 join(row, profile: target.profile, repoPath: target.repoPath, parent: target.parent,
                     stage: stage, status: row.session.status, pr: row.session.git?.number)
                 return false
@@ -395,6 +443,7 @@ enum IOSMergedSessionPresentation {
                 rows = joined + byStart[next...]
             }
             guard !rows.isEmpty else { return nil }
+            rows = rows.map(noted)
             let names = rows.map { row in
                 row.mirrored ? row.session.git?.handoffWho
                     : sources.first { $0.profile.id == row.profile.id }?.git[row.session.id]?.handoffWho
@@ -446,6 +495,7 @@ enum IOSMergedSessionPresentation {
                           !source.sessions.contains(where: {
                               $0.status.known != .archived && $0.repoPath == drain.repoPath
                                   && $0.epicParent == parent && $0.issueNumber != parent
+                                  && integrated[.init(profileID: source.profile.id, sessionID: $0.id)] == nil
                           }) else { continue }
                     sessionless.append(EpicGroup(id: key, profile: source.profile, repoPath: drain.repoPath,
                         parentNumber: parent, rows: [], sessionless: true))
@@ -453,8 +503,21 @@ enum IOSMergedSessionPresentation {
             }
         }
         let epicGroups = epics.values.sorted(by: byRepoThenParent) + sessionless.sorted(by: byRepoThenParent)
+        // An open settle no connection lists gets its own quiet row under the lifecycle groups, in
+        // the plain All lens like the session-less epic groups (the web's `unlistedSettles`).
+        var listed: Set<String> = []
+        for source in sources {
+            for session in source.remote {
+                if let host = session.host { listed.insert(PendingSettle.key(instance: host.instanceId, session: session.id)) }
+            }
+            if let instance = source.instanceID {
+                for session in source.sessions { listed.insert(PendingSettle.key(instance: instance, session: session.id)) }
+            }
+        }
+        let pending = lens == .all && origin == nil && statusFilter == nil
+            ? settles.filter { !listed.contains($0.id) && shown($0.repoPath) } : []
         return Snapshot(epicGroups: epicGroups, groups: groups, finished: finished, owed: owed,
-            chips: chips(counts), repos: repos, tallies: tallies, originCounts: originCounts)
+            chips: chips(counts), repos: repos, tallies: tallies, originCounts: originCounts, pendingSettles: pending)
     }
 
     /// One chip per checkout name; a project only other machines run is named by its repo, or by

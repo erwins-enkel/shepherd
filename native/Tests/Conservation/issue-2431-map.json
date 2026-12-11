@@ -13201,7 +13201,9 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/TerminalStateCoreTests.swift\",\"CoreSeamTests.TerminalStateTests\",\"controlsWithoutHandlerAreDropped() async\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/EpicFlowTests.swift\",\"CoreSeamTests.EpicFlowTests\",\"onlyTheMergedPRItsEpicIntegratedCountsAsIntegrated() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/EpicFlowTests.swift\",\"CoreSeamTests.EpicFlowTests\",\"everyReasonReadsWithItsMachineAndAnUnknownOneAsInProgress() throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/EpicFlowTests.swift\",\"CoreSeamTests.EpicFlowTests\",\"drainSettlesListOncePerSessionAndFillInWhatGroupingLacks() throws\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/EpicFlowTests.swift\",\"CoreSeamTests.EpicFlowTests\",\"drainSettlesListOncePerSessionAndFillInWhatGroupingLacks() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"currentHeadCriticErrorLocksMerge() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"criticErrorFactShowsTheServerRetry() throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",

@@ -971,6 +971,13 @@ export const KEYS_IOS_MERGE_CARD: readonly string[] = [
   "prrow_tip_decommission",
   "prrow_tip_fix_ci",
   "prrow_tip_rebase",
+  // #4324: a technical critic failure on the current head locks Merge; the server's retry state.
+  "gitrail_merge_blocked_review_failed",
+  "gitrail_merge_blocked_reviewing",
+  "prrow_fact_critic_error_exhausted",
+  "prrow_fact_critic_error_retry",
+  "prrow_state_review_failed",
+  "prrow_state_reviewing",
 ];
 
 /** S5 — local server detection, install, start/stop/restart and the log tail. */

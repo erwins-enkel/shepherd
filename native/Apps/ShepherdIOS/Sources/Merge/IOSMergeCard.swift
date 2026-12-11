@@ -69,7 +69,10 @@ struct IOSMergeCard: View {
         .task(id: stewardWatching ? git.headSha ?? "" : nil) { if stewardWatching { await state.loadRepoStewardDefer() } }
     }
 
-    private var kind: MergeRowRules.Kind { MergeRowRules.kind(git, merging: state.merging) }
+    private var kind: MergeRowRules.Kind {
+        MergeRowRules.kind(git, merging: state.merging, reviewing: reviewing,
+            criticFailed: MergeRowRules.criticRetry(verdict, headSha: git.headSha) != nil)
+    }
     private var base: String { git.baseRefName ?? session.baseBranch }
     private var facts: [MergeRowRules.Fact] {
         MergeRowRules.facts(git, verdict: verdict, reviewing: reviewing, base: base)
@@ -87,7 +90,6 @@ struct IOSMergeCard: View {
     private var lockReason: String? {
         if let blocked = MergeRowRules.blockedText(kind) { return blocked }
         if !state.allowsWrites { return writesLocked }
-        if reviewing { return L.t("prrow_fact_critic_reviewing") }
         return nil
     }
     private var writesLocked: String { lockedNote ?? L.t("native_ios_actions_read_only") }
@@ -356,6 +358,8 @@ struct IOSMergeCard: View {
         case .behind: "arrow.down.circle"
         case .draft: "pencil.circle"
         case .protected: "lock"
+        case .reviewing: "clock"
+        case .reviewFailed: "exclamationmark.circle"
         case .merged: "circle"
         }
     }
@@ -363,8 +367,8 @@ struct IOSMergeCard: View {
     private var tint: Color {
         switch kind {
         case .ready: SessionListStyle.green
-        case .merging, .ciRunning, .noChecks: SessionListStyle.amber
-        case .ciFailed: SessionListStyle.red
+        case .merging, .ciRunning, .noChecks, .reviewing: SessionListStyle.amber
+        case .ciFailed, .reviewFailed: SessionListStyle.red
         default: SessionListStyle.ink
         }
     }

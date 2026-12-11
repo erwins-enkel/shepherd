@@ -601,6 +601,8 @@
 "gitrail_merge_blocked_no_checks" = "Merge nicht verfügbar: Für diesen Stand hat die CI keine Checks gemeldet.";
 "gitrail_merge_blocked_pending" = "Merge nicht verfügbar: CI läuft noch.";
 "gitrail_merge_blocked_protected" = "Merge blockiert: Erforderliche Checks oder Reviews fehlen — siehe PR.";
+"gitrail_merge_blocked_review_failed" = "Der Kritiker konnte diesen Stand nicht prüfen. Prüfe ihn erneut, bevor du mergst.";
+"gitrail_merge_blocked_reviewing" = "Die Kritikerprüfung läuft noch. Warte auf ihr Ergebnis.";
 "gitrail_ready" = "Bereit";
 "gitrail_ready_aria" = "Bereit zum Mergen umschalten";
 "gitrail_ready_off_title" = "Als bereit zum Mergen markieren (keine weitere Aktion nötig)";
@@ -2457,6 +2459,8 @@
 "prrow_fact_conflicts" = "Konflikte";
 "prrow_fact_critic_changes" = "Kritiker: Änderungen";
 "prrow_fact_critic_error" = "Kritiker: Fehler";
+"prrow_fact_critic_error_exhausted" = "Kritiker technisch fehlgeschlagen – automatische Versuche ausgeschöpft";
+"prrow_fact_critic_error_retry" = "Kritiker technisch fehlgeschlagen – neuer automatischer Versuch um %1$@ (%2$@/%3$@)";
 "prrow_fact_critic_reviewed" = "Kritiker: geprüft";
 "prrow_fact_critic_reviewing" = "Kritiker prüft";
 "prrow_fact_no_conflicts" = "keine Konflikte";
@@ -2480,6 +2484,8 @@
 "prrow_state_merged" = "Gemergt";
 "prrow_state_no_checks" = "Keine Checks";
 "prrow_state_protected" = "Geschützt";
+"prrow_state_review_failed" = "Review fehlgeschlagen";
+"prrow_state_reviewing" = "Überprüfung läuft";
 "prrow_tip_decommission" = "Öffnet die Stilllegen-Bestätigung. Es wird nichts an den Agenten gesendet.";
 "prrow_tip_fix_ci" = "Steuert den Agenten einmal: Logs der fehlschlagenden Checks lesen, Ursache beheben, pushen.";
 "prrow_tip_rebase" = "Steuert den Agenten einmal: Branch auf die Base rebasen und pushen.";

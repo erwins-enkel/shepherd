@@ -304,6 +304,19 @@ extension ShepherdClient {
         } catch { throw ShepherdError.from(error, route: "listEpics") }
     }
 
+    /// Epics led by connected machines. Older servers and repo-restricted tokens have none.
+    public func remoteEpics() async throws -> [RemoteEpic] {
+        do {
+            switch try await generated.listRemoteEpics(.init()) {
+            case .ok(let ok): return try ok.body.json.epics
+            case .unauthorized: throw ShepherdError.unauthenticated
+            case .undocumented(let statusCode, let payload):
+                if statusCode == 403 || statusCode == 404 { return [] }
+                throw await ShepherdError.fromUndocumented(statusCode: statusCode, payload: payload, route: "listRemoteEpics")
+            }
+        } catch { throw ShepherdError.from(error, route: "listRemoteEpics") }
+    }
+
     public func epic(repoPath: String, parent: Int) async throws -> Epic {
         do {
             switch try await generated.getEpic(.init(query: .init(repo: repoPath, parent: parent))) {

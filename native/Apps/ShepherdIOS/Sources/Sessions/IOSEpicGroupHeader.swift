@@ -25,13 +25,14 @@ struct IOSEpicGroupHeader: View {
                 }.buttonStyle(.plain)
                     .accessibilityLabel(L.t(collapsed ? "native_ios_epic_expand" : "native_ios_epic_collapse"))
                     .accessibilityIdentifier("herd-epic-toggle-\(group.parentNumber)")
-                Button { open?() } label: {
+                Button { if let open { open() } else { toggle() } } label: {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 8) {
                             Text(verbatim: group.repoName).foregroundStyle(SessionListStyle.muted).lineLimit(1)
                             Spacer(minLength: 0)
                             badge
                         }
+                        if let remote = group.remote { machineLine(remote) }
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             if let title {
                                 Text(verbatim: title).sessionFont(weight: .semibold)
@@ -43,7 +44,9 @@ struct IOSEpicGroupHeader: View {
                         if let sessionlessPaused { sessionlessLine(paused: sessionlessPaused) }
                     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(.isHeader)
-                    .accessibilityLabel(L.t("native_ios_epic_detail", String(group.parentNumber)))
+                    .accessibilityLabel(open == nil
+                        ? L.t(collapsed ? "native_ios_epic_expand" : "native_ios_epic_collapse")
+                        : L.t("native_ios_epic_detail", String(group.parentNumber)))
                     .accessibilityValue(Text(verbatim: accessibilityValue))
                     .accessibilityIdentifier("herd-epic-open-\(group.parentNumber)")
             }
@@ -75,6 +78,18 @@ struct IOSEpicGroupHeader: View {
         .overlay(alignment: .top) { Rectangle().fill(SessionListStyle.epicRail).frame(height: 1) }
         .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 10))
         .listRowBackground(SessionListStyle.background).listRowSeparator(.hidden)
+    }
+
+    private func machineLine(_ remote: RemoteEpic) -> some View {
+        let pause = RemoteSessionCopy.batteryPauseLabel(remote.connection, now: now)
+        let offline = RemoteSessionCopy.isDisconnected(remote.connection) && pause == nil
+        return SessionWrappingLayout(spacing: 8) {
+            Text(verbatim: (offline ? "⚠ " : "") + remote.host.name)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .overlay { RoundedRectangle(cornerRadius: 2).stroke(SessionListStyle.muted, lineWidth: 1) }
+            Text(verbatim: pause ?? RemoteSessionCopy.stateLabel(remote.connection))
+        }
+        .foregroundStyle(offline ? Color.orange : SessionListStyle.muted)
     }
 
     /// "Running · no agent active here" for a drain-found group without child sessions (#4072).
@@ -154,7 +169,9 @@ struct IOSEpicGroupHeader: View {
             (group.cues.blocked, "epic_group_cue_blocked")
         ]
         let cues = counts.compactMap { count, key in count > 0 ? L.t(key, String(count)) : nil }
-        let details = [group.repoName, digest?.epic.parentTitle ?? summary?.parentTitle, badgeText,
+        let details = [group.repoName, group.remote?.host.name,
+            group.remote.map { RemoteSessionCopy.batteryPauseLabel($0.connection, now: now)
+                ?? RemoteSessionCopy.stateLabel($0.connection) }, digest?.epic.parentTitle ?? summary?.parentTitle, badgeText,
             digest.flatMap { IOSEpicCopy.runChip($0.epic, held: held) },
             digest.flatMap { IOSEpicCopy.clock($0.epic, now: now) }, digest.flatMap(IOSEpicCopy.stage),
             control?.orphanedClaim.map { L.t("epic_rowhold_claim_text", String($0)) }, sessionlessStatus]

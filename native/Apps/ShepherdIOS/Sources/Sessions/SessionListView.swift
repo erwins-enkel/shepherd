@@ -361,13 +361,15 @@ struct SessionListView: View {
                     ForEach(epicGroups) { group in
                         let owner = hub?.models[group.profile.id] ?? app
                         let digest = epicDirectory.digest(group, owner: owner)
-                        let control = epicDirectory.control(group, owner: owner)
-                        IOSEpicGroupHeader(group: group, summary: epicDirectory.summary(group, owner: owner),
+                        let control = group.remote == nil ? epicDirectory.control(group, owner: owner) : nil
+                        let header = IOSEpicGroupHeader(group: group, summary: epicDirectory.summary(group, owner: owner),
                             digest: digest, collapsed: collapsedEpics.contains(group.id), now: now,
                             toggle: { if !collapsedEpics.insert(group.id).inserted { collapsedEpics.remove(group.id) } },
-                            open: { epicSheet = IOSEpicSelection(group: group) }, control: control)
-                            .modifier(IOSEpicConfirmation(control: control, enabled: epicSheet == nil))
-                            .task(id: ObjectIdentifier(control)) { await control.observe() }
+                            open: group.remote == nil ? { epicSheet = IOSEpicSelection(group: group) } : nil, control: control)
+                        if let control {
+                            header.modifier(IOSEpicConfirmation(control: control, enabled: epicSheet == nil))
+                                .task(id: ObjectIdentifier(control)) { await control.observe() }
+                        } else { header }
                         if !collapsedEpics.contains(group.id) {
                             ForEach(group.rows) { row in
                                 if row.mirrored {
@@ -379,7 +381,7 @@ struct SessionListView: View {
                             if let digest {
                                 // In All without an origin filter, children whose session ended keep their open PR
                                 // here (#4254) instead of folding away.
-                                let reviews = lens == .all && originFilter == nil
+                                let reviews = group.remote == nil && lens == .all && originFilter == nil
                                     ? IOSEpicPolicy.archivedReviews(digest.epic, sessions: owner.store?.sessions ?? [],
                                         mirrored: owner.store?.remoteSessions ?? []) : []
                                 ForEach(reviews) { review in
@@ -395,7 +397,7 @@ struct SessionListView: View {
                                     IOSEpicFoldRow(fold: fold, parent: group.parentNumber,
                                         expanded: expandedFolds.contains(group.id),
                                         toggle: { if !expandedFolds.insert(group.id).inserted { expandedFolds.remove(group.id) } },
-                                        open: { epicSheet = IOSEpicSelection(group: group) })
+                                        open: group.remote == nil ? { epicSheet = IOSEpicSelection(group: group) } : nil)
                                         .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 10))
                                         .listRowBackground(IOSEpicRailBackground()).listRowSeparator(.hidden)
                                 }

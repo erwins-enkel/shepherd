@@ -48,18 +48,20 @@ final class IOSEpicDirectory {
     }
 
     func summary(_ group: IOSMergedSessionPresentation.EpicGroup, owner: AppModel) -> EpicSummary? {
-        entry(group, owner: owner)?.summaries.first { $0.parentIssueNumber == group.parentNumber }
+        guard group.remote == nil else { return nil }
+        return entry(group, owner: owner)?.summaries.first { $0.parentIssueNumber == group.parentNumber }
     }
 
     func digest(_ group: IOSMergedSessionPresentation.EpicGroup, owner: AppModel) -> EpicDigest? {
-        entry(group, owner: owner)?.digests[group.parentNumber]
+        if let remote = group.remote { return EpicDigest(remote.epic) }
+        return entry(group, owner: owner)?.digests[group.parentNumber]
     }
 
     /// Whether a drain-found group without child sessions (#4072) shows: only while the loaded
     /// epic confirms a running or paused run that is not all-merged. Before its read answers, or
     /// after a failed one with no known copy, the drain alone never shows an epic as active.
     func showsSessionless(_ group: IOSMergedSessionPresentation.EpicGroup, owner: AppModel) -> Bool {
-        guard group.sessionless else { return true }
+        guard group.remote == nil, group.sessionless else { return true }
         let status: String, merged: Int, total: Int
         if let digest = digest(group, owner: owner) {
             (status, merged, total) = (digest.epic.run.status.rawValue, digest.merged, digest.total)
@@ -123,7 +125,7 @@ final class IOSEpicDirectory {
         guard !Task.isCancelled else { return }
         for task in pending.values { task.cancel() }
         pending.removeAll()
-        let repos = Dictionary(grouping: groups, by: key)
+        let repos = Dictionary(grouping: groups.filter { $0.remote == nil }, by: key)
         var tasks: [Task<Void, Never>] = []
         for (key, groups) in repos {
             guard let group = groups.first else { continue }

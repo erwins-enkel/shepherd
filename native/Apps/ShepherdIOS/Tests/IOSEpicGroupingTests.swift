@@ -7,6 +7,264 @@ import ShepherdKit
 
 @MainActor
 final class IOSEpicGroupingTests: XCTestCase {
+    private func remoteEpic(machine: String = "mac-id", parent: Int = 200,
+                            status: String = "running", merged: Bool = false) throws -> RemoteEpic {
+        var epic = try sentEpic(parent: parent, elsewhere: [(101, "worker", "sent-child")])
+        epic.repoPath = "/Users/kai/app"
+        epic.run.status = .init(unknown: status)
+        if merged { epic.children[0].state = .init(unknown: "merged") }
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(epic)) as? [String: Any])
+        object["host"] = ["instanceId": machine, "name": "MacBook", "platform": "macos"]
+        object["connection"] = ["state": "disconnected", "since": 12]
+        object["drain"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(drainStatus(parent: parent)))
+        object["remoteSlug"] = "owner/app"
+        return try JSONDecoder().decode(RemoteEpic.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
+    func testBootstrapRemoteEpicGroupsMirroredChildAndCarriesMachineState() async throws {
+        let epic = try remoteEpic()
+        let model = IOSRemoteEpics(read: { [epic] })
+        await model.refresh()
+        defer { model.teardown() }
+        var coordinator = source(profile("coordinator"), active: [])
+        coordinator.remoteEpics = model.epics
+        coordinator.remote = [mirrored("child", issue: 101)]
+        let snapshot = IOSMergedSessionPresentation.merge([coordinator], selectedRepos: [])
+        let group = try XCTUnwrap(snapshot.epicGroups.first)
+        XCTAssertEqual(group.id, "remote:mac-id:/Users/kai/app#200")
+        XCTAssertEqual(group.rows.map(\.session.id), ["child"])
+        XCTAssertTrue(group.rows[0].mirrored)
+        XCTAssertEqual(group.remote?.host.instanceId, "mac-id")
+        XCTAssertEqual(group.remote?.connection.state.known, .disconnected)
+        XCTAssertEqual(group.stages["child"], .active)
+        XCTAssertTrue(snapshot.groups.isEmpty)
+    }
+
+    func testRemoteEpicEventsReplaceOnlyTheirMachineInPlaceAndEmptyRemovesIt() async throws {
+        let a = try remoteEpic(machine: "a"), b = try remoteEpic(machine: "b")
+        let a2 = try remoteEpic(machine: "a", parent: 300)
+        let c = try remoteEpic(machine: "c")
+        let model = IOSRemoteEpics(read: { [b, a, c, a] })
+        await model.refresh()
+        func event(_ machine: String, _ epics: [RemoteEpic]) throws {
+            let payload = try JSONEncoder().encode(RemoteEpicsEvent(instanceId: machine, epics: epics))
+            model.receive(.unknown(name: "remote:epics", payload: payload))
+        }
+        try event("a", [a2, b]) // A machine cannot replace another machine's epics.
+        XCTAssertEqual(model.epics.map { $0.host.instanceId }, ["b", "a", "c"])
+        XCTAssertEqual(model.epics.map { $0.epic.parentIssueNumber }, [200, 300, 200])
+        try event("a", [])
+        XCTAssertEqual(model.epics.map { $0.host.instanceId }, ["b", "c"])
+        try event("a", [a])
+        XCTAssertEqual(model.epics.map { $0.host.instanceId }, ["b", "c", "a"])
+        model.teardown()
+    }
+
+    func testRemoteEpicReloadKeepsTransportFailuresAndClearsRefusedReads() async throws {
+        let epic = try remoteEpic()
+        var error: ShepherdError?
+        let model = IOSRemoteEpics(read: { if let error { throw error }; return [epic] })
+        await model.refresh()
+        error = .transport("offline")
+        await model.refresh()
+        XCTAssertEqual(model.epics.count, 1)
+        error = .unauthenticated
+        await model.refresh()
+        XCTAssertTrue(model.epics.isEmpty)
+        error = nil
+        await model.refresh()
+        XCTAssertEqual(model.epics.count, 1)
+        model.teardown()
+        await model.refresh()
+        XCTAssertTrue(model.epics.isEmpty)
+    }
+
+    func testRemoteEpicsSubscribeAtStartAndReloadAfterConnectionReturnsLive() async throws {
+        URLProtocol.registerClass(IOSMultiServerFixtureTransport.self)
+        let launch = try IOSLaunchEnvironment(configuration: .init(isIsolated: true))
+        let app = launch.makeModel()
+        let profile = ServerProfile(name: "events", baseURL: URL(string: "https://remote-epic-events.multi.fixture.invalid")!,
+            mode: .remote, credentialKey: "remote-epic-events")
+        try launch.credentials.save(.init(token: "fixture", tokenId: "fixture"), for: profile.credentialKey)
+        IOSMultiServerFixtureTransport.set([], for: profile.baseURL)
+        let client = try ShepherdClient(profile: profile, credentials: launch.credentials, requestAttempts: 1)
+        let store = SessionStore(client: client)
+        let epic = try remoteEpic(), next = try remoteEpic(parent: 300)
+        var reads = 0
+        var loaded = [epic]
+        let model = IOSRemoteEpics(store: store, app: app, read: { reads += 1; return loaded })
+        defer { model.teardown(); store.stop() }
+        func settle(_ condition: () -> Bool) async {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+            while !condition(), ContinuousClock.now < deadline { await Task.yield() }
+            XCTAssertTrue(condition())
+        }
+        await settle { model.epics.count == 1 }
+        let bootstrapReads = reads
+        await store.start()
+        await settle { reads > bootstrapReads }
+        XCTAssertEqual(store.connection, .live)
+        store.apply(.unknown(name: "remote:epics", payload: try JSONEncoder().encode(
+            RemoteEpicsEvent(instanceId: "mac-id", epics: [next]))))
+        await settle { model.epics.first?.epic.parentIssueNumber == 300 }
+        let beforeReconnect = reads
+        loaded = []
+        IOSMultiServerFixtureTransport.setUnavailable(true, for: profile.baseURL)
+        defer { IOSMultiServerFixtureTransport.setUnavailable(false, for: profile.baseURL) }
+        let reconnect = Task { await store.start() }
+        await settle { if case .offline = store.connection { return true }; return false }
+        IOSMultiServerFixtureTransport.setUnavailable(false, for: profile.baseURL)
+        await reconnect.value
+        await settle { reads > beforeReconnect && model.epics.isEmpty }
+        // A transport failure/retry leaves the same event tap alive.
+        store.apply(.unknown(name: "remote:epics", payload: try JSONEncoder().encode(
+            RemoteEpicsEvent(instanceId: "mac-id", epics: [next]))))
+        await settle { model.epics.first?.epic.parentIssueNumber == 300 }
+        // Activation changes invalidate both event and reload results, even before teardown.
+        app.deactivate(includingPendingActivation: true)
+        loaded = [epic]
+        await model.refresh()
+        XCTAssertEqual(model.epics.first?.epic.parentIssueNumber, 300)
+    }
+
+    func testRemoteEpicFramesDuringReloadWinOverStaleSnapshotAndTeardownRejectsLateRead() async throws {
+        let old = try remoteEpic(), replacement = try remoteEpic(parent: 300)
+        let gate = EpicReadGate()
+        var started = false
+        let model = IOSRemoteEpics(read: { started = true; await gate.wait(); return [old] })
+        let task = Task { await model.refresh() }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while !started, ContinuousClock.now < deadline { await Task.yield() }
+        XCTAssertTrue(started)
+        model.receive(.unknown(name: "remote:epics", payload: try JSONEncoder().encode(
+            RemoteEpicsEvent(instanceId: "mac-id", epics: [replacement]))))
+        gate.release()
+        await task.value
+        XCTAssertEqual(model.epics.map { $0.epic.parentIssueNumber }, [300])
+        model.teardown()
+
+        let lateGate = EpicReadGate()
+        var lateStarted = false
+        let stopped = IOSRemoteEpics(read: { lateStarted = true; await lateGate.wait(); return [old] })
+        let lateTask = Task { await stopped.refresh() }
+        let lateDeadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while !lateStarted, ContinuousClock.now < lateDeadline { await Task.yield() }
+        XCTAssertTrue(lateStarted)
+        stopped.teardown()
+        lateGate.release()
+        await lateTask.value
+        XCTAssertTrue(stopped.epics.isEmpty)
+    }
+
+    func testRemoteDirectoryUsesGraphWithoutCoordinatorReadsAndHeaderNamesMachine() async throws {
+        var coordinator = source(profile("coordinator"), active: [])
+        coordinator.remoteEpics = [try remoteEpic()]
+        let group = try XCTUnwrap(IOSMergedSessionPresentation.merge([coordinator], selectedRepos: []).epicGroups.first)
+        let launch = try IOSLaunchEnvironment(configuration: .init(isIsolated: true))
+        let owner = launch.makeModel()
+        var reads = 0
+        let directory = IOSEpicDirectory(read: { _, _ in
+            reads += 1
+            return .init(epics: [], subIssues: [])
+        }, readEpic: { _, _, _ in reads += 1; return group.remote!.epic })
+        await directory.load([group], owners: [group.profile.id: owner], fallback: owner)
+        XCTAssertEqual(reads, 0)
+        XCTAssertNil(directory.summary(group, owner: owner))
+        XCTAssertTrue(directory.showsSessionless(group, owner: owner))
+        let digest = try XCTUnwrap(directory.digest(group, owner: owner))
+        XCTAssertEqual(digest.epic.parentIssueNumber, 200)
+        let header = IOSEpicGroupHeader(group: group, summary: nil, digest: digest, collapsed: true, toggle: {})
+        XCTAssertTrue(header.accessibilityValue.contains("MacBook"))
+        XCTAssertTrue(header.accessibilityValue.contains(RemoteSessionCopy.stateLabel(group.remote!.connection)))
+    }
+
+    func testLocalSessionNeverJoinsRemoteEpicAndDirectMachineSuppressesRemoteGroup() throws {
+        var coordinator = source(profile("coordinator"), active: [session("local", issue: 101, repo: "/Users/kai/app")])
+        coordinator.remoteEpics = [try remoteEpic()]
+        let snapshot = IOSMergedSessionPresentation.merge([coordinator], selectedRepos: [])
+        XCTAssertEqual(snapshot.groups.flatMap(\.rows).map(\.session.id), ["local"])
+        XCTAssertTrue(try XCTUnwrap(snapshot.epicGroups.first).sessionless)
+        var direct = source(profile("direct"), active: [])
+        direct.instanceID = "mac-id"
+        XCTAssertTrue(IOSMergedSessionPresentation.merge([coordinator, direct], selectedRepos: []).epicGroups.isEmpty)
+    }
+
+    func testRemoteEpicRejectsShelvedArchivedParentAndWrongMachineOrCheckout() throws {
+        var coordinator = source(profile("coordinator"), active: [])
+        coordinator.remoteEpics = [try remoteEpic()]
+        var shelved = mirrored("shelved", issue: 101)
+        shelved.additionalProperties.value["shelved"] = true
+        var archived = mirrored("archived", issue: 101); archived.status = .init(known: .archived)
+        var elsewhere = mirrored("wrong-path", issue: 101); elsewhere.repoPath = "/other"
+        coordinator.remote = [shelved, archived, elsewhere, mirrored("parent", issue: 200),
+            mirrored("wrong-machine", machine: "other", issue: 101)]
+        let snapshot = IOSMergedSessionPresentation.merge([coordinator], selectedRepos: [])
+        XCTAssertTrue(snapshot.epicGroups.isEmpty, "A listed shelved child suppresses a sessionless duplicate")
+    }
+
+    func testRemoteEpicRepoFilterUsesSlugAndSessionlessRunState() throws {
+        var coordinator = source(profile("coordinator"), active: [session("local")])
+        coordinator.remoteEpics = [try remoteEpic()]
+        let repo = Repo(name: "app", path: "/repos/app", display: "app", realPath: "/repos/app",
+            isFork: false, remoteSlug: "OWNER/APP", hidden: false)
+        coordinator.repos = [repo]
+        func groups(_ selected: Set<String> = [], lens: HerdLens = .all,
+                    origin: IOSSessionOrigin? = nil) -> [IOSMergedSessionPresentation.EpicGroup] {
+            IOSMergedSessionPresentation.merge([coordinator], selectedRepos: selected, lens: lens, origin: origin).epicGroups
+        }
+        XCTAssertEqual(groups(["/repos/app"]).count, 1)
+        coordinator.repos[0].remoteSlug = "owner/other"
+        XCTAssertTrue(groups(["/repos/app"]).isEmpty)
+        XCTAssertEqual(groups().count, 1)
+        XCTAssertTrue(groups(lens: .ready).isEmpty)
+        XCTAssertTrue(groups(origin: .manual).isEmpty)
+        coordinator.remoteEpics = [try remoteEpic(status: "paused")]
+        XCTAssertTrue(try XCTUnwrap(groups().first).sessionless)
+        coordinator.remoteEpics = [try remoteEpic(merged: true)]
+        XCTAssertTrue(groups().isEmpty)
+        coordinator.remoteEpics = [try remoteEpic(status: "stopped")]
+        XCTAssertTrue(groups().isEmpty)
+    }
+
+    func testRemoteEpicDedupesAcrossCoordinatorsAndSentMatchWins() throws {
+        var first = source(profile("first"), active: [])
+        first.remoteEpics = [try remoteEpic()]
+        first.epics = [try sentEpic(elsewhere: [(101, "mac-id", "child")])]
+        first.drain = [try drainStatus(parent: 200)]
+        first.remote = [mirrored("child", issue: 101)]
+        var second = source(profile("second"), active: [])
+        second.remoteEpics = first.remoteEpics; second.remote = first.remote
+        let snapshot = IOSMergedSessionPresentation.merge([first, second], selectedRepos: [])
+        let member = try XCTUnwrap(snapshot.epicGroups.first { !$0.rows.isEmpty })
+        XCTAssertNil(member.remote)
+        XCTAssertEqual(member.profile.id, first.profile.id)
+        XCTAssertEqual(member.rows.map(\.session.id), ["child"])
+        first.epics = []; first.drain = []
+        let remote = IOSMergedSessionPresentation.merge([first, second], selectedRepos: []).epicGroups
+        XCTAssertEqual(remote.count, 1)
+        XCTAssertEqual(remote.first?.profile.id, first.profile.id)
+    }
+
+    func testRemoteEpicElsewhereChildOnDirectWorkerSuppressesSessionlessGroup() throws {
+        var coordinator = source(profile("coordinator"), active: [])
+        coordinator.remoteEpics = [try remoteEpic()]
+        coordinator.remote = [mirrored("sent-child", machine: "worker")]
+        var worker = source(profile("worker"), active: [session("sent-child")])
+        worker.instanceID = "worker"
+        let snapshot = IOSMergedSessionPresentation.merge([coordinator, worker], selectedRepos: [])
+        XCTAssertTrue(snapshot.epicGroups.isEmpty)
+        XCTAssertEqual(snapshot.groups.flatMap(\.rows).map(\.session.id), ["sent-child"])
+    }
+
+    func testRemoteEpicElsewhereChildAlreadyListedSuppressesSessionlessGroup() throws {
+        var coordinator = source(profile("coordinator"), active: [])
+        coordinator.remoteEpics = [try remoteEpic()]
+        coordinator.remote = [mirrored("sent-child", machine: "worker")]
+        let snapshot = IOSMergedSessionPresentation.merge([coordinator], selectedRepos: [])
+        XCTAssertTrue(snapshot.epicGroups.isEmpty)
+        XCTAssertEqual(snapshot.groups.flatMap(\.rows).map(\.session.id), ["sent-child"])
+    }
+
     func testCuesTallyMemberStagesAndTheFingerprintFollowsMoves() {
         var blocked = session("c", parent: 100, issue: 103)
         blocked.status = .init(known: .blocked)

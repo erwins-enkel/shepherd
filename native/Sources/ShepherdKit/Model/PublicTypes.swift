@@ -50,3 +50,15 @@ public typealias InstancePlatformKnown = Components.Schemas.InstancePlatformKnow
 //   Logging.swift                 ShepherdLog
 // An artifact the agent published on claude.ai (#3875).
 public typealias SessionArtifact = Components.Schemas.SessionArtifact
+
+// Epics led by connected machines; their checkout paths belong to those machines.
+public typealias RemoteEpic = Components.Schemas.RemoteEpic
+public typealias RemoteEpicList = Components.Schemas.RemoteEpicList
+public typealias RemoteEpicsEvent = Components.Schemas.RemoteEpicsEvent
+
+extension RemoteEpic {
+    public var epic: Epic { value1 }
+    public var host: SessionHost { value2.host }
+    public var connection: SessionConnection { value2.connection }
+    public var remoteSlug: String? { value2.remoteSlug }
+}

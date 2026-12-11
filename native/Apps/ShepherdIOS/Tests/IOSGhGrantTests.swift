@@ -182,7 +182,13 @@ final class IOSGhGrantTests: XCTestCase {
         var remote = PreviewData.session(id: "mirrored")
         remote.host = .init(instanceId: "machine-b", name: "Machine B", platform: .init(known: .macos))
         remote.connection = .init(state: .init(known: .connected), since: 1)
+        // The coordinator lists the mirrored session like a real server, so a snapshot load still
+        // in flight replays the buffered mirrored frame against it instead of dropping it (#4498).
+        IOSMultiServerFixtureTransport.set([PreviewData.session(id: "a"), remote], for: secondURL)
         let store = try XCTUnwrap(apps[1].store)
+        // A load whose GET predates the line above could still install the old list. The first
+        // refresh may join that load; the second is a fresh read that supersedes it.
+        try await store.refresh(); try await store.refresh()
         store.acceptSession(remote)
         store.apply(.mirrored(host: remote.host!, event: try event(request("remote"), sessionID: remote.id)))
         await settle { second.requests[remote.id]?.id == "remote" }

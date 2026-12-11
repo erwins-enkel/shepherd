@@ -9172,6 +9172,7 @@
   "native_repo_roles_footer": "Responsibilities live in .shepherd/roles.json and save in a separate commit. A protected branch may require a pull request. Empty values inherit the repository maintainers.",
   "native_repo_roles_review": "Review responsibilities",
   "native_repo_roles_save": "Save responsibilities",
+  "native_repo_no_writer": "No reachable machine can save the rules. Your changes stay here until one is online.",
   "native_repo_writer": "Commit from {machine}",
   "native_repo_adoption_ready": "{machine}: fetches after saving, or after the rule PR merges",
   "native_repo_merge": "Merge differences",

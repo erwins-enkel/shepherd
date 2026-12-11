@@ -48,6 +48,31 @@ final class IOSRepoSettingsTests: XCTestCase {
         XCTAssertEqual(IOSRepoSettingsModel.status(try XCTUnwrap(model.project)), L.t("native_repo_local_only"))
     }
 
+    func testSaveBarCountsPendingRulesShowsSavedValuesAndOutcome() throws {
+        let profile = ServerProfile(name: "fixture", baseURL: URL(string: "http://localhost:8080")!, mode: .local)
+        let client = try ShepherdClient(profile: profile, credentials: InMemoryCredentialStore())
+        let model = IOSRepoSettingsModel(client: client, slug: "owner/app")
+        model.project = try project()
+        model.draft = RepoProjectDraft(rules: try XCTUnwrap(model.project?.rules), leader: nil)
+        XCTAssertEqual(model.saveBar, .hidden, "No changes, no bar")
+        model.draft?.rules.criticEnabled = true
+        model.draft?.rules.signoffAuthority = "human"
+        XCTAssertEqual(model.saveBar, .pending(2))
+        XCTAssertEqual(model.savedValue("criticEnabled"), "0")
+        XCTAssertEqual(model.savedValue("signoffAuthority"), "either")
+        XCTAssertNil(model.savedValue("planGateEnabled"), "Unchanged rules show no saved value")
+        model.draft?.rules.criticEnabled = false
+        XCTAssertEqual(model.saveBar, .pending(1), "Undoing an edit drops it from the count")
+        let rules = try JSONSerialization.jsonObject(with: JSONEncoder().encode(try XCTUnwrap(model.project?.rules)))
+        model.receipt = try JSONDecoder().decode(RepoConfigProjectWrite.self, from: JSONSerialization.data(withJSONObject: [
+            "rules": rules, "repoConfigCommit": "abcdef1234567890", "leitrechner": NSNull(), "notifications": []]))
+        XCTAssertEqual(model.saveBar, .pending(1), "Pending edits win over the last outcome")
+        model.draft = RepoProjectDraft(rules: try XCTUnwrap(model.project?.rules), leader: nil)
+        XCTAssertEqual(model.saveBar, .saved)
+        model.receipt = nil
+        XCTAssertEqual(model.saveBar, .hidden)
+    }
+
     func testEpicClaimAutoReleaseIsAMachinePatchThatTheLocalTargetAccepts() throws {
         let patch = RepoMachinePatch(epicClaimAutoRelease: true)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(patch)) as? [String: Any])
@@ -59,6 +84,18 @@ final class IOSRepoSettingsTests: XCTestCase {
     }
 
     func testSettingsFormRendersWithOfflinePeer() async throws {
+        try await renderSettings(name: "repo-settings-offline-peer")
+    }
+
+    func testSaveBarRendersPendingChangesAtLargeType() async throws {
+        try await renderSettings(name: "repo-settings-save-bar-large-type", typeSize: .accessibility2) {
+            $0.draft?.rules.criticEnabled = true
+            $0.draft?.rules.signoffAuthority = "human"
+        }
+    }
+
+    private func renderSettings(name: String, typeSize: DynamicTypeSize = .large,
+                                edit: (IOSRepoSettingsModel) -> Void = { _ in }) async throws {
         let profile = ServerProfile(name: "fixture", baseURL: URL(string: "https://settings.multi.fixture.invalid")!, mode: .remote)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [IOSMultiServerFixtureTransport.self]
@@ -67,10 +104,11 @@ final class IOSRepoSettingsTests: XCTestCase {
         let model = IOSRepoSettingsModel(client: client, slug: "owner/app")
         model.project = try project()
         model.draft = RepoProjectDraft(rules: try XCTUnwrap(model.project?.rules), leader: nil)
+        edit(model)
         let size = CGSize(width: 390, height: 844)
         let host = UIHostingController(rootView: NavigationStack {
             IOSRepoSettingsView(model: model)
-        }.preferredColorScheme(.dark))
+        }.preferredColorScheme(.dark).dynamicTypeSize(typeSize))
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.rootViewController = host; window.isHidden = false
         defer { window.isHidden = true; window.rootViewController = nil }
@@ -88,7 +126,7 @@ final class IOSRepoSettingsTests: XCTestCase {
             host.view.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
         let attachment = XCTAttachment(image: image)
-        attachment.name = "repo-settings-offline-peer"; attachment.lifetime = .keepAlways
+        attachment.name = name; attachment.lifetime = .keepAlways
         add(attachment)
     }
 

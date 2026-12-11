@@ -59,10 +59,11 @@ final class IOSGhGrantTests: XCTestCase {
         let fake = IOSGhGrantRecorder(); fake.rows = ["a": request()]
         let model = model(fake); defer { model.teardown() }
         let connection = IOSGhGrantConnection()
-        model.watchConnection { connection.state }
+        model.watchConnection { connection.read() }
         await settle { fake.reads == 1 }
         connection.state = .connecting
-        await Task.yield()
+        // The watcher must see the drop itself, or `.live → .live` would read as no reconnect.
+        await settle { connection.seen.last == .connecting }
         fake.rows = [:]; connection.state = .live
         await settle { fake.reads >= 2 && model.requests.isEmpty }
         fake.rows = ["a": request("remote-refresh")]
@@ -254,4 +255,6 @@ private final class IOSGhGrantRecorder {
 @Observable @MainActor
 private final class IOSGhGrantConnection {
     var state: ConnectionState = .live
+    @ObservationIgnored var seen: [ConnectionState] = []
+    func read() -> ConnectionState { seen.append(state); return state }
 }

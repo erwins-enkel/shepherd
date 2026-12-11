@@ -83,6 +83,14 @@ export const KEYS_PAIRING: readonly string[] = [
 ];
 
 export const KEYS_IOS_REPO_SETTINGS: readonly string[] = [
+  "automation_layers_bar_label",
+  "automation_layers_dismiss",
+  "automation_layers_notify",
+  "automation_layers_pending_count",
+  "automation_layers_review",
+  "automation_layers_saved",
+  "automation_layers_saved_pr",
+  "automation_layers_saved_value",
   "native_repo_adopt_later",
   "native_repo_adopted",
   "native_repo_adoption_ready",
@@ -113,6 +121,7 @@ export const KEYS_IOS_REPO_SETTINGS: readonly string[] = [
   "native_repo_more_rules",
   "native_repo_multiple_drain",
   "native_repo_no_leader",
+  "native_repo_no_writer",
   "native_repo_not_shared",
   "native_repo_off",
   "native_repo_offline",

@@ -9172,6 +9172,7 @@
   "native_repo_roles_footer": "Zuständigkeiten stehen in .shepherd/roles.json und speichern in einem eigenen Commit. Ein geschützter Branch kann einen Pull Request erfordern. Leere Werte erben die Maintainer des Repos.",
   "native_repo_roles_review": "Zuständigkeiten prüfen",
   "native_repo_roles_save": "Zuständigkeiten speichern",
+  "native_repo_no_writer": "Kein erreichbarer Rechner kann die Regeln speichern. Deine Änderungen bleiben hier, bis einer online ist.",
   "native_repo_writer": "Commit über {machine}",
   "native_repo_adoption_ready": "{machine}: ruft nach dem Speichern ab, bei einem Regel-PR nach dem Merge",
   "native_repo_merge": "Abweichungen zusammenführen",

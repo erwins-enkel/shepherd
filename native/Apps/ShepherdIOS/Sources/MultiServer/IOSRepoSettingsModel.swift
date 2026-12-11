@@ -60,6 +60,16 @@ final class IOSRepoSettingsModel {
     }
 
     var changes: [RepoProjectDraft.Change] { (try? draft?.changes()) ?? [] }
+
+    /// The sticky footer (#4278): pending rule edits win over the last save's outcome.
+    enum SaveBar: Equatable { case hidden, pending(Int), saved }
+    var saveBar: SaveBar {
+        let count = changes.count
+        if count > 0 { return .pending(count) }
+        return receipt == nil ? .hidden : .saved
+    }
+    /// The saved value of a rule the draft changed, or nil while it is unchanged.
+    func savedValue(_ field: String) -> String? { changes.first { $0.id == field }?.before }
     var writerID: String? {
         project?.machines.first { $0.instanceId == project?.referenceInstanceId && $0.reachable && $0.config != nil }?.instanceId
             ?? project?.machines.first { $0.reachable && $0.config != nil }?.instanceId

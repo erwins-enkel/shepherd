@@ -13237,6 +13237,8 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSChatTests.swift\",\"IOSChatTests\",\"testRenderChatFixture() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSChatTests.swift\",\"IOSChatTests\",\"testImagesWaitForUploadAndFailedRepliesKeepTheMachinePaths() async\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSChatTests.swift\",\"IOSChatTests\",\"testImageOnlyReplyAndLateReplyRetainAttachments() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSChatTests.swift\",\"IOSChatTests\",\"testLateSendSuccessStaysInItsSessionAndKeepsNewInput() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSChatTests.swift\",\"IOSChatTests\",\"testLateSendFailureRestoresDraftAndErrorInItsSession() async\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSChatTests.swift\",\"IOSChatTests\",\"testRemoteQuestionsArePolledAndLateMachineResponsesAreDiscarded() async\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testPresetWritesOnceToOwningRepoAndAdoptsServerResponse() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testFailureRetainsSelectionAndReadOnlyRejectsWrites() async throws\"]",

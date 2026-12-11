@@ -8,6 +8,27 @@ import ShepherdKit
 @MainActor
 @Observable
 final class IOSChatModel {
+    /// Each session's chat for the app's lifetime (#4321): an unsent draft and a send
+    /// already under way survive switching to another session and back.
+    private static var models: [String: IOSChatModel] = [:]
+
+    static func key(profile: String?, host: String?, session: String) -> String {
+        "\(profile ?? ""):\(host ?? ""):\(session)"
+    }
+
+    static func model(for key: String) -> IOSChatModel {
+        if let model = models[key] { return model }
+        let model = IOSChatModel()
+        models[key] = model
+        return model
+    }
+
+    /// Leaving a session: a chat with nothing to keep frees its feed.
+    static func release(_ key: String) {
+        guard let model = models[key], model.draft.isEmpty, !model.sending, !model.sendFailed else { return }
+        models[key] = nil
+    }
+
     var data: SessionMessages?
     var loadFailed = false
     var draft = ""
@@ -103,23 +124,26 @@ final class IOSChatModel {
         }
     }
 
+    /// `isCurrent` gates the start only. The reply belongs to this session, so a late
+    /// result lands here even after the operator moved on: success clears just the text
+    /// it sent (#4321), failure keeps the draft and shows the error in this chat.
     func send(isCurrent: () -> Bool, reply: (String) async throws -> Void,
               now: () -> Int = { Int(Date().timeIntervalSince1970 * 1000) }) async {
         guard isCurrent(), canSend else { return }
-        let text = IOSAttachmentPaste.reply(paths: attachments?.rows.compactMap(\.path) ?? [], draft: draft)
+        let rows = attachments?.rows ?? []
+        let sentDraft = draft
+        let text = IOSAttachmentPaste.reply(paths: rows.compactMap(\.path), draft: sentDraft)
         let at = now()
         sending = true; sendFailed = false
         defer { sending = false }
         do {
             try await reply(text)
-            guard !Task.isCancelled, isCurrent() else { return }
             pending.append(.init(text: text, at: at))
             pending = ChatTimeline.settle(pending, entries: entries)
-            draft = ""
+            if draft == sentDraft { draft = "" }
             clearReveal()
-            for row in attachments?.rows ?? [] { attachments?.remove(row.id) }
+            for row in rows { attachments?.remove(row.id) }
         } catch {
-            guard !Task.isCancelled, isCurrent() else { return }
             sendFailed = true
         }
     }

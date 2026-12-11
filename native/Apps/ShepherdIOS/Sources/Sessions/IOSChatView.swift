@@ -4,8 +4,9 @@ import SwiftUI
 import UIKit
 import PhotosUI
 
-/// Mounted only for the selected Chat tab. The feed and draft live in the detail
-/// so changing tabs retains pending echoes and unsent words without polling offscreen.
+/// Mounted only for the selected Chat tab. The feed and draft live in the session's
+/// `IOSChatModel`, so changing tabs or sessions retains pending echoes and unsent words
+/// without polling offscreen.
 struct IOSChatView: View {
     let session: Session
     var detail: DetailModel? = nil

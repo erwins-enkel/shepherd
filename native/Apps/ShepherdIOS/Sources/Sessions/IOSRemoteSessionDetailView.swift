@@ -8,7 +8,10 @@ struct IOSRemoteSessionDetailView: View {
     let session: Session
     @State private var explaining = false
     @State private var tab: IOSSessionDetailTab = .chat
-    @State private var chat = IOSChatModel()
+    private var chatKey: String {
+        IOSChatModel.key(profile: app.activeProfile?.id.uuidString, host: session.host?.instanceId, session: session.id)
+    }
+    private var chat: IOSChatModel { IOSChatModel.model(for: chatKey) }
     @Environment(AppModel.self) private var app
 
     private var now: Int { Int(Date.now.timeIntervalSince1970 * 1_000) }
@@ -48,7 +51,10 @@ struct IOSRemoteSessionDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $explaining) { explanationSheet }
-        .onDisappear { chat.stopDictation(); chat.attachments?.teardown(); chat.attachments = nil }
+        .onDisappear {
+            chat.stopDictation(); chat.attachments?.teardown(); chat.attachments = nil
+            IOSChatModel.release(chatKey)
+        }
         .accessibilityIdentifier("remote-session-detail")
     }
 

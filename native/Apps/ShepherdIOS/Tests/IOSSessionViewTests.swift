@@ -37,6 +37,21 @@ final class IOSSessionViewTests: XCTestCase {
         XCTAssertGreaterThan(height(expanded: true), collapsed * 3)
     }
 
+    /// #4289: the progress strip wraps its copy at large type instead of truncating it.
+    func testProgressStripWrapsAtLargeType() {
+        let strip = ProgressStripRules.Strip.autoMerge(code: "rebase_cap", operatorOwned: true)
+        let text = ProgressStripRules.text(strip, sha: nil, handedBack: false)
+        func height(_ size: DynamicTypeSize) -> CGFloat {
+            let host = UIHostingController(rootView: IOSProgressStripContent(strip: strip, text: text)
+                .environment(\.dynamicTypeSize, size))
+            host.loadViewIfNeeded()
+            return host.sizeThatFits(in: CGSize(width: 320, height: 2000)).height
+        }
+        let regular = height(.large)
+        XCTAssertGreaterThanOrEqual(regular, 32)
+        XCTAssertGreaterThan(height(.accessibility5), regular * 2)
+    }
+
     func testPhoneMovesLiveLensesAndReposToBottomAndPanelLensesToMenu() {
         for sizeClass: UserInterfaceSizeClass? in [.compact, nil] {
             let layout = IOSSessionListLayout(sizeClass: sizeClass)

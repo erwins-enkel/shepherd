@@ -157,5 +157,72 @@ struct MergeRowRulesTests {
         #expect(MergeRowRules.logsURL(try git(["url": "javascript:alert(1)"])) == nil)
         #expect(MergeRowRules.logsURL(try git()) == nil)
     }
+
+    // MARK: Progress strip (#4289, web bottom-strip.ts)
+
+    func train(_ code: String, session: String = "a") throws -> [Components.Schemas.AutoMergeStatus] {
+        try JSONDecoder().decode([Components.Schemas.AutoMergeStatus].self, from: JSONSerialization.data(withJSONObject: [
+            ["repoPath": "/r", "enabled": true, "state": NSNull(), "detail": NSNull(), "sessionId": NSNull(),
+             "waiting": [["sessionId": session, "code": code]]]]))
+    }
+    func strip(git: GitState? = nil, critic: Bool = false, plan: Bool = false, verdict: ReviewVerdict? = nil,
+               autoAddress: Bool = false, pulse: Bool = false, automation: [Components.Schemas.AutoMergeStatus] = [],
+               handedBack: Bool = false, mergeCard: Bool = false) -> ProgressStripRules.Strip? {
+        ProgressStripRules.strip(sessionID: "a", git: git, criticReviewing: critic, planReviewing: plan, verdict: verdict,
+            autoAddressOn: autoAddress, pulseShown: pulse, automation: automation, handedBack: handedBack, mergeCard: mergeCard)
+    }
+
+    @Test func progressStripKeepsTheWebPriority() throws {
+        let pending = try git(["checks": "pending"])
+        let held = try train("checks_pending")
+        // Review beats pulse, CI and the train; the pulse strip beats CI and the train.
+        #expect(strip(git: pending, critic: true, autoAddress: true, pulse: true, automation: held) == .review(watch: false))
+        #expect(strip(git: pending, plan: true, automation: held) == .review(watch: false))
+        #expect(strip(git: pending, pulse: true, automation: held) == nil)
+        #expect(strip(git: pending, automation: held) == .ci(number: 7))
+        #expect(strip(git: try git(), automation: held) == .autoMerge(code: "checks_pending", operatorOwned: false))
+        #expect(strip(git: try git()) == nil)
+        // CI only for an open PR; the train is per session.
+        #expect(strip(git: try git(["state": "merged", "checks": "pending"])) == nil)
+        #expect(strip(git: try git(), automation: try train("queued", session: "b")) == nil)
+    }
+
+    @Test func progressStripReviewWatchesWhenItsResultCannotLand() throws {
+        #expect(strip(critic: true) == .review(watch: true))
+        #expect(strip(critic: true, autoAddress: true) == .review(watch: false))
+        // A streak at its cap only reports progress.
+        #expect(strip(critic: true, verdict: try verdict("changes_requested"), autoAddress: true) == .review(watch: true))
+    }
+
+    @Test func progressStripNamesWhoOwnsTheTrainHold() throws {
+        #expect(strip(automation: try train("rebase_cap")) == .autoMerge(code: "rebase_cap", operatorOwned: true))
+        #expect(strip(automation: try train("changes_requested")) == .autoMerge(code: "changes_requested", operatorOwned: true))
+        #expect(strip(autoAddress: true, automation: try train("changes_requested"))
+            == .autoMerge(code: "changes_requested", operatorOwned: false))
+        #expect(strip(automation: try train("behind"), handedBack: true) == .autoMerge(code: "behind", operatorOwned: true))
+        // The merge card already names PR Steward's wait: no second line saying the same.
+        #expect(strip(automation: try train("steward_watching"), mergeCard: true) == nil)
+        #expect(strip(automation: try train("steward_watching")) != nil)
+    }
+
+    @Test func progressStripTextReusesTheWebCopy() {
+        #expect(ProgressStripRules.text(.review(watch: true), sha: nil, handedBack: false) == L.t("reviewbanner_watch"))
+        #expect(ProgressStripRules.text(.ci(number: 7), sha: nil, handedBack: false)
+            == L.t("cibanner_running_bare") + " · " + L.t("cibanner_pr", "7"))
+        #expect(ProgressStripRules.text(.autoMerge(code: "queued", operatorOwned: false), sha: nil, handedBack: false)
+            == L.t("automergebanner_shepherd_lead") + " — " + L.t("automergebanner_queued"))
+        #expect(ProgressStripRules.text(.autoMerge(code: "critic_pending", operatorOwned: false), sha: "abcdef123", handedBack: false)
+            .hasSuffix(L.t("automergebanner_critic_pending", "abcdef1")))
+        #expect(ProgressStripRules.text(.autoMerge(code: "behind", operatorOwned: true), sha: nil, handedBack: true)
+            == L.t("automergebanner_operator_lead") + " — " + L.t("automergebanner_handed_back"))
+        // A code this build does not know keeps the lead alone.
+        #expect(ProgressStripRules.text(.autoMerge(code: "future_gate", operatorOwned: false), sha: nil, handedBack: false)
+            == L.t("automergebanner_shepherd_lead"))
+        // Every known code has copy in the catalog.
+        for code in Components.Schemas.MergeWaitCodeKnown.allCases.map(\.rawValue) {
+            let text = ProgressStripRules.text(.autoMerge(code: code, operatorOwned: false), sha: "abc", handedBack: false)
+            #expect(!text.contains("automergebanner_"), "\(code)")
+        }
+    }
 }
 }

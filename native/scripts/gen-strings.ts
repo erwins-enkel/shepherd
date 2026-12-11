@@ -3327,6 +3327,39 @@ export const KEYS_IOS_REVIEW_FEEDBACK: readonly string[] = [
   "tooltip_review_resolve_when_body",
 ];
 
+// iOS review / CI / full auto-merge progress strip on Chat and Terminal (#4289).
+export const KEYS_IOS_PROGRESS_STRIP: readonly string[] = [
+  "automergebanner_approval_pending",
+  "automergebanner_behind",
+  "automergebanner_changes_auto",
+  "automergebanner_changes_manual",
+  "automergebanner_checks_absent",
+  "automergebanner_checks_failed",
+  "automergebanner_checks_pending",
+  "automergebanner_code_review_failed",
+  "automergebanner_code_review_pending",
+  "automergebanner_conflict",
+  "automergebanner_critic_error",
+  "automergebanner_critic_pending",
+  "automergebanner_handed_back",
+  "automergebanner_manual_steps",
+  "automergebanner_merge_backoff",
+  "automergebanner_migrations",
+  "automergebanner_no_ci",
+  "automergebanner_not_mergeable",
+  "automergebanner_operator_lead",
+  "automergebanner_protection_blocked",
+  "automergebanner_queued",
+  "automergebanner_rebase_cap",
+  "automergebanner_shepherd_lead",
+  "automergebanner_signoff",
+  "automergebanner_stacked",
+  "cibanner_pr",
+  "cibanner_running_bare",
+  "reviewbanner_calm",
+  "reviewbanner_watch",
+];
+
 /**
  * The manifest the catalog is generated from. Order here does not reach the
  * output — `build()` sorts before emitting — but is fixed so the concatenation
@@ -3374,6 +3407,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_ORIGIN_FILTER,
   ...KEYS_PROVIDER_HANDOFF,
   ...KEYS_IOS_REVIEW_FEEDBACK,
+  ...KEYS_IOS_PROGRESS_STRIP,
 ];
 
 /**

@@ -736,6 +736,18 @@ final class IOSSessionActionsTests: XCTestCase {
         XCTAssertEqual(own.calls, [])
     }
 
+    /// #4289: the progress strip reads auto-address once per session state, so switching between
+    /// Chat and Terminal (which rebuilds the strip) sends no second request.
+    func testRepoAutoAddressIsReadOncePerSessionState() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        XCTAssertFalse(fixture.state.repoAutoAddress)
+        await fixture.state.loadRepoAutoAddress()
+        await fixture.state.loadRepoAutoAddress()
+        XCTAssertTrue(fixture.state.repoAutoAddress)
+        XCTAssertEqual(fixture.calls, ["repoAutoAddress"])
+    }
+
     func testRenderFixtureImages() async throws {
         let fixture = IOSActionFixture()
         defer { fixture.merge.teardown() }
@@ -1618,6 +1630,7 @@ private final class IOSActionFixture {
             archive: { _, reap in self.reap = reap; try await self.record("archive") },
             reply: { _, text in self.replies.append(text); try await self.record("reply") },
             repoAutopilot: { _ in try await self.record("repoConfig"); return self.repoAutopilotDefault },
+            repoAutoAddress: { _ in try await self.record("repoAutoAddress"); return true },
             hideArtifacts: { _ in try await self.record("hideArtifacts") },
             replace: { _, request in
                 self.replaceRequest = request; try await self.record("replace"); return self.session

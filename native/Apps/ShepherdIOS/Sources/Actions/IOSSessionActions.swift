@@ -151,6 +151,8 @@ struct IOSActionOperations {
     var repoAutopilot: (String) async throws -> Bool = { _ in false }
     /// The repo's `claudeShipStewardDefer` rule (#4146, iOS #4189).
     var repoStewardDefer: (String) async throws -> Bool = { _ in false }
+    /// The repo's auto-address rule: whether a critic's findings are steered into the agent (#4289).
+    var repoAutoAddress: (String) async throws -> Bool = { _ in false }
     /// "Hide for this session" for the artifact rows (#3879): server state, so it holds on every client.
     var hideArtifacts: (String) async throws -> Void = { _ in }
 
@@ -180,6 +182,7 @@ struct IOSActionOperations {
             reply: { try await client.replySession(id: $0, text: $1) },
             repoAutopilot: { try await client.getRepoConfig(repo: $0).autopilotEnabled },
             repoStewardDefer: { try await client.getRepoConfig(repo: $0).claudeShipStewardDefer },
+            repoAutoAddress: { try await client.getRepoConfig(repo: $0).autoAddressEnabled },
             hideArtifacts: { try await store.hideArtifacts(id: $0) },
             replace: { id, choice in
                 let session = try await client.replaceSessionAgent(id: id, choice: choice)
@@ -269,6 +272,9 @@ final class IOSSessionActionState {
     private(set) var repoAutopilot: Bool?
     /// `repoConfig.claudeShipStewardDeferOn`: false until the repo config is read.
     private(set) var repoStewardDefer = false
+    /// `repoConfig.autoAddress`: false until the repo config is read, as on the web.
+    private(set) var repoAutoAddress = false
+    private var repoAutoAddressRequested = false
     private(set) var steerLog: [Components.Schemas.SteerLogEntry] = []
     var restartConfirmation: String?
     private var restarting: (job: String, at: Date)?
@@ -858,6 +864,17 @@ final class IOSSessionActionState {
               let value = try? await operations.repoStewardDefer(session.repoPath),
               readSession()?.id == session.id else { return }
         repoStewardDefer = value
+    }
+
+    /// Reads the repo's auto-address rule once per session state, so tab switches send nothing new.
+    func loadRepoAutoAddress() async {
+        guard !repoAutoAddressRequested, let session = readSession() else { return }
+        repoAutoAddressRequested = true
+        guard let value = try? await operations.repoAutoAddress(session.repoPath) else {
+            repoAutoAddressRequested = false
+            return
+        }
+        if readSession()?.id == session.id { repoAutoAddress = value }
     }
 
     /// Reads the repo default once, only for a session that has no override of its own.

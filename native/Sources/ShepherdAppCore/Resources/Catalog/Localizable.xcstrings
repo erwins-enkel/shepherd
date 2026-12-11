@@ -2232,6 +2232,432 @@
         }
       }
     },
+    "automergebanner_approval_pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Claude-Approvals-Check wartet auf eine menschliche Freigabe. Gib auf GitHub frei"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the Claude Approvals check waits on a human approval. Approve it on GitHub"
+          }
+        }
+      }
+    },
+    "automergebanner_behind": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Branch liegt hinter der Basis — Shepherd stößt einen Rebase an"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the branch is behind its base — Shepherd steers a rebase"
+          }
+        }
+      }
+    },
+    "automergebanner_changes_auto": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Kritiker fand Punkte — der Agent arbeitet sie ab"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the critic found issues — the agent is addressing them"
+          }
+        }
+      }
+    },
+    "automergebanner_changes_manual": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Kritiker fand Punkte. Schick sie an den Agenten oder merge selbst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the critic found issues. Send them to the agent or merge yourself"
+          }
+        }
+      }
+    },
+    "automergebanner_checks_absent": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "seit 10 Minuten keine Checks — CI läuft für diesen PR offenbar nicht. Ohne CI mergen oder einen Commit pushen, der sie auslöst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no checks reported for 10 minutes — CI apparently doesn't run for this PR. Merge without CI or push a commit that triggers it"
+          }
+        }
+      }
+    },
+    "automergebanner_checks_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI ist rot — Autopilot lässt den Agenten nachbessern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI is red — autopilot has the agent fix it"
+          }
+        }
+      }
+    },
+    "automergebanner_checks_pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wartet auf grüne CI"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for CI to go green"
+          }
+        }
+      }
+    },
+    "automergebanner_code_review_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Claude-Code-Review-Check ist fehlgeschlagen — ein Push, der ihn behebt, startet das Review neu"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the Claude Code Review check failed — a push that addresses it re-runs the review"
+          }
+        }
+      }
+    },
+    "automergebanner_code_review_pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wartet auf den Claude-Code-Review-Check"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for the Claude Code Review check"
+          }
+        }
+      }
+    },
+    "automergebanner_conflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Branch hat Konflikte mit der Basis — Shepherd stößt einen Rebase an"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the branch conflicts with its base — Shepherd steers a rebase"
+          }
+        }
+      }
+    },
+    "automergebanner_critic_error": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Kritiker lieferte kein Urteil. Starte ihn neu oder merge selbst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the critic returned no verdict. Re-run it or merge yourself"
+          }
+        }
+      }
+    },
+    "automergebanner_critic_pending": {
+      "comment": "%1$@ = sha",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wartet auf einen Kritikerlauf für %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for a critic run on %1$@"
+          }
+        }
+      }
+    },
+    "automergebanner_handed_back": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autopilot hat pausiert und die Sitzung an dich übergeben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "autopilot paused and handed this session back to you"
+          }
+        }
+      }
+    },
+    "automergebanner_manual_steps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bestätige die manuellen Schritte im PR"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "acknowledge the manual steps in the PR"
+          }
+        }
+      }
+    },
+    "automergebanner_merge_backoff": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Merge schlug mehrfach fehl. Prüf den PR"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "merging failed repeatedly. Check the PR"
+          }
+        }
+      }
+    },
+    "automergebanner_migrations": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der PR ändert Datenbank-Migrationen. Merge ihn von Hand"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the PR touches database migrations. Merge it by hand"
+          }
+        }
+      }
+    },
+    "automergebanner_no_ci": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in diesem Repo läuft kein Workflow bei Pull Requests, also hat niemand den PR geprüft. Richte CI ein, schalte „Ohne CI mergen“ ein oder merge selbst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no workflow in this repo runs on pull requests, so nothing checked the PR. Add CI, turn on “Merge without CI”, or merge yourself"
+          }
+        }
+      }
+    },
+    "automergebanner_not_mergeable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wartet, bis der Forge den PR als mergebar meldet"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waiting for the forge to report the PR mergeable"
+          }
+        }
+      }
+    },
+    "automergebanner_operator_lead": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voll-Auto-Merge wartet auf dich"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full auto-merge is waiting for you"
+          }
+        }
+      }
+    },
+    "automergebanner_protection_blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der Branch-Schutz blockiert den Merge, etwa eine nötige Freigabe. Gib frei oder merge selbst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "branch protection blocks the merge, e.g. a required approval. Approve it or merge yourself"
+          }
+        }
+      }
+    },
+    "automergebanner_queued": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in der Merge-Queue — GitHub merged ihn, sobald die CI der Queue grün ist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in the merge queue — GitHub merges it once the queue's CI passes"
+          }
+        }
+      }
+    },
+    "automergebanner_rebase_cap": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "das Rebase-Budget ist aufgebraucht. Rebase selbst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the rebase budget is used up. Rebase yourself"
+          }
+        }
+      }
+    },
+    "automergebanner_shepherd_lead": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voll-Auto-Merge — Shepherd merged diesen PR selbst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full auto-merge — Shepherd merges this PR itself"
+          }
+        }
+      }
+    },
+    "automergebanner_signoff": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der PR braucht eine Freigabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the PR needs sign-off"
+          }
+        }
+      }
+    },
+    "automergebanner_stacked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "der PR gehört zu einem Stack. Merge ihn aus dem Backlog"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the PR is part of a stack. Land it from the Backlog"
+          }
+        }
+      }
+    },
     "automergebanner_steward_behind": {
       "extractionState": "manual",
       "localizations": {
@@ -3408,6 +3834,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unlocks"
+          }
+        }
+      }
+    },
+    "cibanner_pr": {
+      "comment": "%1$@ = number",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PR #%1$@"
+          }
+        }
+      }
+    },
+    "cibanner_running_bare": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI läuft"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI is running"
           }
         }
       }
@@ -44242,6 +44703,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Retry halted"
+          }
+        }
+      }
+    },
+    "reviewbanner_calm": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Überprüfung läuft — sie steuert diese Sitzung, sobald sie fertig ist. Warte mit dem Tippen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A review is running — it will steer this session when it finishes. Wait before typing."
+          }
+        }
+      }
+    },
+    "reviewbanner_watch": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kritiker prüft diesen PR — Befunde landen am PR, hier wird nichts eingefügt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The critic is reviewing this PR — its findings go to the PR, nothing is pasted here."
           }
         }
       }

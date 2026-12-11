@@ -59,7 +59,7 @@
     "@types/node": "^26.6.11",
     "@types/web-push": "^3.6.4",
     "eslint": "^10.16.0",
-    "eslint-plugin-jsdoc": "^65.7.4",
+    "eslint-plugin-jsdoc": "^65.7.5",
     "eslint-plugin-svelte": "^3.24.1",
     "github-slugger": "^2.0.0",
     "globals": "^17.15.0",

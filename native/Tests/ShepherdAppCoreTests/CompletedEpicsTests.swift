@@ -200,6 +200,33 @@ struct CompletedEpicCardTests {
         ])
     }
 
+    /// #3874: while Shepherd prepares, checks, retries, repairs or lands, the card is alive — one
+    /// running landing step and a "Shepherd is on it" chip; the operator's turns and landed are not.
+    @Test func onlyAWorkingCardRunsItsLandingStep() throws {
+        let working: [[String: Any?]] = [
+            ["landingState": "pending", "landingPrNumber": NSNull()], ["landingChecks": "pending"],
+            ["landingRepairing": true],
+            ["landingChecks": "failure", "landingCiAutomation": F.automation(reruns: "running", repair: "pending")],
+        ]
+        for fields in working {
+            let card = CompletedEpicCard(try F.epic(fields), now: now)
+            #expect(card.isWorking, "\(fields)")
+            #expect(card.turnLabel == L.t("integrated_epics_turn_nothing"), "\(fields)")
+            #expect(card.steps.map(\.marker) == [.done, .done, .running, .open], "\(fields)")
+        }
+        let ready = try F.epic(["landingReady": true])
+        #expect(CompletedEpicCard(ready, now: now, landing: true).isWorking)
+        let idle: [[String: Any?]] = [
+            ["landingChecks": "failure", "landingCiAutomation": F.automation(reruns: "done", repair: "done")],
+            ["landingMergeable": false], ["landingReady": true], ["landingState": "merged"],
+        ]
+        for fields in idle {
+            let card = CompletedEpicCard(try F.epic(fields), now: now)
+            #expect(!card.isWorking, "\(fields)")
+            #expect(!card.steps.contains { $0.marker == .running }, "\(fields)")
+        }
+    }
+
     @Test func everyCardStringResolves() throws {
         let situations: [[String: Any?]] = [
             ["landingState": "pending"], ["landingChecks": "pending"], ["landingRepairing": true],

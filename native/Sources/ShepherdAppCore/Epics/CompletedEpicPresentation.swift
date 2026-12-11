@@ -202,6 +202,10 @@ public struct CompletedEpicCard: Identifiable, Sendable {
     public let expandLabel: String
     public let collapseLabel: String
 
+    /// Nobody's turn means Shepherd is acting (preparing, checking, retrying, repairing, landing):
+    /// the card shows that it is alive instead of a static chip (#3874).
+    public var isWorking: Bool { status.turn == .nothingToDo }
+
     public init(_ epic: CompletedEpic, now: Int, landing: Bool = false) {
         let status = CompletedEpicStatus(epic, landing: landing)
         let parent = epic.parentIssueNumber

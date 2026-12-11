@@ -12131,6 +12131,74 @@
         }
       }
     },
+    "herd_group_aria": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessions gruppieren nach"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group sessions by"
+          }
+        }
+      }
+    },
+    "herd_group_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppieren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group"
+          }
+        }
+      }
+    },
+    "herd_group_repo": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo"
+          }
+        }
+      }
+    },
+    "herd_group_stage": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phase"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stage"
+          }
+        }
+      }
+    },
     "herd_help_active": {
       "extractionState": "manual",
       "localizations": {
@@ -12631,6 +12699,144 @@
         }
       }
     },
+    "herd_repo_actions_scope": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Repos"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All repos"
+          }
+        }
+      }
+    },
+    "herd_repo_count_aria": {
+      "comment": "%1$@ = status, %2$@ = count, %3$@ = repo",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@ in %3$@; nur diese Sessions anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@ in %3$@; show only these sessions"
+          }
+        }
+      }
+    },
+    "herd_repo_count_tip_blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents, die auf deine Antwort warten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents waiting on your answer."
+          }
+        }
+      }
+    },
+    "herd_repo_count_tip_clear": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hebt den Filter auf und zeigt wieder alle Sessions."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clears the filter and shows every session again."
+          }
+        }
+      }
+    },
+    "herd_repo_count_tip_filter": {
+      "comment": "%1$@ = status",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt nur Sessions mit Status %1$@, in jedem Repo."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows only %1$@ sessions, in every repo."
+          }
+        }
+      }
+    },
+    "herd_repo_count_tip_idle": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents in Ruhe, ohne grünen PR, der auf deinen Merge wartet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents resting, with no green PR waiting for your merge."
+          }
+        }
+      }
+    },
+    "herd_repo_count_tip_merge": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grüne PRs, die auf deinen Merge warten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Green PRs waiting for your merge."
+          }
+        }
+      }
+    },
+    "herd_repo_count_tip_running": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents, die gerade arbeiten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agents working right now."
+          }
+        }
+      }
+    },
     "herd_repo_filter_empty": {
       "comment": "%1$@ = repo",
       "extractionState": "manual",
@@ -12645,6 +12851,24 @@
           "stringUnit": {
             "state": "translated",
             "value": "No agents for %1$@."
+          }
+        }
+      }
+    },
+    "herd_repo_in_groups_above": {
+      "comment": "%1$@ = count",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in Gruppen oben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in groups above"
           }
         }
       }
@@ -12783,6 +13007,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "Working"
+          }
+        }
+      }
+    },
+    "herd_stage_name_waiting_merger": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten auf Merge"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting on merge"
+          }
+        }
+      }
+    },
+    "herd_stage_name_waiting_reviewer": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten auf Review"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting on review"
+          }
+        }
+      }
+    },
+    "herd_status_chip_aria": {
+      "comment": "%1$@ = status",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@-Filter aktiv; alle Sessions anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ filter active; show all sessions"
+          }
+        }
+      }
+    },
+    "herd_status_filter_empty": {
+      "comment": "%1$@ = status",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerade keine Sessions mit Status %1$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No %1$@ sessions right now."
+          }
+        }
+      }
+    },
+    "herd_status_repo_filter_empty": {
+      "comment": "%1$@ = status, %2$@ = repo",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Sessions mit Status %1$@ für %2$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No %1$@ sessions for %2$@."
           }
         }
       }
@@ -50564,6 +50876,23 @@
         }
       }
     },
+    "topbar_blocked_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocked"
+          }
+        }
+      }
+    },
     "topbar_held_badge": {
       "comment": "%1$@ = count",
       "extractionState": "manual",
@@ -50770,6 +51099,40 @@
         }
       }
     },
+    "topbar_idle_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inaktiv"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Idle"
+          }
+        }
+      }
+    },
+    "topbar_merge_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge"
+          }
+        }
+      }
+    },
     "topbar_settings_aria": {
       "extractionState": "manual",
       "localizations": {
@@ -50783,6 +51146,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "settings"
+          }
+        }
+      }
+    },
+    "topbar_tally_status_aria": {
+      "comment": "%1$@ = status, %2$@ = count",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@; nur diese Sessions anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ %2$@; show only these sessions"
+          }
+        }
+      }
+    },
+    "topbar_working_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiv"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busy"
           }
         }
       }

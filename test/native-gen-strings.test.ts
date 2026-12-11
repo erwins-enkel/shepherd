@@ -54,10 +54,27 @@ import {
   KEYS_PROVIDER_HANDOFF,
   KEYS_IOS_REVIEW_FEEDBACK,
   KEYS_IOS_PR_BADGE,
+  KEYS_IOS_HERD_REPO_LAYOUT,
   placeholderOrder,
 } from "../native/scripts/gen-strings";
 
 describe("gen-strings core resources", () => {
+  test("iOS herd repo layout reuses web copy and preserves placeholder order", () => {
+    const outputs = buildOutputs();
+    for (const locale of ["en", "de"]) {
+      const resources = Object.entries(outputs).find(([path]) =>
+        path.endsWith(`${locale}.lproj/Localizable.strings`),
+      )![1];
+      for (const key of KEYS_IOS_HERD_REPO_LAYOUT) {
+        expect(resources).toContain(`"${key}" = `);
+      }
+      const aria = resources.split("\n").find((line) => line.startsWith('"herd_repo_count_aria"'))!;
+      expect(aria).toContain("%1$@");
+      expect(aria).toContain("%2$@");
+      expect(aria).toContain("%3$@");
+      expect(aria).not.toContain("{status}");
+    }
+  });
   test("Keychain access notices reach both native locale resources", () => {
     const outputs = buildOutputs();
     for (const locale of ["en", "de"]) {
@@ -301,6 +318,7 @@ describe("gen-strings manifest", () => {
     KEYS_PROVIDER_HANDOFF,
     KEYS_IOS_REVIEW_FEEDBACK,
     KEYS_IOS_PR_BADGE,
+    KEYS_IOS_HERD_REPO_LAYOUT,
   ];
 
   test("iOS ended-session overlay reuses the web resume and reconnect copy", () => {

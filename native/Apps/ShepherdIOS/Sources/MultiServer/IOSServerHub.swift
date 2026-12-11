@@ -48,6 +48,13 @@ final class IOSServerHub {
     var selectedRepos: Set<String> = []
     /// The herd's origin filter (#3999); nil lists every origin.
     var originFilter: IOSSessionOrigin?
+    var statusFilter: IOSHerdStatus?
+    var herdLayout: IOSHerdLayout = .stage {
+        didSet { defaults.set(herdLayout.rawValue, forKey: IOSHerdLayout.defaultsKey) }
+    }
+    var collapsedRepos: Set<String> = [] {
+        didSet { defaults.set(try? JSONEncoder().encode(collapsedRepos.sorted()), forKey: IOSHerdLayout.collapsedKey) }
+    }
     var collapsedStages: Set<HerdStage> = []
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let makeModel: (UUID) -> AppModel
@@ -73,6 +80,9 @@ final class IOSServerHub {
         self.defaults = defaults
         self.catalogue = catalogue
         self.makeModel = makeModel
+        herdLayout = defaults.string(forKey: IOSHerdLayout.defaultsKey).flatMap(IOSHerdLayout.init(rawValue:)) ?? .stage
+        collapsedRepos = Set((try? JSONDecoder().decode([String].self,
+            from: defaults.data(forKey: IOSHerdLayout.collapsedKey) ?? Data())) ?? [])
         let saved: [UUID]
         if let raw = defaults.array(forKey: Self.connectedKey) as? [String] {
             saved = raw.compactMap(UUID.init(uuidString:))
@@ -405,6 +415,10 @@ final class IOSServerHub {
     func toggleRepo(_ paths: Set<String>) { selectedRepos = selectedRepos == paths ? [] : paths }
     /// Picking the active origin chip again clears the filter, as on the web.
     func pickOrigin(_ origin: IOSSessionOrigin?) { originFilter = originFilter == origin ? nil : origin }
+    func pickStatus(_ status: IOSHerdStatus?) { statusFilter = statusFilter == status ? nil : status }
+    func toggleRepoCollapsed(_ key: String) {
+        if !collapsedRepos.insert(key).inserted { collapsedRepos.remove(key) }
+    }
     func toggleCollapsed(_ stage: HerdStage) {
         if !collapsedStages.insert(stage).inserted { collapsedStages.remove(stage) }
     }

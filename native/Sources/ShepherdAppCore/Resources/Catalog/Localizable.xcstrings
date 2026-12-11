@@ -10352,6 +10352,40 @@
         }
       }
     },
+    "gitrail_merge_blocked_review_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Kritiker konnte diesen Stand nicht prüfen. Prüfe ihn erneut, bevor du mergst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The critic could not review this head. Re-review it before merging."
+          }
+        }
+      }
+    },
+    "gitrail_merge_blocked_reviewing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kritikerprüfung läuft noch. Warte auf ihr Ergebnis."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The critic review is still in progress. Wait for its result."
+          }
+        }
+      }
+    },
     "gitrail_ready": {
       "extractionState": "manual",
       "localizations": {
@@ -42266,6 +42300,41 @@
         }
       }
     },
+    "prrow_fact_critic_error_exhausted": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kritiker technisch fehlgeschlagen – automatische Versuche ausgeschöpft"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "critic failed technically — automatic retries used up"
+          }
+        }
+      }
+    },
+    "prrow_fact_critic_error_retry": {
+      "comment": "%1$@ = time, %2$@ = attempt, %3$@ = cap",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kritiker technisch fehlgeschlagen – neuer automatischer Versuch um %1$@ (%2$@/%3$@)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "critic failed technically — retrying automatically at %1$@ (%2$@/%3$@)"
+          }
+        }
+      }
+    },
     "prrow_fact_critic_reviewed": {
       "extractionState": "manual",
       "localizations": {
@@ -42654,6 +42723,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protected"
+          }
+        }
+      }
+    },
+    "prrow_state_review_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review fehlgeschlagen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review failed"
+          }
+        }
+      }
+    },
+    "prrow_state_reviewing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überprüfung läuft"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review in progress"
           }
         }
       }

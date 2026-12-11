@@ -778,8 +778,8 @@ final class IOSSessionActionsTests: XCTestCase {
         try render(IOSActionFeedback(error: L.t("recap_regenerate_failed"), busy: true, rendersStaticFixture: true), "progress-error", height: 250)
         try render(IOSActionFeedback(note: .success(L.t("prbadge_merged_toast", "42"))), "merge-success", height: 200)
         fixture.state.dismiss()
-        func card(_ git: GitState, canMerge: Bool = true, alive: Bool? = nil) -> some View {
-            IOSMergeCard(session: fixture.session, state: fixture.state, git: git, verdict: nil, reviewing: false,
+        func card(_ git: GitState, canMerge: Bool = true, alive: Bool? = nil, verdict: ReviewVerdict? = nil) -> some View {
+            IOSMergeCard(session: fixture.session, state: fixture.state, git: git, verdict: verdict, reviewing: false,
                 canMerge: canMerge, alive: alive, rendersStaticFixture: true)
         }
         let ready = try IOSActionFixture.decodeGit(extra: ["mergeGate": NSNull(), "mergeStateStatus": "clean"])
@@ -790,6 +790,18 @@ final class IOSSessionActionsTests: XCTestCase {
             "merge-card-ci-failed", height: 160)
         try render(card(try IOSActionFixture.decodeGit(extra: ["mergeGate": NSNull(), "mergeStateStatus": "behind"])), "merge-card-behind", height: 160)
         try render(card(try IOSActionFixture.decodeGit(extra: ["mergeStateStatus": "clean"])), "merge-card-takeover", height: 160)
+        // #4324: a technical critic failure on the current head locks Merge and shows the server's retry state.
+        func criticError(_ extra: [String: Any]) throws -> ReviewVerdict {
+            var payload: [String: Any] = ["sessionId": fixture.session.id, "headSha": "fresh-head", "decision": "error",
+                "summary": "", "body": "", "findings": [], "addressRound": 0, "addressCap": 3, "finalRoundPending": false,
+                "finalRoundTimeoutMs": 0, "updatedAt": 1]
+            payload.merge(extra) { $1 }
+            return try JSONDecoder().decode(ReviewVerdict.self, from: JSONSerialization.data(withJSONObject: payload))
+        }
+        try render(card(ready, verdict: try criticError(["errorRound": 1, "autoRetryAt": 1_800_000_000_000])),
+            "merge-card-critic-retry", height: 200)
+        try render(card(ready, verdict: try criticError(["errorRound": 3, "autoRetryAt": NSNull()])),
+            "merge-card-critic-exhausted", height: 200)
         fixture.writable = false
         try render(card(ready, canMerge: false), "merge-card-read-only", height: 200)
         // #3718: the next step in the main slot.

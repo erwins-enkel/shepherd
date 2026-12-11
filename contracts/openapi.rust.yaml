@@ -5379,6 +5379,13 @@ components:
           description: Absent ⇒ false. The operator took this rework over by hand.
         url:
           type: string
+        errorRound:
+          type: integer
+          description: Consecutive technical critic failures on this head; the retry budget is addressCap. Absent on older servers.
+        autoRetryAt:
+          type: integer
+          nullable: true
+          description: Epoch ms of the server's automatic same-head retry after a technical failure. Null/absent ⇒ none scheduled (a real verdict, or the budget is spent).
         updatedAt:
           type: integer
     ReviewVerdictMap:

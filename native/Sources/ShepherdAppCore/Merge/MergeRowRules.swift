@@ -7,7 +7,7 @@ import ShepherdKit
 public enum MergeRowRules {
     /// Every kind but `ready` locks Merge and names its reason.
     public enum Kind: String, Sendable {
-        case merging, draft, conflict, behind, ciFailed, ciRunning, noChecks, protected, ready, merged
+        case merging, draft, conflict, behind, ciFailed, ciRunning, noChecks, protected, reviewing, reviewFailed, ready, merged
     }
 
     public enum Tone: String, Sendable { case ok, pending, fail }
@@ -29,9 +29,11 @@ public enum MergeRowRules {
         (git?.state.known == .open || git?.state.known == .merged) && git?.number != nil
     }
 
-    /// `prRowStatus`: merging wins, then draft/conflict/behind, then CI, then branch protection.
+    /// `prRowStatus`: merging wins, then draft/conflict/behind, then CI, then branch protection,
+    /// then a running critic and a critic that failed technically on this head (#4324,
+    /// `criticFailed`: that head is unreviewed, so it never reads as ready).
     /// Stricter than the merge gate elsewhere: any failing or pending check locks Merge here.
-    public static func kind(_ git: GitState, merging: Bool) -> Kind {
+    public static func kind(_ git: GitState, merging: Bool, reviewing: Bool = false, criticFailed: Bool = false) -> Kind {
         if git.state.known == .merged { return .merged }
         if merging || git.inMergeQueue == true { return .merging }
         let block = HerdClassifier.prReadinessBlock(git)
@@ -44,7 +46,28 @@ public enum MergeRowRules {
         if git.checks.known == .failure { return .ciFailed }
         if git.checks.known == .pending { return .ciRunning }
         if awaitsChecks(git) { return .noChecks }
-        return block == .blocked ? .protected : .ready
+        if block == .blocked { return .protected }
+        if reviewing { return .reviewing }
+        return criticFailed ? .reviewFailed : .ready
+    }
+
+    /// `criticRetry` (#4049): a technically failed critic's automatic same-head retry, as the
+    /// server scheduled it. `at` is the next attempt (nil = none scheduled); `attempt`/`cap` are
+    /// the failures so far and the budget. The client never schedules a retry itself.
+    public struct CriticRetry: Equatable, Sendable {
+        public let at: Date?
+        public let attempt: Int
+        public let cap: Int
+    }
+
+    /// The retry state of a technical critic failure on the current head, or nil when there is
+    /// none — an error on another head does not count. Older servers send neither `errorRound`
+    /// nor `autoRetryAt`: the failure still counts, with no retry known.
+    public static func criticRetry(_ verdict: ReviewVerdict?, headSha: String?) -> CriticRetry? {
+        guard let verdict, verdict.decision.known == .error, let headSha, !headSha.isEmpty,
+              verdict.headSha == headSha else { return nil }
+        return .init(at: verdict.autoRetryAt.map { Date(timeIntervalSince1970: Double($0) / 1000) },
+                     attempt: verdict.errorRound ?? 0, cap: verdict.addressCap)
     }
 
     /// `awaitsChecks` (#3831): a GitHub PR in a repo with PR CI that reports no checks at all —
@@ -66,6 +89,8 @@ public enum MergeRowRules {
         case .ciRunning: L.t("gitrail_merge_blocked_pending")
         case .noChecks: L.t("gitrail_merge_blocked_no_checks")
         case .protected: L.t("gitrail_merge_blocked_protected")
+        case .reviewing: L.t("gitrail_merge_blocked_reviewing")
+        case .reviewFailed: L.t("gitrail_merge_blocked_review_failed")
         case .ready, .merged: nil
         }
     }
@@ -81,6 +106,8 @@ public enum MergeRowRules {
         case .ciRunning: L.t("prrow_state_ci_running")
         case .noChecks: L.t("prrow_state_no_checks")
         case .protected: L.t("prrow_state_protected")
+        case .reviewing: L.t("prrow_state_reviewing")
+        case .reviewFailed: L.t("prrow_state_review_failed")
         case .ready: L.t("gitrail_ready_to_merge")
         case .merged: L.t("prrow_state_merged")
         }
@@ -91,7 +118,8 @@ public enum MergeRowRules {
     /// critic fact is left out too: iOS does not know whether the repo runs the critic.
     public static func facts(_ git: GitState, verdict: ReviewVerdict?, reviewing: Bool, base: String) -> [Fact] {
         if git.state.known == .merged { return [] }
-        return [ciFact(git), criticFact(verdict, reviewing: reviewing), baseFact(git, base: base), conflictFact(git)]
+        let retry = criticRetry(verdict, headSha: git.headSha)
+        return [ciFact(git), criticFact(verdict, reviewing: reviewing, retry: retry), baseFact(git, base: base), conflictFact(git)]
             .compactMap { $0 }
     }
 
@@ -214,14 +242,24 @@ public enum MergeRowRules {
         }
     }
 
-    private static func criticFact(_ verdict: ReviewVerdict?, reviewing: Bool) -> Fact? {
+    private static func criticFact(_ verdict: ReviewVerdict?, reviewing: Bool, retry: CriticRetry?) -> Fact? {
         if reviewing { return .init(id: .critic, tone: .pending, text: L.t("prrow_fact_critic_reviewing")) }
         guard let verdict else { return nil }
         switch verdict.decision.known {
         case .commented: return .init(id: .critic, tone: .ok, text: L.t("prrow_fact_critic_reviewed"))
         case .changesRequested: return .init(id: .critic, tone: .fail, text: L.t("prrow_fact_critic_changes"))
-        default: return .init(id: .critic, tone: .fail, text: L.t("prrow_fact_critic_error"))
+        default: return .init(id: .critic, tone: .fail, text: criticErrorText(retry))
         }
+    }
+
+    /// `criticErrorText`: a scheduled retry names its time and attempt; a spent budget says so.
+    static func criticErrorText(_ retry: CriticRetry?) -> String {
+        if let retry, let at = retry.at {
+            return L.t("prrow_fact_critic_error_retry", at.formatted(date: .omitted, time: .shortened),
+                       String(retry.attempt), String(retry.cap))
+        }
+        if let retry, retry.attempt >= retry.cap { return L.t("prrow_fact_critic_error_exhausted") }
+        return L.t("prrow_fact_critic_error")
     }
 
     private static func baseFact(_ git: GitState, base: String) -> Fact? {

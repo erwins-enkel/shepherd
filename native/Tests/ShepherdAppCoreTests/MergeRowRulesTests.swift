@@ -165,6 +165,52 @@ struct MergeRowRulesTests {
             merging: false) == .noChecks)
     }
 
+    func errorVerdict(head: String = "h", _ extra: [String: Any] = [:]) throws -> ReviewVerdict {
+        var payload: [String: Any] = ["sessionId": "a", "headSha": head, "decision": "error", "summary": "", "body": "",
+            "findings": [], "addressRound": 0, "addressCap": 3, "finalRoundPending": false, "finalRoundTimeoutMs": 0, "updatedAt": 1]
+        payload.merge(extra) { $1 }
+        return try JSONDecoder().decode(ReviewVerdict.self, from: JSONSerialization.data(withJSONObject: payload))
+    }
+
+    /// #4324 (web #4049): a technical critic error on the current head locks Merge; one on an
+    /// older head does not.
+    @Test func currentHeadCriticErrorLocksMerge() throws {
+        let clean = try git(["headSha": "h", "mergeStateStatus": "clean"])
+        let failed = MergeRowRules.criticRetry(try errorVerdict(), headSha: "h") != nil
+        #expect(failed)
+        #expect(MergeRowRules.kind(clean, merging: false, criticFailed: failed) == .reviewFailed)
+        #expect(MergeRowRules.blockedText(.reviewFailed) == L.t("gitrail_merge_blocked_review_failed"))
+        #expect(MergeRowRules.label(.reviewFailed, base: "main") == L.t("prrow_state_review_failed"))
+        #expect(MergeRowRules.criticRetry(try errorVerdict(head: "old"), headSha: "h") == nil)
+        #expect(MergeRowRules.criticRetry(try verdict("commented"), headSha: "h") == nil)
+        #expect(MergeRowRules.criticRetry(try errorVerdict(), headSha: nil) == nil)
+        // A running review wins over the old failure; CI and protection win over both.
+        #expect(MergeRowRules.kind(clean, merging: false, reviewing: true, criticFailed: true) == .reviewing)
+        #expect(MergeRowRules.blockedText(.reviewing) == L.t("gitrail_merge_blocked_reviewing"))
+        #expect(MergeRowRules.kind(try git(["headSha": "h", "checks": "failure"]), merging: false, criticFailed: true) == .ciFailed)
+        #expect(MergeRowRules.kind(try git(["mergeStateStatus": "blocked"]), merging: false, criticFailed: true) == .protected)
+        #expect(MergeRowRules.kind(clean, merging: false) == .ready)
+    }
+
+    /// The server's retry state, never the client's own schedule; older servers send no retry fields.
+    @Test func criticErrorFactShowsTheServerRetry() throws {
+        let clean = try git(["headSha": "h", "mergeStateStatus": "clean"])
+        func critic(_ v: ReviewVerdict) -> String? {
+            MergeRowRules.facts(clean, verdict: v, reviewing: false, base: "main").first { $0.id == .critic }?.text
+        }
+        let at = 1_800_000_000_000
+        let retry = try #require(MergeRowRules.criticRetry(try errorVerdict(["errorRound": 1, "autoRetryAt": at]), headSha: "h"))
+        #expect(retry == .init(at: Date(timeIntervalSince1970: 1_800_000_000), attempt: 1, cap: 3))
+        #expect(critic(try errorVerdict(["errorRound": 1, "autoRetryAt": at])) == L.t("prrow_fact_critic_error_retry",
+            Date(timeIntervalSince1970: 1_800_000_000).formatted(date: .omitted, time: .shortened), "1", "3"))
+        #expect(critic(try errorVerdict(["errorRound": 3, "autoRetryAt": NSNull()])) == L.t("prrow_fact_critic_error_exhausted"))
+        #expect(critic(try errorVerdict()) == L.t("prrow_fact_critic_error"))
+        #expect(critic(try errorVerdict(head: "old", ["errorRound": 1, "autoRetryAt": at])) == L.t("prrow_fact_critic_error"))
+        #expect(critic(try verdict("commented")) == L.t("prrow_fact_critic_reviewed"))
+        #expect(MergeRowRules.facts(clean, verdict: nil, reviewing: true, base: "main").first { $0.id == .critic }?.text
+            == L.t("prrow_fact_critic_reviewing"))
+    }
+
     @Test func noCiReposAndOtherForgesKeepNoneAsNoCI() throws {
         for extra: [String: Any] in [["kind": "github", "noCi": true], ["kind": "gitea"], ["kind": "local"]] {
             let none = try git(extra.merging(["checks": "none"]) { $1 })

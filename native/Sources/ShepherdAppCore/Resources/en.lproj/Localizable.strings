@@ -601,6 +601,8 @@
 "gitrail_merge_blocked_no_checks" = "Merge unavailable: CI reported no checks for this head.";
 "gitrail_merge_blocked_pending" = "Merge unavailable: CI is still running.";
 "gitrail_merge_blocked_protected" = "Merge blocked: required checks or reviews aren't satisfied — see the PR.";
+"gitrail_merge_blocked_review_failed" = "The critic could not review this head. Re-review it before merging.";
+"gitrail_merge_blocked_reviewing" = "The critic review is still in progress. Wait for its result.";
 "gitrail_ready" = "Ready";
 "gitrail_ready_aria" = "Toggle ready to merge";
 "gitrail_ready_off_title" = "Mark ready to merge (no further action needed)";
@@ -2457,6 +2459,8 @@
 "prrow_fact_conflicts" = "conflicts";
 "prrow_fact_critic_changes" = "critic: changes";
 "prrow_fact_critic_error" = "critic: error";
+"prrow_fact_critic_error_exhausted" = "critic failed technically — automatic retries used up";
+"prrow_fact_critic_error_retry" = "critic failed technically — retrying automatically at %1$@ (%2$@/%3$@)";
 "prrow_fact_critic_reviewed" = "critic: reviewed";
 "prrow_fact_critic_reviewing" = "critic reviewing";
 "prrow_fact_no_conflicts" = "no conflicts";
@@ -2480,6 +2484,8 @@
 "prrow_state_merged" = "Merged";
 "prrow_state_no_checks" = "No checks";
 "prrow_state_protected" = "Protected";
+"prrow_state_review_failed" = "Review failed";
+"prrow_state_reviewing" = "Review in progress";
 "prrow_tip_decommission" = "Opens the decommission confirmation. Nothing is sent to the agent.";
 "prrow_tip_fix_ci" = "Steers the agent once to read the failing checks' logs, fix the cause and push.";
 "prrow_tip_rebase" = "Steers the agent once to rebase its branch onto the base branch and push.";

@@ -350,6 +350,7 @@ struct IOSMergeCard: View {
         case .ready: "checkmark.circle"
         case .merging: "arrow.triangle.merge"
         case .ciRunning: "clock"
+        case .noChecks: "questionmark.circle"
         case .ciFailed: "xmark.circle"
         case .conflict: "exclamationmark.triangle"
         case .behind: "arrow.down.circle"
@@ -362,7 +363,7 @@ struct IOSMergeCard: View {
     private var tint: Color {
         switch kind {
         case .ready: SessionListStyle.green
-        case .merging, .ciRunning: SessionListStyle.amber
+        case .merging, .ciRunning, .noChecks: SessionListStyle.amber
         case .ciFailed: SessionListStyle.red
         default: SessionListStyle.ink
         }

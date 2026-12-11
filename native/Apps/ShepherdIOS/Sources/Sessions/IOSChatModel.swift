@@ -108,12 +108,14 @@ final class IOSChatModel {
         guard isCurrent(), canSend else { return }
         let text = IOSAttachmentPaste.reply(paths: attachments?.rows.compactMap(\.path) ?? [], draft: draft)
         let at = now()
+        // What the operator saw when sending: its answer will be stamped later than this.
+        let after = data == nil ? nil : max(0, rows.map(\.ts).max() ?? 0)
         sending = true; sendFailed = false
         defer { sending = false }
         do {
             try await reply(text)
             guard !Task.isCancelled, isCurrent() else { return }
-            pending.append(.init(text: text, at: at))
+            pending.append(.init(text: text, at: at, after: after))
             pending = ChatTimeline.settle(pending, entries: entries)
             draft = ""
             clearReveal()

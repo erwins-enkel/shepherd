@@ -58,6 +58,7 @@ import {
   KEYS_IOS_HERD_REPO_LAYOUT,
   KEYS_IOS_ALONGSIDE_EPICS,
   KEYS_IOS_SUBAGENTS,
+  KEYS_IOS_PLAN_APPROVAL,
   placeholderOrder,
 } from "../native/scripts/gen-strings";
 
@@ -325,6 +326,7 @@ describe("gen-strings manifest", () => {
     KEYS_IOS_HERD_REPO_LAYOUT,
     KEYS_IOS_ALONGSIDE_EPICS,
     KEYS_IOS_SUBAGENTS,
+    KEYS_IOS_PLAN_APPROVAL,
   ];
 
   test("iOS ended-session overlay reuses the web resume and reconnect copy", () => {

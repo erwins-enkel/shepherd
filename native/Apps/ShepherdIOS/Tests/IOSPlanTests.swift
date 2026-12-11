@@ -595,6 +595,36 @@ final class IOSPlanTests: XCTestCase {
         try XCTUnwrap(renderer.uiImage?.pngData()).write(to: directory.appendingPathComponent("plan-visual-blocks.png"))
     }
 
+    func testPlanApprovalStripShowsTheExitPlanModePlanAsPlainTextOverTheTerminal() throws {
+        let plan = PendingPlan(toolUseId: "tu-plan",
+            plan: "# Rate limiter\n\n- Add the token bucket\n- <script>alert(1)</script> [run](javascript:rm)",
+            truncated: true)
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ios-plan-approval")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        func render<V: View>(_ name: String, _ view: V, height: CGFloat) throws {
+            let renderer = ImageRenderer(content: view.frame(width: 390, height: height, alignment: .top)
+                .background(SessionListStyle.background).preferredColorScheme(.dark))
+            renderer.scale = 2
+            let png = try XCTUnwrap(renderer.uiImage?.pngData())
+            XCTAssertGreaterThan(png.count, 5_000)
+            try png.write(to: directory.appendingPathComponent(name + ".png"))
+        }
+        try render("plan-approval-collapsed", IOSPlanApprovalStrip(plan: plan, fixture: true), height: 120)
+        try render("plan-approval-open", IOSPlanApprovalStrip(plan: plan, fixture: true, open: true), height: 320)
+        try render("plan-approval-large", IOSPlanApprovalStrip(plan: plan, fixture: true, open: true)
+            .environment(\.dynamicTypeSize, .accessibility3), height: 1400)
+
+        // The strip sits over the terminal tab only; the Plan tab stays the plan-gate review.
+        let s = session()
+        let terminal = IOSTerminalPresentation(session: TerminalSessionModel(sessionID: s.id, reply: { _ in },
+            makeAttachment: { _, _ in fatalError("Plan approval fixture never mounts a terminal") }), reply: { _ in })
+        let detail = IOSSessionDetailContent(session: s, model: DetailModel(loaders: .stubbed()), terminal: terminal,
+            allowsInput: true, fontSize: .constant(12), surface: EmptyView(), tab: .terminal, selectableText: false,
+            planApprovalStrip: AnyView(IOSPlanApprovalStrip(plan: plan, fixture: true, open: true)))
+        try render("plan-approval-detail", detail, height: 844)
+        print("plan approval renders: \(directory.path)")
+    }
+
     func testRenderKeyStatesToPNG() async throws {
         let directory = URL(fileURLWithPath: "/private/tmp/claude-501/-Users-kai-osthoff-githubrepos-shepherd/36c6a6cb-46a0-4781-99da-a39e745b0a43/scratchpad/ios-plan")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

@@ -2290,6 +2290,11 @@
 "placement_refusal_unreleased" = "%1$@ runs on a platform that isn't released for tasks yet.";
 "placement_runs_on" = "Runs on %1$@ — %2$@";
 "placement_waits_for" = "Waits for %1$@ — %2$@. It can't be reached right now; the task starts there once it is back.";
+"plan_banner_hide" = "Hide plan";
+"plan_banner_show" = "Show plan";
+"plan_banner_sub" = "Approve or ask for changes in the terminal";
+"plan_banner_title" = "Claude's plan is waiting for your approval";
+"plan_banner_truncated" = "The plan is shortened here. The terminal shows all of it.";
 "plangate_changes" = "REWORK · %1$@/%2$@";
 "plangate_edited" = "PLAN EDITED";
 "plangate_error" = "REVIEW ERR";

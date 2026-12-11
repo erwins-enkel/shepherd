@@ -2290,6 +2290,11 @@
 "placement_refusal_unreleased" = "%1$@ läuft auf einer Plattform, die noch nicht für Aufgaben freigegeben ist.";
 "placement_runs_on" = "Läuft auf %1$@ – %2$@";
 "placement_waits_for" = "Wartet auf %1$@ – %2$@. Er ist gerade nicht erreichbar; die Aufgabe startet dort, sobald er wieder da ist.";
+"plan_banner_hide" = "Plan ausblenden";
+"plan_banner_show" = "Plan anzeigen";
+"plan_banner_sub" = "Im Terminal freigeben oder Änderungen anfordern";
+"plan_banner_title" = "Claudes Plan wartet auf deine Freigabe";
+"plan_banner_truncated" = "Der Plan ist hier gekürzt. Das Terminal zeigt ihn vollständig.";
 "plangate_changes" = "REWORK · %1$@/%2$@";
 "plangate_edited" = "PLAN GEÄNDERT";
 "plangate_error" = "PRÜFFEHLER";

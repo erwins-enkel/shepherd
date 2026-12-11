@@ -39388,6 +39388,91 @@
         }
       }
     },
+    "plan_banner_hide": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan ausblenden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide plan"
+          }
+        }
+      }
+    },
+    "plan_banner_show": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan anzeigen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show plan"
+          }
+        }
+      }
+    },
+    "plan_banner_sub": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Terminal freigeben oder Änderungen anfordern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve or ask for changes in the terminal"
+          }
+        }
+      }
+    },
+    "plan_banner_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claudes Plan wartet auf deine Freigabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude's plan is waiting for your approval"
+          }
+        }
+      }
+    },
+    "plan_banner_truncated": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Plan ist hier gekürzt. Das Terminal zeigt ihn vollständig."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plan is shortened here. The terminal shows all of it."
+          }
+        }
+      }
+    },
     "plangate_changes": {
       "comment": "%1$@ = round, %2$@ = cap",
       "extractionState": "manual",

@@ -36,6 +36,7 @@ import ShepherdKit
         #expect(h.sent.isEmpty)
         #expect(!h.nav.outputArrived())
         #expect(h.request["op"] as? String == "init")
+        #expect(!h.nav.acceptsScroll)
         _ = h.nav.outputArrived()
         h.nav.scroll(lines: 2.4); h.nav.scroll(lines: 3.4)
         #expect(h.sent.count == 1)

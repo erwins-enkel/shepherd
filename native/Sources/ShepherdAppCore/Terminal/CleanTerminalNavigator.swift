@@ -53,9 +53,9 @@ public final class CleanTerminalNavigator {
     }
 
     public private(set) var isEnabled = false
-    /// Scroll gestures may queue during negotiation or retry a transient init failure.
-    /// A permanently unsupported endpoint falls back to local scrolling.
-    public var acceptsScroll: Bool { isEnabled || retryInit || inFlight?.request.op == "init" }
+    /// Gestures move herdr once init succeeded, or retry a transient init failure. Until then
+    /// (including an init a server never answers) and on an unsupported endpoint they stay local.
+    public var acceptsScroll: Bool { isEnabled || retryInit }
     private var started = false
     private var retryInit = false
     private var dirty = true

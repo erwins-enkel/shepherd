@@ -346,6 +346,26 @@ struct ShepherdClientPlanTests {
     #expect(blockJSON?["surface"] as? String == "spatial")
   }
 
+  @Test("a menu block carries the ExitPlanMode plan verbatim with its truncation flag")
+  func pendingPlanOnBlock() async throws {
+    let server = FakeShepherdServer()
+    defer { server.tearDown() }
+    server.stub(
+      "GET", "/api/blocks", status: 200,
+      json: Data(
+        #"""
+        {"s1":{"shape":"menu","options":[{"label":"Yes","send":"1"},{"label":"No","send":"2"}],"tail":[],
+        "plan":{"toolUseId":"tu-plan","plan":"# Plan\n<script>run()</script> [x](javascript:1)","truncated":true}},
+        "s2":{"shape":"menu","options":[],"tail":[]}}
+        """#.utf8))
+    let blocks = try await makeClient(server).blocks()
+    let plan = try #require(blocks["s1"]?.plan)
+    #expect(plan.toolUseId == "tu-plan")
+    #expect(plan.plan == "# Plan\n<script>run()</script> [x](javascript:1)")
+    #expect(plan.truncated)
+    #expect(blocks["s2"]?.plan == nil)
+  }
+
   @Test("all nine plan open enums retain unknown wire values")
   func openEnums() throws {
     func check<T: OpenEnum & Decodable>(_ type: T.Type, known: String) throws {

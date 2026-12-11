@@ -13204,7 +13204,8 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/EpicFlowTests.swift\",\"CoreSeamTests.EpicFlowTests\",\"everyReasonReadsWithItsMachineAndAnUnknownOneAsInProgress() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/EpicFlowTests.swift\",\"CoreSeamTests.EpicFlowTests\",\"drainSettlesListOncePerSessionAndFillInWhatGroupingLacks() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"currentHeadCriticErrorLocksMerge() throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"criticErrorFactShowsTheServerRetry() throws\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"criticErrorFactShowsTheServerRetry() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CompletedEpicsTests.swift\",\"CoreSeamTests.CompletedEpicsBandTests\",\"bandFoldsAwayOnlyWhileNothingWaitsOnTheOperator() throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",

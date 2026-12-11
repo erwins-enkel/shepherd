@@ -12,7 +12,10 @@ struct SessionCardView: View {
     /// Only Repo layout needs the lifecycle cue that its section heading cannot convey.
     var stageTag: String? = nil
     var stageTagTint = SessionListStyle.muted
+    /// Integrated into its epic (#3016): the note, which explains itself on tap.
+    var integrated: IntegratedChildNote? = nil
     let select: () -> Void
+    @State private var explanation: IOSExplanation?
     @Environment(AppModel.self) private var app: AppModel?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.openURL) private var openURL
@@ -45,6 +48,10 @@ struct SessionCardView: View {
                 }
                 if let stageTag {
                     Text(verbatim: stageTag).sessionFont(label: true).foregroundStyle(stageTagTint)
+                        .padding(.leading, typeSize.isAccessibilitySize ? 0 : 22)
+                }
+                if let integrated {
+                    IOSIntegratedNoteButton(note: integrated) { explanation = IOSExplanation(explanation: integrated.explanation) }
                         .padding(.leading, typeSize.isAccessibilitySize ? 0 : 22)
                 }
                 if reviewCount > 0 {
@@ -80,7 +87,11 @@ struct SessionCardView: View {
             ForEach(card.badges.filter { $0.linkLabel != nil && $0.url != nil }) { badge in
                 Button(badge.linkLabel ?? "") { if let url = badge.url { openURL(url) } }
             }
+            if let integrated {
+                Button(integrated.explanation.title) { explanation = IOSExplanation(explanation: integrated.explanation) }
+            }
         }
+        .sheet(item: $explanation) { item in IOSExplanationSheet(explanation: item.explanation) { explanation = nil } }
     }
 
     @ViewBuilder private var promptAndSummary: some View {
@@ -170,6 +181,7 @@ struct SessionCardView: View {
          card.heartbeat.isEmpty ? "" : L.t("heartbeat_pop_intro") + ": " +
             (card.heartbeat.contains { $0.error } ? L.t("heartbeat_legend_error_label")
                 : card.heartbeat.contains { $0.level > 0 } ? L.t("heartbeat_legend_active_label") : L.t("heartbeat_legend_idle_label")),
+         integrated?.label ?? "",
          reviewCount > 0 ? IOSReviewFeedback.countLabel(reviewCount) : "",
          chain.map(IOSEpicChainStrip.accessibilityText) ?? ""]
             .filter { !$0.isEmpty }.joined(separator: ". ")

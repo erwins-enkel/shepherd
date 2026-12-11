@@ -14581,6 +14581,95 @@
         }
       }
     },
+    "integrated_busy_happens": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent auf %1$@ arbeitet noch oder wartet auf dich. Shepherd bricht laufende Arbeit nie ab."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent on %1$@ is still working or waiting for you. Shepherd never cuts off running work."
+          }
+        }
+      }
+    },
+    "integrated_busy_status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent noch aktiv"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agent still active"
+          }
+        }
+      }
+    },
+    "integrated_busy_todo": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abwarten oder die Session auf %1$@ beenden. Shepherd schließt sie ab, sobald sie ruht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait, or finish the session on %1$@. Shepherd closes it once it rests."
+          }
+        }
+      }
+    },
+    "integrated_chip": {
+      "comment": "%1$@ = parent",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Epic #%1$@ integriert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integrated into epic #%1$@"
+          }
+        }
+      }
+    },
+    "integrated_chip_remote": {
+      "comment": "%1$@ = parent, %2$@ = host, %3$@ = status",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Epic #%1$@ integriert · Abschluss auf %2$@: %3$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integrated into epic #%1$@ · closing on %2$@: %3$@"
+          }
+        }
+      }
+    },
     "integrated_epics_ack_migrations": {
       "extractionState": "manual",
       "localizations": {
@@ -16782,6 +16871,514 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@ waiting on you"
+          }
+        }
+      }
+    },
+    "integrated_failed_happens": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die letzte Anfrage an %1$@ ist fehlgeschlagen. Shepherd versucht es in einer Minute erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last request to %1$@ failed. Shepherd tries again in a minute."
+          }
+        }
+      }
+    },
+    "integrated_failed_status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anfrage fehlgeschlagen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "request failed"
+          }
+        }
+      }
+    },
+    "integrated_failed_todo": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts, solange es nicht dauerhaft scheitert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing, unless it keeps failing."
+          }
+        }
+      }
+    },
+    "integrated_held_happens": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Session ist auf %1$@ zurückgestellt oder pausiert, deshalb lässt Shepherd sie in Ruhe."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The session is shelved or paused on %1$@, so Shepherd leaves it alone."
+          }
+        }
+      }
+    },
+    "integrated_held_status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dort zurückgestellt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "shelved there"
+          }
+        }
+      }
+    },
+    "integrated_held_todo": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setze sie auf %1$@ fort oder archiviere sie dort."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume or archive it on %1$@."
+          }
+        }
+      }
+    },
+    "integrated_local_happens": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie zählt nicht mehr als laufende Epic-Arbeit und steht unter Gemergt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It no longer counts as running epic work and is listed under Merged."
+          }
+        }
+      }
+    },
+    "integrated_local_todo": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für das Epic nichts. Räume die Session wie jede gemergte auf, wenn du sie nicht mehr brauchst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing for the epic. Clear the session like any merged one once you no longer need it."
+          }
+        }
+      }
+    },
+    "integrated_not_merged_there_happens": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ sieht den Pull Request noch nicht als gemergt. Shepherd fragt in einer Minute erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ does not see the pull request as merged yet. Shepherd asks again in a minute."
+          }
+        }
+      }
+    },
+    "integrated_not_merged_there_status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge dort nicht bestätigt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "merge not confirmed there"
+          }
+        }
+      }
+    },
+    "integrated_not_merged_there_todo": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe den Pull Request, falls das bleibt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the pull request if this does not clear."
+          }
+        }
+      }
+    },
+    "integrated_offline_happens": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ist nicht verbunden. Die Session wird abgeschlossen, sobald er wieder erreichbar ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is not connected. The session is closed as soon as it is reachable again."
+          }
+        }
+      }
+    },
+    "integrated_offline_status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechner offline"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "machine offline"
+          }
+        }
+      }
+    },
+    "integrated_offline_todo": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts, oder %1$@ wieder verbinden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing, or reconnect %1$@."
+          }
+        }
+      }
+    },
+    "integrated_pending_row_aria": {
+      "comment": "%1$@ = issue, %2$@ = machine",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschluss von #%1$@ auf %2$@ noch offen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settle of #%1$@ still open on %2$@"
+          }
+        }
+      }
+    },
+    "integrated_rejected_happens": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ erkennt die Session nicht als Kind dieses Epics und behält sie."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ does not recognise the session as this epic's child, so it keeps it."
+          }
+        }
+      }
+    },
+    "integrated_rejected_status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dort nicht erkannt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not recognised there"
+          }
+        }
+      }
+    },
+    "integrated_rejected_todo": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die Session auf %1$@ und archiviere sie von Hand."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the session on %1$@ and archive it by hand."
+          }
+        }
+      }
+    },
+    "integrated_requested_happens": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ wurde gebeten, die Session zu archivieren. Er prüft den Merge vorher selbst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ was asked to archive the session. It checks the merge itself first."
+          }
+        }
+      }
+    },
+    "integrated_requested_status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "läuft"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in progress"
+          }
+        }
+      }
+    },
+    "integrated_requested_todo": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts. Die Session verschwindet, sobald %1$@ bestätigt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing. The session disappears once %1$@ confirms."
+          }
+        }
+      }
+    },
+    "integrated_tip_happens": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was passiert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What happens"
+          }
+        }
+      }
+    },
+    "integrated_tip_summary_local": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Pull Request dieser Session ist in den Epic-Branch gemergt. Ihr Issue bleibt offen, bis das Epic landet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This session's pull request is merged into the epic branch. Its issue stays open until the epic lands."
+          }
+        }
+      }
+    },
+    "integrated_tip_summary_remote": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Pull Request dieser Session ist in den Epic-Branch gemergt. Die Session läuft auf %1$@, und Shepherd schließt sie dort ab. Ihr Issue bleibt offen, bis das Epic landet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This session's pull request is merged into the epic branch. The session runs on %1$@, and Shepherd closes it there. Its issue stays open until the epic lands."
+          }
+        }
+      }
+    },
+    "integrated_tip_title": {
+      "comment": "%1$@ = parent",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Epic #%1$@ integriert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integrated into epic #%1$@"
+          }
+        }
+      }
+    },
+    "integrated_tip_todo": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du tun kannst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you can do"
+          }
+        }
+      }
+    },
+    "integrated_unsupported_happens": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Shepherd auf %1$@ kann integrierte Kinder noch nicht abschließen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Shepherd on %1$@ cannot close integrated children yet."
+          }
+        }
+      }
+    },
+    "integrated_unsupported_status": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update nötig"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "update needed"
+          }
+        }
+      }
+    },
+    "integrated_unsupported_todo": {
+      "comment": "%1$@ = host",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisiere Shepherd auf %1$@ oder archiviere die Session dort von Hand."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update Shepherd on %1$@, or archive the session there by hand."
           }
         }
       }

@@ -187,6 +187,15 @@ struct IOSEpicDetailContent: View {
                                     }
                                     if let host = value.elsewhere?.host { IOSEpicMachineBadge(host: host) }
                                 }
+                                if let open = value.remoteSettle {
+                                    // #3016: integrated, but its session on that machine is not settled there yet.
+                                    let note = IntegratedChildNote(parentIssueNumber: epic.parentIssueNumber, host: open.host,
+                                        settle: open.reason)
+                                    Text(verbatim: note.label)
+                                        .foregroundStyle(note.tone == .warn ? SessionListStyle.amber : SessionListStyle.muted)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .accessibilityIdentifier("epic-child-settle-\(value.number)")
+                                }
                                 if !value.isMerged, !value.isReady, !value.isInFlight, !value.blockedBy.isEmpty {
                                     Text(verbatim: L.t("native_ios_epic_waits_on", EpicText.numbers(value.blockedBy)))
                                         .foregroundStyle(SessionListStyle.muted)

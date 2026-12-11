@@ -13198,7 +13198,10 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CleanTerminalNavigatorTests.swift\",\"CleanTerminalNavigatorTests\",\"versionGate()\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/PTYConnectionTests.swift\",\"PTYConnectionTests\",\"controlFrameClassification() async\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/TerminalStateCoreTests.swift\",\"CoreSeamTests.TerminalStateTests\",\"controlRoutingAndInputGate() async\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/TerminalStateCoreTests.swift\",\"CoreSeamTests.TerminalStateTests\",\"controlsWithoutHandlerAreDropped() async\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/TerminalStateCoreTests.swift\",\"CoreSeamTests.TerminalStateTests\",\"controlsWithoutHandlerAreDropped() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/EpicFlowTests.swift\",\"CoreSeamTests.EpicFlowTests\",\"onlyTheMergedPRItsEpicIntegratedCountsAsIntegrated() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/EpicFlowTests.swift\",\"CoreSeamTests.EpicFlowTests\",\"everyReasonReadsWithItsMachineAndAnUnknownOneAsInProgress() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/EpicFlowTests.swift\",\"CoreSeamTests.EpicFlowTests\",\"drainSettlesListOncePerSessionAndFillInWhatGroupingLacks() throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",
@@ -13309,6 +13312,8 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testCleanNavigationGateAndControlIsolation() async\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testCleanScrollAndSelectionUseServerInsteadOfLocalGestures() async\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testSelectTextSnapshotJoinsWrappedRowsAndTrimsPadding()\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testSelectTextOpensASnapshotAndClosesWithoutSendingInput() async\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testSelectTextOpensASnapshotAndClosesWithoutSendingInput() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testALocalChildWhosePRTheEpicIntegratedStaysInTheLifecycleGroupsWithANote() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testASentChildsOpenSettleShowsItsMachineAndReasonAlsoFromTheDrainAlone() throws\"]"
   ]
 }

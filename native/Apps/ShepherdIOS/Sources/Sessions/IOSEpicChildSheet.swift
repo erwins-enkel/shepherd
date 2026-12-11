@@ -38,6 +38,7 @@ struct IOSEpicChildContent: View {
     var session: IOSEpicJump?
     @State private var description = false
     @State private var expanded = false
+    @State private var explanation: IOSExplanation?
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top) {
@@ -52,6 +53,11 @@ struct IOSEpicChildContent: View {
             }
             Text(verbatim: child.title).sessionFont(weight: .semibold).foregroundStyle(SessionListStyle.bright)
             if let host = child.elsewhere?.host { IOSEpicMachineBadge(host: host) }
+            if let open = child.remoteSettle {
+                // #3016: integrated, but its session on that machine is not settled there yet.
+                let note = IntegratedChildNote(parentIssueNumber: digest.epic.parentIssueNumber, host: open.host, settle: open.reason)
+                IOSIntegratedNoteButton(note: note) { explanation = IOSExplanation(explanation: note.explanation) }
+            }
             if let chain = digest.chain(child.number) { IOSEpicChainStrip(chain: chain) }
             if let session {
                 if let task = session.task {
@@ -84,6 +90,7 @@ struct IOSEpicChildContent: View {
                 }.sessionFont(label: true).padding(.top, 10)
             }.sessionFont(label: true)
         }.padding(16).foregroundStyle(SessionListStyle.ink)
+            .sheet(item: $explanation) { item in IOSExplanationSheet(explanation: item.explanation) { explanation = nil } }
     }
     private func link(_ title: String, url: URL) -> some View {
         Link(destination: url) {

@@ -3429,6 +3429,44 @@ export const KEYS_IOS_ALONGSIDE_EPICS: readonly string[] = [
   "issuelist_waiting_slot",
 ];
 
+// iOS: integrated epic children and their open settles on other machines (#4318).
+export const KEYS_IOS_INTEGRATED_SETTLE: readonly string[] = [
+  "integrated_busy_happens",
+  "integrated_busy_status",
+  "integrated_busy_todo",
+  "integrated_chip",
+  "integrated_chip_remote",
+  "integrated_failed_happens",
+  "integrated_failed_status",
+  "integrated_failed_todo",
+  "integrated_held_happens",
+  "integrated_held_status",
+  "integrated_held_todo",
+  "integrated_local_happens",
+  "integrated_local_todo",
+  "integrated_not_merged_there_happens",
+  "integrated_not_merged_there_status",
+  "integrated_not_merged_there_todo",
+  "integrated_offline_happens",
+  "integrated_offline_status",
+  "integrated_offline_todo",
+  "integrated_pending_row_aria",
+  "integrated_rejected_happens",
+  "integrated_rejected_status",
+  "integrated_rejected_todo",
+  "integrated_requested_happens",
+  "integrated_requested_status",
+  "integrated_requested_todo",
+  "integrated_tip_happens",
+  "integrated_tip_summary_local",
+  "integrated_tip_summary_remote",
+  "integrated_tip_title",
+  "integrated_tip_todo",
+  "integrated_unsupported_happens",
+  "integrated_unsupported_status",
+  "integrated_unsupported_todo",
+];
+
 /**
  * The manifest the catalog is generated from. Order here does not reach the
  * output — `build()` sorts before emitting — but is fixed so the concatenation
@@ -3480,6 +3518,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_PR_BADGE,
   ...KEYS_IOS_HERD_REPO_LAYOUT,
   ...KEYS_IOS_ALONGSIDE_EPICS,
+  ...KEYS_IOS_INTEGRATED_SETTLE,
   ...KEYS_IOS_SUBAGENTS,
 ];
 

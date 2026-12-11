@@ -484,6 +484,90 @@ final class IOSEpicGroupingTests: XCTestCase {
         }
     }
 
+    // #3016: an epic child whose PR the epic integrated is merged work, not active epic work (#4318).
+    private func integratedEpic(_ children: String) throws -> Epic {
+        try JSONDecoder().decode(Epic.self, from: Data(#"""
+            {"repoPath":"/repos/app","parentIssueNumber":200,"parentTitle":"Epic","source":"native","children":[\#(children)],
+            "warnings":[],"run":{"repoPath":"/repos/app","parentIssueNumber":200,"mode":"auto","status":"running"}}
+            """#.utf8))
+    }
+    private func epicChild(_ issue: Int, integrated pr: Int?, extra: String = "") -> String {
+        #"{"number":\#(issue),"title":"T","url":"https://github.com/o/r/issues/\#(issue)","order":0,"body":"","blockedBy":[],"state":"merged","sessionId":null,"prNumber":\#(pr ?? 0),"issueClosed":false,"integrationMerged":true,"claimed":true\#(pr.map { #","integratedPrNumber":\#($0)"# } ?? "")\#(extra)}"#
+    }
+    private func mergedGit(_ number: Int) -> GitState {
+        var git = GitState(state: .init(known: .merged), checks: .init(known: .none), deployConfigured: false)
+        git.number = number
+        return git
+    }
+
+    func testALocalChildWhosePRTheEpicIntegratedStaysInTheLifecycleGroupsWithANote() throws {
+        let one = profile("one")
+        let done = session("done", parent: 200, issue: 201), working = session("working", parent: 200, issue: 202)
+        func merged(_ epics: [Epic], git: GitState) -> IOSMergedSessionPresentation.Snapshot {
+            var source = IOSMergedSessionPresentation.Source(profile: one,
+                groups: [.init(stage: .active, sessions: [working]), .init(stage: .merged, sessions: [done])],
+                sessions: [working, done], rendered: [working, done], git: [done.id: git], finished: [], owed: [])
+            source.epics = epics
+            return IOSMergedSessionPresentation.merge([source], selectedRepos: [])
+        }
+        let epic = try integratedEpic(epicChild(201, integrated: 77) + "," + epicChild(202, integrated: nil))
+        let snapshot = merged([epic], git: mergedGit(77))
+        XCTAssertEqual(snapshot.epicGroups.flatMap(\.rows).map(\.session.id), ["working"], "integrated work leaves the epic")
+        let row = try XCTUnwrap(snapshot.groups.first { $0.stage == .merged }?.rows.first)
+        XCTAssertEqual(row.session.id, "done")
+        XCTAssertEqual(row.integrated, IntegratedChildNote(parentIssueNumber: 200, host: nil, settle: nil))
+        XCTAssertEqual(row.integrated?.label, L.t("integrated_chip", "200"))
+        // Another merged PR, the epic not loaded, or an older server without the field: still epic work.
+        for other in [merged([epic], git: mergedGit(78)), merged([], git: mergedGit(77)),
+                      merged([try integratedEpic(epicChild(201, integrated: nil))], git: mergedGit(77))] {
+            XCTAssertEqual(Set(other.epicGroups.flatMap(\.rows).map(\.session.id)), ["working", "done"])
+            XCTAssertNil(other.groups.flatMap(\.rows).first { $0.integrated != nil })
+        }
+    }
+
+    func testASentChildsOpenSettleShowsItsMachineAndReasonAlsoFromTheDrainAlone() throws {
+        let coordinator = profile("coordinator")
+        var child = mirrored("m1", issue: 201)
+        child.git = mergedGit(77)
+        let settle = #","remoteSettle":{"host":{"instanceId":"mac-id","name":"MacBook","platform":"macos"},"sessionId":"m1","reason":"held"}"#
+        let elsewhere = #","elsewhere":{"host":{"instanceId":"mac-id","name":"MacBook","platform":"macos"},"sessionId":"m1","prNumber":77}"#
+        func merged(_ remote: [Session], epics: [Epic], drain: [[String: Any]] = [], repos: Set<String> = [],
+                    lens: HerdLens = .all) throws -> IOSMergedSessionPresentation.Snapshot {
+            var source = source(coordinator, active: repos.isEmpty ? [] : [session("x", repo: "/repos/other")])
+            source.instanceID = "linux-id"; source.remote = remote; source.epics = epics
+            var status = try JSONSerialization.jsonObject(with: JSONEncoder().encode(try drainStatus(parent: 200))) as! [String: Any]
+            status["remoteSettle"] = drain
+            source.drain = [try JSONDecoder().decode(DrainStatus.self, from: JSONSerialization.data(withJSONObject: status))]
+            return IOSMergedSessionPresentation.merge([source], selectedRepos: repos, lens: lens)
+        }
+        let snapshot = try merged([child], epics: [try integratedEpic(epicChild(201, integrated: 77, extra: elsewhere + settle))])
+        XCTAssertTrue(snapshot.epicGroups.flatMap(\.rows).isEmpty)
+        let row = try XCTUnwrap(snapshot.groups.flatMap(\.rows).first { $0.session.id == "m1" })
+        XCTAssertEqual(row.integrated?.host?.instanceId, "mac-id")
+        XCTAssertEqual(row.integrated?.settle?.known, .held)
+        XCTAssertEqual(row.integrated?.tone, .warn)
+        XCTAssertTrue(snapshot.pendingSettles.isEmpty, "a listed row carries its settle")
+
+        // The epic's record is gone: the drain alone notes the listed row and lists the unlisted one.
+        let open: [[String: Any]] = [
+            ["issueNumber": 201, "parentIssueNumber": 200, "sessionId": "m1", "reason": "teleported",
+             "host": ["instanceId": "mac-id", "name": "MacBook", "platform": "macos"]],
+            ["issueNumber": 203, "parentIssueNumber": 200, "sessionId": "gone", "reason": "offline",
+             "host": ["instanceId": "mac-id", "name": "MacBook", "platform": "macos"]]]
+        let drained = try merged([child], epics: [], drain: open)
+        let note = try XCTUnwrap(drained.groups.flatMap(\.rows).first { $0.session.id == "m1" }?.integrated)
+        XCTAssertEqual(note.parentIssueNumber, 200)
+        XCTAssertNil(note.settle?.known, "an unknown reason survives")
+        XCTAssertEqual(note.label, IntegratedChildNote(parentIssueNumber: 200, host: child.host,
+            settle: .init(known: .requested)).label, "and reads as in progress")
+        XCTAssertEqual(drained.pendingSettles.map(\.sessionId), ["gone"])
+        XCTAssertEqual(drained.pendingSettles.first?.note.settle?.known, .offline)
+        // Plain All lens within the repo filter only; an older server's drain lists none.
+        XCTAssertTrue(try merged([child], epics: [], drain: open, lens: .ready).pendingSettles.isEmpty)
+        XCTAssertTrue(try merged([child], epics: [], drain: open, repos: ["/repos/other"]).pendingSettles.isEmpty)
+        XCTAssertTrue(try merged([], epics: []).pendingSettles.isEmpty)
+    }
+
     func testDirectoryShowsASessionlessGroupOnlyForAConfirmedRunningOrPausedEpic() async throws {
         URLProtocol.registerClass(IOSMultiServerFixtureTransport.self)
         let launch = try IOSLaunchEnvironment(configuration: .init(isIsolated: true))

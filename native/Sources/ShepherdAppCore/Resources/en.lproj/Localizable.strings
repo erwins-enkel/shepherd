@@ -57,6 +57,15 @@
 "ask_result_unverified" = "Couldn't confirm the answer — check the terminal.";
 "ask_result_verified" = "Answer delivered.";
 "assistant_chat_send" = "Send";
+"automation_alongside_epics_desc" = "While an epic runs, standalone labeled issues also use free agent slots";
+"automation_alongside_epics_detail_intro" = "Normally a running or paused epic suspends Auto-Drain for the whole repo. With this switch and Auto-Drain both on, a labeled issue outside the epic can start in a free slot and follow its usual PR workflow.";
+"automation_alongside_epics_detail_off" = "Labeled issues wait until the epic finishes or is stopped. Your Auto-Drain setting stays as it is and applies again afterwards.";
+"automation_alongside_epics_detail_off_title" = "When the switch is off";
+"automation_alongside_epics_detail_order" = "The epic's children always come first. A labeled issue only starts when the epic has no child ready to start. Both share the same Limit, so when every slot is taken the issue shows \"waiting for a free slot\" in the backlog.";
+"automation_alongside_epics_detail_order_title" = "Who gets a free slot";
+"automation_alongside_epics_detail_paused" = "The epic's children neither start nor hand off. Labeled issues outside the epic keep starting and handing off their PRs.";
+"automation_alongside_epics_detail_paused_title" = "While the epic is paused";
+"automation_alongside_epics_name" = "Labeled issues alongside epics";
 "automation_automerge_desc" = "Land ready PRs automatically (rebases & re-verifies first).";
 "automation_automerge_name" = "Full-auto merge";
 "automation_claude_ship_steward_defer_desc" = "While PR Steward watches a PR, Shepherd sends no rebase or CI-fix steer, so only one agent pushes. Removing the claude-pr-steward-watching label resumes them. Needed outside GitHub App mode.";
@@ -950,6 +959,7 @@
 "issuebadge_label" = "Issue #%1$@";
 "issuebadge_open_label" = "Open issue #%1$@";
 "issuebadge_title" = "Spawned for issue #%1$@";
+"issuelist_waiting_slot" = "waiting for a free slot";
 "issuerow_assigned_notice" = "Assigned to %1$@ — you can still start";
 "issuerow_assigned_pill" = "assigned to %1$@";
 "issuerow_blocked_on" = "blocked on %1$@";

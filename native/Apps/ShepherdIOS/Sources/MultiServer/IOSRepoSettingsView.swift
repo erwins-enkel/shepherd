@@ -84,6 +84,7 @@ struct IOSRepoSettingsView: View {
                             switchingLeader = true
                         }.disabled(model.busy)
                         rule("native_settings_repo_autodrainenabled", \.autoDrainEnabled)
+                        alongsideEpicsRule
                         rule("native_settings_repo_criticallprs", \.criticAllPrs)
                     }
                 }
@@ -145,6 +146,33 @@ struct IOSRepoSettingsView: View {
                 }
             savedNote("reviewFeedbackBots")
         }.disabled(model.busy || model.writerID == nil)
+    }
+
+    /// #4103: optional in the contract (an older server omits it), so it can't use `rule(_:_:)`.
+    private var alongsideEpicsRule: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(isOn: Binding(get: { model.draft?.rules.labelDrainAlongsideEpics ?? false },
+                                 set: { model.draft?.rules.labelDrainAlongsideEpics = $0 })) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L.t("automation_alongside_epics_name"))
+                    Text(L.t("automation_alongside_epics_desc")).font(.footnote).foregroundStyle(.secondary)
+                }
+            }.accessibilityIdentifier("repo-label-drain-alongside-epics")
+            DisclosureGroup(L.t("integrated_epics_how")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(L.t("automation_alongside_epics_detail_intro"))
+                    detailSection("automation_alongside_epics_detail_order_title", "automation_alongside_epics_detail_order")
+                    detailSection("automation_alongside_epics_detail_paused_title", "automation_alongside_epics_detail_paused")
+                    detailSection("automation_alongside_epics_detail_off_title", "automation_alongside_epics_detail_off")
+                }.font(.footnote).foregroundStyle(.secondary)
+            }.font(.footnote)
+        }.disabled(model.busy)
+    }
+    private func detailSection(_ title: StaticString, _ text: StaticString) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(L.t(title)).fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+            Text(L.t(text))
+        }
     }
 
     private func ruleHeading(_ title: StaticString) -> some View {
@@ -322,6 +350,7 @@ struct IOSRepoSettingsView: View {
         case "preWarmEpicLandingCi": L.t("native_settings_repo_prewarmepiclandingci")
         case "epicStacksEnabled": L.t("native_settings_repo_epicstacksenabled")
         case "claudeShipStewardDefer": L.t("automation_claude_ship_steward_defer_name")
+        case "labelDrainAlongsideEpics": L.t("automation_alongside_epics_name")
         case "autoLabel": L.t("native_settings_repo_autolabel")
         default: field
         }

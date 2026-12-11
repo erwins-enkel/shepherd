@@ -3371,6 +3371,20 @@ export const KEYS_IOS_REVIEW_FEEDBACK: readonly string[] = [
   "tooltip_review_resolve_when_body",
 ];
 
+// iOS: standalone labeled issues use free slots beside an epic (#4210).
+export const KEYS_IOS_ALONGSIDE_EPICS: readonly string[] = [
+  "automation_alongside_epics_desc",
+  "automation_alongside_epics_detail_intro",
+  "automation_alongside_epics_detail_off",
+  "automation_alongside_epics_detail_off_title",
+  "automation_alongside_epics_detail_order",
+  "automation_alongside_epics_detail_order_title",
+  "automation_alongside_epics_detail_paused",
+  "automation_alongside_epics_detail_paused_title",
+  "automation_alongside_epics_name",
+  "issuelist_waiting_slot",
+];
+
 /**
  * The manifest the catalog is generated from. Order here does not reach the
  * output — `build()` sorts before emitting — but is fixed so the concatenation
@@ -3420,6 +3434,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_REVIEW_FEEDBACK,
   ...KEYS_IOS_PR_BADGE,
   ...KEYS_IOS_HERD_REPO_LAYOUT,
+  ...KEYS_IOS_ALONGSIDE_EPICS,
 ];
 
 /**

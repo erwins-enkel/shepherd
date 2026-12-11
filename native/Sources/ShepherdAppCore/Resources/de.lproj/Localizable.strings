@@ -57,6 +57,15 @@
 "ask_result_unverified" = "Antwort konnte nicht bestätigt werden — bitte im Terminal prüfen.";
 "ask_result_verified" = "Antwort übermittelt.";
 "assistant_chat_send" = "Senden";
+"automation_alongside_epics_desc" = "Während ein Epic läuft, nutzen einzelne gelabelte Issues ebenfalls freie Agenten-Plätze";
+"automation_alongside_epics_detail_intro" = "Normalerweise pausiert ein laufendes oder pausiertes Epic die Backlog-Abarbeitung für das ganze Repo. Sind dieser Schalter und die Backlog-Abarbeitung beide an, kann ein gelabeltes Issue außerhalb des Epics auf einem freien Platz starten und seinen üblichen PR-Ablauf durchlaufen.";
+"automation_alongside_epics_detail_off" = "Gelabelte Issues warten, bis das Epic fertig ist oder gestoppt wird. Deine Einstellung der Backlog-Abarbeitung bleibt erhalten und gilt danach wieder.";
+"automation_alongside_epics_detail_off_title" = "Wenn der Schalter aus ist";
+"automation_alongside_epics_detail_order" = "Die Kinder des Epics kommen immer zuerst. Ein gelabeltes Issue startet nur, wenn das Epic kein startbereites Kind hat. Beide teilen sich dasselbe Limit: Sind alle Plätze belegt, zeigt das Issue im Backlog „wartet auf freien Platz“.";
+"automation_alongside_epics_detail_order_title" = "Wer einen freien Platz bekommt";
+"automation_alongside_epics_detail_paused" = "Die Kinder des Epics starten nicht und werden nicht übergeben. Gelabelte Issues außerhalb des Epics starten weiter und übergeben ihre PRs.";
+"automation_alongside_epics_detail_paused_title" = "Während das Epic pausiert";
+"automation_alongside_epics_name" = "Gelabelte Issues neben Epics";
 "automation_automerge_desc" = "Fertige PRs automatisch mergen (vorher rebasen & erneut prüfen).";
 "automation_automerge_name" = "Voll-Auto-Merge";
 "automation_claude_ship_steward_defer_desc" = "Solange PR Steward einen PR beobachtet, schickt Shepherd keinen Rebase- oder CI-Fix-Steer, damit nur ein Agent pusht. Entfernst du das Label claude-pr-steward-watching, laufen sie wieder. Nötig außerhalb des GitHub-App-Modus.";
@@ -950,6 +959,7 @@
 "issuebadge_label" = "Issue #%1$@";
 "issuebadge_open_label" = "Issue #%1$@ öffnen";
 "issuebadge_title" = "Gestartet für Issue #%1$@";
+"issuelist_waiting_slot" = "wartet auf freien Platz";
 "issuerow_assigned_notice" = "Zugewiesen an %1$@ – du kannst trotzdem starten";
 "issuerow_assigned_pill" = "zugewiesen an %1$@";
 "issuerow_blocked_on" = "blockiert durch %1$@";

@@ -2825,6 +2825,7 @@ export const KEYS_MACHINES: readonly string[] = [
   "clonerepo_failed_timeout",
   "clonerepo_failed_url",
   "native_ios_remote_actions_body",
+  "remote_detail_actions_unavailable_aria",
   "native_remote_terminal_ended_body",
   "native_remote_terminal_lost_body",
   "native_remote_terminal_lost_title",

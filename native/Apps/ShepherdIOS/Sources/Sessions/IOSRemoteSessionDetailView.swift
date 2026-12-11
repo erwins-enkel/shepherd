@@ -36,6 +36,7 @@ struct IOSRemoteSessionDetailView: View {
             }
             IOSGhPermissionStrip(sessionID: session.id)
             IOSRemotePulseActionStrip(session: session)
+            IOSRemoteMergeCard(session: session)
             IOSReviewFeedbackEntry(session: session)
             if tab == .chat, Self.offersChat(session) {
                 IOSChatView(session: session, model: chat, allowsInput: app.allowsTerminalInput)
@@ -163,5 +164,45 @@ struct IOSRemoteSessionDetailView: View {
             .presentationDetents([.medium, .large])
             .preferredColorScheme(.dark)
         }
+    }
+}
+
+/// The merge card on a mirrored session (#4290), as the web's remote detail shows `PrActionRow`
+/// (#3957): the PR its machine reports, its prerequisites and the next action. Merge and
+/// Decommission go through this server's forwarded routes and run on that machine, behind the same
+/// confirmations. While the machine is out of reach the last known facts stay, writes are locked.
+struct IOSRemoteMergeCard: View {
+    let session: Session
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let controller = app.extension(IOSSessionActions.self), let store = app.store,
+           Self.offersCard(session, visible: store.visibleSession(id: session.id)),
+           let git = MergeInputs.git(app)[session.id], MergeRowRules.visible(git) {
+            let state = controller.state(for: session)
+            let reviewing = MergeInputs.reviewing(app, session.id)
+            IOSMergeCard(session: session, state: state, git: git,
+                verdict: app.extension(HerdSignals.self)?.verdicts[session.id], reviewing: reviewing,
+                canMerge: state.canMerge(session, git: MergeInputs.git(app), reviewing: reviewing),
+                alive: app.extension(HerdSignals.self)?.agentAlive(session.id),
+                lockedNote: Self.lockedNote(session))
+            .sheet(item: state.sheetBinding([.merge, .decommission])) { sheet in
+                if sheet == .merge { IOSMergeConfirmationSheet(session: session, state: state) }
+                else { IOSDecommissionSheet(session: session, state: state) }
+            }
+        }
+    }
+
+    /// Only the session the server would forward to: a local session with the same id wins there,
+    /// so a mirrored one it shadows (or one another machine also reports) gets no actions here.
+    static func offersCard(_ session: Session, visible: Session?) -> Bool {
+        guard let host = session.host?.instanceId, session.status.known != .archived else { return false }
+        return visible?.host?.instanceId == host
+    }
+
+    /// "Actions — unavailable while MacBook is disconnected" in place of the read-only note.
+    static func lockedNote(_ session: Session) -> String? {
+        guard RemoteSessionCopy.isDisconnected(session.connection), let host = session.host else { return nil }
+        return L.t("remote_detail_actions_unavailable_aria", host.name)
     }
 }

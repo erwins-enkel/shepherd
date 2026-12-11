@@ -821,6 +821,68 @@ final class IOSSessionActionsTests: XCTestCase {
         try render(artifactRow([artifact, earlier]), "merge-card-artifacts-several", height: 220)
     }
 
+    func testMirroredAutopilotNeverReadsThisServersRepoConfig() async {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        fixture.repoAutopilotDefault = true
+        fixture.session.host = .init(instanceId: "linux", name: "Linux", platform: .init(known: .linux))
+        await fixture.state.loadRepoAutopilot()
+        XCTAssertFalse(fixture.state.autopilot)
+        XCTAssertEqual(fixture.calls, [])
+    }
+
+    func testMirroredMergeCardFollowsTheMachineConnectionAndNeverActsOnAShadowedSession() async throws {
+        resetStreamSeams()
+        defer { resetStreamSeams() }
+        let app = try IOSLaunchEnvironment(configuration: .init(isIsolated: true)).makeModel()
+        let profile = try app.addRemoteProfile(name: "Fixture", address: "http://127.0.0.1:1")
+        await app.activate(profile)
+        defer { app.deactivate() }
+        // Writable, as a signed-in non-isolated app is; no request leaves this test.
+        app.liveRequestAudit = nil; app.allowsTerminalInput = true
+        let store = try XCTUnwrap(app.store)
+        let controller = try XCTUnwrap(app.extension(IOSSessionActions.self))
+        var mirrored = PreviewData.session(id: "mirrored-merge")
+        mirrored.host = .init(instanceId: "linux", name: "Linux", platform: .init(known: .linux))
+        mirrored.connection = SessionConnection(state: .init(known: .connected), since: 1)
+        store.acceptSession(mirrored)
+        app.selectedSessionID = mirrored.id
+        let state = controller.state(for: mirrored)
+        // Connected: Merge and Decommission run on the machine; its lifecycle menu stays empty.
+        XCTAssertTrue(state.allowsWrites)
+        XCTAssertTrue(state.canDecommission)
+        XCTAssertTrue(state.actions.isEmpty)
+        XCTAssertTrue(IOSRemoteMergeCard.offersCard(mirrored, visible: store.visibleSession(id: mirrored.id)))
+        XCTAssertNil(IOSRemoteMergeCard.lockedNote(mirrored))
+
+        // Disconnected: the card stays readable, every write is locked and says why.
+        mirrored.connection = SessionConnection(state: .init(known: .disconnected), since: 1)
+        store.acceptSession(mirrored)
+        XCTAssertFalse(state.allowsWrites)
+        XCTAssertFalse(state.canDecommission)
+        XCTAssertTrue(IOSRemoteMergeCard.offersCard(mirrored, visible: store.visibleSession(id: mirrored.id)))
+        XCTAssertEqual(IOSRemoteMergeCard.lockedNote(mirrored), L.t("remote_detail_actions_unavailable_aria", "Linux"))
+
+        // The server answers a local session with the same id: the mirrored one gets no card.
+        store.apply(.sessionNew(PreviewData.session(id: mirrored.id)))
+        XCTAssertFalse(IOSRemoteMergeCard.offersCard(mirrored, visible: store.visibleSession(id: mirrored.id)))
+        XCTAssertFalse(IOSRemoteMergeCard.offersCard(PreviewData.session(id: "local"), visible: PreviewData.session(id: "local")))
+    }
+
+    func testSheetBindingShowsAndClosesOnlyItsOwnKinds() {
+        let fixture = IOSActionFixture()
+        defer { fixture.merge.teardown() }
+        let card = fixture.state.sheetBinding([.merge, .decommission])
+        let menu = fixture.state.sheetBinding([.continueWith])
+        fixture.state.sheet = .merge
+        XCTAssertEqual(card.wrappedValue, .merge)
+        XCTAssertNil(menu.wrappedValue)
+        menu.wrappedValue = nil // the other host's dismissal never closes this sheet
+        XCTAssertEqual(fixture.state.sheet, .merge)
+        card.wrappedValue = nil
+        XCTAssertNil(fixture.state.sheet)
+    }
+
     func testDecommissionIsOfferedForEveryLiveSessionButNeverArchivedOrReadOnly() {
         let fixture = IOSActionFixture()
         defer { fixture.merge.teardown() }

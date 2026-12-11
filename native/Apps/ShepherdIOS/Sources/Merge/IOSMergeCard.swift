@@ -18,6 +18,9 @@ struct IOSMergeCard: View {
     /// The session's shown artifacts, newest first (#3878, #3879); empty without one.
     var artifacts: [SessionArtifact] = []
     var artifactActions = IOSArtifactActions()
+    /// Why writes are locked when it is not read-only mode — a mirrored session's disconnected
+    /// machine (#4290).
+    var lockedNote: String?
     var rendersStaticFixture = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.openURL) private var openURL
@@ -46,7 +49,7 @@ struct IOSMergeCard: View {
             IOSActionFeedback(error: state.error, note: state.outcome.note, busy: state.busy && !state.merging,
                 rendersStaticFixture: rendersStaticFixture)
             if !state.allowsWrites {
-                Text(L.t("native_ios_actions_read_only")).sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
+                Text(verbatim: writesLocked).sessionFont(label: true).foregroundStyle(SessionListStyle.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             artifactRow
@@ -83,10 +86,11 @@ struct IOSMergeCard: View {
     /// Why Merge is locked, or nil when it is free. Read by VoiceOver as the button's hint.
     private var lockReason: String? {
         if let blocked = MergeRowRules.blockedText(kind) { return blocked }
-        if !state.allowsWrites { return L.t("native_ios_actions_read_only") }
+        if !state.allowsWrites { return writesLocked }
         if reviewing { return L.t("prrow_fact_critic_reviewing") }
         return nil
     }
+    private var writesLocked: String { lockedNote ?? L.t("native_ios_actions_read_only") }
     private var mergeFree: Bool {
         lockReason == nil && canMerge && !state.busy && !state.mergeModel.busy
     }

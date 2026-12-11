@@ -13187,7 +13187,18 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"noChecksOnAGitHubPRWithCILocksMerge() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"noCiReposAndOtherForgesKeepNoneAsNoCI() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"startupFailureReadsAsRedCIWithItsRunLink() throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/HerdSignalsCoreTests.swift\",\"CoreSeamTests.HerdSignalsTests\",\"subagentRostersStayKeyedBySession() async\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/HerdSignalsCoreTests.swift\",\"CoreSeamTests.HerdSignalsTests\",\"subagentRostersStayKeyedBySession() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CleanTerminalNavigatorTests.swift\",\"CleanTerminalNavigatorTests\",\"initWaitsForOutputAndCoalescesScroll()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CleanTerminalNavigatorTests.swift\",\"CleanTerminalNavigatorTests\",\"dirtyScrollSnapshotsBeforeMoving()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CleanTerminalNavigatorTests.swift\",\"CleanTerminalNavigatorTests\",\"selectionUsesRevisionAbsolutePointsAndTrimmedCopy()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CleanTerminalNavigatorTests.swift\",\"CleanTerminalNavigatorTests\",\"staleDragCancelsAndResynchronizesDroppedOutput()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CleanTerminalNavigatorTests.swift\",\"CleanTerminalNavigatorTests\",\"initFailuresAndRetryPolicy()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CleanTerminalNavigatorTests.swift\",\"CleanTerminalNavigatorTests\",\"cancellationDiscardsOldRepliesAndResetNegotiatesAgain()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CleanTerminalNavigatorTests.swift\",\"CleanTerminalNavigatorTests\",\"edgeTickerScrollsAndStopsOnRelease()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CleanTerminalNavigatorTests.swift\",\"CleanTerminalNavigatorTests\",\"versionGate()\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/PTYConnectionTests.swift\",\"PTYConnectionTests\",\"controlFrameClassification() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/TerminalStateCoreTests.swift\",\"CoreSeamTests.TerminalStateTests\",\"controlRoutingAndInputGate() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/TerminalStateCoreTests.swift\",\"CoreSeamTests.TerminalStateTests\",\"controlsWithoutHandlerAreDropped() async\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",
@@ -13292,6 +13303,8 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testReviewFeedbackPatchStaysOnOwningRepoAndReadOnlyRetainsConfig() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testBusyReviewBotSaveReportsNoPersistence() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testCleanTerminalDropsChatAndOpensOnTerminal()\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testSubagentRowsUseTaskNamesWithAgentTypeFallback()\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testSubagentRowsUseTaskNamesWithAgentTypeFallback()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testCleanNavigationGateAndControlIsolation() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testCleanScrollAndSelectionUseServerInsteadOfLocalGestures() async\"]"
   ]
 }

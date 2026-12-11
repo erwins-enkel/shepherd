@@ -47,6 +47,7 @@ final class IOSTerminalController: AppExtension {
         let terminal = TerminalSessionModel(sessionID: sessionID, store: store, allowsInput: allowsInput,
             recovery: app?.extension(BackendRecoveryModel.self))
         let model = IOSTerminalPresentation(session: terminal, sessionID: sessionID, allowsInput: allowsInput,
+            cleanTerminal: store.session(id: sessionID)?.terminal == true, serverVersion: app?.serverVersion,
             attachments: allowsInput ? .forSession(client: client, sessionID: sessionID) : nil,
             actions: { [weak app, weak store] in
                 guard let session = store?.session(id: sessionID) else { return nil }

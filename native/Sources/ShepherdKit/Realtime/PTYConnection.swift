@@ -95,6 +95,7 @@ public actor PTYConnection {
   static let supersededCode = 4000
   static let goneCode = 4001
   static let machineUnreachableCode = 4002
+  public static let cleanTerminalPrefix = "\u{0}clean-terminal:"
   static let resizePrefix = "\u{0}resize:"
   /// A socket that died within this long of opening never carried a session.
   static let fastFailWindow: Duration = .seconds(4)
@@ -112,6 +113,7 @@ public actor PTYConnection {
   /// One continuation per live `output()` / `lifecycle()` stream. Dictionaries,
   /// not a single shared continuation, because a shared `AsyncStream` splits
   /// its elements between iterators instead of broadcasting — see `output()`.
+  private var controlTaps: [UUID: AsyncStream<String>.Continuation] = [:]
   private var outputTaps: [UUID: AsyncStream<Data>.Continuation] = [:]
   private var lifecycleTaps: [UUID: AsyncStream<LifecycleEvent>.Continuation] = [:]
   private var attemptTaps: [UUID: AsyncStream<Attempt>.Continuation] = [:]
@@ -297,6 +299,19 @@ public actor PTYConnection {
     return stream
   }
 
+  /// Private clean-terminal TEXT replies, never renderer bytes. One broadcast tap per call.
+  public func controls() -> AsyncStream<String> {
+    let (stream, continuation) = AsyncStream<String>.makeStream(bufferingPolicy: .unbounded)
+    let id = UUID()
+    continuation.onTermination = { [weak self] _ in
+      Task { await self?.removeControlTap(id) }
+    }
+    controlTaps[id] = continuation
+    return stream
+  }
+
+  private func removeControlTap(_ id: UUID) { controlTaps[id] = nil }
+
   /// Socket lifecycle, oldest first — one independent stream per call, for the
   /// same reason `output()` is: a view and a status indicator both need to see
   /// `.reattached`, not one each. Buffered `.bufferingNewest(16)`; finished by
@@ -347,6 +362,8 @@ public actor PTYConnection {
   /// buffered events (the closing `.closed(.stopped)` included) still drain
   /// before each `for await` ends.
   private func finishTaps() {
+    for tap in controlTaps.values { tap.finish() }
+    controlTaps.removeAll()
     for tap in outputTaps.values { tap.finish() }
     for tap in lifecycleTaps.values { tap.finish() }
     for tap in attemptTaps.values { tap.finish() }
@@ -458,6 +475,11 @@ public actor PTYConnection {
     }
     guard !outgoing.isEmpty else { return }
     task?.send(.string(String(decoding: outgoing, as: UTF8.self))) { _ in }
+  }
+
+  /// Sends one verbatim text frame without completing or flushing held keyboard UTF-8.
+  public func sendControl(_ frame: String) {
+    task?.send(.string(frame)) { _ in }
   }
 
   /// How many bytes at the end of `buffer` open a multi-byte UTF-8 sequence the
@@ -631,7 +653,7 @@ public actor PTYConnection {
     receiving: while !Task.isCancelled {
       switch await nextFrame(on: socket) {
       case .text(let text):
-        guard deliverIfCurrent(Data(text.utf8), from: socket, generation: generation) else {
+        guard deliverTextIfCurrent(text, from: socket, generation: generation) else {
           return
         }
       case .binary(let data):
@@ -691,6 +713,21 @@ public actor PTYConnection {
     guard isCurrent(socket, generation: generation) else { return false }
     flushPendingAttach(for: socket, generation: generation)
     deliver(output: bytes)
+    return true
+  }
+
+  /// Classification must preserve the WebSocket frame kind: binary is always output.
+  @discardableResult
+  func deliverTextIfCurrent(
+    _ text: String, from socket: URLSessionWebSocketTask?, generation: Int
+  ) -> Bool {
+    guard isCurrent(socket, generation: generation) else { return false }
+    flushPendingAttach(for: socket, generation: generation)
+    if text.hasPrefix(Self.cleanTerminalPrefix) {
+      for tap in controlTaps.values { tap.yield(text) }
+    } else {
+      deliver(output: Data(text.utf8))
+    }
     return true
   }
 

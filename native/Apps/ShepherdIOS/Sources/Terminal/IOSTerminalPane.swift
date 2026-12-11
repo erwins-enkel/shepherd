@@ -69,6 +69,13 @@ struct IOSTerminalPane<Surface: View>: View {
                         .accessibilityIdentifier("terminal-prompt-write")
                 }
             }
+            if let notice = model.navigationNotice {
+                Text(verbatim: notice)
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(IOSTerminalStyle.amber)
+                    .padding(10)
+                    .accessibilityIdentifier("terminal-navigation-notice")
+            }
             // A Claude dialog is answered with keys; the question keeps the screen.
             if locked {
                 if typeSize.isAccessibilitySize {

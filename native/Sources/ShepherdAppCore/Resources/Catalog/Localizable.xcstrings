@@ -49324,6 +49324,23 @@
         }
       }
     },
+    "terminal_navigation_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Terminal-Verlauf ist nicht verfügbar. Prüfe, ob herdr das Scrollen und Markieren in Panes unterstützt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal history navigation is unavailable. Check that herdr supports pane scrolling and selection."
+          }
+        }
+      }
+    },
     "terminal_owner_browser": {
       "extractionState": "manual",
       "localizations": {
@@ -49441,6 +49458,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Current access unknown"
+          }
+        }
+      }
+    },
+    "terminal_selection_changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Terminal-Ausgabe hat sich während der Auswahl geändert. Markiere den Text erneut, um ihn zu kopieren."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminal output changed during selection. Select the text again to copy it."
           }
         }
       }

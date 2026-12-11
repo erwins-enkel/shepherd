@@ -58,6 +58,9 @@ public final class TerminalSessionModel {
     @ObservationIgnored
     public var onClear: (@MainActor () -> Void)?
 
+    /// Unhandled controls are deliberately dropped; they are never replayed as output.
+    @ObservationIgnored public var onControl: (@MainActor (String) -> Void)?
+
     let sessionID: String
     let allowsInput: Bool
 
@@ -162,6 +165,12 @@ public final class TerminalSessionModel {
         connectAttempt = nil
         phase = .connecting
         pumps = [
+            Task { [weak self] in
+                for await frame in attachment.controls {
+                    guard let self, self.generation == generation, !Task.isCancelled else { return }
+                    self.onControl?(frame)
+                }
+            },
             Task { [weak self] in
                 for await bytes in attachment.output {
                     guard let self, self.generation == generation else { return }
@@ -285,6 +294,11 @@ public final class TerminalSessionModel {
         // Suppress all input during isolated live smoke, including those automatic replies.
         guard allowsInput else { return }
         attachment?.send(bytes)
+    }
+
+    public func sendControl(_ frame: String) {
+        guard allowsInput else { return }
+        attachment?.sendControl(frame)
     }
 
     public func resize(cols: Int, rows: Int) {

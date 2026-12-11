@@ -2,12 +2,19 @@ import Foundation
 import Observation
 import ShepherdAppCore
 import ShepherdKit
+import UIKit
 
 /// iOS owns visibility and scene suspension; the shared model owns the PTY.
 /// A renderer must be mounted before attaching so the initial replay is never lost.
 @MainActor
 @Observable
 final class IOSTerminalPresentation {
+    private(set) var navigator: CleanTerminalNavigator?
+    private(set) var navigationNotice: String?
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    @ObservationIgnored private var renderOutput: ((Data) -> Void)?
+    @ObservationIgnored private var renderHighlight: ((TerminalPoint?, TerminalPoint?, Int) -> Void)?
+
     let session: TerminalSessionModel
     let allowsInput: Bool
     let sessionID: String
@@ -71,6 +78,7 @@ final class IOSTerminalPresentation {
     private var generation = 0
 
     init(session: TerminalSessionModel, sessionID: String = "", allowsInput: Bool = true,
+         cleanTerminal: Bool = false, serverVersion: String? = nil,
          attachments: AttachmentModel? = nil,
          actions: @escaping () -> IOSSessionActionState? = { nil },
          dictation: (() -> IOSDictationSession?)? = nil,
@@ -82,6 +90,40 @@ final class IOSTerminalPresentation {
         self.reply = reply
         readActions = actions
         makeDictation = dictation
+        if cleanTerminal && allowsInput && CleanTerminalNavigator.cleanTerminalControlSupported(serverVersion: serverVersion) {
+            navigator = CleanTerminalNavigator(send: { [weak session] in session?.sendControl($0) },
+                paint: { [weak self] in self?.renderOutput?(Data($0.utf8)) },
+                highlight: { [weak self] in self?.renderHighlight?($0, $1, $2) },
+                onScroll: { [weak self] in self?.followsTail = !$0 },
+                onError: { [weak self] error in
+                    self?.showNavigationNotice(L.t(error == .stale ? "terminal_selection_changed" : "terminal_navigation_unavailable"))
+                }, copy: { text in
+                    UIPasteboard.general.string = text
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                })
+        }
+    }
+
+    /// Snapshots bypass outputArrived: only live PTY bytes dirty the navigation state.
+    func bindRenderer(output: @escaping (Data) -> Void,
+                      highlight: @escaping (TerminalPoint?, TerminalPoint?, Int) -> Void = { _, _, _ in }) {
+        renderOutput = output; renderHighlight = highlight
+        session.onControl = { [weak self] in self?.navigator?.handleControl($0) }
+        session.onOutput = { [weak self] bytes in
+            guard let self, self.navigator?.outputArrived() != true else { return }
+            self.renderOutput?(bytes)
+        }
+    }
+
+    private func showNavigationNotice(_ text: String) {
+        noticeTask?.cancel()
+        navigationNotice = text
+        UIAccessibility.post(notification: .announcement, argument: text)
+        noticeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            self?.navigationNotice = nil
+        }
     }
 
     var canSendInput: Bool { !inputLocked && allowsInput && actionState?.allowsWrites != false && isAttached && session.phase == .live }
@@ -224,6 +266,10 @@ final class IOSTerminalPresentation {
         suggestion = nil
         terminalDraft = nil
         reconcile()
+        navigator?.reset()
+        noticeTask?.cancel(); noticeTask = nil; navigationNotice = nil
+        renderOutput = nil; renderHighlight = nil
+        session.onControl = nil
         session.onOutput = nil
         session.onClear = nil
         scrollToTail = nil
@@ -231,6 +277,7 @@ final class IOSTerminalPresentation {
 
     func resize(cols: Int, rows: Int) {
         guard cols > 0, rows > 0, self.cols != cols || self.rows != rows else { return }
+        navigator?.cancel()
         self.cols = cols
         self.rows = rows
         if isAttached { session.resize(cols: cols, rows: rows) }
@@ -238,6 +285,7 @@ final class IOSTerminalPresentation {
 
     /// Only a user scroll changes follow state. Output and layout are not scroll intent.
     func userScrolled(position: Double, canScroll: Bool) {
+        guard navigator?.isEnabled != true else { return }
         followsTail = !canScroll || position >= 1
     }
 
@@ -257,6 +305,7 @@ final class IOSTerminalPresentation {
     }
 
     func jumpToTail() {
+        if let navigator, navigator.isEnabled { navigator.bottom(); return }
         // The agent owns that scroll: Ctrl+End is Claude's jump-to-latest shortcut,
         // the same lever the web terminal sends.
         if agentScrollDepth > 0, canSendInput { session.send(Data("\u{1b}[1;5F".utf8)) }
@@ -265,6 +314,7 @@ final class IOSTerminalPresentation {
     }
 
     func replayWillBegin() {
+        navigator?.reset()
         resetAgentScroll()
         dialogOpen = false
         suggestion = nil
@@ -311,6 +361,7 @@ final class IOSTerminalPresentation {
             }
             session.attach(cols: cols, rows: rows)
         } else {
+            navigator?.reset()
             session.detach()
         }
     }

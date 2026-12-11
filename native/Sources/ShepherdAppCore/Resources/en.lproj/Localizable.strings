@@ -2870,6 +2870,7 @@
 "succeeded_epics_short_landed" = "%1$@/%2$@ sub-tasks · landing PR #%3$@ merged";
 "succeeded_epics_short_landed_nonum" = "%1$@/%2$@ sub-tasks · landed in main";
 "terminal_badge_label" = "Terminal";
+"terminal_navigation_unavailable" = "Terminal history navigation is unavailable. Check that herdr supports pane scrolling and selection.";
 "terminal_owner_browser" = "Active in a browser";
 "terminal_owner_browser_platform" = "Active in a browser on %1$@";
 "terminal_owner_mac" = "Active in the Mac app";
@@ -2877,6 +2878,7 @@
 "terminal_owner_pwa" = "Active in the PWA";
 "terminal_owner_pwa_platform" = "Active in the PWA on %1$@";
 "terminal_owner_unavailable" = "Current access unknown";
+"terminal_selection_changed" = "Terminal output changed during selection. Select the text again to copy it.";
 "timetip_clock" = "⏱ %1$@ on the clock, ticking since %2$@";
 "toast_auto_revived" = "Auto-revived %1$@ stranded session(s); %2$@ couldn't be revived.";
 "toast_broadcast_delivered" = "Broadcast steered %1$@ agents now.";

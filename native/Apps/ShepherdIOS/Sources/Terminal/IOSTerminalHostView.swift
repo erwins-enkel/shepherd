@@ -5,13 +5,16 @@ import UIKit
 
 /// A watching surface: tapping the emulator never summons a keyboard.
 /// Text entry and control keys live in explicit controls below it.
-final class IOSWatchingTerminalView: SwiftTerm.TerminalView {
+final class IOSWatchingTerminalView: SwiftTerm.TerminalView, UIGestureRecognizerDelegate {
     var onUserScroll: (@MainActor (Double, Bool) -> Void)?
     /// Whether wheel input may reach the agent now: a live attachment that permits input.
     var canForwardWheel: (@MainActor () -> Bool)?
     /// Forwards wheel lines (positive reveals older output); false ends a coasting flick.
     var onWheel: (@MainActor (Int) -> Bool)?
     var onAgentScrollEnded: (@MainActor () -> Void)?
+    weak var cleanNavigator: CleanTerminalNavigator?
+    var cleanOwnsScroll: Bool { cleanNavigator?.acceptsScroll == true }
+    private var selectionPress: UILongPressGestureRecognizer?
     private var wheelPan: UIPanGestureRecognizer?
     private var wheel = IOSTerminalWheel(lineHeight: 1)
     private var momentum: Task<Void, Never>?
@@ -23,6 +26,7 @@ final class IOSWatchingTerminalView: SwiftTerm.TerminalView {
     /// Vertical swipes then become wheel input for the agent, as on the web and Mac.
     /// Everything else keeps SwiftTerm's local scrolling.
     var forwardsSwipesToAgent: Bool { agentOwnsScroll && canForwardWheel?() == true }
+    private var forwardsSwipes: Bool { cleanOwnsScroll || forwardsSwipesToAgent }
 
     /// The link under a point in view coordinates: an OSC 8 hyperlink (Claude Code's
     /// `PR #…` badge) or a bare URL. SwiftTerm resolves link taps only while the view is
@@ -39,12 +43,75 @@ final class IOSWatchingTerminalView: SwiftTerm.TerminalView {
         return terminal.link(at: .buffer(SwiftTerm.Position(col: col, row: row)), mode: .explicitAndImplicit)
     }
 
+    /// Touch locations include UIScrollView's bounds origin; navigation points are
+    /// screen-relative cells clamped to the visible grid, never local scrollback rows.
+    func gridPoint(at point: CGPoint) -> TerminalPoint {
+        let terminal = getTerminal()
+        let grid = getOptimalFrameSize()
+        let height = max(1, grid.height / CGFloat(max(1, terminal.rows)))
+        let width = max(1, grid.width / CGFloat(max(1, terminal.cols)))
+        let row = Int(floor((point.y - bounds.minY) / height))
+        let col = Int(floor((point.x - bounds.minX) / width))
+        return TerminalPoint(row: min(max(0, terminal.rows - 1), max(0, row)),
+            col: min(max(0, terminal.cols - 1), max(0, col)))
+    }
+
+    func highlight(anchor: TerminalPoint?, cursor: TerminalPoint?, top: Int) {
+        guard let anchor, let cursor else { selection.selectNone(); return }
+        let terminal = getTerminal()
+        let forward = anchor.row < cursor.row || (anchor.row == cursor.row && anchor.col <= cursor.col)
+        let start = forward ? anchor : cursor
+        let end = forward ? cursor : anchor
+        let first = max(top, start.row)
+        let last = min(top + terminal.rows - 1, end.row)
+        guard first <= last else { selection.selectNone(); return }
+        let col = first == start.row ? start.col : 0
+        let endCol = last == end.row ? end.col : terminal.cols - 1
+        // SwiftTerm selection ends are exclusive; herdr's endpoints are inclusive.
+        selection.setSelection(start: .init(col: col, row: terminal.buffer.yDisp + first - top),
+            end: .init(col: endCol + 1, row: terminal.buffer.yDisp + last - top))
+    }
+
+    @objc private func selectionPressed(_ press: UILongPressGestureRecognizer) {
+        guard cleanOwnsScroll else { return }
+        let location = press.location(in: self)
+        let point = gridPoint(at: location)
+        let edge = location.y < bounds.minY ? 1 : location.y >= bounds.minY + getOptimalFrameSize().height ? -1 : 0
+        switch press.state {
+        case .began:
+            stopWheelMomentum()
+            cleanNavigator?.beginSelection(at: point)
+        case .changed: cleanNavigator?.moveSelection(to: point, edge: edge)
+        case .ended:
+            cleanNavigator?.moveSelection(to: point, edge: edge)
+            cleanNavigator?.endSelection()
+        case .cancelled, .failed: cleanNavigator?.cancel()
+        default: break
+        }
+    }
+
     func installWheelScroll() {
         guard wheelPan == nil else { return }
         let pan = UIPanGestureRecognizer(target: self, action: #selector(wheelPanned(_:)))
         pan.maximumNumberOfTouches = 1
         addGestureRecognizer(pan)
         wheelPan = pan
+        guard cleanNavigator != nil else { return }
+        for recognizer in gestureRecognizers ?? [] where recognizer is UILongPressGestureRecognizer {
+            recognizer.delegate = self
+        }
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(selectionPressed(_:)))
+        press.minimumPressDuration = 0.35
+        press.delegate = self
+        addGestureRecognizer(press)
+        selectionPress = press
+        pan.require(toFail: press)
+    }
+
+    /// A long-press drag belongs to selection even when the finger moves sideways.
+    /// A normal swipe makes the press fail on movement and proceeds immediately.
+    func requireSelectionToFail(_ recognizer: UIGestureRecognizer) {
+        if let selectionPress { recognizer.require(toFail: selectionPress) }
     }
 
     /// One wheel report per line through SwiftTerm's encoder, so the app's chosen mouse
@@ -74,15 +141,17 @@ final class IOSWatchingTerminalView: SwiftTerm.TerminalView {
             wheelPan.isEnabled = true
         }
         stopWheelMomentum()
-        onAgentScrollEnded?()
+        if !cleanOwnsScroll { onAgentScrollEnded?() }
     }
 
     override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        if recognizer === selectionPress { return cleanNavigator?.isEnabled == true }
+        if recognizer is UILongPressGestureRecognizer, cleanOwnsScroll { return false }
         if let wheelPan, recognizer === wheelPan {
             let velocity = wheelPan.velocity(in: self)
-            return forwardsSwipesToAgent && abs(velocity.y) > abs(velocity.x)
+            return forwardsSwipes && abs(velocity.y) > abs(velocity.x)
         }
-        if recognizer === panGestureRecognizer, forwardsSwipesToAgent { return false }
+        if recognizer === panGestureRecognizer, forwardsSwipes { return false }
         return super.gestureRecognizerShouldBegin(recognizer)
     }
 
@@ -94,7 +163,7 @@ final class IOSWatchingTerminalView: SwiftTerm.TerminalView {
 
     override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
-        if newWindow == nil { stopWheelMomentum() }
+        if newWindow == nil { stopWheelMomentum(); cleanNavigator?.cancel() }
     }
 
     @objc private func wheelPanned(_ pan: UIPanGestureRecognizer) {
@@ -135,7 +204,7 @@ final class IOSWatchingTerminalView: SwiftTerm.TerminalView {
     }
 
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
-        if forwardsSwipesToAgent {
+        if forwardsSwipes {
             let page = getTerminal().rows
             switch direction {
             case .up, .previous: _ = onWheel?(page)
@@ -207,6 +276,7 @@ struct IOSTerminalHostView: UIViewRepresentable {
         view.addGestureRecognizer(linkTap)
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.horizontalPan(_:)))
         pan.delegate = context.coordinator
+        view.requireSelectionToFail(pan)
         view.addGestureRecognizer(pan)
         return view
     }
@@ -221,6 +291,7 @@ struct IOSTerminalHostView: UIViewRepresentable {
 
     static func dismantleUIView(_ view: IOSWatchingTerminalView, coordinator: Coordinator) {
         view.terminalDelegate = nil
+        view.cleanNavigator = nil
         view.onUserScroll = nil
         view.canForwardWheel = nil
         view.onWheel = nil
@@ -276,6 +347,7 @@ struct IOSTerminalHostView: UIViewRepresentable {
         init(model: IOSTerminalPresentation) { self.model = model }
 
         func bind(_ view: IOSWatchingTerminalView) {
+            view.cleanNavigator = model.navigator
             // The scan pauses in history, so returning to the tail re-reads the screen: a dialog
             // painted (or answered) meanwhile sent no further output.
             view.onUserScroll = { [weak self, weak model, weak view] position, canScroll in
@@ -299,7 +371,7 @@ struct IOSTerminalHostView: UIViewRepresentable {
                 model?.replayWillBegin()
                 view?.scroll(toPosition: 1)
             }
-            model.session.onOutput = { [weak self, weak view] bytes in
+            model.bindRenderer(output: { [weak self, weak view] bytes in
                 guard let self, let view else { return }
                 // SwiftTerm preserves its own userScrolling/yDisp while feeding output.
                 // Forcing scroll-to-bottom here would fight finger tracking and momentum.
@@ -307,7 +379,9 @@ struct IOSTerminalHostView: UIViewRepresentable {
                 view.feed(byteArray: ArraySlice(bytes))
                 self.feedingOutput = false
                 self.scheduleScreenScan(view)
-            }
+            }, highlight: { [weak view] anchor, cursor, top in
+                view?.highlight(anchor: anchor, cursor: cursor, top: top)
+            })
             let terminal = view.getTerminal()
             model.rendererMounted(cols: terminal.cols, rows: terminal.rows)
         }
@@ -366,6 +440,11 @@ struct IOSTerminalHostView: UIViewRepresentable {
         /// The one gesture that reaches the agent: it owns its transcript scroll while it
         /// tracks the mouse.
         private func forwardWheel(_ view: IOSWatchingTerminalView, lines: Int) -> Bool {
+            if let navigator = model.navigator, navigator.acceptsScroll {
+                guard model.canSendInput else { return false }
+                navigator.scroll(lines: Double(lines))
+                return lines > 0 || !model.followsTail
+            }
             guard view.agentOwnsScroll, model.canSendInput else { return false }
             forwardingWheel = true
             view.sendWheel(lines: lines)

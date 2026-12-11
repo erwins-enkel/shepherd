@@ -2870,6 +2870,7 @@
 "succeeded_epics_short_landed" = "%1$@/%2$@ Teilaufgaben · Landing-PR #%3$@ gemergt";
 "succeeded_epics_short_landed_nonum" = "%1$@/%2$@ Teilaufgaben · in main gelandet";
 "terminal_badge_label" = "Terminal";
+"terminal_navigation_unavailable" = "Der Terminal-Verlauf ist nicht verfügbar. Prüfe, ob herdr das Scrollen und Markieren in Panes unterstützt.";
 "terminal_owner_browser" = "Aktiv im Browser";
 "terminal_owner_browser_platform" = "Aktiv im Browser auf %1$@";
 "terminal_owner_mac" = "Aktiv in der Mac-App";
@@ -2877,6 +2878,7 @@
 "terminal_owner_pwa" = "Aktiv in der PWA";
 "terminal_owner_pwa_platform" = "Aktiv in der PWA auf %1$@";
 "terminal_owner_unavailable" = "Aktueller Zugriff unbekannt";
+"terminal_selection_changed" = "Die Terminal-Ausgabe hat sich während der Auswahl geändert. Markiere den Text erneut, um ihn zu kopieren.";
 "timetip_clock" = "⏱ %1$@ auf der Uhr, tickt seit %2$@";
 "toast_auto_revived" = "%1$@ gestrandete Session(s) automatisch wiederbelebt; %2$@ nicht wiederherstellbar.";
 "toast_broadcast_delivered" = "Broadcast hat %1$@ Agenten sofort gesteuert.";

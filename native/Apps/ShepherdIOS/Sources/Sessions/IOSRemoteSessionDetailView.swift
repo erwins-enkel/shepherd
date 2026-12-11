@@ -25,15 +25,19 @@ struct IOSRemoteSessionDetailView: View {
                 Text(verbatim: line).sessionFont(label: true).foregroundStyle(SessionListStyle.amber)
                     .padding(8).accessibilityIdentifier("remote-detail-disconnected")
             }
-            Picker(L.t("remote_detail_status"), selection: $tab) {
-                Text(L.t("viewport_chat_tab")).tag(IOSSessionDetailTab.chat)
-                Text(L.t("native_ios_detail_info")).tag(IOSSessionDetailTab.info)
+            // A mirrored clean terminal has no agent to chat with and no terminal is attached
+            // here (#3887): it shows only its facts, without a Chat tab.
+            if Self.offersChat(session) {
+                Picker(L.t("remote_detail_status"), selection: $tab) {
+                    Text(L.t("viewport_chat_tab")).tag(IOSSessionDetailTab.chat)
+                    Text(L.t("native_ios_detail_info")).tag(IOSSessionDetailTab.info)
+                }
+                .pickerStyle(.segmented).padding()
             }
-            .pickerStyle(.segmented).padding()
             IOSGhPermissionStrip(sessionID: session.id)
             IOSRemotePulseActionStrip(session: session)
             IOSReviewFeedbackEntry(session: session)
-            if tab == .chat {
+            if tab == .chat, Self.offersChat(session) {
                 IOSChatView(session: session, model: chat, allowsInput: app.allowsTerminalInput)
             } else { information }
         }
@@ -45,6 +49,8 @@ struct IOSRemoteSessionDetailView: View {
         .onDisappear { chat.stopDictation(); chat.attachments?.teardown(); chat.attachments = nil }
         .accessibilityIdentifier("remote-session-detail")
     }
+
+    static func offersChat(_ session: Session) -> Bool { session.terminal != true }
 
     private var information: some View {
         ScrollView {

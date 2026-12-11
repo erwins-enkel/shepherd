@@ -208,6 +208,9 @@ public enum HerdPartition {
         case .all, .done: return sessions
         case .ready:
             return sessions.filter { session in
+                // `herd-partition.ts:112-118`: a clean terminal is the operator's own shell and is
+                // always listed — a machine on an older build still reports it as running.
+                if session.terminal == true { return true }
                 guard displayStatus(session, workingBlocked: workingBlocked).known != .running,
                     !inReview(session)
                 else { return false }

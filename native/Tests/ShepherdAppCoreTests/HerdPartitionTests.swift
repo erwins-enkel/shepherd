@@ -96,6 +96,20 @@ struct HerdPartitionTests {
         #expect(shown([:], { _ in .ciFailed }).count == 2, "ciFailed is yours to act on")
     }
 
+    /// `herd-partition.ts:112-118` (#3887): the Ready lens always keeps a clean terminal, also one
+    /// an older build still reports as running or a stage would otherwise hide.
+    @Test func theReadyLensAlwaysKeepsACleanTerminal() {
+        var running = session("shell-run")
+        running.terminal = true
+        var idle = session("shell-idle", status: SessionStatus(known: .idle))
+        idle.terminal = true
+        let shown = HerdPartition.shown(
+            [running, idle, session("agent")], lens: .ready, workingBlocked: [:], now: now,
+            gitStage: { _ in .waitingOnReviewer }, inReview: { _ in true }
+        ).map(\.id)
+        #expect(shown == ["shell-run", "shell-idle"])
+    }
+
     /// `herd-partition.ts:96-101` — the Ready lens' own `!inReview(s.id)` term, which is separate
     /// from the `NOT_YOUR_TURN` stage check: `reviewerRunning` is deliberately NOT in that set, so
     /// without this term a `readyToMerge` session with a critic run in flight would still be listed

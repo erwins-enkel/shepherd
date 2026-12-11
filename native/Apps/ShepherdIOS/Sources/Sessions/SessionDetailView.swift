@@ -328,8 +328,8 @@ struct IOSSessionDetailContent<Surface: View>: View {
             if !focused, let handoff = session.providerHandoff {
                 IOSProviderHandoffStrip(copy: .init(handoff)).id(handoff.id)
             }
-            if tab != .terminal, let inlineActions { inlineActions }
-            switch tab {
+            if shownTab != .terminal, let inlineActions { inlineActions }
+            switch shownTab {
             case .chat:
                 if let askStrip { askStrip }
                 chatSurface
@@ -363,6 +363,19 @@ struct IOSSessionDetailContent<Surface: View>: View {
         .onChange(of: planOpenTick) { _, tick in
             if planNavigation.consume(tick: tick), planSurface != nil { tab = .plan }
         }
+    }
+
+    /// A clean terminal is a bare shell with no agent to chat with (#3887): no Chat tab.
+    static func tabs(session: Session, hasPlan: Bool) -> [IOSSessionDetailTab] {
+        IOSSessionDetailTab.allCases.filter {
+            ($0 != .plan || hasPlan) && ($0 != .chat || session.terminal != true)
+        }
+    }
+
+    /// The tab actually shown: a clean terminal opens on (and falls back to) the terminal, so
+    /// the Chat start tab or a "Show in Chat" reveal never lands it on a missing tab.
+    var shownTab: IOSSessionDetailTab {
+        session.terminal == true && tab == .chat ? .terminal : tab
     }
 
     static func repoFallback(_ path: String) -> String? {
@@ -414,7 +427,7 @@ struct IOSSessionDetailContent<Surface: View>: View {
                     }.frame(height: 60)
                 } else { tabs }
             }
-            if tab == .terminal { terminalControls }
+            if shownTab == .terminal { terminalControls }
         }
         .background(IOSTerminalStyle.panel)
         .overlay(alignment: .bottom) { Rectangle().fill(IOSTerminalStyle.line).frame(height: 1) }
@@ -480,7 +493,7 @@ struct IOSSessionDetailContent<Surface: View>: View {
 
     private var tabs: some View {
         HStack(spacing: 0) {
-            ForEach(IOSSessionDetailTab.allCases.filter { $0 != .plan || planSurface != nil }, id: \.self) { item in
+            ForEach(Self.tabs(session: session, hasPlan: planSurface != nil), id: \.self) { item in
                 Button { tab = item } label: {
                     Text(verbatim: item.title.uppercased())
                         .font(.system(.caption, design: .monospaced).weight(.semibold))
@@ -488,15 +501,15 @@ struct IOSSessionDetailContent<Surface: View>: View {
                         .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 44 : 38)
                         .contentShape(Rectangle().inset(by: dynamicTypeSize.isAccessibilitySize ? 0 : -3))
-                        .foregroundStyle(tab == item ? IOSTerminalStyle.amber : IOSTerminalStyle.muted)
+                        .foregroundStyle(shownTab == item ? IOSTerminalStyle.amber : IOSTerminalStyle.muted)
                         .overlay(alignment: .bottom) {
-                            Rectangle().fill(tab == item ? IOSTerminalStyle.amber : IOSTerminalStyle.line)
+                            Rectangle().fill(shownTab == item ? IOSTerminalStyle.amber : IOSTerminalStyle.line)
                                 .frame(height: 1)
                         }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.title)
-                .accessibilityAddTraits(tab == item ? .isSelected : [])
+                .accessibilityAddTraits(shownTab == item ? .isSelected : [])
                 .accessibilityIdentifier("detail-select-\(item)")
             }
         }.background(IOSTerminalStyle.panel)

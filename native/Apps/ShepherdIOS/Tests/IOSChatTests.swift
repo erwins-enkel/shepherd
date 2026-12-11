@@ -149,14 +149,85 @@ final class IOSChatTests: XCTestCase {
         attachments.addFiles([.init(name: "image.png", data: Data([1]))])
         await attachments.settled()
         XCTAssertTrue(model.canSend)
-        var current = true
-        await model.send(isCurrent: { current }, reply: { text in
+        // Leaving the session mid-send replaces its attachments; the late reply keeps the new ones.
+        let fresh = AttachmentModel(upload: { _, _ in "/remote/next.png" })
+        await model.send(isCurrent: { true }, reply: { text in
             XCTAssertEqual(text, "/remote/image.png")
-            current = false
+            attachments.teardown()
+            model.attachments = fresh
+            fresh.addFiles([.init(name: "next.png", data: Data([2]))])
         })
-        XCTAssertEqual(attachments.rows.count, 1)
-        XCTAssertTrue(model.pending.isEmpty)
-        attachments.teardown()
+        await fresh.settled()
+        XCTAssertEqual(fresh.rows.map(\.path), ["/remote/next.png"])
+        XCTAssertEqual(model.waiting.count, 1)
+        fresh.teardown()
+    }
+
+    /// A→B→A (#4321): each session keeps its own chat, and a late success settles in A only,
+    /// clearing the sent text but not words typed after it.
+    func testLateSendSuccessStaysInItsSessionAndKeepsNewInput() async {
+        let keyA = IOSChatModel.key(profile: "p", host: nil, session: "late-success-a")
+        let keyB = IOSChatModel.key(profile: "p", host: nil, session: "late-success-b")
+        let a = IOSChatModel.model(for: keyA)
+        a.draft = "für A"
+        var response: CheckedContinuation<Void, Never>?
+        let task = Task { await a.send(isCurrent: { true }, reply: { _ in await withCheckedContinuation { response = $0 } }) }
+        await until { response != nil }
+        IOSChatModel.release(keyA)
+        let b = IOSChatModel.model(for: keyB)
+        b.draft = "für B"
+        XCTAssertFalse(b === a)
+        XCTAssertTrue(IOSChatModel.model(for: keyA) === a)
+        XCTAssertTrue(a.sending)
+        response?.resume()
+        await task.value
+        XCTAssertEqual(a.draft, "")
+        XCTAssertEqual(a.waiting.map(\.text), ["für A"])
+        XCTAssertEqual(b.draft, "für B")
+        XCTAssertTrue(b.waiting.isEmpty)
+        XCTAssertFalse(b.sendFailed)
+
+        a.draft = "erste"
+        response = nil
+        let second = Task { await a.send(isCurrent: { true }, reply: { _ in await withCheckedContinuation { response = $0 } }) }
+        await until { response != nil }
+        a.draft = "neue Eingabe"
+        response?.resume()
+        await second.value
+        XCTAssertEqual(a.draft, "neue Eingabe")
+        a.draft = ""; b.draft = ""
+        IOSChatModel.release(keyA); IOSChatModel.release(keyB)
+        XCTAssertFalse(IOSChatModel.model(for: keyA) === a)
+        IOSChatModel.release(keyA)
+    }
+
+    /// A late failure restores A's text and error; the session now on screen shows neither.
+    func testLateSendFailureRestoresDraftAndErrorInItsSession() async {
+        let keyA = IOSChatModel.key(profile: "p", host: "machine", session: "late-failure-a")
+        let keyB = IOSChatModel.key(profile: "p", host: "machine", session: "late-failure-b")
+        let a = IOSChatModel.model(for: keyA)
+        a.draft = "bitte prüfen"
+        var response: CheckedContinuation<Void, Never>?
+        let task = Task {
+            await a.send(isCurrent: { true }, reply: { _ in
+                await withCheckedContinuation { response = $0 }
+                throw Failure()
+            })
+        }
+        await until { response != nil }
+        IOSChatModel.release(keyA)
+        let b = IOSChatModel.model(for: keyB)
+        response?.resume()
+        await task.value
+        IOSChatModel.release(keyA)
+        XCTAssertTrue(IOSChatModel.model(for: keyA) === a)
+        XCTAssertEqual(a.draft, "bitte prüfen")
+        XCTAssertTrue(a.sendFailed)
+        XCTAssertTrue(a.pending.isEmpty)
+        XCTAssertFalse(b.sendFailed)
+        XCTAssertEqual(b.draft, "")
+        XCTAssertTrue(b.pending.isEmpty)
+        IOSChatModel.release(keyB)
     }
 
     func testRemoteQuestionsArePolledAndLateMachineResponsesAreDiscarded() async {

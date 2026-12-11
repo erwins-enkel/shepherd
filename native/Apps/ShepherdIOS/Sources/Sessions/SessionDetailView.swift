@@ -17,7 +17,8 @@ struct SessionDetailView: View {
     @State private var gesture = IOSSteerGestureState()
     @State private var steerDraft: IOSSteerDraft?
     @State private var askFlow = AskAnswerFlow()
-    @State private var chat = IOSChatModel()
+    private var chatKey: String { IOSChatModel.key(profile: app.activeProfile?.id.uuidString, host: nil, session: session.id) }
+    private var chat: IOSChatModel { IOSChatModel.model(for: chatKey) }
     /// Bumped by "Show in Chat" (#3879): the detail switches to the Chat tab.
     @State private var chatRevealTick = 0
 
@@ -39,7 +40,7 @@ struct SessionDetailView: View {
                 .offset(x: gesture.swipe.offset)
             if gesture.steersOpen { steerPanel }
         }
-        .onDisappear { chat.attachments?.teardown(); chat.attachments = nil }
+        .onDisappear { chat.attachments?.teardown(); chat.attachments = nil; IOSChatModel.release(chatKey) }
         .sheet(item: $steerDraft) { draft in steerEditor(draft) }
         .sheet(isPresented: askPresented) { askSheet }
         .onAppear { configureGesture(); askFlow.sync(ask: ask) }

@@ -328,6 +328,8 @@ describe("gen-strings manifest", () => {
   ];
 
   test("iOS ended-session overlay reuses the web resume and reconnect copy", () => {
+    expect(KEYS_IOS_TERMINAL).toContain("terminal_navigation_unavailable");
+    expect(KEYS_IOS_TERMINAL).toContain("terminal_selection_changed");
     expect(KEYS_IOS_TERMINAL).toContain("viewport_resume_title");
     expect(KEYS_IOS_TERMINAL).toContain("viewport_resume_sub");
     expect(KEYS_IOS_TERMINAL).toContain("viewport_reconnect_title");

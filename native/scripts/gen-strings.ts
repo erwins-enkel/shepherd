@@ -487,6 +487,8 @@ export const KEYS_IOS_CHROME: readonly string[] = [
 ];
 
 export const KEYS_IOS_TERMINAL: readonly string[] = [
+  "terminal_navigation_unavailable",
+  "terminal_selection_changed",
   "controlbar_toolbar_aria",
   "controlkey_arrow_down",
   "controlkey_arrow_left",

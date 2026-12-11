@@ -50,12 +50,19 @@ final class FakeAttachment: PTYAttaching {
     private(set) var sent: [Data] = []
     private(set) var sizes: [(cols: Int, rows: Int)] = []
 
+    let controls: AsyncStream<String>
+    private let controlContinuation: AsyncStream<String>.Continuation
+    private(set) var controlFrames: [String] = []
+    func sendControl(_ frame: String) { controlFrames.append(frame) }
+    func emit(control: String) { controlContinuation.yield(control) }
+
     private let outputContinuation: AsyncStream<Data>.Continuation
     private let lifecycleContinuation: AsyncStream<PTYConnection.LifecycleEvent>.Continuation
     let output: AsyncStream<Data>
     let lifecycle: AsyncStream<PTYConnection.LifecycleEvent>
 
     init() {
+        (controls, controlContinuation) = AsyncStream<String>.makeStream()
         (output, outputContinuation) = AsyncStream<Data>.makeStream()
         (lifecycle, lifecycleContinuation) = AsyncStream<PTYConnection.LifecycleEvent>.makeStream()
     }
@@ -73,6 +80,44 @@ final class FakeAttachment: PTYAttaching {
 extension CoreSeamTests {
 @MainActor
 struct TerminalStateTests {
+
+    @Test func controlRoutingAndInputGate() async {
+        for allowsInput in [true, false] {
+            let attachment = FakeAttachment()
+            let model = TerminalSessionModel(sessionID: "s1", allowsInput: allowsInput, reply: { _ in },
+                makeAttachment: { _, _ in attachment })
+            var frames: [String] = []
+            var output: [Data] = []
+            model.onOutput = { output.append($0) }
+            model.onControl = { frames.append($0) }
+            model.attach(cols: 80, rows: 24)
+            attachment.emit(control: "control")
+            #expect(await settle(until: { frames == ["control"] }))
+            #expect(output.isEmpty)
+            attachment.emit(bytes: Data("ordinary".utf8))
+            #expect(await settle(until: { output.count == 1 }))
+            model.sendControl("request")
+            #expect(attachment.controlFrames == (allowsInput ? ["request"] : []))
+            model.detach()
+            attachment.emit(control: "late")
+            _ = await settle(until: { frames.count > 1 }, yields: 20)
+            #expect(frames == ["control"])
+        }
+    }
+
+    @Test func controlsWithoutHandlerAreDropped() async {
+        let attachment = FakeAttachment()
+        let model = TerminalSessionModel(sessionID: "s1", reply: { _ in }, makeAttachment: { _, _ in attachment })
+        model.attach(cols: 80, rows: 24)
+        attachment.emit(control: "dropped")
+        _ = await settle(until: { false }, yields: 20)
+        var frames: [String] = []
+        model.onControl = { frames.append($0) }
+        attachment.emit(control: "current")
+        #expect(await settle(until: { !frames.isEmpty }))
+        #expect(frames == ["current"])
+        model.detach()
+    }
 
     @Test func openTimingRecordsConnectFirstOutputReplayAndRender() async {
         let attachment = FakeAttachment()

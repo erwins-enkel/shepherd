@@ -83,6 +83,33 @@ struct PTYConnectionTests {
       cols: cols, rows: rows, reconnectDelay: reconnectDelay)
   }
 
+  @Test("text controls broadcast separately; binary prefix and ordinary text remain output")
+  func controlFrameClassification() async {
+    let connection = PTYConnection(baseURL: URL(string: "http://example.test")!,
+        sessionID: "test", tokenProvider: { nil })
+    let output = await connection.output()
+    let controls = await connection.controls()
+    let secondControls = await connection.controls()
+    let frame = PTYConnection.cleanTerminalPrefix + "{}"
+    #expect(await connection.deliverTextIfCurrent(frame, from: nil, generation: 1) == false)
+    #expect(await connection.deliverTextIfCurrent(frame, from: nil, generation: 0))
+    #expect(await connection.deliverIfCurrent(Data(frame.utf8), from: nil, generation: 0))
+    #expect(await connection.deliverTextIfCurrent("plain", from: nil, generation: 0))
+    await connection.send(Data([0xe2, 0x82]))
+    await connection.sendControl(frame)
+    #expect(await connection.pendingInput == Data([0xe2, 0x82]))
+    await connection.stop()
+    var bytes: [Data] = []
+    for await chunk in output { bytes.append(chunk) }
+    var frames: [String] = []
+    for await chunk in controls { frames.append(chunk) }
+    var secondFrames: [String] = []
+    for await chunk in secondControls { secondFrames.append(chunk) }
+    #expect(bytes == [Data(frame.utf8), Data("plain".utf8)])
+    #expect(frames == [frame])
+    #expect(secondFrames == [frame])
+  }
+
   @Test("optional client metadata preserves the PTY path and attach dimensions")
   func clientMetadata() {
     let url = PTYConnection.ptyURL(

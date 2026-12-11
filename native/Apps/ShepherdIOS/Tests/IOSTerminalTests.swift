@@ -7,6 +7,11 @@ import ShepherdKit
 
 @MainActor
 private final class IOSFixturePTY: PTYAttaching {
+    let controls: AsyncStream<String>
+    private let controlsSink: AsyncStream<String>.Continuation
+    private(set) var controlFrames: [String] = []
+    func sendControl(_ frame: String) { controlFrames.append(frame) }
+    func emitControl(_ frame: String) { controlsSink.yield(frame) }
     let output: AsyncStream<Data>
     let lifecycle: AsyncStream<PTYConnection.LifecycleEvent>
     private let outputSink: AsyncStream<Data>.Continuation
@@ -16,6 +21,7 @@ private final class IOSFixturePTY: PTYAttaching {
     private(set) var sizes: [(Int, Int)] = []
     private(set) var sent: [Data] = []
     init() {
+        (controls, controlsSink) = AsyncStream.makeStream()
         (output, outputSink) = AsyncStream.makeStream()
         (lifecycle, lifecycleSink) = AsyncStream.makeStream()
     }
@@ -30,6 +36,74 @@ private final class IOSFixturePTY: PTYAttaching {
 
 @MainActor
 final class IOSTerminalTests: XCTestCase {
+    func testCleanNavigationGateAndControlIsolation() async {
+        for (clean, version, allows) in [(true, "2.8.0", true), (false, "2.8.0", true),
+                                        (true, "2.7.0", true), (true, "2.8.0", false)] {
+            let pty = IOSFixturePTY()
+            let session = TerminalSessionModel(sessionID: "fixture", allowsInput: allows,
+                reply: { _ in }, makeAttachment: { _, _ in pty })
+            let model = IOSTerminalPresentation(session: session, allowsInput: allows,
+                cleanTerminal: clean, serverVersion: version, reply: { _ in })
+            let expected = clean && version == "2.8.0" && allows
+            XCTAssertEqual(model.navigator != nil, expected)
+            var rendered: [Data] = []
+            model.bindRenderer(output: { rendered.append($0) })
+            model.rendererMounted(cols: 80, rows: 24)
+            model.visibilityChanged(visible: true, active: true)
+            pty.emit("live")
+            await settle { !rendered.isEmpty }
+            if expected {
+                XCTAssertEqual(pty.controlFrames.count, 1)
+                pty.emitControl(PTYConnection.cleanTerminalPrefix + "{\"id\":1,\"scroll\":{\"offset_from_bottom\":8,\"max_offset_from_bottom\":100,\"viewport_rows\":24}}")
+                await settle { model.navigator?.isEnabled == true }
+                model.jumpToTail()
+                XCTAssertTrue(pty.controlFrames.last?.contains("\"scroll\"") == true)
+                XCTAssertTrue(pty.controlFrames.last?.contains("\"offset\":0") == true)
+                XCTAssertEqual(rendered, [Data("live".utf8)])
+            } else {
+                model.jumpToTail()
+                XCTAssertTrue(pty.controlFrames.isEmpty)
+            }
+            model.rendererUnmounted()
+        }
+    }
+
+    func testCleanScrollAndSelectionUseServerInsteadOfLocalGestures() async {
+        let pty = IOSFixturePTY()
+        let session = TerminalSessionModel(sessionID: "fixture", reply: { _ in }, makeAttachment: { _, _ in pty })
+        let model = IOSTerminalPresentation(session: session, cleanTerminal: true, serverVersion: "2.8.0", reply: { _ in })
+        let view = IOSWatchingTerminalView(frame: CGRect(x: 0, y: 0, width: 390, height: 400),
+            font: .monospacedSystemFont(ofSize: 12, weight: .regular))
+        let coordinator = IOSTerminalHostView.Coordinator(model: model)
+        coordinator.bind(view)
+        model.visibilityChanged(visible: true, active: true)
+        pty.emit(.attached)
+        pty.emit("live")
+        await settle { pty.controlFrames.count == 1 && session.phase == .live }
+        pty.emitControl(PTYConnection.cleanTerminalPrefix + "{\"id\":1,\"scroll\":{\"offset_from_bottom\":0,\"max_offset_from_bottom\":100,\"viewport_rows\":24}}")
+        await settle { model.navigator?.isEnabled == true }
+        XCTAssertTrue(view.cleanOwnsScroll)
+        XCTAssertFalse(view.gestureRecognizerShouldBegin(view.panGestureRecognizer))
+        XCTAssertTrue(view.accessibilityScroll(.up))
+        XCTAssertEqual(pty.controlFrames.count, 2)
+        XCTAssertTrue(pty.controlFrames.last?.contains("\"offset\":\(view.getTerminal().rows)") == true)
+        view.highlight(anchor: .init(row: 101, col: 2), cursor: .init(row: 103, col: 4), top: 100)
+        XCTAssertEqual(view.selection.start.row, view.getTerminal().buffer.yDisp + 1)
+        XCTAssertEqual(view.selection.end.row, view.getTerminal().buffer.yDisp + 3)
+        XCTAssertEqual(view.selection.start.col, 2)
+        XCTAssertEqual(view.selection.end.col, 5)
+        view.highlight(anchor: nil, cursor: nil, top: 100)
+        XCTAssertFalse(view.selection.active)
+        let presses = (view.gestureRecognizers ?? []).compactMap { $0 as? UILongPressGestureRecognizer }
+        XCTAssertTrue(presses.contains { $0.minimumPressDuration == 0.35 })
+        for press in presses {
+            XCTAssertEqual(view.gestureRecognizerShouldBegin(press), press.minimumPressDuration == 0.35)
+        }
+        let point = view.gridPoint(at: CGPoint(x: -10, y: -10))
+        XCTAssertEqual(point.row, 0); XCTAssertEqual(point.col, 0)
+        IOSTerminalHostView.dismantleUIView(view, coordinator: coordinator)
+    }
+
     func testFontSettingsRendersFontLabelAndAccessibilityValue() throws {
         for points in [9.0, 12.0, 24.0] {
             let settings = IOSTerminalFontSettings(fontSize: .constant(points))

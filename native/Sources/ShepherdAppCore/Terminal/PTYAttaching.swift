@@ -16,6 +16,8 @@ protocol PTYAttaching: AnyObject {
     func stop()
     func takeOver()
     func send(_ bytes: Data)
+    func sendControl(_ frame: String)
+    var controls: AsyncStream<String> { get }
     func resize(cols: Int, rows: Int)
     var output: AsyncStream<Data> { get }
     var lifecycle: AsyncStream<PTYConnection.LifecycleEvent> { get }
@@ -24,6 +26,8 @@ protocol PTYAttaching: AnyObject {
 }
 
 extension PTYAttaching {
+    var controls: AsyncStream<String> { AsyncStream { $0.finish() } }
+    func sendControl(_ frame: String) {}
     /// A stand-in that does not model attempts reports none.
     var attempts: AsyncStream<PTYConnection.Attempt> { AsyncStream { $0.finish() } }
 }
@@ -96,13 +100,14 @@ func pump<Element: Sendable>(
 @MainActor
 final class LivePTYAttachment: PTYAttaching {
     private let connection: PTYConnection
+    let controls: AsyncStream<String>
     let output: AsyncStream<Data>
     let lifecycle: AsyncStream<PTYConnection.LifecycleEvent>
     let attempts: AsyncStream<PTYConnection.Attempt>
 
     private typealias Taps = (
         output: AsyncStream<Data>, lifecycle: AsyncStream<PTYConnection.LifecycleEvent>,
-        attempts: AsyncStream<PTYConnection.Attempt>
+        attempts: AsyncStream<PTYConnection.Attempt>, controls: AsyncStream<String>
     )
     private let taps: Task<Taps, Never>
     private let pumps: [Task<Void, Never>]
@@ -130,6 +135,8 @@ final class LivePTYAttachment: PTYAttaching {
         // Only the newest attempt describes the terminal now.
         let (attempts, attemptsSink) = AsyncStream<PTYConnection.Attempt>.makeStream(
             bufferingPolicy: .bufferingNewest(1))
+        let (controls, controlsSink) = AsyncStream<String>.makeStream(bufferingPolicy: .unbounded)
+        self.controls = controls
         self.output = output
         self.lifecycle = lifecycle
         self.attempts = attempts
@@ -137,10 +144,11 @@ final class LivePTYAttachment: PTYAttaching {
         // would register a second tap rather than hand back this one.
         let taps = Task { [connection] () -> Taps in
             (output: await connection.output(), lifecycle: await connection.lifecycle(),
-             attempts: await connection.attempts())
+             attempts: await connection.attempts(), controls: await connection.controls())
         }
         self.taps = taps
         let pumps = [
+            Task { await pump(from: taps.value.controls, into: controlsSink) },
             Task { await pump(from: taps.value.output, into: outputSink) },
             Task { await pump(from: taps.value.lifecycle, into: lifecycleSink) },
             Task { await pump(from: taps.value.attempts, into: attemptsSink) },
@@ -175,6 +183,11 @@ final class LivePTYAttachment: PTYAttaching {
         let connection = self.connection
         commands.enqueue { await connection.stop() }
         commands.finish()
+    }
+
+    func sendControl(_ frame: String) {
+        let connection = self.connection
+        commands.enqueue { await connection.sendControl(frame) }
     }
 
     func takeOver() {

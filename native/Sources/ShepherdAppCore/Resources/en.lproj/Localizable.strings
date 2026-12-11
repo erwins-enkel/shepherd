@@ -2841,6 +2841,10 @@
 "stepper_legend_pending" = "pending";
 "stepper_legend_skipped" = "skipped";
 "stepper_open_hint" = "Open session";
+"subagent_status_done" = "done";
+"subagent_status_live" = "live";
+"subagents_live_count" = "%1$@ live";
+"subagents_section_title" = "Sub-agents";
 "succeeded_epics_ack" = "Confirm completion";
 "succeeded_epics_ack_busy" = "Confirming…";
 "succeeded_epics_ack_failed" = "Couldn't confirm the completion — try again";

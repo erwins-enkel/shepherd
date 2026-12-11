@@ -307,6 +307,25 @@ struct HerdSignalsTests {
         #expect(model.claudeAlive == ["new": true])
     }
 
+    /// #4291: the snapshot bootstraps rosters, a frame replaces only its own session's roster,
+    /// and an empty roster or an archive drops the entry instead of leaving it to another session.
+    @Test func subagentRostersStayKeyedBySession() async {
+        let entry = SubagentEntry(agentId: "a1", agentType: "Explore", startedAt: 1, description: "Map the herd")
+        let model = HerdSignals(reads: .stub(subagents: ["a": [entry]]), now: { 0 })
+        await model.refresh()
+        #expect(model.subagents["a"]?.first?.description == "Map the herd")
+        model.applyForTesting(name: "session:subagents", payload: ["id": "b", "subagents": [
+            ["agentId": "b1", "agentType": "general-purpose", "startedAt": 2, "endedAt": 3],
+        ]])
+        #expect(model.subagents["a"]?.map(\.agentId) == ["a1"])
+        #expect(model.subagents["b"]?.first?.endedAt == 3)
+        #expect(model.subagents["b"]?.first?.description == nil)
+        model.applyForTesting(name: "session:subagents", payload: ["id": "b", "subagents": []])
+        #expect(model.subagents["b"] == nil)
+        model.prune(to: ["b"])
+        #expect(model.subagents["a"] == nil)
+    }
+
     @Test func aFailedReadRetainsOnlyItsPreviousMap() async {
         struct Failed: Error {}
         let model = HerdSignals(reads: .stub(claudeAlive: ["old": true]), now: { 0 })

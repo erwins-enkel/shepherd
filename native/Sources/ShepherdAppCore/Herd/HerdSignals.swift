@@ -9,6 +9,8 @@ struct HerdReads: Sendable {
     var claudeAlive: @Sendable () async throws -> [String: Bool]
     var verdicts: @Sendable () async throws -> [String: ReviewVerdict]
     var reviewing: @Sendable () async throws -> [ReviewerInflightEntry]
+    /// Local-only: `GET /api/subagents` has no `host` query; mirrored frames keep remote rosters.
+    var subagents: @Sendable () async throws -> [String: [SubagentEntry]] = { [:] }
 
     static func live(_ client: ShepherdClient) -> HerdReads {
         HerdReads(
@@ -16,7 +18,8 @@ struct HerdReads: Sendable {
             activity: { try await client.activityStates() },
             claudeAlive: { try await client.claudeAliveStates() },
             verdicts: { try await client.reviews() },
-            reviewing: { try await client.reviewsInflight() })
+            reviewing: { try await client.reviewsInflight() },
+            subagents: { try await client.subagents() })
     }
 }
 
@@ -32,6 +35,8 @@ public final class HerdSignals: AppExtension {
     private(set) var reviewing: Set<String> = []
     private(set) var reviewerEnv: [String: ReviewerEnv] = [:]
     private(set) var criticActivity: [String: [String]] = [:]
+    /// Session id to its full sub-agent roster (live and finished), as `session:subagents` sends it.
+    public private(set) var subagents: [String: [SubagentEntry]] = [:]
 
     /// S8 supplies these through the integration lane when its model lands.
     var planRework: @MainActor (Session) -> Bool = { _ in false }
@@ -51,7 +56,7 @@ public final class HerdSignals: AppExtension {
     @ObservationIgnored private let activationGeneration: Int?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var tornDown = false
-    private enum Snapshot: CaseIterable { case git, activity, alive, verdicts, reviewing }
+    private enum Snapshot: CaseIterable { case git, activity, alive, verdicts, reviewing, subagents }
     private struct ReadState {
         var sequence = 0
         var inFlight = false
@@ -187,7 +192,10 @@ public final class HerdSignals: AppExtension {
             // There is no historical feed in the snapshot. Preserve only mid-read activity.
             self.criticActivity = self.criticActivity.filter { self.criticIDsWrittenByEvents.contains($0.key) }
         }
-        _ = await (git, activity, alive, verdicts, reviewing)
+        async let subagents: Void = readSnapshot(.subagents, sequence: sequences[.subagents]!, read: reads.subagents) { loaded, ids in
+            self.subagents = Self.overlay(loaded, with: self.subagents, ids: ids)
+        }
+        _ = await (git, activity, alive, verdicts, reviewing, subagents)
     }
 
     private func readSnapshot<Value: Sendable>(
@@ -237,11 +245,12 @@ public final class HerdSignals: AppExtension {
         reviewing.remove(id)
         reviewerEnv[id] = nil
         criticActivity[id] = nil
+        subagents[id] = nil
     }
 
     func prune(to live: Set<String>) {
         let known = Set(git.keys).union(activity.keys).union(claudeAlive.keys)
-            .union(verdicts.keys).union(reviewing).union(reviewerEnv.keys).union(criticActivity.keys)
+            .union(verdicts.keys).union(reviewing).union(reviewerEnv.keys).union(criticActivity.keys).union(subagents.keys)
         // Reconciliation removals are overlays too: a slower map cannot resurrect them.
         for id in known.subtracting(live) { archive(id) }
     }
@@ -356,6 +365,10 @@ public final class HerdSignals: AppExtension {
                 if feed.last != event.summary {
                     criticActivity[event.id] = Array((feed + [event.summary]).suffix(2))
                 }
+            case "session:subagents":
+                let event = try decoder.decode(Components.Schemas.SessionSubagentsEvent.self, from: payload)
+                recordEvent(event.id, in: .subagents)
+                subagents[event.id] = event.subagents.isEmpty ? nil : event.subagents
             default: return
             }
             // A late producer frame for an already-removed id must not repopulate the maps.
@@ -449,10 +462,11 @@ public final class HerdSignals: AppExtension {
             activity: [String: SessionActivitySignal] = [:],
             claudeAlive: [String: Bool] = [:],
             verdicts: [String: ReviewVerdict] = [:],
-            reviewing: [ReviewerInflightEntry] = []
+            reviewing: [ReviewerInflightEntry] = [],
+            subagents: [String: [SubagentEntry]] = [:]
         ) -> HerdReads {
             HerdReads(git: { git }, activity: { activity }, claudeAlive: { claudeAlive },
-                verdicts: { verdicts }, reviewing: { reviewing })
+                verdicts: { verdicts }, reviewing: { reviewing }, subagents: { subagents })
         }
     }
 #endif

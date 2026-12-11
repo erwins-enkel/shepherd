@@ -5886,6 +5886,13 @@ components:
       additionalProperties:
         $ref: "#/components/schemas/SessionActivitySignal"
       description: GET /api/activity. Session id -> heartbeat. Absent means no activity has been recorded. `$ref`s the `detail` block's existing `SessionActivitySignal` (contracts/openapi.yaml:547), which already describes this exact payload; declaring a second `SessionActivity` beside it would be the same mistake as a second git state.
+    SubagentMap:
+      type: object
+      additionalProperties:
+        type: array
+        items:
+          $ref: "#/components/schemas/SubagentEntry"
+      description: GET /api/subagents. Session id -> that session's sub-agent roster (live and finished). Absent means no roster is tracked; session:subagents replaces one session's roster.
     ClaudeAliveMap:
       type: object
       additionalProperties:
@@ -17245,6 +17252,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ActivityMap"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/subagents:
+    get:
+      operationId: subagentsSnapshot
+      description: Every tracked session's sub-agent roster in one read. Bootstraps the sub-agent list; session:subagents keeps it current.
+      responses:
+        "200":
+          description: Session id to sub-agent roster.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubagentMap"
         "401":
           $ref: "#/components/responses/Unauthorized"
   /api/claude-alive:

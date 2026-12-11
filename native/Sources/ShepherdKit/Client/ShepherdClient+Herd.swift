@@ -6,6 +6,7 @@ public typealias PrHandoff = Components.Schemas.PrHandoff
 public typealias PrHandoffKnown = Components.Schemas.PrHandoffKnown
 public typealias PrReviewBlock = Components.Schemas.PrReviewBlock
 public typealias SessionActivitySignal = Components.Schemas.SessionActivitySignal
+public typealias SubagentEntry = Components.Schemas.SubagentEntry
 public typealias ReviewVerdict = Components.Schemas.ReviewVerdict
 public typealias ReviewDecision = Components.Schemas.ReviewDecision
 public typealias ReviewDecisionKnown = Components.Schemas.ReviewDecisionKnown
@@ -54,6 +55,18 @@ extension ShepherdClient {
         throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "activityStates")
       }
     } catch { throw ShepherdError.from(error, route: "activityStates") }
+  }
+
+  /// `GET /api/subagents`. Session id to its sub-agent roster; `session:subagents` keeps it current.
+  public func subagents() async throws -> [String: [SubagentEntry]] {
+    do {
+      switch try await generated.subagentsSnapshot() {
+      case .ok(let ok): return try ok.body.json.additionalProperties
+      case .unauthorized: throw ShepherdError.unauthenticated
+      case .undocumented(let status, let payload):
+        throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "subagentsSnapshot")
+      }
+    } catch { throw ShepherdError.from(error, route: "subagentsSnapshot") }
   }
 
   /// `GET /api/claude-alive`. Whether a coding-CLI process still lives in each session's worktree.

@@ -2841,6 +2841,10 @@
 "stepper_legend_pending" = "ausstehend";
 "stepper_legend_skipped" = "übersprungen";
 "stepper_open_hint" = "Session öffnen";
+"subagent_status_done" = "fertig";
+"subagent_status_live" = "aktiv";
+"subagents_live_count" = "%1$@ aktiv";
+"subagents_section_title" = "Sub-Agenten";
 "succeeded_epics_ack" = "Abschluss bestätigen";
 "succeeded_epics_ack_busy" = "Wird bestätigt…";
 "succeeded_epics_ack_failed" = "Abschluss konnte nicht bestätigt werden – bitte erneut versuchen";

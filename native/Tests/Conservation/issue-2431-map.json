@@ -13186,7 +13186,8 @@
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/SessionStoreTests.swift\",\"SessionStoreTests\",\"acknowledgedCodexDefaultSurvivesOlderAndFailedRefresh() async throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"noChecksOnAGitHubPRWithCILocksMerge() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"noCiReposAndOtherForgesKeepNoneAsNoCI() throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"startupFailureReadsAsRedCIWithItsRunLink() throws\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"startupFailureReadsAsRedCIWithItsRunLink() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/HerdSignalsCoreTests.swift\",\"CoreSeamTests.HerdSignalsTests\",\"subagentRostersStayKeyedBySession() async\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",
@@ -13290,6 +13291,7 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSReviewFeedbackTests.swift\",\"IOSReviewFeedbackTests\",\"testMarkdownPreservesInlineFormattingAndDropsUnsafeLinks()\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testReviewFeedbackPatchStaysOnOwningRepoAndReadOnlyRetainsConfig() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testBusyReviewBotSaveReportsNoPersistence() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testCleanTerminalDropsChatAndOpensOnTerminal()\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testCleanTerminalDropsChatAndOpensOnTerminal()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testSubagentRowsUseTaskNamesWithAgentTypeFallback()\"]"
   ]
 }

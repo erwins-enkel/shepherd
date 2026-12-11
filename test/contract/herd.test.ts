@@ -127,6 +127,34 @@ describe("bulk activity and liveness", () => {
   });
 });
 
+describe("sub-agent rosters", () => {
+  test("the roster map answers with task names, and 401s", async () => {
+    const saved = s.deps.hooks;
+    s.deps.hooks = {
+      allSubagentsSnapshot: () => ({
+        sess_a: [
+          { agentId: "a1", agentType: "Explore", startedAt: 1, description: "Map the herd" },
+          { agentId: "a2", agentType: "general-purpose", startedAt: 1, endedAt: 2 },
+        ],
+      }),
+    } as never;
+    try {
+      const res = await get("/api/subagents");
+      expect(res.status).toBe(200);
+      const body = (await validateResponse("GET", "/api/subagents", res)) as Record<string, any>;
+      expect(body.sess_a.map((e: { description?: string }) => e.description)).toEqual([
+        "Map the herd",
+        undefined,
+      ]);
+    } finally {
+      s.deps.hooks = saved;
+    }
+    const anon = await get("/api/subagents", false);
+    expect(anon.status).toBe(401);
+    await validateResponse("GET", "/api/subagents", anon);
+  });
+});
+
 describe("reviews", () => {
   test("the verdict map and the in-flight list both answer, and both 401", async () => {
     const id = await createSession("review me");

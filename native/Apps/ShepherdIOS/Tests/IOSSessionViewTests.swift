@@ -95,6 +95,24 @@ final class IOSSessionViewTests: XCTestCase {
         let entry = ActivityEntry(ts: 1, tool: "Read", summary: "a", status: .init(known: .ok))
         XCTAssertEqual(ActivityView.phase(for: .ready([entry])), .content)
     }
+    /// #4291: the task name leads with the agent type as a suffix; without one the agent type
+    /// is the title. Live rows sort first, and durations clamp clock skew like the web.
+    func testSubagentRowsUseTaskNamesWithAgentTypeFallback() {
+        let rows = IOSSubagentRow.rows([
+            SubagentEntry(agentId: "done", agentType: "Explore", startedAt: 0, endedAt: 3_725_000, description: "Map the herd"),
+            SubagentEntry(agentId: "live", agentType: "general-purpose", startedAt: 1_000, description: "  "),
+        ])
+        XCTAssertEqual(rows.map(\.id), ["live", "done"])
+        XCTAssertEqual(rows[0].title, "general-purpose")
+        XCTAssertNil(rows[0].agentType)
+        XCTAssertTrue(rows[0].live)
+        XCTAssertEqual(rows[0].duration(now: 62_000), "1:01")
+        XCTAssertEqual(rows[0].duration(now: 0), "0:00")
+        XCTAssertEqual(rows[1].title, "Map the herd")
+        XCTAssertEqual(rows[1].agentType, "Explore")
+        XCTAssertFalse(rows[1].live)
+        XCTAssertEqual(rows[1].duration(now: 0), "1:02:05")
+    }
     func testDetailIdentityChangesBetweenModels() {
         let first = DetailModel(loaders: .stubbed())
         let second = DetailModel(loaders: .stubbed())

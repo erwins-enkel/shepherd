@@ -344,7 +344,10 @@ struct IOSSessionDetailContent<Surface: View>: View {
                     inlineActions: focused ? nil : inlineActions, fixtureClipboard: fixtureClipboard, fixtureThumbnails: fixtureThumbnails,
                     latency: latency)
             case .activity:
-                List { ActivityView(session: session, model: model).listRowBackground(IOSTerminalStyle.panel) }
+                List {
+                    IOSSubagentSection(sessionID: session.id).listRowBackground(IOSTerminalStyle.panel)
+                    ActivityView(session: session, model: model).listRowBackground(IOSTerminalStyle.panel)
+                }
                     .listStyle(.plain).scrollContentBackground(.hidden)
                     .font(.system(.body, design: .monospaced))
             case .info:

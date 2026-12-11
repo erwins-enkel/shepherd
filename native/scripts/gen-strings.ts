@@ -3348,6 +3348,14 @@ export const KEYS_IOS_HERD_REPO_LAYOUT: readonly string[] = [
   "topbar_working_label",
 ];
 
+/** iOS sub-agent roster with task names in the Activity tab (#4291). Keep alphabetical. */
+export const KEYS_IOS_SUBAGENTS: readonly string[] = [
+  "subagent_status_done",
+  "subagent_status_live",
+  "subagents_live_count",
+  "subagents_section_title",
+];
+
 /** iOS PR review comments and repository review controls. Keep alphabetical. */
 export const KEYS_IOS_REVIEW_FEEDBACK: readonly string[] = [
   "reposettings_review_bots_add",
@@ -3467,6 +3475,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_PR_BADGE,
   ...KEYS_IOS_HERD_REPO_LAYOUT,
   ...KEYS_IOS_ALONGSIDE_EPICS,
+  ...KEYS_IOS_SUBAGENTS,
 ];
 
 /**

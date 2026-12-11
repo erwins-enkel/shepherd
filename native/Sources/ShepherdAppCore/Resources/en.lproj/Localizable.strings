@@ -2315,6 +2315,8 @@
 "prbadge_behind_title" = "Behind the base branch — needs a rebase before it can merge";
 "prbadge_button_title" = "%1$@ actions";
 "prbadge_closed" = "CLOSED";
+"prbadge_closed_open_label" = "Open closed PR #%1$@";
+"prbadge_closed_pr" = "✕ PR #%1$@";
 "prbadge_conflict" = "CONFLICT";
 "prbadge_conflict_title" = "Merge conflicts — needs a rebase before it can merge";
 "prbadge_draft" = "DRAFT";
@@ -2322,6 +2324,8 @@
 "prbadge_mark_ready" = "Set Ready for Review";
 "prbadge_merge" = "Merge PR";
 "prbadge_merged" = "✓ MERGED";
+"prbadge_merged_open_label" = "Open merged PR #%1$@";
+"prbadge_merged_pr" = "✓ PR #%1$@";
 "prbadge_merged_toast" = "PR #%1$@ merged";
 "prbadge_open" = "PR #%1$@";
 "prbadge_review_approved" = "Reviewer approved";

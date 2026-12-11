@@ -2315,6 +2315,8 @@
 "prbadge_behind_title" = "Hinter dem Basis-Branch — muss vor dem Merge rebased werden";
 "prbadge_button_title" = "%1$@-Aktionen";
 "prbadge_closed" = "GESCHLOSSEN";
+"prbadge_closed_open_label" = "Geschlossenen PR #%1$@ öffnen";
+"prbadge_closed_pr" = "✕ PR #%1$@";
 "prbadge_conflict" = "KONFLIKT";
 "prbadge_conflict_title" = "Merge-Konflikte — muss vor dem Merge rebased werden";
 "prbadge_draft" = "ENTWURF";
@@ -2322,6 +2324,8 @@
 "prbadge_mark_ready" = "Auf Ready for Review setzen";
 "prbadge_merge" = "PR mergen";
 "prbadge_merged" = "✓ GEMERGT";
+"prbadge_merged_open_label" = "Gemergten PR #%1$@ öffnen";
+"prbadge_merged_pr" = "✓ PR #%1$@";
 "prbadge_merged_toast" = "PR #%1$@ gemergt";
 "prbadge_open" = "PR #%1$@";
 "prbadge_review_approved" = "Reviewer hat genehmigt";

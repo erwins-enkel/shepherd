@@ -165,7 +165,11 @@ final class IOSSessionListPresentationTests: XCTestCase {
         XCTAssertEqual(card.badges.first { $0.id == "pr" }?.text, L.t("prbadge_open", "189"))
         XCTAssertEqual(card.badges.first { $0.id == "pr" }?.markers.map(\.id), ["ci"])
         let merged = IOSSessionListPresentation.card(raw, displayed: raw, git: try git(.merged), now: now)
-        XCTAssertEqual(merged.badges.first { $0.id == "pr" }?.text, L.t("prbadge_merged"))
+        XCTAssertEqual(merged.badges.first { $0.id == "pr" }?.text, L.t("prbadge_merged_pr", "189"))
+        XCTAssertEqual(merged.badges.first { $0.id == "pr" }?.linkLabel, L.t("prbadge_merged_open_label", "189"))
+        XCTAssertEqual(merged.badges.first { $0.id == "pr" }?.url?.absoluteString, "https://example.com/pull/189")
+        let closed = IOSSessionListPresentation.card(raw, displayed: raw, git: try git(.closed), now: now)
+        XCTAssertEqual(closed.badges.first { $0.id == "pr" }?.text, L.t("prbadge_closed_pr", "189"))
         XCTAssertEqual(merged.progress.terminal, .merged)
         XCTAssertTrue(merged.progress.segments.isEmpty)
     }

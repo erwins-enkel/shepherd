@@ -9,7 +9,7 @@ struct IOSEpicFoldRow: View {
     let parent: Int
     let expanded: Bool
     let toggle: () -> Void
-    let open: () -> Void
+    var open: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -43,7 +43,9 @@ struct IOSEpicFoldRow: View {
                         .padding(.top, 8).padding(.bottom, 2)
                         .accessibilityAddTraits(.isHeader)
                     ForEach(stage.items, id: \.child.number) { item in
-                        Button(action: open) { itemRow(item) }.buttonStyle(.plain)
+                        if let open {
+                            Button(action: open) { itemRow(item) }.buttonStyle(.plain)
+                        } else { itemRow(item) }
                     }
                 }
             }

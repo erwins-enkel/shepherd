@@ -32,10 +32,10 @@ import Testing
         let host = Host(), engine = FakeDictationEngine()
         let c = make(host, engine)
         await c.begin(); #expect(!c.livePreviewAvailable)
-        engine.emit(.preparing); await settle(); #expect(c.preparing)
-        engine.emit(.livePreview(true)); engine.emit(.preview("Apple")); await settle(); #expect(!c.preparing)
+        engine.emit(.preparing); await settle { c.preparing }; #expect(c.preparing)
+        engine.emit(.livePreview(true)); engine.emit(.preview("Apple")); await settle { c.preview == "Apple" }; #expect(!c.preparing)
         #expect(c.livePreviewAvailable); #expect(c.preview == "Apple")
-        engine.emit(.livePreview(false)); engine.emit(.level(0.7)); await settle()
+        engine.emit(.livePreview(false)); engine.emit(.level(0.7)); await settle { c.level == 0.7 }
         #expect(!c.livePreviewAvailable); #expect(c.level == 0.7); #expect(c.state == .recording)
         c.cancel(); await c.begin(); #expect(!c.livePreviewAvailable); #expect(c.preview.isEmpty)
         c.teardown()
@@ -60,6 +60,11 @@ import Testing
         DictationController(engine: engine, finalizer: finalizer, now: { host.date }, getText: { host.text }, setText: { host.text = $0 })
     }
     private func settle() async { for _ in 0..<40 { await Task.yield() } }
+    /// Events reach the controller through its own task; a busy runner needs more than a few yields.
+    private func settle(until done: () -> Bool) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !done(), ContinuousClock.now < deadline { await Task.yield() }
+    }
     @Test func finalTextAppendsAndUndoDoesNotEraseLaterTyping() async {
         let host = Host(), engine = FakeDictationEngine(); engine.recording = .init(clips: [], appleText: "New task.")
         let controller = make(host, engine)

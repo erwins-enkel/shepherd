@@ -463,6 +463,54 @@ final class IOSTerminalTests: XCTestCase {
         XCTAssertNil(view.link(at: CGPoint(x: -1, y: 0)))
     }
 
+    func testSelectTextSnapshotJoinsWrappedRowsAndTrimsPadding() {
+        let view = IOSWatchingTerminalView(frame: CGRect(x: 0, y: 0, width: 390, height: 400),
+            font: .monospacedSystemFont(ofSize: 12, weight: .regular))
+        let cols = view.getTerminal().cols
+        let long = String(repeating: "a", count: cols - 1) + " b"
+        let history = (0..<60).map { "line \($0)\r\n" }.joined()
+        view.feed(text: history + "padded   \t\r\n" + long + "\r\n日本 wide\r\n\u{1b}[1mbold\u{1b}[0m\r\n")
+        let text = IOSTerminalTextSelection.text(view.getTerminal())
+        let lines = text.components(separatedBy: "\n")
+        XCTAssertEqual(lines.first, "line 0", "Scrollback is included")
+        XCTAssertTrue(lines.contains("padded"), "TUI padding is trimmed")
+        XCTAssertTrue(lines.contains(long), "A soft-wrapped row continues its logical line")
+        XCTAssertTrue(lines.contains("日本 wide"), "Wide characters keep no filler cells")
+        XCTAssertEqual(lines.last, "bold", "Styling is dropped and blank rows below the output are cut")
+    }
+
+    func testSelectTextOpensASnapshotAndClosesWithoutSendingInput() async {
+        let pty = IOSFixturePTY()
+        let session = TerminalSessionModel(sessionID: "fixture", reply: { _ in }, makeAttachment: { _, _ in pty })
+        let presentation = IOSTerminalPresentation(session: session, reply: { _ in })
+        let coordinator = IOSTerminalHostView.Coordinator(model: presentation)
+        let view = IOSWatchingTerminalView(frame: CGRect(x: 0, y: 0, width: 390, height: 400),
+            font: .monospacedSystemFont(ofSize: 12, weight: .regular))
+        view.terminalDelegate = coordinator
+        coordinator.bind(view)
+        presentation.visibilityChanged(visible: true, active: true)
+        pty.emit(.attached)
+        pty.emit("secret-token rm -rf /tmp/x\r\n")
+        await settle { session.phase == .live && IOSTerminalTextSelection.text(view.getTerminal()).contains("secret") }
+        let pasteboard = UIPasteboard.general.changeCount
+        XCTAssertEqual(view.accessibilityCustomActions?.map(\.name), [L.t("viewport_select_text")],
+            "VoiceOver reaches the sheet without a long press")
+        _ = view.accessibilityCustomActions?.first?.actionHandler?(view.accessibilityCustomActions![0])
+        XCTAssertEqual(presentation.textSelection?.text, "secret-token rm -rf /tmp/x")
+        presentation.textSelection = nil
+        presentation.openTextSelection()
+        let first = presentation.textSelection
+        pty.emit("later output\r\n")
+        await settle { IOSTerminalTextSelection.text(view.getTerminal()).contains("later") }
+        XCTAssertEqual(presentation.textSelection, first, "The sheet is a snapshot, not live")
+        presentation.textSelection = nil
+        XCTAssertTrue(pty.sent.isEmpty, "Opening and closing never types into the terminal")
+        XCTAssertEqual(UIPasteboard.general.changeCount, pasteboard, "Only an explicit Copy fills the pasteboard")
+        XCTAssertEqual(session.phase, .live)
+        IOSTerminalHostView.dismantleUIView(view, coordinator: coordinator)
+        XCTAssertNil(view.onSelectText)
+    }
+
     func testReplyUsesKitRouteAndFailureKeepsDraft() async {
         let recorder = IOSReplyRecorder()
         let pty = IOSFixturePTY()

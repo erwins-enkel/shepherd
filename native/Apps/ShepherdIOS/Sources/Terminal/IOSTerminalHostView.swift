@@ -12,9 +12,21 @@ final class IOSWatchingTerminalView: SwiftTerm.TerminalView, UIGestureRecognizer
     /// Forwards wheel lines (positive reveals older output); false ends a coasting flick.
     var onWheel: (@MainActor (Int) -> Bool)?
     var onAgentScrollEnded: (@MainActor () -> Void)?
+    /// Opens the select-text sheet; a long press does so unless herdr owns selection.
+    var onSelectText: (@MainActor () -> Void)? {
+        didSet {
+            accessibilityCustomActions = onSelectText == nil ? nil : [
+                UIAccessibilityCustomAction(name: L.t("viewport_select_text")) { [weak self] _ in
+                    self?.onSelectText?()
+                    return true
+                },
+            ]
+        }
+    }
     weak var cleanNavigator: CleanTerminalNavigator?
     var cleanOwnsScroll: Bool { cleanNavigator?.acceptsScroll == true }
     private var selectionPress: UILongPressGestureRecognizer?
+    private var textPress: UILongPressGestureRecognizer?
     private var wheelPan: UIPanGestureRecognizer?
     private var wheel = IOSTerminalWheel(lineHeight: 1)
     private var momentum: Task<Void, Never>?
@@ -90,12 +102,20 @@ final class IOSWatchingTerminalView: SwiftTerm.TerminalView, UIGestureRecognizer
         }
     }
 
+    @objc private func textPressed(_ press: UILongPressGestureRecognizer) {
+        if press.state == .began { stopWheelMomentum(); onSelectText?() }
+    }
+
     func installWheelScroll() {
         guard wheelPan == nil else { return }
         let pan = UIPanGestureRecognizer(target: self, action: #selector(wheelPanned(_:)))
         pan.maximumNumberOfTouches = 1
         addGestureRecognizer(pan)
         wheelPan = pan
+        let textPress = UILongPressGestureRecognizer(target: self, action: #selector(textPressed(_:)))
+        textPress.minimumPressDuration = 0.5
+        addGestureRecognizer(textPress)
+        self.textPress = textPress
         guard cleanNavigator != nil else { return }
         for recognizer in gestureRecognizers ?? [] where recognizer is UILongPressGestureRecognizer {
             recognizer.delegate = self
@@ -146,7 +166,9 @@ final class IOSWatchingTerminalView: SwiftTerm.TerminalView, UIGestureRecognizer
 
     override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
         if recognizer === selectionPress { return cleanNavigator?.isEnabled == true }
-        if recognizer is UILongPressGestureRecognizer, cleanOwnsScroll { return false }
+        if recognizer === textPress { return cleanNavigator?.isEnabled != true && onSelectText != nil }
+        // SwiftTerm's own press opens an edit menu this never-first-responder view cannot show.
+        if recognizer is UILongPressGestureRecognizer { return false }
         if let wheelPan, recognizer === wheelPan {
             let velocity = wheelPan.velocity(in: self)
             return forwardsSwipes && abs(velocity.y) > abs(velocity.x)
@@ -296,6 +318,7 @@ struct IOSTerminalHostView: UIViewRepresentable {
         view.canForwardWheel = nil
         view.onWheel = nil
         view.onAgentScrollEnded = nil
+        view.onSelectText = nil
         view.stopWheelMomentum()
         coordinator.cancelScreenScan()
         coordinator.model.rendererUnmounted()
@@ -360,6 +383,8 @@ struct IOSTerminalHostView: UIViewRepresentable {
                 return self.forwardWheel(view, lines: lines)
             }
             view.onAgentScrollEnded = { [weak model] in model?.resetAgentScroll() }
+            view.onSelectText = { [weak model] in model?.openTextSelection() }
+            model.readBufferText = { [weak view] in view.map { IOSTerminalTextSelection.text($0.getTerminal()) } ?? "" }
             view.installWheelScroll()
             model.scrollToTail = { [weak self, weak view] in
                 guard let view else { return }

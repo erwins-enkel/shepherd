@@ -49,6 +49,11 @@ struct IOSTerminalReplyBar: View {
                     else { Spacer(minLength: 0) }
                 }.frame(maxWidth: .infinity)
                 if !model.showsWriting {
+                    Button { model.openTextSelection() } label: {
+                        Image(systemName: "text.viewfinder").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(L.t("viewport_select_text"))
+                    .accessibilityIdentifier("terminal-select-text")
                     Button { model.openWriting(focus: true); focused = true } label: {
                         Image(systemName: "keyboard").frame(width: 44, height: 44)
                             .overlay(alignment: .topTrailing) {

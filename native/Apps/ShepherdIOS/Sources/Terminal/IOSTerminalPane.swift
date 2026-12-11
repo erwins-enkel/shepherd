@@ -97,6 +97,9 @@ struct IOSTerminalPane<Surface: View>: View {
             }
         }
         .accessibilityIdentifier("detail-tab-terminal")
+        .sheet(item: Binding(get: { model.textSelection }, set: { model.textSelection = $0 })) { selection in
+            IOSTerminalSelectSheet(selection: selection, fontSize: fontSize) { model.textSelection = nil }
+        }
         .onAppear {
             guard !rendersStaticFixture else { return }
             if let app {

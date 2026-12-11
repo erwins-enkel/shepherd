@@ -13307,6 +13307,8 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testCleanTerminalDropsChatAndOpensOnTerminal()\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testSubagentRowsUseTaskNamesWithAgentTypeFallback()\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testCleanNavigationGateAndControlIsolation() async\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testCleanScrollAndSelectionUseServerInsteadOfLocalGestures() async\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testCleanScrollAndSelectionUseServerInsteadOfLocalGestures() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testSelectTextSnapshotJoinsWrappedRowsAndTrimsPadding()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testSelectTextOpensASnapshotAndClosesWithoutSendingInput() async\"]"
   ]
 }

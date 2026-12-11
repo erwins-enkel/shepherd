@@ -12,6 +12,7 @@ struct IOSChatView: View {
     let model: IOSChatModel
     let allowsInput: Bool
     @Environment(AppModel.self) private var app
+    @Environment(IOSServerHub.self) private var hub: IOSServerHub?
     @Environment(\.scenePhase) private var scenePhase
     private var askFlow: AskAnswerFlow { model.askFlow }
 
@@ -33,7 +34,13 @@ struct IOSChatView: View {
                 IOSAskStrip(ask: model.ask, status: askFlow.status,
                     open: { askFlow.reopen($0) }, clear: { askFlow.clearStatus(toolUseID: $0) })
             }
-            IOSChatContent(model: model, allowsInput: canWrite, send: send)
+            IOSChatContent(model: model, allowsInput: canWrite, send: send,
+                sessionDesigs: app.store.map { SessionDesigLinks.index($0.visibleSessions, sameHostAs: session) } ?? [:])
+                .environment(\.openURL, OpenURLAction { url in
+                    guard let id = SessionDesigLinks.sessionID(url) else { return .systemAction }
+                    openSession(id)
+                    return .handled
+                })
         }
             .task(id: "\(session.id):\(app.activationGeneration):\(scenePhase):\(session.status.rawValue):\(connected)") {
                 if remote && !connected && model.data == nil { model.loadFailed = true }
@@ -72,6 +79,16 @@ struct IOSChatView: View {
             .onDisappear { model.stopDictation(); model.clearReveal() }
     }
 
+    /// A task reference in the chat (#4283) only selects its session on this server — no message.
+    private func openSession(_ id: String) {
+        guard id != session.id else { return }
+        if let hub, let profileID = hub.models.first(where: { $0.value === app })?.key {
+            hub.select(.init(profileID: profileID, sessionID: id))
+        } else {
+            app.selectedSessionID = id
+        }
+    }
+
     private func submitAsk() {
         guard canWrite, let ask = model.ask, let client = app.store?.client else { return }
         Task { await askFlow.submit(sessionID: session.id, ask: ask, writer: .live(client: client)) }
@@ -94,6 +111,8 @@ struct IOSChatContent: View {
     let allowsInput: Bool
     var fixture = false
     var send: () -> Void = {}
+    /// Upper-cased desig → session id the chat links (#4283); empty renders plain text.
+    var sessionDesigs: [String: String] = [:]
     @FocusState private var focused: Bool
     @State private var picked: [PhotosPickerItem] = []
     @Environment(\.openURL) private var openURL
@@ -186,7 +205,7 @@ struct IOSChatContent: View {
                         .foregroundStyle(ComposePalette.muted).fixedSize(horizontal: true, vertical: false)
                         .frame(minWidth: 38, alignment: .leading)
                         .accessibilityHidden(marks[index].time == nil)
-                    IOSChatRow(row: row, fixture: fixture, highlight: model.revealTarget?.toolUseID,
+                    IOSChatRow(row: row, fixture: fixture, sessionDesigs: sessionDesigs, highlight: model.revealTarget?.toolUseID,
                         expanded: Binding(get: { model.expandedRows.contains(row.id) },
                             set: { if $0 { model.expandedRows.insert(row.id) } else { model.expandedRows.remove(row.id) } }))
                 }
@@ -325,6 +344,7 @@ private struct IOSChatOperatorBubble: View {
 private struct IOSChatRow: View {
     let row: ChatTimeline.Row
     let fixture: Bool
+    var sessionDesigs: [String: String] = [:]
     /// The call "Show in Chat" scrolled to (#3879).
     var highlight: String?
     @Binding var expanded: Bool
@@ -353,12 +373,12 @@ private struct IOSChatRow: View {
             } else if let entry = row.entry {
                 switch entry.kind {
                 case .assistant:
-                    IOSChatMarkdown(source: entry.text)
+                    IOSChatMarkdown(source: entry.text, sessionDesigs: sessionDesigs)
                 case .user:
                     HStack {
                         Spacer(minLength: 20)
                         if entry.initial {
-                            IOSChatMarkdown(source: entry.text).padding(10).background(ComposePalette.panel)
+                            IOSChatMarkdown(source: entry.text, sessionDesigs: sessionDesigs).padding(10).background(ComposePalette.panel)
                         } else { IOSChatOperatorBubble(text: entry.text) }
                     }
                 case .steer:
@@ -424,14 +444,16 @@ private struct IOSChatDisclosureStyle: DisclosureGroupStyle {
 
 /// Reuse the plan renderer's Markdown block parser, with the design system's
 /// reading font for conversation prose. Inline Markdown keeps its own traits.
-private struct IOSChatMarkdown: View {
+struct IOSChatMarkdown: View {
     let source: String
+    /// Known task designations become links to their sessions; code and web links stay as is.
+    var sessionDesigs: [String: String] = [:]
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(IOSPlanMarkdownView.blocks(source).enumerated()), id: \.offset) { _, block in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if let marker = block.marker { Text(verbatim: marker).accessibilityHidden(true) }
-                    Text(block.text)
+                    Text(SessionDesigLinks.linkify(block.text, live: sessionDesigs))
                         .font(.system(block.heading ? .headline : .subheadline))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -90,6 +90,32 @@ final class IOSChatTests: XCTestCase {
         XCTAssertTrue(model.waiting.isEmpty)
     }
 
+    func testUnmatchedEchoStaysAboveTheReplyItGot() async {
+        let model = IOSChatModel()
+        model.draft = "first"
+        await model.send(isCurrent: { true }, reply: { _ in }, now: { 1 })
+        XCTAssertNil(model.pending.first?.after, "no transcript loaded yet")
+        var current = true
+        let earlier = SessionMessages(messages: [.init(role: .init(value1: .assistant), text: "Hallo", ts: 50_000)],
+            awaitingInput: false, pendingQuestion: nil)
+        await model.poll(fetch: { earlier }, running: { false }, isCurrent: { current }, wait: { _ in current = false })
+        // The device clock is minutes behind the server; the anchor is the transcript stamp.
+        model.draft = "Bitte prüfen"
+        await model.send(isCurrent: { true }, reply: { _ in }, now: { 1_000 })
+        XCTAssertEqual(model.pending.last?.after, 50_000)
+        current = true
+        await model.poll(fetch: {
+            .init(messages: [
+                .init(role: .init(value1: .assistant), text: "Hallo", ts: 50_000),
+                .init(role: .init(value1: .user), text: "Bitte prüfen (anders geloggt)", ts: 60_000),
+                .init(role: .init(value1: .assistant), text: "Geprüft.", ts: 61_000),
+            ], awaitingInput: false, pendingQuestion: nil)
+        }, running: { false }, isCurrent: { current }, wait: { _ in current = false })
+        let slots = ChatTimeline.waitingSlots(model.rows, model.waiting)
+        XCTAssertEqual(slots.before.map { $0.map(\.text) }, [[], ["Bitte prüfen"], []])
+        XCTAssertEqual(slots.tail.map(\.text), ["first"])
+    }
+
     func testSendingLocksComposerAndReadOnlyNeverReplies() async {
         let model = IOSChatModel()
         model.draft = "go"

@@ -24,6 +24,10 @@ struct IOSEpicSheet: View {
                         hold: control.hold,
                         resolve: { action in Task { await control.resolve(action) } },
                         openSession: created,
+                        autoFix: IOSEpicAutoFixCard(blockers: control.autoFix, repo: control.group.repoName,
+                            picked: control.autoFixPick, applied: control.autoFixApplied, error: control.autoFixError,
+                            writable: control.writable, busy: control.busy, pick: { control.autoFixPick = $0 },
+                            apply: { id in Task { await control.applyFix(id) } }, undo: { Task { await control.undoFix() } }),
                         update: { patch in Task { await control.update(patch) } },
                         approve: { Task { await control.approve() } },
                         settings: { settings = true }, stop: { stopping = true }, task: { session($0)?.task }, child: { value in
@@ -83,6 +87,8 @@ struct IOSEpicDetailContent: View {
     var hold: IOSEpicHold?
     var resolve: (IOSEpicHold.Action) -> Void = { _ in }
     var openSession: ((String) -> Void)? = nil
+    /// #4340: the halt's causes and the server's ways out; renders nothing while nothing holds.
+    var autoFix: IOSEpicAutoFixCard?
     var update: (Components.Schemas.EpicRunPatch) -> Void = { _ in }
     var approve: () -> Void = {}
     var settings: () -> Void = {}
@@ -135,6 +141,7 @@ struct IOSEpicDetailContent: View {
                     hidden: IOSEpicPolicy.actions(epic).contains(.approve) ? [.approve] : [],
                     perform: resolve, open: openSession)
             }
+            if let autoFix { autoFix }
             if let clock = IOSEpicCopy.clock(epic, now: now) { Text(verbatim: clock).sessionFont(label: true) }
             if let forecast = IOSEpicCopy.forecast(epic) { Text(verbatim: forecast).sessionFont(label: true) }
             if writable {

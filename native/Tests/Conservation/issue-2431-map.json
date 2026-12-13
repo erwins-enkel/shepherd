@@ -13227,7 +13227,10 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"progressStripKeepsTheWebPriority() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"progressStripReviewWatchesWhenItsResultCannotLand() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"progressStripNamesWhoOwnsTheTrainHold() throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"progressStripTextReusesTheWebCopy()\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"progressStripTextReusesTheWebCopy()\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientEpicAutoFixTests.swift\",\"ShepherdClientEpicAutoFixTests\",\"readsTheModelAndKeepsUnknownCodes() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientEpicAutoFixTests.swift\",\"ShepherdClientEpicAutoFixTests\",\"applyKeepsPreviousNullsVerbatimAndUndoSendsThemBack() async throws\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientEpicAutoFixTests.swift\",\"ShepherdClientEpicAutoFixTests\",\"refusalsMapAndReadOnlyLaunchesNeverPost() async throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testProgressStripWrapsAtLargeType()\"]",
@@ -13373,6 +13376,9 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testRemoteEpicsSubscribeAtStartAndReloadAfterConnectionReturnsLive() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testRemoteEpicElsewhereChildOnDirectWorkerJoinsRemoteGroup() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testRemoteSessionlessGroupHidesUnderStatusFilter() throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testShelvedRemoteElsewhereChildStaysOutOfTheRemoteGroup() throws\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testShelvedRemoteElsewhereChildStaysOutOfTheRemoteGroup() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testAutoFixCopyNamesEveryCauseOptionAndUnknownCode() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testAutoFixAppliesOnlyEnabledWaysUndoesVerbatimAndDropsStaleAnswers() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testRenderAutoFixCardInTheRunCard() async throws\"]"
   ]
 }

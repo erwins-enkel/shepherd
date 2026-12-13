@@ -9893,5 +9893,6 @@
   "feat_pr_step_auto_resume_title": "Rebase und CI-Reparatur setzen gestoppte Agenten fort",
   "feat_pr_step_auto_resume_body": "„Rebase lassen“ und „CI reparieren lassen“ in der PR-Zeile warten nicht mehr darauf, dass du eine gestoppte Sitzung fortsetzt. Ein Klick setzt sie zuerst fort und schickt dann den Steer.",
   "native_ios_epic_hold_unknown_what": "Lauf angehalten",
-  "native_ios_epic_hold_unknown_text": "Der Drain meldet einen Halt, für den diese App keine Aktion hat ({reason}). Prüfe ihn in der Web-App."
+  "native_ios_epic_hold_unknown_text": "Der Drain meldet einen Halt, für den diese App keine Aktion hat ({reason}). Prüfe ihn in der Web-App.",
+  "native_ios_epic_autofix_read_only": "Korrekturen lassen sich nicht anwenden, solange diese Ansicht schreibgeschützt, offline oder inaktiv ist."
 }

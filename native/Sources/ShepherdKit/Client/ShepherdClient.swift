@@ -39,6 +39,8 @@ public final class ShepherdClient: Sendable {
   /// slow by design), for the connection-quality indicator.
   public let latency: LatencyRecorder
   private let credentials: any CredentialStore
+  /// The live-test boundary, for routes that build their own request.
+  let readOnlyAudit: ReadOnlyRequestAudit?
   private let needsLoginContinuation: AsyncStream<Void>.Continuation
 
   /// - Throws: `ServerProfileError` when a `.remote` profile violates the
@@ -63,6 +65,7 @@ public final class ShepherdClient: Sendable {
     let validated = try profile.validated()
     self.profile = validated
     self.credentials = credentials
+    self.readOnlyAudit = readOnlyAudit
     let latency = LatencyRecorder()
     self.latency = latency
 

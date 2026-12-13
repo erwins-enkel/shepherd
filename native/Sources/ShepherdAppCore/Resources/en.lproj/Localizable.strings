@@ -1390,6 +1390,7 @@
 "native_ios_chat_load_failed" = "Could not load the conversation. Retrying…";
 "native_ios_chat_pending" = "Waiting for transcript…";
 "native_ios_chat_send_failed" = "Message not sent. Your draft is kept; try again.";
+"native_ios_chat_steer_failed" = "Steer not sent. Tap it again to retry.";
 "native_ios_chat_unavailable" = "No transcript is available. Open Terminal to see the session.";
 "native_ios_connecting" = "Connecting…";
 "native_ios_detail_branch" = "Branch";

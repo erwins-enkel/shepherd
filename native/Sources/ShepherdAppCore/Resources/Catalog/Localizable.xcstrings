@@ -23917,6 +23917,23 @@
         }
       }
     },
+    "native_ios_chat_steer_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steer nicht gesendet. Tippe ihn erneut an, um es noch einmal zu versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Steer not sent. Tap it again to retry."
+          }
+        }
+      }
+    },
     "native_ios_chat_unavailable": {
       "extractionState": "manual",
       "localizations": {

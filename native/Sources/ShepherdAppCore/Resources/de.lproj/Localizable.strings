@@ -1390,6 +1390,7 @@
 "native_ios_chat_load_failed" = "Die Unterhaltung konnte nicht geladen werden. Erneuter Versuch…";
 "native_ios_chat_pending" = "Warte auf Gesprächsprotokoll…";
 "native_ios_chat_send_failed" = "Nachricht nicht gesendet. Dein Entwurf bleibt erhalten; versuche es erneut.";
+"native_ios_chat_steer_failed" = "Steer nicht gesendet. Tippe ihn erneut an, um es noch einmal zu versuchen.";
 "native_ios_chat_unavailable" = "Kein Gesprächsprotokoll verfügbar. Öffne das Terminal, um die Sitzung zu sehen.";
 "native_ios_connecting" = "Verbinde…";
 "native_ios_detail_branch" = "Branch";

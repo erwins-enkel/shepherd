@@ -7335,6 +7335,7 @@
   "native_ios_chat_unavailable": "No transcript is available. Open Terminal to see the session.",
   "native_ios_chat_pending": "Waiting for transcript…",
   "native_ios_chat_send_failed": "Message not sent. Your draft is kept; try again.",
+  "native_ios_chat_steer_failed": "Steer not sent. Tap it again to retry.",
   "viewport_chat_tab": "Chat",
   "session_chat_log": "Conversation with the agent",
   "session_chat_empty": "No messages yet. Write to the agent below.",

@@ -7335,6 +7335,7 @@
   "native_ios_chat_unavailable": "Kein Gesprächsprotokoll verfügbar. Öffne das Terminal, um die Sitzung zu sehen.",
   "native_ios_chat_pending": "Warte auf Gesprächsprotokoll…",
   "native_ios_chat_send_failed": "Nachricht nicht gesendet. Dein Entwurf bleibt erhalten; versuche es erneut.",
+  "native_ios_chat_steer_failed": "Steer nicht gesendet. Tippe ihn erneut an, um es noch einmal zu versuchen.",
   "viewport_chat_tab": "Chat",
   "session_chat_log": "Unterhaltung mit dem Agenten",
   "session_chat_empty": "Noch keine Nachrichten. Schreib dem Agenten unten.",

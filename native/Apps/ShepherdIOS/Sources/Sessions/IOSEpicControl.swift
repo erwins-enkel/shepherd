@@ -126,8 +126,12 @@ final class IOSEpicControl {
         } catch { if current { self.error = L.t("epic_update_failed") + ": " + ShepherdErrorCopy.message(error) } }
     }
     func approve() async {
-        guard writable, !busy, let store, let epic = digest?.epic,
-              IOSEpicPolicy.actions(epic).contains(.approve) else { return }
+        guard let epic = digest?.epic, IOSEpicPolicy.actions(epic).contains(.approve) else { return }
+        await approveNext()
+    }
+    /// The approve-next call itself; the server decides whether a spawn is waiting.
+    private func approveNext() async {
+        guard writable, !busy, let store else { return }
         busy = true; error = nil
         defer { busy = false }
         do {
@@ -161,7 +165,8 @@ final class IOSEpicControl {
         switch action {
         case .openSession: return
         case .releaseClaim(let number): await releaseClaim(number)
-        case .approve: await approve(); await loadHold()
+        // The drain says it waits on this approval; the server re-checks (the web's EpicHoldLine).
+        case .approve: await approveNext(); await loadHold()
         case .usageLift: await update(.init(ignoreUsageCeiling: true)); await loadHold()
         case .bootstrapOverride:
             await act({ try await self.overrideBootstrap($0, $1) }) { _ in L.t("automation_bootstrap_failed") }

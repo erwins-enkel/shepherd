@@ -492,13 +492,13 @@ final class IOSEpicControlTests: XCTestCase {
         defer { hub.disconnect(group.profile.id) }
         let epic = try fixture()
         let directory = IOSEpicDirectory(readEpic: { _, _, _ in epic })
-        directory.accept(epic, group: group, owner: owner)
-        var current: DrainStatus? = try holdDrain("epic_base_conflict", detail: "epic/193")
+        var current: DrainStatus? = try holdDrain("awaiting_approval", detail: "189")
         var calls: [String] = [], refusal: Error?, reads = 0
         let control = IOSEpicControl(group: group, owner: owner, directory: directory,
             write: { _, path, parent, patch, _ in
                 calls.append("write \(path) \(parent) ceiling=\(patch.ignoreUsageCeiling.map(String.init) ?? "nil")"); return epic
             },
+            approveNext: { _, path, parent in calls.append("approve \(path) \(parent)"); current = nil; return epic },
             readDrain: { _, _ in reads += 1; return current },
             overrideBase: { _, path, parent, kind in
                 if let refusal { throw refusal }
@@ -509,6 +509,16 @@ final class IOSEpicControlTests: XCTestCase {
                 calls.append("rework \(path) \(parent)")
             },
             overrideBootstrap: { _, path in calls.append("bootstrap \(path)"); current = nil })
+        // Approve from the hold runs without a loaded graph offering it (the sheet hides the line's
+        // Approve exactly then): the drain reports the wait and the server re-checks.
+        await control.loadHold()
+        XCTAssertNil(control.digest)
+        await control.resolve(.approve)
+        XCTAssertEqual(calls, ["approve \(group.repoPath) 193"])
+        XCTAssertNil(control.hold)
+        calls = []
+
+        current = try holdDrain("epic_base_conflict", detail: "epic/193")
         await control.loadHold()
         XCTAssertEqual(control.hold?.code, "epic_base_conflict")
 

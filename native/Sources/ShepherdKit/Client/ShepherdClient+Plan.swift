@@ -43,6 +43,7 @@ public typealias RawAnswer = Components.Schemas.RawAnswer
 public typealias AnswerPlanQuestionsRequest = Components.Schemas.AnswerPlanQuestionsRequest
 public typealias AnswerPlanQuestionsResult = Components.Schemas.AnswerPlanQuestionsResult
 public typealias PendingAsk = Components.Schemas.PendingAsk
+public typealias PendingPlan = Components.Schemas.PendingPlan
 public typealias AskQuestion = Components.Schemas.AskQuestion
 public typealias AnswerAskResult = Components.Schemas.AnswerAskResult
 public typealias SessionPlanGateEvent = Components.Schemas.SessionPlanGateEvent

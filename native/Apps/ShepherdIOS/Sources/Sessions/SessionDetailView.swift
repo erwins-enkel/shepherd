@@ -77,6 +77,7 @@ struct SessionDetailView: View {
             latency: latency,
             steerChips: steerChips,
             askStrip: askStrip,
+            planApprovalStrip: pendingPlan.map { AnyView(IOSPlanApprovalStrip(plan: $0)) },
             repoName: steers.repoNames[session.repoPath] ?? IOSSessionDetailContent<EmptyView>.repoFallback(session.repoPath),
             focused: gesture.focused,
             toggleFocus: { gesture.toggleFocus() },
@@ -125,13 +126,20 @@ struct SessionDetailView: View {
 
     /// Every open Claude or Codex question request on this session's block. Empty without hooks.
     private var asks: [PendingAsk] {
-        AskForm.requests(app.extension(SidebarModel.self)?.block(for: session.id) ?? app.store?.blocks[session.id])
+        AskForm.requests(block)
     }
 
     /// The request whose sheet is open.
     private var presentedAsk: PendingAsk? {
         askFlow.presentedID.flatMap { id in asks.first { $0.toolUseId == id } }
     }
+
+    private var block: BlockReason? {
+        app.extension(SidebarModel.self)?.block(for: session.id) ?? app.store?.blocks[session.id]
+    }
+
+    /// The ExitPlanMode dialog's plan (#4325); gone with the block. Approval stays in the terminal.
+    private var pendingPlan: PendingPlan? { block?.plan }
 
     private var askPresented: Binding<Bool> {
         // Read-only launches never answer; the strip stays hidden there too.
@@ -312,6 +320,8 @@ struct IOSSessionDetailContent<Surface: View>: View {
     var steerChips: AnyView? = nil
     /// AskUserQuestion strip (#3166): reopens the answer sheet, then reports what landed.
     var askStrip: AnyView? = nil
+    /// ExitPlanMode strip (#4325): the plan awaiting approval as readable text, over the terminal.
+    var planApprovalStrip: AnyView? = nil
     /// The repo the session works in, shown before its designation so the screen says where it is.
     var repoName: String? = nil
     /// Focus mode: one slim line of chrome, the rest is terminal (double tap or the expand button).
@@ -356,6 +366,7 @@ struct IOSSessionDetailContent<Surface: View>: View {
                 chatSurface
             case .terminal:
                 if let askStrip { askStrip }
+                if let planApprovalStrip { planApprovalStrip }
                 IOSTerminalPane(model: terminal, allowsInput: allowsInput, surface: surface, fontSize: $fontSize,
                     rendersStaticFixture: !selectableText, steerChips: steerChips,
                     // Focus mode is terminal only: no merge card over the capsule.

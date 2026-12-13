@@ -3412,6 +3412,15 @@ export const KEYS_IOS_SUBAGENTS: readonly string[] = [
   "subagents_section_title",
 ];
 
+/** iOS ExitPlanMode approval strip above the terminal (#4325). Keep alphabetical. */
+export const KEYS_IOS_PLAN_APPROVAL: readonly string[] = [
+  "plan_banner_hide",
+  "plan_banner_show",
+  "plan_banner_sub",
+  "plan_banner_title",
+  "plan_banner_truncated",
+];
+
 /** iOS PR review comments and repository review controls. Keep alphabetical. */
 export const KEYS_IOS_REVIEW_FEEDBACK: readonly string[] = [
   "reposettings_review_bots_add",
@@ -3686,6 +3695,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_SUBAGENTS,
   ...KEYS_IOS_CLAUDE_REVIEW,
   ...KEYS_IOS_PROGRESS_STRIP,
+  ...KEYS_IOS_PLAN_APPROVAL,
 ];
 
 /**

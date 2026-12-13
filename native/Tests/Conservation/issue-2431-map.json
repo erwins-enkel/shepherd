@@ -8259,7 +8259,8 @@
       ],
       "reason": "Shared scenario moved to ShepherdAppCoreTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
       "assertionChanges": [
-        "current-module: Add explicit GPT-6.2 Sol/Astra selection, Ultra request, cost-marker and option-label assertions; retain the existing GPT-5.6 Sol fallback assertions."
+        "current-module: Add explicit GPT-6.2 Sol/Astra selection, Ultra request, cost-marker and option-label assertions; retain the existing GPT-5.6 Sol fallback assertions.",
+        "current-module: Include GPT-6.3 Astra in the selection, Ultra request, cost and label checks."
       ]
     },
     {

@@ -1778,25 +1778,28 @@ test("launchUiState accepts an optional plainChecked flag", () => {
   if (r.ok && r.value.terminal !== true) expect(r.value.launchUiState?.plainChecked).toBe(true);
 });
 
-test.each(["gpt-6.2-sol", "gpt-6.2-astra"])("validateCreate preserves %s with ultra", (model) => {
-  const result = validateCreate(
-    {
-      repoPath: "~",
-      baseBranch: "main",
-      prompt: "go",
-      agentProvider: "codex",
-      model,
-      effort: "ultra",
-    },
-    homedir(),
-  );
-  expect(result.ok).toBe(true);
-  if (result.ok) expect(result.value.terminal).not.toBe(true);
-  if (result.ok && result.value.terminal !== true) {
-    expect(result.value.model).toBe(model);
-    expect(result.value.effort).toBe("ultra");
-  }
-});
+test.each(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra"])(
+  "validateCreate preserves %s with ultra",
+  (model) => {
+    const result = validateCreate(
+      {
+        repoPath: "~",
+        baseBranch: "main",
+        prompt: "go",
+        agentProvider: "codex",
+        model,
+        effort: "ultra",
+      },
+      homedir(),
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.terminal).not.toBe(true);
+    if (result.ok && result.value.terminal !== true) {
+      expect(result.value.model).toBe(model);
+      expect(result.value.effort).toBe("ultra");
+    }
+  },
+);
 
 test.each(["sol", "astra", "terra", "luna"])(
   "validates the Codex %s family with the effective provider",

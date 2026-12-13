@@ -19930,6 +19930,23 @@
         }
       }
     },
+    "model_guidance_codex_63_astra": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPT-6.3 für komplexe Programmieraufgaben und Recherche zu hohen Kosten. Unterstützt Reasoning-Aufwand bis Ultra."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPT-6.3 for complex coding and research, at premium cost. Supports reasoning effort up to Ultra."
+          }
+        }
+      }
+    },
     "model_guidance_codex_6_astra": {
       "extractionState": "manual",
       "localizations": {

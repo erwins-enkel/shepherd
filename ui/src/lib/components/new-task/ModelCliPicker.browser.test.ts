@@ -41,7 +41,7 @@ describe("ModelCliPicker Codex choices", () => {
     },
   );
 
-  it.each(["gpt-6.2-sol", "gpt-6.2-astra"])(
+  it.each(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra"])(
     "confirms an explicit %s selection with ultra",
     async (model) => {
       const onconfirm = vi.fn();

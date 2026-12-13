@@ -8,6 +8,7 @@ import {
 
 describe("provider effort availability", () => {
   it.each([
+    ["gpt-6.3-astra", ["low", "medium", "high", "xhigh", "max", "ultra"]],
     ["gpt-6.2-sol", ["low", "medium", "high", "xhigh", "max", "ultra"]],
     ["gpt-6.2-astra", ["low", "medium", "high", "xhigh", "max", "ultra"]],
     ["gpt-6.1-terra", ["low", "medium", "high", "xhigh", "max", "ultra"]],

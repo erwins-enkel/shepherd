@@ -73,6 +73,7 @@ public struct ModelGuidance {
             }
         } else {
             switch model {
+            case "gpt-6.3-astra": return .init(costTier: .premium, tag: .max, detailKey: "model_guidance_codex_63_astra")
             case "gpt-6.2-sol": return .init(costTier: .high, tag: .strong, detailKey: "model_guidance_codex_62_sol")
             case "gpt-6.2-astra": return .init(costTier: .premium, tag: .max, detailKey: "model_guidance_codex_62_astra")
             case "gpt-6-astra": return .init(costTier: .premium, tag: .max, detailKey: "model_guidance_codex_6_astra")

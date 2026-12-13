@@ -66,14 +66,17 @@ describe("normalizeDefaultModelSetting", () => {
 });
 
 describe("normalizeDefaultCodexModelSetting", () => {
-  test.each(["gpt-6.2-sol", "gpt-6.2-astra"])("accepts %s for defaults and roles", (model) => {
-    expect(CODEX_MODELS.slice(0, 2)).toEqual(["gpt-6.2-sol", "gpt-6.2-astra"]);
-    expect(normalizeDefaultCodexModelSetting(model)).toBe(model);
-    expect(normalizeRepoDefaultModelSetting(model)).toBe(model);
-    expect(
-      resolveRoleEnvironment("codex", model, "codex", "gpt-5.6-sol", true, "ultra"),
-    ).toMatchObject({ provider: "codex", model, effort: "ultra" });
-  });
+  test.each(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra"])(
+    "accepts %s for defaults and roles",
+    (model) => {
+      expect(CODEX_MODELS.slice(0, 3)).toEqual(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra"]);
+      expect(normalizeDefaultCodexModelSetting(model)).toBe(model);
+      expect(normalizeRepoDefaultModelSetting(model)).toBe(model);
+      expect(
+        resolveRoleEnvironment("codex", model, "codex", "gpt-5.6-sol", true, "ultra"),
+      ).toMatchObject({ provider: "codex", model, effort: "ultra" });
+    },
+  );
 
   test("accepts 'default' and each curated Codex model", () => {
     expect(normalizeDefaultCodexModelSetting("default")).toBe("default");

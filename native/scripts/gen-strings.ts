@@ -2280,6 +2280,7 @@ export const KEYS_COMPOSE: readonly string[] = [
   "model_guidance_codex_61_sol",
   "model_guidance_codex_61_terra",
   "model_guidance_codex_62_astra",
+  "model_guidance_codex_63_astra",
   "model_guidance_codex_62_sol",
   "model_guidance_codex_latest",
   "model_guidance_codex_6_astra",

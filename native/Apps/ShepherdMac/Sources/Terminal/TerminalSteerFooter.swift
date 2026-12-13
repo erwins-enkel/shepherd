@@ -89,7 +89,7 @@ struct TerminalSteerFooter: View {
     private func statusRow(_ session: Session) -> some View {
         HStack(spacing: 8) {
             Spacer(minLength: 8)
-            TimelineView(.periodic(from: .now, by: 30)) { context in
+            VisualTimeline(cadence: .periodic(30)) { context in
                 let parts = [SessionStatusStyle.providerLabel(session.agentProvider),
                     session.runtimeModel ?? session.model,
                     (session.runtimeEffort ?? session.effort).map { EffortPicker.label($0) },

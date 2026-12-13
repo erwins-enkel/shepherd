@@ -96,9 +96,7 @@ struct HerdHeartbeatView: View {
 /// Uses the same live extension as classification, with no per-row requests or subscriptions.
 struct HerdRowSignals: View {
     @Environment(AppModel.self) private var app
-    let session: Session
-    let block: BlockReason?
-    let showCli: Bool
+    let inputs: HerdCardInputs
     let contextMenu: SessionContextController
     @State private var showsReview = false
 
@@ -108,67 +106,78 @@ struct HerdRowSignals: View {
         let stepper: StepperInfo
     }
 
+    struct Signals: Equatable {
+        let git: GitState?
+        let verdict: ReviewVerdict?
+        let reviewing: Bool
+        let repoAutopilotDefault: Bool?
+
+        @MainActor init(session: Session, herd: HerdSignals?) {
+            git = herd?.git[session.id]
+            verdict = herd?.verdicts[session.id]
+            // Only critic review counts here, unlike the combined Ready exclusion.
+            reviewing = herd?.isReviewing(session.id) ?? false
+            repoAutopilotDefault = herd?.repoAutopilotDefault(session.repoPath)
+        }
+    }
+
     static func presentation(
-        for session: Session, herd: HerdSignals?, block: BlockReason?, showCli: Bool, now: Int
+        for session: Session, signals: Signals, block: BlockReason?, showCli: Bool, now: Int
     ) -> Presentation {
-        let git = herd?.git[session.id]
-        let verdict = herd?.verdicts[session.id]
-        // HerdStream.inReview combines plan + critic for Ready exclusion. The web's
-        // UnitRowRight and Stepper use only the critic flag for these presentations.
-        let reviewing = herd?.isReviewing(session.id) ?? false
+        let git = signals.git
+        let verdict = signals.verdict
+        let reviewing = signals.reviewing
         return Presentation(git: git,
             badges: SessionBadges.items(for: session, block: block, git: git,
                 verdict: verdict, reviewing: reviewing, showCli: showCli, now: now,
-                repoAutopilotDefault: herd?.repoAutopilotDefault(session.repoPath)),
+                repoAutopilotDefault: signals.repoAutopilotDefault),
             stepper: HerdClassifier.deriveStage(session: session, git: git,
                 verdict: verdict, reviewing: reviewing))
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 20)) { timeline in
-            let herd = app.extension(HerdSignals.self)
-            let now = Int(timeline.date.timeIntervalSince1970 * 1_000)
-            let model = Self.presentation(for: session, herd: herd, block: block, showCli: showCli, now: now)
-            VStack(alignment: .leading, spacing: 3) {
-                HerdRowGit(git: model.git)
-                // The PR and its sub-markers are rendered once, on the inline rail above.
-                SessionBadgeStack(badges: model.badges.filter { $0.id != "pr" }) { id in
-                    app.selectedSessionID = session.id
-                    if id == "manual-steps" {
-                        if model.git?.state.known == .merged, session.host == nil { app.extension(SidebarModel.self)?.lens = .owed }
-                        else { contextMenu.sheet = .manualSteps(session.id) }
-                    } else { showsReview = true }
-                }
-                // The terminal PR state already appears on the rail; avoid a second chip.
-                let status = HerdPartition.displayStatus(session, workingBlocked: SessionSignals.workingBlocked()).known
-                if [.running, .blocked, .done].contains(status), !session.readyToMerge,
-                   model.stepper.terminal == nil { HerdStepperView(info: model.stepper) }
-                if status == .running, let activity = herd?.activity[session.id] {
-                    HerdHeartbeatView(activity: activity, now: now)
-                }
+        let session = inputs.session
+        let model = Self.presentation(for: session, signals: inputs.signals, block: inputs.block,
+                                      showCli: inputs.showCli, now: inputs.now)
+        VStack(alignment: .leading, spacing: 3) {
+            HerdRowGit(git: model.git)
+            // The PR and its sub-markers are rendered once, on the inline rail above.
+            SessionBadgeStack(badges: model.badges.filter { $0.id != "pr" }) { id in
+                app.selectedSessionID = session.id
+                if id == "manual-steps" {
+                    if model.git?.state.known == .merged, session.host == nil { app.extension(SidebarModel.self)?.lens = .owed }
+                    else { contextMenu.sheet = .manualSteps(session.id) }
+                } else { showsReview = true }
             }
-            .popover(isPresented: $showsReview) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(verbatim: L.t("criticbadge_title")).font(.headline)
-                        Text(verbatim: session.desig + " · " + session.name).font(.subheadline)
-                        if herd?.isReviewing(session.id) == true {
-                            Text(verbatim: L.t("criticbadge_reviewing"))
-                        } else if let verdict = herd?.verdicts[session.id] {
-                            Text(verbatim: verdict.summary)
-                            PlanMarkdownView(source: verdict.body)
-                        } else { Text(verbatim: L.t("criticbadge_reviewing")) }
-                        if let url = SessionBadges.safeURL(model.git?.url) {
-                            Link(L.t("criticbadge_open_pr"), destination: url)
-                        }
+            // The terminal PR state already appears on the rail; avoid a second chip.
+            let status = inputs.status.known
+            if [.running, .blocked, .done].contains(status), !session.readyToMerge,
+               model.stepper.terminal == nil { HerdStepperView(info: model.stepper) }
+            if status == .running, let activity = inputs.activity {
+                HerdHeartbeatView(activity: activity, now: inputs.now)
+            }
+        }
+        .popover(isPresented: $showsReview) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(verbatim: L.t("criticbadge_title")).font(.headline)
+                    Text(verbatim: session.desig + " · " + session.name).font(.subheadline)
+                    if inputs.signals.reviewing {
+                        Text(verbatim: L.t("criticbadge_reviewing"))
+                    } else if let verdict = inputs.signals.verdict {
+                        Text(verbatim: verdict.summary)
+                        PlanMarkdownView(source: verdict.body)
+                    } else { Text(verbatim: L.t("criticbadge_reviewing")) }
+                    if let url = SessionBadges.safeURL(model.git?.url) {
+                        Link(L.t("criticbadge_open_pr"), destination: url)
                     }
-                    .textSelection(.enabled)
-                    .padding(16)
                 }
-                .frame(width: 380)
-                .frame(maxHeight: 480)
-                .accessibilityIdentifier("session-review-\(session.id)")
+                .textSelection(.enabled)
+                .padding(16)
             }
+            .frame(width: 380)
+            .frame(maxHeight: 480)
+            .accessibilityIdentifier("session-review-\(session.id)")
         }
     }
 }

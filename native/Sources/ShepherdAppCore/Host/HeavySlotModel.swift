@@ -28,17 +28,37 @@ public enum HeavySlotEntry: Equatable, Sendable {
 @MainActor
 public final class HeavySlotModel: AppExtension {
     public private(set) var snapshot: Components.Schemas.HeavySlotSnapshot?
+    public private(set) var failed = false
     @ObservationIgnored private var poll: Task<Void, Never>?
 
+    private let client: ShepherdClient
+    @ObservationIgnored private(set) var pollInterval: Duration = .seconds(5)
+
     public init(store: SessionStore, app: AppModel) {
-        let client = store.client
-        poll = Task { [weak self] in
+        client = store.client
+        startPolling()
+    }
+
+    /// All windows share this store. Switching back to AC must interrupt a longer sleep.
+    public func setSavingPower(_ enabled: Bool) {
+        let interval = Duration.seconds(enabled ? 15 : 5)
+        guard poll != nil, interval != pollInterval else { return }
+        pollInterval = interval
+        if !enabled {
+            poll?.cancel()
+            startPolling()
+        }
+    }
+
+    private func startPolling() {
+        poll = Task { [weak self, client] in
             while !Task.isCancelled {
                 // A failed read clears the lines rather than leaving a stale place in line.
                 let value = try? await client.heavySlot()
-                guard !Task.isCancelled else { return }
-                self?.snapshot = value
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                guard !Task.isCancelled, let self else { return }
+                if snapshot != value { snapshot = value }
+                failed = value == nil
+                do { try await Task.sleep(for: pollInterval) } catch { return }
             }
         }
     }

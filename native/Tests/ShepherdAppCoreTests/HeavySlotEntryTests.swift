@@ -16,6 +16,24 @@ struct HeavySlotEntryTests {
         """#.utf8))
     }
 
+    @Test @MainActor func sharedPollFollowsPowerCyclesAndStaysStoppedAfterTeardown() throws {
+        let app = CoreTestSupport.makeApp()
+        defer { CoreTestSupport.cleanup(app) }
+        let profile = ServerProfile(name: "slot", baseURL: URL(string: "https://slot.invalid")!, mode: .remote)
+        let store = try SessionStore(profile: profile, credentials: InMemoryCredentialStore())
+        let model = HeavySlotModel(store: store, app: app)
+        for _ in 0..<3 {
+            #expect(model.pollInterval == .seconds(5))
+            model.setSavingPower(true)
+            model.setSavingPower(true)
+            #expect(model.pollInterval == .seconds(15))
+            model.setSavingPower(false)
+        }
+        model.teardown()
+        model.setSavingPower(true)
+        #expect(model.pollInterval == .seconds(5))
+    }
+
     @Test func holderAndWaitersGetTheirOwnLine() throws {
         let snap = try snapshot()
         #expect(HeavySlotEntry.of(snap, session: PreviewData.session(id: "a"))

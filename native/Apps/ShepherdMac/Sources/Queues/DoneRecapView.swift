@@ -84,7 +84,7 @@ struct DoneRecapView: View {
             if let issue = SessionBadges.issue(session, git: nil) {
                 SessionBadgeStack(badges: [issue])
             }
-            TimelineView(.periodic(from: .now, by: 30)) { context in
+            VisualTimeline(cadence: .periodic(30)) { context in
                 Text(verbatim: DonePresentation.finished(session, now: context.date))
                     .font(.caption).foregroundStyle(.secondary)
             }

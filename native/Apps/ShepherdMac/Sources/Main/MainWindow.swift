@@ -55,7 +55,11 @@ struct MainWindow: View {
         }
         .navigationTitle(model.activeProfile?.name ?? "Shepherd")
         .toolbar { toolbarContent }
+        .onChange(of: BatteryPauseModel.shared.policy.power) { _, power in
+            model.extension(HeavySlotModel.self)?.setSavingPower(power == .battery)
+        }
         .task(id: model.activationGeneration) {
+            model.extension(HeavySlotModel.self)?.setSavingPower(BatteryPauseModel.shared.policy.power == .battery)
             if let settings = model.extension(SettingsModel.self), let store = model.store {
                 settings.installRunnerUpdates(store: store, app: model)
             }

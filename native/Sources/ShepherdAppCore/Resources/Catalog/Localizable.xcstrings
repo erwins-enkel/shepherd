@@ -9014,6 +9014,608 @@
         }
       }
     },
+    "epic_autofix_apply": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übernehmen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply"
+          }
+        }
+      }
+    },
+    "epic_autofix_body_confined": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Agent bleibt in seinem Worktree, ins Netz nur zu Anthropic und dem Forge-Host."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The agent stays in its worktree; network only to Anthropic and the forge host."
+          }
+        }
+      }
+    },
+    "epic_autofix_body_keeps_cli": {
+      "comment": "%1$@ = cli",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behält %1$@ und Modell; startet sofort."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keeps %1$@ and its model; starts right away."
+          }
+        }
+      }
+    },
+    "epic_autofix_body_nothing_else": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonst ändert sich nichts."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing else changes."
+          }
+        }
+      }
+    },
+    "epic_autofix_body_only_way": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der einzige Weg, der jetzt sofort anläuft."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The only way that starts right now."
+          }
+        }
+      }
+    },
+    "epic_autofix_cause_backend_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bubblewrap fehlt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bubblewrap is missing"
+          }
+        }
+      }
+    },
+    "epic_autofix_cause_backend_why": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf diesem Rechner, also kann „Autonom“ den Agenten nicht abschotten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on this host, so Autonomous can't confine the agent."
+          }
+        }
+      }
+    },
+    "epic_autofix_cause_egress_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Egress-Backend fehlt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The egress backend is missing"
+          }
+        }
+      }
+    },
+    "epic_autofix_cause_egress_why": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf diesem Rechner (slirp4netns, dnsmasq, nft), also kann „Autonom“ das Netz nicht beschränken."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "on this host (slirp4netns, dnsmasq, nft), so Autonomous can't limit the network."
+          }
+        }
+      }
+    },
+    "epic_autofix_cause_interactive_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandbox „Standard“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandbox Standard"
+          }
+        }
+      }
+    },
+    "epic_autofix_cause_interactive_why": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ist nur für interaktive Sitzungen. Unbeaufsichtigte Starts brauchen „Autonom“ oder „Vertraut“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "runs interactive sessions only. Unattended starts need Autonomous or Trusted."
+          }
+        }
+      }
+    },
+    "epic_autofix_cause_other": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Einstellung verhindert unbeaufsichtigte Starts."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A setting keeps unattended starts from running."
+          }
+        }
+      }
+    },
+    "epic_autofix_cause_provider_why": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "läuft immer ohne Sandbox und startet unbeaufsichtigt nur unter „Vertraut“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "always runs without a sandbox and starts unattended only under Trusted."
+          }
+        }
+      }
+    },
+    "epic_autofix_change_cli": {
+      "comment": "%1$@ = from, %2$@ = to",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI dieses Epics von %1$@ auf %2$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this epic's CLI, from %1$@ to %2$@."
+          }
+        }
+      }
+    },
+    "epic_autofix_changes_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ändert:"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes:"
+          }
+        }
+      }
+    },
+    "epic_autofix_check_bwrap_fail": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bubblewrap fehlt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bubblewrap missing"
+          }
+        }
+      }
+    },
+    "epic_autofix_check_bwrap_ok": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bubblewrap da"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bubblewrap present"
+          }
+        }
+      }
+    },
+    "epic_autofix_check_egress_fail": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Egress-Backend fehlt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "egress backend missing"
+          }
+        }
+      }
+    },
+    "epic_autofix_check_egress_ok": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netz-Allowlist da"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "network allowlist ready"
+          }
+        }
+      }
+    },
+    "epic_autofix_check_remote_fail": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote ist nicht HTTPS, Push scheitert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "remote isn't HTTPS, push fails"
+          }
+        }
+      }
+    },
+    "epic_autofix_check_remote_ok": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remote ist HTTPS"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "remote is HTTPS"
+          }
+        }
+      }
+    },
+    "epic_autofix_cli": {
+      "comment": "%1$@ = cli",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI %1$@"
+          }
+        }
+      }
+    },
+    "epic_autofix_disabled_cli": {
+      "comment": "%1$@ = cli",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reicht nicht: %1$@ läuft immer ohne Sandbox und startet unbeaufsichtigt nur unter „Vertraut“."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough: %1$@ always runs without a sandbox and starts unattended only under Trusted."
+          }
+        }
+      }
+    },
+    "epic_autofix_disabled_host": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erst den Host einrichten, dann ist es wählbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up the host first, then it can be chosen."
+          }
+        }
+      }
+    },
+    "epic_autofix_disabled_other": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerade nicht wählbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not available right now."
+          }
+        }
+      }
+    },
+    "epic_autofix_disabled_remote": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erst den Remote auf HTTPS umstellen, dann ist es wählbar."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch origin to an HTTPS remote first, then it can be chosen."
+          }
+        }
+      }
+    },
+    "epic_autofix_done_cli": {
+      "comment": "%1$@ = cli",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI dieses Epics: %1$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CLI of this epic: %1$@."
+          }
+        }
+      }
+    },
+    "epic_autofix_done_sandbox": {
+      "comment": "%1$@ = repo, %2$@ = profile",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandbox von %1$@: %2$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandbox of %1$@: %2$@."
+          }
+        }
+      }
+    },
+    "epic_autofix_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Behebung ließ sich nicht übernehmen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't apply the fix."
+          }
+        }
+      }
+    },
+    "epic_autofix_head_none": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startet nichts von selbst"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing starts on its own"
+          }
+        }
+      }
+    },
+    "epic_autofix_legend": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So läuft es an"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How it starts"
+          }
+        }
+      }
+    },
+    "epic_autofix_profile_autonomous": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autonom"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autonomous"
+          }
+        }
+      }
+    },
+    "epic_autofix_profile_standard": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
+          }
+        }
+      }
+    },
+    "epic_autofix_profile_trusted": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vertraut"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trusted"
+          }
+        }
+      }
+    },
+    "epic_autofix_risk_trusted": {
+      "comment": "%1$@ = repo",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Abschottung – gilt auch für deine interaktiven Sitzungen in %1$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No confinement — applies to your interactive sessions in %1$@ too."
+          }
+        }
+      }
+    },
     "epic_autofix_scope_epic": {
       "extractionState": "manual",
       "localizations": {
@@ -9027,6 +9629,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "EPIC"
+          }
+        }
+      }
+    },
+    "epic_autofix_scope_host": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HOST"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HOST"
           }
         }
       }
@@ -9061,6 +9680,144 @@
           "stringUnit": {
             "state": "translated",
             "value": "RUN"
+          }
+        }
+      }
+    },
+    "epic_autofix_title_autonomous_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Sandbox Autonom"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autonomous sandbox only"
+          }
+        }
+      }
+    },
+    "epic_autofix_title_sandbox": {
+      "comment": "%1$@ = profile",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandbox %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandbox %1$@"
+          }
+        }
+      }
+    },
+    "epic_autofix_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Weg ist nicht mehr verfügbar – die Auswahl wurde aktualisiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That way is no longer available — the choices were refreshed."
+          }
+        }
+      }
+    },
+    "epic_autofix_undo": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rückgängig"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Undo"
+          }
+        }
+      }
+    },
+    "epic_autofix_undo_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Behebung ließ sich nicht rückgängig machen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't undo the fix."
+          }
+        }
+      }
+    },
+    "epic_autofix_where_both": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo + Epic"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo + epic"
+          }
+        }
+      }
+    },
+    "epic_autofix_where_epic": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Epic"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This epic"
+          }
+        }
+      }
+    },
+    "epic_autofix_where_repo": {
+      "comment": "%1$@ = repo",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repo %1$@"
           }
         }
       }
@@ -25791,6 +26548,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Starts ready steps as soon as an agent slot is free."
+          }
+        }
+      }
+    },
+    "native_ios_epic_autofix_read_only": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korrekturen lassen sich nicht anwenden, solange diese Ansicht schreibgeschützt, offline oder inaktiv ist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixes can't be applied while this view is read-only, offline or inactive."
           }
         }
       }
@@ -53094,6 +53868,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clean terminals need a newer herdr — update herdr and retry"
+          }
+        }
+      }
+    },
+    "tooltip_autofix_scope_epic_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Einstellung nur dieses Epics, etwa seine CLI. Andere Epics bleiben, wie sie sind."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A setting of this epic only, such as its CLI. Other epics stay as they are."
+          }
+        }
+      }
+    },
+    "tooltip_autofix_scope_host_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlt auf diesem Rechner. Keine Einstellung behebt das – richte den Host ein oder wähle einen Weg, der ihn nicht braucht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing on this machine. No setting fixes it — set the host up, or pick a way that doesn't need it."
+          }
+        }
+      }
+    },
+    "tooltip_autofix_scope_repo_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Einstellung des Repos. Eine Änderung gilt für alle Epics und Sitzungen dieses Repos."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A setting of the repo. Changing it applies to every epic and session in this repo."
           }
         }
       }

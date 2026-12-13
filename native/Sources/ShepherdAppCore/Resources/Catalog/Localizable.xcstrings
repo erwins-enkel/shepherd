@@ -1180,6 +1180,91 @@
         }
       }
     },
+    "automation_bootstrap_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekt-Bootstrap konnte nicht geändert werden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't update project bootstrap"
+          }
+        }
+      }
+    },
+    "automation_bootstrap_override": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halt übergehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Override hold"
+          }
+        }
+      }
+    },
+    "automation_bootstrap_override_cancel": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbrechen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "automation_bootstrap_override_confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drain trotzdem laufen lassen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let the drain run anyway"
+          }
+        }
+      }
+    },
+    "automation_bootstrap_override_warn": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Drain startet dann Agenten auf einem unfertigen Fundament. Das Übergehen wird protokolliert und lässt sich jederzeit zurücknehmen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The drain will start agents on an unfinished foundation. The override is logged and you can revoke it at any time."
+          }
+        }
+      }
+    },
     "automation_claude_ship_steward_defer_desc": {
       "extractionState": "manual",
       "localizations": {
@@ -8502,6 +8587,57 @@
         }
       }
     },
+    "epic_autofix_scope_epic": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EPIC"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EPIC"
+          }
+        }
+      }
+    },
+    "epic_autofix_scope_repo": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "REPO"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "REPO"
+          }
+        }
+      }
+    },
+    "epic_autofix_scope_run": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAUF"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RUN"
+          }
+        }
+      }
+    },
     "epic_badge": {
       "comment": "%1$@ = merged, %2$@ = total",
       "extractionState": "manual",
@@ -8516,6 +8652,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "EPIC %1$@/%2$@"
+          }
+        }
+      }
+    },
+    "epic_base_action_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Pause des Epics ließ sich nicht ändern."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not change the epic's hold."
+          }
+        }
+      }
+    },
+    "epic_base_continue": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trotzdem fortfahren"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue anyway"
+          }
+        }
+      }
+    },
+    "epic_base_resolve_busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Epic-Branch ist gerade belegt (ein Rebase oder Rework läuft) — versuche es gleich noch einmal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The epic branch is busy (a rebase or rework is running) — try again shortly."
+          }
+        }
+      }
+    },
+    "epic_base_resolve_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ließ sich kein Agent starten, der den Konflikt des Epic-Branch löst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start an agent to resolve the epic branch conflict."
+          }
+        }
+      }
+    },
+    "epic_base_resolve_not_conflicting": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Epic-Branch hat keinen Konflikt mehr — nichts zu lösen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The epic branch no longer conflicts — nothing to resolve."
           }
         }
       }
@@ -8816,6 +9037,114 @@
         }
       }
     },
+    "epic_hold_awaiting_approval": {
+      "comment": "%1$@ = num",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf deine Freigabe von #%1$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for you to approve #%1$@."
+          }
+        }
+      }
+    },
+    "epic_hold_blocked": {
+      "comment": "%1$@ = desig",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angehalten — %1$@ braucht dich; neue Starts pausiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Held — %1$@ needs you; new starts paused."
+          }
+        }
+      }
+    },
+    "epic_hold_bootstrap_incomplete": {
+      "comment": "%1$@ = missing",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angehalten: Der Projekt-Bootstrap ist unvollständig (es fehlt %1$@). Der Drain startet, sobald er abgeschlossen ist oder der Halt in den Automatisierungs-Einstellungen des Repos übergangen wird."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Held: the project bootstrap is incomplete (missing %1$@). The drain starts once it is done, or after an operator override in the repo's automation settings."
+          }
+        }
+      }
+    },
+    "epic_hold_changes": {
+      "comment": "%1$@ = desig",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angehalten — %1$@ braucht Änderungen; neue Starts pausiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Held — %1$@ has changes requested; new starts paused."
+          }
+        }
+      }
+    },
+    "epic_hold_epic_base_conflict": {
+      "comment": "%1$@ = branch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert: Der Rebase des Epic-Branch %1$@ auf den Haupt-Branch hat einen Konflikt. Bis zur Lösung startet kein neues Child — ein Agent arbeitet daran, oder starte selbst einen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused: rebasing the epic branch %1$@ onto the main branch conflicts. No new child starts until it is resolved — an agent works on it, or start one yourself."
+          }
+        }
+      }
+    },
+    "epic_hold_epic_base_stale": {
+      "comment": "%1$@ = branch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert: Der Epic-Branch %1$@ liegt seit Stunden hinter dem Haupt-Branch. Kein neues Child startet; sobald die laufenden fertig sind, wird rebased und der Lauf geht weiter."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused: the epic branch %1$@ has been behind the main branch for hours. No new child starts; once the running children finish, it is rebased and the run continues."
+          }
+        }
+      }
+    },
     "epic_hold_epic_claim_orphaned": {
       "comment": "%1$@ = num",
       "extractionState": "manual",
@@ -8830,6 +9159,42 @@
           "stringUnit": {
             "state": "translated",
             "value": "Paused: #%1$@ carries the drain's claim label, but no session or PR holds it. Release the claim so the drain can start it, unless someone holds it by hand."
+          }
+        }
+      }
+    },
+    "epic_hold_epic_predecessor_unlanded": {
+      "comment": "%1$@ = epics",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausiert: Die Landung von Epic %1$@ ist noch offen. Dieses Epic startet, sobald sie gemergt ist, damit es auf dieser Arbeit aufbaut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paused: the landing of epic %1$@ is still open. This epic starts once it is merged, so it builds on that work."
+          }
+        }
+      }
+    },
+    "epic_hold_error": {
+      "comment": "%1$@ = desig",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angehalten — %1$@ mit Review-Fehler; neue Starts pausiert."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Held — %1$@ hit a review error; new starts paused."
           }
         }
       }
@@ -8990,6 +9355,163 @@
         }
       }
     },
+    "epic_rowhold_agent_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent hängt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent stuck"
+          }
+        }
+      }
+    },
+    "epic_rowhold_approval_text": {
+      "comment": "%1$@ = num",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "für #%1$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "of #%1$@."
+          }
+        }
+      }
+    },
+    "epic_rowhold_approval_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf deine Freigabe"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for your approval"
+          }
+        }
+      }
+    },
+    "epic_rowhold_approve": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freigeben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve"
+          }
+        }
+      }
+    },
+    "epic_rowhold_base_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integrationszweig"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Integration branch"
+          }
+        }
+      }
+    },
+    "epic_rowhold_blocked_text": {
+      "comment": "%1$@ = desig",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bei %1$@ – braucht dich."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "at %1$@ — it needs you."
+          }
+        }
+      }
+    },
+    "epic_rowhold_bootstrap_text": {
+      "comment": "%1$@ = missing",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unvollständig – es fehlt %1$@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "incomplete — missing %1$@."
+          }
+        }
+      }
+    },
+    "epic_rowhold_bootstrap_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Projekt-Bootstrap"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project bootstrap"
+          }
+        }
+      }
+    },
+    "epic_rowhold_changes_text": {
+      "comment": "%1$@ = desig",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bei %1$@ – der Kritiker verlangt Änderungen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "at %1$@ — the critic requests changes."
+          }
+        }
+      }
+    },
     "epic_rowhold_claim_confirm": {
       "comment": "%1$@ = num",
       "extractionState": "manual",
@@ -9077,6 +9599,163 @@
         }
       }
     },
+    "epic_rowhold_conflict_text": {
+      "comment": "%1$@ = branch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ kollidiert mit dem Haupt-Branch."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ conflicts with the main branch."
+          }
+        }
+      }
+    },
+    "epic_rowhold_error_text": {
+      "comment": "%1$@ = desig",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bei %1$@ – das Review des Kritikers schlug fehl."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "at %1$@ — the critic's review failed."
+          }
+        }
+      }
+    },
+    "epic_rowhold_predecessor_text": {
+      "comment": "%1$@ = epics",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ist noch nicht gelandet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ hasn't landed yet."
+          }
+        }
+      }
+    },
+    "epic_rowhold_predecessor_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorgänger-Epic"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous epic"
+          }
+        }
+      }
+    },
+    "epic_rowhold_resolve": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konflikt lösen lassen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get the conflict resolved"
+          }
+        }
+      }
+    },
+    "epic_rowhold_stale_text": {
+      "comment": "%1$@ = branch",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ liegt seit Stunden hinter dem Haupt-Branch."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ has been behind the main branch for hours."
+          }
+        }
+      }
+    },
+    "epic_rowhold_usage_lift": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für diesen Lauf aufheben"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lift for this run"
+          }
+        }
+      }
+    },
+    "epic_rowhold_usage_text": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "des Repos erreicht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "of the repo reached."
+          }
+        }
+      }
+    },
+    "epic_rowhold_usage_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzungsgrenze"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage ceiling"
+          }
+        }
+      }
+    },
     "epic_run_label": {
       "extractionState": "manual",
       "localizations": {
@@ -9090,6 +9769,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Run"
+          }
+        }
+      }
+    },
+    "epic_run_open_session": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzung öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open session"
           }
         }
       }
@@ -24826,6 +25522,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "frees %1$@"
+          }
+        }
+      }
+    },
+    "native_ios_epic_hold_unknown_text": {
+      "comment": "%1$@ = reason",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Drain meldet einen Halt, für den diese App keine Aktion hat (%1$@). Prüfe ihn in der Web-App."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The drain reports a hold this app has no action for (%1$@). Check it in the web app."
+          }
+        }
+      }
+    },
+    "native_ios_epic_hold_unknown_what": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lauf angehalten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run held"
           }
         }
       }
@@ -44318,6 +45049,227 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sending…"
+          }
+        }
+      }
+    },
+    "readiness_forge_heading": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forge-Einstellungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forge settings"
+          }
+        }
+      }
+    },
+    "readiness_g_dead_code_audit_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tot-Code-Audit"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dead-code audit"
+          }
+        }
+      }
+    },
+    "readiness_g_dependency_automation_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abhängigkeits-Automatisierung (Dependabot/Renovate)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dependency automation (Dependabot/Renovate)"
+          }
+        }
+      }
+    },
+    "readiness_g_env_schema_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Env-Schema"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Env schema"
+          }
+        }
+      }
+    },
+    "readiness_g_issue_templates_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue-Vorlagen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue templates"
+          }
+        }
+      }
+    },
+    "readiness_gf_ci_on_main_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI auf dem Default-Branch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CI on the default branch"
+          }
+        }
+      }
+    },
+    "readiness_gf_design_export_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design-Export"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design export"
+          }
+        }
+      }
+    },
+    "readiness_gf_foundation_decisions_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grundsatzentscheidungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Foundation decisions"
+          }
+        }
+      }
+    },
+    "readiness_gf_hooks_pre_push_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git-Hooks mit pre-push"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git hooks with pre-push"
+          }
+        }
+      }
+    },
+    "readiness_gf_pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reife-Prüfung ausstehend"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Readiness scan pending"
+          }
+        }
+      }
+    },
+    "readiness_gf_prd_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PRD"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PRD"
+          }
+        }
+      }
+    },
+    "readiness_gf_scaffold_builds_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerüst baut"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scaffold builds"
+          }
+        }
+      }
+    },
+    "readiness_gf_stack_pinned_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stack gepinnt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stack pinned"
           }
         }
       }

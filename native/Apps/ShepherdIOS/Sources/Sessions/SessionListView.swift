@@ -367,7 +367,8 @@ struct SessionListView: View {
                         IOSEpicGroupHeader(group: group, summary: epicDirectory.summary(group, owner: owner),
                             digest: digest, collapsed: collapsedEpics.contains(group.id), now: now,
                             toggle: { if !collapsedEpics.insert(group.id).inserted { collapsedEpics.remove(group.id) } },
-                            open: { epicSheet = IOSEpicSelection(group: group) }, control: control)
+                            open: { epicSheet = IOSEpicSelection(group: group) }, control: control,
+                            openSession: { id in selectRow(.init(profileID: group.profile.id, sessionID: id)) })
                             .modifier(IOSEpicConfirmation(control: control, enabled: epicSheet == nil))
                             .task(id: ObjectIdentifier(control)) { await control.observe() }
                         if !collapsedEpics.contains(group.id) {

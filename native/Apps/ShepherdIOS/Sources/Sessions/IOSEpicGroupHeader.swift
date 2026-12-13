@@ -14,6 +14,8 @@ struct IOSEpicGroupHeader: View {
     /// The complete identity surface opens detail, including before its digest arrives.
     var open: (() -> Void)? = nil
     var control: IOSEpicControl? = nil
+    /// Opens one of this server's sessions — the one a stuck-agent hold names.
+    var openSession: ((String) -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -48,7 +50,9 @@ struct IOSEpicGroupHeader: View {
                     .accessibilityIdentifier("herd-epic-open-\(group.parentNumber)")
             }
             if let control, control.writable, let digest {
+                // The hold line carries Approve while the drain waits on it; it is not offered twice.
                 let actions = IOSEpicPolicy.actions(digest.epic)
+                    .filter { $0 != .approve || control.hold?.actions.contains(.approve) != true }
                 if !actions.isEmpty {
                     SessionWrappingLayout(spacing: 8) {
                         ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
@@ -62,9 +66,10 @@ struct IOSEpicGroupHeader: View {
                     }.padding(.leading, 44)
                 }
             }
-            if let control, let number = control.orphanedClaim {
-                IOSEpicClaimHold(number: number, writable: control.writable, busy: control.busy,
-                    release: { value in Task { await control.releaseClaim(value) } }).padding(.leading, 44)
+            if let control, let hold = control.hold {
+                IOSEpicHoldLine(hold: hold, writable: control.writable, busy: control.busy,
+                    perform: { action in Task { await control.resolve(action) } }, open: openSession)
+                    .padding(.leading, 44)
             }
             if let error = control?.error {
                 Text(verbatim: error).foregroundStyle(SessionListStyle.red).padding(.leading, 44)
@@ -104,7 +109,7 @@ struct IOSEpicGroupHeader: View {
         .foregroundStyle(SessionListStyle.muted)
     }
 
-    private var held: Bool { control?.orphanedClaim != nil }
+    private var held: Bool { control?.hold?.tone == .halt }
 
     private var title: String? {
         (digest?.epic.parentTitle ?? summary?.parentTitle).map(EpicText.displayTitle)
@@ -157,7 +162,7 @@ struct IOSEpicGroupHeader: View {
         let details = [group.repoName, digest?.epic.parentTitle ?? summary?.parentTitle, badgeText,
             digest.flatMap { IOSEpicCopy.runChip($0.epic, held: held) },
             digest.flatMap { IOSEpicCopy.clock($0.epic, now: now) }, digest.flatMap(IOSEpicCopy.stage),
-            control?.orphanedClaim.map { L.t("epic_rowhold_claim_text", String($0)) }, sessionlessStatus]
+            control?.hold.map { "\($0.what) \($0.text)" }, sessionlessStatus]
             .compactMap { $0 }
         return (details + cues).joined(separator: ", ")
     }

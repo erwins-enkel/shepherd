@@ -16,10 +16,15 @@ final class IOSEpicControl {
     @ObservationIgnored private let readMachines: (ShepherdClient, String) async throws -> [SessionHost]
     @ObservationIgnored private let readDrain: (ShepherdClient, String) async throws -> DrainStatus?
     @ObservationIgnored private let release: (ShepherdClient, String, Int) async throws -> Void
+    @ObservationIgnored private let overrideBase: (ShepherdClient, String, Int, IOSEpicHold.BaseOverride) async throws -> Void
+    @ObservationIgnored private let reworkBase: (ShepherdClient, String, Int) async throws -> Void
+    @ObservationIgnored private let overrideBootstrap: (ShepherdClient, String) async throws -> Void
     var busy = false
+    /// #4344: the drain hold this epic's run sits on, with its scope and way out; nil without one.
+    var hold: IOSEpicHold?
     /// #4025: the child whose drain claim holds this running epic although no session or PR owns
     /// it — the run reads as paused until the claim goes.
-    var orphanedClaim: Int?
+    var orphanedClaim: Int? { hold?.claim }
     var error: String?
     var leader: Int?
     /// The machines the epic's children can be pinned to, this one first; empty while none other
@@ -49,11 +54,18 @@ final class IOSEpicControl {
              try await client.listDrain().first { $0.repoPath == path }
          }, release: @escaping (ShepherdClient, String, Int) async throws -> Void = {
              try await $0.releaseDrainClaim(repo: $1, number: $2)
+         }, overrideBase: @escaping (ShepherdClient, String, Int, IOSEpicHold.BaseOverride) async throws -> Void = {
+             try await $0.overrideEpicBaseHold(repoPath: $1, parent: $2, kind: $3 == .base ? .base : .predecessor)
+         }, reworkBase: @escaping (ShepherdClient, String, Int) async throws -> Void = {
+             try await $0.reworkEpicBase(repoPath: $1, parent: $2)
+         }, overrideBootstrap: @escaping (ShepherdClient, String) async throws -> Void = {
+             try await $0.overrideRepoBootstrap(repoPath: $1, on: true)
          }) {
         self.group = group; self.owner = owner; self.directory = directory
         activation = owner.activationGeneration; store = owner.store
         self.readLeader = readLeader; self.write = write; self.approveNext = approveNext
         self.readMachines = readMachines; self.readDrain = readDrain; self.release = release
+        self.overrideBase = overrideBase; self.reworkBase = reworkBase; self.overrideBootstrap = overrideBootstrap
     }
     func loadMachines() async {
         guard current, let store else { return }
@@ -74,7 +86,7 @@ final class IOSEpicControl {
         guard current, let store else { return }
         let drain: DrainStatus?
         do { drain = try await readDrain(store.client, group.repoPath) } catch { return }
-        if current { orphanedClaim = IOSEpicPolicy.orphanedClaim(drain, parent: group.parentNumber) }
+        if current { hold = IOSEpicHold(drain, parent: group.parentNumber) }
     }
     /// Releases the claim only while this epic still reports it (the web asks first, so does the
     /// caller), then rereads the hold and the graph. A refusal stays visible.
@@ -85,7 +97,7 @@ final class IOSEpicControl {
         do {
             try await release(store.client, group.repoPath, number)
             guard current else { return }
-            orphanedClaim = nil
+            hold = nil
         } catch {
             guard current else { return }
             if case .conflict = error as? ShepherdError { self.error = L.t("drain_claims_changed") }
@@ -114,8 +126,12 @@ final class IOSEpicControl {
         } catch { if current { self.error = L.t("epic_update_failed") + ": " + ShepherdErrorCopy.message(error) } }
     }
     func approve() async {
-        guard writable, !busy, let store, let epic = digest?.epic,
-              IOSEpicPolicy.actions(epic).contains(.approve) else { return }
+        guard let epic = digest?.epic, IOSEpicPolicy.actions(epic).contains(.approve) else { return }
+        await approveNext()
+    }
+    /// The approve-next call itself; the server decides whether a spawn is waiting.
+    private func approveNext() async {
+        guard writable, !busy, let store else { return }
         busy = true; error = nil
         defer { busy = false }
         do {
@@ -132,7 +148,7 @@ final class IOSEpicControl {
             guard !Task.isCancelled, current else { return }
             if case .unknown(let name, let payload) = event, name == "drain:status", let payload,
                let drain = try? JSONDecoder().decode(DrainStatus.self, from: payload), drain.repoPath == group.repoPath {
-                orphanedClaim = IOSEpicPolicy.orphanedClaim(drain, parent: group.parentNumber)
+                hold = IOSEpicHold(drain, parent: group.parentNumber)
             }
             if case .unknown(let name, let payload) = event, name == "epic:update", let payload,
                let epic = try? JSONDecoder().decode(Epic.self, from: payload),
@@ -140,6 +156,33 @@ final class IOSEpicControl {
                 directory?.accept(epic, group: group, owner: owner)
             }
         }
+    }
+    /// Runs one of the hold's ways out — only while this epic's current hold still offers it (the
+    /// server checks again), then rereads the hold. Opening a session is the caller's navigation.
+    func resolve(_ action: IOSEpicHold.Action) async {
+        guard let hold, hold.actions.contains(action) else { return }
+        let parent = group.parentNumber
+        switch action {
+        case .openSession: return
+        case .releaseClaim(let number): await releaseClaim(number)
+        // The drain says it waits on this approval; the server re-checks (the web's EpicHoldLine).
+        case .approve: await approveNext(); await loadHold()
+        case .usageLift: await update(.init(ignoreUsageCeiling: true)); await loadHold()
+        case .bootstrapOverride:
+            await act({ try await self.overrideBootstrap($0, $1) }) { _ in L.t("automation_bootstrap_failed") }
+        case .baseResolve:
+            await act({ try await self.reworkBase($0, $1, parent) }, failed: IOSEpicHold.baseReworkFailed)
+        case .baseContinue(let kind):
+            await act({ try await self.overrideBase($0, $1, parent, kind) }) { _ in L.t("epic_base_action_failed") }
+        }
+    }
+    private func act(_ call: (ShepherdClient, String) async throws -> Void, failed: (any Error) -> String) async {
+        guard writable, !busy, let store else { return }
+        busy = true; error = nil
+        defer { busy = false }
+        do { try await call(store.client, group.repoPath) }
+        catch { if current { self.error = failed(error) } }
+        await loadHold()
     }
     func confirm(requeue: Bool) {
         guard let patch = pendingStart else { return }

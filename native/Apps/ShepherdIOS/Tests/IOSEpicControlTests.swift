@@ -447,6 +447,135 @@ final class IOSEpicControlTests: XCTestCase {
         XCTAssertNil(control.orphanedClaim, "The reread drain no longer holds")
         XCTAssertFalse(control.busy)
     }
+    func testHoldMatrixNamesScopeAndOnlyTheMatchingWayOut() throws {
+        typealias A = IOSEpicHold.Action
+        let cases: [(String, String, IOSEpicHold.Scope, IOSEpicHold.Tone, [A])] = [
+            ("bootstrap_incomplete", "ci_on_main,P2", .repo, .halt, [.bootstrapOverride]),
+            ("usage", "", .run, .halt, [.usageLift]),
+            ("epic_base_conflict", "epic/193", .epic, .halt, [.baseResolve, .baseContinue(.base)]),
+            ("epic_base_stale", "epic/193", .epic, .halt, [.baseContinue(.base)]),
+            ("epic_predecessor_unlanded", "#180", .epic, .halt, [.baseContinue(.predecessor)]),
+            ("blocked", "TASK-07", .epic, .halt, [.openSession("s-7")]),
+            ("changes_requested", "TASK-07", .epic, .halt, [.openSession("s-7")]),
+            ("error", "TASK-08", .epic, .halt, [.openSession("s-8")]),
+            ("awaiting_approval", "189", .epic, .wait, [.approve]),
+            ("epic_claim_orphaned", "188", .epic, .halt, [.releaseClaim(188)])
+        ]
+        for (reason, detail, scope, tone, actions) in cases {
+            let hold = try XCTUnwrap(IOSEpicHold(try holdDrain(reason, detail: detail), parent: 193), reason)
+            XCTAssertEqual(hold.code, reason)
+            XCTAssertEqual(hold.scope, scope, reason)
+            XCTAssertEqual(hold.tone, tone, reason)
+            XCTAssertEqual(hold.actions, actions, reason)
+            XCTAssertFalse(hold.what.isEmpty || hold.text.isEmpty || hold.detail.isEmpty, reason)
+        }
+        let bootstrap = try XCTUnwrap(IOSEpicHold(try holdDrain("bootstrap_incomplete", detail: "ci_on_main,P2"), parent: 193))
+        XCTAssertTrue(bootstrap.text.contains(L.t("readiness_gf_ci_on_main_title")) && bootstrap.text.contains("P2"))
+        XCTAssertEqual(IOSEpicHold(try holdDrain("blocked", detail: "TASK-99"), parent: 193)?.actions, [],
+                       "No live session by that desig: explained, nothing to open")
+        XCTAssertEqual(IOSEpicHold(try holdDrain("blocked", detail: "TASK-09"), parent: 193)?.actions, [],
+                       "A holder on another machine is not opened by a local id")
+        XCTAssertNil(IOSEpicHold(try holdDrain("usage", detail: ""), parent: 194), "Another epic's hold")
+        XCTAssertNil(IOSEpicHold(try holdDrain(nil, detail: nil), parent: 193))
+        XCTAssertNil(IOSEpicHold(nil, parent: 193))
+        let unknown = try XCTUnwrap(IOSEpicHold(try holdDrain("memory_pressure", detail: ""), parent: 193))
+        XCTAssertEqual(unknown.actions, [], "An unknown hold is explained, never given a default action")
+        XCTAssertTrue(unknown.text.contains("memory_pressure"))
+        XCTAssertNil(IOSEpicHold(try holdDrain("cap", detail: "", paused: false), parent: 193), "Not a hold")
+        XCTAssertEqual(IOSEpicHold.baseReworkFailed(ShepherdError.conflict(code: "busy", message: "")), L.t("epic_base_resolve_busy"))
+        XCTAssertEqual(IOSEpicHold.baseReworkFailed(ShepherdError.conflict(code: "not-conflicting", message: "")),
+                       L.t("epic_base_resolve_not_conflicting"))
+        XCTAssertEqual(IOSEpicHold.baseReworkFailed(URLError(.notConnectedToInternet)), L.t("epic_base_resolve_failed"))
+    }
+    func testHoldActionsCallOnlyTheOfferedRouteForThisEpicAndReread() async throws {
+        let (hub, owner, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let epic = try fixture()
+        let directory = IOSEpicDirectory(readEpic: { _, _, _ in epic })
+        var current: DrainStatus? = try holdDrain("awaiting_approval", detail: "189")
+        var calls: [String] = [], refusal: Error?, reads = 0
+        let control = IOSEpicControl(group: group, owner: owner, directory: directory,
+            write: { _, path, parent, patch, _ in
+                calls.append("write \(path) \(parent) ceiling=\(patch.ignoreUsageCeiling.map(String.init) ?? "nil")"); return epic
+            },
+            approveNext: { _, path, parent in calls.append("approve \(path) \(parent)"); current = nil; return epic },
+            readDrain: { _, _ in reads += 1; return current },
+            overrideBase: { _, path, parent, kind in
+                if let refusal { throw refusal }
+                calls.append("override \(path) \(parent) \(kind.rawValue)"); current = nil
+            },
+            reworkBase: { _, path, parent in
+                if let refusal { throw refusal }
+                calls.append("rework \(path) \(parent)")
+            },
+            overrideBootstrap: { _, path in calls.append("bootstrap \(path)"); current = nil })
+        // Approve from the hold runs without a loaded graph offering it (the sheet hides the line's
+        // Approve exactly then): the drain reports the wait and the server re-checks.
+        await control.loadHold()
+        XCTAssertNil(control.digest)
+        await control.resolve(.approve)
+        XCTAssertEqual(calls, ["approve \(group.repoPath) 193"])
+        XCTAssertNil(control.hold)
+        calls = []
+
+        current = try holdDrain("epic_base_conflict", detail: "epic/193")
+        await control.loadHold()
+        XCTAssertEqual(control.hold?.code, "epic_base_conflict")
+
+        await control.resolve(.baseContinue(.predecessor))
+        await control.resolve(.usageLift)
+        XCTAssertTrue(calls.isEmpty, "A way out the current hold does not offer never runs")
+
+        refusal = ShepherdError.conflict(code: "busy", message: "repair live")
+        await control.resolve(.baseResolve)
+        XCTAssertEqual(control.error, L.t("epic_base_resolve_busy"))
+        XCTAssertEqual(control.hold?.code, "epic_base_conflict", "A refusal keeps the hold visible")
+        refusal = nil
+
+        owner.liveRequestAudit = ReadOnlyRequestAudit()
+        await control.resolve(.baseResolve)
+        XCTAssertTrue(calls.isEmpty, "Read-only launches never write")
+        owner.liveRequestAudit = nil
+
+        await control.resolve(.baseResolve)
+        XCTAssertEqual(calls, ["rework \(group.repoPath) 193"])
+        XCTAssertNil(control.error)
+        let before = reads
+        await control.resolve(.baseContinue(.base))
+        XCTAssertEqual(calls.last, "override \(group.repoPath) 193 base")
+        XCTAssertGreaterThan(reads, before, "Every way out rereads the hold")
+        XCTAssertNil(control.hold, "The reread drain no longer holds")
+
+        current = try holdDrain("usage", detail: "")
+        await control.loadHold()
+        await control.resolve(.usageLift)
+        XCTAssertEqual(calls.last, "write \(group.repoPath) 193 ceiling=true")
+
+        current = try holdDrain("bootstrap_incomplete", detail: "prd")
+        await control.loadHold()
+        await control.resolve(.bootstrapOverride)
+        XCTAssertEqual(calls.last, "bootstrap \(group.repoPath)")
+        XCTAssertNil(control.hold)
+
+        current = try holdDrain("usage", detail: "", parent: 194)
+        await control.loadHold()
+        XCTAssertNil(control.hold, "Another epic's hold never attaches here")
+        XCTAssertFalse(control.busy)
+    }
+    private func holdDrain(_ reason: String?, detail: String?, parent: Int = 193, paused: Bool = true) throws -> DrainStatus {
+        func holder(_ id: String, _ desig: String, host: Bool = false) -> [String: Any] {
+            var value: [String: Any] = ["sessionId": id, "desig": desig, "issueNumber": 189, "epicParent": parent]
+            if host { value["host"] = ["instanceId": "a2222222-2222-4222-8222-222222222222", "name": "Studio", "platform": "darwin"] }
+            return value
+        }
+        let summary: [String: Any] = ["leadingEpic": parent, "windingDown": [], "next": [], "after": [],
+            "slots": ["used": 2, "max": 3, "holders": [holder("s-7", "TASK-07"), holder("s-9", "TASK-09", host: true)]],
+            "landingRepairs": [holder("s-8", "TASK-08")]]
+        let json: [String: Any] = ["repoPath": "/repos/calendar", "enabled": true, "paused": reason != nil && paused,
+            "reason": reason as Any? ?? NSNull(), "detail": detail as Any? ?? NSNull(), "queued": 0, "inFlight": 0,
+            "max": 1, "epicParent": parent, "runSummary": summary]
+        return try JSONDecoder().decode(DrainStatus.self, from: JSONSerialization.data(withJSONObject: json))
+    }
     private func drain(reason: String? = "epic_claim_orphaned", detail: String?) throws -> DrainStatus {
         let json: [String: Any] = ["repoPath": "/repos/calendar", "enabled": true, "paused": reason != nil,
             "reason": reason as Any? ?? NSNull(), "detail": detail as Any? ?? NSNull(), "queued": 0, "inFlight": 0,
@@ -511,7 +640,7 @@ final class IOSEpicControlTests: XCTestCase {
         }.background(SessionListStyle.background)
         try await render(header, name: "epic-claim-hold-herd-dark",
             contains: [L.t("epic_rowhold_claim_what"), L.t("epic_rowhold_claim_release"), L.t("native_ios_epic_paused")])
-        try await render(IOSEpicDetailContent(repo: group.repoName, digest: digest, now: 13_920_000, orphanedClaim: 188),
+        try await render(IOSEpicDetailContent(repo: group.repoName, digest: digest, now: 13_920_000, hold: control.hold),
             name: "epic-claim-hold-detail-dark", contains: [L.t("epic_rowhold_claim_release"), "188"], height: 1500)
     }
     private func until(_ condition: () -> Bool) async {

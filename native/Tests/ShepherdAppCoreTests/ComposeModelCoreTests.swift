@@ -1023,6 +1023,54 @@ extension CoreSeamTests {
         m.openBranchPicker(); #expect(m.repoBranches.presentedPicker == .branch)
         m.teardown()
     }
+
+    /// #4345: a separate execution effort only with an active plan gate; "same as planning" sends null.
+    @Test func executionEffortIsSentOnlyWithAnActivePlanGate() throws {
+        let m = Self.composer(runDefaults: .init(effort: "max", executionEffort: "medium"))
+        defer { m.teardown() }
+        m.repoPath = "/repo"; m.prompt = "Add tests"
+        #expect(m.executionEffort == "medium")
+        #expect(!m.executionEffortShown)
+        #expect(try #require(m.createRequest(baseBranch: "main")).executionEffort == nil)
+        m.planGateEnabled = true; m.planGateTouched = true
+        #expect(!m.executionEffortShown, "a surface without the picker (macOS) sends nothing")
+        #expect(try #require(m.createRequest(baseBranch: "main")).executionEffort == nil)
+        m.offersExecutionEffort = true
+        #expect(m.executionEffortShown)
+        let gated = try #require(m.createRequest(baseBranch: "main"))
+        #expect(gated.executionEffort == .medium)
+        #expect(gated.effort == .max)
+        m.executionEffort = "default"
+        #expect(try #require(m.createRequest(baseBranch: "main")).executionEffort == nil)
+        m.executionEffort = "low"
+        m.setMode(.research)
+        #expect(!m.executionEffortShown)
+        #expect(try #require(m.createRequest(baseBranch: "main")).executionEffort == nil)
+    }
+
+    /// #4345: repo override wins over the global default until the picker is touched; "inherit" and
+    /// an older server (nil) fall back; a tier the CLI cannot run resets to "same as planning".
+    @Test func executionEffortFollowsRepoGlobalDefaultsAndProviderRules() {
+        let m = Self.composer(runDefaults: .init(executionEffort: "high"))
+        defer { m.teardown() }
+        #expect(m.executionEffort == "high")
+        m.applyRepoExecutionEffortDefault(stored: "low")
+        #expect(m.executionEffort == "low")
+        m.applyRepoExecutionEffortDefault(stored: "inherit")
+        #expect(m.executionEffort == "high")
+        m.applyRepoExecutionEffortDefault(stored: nil)
+        #expect(m.executionEffort == "high")
+        m.runDefaults = .init(executionEffort: "default")
+        #expect(m.executionEffort == "default")
+        m.selectProviderManually(.codex); m.model = "gpt-6-astra"
+        m.executionEffort = "ultra"
+        #expect(m.executionEffort == "ultra")
+        m.selectProviderManually(.claude)
+        #expect(m.executionEffort == "default", "Claude offers no ultra tier")
+        m.executionEffort = "xhigh"
+        m.applyRepoExecutionEffortDefault(stored: "low")
+        #expect(m.executionEffort == "xhigh", "a hand-picked tier stays")
+    }
 }
 }
 

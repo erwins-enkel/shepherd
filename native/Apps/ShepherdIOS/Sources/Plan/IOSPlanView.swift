@@ -95,8 +95,10 @@ struct IOSPlanBody: View {
             }
             if let steer = presentation.steer { IOSPlanSteerView(model: steer, fixture: fixture) }
             if let key = actions.quotaOutcome { Text(verbatim: L.t(key)).foregroundStyle(SessionListStyle.amber) }
+            if let effortSwitch = actions.effortSwitch { effortSwitchNotice(effortSwitch) }
             footer
-            if let key = actions.releaseNote {
+            // The withheld notice above already names why Go was refused (#3434).
+            if let key = actions.releaseNote, actions.effortSwitch?.isWithheld != true {
                 Text(verbatim: L.t(key)).foregroundStyle(SessionListStyle.amber).accessibilityIdentifier("plan-release-note")
             }
         }
@@ -123,10 +125,40 @@ struct IOSPlanBody: View {
         .accessibilityIdentifier("plan-goal")
     }
 
+    /// #3434: a withheld Go is a warning with its two ways out; an unrestored planning effort is
+    /// informational only.
+    @ViewBuilder private func effortSwitchNotice(_ state: EffortSwitchState) -> some View {
+        if state.isWithheld {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: state.line)
+                Button(L.t("effort_switch_retry_go")) { Task { await actions.retryWithheldGo(skipEffortSwitch: false) } }
+                    .accessibilityHint(L.t("effort_switch_retry_go_body"))
+                    .accessibilityIdentifier("plan-effort-retry-go")
+                Button(L.t("effort_switch_go_planning")) { Task { await actions.retryWithheldGo(skipEffortSwitch: true) } }
+                    .accessibilityHint(L.t("effort_switch_go_planning_body"))
+                    .accessibilityIdentifier("plan-effort-go-planning")
+            }
+            .disabled(!presentation.allowsActions || actions.inFlight || actions.quotaBusy != nil)
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .overlay { Rectangle().stroke(SessionListStyle.amber) }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("plan-effort-withheld")
+        } else {
+            Text(verbatim: state.line).foregroundStyle(SessionListStyle.muted)
+                .accessibilityIdentifier("plan-effort-not-restored")
+        }
+    }
+
     private var environments: some View {
         VStack(alignment: .leading, spacing: 4) {
+            // The tier in force (#3434): observed → confirmed switch → planning selection.
             Text(verbatim: L.t("planpanel_env_plan") + ": " + PlanEnvironment.label(
-                provider: actions.session.agentProvider?.rawValue ?? "claude", model: actions.session.model, effort: actions.session.effort))
+                provider: actions.session.agentProvider?.rawValue ?? "claude", model: actions.session.model,
+                effort: actions.session.runtimeEffort ?? actions.session.activeEffort ?? actions.session.effort))
+            if actions.session.planPhase?.known == .planning, let execution = actions.session.executionEffort {
+                Text(verbatim: L.t("newtask_execution_effort_label") + ": " + EffortSwitchState.tierLabel(execution))
+                    .accessibilityIdentifier("plan-execution-effort")
+            }
             Text(verbatim: L.t("planpanel_env_review") + ": " + PlanEnvironment.reviewer(
                 live: actions.model.reviewerEnv[actions.session.id], gate: actions.gate))
         }.sessionFont(label: true).foregroundStyle(SessionListStyle.muted)

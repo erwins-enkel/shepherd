@@ -435,6 +435,56 @@ struct PlanTabTests {
         #expect(calls == 2)
     }
 
+    /// #4345: a withheld Go is not shown as started; its notice offers Retry Go and the deliberate
+    /// skipEffortSwitch fallback, and the gate's own code takes over once it arrives.
+    @Test func withheldGoOffersRetryAndPlanningEffortFallback() async throws {
+        let (model, base) = await fixture(approved: true)
+        var session = base
+        session.effort = "max"; session.executionEffort = "medium"
+        var calls: [Bool] = []
+        var results: [PlanGoResult] = [.refused(.busy), .refused(.unconfirmed), .started]
+        var writer = writer()
+        writer.go = { _, skip in calls.append(skip); return results.removeFirst() }
+        let actions = PlanTabActions(session: session, model: model, writer: writer)
+        defer { actions.teardown(); model.teardown() }
+        #expect(actions.effortSwitch == nil)
+        await actions.retryWithheldGo(skipEffortSwitch: true)
+        #expect(calls.isEmpty, "the fallback exists only for a withheld Go")
+        actions.requestConfirmation()
+        await actions.release()
+        #expect(calls == [false] && actions.canRelease && actions.chip != .view)
+        #expect(actions.effortSwitch == .withheld(.busy, effort: L.t("effort_label_medium")))
+        #expect(actions.effortSwitch?.line == L.t("effort_switch_withheld_busy", L.t("effort_label_medium")))
+        await actions.retryWithheldGo(skipEffortSwitch: false)
+        #expect(calls == [false, false])
+        #expect(actions.effortSwitch == .withheld(.unconfirmed, effort: L.t("effort_label_medium")))
+        await actions.retryWithheldGo(skipEffortSwitch: true)
+        #expect(calls == [false, false, true] && !actions.canRelease)
+        #expect(actions.effortSwitch == nil)
+    }
+
+    /// #4345: the gate's `effortSwitchError` drives the notice; restore_* is informational and an
+    /// older server (no field) shows nothing.
+    @Test func effortSwitchStateResolvesGateCodes() async throws {
+        let (_, base) = await fixture(approved: true)
+        var session = base
+        session.effort = "high"; session.executionEffort = "low"
+        var gate = PlanGate(sessionId: "s1", planHash: "h", decision: .init(known: .approved), summary: "",
+                            body: "", findings: [], round: 1, cap: 3, approved: true, plan: "", updatedAt: 1)
+        #expect(EffortSwitchState.resolve(session: session, gate: gate) == nil)
+        gate.effortSwitchError = .init(known: .unconfirmed)
+        #expect(EffortSwitchState.resolve(session: session, gate: gate) == .withheld(.unconfirmed, effort: L.t("effort_label_low")))
+        gate.approved = false
+        #expect(EffortSwitchState.resolve(session: session, gate: gate) == nil, "re-gated: nothing to release")
+        gate.effortSwitchError = .init(known: .restoreSkipped)
+        session.activeEffort = "low"
+        #expect(EffortSwitchState.resolve(session: session, gate: gate) == .notRestored(effort: L.t("effort_label_low")))
+        session.activeEffort = nil
+        #expect(EffortSwitchState.resolve(session: session, gate: gate) == .notRestored(effort: L.t("effort_label_high")))
+        gate.effortSwitchError = .init(unknown: "newer_code")
+        #expect(EffortSwitchState.resolve(session: session, gate: gate) == nil)
+    }
+
     @Test func changedGateAndCancelledConsentNeverRelease() async throws {
         let (model, session) = await fixture(approved: true)
         var calls = 0

@@ -18,6 +18,7 @@ public final class ComposeModel {
             repoGuardDefaults = nil
             repoSandboxDefault = nil
             if repoDefaultProvider != nil { repoDefaultProvider = nil; reconcileRunDefaults() }
+            if repoExecutionEffortSetting != nil { repoExecutionEffortSetting = nil; reconcileRunDefaults() }
             repoBranches.selectRepo(repoPath)
             generation += 1
             listing = nil; issues = []; commandListings = [:]; commandErrors = [:]; epicParents = []; subIssues = []
@@ -40,6 +41,12 @@ public final class ComposeModel {
         if !normalizingRunConfig { effortTouched = true }
         normalizeRunConfig()
     } }
+    /// Plan-gated execution effort (#3434): the tier Go switches to; "default" = same as planning
+    /// (no switch). Sent only while the plan gate is on.
+    public var executionEffort = "default" { didSet {
+        if !normalizingRunConfig { executionEffortTouched = true }
+        normalizeRunConfig()
+    } }
     public var runDefaults: ComposeRunConfig.Defaults { didSet { reconcileRunDefaults() } }
     /// The running epic's CLI a child task starts on (#3449); wins over the repo's CLI.
     public var epicProvider: AgentProvider? { didSet { if oldValue != epicProvider { reconcileRunDefaults() } } }
@@ -55,6 +62,14 @@ public final class ComposeModel {
     private var providerTouched = false
     private var modelTouched = false
     private var effortTouched = false
+    private var executionEffortTouched = false
+    /// The repo's stored `defaultExecutionEffort` (#3434); nil while unloaded or on an older server.
+    private var repoExecutionEffortSetting: String?
+    /// Whether this surface shows the execution-effort picker (iOS, #4345). Off, nothing is sent,
+    /// so a surface without the picker keeps its old request.
+    public var offersExecutionEffort = false
+    /// Whether the execution-effort picker applies: only a plan-gated Code task has a Go to switch at.
+    public var executionEffortShown: Bool { offersExecutionEffort && planGateEnabled && !modeLocked }
     public var research = false { didSet { if oldValue != research { shaping.discard() } } }
     var epicAuthoring = false { didSet { if oldValue != epicAuthoring { shaping.discard() } } }
     var plain = false { didSet { if oldValue != plain { shaping.discard() } } }
@@ -175,10 +190,12 @@ public final class ComposeModel {
         model = safeInitial ?? ComposeRunConfig.preselectModel(runDefaults.model(for: provider), provider: provider,
                                                                fableAvailable: runDefaults.fableAvailable)
         effort = initialEffort ?? ComposeRunConfig.preselectEffort(runDefaults.effort)
+        executionEffort = ComposeRunConfig.preselectEffort(runDefaults.executionEffort)
         normalizeRunConfig()
         modelTouched = initialModel != nil
         providerTouched = initialProvider != nil || initialModel != nil
         effortTouched = initialEffort != nil
+        executionEffortTouched = false
     }
 
     /// Bootstrap and reconnect may deliver defaults after the sheet is already visible.
@@ -189,6 +206,10 @@ public final class ComposeModel {
             model = ComposeRunConfig.modelForManualProviderChange(provider, defaults: runDefaults)
         }
         if !effortTouched { effort = ComposeRunConfig.preselectEffort(runDefaults.effort) }
+        if !executionEffortTouched {
+            executionEffort = ComposeRunConfig.preselectEffort(ComposeRunConfig.executionEffortSetting(
+                repo: repoExecutionEffortSetting, global: runDefaults.executionEffort))
+        }
         normalizingRunConfig = false
         normalizeRunConfig()
     }
@@ -199,6 +220,14 @@ public final class ComposeModel {
         let pinned = ComposeRunConfig.repoPinnedProvider(stored)
         guard pinned != repoDefaultProvider else { return }
         repoDefaultProvider = pinned
+        reconcileRunDefaults()
+    }
+
+    /// Apply the loaded repo's stored `defaultExecutionEffort` (#3434). An untouched picker
+    /// re-derives: the repo override wins, "inherit" or absent (older server) falls to the global.
+    public func applyRepoExecutionEffortDefault(stored: String?) {
+        guard stored != repoExecutionEffortSetting else { return }
+        repoExecutionEffortSetting = stored
         reconcileRunDefaults()
     }
 
@@ -219,6 +248,11 @@ public final class ComposeModel {
         if provider != normalized.provider { provider = normalized.provider }
         if model != normalized.model { model = normalized.model }
         if effort != normalized.effort { effort = normalized.effort }
+        // A tier the CLI/model cannot run falls back to "same as planning", like the web.
+        if executionEffort != "default",
+           !ComposeRunConfig.providerEfforts(provider, model: model).contains(executionEffort) {
+            executionEffort = "default"
+        }
     }
 
     public func selectProviderManually(_ provider: AgentProvider) {
@@ -495,6 +529,9 @@ public final class ComposeModel {
         var request = CreateSessionRequest(repoPath: repoPath, baseBranch: baseBranch, prompt: effectivePrompt, agentProvider: provider)
         request.model = model == "default" ? nil : model
         request.effort = effort == "default" ? nil : Effort(rawValue: effort)
+        // #3434: null/absent = no switch at Go ("same as planning"); only a plan-gated task sends a tier.
+        request.executionEffort = executionEffortShown && executionEffort != "default"
+            ? Effort(rawValue: executionEffort) : nil
         if !attachments.rows.isEmpty {
             request.images = attachments.rows.compactMap(\.path)
             request.attachmentNames = attachments.rows.map { $0.file.name }

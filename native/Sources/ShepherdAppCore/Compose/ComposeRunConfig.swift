@@ -29,14 +29,17 @@ public enum ComposeRunConfig {
     public struct Defaults {
         public init(provider: AgentProvider = .claude, claudeModel: String = "auto",
                     codexModel: String = "gpt-5.6-sol", effort: String = "default", fableAvailable: Bool = true,
-                    mythosAvailable: Bool = false) {
+                    mythosAvailable: Bool = false, executionEffort: String = "default") {
             self.provider = provider; self.claudeModel = claudeModel; self.codexModel = codexModel
             self.effort = effort; self.fableAvailable = fableAvailable; self.mythosAvailable = mythosAvailable
+            self.executionEffort = executionEffort
         }
         public var provider: AgentProvider = .claude
         var claudeModel = "auto"
         var codexModel = "gpt-5.6-sol"
         var effort = "default"
+        /// Global plan-gated execution effort setting (#3434); "default" = same as planning.
+        var executionEffort = "default"
         public var fableAvailable = true
         /// Whether the server's logged-in Claude account can spawn Mythos; absent → hidden.
         public var mythosAvailable = false
@@ -48,7 +51,16 @@ public enum ComposeRunConfig {
               codexModel: settings?.defaultCodexModel ?? "gpt-5.6-sol",
               effort: settings?.defaultEffort ?? "default",
               fableAvailable: settings?.additionalProperties.value["fableAvailable"] as? Bool ?? true,
-              mythosAvailable: settings?.mythosAvailable ?? false)
+              mythosAvailable: settings?.mythosAvailable ?? false,
+              // Not in the native Settings schema: read from the open bag; absent (older server) → "default".
+              executionEffort: settings?.additionalProperties.value["defaultExecutionEffort"] as? String ?? "default")
+    }
+
+    /// Effective execution effort SETTING (#3434), as ui `executionEffortSettingFor`: the repo
+    /// override wins, else the global default. No per-CLI split.
+    static func executionEffortSetting(repo: String?, global: String) -> String {
+        if let repo, repo != "inherit" { return repo }
+        return global
     }
     struct Selection {
         var provider: AgentProvider

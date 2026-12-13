@@ -394,13 +394,13 @@ enum IOSMergedSessionPresentation {
             integrated[row.id] = .init(parentIssueNumber: target.parent,
                 host: open?.host ?? target.child.elsewhere?.host ?? row.session.host, settle: open?.reason)
             return true
+        }
         var remoteChildren: [String: (remote: RemoteEpic, child: EpicChild)] = [:]
         for entry in remoteEpics {
             for child in entry.remote.epic.children where child.number != entry.remote.epic.parentIssueNumber {
                 let key = "\(entry.remote.host.instanceId)\u{1}\(entry.remote.epic.repoPath)#\(child.number)"
                 if remoteChildren[key] == nil { remoteChildren[key] = (entry.remote, child) }
             }
-        }
         }
         var epics: [String: EpicGroup] = [:]
         func join(_ row: Row, profile: ServerProfile, repoPath: String, parent: Int, stage: HerdStage,

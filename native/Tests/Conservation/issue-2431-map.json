@@ -13349,6 +13349,8 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testClaudeReviewWritesOnlyItsFieldAndDraftMovesACriticOnlySignoff() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testMergeCardNamesOnlyTheClaudeCodeReviewWait() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSComposeTests.swift\",\"IOSComposeTests\",\"testPromptCoachHintRendersAtAccessibilitySizesWithoutEditingPrompt() throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSComposeTests.swift\",\"IOSComposeTests\",\"testPromptCoachObserverFollowsPromptAndShapeAvailability() async throws\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSComposeTests.swift\",\"IOSComposeTests\",\"testPromptCoachObserverFollowsPromptAndShapeAvailability() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testHoldMatrixNamesScopeAndOnlyTheMatchingWayOut() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testHoldActionsCallOnlyTheOfferedRouteForThisEpicAndReread() async throws\"]"
   ]
 }

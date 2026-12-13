@@ -21,8 +21,9 @@ struct IOSEpicSheet: View {
                 } else if let digest = control.digest {
                     IOSEpicDetailContent(repo: control.group.repoName, digest: digest, now: now,
                         busy: control.busy, writable: control.writable, error: control.error,
-                        orphanedClaim: control.orphanedClaim,
-                        release: { number in Task { await control.releaseClaim(number) } },
+                        hold: control.hold,
+                        resolve: { action in Task { await control.resolve(action) } },
+                        openSession: created,
                         update: { patch in Task { await control.update(patch) } },
                         approve: { Task { await control.approve() } },
                         settings: { settings = true }, stop: { stopping = true }, task: { session($0)?.task }, child: { value in
@@ -78,9 +79,10 @@ struct IOSEpicDetailContent: View {
     var busy = false
     var writable = true
     var error: String?
-    /// #4025: the child an orphaned drain claim holds this epic on.
-    var orphanedClaim: Int?
-    var release: (Int) -> Void = { _ in }
+    /// #4344: the drain hold this epic's run sits on.
+    var hold: IOSEpicHold?
+    var resolve: (IOSEpicHold.Action) -> Void = { _ in }
+    var openSession: ((String) -> Void)? = nil
     var update: (Components.Schemas.EpicRunPatch) -> Void = { _ in }
     var approve: () -> Void = {}
     var settings: () -> Void = {}
@@ -124,11 +126,14 @@ struct IOSEpicDetailContent: View {
             HStack {
                 heading("epic_run_label")
                 Spacer()
-                IOSEpicRunChip(text: IOSEpicCopy.runChip(epic, held: orphanedClaim != nil) ?? L.t("native_ios_epic_idle")).sessionFont(label: true)
+                IOSEpicRunChip(text: IOSEpicCopy.runChip(epic, held: hold?.tone == .halt) ?? L.t("native_ios_epic_idle")).sessionFont(label: true)
                 if busy { ProgressView().accessibilityLabel(L.t("common_loading")) }
             }
-            if let orphanedClaim {
-                IOSEpicClaimHold(number: orphanedClaim, detailed: true, writable: writable, busy: busy, release: release)
+            if let hold {
+                // The card's own Approve button (with its hint) stays the one way to approve here.
+                IOSEpicHoldLine(hold: hold, detailed: true, writable: writable, busy: busy,
+                    hidden: IOSEpicPolicy.actions(epic).contains(.approve) ? [.approve] : [],
+                    perform: resolve, open: openSession)
             }
             if let clock = IOSEpicCopy.clock(epic, now: now) { Text(verbatim: clock).sessionFont(label: true) }
             if let forecast = IOSEpicCopy.forecast(epic) { Text(verbatim: forecast).sessionFont(label: true) }

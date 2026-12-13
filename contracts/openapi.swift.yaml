@@ -239,6 +239,18 @@ components:
           type: string
         code:
           type: string
+    EpicBaseActionError:
+      description: "#3101: a refused epic base action; reason is no-epic, transient, not-conflicting, busy or spawn-failed."
+      type: object
+      additionalProperties: true
+      required:
+        - error
+        - reason
+      properties:
+        error:
+          type: string
+        reason:
+          type: string
     Ok:
       type: object
       additionalProperties: true
@@ -19693,6 +19705,118 @@ paths:
                 $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "503":
+          description: error is "drain unavailable".
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/epic/base-override:
+    post:
+      operationId: overrideEpicBaseHold
+      description: '#3101 "Continue anyway" for the running epic''s base hold: `base` lifts the stale/conflict hold until the default branch moves, `predecessor` the unlanded-predecessor hold.'
+      parameters:
+        - name: repo
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: parent
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: kind
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - base
+              - predecessor
+      responses:
+        "200":
+          description: The hold is lifted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: error is "invalid repo", "parent must be a positive integer" or "kind must be base or predecessor".
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No running epic with that parent (reason no-epic).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EpicBaseActionError"
+        "502":
+          description: The default branch could not be read (reason transient).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EpicBaseActionError"
+        "503":
+          description: error is "drain unavailable".
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/epic/base-rework:
+    post:
+      operationId: reworkEpicBase
+      description: "#3101: dispatch a base-rework session for a conflict-held running epic (rebase its integration branch onto the default branch and resolve). Refused while a repair session is live."
+      parameters:
+        - name: repo
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: parent
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "202":
+          description: The base-rework session was dispatched.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: error is "invalid repo" or "parent must be a positive integer".
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No running epic with that parent (reason no-epic).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EpicBaseActionError"
+        "409":
+          description: The base is not conflicting (reason not-conflicting) or a repair is live (reason busy).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EpicBaseActionError"
+        "502":
+          description: The default branch could not be read (reason transient) or the session could not be started (reason spawn-failed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EpicBaseActionError"
         "503":
           description: error is "drain unavailable".
           content:

@@ -375,6 +375,63 @@ extension ShepherdClient {
         } catch { throw ShepherdError.from(error, route: "approveEpicNext") }
     }
 
+    /// #3101 "Continue anyway" for the running epic's base hold (`base` = stale/conflict,
+    /// `predecessor` = unlanded predecessor). A refusal carries the server's `reason` as its code.
+    public func overrideEpicBaseHold(repoPath: String, parent: Int,
+                                     kind: Operations.OverrideEpicBaseHold.Input.Query.KindPayload) async throws {
+        do {
+            switch try await generated.overrideEpicBaseHold(.init(query: .init(repo: repoPath, parent: parent, kind: kind))) {
+            case .ok: return
+            case .badRequest(let bad): throw ShepherdError.badRequest(try bad.body.json.error)
+            case .unauthorized: throw ShepherdError.unauthenticated
+            case .notFound: throw ShepherdError.notFound
+            case .badGateway(let bad):
+                let body = try bad.body.json
+                throw ShepherdError.upstreamFailure(code: body.reason, message: body.error)
+            case .serviceUnavailable(let value): throw ShepherdError.fromUpstream(try value.body.json)
+            case .undocumented(let statusCode, let payload):
+                throw await ShepherdError.fromUndocumented(statusCode: statusCode, payload: payload, route: "overrideEpicBaseHold")
+            }
+        } catch { throw ShepherdError.from(error, route: "overrideEpicBaseHold") }
+    }
+
+    /// #3101: dispatches a base-rework agent for a conflict-held running epic. 409 carries
+    /// `busy` / `not-conflicting` as the conflict code.
+    public func reworkEpicBase(repoPath: String, parent: Int) async throws {
+        do {
+            switch try await generated.reworkEpicBase(.init(query: .init(repo: repoPath, parent: parent))) {
+            case .accepted: return
+            case .badRequest(let bad): throw ShepherdError.badRequest(try bad.body.json.error)
+            case .unauthorized: throw ShepherdError.unauthenticated
+            case .notFound: throw ShepherdError.notFound
+            case .conflict(let value):
+                let body = try value.body.json
+                throw ShepherdError.conflict(code: body.reason, message: body.error)
+            case .badGateway(let bad):
+                let body = try bad.body.json
+                throw ShepherdError.upstreamFailure(code: body.reason, message: body.error)
+            case .serviceUnavailable(let value): throw ShepherdError.fromUpstream(try value.body.json)
+            case .undocumented(let statusCode, let payload):
+                throw await ShepherdError.fromUndocumented(statusCode: statusCode, payload: payload, route: "reworkEpicBase")
+            }
+        } catch { throw ShepherdError.from(error, route: "reworkEpicBase") }
+    }
+
+    /// Grants (or revokes) the logged operator override of the bootstrap drain hold (#3105).
+    /// 409 while the repo is not in active project bootstrap.
+    public func overrideRepoBootstrap(repoPath: String, on: Bool) async throws {
+        do {
+            switch try await generated.overrideRepoBootstrap(.init(query: .init(repo: repoPath), body: .json(.init(on: on)))) {
+            case .ok: return
+            case .badRequest(let bad): throw ShepherdError.badRequest(try bad.body.json.error)
+            case .unauthorized: throw ShepherdError.unauthenticated
+            case .conflict(let value): throw ShepherdError.fromConflict(try value.body.json)
+            case .undocumented(let statusCode, let payload):
+                throw await ShepherdError.fromUndocumented(statusCode: statusCode, payload: payload, route: "overrideRepoBootstrap")
+            }
+        } catch { throw ShepherdError.from(error, route: "overrideRepoBootstrap") }
+    }
+
     public func branches(repoPath: String) async throws -> BranchListing {
         do {
             switch try await generated.listBranches(.init(query: .init(repo: repoPath))) {

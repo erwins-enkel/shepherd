@@ -312,6 +312,61 @@ describe("epic", () => {
     }
   });
 
+  test("base-override and base-rework answer ok or the drain's refusal with its reason (#3101)", async () => {
+    const previousDrain = s.deps.drain;
+    type BaseError = "no-epic" | "transient" | "not-conflicting" | "busy" | "spawn-failed";
+    let refusal: BaseError | null = null;
+    const overrides: string[] = [];
+    s.deps.drain = {
+      overrideEpicBaseHold: async (_dir: string, parent: number, kind: string) => {
+        if (refusal) return { ok: false, error: refusal };
+        overrides.push(`${parent}:${kind}`);
+        return { ok: true };
+      },
+      resolveEpicBaseConflict: async () => (refusal ? { ok: false, error: refusal } : { ok: true }),
+    } as unknown as NonNullable<typeof s.deps.drain>;
+    const override = (kind: string) => `/api/epic/base-override${q()}&kind=${kind}`;
+    const rework = `/api/epic/base-rework${q()}`;
+    try {
+      const T_OVERRIDE = "/api/epic/base-override";
+      const T_REWORK = "/api/epic/base-rework";
+      expect(await call("POST", T_OVERRIDE, override("base"), 200)).toEqual({ ok: true });
+      expect(await call("POST", T_OVERRIDE, override("predecessor"), 200)).toEqual({ ok: true });
+      expect(overrides).toEqual(["412:base", "412:predecessor"]);
+      await call("POST", T_OVERRIDE, override("other"), 400);
+      expect(await call("POST", T_REWORK, rework, 202)).toEqual({ ok: true });
+      for (const [error, status] of [
+        ["no-epic", 404],
+        ["transient", 502],
+      ] as const) {
+        refusal = error;
+        expect(await call("POST", T_OVERRIDE, override("base"), status)).toMatchObject({
+          reason: error,
+        });
+      }
+      for (const [error, status] of [
+        ["no-epic", 404],
+        ["not-conflicting", 409],
+        ["busy", 409],
+        ["spawn-failed", 502],
+      ] as const) {
+        refusal = error;
+        expect(await call("POST", T_REWORK, rework, status)).toMatchObject({ reason: error });
+      }
+      s.deps.drain = undefined;
+      for (const [template, path] of [
+        [T_OVERRIDE, override("base")],
+        [T_REWORK, rework],
+      ] as const) {
+        expect(await call("POST", template, path, 503)).toEqual({ error: "drain unavailable" });
+        await call("POST", template, path.replace(/repo=[^&]+/, "repo=/etc"), 400);
+        await call("POST", template, path, 401, undefined, false);
+      }
+    } finally {
+      s.deps.drain = previousDrain;
+    }
+  });
+
   test("auto-fix answers the blockers model, applies an enabled fix or cause fix and restores it (#3453, #3456)", async () => {
     const previousDrain = s.deps.drain;
     const before = s.deps.store.getRepoConfig(s.validRepo);

@@ -9891,5 +9891,7 @@
   "prrow_tip_resume_label": "Stopped agent",
   "prrow_tip_resume_body": "If the agent is no longer running, Shepherd resumes the session first, then sends this steer.",
   "feat_pr_step_auto_resume_title": "Rebase and Fix CI resume a stopped agent",
-  "feat_pr_step_auto_resume_body": "“Rebase” and “Fix CI” in the PR row no longer wait for you to resume a stopped session. One click resumes it first, then sends the steer."
+  "feat_pr_step_auto_resume_body": "“Rebase” and “Fix CI” in the PR row no longer wait for you to resume a stopped session. One click resumes it first, then sends the steer.",
+  "native_ios_epic_hold_unknown_what": "Run held",
+  "native_ios_epic_hold_unknown_text": "The drain reports a hold this app has no action for ({reason}). Check it in the web app."
 }

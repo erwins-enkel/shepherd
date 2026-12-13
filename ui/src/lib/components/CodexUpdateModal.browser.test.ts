@@ -38,6 +38,9 @@ describe("CodexUpdateModal", () => {
     });
 
     await expect.element(page.getByText(m.codexupdate_notes_loading())).toBeVisible();
+    await expect
+      .element(page.getByText(m.codexupdate_target_local({ host: window.location.host })))
+      .toBeVisible();
     expect(loadReleaseNotes).toHaveBeenCalledTimes(1);
     expect(document.querySelector<HTMLButtonElement>(".run")?.disabled).toBe(false);
     document.querySelector<HTMLButtonElement>(".later")?.click();

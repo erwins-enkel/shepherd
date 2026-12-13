@@ -140,7 +140,8 @@ export type SelfUpdateCall =
   { kind: "apply"; discard: boolean; sig?: string } | { kind: "log" } | { kind: "dirty" };
 
 export type SelfUpdateRelay =
-  { ok: true; status: number; body: unknown } | { ok: false; failure: ProbeFailure };
+  | { ok: true; status: number; body: unknown }
+  | { ok: false; failure: ProbeFailure | { status: "identity_mismatch"; reason?: never } };
 
 interface ProbeState {
   status: Exclude<RemoteInstanceStatus, "checking">;
@@ -533,6 +534,47 @@ export class RemoteInstanceService {
     }
     const failure = lostReach(res.status);
     return failure ? { ok: false, failure } : { ok: true, status: res.status, body: res.body };
+  }
+
+  async relayCodexUpdate(
+    instanceId: string,
+    action: "status" | "notes" | "apply",
+  ): Promise<SelfUpdateRelay | null> {
+    const row = this.store.getRemoteInstance(instanceId);
+    if (!row) return null;
+    if (action === "apply") return this.applyCodexUpdate(row);
+    const path = action === "notes" ? "/api/codex-update/notes" : "/api/codex-update";
+    const res = await getRemoteJson(row, path, {
+      fetch: this.fetch,
+      timeoutMs: action === "notes" ? SELF_UPDATE_TIMEOUT_MS : undefined,
+    });
+    return res.ok ? { ok: true, status: 200, body: res.body } : { ok: false, failure: res.failure };
+  }
+
+  private async applyCodexUpdate(row: RemoteInstanceRow): Promise<SelfUpdateRelay | null> {
+    // Verify the identity again before a write in case the registered address was reassigned.
+    const opts = { fetch: this.fetch };
+    const identity = await getRemoteJson(row, "/api/instance", opts);
+    if (!identity.ok) return { ok: false, failure: identity.failure };
+    if (!isRecord(identity.body) || identity.body.instanceId !== row.instanceId) {
+      return { ok: false, failure: { status: "identity_mismatch" } };
+    }
+    const current = this.store.getRemoteInstance(row.instanceId);
+    if (!current || row.url !== current.url || row.token !== current.token) return null;
+
+    const res = await postRemoteJson(row, "/api/codex-update", "{}", opts);
+    if (res.kind === "no_answer") {
+      return { ok: false, failure: { status: "unreachable", reason: res.reason } };
+    }
+    const failure = lostReach(res.status);
+    if (failure) return { ok: false, failure };
+    if (
+      !isRecord(res.body) ||
+      (res.status === 202 ? res.body.ok !== true : res.status !== 409 && res.status !== 503)
+    ) {
+      return { ok: false, failure: { status: "unreachable", reason: "bad_response" } };
+    }
+    return { ok: true, status: res.status, body: res.body };
   }
 
   /** One round over every machine. No rows ⇒ no request. */

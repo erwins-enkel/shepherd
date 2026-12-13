@@ -2555,7 +2555,7 @@
   "topbar_codex_update_title": "codex {latest} available (you have {current})",
   "codexupdate_title": "codex update available",
   "codexupdate_versions": "{current} → {latest}",
-  "codexupdate_instructions": "Updates the codex on your PATH, using whichever installer manages it. Already-running codex panes keep their version; only new sessions pick up the update. Shepherd stays up.",
+  "codexupdate_instructions": "Updates the Codex CLI on the selected server using its installer. Running Codex sessions keep their version. New sessions use the updated version. Shepherd stays up.",
   "codexupdate_confirm": "Update now",
   "codexupdate_busy": "Updating… Shepherd stays up.",
   "codexupdate_done_ok": "Updated to {latest}. New codex sessions will use it.",
@@ -9908,5 +9908,14 @@
   "remote_plan_failed": "Could not load the plan review from the host.",
   "remote_queue_failed": "Could not load the build queue from the host.",
   "feat_mirrored_plan_title": "Plans and queues across machines",
-  "feat_mirrored_plan_body": "Open a mirrored session to read the plan, inspect review findings and follow the active build step. Review and queue actions run on the machine that owns the session."
+  "feat_mirrored_plan_body": "Open a mirrored session to read the plan, inspect review findings and follow the active build step. Review and queue actions run on the machine that owns the session.",
+  "codexupdate_target_local": "Update target: this Shepherd server ({host})",
+  "codexupdate_target_remote": "Update target: {name} ({url})",
+  "codexupdate_remote_started": "{name} accepted the Codex update request. Check that machine again to see the installed version.",
+  "codexupdate_remote_start_failed": "Could not confirm the update on {name}. Check its status before trying again.",
+  "settings_machines_codex_check": "Check Codex update",
+  "settings_machines_codex_check_failed": "Could not check the Codex version on this machine.",
+  "settings_machines_codex_current": "Codex {version} is up to date.",
+  "feat_remote_codex_update_title": "Codex updates for connected machines",
+  "feat_remote_codex_update_body": "Open Settings → Machines to check for Codex updates on a connected machine. The confirmation shows which server the update will run on."
 }

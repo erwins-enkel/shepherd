@@ -2,10 +2,11 @@
   import {
     ApiError,
     checkRemoteInstance,
+    getCodexUpdate,
     removeRemoteInstance,
     renameRemoteInstance,
   } from "#lib/api.js";
-  import type { RemoteInstance } from "#lib/types.js";
+  import type { CodexUpdateStatus, RemoteInstance } from "#lib/types.js";
   import {
     machineHint,
     machineStateLabel,
@@ -15,6 +16,8 @@
   import { formatAgo } from "#lib/format.js";
   import MachineCapabilities from "./MachineCapabilities.svelte";
   import MachineHeavySlot from "./MachineHeavySlot.svelte";
+  import LazyMount from "#lib/components/page/LazyMount.svelte";
+  import { loadCodexUpdateModal } from "#lib/components/page/codex-update-loader.js";
   import InfoTip from "#lib/components/InfoTip.svelte";
   import { settingsSourceExplanation } from "#lib/tooltips/explanations.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -55,6 +58,8 @@
   let confirming = $state(false);
   let labelDraft = $state("");
   let error = $state("");
+  let codexStatus = $state<CodexUpdateStatus | null>(null);
+  let codexNotice = $state("");
 
   const tone = $derived(machineStateTone(machine));
   const sessions = $derived(
@@ -108,6 +113,21 @@
       onchange(await checkRemoteInstance(machine.instanceId)),
     );
     checking = false;
+  }
+
+  function checkCodex() {
+    codexNotice = "";
+    return act(m.settings_machines_codex_check_failed(), async () => {
+      const status = await getCodexUpdate(machine.instanceId);
+      if (status.updateAvailable) codexStatus = status;
+      else if (status.current && status.latest && !status.error)
+        codexNotice = m.settings_machines_codex_current({ version: status.current });
+      else codexNotice = m.settings_machines_codex_check_failed();
+    });
+  }
+
+  function closeCodexUpdate() {
+    codexStatus = null;
   }
 
   function startEdit() {
@@ -213,6 +233,7 @@
     {/if}
     {#if confirming}<p class="mch-hint">{m.settings_machines_remove_hint()}</p>{/if}
     {#if error}<p class="mch-hint mch-err" role="alert">{error}</p>{/if}
+    {#if codexNotice}<p class="mch-hint" role="status">{codexNotice}</p>{/if}
   </div>
   <div class="mch-actions">
     {#if confirming}
@@ -226,6 +247,11 @@
       <button type="button" class="set-gbtn" disabled={busy} onclick={check}>
         {checking ? m.settings_machines_status_checking() : m.settings_machines_check()}
       </button>
+      {#if machine.status === "connected"}
+        <button type="button" class="set-gbtn" disabled={busy} onclick={checkCodex}>
+          {m.settings_machines_codex_check()}
+        </button>
+      {/if}
       <button type="button" class="set-gbtn" disabled={busy || editing} onclick={startEdit}>
         {m.settings_machines_rename()}
       </button>
@@ -258,4 +284,18 @@
       </button>
     {/if}
   </div>
+  {#if codexStatus}
+    {@const update = codexStatus}
+    <LazyMount
+      load={loadCodexUpdateModal}
+      onerror={() => {
+        closeCodexUpdate();
+        error = m.settings_machines_codex_check_failed();
+      }}
+    >
+      {#snippet children(CodexUpdateModal)}
+        <CodexUpdateModal {update} {machine} onclose={closeCodexUpdate} />
+      {/snippet}
+    </LazyMount>
+  {/if}
 </li>

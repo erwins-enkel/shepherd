@@ -2555,7 +2555,7 @@
   "topbar_codex_update_title": "codex {latest} verfügbar (installiert: {current})",
   "codexupdate_title": "codex-Update verfügbar",
   "codexupdate_versions": "{current} → {latest}",
-  "codexupdate_instructions": "Aktualisiert das codex auf deinem PATH — über den Installer, der es verwaltet. Bereits laufende codex-Panes behalten ihre Version; nur neue Sessions nutzen das Update. Shepherd bleibt aktiv.",
+  "codexupdate_instructions": "Aktualisiert die Codex-CLI auf dem ausgewählten Server mit dem dort verwendeten Installationsverfahren. Laufende Codex-Sitzungen behalten ihre Version. Neue Sitzungen verwenden die aktualisierte Version. Shepherd bleibt aktiv.",
   "codexupdate_confirm": "Jetzt aktualisieren",
   "codexupdate_busy": "Aktualisiere… Shepherd bleibt aktiv.",
   "codexupdate_done_ok": "Auf {latest} aktualisiert. Neue codex-Sessions nutzen es.",
@@ -9908,5 +9908,14 @@
   "remote_plan_failed": "Die Planprüfung konnte nicht vom zuständigen Rechner geladen werden.",
   "remote_queue_failed": "Die Build-Queue konnte nicht vom zuständigen Rechner geladen werden.",
   "feat_mirrored_plan_title": "Pläne und Queues auf verbundenen Rechnern",
-  "feat_mirrored_plan_body": "Öffne eine gespiegelte Sitzung, um Plan, Prüfergebnisse und aktuellen Build-Schritt zu sehen. Aktionen für Review und Queue laufen auf dem zuständigen Rechner."
+  "feat_mirrored_plan_body": "Öffne eine gespiegelte Sitzung, um Plan, Prüfergebnisse und aktuellen Build-Schritt zu sehen. Aktionen für Review und Queue laufen auf dem zuständigen Rechner.",
+  "codexupdate_target_local": "Update-Ziel: dieser Shepherd-Server ({host})",
+  "codexupdate_target_remote": "Update-Ziel: {name} ({url})",
+  "codexupdate_remote_started": "{name} hat die Update-Anfrage angenommen. Prüfe den Rechner danach erneut, um die installierte Codex-Version zu sehen.",
+  "codexupdate_remote_start_failed": "Das Update auf {name} konnte nicht bestätigt werden. Prüfe den Status, bevor du es erneut versuchst.",
+  "settings_machines_codex_check": "Codex-Update prüfen",
+  "settings_machines_codex_check_failed": "Die Codex-Version auf diesem Rechner konnte nicht geprüft werden.",
+  "settings_machines_codex_current": "Codex {version} ist auf dem neuesten Stand.",
+  "feat_remote_codex_update_title": "Codex-Updates für verbundene Rechner",
+  "feat_remote_codex_update_body": "Unter Einstellungen → Rechner kannst du auf verbundenen Rechnern nach Codex-Updates suchen. Vor der Bestätigung siehst du, auf welchem Server das Update läuft."
 }

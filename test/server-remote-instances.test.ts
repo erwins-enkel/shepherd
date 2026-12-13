@@ -460,6 +460,59 @@ describe("connected machines", () => {
     ]);
   });
 
+  test("reads and starts a Codex update on the selected machine only", async () => {
+    const a = makeInstance("a.test");
+    const b = makeInstance("b.test");
+    const c = makeInstance("c.test");
+    const status = {
+      current: "0.142.4",
+      latest: "0.142.5",
+      updateAvailable: true,
+      notes: null,
+      checkedAt: 1,
+    };
+    const notes = { current: status.current, latest: status.latest, notes: [], complete: true };
+    const codexUpdates = () => ({
+      current: () => status,
+      apply: () => ({ started: true }),
+      releaseNotes: async () => notes,
+    });
+    a.deps.codexUpdates = codexUpdates();
+    b.deps.codexUpdates = codexUpdates();
+    c.deps.codexUpdates = codexUpdates();
+    const localApply = spyOn(a.deps.codexUpdates, "apply");
+    const targetApply = spyOn(b.deps.codexUpdates, "apply");
+    const otherApply = spyOn(c.deps.codexUpdates, "apply");
+    const { token } = await mint(b);
+    await connect(a, "http://b.test", token);
+    await connect(a, "http://c.test", (await mint(c)).token);
+    const id = (await call(b, "GET", "/api/instance")).body.instanceId;
+    const path = `/api/remote-instances/${id}/codex-update`;
+
+    expect((await call(a, "GET", path)).body).toEqual(status);
+    expect((await call(a, "GET", `${path}/notes`)).body).toEqual(notes);
+    expect((await call(a, "POST", path, {})).status).toBe(202);
+    expect(targetApply).toHaveBeenCalledTimes(1);
+    expect(localApply).not.toHaveBeenCalled();
+    expect(otherApply).not.toHaveBeenCalled();
+
+    targetApply.mockReturnValueOnce({ started: false });
+    expect((await call(a, "POST", path, {})).status).toBe(409);
+
+    const real = b.app;
+    b.app = {
+      ...real,
+      fetch: (req: Request) =>
+        new URL(req.url).pathname === "/api/instance"
+          ? Promise.resolve(Response.json({ instanceId: "different-id" }))
+          : real.fetch(req),
+    } as typeof real;
+    expect((await call(a, "POST", path, {})).body).toMatchObject({
+      error: "remote_identity_mismatch",
+    });
+    expect(targetApply).toHaveBeenCalledTimes(2);
+  });
+
   test("a bearer token cannot reach the machine routes", async () => {
     const a = makeInstance("a.test");
     const bearer = {
@@ -476,6 +529,9 @@ describe("connected machines", () => {
       ["POST", "/api/remote-instances/x/update"],
       ["GET", "/api/remote-instances/x/update/log"],
       ["GET", "/api/remote-instances/x/update/dirty"],
+      ["GET", "/api/remote-instances/x/codex-update"],
+      ["GET", "/api/remote-instances/x/codex-update/notes"],
+      ["POST", "/api/remote-instances/x/codex-update"],
     ] as const) {
       const res = await call(a, method, path, method === "GET" ? undefined : {}, bearer);
       expect([method, path, res.status]).toEqual([method, path, 403]);

@@ -49,6 +49,18 @@ public typealias SessionPlanGateEvent = Components.Schemas.SessionPlanGateEvent
 public typealias SessionPlanGateReviewingEvent = Components.Schemas.SessionPlanGateReviewingEvent
 public typealias SessionPlanGateActivityEvent = Components.Schemas.SessionPlanGateActivityEvent
 
+/// Outcome of a Go click (#3434). `refused(nil)` is the plain "not approved / not in planning" 409.
+public enum PlanGoResult: Sendable, Equatable {
+  case started
+  case refused(PlanGoRefusal?)
+}
+
+/// Why the server withheld Go: the switch to the execution effort was not made (agent busy) or
+/// not confirmed.
+public enum PlanGoRefusal: String, Sendable, Equatable {
+  case busy, unconfirmed
+}
+
 extension Components.Schemas.WireframeSurface: OpenEnum {}
 extension Components.Schemas.PlanGatePhase: OpenEnum {}
 extension Components.Schemas.PlanDecision: OpenEnum {}
@@ -59,6 +71,7 @@ extension Components.Schemas.QuestionKind: OpenEnum {}
 extension Components.Schemas.AskQuestion.KindPayload: OpenEnum {}
 extension Components.Schemas.PlanReviewTrigger: OpenEnum {}
 extension Components.Schemas.PlanQuotaStatus: OpenEnum {}
+extension Components.Schemas.PlanGate.EffortSwitchErrorPayload: OpenEnum {}
 
 extension ShepherdClient {
   /// `GET /api/plan-gates` — the bootstrap snapshot, keyed by session id.
@@ -91,10 +104,21 @@ extension ShepherdClient {
   /// `POST /api/sessions/{id}/go`. Reports whether execution actually started.
   /// A refusal is an ordinary false outcome, including when the session id is unknown.
   public func releasePlanGate(sessionID: String) async throws -> Bool {
+    try await goPlanGate(sessionID: sessionID) == .started
+  }
+
+  /// `POST /api/sessions/{id}/go` with the refusal cause (#3434). `skipEffortSwitch` asks the
+  /// server to clear the execution effort and Go at planning effort; without it no body is sent,
+  /// so an older server sees the same request as before.
+  public func goPlanGate(sessionID: String, skipEffortSwitch: Bool = false) async throws -> PlanGoResult {
     do {
-      switch try await generated.releasePlanGate(.init(path: .init(id: sessionID))) {
-      case .ok: return true
-      case .conflict: return false
+      let body: Operations.ReleasePlanGate.Input.Body? =
+        skipEffortSwitch ? .json(.init(skipEffortSwitch: true)) : nil
+      switch try await generated.releasePlanGate(.init(path: .init(id: sessionID), body: body)) {
+      case .ok: return .started
+      case .conflict(let conflict):
+        let code = (try? conflict.body.json)?.code
+        return .refused(PlanGoRefusal(rawValue: code ?? ""))
       case .unauthorized: throw ShepherdError.unauthenticated
       case .undocumented(let status, let payload):
         throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "releasePlanGate")

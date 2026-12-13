@@ -478,6 +478,13 @@
 "effort_label_medium" = "Medium";
 "effort_label_ultra" = "Ultra";
 "effort_label_xhigh" = "X-High";
+"effort_switch_go_planning" = "Go at planning effort";
+"effort_switch_go_planning_body" = "Skip the switch and start execution at the current effort.";
+"effort_switch_not_restored" = "Planning effort not restored — the agent keeps running at %1$@ until its next restart.";
+"effort_switch_retry_go" = "Retry Go";
+"effort_switch_retry_go_body" = "Try the switch and Go again.";
+"effort_switch_withheld_busy" = "Go withheld: the agent was busy, so it couldn't be switched to %1$@ execution effort.";
+"effort_switch_withheld_unconfirmed" = "Go withheld: the agent didn't confirm the switch to %1$@ execution effort.";
 "epic_approve_failed" = "Approve failed";
 "epic_archived_review_status" = "Session ended · PR open";
 "epic_badge" = "EPIC %1$@/%2$@";
@@ -537,6 +544,7 @@
 "epicflow_stage_first" = "1 · first";
 "epicflow_stage_parallel" = "%1$@ · parallel possible";
 "epicflow_title" = "Flow";
+"execution_effort_same_as_planning" = "same as planning";
 "experiment_action_failed" = "Could not start that run — please try again.";
 "experiment_continue_handoff_label" = "Handoff";
 "experiment_continue_mode_resume" = "Continue work";
@@ -2184,6 +2192,7 @@
 "newtask_edit_held_submit" = "Save changes";
 "newtask_edit_held_title" = "Edit Held Task";
 "newtask_effort_label" = "Effort";
+"newtask_execution_effort_label" = "Execution effort";
 "newtask_group_engine" = "Engine";
 "newtask_group_guards" = "Guards";
 "newtask_group_mode" = "Mode";
@@ -2992,6 +3001,8 @@
 "tooltip_dispatch_until" = "Until then";
 "tooltip_dispatch_until_body" = "Shepherd doesn't send the task again. If it reached %1$@ before the cancel, it shows up here as started.";
 "tooltip_epic_machine_summary" = "Each child starts on one machine. Automatic keeps it here unless it needs something only another machine has.";
+"tooltip_execution_effort_fail_body" = "Go is withheld and the plan shows a warning. Retry Go, or Go at planning effort.";
+"tooltip_execution_effort_summary" = "The reasoning effort the agent switches to when you press Go on an approved plan.";
 "tooltip_held_cancel_body" = "Discards it on %1$@. If it started there in the meantime, it keeps running.";
 "tooltip_held_elsewhere" = "Another machine";
 "tooltip_held_elsewhere_body" = "A held task is not moved: to run it on another machine, cancel it and start it again.";

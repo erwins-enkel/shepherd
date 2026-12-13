@@ -5,12 +5,32 @@ import SwiftUI
 
 public struct PlanTabWriter: Sendable {
     var review: @MainActor @Sendable (String) async throws -> PlanReviewResult
-    var release: @MainActor @Sendable (String) async throws -> Bool
+    /// Go with the refusal cause; the Bool is `skipEffortSwitch` (#3434).
+    var go: @MainActor @Sendable (String, Bool) async throws -> PlanGoResult
     var quota: @MainActor @Sendable (String, Bool) async throws -> PlanQuotaResult
+
+    init(review: @escaping @MainActor @Sendable (String) async throws -> PlanReviewResult,
+         go: @escaping @MainActor @Sendable (String, Bool) async throws -> PlanGoResult,
+         quota: @escaping @MainActor @Sendable (String, Bool) async throws -> PlanQuotaResult) {
+        self.review = review; self.go = go; self.quota = quota
+    }
+
+    /// A writer whose Go only reports started / refused, with no effort-switch cause.
+    init(review: @escaping @MainActor @Sendable (String) async throws -> PlanReviewResult,
+         release: @escaping @MainActor @Sendable (String) async throws -> Bool,
+         quota: @escaping @MainActor @Sendable (String, Bool) async throws -> PlanQuotaResult) {
+        self.init(review: review, go: { id, _ in try await release(id) ? .started : .refused(nil) }, quota: quota)
+    }
+
+    /// Started-or-not view of `go`, for writers that know no effort-switch cause.
+    var release: @MainActor @Sendable (String) async throws -> Bool {
+        get { { [go] id in try await go(id, false) == .started } }
+        set { go = { id, _ in try await newValue(id) ? .started : .refused(nil) } }
+    }
 
     public static func live(_ client: ShepherdClient) -> Self {
         Self(review: { try await client.reviewPlan(sessionID: $0) },
-             release: { try await client.releasePlanGate(sessionID: $0) },
+             go: { try await client.goPlanGate(sessionID: $0, skipEffortSwitch: $1) },
              quota: { id, resume in
                  if resume { return try await client.resumePlanQuota(sessionID: id) }
                  return try await client.dismissPlanQuota(sessionID: id)
@@ -34,6 +54,9 @@ public final class PlanTabActions {
     public private(set) var quotaBusy: Bool?
     public private(set) var quotaOutcome: StaticString?
     public private(set) var releaseNote: StaticString?
+    /// A Go the server withheld (#3434): its 409 code bridges until the gate update carrying the
+    /// same `effortSwitchError` arrives.
+    public private(set) var goRefusal: PlanGoRefusal?
     public var confirming = false
     private var pendingGate: PlanGate?
     private let writer: PlanTabWriter
@@ -92,6 +115,10 @@ public final class PlanTabActions {
             ? .init(sessionID: session.id, locked: inFlight || quotaBusy != nil) : nil
     }
     public var confirmationMessage: String { L.t("planpanel_native_go_confirm", session.name) }
+    /// The effort-switch notice to show, if any (#3434).
+    public var effortSwitch: EffortSwitchState? {
+        EffortSwitchState.resolve(session: effectiveSession, gate: gate, localCode: goRefusal)
+    }
 
     public func reconcile() {
         if reviewing {
@@ -156,21 +183,38 @@ public final class PlanTabActions {
         cancelConfirmation()
         guard isCurrent(), let consent, consent == gate, canRelease,
               !inFlight, quotaBusy == nil else { return }
+        await go(skipEffortSwitch: false)
+    }
+
+    /// The withheld notice's two ways out (#3434): Retry Go, or Go at planning effort via
+    /// `skipEffortSwitch`. The original Go was already confirmed, so no second confirmation.
+    public func retryWithheldGo(skipEffortSwitch: Bool) async {
+        guard isCurrent(), effortSwitch?.isWithheld == true, canRelease,
+              !inFlight, quotaBusy == nil else { return }
+        await go(skipEffortSwitch: skipEffortSwitch)
+    }
+
+    private func go(skipEffortSwitch: Bool) async {
         let mine = generation
         #if os(iOS)
         let presentation = presentationGeneration
         #endif
         busy = true
         releaseNote = nil
+        goRefusal = nil
         defer { if mine == generation { busy = false } }
         do {
-            let released = try await writer.release(session.id)
+            let result = try await writer.go(session.id, skipEffortSwitch)
             #if os(iOS)
             guard presentation == presentationGeneration else { return }
             #endif
             guard valid(mine) else { return }
-            if released { model.markReleased(session.id) }
-            else { releaseNote = "planpanel_native_not_releasable" }
+            switch result {
+            case .started: model.markReleased(session.id)
+            case .refused(let code):
+                goRefusal = code
+                releaseNote = "planpanel_native_not_releasable"
+            }
         } catch {
             #if os(iOS)
             guard presentation == presentationGeneration else { return }

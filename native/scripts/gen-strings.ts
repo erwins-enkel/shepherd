@@ -27,6 +27,21 @@ const OUT = join(ROOT, "native", "Sources", "ShepherdAppCore", "Resources");
  * Core: the shell — window, welcome, login, first run, session list, detail
  * header, shared status and effort labels.
  */
+// iOS plan with one effort, execute with another (#4345 / #3434).
+export const KEYS_IOS_EXECUTION_EFFORT: readonly string[] = [
+  "effort_switch_go_planning",
+  "effort_switch_go_planning_body",
+  "effort_switch_not_restored",
+  "effort_switch_retry_go",
+  "effort_switch_retry_go_body",
+  "effort_switch_withheld_busy",
+  "effort_switch_withheld_unconfirmed",
+  "execution_effort_same_as_planning",
+  "newtask_execution_effort_label",
+  "tooltip_execution_effort_fail_body",
+  "tooltip_execution_effort_summary",
+];
+
 // iOS completed success confirmation and finished-epic history (#3856).
 export const KEYS_IOS_EPIC_OUTCOMES: readonly string[] = [
   "epic_history_closed_body",
@@ -3512,6 +3527,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_EPICS,
   ...KEYS_EPICS_TO_LAND,
   ...KEYS_IOS_EPIC_OUTCOMES,
+  ...KEYS_IOS_EXECUTION_EFFORT,
   ...KEYS_PLAN,
   ...KEYS_IOS_PLAN,
   ...KEYS_IOS_ASK,

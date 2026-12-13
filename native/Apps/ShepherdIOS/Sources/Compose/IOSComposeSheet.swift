@@ -56,6 +56,7 @@ struct IOSComposeContent: View {
         let model = model ?? ComposeModel(client: store.client, defaults: app.composerDefaults,
             runDefaults: Self.runDefaults(app: app, settings: store.settings))
         if model.issueFilterSettings == nil { model.issueFilterSettings = app.extension(IssueFilterSettingsModel.self) }
+        model.offersExecutionEffort = true
         if !initialPrompt.isEmpty { model.prompt = initialPrompt }
         if !initialRepoPath.isEmpty { model.repoPath = initialRepoPath }
         if let initialRunOn {
@@ -179,6 +180,10 @@ struct IOSComposeContent: View {
               !Task.isCancelled, model.repoPath == path else { return }
         model.applyRepoSandboxDefault(stored: config.sandboxProfile, globalDefault: config.sandboxDefaultProfile)
         model.applyRepoProviderDefault(stored: config.agentProvider)
+        // #3434: the plan gate the task inherits decides whether the execution-effort picker shows,
+        // and the repo's execution effort seeds it. Untouched toggles still submit nil (inherit).
+        model.applyRepoGuardDefaults(planGate: config.planGateEnabled, autopilot: config.autopilotEnabled)
+        model.applyRepoExecutionEffortDefault(stored: config.defaultExecutionEffort)
     }
     /// The global defaults, with the capacity-suggested CLI as the global one: like the web it stays a
     /// default, so a repo's own CLI (#3449) still preselects over it.

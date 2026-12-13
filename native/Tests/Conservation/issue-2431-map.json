@@ -13211,7 +13211,11 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/AskAnswerFlowTests.swift\",\"CoreSeamTests.AskAnswerFlowTests\",\"mapsCodexQuestionsWithStableIDsKindsAndOtherPerQuestion() async\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/AskAnswerFlowTests.swift\",\"CoreSeamTests.AskAnswerFlowTests\",\"readsEveryRequestAndFallsBackToTheOlderSingleAsk()\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/AskAnswerFlowTests.swift\",\"CoreSeamTests.AskAnswerFlowTests\",\"answersSeveralRequestsAndOffersOnlyUnconfirmedOnesAgain() async\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/AskAnswerFlowTests.swift\",\"CoreSeamTests.AskAnswerFlowTests\",\"aSecondAnswerNeitherUnlocksNorDropsTheFirstOnesDelivery() async\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/AskAnswerFlowTests.swift\",\"CoreSeamTests.AskAnswerFlowTests\",\"aSecondAnswerNeitherUnlocksNorDropsTheFirstOnesDelivery() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeModelCoreTests.swift\",\"CoreSeamTests.ComposeModelTests\",\"executionEffortIsSentOnlyWithAnActivePlanGate() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ComposeModelCoreTests.swift\",\"CoreSeamTests.ComposeModelTests\",\"executionEffortFollowsRepoGlobalDefaultsAndProviderRules()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PlanModelCoreTests.swift\",\"CoreSeamTests.PlanTabTests\",\"withheldGoOffersRetryAndPlanningEffortFallback() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/PlanModelCoreTests.swift\",\"CoreSeamTests.PlanTabTests\",\"effortSwitchStateResolvesGateCodes() async throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",

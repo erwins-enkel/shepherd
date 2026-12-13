@@ -71,6 +71,17 @@ struct ComposeEngineSheet: View {
             }
             Toggle(plain(L.t("newtask_guard_plan_gate")), isOn: Binding(get: { model.planGateEnabled }, set: { model.planGateEnabled = $0; model.planGateTouched = true }))
                 .disabled(model.modeLocked).accessibilityIdentifier("compose.planGate")
+            if model.executionEffortShown {
+                // #3434: plan at the effort above, switch to this one for this session at Go.
+                Picker(L.t("newtask_execution_effort_label"), selection: $model.executionEffort) {
+                    ForEach(["default"] + ComposeRunConfig.providerEfforts(model.provider, model: model.model), id: \.self) { effort in
+                        Text(verbatim: effort == "default" ? L.t("execution_effort_same_as_planning") : effortLabel(effort)).tag(effort)
+                    }
+                }.accessibilityIdentifier("compose.executionEffort")
+                    .accessibilityHint(L.t("tooltip_execution_effort_summary"))
+                Text(verbatim: L.t("tooltip_execution_effort_summary") + " " + L.t("tooltip_execution_effort_fail_body"))
+                    .font(.caption)
+            }
             Toggle(plain(L.t("newtask_guard_autopilot")), isOn: Binding(get: { model.autopilotEnabled }, set: { model.autopilotEnabled = $0; model.autopilotTouched = true }))
                 .disabled(model.modeLocked).accessibilityIdentifier("compose.autopilot")
             if let explanation = model.guardExplanation { Text(verbatim: plain(explanation)).font(.caption) }

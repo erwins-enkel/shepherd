@@ -8227,6 +8227,128 @@
         }
       }
     },
+    "effort_switch_go_planning": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los mit Planungsaufwand"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go at planning effort"
+          }
+        }
+      }
+    },
+    "effort_switch_go_planning_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umschaltung überspringen und die Ausführung mit dem aktuellen Aufwand starten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip the switch and start execution at the current effort."
+          }
+        }
+      }
+    },
+    "effort_switch_not_restored": {
+      "comment": "%1$@ = effort",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planungsaufwand nicht wiederhergestellt — der Agent läuft bis zu seinem nächsten Neustart mit %1$@ weiter."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planning effort not restored — the agent keeps running at %1$@ until its next restart."
+          }
+        }
+      }
+    },
+    "effort_switch_retry_go": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los erneut versuchen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry Go"
+          }
+        }
+      }
+    },
+    "effort_switch_retry_go_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umschaltung und Los noch einmal versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try the switch and Go again."
+          }
+        }
+      }
+    },
+    "effort_switch_withheld_busy": {
+      "comment": "%1$@ = effort",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los zurückgehalten: Der Agent war beschäftigt und konnte nicht auf Ausführungsaufwand %1$@ umgeschaltet werden."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go withheld: the agent was busy, so it couldn't be switched to %1$@ execution effort."
+          }
+        }
+      }
+    },
+    "effort_switch_withheld_unconfirmed": {
+      "comment": "%1$@ = effort",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los zurückgehalten: Der Agent hat die Umschaltung auf Ausführungsaufwand %1$@ nicht bestätigt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go withheld: the agent didn't confirm the switch to %1$@ execution effort."
+          }
+        }
+      }
+    },
     "epic_approve_failed": {
       "extractionState": "manual",
       "localizations": {
@@ -9245,6 +9367,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Flow"
+          }
+        }
+      }
+    },
+    "execution_effort_same_as_planning": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie beim Planen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "same as planning"
           }
         }
       }
@@ -37557,6 +37696,23 @@
         }
       }
     },
+    "newtask_execution_effort_label": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausführungsaufwand"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Execution effort"
+          }
+        }
+      }
+    },
     "newtask_group_engine": {
       "extractionState": "manual",
       "localizations": {
@@ -51450,6 +51606,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Each child starts on one machine. Automatic keeps it here unless it needs something only another machine has."
+          }
+        }
+      }
+    },
+    "tooltip_execution_effort_fail_body": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los wird zurückgehalten und der Plan zeigt eine Warnung. Los erneut versuchen oder mit Planungsaufwand loslegen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go is withheld and the plan shows a warning. Retry Go, or Go at planning effort."
+          }
+        }
+      }
+    },
+    "tooltip_execution_effort_summary": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Denkaufwand, auf den der Agent umschaltet, wenn du bei einem freigegebenen Plan auf Los drückst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The reasoning effort the agent switches to when you press Go on an approved plan."
           }
         }
       }

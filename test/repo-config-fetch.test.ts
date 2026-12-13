@@ -130,7 +130,7 @@ test("timed-out full fetches leave nothing behind and escalate per ref and mode"
     expect(repoConfigFetchFailure(r.b)?.failures ?? null).toBe(failures >= 3 ? 3 : null);
     slow(r, false);
     // Another ref and the read mode of the same ref succeed in between without resetting it.
-    const background = { background: true, timeoutMs: 500 };
+    const background = { background: true };
     expect(await fetchRepoConfigRef(r.b, PROPOSAL, PROPOSAL_TRACKING, background)).toBe(tracking);
     expect(await fetchRepoConfigDefault(r.b, background)).toMatchObject({ commit: remoteTip(r) });
   }

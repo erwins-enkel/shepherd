@@ -120,6 +120,12 @@ describe("POST /api/sessions/{id}/reply", () => {
     await validateResponse("POST", "/api/sessions/{id}/reply", res);
   });
 
+  test("resume: true on an unknown id is a contract-shaped 404", async () => {
+    const res = await reply("no-such-session", { text: "hello", resume: true });
+    expect(res.status).toBe(404);
+    await validateResponse("POST", "/api/sessions/{id}/reply", res);
+  });
+
   test("a body without text is a contract-shaped 400", async () => {
     const res = await reply("no-such-session", { nope: 1 });
     expect(res.status).toBe(400);
@@ -150,7 +156,7 @@ describe("POST /api/sessions/{id}/reply", () => {
     };
     expect(schema.required).toEqual(["text"]);
     expect(schema.additionalProperties).toBe(false);
-    expect(Object.keys(schema.properties)).toEqual(["text"]);
+    expect(Object.keys(schema.properties)).toEqual(["text", "resume"]);
   });
 });
 

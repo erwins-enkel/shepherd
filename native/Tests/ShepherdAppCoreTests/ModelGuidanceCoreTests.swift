@@ -65,7 +65,7 @@ extension CoreSeamTests {
     }
 
     @Test func listsAndUnknownFallbackAreExact() {
-        #expect(Self.rows.count == 37)
+        #expect(Self.rows.count == 38)
         #expect(ComposeRunConfig.claudeModels == ["claude-mythos-5-2", "claude-mythos-5-1", "fable", "claude-fable-5-2",
             "claude-fable-5-1", "opus", "opus[1m]",
             "claude-opus-5-5", "claude-opus-5-5[1m]", "claude-opus-5", "claude-opus-5[1m]", "sonnet", "sonnet[1m]",

@@ -3404,8 +3404,7 @@ export const KEYS_IOS_HERD_REPO_LAYOUT: readonly string[] = [
   "topbar_working_label",
 ];
 
-/** iOS sub-agent roster with task names in the Activity tab (#4291). Keep alphabetical. */
-// iOS epic halt fix: causes and the server's ways out in the epic detail (#4340).
+/** iOS epic halt fix: causes and the server's ways out in the epic detail (#4340). Keep alphabetical. */
 export const KEYS_IOS_EPIC_AUTOFIX: readonly string[] = [
   "epic_autofix_apply",
   "epic_autofix_body_confined",
@@ -3457,6 +3456,7 @@ export const KEYS_IOS_EPIC_AUTOFIX: readonly string[] = [
   "tooltip_autofix_scope_repo_body",
 ];
 
+/** iOS sub-agent roster with task names in the Activity tab (#4291). Keep alphabetical. */
 export const KEYS_IOS_SUBAGENTS: readonly string[] = [
   "subagent_status_done",
   "subagent_status_live",

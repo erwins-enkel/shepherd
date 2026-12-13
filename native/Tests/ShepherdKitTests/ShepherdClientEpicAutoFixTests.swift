@@ -32,13 +32,13 @@ struct ShepherdClientEpicAutoFixTests {
         server.stub("POST", "/api/epic/auto-fix", status: 200, json: Data(
             #"{"previous":{"sandboxProfile":"inherit","agentProvider":null,"model":null,"effort":null},"blockers":\#(blockers)}"#.utf8))
         let client = try client(server)
-        let outcome = try await client.applyEpicAutoFix(repoPath: "/repo space", parent: 100, .option("autonomous_claude"))
+        let outcome = try await client.applyEpicAutoFix(repoPath: "/repo c++ space", parent: 100, .option("autonomous_claude"))
         #expect(outcome.blockers.options.count == 2)
         let previous = try object(outcome.undo.json)
         #expect(previous["agentProvider"] is NSNull && previous["model"] is NSNull && previous["effort"] is NSNull)
         #expect(previous["sandboxProfile"] as? String == "inherit")
-        _ = try await client.applyEpicAutoFix(repoPath: "/repo space", parent: 100, .restore(outcome.undo))
-        _ = try await client.applyEpicAutoFix(repoPath: "/repo space", parent: 100, .cause("sandbox_interactive"))
+        _ = try await client.applyEpicAutoFix(repoPath: "/repo c++ space", parent: 100, .restore(outcome.undo))
+        _ = try await client.applyEpicAutoFix(repoPath: "/repo c++ space", parent: 100, .cause("sandbox_interactive"))
         let requests = server.requests()
         #expect(requests.map(\.method) == ["POST", "POST", "POST"])
         #expect(try object(requests[0].body) == ["option": "autonomous_claude"])
@@ -46,6 +46,11 @@ struct ShepherdClientEpicAutoFixTests {
         #expect(try object(requests[2].body) == ["cause": "sandbox_interactive"])
         #expect(requests[0].headers.first { $0.key.lowercased() == "authorization" }?.value == "Bearer fixture")
         #expect(requests[0].query?.contains("parent=100") == true)
+        let repo = URLComponents(string: "http://fake/?\(requests[0].query ?? "")")?.queryItems?.first { $0.name == "repo" }?.value
+        #expect(repo == "/repo c++ space", "A + in the repo path survives the server's form decoding")
+        let url = try #require(ShepherdClient.epicAutoFixURL(base: server.baseURL, repoPath: "/repo c++ space", parent: 100))
+        #expect(url.query(percentEncoded: true)?.contains("repo=/repo%20c%2B%2B%20space") == true)
+        #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQuery?.contains("+") == false)
     }
 
     @Test func refusalsMapAndReadOnlyLaunchesNeverPost() async throws {

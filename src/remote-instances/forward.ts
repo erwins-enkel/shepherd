@@ -37,6 +37,8 @@ import type { MachineRoute } from "./sessions";
 /** Per forwarded request, until the machine's response headers arrive. Archiving a session or
  *  computing a large diff can take a while; a download then streams without a limit. */
 const FORWARD_TIMEOUT_MS = 60_000;
+// The recommendation helper polls for up to 180 seconds after it starts.
+const FORWARD_RECOMMEND_TIMEOUT_MS = 210_000;
 
 /** `<METHOD> <leaf>` with leaf = the path after `/api/sessions/:id/` (empty for the session itself). */
 const FORWARDED: ReadonlySet<string> = new Set([
@@ -249,7 +251,12 @@ export async function forwardSessionRequest(
     route.target,
     path,
     { method: req.method, headers, body: body?.byteLength ? body : undefined },
-    { fetch: opts.fetch, timeoutMs: opts.timeoutMs ?? FORWARD_TIMEOUT_MS },
+    {
+      fetch: opts.fetch,
+      timeoutMs:
+        opts.timeoutMs ??
+        (leaf === "recommend-prompt" ? FORWARD_RECOMMEND_TIMEOUT_MS : FORWARD_TIMEOUT_MS),
+    },
   );
   if (!res.ok) return machineFailure(machine, res.failure.reason);
   if (res.response.ok && SESSION_ANSWERS.has(`${req.method} ${leaf}`)) {

@@ -6604,7 +6604,9 @@
         "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/HerdBadgesTests.swift\",\"MacSeamTests.HerdBadgesTests\",\"productionRowUsesRepositoryDefaultsAndExplicitSessionOverrides() throws\"]"
       ],
       "reason": "Mac view/adapter/host/live scenario retained in ShepherdTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
-      "assertionChanges": []
+      "assertionChanges": [
+        "fixture: #4537 passes the session-specific HerdRowSignals.Signals snapshot to the production presentation function, keeping the original assertions."
+      ]
     },
     {
       "oldID": "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/HerdBadgesTests.swift\",\"HerdBadgesTests\",\"statusChipIsMutuallyExclusiveInWebOrder()\"]",
@@ -7220,7 +7222,9 @@
         "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/HerdSignalsTests.swift\",\"MacSeamTests.HerdStreamTests\",\"planReviewWithoutCriticReviewLeavesTheReadyLens() async throws\"]"
       ],
       "reason": "Mac view/adapter/host/live scenario retained in ShepherdTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
-      "assertionChanges": []
+      "assertionChanges": [
+        "fixture: #4537 passes the session-specific HerdRowSignals.Signals snapshot to the production presentation function, keeping the original assertions."
+      ]
     },
     {
       "oldID": "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/HerdSignalsTests.swift\",\"HerdStreamTests\",\"repeatedInstallKeepsTheLiveInstancesAndSubscriptions() async throws\"]",
@@ -13232,6 +13236,13 @@
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientEpicAutoFixTests.swift\",\"ShepherdClientEpicAutoFixTests\",\"readsTheModelAndKeepsUnknownCodes() async throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientEpicAutoFixTests.swift\",\"ShepherdClientEpicAutoFixTests\",\"applyKeepsPreviousNullsVerbatimAndUndoSendsThemBack() async throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientEpicAutoFixTests.swift\",\"ShepherdClientEpicAutoFixTests\",\"refusalsMapAndReadOnlyLaunchesNeverPost() async throws\"]",
+    "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/HerdBadgesTests.swift\",\"MacSeamTests.HerdBadgesTests\",\"gitEventChangesOnlyTheMatchingCardSignals()\"]",
+    "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/VisualTimelineTests.swift\",\"VisualTimelineTests\",\"ticksFollowCreationTimeAcrossBothBoundaries()\"]",
+    "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/VisualTimelineTests.swift\",\"VisualTimelineTests\",\"resumingAfterADaySkipsMissedTicks()\"]",
+    "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/VisualTimelineTests.swift\",\"VisualTimelineTests\",\"powerCyclesLeaveVisibleWindowsRunning()\"]",
+    "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/VisualTimelineTests.swift\",\"VisualTimelineTests\",\"showingAWindowImmediatelyRefreshesSlowClocks() throws\"]",
+    "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/VisualTimelineTests.swift\",\"VisualTimelineTests\",\"probeTracksOnlyItsCurrentWindow() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/HeavySlotEntryTests.swift\",\"HeavySlotEntryTests\",\"sharedPollFollowsPowerCyclesAndStaysStoppedAfterTeardown() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/RemoteSessionParityTests.swift\",\"CoreSeamTests.RemoteSessionParityTests\",\"planRequestsKeepTheirOriginalOwner() async throws\"]"
   ],
   "iosFeatureAdded": [

@@ -130,15 +130,23 @@ final class IOSServerHubTests: XCTestCase {
             return hub.connected.allSatisfy(hub.isLive)
         }
         XCTAssertEqual(hub.focusedID, a.id)
+        let studio = try XCTUnwrap(hub.models[a.id]?.store)
+        let laptop = try XCTUnwrap(hub.models[b.id])
+        let fallback = try XCTUnwrap(laptop.store)
         IOSMultiServerFixtureTransport.setUnavailable(true, for: a.baseURL)
-        // .live is published before bootstrap's coalesced refresh has unwound. A refresh
-        // at that boundary can still join the successful initial read; drive the outage
-        // until a fresh read observes it, and the fallback server is live despite
-        // its own fixture socket retries, before asserting focus and compose routing.
-        await settle("Studio should become unavailable while Laptop remains live") {
-            hub.refreshServers()
-            return hub.unavailableIDs.contains(a.id) && hub.models[b.id].map(hub.isLive) == true
+        // A hub refresh can still be busy with sidebar reads, and a store refresh
+        // can join the preceding snapshot. Await the outage independently of
+        // Laptop's socket retries, then reconcile Laptop before checking routing.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+        while ContinuousClock.now < deadline {
+            do { try await studio.refresh() }
+            catch ShepherdError.transport { break }
+            await Task.yield()
         }
+        await settle("Studio should become unavailable") { hub.unavailableIDs.contains(a.id) }
+        try await fallback.refresh()
+        XCTAssertTrue(hub.unavailableIDs.contains(a.id))
+        XCTAssertTrue(hub.isLive(laptop))
         XCTAssertEqual(hub.focusedID, b.id)
         XCTAssertEqual(IOSComposeTarget(hub: hub).profileID, b.id)
     }

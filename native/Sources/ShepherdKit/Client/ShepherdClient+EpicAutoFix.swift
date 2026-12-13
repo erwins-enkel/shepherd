@@ -28,6 +28,17 @@ public struct EpicAutoFixOutcome: Sendable {
 }
 
 extension ShepherdClient {
+  /// The auto-fix route with its query. URLComponents leaves "+" alone, and the server's
+  /// URLSearchParams reads it as a space — so a repo path with "+" is escaped by hand.
+  static func epicAutoFixURL(base: URL, repoPath: String, parent: Int) -> URL? {
+    guard var components = URLComponents(url: base.appendingPathComponent("api/epic/auto-fix"), resolvingAgainstBaseURL: false)
+    else { return nil }
+    components.queryItems = [.init(name: "repo", value: repoPath), .init(name: "parent", value: String(parent))]
+    let query = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+    components.percentEncodedQuery = query
+    return components.url
+  }
+
   /// `GET /api/epic/auto-fix`: what keeps the epic's children from starting unattended and the
   /// fixes that would start them — alike for a leading, queued or not-started epic.
   public func epicAutoFix(repoPath: String, parent: Int) async throws -> EpicAutoBlockers {
@@ -54,10 +65,9 @@ extension ShepherdClient {
     let route = "applyEpicAutoFix"
     do {
       try readOnlyAudit?.record(method: .post, operationID: route)
-      var components = URLComponents(
-        url: profile.baseURL.appendingPathComponent("api/epic/auto-fix"), resolvingAgainstBaseURL: false)
-      components?.queryItems = [.init(name: "repo", value: repoPath), .init(name: "parent", value: String(parent))]
-      guard let url = components?.url else { throw ShepherdError.fromUndocumented(statusCode: 0, route: route) }
+      guard let url = Self.epicAutoFixURL(base: profile.baseURL, repoPath: repoPath, parent: parent) else {
+        throw ShepherdError.fromUndocumented(statusCode: 0, route: route)
+      }
       var request = URLRequest(url: url)
       request.httpMethod = "POST"
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")

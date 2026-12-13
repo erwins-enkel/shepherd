@@ -20,6 +20,7 @@ struct IOSSessionChromeActions: View {
                     placement: placement, continueOnly: continueOnly, git: MergeInputs.git(app)[session.id],
                     verdict: app.extension(HerdSignals.self)?.verdicts[session.id],
                     reviewing: MergeInputs.reviewing(app, session.id),
+                    planReviewing: app.extension(PlanModel.self)?.reviewing.contains(session.id) ?? false,
                     alive: app.extension(HerdSignals.self)?.agentAlive(session.id),
                     activity: app.extension(HerdSignals.self)?.activity[session.id])
                 .task(id: placement == .inline ? state.steerLogRefreshKey : nil) {
@@ -52,6 +53,7 @@ struct IOSSessionChromeActionContent: View {
     var git: GitState?
     var verdict: ReviewVerdict?
     var reviewing = false
+    var planReviewing = false
     var alive: Bool?
     var activity: SessionActivitySignal?
     @State private var showsRecap = false
@@ -75,7 +77,9 @@ struct IOSSessionChromeActionContent: View {
                 .padding(.horizontal, 12)
         case .inline:
             IOSPulseActionStrip(session: session, state: state, git: git, activity: activity, reviewing: reviewing)
-            if let git, MergeRowRules.visible(git), session.status.known != .archived {
+            IOSProgressStrip(session: session, state: state, git: git, verdict: verdict, reviewing: reviewing,
+                planReviewing: planReviewing, mergeCard: showsMergeCard)
+            if let git, showsMergeCard {
                 IOSMergeCard(session: session, state: state, git: git, verdict: verdict, reviewing: reviewing, canMerge: canMerge,
                     alive: alive, artifacts: ArtifactRowRules.shown(session.artifacts), artifactActions: artifactActions)
             } else if case .card = ArtifactRowRules.surface(session.artifacts, mergeCard: false) {
@@ -125,6 +129,7 @@ struct IOSSessionChromeActionContent: View {
         .init(showInChat: showArtifactInChat,
               hide: state.allowsWrites ? { [state] in Task { await state.hideArtifacts() } } : nil)
     }
+    private var showsMergeCard: Bool { MergeRowRules.visible(git) && session.status.known != .archived }
     private var primaryReady: Bool { state.swipeActions.contains(.toggleReady) }
     private var menu: some View {
         Menu {

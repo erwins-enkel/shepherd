@@ -346,7 +346,10 @@ struct IOSSessionDetailContent<Surface: View>: View {
                 IOSProviderHandoffStrip(copy: .init(handoff)).id(handoff.id)
             }
             if !focused, let codexSpeedStrip { codexSpeedStrip }
-            if shownTab != .terminal, let inlineActions { inlineActions }
+            if shownTab != .terminal, let inlineActions {
+                // The progress strip belongs to Chat and Terminal only, as on the web (#4289).
+                inlineActions.environment(\.iosShowsProgressStrip, shownTab == .chat)
+            }
             switch shownTab {
             case .chat:
                 if let askStrip { askStrip }

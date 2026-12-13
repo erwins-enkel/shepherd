@@ -65,6 +65,7 @@ import {
   KEYS_IOS_PROGRESS_STRIP,
   KEYS_IOS_PLAN_APPROVAL,
   KEYS_IOS_EPIC_AUTOFIX,
+  KEYS_IOS_EPIC_ROW_HALT,
   placeholderOrder,
 } from "../native/scripts/gen-strings";
 
@@ -339,6 +340,7 @@ describe("gen-strings manifest", () => {
     KEYS_IOS_PROGRESS_STRIP,
     KEYS_IOS_PLAN_APPROVAL,
     KEYS_IOS_EPIC_AUTOFIX,
+    KEYS_IOS_EPIC_ROW_HALT,
   ];
 
   test("iOS ended-session overlay reuses the web resume and reconnect copy", () => {

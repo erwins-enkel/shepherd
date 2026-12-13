@@ -346,7 +346,7 @@ struct ShepherdClientPlanTests {
     #expect(blockJSON?["surface"] as? String == "spatial")
   }
 
-  @Test("a menu block carries the ExitPlanMode plan verbatim with its truncation flag")
+  @Test("a menu block carries the ExitPlanMode plan verbatim with its truncation flag", .timeLimit(.minutes(1)))
   func pendingPlanOnBlock() async throws {
     let server = FakeShepherdServer()
     defer { server.tearDown() }

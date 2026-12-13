@@ -2755,14 +2755,58 @@ describe("UnitRow mirrored session (#2762)", () => {
       .element(page.getByRole("img", { name: m.remote_runs_on({ machine: "MacBook" }) }))
       .toBeInTheDocument();
     await expect.element(page.getByText("MacBook · TASK-07")).toBeInTheDocument();
-    // The designation is plain text: no copy/recommend menu that would read this machine.
-    await expect
-      .element(page.getByRole("button", { name: m.taskid_button_title({ desig: "TASK-07" }) }))
-      .not.toBeInTheDocument();
     // Nothing about it is read from this machine.
     expect(fetchSpy.mock.calls.some(([url]) => String(url).includes("/api/sessions/r1"))).toBe(
       false,
     );
+  });
+
+  it("opens the task action menu on the qualified designation", async () => {
+    const onselect = vi.fn();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const fetch = globalThis.fetch;
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+      if (url === "/api/sessions/r1/recommend-prompt") {
+        return Response.json({ prompt: "Run the tests" });
+      }
+      return fetch(url, init);
+    });
+    const s = remote();
+    render(UnitRow, { session: s, selected: true, nowMs: Date.now(), onselect });
+
+    const taskId = page.getByRole("button", {
+      name: m.taskid_button_title({ desig: "MacBook · TASK-07" }),
+    });
+    await taskId.click();
+    await expect
+      .element(page.getByRole("menuitem", { name: m.taskid_recommend_opus() }))
+      .toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(taskId).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await page.getByRole("menuitem", { name: m.taskid_copy() }).click();
+    expect(writeText).toHaveBeenCalledWith(
+      m.taskid_copy_payload({
+        label: "MacBook · TASK-07 (remote one)",
+        repoPath: s.repoPath,
+        branch: s.branch!,
+        worktreePath: s.worktreePath,
+      }),
+    );
+
+    await taskId.click();
+    await page.getByRole("menuitem", { name: m.taskid_recommend_gpt() }).click();
+    await expect
+      .element(page.getByRole("textbox", { name: m.recommend_result_hint() }))
+      .toHaveValue("Run the tests");
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "/api/sessions/r1/recommend-prompt",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ provider: "codex", model: "gpt-5.5" }),
+      }),
+    );
+    expect(onselect).not.toHaveBeenCalled();
   });
 
   it("offers only what its machine is sent — Stop and Decommission — while connected (#2765)", async () => {

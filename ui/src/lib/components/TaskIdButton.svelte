@@ -23,6 +23,7 @@
   let menu = $state<{ anchor: DOMRect } | null>(null);
   let recommend = $state<{ provider: AgentProvider; model: string } | null>(null);
   let copied = $state(false);
+  const designation = $derived(qualifiedDesig(session));
 
   function toggleMenu(e: MouseEvent) {
     e.stopPropagation();
@@ -39,7 +40,7 @@
     // not just the bare desig — so an agent it's pasted into knows what the task is
     // and where its work lives without researching. Names/designations are data, so
     // the label is assembled here; only the chrome words are translated.
-    const label = session.name ? `${session.desig} (${session.name})` : session.desig;
+    const label = session.name ? `${designation} (${session.name})` : designation;
     const branch = session.branch ?? "—";
     // Non-isolated sessions work in the repo itself (worktreePath === repoPath), so the
     // worktree segment would just repeat the repo path — drop it in that case.
@@ -66,26 +67,21 @@
   }
 </script>
 
-{#if session.host}
-  <!-- A session mirrored from another machine (#2762): its qualified label, read-only — copying
-       its local paths or analysing its terminal would act on a machine this one cannot reach. -->
-  <span {id} class="desig-remote">{qualifiedDesig(session)}</span>
-{:else}
-  <button
-    bind:this={btnEl}
-    {id}
-    type="button"
-    class="desig-btn"
-    class:open={!!menu}
-    title={m.taskid_button_title({ desig: session.desig })}
-    aria-label={m.taskid_button_title({ desig: session.desig })}
-    aria-haspopup="menu"
-    aria-expanded={!!menu}
-    onclick={toggleMenu}
-  >
-    {session.desig}
-  </button>
-{/if}
+<button
+  bind:this={btnEl}
+  {id}
+  type="button"
+  class="desig-btn"
+  class:desig-remote={!!session.host}
+  class:open={!!menu}
+  title={m.taskid_button_title({ desig: designation })}
+  aria-label={m.taskid_button_title({ desig: designation })}
+  aria-haspopup="menu"
+  aria-expanded={!!menu}
+  onclick={toggleMenu}
+>
+  {designation}
+</button>
 {#if copied}
   <span class="sr-only" role="status" aria-live="polite">{m.taskid_copied()}</span>
 {/if}
@@ -137,15 +133,9 @@
     color: var(--color-ink-bright);
     background: var(--color-hover);
   }
-  /* Same quiet meta typography, but plain text: it sits under the card's hit overlay, so a
-     click on it selects the row like anywhere else on the card. */
   .desig-remote {
-    font-family: var(--font-mono);
-    padding: 1px 3px;
-    color: var(--color-faint);
-    font-size: var(--fs-micro);
+    text-transform: none;
     letter-spacing: 0.08em;
-    flex-shrink: 0;
   }
   .desig-btn:focus-visible {
     outline: none;

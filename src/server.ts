@@ -17648,10 +17648,9 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // Research publication resolves a credential, creates the issue and verifies it in GitHub.
   if (/^\/api\/sessions\/[^/]+\/(?:mcp|research-report-issue\/?)$/.test(url.pathname)) return 60;
   if (/^\/api\/sessions\/[^/]+\/epic-draft\/approve$/.test(url.pathname)) return 255;
-  // /api/shape spawns a transient shaping agent and polls it for up to 180s (task-shape.ts); on the
-  // 10s default Bun severs the socket mid-round and the New Task card reports a failure for a round
-  // still running — the same bogus failure described for epic approve above.
-  if (url.pathname === "/api/shape") return 255;
+  // Shaping and recommendations poll a transient agent for up to 180s.
+  // Allow time for setup and, for mirrored recommendations, the machine relay.
+  if (/^\/api\/(?:shape|sessions\/[^/]+\/recommend-prompt)$/.test(url.pathname)) return 255;
   // The requirements helper (#2773) answers within its own 30 s deadline; on the 10s default Bun
   // would cut a derivation that is still running.
   if (url.pathname === "/api/requirements/derive") return 60;

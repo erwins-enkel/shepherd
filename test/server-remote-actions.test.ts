@@ -6,7 +6,13 @@ import { join } from "node:path";
 import { SessionStore } from "../src/store";
 import { SessionService } from "../src/service";
 import { EventHub } from "../src/events";
-import { makeAgentIngressApp, makeApp, serve, type AppDeps } from "../src/server";
+import {
+  makeAgentIngressApp,
+  makeApp,
+  serve,
+  slowRequestTimeoutSec,
+  type AppDeps,
+} from "../src/server";
 import { config } from "../src/config";
 import { BrowserTokenSigner } from "../src/browser-token";
 import { ASSISTANT_INGRESS_HEADER } from "../src/assistant-ingress";
@@ -788,6 +794,23 @@ describe("actions on a mirrored session reach its machine", () => {
       (l) => !l.some((s) => s.id === remote.id),
     );
     untouched(a);
+  });
+
+  test("prompt recommendations run on the machine that owns the session", async () => {
+    const { a, b, remote } = await pair();
+    const here = mock(async () => ({ prompt: "local" }));
+    const there = mock(async () => ({ prompt: "Run the tests" }));
+    a.deps.recommend = here;
+    b.deps.recommend = there;
+    const path = `/api/sessions/${remote.id}/recommend-prompt`;
+    const url = new URL(path, a.base);
+    expect(slowRequestTimeoutSec(new Request(url, { method: "POST" }), url)).toBe(255);
+
+    const response = await call(a, "POST", path, { json: { provider: "codex", model: "gpt-5.5" } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ prompt: "Run the tests" });
+    expect(there).toHaveBeenCalledWith(remote.id, "codex", "gpt-5.5");
+    expect(here).not.toHaveBeenCalled();
   });
 
   test("#4352: a keyed question answer and its receipt live on the machine", async () => {

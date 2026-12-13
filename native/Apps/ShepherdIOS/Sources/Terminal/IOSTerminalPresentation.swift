@@ -59,6 +59,8 @@ final class IOSTerminalPresentation {
     private(set) var replyError: String?
     /// A Claude selection dialog is on screen (see `IOSTerminalDialog`).
     private(set) var dialogOpen = false
+    /// Codex's question footer is on screen: the key that opens its picker.
+    private(set) var codexQuestions: IOSCodexQuestions.Shortcut?
     /// Claude's dim follow-up suggestion on the empty prompt (see `IOSTerminalSuggestion`).
     private(set) var suggestion: String?
     /// Tab accepts the suggestion; a dialog's caret row is never one.
@@ -192,9 +194,11 @@ final class IOSTerminalPresentation {
         audioEngine?.stopWhisperProbe()
     }
 
-    func sendKey(_ key: IOSTerminalKey) {
+    func sendKey(_ key: IOSTerminalKey) { sendSequence(key.sequence) }
+
+    func sendSequence(_ sequence: String) {
         guard canSendInput else { return }
-        session.send(Data(key.sequence.utf8))
+        session.send(Data(sequence.utf8))
     }
 
     /// The on-screen Return in the vertical draft field types "\n" instead of firing `onSubmit`.
@@ -270,6 +274,7 @@ final class IOSTerminalPresentation {
         suspendDictation()
         rendererReady = false
         dialogOpen = false
+        codexQuestions = nil
         suggestion = nil
         terminalDraft = nil
         reconcile()
@@ -324,6 +329,7 @@ final class IOSTerminalPresentation {
         navigator?.reset()
         resetAgentScroll()
         dialogOpen = false
+        codexQuestions = nil
         suggestion = nil
         terminalDraft = nil
     }
@@ -333,6 +339,8 @@ final class IOSTerminalPresentation {
     func screenChanged(_ rows: [String], suggestion: String? = nil, draft: String? = nil) {
         let open = IOSTerminalDialog.isOpen(rows)
         if open != dialogOpen { dialogOpen = open }
+        let questions = IOSCodexQuestions.shortcut(rows)
+        if questions != codexQuestions { codexQuestions = questions }
         if suggestion != self.suggestion { self.suggestion = suggestion }
         if draft != terminalDraft { terminalDraft = draft }
     }

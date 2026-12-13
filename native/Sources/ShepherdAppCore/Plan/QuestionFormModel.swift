@@ -34,11 +34,11 @@ public final class QuestionFormModel {
     public var single: [String: Int?] = [:]
     public var multi: [String: Set<Int>] = [:]
     public var freeform: [String: String] = [:]
-    /// AskUserQuestion forms (#3165) add an "Other…" choice with its own text to every
-    /// single/multi question. Single: `single[id] == otherIndex`. Multi: `otherChecked[id]`.
-    /// A form containing a question with `allowOther: false` (a preview question) has no Other.
+    /// AskUserQuestion forms (#3165) add an "Other…" choice with its own text to the single/multi
+    /// questions listed here. Single: `single[id] == otherIndex`. Multi: `otherChecked[id]`.
+    /// A question with `allowOther: false` (a preview question) or a freeform one has no Other.
     /// Plan-gate forms never allow it, so they are unchanged.
-    public let allowsOther: Bool
+    public let otherQuestionIDs: Set<String>
     /// AskUserQuestion forms need a choice on every multi, with or without Other: the server
     /// rejects an empty one. Plan-gate forms read an empty multi as the answer "none".
     public let requiresMultiChoice: Bool
@@ -64,12 +64,13 @@ public final class QuestionFormModel {
     private var pending: (sessionID: String, answers: [RawAnswer])?
 
     public init(block: VisualBlockQuestionForm, answerContext: QuestionAnswerContext?, writer: QuestionFormWriter?,
-                allowsOther: Bool = false, requiresMultiChoice: Bool = false) {
+                allowsOther: Bool = false, otherQuestionIDs: Set<String>? = nil, requiresMultiChoice: Bool = false) {
         self.block = block
         self.answerContext = answerContext
         self.writer = writer
-        self.allowsOther = allowsOther
-        self.requiresMultiChoice = requiresMultiChoice || allowsOther
+        let otherIDs = otherQuestionIDs ?? (allowsOther ? Set(block.questions.map(\.id)) : [])
+        self.otherQuestionIDs = otherIDs
+        self.requiresMultiChoice = requiresMultiChoice || !otherIDs.isEmpty
         for question in block.questions {
             switch question.kind.known {
             case .single: single[question.id] = .some(nil)
@@ -103,8 +104,11 @@ public final class QuestionFormModel {
         }
     }
 
+    /// Whether this question offers "Other…".
+    public func allowsOther(_ question: PlanQuestion) -> Bool { otherQuestionIDs.contains(question.id) }
+
     public func otherOn(_ question: PlanQuestion) -> Bool {
-        guard allowsOther else { return false }
+        guard allowsOther(question), question.kind.known != .freeform else { return false }
         return question.kind.known == .single
             ? (single[question.id] ?? nil) == Self.otherIndex
             : otherChecked[question.id] == true

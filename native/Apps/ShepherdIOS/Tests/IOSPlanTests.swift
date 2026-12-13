@@ -595,6 +595,40 @@ final class IOSPlanTests: XCTestCase {
         try XCTUnwrap(renderer.uiImage?.pngData()).write(to: directory.appendingPathComponent("plan-visual-blocks.png"))
     }
 
+    func testCodexRequestsKeepQuestionIDsOtherRulesAndEveryOpenRequest() throws {
+        let codex = PendingAsk(toolUseId: "call_1", questions: [
+            .init(id: "mode", kind: .init(known: .single), allowOther: false, question: "Which mode?", header: "Mode",
+                  multiSelect: false, options: [.init(label: "Fast", description: "Skips checks"), .init(label: "Safe", description: "")]),
+            .init(id: "why", kind: .init(known: .freeform), question: "Why?", header: "Reason", multiSelect: false, options: []),
+        ])
+        let claude = PendingAsk(toolUseId: "tu1", questions: [
+            .init(question: "Which parts?", header: "Parts", multiSelect: true,
+                  options: [.init(label: "API", description: ""), .init(label: "UI", description: "")]),
+        ])
+        let flow = AskAnswerFlow()
+        flow.sync(asks: [claude, codex])
+        XCTAssertEqual(flow.presentedID, "tu1")
+        flow.reopen(codex)
+        let form = flow.form(sessionID: session().id, ask: codex)
+        XCTAssertEqual(form.block.questions.map(\.id), ["mode", "why"])
+        XCTAssertTrue(form.otherQuestionIDs.isEmpty, "allowOther false and freeform both drop Other")
+        form.single["mode"] = 0
+        form.freeform["why"] = "Because"
+        XCTAssertTrue(form.answersComplete)
+
+        func render<V: View>(_ view: V, height: CGFloat) throws {
+            let renderer = ImageRenderer(content: view.frame(width: 390, height: height, alignment: .top)
+                .background(SessionListStyle.background).preferredColorScheme(.dark))
+            XCTAssertGreaterThan(try XCTUnwrap(renderer.uiImage?.pngData()).count, 5_000)
+        }
+        try render(IOSQuestionFormView(model: form, fixture: true, ask: codex, onSubmit: {}).padding(16), height: 600)
+        try render(IOSAskStrip(asks: flow.openAsks([claude, codex]),
+            status: .init(sessionID: "s1", toolUseID: "tu0", phase: .unverified),
+            agent: L.t("clibadge_label_codex"), open: { _ in }, clear: { _ in }), height: 200)
+        let title = L.t("native_ios_ask_strip_title", "Codex", "2")
+        XCTAssertTrue(title.hasPrefix("Codex ") && title.contains(" 2 "), "both locales name the agent, then the count")
+    }
+
     func testRenderKeyStatesToPNG() async throws {
         let directory = URL(fileURLWithPath: "/private/tmp/claude-501/-Users-kai-osthoff-githubrepos-shepherd/36c6a6cb-46a0-4781-99da-a39e745b0a43/scratchpad/ios-plan")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -667,8 +701,8 @@ final class IOSPlanTests: XCTestCase {
         askForm.otherChecked["1"] = true
         askForm.otherText["1"] = "Docs"
         try render("ask-form", IOSQuestionFormView(model: askForm, fixture: true, ask: ask, onSubmit: {}).padding(16), height: 900)
-        try render("ask-strip", IOSAskStrip(ask: ask, status: nil, open: { _ in }, clear: { _ in }), height: 120)
-        try render("ask-strip-mismatch", IOSAskStrip(ask: nil,
+        try render("ask-strip", IOSAskStrip(asks: [ask], status: nil, open: { _ in }, clear: { _ in }), height: 120)
+        try render("ask-strip-mismatch", IOSAskStrip(asks: [],
             status: .init(sessionID: "s1", toolUseID: "tu1", phase: .mismatch), open: { _ in }, clear: { _ in }), height: 120)
 
         var s = session()

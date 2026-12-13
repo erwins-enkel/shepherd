@@ -88,6 +88,9 @@ struct IOSTerminalPane<Surface: View>: View {
                 }
             }
             if !locked && allowsInput && model.showsReplyBar {
+                if let shortcut = model.codexQuestions {
+                    IOSCodexQuestionsButton(model: model, shortcut: shortcut)
+                }
                 if model.answersWithKeys {
                     IOSTerminalDialogBar(model: model, startTyping: { model.openWriting(focus: true) })
                 } else {

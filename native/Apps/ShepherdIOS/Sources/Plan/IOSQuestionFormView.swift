@@ -7,7 +7,7 @@ struct IOSQuestionFormView: View {
     var answered = false
     // ImageRenderer cannot draw UIKit text inputs. Render their current values in fixtures.
     var fixture = false
-    /// The AskUserQuestion it renders (#3166): headers and option descriptions. Its sheet
+    /// The question request it renders (#3166, #3566): headers and option descriptions. Its sheet
     /// submits directly through `onSubmit`, without the plan form's confirmation.
     var ask: PendingAsk? = nil
     var onSubmit: (() -> Void)? = nil
@@ -72,9 +72,9 @@ struct IOSQuestionFormView: View {
         }
     }
 
+    /// Matched by its stable id (Codex), else its index — the same id the form keys on.
     private func askQuestion(_ question: PlanQuestion) -> AskQuestion? {
-        guard let ask, let index = Int(question.id), ask.questions.indices.contains(index) else { return nil }
-        return ask.questions[index]
+        ask?.questions.enumerated().first { AskForm.questionID($1, at: $0) == question.id }?.element
     }
 
     private func optionDescription(_ question: PlanQuestion, _ index: Int) -> String? {
@@ -129,7 +129,7 @@ struct IOSQuestionFormView: View {
                 .background(SessionListStyle.panel)
                 .overlay { Rectangle().stroke(selected ? SessionListStyle.amber : SessionListStyle.line) }
             }
-            if model.allowsOther { other(question) }
+            if model.allowsOther(question) { other(question) }
         case .freeform:
             if fixture {
                 Text(verbatim: model.freeform[question.id, default: ""].isEmpty

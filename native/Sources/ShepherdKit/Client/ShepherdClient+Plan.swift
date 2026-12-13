@@ -56,6 +56,7 @@ extension Components.Schemas.PlanSummaryCode: OpenEnum {}
 extension Components.Schemas.CalloutTone: OpenEnum {}
 extension Components.Schemas.FileTreeChange: OpenEnum {}
 extension Components.Schemas.QuestionKind: OpenEnum {}
+extension Components.Schemas.AskQuestion.KindPayload: OpenEnum {}
 extension Components.Schemas.PlanReviewTrigger: OpenEnum {}
 extension Components.Schemas.PlanQuotaStatus: OpenEnum {}
 

@@ -9873,5 +9873,8 @@
   "native_compose_shape_engine_effect": "Changing the CLI or model ends this round. Shape again to use the new engine.",
   "native_compose_shape_engine_info": "About the shaping engine",
   "native_ios_gh_deny_hint": "Deny this request without granting the extra GitHub permission.",
-  "native_ios_clearmerged_preview_failed": "Shepherd couldn't check {servers} for running processes, so background processes from these sessions may survive."
+  "native_ios_clearmerged_preview_failed": "Shepherd couldn't check {servers} for running processes, so background processes from these sessions may survive.",
+  "native_ios_ask_strip_title": "{agent} is asking {count} question(s)",
+  "native_ios_codex_questions_open": "Open questions · {key}",
+  "native_ios_codex_questions_open_a11y": "Open the Codex questions in the terminal"
 }

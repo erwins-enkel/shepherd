@@ -75,3 +75,43 @@ public enum ShapeProgress {
         ])
     }
 }
+
+/// Forward-compatible copy for a round's optional verdict (web: new-task/shape.ts).
+public enum ShapeVerdictCopy {
+    public static func style(_ verdict: Components.Schemas.ShapeVerdict?) -> Components.Schemas.ShapeStyleKnown? {
+        verdict?.style.known
+    }
+
+    public static func label(_ style: Components.Schemas.ShapeStyleKnown) -> String {
+        switch style {
+        case .prescribing: L.t("shape_verdict_prescribing")
+        case .describing: L.t("shape_verdict_describing")
+        }
+    }
+
+    public static func missing(_ verdict: Components.Schemas.ShapeVerdict?) -> [Components.Schemas.ShapeMissingKnown] {
+        let known = Set(verdict?.missing.compactMap(\.known) ?? [])
+        return [.symptom, .outcome, .acceptance].filter { known.contains($0) }
+    }
+
+    public static func missingLine(_ verdict: Components.Schemas.ShapeVerdict?) -> String? {
+        guard let verdict else { return nil }
+        if verdict.missing.isEmpty { return L.t("shape_verdict_complete") }
+        let labels = missing(verdict).map { item in
+            switch item {
+            case .symptom: L.t("shape_verdict_missing_symptom")
+            case .outcome: L.t("shape_verdict_missing_outcome")
+            case .acceptance: L.t("shape_verdict_missing_acceptance")
+            }
+        }
+        return labels.isEmpty ? nil : L.t("shape_verdict_missing", labels.joined(separator: " · "))
+    }
+
+    public static var explanation: RemoteExplanation {
+        RemoteExplanation(title: L.t("shape_verdict_tip_title"), summary: L.t("shape_verdict_tip_summary"), sections: [
+            .init(label: L.t("shape_verdict_prescribing"), text: L.t("shape_verdict_tip_prescribing")),
+            .init(label: L.t("shape_verdict_describing"), text: L.t("shape_verdict_tip_describing")),
+            .init(label: L.t("shape_verdict_tip_missing_label"), text: L.t("shape_verdict_tip_missing")),
+        ])
+    }
+}

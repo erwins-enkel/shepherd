@@ -11,6 +11,28 @@ struct ShepherdClientComposeTests {
         return try ShepherdClient(profile: profile, credentials: credentials, urlSession: server.urlSession())
     }
 
+    @Test(.timeLimit(.minutes(1))) func shapeHintDecodesKnownAndFailsOpenForEveryOtherResponse() async throws {
+        let server = FakeShepherdServer()
+        defer { server.tearDown() }
+        let client = try makeClient(server)
+        for (status, body, expected) in [
+            (200, #"{"hint":"prescribing"}"#, true),
+            (200, #"{"hint":null}"#, false),
+            (200, #"{"hint":"future"}"#, false),
+            (200, #"{"hint":42}"#, false),
+            (400, #"{"error":"invalid prompt"}"#, false),
+            (401, #"{"error":"unauthorized"}"#, false),
+            (503, #"{"error":"unavailable"}"#, false),
+        ] {
+            server.stub("POST", "/api/shape/hint", status: status, json: Data(body.utf8))
+            #expect(await client.shapeHint(prompt: "Names a fix first") == expected)
+        }
+        let payload = try #require(server.requests().first?.body)
+        #expect(try JSONSerialization.jsonObject(with: payload) as? [String: String] == ["prompt": "Names a fix first"])
+        let cancelled = Task { withUnsafeCurrentTask { $0?.cancel() }; return await client.shapeHint(prompt: "cancelled") }
+        #expect(await cancelled.value == false)
+    }
+
     @Test func spawnProgressDecodesUnknownCurrentAndCompletedPhases() throws {
         let data = Data(#"{"spawnId":"s","phase":"future-current","startedAt":0,"completed":[{"phase":"future-completed","ms":12}]}"#.utf8)
         let frame = try JSONDecoder().decode(Components.Schemas.SpawnProgressEvent.self, from: data)

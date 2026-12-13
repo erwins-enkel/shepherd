@@ -268,6 +268,63 @@ final class IOSComposeTests: XCTestCase {
         }
         print("shape renders: \(directory.path)")
     }
+    func testPromptCoachObserverFollowsPromptAndShapeAvailability() async throws {
+        let (app, store, model) = try fixture()
+        try await store.bootstrap()
+        let text = "Change the cache function to use Redis for every request"
+        model.prompt = text
+        let voice = DictationController(engine: FakeDictationEngine(), getText: { model.prompt }, setText: { model.prompt = $0 })
+        let host = UIHostingController(rootView: IOSComposeContent(app: app, store: store, activation: 0,
+            model: model, voice: voice, fixtureCurrent: { true }).environment(app))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = host; window.makeKeyAndVisible()
+        host.view.frame = window.bounds; host.view.layoutIfNeeded()
+        defer { window.isHidden = true; window.rootViewController = nil; model.teardown(); voice.teardown() }
+        func waitForHint(_ visible: Bool) async throws {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(10))
+            while model.coaching.visible != visible, ContinuousClock.now < deadline {
+                host.view.setNeedsLayout(); host.view.layoutIfNeeded()
+                await Task.yield()
+            }
+            XCTAssertEqual(model.coaching.visible, visible)
+        }
+        try await waitForHint(true)
+        XCTAssertEqual(model.prompt, text)
+        model.setMode(.research)
+        try await waitForHint(false)
+        model.setMode(.code)
+        try await waitForHint(true)
+        model.repoPath = ""
+        try await waitForHint(false)
+        model.repoPath = "/fixtures/shepherd"
+        try await waitForHint(true)
+        await model.startShaping()
+        try await waitForHint(false)
+        model.prompt = "short"
+        try await waitForHint(false)
+        XCTAssertEqual(model.prompt, "short")
+    }
+
+    func testPromptCoachHintRendersAtAccessibilitySizesWithoutEditingPrompt() throws {
+        let (_, _, model) = try fixture()
+        defer { model.teardown() }
+        let original = model.prompt
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("ios-prompt-coach", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for (size, name) in [(DynamicTypeSize.large, "large"), (.accessibility3, "ax3"), (.accessibility5, "ax5")] {
+            let renderer = ImageRenderer(content: IOSPromptCoachHint(explain: { _ in })
+                .environment(\.dynamicTypeSize, size)
+                .padding(12).frame(width: 390).fixedSize(horizontal: false, vertical: true).background(Color.black))
+            renderer.scale = 2
+            let image = try XCTUnwrap(renderer.uiImage)
+            XCTAssertGreaterThan(image.size.height, 44)
+            try XCTUnwrap(image.pngData()).write(to: directory.appendingPathComponent("hint-\(name).png"))
+        }
+        XCTAssertEqual(model.prompt, original)
+        XCTAssertEqual(PromptCoachModel.explanation.sections.count, 3)
+        print("prompt coach renders: \(directory.path)")
+    }
+
     func testRenderApprovedComposerStates() async throws {
         let directory = URL(fileURLWithPath: "/private/tmp/claude-501/-Users-kai-osthoff-githubrepos-shepherd/36c6a6cb-46a0-4781-99da-a39e745b0a43/scratchpad/ios-compose/")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

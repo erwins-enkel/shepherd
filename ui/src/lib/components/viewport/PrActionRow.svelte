@@ -3,7 +3,7 @@
   import { replySession, reviewPr, setPrDraftState, setReadyToMerge } from "#lib/api.js";
   import { checksCleared } from "#lib/checks-cleared.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
-  import { relativeTimeAgo } from "#lib/format.js";
+  import { canResume, relativeTimeAgo } from "#lib/format.js";
   import { getLocale } from "#lib/i18n.js";
   import { clock } from "#lib/now.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -139,15 +139,19 @@
   const autopilot = $derived(
     session.autopilotEnabled ?? repoConfig.isAutopilotEnabled(session.repoPath),
   );
+  const live = $derived(agentLive(session, liveness));
   const step = $derived(
     prNextStep({
       kind,
       autopilot,
       criticReviewing: reviewing,
-      live: agentLive(session, liveness),
+      live,
+      resumable: canResume(session, liveness),
     }),
   );
-  let sendState = $state<"idle" | "sending" | "sent">("idle");
+  // `resuming`: a resume-first send to a stopped agent, fixed at the click — the resume flips the
+  // session to running mid-flight, which must not swap the label back.
+  let sendState = $state<"idle" | "sending" | "resuming" | "sent">("idle");
   let sentTimer: ReturnType<typeof setTimeout> | undefined;
 
   // An isolated session's merge landed on the base its repo's checkout tracks, so tearing it down
@@ -171,7 +175,9 @@
                 : {
                     title: nextActionLabel(step.action),
                     summary: nextActionSummary(step.action, updatesLocal),
-                    sections: [],
+                    sections: step.resume
+                      ? [{ label: m.prrow_tip_resume_label(), text: m.prrow_tip_resume_body() }]
+                      : [],
                   },
           stopClickPropagation: false,
         },
@@ -189,8 +195,8 @@
     const text = nextStepSteer(step.action, git, base);
     if (!text) return;
     const id = session.id;
-    sendState = "sending";
-    const reply = replySession(id, text);
+    sendState = step.resume && !live ? "resuming" : "sending";
+    const reply = step.resume ? replySession(id, text, { resume: true }) : replySession(id, text);
     onsent?.(
       text,
       reply.then(
@@ -532,12 +538,16 @@
           class="gbtn primary"
           type="button"
           aria-disabled={step.mode === "locked" || sendState !== "idle" ? "true" : undefined}
-          aria-busy={sendState === "sending" ? "true" : undefined}
+          aria-busy={sendState === "sending" || sendState === "resuming" ? "true" : undefined}
           use:statusTip={sendState === "idle" ? stepTip : null}
           use:coachTarget={"pr-merge-row"}
           onclick={onStep}
         >
-          {sendState === "sent" ? m.prrow_sent() : nextActionLabel(step.action, updatesLocal)}
+          {sendState === "sent"
+            ? m.prrow_sent()
+            : sendState === "resuming"
+              ? m.prrow_resuming()
+              : nextActionLabel(step.action, updatesLocal)}
         </button>
       {:else}
         <button

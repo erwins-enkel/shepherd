@@ -4315,6 +4315,9 @@ components:
         text:
           type: string
           description: Operator free text, delivered verbatim to the agent pane.
+        resume:
+          type: boolean
+          description: Resume a stopped session that has a conversation first, then deliver. A live agent is steered without a resume.
     SessionReplyResult:
       type: object
       additionalProperties: false
@@ -15800,7 +15803,7 @@ paths:
           type: string
     post:
       operationId: replySession
-      description: Steer a running session with operator free text. The text is delivered to the session's live agent pane. An unknown id, an unreachable herdr, or a dead pane is 404 — a normal outcome for a caller whose session list is a tick stale.
+      description: Steer a running session with operator free text. The text is delivered to the session's live agent pane; with `resume`, a stopped session that has a conversation is resumed first. An unknown id, an unreachable herdr, or a dead pane that is not (or cannot be) resumed is 404 — a normal outcome for a caller whose session list is a tick stale.
       requestBody:
         required: true
         content:
@@ -15823,7 +15826,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          description: Unknown id, or the session has no live agent pane.
+          description: Unknown id, or the session has no live agent pane and was not resumed.
           content:
             application/json:
               schema:

@@ -14,7 +14,9 @@ const mergePrFn = vi.fn();
 const reviewPrFn = vi.fn(async () => "started" as "started" | "skipped" | "error");
 const setReadyToMergeFn = vi.fn(async () => {});
 const setPrDraftStateFn = vi.fn();
-const replySessionFn = vi.fn<(id: string, text: string) => Promise<void>>(async () => {});
+const replySessionFn = vi.fn<
+  (id: string, text: string, opts?: { resume?: boolean }) => Promise<void>
+>(async () => {});
 vi.mock("#lib/api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("#lib/api.js")>();
   return {
@@ -1182,11 +1184,57 @@ describe("PrActionRow — next step (#3541)", () => {
     expect(primary(h2).getAttribute("aria-disabled")).toBeNull();
   });
 
-  it("agent not live (husk, shelved, done): locked with its reason, nothing sent", async () => {
+  it("agent stopped but resumable (husk, shelved, done): one click resumes first, then steers", async () => {
     for (const [s, liveness] of [
       [session(), "husk"],
       [session({ shelved: true }), undefined],
       [session({ status: "done" }), undefined],
+    ] as const) {
+      replySessionFn.mockClear();
+      let release!: () => void;
+      replySessionFn.mockImplementationOnce(() => new Promise<void>((r) => (release = r)));
+      const h = host();
+      const screen = await render(PrActionRow, {
+        target: h,
+        props: { session: s, git: red, status: s.status, liveness },
+      });
+      const b = primary(h);
+      expect(b.getAttribute("aria-disabled")).toBeNull();
+      expect(b.textContent?.trim()).toBe(m.prrow_fix_ci());
+      expect(b.getAttribute("aria-description") ?? "").toContain(m.prrow_tip_resume_body());
+      b.click();
+      await expect.poll(() => primary(h).textContent?.trim()).toBe(m.prrow_resuming());
+      expect(primary(h).getAttribute("aria-busy")).toBe("true");
+      expect(replySessionFn).toHaveBeenCalledExactlyOnceWith("sess-A", expect.any(String), {
+        resume: true,
+      });
+      release();
+      await expect.poll(() => primary(h).textContent?.trim()).toBe(m.prrow_sent());
+      await screen.unmount();
+    }
+  });
+
+  it("an unshelved idle Claude session with no liveness: Rebase asks the server to resume", async () => {
+    const h = host();
+    await render(PrActionRow, {
+      target: h,
+      props: { session: session(), git: behind, status: "idle" },
+    });
+    const b = primary(h);
+    expect(b.getAttribute("aria-disabled")).toBeNull();
+    b.click();
+    await expect.poll(() => replySessionFn.mock.calls.length).toBe(1);
+    expect(replySessionFn.mock.calls[0]).toEqual([
+      "sess-A",
+      rebaseSteer("main", false),
+      { resume: true },
+    ]);
+  });
+
+  it("agent stopped and not resumable: locked with its reason, nothing sent", async () => {
+    for (const [s, liveness] of [
+      [session({ status: "done", claudeSessionId: "" }), undefined],
+      [session({ status: "running" }), "husk"],
     ] as const) {
       const h = host();
       const screen = await render(PrActionRow, {

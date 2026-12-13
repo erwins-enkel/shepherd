@@ -9610,20 +9610,26 @@ export class SessionService {
    * is resumed before delivery because Codex exits after each turn; this includes a shell-only pane
    * that herdr still lists, which must be force-resumed instead of receiving the answer as shell
    * input. An uninspectable listed pane is rejected rather than risking shell input. Dead Claude
-   * panes remain rejected; Codex resume requires a pinned conversation in either checkout mode. The
-   * injection itself lives in steerWithEpicNotice, shared with broadcast() so both operator
-   * free-text channels behave identically.
+   * panes remain rejected unless `opts.resume` asks for the same resume-first delivery (the PR
+   * row's Rebase / Fix CI on a stopped agent); either provider's resume requires a pinned
+   * conversation in either checkout mode. The injection itself lives in steerWithEpicNotice, shared
+   * with broadcast() so both operator free-text channels behave identically.
    *
    * `signalPayload` (default = `text`) lets a caller whose `text` is a Shepherd-composed wrapper
    * record the operator's RAW words in the `reply` signal instead — the same reason the epic notice
    * rides the PTY only: the recorded steer history must never carry Shepherd's own boilerplate.
    * Used by the task-amendment channel (#2225); every other caller omits it.
    */
-  operatorReply(id: string, text: string, signalPayload: string = text): Promise<boolean> {
+  operatorReply(
+    id: string,
+    text: string,
+    signalPayload: string = text,
+    opts: { resume?: boolean } = {},
+  ): Promise<boolean> {
     return this.#steer(id, false, () =>
       this.deps.store.get(id)?.operatorAssistant
-        ? this.serializeAssistant(() => this.operatorReplyNow(id, text, signalPayload))
-        : this.operatorReplyNow(id, text, signalPayload),
+        ? this.serializeAssistant(() => this.operatorReplyNow(id, text, signalPayload, opts))
+        : this.operatorReplyNow(id, text, signalPayload, opts),
     );
   }
 
@@ -9631,6 +9637,7 @@ export class SessionService {
     id: string,
     text: string,
     signalPayload: string,
+    opts: { resume?: boolean },
   ): Promise<boolean> {
     const submittedAt = Date.now();
     const s = this.deps.store.get(id);
@@ -9640,7 +9647,8 @@ export class SessionService {
     if (prepared === null) return false;
     text = prepared;
     const resumable =
-      ((s.agentProvider ?? "claude") === "codex" || isUsagePaused(s)) && this.hasConversation(s);
+      ((s.agentProvider ?? "claude") === "codex" || isUsagePaused(s) || opts.resume === true) &&
+      this.hasConversation(s);
     const target = await this.operatorReplyTarget(id, resumable);
     if (!target) return false;
     const paneAlive = !!target.agent && !target.forceResume;

@@ -9886,5 +9886,10 @@
   "native_ios_claudereview_tip_fallback_label": "Commits without the check",
   "native_ios_claudereview_tip_fallback": "Code Review runs once per PR or may not be installed. Commits without its check still get the Critic once CI is green.",
   "native_ios_claudereview_tip_requires_label": "Requirements",
-  "native_ios_claudereview_tip_requires": "Off by default. Works only while the Critic is on. A Draft sign-off by the Critic alone can't be combined with it; use Human or Human or Critic."
+  "native_ios_claudereview_tip_requires": "Off by default. Works only while the Critic is on. A Draft sign-off by the Critic alone can't be combined with it; use Human or Human or Critic.",
+  "prrow_resuming": "Resuming…",
+  "prrow_tip_resume_label": "Stopped agent",
+  "prrow_tip_resume_body": "If the agent is no longer running, Shepherd resumes the session first, then sends this steer.",
+  "feat_pr_step_auto_resume_title": "Rebase and Fix CI resume a stopped agent",
+  "feat_pr_step_auto_resume_body": "“Rebase” and “Fix CI” in the PR row no longer wait for you to resume a stopped session. One click resumes it first, then sends the steer."
 }

@@ -9886,5 +9886,10 @@
   "native_ios_claudereview_tip_fallback_label": "Commits ohne den Check",
   "native_ios_claudereview_tip_fallback": "Code Review läuft nur einmal pro PR oder ist nicht installiert. Commits ohne seinen Check bekommen weiterhin den Kritiker, sobald die CI grün ist.",
   "native_ios_claudereview_tip_requires_label": "Voraussetzungen",
-  "native_ios_claudereview_tip_requires": "Standardmäßig aus. Funktioniert nur, solange der Kritiker an ist. Eine Draft-Freigabe allein durch den Kritiker lässt sich damit nicht kombinieren; nutze „Mensch“ oder „Mensch oder Kritiker“."
+  "native_ios_claudereview_tip_requires": "Standardmäßig aus. Funktioniert nur, solange der Kritiker an ist. Eine Draft-Freigabe allein durch den Kritiker lässt sich damit nicht kombinieren; nutze „Mensch“ oder „Mensch oder Kritiker“.",
+  "prrow_resuming": "Setzt fort …",
+  "prrow_tip_resume_label": "Gestoppter Agent",
+  "prrow_tip_resume_body": "Läuft der Agent nicht mehr, setzt Shepherd die Sitzung zuerst fort und schickt dann diesen Steer.",
+  "feat_pr_step_auto_resume_title": "Rebase und CI-Reparatur setzen gestoppte Agenten fort",
+  "feat_pr_step_auto_resume_body": "„Rebase lassen“ und „CI reparieren lassen“ in der PR-Zeile warten nicht mehr darauf, dass du eine gestoppte Sitzung fortsetzt. Ein Klick setzt sie zuerst fort und schickt dann den Steer."
 }

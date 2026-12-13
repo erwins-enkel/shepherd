@@ -13381,6 +13381,9 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPlanTests.swift\",\"IOSPlanTests\",\"testPlanApprovalStripShowsTheExitPlanModePlanAsPlainTextOverTheTerminal() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testAutoFixCopyNamesEveryCauseOptionAndUnknownCode() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testAutoFixAppliesOnlyEnabledWaysUndoesVerbatimAndDropsStaleAnswers() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testRenderAutoFixCardInTheRunCard() async throws\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testRenderAutoFixCardInTheRunCard() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testRowHaltBelongsOnlyToItsRepoAndParentAndNamesEveryCause() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testRowHaltReadsTheWaysOutOnlyForItsOwnEpicAndFixesThroughTheSharedFlow() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testRenderRowHaltOnTheHeaderAndItsFixSheet() async throws\"]"
   ]
 }

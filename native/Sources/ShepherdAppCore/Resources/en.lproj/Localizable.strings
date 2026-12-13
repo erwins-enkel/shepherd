@@ -563,6 +563,11 @@
 "epic_autofix_scope_host" = "HOST";
 "epic_autofix_scope_repo" = "REPO";
 "epic_autofix_scope_run" = "RUN";
+"epic_autofix_short_backend" = "bubblewrap is missing.";
+"epic_autofix_short_egress" = "The egress backend is missing.";
+"epic_autofix_short_interactive" = "Sandbox Standard is interactive only.";
+"epic_autofix_short_other" = "A setting holds it.";
+"epic_autofix_short_provider" = "%1$@ needs Trusted.";
 "epic_autofix_title_autonomous_only" = "Autonomous sandbox only";
 "epic_autofix_title_sandbox" = "Sandbox %1$@";
 "epic_autofix_unavailable" = "That way is no longer available — the choices were refreshed.";
@@ -612,6 +617,9 @@
 "epic_provider_inherit" = "inherit";
 "epic_provider_label" = "CLI";
 "epic_role_leading" = "leads";
+"epic_row_fix" = "Fix";
+"epic_row_fix_title" = "So #%1$@ runs on its own";
+"epic_row_halt_lead" = "Nothing starts on its own.";
 "epic_rowhold_agent_what" = "Agent stuck";
 "epic_rowhold_approval_text" = "of #%1$@.";
 "epic_rowhold_approval_what" = "Waiting for your approval";
@@ -1582,6 +1590,7 @@
 "native_ios_epic_paused" = "paused";
 "native_ios_epic_remaining" = "~%1$@ left once resumed";
 "native_ios_epic_resume" = "Resume";
+"native_ios_epic_row_halt_details" = "Details";
 "native_ios_epic_session_unavailable" = "This session is no longer in the current list.";
 "native_ios_epic_settings" = "Epic settings";
 "native_ios_epic_since" = "for %1$@";

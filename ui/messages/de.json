@@ -9899,5 +9899,6 @@
   "newtask_submit_on": "Auf {machine} starten",
   "feat_default_task_machine_title": "Standardrechner pro Repo wählen",
   "feat_default_task_machine_body": "Wähle in den Repo-Einstellungen unter Agent-Umgebung den bevorzugten Rechner für neue Aufgaben. Ist er offline, sucht Shepherd einen verfügbaren Rechner und behält deine Einstellung.",
-  "native_ios_epic_autofix_read_only": "Korrekturen lassen sich nicht anwenden, solange diese Ansicht schreibgeschützt, offline oder inaktiv ist."
+  "native_ios_epic_autofix_read_only": "Korrekturen lassen sich nicht anwenden, solange diese Ansicht schreibgeschützt, offline oder inaktiv ist.",
+  "native_ios_epic_row_halt_details": "Details"
 }

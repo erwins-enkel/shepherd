@@ -310,6 +310,48 @@ final class IOSEpicGroupingTests: XCTestCase {
         XCTAssertNotEqual(group.fingerprint, moved.fingerprint)
     }
 
+    func testRowHaltBelongsOnlyToItsRepoAndParentAndNamesEveryCause() throws {
+        func drain(repo: String = "/repos/calendar", parent: Int? = 193, reason: String?, detail: String? = "codex") throws -> DrainStatus {
+            let json: [String: Any] = ["repoPath": repo, "enabled": true, "paused": reason != nil, "reason": reason as Any? ?? NSNull(),
+                "detail": detail as Any? ?? NSNull(), "queued": 0, "inFlight": 0, "max": 1, "epicParent": parent as Any? ?? NSNull()]
+            return try JSONDecoder().decode(DrainStatus.self, from: JSONSerialization.data(withJSONObject: json))
+        }
+        let halt = try XCTUnwrap(IOSEpicHalt(try drain(reason: "sandbox_provider_unconfined"), repo: "/repos/calendar", parent: 193))
+        XCTAssertEqual(halt, IOSEpicHalt(try drain(reason: "sandbox_provider_unconfined"), repo: "/repos/calendar", parent: 193))
+        for reason in IOSEpicHalt.reasons {
+            XCTAssertNotNil(IOSEpicHalt(try drain(reason: reason), repo: "/repos/calendar", parent: 193), reason)
+        }
+        XCTAssertNil(IOSEpicHalt(try drain(reason: "sandbox_interactive"), repo: "/repos/calendar", parent: 194), "Another epic's halt")
+        XCTAssertNil(IOSEpicHalt(try drain(repo: "/repos/shop", reason: "sandbox_interactive"), repo: "/repos/calendar", parent: 193),
+            "Another repo's drain with the same parent number")
+        XCTAssertNil(IOSEpicHalt(try drain(parent: nil, reason: "sandbox_interactive"), repo: "/repos/calendar", parent: 193))
+        XCTAssertNil(IOSEpicHalt(try drain(reason: "epic_claim_orphaned"), repo: "/repos/calendar", parent: 193), "Not a sandbox hold")
+        XCTAssertNil(IOSEpicHalt(try drain(reason: nil), repo: "/repos/calendar", parent: 193))
+        XCTAssertNil(IOSEpicHalt(nil, repo: "/repos/calendar", parent: 193))
+
+        // Before the model answers, the drain's own hold names the cause; there is no button yet.
+        XCTAssertEqual(IOSEpicRowHaltCopy.line(halt, blockers: nil), L.t("epic_autofix_short_provider", L.t("agent_provider_codex")))
+        XCTAssertNil(IOSEpicRowHaltCopy.button(nil))
+        XCTAssertNil(IOSEpicRowHaltCopy.line(nil, blockers: nil))
+        func model(_ causes: String, _ options: String) throws -> EpicAutoBlockers {
+            try JSONDecoder().decode(EpicAutoBlockers.self, from: Data(#"{"agentProvider":"codex","causes":\#(causes),"options":\#(options),"preselect":null}"#.utf8))
+        }
+        let causes = #"[{"code":"sandbox_interactive","scope":"repo","detail":"standard"},{"code":"sandbox_backend_unavailable","scope":"host","detail":"autonomous"},{"code":"sandbox_future","scope":"planet","detail":"x"}]"#
+        let fixable = try model(causes, #"[{"id":"trusted","changes":{"sandboxProfile":"trusted"},"enabled":true,"checks":[]}]"#)
+        XCTAssertEqual(IOSEpicRowHaltCopy.line(halt, blockers: fixable), [L.t("epic_autofix_short_interactive"),
+            L.t("epic_autofix_short_backend"), L.t("epic_autofix_short_other")].joined(separator: " "))
+        XCTAssertEqual(IOSEpicRowHaltCopy.button(fixable), L.t("epic_row_fix"))
+        // A host cause no setting fixes still opens, to explain it.
+        let hostOnly = try model(#"[{"code":"sandbox_backend_unavailable","scope":"host","detail":"autonomous"}]"#,
+            #"[{"id":"autonomous","changes":{"sandboxProfile":"autonomous"},"enabled":false,"why":"bwrap","checks":[{"id":"bwrap","ok":false}]}]"#)
+        XCTAssertEqual(IOSEpicRowHaltCopy.button(hostOnly), L.t("native_ios_epic_row_halt_details"))
+        XCTAssertEqual(IOSEpicRowHaltCopy.button(try model(causes, "[]")), L.t("native_ios_epic_row_halt_details"))
+        // A fix just cleared the model while the drain catches up: the line goes.
+        let cleared = try model("[]", "[]")
+        XCTAssertNil(IOSEpicRowHaltCopy.line(halt, blockers: cleared))
+        XCTAssertNil(IOSEpicRowHaltCopy.button(cleared))
+    }
+
     func testFingerprintFollowsOpeningAndReplacingPRWithoutAStageChange() {
         let profile = profile("pr")
         let member = session("a", parent: 100, issue: 101)

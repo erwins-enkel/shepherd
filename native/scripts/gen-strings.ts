@@ -3456,6 +3456,19 @@ export const KEYS_IOS_EPIC_AUTOFIX: readonly string[] = [
   "tooltip_autofix_scope_repo_body",
 ];
 
+// iOS epic row halt: the halt line and Fix sheet on the epic group row (#4343).
+export const KEYS_IOS_EPIC_ROW_HALT: readonly string[] = [
+  "epic_autofix_short_backend",
+  "epic_autofix_short_egress",
+  "epic_autofix_short_interactive",
+  "epic_autofix_short_other",
+  "epic_autofix_short_provider",
+  "epic_row_fix",
+  "epic_row_fix_title",
+  "epic_row_halt_lead",
+  "native_ios_epic_row_halt_details",
+];
+
 /** iOS sub-agent roster with task names in the Activity tab (#4291). Keep alphabetical. */
 export const KEYS_IOS_SUBAGENTS: readonly string[] = [
   "subagent_status_done",
@@ -3749,6 +3762,7 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_PROGRESS_STRIP,
   ...KEYS_IOS_PLAN_APPROVAL,
   ...KEYS_IOS_EPIC_AUTOFIX,
+  ...KEYS_IOS_EPIC_ROW_HALT,
 ];
 
 /**

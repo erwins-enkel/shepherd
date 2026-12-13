@@ -760,6 +760,97 @@ final class IOSEpicControlTests: XCTestCase {
             applied: .init(summary: L.t("epic_autofix_done_cli", L.t("agent_provider_claude")), undo: .init(json: Data("{}".utf8)))).padding(16),
             name: "epic-autofix-applied-dark", contains: [L.t("epic_autofix_undo")])
     }
+    func testRowHaltReadsTheWaysOutOnlyForItsOwnEpicAndFixesThroughTheSharedFlow() async throws {
+        let (hub, owner, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let epic = try fixture()
+        let directory = IOSEpicDirectory(readEpic: { _, _, _ in epic })
+        let held = try blockers(), clear = try blockers("[]", causes: "[]")
+        let undo = EpicAutoFixUndo(json: Data(#"{"sandboxProfile":"inherit"}"#.utf8))
+        var current: DrainStatus? = try drain(reason: "sandbox_interactive", detail: "standard")
+        var reads = 0, actions: [EpicAutoFixAction] = []
+        let control = IOSEpicControl(group: group, owner: owner, directory: directory,
+            readDrain: { _, _ in current },
+            readAutoFix: { _, path, parent in
+                XCTAssertEqual(path, group.repoPath); XCTAssertEqual(parent, 193)
+                reads += 1; return held
+            },
+            applyAutoFix: { _, _, _, action in
+                actions.append(action)
+                if case .restore = action { return .init(undo: undo, blockers: held) }
+                return .init(undo: undo, blockers: clear)
+            })
+        // The header's observation reads the hold alone — the row's Fix needs the model too.
+        await control.loadHold()
+        XCTAssertEqual(control.halt, IOSEpicHalt(current, repo: group.repoPath, parent: 193))
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(control.autoFix, held)
+        XCTAssertEqual(IOSEpicRowHaltCopy.button(control.autoFix), L.t("epic_row_fix"))
+        await control.loadHold()
+        XCTAssertEqual(reads, 1, "A known model is not reread for the same hold")
+
+        // The row's Fix applies through the detail's flow: the line goes, Undo stays.
+        await control.applyFix("trusted")
+        XCTAssertEqual(actions, [.option("trusted")])
+        XCTAssertNil(IOSEpicRowHaltCopy.line(control.halt, blockers: control.autoFix), "The cleared model hides the line")
+        XCTAssertNotNil(control.autoFixApplied)
+        await control.undoFix()
+        XCTAssertEqual(actions.last, .restore(undo))
+        XCTAssertNotNil(IOSEpicRowHaltCopy.line(control.halt, blockers: control.autoFix))
+
+        // Read-only and a switched server keep the line but never write.
+        owner.liveRequestAudit = ReadOnlyRequestAudit()
+        XCTAssertFalse(control.writable)
+        await control.applyFix("trusted")
+        XCTAssertEqual(actions.count, 2, "Read-only launches never apply from the row")
+        owner.liveRequestAudit = nil
+
+        // Another epic's sandbox hold in the same repo is not this row's.
+        current = try JSONDecoder().decode(DrainStatus.self, from: JSONSerialization.data(withJSONObject: [
+            "repoPath": "/repos/calendar", "enabled": true, "paused": true, "reason": "sandbox_interactive",
+            "detail": "standard", "queued": 0, "inFlight": 0, "max": 1, "epicParent": 194] as [String: Any]))
+        await control.loadHold()
+        XCTAssertNil(control.halt)
+        XCTAssertNil(IOSEpicRowHaltCopy.line(control.halt, blockers: control.autoFix))
+
+        hub.disconnect(group.profile.id)
+        await control.applyFix("trusted")
+        XCTAssertEqual(actions.count, 2, "A switched server never receives the write")
+    }
+    func testRenderRowHaltOnTheHeaderAndItsFixSheet() async throws {
+        let (hub, owner, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let epic = try fixture(), digest = EpicDigest(epic), model = try blockers()
+        let directory = IOSEpicDirectory(readEpic: { _, _, _ in epic })
+        directory.accept(epic, group: group, owner: owner)
+        let control = IOSEpicControl(group: group, owner: owner, directory: directory,
+            readDrain: { _, _ in try self.drain(reason: "sandbox_provider_unconfined", detail: "codex") },
+            readAutoFix: { _, _, _ in model })
+        await control.loadHold()
+        XCTAssertNotNil(control.halt)
+        let header = VStack {
+            IOSEpicGroupHeader(group: group, summary: nil, digest: digest, collapsed: true, now: 13_920_000,
+                toggle: {}, open: {}, control: control).padding(.horizontal, 10)
+            Spacer()
+        }.background(SessionListStyle.background)
+        try await render(header, name: "epic-row-halt-herd-dark",
+            contains: [L.t("epic_row_halt_lead"), L.t("epic_autofix_short_backend"), L.t("epic_row_fix")])
+        // A small display stacks Fix under the causes instead of clipping them.
+        let small = VStack {
+            IOSEpicGroupHeader(group: group, summary: nil, digest: digest, collapsed: true, now: 13_920_000,
+                toggle: {}, open: {}, control: control).padding(.horizontal, 10)
+            Spacer()
+        }.background(SessionListStyle.background).dynamicTypeSize(.accessibility1)
+        try await render(small, name: "epic-row-halt-herd-large-type-dark", contains: [L.t("epic_row_fix")], height: 1200)
+        XCTAssertTrue(IOSEpicGroupHeader(group: group, summary: nil, digest: digest, collapsed: true, toggle: {}, control: control)
+            .accessibilityValue.contains(L.t("epic_row_halt_lead")), "VoiceOver hears the halt on the collapsed row")
+        try await render(IOSEpicRowHaltSheet(control: control), name: "epic-row-halt-sheet-dark",
+            contains: [L.t("epic_autofix_head_none"), L.t("epic_autofix_apply")], height: 1500)
+        owner.liveRequestAudit = ReadOnlyRequestAudit()
+        try await render(IOSEpicRowHaltSheet(control: control), name: "epic-row-halt-sheet-read-only-dark",
+            contains: [L.t("epic_autofix_head_none")], height: 1500)
+        owner.liveRequestAudit = nil
+    }
     private func until(_ condition: () -> Bool) async {
         let deadline = ContinuousClock.now.advanced(by: .seconds(15))
         while !condition(), ContinuousClock.now < deadline { await Task.yield() }

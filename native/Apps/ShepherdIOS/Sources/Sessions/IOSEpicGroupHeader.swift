@@ -16,6 +16,8 @@ struct IOSEpicGroupHeader: View {
     var control: IOSEpicControl? = nil
     /// Opens one of this server's sessions — the one a stuck-agent hold names.
     var openSession: ((String) -> Void)? = nil
+    /// #4343: the row's Fix sheet is up.
+    @State private var fixing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -69,6 +71,10 @@ struct IOSEpicGroupHeader: View {
                     }.padding(.leading, 44)
                 }
             }
+            if let control, let text = IOSEpicRowHaltCopy.line(control.halt, blockers: control.autoFix) {
+                IOSEpicRowHalt(parent: group.parentNumber, text: text, button: IOSEpicRowHaltCopy.button(control.autoFix),
+                    open: { fixing = true }).padding(.leading, 44)
+            }
             if let control, let hold = control.hold {
                 IOSEpicHoldLine(hold: hold, writable: control.writable, busy: control.busy,
                     perform: { action in Task { await control.resolve(action) } }, open: openSession)
@@ -83,6 +89,8 @@ struct IOSEpicGroupHeader: View {
         .overlay(alignment: .top) { Rectangle().fill(SessionListStyle.epicRail).frame(height: 1) }
         .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 10))
         .listRowBackground(SessionListStyle.background).listRowSeparator(.hidden)
+        // On the header, not the halt line: the sheet stays up with Undo after the fix clears it.
+        .sheet(isPresented: $fixing) { if let control { IOSEpicRowHaltSheet(control: control) } }
     }
 
     private func machineLine(_ remote: RemoteEpic) -> some View {
@@ -179,7 +187,9 @@ struct IOSEpicGroupHeader: View {
                 ?? RemoteSessionCopy.stateLabel($0.connection) }, digest?.epic.parentTitle ?? summary?.parentTitle, badgeText,
             digest.flatMap { IOSEpicCopy.runChip($0.epic, held: held) },
             digest.flatMap { IOSEpicCopy.clock($0.epic, now: now) }, digest.flatMap(IOSEpicCopy.stage),
-            control?.hold.map { "\($0.what) \($0.text)" }, sessionlessStatus]
+            control?.hold.map { "\($0.what) \($0.text)" },
+            control.flatMap { IOSEpicRowHaltCopy.line($0.halt, blockers: $0.autoFix) }.map { L.t("epic_row_halt_lead") + " " + $0 },
+            sessionlessStatus]
             .compactMap { $0 }
         return (details + cues).joined(separator: ", ")
     }

@@ -44,6 +44,9 @@ final class IOSEpicControl {
     /// The fix applied here, until Undo.
     var autoFixApplied: IOSEpicAppliedFix?
     var autoFixError: String?
+    /// #4343: the drain's sandbox, CLI or host hold on THIS epic (repo and parent match); nil
+    /// otherwise. The list row names it and opens the same fix as the detail.
+    var halt: IOSEpicHalt?
     private var pendingStart: Components.Schemas.EpicRunPatch?
     var current: Bool { owner.activationGeneration == activation && owner.store === store && store != nil && owner.activeProfile?.id == group.profile.id }
     var writable: Bool { current && owner.liveRequestAudit == nil }
@@ -154,7 +157,10 @@ final class IOSEpicControl {
         do { drain = try await readDrain(store.client, group.repoPath) } catch { return }
         guard current else { return }
         hold = IOSEpicHold(drain, parent: group.parentNumber)
+        halt = IOSEpicHalt(drain, repo: group.repoPath, parent: group.parentNumber)
         autoFixHold = drain.map { [$0.reason ?? "", $0.detail ?? ""].joined(separator: "|") }
+        // The row's Fix needs the server's ways out before the detail ever opens.
+        if halt != nil, autoFix == nil { await loadAutoFix() }
     }
     /// Releases the claim only while this epic still reports it (the web asks first, so does the
     /// caller), then rereads the hold and the graph. A refusal stays visible.
@@ -219,6 +225,7 @@ final class IOSEpicControl {
             if case .unknown(let name, let payload) = event, name == "drain:status", let payload,
                let drain = try? JSONDecoder().decode(DrainStatus.self, from: payload), drain.repoPath == group.repoPath {
                 hold = IOSEpicHold(drain, parent: group.parentNumber)
+                halt = IOSEpicHalt(drain, repo: group.repoPath, parent: group.parentNumber)
                 let autoFixKey = [drain.reason ?? "", drain.detail ?? ""].joined(separator: "|")
                 if autoFixKey != autoFixHold {
                     // Never await inside the event loop: the tap buffers only the newest events.

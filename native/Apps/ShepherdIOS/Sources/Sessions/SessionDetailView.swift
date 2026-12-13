@@ -43,8 +43,8 @@ struct SessionDetailView: View {
         .onDisappear { chat.attachments?.teardown(); chat.attachments = nil; IOSChatModel.release(chatKey) }
         .sheet(item: $steerDraft) { draft in steerEditor(draft) }
         .sheet(isPresented: askPresented) { askSheet }
-        .onAppear { configureGesture(); askFlow.sync(ask: ask) }
-        .onChange(of: ask?.toolUseId) { _, _ in askFlow.sync(ask: ask) }
+        .onAppear { configureGesture(); askFlow.sync(asks: asks) }
+        .onChange(of: asks.map(\.toolUseId)) { _, _ in askFlow.sync(asks: asks) }
         .onChange(of: sizeClass) { _, _ in configureGesture() }
         .task(id: scenePhase == .active ? app.extension(ActionsModel.self).map(ObjectIdentifier.init) : nil) {
             guard scenePhase == .active else { return }
@@ -121,28 +121,33 @@ struct SessionDetailView: View {
         { [chat, terminal] steer in await chat.echoSteer(steer.text) { await terminal.sendSteer(steer.text) } }
     }
 
-    // MARK: - AskUserQuestion (#3166)
+    // MARK: - Question requests (#3166, #3566)
 
-    /// The open AskUserQuestion dialog on this session's block. Absent without hooks.
-    private var ask: PendingAsk? {
-        (app.extension(SidebarModel.self)?.block(for: session.id) ?? app.store?.blocks[session.id])?.ask
+    /// Every open Claude or Codex question request on this session's block. Empty without hooks.
+    private var asks: [PendingAsk] {
+        AskForm.requests(app.extension(SidebarModel.self)?.block(for: session.id) ?? app.store?.blocks[session.id])
+    }
+
+    /// The request whose sheet is open.
+    private var presentedAsk: PendingAsk? {
+        askFlow.presentedID.flatMap { id in asks.first { $0.toolUseId == id } }
     }
 
     private var askPresented: Binding<Bool> {
         // Read-only launches never answer; the strip stays hidden there too.
-        Binding(get: { [askFlow, ask, app] in
-                    app.allowsTerminalInput && ask != nil && askFlow.presentedID == ask?.toolUseId },
+        Binding(get: { [app] in app.allowsTerminalInput && presentedAsk != nil },
                 set: { [askFlow] shown in if !shown { askFlow.dismiss() } })
     }
 
     @ViewBuilder private var askSheet: some View {
-        if let ask {
-            IOSAskSheet(ask: ask, model: askFlow.form(sessionID: session.id, ask: ask), submit: submitAsk)
+        if let ask = presentedAsk {
+            IOSAskSheet(ask: ask, model: askFlow.form(sessionID: session.id, ask: ask),
+                warning: askFlow.warning(for: ask.toolUseId), submit: { submitAsk(ask) })
         }
     }
 
-    private func submitAsk() {
-        guard let ask, let client = app.store?.client else { return }
+    private func submitAsk(_ ask: PendingAsk) {
+        guard let client = app.store?.client else { return }
         Task { [askFlow, session] in
             await askFlow.submit(sessionID: session.id, ask: ask, writer: .live(client: client))
         }
@@ -150,8 +155,10 @@ struct SessionDetailView: View {
 
     private var askStrip: AnyView? {
         let status = askFlow.status?.sessionID == session.id ? askFlow.status : nil
-        guard app.allowsTerminalInput, ask != nil || status != nil else { return nil }
-        return AnyView(IOSAskStrip(ask: ask, status: status,
+        let open = askFlow.openAsks(asks)
+        guard app.allowsTerminalInput, !open.isEmpty || status != nil else { return nil }
+        return AnyView(IOSAskStrip(asks: open, status: status,
+            agent: L.t(session.agentProvider == .codex ? "clibadge_label_codex" : "clibadge_label_claude"),
             open: { [askFlow] in askFlow.reopen($0) }, clear: { [askFlow] in askFlow.clearStatus(toolUseID: $0) }))
     }
 

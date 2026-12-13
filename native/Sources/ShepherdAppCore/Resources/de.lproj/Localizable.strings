@@ -47,10 +47,9 @@
 "artifactrow_pr_menu_show" = "Artefakt im Chat zeigen";
 "artifactrow_show_in_chat" = "Im Chat zeigen";
 "ask_banner_answer" = "Beantworten";
-"ask_banner_title" = "Claude stellt %1$@ Frage(n)";
+"ask_center_title" = "Offene Fragen";
 "ask_dialog_hint" = "Deine Antwort wird ins Terminal getippt. Die Frage bleibt dort ebenfalls offen — wer zuerst antwortet, gewinnt.";
 "ask_dialog_submit" = "Im Terminal antworten";
-"ask_dialog_title" = "Claude fragt";
 "ask_result_failed" = "Antworten fehlgeschlagen — die Frage ist evtl. schon geschlossen. Bitte im Terminal prüfen.";
 "ask_result_mismatch" = "Die angekommene Antwort weicht von deiner Auswahl ab — bitte im Terminal prüfen.";
 "ask_result_sending" = "Antwort wird ins Terminal getippt…";
@@ -1382,6 +1381,7 @@
 "native_ios_artifact_open" = "Öffnen";
 "native_ios_artifact_open_hint" = "Öffnet claude.ai außerhalb der App.";
 "native_ios_artifact_share" = "Teilen …";
+"native_ios_ask_strip_title" = "%1$@ stellt %2$@ Frage(n)";
 "native_ios_attachment_camera" = "Foto aufnehmen";
 "native_ios_attachment_camera_usage" = "Shepherd verwendet die Kamera für Fotoanhänge und zum Scannen von QR-Codes, um dich mit deinem Server zu verbinden.";
 "native_ios_attachment_files" = "Datei wählen";
@@ -1394,6 +1394,8 @@
 "native_ios_chat_steer_failed" = "Steer nicht gesendet. Tippe ihn erneut an, um es noch einmal zu versuchen.";
 "native_ios_chat_unavailable" = "Kein Gesprächsprotokoll verfügbar. Öffne das Terminal, um die Sitzung zu sehen.";
 "native_ios_clearmerged_preview_failed" = "Shepherd konnte %1$@ nicht auf laufende Prozesse prüfen. Hintergrundprozesse dieser Sessions laufen daher möglicherweise weiter.";
+"native_ios_codex_questions_open" = "Fragen öffnen · %1$@";
+"native_ios_codex_questions_open_a11y" = "Codex-Fragen im Terminal öffnen";
 "native_ios_connecting" = "Verbinde…";
 "native_ios_detail_branch" = "Branch";
 "native_ios_detail_info" = "Info";

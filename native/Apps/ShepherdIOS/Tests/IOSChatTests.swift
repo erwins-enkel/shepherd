@@ -326,16 +326,16 @@ final class IOSChatTests: XCTestCase {
         let ask = PendingAsk(toolUseId: "remote-question", questions: [])
         var current = true
         await model.poll(fetch: { self.empty }, running: { false }, isCurrent: { current },
-            fetchAsk: { ask }, wait: { _ in current = false })
-        XCTAssertEqual(model.ask?.toolUseId, "remote-question")
+            fetchAsks: { [ask] }, wait: { _ in current = false })
+        XCTAssertEqual(model.asks.map(\.toolUseId), ["remote-question"])
         current = true
         await model.poll(fetch: { self.empty }, running: { false }, isCurrent: { current },
-            fetchAsk: { current = false; return nil })
-        XCTAssertEqual(model.ask?.toolUseId, "remote-question")
+            fetchAsks: { current = false; return [] })
+        XCTAssertEqual(model.asks.map(\.toolUseId), ["remote-question"])
         current = true
         await model.poll(fetch: { self.empty }, running: { false }, isCurrent: { current },
-            fetchAsk: { nil }, wait: { _ in current = false })
-        XCTAssertNil(model.ask)
+            fetchAsks: { [] }, wait: { _ in current = false })
+        XCTAssertTrue(model.asks.isEmpty)
     }
 
     func testChatIsFirstDefaultAndMarkdownKeepsBlockStructure() {

@@ -13207,7 +13207,11 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/EpicFlowTests.swift\",\"CoreSeamTests.EpicFlowTests\",\"drainSettlesListOncePerSessionAndFillInWhatGroupingLacks() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"currentHeadCriticErrorLocksMerge() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/MergeRowRulesTests.swift\",\"CoreSeamTests.MergeRowRulesTests\",\"criticErrorFactShowsTheServerRetry() throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CompletedEpicsTests.swift\",\"CoreSeamTests.CompletedEpicsBandTests\",\"bandFoldsAwayOnlyWhileNothingWaitsOnTheOperator() throws\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/CompletedEpicsTests.swift\",\"CoreSeamTests.CompletedEpicsBandTests\",\"bandFoldsAwayOnlyWhileNothingWaitsOnTheOperator() throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/AskAnswerFlowTests.swift\",\"CoreSeamTests.AskAnswerFlowTests\",\"mapsCodexQuestionsWithStableIDsKindsAndOtherPerQuestion() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/AskAnswerFlowTests.swift\",\"CoreSeamTests.AskAnswerFlowTests\",\"readsEveryRequestAndFallsBackToTheOlderSingleAsk()\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/AskAnswerFlowTests.swift\",\"CoreSeamTests.AskAnswerFlowTests\",\"answersSeveralRequestsAndOffersOnlyUnconfirmedOnesAgain() async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/AskAnswerFlowTests.swift\",\"CoreSeamTests.AskAnswerFlowTests\",\"aSecondAnswerNeitherUnlocksNorDropsTheFirstOnesDelivery() async\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionListPresentationTests.swift\",\"IOSSessionListPresentationTests\",\"testClaudeShipBadgeFollowsThePrAndTurnsAmberWhileApprovalsWait() throws\"]",
@@ -13328,6 +13332,8 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSClearMergedCautionTests.swift\",\"IOSClearMergedCautionTests\",\"testOnlyTheChosenRowsBlindMachineIsNamed() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSClearMergedCautionTests.swift\",\"IOSClearMergedCautionTests\",\"testBlindHostCautionsWithoutClaimingZeroLeftovers() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSClearMergedCautionTests.swift\",\"IOSClearMergedCautionTests\",\"testUnansweredMachineAndFailedPreviewAreNamedNeverReadAsSafe() throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSClearMergedCautionTests.swift\",\"IOSClearMergedCautionTests\",\"testOlderServerWithoutPerMachineDetailFallsBackToTheOverallFlag() throws\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSClearMergedCautionTests.swift\",\"IOSClearMergedCautionTests\",\"testOlderServerWithoutPerMachineDetailFallsBackToTheOverallFlag() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testCodexQuestionFooterOffersTheKeyItNames()\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPlanTests.swift\",\"IOSPlanTests\",\"testCodexRequestsKeepQuestionIDsOtherRulesAndEveryOpenRequest() throws\"]"
   ]
 }

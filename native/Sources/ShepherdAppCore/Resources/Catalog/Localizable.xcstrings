@@ -840,20 +840,19 @@
         }
       }
     },
-    "ask_banner_title": {
-      "comment": "%1$@ = count",
+    "ask_center_title": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude stellt %1$@ Frage(n)"
+            "value": "Offene Fragen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude is asking %1$@ question(s)"
+            "value": "Open questions"
           }
         }
       }
@@ -888,23 +887,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Answer in terminal"
-          }
-        }
-      }
-    },
-    "ask_dialog_title": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude fragt"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude is asking"
           }
         }
       }
@@ -23781,6 +23763,24 @@
         }
       }
     },
+    "native_ios_ask_strip_title": {
+      "comment": "%1$@ = agent, %2$@ = count",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ stellt %2$@ Frage(n)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is asking %2$@ question(s)"
+          }
+        }
+      }
+    },
     "native_ios_attachment_camera": {
       "extractionState": "manual",
       "localizations": {
@@ -23983,6 +23983,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shepherd couldn't check %1$@ for running processes, so background processes from these sessions may survive."
+          }
+        }
+      }
+    },
+    "native_ios_codex_questions_open": {
+      "comment": "%1$@ = key",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen öffnen · %1$@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open questions · %1$@"
+          }
+        }
+      }
+    },
+    "native_ios_codex_questions_open_a11y": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex-Fragen im Terminal öffnen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the Codex questions in the terminal"
           }
         }
       }

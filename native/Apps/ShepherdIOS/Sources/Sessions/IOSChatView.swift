@@ -34,7 +34,8 @@ struct IOSChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             if remote && canWrite {
-                IOSAskStrip(ask: model.ask, status: askFlow.status,
+                IOSAskStrip(asks: askFlow.openAsks(model.asks), status: askFlow.status,
+                    agent: L.t(session.agentProvider == .codex ? "clibadge_label_codex" : "clibadge_label_claude"),
                     open: { askFlow.reopen($0) }, clear: { askFlow.clearStatus(toolUseID: $0) })
             }
             IOSChatContent(model: model, allowsInput: canWrite, send: send, steerChips: steerChips,
@@ -63,7 +64,7 @@ struct IOSChatView: View {
                 await model.poll(fetch: { try await store.client.messages(sessionID: session.id) },
                     running: { (remote ? store.remoteSession(id: session.id) : store.session(id: session.id))?.status.known == .running },
                     isCurrent: { isCurrent && connected && app.store === store && app.activationGeneration == generation },
-                    fetchAsk: remote ? { try await store.client.blocks(host: session.host?.instanceId)[session.id]?.ask } : nil)
+                    fetchAsks: remote ? { AskForm.requests(try await store.client.blocks(host: session.host?.instanceId)[session.id]) } : nil)
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase != .active, let voice = model.dictation?.voice else { return }
@@ -71,12 +72,13 @@ struct IOSChatView: View {
             }
             .onChange(of: allowsInput) { _, allowed in if !allowed { model.stopDictation() } }
             .onChange(of: connected) { _, connected in if !connected { model.stopDictation() } }
-            .onChange(of: model.ask?.toolUseId) { _, _ in askFlow.sync(ask: model.ask) }
-            .onAppear { askFlow.sync(ask: model.ask) }
-            .sheet(isPresented: Binding(get: { remote && canWrite && model.ask != nil && askFlow.presentedID == model.ask?.toolUseId },
+            .onChange(of: model.asks.map(\.toolUseId)) { _, _ in askFlow.sync(asks: model.asks) }
+            .onAppear { askFlow.sync(asks: model.asks) }
+            .sheet(isPresented: Binding(get: { remote && canWrite && presentedAsk != nil },
                 set: { if !$0 { askFlow.dismiss() } })) {
-                if let ask = model.ask {
-                    IOSAskSheet(ask: ask, model: askFlow.form(sessionID: session.id, ask: ask), submit: submitAsk)
+                if let ask = presentedAsk {
+                    IOSAskSheet(ask: ask, model: askFlow.form(sessionID: session.id, ask: ask),
+                        warning: askFlow.warning(for: ask.toolUseId), submit: { submitAsk(ask) })
                 }
             }
             .onDisappear { model.stopDictation(); model.clearReveal() }
@@ -92,8 +94,13 @@ struct IOSChatView: View {
         }
     }
 
-    private func submitAsk() {
-        guard canWrite, let ask = model.ask, let client = app.store?.client else { return }
+    /// The request whose sheet is open.
+    private var presentedAsk: PendingAsk? {
+        askFlow.presentedID.flatMap { id in model.asks.first { $0.toolUseId == id } }
+    }
+
+    private func submitAsk(_ ask: PendingAsk) {
+        guard canWrite, let client = app.store?.client else { return }
         Task { await askFlow.submit(sessionID: session.id, ask: ask, writer: .live(client: client)) }
     }
 

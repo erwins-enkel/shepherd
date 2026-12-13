@@ -784,6 +784,26 @@ final class IOSTerminalTests: XCTestCase {
         XCTAssertTrue(IOSTerminalDialog.isOpen([footer] + (1...14).map { "output \($0)" } + ["", "   "]))
     }
 
+    func testCodexQuestionFooterOffersTheKeyItNames() {
+        let shift = IOSCodexQuestions.shortcut(["Working…", "? 2 questions · 18s\r", " shift+← to answer  "])
+        XCTAssertEqual(shift, .init(sequence: "\u{1b}[1;2D", keycap: "Shift + ←"))
+        XCTAssertEqual(IOSCodexQuestions.shortcut(["? 1 question", "Alt + ↑ to answer"])?.sequence, "\u{1b}[1;3A")
+        // A mention in the conversation, or one footer line alone, never lights the button.
+        XCTAssertNil(IOSCodexQuestions.shortcut(["Press shift+← to answer the 2 questions"]))
+        XCTAssertNil(IOSCodexQuestions.shortcut(["? 2 questions · 18s", "output"]))
+        XCTAssertNil(IOSCodexQuestions.shortcut(["shift+← to answer"]))
+
+        let pty = IOSFixturePTY()
+        let session = TerminalSessionModel(sessionID: "fixture", reply: { _ in }, makeAttachment: { _, _ in pty })
+        let presentation = IOSTerminalPresentation(session: session, reply: { _ in })
+        presentation.screenChanged(["? 2 questions", "shift+← to answer"])
+        XCTAssertEqual(presentation.codexQuestions?.keycap, "Shift + ←")
+        XCTAssertFalse(presentation.dialogOpen, "the footer is not a Claude dialog: the reply bar stays")
+        presentation.screenChanged(["❯ "])
+        XCTAssertNil(presentation.codexQuestions)
+        XCTAssertTrue(L.t("native_ios_codex_questions_open", "Shift + ←").hasSuffix(" · Shift + ←"))
+    }
+
     func testSelectedOptionCaretMarksAFooterlessDialog() {
         // AskUserQuestion's review screen ends at its last option: no key-hint footer.
         let review = ["←  ☒ Höhe  ☒ Leiste  ✔ Submit  →", "Review your answers",

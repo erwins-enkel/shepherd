@@ -1,3 +1,4 @@
+import Foundation
 import ShepherdAppCore
 import SwiftUI
 
@@ -24,6 +25,51 @@ enum IOSTerminalDialog {
                 return footerHints.contains { lower.contains($0) }
                     || row.range(of: selectedOption, options: .regularExpression) != nil
             }
+    }
+}
+
+/// Codex's live question footer ("? 2 questions · 18s" over "shift+← to answer", older builds
+/// "alt+↑ to answer"), mirroring `codexQuestionsKey` in ui/src/lib/codexQuestionsAffordance.ts.
+/// Only the paired footer lines authorize the shortcut; a mention in the conversation does not.
+enum IOSCodexQuestions {
+    struct Shortcut: Equatable {
+        let sequence: String
+        let keycap: String
+    }
+
+    private static let footer = try! NSRegularExpression(
+        pattern: #"^\s*\?\s+[1-9]\d*\s+questions?(?:\s*·\s*[^\r\n]+)?\s*\r?\n\s*(alt\s*\+\s*↑|shift\s*\+\s*←)\s+to\s+answer[^\S\r\n]*$"#,
+        options: [.caseInsensitive, .anchorsMatchLines])
+
+    static func shortcut(_ rows: [String]) -> Shortcut? {
+        let screen = rows.joined(separator: "\n")
+        guard let match = footer.firstMatch(in: screen, range: NSRange(screen.startIndex..., in: screen)),
+              let range = Range(match.range(at: 1), in: screen) else { return nil }
+        return screen[range].lowercased().hasPrefix("alt")
+            ? Shortcut(sequence: "\u{1b}[1;3A", keycap: "Alt + ↑")
+            : Shortcut(sequence: "\u{1b}[1;2D", keycap: "Shift + ←")
+    }
+}
+
+/// Opens Codex's question picker in the terminal with the key its footer names (#3566).
+struct IOSCodexQuestionsButton: View {
+    let model: IOSTerminalPresentation
+    let shortcut: IOSCodexQuestions.Shortcut
+
+    var body: some View {
+        Button { model.sendSequence(shortcut.sequence) } label: {
+            Text(verbatim: L.t("native_ios_codex_questions_open", shortcut.keycap))
+                .font(.system(.callout, design: .monospaced))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .overlay(Rectangle().stroke(IOSTerminalStyle.line))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).foregroundStyle(IOSTerminalStyle.amber)
+        .disabled(!model.canSendInput)
+        .padding(.horizontal, 10).padding(.top, 6)
+        .background(IOSTerminalStyle.panel)
+        .accessibilityLabel(L.t("native_ios_codex_questions_open_a11y"))
+        .accessibilityIdentifier("terminal-codex-questions")
     }
 }
 

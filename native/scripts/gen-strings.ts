@@ -1583,15 +1583,17 @@ export const KEYS_IOS_CHAT: readonly string[] = [
 /** Phone AskUserQuestion sheet and its strip above the terminal (#3166). */
 export const KEYS_IOS_ASK: readonly string[] = [
   "ask_banner_answer",
-  "ask_banner_title",
+  "ask_center_title",
   "ask_dialog_hint",
   "ask_dialog_submit",
-  "ask_dialog_title",
   "ask_result_failed",
   "ask_result_mismatch",
   "ask_result_sending",
   "ask_result_unverified",
   "ask_result_verified",
+  "native_ios_ask_strip_title",
+  "native_ios_codex_questions_open",
+  "native_ios_codex_questions_open_a11y",
   "qform_other",
   "qform_other_placeholder",
 ];

@@ -43,7 +43,7 @@ final class IOSChatModel {
     private var pollGeneration = 0
     var dictation: IOSDictationSession?
     var attachments: AttachmentModel?
-    var ask: PendingAsk?
+    var asks: [PendingAsk] = []
     let askFlow = AskAnswerFlow()
 
     var entries: [ChatTimeline.Entry] { ChatTimeline.entries(data?.messages ?? []) }
@@ -102,7 +102,7 @@ final class IOSChatModel {
     }
 
     func poll(fetch: () async throws -> SessionMessages, running: () -> Bool,
-              isCurrent: () -> Bool, fetchAsk: (() async throws -> PendingAsk?)? = nil,
+              isCurrent: () -> Bool, fetchAsks: (() async throws -> [PendingAsk])? = nil,
               wait: (Int) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) async {
         pollGeneration += 1
         let generation = pollGeneration
@@ -111,10 +111,10 @@ final class IOSChatModel {
             do {
                 let result = try await fetch()
                 guard !Task.isCancelled, isCurrent(), generation == pollGeneration else { return }
-                if let fetchAsk {
-                    let question = try await fetchAsk()
+                if let fetchAsks {
+                    let questions = try await fetchAsks()
                     guard !Task.isCancelled, isCurrent(), generation == pollGeneration else { return }
-                    ask = question
+                    asks = questions
                 }
                 data = result
                 pending = ChatTimeline.settle(pending, entries: entries)

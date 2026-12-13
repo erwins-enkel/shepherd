@@ -2,9 +2,16 @@ import SwiftUI
 import ShepherdAppCore
 import ShepherdKit
 
+extension EnvironmentValues {
+    /// False on the detail tabs that share the inline actions but not the progress strip
+    /// (Activity, Info, Plan): the web shows it on Chat and Terminal only (`bottom-strip.ts`).
+    @Entry var iosShowsProgressStrip = true
+}
+
 /// Review, CI and full auto-merge progress above Chat and Terminal (#4289, web #3911's bottom
 /// strip). Part of the inline actions, so both tabs show the same strip with the web's priority
-/// (`ProgressStripRules`). It sits in the layout above the content, never over the composer.
+/// (`ProgressStripRules`); the other tabs hide it via `iosShowsProgressStrip`. It sits in the
+/// layout above the content, never over the composer.
 struct IOSProgressStrip: View {
     let session: Session
     @Bindable var state: IOSSessionActionState
@@ -13,9 +20,10 @@ struct IOSProgressStrip: View {
     let reviewing: Bool
     let planReviewing: Bool
     let mergeCard: Bool
+    @Environment(\.iosShowsProgressStrip) private var shows
 
     var body: some View {
-        if session.status.known != .archived {
+        if shows, session.status.known != .archived {
             // The pulse strip's overdue verdict moves with the clock; follow it at the same pace.
             TimelineView(.periodic(from: .now, by: 15)) { context in
                 if let strip = strip(now: context.date) {

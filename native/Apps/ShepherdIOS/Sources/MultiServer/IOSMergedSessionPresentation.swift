@@ -27,6 +27,8 @@ enum IOSMergedSessionPresentation {
         var epics: [Epic] = []
         /// Reviews hidden by the Ready lens still affect the unfiltered top-bar tallies.
         var reviewing: Set<String> = []
+        /// Epic graphs led by this server’s connected machines.
+        var remoteEpics: [RemoteEpic] = []
     }
     struct Row: Identifiable {
         let profile: ServerProfile
@@ -132,6 +134,8 @@ enum IOSMergedSessionPresentation {
         /// Found through the repo's drain, with no child session listed here (#4072). It shows
         /// only once the loaded epic confirms a running or paused run (`IOSEpicDirectory`).
         var sessionless = false
+        /// Read-only graph from the machine that leads this epic.
+        var remote: RemoteEpic? = nil
         var repoName: String { (repoPath as NSString).lastPathComponent }
     }
     struct Snapshot {
@@ -305,11 +309,34 @@ enum IOSMergedSessionPresentation {
             mirrored[stage, default: []]
                 .append(Row(profile: source.profile, session: session, mirrored: true, stage: stage, status: status))
         }
+        // A connected server shows its own epics directly. Other machines' graphs are kept
+        // once across coordinators and scoped by project slug, never by their checkout paths.
+        let connectedInstances = Set(sources.compactMap(\.instanceID))
+        let slugs = Set(index.compactMap { repo -> String? in
+            guard let slug = repo.remoteSlug, !slug.isEmpty,
+                  repos.contains(repo.path) || repos.contains(repo.realPath) else { return nil }
+            return slug.lowercased()
+        }).union(repos.compactMap(MirroredRepoFilter.projectSlug))
+        func remoteKey(_ remote: RemoteEpic) -> String {
+            "remote:\(remote.host.instanceId):\(remote.epic.repoPath)#\(remote.epic.parentIssueNumber)"
+        }
+        var seenEpics: Set<String> = []
+        let remoteEpics = sources.flatMap { source in
+            source.remoteEpics.compactMap { remote -> (source: Source, remote: RemoteEpic)? in
+                guard !connectedInstances.contains(remote.host.instanceId),
+                      repos.isEmpty || remote.remoteSlug.map({ slugs.contains($0.lowercased()) }) == true,
+                      seenEpics.insert(remoteKey(remote)).inserted else { return nil }
+                return (source, remote)
+            }
+        }
         // A child the drain sent to another machine joins its epic's group on the server that leads
         // the epic once that machine confirms the start (#4285, the web's `sentIndex`): keyed by the
         // machine's instance ID and the session there, so a same-named session on another machine
         // never matches. Only an epic its repo's drain still leads (the web's `activeEpicKeys`).
-        struct Sent { let profile: ServerProfile; let repoPath: String; let parent: Int; let child: EpicChild }
+        struct Sent {
+            let profile: ServerProfile; let repoPath: String; let parent: Int; let child: EpicChild
+            var remote: RemoteEpic? = nil
+        }
         var sent: [String: Sent] = [:]
         for source in sources {
             for epic in source.epics where shown(epic.repoPath) && source.drain.contains(where: {
@@ -325,9 +352,23 @@ enum IOSMergedSessionPresentation {
                 }
             }
         }
-        /// The sent child a session on `instance` is, never an archived one.
+        // A child a connected machine's epic sent on to yet another machine joins that remote
+        // epic's group the same way (the web builds `sentIndex` over remote epics too).
+        for (source, remote) in remoteEpics {
+            for child in remote.epic.children {
+                guard let there = child.elsewhere, let id = there.sessionId else { continue }
+                let key = "\(there.host.instanceId)\u{1}\(id)"
+                if sent[key] == nil {
+                    sent[key] = Sent(profile: source.profile, repoPath: remote.epic.repoPath,
+                        parent: remote.epic.parentIssueNumber, child: child, remote: remote)
+                }
+            }
+        }
+        /// The sent child a session on `instance` is, never an archived or shelved one (the web's
+        /// `sentEpicOf`).
         func sentEpic(_ session: Session, on instance: String?) -> Sent? {
-            guard let instance, session.status.known != .archived else { return nil }
+            guard let instance, session.status.known != .archived,
+                  session.additionalProperties.value["shelved"] as? Bool != true else { return nil }
             return sent["\(instance)\u{1}\(session.id)"]
         }
         // A session whose own PR its loaded epic integrated for its child is merged work, not active
@@ -356,12 +397,19 @@ enum IOSMergedSessionPresentation {
                 host: open?.host ?? target.child.elsewhere?.host ?? row.session.host, settle: open?.reason)
             return true
         }
+        var remoteChildren: [String: (remote: RemoteEpic, child: EpicChild)] = [:]
+        for entry in remoteEpics {
+            for child in entry.remote.epic.children where child.number != entry.remote.epic.parentIssueNumber {
+                let key = "\(entry.remote.host.instanceId)\u{1}\(entry.remote.epic.repoPath)#\(child.number)"
+                if remoteChildren[key] == nil { remoteChildren[key] = (entry.remote, child) }
+            }
+        }
         var epics: [String: EpicGroup] = [:]
         func join(_ row: Row, profile: ServerProfile, repoPath: String, parent: Int, stage: HerdStage,
-                  status: SessionStatus?, pr: Int?) {
-            let key = "\(profile.id):\(repoPath)#\(parent)"
+                  status: SessionStatus?, pr: Int?, remote: RemoteEpic? = nil) {
+            let key = remote.map(remoteKey) ?? "\(profile.id):\(repoPath)#\(parent)"
             if epics[key] == nil {
-                epics[key] = EpicGroup(id: key, profile: profile, repoPath: repoPath, parentNumber: parent, rows: [])
+                epics[key] = EpicGroup(id: key, profile: profile, repoPath: repoPath, parentNumber: parent, rows: [], remote: remote)
             }
             epics[key]?.rows.append(row)
             epics[key]?.stages[row.session.id] = stage
@@ -408,7 +456,7 @@ enum IOSMergedSessionPresentation {
                 if let target = sentEpic(row.session, on: source?.instanceID) {
                     if integratedThere(row, target, git: source?.git[row.session.id]) { return true }
                     join(row, profile: target.profile, repoPath: target.repoPath, parent: target.parent,
-                        stage: stage, status: status, pr: pr)
+                        stage: stage, status: status, pr: pr, remote: target.remote)
                     return false
                 }
                 guard let parent = row.session.epicParent,
@@ -418,14 +466,27 @@ enum IOSMergedSessionPresentation {
                     stage: stage, status: status, pr: pr)
                 return false
             }
-            // A mirrored session joins only the epic that sent it there, staged by the PR state its
-            // machine reports; the others interleave by start time, the local order kept — the
-            // web's `joinMirrored`.
+            // Sent children take priority, then children of a remote epic. Other mirrored rows
+            // interleave by start time, keeping local order (web `joinMirrored`).
             if let remote = mirrored[stage]?.filter({ row in
-                guard let target = sentEpic(row.session, on: row.session.host?.instanceId) else { return true }
-                if integratedThere(row, target, git: row.session.git) { return true }
-                join(row, profile: target.profile, repoPath: target.repoPath, parent: target.parent,
-                    stage: stage, status: row.session.status, pr: row.session.git?.number)
+                let session = row.session
+                if let target = sentEpic(session, on: session.host?.instanceId) {
+                    if integratedThere(row, target, git: session.git) { return true }
+                    join(row, profile: target.profile, repoPath: target.repoPath, parent: target.parent,
+                        stage: stage, status: session.status, pr: session.git?.number, remote: target.remote)
+                    return false
+                }
+                guard session.status.known != .archived,
+                      session.additionalProperties.value["shelved"] as? Bool != true,
+                      let host = session.host, let issue = session.issueNumber,
+                      let target = remoteChildren["\(host.instanceId)\u{1}\(session.repoPath)#\(issue)"] else { return true }
+                if IntegratedChildNote.isIntegrated(target.child, git: session.git) {
+                    integrated[row.id] = .init(parentIssueNumber: target.remote.epic.parentIssueNumber, host: host, settle: nil)
+                    return true
+                }
+                join(row, profile: row.profile, repoPath: target.remote.epic.repoPath,
+                    parent: target.remote.epic.parentIssueNumber, stage: stage, status: session.status,
+                    pr: session.git?.number, remote: target.remote)
                 return false
             }), !remote.isEmpty {
                 var joined: [Row] = []
@@ -500,6 +561,38 @@ enum IOSMergedSessionPresentation {
                     sessionless.append(EpicGroup(id: key, profile: source.profile, repoPath: drain.repoPath,
                         parentNumber: parent, rows: [], sessionless: true))
                 }
+            }
+        }
+        if lens == .all, origin == nil, statusFilter == nil {
+            let listed = keptLive.map(\.session).filter { $0.status.known != .archived }
+            let listedIDs = Set(listed.compactMap { session in
+                session.host.map { "\($0.instanceId)\u{1}\(session.id)" }
+            }).union(sources.flatMap { source -> [String] in
+                guard let instance = source.instanceID else { return [] }
+                // Ownership removes a directly connected worker's mirrored copy. Its own
+                // listed session still proves a dispatched child has an agent elsewhere.
+                return source.sessions.filter {
+                    $0.status.known != .archived && shown($0.repoPath) && ownership.shows($0, from: source)
+                }.map { "\(instance)\u{1}\($0.id)" }
+            })
+            let listedIssues = Set(listed.compactMap { session -> String? in
+                guard let host = session.host, let issue = session.issueNumber else { return nil }
+                return "\(host.instanceId)\u{1}\(session.repoPath)#\(issue)"
+            })
+            for (source, remote) in remoteEpics {
+                let epic = remote.epic, key = remoteKey(remote)
+                guard epics[key] == nil,
+                      ["running", "paused"].contains(epic.run.status.rawValue),
+                      epic.children.isEmpty || !epic.children.allSatisfy({ $0.state.rawValue == "merged" }),
+                      !epic.children.contains(where: { child in
+                          if listedIssues.contains("\(remote.host.instanceId)\u{1}\(epic.repoPath)#\(child.number)") {
+                              return true
+                          }
+                          guard let there = child.elsewhere, let id = there.sessionId else { return false }
+                          return listedIDs.contains("\(there.host.instanceId)\u{1}\(id)")
+                      }) else { continue }
+                sessionless.append(EpicGroup(id: key, profile: source.profile, repoPath: epic.repoPath,
+                    parentNumber: epic.parentIssueNumber, rows: [], sessionless: true, remote: remote))
             }
         }
         let epicGroups = epics.values.sorted(by: byRepoThenParent) + sessionless.sorted(by: byRepoThenParent)
@@ -586,7 +679,8 @@ enum IOSMergedSessionPresentation {
                 reviewing: Set(sessions.filter {
                     app.extension(HerdSignals.self)?.isReviewing($0.id) == true
                         || app.extension(PlanModel.self)?.reviewing.contains($0.id) == true
-                }.map(\.id)))
+                }.map(\.id)),
+                remoteEpics: app.extension(IOSRemoteEpics.self)?.epics ?? [])
         }
     }
 }

@@ -5,6 +5,7 @@ import { isFableModel, modelAvailableForProvider } from "./provider-models";
 
 describe("modelGuidance", () => {
   it.each([
+    ["gpt-6.3-astra", "premium", "max", "$$$$", "GPT-6.3 Astra"],
     ["gpt-6.2-sol", "high", "strong", "$$$", "GPT-6.2 Sol"],
     ["gpt-6.2-astra", "premium", "max", "$$$$", "GPT-6.2 Astra"],
   ])(

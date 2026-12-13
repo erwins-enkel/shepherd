@@ -170,6 +170,7 @@ describe("modelForManualProviderChange (today's unconditional reset, preserved)"
 describe("Codex model-aware effort correction", () => {
   it.each([
     ["gpt-6-astra", "ultra", "ultra"],
+    ["gpt-6.3-astra", "ultra", "ultra"],
     ["gpt-6.2-sol", "ultra", "ultra"],
     ["gpt-6.2-astra", "ultra", "ultra"],
     ["gpt-5.6-sol", "ultra", "ultra"],

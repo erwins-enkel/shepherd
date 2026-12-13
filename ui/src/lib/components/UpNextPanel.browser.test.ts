@@ -603,10 +603,11 @@ describe("UpNextPanel provider picker", () => {
       .poll(() =>
         Array.from(model.options)
           .map((o) => o.value)
-          .slice(0, 11),
+          .slice(0, 12),
       )
       .toEqual([
         "default",
+        "gpt-6.3-astra",
         "gpt-6.2-sol",
         "gpt-6.2-astra",
         "gpt-6.1-sol",

@@ -256,12 +256,17 @@ test("reads every visible page for the latest Codex family using numeric version
 });
 
 test.each([
-  ["astra", "gpt-6.2-astra"],
-  ["terra", "gpt-6.1-terra"],
-  ["luna", "gpt-6-luna"],
+  ["astra", "gpt-6.3-astra", [{ model: "gpt-6.2-astra" }, { model: "gpt-6.3-astra" }]],
+  [
+    "astra",
+    "gpt-6.2-astra",
+    [{ model: "gpt-6.2-astra" }, { model: "gpt-6.3-astra", hidden: true }],
+  ],
+  ["terra", "gpt-6.1-terra", [{ model: "gpt-6.1-terra" }]],
+  ["luna", "gpt-6-luna", [{ model: "gpt-6-luna" }]],
 ] as const)(
-  "resolves the Codex %s family without selecting a hidden model",
-  async (family, model) => {
+  "resolves the Codex %s family to %s without selecting a hidden model",
+  async (family, model, models) => {
     const c =
       client(`require('node:readline').createInterface({input:process.stdin}).on('line', l => {
     const {id, method} = JSON.parse(l);
@@ -269,7 +274,7 @@ test.each([
     const responses = {
       "config/read": {config:{},layers:[]},
       "account/read": {account:{type:"chatgpt"}},
-      "model/list": {data:[{model:"gpt-999-${family}",hidden:true},{model:${JSON.stringify(model)}}]},
+      "model/list": {data:[{model:"gpt-999-${family}",hidden:true},...${JSON.stringify(models)}]},
     };
     console.log(JSON.stringify({id,result:responses[method] ?? {}}));
   });`);

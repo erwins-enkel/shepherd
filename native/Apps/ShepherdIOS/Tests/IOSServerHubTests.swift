@@ -110,25 +110,34 @@ final class IOSServerHubTests: XCTestCase {
         XCTAssertEqual(target.profileID, dead.id, "Offline servers remain explicitly selectable")
     }
 
-    private func settle(_ condition: () -> Bool) async {
+    private func settle(_ message: String = "Timed out waiting for condition",
+                        file: StaticString = #filePath, line: UInt = #line,
+                        _ condition: () -> Bool) async {
         let deadline = ContinuousClock.now.advanced(by: .seconds(15))
         while !condition(), ContinuousClock.now < deadline { await Task.yield() }
-        XCTAssertTrue(condition())
+        XCTAssertTrue(condition(), message, file: file, line: line)
     }
 
     func testImplicitFocusFallsBackWhenItsServerBecomesUnavailable() async throws {
         let (_, hub, a, b) = try fixture(restored: true)
         defer { stop(hub) }
         await hub.start(launch: try IOSLaunchEnvironment(configuration: .init()))
-        await settle { hub.connected.allSatisfy(hub.isLive) }
+        // The HTTP fixture's failing event sockets can move either store back to
+        // .connecting after bootstrap. Reconcile explicitly instead of depending
+        // on two independent reconnects publishing .live at the same time (#4498).
+        await settle("Both restored servers should become live") {
+            hub.refreshServers()
+            return hub.connected.allSatisfy(hub.isLive)
+        }
         XCTAssertEqual(hub.focusedID, a.id)
         IOSMultiServerFixtureTransport.setUnavailable(true, for: a.baseURL)
         // .live is published before bootstrap's coalesced refresh has unwound. A refresh
         // at that boundary can still join the successful initial read; drive the outage
-        // until a fresh read observes it before asserting the implicit focus fallback.
-        await settle {
+        // until a fresh read observes it, and the fallback server is live despite
+        // its own fixture socket retries, before asserting focus and compose routing.
+        await settle("Studio should become unavailable while Laptop remains live") {
             hub.refreshServers()
-            return hub.unavailableIDs.contains(a.id)
+            return hub.unavailableIDs.contains(a.id) && hub.models[b.id].map(hub.isLive) == true
         }
         XCTAssertEqual(hub.focusedID, b.id)
         XCTAssertEqual(IOSComposeTarget(hub: hub).profileID, b.id)

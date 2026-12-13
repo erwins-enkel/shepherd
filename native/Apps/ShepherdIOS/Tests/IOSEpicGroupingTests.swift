@@ -276,6 +276,17 @@ final class IOSEpicGroupingTests: XCTestCase {
         XCTAssertTrue(snapshot.groups.isEmpty)
     }
 
+    func testShelvedRemoteElsewhereChildStaysOutOfTheRemoteGroup() throws {
+        var coordinator = source(profile("coordinator"), active: [])
+        coordinator.remoteEpics = [try remoteEpic()]
+        var shelved = mirrored("sent-child", machine: "worker")
+        shelved.additionalProperties.value["shelved"] = true
+        coordinator.remote = [shelved]
+        let snapshot = IOSMergedSessionPresentation.merge([coordinator], selectedRepos: [])
+        XCTAssertTrue(snapshot.epicGroups.isEmpty, "A listed shelved child suppresses a sessionless duplicate")
+        XCTAssertEqual(snapshot.groups.flatMap(\.rows).map(\.session.id), ["sent-child"])
+    }
+
     func testRemoteSessionlessGroupHidesUnderStatusFilter() throws {
         var coordinator = source(profile("coordinator"), active: [])
         coordinator.remoteEpics = [try remoteEpic()]

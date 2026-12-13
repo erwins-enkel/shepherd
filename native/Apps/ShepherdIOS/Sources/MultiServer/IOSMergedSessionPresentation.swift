@@ -364,9 +364,11 @@ enum IOSMergedSessionPresentation {
                 }
             }
         }
-        /// The sent child a session on `instance` is, never an archived one.
+        /// The sent child a session on `instance` is, never an archived or shelved one (the web's
+        /// `sentEpicOf`).
         func sentEpic(_ session: Session, on instance: String?) -> Sent? {
-            guard let instance, session.status.known != .archived else { return nil }
+            guard let instance, session.status.known != .archived,
+                  session.additionalProperties.value["shelved"] as? Bool != true else { return nil }
             return sent["\(instance)\u{1}\(session.id)"]
         }
         // A session whose own PR its loaded epic integrated for its child is merged work, not active

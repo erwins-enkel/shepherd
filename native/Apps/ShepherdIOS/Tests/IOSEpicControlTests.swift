@@ -845,10 +845,10 @@ final class IOSEpicControlTests: XCTestCase {
         XCTAssertTrue(IOSEpicGroupHeader(group: group, summary: nil, digest: digest, collapsed: true, toggle: {}, control: control)
             .accessibilityValue.contains(L.t("epic_row_halt_lead")), "VoiceOver hears the halt on the collapsed row")
         try await render(IOSEpicRowHaltSheet(control: control), name: "epic-row-halt-sheet-dark",
-            contains: [L.t("epic_autofix_head_none"), L.t("epic_autofix_apply")], height: 1500)
+            contains: [L.t("epic_autofix_head_none"), L.t("epic_autofix_apply")], height: 2200)
         owner.liveRequestAudit = ReadOnlyRequestAudit()
         try await render(IOSEpicRowHaltSheet(control: control), name: "epic-row-halt-sheet-read-only-dark",
-            contains: [L.t("epic_autofix_head_none")], height: 1500)
+            contains: [L.t("epic_autofix_head_none")], height: 2200)
         owner.liveRequestAudit = nil
     }
     private func until(_ condition: () -> Bool) async {

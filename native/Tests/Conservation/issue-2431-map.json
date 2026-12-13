@@ -13334,6 +13334,9 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSClearMergedCautionTests.swift\",\"IOSClearMergedCautionTests\",\"testUnansweredMachineAndFailedPreviewAreNamedNeverReadAsSafe() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSClearMergedCautionTests.swift\",\"IOSClearMergedCautionTests\",\"testOlderServerWithoutPerMachineDetailFallsBackToTheOverallFlag() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSTerminalTests.swift\",\"IOSTerminalTests\",\"testCodexQuestionFooterOffersTheKeyItNames()\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPlanTests.swift\",\"IOSPlanTests\",\"testCodexRequestsKeepQuestionIDsOtherRulesAndEveryOpenRequest() throws\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPlanTests.swift\",\"IOSPlanTests\",\"testCodexRequestsKeepQuestionIDsOtherRulesAndEveryOpenRequest() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testClaudeReviewSwitchHidesOnOlderServersAndNamesItsLocks() throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testClaudeReviewWritesOnlyItsFieldAndDraftMovesACriticOnlySignoff() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSRepoSettingsTests.swift\",\"IOSRepoSettingsTests\",\"testMergeCardNamesOnlyTheClaudeCodeReviewWait() throws\"]"
   ]
 }

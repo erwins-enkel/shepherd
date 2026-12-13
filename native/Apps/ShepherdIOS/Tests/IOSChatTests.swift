@@ -230,6 +230,71 @@ final class IOSChatTests: XCTestCase {
         IOSChatModel.release(keyB)
     }
 
+    /// A saved steer (#4337) shows at once, leaves the draft alone and settles on the
+    /// server's echo without doubling.
+    func testSteerEchoesAtOnceAndSettlesOnServerEcho() async {
+        let model = IOSChatModel()
+        model.draft = "mein Entwurf"
+        var response: CheckedContinuation<Bool, Never>?
+        let task = Task { await model.echoSteer("Bitte rebasen", now: { 100_000 }) { await withCheckedContinuation { response = $0 } } }
+        await until { response != nil }
+        XCTAssertEqual(model.waiting.map(\.text), ["Bitte rebasen"])
+        XCTAssertEqual(model.steersInFlight, 1)
+        response?.resume(returning: true)
+        let sent = await task.value
+        XCTAssertTrue(sent)
+        XCTAssertEqual(model.draft, "mein Entwurf")
+        XCTAssertFalse(model.steerFailed)
+        var current = true
+        await model.poll(fetch: {
+            .init(messages: [.init(role: .init(value1: .user), text: "Bitte rebasen", ts: 101_000)],
+                awaitingInput: false, pendingQuestion: nil)
+        }, running: { false }, isCurrent: { current }, wait: { _ in current = false })
+        XCTAssertTrue(model.waiting.isEmpty)
+        XCTAssertEqual(model.rows.count, 1)
+        let blank = await model.echoSteer("  ") { XCTFail("blank steers never send"); return true }
+        XCTAssertFalse(blank)
+    }
+
+    /// A failed steer drops its echo and says so; the next attempt clears the error.
+    func testFailedSteerDropsItsEchoAndShowsTheError() async {
+        let model = IOSChatModel()
+        let failed = await model.echoSteer("Fix CI") { false }
+        XCTAssertFalse(failed)
+        XCTAssertTrue(model.pending.isEmpty)
+        XCTAssertTrue(model.steerFailed)
+        XCTAssertEqual(model.steersInFlight, 0)
+        let retried = await model.echoSteer("Fix CI") { true }
+        XCTAssertTrue(retried)
+        XCTAssertFalse(model.steerFailed)
+        XCTAssertEqual(model.waiting.map(\.text), ["Fix CI"])
+    }
+
+    /// A→B: a steer still in flight keeps A's chat, and its failure stays in A.
+    func testSteerInFlightStaysInItsSessionAcrossASwitch() async {
+        let keyA = IOSChatModel.key(profile: "p", host: nil, session: "steer-a")
+        let keyB = IOSChatModel.key(profile: "p", host: nil, session: "steer-b")
+        let a = IOSChatModel.model(for: keyA)
+        var response: CheckedContinuation<Bool, Never>?
+        let task = Task { await a.echoSteer("weiter") { await withCheckedContinuation { response = $0 } } }
+        await until { response != nil }
+        IOSChatModel.release(keyA)
+        XCTAssertTrue(IOSChatModel.model(for: keyA) === a)
+        let b = IOSChatModel.model(for: keyB)
+        XCTAssertTrue(b.waiting.isEmpty)
+        response?.resume(returning: false)
+        _ = await task.value
+        IOSChatModel.release(keyA)
+        XCTAssertTrue(IOSChatModel.model(for: keyA) === a)
+        XCTAssertTrue(a.steerFailed)
+        XCTAssertTrue(a.pending.isEmpty)
+        XCTAssertFalse(b.steerFailed)
+        a.draft = "x"
+        await a.send(isCurrent: { true }, reply: { _ in })
+        XCTAssertFalse(a.steerFailed)
+        IOSChatModel.release(keyB)
+    }
+
     func testRemoteQuestionsArePolledAndLateMachineResponsesAreDiscarded() async {
         let model = IOSChatModel()
         let ask = PendingAsk(toolUseId: "remote-question", questions: [])

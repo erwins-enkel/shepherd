@@ -1568,6 +1568,7 @@ export const KEYS_IOS_CHAT: readonly string[] = [
   "native_ios_chat_unavailable",
   "native_ios_chat_pending",
   "native_ios_chat_send_failed",
+  "native_ios_chat_steer_failed",
   "pulse_event_go",
   "pulse_event_plan_review",
   "pulse_event_ci_fix",

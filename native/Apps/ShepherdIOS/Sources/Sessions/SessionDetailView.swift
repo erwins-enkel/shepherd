@@ -68,7 +68,8 @@ struct SessionDetailView: View {
         IOSSessionDetailContent(session: session, model: model, terminal: terminal,
             allowsInput: app.allowsTerminalInput, fontSize: $fontSize,
             surface: terminalSurface,
-            chatSurface: AnyView(IOSChatView(session: session, detail: model, model: chat, allowsInput: app.allowsTerminalInput)),
+            chatSurface: AnyView(IOSChatView(session: session, detail: model, model: chat, allowsInput: app.allowsTerminalInput,
+                steerChips: steerChips)),
             planSurface: planSurface,
             planEntryLabel: planEntryLabel,
             planInitialEntry: planInitialEntry,
@@ -110,8 +111,14 @@ struct SessionDetailView: View {
     private var steerChips: AnyView? {
         guard app.allowsTerminalInput, !gesture.focused else { return nil }
         let chips = IOSSteerChips(steers: steers.barSteers(for: session), terminal: terminal,
-            openAll: { gesture.setSteersOpen(true) }, iconOnly: steersIconOnly)
+            openAll: { gesture.setSteersOpen(true) }, iconOnly: steersIconOnly, send: sendSteer)
         return AnyView(chips)
+    }
+
+    /// Every saved steer of this session — chat or terminal chips, the panel — takes the
+    /// terminal's reply route and shows in this session's chat at once (#4337).
+    private var sendSteer: (ComposeSteer) async -> Bool {
+        { [chat, terminal] steer in await chat.echoSteer(steer.text) { await terminal.sendSteer(steer.text) } }
     }
 
     // MARK: - AskUserQuestion (#3166)
@@ -195,7 +202,7 @@ struct SessionDetailView: View {
                 .transition(.opacity)
             IOSSteerPanel(session: session, steers: steers.barSteers(for: session), loadError: steers.loadError,
                 terminal: terminal, decommission: decommission, close: { gesture.setSteersOpen(false) },
-                edit: editSteer, iconOnly: $steersIconOnly)
+                edit: editSteer, iconOnly: $steersIconOnly, send: sendSteer)
                 .containerRelativeFrame(.horizontal) { width, _ in min(width * 0.86, 420) }
                 .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
                     if value.translation.width > 80, abs(value.translation.width) > abs(value.translation.height) {

@@ -13,6 +13,8 @@ struct IOSSteerChips: View {
     var iconOnly = false
     /// ScrollView is UIKit-backed and does not draw into ImageRenderer.
     var rendersStaticFixture = false
+    /// Sends through the terminal's reply route, optionally echoed into the chat (#4337).
+    var send: ((ComposeSteer) async -> Bool)? = nil
     @State private var sentID: String?
 
     var body: some View {
@@ -39,10 +41,15 @@ struct IOSSteerChips: View {
         }
     }
 
+    private func deliver(_ steer: ComposeSteer) async -> Bool {
+        if let send { return await send(steer) }
+        return await terminal.sendSteer(steer.text)
+    }
+
     private func chip(_ steer: ComposeSteer) -> some View {
         Button {
             Task {
-                guard await terminal.sendSteer(steer.text) else { return }
+                guard await deliver(steer) else { return }
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 sentID = steer.id
                 try? await Task.sleep(for: .seconds(1.5))
@@ -84,6 +91,8 @@ struct IOSSteerPanel: View {
     /// The steer row's icon-only display; shown as a switch while editing.
     var iconOnly: Binding<Bool>? = nil
     var rendersStaticFixture = false
+    /// Sends through the terminal's reply route, optionally echoed into the chat (#4337).
+    var send: ((ComposeSteer) async -> Bool)? = nil
     @State private var sendingID: String?
     @State var editing = false
 
@@ -181,12 +190,17 @@ struct IOSSteerPanel: View {
         .accessibilityIdentifier("steer-add")
     }
 
+    private func deliver(_ steer: ComposeSteer) async -> Bool {
+        if let send { return await send(steer) }
+        return await terminal.sendSteer(steer.text)
+    }
+
     private func tile(_ steer: ComposeSteer) -> some View {
         Button {
             if editing, let edit { edit(steer); return }
             sendingID = steer.id
             Task {
-                let sent = await terminal.sendSteer(steer.text)
+                let sent = await deliver(steer)
                 sendingID = nil
                 if sent {
                     UINotificationFeedbackGenerator().notificationOccurred(.success)

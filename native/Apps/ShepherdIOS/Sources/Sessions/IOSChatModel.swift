@@ -25,7 +25,8 @@ final class IOSChatModel {
 
     /// Leaving a session: a chat with nothing to keep frees its feed.
     static func release(_ key: String) {
-        guard let model = models[key], model.draft.isEmpty, !model.sending, !model.sendFailed else { return }
+        guard let model = models[key], model.draft.isEmpty, !model.sending, !model.sendFailed,
+              model.steersInFlight == 0, !model.steerFailed else { return }
         models[key] = nil
     }
 
@@ -34,6 +35,10 @@ final class IOSChatModel {
     var draft = ""
     private(set) var sending = false
     private(set) var sendFailed = false
+    /// Saved steers still on their way; the chat model outlives a session switch meanwhile.
+    private(set) var steersInFlight = 0
+    /// The last saved steer did not go out; its echo is gone again.
+    private(set) var steerFailed = false
     private(set) var pending: [ChatTimeline.Pending] = []
     private var pollGeneration = 0
     var dictation: IOSDictationSession?
@@ -134,7 +139,7 @@ final class IOSChatModel {
         let sentDraft = draft
         let text = IOSAttachmentPaste.reply(paths: rows.compactMap(\.path), draft: sentDraft)
         let at = now()
-        sending = true; sendFailed = false
+        sending = true; sendFailed = false; steerFailed = false
         defer { sending = false }
         do {
             try await reply(text)
@@ -146,6 +151,27 @@ final class IOSChatModel {
         } catch {
             sendFailed = true
         }
+    }
+
+    /// A saved steer (#4337) shows at once as waiting, like web's `echo`, and leaves again
+    /// when `sent` fails. Whatever sends it (chat or terminal chips, the panel) owns the
+    /// permission checks; the draft and attachments stay untouched.
+    func echoSteer(_ text: String, now: () -> Int = { Int(Date().timeIntervalSince1970 * 1000) },
+                   sent: () async -> Bool) async -> Bool {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        let echo = ChatTimeline.Pending(text: text, at: now())
+        pending.append(echo)
+        steerFailed = false
+        steersInFlight += 1
+        defer { steersInFlight -= 1 }
+        guard await sent() else {
+            pending.removeAll { $0.id == echo.id }
+            steerFailed = true
+            return false
+        }
+        pending = ChatTimeline.settle(pending, entries: entries)
+        clearReveal()
+        return true
     }
 
     func stopDictation() {

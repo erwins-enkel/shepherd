@@ -12,6 +12,8 @@ struct IOSChatView: View {
     var detail: DetailModel? = nil
     let model: IOSChatModel
     let allowsInput: Bool
+    /// The session's saved steers under the chat (#4337); nil where the terminal hides them.
+    var steerChips: AnyView? = nil
     @Environment(AppModel.self) private var app
     @Environment(IOSServerHub.self) private var hub: IOSServerHub?
     @Environment(\.scenePhase) private var scenePhase
@@ -35,7 +37,7 @@ struct IOSChatView: View {
                 IOSAskStrip(ask: model.ask, status: askFlow.status,
                     open: { askFlow.reopen($0) }, clear: { askFlow.clearStatus(toolUseID: $0) })
             }
-            IOSChatContent(model: model, allowsInput: canWrite, send: send,
+            IOSChatContent(model: model, allowsInput: canWrite, send: send, steerChips: steerChips,
                 sessionDesigs: app.store.map { SessionDesigLinks.index($0.visibleSessions, sameHostAs: session) } ?? [:])
                 .environment(\.openURL, OpenURLAction { url in
                     guard let id = SessionDesigLinks.sessionID(url) else { return .systemAction }
@@ -112,6 +114,7 @@ struct IOSChatContent: View {
     let allowsInput: Bool
     var fixture = false
     var send: () -> Void = {}
+    var steerChips: AnyView? = nil
     /// Upper-cased desig → session id the chat links (#4283); empty renders plain text.
     var sessionDesigs: [String: String] = [:]
     @FocusState private var focused: Bool
@@ -236,6 +239,7 @@ struct IOSChatContent: View {
                 Text(L.t(voice.state == .locked ? "native_compose_voice_locked" : "native_compose_voice_no_send"))
                     .font(.caption).foregroundStyle(ComposePalette.muted)
             }
+            if let steerChips, voice?.active != true { steerChips }
             if let attachments = model.attachments {
                 IOSReplyAttachmentChips(attachments: attachments, thumbnails: [:],
                     rendersStaticFixture: fixture, enabled: !model.sending)
@@ -305,6 +309,11 @@ struct IOSChatContent: View {
             if model.sendFailed {
                 Text(L.t("native_ios_chat_send_failed")).foregroundStyle(ComposePalette.red)
                     .accessibilityIdentifier("chat-send-error")
+            }
+            if model.steerFailed {
+                Text(L.t("native_ios_chat_steer_failed")).foregroundStyle(ComposePalette.red)
+                    .accessibilityIdentifier("chat-steer-error")
+                    .onAppear { AccessibilityNotification.Announcement(L.t("native_ios_chat_steer_failed")).post() }
             }
         }
         .font(.subheadline).padding(12).background(ComposePalette.bg)

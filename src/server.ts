@@ -7655,12 +7655,17 @@ async function handleSessionReply({
   }
   // operatorReply() is the human free-text boundary: unknown ids, unreachable herdr, dead Claude,
   // and dead non-isolated Codex panes return false (→ 404 here). A dead isolated Codex pane resumes
-  // first because Codex exits after each turn. The boundary also injects the epic-authoring notice
-  // once per session when the message signals epic intent (#1405). Internal steers keep calling
-  // service.reply() directly, so they never trip that path.
+  // first because Codex exits after each turn; `resume: true` (the PR row's Rebase / Fix CI) asks
+  // for that resume-first delivery for any provider. The boundary also injects the epic-authoring
+  // notice once per session when the message signals epic intent (#1405). Internal steers keep
+  // calling service.reply() directly, so they never trip that path.
+  const { text, resume } = body as { text: string; resume?: unknown };
   try {
-    if (!(await deps.service.operatorReply(parts[2], (body as { text: string }).text)))
-      return json({ error: "not found" }, 404);
+    const delivered =
+      resume === true
+        ? await deps.service.operatorReply(parts[2], text, text, { resume: true })
+        : await deps.service.operatorReply(parts[2], text);
+    if (!delivered) return json({ error: "not found" }, 404);
   } catch (error) {
     if (error instanceof ReplyPastedNotSubmittedError)
       return json({ error: error.message, code: "reply_pasted_not_submitted" }, 409);

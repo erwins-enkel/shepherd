@@ -278,6 +278,102 @@ test("an operator message resumes an exited usage-paused Claude session and take
   expect(f.store.usagePauseOptedOut(f.session.id)).toBe(true);
 });
 
+test("an operator reply asking to resume revives an exited Claude session, then delivers", async () => {
+  const f: ReturnType<typeof fixture> = fixture("claude", false, undefined, {
+    runSpawnHooks: async () => {
+      f.setLive(true);
+      f.setTerminalId("new");
+      return {};
+    },
+  });
+  mkdirSync(dirname(f.path), { recursive: true });
+  writeFileSync(f.path, '{"type":"user"}\n');
+  expect(await f.service.operatorReply(f.session.id, "rebase", "rebase", { resume: true })).toBe(
+    true,
+  );
+  expect(f.starts()).toBe(1);
+  expect(f.sent.join("")).toContain("rebase");
+});
+
+test("an operator reply without resume still refuses an exited Claude session", async () => {
+  const f = fixture();
+  mkdirSync(dirname(f.path), { recursive: true });
+  writeFileSync(f.path, '{"type":"user"}\n');
+  expect(await f.service.operatorReply(f.session.id, "rebase")).toBe(false);
+  expect(f.starts()).toBe(0);
+  expect(f.sent).toEqual([]);
+});
+
+test("an operator reply asking to resume refuses an exited Claude session without a transcript", async () => {
+  const f = fixture();
+  expect(await f.service.operatorReply(f.session.id, "rebase", "rebase", { resume: true })).toBe(
+    false,
+  );
+  expect(f.starts()).toBe(0);
+  expect(f.sent).toEqual([]);
+});
+
+test("an operator reply asking to resume steers a live Claude pane without respawning it", async () => {
+  const f = fixture("claude", true);
+  expect(await f.service.operatorReply(f.session.id, "rebase", "rebase", { resume: true })).toBe(
+    true,
+  );
+  expect(f.starts()).toBe(0);
+  expect(f.stops()).toBe(0);
+  expect(f.sent.join("")).toContain("rebase");
+});
+
+test("an operator reply asking to resume force-resumes a Claude shell husk before delivering", async () => {
+  const f: ReturnType<typeof fixture> = fixture("claude", true, undefined, {
+    runSpawnHooks: async () => {
+      f.setTerminalId("new");
+      f.setForegroundProcs(["claude"]);
+      return {};
+    },
+  });
+  f.setForegroundProcs(["bash"]);
+  mkdirSync(dirname(f.path), { recursive: true });
+  writeFileSync(f.path, '{"type":"user"}\n');
+  expect(await f.service.operatorReply(f.session.id, "rebase", "rebase", { resume: true })).toBe(
+    true,
+  );
+  expect(f.stops()).toBe(1);
+  expect(f.starts()).toBe(1);
+  expect(f.sent.join("")).toContain("rebase");
+});
+
+test("reply route: resume:true revives an exited Claude session; a bare reply stays 404", async () => {
+  const f: ReturnType<typeof fixture> = fixture("claude", false, undefined, {
+    runSpawnHooks: async () => {
+      f.setLive(true);
+      f.setTerminalId("new");
+      return {};
+    },
+  });
+  mkdirSync(dirname(f.path), { recursive: true });
+  writeFileSync(f.path, '{"type":"user"}\n');
+  const app = makeApp({
+    store: f.store,
+    service: f.service,
+    events: f.events,
+    usageLimits: { limits: () => ({}) as never, projections: () => [] },
+  });
+  const reply = (body: unknown) =>
+    app.fetch(
+      new Request(`http://x/api/sessions/${f.session.id}/reply`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  expect((await reply({ text: "rebase" })).status).toBe(404);
+  expect(f.starts()).toBe(0);
+  const res = await reply({ text: "rebase", resume: true });
+  expect(res.status).toBe(200);
+  expect(f.starts()).toBe(1);
+  expect(f.sent.join("")).toContain("rebase");
+});
+
 test("usage pause resumes a Codex shell husk before sending its continue prompt", async () => {
   const f: ReturnType<typeof fixture> = fixture("codex", true, undefined, {
     runSpawnHooks: async () => {

@@ -1809,15 +1809,17 @@ export async function getGithubActionsBilling(): Promise<GithubActionsBilling> {
 }
 
 /** Steer a session. Resolves once the text was delivered, with the plan gate's `hold` on the
- *  session (#4311): null when nothing keeps it from executing, or when an older server sent none. */
+ *  session (#4311): null when nothing keeps it from executing, or when an older server sent none.
+ *  `resume` asks the server to resume a stopped session that has a conversation first. */
 export async function replySession(
   id: string,
   text: string,
+  opts?: { resume?: boolean },
 ): Promise<{ hold: ExecutionHold | null }> {
   const r = await fetch(`/api/sessions/${id}/reply`, {
     method: "POST",
     headers: JSON_HEADERS,
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(opts?.resume ? { text, resume: true } : { text }),
   });
   if (!r.ok) throw await failed(r, "reply");
   const body = (await r.json().catch(() => null)) as { hold?: ExecutionHold | null } | null;

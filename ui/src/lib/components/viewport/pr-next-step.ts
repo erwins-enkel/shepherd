@@ -16,6 +16,8 @@ export interface NextStep {
   mode: NextMode;
   /** Why the step is locked, or the passive hint's text. Null for a live button. */
   reason: string | null;
+  /** The steer asks the server to resume a stopped session first (`canResume`). */
+  resume?: true;
 }
 
 const MAX_NAMES = 5;
@@ -64,8 +66,8 @@ export function nextStepSteer(action: NextAction, git: GitState, base: string): 
   return null;
 }
 
-/** A steerable agent: a live pane of a non-terminal, non-shelved session. Resuming a dead agent
- *  stays on the existing Resume path — a steer must never be the thing that revives it.
+/** A steerable agent: a live pane of a non-terminal, non-shelved session. A stopped agent is
+ *  steered only through a resume-first send (`prNextStep`'s `resume`), never a bare steer.
  *  herdr's `done` means "turn finished", not "agent gone": the agent may still sit at its prompt.
  *  It counts only when the /proc sweep confirms `alive` — the one `done` state for which
  *  `canResume()` offers no Resume either. */
@@ -85,6 +87,15 @@ export function agentLive(
   );
 }
 
+/** The steer button for a non-autopilot fix-ci/rebase. `resumable` (`canResume`) asks the server
+ *  to resume first even when `live` holds: idle without a liveness sweep may have lost its pane, and
+ *  the server steers a live agent without resuming. Neither live nor resumable: locked. */
+function steerStep(action: "fix-ci" | "rebase", live: boolean, resumable: boolean): NextStep {
+  if (resumable) return { action, mode: "button", reason: null, resume: true };
+  if (!live) return { action, mode: "locked", reason: m.prrow_locked_not_live() };
+  return { action, mode: "button", reason: null };
+}
+
 /** What the main slot offers for this row state. `autopilot` is the session's EFFECTIVE autopilot
  *  (it already owns red CI and rebases); `criticReviewing` holds the CI steer, whose failure the
  *  critic's findings steer may carry (#3426). */
@@ -93,20 +104,19 @@ export function prNextStep(input: {
   autopilot: boolean;
   criticReviewing: boolean;
   live: boolean;
+  resumable: boolean;
 }): NextStep {
-  const { kind, autopilot, criticReviewing, live } = input;
+  const { kind, autopilot, criticReviewing, live, resumable } = input;
   if (kind === "merged") return { action: "decommission", mode: "button", reason: null };
   if (kind === "ci_failed") {
     if (autopilot) return { action: "fix-ci", mode: "passive", reason: m.prrow_passive_ci() };
     if (criticReviewing)
       return { action: "fix-ci", mode: "locked", reason: m.prrow_locked_critic() };
-    if (!live) return { action: "fix-ci", mode: "locked", reason: m.prrow_locked_not_live() };
-    return { action: "fix-ci", mode: "button", reason: null };
+    return steerStep("fix-ci", live, resumable);
   }
   if (kind === "behind" || kind === "conflict") {
     if (autopilot) return { action: "rebase", mode: "passive", reason: m.prrow_passive_rebase() };
-    if (!live) return { action: "rebase", mode: "locked", reason: m.prrow_locked_not_live() };
-    return { action: "rebase", mode: "button", reason: null };
+    return steerStep("rebase", live, resumable);
   }
   return { action: "merge", mode: "button", reason: null };
 }

@@ -92,32 +92,72 @@ describe("agentLive", () => {
 describe("prNextStep", () => {
   it("keeps the merge slot for a reviewing row so its blocked reason controls the button", () => {
     expect(
-      prNextStep({ kind: "reviewing", autopilot: false, criticReviewing: true, live: true }),
+      prNextStep({
+        kind: "reviewing",
+        autopilot: false,
+        criticReviewing: true,
+        live: true,
+        resumable: false,
+      }),
     ).toEqual({ action: "merge", mode: "button", reason: null });
   });
-  const base = { autopilot: false, criticReviewing: false, live: true };
-  it("red CI offers the fix; autopilot, a reviewing critic or a dead agent hold it", () => {
-    expect(prNextStep({ ...base, kind: "ci_failed" })).toMatchObject({
+  const base = { autopilot: false, criticReviewing: false, live: true, resumable: false };
+  it("red CI offers the fix; autopilot or a reviewing critic hold it", () => {
+    expect(prNextStep({ ...base, kind: "ci_failed" })).toEqual({
       action: "fix-ci",
       mode: "button",
+      reason: null,
     });
     expect(prNextStep({ ...base, kind: "ci_failed", autopilot: true }).mode).toBe("passive");
     const critic = prNextStep({ ...base, kind: "ci_failed", criticReviewing: true });
     expect(critic.mode).toBe("locked");
     expect(critic.reason).toBeTruthy();
-    expect(prNextStep({ ...base, kind: "ci_failed", live: false }).mode).toBe("locked");
+    // The critic hold wins over a resume-first send.
+    expect(
+      prNextStep({ ...base, kind: "ci_failed", criticReviewing: true, resumable: true }).mode,
+    ).toBe("locked");
   });
   it("behind and conflict offer the rebase; the critic does not hold it", () => {
     for (const kind of ["behind", "conflict"] as const) {
-      expect(prNextStep({ ...base, kind })).toMatchObject({ action: "rebase", mode: "button" });
+      expect(prNextStep({ ...base, kind })).toEqual({
+        action: "rebase",
+        mode: "button",
+        reason: null,
+      });
       expect(prNextStep({ ...base, kind, criticReviewing: true }).mode).toBe("button");
       expect(prNextStep({ ...base, kind, autopilot: true }).mode).toBe("passive");
-      expect(prNextStep({ ...base, kind, live: false }).mode).toBe("locked");
+      expect(prNextStep({ ...base, kind, autopilot: true, resumable: true }).mode).toBe("passive");
+    }
+  });
+  it("a resumable agent gets a resume-first button, live or not; neither live nor resumable locks", () => {
+    for (const [kind, action] of [
+      ["ci_failed", "fix-ci"],
+      ["behind", "rebase"],
+      ["conflict", "rebase"],
+    ] as const) {
+      for (const live of [true, false])
+        expect(prNextStep({ ...base, kind, live, resumable: true })).toEqual({
+          action,
+          mode: "button",
+          reason: null,
+          resume: true,
+        });
+      expect(prNextStep({ ...base, kind, live: false })).toEqual({
+        action,
+        mode: "locked",
+        reason: m.prrow_locked_not_live(),
+      });
     }
   });
   it("merged offers Stilllegen regardless of autopilot or the agent", () => {
     expect(
-      prNextStep({ kind: "merged", autopilot: true, criticReviewing: true, live: false }),
+      prNextStep({
+        kind: "merged",
+        autopilot: true,
+        criticReviewing: true,
+        live: false,
+        resumable: true,
+      }),
     ).toEqual({ action: "decommission", mode: "button", reason: null });
   });
   it("every other state keeps Merge", () => {

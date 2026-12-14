@@ -191,9 +191,9 @@ run on this host, when the OS isn't supported, and when the snapshot has gone st
 it stays `ok` when detection works. It never escalates to an error — previews are a
 convenience, so a broken one shouldn't turn the health pip red. If the check itself
 can't complete, the row reports that it couldn't be verified rather than degrading
-the pip. Starting a dev server from the UI on a host where detection is dead or
-stale still starts it, but you get an alert pointing here instead of a "started"
-toast, because the preview can never bind.
+the pip. Starting a dev server from the UI on a connected machine whose detection
+is dead or stale still starts it, but you get an alert pointing at that machine's
+Diagnose instead of a "started" toast, because the preview can never bind.
 
 Detection also backs sweeps that are more consequential than previews. When process
 data is unknown, Shepherd **skips** rather than acting on it: session liveness stays

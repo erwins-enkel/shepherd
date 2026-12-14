@@ -1,12 +1,8 @@
 <script lang="ts">
   import { m } from "#lib/paraglide/messages.js";
   import RedrawMenu from "#lib/components/RedrawMenu.svelte";
-  import type { Session } from "#lib/types.js";
-  import ViewportPreviewStart from "./ViewportPreviewStart.svelte";
 
   let {
-    session,
-    hasPreview,
     compact,
     renaming,
     tab,
@@ -35,8 +31,6 @@
     fontAtMax,
     onfontstep,
   }: {
-    session: Session;
-    hasPreview: boolean;
     compact: boolean;
     renaming: boolean;
     tab: string;
@@ -74,12 +68,9 @@
   // closing an open menu (see the {#if redrawOpen && redrawBtnEl} guard below).
   let redrawBtnEl = $state<HTMLButtonElement>();
 
-  // desktop ▶ start-dev-server: an action, so it opens this cluster (compact keeps
-  // it pinned in the tab row instead — see ViewportTabBar)
-  const showPreviewStart = $derived(!compact && !hasPreview && !session.archivedAt);
   // desktop hairline between the state chips and this cluster — only when a
   // harmless action precedes the danger ✕, so two rules never sit back to back
-  const hasSafeActions = $derived(showPreviewStart || tab === "term" || resumable);
+  const hasSafeActions = $derived(tab === "term" || resumable);
   const foldLabel = $derived(
     phone
       ? headerCollapsed
@@ -123,9 +114,6 @@
     </button>
   {/if}
   {#if !compact && hasSafeActions}<span class="vp-rule" aria-hidden="true"></span>{/if}
-  {#if showPreviewStart}
-    <ViewportPreviewStart {session} variant="icon" />
-  {/if}
   <!-- squished-history repair variants under field test (see redrawNudge etc.
        above) — a quiet icon-only wrench toggle opening an anchored popover with the four
        candidates. The losing variants get removed after testing. Terminal-tab

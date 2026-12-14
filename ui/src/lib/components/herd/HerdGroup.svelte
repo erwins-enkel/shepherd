@@ -15,6 +15,7 @@
   import type { StageTag } from "../herd-repo-groups";
   import UnitRow from "../UnitRow.svelte";
   import InfoTip from "../InfoTip.svelte";
+  import DisclosureChevron from "../DisclosureChevron.svelte";
 
   export type HerdRowCtx = {
     selectedId: string | null;
@@ -128,7 +129,7 @@
   <div class="{headClass} micro" class:collapsible class:touch={touchTarget}>
     {#if collapsible}
       <button class="group-toggle" type="button" aria-expanded={expanded} onclick={ontoggle}>
-        <span class="chev" class:collapsed={!expanded} aria-hidden="true">▾</span>
+        <DisclosureChevron open={expanded} />
         {#if countLabel}<span>{countLabel}</span>{/if}
         {#if aboveLabel}<span class="above">{aboveLabel}</span>{/if}
       </button>
@@ -291,14 +292,6 @@
   .group-toggle:focus-visible {
     outline: none;
     box-shadow: inset 0 0 0 1px var(--color-amber);
-  }
-
-  .chev {
-    flex: none;
-    transition: transform 0.12s ease;
-  }
-  .chev.collapsed {
-    transform: rotate(-90deg);
   }
 
   /* amber section headers for the in-flight stages (PR CI running, critic

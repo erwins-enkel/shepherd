@@ -4,7 +4,7 @@ import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "../../app.css";
 
-// Mock startPreview so it resolves to "ok" without a backend. All other
+// Mock the api calls these tests drive so they resolve without a backend. All other
 // named exports from #lib/api are preserved (getSessionUsage etc. are used
 // by subcomponents; they can fail silently under test — existing tests pass
 // without mocking them).
@@ -13,7 +13,6 @@ const scratchpadDownloadUrlFn = vi.fn(
   () =>
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1cAAAAASUVORK5CYII=",
 );
-const startPreviewFn = vi.fn(async () => ({ ok: true as const, command: "npm run dev" }));
 const stopPreviewFn = vi.fn(
   async () =>
     ({ killed: 1 }) as
@@ -61,7 +60,6 @@ vi.mock("#lib/api.js", async (importOriginal) => {
     ...actual,
     gitState: (id: string) =>
       gitStateFn.getMockImplementation() ? gitStateFn(id) : actual.gitState(id),
-    startPreview: startPreviewFn,
     scratchpadDownloadUrl: scratchpadDownloadUrlFn,
     stopPreview: stopPreviewFn,
     renameSession: renameSessionFn,
@@ -967,45 +965,6 @@ describe("Viewport rename affordances", () => {
     const input = page.getByRole("textbox", { name: m.viewport_rename_aria() });
     await expect.element(input).toBeInTheDocument();
     expect((input.element() as HTMLInputElement).value).toBe("target title");
-  });
-});
-
-// ── Start-preview re-entrancy guard ──────────────────────────────────────────
-// Regression: the original code used $state<Set<string>> which Svelte 5 does
-// NOT proxy, so .add()/.delete() never triggered reactivity and the disabled
-// guard never engaged in the DOM. The fix collapses to a single SvelteMap whose
-// .has() is reactive. This test asserts the guard actually disables the button.
-describe("Viewport preview start — re-entrancy guard", () => {
-  it("disables the Start button after a successful start (isPreviewStartPending)", async () => {
-    startPreviewFn.mockImplementation(
-      () =>
-        new Promise((resolve) =>
-          // Resolve after a short delay so the pending flag is live while we check.
-          setTimeout(() => resolve({ ok: true, command: "npm run dev" }), 50),
-        ),
-    );
-
-    render(Viewport, {
-      session: session({ id: "rg1", status: "idle" }),
-      previewPort: null,
-      openPreviewTick: 0,
-    });
-
-    const startBtn = page.getByRole("button", { name: /Start dev server/i });
-    await expect.element(startBtn).toBeInTheDocument();
-    expect((startBtn.element() as HTMLButtonElement).disabled).toBe(false);
-
-    // Click — startPreview is in flight but hasn't resolved yet.
-    await startBtn.click();
-
-    // The button must be disabled immediately after the click (flag set on {ok}).
-    // Wait for the mock to resolve (flag is set in setPreviewPending after {ok}).
-    await vi.waitFor(() =>
-      expect(
-        (startBtn.element() as HTMLButtonElement).disabled,
-        "Start button disabled while pending",
-      ).toBe(true),
-    );
   });
 });
 
@@ -2829,7 +2788,7 @@ describe("Viewport desktop header — clusters, name width, danger split (#2263)
     expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
   });
 
-  it("orders nav | state | actions | danger with hairlines and ▶ in the actions cluster", async () => {
+  it("orders nav | state | actions | danger with hairlines", async () => {
     railWithContent();
     const { container } = await render(Viewport, {
       session: session({ id: "hd-order" }),
@@ -2842,7 +2801,6 @@ describe("Viewport desktop header — clusters, name width, danger split (#2263)
     const idx = (pred: (el: HTMLElement) => boolean) => items.findIndex(pred);
     const tabs = idx((el) => el.classList.contains("tab-group"));
     const git = idx((el) => el.classList.contains("git-toggle"));
-    const start = idx((el) => el.classList.contains("preview-start-wrap"));
     const redraw = idx((el) => el.classList.contains("vp-redraw"));
     const danger = idx((el) => el.classList.contains("vp-rule") && el.classList.contains("danger"));
     const decom = idx((el) => el.classList.contains("decom"));
@@ -2853,12 +2811,11 @@ describe("Viewport desktop header — clusters, name width, danger split (#2263)
     expect(tabs).toBeLessThan(rules[0]);
     expect(rules[0]).toBeLessThan(git);
     expect(git).toBeLessThan(rules[1]);
-    expect(rules[1]).toBeLessThan(start);
-    expect(start).toBeLessThan(redraw);
+    expect(rules[1]).toBeLessThan(redraw);
     expect(redraw).toBeLessThan(danger);
     expect(danger).toBe(decom - 1);
-    // the tab strip now holds tabs only
-    expect(head.querySelector(".tab-group .preview-start-btn")).toBeNull();
+    // no start-dev-server control anywhere; the tab strip holds tabs only
+    expect(head.querySelector(".preview-start-btn")).toBeNull();
     for (const btn of head.querySelectorAll(".tab-group button"))
       expect(btn.getAttribute("role")).toBe("tab");
   });
@@ -2883,7 +2840,7 @@ describe("Viewport desktop header — clusters, name width, danger split (#2263)
       ).toBe(false);
   });
 
-  it("keeps ▶ pinned in the tab row on the compact layout", async () => {
+  it("holds only tabs in the compact tab row (no start-dev-server control)", async () => {
     await page.viewport(390, 844);
     const { container } = await render(Viewport, {
       session: session({ id: "hd-compact" }),
@@ -2892,7 +2849,10 @@ describe("Viewport desktop header — clusters, name width, danger split (#2263)
       previewPort: null,
       openPreviewTick: 0,
     });
-    expect(container.querySelector(".tab-group .preview-start-btn")).not.toBeNull();
+    const buttons = container.querySelectorAll(".tab-group button");
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const btn of buttons) expect(btn.getAttribute("role")).toBe("tab");
+    expect(container.querySelector(".preview-start-btn")).toBeNull();
     expect(container.querySelector(".vp-rule")).toBeNull();
   });
 
@@ -2934,70 +2894,6 @@ describe("Viewport desktop header — clusters, name width, danger split (#2263)
       getComputedStyle(container.querySelector<HTMLElement>(".vp-head .pg-badge")!)
         .borderTopLeftRadius,
     ).toBe("6px");
-  });
-
-  it("start-dev-server ▶ rests at full strength (no 0.85 opacity → AA)", async () => {
-    const { container } = await render(Viewport, {
-      session: session({ id: "hd-start-contrast" }),
-      previewPort: null,
-      openPreviewTick: 0,
-    });
-    const btn = container.querySelector<HTMLElement>(".preview-start-btn")!;
-    expect(getComputedStyle(btn).opacity).toBe("1");
-    expect(contrast(btn)).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it("two-step arm still works for ▶ from the actions cluster", async () => {
-    startPreviewFn.mockReset().mockResolvedValue({ ok: true, command: "npm run dev" });
-    render(Viewport, {
-      session: session({ id: "hd-arm", status: "running" }),
-      previewPort: null,
-      openPreviewTick: 0,
-    });
-    await page.getByRole("button", { name: m.viewport_preview_start() }).click();
-    expect(startPreviewFn).not.toHaveBeenCalled();
-    await page.getByRole("button", { name: m.viewport_preview_start_confirm_working() }).click();
-    await vi.waitFor(() => expect(startPreviewFn).toHaveBeenCalledTimes(1));
-  });
-
-  it("a preview that binds then stops within 60s brings ▶ back enabled", async () => {
-    startPreviewFn.mockReset().mockResolvedValue({ ok: true, command: "npm run dev" });
-    const props = { session: session({ id: "hd-bind-unbind" }), openPreviewTick: 0 };
-    const { container, rerender } = await render(Viewport, { ...props, previewPort: null });
-    const startBtn = () => container.querySelector<HTMLButtonElement>(".preview-start-btn");
-    startBtn()!.click();
-    await vi.waitFor(() => expect(startBtn()!.disabled).toBe(true));
-
-    await rerender({ ...props, previewPort: 8124 });
-    await vi.waitFor(() => expect(startBtn()).toBeNull());
-    await rerender({ ...props, previewPort: null });
-    await vi.waitFor(() => expect(startBtn()).not.toBeNull());
-    expect(startBtn()!.disabled, "bind cleared the guard").toBe(false);
-  });
-
-  it("a pending start survives the compact↔desktop remount and still expires after 60s", async () => {
-    startPreviewFn.mockReset().mockResolvedValue({ ok: true, command: "npm run dev" });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const props = {
-      session: session({ id: "hd-remount" }),
-      previewPort: null,
-      openPreviewTick: 0,
-      onback: vi.fn(),
-    };
-    const { container, rerender } = await render(Viewport, { ...props, mobile: true });
-    const startBtn = () => container.querySelector<HTMLButtonElement>(".preview-start-btn")!;
-    expect(startBtn().closest(".tab-group")).not.toBeNull();
-    startBtn().click();
-    await vi.waitFor(() => expect(startBtn().disabled).toBe(true));
-
-    await rerender({ ...props, mobile: false });
-    await tick();
-    expect(startBtn().closest(".tab-group"), "desktop slot").toBeNull();
-    expect(startBtn().disabled, "guard survives the remount").toBe(true);
-
-    vi.advanceTimersByTime(60_000);
-    await tick();
-    expect(startBtn().disabled, "guard expires").toBe(false);
   });
 });
 

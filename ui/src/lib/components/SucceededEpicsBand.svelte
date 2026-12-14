@@ -5,6 +5,7 @@
   import { succeededEpicsExplanation } from "#lib/tooltips/explanations.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
   import EpicOutcomeRow from "./EpicOutcomeRow.svelte";
+  import DisclosureChevron from "./DisclosureChevron.svelte";
 
   // #3838: succeeded epics stay in the active view, each with its completion time, until the
   // operator confirms it — whether or not any of its sessions is still around.
@@ -33,7 +34,7 @@
       aria-expanded={!closed}
       onclick={() => (closed = !closed)}
     >
-      <span class="chev" class:collapsed={closed} aria-hidden="true">▾</span>
+      <DisclosureChevron open={!closed} />
       <span class="label">{title}</span>
     </button>
     <div class="band-summary">
@@ -66,7 +67,8 @@
     align-items: center;
     gap: 6px;
     width: 100%;
-    padding: 10px 4px 0;
+    /* 11px inline-start centers the 16px chevron on the session rows' status-dot column */
+    padding: 10px 4px 0 11px;
     border: 0;
     border-top: 1px solid var(--color-line);
     background: none;
@@ -81,12 +83,16 @@
     outline: 2px solid var(--color-ink-bright);
     outline-offset: 2px;
   }
-  .chev {
-    flex: none;
-    transition: transform 0.12s ease;
+  /* chevron sits muted in a 16px gutter and lifts to ink with the header's hover/focus */
+  .band-head :global(.chev) {
+    color: var(--color-muted);
+    transition:
+      color 0.12s,
+      transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
   }
-  .chev.collapsed {
-    transform: rotate(-90deg);
+  .band-head:hover :global(.chev),
+  .band-head:focus-visible :global(.chev) {
+    color: var(--color-ink);
   }
   .label {
     flex: 1;

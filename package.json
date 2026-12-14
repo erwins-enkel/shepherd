@@ -56,10 +56,10 @@
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
     "@types/bun": "latest",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/web-push": "^3.6.4",
-    "eslint": "^10.16.0",
-    "eslint-plugin-jsdoc": "^65.7.5",
+    "eslint": "^10.17.0",
+    "eslint-plugin-jsdoc": "^65.8.0",
     "eslint-plugin-svelte": "^3.24.1",
     "github-slugger": "^2.0.0",
     "globals": "^17.15.0",
@@ -72,7 +72,7 @@
     "svelte": "^5.60.2",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",
-    "varlock": "^1.25.0",
+    "varlock": "^1.26.0",
     "yaml": "^2.9.1"
   },
   "dependencies": {

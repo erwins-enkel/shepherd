@@ -3,6 +3,7 @@
   import { HERD_STATUS_ORDER, type HerdStatus } from "../herd-status";
   import type { StageTag } from "../herd-repo-groups";
   import HerdGroup from "./HerdGroup.svelte";
+  import DisclosureChevron from "../DisclosureChevron.svelte";
   import type { HerdRowCtx } from "./HerdGroup.svelte";
   import { projectIcons } from "#lib/projectIcons.svelte.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -106,13 +107,13 @@
 <div class="repo-head" class:touch={touchTarget} class:flow-row={flow}>
   {#if rows.length > 0}
     <button type="button" class="toggle" aria-expanded={!collapsed} onclick={ontoggle}>
-      <span class="chev" class:collapsed aria-hidden="true">▾</span>
+      <DisclosureChevron open={!collapsed} />
       {@render ident()}
     </button>
   {:else}
     <!-- every listed session of this repo renders in a group above: nothing to fold -->
     <span class="toggle static">
-      <span class="chev" aria-hidden="true"></span>
+      <span class="chev-gap" aria-hidden="true"></span>
       {@render ident()}
     </span>
   {/if}
@@ -190,15 +191,20 @@
     outline: none;
     box-shadow: inset 0 0 0 1px var(--color-amber);
   }
-  .chev {
-    flex: none;
-    width: 1ch;
-    font-size: var(--fs-meta);
+  .toggle :global(.chev) {
     color: var(--color-muted);
-    transition: transform 0.12s ease;
+    transition:
+      color 0.12s,
+      transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
   }
-  .chev.collapsed {
-    transform: rotate(-90deg);
+  button.toggle:hover :global(.chev),
+  .toggle:focus-visible :global(.chev) {
+    color: var(--color-ink);
+  }
+  /* static head (nothing to fold) keeps the chevron's gutter so names stay aligned */
+  .chev-gap {
+    flex: none;
+    width: 16px;
   }
   .icon {
     flex: none;

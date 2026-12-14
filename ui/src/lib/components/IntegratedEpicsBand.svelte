@@ -5,6 +5,7 @@
   import { epicsToLandExplanation } from "#lib/tooltips/explanations.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
   import IntegratedEpicRow from "./IntegratedEpicRow.svelte";
+  import DisclosureChevron from "./DisclosureChevron.svelte";
   let {
     epics,
     ondismiss,
@@ -47,7 +48,7 @@
       aria-describedby={waiting > 0 ? waitingCountId : undefined}
       onclick={() => (collapsed = !closed)}
     >
-      <span class="chev" class:collapsed={closed} aria-hidden="true">▾</span>
+      <DisclosureChevron open={!closed} />
       <span class="label">{m.integrated_epics_band_title({ count })}</span>
       {#if waiting > 0}<span class="waiting-count" id={waitingCountId}>
           {m.integrated_epics_waiting_on_you({ count: waiting })}
@@ -93,7 +94,8 @@
     gap: 6px;
     flex-wrap: wrap;
     width: 100%;
-    padding: 10px 4px 0;
+    /* 11px inline-start centers the 16px chevron on the session rows' status-dot column */
+    padding: 10px 4px 0 11px;
     border: 0;
     border-top: 1px solid var(--color-line);
     background: none;
@@ -107,12 +109,16 @@
     outline: 2px solid var(--color-ink-bright);
     outline-offset: 2px;
   }
-  .chev {
-    flex: none;
-    transition: transform 0.12s ease;
+  /* chevron sits muted in a 16px gutter and lifts to ink with the header's hover/focus */
+  .band-head :global(.chev) {
+    color: var(--color-muted);
+    transition:
+      color 0.12s,
+      transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
   }
-  .chev.collapsed {
-    transform: rotate(-90deg);
+  .band-head:hover :global(.chev),
+  .band-head:focus-visible :global(.chev) {
+    color: var(--color-ink);
   }
   .label {
     flex: 1;

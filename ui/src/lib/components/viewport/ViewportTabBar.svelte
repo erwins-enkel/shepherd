@@ -9,7 +9,6 @@
   import { automationCount, AUTOMATION_TOTAL } from "../git-rail-automation";
   import type { Session } from "#lib/types.js";
   import type { ViewTab } from "#lib/operator-assistant-view.js";
-  import ViewportPreviewStart, { clearPreviewPending } from "./ViewportPreviewStart.svelte";
 
   type Tab = ViewTab;
 
@@ -17,7 +16,6 @@
     tab = $bindable(),
     onterminal,
     session,
-    previewPort,
     todoExists,
     hasPreview,
     hasBrowser,
@@ -31,7 +29,6 @@
     /** Terminal tab click: switches to it and focuses its input (#4221). */
     onterminal: () => void;
     session: Session;
-    previewPort: number | null;
     todoExists: boolean;
     hasPreview: boolean;
     /** The repo has the Shared Browser enabled → the live Browser View tab. */
@@ -42,13 +39,6 @@
     tabId: (t: Tab) => string;
     foldRegionId: string;
   } = $props();
-
-  // Clear the ▶ start-pending guard once the preview binds. Lives here, not in
-  // ViewportPreviewStart: that control unmounts as soon as a port binds (it only
-  // renders while there is no preview), and this tab bar stays mounted throughout.
-  $effect(() => {
-    if (previewPort != null) clearPreviewPending(session.id);
-  });
 
   // Automation tab: the repo's automation count, amber while a critic or plan review runs.
   const hasAutomation = $derived(!!session.repoPath);
@@ -207,11 +197,6 @@
     >
       {m.viewport_preview_tab()}
     </button>
-  {:else if compact && !session.archivedAt}
-    <!-- no preview yet: operator-triggered start. Compact keeps it pinned at the
-         tab row's right edge; on desktop it lives in the actions cluster
-         (ViewportHeaderActions) — it is an action, not navigation. -->
-    <ViewportPreviewStart {session} variant="tab" />
   {/if}
 </div>
 {#if armedEntry}
@@ -263,8 +248,8 @@
     flex-basis: 100%;
     gap: 4px;
   }
-  /* phone: nav tabs scroll horizontally so the pinned preview slot (Preview tab
-     / Start-dev-server control) stays visible at the row's right edge.
+  /* phone: nav tabs scroll horizontally so the pinned Preview tab stays visible
+     at the row's right edge.
      Matches BacklogView's .overlay-tabs idiom (hidden scrollbar). */
   .tab-group.mobile .tab-scroll {
     flex: 1 1 0;
@@ -287,8 +272,7 @@
   .tab-group.mobile .tab-scroll .tab-btn {
     flex: 1 0 auto;
   }
-  /* keep the preview slot pinned + always visible (the Start control's wrap sets
-     its own flex-shrink:0 in ViewportPreviewStart) */
+  /* keep the Preview tab pinned + always visible */
   .tab-group.mobile .preview-tab {
     flex-shrink: 0;
   }

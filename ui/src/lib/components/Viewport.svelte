@@ -3353,7 +3353,6 @@
         bind:tab
         onterminal={showTerminal}
         {session}
-        {previewPort}
         todoExists={!!todoExists}
         {hasPreview}
         {hasBrowser}
@@ -3480,8 +3479,6 @@
           />{/if}
       {/if}
       <ViewportHeaderActions
-        {session}
-        {hasPreview}
         {compact}
         {renaming}
         {tab}

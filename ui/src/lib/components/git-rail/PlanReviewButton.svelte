@@ -31,6 +31,10 @@
   // flag so the button's reviewing state doesn't blink back to idle. Held until the
   // reviewing flag is observed, with a backstop timeout so a lost event can't wedge it.
   let awaitingPlanReview = $state(false);
+  $effect(() => {
+    void sessionId;
+    awaitingPlanReview = false;
+  });
   // A real WS reviewing run supersedes the bridge.
   $effect(() => {
     if (planGates.isReviewing(sessionId)) awaitingPlanReview = false;
@@ -45,7 +49,7 @@
   const planReviewing = $derived(planGates.isReviewing(sessionId) || awaitingPlanReview);
   // Only an UNEDITED `approved` gate is a genuine block: `force` re-reviews an unchanged/at-cap
   // plan, and since #2224 an edited approved one too, so that is the sole state a click dead
-  // no-ops. Pass GitRail's own `planReviewing` (store flag ∪ the 3 s optimistic bridge) so the
+  // no-ops. Pass GitRail's own `planReviewing` (store flag ∪ the 4 s optimistic bridge) so the
   // block can't re-enable mid-bridge.
   // (The "reviewing" case is already covered by the button's `disabled={planReviewing}` busy state.)
   const planReviewBlock = $derived(
@@ -81,8 +85,10 @@
 
   async function doReviewPlan() {
     if (planReviewing || !confirmReview()) return; // already in flight — consider() would skip
+    const id = sessionId;
     try {
-      const status = await reviewPlan(sessionId, ...(remotePlan ? [remotePlan] : []));
+      const status = await reviewPlan(id, ...(remotePlan ? [remotePlan] : []));
+      if (sessionId !== id) return;
       // started (either flavour) → bridge to the WS reviewing flag (the indicator is the feedback).
       // "started-at-cap" additionally warns that findings won't be re-sent — the run is real, but the
       // rework budget is spent, so Resume is the affordance that delivers (#1759).
@@ -106,6 +112,7 @@
           key: `review-plan:${sessionId}`,
         });
     } catch {
+      if (sessionId !== id) return;
       toasts.info(m.gitrail_review_plan_failed(), {
         alert: true,
         key: `review-plan:${sessionId}`,

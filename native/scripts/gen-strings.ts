@@ -3404,6 +3404,71 @@ export const KEYS_IOS_HERD_REPO_LAYOUT: readonly string[] = [
   "topbar_working_label",
 ];
 
+/** iOS epic halt fix: causes and the server's ways out in the epic detail (#4340). Keep alphabetical. */
+export const KEYS_IOS_EPIC_AUTOFIX: readonly string[] = [
+  "epic_autofix_apply",
+  "epic_autofix_body_confined",
+  "epic_autofix_body_keeps_cli",
+  "epic_autofix_body_nothing_else",
+  "epic_autofix_body_only_way",
+  "epic_autofix_cause_backend_what",
+  "epic_autofix_cause_backend_why",
+  "epic_autofix_cause_egress_what",
+  "epic_autofix_cause_egress_why",
+  "epic_autofix_cause_interactive_what",
+  "epic_autofix_cause_interactive_why",
+  "epic_autofix_cause_other",
+  "epic_autofix_cause_provider_why",
+  "epic_autofix_change_cli",
+  "epic_autofix_changes_label",
+  "epic_autofix_check_bwrap_fail",
+  "epic_autofix_check_bwrap_ok",
+  "epic_autofix_check_egress_fail",
+  "epic_autofix_check_egress_ok",
+  "epic_autofix_check_remote_fail",
+  "epic_autofix_check_remote_ok",
+  "epic_autofix_cli",
+  "epic_autofix_disabled_cli",
+  "epic_autofix_disabled_host",
+  "epic_autofix_disabled_other",
+  "epic_autofix_disabled_remote",
+  "epic_autofix_done_cli",
+  "epic_autofix_done_sandbox",
+  "epic_autofix_failed",
+  "epic_autofix_head_none",
+  "epic_autofix_legend",
+  "epic_autofix_profile_autonomous",
+  "epic_autofix_profile_standard",
+  "epic_autofix_profile_trusted",
+  "epic_autofix_risk_trusted",
+  "epic_autofix_scope_host",
+  "epic_autofix_title_autonomous_only",
+  "epic_autofix_title_sandbox",
+  "epic_autofix_unavailable",
+  "epic_autofix_undo",
+  "epic_autofix_undo_failed",
+  "epic_autofix_where_both",
+  "epic_autofix_where_epic",
+  "epic_autofix_where_repo",
+  "native_ios_epic_autofix_read_only",
+  "tooltip_autofix_scope_epic_body",
+  "tooltip_autofix_scope_host_body",
+  "tooltip_autofix_scope_repo_body",
+];
+
+// iOS epic row halt: the halt line and Fix sheet on the epic group row (#4343).
+export const KEYS_IOS_EPIC_ROW_HALT: readonly string[] = [
+  "epic_autofix_short_backend",
+  "epic_autofix_short_egress",
+  "epic_autofix_short_interactive",
+  "epic_autofix_short_other",
+  "epic_autofix_short_provider",
+  "epic_row_fix",
+  "epic_row_fix_title",
+  "epic_row_halt_lead",
+  "native_ios_epic_row_halt_details",
+];
+
 /** iOS sub-agent roster with task names in the Activity tab (#4291). Keep alphabetical. */
 export const KEYS_IOS_SUBAGENTS: readonly string[] = [
   "subagent_status_done",
@@ -3696,6 +3761,8 @@ export const KEYS: readonly string[] = [
   ...KEYS_IOS_CLAUDE_REVIEW,
   ...KEYS_IOS_PROGRESS_STRIP,
   ...KEYS_IOS_PLAN_APPROVAL,
+  ...KEYS_IOS_EPIC_AUTOFIX,
+  ...KEYS_IOS_EPIC_ROW_HALT,
 ];
 
 /**

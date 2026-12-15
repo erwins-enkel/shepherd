@@ -36,7 +36,9 @@ struct IOSEpicHold: Equatable {
     /// The drain's hold for the epic `parent` runs as, or nil while the drain runs no hold on it.
     /// Another epic's hold never attaches here (the web's `drain.epicParent === issue.number`).
     init?(_ drain: DrainStatus?, parent: Int) {
-        guard let drain, drain.epicParent == parent, let reason = drain.reason, !reason.isEmpty else { return nil }
+        guard let drain, drain.epicParent == parent, let reason = drain.reason, !reason.isEmpty,
+              // The sandbox, CLI and host gates keep their own line with Fix (#4343).
+              !IOSEpicHalt.reasons.contains(reason) else { return nil }
         let detail = drain.detail ?? ""
         code = reason
         switch reason {

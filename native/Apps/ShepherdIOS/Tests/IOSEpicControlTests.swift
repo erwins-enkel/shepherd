@@ -643,6 +643,214 @@ final class IOSEpicControlTests: XCTestCase {
         try await render(IOSEpicDetailContent(repo: group.repoName, digest: digest, now: 13_920_000, hold: control.hold),
             name: "epic-claim-hold-detail-dark", contains: [L.t("epic_rowhold_claim_release"), "188"], height: 1500)
     }
+    private func blockers(_ options: String = #"[{"id":"autonomous_claude","changes":{"sandboxProfile":"autonomous","agentProvider":"claude"},"enabled":true,"checks":[{"id":"cli","ok":true},{"id":"bwrap","ok":true},{"id":"egress","ok":true}]},{"id":"trusted","changes":{"sandboxProfile":"trusted"},"enabled":true,"checks":[{"id":"remote_https","ok":true}]},{"id":"autonomous","changes":{"sandboxProfile":"autonomous"},"enabled":false,"why":"cli","checks":[{"id":"cli","ok":false}]}]"#,
+                          causes: String? = nil) throws -> EpicAutoBlockers {
+        let causes = causes ?? #"[{"code":"sandbox_interactive","scope":"repo","detail":"standard"},{"code":"sandbox_provider_unconfined","scope":"epic","detail":"codex"},{"code":"sandbox_backend_unavailable","scope":"host","detail":"autonomous"},{"code":"sandbox_future","scope":"planet","detail":"x"}]"#
+        return try JSONDecoder().decode(EpicAutoBlockers.self, from: Data(
+            #"{"agentProvider":"codex","causes":\#(causes),"options":\#(options),"preselect":"autonomous_claude"}"#.utf8))
+    }
+    func testAutoFixCopyNamesEveryCauseOptionAndUnknownCode() throws {
+        let model = try blockers()
+        let causes = model.causes.map(IOSEpicAutoFixCopy.cause)
+        XCTAssertEqual(causes.map(\.scopeLabel), [L.t("epic_autofix_scope_repo"), L.t("epic_autofix_scope_epic"), L.t("epic_autofix_scope_host"), "PLANET"])
+        XCTAssertEqual(causes[1].what, L.t("epic_autofix_cli", L.t("agent_provider_codex")))
+        XCTAssertEqual(causes[2].scopeHelp, L.t("tooltip_autofix_scope_host_body"), "A host cause explains that no setting fixes it")
+        XCTAssertEqual(causes[3].text, L.t("epic_autofix_cause_other"), "An unknown code still reads safely")
+        XCTAssertNil(causes[3].scopeHelp)
+        let options = model.options.map { IOSEpicAutoFixCopy.option($0, in: model, repo: "calendar") }
+        XCTAssertEqual(options[0].title, L.t("epic_autofix_title_sandbox", L.t("epic_autofix_profile_autonomous")) + " + " + L.t("epic_autofix_cli", L.t("agent_provider_claude")))
+        XCTAssertEqual(options[0].place, L.t("epic_autofix_where_both"))
+        XCTAssertEqual(options[0].change, L.t("epic_autofix_changes_label") + " " + L.t("epic_autofix_change_cli", L.t("agent_provider_codex"), L.t("agent_provider_claude")))
+        XCTAssertEqual(options[0].checks.map(\.text), [L.t("epic_autofix_check_bwrap_ok"), L.t("epic_autofix_check_egress_ok")])
+        XCTAssertEqual(options[1].risk, L.t("epic_autofix_risk_trusted", "calendar"))
+        XCTAssertEqual(options[1].body, L.t("epic_autofix_body_keeps_cli", L.t("agent_provider_codex")))
+        XCTAssertFalse(options[2].enabled)
+        XCTAssertEqual(options[2].title, L.t("epic_autofix_title_autonomous_only"))
+        XCTAssertEqual(options[2].disabledWhy, L.t("epic_autofix_disabled_cli", L.t("agent_provider_codex")))
+        XCTAssertTrue(options[2].checks.isEmpty)
+        XCTAssertEqual(IOSEpicAutoFixCopy.selected(model, picked: nil), "autonomous_claude")
+        XCTAssertEqual(IOSEpicAutoFixCopy.selected(model, picked: "trusted"), "trusted")
+        XCTAssertEqual(IOSEpicAutoFixCopy.selected(model, picked: "autonomous"), "autonomous_claude", "A disabled pick never applies")
+        XCTAssertEqual(IOSEpicAutoFixCopy.confirm(model.options[0].changes, repo: "calendar"),
+            L.t("epic_autofix_done_sandbox", "calendar", L.t("epic_autofix_profile_autonomous")) + " " + L.t("epic_autofix_done_cli", L.t("agent_provider_claude")))
+    }
+    func testAutoFixAppliesOnlyEnabledWaysUndoesVerbatimAndDropsStaleAnswers() async throws {
+        let (hub, owner, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let epic = try fixture()
+        let directory = IOSEpicDirectory(readEpic: { _, _, _ in epic })
+        let held = try blockers(), clear = try blockers("[]", causes: "[]")
+        let undo = EpicAutoFixUndo(json: Data(#"{"agentProvider":null,"effort":null,"model":null,"sandboxProfile":"inherit"}"#.utf8))
+        var reads = 0, actions: [EpicAutoFixAction] = [], refusal: Error?
+        var pendingRead: CheckedContinuation<EpicAutoBlockers, Error>?
+        let control = IOSEpicControl(group: group, owner: owner, directory: directory,
+            readDrain: { _, _ in nil },
+            readAutoFix: { _, path, parent in
+                XCTAssertEqual(path, group.repoPath); XCTAssertEqual(parent, 193)
+                reads += 1
+                if reads == 2 { return try await withCheckedThrowingContinuation { pendingRead = $0 } }
+                return held
+            },
+            applyAutoFix: { _, _, _, action in
+                actions.append(action)
+                if let refusal { throw refusal }
+                if case .restore = action { return .init(undo: undo, blockers: held) }
+                return .init(undo: undo, blockers: clear)
+            })
+        await control.load()
+        XCTAssertEqual(control.autoFix, held, "Causes show before the start, from the server alone")
+
+        await control.applyFix("autonomous")
+        XCTAssertTrue(actions.isEmpty, "A disabled way is never posted")
+        await control.applyFix("nonexistent")
+        XCTAssertTrue(actions.isEmpty)
+
+        // A read that answers after the apply never overwrites the newer model.
+        let stale = Task { await control.loadAutoFix() }
+        await until { pendingRead != nil }
+        await control.applyFix("autonomous_claude")
+        XCTAssertEqual(actions, [.option("autonomous_claude")])
+        XCTAssertEqual(control.autoFix, clear)
+        XCTAssertEqual(control.autoFixApplied?.undo, undo)
+        XCTAssertEqual(control.autoFixApplied?.summary, IOSEpicAutoFixCopy.confirm(held.options[0].changes, repo: group.repoName))
+        pendingRead?.resume(returning: held)
+        await stale.value
+        XCTAssertEqual(control.autoFix, clear, "The stale answer was dropped")
+
+        refusal = URLError(.notConnectedToInternet)
+        await control.undoFix()
+        XCTAssertTrue(control.autoFixError?.hasPrefix(L.t("epic_autofix_undo_failed")) == true)
+        XCTAssertNotNil(control.autoFixApplied, "A failed Undo can be retried")
+        refusal = nil
+        await control.undoFix()
+        XCTAssertEqual(actions.last, .restore(undo), "Undo sends the server's previous verbatim")
+        XCTAssertNil(control.autoFixApplied)
+        XCTAssertEqual(control.autoFix, held)
+        XCTAssertNil(control.autoFixError)
+
+        refusal = ShepherdError.conflict(code: nil, message: "option unavailable")
+        let readsBefore = reads
+        await control.applyFix("trusted")
+        XCTAssertEqual(control.autoFixError, L.t("epic_autofix_unavailable"))
+        XCTAssertEqual(reads, readsBefore + 1, "A refused way reloads the causes")
+        XCTAssertNil(control.autoFixApplied)
+        refusal = ShepherdError.badRequest("invalid epic run patch")
+        await control.applyFix("trusted")
+        XCTAssertTrue(control.autoFixError?.hasPrefix(L.t("epic_autofix_failed")) == true)
+        XCTAssertFalse(control.busy)
+
+        let posted = actions.count
+        owner.liveRequestAudit = ReadOnlyRequestAudit()
+        await control.applyFix("trusted")
+        XCTAssertEqual(actions.count, posted, "Read-only launches never apply")
+        owner.liveRequestAudit = nil
+        hub.disconnect(group.profile.id)
+        await control.applyFix("trusted")
+        XCTAssertEqual(actions.count, posted, "A switched server never receives the write")
+    }
+    func testRenderAutoFixCardInTheRunCard() async throws {
+        let (hub, owner, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        _ = owner
+        let digest = EpicDigest(try fixture()), model = try blockers()
+        try await render(IOSEpicDetailContent(repo: group.repoName, digest: digest, now: 13_920_000,
+            autoFix: IOSEpicAutoFixCard(blockers: model, repo: group.repoName)),
+            name: "epic-autofix-detail-dark", contains: [L.t("epic_autofix_head_none"), L.t("epic_autofix_apply")], height: 1900)
+        try await render(IOSEpicAutoFixCard(blockers: try blockers("[]", causes: "[]"), repo: group.repoName,
+            applied: .init(summary: L.t("epic_autofix_done_cli", L.t("agent_provider_claude")), undo: .init(json: Data("{}".utf8)))).padding(16),
+            name: "epic-autofix-applied-dark", contains: [L.t("epic_autofix_undo")])
+    }
+    func testRowHaltReadsTheWaysOutOnlyForItsOwnEpicAndFixesThroughTheSharedFlow() async throws {
+        let (hub, owner, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let epic = try fixture()
+        let directory = IOSEpicDirectory(readEpic: { _, _, _ in epic })
+        let held = try blockers(), clear = try blockers("[]", causes: "[]")
+        let undo = EpicAutoFixUndo(json: Data(#"{"sandboxProfile":"inherit"}"#.utf8))
+        var current: DrainStatus? = try drain(reason: "sandbox_interactive", detail: "standard")
+        var reads = 0, actions: [EpicAutoFixAction] = []
+        let control = IOSEpicControl(group: group, owner: owner, directory: directory,
+            readDrain: { _, _ in current },
+            readAutoFix: { _, path, parent in
+                XCTAssertEqual(path, group.repoPath); XCTAssertEqual(parent, 193)
+                reads += 1; return held
+            },
+            applyAutoFix: { _, _, _, action in
+                actions.append(action)
+                if case .restore = action { return .init(undo: undo, blockers: held) }
+                return .init(undo: undo, blockers: clear)
+            })
+        // The header's observation reads the hold alone — the row's Fix needs the model too.
+        await control.loadHold()
+        XCTAssertEqual(control.halt, IOSEpicHalt(current, repo: group.repoPath, parent: 193))
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(control.autoFix, held)
+        XCTAssertEqual(IOSEpicRowHaltCopy.button(control.autoFix), L.t("epic_row_fix"))
+        await control.loadHold()
+        XCTAssertEqual(reads, 1, "A known model is not reread for the same hold")
+
+        // The row's Fix applies through the detail's flow: the line goes, Undo stays.
+        await control.applyFix("trusted")
+        XCTAssertEqual(actions, [.option("trusted")])
+        XCTAssertNil(IOSEpicRowHaltCopy.line(control.halt, blockers: control.autoFix), "The cleared model hides the line")
+        XCTAssertNotNil(control.autoFixApplied)
+        await control.undoFix()
+        XCTAssertEqual(actions.last, .restore(undo))
+        XCTAssertNotNil(IOSEpicRowHaltCopy.line(control.halt, blockers: control.autoFix))
+
+        // Read-only and a switched server keep the line but never write.
+        owner.liveRequestAudit = ReadOnlyRequestAudit()
+        XCTAssertFalse(control.writable)
+        await control.applyFix("trusted")
+        XCTAssertEqual(actions.count, 2, "Read-only launches never apply from the row")
+        owner.liveRequestAudit = nil
+
+        // Another epic's sandbox hold in the same repo is not this row's.
+        current = try JSONDecoder().decode(DrainStatus.self, from: JSONSerialization.data(withJSONObject: [
+            "repoPath": "/repos/calendar", "enabled": true, "paused": true, "reason": "sandbox_interactive",
+            "detail": "standard", "queued": 0, "inFlight": 0, "max": 1, "epicParent": 194] as [String: Any]))
+        await control.loadHold()
+        XCTAssertNil(control.halt)
+        XCTAssertNil(IOSEpicRowHaltCopy.line(control.halt, blockers: control.autoFix))
+
+        hub.disconnect(group.profile.id)
+        await control.applyFix("trusted")
+        XCTAssertEqual(actions.count, 2, "A switched server never receives the write")
+    }
+    func testRenderRowHaltOnTheHeaderAndItsFixSheet() async throws {
+        let (hub, owner, group) = try await context()
+        defer { hub.disconnect(group.profile.id) }
+        let epic = try fixture(), digest = EpicDigest(epic), model = try blockers()
+        let directory = IOSEpicDirectory(readEpic: { _, _, _ in epic })
+        directory.accept(epic, group: group, owner: owner)
+        let control = IOSEpicControl(group: group, owner: owner, directory: directory,
+            readDrain: { _, _ in try self.drain(reason: "sandbox_provider_unconfined", detail: "codex") },
+            readAutoFix: { _, _, _ in model })
+        await control.loadHold()
+        XCTAssertNotNil(control.halt)
+        let header = VStack {
+            IOSEpicGroupHeader(group: group, summary: nil, digest: digest, collapsed: true, now: 13_920_000,
+                toggle: {}, open: {}, control: control).padding(.horizontal, 10)
+            Spacer()
+        }.background(SessionListStyle.background)
+        try await render(header, name: "epic-row-halt-herd-dark",
+            contains: [L.t("epic_row_halt_lead"), L.t("epic_autofix_short_backend"), L.t("epic_row_fix")])
+        // A small display stacks Fix under the causes instead of clipping them.
+        let small = VStack {
+            IOSEpicGroupHeader(group: group, summary: nil, digest: digest, collapsed: true, now: 13_920_000,
+                toggle: {}, open: {}, control: control).padding(.horizontal, 10)
+            Spacer()
+        }.background(SessionListStyle.background).dynamicTypeSize(.accessibility1)
+        try await render(small, name: "epic-row-halt-herd-large-type-dark", contains: [L.t("epic_row_fix")], height: 1200)
+        XCTAssertTrue(IOSEpicGroupHeader(group: group, summary: nil, digest: digest, collapsed: true, toggle: {}, control: control)
+            .accessibilityValue.contains(L.t("epic_row_halt_lead")), "VoiceOver hears the halt on the collapsed row")
+        try await render(IOSEpicRowHaltSheet(control: control), name: "epic-row-halt-sheet-dark",
+            contains: [L.t("epic_autofix_head_none"), L.t("epic_autofix_apply")], height: 2200)
+        owner.liveRequestAudit = ReadOnlyRequestAudit()
+        try await render(IOSEpicRowHaltSheet(control: control), name: "epic-row-halt-sheet-read-only-dark",
+            contains: [L.t("epic_autofix_head_none")], height: 2200)
+        owner.liveRequestAudit = nil
+    }
     private func until(_ condition: () -> Bool) async {
         let deadline = ContinuousClock.now.advanced(by: .seconds(15))
         while !condition(), ContinuousClock.now < deadline { await Task.yield() }

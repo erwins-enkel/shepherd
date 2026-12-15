@@ -9898,5 +9898,7 @@
   "newtask_machine_default": "Repo default",
   "newtask_submit_on": "Start on {machine}",
   "feat_default_task_machine_title": "Choose a default machine per repo",
-  "feat_default_task_machine_body": "Choose a preferred machine for new tasks under Agent environment in repo settings. If it’s offline, Shepherd finds an available machine and keeps your preference."
+  "feat_default_task_machine_body": "Choose a preferred machine for new tasks under Agent environment in repo settings. If it’s offline, Shepherd finds an available machine and keeps your preference.",
+  "native_ios_epic_autofix_read_only": "Fixes can't be applied while this view is read-only, offline or inactive.",
+  "native_ios_epic_row_halt_details": "Details"
 }

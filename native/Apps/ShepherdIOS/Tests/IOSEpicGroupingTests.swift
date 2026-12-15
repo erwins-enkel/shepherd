@@ -328,6 +328,8 @@ final class IOSEpicGroupingTests: XCTestCase {
         XCTAssertNil(IOSEpicHalt(try drain(reason: "epic_claim_orphaned"), repo: "/repos/calendar", parent: 193), "Not a sandbox hold")
         XCTAssertNil(IOSEpicHalt(try drain(reason: nil), repo: "/repos/calendar", parent: 193))
         XCTAssertNil(IOSEpicHalt(nil, repo: "/repos/calendar", parent: 193))
+        XCTAssertNil(IOSEpicHold(try drain(reason: "sandbox_interactive"), parent: 193),
+            "The generic hold line leaves a sandbox halt to its own line with Fix")
 
         // Before the model answers, the drain's own hold names the cause; there is no button yet.
         XCTAssertEqual(IOSEpicRowHaltCopy.line(halt, blockers: nil), L.t("epic_autofix_short_provider", L.t("agent_provider_codex")))

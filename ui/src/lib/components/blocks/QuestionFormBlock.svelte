@@ -10,6 +10,9 @@
 </script>
 
 <script lang="ts">
+  import { remotePlanContext } from "#lib/remote-plan.svelte.js";
+  const remotePlan = remotePlanContext();
+
   import QuestionOptionPreview from "./QuestionOptionPreview.svelte";
   import type { VisualBlock, RawAnswer } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -171,7 +174,11 @@
     submitting = true;
     errored = false;
     try {
-      const res = await answerPlanQuestions(answerCtx.sessionId, buildAnswers());
+      const res = await answerPlanQuestions(
+        answerCtx.sessionId,
+        buildAnswers(),
+        ...(remotePlan ? [remotePlan] : []),
+      );
       delivered = res.delivered;
       submitted = true;
     } catch {

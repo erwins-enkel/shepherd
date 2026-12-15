@@ -2528,6 +2528,9 @@
 "plangate_title" = "Pre-execution plan gate";
 "plangate_view" = "PLAN";
 "planpanel_back_aria" = "Back to session";
+"planpanel_draft_load_failed" = "Could not load the plan. Reopen this panel to try again.";
+"planpanel_draft_loading" = "Loading plan…";
+"planpanel_draft_unreviewed" = "Live draft · not reviewed yet";
 "planpanel_edited_note" = "Shown below is the plan that was APPROVED. The live .shepherd-plan.md has been edited since and has not been reviewed.";
 "planpanel_empty" = "No plan written yet.";
 "planpanel_env_aria" = "Plan and review coding environment";

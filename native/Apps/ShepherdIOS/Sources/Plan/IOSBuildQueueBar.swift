@@ -8,6 +8,11 @@ struct IOSBuildQueueBar: View {
     let session: Session
     let model: MergeModel
 
+    private var writable: Bool {
+        app.allowsTerminalInput && app.store === store && app.liveRequestAudit == nil
+            && store.planAvailable(session, queue: true) && session.status.known != .archived
+    }
+
     var body: some View {
         switch model.queueState(id: session.id) {
         case .unloaded: EmptyView()
@@ -20,21 +25,29 @@ struct IOSBuildQueueBar: View {
                 reviewBlocked: MergeInputs.planReviewBlocked(app, session.id),
                 reviewing: app.extension(PlanModel.self)?.reviewing.contains(session.id) == true,
                 ended: session.status.known == .archived || MergeInputs.terminalEnded(app, session.id),
-                allowsInput: app.allowsTerminalInput, busy: model.busy),
+                allowsInput: writable, busy: model.busy),
                 error: model.error, app: app,
                 write: { edit in
-                    guard app.allowsTerminalInput, app.store === store else { return }
-                    model.editQueue(id: session.id, edit: edit) {
-                        try await store.client.putBuildQueue(id: session.id, body: $0)
+                    guard writable else { return }
+                    model.editQueue(id: session.id, edit: edit) { body in
+                        try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
+                            try await store.client.putBuildQueue(id: session.id, body: body)
+                        }
                     }
                 }, approve: {
-                    guard app.allowsTerminalInput, app.store === store else { return }
-                    model.approveQueue(id: session.id) { try await store.client.approveBuildQueue(id: session.id) }
+                    guard writable else { return }
+                    model.approveQueue(id: session.id) {
+                        try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
+                            try await store.client.approveBuildQueue(id: session.id)
+                        }
+                    }
                 }, start: {
-                    guard app.allowsTerminalInput, app.store === store else { return }
+                    guard writable else { return }
                     model.perform {
-                        try await store.client.replySession(id: session.id,
-                            text: L.t(MergeRules.startSteerKey(planning: session.planPhase?.rawValue == "planning")))
+                        try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
+                            try await store.client.replySession(id: session.id,
+                                text: L.t(MergeRules.startSteerKey(planning: session.planPhase?.rawValue == "planning")))
+                        }
                     }
                 })
         }

@@ -151,6 +151,7 @@ public final class SessionStore {
   var eventTaps: [UUID: AsyncStream<ServerEvent>.Continuation] = [:]
   var mirroredEventTaps: Set<UUID> = []
   public private(set) var remoteSnapshotFailures: [String: Set<String>] = [:]
+  private var planOwners: [String: [String: String]] = [:]
   private var snapshotRevisions: [String: Int] = [:]
   /// The task following `EventStream.lifecycle()`. Separate from `consumer`
   /// because the two streams move independently: frames keep arriving on a
@@ -237,6 +238,17 @@ public final class SessionStore {
     return session.host == nil || session.connection?.state.known == .connected
   }
 
+  /// Stale snapshots may still be read, but cannot authorize a plan or queue action.
+  public func planAvailable(_ session: Session, queue: Bool = false) -> Bool {
+    guard let host = session.host?.instanceId else { return true }
+    guard connection == .live, canOperateSession(id: session.id),
+          visibleSession(id: session.id)?.host?.instanceId == host else { return false }
+    let keys = queue ? ["plan-gates", "plan-inflight", "queues", "alive"] : ["plan-gates", "plan-inflight"]
+    return keys.allSatisfy {
+      planOwners[$0]?[session.id] == host && remoteSnapshotFailures[$0]?.contains(host) != true
+    }
+  }
+
   /// Apply an HTTP result without losing its owner when it races the machine's new-session frame.
   public func acceptSession(_ session: Session) {
     if session.host != nil { upsertRemote(session) }
@@ -281,17 +293,27 @@ public final class SessionStore {
       for await (host, value) in group { if let value { result[host] = value } }
       return result
     }
+    let tracksPlan = ["plan-gates", "plan-inflight", "queues", "alive"].contains(key)
+    var owners: [String: String] = [:]
     var result = local
     var failed: Set<String> = []
     for (host, sessions) in groups {
       let snapshot = answers[host] ?? previous
       if answers[host] == nil { failed.insert(host) }
       for session in sessions where visibleSession(id: session.id)?.host?.instanceId == host {
+        if tracksPlan {
+          guard answers[host] != nil || planOwners[key]?[session.id] == host else {
+            result[session.id] = nil
+            continue
+          }
+          owners[session.id] = host
+        }
         result[session.id] = snapshot[session.id]
       }
     }
     if !stopped, !Task.isCancelled, snapshotRevisions[key] == revision {
       let liveHosts = Set(visibleSessions.compactMap { $0.host?.instanceId })
+      if tracksPlan { planOwners[key] = owners }
       remoteSnapshotFailures[key] = failed.intersection(liveHosts)
     }
     return result

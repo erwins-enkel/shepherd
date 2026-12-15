@@ -8,6 +8,9 @@ import {
   getBuildQueues,
   getCommands,
   getPlanDraft,
+  releasePlanGate,
+  approveBuildQueue,
+  replySession,
   getUpNext,
 } from "./api";
 
@@ -256,5 +259,41 @@ describe("getUpNext conditional read", () => {
       vi.fn(async () => new Response(null, { status: 401 })),
     );
     await expect(getUpNext()).rejects.toThrow("401");
+  });
+});
+
+describe("mirrored plan requests", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const owner = { host: "mac", invalidate: vi.fn() };
+  it("binds Go, approval and the phase-specific steer to the original owner", async () => {
+    const calls = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
+      Response.json({ ok: true }),
+    );
+    vi.stubGlobal("fetch", calls);
+    await releasePlanGate("id", { owner });
+    await approveBuildQueue("id", owner);
+    await replySession("id", "plan only", { owner });
+    for (const [, init] of calls.mock.calls) {
+      expect(new Headers(init.headers).get("x-shepherd-expected-host")).toBe("mac");
+      expect(new Headers(init.headers).get("content-type")).toContain("application/json");
+    }
+  });
+  it("only treats no_plan as absent and invalidates on an owner conflict", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json({ code: "no_plan" }, { status: 404 }))
+        .mockResolvedValueOnce(Response.json({ error: "unknown" }, { status: 404 }))
+        .mockResolvedValueOnce(Response.json({ code: "remote_owner_changed" }, { status: 409 })),
+    );
+    expect(await getPlanDraft("id", owner)).toBeNull();
+    await expect(getPlanDraft("id", owner)).rejects.toThrow();
+    expect((await releasePlanGate("id", { owner })).ok).toBe(false);
+    expect(owner.invalidate).toHaveBeenCalledOnce();
+    expect(owner.invalidate).toHaveBeenCalledWith("owner");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 502 })));
+    expect((await releasePlanGate("id", { owner })).ok).toBe(false);
+    expect(owner.invalidate).toHaveBeenLastCalledWith("unavailable");
   });
 });

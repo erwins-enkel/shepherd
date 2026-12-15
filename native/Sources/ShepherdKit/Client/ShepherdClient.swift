@@ -3,12 +3,27 @@ import HTTPTypes
 import OpenAPIRuntime
 import OpenAPIURLSession
 
+/// Scope the routing precondition to a single call, including its retries.
+private struct SessionOwnerMiddleware: ClientMiddleware {
+  func intercept(
+    _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String,
+    next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
+  ) async throws -> (HTTPResponse, HTTPBody?) {
+    var request = request
+    if let host = ShepherdClient.expectedHost {
+      request.headerFields[HTTPField.Name("X-Shepherd-Expected-Host")!] = host
+    }
+    return try await next(request, body, baseURL)
+  }
+}
+
 /// The kit's HTTP surface. One instance per active `ServerProfile`.
 ///
 /// Every method maps the generated `Output` enum onto a value or a
 /// `ShepherdError`; callers never see generated response cases. The generated
 /// client is `Sendable` and this type holds only `let`s, so it is too.
 public final class ShepherdClient: Sendable {
+  @TaskLocal public static var expectedHost: String?
   public let profile: ServerProfile
 
   /// Fires when a request that carried a credential comes back 401 — an
@@ -94,7 +109,7 @@ public final class ShepherdClient: Sendable {
       middlewares: middlewares
     )
     var ordinaryMiddlewares: [any ClientMiddleware] = [
-      auth, UpNextConditionalHeaderMiddleware(), RetryingMiddleware(maxAttempts: requestAttempts)
+      auth, SessionOwnerMiddleware(), UpNextConditionalHeaderMiddleware(), RetryingMiddleware(maxAttempts: requestAttempts)
     ]
     if let readOnlyAudit { ordinaryMiddlewares.insert(ReadOnlyRequestMiddleware(audit: readOnlyAudit), at: 0) }
     generated = Client(

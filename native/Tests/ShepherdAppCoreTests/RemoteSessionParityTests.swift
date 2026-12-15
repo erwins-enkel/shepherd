@@ -37,7 +37,7 @@ struct RemoteSessionParityTests {
             "/api/recaps": try JSONEncoder().encode(["remote": recap]),
             "/api/plan-gates": try JSONEncoder().encode(["remote": gate]),
             "/api/plan-gates/inflight": Data("[]".utf8),
-            "/api/queues": Data(#"{"remote":{"sessionId":"remote","steps":[],"approved":true}}"#.utf8),
+            "/api/queues": Data(#"{"remote":{"sessionId":"remote","steps":[{"id":"s1","title":"Build","detail":"","status":"active","position":0}],"approved":true}}"#.utf8),
         ]
         for (path, body) in bodies {
             server.on("GET", path) { request in
@@ -66,6 +66,8 @@ struct RemoteSessionParityTests {
         #expect(actions.recap(for: "remote")?.headline == "Owner recap")
         #expect(plan.gates["remote"]?.summary == "Owner plan")
         #expect(merge.snapshot.queues["remote"]?.approved == true)
+        #expect(merge.snapshot.queues["remote"]?.steps.first?.status.known == .active)
+        #expect(plan.gates["remote"]?.plan == "# Plan")
 
         // Failed source reads retain values, and mark the owner stale independently of Mo.
         for path in bodies.keys { server.stub("GET", path, status: 503, json: Data("{}".utf8)) }
@@ -73,6 +75,8 @@ struct RemoteSessionParityTests {
         #expect(actions.recap(for: "remote")?.headline == "Owner recap")
         #expect(plan.gates["remote"] != nil && merge.snapshot.queues["remote"] != nil)
         #expect(store.remoteSnapshotFailures["recaps"] == ["mac"])
+        #expect(store.remoteSnapshotFailures["plan-gates"] == ["mac"])
+        #expect(!store.planAvailable(session, queue: true))
         let newer = Data(#"{"id":"remote","recap":{"sessionId":"remote","state":"ready","headline":"Pushed recap","body":"b","openItems":[],"updatedAt":2}}"#.utf8)
         store.apply(.mirrored(host: session.host!, event: .unknown(name: "session:recap", payload: newer)))
         #expect(await eventually { actions.recap(for: "remote")?.headline == "Pushed recap" })
@@ -86,6 +90,36 @@ struct RemoteSessionParityTests {
         server.stub("GET", "/api/sessions", status: 200, json: try JSONEncoder().encode([PreviewData.session(id: "local")]))
         store.apply(.unknown(name: "remote:sessions", payload: try JSONEncoder().encode(RemoteSessionsEvent(instanceId: "mac", sessions: []))))
         #expect(await eventually { store.remoteSessions.isEmpty && actions.recaps.isEmpty && plan.gates.isEmpty })
+    }
+
+    @Test func planRequestsKeepTheirOriginalOwner() async throws {
+        let server = SettingsFakeServer()
+        defer { server.tearDown() }
+        let profile = ServerProfile(name: "Mo", baseURL: server.baseURL, mode: .local, credentialKey: "k")
+        let client = try ShepherdClient(profile: profile, credentials: InMemoryCredentialStore(), urlSession: server.urlSession())
+        let draft = Data(#"{"plan":"Draft","planHash":"hash","revision":null}"#.utf8)
+        server.stub("GET", "/api/sessions/a/plan", status: 200, json: draft)
+        server.stub("POST", "/api/sessions/a/go", status: 409, json: Data(#"{"error":"changed","code":"remote_owner_changed"}"#.utf8))
+        server.stub("GET", "/api/sessions/b/queue", status: 200,
+                    json: Data(#"{"sessionId":"b","steps":[],"approved":false}"#.utf8))
+        server.stub("GET", "/api/sessions/local/plan", status: 404,
+                    json: Data(#"{"error":"missing","code":"no_plan"}"#.utf8))
+        let writer = PlanTabWriter.live(client, host: "mac")
+        async let queue = ShepherdClient.$expectedHost.withValue("other") { try await client.getBuildQueue(id: "b") }
+        let text = try await writer.draft?("a")
+        let result = try await writer.go("a", false)
+        let local = try await client.planDraft(sessionID: "local")
+        let loaded = try await queue
+        #expect(text == "Draft")
+        #expect(result == .refused(nil))
+        #expect(local == nil)
+        #expect(loaded.sessionId == "b")
+        for request in server.requests() {
+            let owner = request.headers.first { $0.key.lowercased() == "x-shepherd-expected-host" }?.value
+            if request.path.contains("/local/") { #expect(owner == nil) }
+            else if request.path.contains("/a/") { #expect(owner == "mac") }
+            else { #expect(owner == "other") }
+        }
     }
 
     @Test func steeringMapsOwnerCheckoutToMosProjectBySlugOnly() {

@@ -17,10 +17,21 @@ struct MergeQueueView: View {
     var body: some View {
         GroupBox(L.t("native_merge_queue")) {
             VStack(alignment: .leading) {
+                if case .failed = model.queueState(id: session.id) {
+                    Text(L.t("native_merge_load_failed"))
+                } else if !queue.steps.isEmpty {
+                    HStack {
+                        Text(L.t("buildqueue_progress_aria", String(MergeRules.resolved(queue)), String(queue.steps.count)))
+                        Text(L.t(queue.approved ? (queue.approvalKind == "auto" ? "buildqueue_approval_auto" : "buildqueue_approval_operator") : "buildqueue_awaiting_chip"))
+                    }
+                }
                 // Skipped resolves progress but never earns the green done glyph.
                 ProgressView(value: Double(MergeRules.resolved(queue)), total: Double(max(1, queue.steps.count)))
                 ForEach(queue.steps, id: \.id) { step in
                     HStack {
+                        if step.status.known == .active {
+                            Text(L.t("buildqueue_status_active")).bold()
+                        }
                         Image(systemName: step.status.known == .done ? "checkmark.circle" :
                             step.status.known == .skipped ? "minus.circle" : "circle")
                         MergeStepEditor(step: step) { title, detail in
@@ -47,16 +58,25 @@ struct MergeQueueView: View {
                 if MergeRules.canApprove(queue, status: session.status.rawValue, planning: planning,
                     reviewBlocked: MergeInputs.planReviewBlocked(app, session.id), ended: ended) {
                     Button(L.t("native_merge_approve")) {
-                        model.approveQueue(id: session.id) { try await store.client.approveBuildQueue(id: session.id) }
+                        model.approveQueue(id: session.id) {
+                            try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
+                                try await store.client.approveBuildQueue(id: session.id)
+                            }
+                        }
                     }
                 }
                 if MergeRules.canStart(queue, status: session.status.rawValue, planning: planning,
                     reviewBlocked: MergeInputs.planReviewBlocked(app, session.id), ended: ended) {
                     Button(L.t("buildqueue_start")) {
-                        model.perform { try await store.client.replySession(id: session.id, text: L.t(MergeRules.startSteerKey(planning: planning))) }
+                        model.perform {
+                            try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
+                                try await store.client.replySession(id: session.id,
+                                    text: L.t(MergeRules.startSteerKey(planning: planning)))
+                            }
+                        }
                     }
                 }
-            }.disabled(model.busy || model.queueState(id: session.id).queue == nil || queue.steps.contains { $0.status.known == nil })
+            }.disabled(!store.planAvailable(session, queue: true) || model.busy || model.queueState(id: session.id).queue == nil || queue.steps.contains { $0.status.known == nil })
         }
     }
     private func move(_ id: String, by offset: Int) {
@@ -66,8 +86,10 @@ struct MergeQueueView: View {
         }
     }
     private func write(_ edit: (inout [BuildStep]) -> Void) {
-        model.editQueue(id: session.id, edit: edit) {
-            try await store.client.putBuildQueue(id: session.id, body: $0)
+        model.editQueue(id: session.id, edit: edit) { body in
+            try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
+                try await store.client.putBuildQueue(id: session.id, body: body)
+            }
         }
     }
 }

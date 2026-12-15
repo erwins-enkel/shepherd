@@ -285,6 +285,95 @@ function untouched(a: Node) {
   expect(a.events).toEqual([]);
 }
 
+test("the mirror reads the same plan and active step and approves only planning on its owner", async () => {
+  const {
+    a,
+    b,
+    remote: { id },
+  } = await pair();
+  const host = a.deps.remoteSessions.route(id)!.host.instanceId;
+  const headers = { "X-Shepherd-Expected-Host": host };
+  const store = b.deps.store;
+  const reply = spyOn(b.deps.service, "reply").mockResolvedValue(true);
+  b.deps.planGateCache = { snapshot: () => store.snapshotPlanGates() };
+  store.setPlanPhase(id, "planning");
+  store.replaceBuildQueue(id, [
+    { id: "s1", title: "Research" },
+    { id: "s2", title: "Revise" },
+  ]);
+  const path = `/api/sessions/${id}`;
+  const plan = "# Owner plan";
+  writeFileSync(join(repo, ".shepherd-plan.md"), plan);
+  expect(await (await call(a, "GET", path + "/plan", { headers })).json()).toMatchObject({ plan });
+  const approval = await call(a, "POST", path + "/queue/approve", { headers });
+  expect(approval.status).toBe(200);
+  expect(reply).toHaveBeenCalledWith(id, expect.stringContaining("for planning only"));
+  expect(store.getPlanGate(id)).toBeNull();
+  for (const approved of [false, true]) {
+    store.putPlanGate({
+      sessionId: id,
+      planHash: "hash",
+      decision: approved ? "approved" : "changes_requested",
+      plan,
+      summary: "Review",
+      body: "Notes",
+      findings: approved ? [] : ["Clarify"],
+      round: 1,
+      cap: 3,
+      approved,
+      updatedAt: 1,
+    });
+    const snapshot = await (await call(a, "GET", "/api/plan-gates?host=" + host)).json();
+    expect(snapshot).toEqual(await (await call(b, "GET", "/api/plan-gates")).json());
+    expect(snapshot).toMatchObject({ [id]: { approved, plan } });
+    expect(store.get(id)?.planPhase).toBe("planning");
+  }
+  store.setBuildStepStatus(id, "s2", "active");
+  const queue = await (await call(a, "GET", path + "/queue", { headers })).json();
+  expect(queue).toEqual(store.getBuildQueue(id));
+  expect(queue).toMatchObject({ steps: [{ status: "done" }, { status: "active" }] });
+  expect(reply).toHaveBeenCalledTimes(1);
+  expect(a.spies.reply).not.toHaveBeenCalled();
+});
+
+test("a confirmed plan or queue action cannot follow the id to another machine or a local session", async () => {
+  const { a, b, remote } = await pair();
+  const route = a.deps.remoteSessions.route(remote.id)!;
+  const headers = { "X-Shepherd-Expected-Host": route.host.instanceId };
+  const path = `/api/sessions/${remote.id}/`;
+  intercept = (url, init) => {
+    if (!url.startsWith(b.base)) return;
+    expect(new Headers(init?.headers).has("X-Shepherd-Expected-Host")).toBe(false);
+    return Response.json({ ok: true });
+  };
+  expect((await call(a, "POST", path + "go", { headers })).status).toBe(200);
+  expect(outbound).toEqual([b.base + path + "go"]);
+  outbound.length = 0;
+  const lookup = spyOn(a.deps.remoteSessions, "route").mockReturnValue({
+    ...route,
+    host: { ...route.host, instanceId: "other" },
+  });
+  for (const [method, leaf] of [
+    ["POST", "go"],
+    ["GET", "plan"],
+    ["GET", "queue"],
+    ["PUT", "queue"],
+    ["POST", "queue/approve"],
+    ["POST", "reply"],
+  ] as const) {
+    expect((await call(a, method, path + leaf, { headers })).status).toBe(409);
+  }
+  lookup.mockRestore();
+  const get = a.deps.store.get.bind(a.deps.store);
+  const local = spyOn(a.deps.store, "get").mockImplementation((id) =>
+    id === remote.id ? remote : get(id),
+  );
+  expect((await call(a, "POST", path + "go", { headers })).status).toBe(409);
+  local.mockRestore();
+  expect(outbound).toEqual([]);
+  untouched(a);
+});
+
 describe("attention across machines", () => {
   const path = "/api/attention";
   const localPath = `${path}?host=local`;

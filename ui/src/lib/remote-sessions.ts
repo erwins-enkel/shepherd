@@ -297,6 +297,14 @@ function applyMirroredFrame(list: Session[], event: string, data: Session): Sess
     case "session:renamed":
     case "session:git":
       return known ? list.map((s) => (s.id === data.id ? mergeMirrored(s, data) : s)) : list;
+    case "session:plangate":
+      return data.planPhase === "planning" || data.planPhase === "executing"
+        ? list.map((s) =>
+            s.id === data.id && s.host?.instanceId === data.host?.instanceId
+              ? { ...s, planPhase: data.planPhase }
+              : s,
+          )
+        : list;
     case "session:artifacts": {
       // #3875: only the list is session state; the frame's other keys are routing.
       const { artifacts } = data as { artifacts?: unknown };
@@ -402,6 +410,8 @@ export function reduceRemoteSessions(
     const { instanceId, sessions } = ev.data as { instanceId: string; sessions: Session[] };
     return [...list.filter((s) => s.host?.instanceId !== instanceId), ...sessions];
   }
+  if (ev.event === "queue:update" && ev.data && typeof ev.data === "object" && "host" in ev.data)
+    return list;
   if (!ev.event.startsWith("session:") || !isMirroredFrame(ev.data)) return null;
   return applyMirroredFrame(list, ev.event, ev.data);
 }

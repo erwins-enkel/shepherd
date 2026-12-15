@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { remotePlanContext } from "#lib/remote-plan.svelte.js";
+  const remotePlan = remotePlanContext();
+  const planGates = remotePlan?.gates ?? localGates;
+
   import type { Session } from "#lib/types.js";
-  import { planGates } from "#lib/reviews.svelte.js";
+  import { planGates as localGates } from "#lib/reviews.svelte.js";
   import { planGateStalledNow } from "./plan-gate-badge";
   import PlanPanel from "./PlanPanel.svelte";
   import { m } from "#lib/paraglide/messages.js";
@@ -60,7 +64,7 @@
     if (busy) return;
     busy = "resume";
     try {
-      const { status } = await resumeQuota(session.id);
+      const { status } = await resumeQuota(session.id, ...(remotePlan ? [remotePlan] : []));
       if (status === "resumed") toasts.info(m.plangate_repair_sent());
       else if (status === "unreachable") failed(m.planpanel_quota_unreachable());
       else if (status === "not-stalled") toasts.info(m.planpanel_quota_not_stalled());
@@ -76,7 +80,7 @@
     if (busy) return;
     busy = "review";
     try {
-      const status = await reviewPlan(session.id);
+      const status = await reviewPlan(session.id, ...(remotePlan ? [remotePlan] : []));
       if (planReviewStarted(status)) toasts.info(m.plangate_review_started());
       else if (status === "plan-unavailable") toasts.info(m.gitrail_review_plan_unavailable());
       else if (isPlanReviewError(status)) failed(m.gitrail_review_plan_failed());
@@ -92,7 +96,7 @@
     if (busy) return;
     busy = "dismiss";
     try {
-      const { status } = await dismissQuota(session.id);
+      const { status } = await dismissQuota(session.id, ...(remotePlan ? [remotePlan] : []));
       if (status === "not-stalled") toasts.info(m.planpanel_quota_not_stalled());
       else if (status !== "dismissed") failed(m.planpanel_quota_failed());
     } catch {
@@ -107,7 +111,7 @@
     if (!text || busy) return;
     busy = "send";
     try {
-      await replySession(session.id, text);
+      await replySession(session.id, text, ...(remotePlan ? [{ owner: remotePlan }] : []));
       editing = false;
       toasts.info(m.plangate_repair_sent());
     } catch {

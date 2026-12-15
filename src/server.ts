@@ -2589,9 +2589,18 @@ async function handleRemoteSessionRoute(ctx: Ctx): Promise<Response | null> {
   const { req, parts, url, deps } = ctx;
   if (parts[0] !== "api" || parts[1] !== "sessions") return null;
   const id = parts[2] ?? "";
-  if (!isMirroredSession(deps, id)) return null;
+  // A confirmation belongs to the machine that displayed the plan. Never let a
+  // stale request fall through to a newly local session with the same id.
+  const expected = req.headers.get("x-shepherd-expected-host");
+  const changed = () => json({ error: "session owner changed", code: "remote_owner_changed" }, 409);
+  if (!isMirroredSession(deps, id)) return expected === null ? null : changed();
   const route = mirroredSessionRoute(ctx, id);
   if (route instanceof Response) return route;
+  if (
+    expected !== null &&
+    (!expected || expected.includes(",") || expected !== route.host.instanceId)
+  )
+    return changed();
   return forwardSessionRequest(req, url, parts, route, {
     annotateSession: deps.remoteSessions?.acceptSession
       ? (session) => deps.remoteSessions!.acceptSession!(route.host.instanceId, session, id)

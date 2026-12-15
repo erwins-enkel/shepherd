@@ -1259,6 +1259,21 @@ describe("GitRail — manual plan-review trigger", () => {
     expect(toastsInfo, "no toast on started").not.toHaveBeenCalled();
   });
 
+  it("allows a new session to start a review while the previous session awaits its event", async () => {
+    const { default: PlanReviewButton } = await import("./git-rail/PlanReviewButton.svelte");
+    const h = host(600);
+    const props = { ...baseProps, planPhase: "planning" as const };
+    const screen = await render(PlanReviewButton, { target: h, props });
+    await armAndConfirmPlan(h);
+    await vi.waitFor(() => expect(planReviewBtn(h)?.disabled).toBe(true));
+
+    await screen.rerender({ ...props, sessionId: "next-session" });
+    await vi.waitFor(() => expect(planReviewBtn(h)?.disabled).toBe(false));
+    expect(planReviewBtn(h)!.textContent?.trim()).toBe(m.gitrail_review_plan());
+    await armAndConfirmPlan(h);
+    expect(reviewPlanFn).toHaveBeenLastCalledWith("next-session");
+  });
+
   // 9. button is disabled while planGates.isReviewing is true
   it("button is disabled while planGates.isReviewing is true", async () => {
     gitStateFn.mockResolvedValue(openPrState);

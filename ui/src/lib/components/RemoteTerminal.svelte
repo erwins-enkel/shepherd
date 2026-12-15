@@ -19,7 +19,14 @@
   let {
     session,
     owner = undefined,
-  }: { session: MirroredSession; owner?: TerminalClientInfo | null } = $props();
+    ended = $bindable(false),
+    plan = null,
+  }: {
+    plan?: import("#lib/types.js").PendingPlan | null;
+    ended?: boolean;
+    session: MirroredSession;
+    owner?: TerminalClientInfo | null;
+  } = $props();
   // A string, so a fresh session object from every mirrored frame never recreates the terminal.
   const sessionId = $derived(session.id);
 
@@ -30,7 +37,7 @@
   // (connectPty drops sends on a socket that isn't); reset on every rebuild, park and end.
   let attached = false;
   let parked = $state(false);
-  let ended = $state(false);
+
   let endReason = $state<PtyEndReason>("gone");
   // The machine's connection `since` when the terminal ended as unreachable: any later change of
   // it (a drop and a reconnect) is the machine coming back, compared without trusting clocks.
@@ -168,6 +175,7 @@
   ></div>
   <ViewportTermBanners
     tab="term"
+    {plan}
     sessionId={session.id}
     scrolledUp={false}
     {parked}

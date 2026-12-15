@@ -104,6 +104,7 @@ export class HerdStore {
    *  view (which joins them into its lifecycle groups, #3055), the jump to the next waiting session
    *  and the remote detail read them. */
   remoteSessions = $state<Session[]>([]);
+  remotePlan = $state.raw<import("./remote-plan.svelte").RemotePlan>();
   /** Tasks sent to connected machines whose start no machine has confirmed (#2774); bootstrapped
    *  via GET /api/remote-dispatches, kept live by `remote:dispatch`. Shown atop the herd. */
   remoteDispatches = $state<RemoteDispatch[]>([]);
@@ -671,6 +672,7 @@ export class HerdStore {
     const remote = reduceRemoteSessions(this.remoteSessions, ev);
     if (!remote) return this.applyLocal(ev);
     this.remoteSessions = remote;
+    this.remotePlan?.apply(ev);
     this.applyRemoteBlock(ev);
     this.applyRemoteReviewFeedback(ev);
     const previewed = mirroredPreviewChange(ev);

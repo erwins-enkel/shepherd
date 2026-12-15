@@ -70,10 +70,10 @@ struct SessionDetailView: View {
             surface: terminalSurface,
             chatSurface: AnyView(IOSChatView(session: session, detail: model, model: chat, allowsInput: app.allowsTerminalInput,
                 steerChips: steerChips)),
-            planSurface: planSurface,
-            planEntryLabel: planEntryLabel,
-            planInitialEntry: planInitialEntry,
-            planOpenTick: app.extension(PlanModel.self)?.openPlanTick[session.id] ?? 0,
+            planSurface: plan.planSurface,
+            planEntryLabel: plan.planEntryLabel,
+            planInitialEntry: plan.planInitialEntry,
+            planOpenTick: plan.openTick,
             latency: latency,
             steerChips: steerChips,
             askStrip: askStrip,
@@ -86,7 +86,7 @@ struct SessionDetailView: View {
             inlineActions: AnyView(IOSSessionChromeActions(session: session, placement: .inline)),
             recap: AnyView(IOSSessionChromeActions(session: session, placement: .recap)),
             chatRevealTick: chatRevealTick,
-            buildQueue: buildQueue,
+            buildQueue: plan.buildQueue,
             ghPermissionStrip: AnyView(IOSGhPermissionStrip(sessionID: session.id)),
             ghGrantChips: AnyView(IOSGhGrantChips(session: session)),
             codexSpeedStrip: AnyView(IOSSessionCodexSpeed(session: session)))
@@ -102,11 +102,6 @@ struct SessionDetailView: View {
         return IOSTerminalHostView(model: terminal, fontSize: fontSize,
             onHorizontalPan: { @MainActor pan in gesture.handle(pan) },
             onDoubleTap: { @MainActor in gesture.toggleFocus() })
-    }
-
-    private var planInitialEntry: Bool {
-        let controller = app.extension(IOSPlanController.self)
-        return controller?.entrySessionID == session.id && controller?.entryOpensPlan == true
     }
 
     private var steerChips: AnyView? {
@@ -269,18 +264,33 @@ struct SessionDetailView: View {
         })
     }
 
-    private var buildQueue: AnyView? {
+    private var plan: IOSSessionPlan { IOSSessionPlan(session: session, app: app) }
+}
+
+@MainActor
+struct IOSSessionPlan {
+    let session: Session
+    let app: AppModel
+
+    var openTick: Int { app.extension(PlanModel.self)?.openPlanTick[session.id] ?? 0 }
+
+    var planInitialEntry: Bool {
+        let controller = app.extension(IOSPlanController.self)
+        return controller?.entrySessionID == session.id && controller?.entryOpensPlan == true
+    }
+
+    var buildQueue: AnyView? {
         guard let model = app.extension(MergeModel.self), let store = app.store else { return nil }
         return AnyView(IOSBuildQueueBar(app: app, store: store, session: session, model: model)
             .id("\(session.id)-\(app.activationGeneration)"))
     }
 
-    private var planSurface: AnyView? {
+    var planSurface: AnyView? {
         guard let plan = app.extension(PlanModel.self), let store = app.store,
               session.planPhase != nil || plan.gates[session.id] != nil else { return nil }
         return AnyView(IOSPlanView(session: session, model: plan, store: store, app: app))
     }
-    private var planEntryLabel: String? {
+    var planEntryLabel: String? {
         guard let plan = app.extension(PlanModel.self) else { return nil }
         if session.planPhase?.known == .planning, plan.questionsUnanswered(session.id) { return L.t("hold_cta_answer") }
         return PlanGateChip.chip(session: session, gate: plan.gates[session.id],

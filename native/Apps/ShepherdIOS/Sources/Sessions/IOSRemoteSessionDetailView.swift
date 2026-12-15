@@ -8,6 +8,8 @@ struct IOSRemoteSessionDetailView: View {
     let session: Session
     @State private var explaining = false
     @State private var tab: IOSSessionDetailTab = .chat
+    @State private var navigation = IOSPlanNavigation()
+    private var plan: IOSSessionPlan { IOSSessionPlan(session: session, app: app) }
     private var chatKey: String {
         IOSChatModel.key(profile: app.activeProfile?.id.uuidString, host: session.host?.instanceId, session: session.id)
     }
@@ -27,13 +29,20 @@ struct IOSRemoteSessionDetailView: View {
             if let line = RemoteSessionCopy.disconnectedLine(session, now: now) {
                 Text(verbatim: line).sessionFont(label: true).foregroundStyle(SessionListStyle.amber)
                     .padding(8).accessibilityIdentifier("remote-detail-disconnected")
+            } else if let store = app.store, let host = session.host, !store.planAvailable(session, queue: true) {
+                Text(verbatim: L.t("native_mac_remote_stale", host.name))
+                    .sessionFont(label: true).foregroundStyle(SessionListStyle.amber)
             }
             // A mirrored clean terminal has no agent to chat with and no terminal is attached
             // here (#3887): it shows only its facts, without a Chat tab.
             if Self.offersChat(session) {
+                plan.buildQueue
                 Picker(L.t("remote_detail_status"), selection: $tab) {
                     Text(L.t("viewport_chat_tab")).tag(IOSSessionDetailTab.chat)
                     Text(L.t("native_ios_detail_info")).tag(IOSSessionDetailTab.info)
+                    if plan.planSurface != nil {
+                        Text(verbatim: plan.planEntryLabel ?? IOSSessionDetailTab.plan.title).tag(IOSSessionDetailTab.plan)
+                    }
                 }
                 .pickerStyle(.segmented).padding()
             }
@@ -42,7 +51,9 @@ struct IOSRemoteSessionDetailView: View {
             IOSRemotePulseActionStrip(session: session)
             IOSRemoteMergeCard(session: session)
             IOSReviewFeedbackEntry(session: session)
-            if tab == .chat, Self.offersChat(session) {
+            if tab == .plan, let surface = plan.planSurface {
+                surface
+            } else if tab == .chat, Self.offersChat(session) {
                 IOSChatView(session: session, model: chat, allowsInput: app.allowsTerminalInput)
             } else { information }
         }
@@ -50,6 +61,16 @@ struct IOSRemoteSessionDetailView: View {
         .navigationTitle(RemoteSessionCopy.qualifiedDesig(session))
         .navigationBarTitleDisplayMode(.inline)
         .preferredColorScheme(.dark)
+        .onAppear {
+            if navigation.enter(opensPlan: plan.planInitialEntry, tick: plan.openTick),
+               plan.planSurface != nil, Self.offersChat(session) { tab = .plan }
+        }
+        .onChange(of: plan.openTick) { _, tick in
+            if navigation.consume(tick: tick), plan.planSurface != nil, Self.offersChat(session) { tab = .plan }
+        }
+        .onChange(of: plan.planSurface != nil) { _, available in
+            if !available && tab == .plan { tab = .chat }
+        }
         .sheet(isPresented: $explaining) { explanationSheet }
         .onDisappear {
             chat.stopDictation(); chat.attachments?.teardown(); chat.attachments = nil

@@ -28,13 +28,25 @@ public struct PlanTabWriter: Sendable {
         set { go = { id, _ in try await newValue(id) ? .started : .refused(nil) } }
     }
 
-    public static func live(_ client: ShepherdClient) -> Self {
-        Self(review: { try await client.reviewPlan(sessionID: $0) },
-             go: { try await client.goPlanGate(sessionID: $0, skipEffortSwitch: $1) },
-             quota: { id, resume in
-                 if resume { return try await client.resumePlanQuota(sessionID: id) }
-                 return try await client.dismissPlanQuota(sessionID: id)
-             })
+    var draft: (@MainActor @Sendable (String) async throws -> String?)?
+
+    public static func live(_ client: ShepherdClient, host: String? = nil) -> Self {
+        var writer = Self(review: { id in
+            try await ShepherdClient.$expectedHost.withValue(host) { try await client.reviewPlan(sessionID: id) }
+        }, go: { id, skip in
+            try await ShepherdClient.$expectedHost.withValue(host) {
+                try await client.goPlanGate(sessionID: id, skipEffortSwitch: skip)
+            }
+        }, quota: { id, resume in
+            try await ShepherdClient.$expectedHost.withValue(host) {
+                if resume { return try await client.resumePlanQuota(sessionID: id) }
+                return try await client.dismissPlanQuota(sessionID: id)
+            }
+        })
+        writer.draft = { id in
+            try await ShepherdClient.$expectedHost.withValue(host) { try await client.planDraft(sessionID: id) }
+        }
+        return writer
     }
 }
 
@@ -91,6 +103,24 @@ public final class PlanTabActions {
         self.writer = writer
         self.isCurrent = isCurrent
         self.sleep = sleep
+    }
+
+    public enum Draft {
+        case loading, missing, failed, loaded(String)
+    }
+    public private(set) var draft: Draft = .missing
+
+    public func loadDraft() async {
+        guard gate == nil, session.planPhase?.known == .planning, session.status.known != .archived,
+              let read = writer.draft else { return }
+        draft = .loading
+        do {
+            let text = try await read(session.id)
+            guard !Task.isCancelled, gate == nil else { return }
+            draft = text.map(Draft.loaded) ?? .missing
+        } catch {
+            if !Task.isCancelled { draft = .failed }
+        }
     }
 
     public var gate: PlanGate? { model.gates[session.id] }

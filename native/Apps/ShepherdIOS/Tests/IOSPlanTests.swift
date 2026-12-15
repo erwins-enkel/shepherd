@@ -265,6 +265,26 @@ final class IOSPlanTests: XCTestCase {
         XCTAssertTrue(fresh.canSubmit)
     }
 
+    func testOwnerChangeDropsPreviousPlanConfirmation() async {
+        let fake = IOSPlanRecorder()
+        let m = await model(gate())
+        let controller = IOSPlanController(makePresentation: { session, model in
+            IOSPlanPresentation(session: session, model: model, writer: fake.planWriter,
+                answerWriter: fake.answerWriter, current: { fake.current })
+        })
+        defer { controller.teardown() }
+        var remote = session()
+        remote.host = .init(instanceId: "a", name: "Mac", platform: .init(known: .macos))
+        let original = controller.presentation(for: remote, model: m)
+        original.update(visible: true, active: true)
+        original.actions.requestConfirmation()
+        XCTAssertTrue(original.actions.confirming)
+        remote.host = .init(instanceId: "b", name: "Other", platform: .init(known: .macos))
+        let next = controller.presentation(for: remote, model: m)
+        XCTAssertFalse(next === original)
+        XCTAssertFalse(next.actions.confirming)
+    }
+
     func testTabRemountRetainsAnswerDraftAndRequestLockAndFencesCompletion() async {
         let fake = IOSPlanRecorder()
         fake.hold = true

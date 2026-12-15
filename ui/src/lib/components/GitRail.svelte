@@ -1,19 +1,12 @@
 <script lang="ts">
-  import {
-    gitState,
-    setPrDraftState,
-    redeploy,
-    reviewPlan,
-    isPlanReviewError,
-    planReviewStarted,
-  } from "#lib/api.js";
+  import { gitState, setPrDraftState, redeploy } from "#lib/api.js";
   import type { DrainStatus, GitState, Session } from "#lib/types.js";
   import { toasts } from "#lib/toasts.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
   import { reviews, planGates, repoConfig } from "#lib/reviews.svelte.js";
   import { reviewFeedback } from "#lib/review-feedback.svelte.js";
   import { criticChip } from "./critic-badge";
-  import { canOfferPlanReview, canTriggerPlanReview } from "./plan-gate-badge";
+  import { canOfferPlanReview } from "./plan-gate-badge";
   import RailStatusActions from "./git-rail/RailStatusActions.svelte";
   import PrFindingsDialog from "./PrFindingsDialog.svelte";
   import ReviewFeedbackBadge from "./ReviewFeedbackBadge.svelte";
@@ -102,21 +95,6 @@
     }
   }
 
-  // Bridge the gap between the review-plan HTTP reply and the WS plangate-reviewing
-  // flag so the button's reviewing state doesn't blink back to idle. Held until the
-  // reviewing flag is observed, with a backstop timeout so a lost event can't wedge it.
-  let awaitingPlanReview = $state(false);
-  // A real WS reviewing run supersedes the bridge.
-  $effect(() => {
-    if (planGates.isReviewing(sessionId)) awaitingPlanReview = false;
-  });
-  // Backstop: never wedge the indicator if the reviewing event never arrives.
-  $effect(() => {
-    if (!awaitingPlanReview) return;
-    const t = setTimeout(() => (awaitingPlanReview = false), 4000);
-    return () => clearTimeout(t);
-  });
-
   $effect(() => {
     const id = sessionId;
     git = null;
@@ -124,7 +102,6 @@
     retry = null;
     armed = null;
     showReview = false;
-    awaitingPlanReview = false;
     loadFailed = false;
     load(id);
     // light poll while a PR is open (CI/merge state can change) OR while the last load
@@ -203,33 +180,6 @@
   // Matches PlanPanel's canReviewNow. The arm/confirm latch below matters more in that second case:
   // a re-review whose verdict requests changes returns the session to planning and stops the agent.
   const canReviewPlan = $derived(canOfferPlanReview({ planPhase }, planGates.map[sessionId]));
-  const planReviewing = $derived(planGates.isReviewing(sessionId) || awaitingPlanReview);
-  // Only an UNEDITED `approved` gate is a genuine block: `force` re-reviews an unchanged/at-cap
-  // plan, and since #2224 an edited approved one too, so that is the sole state a click dead
-  // no-ops. Pass GitRail's own `planReviewing` (store flag ∪ the 3 s optimistic bridge) so the
-  // block can't re-enable mid-bridge.
-  // (The "reviewing" case is already covered by the button's `disabled={planReviewing}` busy state.)
-  const planReviewBlock = $derived(
-    canTriggerPlanReview({ planPhase }, planGates.map[sessionId], planReviewing),
-  );
-  const planReviewBlockedReason = $derived(
-    planReviewBlock === "approved" ? m.gitrail_review_plan_approved() : null,
-  );
-  // If the control becomes blocked while its 3 s confirm latch is armed, drop the latch so it
-  // can't linger on an inert button.
-  $effect(() => {
-    if (planReviewBlockedReason && armed === "review-plan") armed = null;
-  });
-  const planReviewLabel = $derived(
-    armed === "review-plan"
-      ? m.gitrail_confirm_review()
-      : planReviewing
-        ? m.gitrail_reviewing_plan()
-        : planGates.map[sessionId]
-          ? m.gitrail_rereview_plan()
-          : m.gitrail_review_plan(),
-  );
-
   // #4126: the review-feedback chip renders on its own, even when the merge row owns the PR.
   const feedbackPending = $derived(reviewFeedback.items(sessionId).length > 0);
   // RailStatusActions reports whether any status or action item renders.
@@ -239,41 +189,6 @@
       !loadFailed &&
       !(git && (railHasContent || !!err || (showReview && !!verdict) || feedbackPending));
   });
-
-  async function doReviewPlan() {
-    if (!arm("review-plan")) return; // first click arms, second confirms
-    if (planReviewing) return; // already in flight — consider() would skip
-    try {
-      const status = await reviewPlan(sessionId);
-      // started (either flavour) → bridge to the WS reviewing flag (the indicator is the feedback).
-      // "started-at-cap" additionally warns that findings won't be re-sent — the run is real, but the
-      // rework budget is spent, so Resume is the affordance that delivers (#1759).
-      // "skipped" while NOT already reviewing → transient note. Any error-* → 12s failure toast.
-      if (planReviewStarted(status)) {
-        awaitingPlanReview = true;
-        if (status === "started-at-cap")
-          // 12s + hover-pause (alert), not the 4s notice tier: this warns that the run the
-          // operator just paid for will not deliver its findings. Keyed so repeat clicks replace.
-          toasts.info(m.plangate_review_at_cap(), {
-            alert: true,
-            key: `review-plan-at-cap:${sessionId}`,
-          });
-      } else if (status === "plan-unavailable" && !planGates.isReviewing(sessionId))
-        toasts.info(m.gitrail_review_plan_unavailable());
-      else if (status === "skipped" && !planGates.isReviewing(sessionId))
-        toasts.info(m.gitrail_review_plan_skipped());
-      else if (isPlanReviewError(status))
-        toasts.info(m.gitrail_review_plan_failed(), {
-          alert: true,
-          key: `review-plan:${sessionId}`,
-        });
-    } catch {
-      toasts.info(m.gitrail_review_plan_failed(), {
-        alert: true,
-        key: `review-plan:${sessionId}`,
-      });
-    }
-  }
 
   // The mobile rail is a hidden-scrollbar horizontal scroller; without a visible
   // bar nothing hints that trailing controls (verdict chip, PR menu) scroll off
@@ -329,19 +244,17 @@
         {issueNumber}
         {local}
         {busy}
-        {armed}
+        bind:armed
         {sessionId}
         {mobile}
         {chip}
         {showReview}
         {canReviewPlan}
-        {planReviewing}
-        {planReviewLabel}
-        {planReviewBlockedReason}
+        {planPhase}
+        {arm}
         togglePrDraft={doTogglePrDraft}
         {doRedeploy}
         {toggleReview}
-        {doReviewPlan}
         {epicStopped}
         {rowOwnsPr}
         bind:hasContent={railHasContent}

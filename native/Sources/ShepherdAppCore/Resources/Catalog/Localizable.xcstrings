@@ -43493,6 +43493,57 @@
         }
       }
     },
+    "planpanel_draft_load_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Plan konnte nicht geladen werden. Öffne dieses Fenster erneut, um es noch einmal zu versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not load the plan. Reopen this panel to try again."
+          }
+        }
+      }
+    },
+    "planpanel_draft_loading": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan wird geladen…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading plan…"
+          }
+        }
+      }
+    },
+    "planpanel_draft_unreviewed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live-Entwurf · noch nicht geprüft"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live draft · not reviewed yet"
+          }
+        }
+      }
+    },
     "planpanel_edited_note": {
       "extractionState": "manual",
       "localizations": {

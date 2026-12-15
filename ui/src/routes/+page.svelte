@@ -12,6 +12,7 @@
   import { onMount, tick, untrack } from "svelte";
   import { MediaQuery, SvelteSet } from "svelte/reactivity";
   import { HerdStore } from "#lib/store.svelte.js";
+  import { RemotePlan } from "#lib/remote-plan.svelte.js";
   import { bootstrapBuildQueues } from "#lib/build-queue-bootstrap.js";
   import { raceSpawnCompletion } from "#lib/spawn-completion.js";
   import type { SettingsSectionId } from "#lib/settings-search.js";
@@ -1098,6 +1099,33 @@
   // Its machine's block reasons are read once per machine connection and per reopened socket of
   // this page (later ones arrive as events); keyed on a string, so a status frame never re-reads.
   const remoteBlocksKey = $derived(remoteBlocksReadKey(selectedRemote, store.connectionEpoch));
+  let planRetry = $state(0);
+  async function retryPlan() {
+    if (store.remotePlan?.invalid) {
+      try {
+        store.setAll(await listSessions());
+      } catch {
+        return;
+      }
+    }
+    planRetry++;
+  }
+  const remotePlanId = $derived(selectedRemote?.id);
+  const ambiguousPlan = $derived(
+    !!remotePlanId && store.remoteSessions.filter((s) => s.id === remotePlanId).length > 1,
+  );
+  $effect(() => {
+    void planRetry;
+    if (!remoteBlocksKey || !remotePlanId || ambiguousPlan) return;
+    const session = untrack(() => selectedRemote);
+    if (!session?.host || session.terminal) return;
+    const plan = new RemotePlan(session.host.instanceId, remotePlanId);
+    store.remotePlan = plan;
+    void plan.load(session.remoteSlug);
+    return () => {
+      store.remotePlan = undefined;
+    };
+  });
   $effect(() => {
     if (!remoteBlocksKey) return;
     const host = untrack(() => selectedRemote?.host?.instanceId);
@@ -1929,7 +1957,15 @@
   // …and on the desktop detail of a session on a connected machine, which stands in its place.
   let remoteDetailRef: RemoteSessionDetailComponent | undefined = $state();
   // That detail's compact layout, as the Viewport derives its own from mobile + touch.
-  const remoteDetailCompact = $derived(mobile.current || touch.current);
+  const remoteDetailProps = $derived({
+    plan: store.remotePlan,
+    ambiguousPlan,
+    retryPlan,
+    terminalOwners: store.terminalOwners,
+    compact: mobile.current || touch.current,
+    block: selectedRemoteBlock,
+    ask: selectedRemoteAsk,
+  });
 
   // toDetail=false re-targets the selection WITHOUT opening the mobile detail screen —
   // used when the switch is a side effect of another action (e.g. a repo-filter change)
@@ -4523,13 +4559,10 @@
               <RemoteSessionDetail
                 bind:this={compactRemote}
                 session={selectedRemote}
+                {...remoteDetailProps}
                 {nowMs}
                 activity={store.activity[selectedRemote.id]}
-                terminalOwners={store.terminalOwners}
                 previewTick={store.remotePreviewTick[selectedRemote.id]}
-                compact={remoteDetailCompact}
-                block={selectedRemoteBlock}
-                ask={selectedRemoteAsk}
                 onback={() => (mobileScreen = "list")}
                 ondecommission={onarchive}
                 onedit={openSteersEditor}
@@ -4763,13 +4796,10 @@
                 <RemoteSessionDetail
                   bind:this={remoteDetailRef}
                   session={selectedRemote}
+                  {...remoteDetailProps}
                   {nowMs}
                   activity={store.activity[selectedRemote.id]}
-                  terminalOwners={store.terminalOwners}
                   previewTick={store.remotePreviewTick[selectedRemote.id]}
-                  compact={remoteDetailCompact}
-                  block={selectedRemoteBlock}
-                  ask={selectedRemoteAsk}
                   ondecommission={onarchive}
                   onedit={openSteersEditor}
                 />

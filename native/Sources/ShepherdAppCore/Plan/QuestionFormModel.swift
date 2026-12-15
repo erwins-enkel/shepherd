@@ -17,10 +17,12 @@ public struct QuestionFormWriter: Sendable {
     @MainActor
     public static func live(session: Session, store: SessionStore, app: AppModel) -> Self {
         Self(send: { id, answers in
-            try await store.client.answerPlanQuestions(sessionID: id, answers: answers)
+            try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
+                try await store.client.answerPlanQuestions(sessionID: id, answers: answers)
+            }
         }, isCurrent: { [weak app] in
             guard let app else { return false }
-            return CurrentSessionSelection.isCurrent(session: session, store: store, app: app)
+            return store.planAvailable(session) && CurrentSessionSelection.isCurrent(session: session, store: store, app: app)
         })
     }
 }

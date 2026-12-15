@@ -281,6 +281,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/sessions/:p/usage", `/api/sessions/${PROBE}/usage`),
   get("/api/sessions/:p/leftovers", `/api/sessions/${PROBE}/leftovers`),
   get("/api/sessions/:p/queue", `/api/sessions/${PROBE}/queue`),
+  get("/api/sessions/:p/plan", `/api/sessions/${PROBE}/plan`),
 
   // mutations the demo flow really performs
   { method: "PUT", path: "/api/settings", body: { defaultModel: "opus" } },

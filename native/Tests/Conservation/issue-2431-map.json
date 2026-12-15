@@ -13231,7 +13231,8 @@
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPlanTests.swift\",\"ShepherdClientPlanTests\",\"pendingPlanOnBlock() async throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientEpicAutoFixTests.swift\",\"ShepherdClientEpicAutoFixTests\",\"readsTheModelAndKeepsUnknownCodes() async throws\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientEpicAutoFixTests.swift\",\"ShepherdClientEpicAutoFixTests\",\"applyKeepsPreviousNullsVerbatimAndUndoSendsThemBack() async throws\"]",
-    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientEpicAutoFixTests.swift\",\"ShepherdClientEpicAutoFixTests\",\"refusalsMapAndReadOnlyLaunchesNeverPost() async throws\"]"
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientEpicAutoFixTests.swift\",\"ShepherdClientEpicAutoFixTests\",\"refusalsMapAndReadOnlyLaunchesNeverPost() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/RemoteSessionParityTests.swift\",\"CoreSeamTests.RemoteSessionParityTests\",\"planRequestsKeepTheirOriginalOwner() async throws\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testProgressStripWrapsAtLargeType()\"]",
@@ -13384,6 +13385,7 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testRenderAutoFixCardInTheRunCard() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testRowHaltBelongsOnlyToItsRepoAndParentAndNamesEveryCause() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testRowHaltReadsTheWaysOutOnlyForItsOwnEpicAndFixesThroughTheSharedFlow() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testRenderRowHaltOnTheHeaderAndItsFixSheet() async throws\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testRenderRowHaltOnTheHeaderAndItsFixSheet() async throws\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPlanTests.swift\",\"IOSPlanTests\",\"testOwnerChangeDropsPreviousPlanConfirmation() async\"]"
   ]
 }

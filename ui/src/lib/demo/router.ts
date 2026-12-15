@@ -427,6 +427,18 @@ function handleSessionDetailGet(path: string, url: URL): Response | null {
   if (/^\/api\/sessions\/[^/]+\/leftovers$/.test(path)) {
     return json(demoState.leftovers());
   }
+  return handlePlanGet(path);
+}
+
+function handlePlanGet(path: string): Response | null {
+  if (/^\/api\/sessions\/[^/]+\/plan$/.test(path)) {
+    const id = seg(path, 3);
+    if (!demoState.sessions().some((session) => session.id === id))
+      return json({ error: "Unknown session" }, 404);
+    const gate = demoState.planGates()[id];
+    if (!gate) return json({ error: "No plan", code: "no_plan" }, 404);
+    return json({ plan: gate.plan, planHash: gate.planHash, revision: null });
+  }
   if (/^\/api\/sessions\/[^/]+\/queue$/.test(path)) {
     return json(demoState.sessionBuildQueue(seg(path, 3)));
   }

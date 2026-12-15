@@ -327,6 +327,21 @@ describe("session-detail tab GETs never fall back to {}", () => {
     });
   });
 
+  it("distinguishes a plan snapshot, a missing draft and an unknown session", async () => {
+    const { plan, planHash } = demoState.planGates().authstore;
+    expect(await get("/api/sessions/authstore/plan")).toEqual({
+      status: 200,
+      body: { plan, planHash, revision: null },
+    });
+    expect(await get("/api/sessions/neon/plan")).toMatchObject({
+      status: 404,
+      body: { code: "no_plan" },
+    });
+    const missing = await get("/api/sessions/unknown/plan");
+    expect(missing.status).toBe(404);
+    expect(missing.body.code).not.toBe("no_plan");
+  });
+
   it("GET /api/sessions/:id/queue returns a BuildQueue with a `steps` array for every session", async () => {
     const withQueue = await get("/api/sessions/coupon/queue");
     expect(Array.isArray(withQueue.body.steps)).toBe(true);

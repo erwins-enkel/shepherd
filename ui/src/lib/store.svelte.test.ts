@@ -7,7 +7,8 @@ import { schedules } from "./schedules.svelte";
 import { dropKey } from "./safe-keys";
 import { toasts } from "./toasts.svelte";
 import { repoSettingsWindow } from "./repo-settings-window.svelte";
-import { repoConfig } from "./reviews.svelte";
+import { RemotePlan } from "./remote-plan.svelte";
+import { repoConfig, planGates } from "./reviews.svelte";
 import { m } from "#lib/paraglide/messages.js";
 import { motionSettle } from "./motion-settle";
 import { isDecommissioning, markDecommissioning } from "./decommissioning.svelte";
@@ -2714,4 +2715,51 @@ test("repo:leitrechner updates only the matching cached ownership view", async (
     data: { repoPath: "/uncached", leitrechnerStatus: status },
   });
   expect(repoConfig.responses["/uncached"]).toBeUndefined();
+});
+
+test("owner frames beat late snapshots and stay out of local plan and queue maps", async () => {
+  const store = new HerdStore();
+  store.setAll([mirrored("r1", { planPhase: "planning" })]);
+  const plan = new RemotePlan("m1", "r1");
+  store.remotePlan = plan;
+  const reads = vi.fn(async (url: string) =>
+    Response.json(
+      url.endsWith("/queue")
+        ? { sessionId: "r1", steps: [], approved: false }
+        : url.includes("inflight")
+          ? []
+          : {},
+    ),
+  );
+  vi.stubGlobal("fetch", reads);
+  try {
+    const loading = plan.load();
+    const frame = { id: "r1", host: HOST, connection: LIVE };
+    store.apply({ event: "session:plangate-reviewing", data: { ...frame, reviewing: true } });
+    store.apply({ event: "session:review-held", data: { ...frame, kind: "plangate", held: true } });
+    store.apply({ event: "session:plangate", data: { ...frame, planPhase: "executing" } });
+    store.apply({
+      event: "queue:update",
+      data: { ...frame, ...QUEUE, sessionId: "r1", approved: true },
+    });
+    store.apply({
+      event: "queue:update",
+      data: {
+        ...frame,
+        ...QUEUE,
+        sessionId: "r1",
+        host: { ...HOST, instanceId: "other" },
+      } as never,
+    });
+    await loading;
+    expect(reads.mock.calls.map(([url]) => url)).toContain("/api/plan-gates?host=m1");
+    expect(reads.mock.calls.map(([url]) => url)).toContain("/api/plan-gates/inflight?host=m1");
+    expect(plan.gates.isHeld("r1")).toBe(true);
+    expect(planGates.isReviewing("r1")).toBe(false);
+    expect(plan.queue?.approved).toBe(true);
+    expect(store.buildQueues.r1).toBeUndefined();
+    expect(store.remoteSessions[0]?.planPhase).toBe("executing");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

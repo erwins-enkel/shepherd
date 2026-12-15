@@ -1,4 +1,6 @@
 <script lang="ts">
+  import "./rail-action.css";
+  import PlanReviewButton from "./PlanReviewButton.svelte";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import type { GitState } from "#lib/types.js";
   import type { CriticChip } from "../critic-badge";
@@ -12,19 +14,17 @@
     issueNumber,
     local,
     busy,
-    armed,
+    armed = $bindable(),
     sessionId,
     mobile,
     chip,
     showReview,
     canReviewPlan,
-    planReviewing,
-    planReviewLabel,
-    planReviewBlockedReason,
+    planPhase,
+    arm,
     togglePrDraft,
     doRedeploy,
     toggleReview,
-    doReviewPlan,
     epicStopped = null,
     rowOwnsPr = false,
     hasContent = $bindable(false),
@@ -39,13 +39,11 @@
     chip: CriticChip;
     showReview: boolean;
     canReviewPlan: boolean;
-    planReviewing: boolean;
-    planReviewLabel: string;
-    planReviewBlockedReason: string | null;
+    planPhase: import("#lib/types.js").Session["planPhase"];
+    arm: (which: "review-plan") => boolean;
     togglePrDraft: (draft: boolean) => Promise<boolean>;
     doRedeploy: (skipArm?: boolean) => Promise<void>;
     toggleReview: (e?: Event) => void;
-    doReviewPlan: () => Promise<void>;
     /** #2735: the epic run that is not integrating this child (null while the drain acts). */
     epicStopped?: RailEpicStopped | null;
     /** The merge row is on screen and shows this PR's state, links and findings: one owner per
@@ -267,7 +265,7 @@
   {/if}
   {#if redeployBtn}
     <button
-      class="gbtn"
+      class="gbtn rail-action"
       class:armed={armed === "redeploy"}
       type="button"
       disabled={busy}
@@ -303,23 +301,7 @@
     </button>
   {/if}
   {#if canReviewPlan}
-    <button
-      class="gbtn"
-      class:armed={armed === "review-plan" && !planReviewBlockedReason}
-      type="button"
-      disabled={planReviewing}
-      aria-disabled={planReviewBlockedReason ? "true" : undefined}
-      title={planReviewBlockedReason ?? undefined}
-      aria-label={planReviewBlockedReason
-        ? `${planReviewLabel} — ${planReviewBlockedReason}`
-        : undefined}
-      onclick={() => {
-        if (planReviewBlockedReason) return;
-        doReviewPlan();
-      }}
-    >
-      {planReviewLabel}
-    </button>
+    <PlanReviewButton {sessionId} {planPhase} bind:armed {arm} />
   {/if}
 {/snippet}
 
@@ -360,47 +342,6 @@
 {/if}
 
 <style>
-  /* Interactive controls take the 6px chip radius inside the chip row (chip-row
-     cohesion, DESIGN.md #1541); a standalone button would stay 2px. */
-  .gbtn {
-    background: transparent;
-    border: 1px solid var(--color-line);
-    border-radius: var(--radius-chip);
-    color: var(--color-muted);
-    font-size: var(--fs-meta);
-    letter-spacing: 0.08em;
-    padding: 3px 9px;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-      border-color 0.12s,
-      color 0.12s,
-      background 0.12s;
-  }
-  .gbtn:hover:not(:disabled) {
-    border-color: var(--color-amber);
-    color: var(--color-amber);
-    background: var(--color-hover);
-  }
-  .gbtn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-  /* Inert (not busy) — kept focusable so the reason in `title`/aria-label is reachable
-     by keyboard, unlike bare `disabled`. */
-  .gbtn[aria-disabled="true"] {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-  .gbtn[aria-disabled="true"]:hover {
-    border-color: var(--color-line);
-    color: var(--color-muted);
-    background: transparent;
-  }
-  .gbtn.armed {
-    border-color: var(--color-amber);
-    color: var(--color-amber);
-  }
   /* status │ actions divider (mobile only — rendered iff mobile && hasPassive && hasActions).
      The 8px side margins + the .rail 6px gap give 14px of
      breathing room each side, marking the passive-status → tap-target boundary. */

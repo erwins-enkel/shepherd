@@ -9902,5 +9902,11 @@
   "native_ios_epic_autofix_read_only": "Korrekturen lassen sich nicht anwenden, solange diese Ansicht schreibgeschützt, offline oder inaktiv ist.",
   "native_ios_epic_row_halt_details": "Details",
   "feat_session_input_focus_title": "Session auswählen und direkt diktieren",
-  "feat_session_input_focus_body": "Klicke am Desktop auf eine Session-Karte oder wähle sie in der Command-Bar aus. Du kannst sofort im Chat oder Terminal tippen oder diktieren. Aus anderen Tabs wechselst du dabei in den Chat."
+  "feat_session_input_focus_body": "Klicke am Desktop auf eine Session-Karte oder wähle sie in der Command-Bar aus. Du kannst sofort im Chat oder Terminal tippen oder diktieren. Aus anderen Tabs wechselst du dabei in den Chat.",
+  "remote_plan_unconfirmed": "Der Host hat die Aktion nicht bestätigt. Lade den Status erneut.",
+  "remote_plan_changed": "Der zuständige Rechner hat gewechselt oder ist nicht eindeutig. Öffne die Sitzung erneut.",
+  "remote_plan_failed": "Die Planprüfung konnte nicht vom zuständigen Rechner geladen werden.",
+  "remote_queue_failed": "Die Build-Queue konnte nicht vom zuständigen Rechner geladen werden.",
+  "feat_mirrored_plan_title": "Pläne und Queues auf verbundenen Rechnern",
+  "feat_mirrored_plan_body": "Öffne eine gespiegelte Sitzung, um Plan, Prüfergebnisse und aktuellen Build-Schritt zu sehen. Aktionen für Review und Queue laufen auf dem zuständigen Rechner."
 }

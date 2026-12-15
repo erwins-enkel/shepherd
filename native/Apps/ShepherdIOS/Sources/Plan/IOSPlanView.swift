@@ -23,6 +23,7 @@ private struct IOSPlanInstance: View {
     var body: some View {
         ScrollView { IOSPlanBody(presentation: presentation) }
             .accessibilityIdentifier("detail-tab-plan")
+            .task(id: presentation.actions.gate == nil) { await presentation.actions.loadDraft() }
             .onAppear { presentation.update(session: session, visible: true, active: scenePhase == .active) }
             .onChange(of: scenePhase) { _, phase in presentation.update(active: phase == .active) }
             .onChange(of: session) { _, value in presentation.update(session: value) }
@@ -70,11 +71,16 @@ struct IOSPlanBody: View {
             }
             if let source = actions.gate?.plan, !source.isEmpty {
                 IOSPlanMarkdownView(source: source, fixture: fixture)
-            } else {
-                Text(verbatim: actions.canReview && actions.gate == nil
-                    ? L.t("planpanel_plan_unavailable") : L.t("planpanel_empty"))
-                    .foregroundStyle(SessionListStyle.muted)
-            }
+            } else if actions.gate == nil {
+                switch actions.draft {
+                case .loaded(let text):
+                    Text(verbatim: L.t("planpanel_draft_unreviewed")).sessionFont(label: true)
+                    IOSPlanMarkdownView(source: text, fixture: fixture)
+                case .loading: Text(verbatim: L.t("planpanel_draft_loading"))
+                case .failed: Text(verbatim: L.t("planpanel_draft_load_failed"))
+                case .missing: Text(verbatim: L.t("planpanel_empty"))
+                }
+            } else { Text(verbatim: L.t("planpanel_empty")) }
             if let gate = actions.gate { verdict(gate) }
             if actions.heldAtCap {
                 Text(verbatim: L.t(actions.stalled ? "planpanel_review_at_cap" : "planpanel_review_at_cap_no_resume"))

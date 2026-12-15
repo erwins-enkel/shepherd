@@ -1560,8 +1560,46 @@ export function worktreeDownloadUrl(id: string, path: string): string {
   return `/api/sessions/${id}/worktree/download?path=${encodeURIComponent(path)}`;
 }
 
+/** Bound when the mirrored view opens. Never infer the owner from a later selection. */
+export interface PlanOwner {
+  host: string;
+  invalidate: (reason: "owner" | "unavailable") => void;
+}
+
+async function planRequest(owner: PlanOwner | undefined, url: string, init?: RequestInit) {
+  if (!owner) return init ? fetch(url, init) : fetch(url);
+  const headers = new Headers(init?.headers);
+  headers.set("X-Shepherd-Expected-Host", owner.host);
+  try {
+    const response = await fetch(url, { ...init, headers });
+    if (response.status === 409) {
+      const body = await response
+        .clone()
+        .json()
+        .catch(() => null);
+      if (body?.code === "remote_owner_changed" || body?.code === "remote_ambiguous")
+        owner.invalidate("owner");
+    } else if (response.status >= 500 && init?.method) owner.invalidate("unavailable");
+    return response;
+  } catch (error) {
+    if (init?.method) owner.invalidate("unavailable");
+    throw error;
+  }
+}
+
 /** The live, unreviewed artifact; a gate's stored snapshot remains authoritative for approval. */
-export async function getPlanDraft(id: string): Promise<string | null> {
+export async function getPlanDraft(id: string, owner?: PlanOwner): Promise<string | null> {
+  if (owner) {
+    const response = await planRequest(owner, `/api/sessions/${encodeURIComponent(id)}/plan`);
+    if (!response.ok) {
+      const error = await failed(response, "plan draft");
+      if (response.status === 404 && error instanceof ApiError && error.code === "no_plan")
+        return null;
+      throw error;
+    }
+    const { plan } = await response.json();
+    return plan.trim() ? plan : null;
+  }
   const r = await fetch(worktreeDownloadUrl(id, ".shepherd-plan.md"));
   if (r.status === 404) return null;
   if (!r.ok) throw await failed(r, "plan draft");
@@ -1815,9 +1853,9 @@ export async function getGithubActionsBilling(): Promise<GithubActionsBilling> {
 export async function replySession(
   id: string,
   text: string,
-  opts?: { resume?: boolean },
+  opts?: { resume?: boolean; owner?: PlanOwner },
 ): Promise<{ hold: ExecutionHold | null }> {
-  const r = await fetch(`/api/sessions/${id}/reply`, {
+  const r = await planRequest(opts?.owner, `/api/sessions/${id}/reply`, {
     method: "POST",
     headers: JSON_HEADERS,
     body: JSON.stringify(opts?.resume ? { text, resume: true } : { text }),
@@ -3152,16 +3190,19 @@ export async function dismissAgentReports(sessionId: string): Promise<{ dismisse
 }
 
 /** Snapshot of every session's plan-gate verdict, keyed by session id (bootstrap). */
-export async function getPlanGates(): Promise<Record<string, PlanGate>> {
-  return getJson("/api/plan-gates", "plan-gates");
+export async function getPlanGates(host?: string): Promise<Record<string, PlanGate>> {
+  return getJson(`/api/plan-gates${host ? "?host=" + encodeURIComponent(host) : ""}`, "plan-gates");
 }
 
 /** In-flight plan reviews with their reviewer env (bootstrap for the reviewing indicator + the
  *  CLI/model identity shown on the in-flight button). */
-export async function getPlanGatesInflight(): Promise<
-  Array<{ id: string; held?: boolean } & ReviewerEnv>
-> {
-  return getJson("/api/plan-gates/inflight", "plan-gates inflight");
+export async function getPlanGatesInflight(
+  host?: string,
+): Promise<Array<{ id: string; held?: boolean } & ReviewerEnv>> {
+  return getJson(
+    `/api/plan-gates/inflight${host ? "?host=" + encodeURIComponent(host) : ""}`,
+    "plan-gates inflight",
+  );
 }
 
 /** Snapshot of every session's recap, keyed by session id (bootstrap; excludes empty rows). */
@@ -3372,9 +3413,10 @@ export type PlanGoResult = { ok: true } | { ok: false; code: "busy" | "unconfirm
  *  execution effort, then runs a normal Go. */
 export async function releasePlanGate(
   id: string,
-  opts?: { skipEffortSwitch?: boolean },
+  opts?: { skipEffortSwitch?: boolean; owner?: PlanOwner },
 ): Promise<PlanGoResult> {
-  const r = await fetch(
+  const r = await planRequest(
+    opts?.owner,
     `/api/sessions/${id}/go`,
     JSON_POST(opts?.skipEffortSwitch ? { skipEffortSwitch: true } : undefined),
   );
@@ -3413,8 +3455,8 @@ export function isPlanReviewError(s: PlanReviewTrigger): s is PlanReviewError {
 /** Trigger an on-demand plan review (202). Fire-and-forget; verdict returns via WS.
  *  Returns the trigger outcome so the caller can tell a real review from a silent dedupe
  *  ("skipped") and a genuine spawn failure (any `error-*` code, via `isPlanReviewError`). */
-export async function reviewPlan(id: string): Promise<PlanReviewTrigger> {
-  const r = await fetch(`/api/sessions/${id}/review-plan`, JSON_POST());
+export async function reviewPlan(id: string, owner?: PlanOwner): Promise<PlanReviewTrigger> {
+  const r = await planRequest(owner, `/api/sessions/${id}/review-plan`, JSON_POST());
   if (!r.ok) throw await failed(r, "review-plan");
   const body = (await r.json().catch(() => ({}))) as { status?: PlanReviewTrigger };
   return body.status ?? "skipped";
@@ -3424,16 +3466,22 @@ export type PlanQuotaResumeStatus = "resumed" | "unreachable" | "not-stalled" | 
 export type PlanQuotaDismissStatus = "dismissed" | "not-stalled" | (string & {});
 
 /** Resume a quota-stalled plan gate. Status decides whether the PTY was reached. */
-export async function resumeQuota(id: string): Promise<{ status: PlanQuotaResumeStatus }> {
-  const r = await fetch(`/api/sessions/${id}/quota/resume`, JSON_POST());
+export async function resumeQuota(
+  id: string,
+  owner?: PlanOwner,
+): Promise<{ status: PlanQuotaResumeStatus }> {
+  const r = await planRequest(owner, `/api/sessions/${id}/quota/resume`, JSON_POST());
   if (!r.ok) throw await failed(r, "quota resume");
   const body = (await r.json().catch(() => ({}))) as { status?: string };
   return { status: body.status ?? "not-stalled" };
 }
 
 /** Dismiss a quota-stalled plan gate without steering the findings back to the agent. */
-export async function dismissQuota(id: string): Promise<{ status: PlanQuotaDismissStatus }> {
-  const r = await fetch(`/api/sessions/${id}/quota/dismiss`, JSON_POST());
+export async function dismissQuota(
+  id: string,
+  owner?: PlanOwner,
+): Promise<{ status: PlanQuotaDismissStatus }> {
+  const r = await planRequest(owner, `/api/sessions/${id}/quota/dismiss`, JSON_POST());
   if (!r.ok) throw await failed(r, "quota dismiss");
   const body = (await r.json().catch(() => ({}))) as { status?: string };
   return { status: body.status ?? "not-stalled" };
@@ -3446,8 +3494,13 @@ export async function dismissQuota(id: string): Promise<{ status: PlanQuotaDismi
 export async function answerPlanQuestions(
   id: string,
   answers: RawAnswer[],
+  owner?: PlanOwner,
 ): Promise<{ delivered: boolean }> {
-  const r = await fetch(`/api/sessions/${id}/answer-plan-questions`, JSON_POST({ answers }));
+  const r = await planRequest(
+    owner,
+    `/api/sessions/${id}/answer-plan-questions`,
+    JSON_POST({ answers }),
+  );
   if (!r.ok) throw await failed(r, "answer-plan-questions");
   const body = (await r.json().catch(() => ({}))) as { delivered?: boolean };
   return { delivered: body.delivered === true };
@@ -3487,15 +3540,15 @@ export async function reviewPr(id: string): Promise<PrReviewTrigger> {
 
 /** Hold (`held: true`) or release the in-flight critic / plan review. While held the reviewer keeps
  *  running but its result is neither settled nor pasted. Throws on non-2xx (409 = nothing in flight). */
-export async function holdReview(id: string, held: boolean): Promise<void> {
-  const r = await fetch(`/api/sessions/${id}/review-hold`, JSON_POST({ held }));
+export async function holdReview(id: string, held: boolean, owner?: PlanOwner): Promise<void> {
+  const r = await planRequest(owner, `/api/sessions/${id}/review-hold`, JSON_POST({ held }));
   if (!r.ok) throw await failed(r, "review-hold");
 }
 
 /** Cancel the in-flight critic / plan review, discarding its work. Throws on non-2xx (409 = nothing
  *  in flight, or it is already finalizing). */
-export async function cancelReview(id: string): Promise<void> {
-  const r = await fetch(`/api/sessions/${id}/review-cancel`, JSON_POST());
+export async function cancelReview(id: string, owner?: PlanOwner): Promise<void> {
+  const r = await planRequest(owner, `/api/sessions/${id}/review-cancel`, JSON_POST());
   if (!r.ok) throw await failed(r, "review-cancel");
 }
 
@@ -4027,15 +4080,18 @@ export async function getBuildQueues(): Promise<Record<string, BuildQueue>> {
   return r.json();
 }
 
-export async function getBuildQueue(sessionId: string): Promise<BuildQueue> {
-  return getJson(`/api/sessions/${encodeURIComponent(sessionId)}/queue`, "build-queue");
+export async function getBuildQueue(sessionId: string, owner?: PlanOwner): Promise<BuildQueue> {
+  const r = await planRequest(owner, `/api/sessions/${encodeURIComponent(sessionId)}/queue`);
+  if (!r.ok) throw await failed(r, "build-queue");
+  return r.json();
 }
 
 export async function putBuildQueue(
   sessionId: string,
   steps: { id?: string; title: string; detail?: string; status?: BuildStepStatus }[],
+  owner?: PlanOwner,
 ): Promise<BuildQueue> {
-  const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/queue`, {
+  const r = await planRequest(owner, `/api/sessions/${encodeURIComponent(sessionId)}/queue`, {
     method: "PUT",
     headers: JSON_HEADERS,
     body: JSON.stringify({ steps }),
@@ -4044,11 +4100,15 @@ export async function putBuildQueue(
   return r.json();
 }
 
-export async function approveBuildQueue(sessionId: string): Promise<BuildQueue> {
-  const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/queue/approve`, {
-    method: "POST",
-    headers: JSON_HEADERS,
-  });
+export async function approveBuildQueue(sessionId: string, owner?: PlanOwner): Promise<BuildQueue> {
+  const r = await planRequest(
+    owner,
+    `/api/sessions/${encodeURIComponent(sessionId)}/queue/approve`,
+    {
+      method: "POST",
+      headers: JSON_HEADERS,
+    },
+  );
   if (!r.ok) throw await failed(r, "build-queue approve");
   return r.json();
 }

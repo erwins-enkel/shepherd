@@ -1,6 +1,11 @@
 <script lang="ts">
+  import { remotePlanContext } from "#lib/remote-plan.svelte.js";
+  const remotePlan = remotePlanContext();
+  const planGates = remotePlan?.gates ?? localGates;
+  const spawnNotices = remotePlan?.notices ?? localNotices;
+
   import type { Session } from "#lib/types.js";
-  import { planGates, spawnNotices } from "#lib/reviews.svelte.js";
+  import { planGates as localGates, spawnNotices as localNotices } from "#lib/reviews.svelte.js";
   import {
     dismissQuota,
     releasePlanGate,
@@ -63,7 +68,7 @@
     if (session.planPhase !== "planning" || session.status === "archived" || gate) return;
     draftStatus = "loading";
     let alive = true;
-    getPlanDraft(id)
+    getPlanDraft(id, ...(remotePlan ? [remotePlan] : []))
       .then((text) => {
         if (!alive) return;
         draft = text;
@@ -112,7 +117,9 @@
       : draftStatus === "error"
         ? m.planpanel_draft_load_failed()
         : draftStatus === "missing"
-          ? m.planpanel_plan_unavailable()
+          ? remotePlan
+            ? m.planpanel_empty()
+            : m.planpanel_plan_unavailable()
           : m.planpanel_draft_loading(),
   );
   const chip = $derived(planGateChip(session, gate, reviewing));
@@ -293,13 +300,16 @@
   );
 
   async function go(skipEffortSwitch = false) {
-    if (busy || !releasable) return;
+    if (inFlight || quotaBusy || !releasable) return;
     busy = true;
     goRefusal = null;
     try {
       const res = skipEffortSwitch
-        ? await releasePlanGate(session.id, { skipEffortSwitch: true })
-        : await releasePlanGate(session.id);
+        ? await releasePlanGate(session.id, {
+            skipEffortSwitch: true,
+            ...(remotePlan && { owner: remotePlan }),
+          })
+        : await releasePlanGate(session.id, ...(remotePlan ? [{ owner: remotePlan }] : []));
       if (res.ok) onclose();
       else goRefusal = res.code ?? "error";
     } catch {
@@ -317,7 +327,7 @@
     outcome = null;
     planUnavailable = false;
     try {
-      const status = await reviewPlan(session.id);
+      const status = await reviewPlan(session.id, ...(remotePlan ? [remotePlan] : []));
       // started (either flavour) → bridge to the WS reviewing flag so the spinner doesn't blink back.
       // "started-at-cap" is a REAL run, but the rework budget is spent: if it requests changes again,
       // those findings will not be steered to the agent. Say so (#1759) — it used to be
@@ -344,7 +354,7 @@
     quotaBusy = "resume";
     quotaOutcome = null;
     try {
-      const { status } = await resumeQuota(session.id);
+      const { status } = await resumeQuota(session.id, ...(remotePlan ? [remotePlan] : []));
       if (status === "resumed") {
         onclose();
       } else if (status === "unreachable") {
@@ -366,7 +376,7 @@
     quotaBusy = "dismiss";
     quotaOutcome = null;
     try {
-      const { status } = await dismissQuota(session.id);
+      const { status } = await dismissQuota(session.id, ...(remotePlan ? [remotePlan] : []));
       if (status === "dismissed") {
         onclose();
       } else if (status === "not-stalled") {
@@ -391,7 +401,7 @@
     if (!text || noteBusy || !canNote) return;
     noteBusy = true;
     try {
-      await replySession(session.id, text);
+      await replySession(session.id, text, ...(remotePlan ? [{ owner: remotePlan }] : []));
       noteText = "";
       toasts.info(m.planpanel_note_sent({ agent: agentName }));
     } catch {
@@ -417,7 +427,7 @@
   const describedBy = $derived(statusNote ? statusNoteId : undefined);
   const reviewAriaDisabled = $derived(reviewInert ? "true" : undefined);
   const reviewDisabled = $derived(inFlight || !!quotaBusy);
-  const goDisabled = $derived(busy || !!quotaBusy || !releasable);
+  const goDisabled = $derived(inFlight || !!quotaBusy || !releasable);
 
   function planStatusNote(currentChip: typeof chip, stalledActionsVisible: boolean): string | null {
     switch (currentChip.kind) {

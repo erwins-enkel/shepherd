@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { remotePlanContext } from "#lib/remote-plan.svelte.js";
+  const remotePlan = remotePlanContext();
+
   import type { BuildQueue, BuildStep, BuildStepStatus, Session } from "#lib/types.js";
   import { getBuildQueue, putBuildQueue, approveBuildQueue, replySession } from "#lib/api.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -41,6 +44,7 @@
   const currentSessionId = $derived(sessionId);
   // Bootstrap from the server on mount / session change.
   $effect(() => {
+    if (remotePlan) return;
     const id = currentSessionId;
     let alive = true;
     getBuildQueue(id)
@@ -186,14 +190,16 @@
   /** Commit the current steps array to the server.
    *  Passes the full array; the server preserves status by id. */
   async function commit(draft: BuildStep[]) {
+    const before = queue;
     try {
       const updated = await putBuildQueue(
         sessionId,
         draft.map((s) => ({ id: s.id, title: s.title, detail: s.detail, status: s.status })),
+        ...(remotePlan ? [remotePlan] : []),
       );
-      onbootstrap(updated);
+      if (queueUnchanged(before)) onbootstrap(updated);
     } catch {
-      /* server error: leave the optimistic draft; WS will re-sync eventually */
+      if (remotePlan) action = { busy: false, feedback: "failed" };
     }
   }
 
@@ -237,6 +243,10 @@
     );
   }
 
+  function queueUnchanged(before: typeof queue) {
+    return !remotePlan || remotePlan.queue === before;
+  }
+
   async function sendAction(kind: "approve" | "start") {
     if (action?.busy || (kind === "approve" ? !canApprove : !canStart)) return;
     const id = sessionId;
@@ -244,13 +254,15 @@
     const pending = action;
     try {
       if (kind === "approve") {
-        const updated = await approveBuildQueue(id);
-        if (action === pending && sessionId === id) onbootstrap(updated);
+        const before = queue;
+        const updated = await approveBuildQueue(id, ...(remotePlan ? [remotePlan] : []));
+        if (action === pending && sessionId === id && queueUnchanged(before)) onbootstrap(updated);
       } else {
         // Phase-aware (#2608): only a session still in the plan gate is told to stop at the plan.
         await replySession(
           id,
           planning ? m.buildqueue_start_plan_steer() : m.buildqueue_start_steer(),
+          ...(remotePlan ? [{ owner: remotePlan }] : []),
         );
       }
       pending.feedback = "sent";

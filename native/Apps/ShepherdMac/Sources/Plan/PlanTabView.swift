@@ -14,11 +14,12 @@ struct PlanTabView: View {
     var body: some View {
         PlanTabInstance(session: session, model: model, writer: writer,
                         answerWriter: answerWriter, isCurrent: isCurrent)
-            .id(Identity(session: session.id, model: ObjectIdentifier(model)))
+            .id(Identity(session: session.id, host: session.host?.instanceId, model: ObjectIdentifier(model)))
     }
 
     private struct Identity: Hashable {
         let session: String
+        let host: String?
         let model: ObjectIdentifier
     }
 }
@@ -38,6 +39,7 @@ private struct PlanTabInstance: View {
 
     var body: some View {
         PlanTabBody(actions: actions, answerWriter: answerWriter)
+            .task(id: actions.gate == nil) { await actions.loadDraft() }
             .onChange(of: session) { _, value in actions.session = value; actions.reconcile() }
             .onChange(of: actions.reviewing, initial: true) { _, _ in actions.reconcile() }
             .onChange(of: actions.gate) { _, _ in actions.reconcile() }
@@ -106,10 +108,16 @@ struct PlanTabBody: View {
         // its full text. Match PlanPanel so Go never hides the plan it will release.
         if let markdown = actions.gate?.plan, !markdown.isEmpty {
             PlanMarkdownView(source: markdown)
-        } else {
-            Text(actions.canReview && actions.gate == nil ? L.t("planpanel_plan_unavailable") : L.t("planpanel_empty"))
-                .foregroundStyle(.secondary)
-        }
+        } else if actions.gate == nil {
+            switch actions.draft {
+            case .loaded(let text):
+                Text(L.t("planpanel_draft_unreviewed")).font(.caption)
+                PlanMarkdownView(source: text)
+            case .loading: Text(L.t("planpanel_draft_loading"))
+            case .failed: Text(L.t("planpanel_draft_load_failed"))
+            case .missing: Text(L.t("planpanel_empty"))
+            }
+        } else { Text(L.t("planpanel_empty")) }
     }
 
     private func verdict(_ gate: PlanGate) -> some View {

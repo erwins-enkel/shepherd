@@ -75,6 +75,21 @@ extension Components.Schemas.PlanQuotaStatus: OpenEnum {}
 extension Components.Schemas.PlanGate.EffortSwitchErrorPayload: OpenEnum {}
 
 extension ShepherdClient {
+  /// Only a no_plan response means there is no draft. A hidden or unknown session is an error.
+  public func planDraft(sessionID: String) async throws -> String? {
+    do {
+      switch try await generated.getSessionPlan(.init(path: .init(id: sessionID))) {
+      case .ok(let response): return try response.body.json.plan
+      case .notFound(let response):
+        guard try response.body.json.code == "no_plan" else { throw ShepherdError.notFound }
+        return nil
+      case .unauthorized: throw ShepherdError.unauthenticated
+      case .undocumented(let status, let payload):
+        throw await ShepherdError.fromUndocumented(statusCode: status, payload: payload, route: "getSessionPlan")
+      }
+    } catch { throw ShepherdError.from(error, route: "getSessionPlan") }
+  }
+
   /// `GET /api/plan-gates` — the bootstrap snapshot, keyed by session id.
   public func planGates(host: String? = nil) async throws -> [String: PlanGate] {
     do {

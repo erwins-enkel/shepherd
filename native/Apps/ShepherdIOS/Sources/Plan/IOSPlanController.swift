@@ -16,15 +16,19 @@ final class IOSPlanController: AppExtension {
             // The controller is activation-owned, so these exist while a view can resolve it.
             guard let app, let store else { preconditionFailure("Plan activation ended") }
             return IOSPlanPresentation(session: session, model: model,
-                writer: .live(store.client), answerWriter: .live(session: session, store: store, app: app),
+                writer: .live(store.client, host: session.host?.instanceId), answerWriter: .live(session: session, store: store, app: app),
                 current: { [weak app, weak store] in
                     guard let app, let store else { return false }
                     return app.activationGeneration == activation && app.store === store
                         && app.allowsTerminalInput && app.liveRequestAudit == nil
                         && store.connection == .live
-                        && Self.isWritable(store.session(id: session.id))
+                        && store.planAvailable(session) && Self.isWritable(store.visibleSession(id: session.id))
                         && CurrentSessionSelection.isCurrent(session: session, store: store, app: app)
-                }, sendSteer: { text in try await store.client.replySession(id: session.id, text: text) })
+                }, sendSteer: { text in
+                    try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
+                        try await store.client.replySession(id: session.id, text: text)
+                    }
+                })
         }
     }
 
@@ -39,7 +43,10 @@ final class IOSPlanController: AppExtension {
     }
 
     func presentation(for session: Session, model: PlanModel) -> IOSPlanPresentation {
-        if let existing = presentations[session.id] { return existing }
+        if let existing = presentations[session.id] {
+            if existing.actions.session.host?.instanceId == session.host?.instanceId { return existing }
+            existing.teardown()
+        }
         let value = makePresentation(session, model)
         presentations[session.id] = value
         return value

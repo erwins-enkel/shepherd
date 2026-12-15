@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { tick, untrack } from "svelte";
+  import { RemotePlan } from "#lib/remote-plan.svelte.js";
+  import { planGateStalledNow } from "./plan-gate-badge";
+  import PlanGateBadge from "./PlanGateBadge.svelte";
+  import RemotePlanControls from "./RemotePlanControls.svelte";
+  import ReviewInFlightBanner from "./viewport/ReviewInFlightBanner.svelte";
+  import { setContext, tick, untrack } from "svelte";
   import type {
     BlockReason,
     PendingAsk,
@@ -46,6 +51,9 @@
   let {
     session,
     nowMs,
+    plan,
+    retryPlan,
+    ambiguousPlan = false,
     activity = undefined,
     terminalOwners = null,
     previewTick = 0,
@@ -58,6 +66,9 @@
   }: {
     session: Session;
     nowMs: number;
+    plan?: RemotePlan;
+    retryPlan?: () => void;
+    ambiguousPlan?: boolean;
     /** The session's live activity signal, when the machine reports one: drives the Chat's fuse. */
     activity?: SessionActivity;
     /** Who holds each terminal, the machines' included; null until the event stream reports. */
@@ -81,6 +92,29 @@
 
   const mirrored = $derived(isMirrored(session) ? session : null);
   const live = $derived(session.connection?.state === "connected");
+  const current = $derived(
+    live &&
+      !ambiguousPlan &&
+      plan &&
+      plan.host === session.host?.instanceId &&
+      plan.id === session.id
+      ? plan
+      : undefined,
+  );
+  const ready = $derived(
+    current && !current.invalid && current.planState === "ready" ? current : undefined,
+  );
+  setContext(RemotePlan, () => ready);
+  const gate = $derived(ready?.gates.map[session.id]);
+  const reviewing = $derived(ready?.gates.isReviewing(session.id) ?? false);
+  const stalled = $derived(planGateStalledNow(session, gate, reviewing, nowMs));
+  let ended = $state(false);
+  let bannerHeight = $state(0);
+  $effect(() => {
+    void sessionId;
+    ended = false;
+    bannerHeight = 0;
+  });
   const tip = $derived(
     session.host && session.connection
       ? remoteSessionExplanation(session.host, session.connection, nowMs)
@@ -159,6 +193,14 @@
   // On the phone the steer row waits behind the composer's toggle, as in the Viewport.
   let phoneSteersOpen = $state(readPhoneSteers());
   $effect(() => writePhoneSteers(phoneSteersOpen));
+  const bannerPadding = $derived(
+    ready && (tab === "term" || tab === "chat") ? bannerHeight + "px" : undefined,
+  );
+  const terminalOwner = $derived(
+    terminalOwners === null ? undefined : (terminalOwners[session.id] ?? null),
+  );
+  const terminalPlan = $derived(live ? block?.plan : null);
+  const badgeLabel = $derived(stalled ? m.unitrow_quota_plan() : null);
   const steerShown = $derived(tab === "term" || (tab === "chat" && (!compact || phoneSteersOpen)));
 
   let terminal = $state<RemoteTerminal>();
@@ -264,6 +306,11 @@
     {#if session.host}
       <MachineBadge host={session.host} connection={session.connection} {nowMs} />
     {/if}
+    {#key ready}
+      {#if ready}
+        <PlanGateBadge {session} pulseReady labelOverride={badgeLabel} />
+      {/if}
+    {/key}
     <StatusPip status={session.status} ready={session.readyToMerge} tip />
     {#if mirrored && tip}
       <!-- Keyed: an Archive armed on one session must never confirm another. -->
@@ -273,15 +320,33 @@
     {/if}
   </header>
   <RemoteConnectionNote {session} {nowMs} />
-  <div class="body" id={panelId} role="tabpanel" aria-labelledby={tabId(tab)}>
+  <RemotePlanControls
+    {session}
+    {current}
+    {ready}
+    {stalled}
+    {ended}
+    {compact}
+    {retryPlan}
+    {ambiguousPlan}
+  />
+  <div
+    class="body"
+    style:padding-bottom={bannerPadding}
+    id={panelId}
+    role="tabpanel"
+    aria-labelledby={tabId(tab)}
+  >
     {#if mirrored}
       <!-- Kept mounted (hidden) under the other tabs, so its socket and scrollback survive. -->
       <div class="term" hidden={tab !== "term"}>
         {#key mirrored.id}
           <RemoteTerminal
             bind:this={terminal}
+            bind:ended
+            plan={terminalPlan}
             session={mirrored}
-            owner={terminalOwners === null ? undefined : (terminalOwners[mirrored.id] ?? null)}
+            owner={terminalOwner}
           />
         {/key}
       </div>
@@ -330,6 +395,18 @@
         <RemotePreview session={mirrored} tick={previewTick} />
       {/key}
     {/if}
+    {#key ready}
+      {#if ready}
+        <ReviewInFlightBanner
+          {session}
+          dStatus={session.status}
+          {activity}
+          keystrokes={0}
+          {tab}
+          bind:height={bannerHeight}
+        />
+      {/if}
+    {/key}
   </div>
   <SessionStatusBar {session} {usage} />
   {#if mirrored && prRowGit}

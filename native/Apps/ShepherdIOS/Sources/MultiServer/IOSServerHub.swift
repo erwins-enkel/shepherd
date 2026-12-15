@@ -400,7 +400,7 @@ final class IOSServerHub {
         // A session mirrored from a connected machine has none of this server's detail reads.
         let mirrored = model.store?.remoteSession(id: identity.sessionID) != nil
         model.extension(DetailModel.self)?.retainSession(mirrored ? nil : identity.sessionID)
-        let session = model.store?.session(id: identity.sessionID)
+        let session = model.store?.visibleSession(id: identity.sessionID)
         model.extension(IOSPlanController.self)?.select(session, model: model.extension(PlanModel.self))
         if let session, let plan = model.extension(PlanModel.self), IOSPlanPresentation.opensPlan(session: session, model: plan) {
             plan.openPlan(identity.sessionID)

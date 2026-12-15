@@ -7,6 +7,7 @@ import RemoteSessionDetail from "./RemoteSessionDetail.svelte";
 import { m } from "#lib/paraglide/messages.js";
 import { statusLabel } from "#lib/format.js";
 import { sessionStartTab } from "#lib/session-start-tab.svelte.js";
+import { RemotePlan } from "#lib/remote-plan.svelte.js";
 import { HerdStore } from "#lib/store.svelte.js";
 import { steers } from "#lib/steers.svelte.js";
 import type {
@@ -70,6 +71,7 @@ vi.mock("#lib/api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("#lib/api.js")>();
   return {
     ...actual,
+    releasePlanGate: vi.fn(async () => ({ ok: true })),
     interruptSession: vi.fn(async () => {}),
     getSessionMessages: vi.fn(async () => transcript),
     replySession: vi.fn(async () => {}),
@@ -1044,5 +1046,69 @@ describe("RemoteSessionDetail artifact menu (#3877)", () => {
     await vi.waitFor(() =>
       expect(document.querySelector(".tr-calls li.tr-hit")?.textContent).toContain("artifact v2"),
     );
+  });
+});
+
+describe("the owning machine's plan and queue", () => {
+  it.each([false, true])(
+    "shows the reviewed snapshot and only sends Go on request (compact %s)",
+    async (compact) => {
+      await page.viewport(compact ? 414 : 1440, 896);
+      const plan = new RemotePlan(host.instanceId, "r1");
+      plan.planState = "ready";
+      plan.gates.apply("r1", {
+        sessionId: "r1",
+        planHash: "hash",
+        decision: "approved",
+        approved: true,
+        summary: "Ready",
+        body: "Owner verdict",
+        findings: ["Handle retries."],
+        round: 1,
+        cap: 3,
+        plan: "# Host document",
+        updatedAt: Date.now(),
+      });
+      plan.queue = {
+        sessionId: "r1",
+        approved: true,
+        steps: [
+          { id: "s1", title: "Research", status: "done", position: 0 },
+          { id: "s2", title: "Check owner", status: "active", position: 1 },
+        ],
+      };
+      vi.mocked(api.releasePlanGate).mockClear();
+      render(RemoteSessionDetail, {
+        session: remote({ planPhase: "planning" }),
+        plan,
+        compact,
+        nowMs: Date.now(),
+      });
+      await expect.element(page.getByText("Check owner").first()).toBeVisible();
+      await page.getByRole("button", { name: m.plangate_ready(), exact: true }).click();
+      await expect.element(page.getByRole("heading", { name: "Host document" })).toBeVisible();
+      await expect.element(page.getByText("Handle retries.")).toBeVisible();
+      expect(api.releasePlanGate).not.toHaveBeenCalled();
+      expect(api.replySession).not.toHaveBeenCalled();
+      await page.getByRole("button", { name: m.planpanel_go() }).click();
+      expect(api.releasePlanGate).toHaveBeenCalledWith("r1", { owner: plan });
+    },
+  );
+
+  it("shows failed reads without suggesting an outstanding review", async () => {
+    const plan = new RemotePlan(host.instanceId, "r1");
+    plan.planState = "failed";
+    plan.queueFailed = true;
+    const retryPlan = vi.fn();
+    render(RemoteSessionDetail, {
+      session: remote({ planPhase: "planning" }),
+      plan,
+      retryPlan,
+      nowMs: Date.now(),
+    });
+    expect(page.getByRole("alert").element().textContent).toContain(m.remote_plan_failed());
+    expect(document.querySelector(".pg-badge")).toBeNull();
+    await page.getByRole("button", { name: m.common_retry() }).click();
+    expect(retryPlan).toHaveBeenCalledOnce();
   });
 });

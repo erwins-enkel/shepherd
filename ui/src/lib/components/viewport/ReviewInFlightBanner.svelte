@@ -1,7 +1,16 @@
 <script lang="ts">
+  import { remotePlanContext } from "#lib/remote-plan.svelte.js";
+  const remotePlan = remotePlanContext();
+  const planGates = remotePlan?.gates ?? localGates;
+
   import type { Session, SessionActivity, SessionStatus } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
-  import { reviews, planGates, repoConfig, MAX_ACTIVITY_LINES } from "#lib/reviews.svelte.js";
+  import {
+    reviews,
+    planGates as localGates,
+    repoConfig,
+    MAX_ACTIVITY_LINES,
+  } from "#lib/reviews.svelte.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import {
     activeReworkBannerState,
@@ -59,7 +68,8 @@
 
   // Live in-flight flags (mutually exclusive: plan-gate = planning phase, critic =
   // post-PR, so never both at once).
-  const criticReviewing = $derived(reviews.isReviewing(session.id));
+  const criticReviewing = $derived(!remotePlan && reviews.isReviewing(session.id));
+  const critic = $derived(remotePlan ? undefined : reviews.map[session.id]);
   const planReviewing = $derived(planGates.isReviewing(session.id));
   const liveKind = $derived<ReviewKind | null>(
     criticReviewing ? "critic" : planReviewing ? "plangate" : null,
@@ -105,7 +115,9 @@
   // Session's effective autopilot (mirrors src/effective-autopilot.ts): per-session
   // override wins, else the repo default. `auto` (drain) also auto-releases plans.
   const autoReleased = $derived(
-    session.auto || (session.autopilotEnabled ?? repoConfig.autopilot[session.repoPath] ?? false),
+    session.auto ||
+      (session.autopilotEnabled ??
+        (!remotePlan && (repoConfig.autopilot[session.repoPath] ?? false))),
   );
 
   // Sticky escalation + the brief conclusion tier are the only reactive bits the
@@ -129,7 +141,7 @@
 
   function resolveConclusion(kind: ReviewKind) {
     const isPlan = kind === "plangate";
-    const verdict = isPlan ? planGates.map[session.id] : reviews.map[session.id];
+    const verdict = isPlan ? planGates.map[session.id] : critic;
     if (!verdict) {
       conclusion = null; // nothing landed → nothing to confirm
       return;
@@ -143,8 +155,8 @@
       phase: "conclusion",
       escalated: false,
       held: false,
-      autoAddressOn: repoConfig.autoAddress[session.repoPath] ?? false,
-      verdict: isPlan ? undefined : reviews.map[session.id],
+      autoAddressOn: !remotePlan && (repoConfig.autoAddress[session.repoPath] ?? false),
+      verdict: isPlan ? undefined : critic,
       decision: verdict.decision,
       delivered,
       autoReleased,
@@ -158,7 +170,7 @@
     entryKind = criticReviewing ? "critic" : "plangate";
     snapshotRound =
       entryKind === "critic"
-        ? (reviews.map[session.id]?.addressRound ?? 0)
+        ? (critic?.addressRound ?? 0)
         : (planGates.map[session.id]?.round ?? 0);
     snapshotKeystrokes = keystrokes;
     escalated = false;
@@ -198,8 +210,8 @@
       phase: "in-flight",
       escalated,
       held,
-      autoAddressOn: repoConfig.autoAddress[session.repoPath] ?? false,
-      verdict: reviews.map[session.id],
+      autoAddressOn: !remotePlan && (repoConfig.autoAddress[session.repoPath] ?? false),
+      verdict: critic,
       decision: undefined,
       delivered: false,
       autoReleased,
@@ -217,11 +229,9 @@
       planStalled: planGates.map[session.id]
         ? planStallStatus(planGates.map[session.id]!, clock.current) === "stalled"
         : false,
-      review: reviews.map[session.id],
+      review: critic,
       criticReviewing,
-      criticStalled: reviews.map[session.id]
-        ? addressStallStatus(reviews.map[session.id]!, clock.current) === "stalled"
-        : false,
+      criticStalled: critic ? addressStallStatus(critic!, clock.current) === "stalled" : false,
       activitySummary: activity?.summary,
     }),
   );
@@ -254,7 +264,7 @@
     const kind = liveKind;
     const next = !held;
     void act(async () => {
-      await holdReview(session.id, next);
+      await holdReview(session.id, next, ...(remotePlan ? [remotePlan] : []));
       // Reflect at once; the `session:review-held` echo is idempotent.
       if (kind) (kind === "plangate" ? planGates : reviews).held.set(session.id, next);
     });
@@ -266,7 +276,7 @@
     cancelRequested = true;
     void act(async () => {
       try {
-        await cancelReview(session.id);
+        await cancelReview(session.id, ...(remotePlan ? [remotePlan] : []));
         cancelled = kind;
       } catch (e) {
         cancelRequested = false;
@@ -288,7 +298,7 @@
         const status = await reviewPr(session.id);
         if (status !== "started") throw new Error(status);
       } else {
-        const status = await reviewPlan(session.id);
+        const status = await reviewPlan(session.id, ...(remotePlan ? [remotePlan] : []));
         if (!planReviewStarted(status)) throw new Error(status);
       }
       cancelled = null;

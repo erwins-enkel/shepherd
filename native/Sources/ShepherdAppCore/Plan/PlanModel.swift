@@ -221,6 +221,8 @@ public final class PlanModel: AppExtension {
                     activity[frame.id] = Array(feed.suffix(Self.MAX_ACTIVITY_LINES))
                 default: return
                 }
+            case .sessionNew(let session) where session.host != nil:
+                requestRefresh()
             case .sessionArchived(let frame):
                 invalidateSnapshot()
                 gates[frame.id] = nil

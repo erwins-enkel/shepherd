@@ -321,6 +321,7 @@ public final class HerdSignals: AppExtension {
                 guard let self, self.isCurrent, !Task.isCancelled,
                     activationSnapshot == self.app?.activationGeneration else { return }
                 switch event.sessionPresentationEvent {
+                case .sessionNew(let session) where session.host != nil: self.requestRefresh()
                 case .sessionArchived(let payload): self.archive(payload.id)
                 case .unknown(let name, let payload):
                     if name == "remote:sessions" { self.requestRefresh() }

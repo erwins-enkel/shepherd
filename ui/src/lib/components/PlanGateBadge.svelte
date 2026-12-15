@@ -1,6 +1,11 @@
 <script lang="ts">
+  import { remotePlanContext } from "#lib/remote-plan.svelte.js";
+  const remotePlan = remotePlanContext();
+  const planGates = remotePlan?.gates ?? localGates;
+  const spawnNotices = remotePlan?.notices ?? localNotices;
+
   import type { Session } from "#lib/types.js";
-  import { planGates, spawnNotices } from "#lib/reviews.svelte.js";
+  import { planGates as localGates, spawnNotices as localNotices } from "#lib/reviews.svelte.js";
   import { composePlanGateTooltip, planGateChip, planGateStalledNow } from "./plan-gate-badge";
   import PlanPanel from "./PlanPanel.svelte";
   import PlanGateMenu from "./PlanGateMenu.svelte";
@@ -154,7 +159,7 @@
     if (!draft) return;
     busy = "send";
     try {
-      await replySession(session.id, draft);
+      await replySession(session.id, draft, ...(remotePlan ? [{ owner: remotePlan }] : []));
       closeMenu();
       toasts.info(m.plangate_repair_sent(), { key: `plan-repair:${session.id}` });
     } catch {
@@ -169,36 +174,35 @@
     }
   }
 
+  function reviewFailed() {
+    toasts.info(m.gitrail_review_plan_failed(), {
+      alert: true,
+      key: `review-plan:${session.id}`,
+    });
+  }
+
   async function reviewAgain() {
     if (busy || reviewing) return;
     busy = "review";
     try {
-      const status = await reviewPlan(session.id);
-      // A real run either way; "started-at-cap" warns that its findings won't be re-sent (#1759).
-      if (status === "started-at-cap")
+      const status = await reviewPlan(session.id, ...(remotePlan ? [remotePlan] : []));
+      // Keep the menu open on error so the operator can retry.
+      if (isPlanReviewError(status)) return reviewFailed();
+      if (status === "started") toasts.info(m.plangate_review_started());
+      else if (status === "started-at-cap")
         // 12s + hover-pause (alert), not the 4s notice tier: this warns that the run the
         // operator just paid for will not deliver its findings. Keyed so repeat clicks replace.
         toasts.info(m.plangate_review_at_cap(), {
           alert: true,
           key: `review-plan-at-cap:${session.id}`,
         });
-      else if (status === "started") toasts.info(m.plangate_review_started());
-      else if (status === "plan-unavailable" && !planGates.isReviewing(session.id))
-        toasts.info(m.gitrail_review_plan_unavailable());
-      else if (status === "skipped" && !planGates.isReviewing(session.id))
-        toasts.info(m.plangate_review_skipped_stalled());
-      else if (isPlanReviewError(status))
-        toasts.info(m.gitrail_review_plan_failed(), {
-          alert: true,
-          key: `review-plan:${session.id}`,
-        });
-      // keep the menu open on any error so the operator can retry; close on success/no-op
-      if (!isPlanReviewError(status)) closeMenu();
+      else if (!planGates.isReviewing(session.id)) {
+        if (status === "plan-unavailable") toasts.info(m.gitrail_review_plan_unavailable());
+        if (status === "skipped") toasts.info(m.plangate_review_skipped_stalled());
+      }
+      closeMenu();
     } catch {
-      toasts.info(m.gitrail_review_plan_failed(), {
-        alert: true,
-        key: `review-plan:${session.id}`,
-      });
+      reviewFailed();
     } finally {
       busy = null;
     }

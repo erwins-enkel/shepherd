@@ -9902,5 +9902,11 @@
   "native_ios_epic_autofix_read_only": "Fixes can't be applied while this view is read-only, offline or inactive.",
   "native_ios_epic_row_halt_details": "Details",
   "feat_session_input_focus_title": "Select a session and start dictating",
-  "feat_session_input_focus_body": "On desktop, click a session card or select a session in the command bar to type or dictate directly into Chat or Terminal. If another tab is open, Shepherd switches to Chat."
+  "feat_session_input_focus_body": "On desktop, click a session card or select a session in the command bar to type or dictate directly into Chat or Terminal. If another tab is open, Shepherd switches to Chat.",
+  "remote_plan_unconfirmed": "The host did not confirm the action. Reload the status.",
+  "remote_plan_changed": "The session owner has changed or is ambiguous. Reopen the session.",
+  "remote_plan_failed": "Could not load the plan review from the host.",
+  "remote_queue_failed": "Could not load the build queue from the host.",
+  "feat_mirrored_plan_title": "Plans and queues across machines",
+  "feat_mirrored_plan_body": "Open a mirrored session to read the plan, inspect review findings and follow the active build step. Review and queue actions run on the machine that owns the session."
 }

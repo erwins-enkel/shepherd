@@ -2528,6 +2528,9 @@
 "plangate_title" = "Plan-Gate vor der Ausführung";
 "plangate_view" = "PLAN";
 "planpanel_back_aria" = "Zurück zur Session";
+"planpanel_draft_load_failed" = "Der Plan konnte nicht geladen werden. Öffne dieses Fenster erneut, um es noch einmal zu versuchen.";
+"planpanel_draft_loading" = "Plan wird geladen…";
+"planpanel_draft_unreviewed" = "Live-Entwurf · noch nicht geprüft";
 "planpanel_edited_note" = "Unten steht der FREIGEGEBENE Plan. Die aktive .shepherd-plan.md wurde seitdem geändert und nicht geprüft.";
 "planpanel_empty" = "Noch kein Plan geschrieben.";
 "planpanel_env_aria" = "Coding-Umgebung für Plan und Prüfung";

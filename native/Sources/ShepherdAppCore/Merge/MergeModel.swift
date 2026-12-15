@@ -168,7 +168,9 @@ public final class MergeModel: AppExtension {
         guard steps != queue.steps, steps.allSatisfy({ $0.status.known != nil }) else { return }
         let rows = steps.map { BuildStepInput(id: $0.id, title: $0.title, detail: $0.detail,
             status: .init(rawValue: $0.status.rawValue)) }
+        let owner = store?.visibleSession(id: id)?.host?.instanceId
         perform(commit: { [weak self] queue in
+            guard self?.store?.visibleSession(id: id)?.host?.instanceId == owner else { return }
             // perform commits synchronously before busy becomes false. Its invalidation
             // also prevents an older, in-flight snapshot from undoing this response.
             self?.snapshot.queues[id] = queue
@@ -187,7 +189,11 @@ public final class MergeModel: AppExtension {
               !queue.steps.isEmpty, queue.steps.allSatisfy({ $0.status.known != nil }) else { return }
         // Approval also sends an agent instruction. Publish the server's answer before
         // unlocking so a delayed GET cannot leave a second approval available.
-        perform(commit: { [weak self] queue in self?.snapshot.queues[id] = queue }, send)
+        let owner = store?.visibleSession(id: id)?.host?.instanceId
+        perform(commit: { [weak self] queue in
+            guard self?.store?.visibleSession(id: id)?.host?.instanceId == owner else { return }
+            self?.snapshot.queues[id] = queue
+        }, send)
     }
     var outstanding: [String: Int] {
         Dictionary(uniqueKeysWithValues: snapshot.owed.filter { $0.clearedAt == nil }.map {

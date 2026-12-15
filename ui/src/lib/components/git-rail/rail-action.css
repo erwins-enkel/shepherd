@@ -1,0 +1,29 @@
+/* Interactive controls take the 6px chip radius inside the chip row (chip-row
+   cohesion, DESIGN.md #1541); a standalone button would stay 2px. */
+.gbtn.rail-action {
+  padding: 3px 9px;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-chip);
+  color: var(--color-muted);
+  font-size: var(--fs-meta);
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    color 0.12s,
+    background 0.12s;
+}
+.gbtn.rail-action:hover:not(:disabled),
+.gbtn.rail-action.armed {
+  border-color: var(--color-amber);
+  color: var(--color-amber);
+}
+.gbtn.rail-action:hover:not(:disabled) {
+  background: var(--color-hover);
+}
+.gbtn.rail-action:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

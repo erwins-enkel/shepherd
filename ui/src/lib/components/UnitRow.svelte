@@ -148,7 +148,7 @@
     // the eye finds it after the rail scrolled. Transient — the page clears it after ~1.5s.
     jumpFlash?: boolean;
     nowMs: number;
-    onselect: (id: string) => void;
+    onselect: (id: string, source?: "card") => void;
     git?: GitState;
     // live per-session signal (activity fuse); undefined until first event
     activity?: SessionActivity;
@@ -1327,7 +1327,7 @@
           use:statusTip={{ text: sublineView.tip, placement: "right", navigates: true }}
           onclick={(e) => {
             e.stopPropagation();
-            onselect(session.id);
+            onselect(session.id, "card");
           }}
         >
           {sublineView.line}
@@ -1372,7 +1372,7 @@
       aria-describedby={describedBy}
       onclick={() => {
         tipHide();
-        onselect(session.id);
+        onselect(session.id, "card");
       }}
       oncontextmenu={(e) => {
         tipHide();
@@ -1550,7 +1550,7 @@
             {git}
             readyToMerge={session.readyToMerge}
             planPhase={session.planPhase}
-            onactivate={() => onselect(session.id)}
+            onactivate={() => onselect(session.id, "card")}
           />
         </span>
       {/if}

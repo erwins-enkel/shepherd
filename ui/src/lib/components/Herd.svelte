@@ -180,7 +180,7 @@
     // Null at rest; the page owns the timer.
     jumpFlashId?: string | null;
     nowMs: number;
-    onselect: (id: string) => void;
+    onselect: HerdRowCtx["onselect"];
     onnew: () => void;
     git: Record<string, GitState>;
     activity: Record<string, SessionActivity>;

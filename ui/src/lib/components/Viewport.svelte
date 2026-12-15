@@ -697,6 +697,16 @@
   export function focusTerminal() {
     if (tab === "term") termRef?.focus();
   }
+  /** Explicit card or command-bar selection, including reselecting this session. */
+  export async function focusSessionInput(id: string) {
+    if (session.id !== id) return;
+    if (tab === "term") return focusTerminal();
+    if (tab !== "chat") {
+      tab = "chat";
+      await tick();
+    }
+    if (session.id === id && tab === "chat") chatView?.focus();
+  }
   /** Switch to the Terminal tab and, on desktop, hand it the keyboard (#4221): focus left on
    *  the tab button lets the page's plain ↑/↓ keynav switch sessions instead. Waits a tick so the
    *  term mount is no longer display:none. Touch keeps tap-to-focus (no soft-keyboard pop). */

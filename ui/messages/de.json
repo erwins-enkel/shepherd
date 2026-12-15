@@ -9900,5 +9900,7 @@
   "feat_default_task_machine_title": "Standardrechner pro Repo wählen",
   "feat_default_task_machine_body": "Wähle in den Repo-Einstellungen unter Agent-Umgebung den bevorzugten Rechner für neue Aufgaben. Ist er offline, sucht Shepherd einen verfügbaren Rechner und behält deine Einstellung.",
   "native_ios_epic_autofix_read_only": "Korrekturen lassen sich nicht anwenden, solange diese Ansicht schreibgeschützt, offline oder inaktiv ist.",
-  "native_ios_epic_row_halt_details": "Details"
+  "native_ios_epic_row_halt_details": "Details",
+  "feat_session_input_focus_title": "Session auswählen und direkt diktieren",
+  "feat_session_input_focus_body": "Klicke am Desktop auf eine Session-Karte oder wähle sie in der Command-Bar aus. Du kannst sofort im Chat oder Terminal tippen oder diktieren. Aus anderen Tabs wechselst du dabei in den Chat."
 }

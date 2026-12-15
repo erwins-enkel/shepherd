@@ -1877,7 +1877,9 @@ describe("UnitRow plan-gate hold CTA", () => {
       onselect,
     });
     await page.getByRole("button", { name: m.hold_epic_run_stopped({ epic: 67 }) }).click();
-    expect(onselect).toHaveBeenCalledWith("hepic3");
+    expect(onselect).toHaveBeenCalledWith("hepic3", "card");
+    document.querySelector<HTMLButtonElement>(".unit-hit")!.click();
+    expect(onselect).toHaveBeenNthCalledWith(2, "hepic3", "card");
   });
 
   it("epic-run-stopped hold under a paused leader: Resume targets the leader (#2735)", async () => {

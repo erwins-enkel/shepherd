@@ -205,6 +205,16 @@
   export function focusTerminal() {
     if (tab === "term") terminal?.focus();
   }
+  /** Explicit card or command-bar selection, including reselecting this session. */
+  export async function focusSessionInput(id: string) {
+    if (session.id !== id || !live) return;
+    if (tab === "term") return focusTerminal();
+    if (tab !== "chat") {
+      chosen = { id, tab: "chat" };
+      await tick();
+    }
+    if (session.id === id && tab === "chat") chatView?.focus();
+  }
   /** Switch to the Terminal tab and, on desktop, hand it the keyboard (#4221) — as the
    *  Viewport's showTerminal. A tick so the `hidden` term pane can take focus. */
   async function showTerminal() {

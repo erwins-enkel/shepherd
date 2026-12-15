@@ -852,6 +852,18 @@ describe("RemoteSessionDetail merge row (#3957)", () => {
 
 // #4221: the Terminal tab hands the keyboard to the terminal, so ↑/↓ never reach herd keynav.
 describe("RemoteSessionDetail Terminal tab focus (#4221)", () => {
+  it("focuses the selected remote session and opens Chat from Diff", async () => {
+    const session = remote();
+    const { component } = await render(RemoteSessionDetail, { session, nowMs: Date.now() });
+    const detail = component as { focusSessionInput(id: string): Promise<void> };
+    await detail.focusSessionInput(session.id);
+    expect(document.activeElement?.closest(".xterm")).not.toBeNull();
+    await page.getByRole("tab", { name: m.viewport_diff_tab() }).click();
+    await detail.focusSessionInput(session.id);
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(document.querySelector(".ac-composer textarea"));
+  });
+
   async function switchToTerminal() {
     await page.getByRole("tab", { name: m.viewport_diff_tab() }).click();
     await page.getByRole("tab", { name: m.viewport_terminal_tab() }).click();

@@ -152,6 +152,36 @@ async function mount(props: Record<string, unknown> = {}) {
 }
 
 describe("Viewport Chat tab", () => {
+  it("refocuses the visible input on explicit selection and returns from Files to the draft", async () => {
+    vi.mocked(getWorktreeListing).mockResolvedValue({ path: "", parent: null, entries: [] });
+    const { view } = await mount({ consumeAutoFocusTerm: () => false });
+    const detail = view.component as { focusSessionInput(id: string): Promise<void> };
+    await detail.focusSessionInput("s1");
+    expect(document.activeElement?.closest(".xterm")).not.toBeNull();
+    await open(m.viewport_chat_tab());
+    await composer().fill("draft");
+    (composer().element() as HTMLElement).blur();
+    await detail.focusSessionInput("s1");
+    expect(document.activeElement).toBe(composer().element());
+    await open(m.viewport_files_tab());
+    await detail.focusSessionInput("other");
+    await expect.element(tab(m.viewport_files_tab())).toHaveAttribute("aria-selected", "true");
+    await detail.focusSessionInput("s1");
+    expect(document.activeElement).toBe(composer().element());
+    await expect.element(composer()).toHaveValue("draft");
+    expect(mockReply).not.toHaveBeenCalled();
+  });
+
+  it("focuses the new session's Chat on a compact desktop", async () => {
+    const { view } = await mount({ mobile: true });
+    await view.rerender({ session: session({ id: "s2" }) });
+    await (view.component as { focusSessionInput(id: string): Promise<void> }).focusSessionInput(
+      "s2",
+    );
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(composer().element());
+  });
+
   it("links another task in the chat and navigates to its session", async () => {
     mockMessages.mockResolvedValue({
       ...transcript,

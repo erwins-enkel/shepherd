@@ -1945,6 +1945,65 @@
     if (toDetail && mobile.current) mobileScreen = "detail";
   }
 
+  function selectHerdUnit(id: string, source?: "card") {
+    selectUnit(id);
+    if (source === "card") requestSessionFocus(id);
+  }
+
+  // The phone layout also serves short desktop windows. Only a coarse pointer
+  // should suppress explicit focus, regardless of which detail is mounted.
+  let compactViewport: Viewport | undefined = $state();
+  let compactRemote: RemoteSessionDetailComponent | undefined = $state();
+  let pendingFocus = $state<string | null>(null);
+
+  function cancelSessionFocus() {
+    pendingFocus = null;
+  }
+
+  function requestSessionFocus(id: string) {
+    const target = selected ?? selectedRemote;
+    if (touch.current || target?.id !== id || target.terminal) return;
+    if (selectedRemote && selectedRemote.connection?.state !== "connected") return;
+    if (sessionFolded) assistantLayout.unfold();
+    pendingFocus = id;
+  }
+
+  $effect(() => {
+    const id = pendingFocus;
+    if (!id) return;
+    if (
+      touch.current ||
+      (selected ?? selectedRemote)?.id !== id ||
+      (selectedRemote && selectedRemote.connection?.state !== "connected") ||
+      (mobile.current && mobileScreen !== "detail")
+    ) {
+      cancelSessionFocus();
+      return;
+    }
+    const detail = selectedRemote
+      ? mobile.current
+        ? compactRemote
+        : remoteDetailRef
+      : mobile.current
+        ? compactViewport
+        : viewportRef;
+    if (!detail) {
+      // LazyMount may still be fetching the remote detail. Yield to newer input.
+      window.addEventListener("pointerdown", cancelSessionFocus, true);
+      window.addEventListener("keydown", cancelSessionFocus, true);
+      return () => {
+        window.removeEventListener("pointerdown", cancelSessionFocus, true);
+        window.removeEventListener("keydown", cancelSessionFocus, true);
+      };
+    }
+    // Let the session tab reset and the command dialog restore focus first.
+    void tick().then(() => {
+      if (pendingFocus !== id || selectedId !== id) return;
+      cancelSessionFocus();
+      void detail.focusSessionInput(id);
+    });
+  });
+
   // ── Operator Assistant (#1446) ───────────────────────────────────────────
   // Open/closed is remembered per device (localStorage). Desktop docks the panel as the grid's
   // third track; a phone shows it as its own screen, and Back returns to the screen it left.
@@ -4318,7 +4377,7 @@
             {selectedId}
             {jumpFlashId}
             {nowMs}
-            onselect={(id) => selectUnit(id)}
+            onselect={selectHerdUnit}
             onnew={() => (showNew = true)}
             git={store.git}
             activity={store.activity}
@@ -4459,9 +4518,10 @@
         </div>
       {:else if selectedRemote}
         <div class="col">
-          <LazyMount load={loadRemoteSessionDetail}>
+          <LazyMount load={loadRemoteSessionDetail} onerror={cancelSessionFocus}>
             {#snippet children(RemoteSessionDetail)}
               <RemoteSessionDetail
+                bind:this={compactRemote}
                 session={selectedRemote}
                 {nowMs}
                 activity={store.activity[selectedRemote.id]}
@@ -4480,6 +4540,7 @@
       {:else if selected}
         <div class="col pane-host">
           <Viewport
+            bind:this={compactViewport}
             terminalOwners={store.terminalOwners}
             attended={store.attended}
             ontab={(t) => (sessionTab = t)}
@@ -4566,7 +4627,7 @@
               {selectedId}
               {jumpFlashId}
               {nowMs}
-              onselect={(id) => selectUnit(id)}
+              onselect={selectHerdUnit}
               onnew={() => (showNew = true)}
               git={store.git}
               activity={store.activity}
@@ -4697,7 +4758,7 @@
               <div class="empty">{m.herd_done_empty()}</div>
             {/if}
           {:else if selectedRemote}
-            <LazyMount load={loadRemoteSessionDetail}>
+            <LazyMount load={loadRemoteSessionDetail} onerror={cancelSessionFocus}>
               {#snippet children(RemoteSessionDetail)}
                 <RemoteSessionDetail
                   bind:this={remoteDetailRef}
@@ -5017,10 +5078,11 @@
     showCommandBar = false;
     demoCommandFilter = "";
   }}
-  oncommandbarsession={(id) => {
+  oncommandbarsession={async (id) => {
     showCommandBar = false;
     demoCommandFilter = "";
-    jumpToSession(id);
+    await jumpHandlers.jumpToSession(id);
+    requestSessionFocus(id);
   }}
   oncommandbarrepo={(path) => {
     showCommandBar = false;

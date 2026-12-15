@@ -23,7 +23,7 @@
      *  honoured on the SELECTED row (see the row's `jumpFlash` below). */
     jumpFlashId: string | null;
     nowMs: number;
-    onselect: (id: string) => void;
+    onselect: (id: string, source?: "card") => void;
     git: Record<string, GitState>;
     activity: Record<string, SessionActivity>;
     preview: Record<string, number | null>;

@@ -274,6 +274,33 @@ describe("session mirror", () => {
     ]);
   });
 
+  test("relays a Codex question and its resolution with the originating host", async () => {
+    const t = setup();
+    const socket = await t.live();
+    t.events.length = 0;
+    const ask = {
+      toolUseId: "q",
+      questions: [
+        {
+          id: "0",
+          question: "Why?",
+          header: "",
+          options: [],
+          multiSelect: false,
+          kind: "freeform",
+        },
+      ],
+    };
+    const block = { shape: "awaiting-input", options: [], tail: [], ask, asks: [ask] };
+    send(socket, "session:block", { id: S1, block });
+    send(socket, "session:block", { id: S1, block: null });
+    const { host, connection } = t.mirror.list().find((session) => session.id === S1)!;
+    expect(t.events).toEqual([
+      ["session:block", { id: S1, host, connection, block }],
+      ["session:block", { id: S1, host, connection, block: null }],
+    ]);
+  });
+
   test("review feedback frames relay annotated and leave the held rows alone (#4139)", async () => {
     const t = setup();
     const socket = await t.live();

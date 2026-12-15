@@ -3,6 +3,8 @@
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { m } from "#lib/paraglide/messages.js";
   import { basename } from "#lib/basename.js";
+  import { machines } from "#lib/machines.svelte.js";
+  import { configuredTaskMachines } from "../new-task/run-on.js";
   import { repos } from "#lib/repos.svelte.js";
   import { repoConfig } from "#lib/reviews.svelte.js";
   import { epicAutoFix } from "#lib/epic-auto-fix.svelte.js";
@@ -141,7 +143,12 @@
   let query = $state("");
   let searchInput = $state<HTMLInputElement>();
   const searching = $derived(query.trim().length > 0);
-  const results = $derived(searchRepoSettings(query));
+  const results = $derived(
+    searchRepoSettings(
+      query,
+      configuredTaskMachines(machines.list, repos.slugFor(repoPath)).length > 0,
+    ),
+  );
   let stopReveal = () => {};
   let navigation = 0;
   onDestroy(() => {

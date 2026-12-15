@@ -9889,5 +9889,14 @@
   "feat_pr_step_auto_resume_title": "Rebase and Fix CI resume a stopped agent",
   "feat_pr_step_auto_resume_body": "“Rebase” and “Fix CI” in the PR row no longer wait for you to resume a stopped session. One click resumes it first, then sends the steer.",
   "native_ios_epic_hold_unknown_what": "Run held",
-  "native_ios_epic_hold_unknown_text": "The drain reports a hold this app has no action for ({reason}). Check it in the web app."
+  "native_ios_epic_hold_unknown_text": "The drain reports a hold this app has no action for ({reason}). Check it in the web app.",
+  "reposettings_task_machine": "Default machine for new tasks",
+  "reposettings_task_machine_hint": "New tasks prefer this machine. Shepherd can switch for missing capabilities or high load until you choose a machine yourself.",
+  "newtask_machine_disconnected": "{machine} is configured but currently disconnected. Shepherd looks for an available machine.",
+  "reposettings_machine_removed": "Machine no longer configured",
+  "newtask_target_disconnected": "The selected machine disconnected. Choose an available machine or wait for it to reconnect.",
+  "newtask_machine_default": "Repo default",
+  "newtask_submit_on": "Start on {machine}",
+  "feat_default_task_machine_title": "Choose a default machine per repo",
+  "feat_default_task_machine_body": "Choose a preferred machine for new tasks under Agent environment in repo settings. If it’s offline, Shepherd finds an available machine and keeps your preference."
 }

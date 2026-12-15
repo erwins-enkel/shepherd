@@ -467,6 +467,7 @@ const OVERLAY_MAPS = {
   defaultEffort: "defaultEffort",
   defaultExecutionEffort: "defaultExecutionEffort",
   previewOpenMode: "previewOpenMode",
+  defaultTaskInstanceId: "defaultTaskInstanceId",
   maxAuto: "maxAuto",
   autoLabel: "autoLabel",
   priorityLabels: "priorityLabels",
@@ -522,6 +523,7 @@ export class RepoConfigStore {
   defaultModel = $state<Record<string, string>>({}); // per-repo default-model override (default "inherit")
   defaultEffort = $state<Record<string, string>>({}); // per-repo default-effort override (default "inherit")
   defaultExecutionEffort = $state<Record<string, string>>({}); // per-repo plan-gated execution effort (default "inherit")
+  defaultTaskInstanceId = $state<Record<string, string | null>>({});
   previewOpenMode = $state<Record<string, RepoConfig["previewOpenMode"]>>({}); // Preview chip action (default ask)
   maxAuto = $state<Record<string, number>>({}); // max concurrent auto sessions (default 1)
   autoLabel = $state<Record<string, string>>({}); // label used to pick drain issues (default "shepherd:auto")
@@ -659,6 +661,11 @@ export class RepoConfigStore {
       };
     if (c.sandboxDefaultProfile !== undefined)
       this.sandboxDefault = { ...this.sandboxDefault, [repoPath]: c.sandboxDefaultProfile };
+    if (c.defaultTaskInstanceId !== undefined)
+      this.defaultTaskInstanceId = {
+        ...this.defaultTaskInstanceId,
+        [repoPath]: c.defaultTaskInstanceId,
+      };
     if (c.defaultExecutionEffort !== undefined)
       this.defaultExecutionEffort = {
         ...this.defaultExecutionEffort,

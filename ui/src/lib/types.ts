@@ -1581,6 +1581,8 @@ export interface RepoConfig {
   previewStartCommand?: string | null;
   /** What clicking a live Preview chip does by default for this repo. */
   previewOpenMode: "ask" | "inline" | "tab";
+  /** Preferred remote for New Task on this Shepherd. */
+  defaultTaskInstanceId?: string | null;
   /** Whether PR review feedback reaches the task agent (#4126); absent from older servers. */
   reviewFeedbackMode?: ReviewFeedbackMode;
   /** Review-bot logins whose feedback counts (#4126), normalized; absent from older servers. */

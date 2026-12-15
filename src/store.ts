@@ -795,6 +795,8 @@ export interface RepoConfig {
   previewStartCommand?: string | null;
   /** What clicking a live Preview chip does by default for this repo. */
   previewOpenMode: "ask" | "inline" | "tab";
+  /** Preferred remote for New Task on this Shepherd. */
+  defaultTaskInstanceId?: string | null;
   /** #3780: operator plugin ids this repo's non-drain Claude spawns keep; every other installed
    *  plugin is switched off per spawn. `null`/absent (default) → plugins untouched. */
   pluginAllowlist?: string[] | null;
@@ -1394,6 +1396,7 @@ type RepoCfgRow = {
   previewStartScript: string | null;
   previewStartCommand: string | null;
   previewOpenMode: string;
+  defaultTaskInstanceId: string | null;
   pluginAllowlist: string | null;
   skillAllowlist: string | null;
   reviewFeedbackMode: string;
@@ -1692,6 +1695,7 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
       previewStartScript: null,
       previewStartCommand: null,
       previewOpenMode: "ask",
+      defaultTaskInstanceId: null,
       pluginAllowlist: null,
       skillAllowlist: null,
       reviewFeedbackMode: "autopilot",
@@ -1745,6 +1749,7 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
     previewStartScript: r.previewStartScript ?? null,
     previewStartCommand: r.previewStartCommand ?? null,
     previewOpenMode: normalizePreviewOpenMode(r.previewOpenMode),
+    defaultTaskInstanceId: r.defaultTaskInstanceId,
     pluginAllowlist: parseNullableStringListJson(r.pluginAllowlist),
     skillAllowlist: parseNullableStringListJson(r.skillAllowlist),
     reviewFeedbackMode: normalizeReviewFeedbackMode(r.reviewFeedbackMode),
@@ -1799,6 +1804,7 @@ function repoConfigParams(repoPath: string, cfg: RepoConfig): SQLQueryBindings[]
     cfg.previewStartScript ?? null,
     cfg.previewStartCommand ?? null,
     cfg.previewOpenMode,
+    cfg.defaultTaskInstanceId ?? null,
     nullableStringListJson(cfg.pluginAllowlist),
     nullableStringListJson(cfg.skillAllowlist),
     cfg.reviewFeedbackMode ?? "autopilot",
@@ -3235,7 +3241,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         `SELECT criticEnabled, criticAllPrs, criticSmellLensEnabled, claudeReviewSkipsCritic, autoAddressEnabled, autopilotEnabled, planGateEnabled,
                 autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, signoffAuthority,
                 maxAuto, autoLabel, priorityLabels, usageCeilingPct, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, repoMode,
-                manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, previewOpenMode,
+                manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, previewOpenMode, defaultTaskInstanceId,
                 pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls
          FROM repo_config WHERE repoPath = ?`,
       )
@@ -3253,8 +3259,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          (repoPath, criticEnabled, criticAllPrs, criticSmellLensEnabled, claudeReviewSkipsCritic, autoAddressEnabled, autopilotEnabled, planGateEnabled,
           autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, signoffAuthority,
           maxAuto, autoLabel, priorityLabels, usageCeilingPct, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, repoMode,
-          manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, previewOpenMode, pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, updatedAt)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, previewOpenMode, defaultTaskInstanceId, pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, updatedAt)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(repoPath) DO UPDATE SET criticEnabled = excluded.criticEnabled,
          criticAllPrs = excluded.criticAllPrs,
          criticSmellLensEnabled = excluded.criticSmellLensEnabled,
@@ -3294,6 +3300,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          previewStartScript = excluded.previewStartScript,
          previewStartCommand = excluded.previewStartCommand,
          previewOpenMode = excluded.previewOpenMode,
+         defaultTaskInstanceId = excluded.defaultTaskInstanceId,
          pluginAllowlist = excluded.pluginAllowlist,
          skillAllowlist = excluded.skillAllowlist,
          reviewFeedbackMode = excluded.reviewFeedbackMode,
@@ -8940,6 +8947,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // Local preview launcher metadata. Nullable: absent until first successful script setup.
     add("previewStartScript", `previewStartScript TEXT`);
     add("previewStartCommand", `previewStartCommand TEXT`);
+    add("defaultTaskInstanceId", "defaultTaskInstanceId TEXT");
     add("previewOpenMode", `previewOpenMode TEXT NOT NULL DEFAULT 'ask'`);
     // #3780: plugin / personal-skill allowlists; JSON string array, NULL = untouched.
     add("pluginAllowlist", `pluginAllowlist TEXT`);

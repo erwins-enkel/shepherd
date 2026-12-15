@@ -11,6 +11,8 @@ import DrainNoticeDialog from "../repo-switcher/DrainNoticeDialog.svelte";
 import RepoSettingsWindow from "./RepoSettingsWindow.svelte";
 import { sectionLabel } from "./sections";
 import { m } from "#lib/paraglide/messages.js";
+import { machines } from "#lib/machines.svelte.js";
+import { repos } from "#lib/repos.svelte.js";
 import { repoConfig } from "#lib/reviews.svelte.js";
 import { mergeModePatch, type MergeMode } from "#lib/merge-mode.js";
 import { AUTONOMY_LEVELS, autonomyPatch, type AutonomyLevel } from "#lib/autonomy.js";
@@ -242,6 +244,28 @@ describe("RepoSettingsWindow — every section saves through /api/repo-config", 
     await open({});
     await page.getByRole("radio", { name: m.reposettings_mode_local() }).click();
     await vi.waitFor(() => expect(api.puts).toContainEqual({ repoMode: "lightweight" }));
+  });
+
+  it("offers a configured offline machine and can clear the default", async () => {
+    const api = mockApi();
+    vi.spyOn(repos, "slugFor").mockReturnValue("acme/app");
+    await open({ section: "agent" });
+    const picker = page.getByRole("combobox", { name: m.reposettings_task_machine() });
+    expect(picker.query()).toBeNull();
+    try {
+      machines.list = [
+        { instanceId: "mac", name: "MacBook", status: "unreachable", info: null, released: false },
+      ] as typeof machines.list;
+      await picker.selectOptions("mac");
+      await vi.waitFor(() => expect(api.puts).toContainEqual({ defaultTaskInstanceId: "mac" }));
+      await expect
+        .element(page.getByText(m.newtask_machine_disconnected({ machine: "MacBook" })))
+        .toBeVisible();
+      await picker.selectOptions(m.newtask_runon_auto());
+      await vi.waitFor(() => expect(api.puts).toContainEqual({ defaultTaskInstanceId: null }));
+    } finally {
+      machines.list = [];
+    }
   });
 
   it("agent environment: the sandbox", async () => {

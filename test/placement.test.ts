@@ -593,6 +593,19 @@ const hostLoad = (ratio: number, over = {}) => ({
 });
 
 describe("load-aware placement", () => {
+  test("New Task prefers a fitting repo default even without a checkout unless busy with a proven alternative", () => {
+    const req = request({ preferredId: MAC_ID });
+    const spare = linux({ load: hostLoad(0.3) });
+    expect(target([spare, mac({ hasProject: false })], req)).toBe(MAC_ID);
+    expect(target([spare, mac({ load: hostLoad(1.2, { stale: true }) })], req)).toBe(MAC_ID);
+    expect(target([spare, mac({ load: hostLoad(1.2) })], req)).toBe(LINUX_ID);
+    expect(target([spare, mac()], { ...req, requirements: ["platform:linux"] })).toBe(LINUX_ID);
+    expect(target([spare, mac()], { ...req, override: LINUX_ID })).toBe(LINUX_ID);
+    expect(
+      target([spare, mac({ connected: false })], { ...req, requirements: ["xcode"] }),
+    ).toBeNull();
+  });
+
   test("keeps preference until busy, then uses the first fitting host with reserve", () => {
     const preferred = linux({ local: true, load: hostLoad(1.2) });
     const spare = mac({ load: hostLoad(0.3) });

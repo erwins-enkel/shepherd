@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { machines } from "#lib/machines.svelte.js";
+  import { repos } from "#lib/repos.svelte.js";
+  import { configuredTaskMachines, machineLabel } from "../new-task/run-on.js";
   import { onMount } from "svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { useRepoConfig, useSettingsLayer } from "./repo-config-editor.svelte.js";
@@ -52,6 +55,10 @@
     globals?: Settings | null;
     armCoachmarks?: boolean;
   } = $props();
+
+  const taskMachines = $derived(configuredTaskMachines(machines.list, repos.slugFor(repoPath)));
+  const preferredId = $derived(repoConfig.defaultTaskInstanceId[repoPath]);
+  const preferred = $derived(taskMachines.find((x) => x.instanceId === preferredId));
 
   let loaded = $state<Settings | null>(null);
   const globals = $derived(given === undefined ? loaded : given);
@@ -157,6 +164,39 @@
     }
   }
 </script>
+
+{#if layer !== "repo" && taskMachines.length}
+  <RepoSettingRow
+    field="defaultTaskInstanceId"
+    name={m.reposettings_task_machine()}
+    desc={m.reposettings_task_machine_hint()}
+    warn={preferred && preferred.status !== "connected"
+      ? m.newtask_machine_disconnected({ machine: preferred.name })
+      : ""}
+  >
+    {#snippet control()}
+      <select
+        class="afield-num afield-select"
+        aria-label={m.reposettings_task_machine()}
+        value={preferredId ?? ""}
+        onchange={(e) =>
+          repoConfig.write(repoPath, { defaultTaskInstanceId: e.currentTarget.value || null })}
+      >
+        <option value="">{m.newtask_runon_auto()}</option>
+        {#each taskMachines as machine (machine.instanceId)}
+          <option value={machine.instanceId}>
+            {machine.status === "connected"
+              ? machineLabel(machine)
+              : m.epic_machine_offline({ machine: machine.name })}
+          </option>
+        {/each}
+        {#if preferredId && !preferred}
+          <option value={preferredId} disabled>{m.reposettings_machine_removed()}</option>
+        {/if}
+      </select>
+    {/snippet}
+  </RepoSettingRow>
+{/if}
 
 <AgentModelFields {repoPath} {fableAvailable} {globals} />
 

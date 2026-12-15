@@ -9889,5 +9889,14 @@
   "feat_pr_step_auto_resume_title": "Rebase und CI-Reparatur setzen gestoppte Agenten fort",
   "feat_pr_step_auto_resume_body": "„Rebase lassen“ und „CI reparieren lassen“ in der PR-Zeile warten nicht mehr darauf, dass du eine gestoppte Sitzung fortsetzt. Ein Klick setzt sie zuerst fort und schickt dann den Steer.",
   "native_ios_epic_hold_unknown_what": "Lauf angehalten",
-  "native_ios_epic_hold_unknown_text": "Der Drain meldet einen Halt, für den diese App keine Aktion hat ({reason}). Prüfe ihn in der Web-App."
+  "native_ios_epic_hold_unknown_text": "Der Drain meldet einen Halt, für den diese App keine Aktion hat ({reason}). Prüfe ihn in der Web-App.",
+  "reposettings_task_machine": "Standardrechner für neue Aufgaben",
+  "reposettings_task_machine_hint": "Neue Aufgaben starten bevorzugt auf diesem Rechner. Shepherd wechselt bei fehlenden Fähigkeiten oder hoher Last, bis du selbst einen Rechner wählst.",
+  "newtask_machine_disconnected": "{machine} ist konfiguriert, aber gerade nicht verbunden. Shepherd sucht einen verfügbaren Rechner.",
+  "reposettings_machine_removed": "Rechner nicht mehr konfiguriert",
+  "newtask_target_disconnected": "Der gewählte Rechner ist nicht mehr verbunden. Wähle einen verfügbaren Rechner oder warte auf die Verbindung.",
+  "newtask_machine_default": "Repo-Standard",
+  "newtask_submit_on": "Auf {machine} starten",
+  "feat_default_task_machine_title": "Standardrechner pro Repo wählen",
+  "feat_default_task_machine_body": "Wähle in den Repo-Einstellungen unter Agent-Umgebung den bevorzugten Rechner für neue Aufgaben. Ist er offline, sucht Shepherd einen verfügbaren Rechner und behält deine Einstellung."
 }

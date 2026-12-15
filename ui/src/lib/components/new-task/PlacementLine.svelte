@@ -13,10 +13,16 @@
   // (#2775) does too: the task would wait for it. A `picker` (the machine choice, desktop) docks
   // onto the route as one chip and stays there in every state, also while nothing is placed.
   let {
+    defaultName,
     preview,
     failed = false,
     picker,
-  }: { preview: PlacementPreview | null; failed?: boolean; picker?: Snippet } = $props();
+  }: {
+    defaultName?: string;
+    preview: PlacementPreview | null;
+    failed?: boolean;
+    picker?: Snippet;
+  } = $props();
 
   const placement = $derived(preview?.placement ?? null);
   // Placed on the Shepherd that decided: this one.
@@ -50,7 +56,11 @@
 {/snippet}
 
 {#snippet routePart()}
-  {#if placement && preview?.wait}
+  {#if defaultName && !preview?.refusal}
+    <span class="nt-placement" role="status">
+      {@render route(defaultName, m.newtask_machine_default())}
+    </span>
+  {:else if placement && preview?.wait}
     <!-- The note below says it in full; the route only repeats it at a glance. -->
     <span class="nt-placement warn" aria-hidden="true">
       {@render route(placement.target.name, m.placement_qual_unreachable())}

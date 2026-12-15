@@ -10,6 +10,7 @@ import type {
   RepoConfig,
   RepoEntry,
 } from "#lib/types.js";
+import { machines } from "#lib/machines.svelte.js";
 import { m } from "#lib/paraglide/messages.js";
 import { capabilityList, placementRefusalText, placementWaitText } from "#lib/placement.js";
 import {
@@ -17,6 +18,7 @@ import {
   PlacementRefusedError,
   getInstance,
   previewPlacement,
+  deriveRequirements,
   listIssues,
   getEpics,
   getTodo,
@@ -49,6 +51,7 @@ vi.mock("#lib/api.js", async (importOriginal) => {
     listRemoteInstances: vi.fn(),
     getInstance: vi.fn(),
     previewPlacement: vi.fn(),
+    deriveRequirements: vi.fn(),
     branchStatus: vi.fn(),
     getCommands: vi.fn(),
   };
@@ -150,6 +153,7 @@ function placed(target: Placement["target"], over: Partial<Placement> = {}): Pla
 
 beforeEach(async () => {
   await page.viewport(1280, 900);
+  vi.mocked(deriveRequirements).mockImplementation(() => new Promise(() => {}));
   vi.mocked(getTodo).mockResolvedValue({ exists: false, content: "" });
   vi.mocked(listIssues).mockResolvedValue({ slug: null, webUrl: null, issues: [], viewer: null });
   vi.mocked(getEpics).mockResolvedValue({ epics: [], subIssues: [] });
@@ -212,6 +216,113 @@ async function pickMachine(instanceId: string) {
   select.value = instanceId;
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
+
+function openPreferred(name: string, status: RemoteInstance["status"] = "connected") {
+  const path = "/repo/" + name;
+  vi.mocked(listRepos).mockResolvedValue({
+    repos: [{ ...repo, name, path, realPath: path }, repo],
+    recentWindowDays: 30,
+  });
+  vi.mocked(getRepoConfig).mockImplementation(async (p) => ({
+    ...cfg(),
+    defaultTaskInstanceId: p === path ? mac.instanceId : null,
+  }));
+  vi.mocked(listRemoteInstances).mockResolvedValue({
+    incoming: [],
+    instances: [machine({ status })],
+  });
+  const onsubmit = vi.fn().mockResolvedValue(undefined);
+  render(NewTask, { props: { onsubmit, initialRepoPath: path } });
+  return onsubmit;
+}
+
+describe("New Task repo default", () => {
+  it("shows the Mac before reading and sends an early start there despite the generic ranking", async () => {
+    vi.mocked(previewPlacement).mockResolvedValue({
+      active: true,
+      placement: placed(here),
+      deriveRequirements: true,
+    });
+    const send = openPreferred("early");
+    await expect.poll(() => runOnSelect()?.value).toBe(mac.instanceId);
+    await expect
+      .poll(() => vi.mocked(previewPlacement).mock.lastCall?.[0])
+      .toMatchObject({ useRepoDefault: true, repoPath: "/repo/early" });
+    expect(routeText()).toContain(mac.name);
+    await typePrompt("Build something");
+    await expect
+      .poll(() => document.querySelector("button.run")?.textContent)
+      .toContain(m.newtask_submit_here_now({ machine: mac.name }));
+    await submit();
+    await expect.poll(() => send.mock.calls[0]?.[0].target).toEqual({ instanceId: mac.instanceId });
+  });
+
+  it("switches after reading the task, then respects an explicit choice", async () => {
+    vi.mocked(deriveRequirements).mockResolvedValue({
+      status: "derived",
+      requirements: ["platform:linux"],
+    });
+    const send = openPreferred("checked");
+    await expect.poll(() => runOnSelect()?.value).toBe(mac.instanceId);
+    await typePrompt("Build for Linux");
+    await expect.poll(() => runOnSelect()?.value, { timeout: 4000 }).toBe(here.instanceId);
+    await pickMachine(mac.instanceId);
+    await expect
+      .poll(() => vi.mocked(previewPlacement).mock.lastCall?.[0].target)
+      .toEqual({ instanceId: mac.instanceId });
+    await submit();
+    await expect.poll(() => send.mock.calls[0]?.[0].target).toEqual({ instanceId: mac.instanceId });
+  });
+
+  it("discards the prior selection when switching repos", async () => {
+    openPreferred("switch");
+    await expect.poll(() => runOnSelect()?.value).toBe(mac.instanceId);
+    await pickMachine(here.instanceId);
+    document.querySelector<HTMLButtonElement>(".rs-trigger")!.click();
+    await page.getByRole("option", { name: /app/, selected: false }).click();
+    await expect.poll(() => runOnSelect()?.value).toBe("");
+  });
+
+  it("blocks a checked task when no connected machine fits", async () => {
+    vi.mocked(previewPlacement).mockResolvedValue({
+      active: true,
+      refusal: { code: "no_suitable_machine", error: "missing", missing: ["xcode"] },
+    });
+    openPreferred("refused", "unreachable");
+    await typePrompt("Build");
+    await addRequirement("xcode");
+    await expect.poll(placementText).toContain("Xcode");
+    expect(document.querySelector<HTMLButtonElement>("button.run")!.disabled).toBe(true);
+  });
+
+  it("submits a connected fallback rather than waiting on the offline default", async () => {
+    const send = openPreferred("fallback", "unreachable");
+    await expect.poll(() => runOnSelect()?.value).toBe(here.instanceId);
+    await typePrompt("Do something");
+    await submit();
+    await expect
+      .poll(() => send.mock.calls[0]?.[0].target)
+      .toEqual({ instanceId: here.instanceId });
+  });
+
+  it("falls back offline, restores on reconnect, and honors explicit Automatic", async () => {
+    const send = openPreferred("offline", "unreachable");
+    await expect
+      .element(page.getByText(m.newtask_machine_disconnected({ machine: mac.name })))
+      .toBeVisible();
+    await expect.poll(() => runOnSelect()?.value).toBe(here.instanceId);
+    machines.list = [machine()];
+    await expect.poll(() => runOnSelect()?.value).toBe(mac.instanceId);
+    await pickMachine("");
+    await typePrompt("Change the settings");
+    await expect
+      .poll(() => vi.mocked(previewPlacement).mock.lastCall?.[0])
+      .toEqual({ repoPath: "/repo/offline" });
+    await submit();
+    await expect.poll(() => send.mock.calls.length).toBe(1);
+    expect(send.mock.calls[0]![0].target).toBeUndefined();
+  });
+});
 
 describe("Run on (#2763) and the automatic choice (#2772)", () => {
   it("is absent without machines: no target, no key, no preview", async () => {

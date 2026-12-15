@@ -4184,6 +4184,7 @@ type RepoCfgBody = {
   previewStartScript?: unknown;
   previewStartCommand?: unknown;
   previewOpenMode?: unknown;
+  defaultTaskInstanceId?: unknown;
   reviewFeedbackMode?: unknown;
   reviewFeedbackBots?: unknown;
   reviewFeedbackResolve?: unknown;
@@ -4222,6 +4223,7 @@ type RepoCfgScalars = {
   previewStartScript?: string | null;
   previewStartCommand?: string | null;
   previewOpenMode?: "ask" | "inline" | "tab";
+  defaultTaskInstanceId?: string | null;
   reviewFeedbackMode?: ReviewFeedbackMode;
   reviewFeedbackBots?: string[];
   postgresMode?: PostgresMode;
@@ -4289,6 +4291,11 @@ const REPO_CFG_SCALAR_PARSERS: readonly [keyof RepoCfgScalars, (v: unknown) => u
   ["previewStartScript", parseNullableString],
   ["previewStartCommand", parseNullableString],
   ["previewOpenMode", parsePreviewOpenMode],
+  [
+    "defaultTaskInstanceId",
+    (v) =>
+      isLeitrechner(v) ? v : { error: "defaultTaskInstanceId must be an instance UUID or null" },
+  ],
   ["reviewFeedbackMode", parseReviewFeedbackMode],
   ["reviewFeedbackBots", parseReviewFeedbackBots],
   [
@@ -4358,6 +4365,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
       previewStartScript?: string | null;
       previewStartCommand?: string | null;
       previewOpenMode?: "ask" | "inline" | "tab";
+      defaultTaskInstanceId?: string | null;
       reviewFeedbackMode?: ReviewFeedbackMode;
       reviewFeedbackBots?: string[];
       reviewFeedbackResolve?: boolean;
@@ -4402,6 +4410,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     previewStartScript,
     previewStartCommand,
     previewOpenMode,
+    defaultTaskInstanceId,
     reviewFeedbackMode,
     reviewFeedbackBots,
     postgresMode,
@@ -4415,7 +4424,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     return json(
       {
         error:
-          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, previewOpenMode, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
+          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
       },
       400,
     );
@@ -4463,6 +4472,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     previewStartScript,
     previewStartCommand,
     previewOpenMode,
+    defaultTaskInstanceId,
     reviewFeedbackMode,
     reviewFeedbackBots,
     reviewFeedbackResolve: body.reviewFeedbackResolve as boolean | undefined,
@@ -4478,7 +4488,13 @@ async function parseGatedRepoConfigPatch(
   deps: Ctx["deps"],
 ): ReturnType<typeof parseRepoConfigPatch> {
   const patch = await parseRepoConfigPatch(req);
-  if (patch instanceof Response || patch.defaultModel === undefined) return patch;
+  if (patch instanceof Response) return patch;
+  if (patch.defaultTaskInstanceId) {
+    const machine = remoteInstances(deps).get(patch.defaultTaskInstanceId);
+    if (!machine || (machine.info && !machine.released))
+      return json({ error: "defaultTaskInstanceId must name a configured task machine" }, 400);
+  }
+  if (patch.defaultModel === undefined) return patch;
   return modelSettingUnavailable(patch.defaultModel, deps) ?? patch;
 }
 
@@ -6300,7 +6316,15 @@ async function handlePlacementPreview(ctx: Ctx): Promise<Response | null> {
   // Whether the task's requirements can change the choice (#2773) — New Task waits on the read only
   // then. A named machine is the operator's pick.
   const deriveRequirements = target.instanceId === null && (await derivationMatters(deps, project));
-  const decision = await decide(deps, { requirements, project, override: target.instanceId });
+  const preferredId = parsed.value.useRepoDefault
+    ? deps.store.getLocalRepoConfig(repoPath).defaultTaskInstanceId
+    : null;
+  const decision = await decide(deps, {
+    requirements,
+    project,
+    override: target.instanceId,
+    preferredId,
+  });
   if (decision.ok) {
     const { placement, wait } = decision;
     return json({ active: true, placement, ...(wait && { wait }), deriveRequirements, ...listed });

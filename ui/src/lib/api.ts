@@ -1112,6 +1112,7 @@ export const getMachineUpdateDirty = (id: string): Promise<DirtyStatus> =>
 /** Where a new task would run and why (#2772) — the same choice the create makes for the same
  *  inputs. `active: false` while no connected machine could take a task. */
 export async function previewPlacement(body: {
+  useRepoDefault?: boolean;
   repoPath: string;
   requirements?: string[];
   target?: { instanceId: string };
@@ -3695,6 +3696,7 @@ export type RepoConfigPatch = Partial<
     | "previewStartScript"
     | "previewStartCommand"
     | "previewOpenMode"
+    | "defaultTaskInstanceId"
     | "reviewFeedbackMode"
     | "reviewFeedbackBots"
     | "reviewFeedbackResolve"

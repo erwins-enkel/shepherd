@@ -401,6 +401,7 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     previewStartScript: null,
     previewStartCommand: null,
     previewOpenMode: "ask",
+    defaultTaskInstanceId: null,
     pluginAllowlist: null,
     skillAllowlist: null,
     reviewFeedbackMode: "autopilot",
@@ -490,6 +491,7 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     previewStartScript: null,
     previewStartCommand: null,
     previewOpenMode: "tab",
+    defaultTaskInstanceId: null,
     pluginAllowlist: null,
     skillAllowlist: null,
     reviewFeedbackMode: "autopilot",
@@ -579,6 +581,7 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     previewStartScript: null,
     previewStartCommand: null,
     previewOpenMode: "ask",
+    defaultTaskInstanceId: null,
     pluginAllowlist: null,
     skillAllowlist: null,
     reviewFeedbackMode: "autopilot",
@@ -1697,6 +1700,7 @@ test("repo_config migration: an old row without previewOpenMode gains the ask de
     raw.run(`INSERT INTO repo_config (repoPath, criticEnabled, updatedAt) VALUES ('/old', 1, 1)`);
     raw.close();
     const store = new SessionStore(dbPath);
+    expect(store.getRepoConfig("/old").defaultTaskInstanceId).toBeNull();
     expect(store.getRepoConfig("/old").previewOpenMode).toBe("ask");
   } finally {
     rmSync(dir, { recursive: true, force: true });

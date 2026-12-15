@@ -18,8 +18,6 @@
     composeTaskBrief,
     cancelSpawn,
     getIssue,
-    listRemoteInstances,
-    getInstance,
     previewPlacement,
     deriveRequirements,
     promptHint,
@@ -33,10 +31,8 @@
     type IssueRef,
     type AgentProvider,
     type ProviderTokenConstraint,
-    type InstanceIdentity,
     type PlacementPreview,
     type RequirementsDerivation as Derivation,
-    type RemoteInstance,
     type RepoEntry,
     type SandboxProfile,
     type SlashCommand,
@@ -83,6 +79,7 @@
   import { keymapEntry, matchKeymap } from "#lib/keymap/newTask.js";
   import type { ComposeMode, NewTaskKeymapCtx } from "#lib/keymap/types.js";
   import { dialog } from "#lib/a11yDialog.js";
+  import { machines as machineStore } from "#lib/machines.svelte.js";
   import { repoConfig } from "#lib/reviews.svelte.js";
   import { repoPinnedProvider } from "#lib/repo-cli.js";
   import { repoBootstrap } from "#lib/repo-bootstrap.svelte.js";
@@ -131,6 +128,7 @@
   import type { UsageLimits } from "#lib/types.js";
   import { stashDraft, takeDraft } from "./new-task/draft-stash";
   import {
+    configuredTaskMachines,
     keyedSend,
     machineLabel,
     needsClone,
@@ -599,33 +597,78 @@
   );
 
   // ── Run on (#2763) and the automatic machine choice (#2772) ──────────────
-  // Plain new tasks only, and only while a machine is connected: without one the dialog is
-  // exactly what it was. Automatic (the default) leaves the machine to the server, whose preview
-  // says which and why before submitting; the operator may name this machine or a connected one
-  // with this project checked out instead.
-  let machines = $state<RemoteInstance[]>([]);
-  /** This Shepherd — "This machine" under Run on; loaded once a machine is known. */
-  let self = $state<InstanceIdentity | null>(null);
-  /** The operator's pick: null = Automatic, this Shepherd's ID = here, else a connected machine.
-   *  Read through `pickedId`, which drops a pick the current repo cannot run on. */
-  let runOnId = $state<string | null>(null);
+  const machines = $derived(machineStore.list);
+  const self = $derived(machineStore.self);
+  let machinesLoaded = $state(false);
+  let reposLoaded = $state(false);
+  // Undefined follows the repo. Null is an explicit choice of Automatic.
+  let runOnId = $state<string | null | undefined>();
+  $effect(() => {
+    // A manual selection belongs to just the current repo.
+    void repoPath;
+    runOnId = undefined;
+  });
+  const preferred = $derived(
+    !editHeld && !relaunch
+      ? configuredTaskMachines(machines, selectedRepo?.remoteSlug ?? null).find(
+          (x) => x.instanceId === repoConfig.defaultTaskInstanceId[repoPath],
+        )
+      : undefined,
+  );
+  const followsDefault = $derived(!!preferred && runOnId === undefined);
   /** The task's requirements (#2770), edited as chips. */
   let requirements = $state<string[]>([]);
   /** The server's last preview of the choice, with the inputs it answers (`key`). */
   let preview = $state<{ key: string; value: PlacementPreview } | null>(null);
   let previewFailed = $state(false);
   const runOnOptions = $derived(runOnMachines(machines, selectedRepo?.remoteSlug));
-  const pickedId = $derived(
-    runOnId !== null &&
-      (runOnId === self?.instanceId || runOnOptions.some((x) => x.instanceId === runOnId))
-      ? runOnId
-      : null,
+  const manualId = $derived(runOnId ?? null);
+  const manualUnavailable = $derived(
+    !!manualId &&
+      manualId !== self?.instanceId &&
+      !runOnOptions.some((x) => x.instanceId === manualId),
   );
-  const previewKey = $derived(JSON.stringify([repoPath.trim(), requirements, pickedId]));
-  /** The preview of the inputs as they are now; null while that one is still being asked. */
-  const currentPreview = $derived(preview?.key === previewKey ? preview.value : null);
+  const preferredOnline = $derived(
+    runOnOptions.find((x) => x.instanceId === preferred?.instanceId),
+  );
+  const taskChecked = $derived.by(
+    () => requirementsTouched || currentDerivation?.status === "derived",
+  );
+  // Do not dispatch chips derived from an earlier version of the prompt on an early start.
+  const taskRequirements = $derived(followsDefault && !taskChecked ? [] : requirements);
+  const hasMachines = $derived(machines.length > 0);
+  const candidatesKey = $derived(
+    JSON.stringify(machines.map((x) => [x.instanceId, x.status, x.released])),
+  );
+  const previewKey = $derived(
+    JSON.stringify([
+      repoPath.trim(),
+      taskRequirements,
+      manualId,
+      candidatesKey,
+      followsDefault ? [preferred?.instanceId, taskChecked] : null,
+    ]),
+  );
+  const answer = $derived(preview?.key === previewKey ? preview.value : null);
   const runOnAvailable = $derived(
-    !editHeld && !relaunch && machines.length > 0 && preview?.value.active !== false,
+    !editHeld && !relaunch && (manualId !== null || (hasMachines && answer?.active !== false)),
+  );
+  // Before the task has been read, a generic ranking must not displace a live default.
+  const currentPreview = $derived(
+    followsDefault && preferredOnline && !taskChecked ? null : answer,
+  );
+  const pickedId = $derived(
+    followsDefault
+      ? (currentPreview?.placement?.target.instanceId ??
+          preferredOnline?.instanceId ??
+          self?.instanceId ??
+          null)
+      : manualId,
+  );
+  const defaultName = $derived(
+    followsDefault && preferredOnline && pickedId === preferredOnline.instanceId
+      ? preferredOnline.name
+      : undefined,
   );
   /** The connected machine the operator named; null for Automatic or this machine. */
   const runOn = $derived(
@@ -662,15 +705,17 @@
   $effect(() => {
     const key = previewKey;
     const repo = repoPath.trim();
-    const reqs = [...requirements];
-    const pick = pickedId;
+    const reqs = [...taskRequirements];
+    const pick = manualId;
+    const useRepoDefault = followsDefault;
     const seq = ++previewSeq;
     previewFailed = false;
-    if (editHeld || relaunch || machines.length === 0 || !repo) return;
+    if (editHeld || relaunch || (!hasMachines && !pick) || !repo) return;
     const timer = setTimeout(() => {
       previewPlacement({
         repoPath: repo,
         ...(reqs.length > 0 && { requirements: reqs }),
+        ...(useRepoDefault && { useRepoDefault }),
         ...(pick !== null && { target: { instanceId: pick } }),
       })
         .then((value) => {
@@ -710,7 +755,7 @@
   let deriveMatters = $state<{ repo: string; value: boolean } | null>(null);
   /** The last answer, with the task it answers (`key`). */
   let derivation = $state<{ key: string; value: Derivation } | null>(null);
-  const deriveApplies = $derived(runOnAvailable && pickedId === null);
+  const deriveApplies = $derived(runOnAvailable && manualId === null);
   /** The task as the create sends it: the prompt, the attached issue and its screenshots. */
   const deriveTask = $derived.by(() => {
     const shots = images.map((x) => x.path).filter((path) => SCREENSHOT_RE.test(path));
@@ -1015,15 +1060,10 @@
         if (!repoPath && list.length > 0)
           repoPath = defaultRepoPath(list.filter((repo) => !repo.hidden)) || list[0]!.path;
       })
-      .catch(() => {});
-    // Run on (#2763): no machines (or no answer) leaves the dialog as it always was.
+      .catch(() => {})
+      .finally(() => (reposLoaded = true));
     if (!editHeld && !relaunch) {
-      listRemoteInstances()
-        .then(({ instances }) => {
-          machines = Array.isArray(instances) ? instances : [];
-          if (machines.length > 0) return getInstance().then((identity) => (self = identity));
-        })
-        .catch(() => {});
+      void machineStore.refresh().finally(() => (machinesLoaded = true));
     }
     // Focus the prompt so the user can type immediately when the dialog opens.
     promptInput?.focus();
@@ -1424,21 +1464,30 @@
       });
   });
 
-  /** The read is still out ("pending"), or its question unanswered ("unclear"): the task can start
-   *  regardless — on this machine, without the automatic choice. submit() then makes "this
-   *  machine" the pick. Null while this Shepherd is unknown: the start waits as before. */
+  /** Early starts use the repo default if available, otherwise this Shepherd. */
+  const earlyMachine = $derived(followsDefault ? (runOn ?? self) : self);
   const earlyStart = $derived.by((): "pending" | "unclear" | null => {
-    if (self === null) return null;
+    if (!earlyMachine) return null;
     return requirementsUnclear ? "unclear" : requirementsPending ? "pending" : null;
   });
 
   // ── readiness: the footer line + CTA disabled-state + submit guard all derive from
   //    this single presentation-layer model (new-task/readiness.ts) ──
+  const choosingMachine = $derived(
+    !editHeld &&
+      !relaunch &&
+      !!repoPath &&
+      ((hasMachines && !repoConfig.isConfigSettled(repoPath)) ||
+        (!!repoConfig.defaultTaskInstanceId[repoPath] && (!machinesLoaded || !reposLoaded)) ||
+        (followsDefault && (!pickedId || (taskChecked && !answer && !previewFailed)))),
+  );
   const readiness = $derived(
     deriveReadiness({
       promptEmpty: !prompt.trim(),
       issueSeeded: activeIssue != null,
       repoResolved: !!repoPath.trim(),
+      choosingMachine,
+      noMachine: manualUnavailable || (followsDefault && !!currentPreview?.refusal),
       baseMissing,
       repairing: repairingBase,
       uploading: hasOutstandingUploads,
@@ -1625,6 +1674,10 @@
     switch (blocker) {
       case "empty_prompt":
         return m.newtask_readiness_empty_prompt();
+      case "choosing_machine":
+        return m.placement_choosing();
+      case "no_machine":
+        return manualUnavailable ? m.newtask_target_disconnected() : m.placement_route_none();
       case "no_repo":
         return m.newtask_readiness_no_repo();
       case "base_missing":
@@ -2276,6 +2329,11 @@
 
   async function doSpawn(force = false, expectedUploadRevision = uploadQueueRevision) {
     if (suspended || !uploadsSettledSince(expectedUploadRevision)) return;
+    // A disconnect during confirmation or an unanswered send must never turn a retry into Automatic.
+    if (manualUnavailable) {
+      error = m.newtask_target_disconnected();
+      return;
+    }
     herdrRepairRequired = false;
     submitting = true;
     error = null;
@@ -2389,8 +2447,11 @@
   async function submit(e: Event, force = false) {
     e.preventDefault();
     if (!readiness.canSubmit) return;
-    // Started before the requirements were read or the question answered: it runs here.
-    if (earlyStart !== null && self) runOnId = self.instanceId;
+    // Freeze the displayed destination across confirmation and asynchronous dispatch.
+    if (followsDefault && pickedId) {
+      requirements = taskRequirements;
+      runOnId = pickedId;
+    } else if (earlyStart !== null && self) runOnId = self.instanceId;
     const expectedUploadRevision = uploadQueueRevision;
     // A mid-recording submit sends the prompt as it stands: stop the mic and discard
     // the clip so nothing is uploaded while (or after) the task spawns.
@@ -2398,7 +2459,8 @@
     const repo = repoPath.trim();
     // Settle the repo config BEFORE reading confirm/rowExists (see repoConfig.ensure).
     const configLoaded = await repoConfig.ensure(repo);
-    if (!uploadsSettledSince(expectedUploadRevision)) return;
+    if (repo !== repoPath.trim() || choosingMachine || !uploadsSettledSince(expectedUploadRevision))
+      return;
     // Editing a held task isn't a create — skip the brand-new-repo automation-confirm
     // interstitial; just persist the edit.
     // A task for another machine (#2763) runs under THAT machine's repo settings, so this one's
@@ -2514,6 +2576,14 @@
         <option value="">{m.newtask_runon_auto()}</option>
         {#if self}
           <option value={self.instanceId}>{m.newtask_runon_here()}</option>
+        {/if}
+        {#if manualUnavailable && manualId}
+          <option value={manualId} disabled>
+            {m.epic_machine_offline({
+              machine:
+                machines.find((x) => x.instanceId === manualId)?.name ?? manualId.slice(0, 8),
+            })}
+          </option>
         {/if}
         {#each runOnOptions as machine (machine.instanceId)}
           <option value={machine.instanceId}>
@@ -2735,6 +2805,11 @@
               <BaseRepairNotice repairing={repairingBase} onrepair={repairInitialCommit} />
             {/if}
 
+            {#if preferred && !preferredOnline}
+              <span class="nt-upstream" role="status">
+                {m.newtask_machine_disconnected({ machine: preferred.name })}
+              </span>
+            {/if}
             {#if runOnAvailable}
               <!-- The machine choice (#2772): what the task needs, and where it will run and why. -->
               <PlacementStrip
@@ -2745,6 +2820,7 @@
                 derivation={currentDerivation}
                 touched={requirementsTouched}
                 onadopt={adoptDerivation}
+                {defaultName}
                 preview={currentPreview}
                 {previewFailed}
                 picker={mobile ? undefined : runOnPick}
@@ -3388,15 +3464,15 @@
             {#if readiness.blocker}
               <span class="r-blocked" aria-hidden="true">·</span>
               {blockerCopy(readiness.blocker)}
-            {:else if startsEarly && self}
+            {:else if startsEarly && earlyMachine}
               <span class="r-wait" aria-hidden="true">·</span>
               {startsEarly === "unclear"
                 ? m.newtask_readiness_requirements_unclear()
                 : m.newtask_readiness_requirements_pending()}
               <span class="r-hint">
                 {startsEarly === "unclear"
-                  ? m.newtask_readiness_early_unclear_hint({ machine: self.name })
-                  : m.newtask_readiness_early_hint({ machine: self.name })}
+                  ? m.newtask_readiness_early_unclear_hint({ machine: earlyMachine.name })
+                  : m.newtask_readiness_early_hint({ machine: earlyMachine.name })}
               </span>
             {:else}
               <span class="r-ok" aria-hidden="true">✓</span>
@@ -3463,19 +3539,21 @@
             title={coarse.current ? undefined : isMac ? "⌘ + Enter" : "Ctrl + Enter"}
           >
             <span>
-              {startsEarly && self
+              {startsEarly && earlyMachine
                 ? startsEarly === "unclear"
-                  ? m.newtask_submit_here_anyway({ machine: self.name })
-                  : m.newtask_submit_here_now({ machine: self.name })
+                  ? m.newtask_submit_here_anyway({ machine: earlyMachine.name })
+                  : m.newtask_submit_here_now({ machine: earlyMachine.name })
                 : editHeld
                   ? submitting
                     ? m.newtask_edit_held_saving()
                     : m.newtask_edit_held_submit()
                   : submitting
                     ? m.newtask_spawning()
-                    : selectedRepoName && !mobile
-                      ? m.newtask_submit_in_repo({ repo: selectedRepoName })
-                      : m.newtask_submit()}
+                    : followsDefault && earlyMachine
+                      ? m.newtask_submit_on({ machine: earlyMachine.name })
+                      : selectedRepoName && !mobile
+                        ? m.newtask_submit_in_repo({ repo: selectedRepoName })
+                        : m.newtask_submit()}
             </span>
             {#if held}
               <Keycap id="submit" ctx={keymapCtx} flash={hold.flash === "submit"} />

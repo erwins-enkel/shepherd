@@ -1728,6 +1728,9 @@ components:
       required:
         - repoPath
       properties:
+        useRepoDefault:
+          type: boolean
+          description: Prefer the configured New Task machine among connected candidates. Submit the previewed target explicitly. Ignored with an explicit target.
         repoPath:
           type: string
         requirements:
@@ -12266,6 +12269,11 @@ components:
           type:
             - string
             - "null"
+        defaultTaskInstanceId:
+          type:
+            - string
+            - "null"
+          description: Preferred configured remote instance UUID for New Task on this Shepherd. Null clears the preference.
         previewOpenMode:
           type: string
         reviewFeedbackMode:
@@ -12534,6 +12542,11 @@ components:
           type:
             - string
             - "null"
+        defaultTaskInstanceId:
+          type:
+            - string
+            - "null"
+          description: Preferred configured remote instance UUID for New Task on this Shepherd. Null clears the preference.
         previewOpenMode:
           type: string
         reviewFeedbackMode:
@@ -13969,6 +13982,11 @@ components:
           type:
             - string
             - "null"
+        defaultTaskInstanceId:
+          type:
+            - string
+            - "null"
+          description: Preferred configured remote instance UUID for New Task on this Shepherd. Null clears the preference.
         previewOpenMode:
           type: string
         automationConfirmed:

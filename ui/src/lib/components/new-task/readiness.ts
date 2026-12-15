@@ -1,6 +1,8 @@
 import type { AgentProvider } from "#lib/types.js";
 
 export type ReadinessBlocker =
+  | "choosing_machine"
+  | "no_machine"
   | "empty_prompt"
   | "no_repo"
   | "base_missing"
@@ -13,6 +15,8 @@ export type ReadinessBlocker =
 export type ReadinessAdvisory = "checking" | "diverged" | "behind" | "hold_likely";
 
 export interface ReadinessInput {
+  choosingMachine?: boolean;
+  noMachine?: boolean;
   promptEmpty: boolean;
   /** Repo-aware: true only while the attached issue still belongs to the selected repo
    *  (`issueRef != null && repoPath === attachedRepoPath`). */
@@ -53,6 +57,8 @@ function deriveBlocker(i: ReadinessInput): ReadinessBlocker | null {
   if (!i.repoResolved) return "no_repo";
   if (i.baseMissing) return "base_missing";
   if (i.promptEmpty && !i.issueSeeded) return "empty_prompt";
+  if (i.choosingMachine) return "choosing_machine";
+  if (i.noMachine) return "no_machine";
   if (i.requirementsUnclear) return "requirements_unclear";
   if (i.requirementsPending) return "requirements_pending";
   return null;

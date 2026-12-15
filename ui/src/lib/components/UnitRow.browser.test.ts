@@ -33,7 +33,7 @@ vi.mock("#lib/api.js", async (importOriginal) => {
   };
 });
 
-const { reviews, planGates, repoConfig } = await import("#lib/reviews.svelte.js");
+const { reviews, planGates, repoConfig, agentReports } = await import("#lib/reviews.svelte.js");
 const {
   releasePlanGate,
   reviewPlan,
@@ -342,6 +342,35 @@ describe("UnitRow desktop badge layout", () => {
     expect(clicked).toHaveBeenCalledOnce();
     expect(link.href).toBe("https://example.test/issues/72");
     expect(onselect).not.toHaveBeenCalled();
+  });
+
+  // The REPORT chip is a de-boxed segment like its siblings: a strip divider on desktop, bare
+  // text on the phone rail — never a partial box whose border clips the count.
+  it.each([false, true])("de-boxes the REPORT chip in the badge strip (flow=%s)", async (flow) => {
+    if (flow) host.classList.add("flow");
+    host.style.width = "390px";
+    const id = "report-chip";
+    agentReports.apply(id, [{ id: "r1", category: "other", message: "x", detail: null, ts: 0 }]);
+    try {
+      render(UnitRow, {
+        target: host,
+        props: { session: session({ id }), selected: false, nowMs: 0, onselect: vi.fn() },
+      });
+      const chip = await vi.waitFor(() =>
+        host.querySelector<HTMLElement>(".u-badges > .arb-chip")!,
+      );
+      const s = getComputedStyle(chip);
+      expect([s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth]).toEqual([
+        "0px",
+        "0px",
+        "0px",
+      ]);
+      expect(s.borderLeftWidth).toBe(flow ? "0px" : "1px");
+      expect(s.paddingRight).toBe(flow ? "0px" : "9px");
+      expect(chip.scrollWidth).toBeLessThanOrEqual(chip.offsetWidth);
+    } finally {
+      agentReports.drop(id);
+    }
   });
 });
 

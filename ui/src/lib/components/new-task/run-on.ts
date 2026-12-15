@@ -18,6 +18,14 @@ export function connectedMachines(machines: readonly RemoteInstance[]): RemoteIn
   return machines.filter((machine) => machine.status === "connected" && machine.released);
 }
 
+/** Settings also accept disconnected machines, including those still awaiting their first probe. */
+export function configuredTaskMachines(
+  machines: readonly RemoteInstance[],
+  slug: string | null,
+): RemoteInstance[] {
+  return slug ? machines.filter((x) => x.released || !x.info) : [];
+}
+
 /** The machines a task for this project can start on: connected and released. One without a
  *  checkout of the project (its forge slug) clones it first (`needsClone`). A repo without a slug
  *  can be neither matched nor cloned on another machine. */

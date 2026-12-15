@@ -17,6 +17,7 @@
     derivation,
     touched,
     onadopt,
+    defaultName,
     preview,
     previewFailed,
     picker,
@@ -29,6 +30,7 @@
     derivation: Derivation | null;
     touched: boolean;
     onadopt: (next: string[]) => void;
+    defaultName?: string;
     preview: PlacementPreview | null;
     previewFailed: boolean;
     /** The machine choice, docked onto the route (desktop); without it the route stands alone. */
@@ -59,7 +61,7 @@
     quietEmpty={derive && derivePending}
     tag={derive ? tag : undefined}
   />
-  <PlacementLine {preview} failed={previewFailed} {picker} />
+  <PlacementLine {defaultName} {preview} failed={previewFailed} {picker} />
   {#if derive}
     {@render derived("notice")}
   {/if}

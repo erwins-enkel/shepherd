@@ -124,6 +124,8 @@ export interface PlacementRequest {
   requirements: Capability[];
   /** null = automatic; otherwise the instance ID of the machine the submitter named. */
   override: string | null;
+  /** New Task preview only. The client submits the resulting concrete target. */
+  preferredId?: string | null;
   order: readonly string[];
   by: { instanceId: string; name: string };
   now: number;
@@ -385,11 +387,16 @@ function placeAutomatically(
   machines: readonly MachineView[],
   req: PlacementRequest,
 ): PlacementDecision {
-  const fitting = machines.filter((m) => fits(m, req.requirements));
+  const fitting = machines.filter(
+    (m) => (!req.preferredId || m.connected) && fits(m, req.requirements),
+  );
+  const preferred = fitting.find((m) => m.host.instanceId === req.preferredId);
   // A machine with the checkout wins whenever one fits; only without one does the choice fall to
   // the machines the project would be cloned to — by the same rules, among them alone.
   const withCheckout = fitting.filter((m) => m.hasProject);
-  const ranked = (withCheckout.length > 0 ? withCheckout : fitting).sort(byPreference(req.order));
+  const ranked = preferred
+    ? [preferred, ...fitting.filter((m) => m !== preferred).sort(checkoutFirst(req.order))]
+    : (withCheckout.length > 0 ? withCheckout : fitting).sort(byPreference(req.order));
   const top = ranked[0];
   if (!top) return { ok: false, refusal: noSuitableMachine(machines, req.requirements) };
   const diverted =
@@ -402,6 +409,8 @@ function placeAutomatically(
             normalizedLoad(m.load!) <= LOAD_RESERVE,
         )
       : undefined;
+  if (preferred && !diverted)
+    return placeManually(machines, { ...req, override: preferred.host.instanceId });
   const selected = diverted ?? top;
   const how = {
     mode: "auto" as const,

@@ -4,6 +4,7 @@ import { m } from "#lib/paraglide/messages.js";
 import type { RemoteInstance } from "#lib/types.js";
 import {
   connectedMachines,
+  configuredTaskMachines,
   dispatchKeyFor,
   isUnansweredSend,
   keyedSend,
@@ -37,6 +38,16 @@ function machine(over: Partial<RemoteInstance> = {}): RemoteInstance {
 }
 
 describe("Run on machines (#2763)", () => {
+  it("allows disconnected machines as defaults but not as dispatch targets", () => {
+    const offline = machine({ status: "unreachable" });
+    const checking = machine({ status: "checking", info: null, released: false });
+    expect(
+      configuredTaskMachines([offline, checking, machine({ released: false })], "acme/app"),
+    ).toEqual([offline, checking]);
+    expect(configuredTaskMachines([offline], null)).toEqual([]);
+    expect(runOnMachines([offline, checking], "acme/app")).toEqual([]);
+  });
+
   it("offers every connected machine; one without the checkout clones the project first", () => {
     const machines = [
       machine(),

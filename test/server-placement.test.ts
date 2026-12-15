@@ -419,6 +419,40 @@ describe("automatic machine choice", () => {
     expect(mac.deps.store.countHeldTasks() + linux.deps.store.countHeldTasks()).toBe(0);
   });
 
+  test("New Task defaults are local, opt-in and editable offline", async () => {
+    const { linux, mac } = await pair();
+    const put = (patch: Record<string, unknown>) =>
+      call(linux, "PUT", "/api/repo-config?repo=" + encodeURIComponent(linux.checkout), patch);
+    for (const id of ["bad", crypto.randomUUID(), linux.id])
+      expect((await put({ defaultTaskInstanceId: id })).status).toBe(400);
+    expect((await put({ defaultTaskInstanceId: mac.id })).body).toMatchObject({
+      defaultTaskInstanceId: mac.id,
+      fieldSources: { defaultTaskInstanceId: "rechner" },
+    });
+    expect((await put({ pinned: true })).body.defaultTaskInstanceId).toBe(mac.id);
+    expect((await preview(linux)).body.placement).toMatchObject({
+      target: { instanceId: linux.id },
+    });
+    const prefer = { useRepoDefault: true };
+    expect((await preview(linux, prefer)).body).toMatchObject({
+      deriveRequirements: true,
+      placement: { target: { instanceId: mac.id } },
+    });
+    expect(
+      (await preview(linux, { ...prefer, requirements: ["platform:linux"] })).body.placement,
+    ).toMatchObject({ target: { instanceId: linux.id } });
+    expect((await preview(linux, { useRepoDefault: "yes" })).status).toBe(400);
+    await sleep(mac, linux);
+    expect((await put({ defaultTaskInstanceId: null })).body.defaultTaskInstanceId).toBeNull();
+    expect((await put({ defaultTaskInstanceId: mac.id })).status).toBe(200);
+    expect((await preview(linux, prefer)).body.placement).toMatchObject({
+      target: { instanceId: linux.id },
+    });
+    expect(
+      (await preview(linux, { ...prefer, requirements: ["xcode"] })).body.refusal,
+    ).toMatchObject({ code: "no_suitable_machine" });
+  });
+
   test("the preview names the machine the create then uses (the form and the API agree)", async () => {
     const { linux, mac } = await pair();
     for (const at of [linux, mac]) {

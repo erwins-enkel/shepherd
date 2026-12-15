@@ -7,6 +7,13 @@ import { REPO_SETTINGS_SECTIONS, sectionLabel } from "./sections";
 afterEach(() => setLocale("en", { reload: false }));
 
 describe("repo settings search", () => {
+  it("only finds the default machine when a remote can be configured", () => {
+    expect(searchRepoSettings(m.reposettings_task_machine())).toEqual([]);
+    expect(searchRepoSettings(m.reposettings_task_machine(), true)).toMatchObject([
+      { field: "defaultTaskInstanceId" },
+    ]);
+  });
+
   it("does not return results for empty or whitespace queries", () => {
     expect(searchRepoSettings("")).toEqual([]);
     expect(searchRepoSettings("  \n")).toEqual([]);

@@ -40,6 +40,7 @@ export interface PlaceInput {
   project: string | undefined;
   /** null = automatic; else the named machine (this one's own ID included). */
   override: string | null;
+  preferredId?: string | null;
 }
 
 /** This Shepherd as the choice sees it. Its capability report is refreshed first only when it is
@@ -70,6 +71,7 @@ export async function decide(deps: DecideDeps, input: PlaceInput): Promise<Place
   return decidePlacement([local, ...remoteMachineViews(deps.instances.list(), input.project)], {
     requirements: input.requirements,
     override: input.override,
+    preferredId: input.preferredId,
     order: storedPlatformOrder(deps.store.getSetting(PLATFORM_ORDER_SETTING)),
     by: { instanceId: local.host.instanceId, name: local.host.name },
     now: Date.now(),

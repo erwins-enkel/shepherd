@@ -11,7 +11,7 @@ export interface RepoSettingsSearchEntry {
 }
 
 /** Use the same messages as the rows, evaluated in the current locale, even for unmounted sections. */
-export function repoSettingsSearchEntries(): RepoSettingsSearchEntry[] {
+export function repoSettingsSearchEntries(showTaskMachine = false): RepoSettingsSearchEntry[] {
   return [
     { section: null, field: "repoMode", name: m.reposettings_mode_label(), description: "" },
     {
@@ -26,6 +26,16 @@ export function repoSettingsSearchEntries(): RepoSettingsSearchEntry[] {
       name: m.reposettings_chain_name(),
       description: m.reposettings_chain_desc(),
     },
+    ...(showTaskMachine
+      ? [
+          {
+            section: "agent" as const,
+            field: "defaultTaskInstanceId",
+            name: m.reposettings_task_machine(),
+            description: m.reposettings_task_machine_hint(),
+          },
+        ]
+      : []),
     {
       section: "agent",
       field: "agentProvider",
@@ -310,10 +320,13 @@ export function repoSettingsSearchEntries(): RepoSettingsSearchEntry[] {
   ];
 }
 
-export function searchRepoSettings(query: string): RepoSettingsSearchEntry[] {
+export function searchRepoSettings(
+  query: string,
+  showTaskMachine = false,
+): RepoSettingsSearchEntry[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  return repoSettingsSearchEntries().filter((entry) =>
+  return repoSettingsSearchEntries(showTaskMachine).filter((entry) =>
     [entry.name, entry.description, entry.section ? sectionLabel(entry.section) : ""].some((text) =>
       text.toLowerCase().includes(q),
     ),

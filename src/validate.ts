@@ -767,14 +767,16 @@ function validateContinuation(value: unknown): Field<SessionContinuation | undef
   });
 }
 
-const PLACEMENT_PREVIEW_KEYS = new Set(["repoPath", "requirements"]);
+const PLACEMENT_PREVIEW_KEYS = new Set(["repoPath", "requirements", "useRepoDefault"]);
 
 /** A `POST /api/placement` body (#2772), its `target` already split off: one of this machine's
  *  repos and the task's optional requirements — the two inputs the machine choice reads. */
 export function validatePlacementPreview(
   body: unknown,
   repoRoot: string,
-): { ok: true; value: { repoPath: string; requirements: Capability[] } } | Err {
+):
+  | { ok: true; value: { repoPath: string; requirements: Capability[]; useRepoDefault?: boolean } }
+  | Err {
   if (body === null || typeof body !== "object" || Array.isArray(body)) {
     return err("body must be a non-null object");
   }
@@ -785,7 +787,16 @@ export function validatePlacementPreview(
   if (!repoPath.ok) return repoPath;
   const requirements = parseRequirements(obj.requirements);
   if (requirements && "error" in requirements) return err(requirements.error);
-  return { ok: true, value: { repoPath: repoPath.value, requirements: requirements ?? [] } };
+  if (obj.useRepoDefault !== undefined && typeof obj.useRepoDefault !== "boolean")
+    return err("useRepoDefault must be a boolean");
+  return {
+    ok: true,
+    value: {
+      repoPath: repoPath.value,
+      requirements: requirements ?? [],
+      ...(obj.useRepoDefault && { useRepoDefault: true }),
+    },
+  };
 }
 
 const DERIVE_KEYS = new Set(["repoPath", "prompt", "issue", "images"]);

@@ -192,6 +192,14 @@ describe("Codex native question lifecycle", () => {
     expect(s.answer("probe-multi", 0)).toEqual(["None of the above", "user_note: QPROBE-CUSTOM"]);
     expect(s.answer("probe-multi", 1)).toEqual(["Square"]);
   });
+  test("the macOS queue exposes the same single question as Shift+Left on Linux", () => {
+    const s = new CodexQuestionState();
+    feed(s, asyncQuestion());
+    const linux = s.visible(singleFooter);
+    expect(linux).toHaveLength(1);
+    expect(s.visible("• Queued follow-up inputs\n  ? 1 question\n    ⇧← to answer")).toEqual(linux);
+    expect(s.visible("? 1 question\n ⇧→ to answer")).toEqual([]);
+  });
   test("historical calls are not shown without live queue evidence", () => {
     const s = new CodexQuestionState();
     feed(s, records("async-roundtrip").slice(0, 3));

@@ -1,4 +1,9 @@
 import { expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { CodexTranscriptLocator } from "../src/codex-activity";
+import { CodexQuestionTracker } from "../src/codex-questions";
 import { SessionStore } from "../src/store";
 import { StatusPoller } from "../src/poller";
 import type { BlockReason } from "../src/blocked";
@@ -19,7 +24,7 @@ const ASK: PendingAsk = {
 
 const nativeId = (question: { id?: string }) => `native-${question.id}`;
 
-test("Codex poller publishes queued questions while working and clears native resolution", async () => {
+function setup(operatorAssistant: boolean, readAsync: () => Promise<string>) {
   const store = new SessionStore(":memory:");
   const s = store.create({
     name: "probe",
@@ -32,13 +37,10 @@ test("Codex poller publishes queued questions while working and clears native re
     herdrSession: "s",
     herdrAgentId: "t",
     agentProvider: "codex",
-    operatorAssistant: true,
+    operatorAssistant,
+    providerSessionId: "thread",
   });
-  let asks = [ASK];
-  let recheck: PendingAsk[] = [ASK];
-  let visible = asks;
   const blocks: (BlockReason | null)[] = [];
-  let readFailed = false;
   const herdr = {
     listAsync: async () => [
       {
@@ -52,10 +54,7 @@ test("Codex poller publishes queued questions while working and clears native re
         workspaceId: "w",
       },
     ],
-    readAsync: async () => {
-      if (readFailed) throw new Error("terminal unavailable");
-      return "• Working\n? 1 question\nshift+← to answer";
-    },
+    readAsync,
   };
   let now = 0;
   const poller = new StatusPoller(
@@ -68,6 +67,57 @@ test("Codex poller publishes queued questions while working and clears native re
     undefined,
     () => now,
   );
+  return { s, poller, blocks, advance: (ms: number) => (now += ms) };
+}
+
+test("a working Codex session publishes a macOS question in the live block and snapshot", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "codex-poll-"));
+  try {
+    const path = join(dir, "rollout.jsonl");
+    const call = {
+      type: "function_call",
+      name: "request_user_input_async",
+      call_id: "q",
+      arguments: JSON.stringify({ questions: [{ title: "Color?", options: ["Red", "Blue"] }] }),
+    };
+    await writeFile(path, JSON.stringify({ type: "response_item", payload: call }) + "\n");
+    const { s, poller, blocks } = setup(
+      false,
+      async () => "• Working\n• Queued follow-up inputs\n  ? 1 question\n    ⇧← to answer",
+    );
+    poller.codexQuestions = new CodexQuestionTracker(
+      new CodexTranscriptLocator({ find: () => path, now: () => 0 }),
+    );
+    await poller.tick();
+    const block = poller.blockSnapshot()[s.id];
+    if (!block?.ask) throw new Error("Missing Codex question in block snapshot");
+    expect(block.ask).toMatchObject({
+      toolUseId: "q",
+      questions: [
+        {
+          id: "0",
+          question: "Color?",
+          options: [{ label: "Red" }, { label: "Blue" }],
+          allowOther: true,
+        },
+      ],
+    });
+    expect(block.asks).toEqual([block.ask]);
+    expect(blocks).toEqual([block]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("Codex poller publishes queued questions while working and clears native resolution", async () => {
+  let asks = [ASK];
+  let recheck: PendingAsk[] = [ASK];
+  let visible = asks;
+  let readFailed = false;
+  const { s, poller, blocks, advance } = setup(true, async () => {
+    if (readFailed) throw new Error("terminal unavailable");
+    return "• Working\n? 1 question\nshift+← to answer";
+  });
   poller.codexQuestions = {
     refresh: async () => {},
     observe: () => (visible = asks),
@@ -107,7 +157,7 @@ test("Codex poller publishes queued questions while working and clears native re
   expect(attention).toEqual([["q"]]);
 
   readFailed = true;
-  now += 5000;
+  advance(5000);
   await poller.tick();
   expect(poller.blockSnapshot()[s.id]?.ask).toEqual(ASK);
   readFailed = false;
@@ -115,7 +165,7 @@ test("Codex poller publishes queued questions while working and clears native re
   recheck = [ASK];
   await poller.tick();
   expect(poller.blockSnapshot()[s.id]?.ask).toEqual(ASK);
-  now += 2001;
+  advance(2001);
   await poller.tick();
   expect(poller.blockSnapshot()[s.id]?.ask).toBeUndefined();
   expect(poller.blockSnapshot()[s.id]?.recheckAsks).toEqual([ASK]);

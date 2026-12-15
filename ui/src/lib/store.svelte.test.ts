@@ -2605,10 +2605,34 @@ test("a machine's block frames fill remoteBlocks, never blocks; since is kept (#
   expect(s.blocks).toEqual({});
   const since = s.remoteBlocks.r1.since;
   vi.advanceTimersByTime(5_000); // a reset would stamp the later time
-  const ask = { shape: "yes-no", options: [], tail: [] } as BlockReason;
+  const question = {
+    toolUseId: "q",
+    questions: [
+      {
+        id: "0",
+        question: "Why?",
+        header: "",
+        options: [],
+        multiSelect: false,
+        kind: "freeform" as const,
+      },
+    ],
+  };
+  const ask: BlockReason = {
+    shape: "awaiting-input",
+    options: [],
+    tail: [],
+    ask: question,
+    asks: [question],
+  };
   s.apply({ event: "session:block", data: { id: "r1", block: ask, ...annotate } as never });
   expect(s.remoteBlocks.r1).toEqual({ reason: ask, since });
   expect(since).toBeLessThan(Date.now());
+  s.seedRemoteBlocks("m1", {});
+  expect(s.remoteBlocks.r1).toBeUndefined();
+  s.seedRemoteBlocks("m1", { r1: ask });
+  expect(s.remoteBlocks.r1.reason.ask).toEqual(question);
+  expect(s.blocks).toEqual({});
   s.apply({ event: "session:block", data: { id: "r1", block: null, ...annotate } as never });
   expect(s.remoteBlocks.r1).toBeUndefined();
 });

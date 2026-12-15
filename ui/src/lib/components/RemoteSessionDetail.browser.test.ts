@@ -7,6 +7,7 @@ import RemoteSessionDetail from "./RemoteSessionDetail.svelte";
 import { m } from "#lib/paraglide/messages.js";
 import { statusLabel } from "#lib/format.js";
 import { sessionStartTab } from "#lib/session-start-tab.svelte.js";
+import { HerdStore } from "#lib/store.svelte.js";
 import { steers } from "#lib/steers.svelte.js";
 import type {
   BlockReason,
@@ -610,6 +611,45 @@ describe("RemoteSessionDetail chat", () => {
         expect.any(String),
       ),
     );
+  });
+
+  it("shows a mirrored Codex question in the open chat and clears it after resolution", async () => {
+    const store = new HerdStore();
+    const session = remote({ status: "blocked", agentProvider: "codex" });
+    store.setAll([session]);
+    const view = await render(RemoteSessionDetail, { session, nowMs: Date.now() });
+    await openChat();
+    await expect.element(page.getByText(m.session_chat_blocked())).toBeVisible();
+
+    const codexAsk: PendingAsk = {
+      toolUseId: "call",
+      questions: [{ ...ask.questions[0], id: "0", kind: "single", allowOther: true }],
+    };
+    const block: BlockReason = {
+      shape: "awaiting-input",
+      options: [],
+      tail: [],
+      ask: codexAsk,
+      asks: [codexAsk],
+    };
+    store.seedRemoteBlocks(host.instanceId, { r1: block });
+    const reason = store.remoteBlocks.r1.reason;
+    await view.rerender({ block: reason, ask: reason.ask });
+    await expect.element(page.getByText("Keep the old redirect?")).toBeVisible();
+    expect(page.getByText(m.session_chat_blocked()).query()).toBeNull();
+    await page.getByRole("radio", { name: "Drop Remove it" }).click();
+    await page.getByRole("button", { name: m.qform_submit(), exact: true }).click();
+    await vi.waitFor(() =>
+      expect(api.answerAsk).toHaveBeenCalledExactlyOnceWith(
+        "r1",
+        "call",
+        [{ blockId: "call", questionId: "0", optionIndices: [1] }],
+        expect.any(String),
+      ),
+    );
+    await view.rerender({ session: { ...session, status: "running" }, block: null, ask: null });
+    await expect.element(page.getByText("Keep the old redirect?")).not.toBeInTheDocument();
+    await expect.element(tab(m.viewport_chat_tab())).toHaveAttribute("aria-selected", "true");
   });
 
   it("answers a blocked menu with keys on the machine's terminal", async () => {

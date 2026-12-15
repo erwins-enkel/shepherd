@@ -12,7 +12,12 @@ const fixture = (name: string) =>
   readFileSync(new URL(`./fixtures/codex-questions/${name}`, import.meta.url), "utf8");
 
 async function rig(
-  opts: { dismissAfter?: string; rejectFirstWrite?: boolean; wrapFooter?: boolean } = {},
+  opts: {
+    dismissAfter?: string;
+    rejectFirstWrite?: boolean;
+    wrapFooter?: boolean;
+    mac?: boolean;
+  } = {},
 ) {
   const dir = await mkdtemp(join(tmpdir(), "codex-answer-"));
   const path = join(dir, "rollout.jsonl");
@@ -27,7 +32,9 @@ async function rig(
   const tracker = new CodexQuestionTracker(
     new CodexTranscriptLocator({ find: () => path, now: () => 0 }),
   );
-  let screen = "? 2 questions\n shift+← to answer";
+  const display = (text: string) =>
+    opts.mac ? text.replaceAll("shift+", "⇧").replaceAll("^]", "⌃]") : text;
+  let screen = display("? 2 questions\n shift+← to answer");
   await tracker.refresh(session);
   tracker.observe(session, screen);
   const writes: string[] = [];
@@ -44,10 +51,11 @@ async function rig(
           if (key === "\x1b[1;2D") {
             screen = fixture("color-screen.txt");
             if (opts.wrapFooter) screen = screen.replace("   shift+→", "\n  shift+→");
+            screen = display(screen);
           }
           if (key === "2") {
             await appendFile(path, rows[3] + "\n");
-            screen = fixture("note-screen.txt");
+            screen = display(fixture("note-screen.txt"));
           }
           if (key.startsWith("\x1b[200~"))
             screen = screen.replace("Type your answer", "QPROBE-TEXT");
@@ -74,10 +82,15 @@ async function rig(
   };
 }
 
-test.each([false, true])(
-  "Codex answer roundtrip verifies each async reply by original id (wrapped footer: %s)",
-  async (wrapFooter) => {
-    const r = await rig({ wrapFooter });
+test.each([
+  { mac: false, wrapFooter: false },
+  { mac: false, wrapFooter: true },
+  { mac: true, wrapFooter: false },
+  { mac: true, wrapFooter: true },
+])(
+  "Codex answer roundtrip verifies each async reply by original id (mac: $mac, wrapped: $wrapFooter)",
+  async (opts) => {
+    const r = await rig(opts);
     try {
       const out = await r.svc.answer("s", "probe-async", [
         { blockId: "probe-async", questionId: "0", optionIndices: [1] },

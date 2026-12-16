@@ -239,27 +239,39 @@ test("a repeated, still blocking cancellation choice holds the interactive sessi
   expect(h.store.getPlanGate(h.session.id)).toEqual(gate);
 });
 
-test.each(["transcript", "confirm"] as const)(
-  "a late %s receipt starts one final review of an already settled revision",
-  async (source) => {
-    const h = fixture();
-    await h.deliverFifthRework();
-    const deps = h.deps(h.store);
-    deps.decisionTransport!.received = async () => source === "transcript";
-    const service = new PlanGateService(deps);
-    expect(await service.consider(h.session)).toBe("started");
-    h.putVerdict(verdict(mailFinding, question));
-    await service.tick();
-    const blockId = h.store.getPlanGate(h.session.id)!.reviewIdentity!.questionBlockId!;
-    await service.answerQuestions(h.session, [
-      { blockId, questionId: "decision", optionIndices: [1] },
-    ]);
-    const delivery = h.store.getPlanGate(h.session.id)!.manualDelivery!;
-    h.plan("Revised plan: deactivate only.");
-    expect(await service.consider(h.session)).toBe("skipped");
-    const reconsider = spyOn(service, "consider");
+async function awaitingReceipt(source: "transcript" | "confirm") {
+  const h = fixture();
+  await h.deliverFifthRework();
+  const deps = h.deps(h.store);
+  deps.decisionTransport!.received = async () => source === "transcript";
+  const service = new PlanGateService(deps);
+  expect(await service.consider(h.session)).toBe("started");
+  h.putVerdict(verdict(mailFinding, question));
+  await service.tick();
+  const blockId = h.store.getPlanGate(h.session.id)!.reviewIdentity!.questionBlockId!;
+  await service.answerQuestions(h.session, [
+    { blockId, questionId: "decision", optionIndices: [1] },
+  ]);
+  const delivery = h.store.getPlanGate(h.session.id)!.manualDelivery!;
+  async function receive() {
     if (source === "transcript") await service.tickDeliveries();
     else expect(await service.resolveDelivery(h.session, delivery.id, "confirm")).toBe(true);
+  }
+  return { h, service, delivery, receive };
+}
+
+test.each([
+  ["transcript", "idle"],
+  ["confirm", "done"],
+] as const)(
+  "a late %s receipt starts one final review when the planner is %s",
+  async (source, status) => {
+    const { h, service, delivery, receive } = await awaitingReceipt(source);
+    h.plan("Revised plan: deactivate only.");
+    h.store.update(h.session.id, { status });
+    expect(await service.consider(h.store.get(h.session.id)!)).toBe("skipped");
+    const reconsider = spyOn(service, "consider");
+    await receive();
     await service.tickDeliveries();
     expect(await service.resolveDelivery(h.session, delivery.id, "confirm")).toBe(false);
     expect(reconsider).toHaveBeenCalledTimes(1);
@@ -270,6 +282,27 @@ test.each(["transcript", "confirm"] as const)(
     h.putVerdict({ decision: "approve", summary: "Ready", findings: [] });
     await service.tick();
     expect(h.store.getPlanGate(h.session.id)?.approved).toBe(true);
+  },
+);
+
+test.each([
+  ["transcript", "running"],
+  ["confirm", "blocked"],
+] as const)(
+  "a %s receipt while %s leaves the final review to the planner's settle edge",
+  async (source, status) => {
+    const { h, service, receive } = await awaitingReceipt(source);
+    h.store.update(h.session.id, { status });
+    h.plan("Intermediate revision: still choosing the policy.");
+    const reconsider = spyOn(service, "consider");
+    await receive();
+    expect(reconsider).not.toHaveBeenCalled();
+    expect(h.store.getPlanGate(h.session.id)).toMatchObject({ round: 6, finalRoundPending: true });
+    h.plan("Final revision: deactivate only.");
+    h.store.update(h.session.id, { status: "idle" });
+    expect(await service.consider(h.store.get(h.session.id)!)).toBe("started-at-cap");
+    expect(h.prompts).toHaveLength(3);
+    expect(h.prompts.at(-1)).toContain("Final revision: deactivate only.");
   },
 );
 

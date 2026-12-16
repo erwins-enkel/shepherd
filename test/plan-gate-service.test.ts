@@ -296,6 +296,46 @@ test("completed Codex plan starts one review while the task remains blocked", as
   }
 });
 
+test("a completed Codex turn remains eligible when its decision receipt arrives after the sweep", async () => {
+  const h = completedCodexPlanHarness();
+  try {
+    const identity = {
+      runId: "review",
+      windowId: h.store.getPlanWindow(h.session.id)!.id,
+      questionBlockId: "question",
+    };
+    h.store.putPlanGate({
+      sessionId: h.session.id,
+      decision: "changes_requested",
+      approved: false,
+      planHash: planHashOf("Earlier draft"),
+      plan: "Earlier draft",
+      findings: ["Choose a policy"],
+      round: 5,
+      cap: 6,
+      summary: "",
+      body: "",
+      updatedAt: Date.now(),
+      reviewIdentity: identity,
+    });
+    await h.svc.sweepCompletedCodexPlans();
+    expect(h.started).toHaveLength(0);
+    const gate = h.store.getPlanGate(h.session.id)!;
+    h.store.putPlanGate({
+      ...gate,
+      round: 6,
+      finalRoundPending: true,
+      reviewIdentity: { ...identity, reworkDelivered: true },
+    });
+    // The rollout already proves completion, even though the pane still reports blocked.
+    await h.svc.sweepCompletedCodexPlans();
+    expect(h.started).toHaveLength(1);
+    expect(h.started[0].argv.at(-1)).toContain(h.plan);
+  } finally {
+    h.cleanup();
+  }
+});
+
 test("completed Codex plan shares the normal consider lock and preserves a newer turn during review", async () => {
   const h = completedCodexPlanHarness();
   try {

@@ -885,7 +885,8 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
       this.now,
       (s, g) => this.taskCapacity(s, `${g.planHash}:${g.round}`, "planFindings"),
       (s) => {
-        // The planner may already have settled while the gate was waiting for this receipt.
+        // Replay a missed settle. A planner still revising will trigger review at turn end.
+        if (s.status !== "idle" && s.status !== "done") return;
         void this.consider(s).catch((err) =>
           console.warn(`[plan-gate] consider after decision receipt failed for ${s.id}:`, err),
         );
@@ -983,8 +984,11 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
     if (!rollout) return;
     const completed = this.readCompletedTurn(rollout.path);
     if (!completed || state.turnId === completed.turnId) return;
+    const gate = this.deps.store.getPlanGate(session.id);
+    // Keep this completion eligible if the receipt arrives while the pane still reports blocked.
+    if (this.waitingForDecision(session, gate)) return;
     state.turnId = completed.turnId; // Reserve before awaiting any parallel trigger.
-    if (this.deps.store.getPlanGate(session.id)?.approved) {
+    if (gate?.approved) {
       await this.noteLivePlan(session);
       return;
     }

@@ -13251,6 +13251,7 @@
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/HeavySlotEntryTests.swift\",\"HeavySlotEntryTests\",\"sharedPollFollowsPowerCyclesAndStaysStoppedAfterTeardown() throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/RemoteSessionParityTests.swift\",\"CoreSeamTests.RemoteSessionParityTests\",\"planRequestsKeepTheirOriginalOwner() async throws\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/QuestionFormCoreTests.swift\",\"CoreSeamTests.QuestionFormTests\",\"unversionedPlanCannotSend(id: String) async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/QuestionFormCoreTests.swift\",\"CoreSeamTests.QuestionFormTests\",\"pendingDecisionShowsPendingDelivery() async\"]",
     "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPlanTests.swift\",\"ShepherdClientPlanTests\",\"legacyPlanAnswers() async throws\"]",
     "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/QuestionFormTests.swift\",\"MacSeamTests.QuestionFormTests\",\"unversionedPlanCannotSend(id: String) async\"]"
   ],

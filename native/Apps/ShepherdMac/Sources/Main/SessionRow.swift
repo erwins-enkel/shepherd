@@ -23,10 +23,10 @@ struct SessionRow: View {
                     .modifier(ShepherdMonoFont(weight: .bold))
                     .foregroundStyle(ShepherdPalette.inkBright)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                VisualTimeline(cadence: .elapsed(createdAt: session.createdAt)) { timeline in
                     Button { showsDetails = true } label: {
                         Text(verbatim: SessionRowContent.elapsed(session.createdAt,
-                            now: Int(timeline.date.timeIntervalSince1970 * 1_000)))
+                            now: Int((timeline.date.timeIntervalSince1970 * 1_000).rounded())))
                             .modifier(ShepherdMonoFont(label: true))
                             .foregroundStyle(ShepherdPalette.muted)
                     }

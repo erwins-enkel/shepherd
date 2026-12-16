@@ -15,6 +15,8 @@ struct BatteryPromptPolicy {
 
     mutating func keepRunning() { continuedOnBattery = true }
     mutating func askAgain() { continuedOnBattery = false }
+    func pausesVisuals(visible: Bool) -> Bool { power == .battery && !visible }
+
     func shouldPresent(localRunning: Bool, phase: BatteryPausePhase) -> Bool {
         power == .battery && localRunning && !continuedOnBattery && !phase.isActive
     }
@@ -58,7 +60,8 @@ final class BatteryPauseModel {
     }
 
     func refresh() {
-        policy.update(MacPowerSource.read())
+        let power = MacPowerSource.read()
+        if policy.power != power { policy.update(power) }
         do { try pause.recoverAbandonedPause() }
         catch { self.error = L.t("native_battery_resume_failed") }
         let actual = pause.phase

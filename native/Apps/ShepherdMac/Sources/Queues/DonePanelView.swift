@@ -134,7 +134,7 @@ struct DonePanelView: View {
                     DoneVerdictChip(verdict: verdict)
                 }
             }
-            TimelineView(.periodic(from: .now, by: 30)) { context in
+            VisualTimeline(cadence: .periodic(30)) { context in
                 Text(verbatim: DonePresentation.finished(session, now: context.date))
                     .font(.caption).foregroundStyle(.secondary)
             }

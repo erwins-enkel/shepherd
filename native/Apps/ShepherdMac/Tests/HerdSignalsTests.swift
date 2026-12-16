@@ -64,7 +64,7 @@ struct HerdStreamTests {
             var paused = session
             paused.autopilotPaused = true
             @MainActor func row() -> HerdRowSignals.Presentation {
-                HerdRowSignals.presentation(for: paused, herd: herd, block: nil, showCli: false, now: 0)
+                HerdRowSignals.presentation(for: paused, signals: .init(session: paused, herd: herd), block: nil, showCli: false, now: 0)
             }
             // Plan review still excludes Ready, but cannot invent a PR review or hide autopilot.
             #expect(row().stepper.reached == .implementing)

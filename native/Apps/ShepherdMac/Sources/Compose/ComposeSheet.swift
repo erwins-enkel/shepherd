@@ -227,7 +227,7 @@ struct ComposeSheetContent: View {
                             .monospacedDigit().foregroundStyle(.secondary)
                     } icon: { Image(systemName: "checkmark") }
                 }
-                TimelineView(.periodic(from: .now, by: 1)) { context in
+                VisualTimeline(cadence: .periodic(1)) { context in
                     HStack {
                         ProgressView().controlSize(.small)
                         Text(verbatim: ComposeSubmission.phaseCopy(progress.phase))

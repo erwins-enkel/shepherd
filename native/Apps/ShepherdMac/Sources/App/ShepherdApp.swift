@@ -114,6 +114,7 @@ struct ShepherdApp: App {
 /// app-level sheets so login and first run can appear over either surface, and
 /// the sign-out notice, which has to outlive the window it was triggered from.
 struct RootView: View {
+    @State private var windowVisible = true
     @Environment(AppModel.self) private var model
     /// `IsolatedLaunch.startLiveSeedIfNeeded`, for an isolated launch with a
     /// live seed configured — `nil` for every other launch. Passed in rather
@@ -187,6 +188,8 @@ struct RootView: View {
                 NewSessionSheet()
             }
         }
+        .background(WindowVisibilityProbe(visible: $windowVisible))
+        .environment(\.visualUpdatesPaused, BatteryPauseModel.shared.policy.pausesVisuals(visible: windowVisible))
     }
 }
 

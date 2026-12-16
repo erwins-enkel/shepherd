@@ -14,7 +14,7 @@ struct SidebarView: View {
         // Deadlines are display inputs too: a final critic round or merge marker can expire
         // without another server frame. The row's own timeline cannot invalidate its parent
         // partition, so sample the groups and Ready lens here at the same cadence as the row.
-        TimelineView(.periodic(from: .now, by: 20)) { timeline in
+        VisualTimeline(cadence: .periodic(20)) { timeline in
             content(now: Int(timeline.date.timeIntervalSince1970 * 1_000))
         }
     }

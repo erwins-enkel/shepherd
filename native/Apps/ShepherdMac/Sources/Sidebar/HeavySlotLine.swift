@@ -42,7 +42,7 @@ struct HeavySlotLine: View {
     @ViewBuilder private var metric: some View {
         switch entry {
         case .holding(_, let startedAt, _):
-            TimelineView(.periodic(from: .now, by: 1)) { context in
+            VisualTimeline(cadence: .periodic(1)) { context in
                 let seconds = max(0, Int(context.date.timeIntervalSince1970) - startedAt / 1_000)
                 Text(verbatim: "\(seconds / 60):\(String(format: "%02d", seconds % 60))")
                     .foregroundStyle(ShepherdPalette.ink)

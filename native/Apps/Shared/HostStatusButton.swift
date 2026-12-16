@@ -6,10 +6,17 @@ import ShepherdAppCore
 struct HostStatusButton: View {
     let store: SessionStore
     var serverName: String?
+    @State private var showingDetails = false
+    #if os(macOS)
+    // Share the store's poll across the header, cards and all windows.
+    @Environment(AppModel.self) private var app
+    private var snapshot: Components.Schemas.HeavySlotSnapshot? { app.extension(HeavySlotModel.self)?.snapshot }
+    private var failed: Bool { app.extension(HeavySlotModel.self)?.failed == true }
+    #else
     @Environment(\.scenePhase) private var scenePhase
     @State private var snapshot: Components.Schemas.HeavySlotSnapshot?
-    @State private var showingDetails = false
     @State private var failed = false
+    #endif
 
     init(store: SessionStore, serverName: String? = nil) {
         self.store = store
@@ -20,7 +27,7 @@ struct HostStatusButton: View {
         VStack(alignment: .leading, spacing: 0) {
             if snapshot?.enabled == true || failed {
                 Button { showingDetails = true } label: {
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                    hostTimeline { context in
                         HostStatusChipLabel(snapshot: snapshot, serverName: serverName, now: context.date)
                     }
                     #if os(iOS)
@@ -55,6 +62,7 @@ struct HostStatusButton: View {
             #endif
             .presentationDetents([.medium, .large])
         }
+        #if !os(macOS)
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
@@ -71,7 +79,19 @@ struct HostStatusButton: View {
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
         }
+        #endif
     }
+}
+
+@MainActor
+private func hostTimeline<Content: View>(
+    @ViewBuilder content: @escaping (TimelineViewDefaultContext) -> Content
+) -> some View {
+    #if os(macOS)
+    VisualTimeline(cadence: .periodic(1), content: content)
+    #else
+    TimelineView(.periodic(from: .now, by: 1), content: content)
+    #endif
 }
 
 private typealias Model = CheckSlotModel
@@ -163,7 +183,7 @@ private struct SlotStatusCard: View {
     let snapshot: Components.Schemas.HeavySlotSnapshot
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        hostTimeline { context in
             let status = Model.status(snapshot, nowMs: nowMs(context.date))
             let (glyph, color): (String, Color) = switch status {
             case .free: ("checkmark.circle", .green)
@@ -348,7 +368,7 @@ private struct HostStatusDetails: View {
                     SlotPip(kind: .held)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: name(holder.sessionId)).fontWeight(.medium)
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                        hostTimeline { context in
                             let seconds = max(0, Int(context.date.timeIntervalSince1970) - holder.startedAt / 1000)
                             Text(verbatim: "\(seconds / 60):\(String(format: "%02d", seconds % 60)) · \(HostStatusFormat.bytes(holder.rssBytes))")
                                 .foregroundStyle(.secondary).monospacedDigit()

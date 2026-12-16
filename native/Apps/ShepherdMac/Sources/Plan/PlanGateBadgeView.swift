@@ -18,7 +18,7 @@ struct PlanGateBadgeView: View {
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 20)) { context in
+        VisualTimeline(cadence: .periodic(20)) { context in
             if let label = chip.label {
                 let stalled = PlanGateChip.stalledNow(
                     session: session, gate: model.gates[session.id],

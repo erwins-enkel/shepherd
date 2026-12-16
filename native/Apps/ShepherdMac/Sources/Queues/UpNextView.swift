@@ -56,7 +56,7 @@ struct UpNextView: View {
                     .accessibilityIdentifier("queues-upnext-filter-error")
             }
             if let snapshot = model?.upNext {
-                TimelineView(.periodic(from: .now, by: 30)) { context in
+                VisualTimeline(cadence: .periodic(30)) { context in
                     Text(verbatim: UpNextPresentation.updated(snapshot.generatedAt, now: context.date))
                         .font(.caption).foregroundStyle(.secondary)
                 }

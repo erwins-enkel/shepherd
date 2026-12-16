@@ -120,6 +120,18 @@ struct HerdBadgesTests {
         #expect(SessionBadges.autopilot(row, reviewing: false)?.tint == .green)
     }
 
+    @Test func gitEventChangesOnlyTheMatchingCardSignals() {
+        let herd = HerdSignals(reads: .stub(), now: { 0 })
+        let first = PreviewData.session(id: "a")
+        let second = PreviewData.session(id: "b")
+        let a = HerdRowSignals.Signals(session: first, herd: herd)
+        let b = HerdRowSignals.Signals(session: second, herd: herd)
+        herd.applyForTesting(name: "session:git", payload: ["id": "a",
+            "git": ["state": "open", "checks": "failure", "deployConfigured": false]])
+        #expect(HerdRowSignals.Signals(session: first, herd: herd) != a)
+        #expect(HerdRowSignals.Signals(session: second, herd: herd) == b)
+    }
+
     @Test func productionRowUsesRepositoryDefaultsAndExplicitSessionOverrides() throws {
         let herd = HerdSignals(reads: .stub(), now: { 0 })
         defer { herd.teardown() }
@@ -127,7 +139,7 @@ struct HerdBadgesTests {
         row.autopilotEnabled = nil
         #expect(herd.repoAutopilotDefault(row.repoPath) == nil)
         @MainActor func autopilot() -> SessionBadge? {
-            HerdRowSignals.presentation(for: row, herd: herd, block: nil, showCli: false, now: 0)
+            HerdRowSignals.presentation(for: row, signals: .init(session: row, herd: herd), block: nil, showCli: false, now: 0)
                 .badges.first { $0.id == "autopilot" }
         }
         #expect(autopilot() == nil) // Unknown config cannot claim autopilot is enabled.

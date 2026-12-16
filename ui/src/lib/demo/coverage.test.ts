@@ -499,6 +499,8 @@ const DELIBERATE_TAIL: Readonly<Record<string, readonly string[]>> = {
     "/api/remote-instances/:p/update",
     "/api/remote-instances/:p/update/log",
     "/api/remote-instances/:p/update/dirty",
+    "/api/remote-instances/:p/codex-update",
+    "/api/remote-instances/:p/codex-update/notes",
     "/api/push/devices/:p",
     "/api/push/devices/:p/test",
     "/api/settings/verify-key",

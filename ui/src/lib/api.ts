@@ -2722,9 +2722,15 @@ export async function getHerdrUpdate(): Promise<HerdrUpdateStatus> {
   return r.json();
 }
 
+function codexUpdatePath(instanceId?: string): string {
+  return instanceId
+    ? `/api/remote-instances/${encodeURIComponent(instanceId)}/codex-update`
+    : "/api/codex-update";
+}
+
 /** Current codex-version update status (whether a newer @openai/codex exists). */
-export async function getCodexUpdate(): Promise<CodexUpdateStatus> {
-  const r = await fetch("/api/codex-update");
+export async function getCodexUpdate(instanceId?: string): Promise<CodexUpdateStatus> {
+  const r = await fetch(codexUpdatePath(instanceId));
   if (!r.ok) throw await failed(r, "codex update status");
   return r.json();
 }
@@ -2732,8 +2738,12 @@ export async function getCodexUpdate(): Promise<CodexUpdateStatus> {
 /** Original GitHub release bodies for the currently available Codex update range. */
 export async function fetchCodexReleaseNotes(
   signal: AbortSignal,
+  instanceId?: string,
 ): Promise<CodexReleaseNotesResult> {
-  const r = await fetch("/api/codex-update/notes", { signal });
+  const path = instanceId
+    ? `/api/remote-instances/${encodeURIComponent(instanceId)}/codex-update/notes`
+    : "/api/codex-update/notes";
+  const r = await fetch(path, { signal });
   if (!r.ok) throw await failed(r, "codex update release notes");
   return r.json();
 }
@@ -2985,8 +2995,12 @@ export async function applyHerdrSandboxDowngrade(): Promise<void> {
 
 /** Trigger `codex update` (non-destructive: running panes keep their loaded
  *  build; only new codex sessions pick up the new version). */
-export async function applyCodexUpdate(): Promise<void> {
-  const r = await fetch("/api/codex-update", { method: "POST", headers: JSON_HEADERS });
+export async function applyCodexUpdate(instanceId?: string): Promise<void> {
+  const r = await fetch(codexUpdatePath(instanceId), {
+    method: "POST",
+    headers: JSON_HEADERS,
+    ...(instanceId ? { body: "{}" } : {}),
+  });
   if (!r.ok) {
     const msg = await r.json().catch(() => ({ error: `${r.status}` }));
     throw apiError(r.status, msg as { error?: string }, `error ${r.status}`);

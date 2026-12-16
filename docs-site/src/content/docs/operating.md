@@ -218,6 +218,19 @@ egress firewall for sandboxed sessions, for example. A warning or problem row ha
 **Revoke** on the row undoes it. A line above the checks counts open and accepted ones. From
 a terminal: `shepherd diagnose accept <check>` and `shepherd diagnose unaccept <check>`.
 
+## Updating Codex
+
+The **Codex update** badge and its Settings shortcut target the server serving the
+current web app. To update a connected server, open **Settings → Machines** and
+select **Check Codex update** on that machine. Confirm the target and version
+in the dialog before starting. Each action updates one server. The separate
+Shepherd update window deploys Shepherd itself.
+
+The connected machine runs its own Codex installer. After it accepts the request,
+check that machine again to see the installed version. Its update log is normally
+`~/.shepherd/codex-update.log` on that server. Running Codex sessions keep their
+version. New sessions use the updated version.
+
 ## Agent CLIs managed by mise
 
 If `claude` or `codex` is managed by [mise](https://mise.jdx.dev), Shepherd works

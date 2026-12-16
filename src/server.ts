@@ -294,6 +294,7 @@ import {
   type ConnectError,
   type RemoteInstanceRow,
   type SelfUpdateCall,
+  type SelfUpdateRelay,
 } from "./remote-instances/service";
 import {
   type MachineRoute,
@@ -2362,6 +2363,9 @@ type RemoteInstanceRoute =
   | "delete"
   | "check"
   | "updates"
+  | "codex-status"
+  | "codex-notes"
+  | "codex-apply"
   | "update"
   | "update-log"
   | "update-dirty";
@@ -2375,6 +2379,9 @@ const REMOTE_INSTANCE_ROUTES: Record<string, RemoteInstanceRoute> = {
   "PATCH :id": "patch",
   "DELETE :id": "delete",
   "POST :id/check": "check",
+  "GET :id/codex-update": "codex-status",
+  "GET :id/codex-update/notes": "codex-notes",
+  "POST :id/codex-update": "codex-apply",
   "POST :id/update": "update",
   "GET :id/update/log": "update-log",
   "GET :id/update/dirty": "update-dirty",
@@ -2409,6 +2416,16 @@ async function handleRemoteInstances(ctx: Ctx): Promise<Response | null> {
       return instanceOr404(await svc.check(id));
     case "updates":
       return json({ machines: svc.updates() });
+    case "codex-status":
+    case "codex-notes":
+      return machineUpdateResponse(
+        await svc.relayCodexUpdate(id, route === "codex-notes" ? "notes" : "status"),
+      );
+    case "codex-apply": {
+      const ctErr = requireJsonContentType(req);
+      if (ctErr) return ctErr;
+      return machineUpdateResponse(await svc.relayCodexUpdate(id, "apply"));
+    }
     case "update":
       return recordedMachineUpdate(ctx, svc, id);
     case "update-log":
@@ -2510,7 +2527,10 @@ async function relayMachineUpdate(
   id: string,
   call: SelfUpdateCall,
 ): Promise<Response> {
-  const res = await svc.relaySelfUpdate(id, call);
+  return machineUpdateResponse(await svc.relaySelfUpdate(id, call));
+}
+
+function machineUpdateResponse(res: SelfUpdateRelay | null): Response {
   if (!res) return json({ error: "not found" }, 404);
   if (!res.ok)
     return json({ error: `remote_${res.failure.status}`, reason: res.failure.reason }, 502);

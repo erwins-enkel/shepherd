@@ -5,6 +5,7 @@ import "../../../app.css";
 import SettingsMachinesPanel from "./SettingsMachinesPanel.svelte";
 import type {
   CapabilityReport,
+  CodexUpdateStatus,
   IncomingMirror,
   InstanceIdentity,
   RemoteInstance,
@@ -71,6 +72,7 @@ const jsonRes = (body: unknown, status = 200) =>
 function stubApi(opts: {
   self?: InstanceIdentity;
   machines?: RemoteInstance[];
+  codexUpdates?: Record<string, CodexUpdateStatus>;
   incoming?: IncomingMirror[];
   connect?: (body: Record<string, unknown>) => { payload: unknown; status: number };
   order?: string[];
@@ -103,6 +105,19 @@ function stubApi(opts: {
     }
     if (url === "/api/remote-instances")
       return jsonRes({ instances: machines, incoming: opts.incoming ?? [] });
+    const codex = /^\/api\/remote-instances\/([^/]+)\/codex-update(\/notes)?$/.exec(url);
+    const status = codex && opts.codexUpdates?.[codex[1]!];
+    if (status) {
+      if (method === "POST") return jsonRes({ ok: true }, 202);
+      if (codex[2])
+        return jsonRes({
+          current: status.current,
+          latest: status.latest,
+          notes: [],
+          complete: true,
+        });
+      return jsonRes(status);
+    }
     if (url === "/api/settings-source") {
       if (method !== "PUT") return jsonRes({ source });
       if (opts.sourcePut) return jsonRes(opts.sourcePut.payload, opts.sourcePut.status);
@@ -140,6 +155,42 @@ const connectButton = () =>
   page.getByRole("button", { name: m.settings_machines_connect_button(), exact: true });
 
 describe("SettingsMachinesPanel", () => {
+  it("shows the selected machine in the Codex dialog and starts only its update", async () => {
+    const other = machine();
+    const target = machine();
+    const status = {
+      current: "0.142.4",
+      latest: "0.142.5",
+      updateAvailable: true,
+      notes: null,
+      checkedAt: 1,
+    };
+    const calls = stubApi({
+      machines: [other, target],
+      codexUpdates: { [target.instanceId]: status },
+    });
+    render(SettingsMachinesPanel);
+    const row = page.getByRole("listitem").filter({ hasText: target.url });
+    await row.getByRole("button", { name: m.settings_machines_codex_check() }).click();
+    const dialog = page.getByRole("dialog", { name: m.codexupdate_title() });
+    await expect
+      .element(
+        dialog.getByText(m.codexupdate_target_remote({ name: target.name, url: target.url })),
+      )
+      .toBeVisible();
+    await dialog.getByRole("button", { name: m.codexupdate_confirm() }).click();
+    await expect
+      .element(dialog.getByText(m.codexupdate_remote_started({ name: target.name })))
+      .toBeVisible();
+    expect(calls.filter(({ method }) => method === "POST")).toEqual([
+      {
+        url: `/api/remote-instances/${target.instanceId}/codex-update`,
+        method: "POST",
+        body: "{}",
+      },
+    ]);
+  });
+
   it("shows this Shepherd's identity and an empty list", async () => {
     stubApi({});
     render(SettingsMachinesPanel);

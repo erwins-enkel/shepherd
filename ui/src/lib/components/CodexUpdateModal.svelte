@@ -12,6 +12,7 @@
 
   let {
     update,
+    machine,
     log = [],
     done = null,
     onconfirm,
@@ -20,6 +21,7 @@
     notesTimeoutMs = 16_000,
   }: {
     update: CodexUpdateStatus;
+    machine?: { instanceId: string; name: string; url: string };
     log?: string[];
     done?: CodexUpdateResult | null;
     onconfirm?: () => void;
@@ -33,6 +35,8 @@
   let logEl = $state<HTMLPreElement | null>(null);
   let releaseNotes = $state<CodexReleaseNotesResult | null>(null);
   let notesFinished = $state(false);
+  let localHost = $state("");
+  let startedRemotely = $state(false);
 
   const CODEX_RELEASES_URL = "https://github.com/openai/codex/releases";
   const displayedCurrent = $derived(done?.from ?? update.current);
@@ -44,6 +48,7 @@
   );
 
   onMount(() => {
+    localHost = window.location.host;
     const controller = new AbortController();
     let alive = true;
     let settled = false;
@@ -51,7 +56,10 @@
       controller.abort();
       if (alive && !settled) notesFinished = true;
     }, notesTimeoutMs);
-    loadReleaseNotes(controller.signal)
+    const request = machine
+      ? fetchCodexReleaseNotes(controller.signal, machine.instanceId)
+      : loadReleaseNotes(controller.signal);
+    request
       .then((result) => {
         if (alive && !controller.signal.aborted) releaseNotes = result;
       })
@@ -70,19 +78,27 @@
     };
   });
 
-  // `codex update` runs server-side in a managed child; shepherd stays up and the
-  // modal resolves itself via the `done` result. Busy only while the update is in
-  // flight; a terminal `done` ends it so the operator can read the ✓/✗ outcome and close.
-  const busy = $derived(submitting && !done);
+  // The local WebSocket supplies the install result. For a remote machine,
+  // the relay confirms receipt and the selected server continues independently.
+  const busy = $derived(submitting && !done && !startedRemotely);
 
   async function confirm() {
     submitting = true;
     error = null;
     try {
-      await applyCodexUpdate();
+      if (machine) {
+        await applyCodexUpdate(machine.instanceId);
+        startedRemotely = true;
+      } else {
+        await applyCodexUpdate();
+      }
       onconfirm?.();
     } catch (e) {
-      error = e instanceof Error ? e.message : "update failed";
+      error = machine
+        ? m.codexupdate_remote_start_failed({ name: machine.name })
+        : e instanceof Error
+          ? e.message
+          : "update failed";
       submitting = false;
     }
   }
@@ -120,6 +136,12 @@
       <button type="button" class="x" onclick={() => onclose?.()} aria-label={m.common_close()}>
         ✕
       </button>
+    </div>
+
+    <div class="target">
+      {machine
+        ? m.codexupdate_target_remote({ name: machine.name, url: machine.url })
+        : m.codexupdate_target_local({ host: localHost })}
     </div>
 
     {#if displayedCurrent && displayedLatest}
@@ -163,7 +185,11 @@
     <div class="instructions">{m.codexupdate_instructions()}</div>
 
     {#if submitting}
-      {#if done}
+      {#if startedRemotely && machine}
+        <div class="status" aria-live="polite">
+          {m.codexupdate_remote_started({ name: machine.name })}
+        </div>
+      {:else if done}
         <div class="status" class:ok={done.ok} class:fail={!done.ok} aria-live="polite">
           {#if done.ok}
             {m.codexupdate_done_ok({ latest: done.to ?? update.latest ?? "" })}
@@ -184,17 +210,17 @@
         <pre class="log" bind:this={logEl}>{log.join("\n")}</pre>
       {/if}
     {/if}
-    {#if error}<div class="err">{error}</div>{/if}
+    {#if error}<div class="err" role="alert">{error}</div>{/if}
 
     <div class="actions">
-      {#if done}
+      {#if done || startedRemotely}
         <button type="button" class="later" onclick={() => onclose?.()}>{m.common_close()}</button>
       {:else if !busy}
         <button type="button" class="later" onclick={() => onclose?.()}>
           {m.codexupdate_later()}
         </button>
       {/if}
-      {#if !done}
+      {#if !done && !startedRemotely}
         <button type="button" class="run" onclick={confirm} disabled={busy}>
           {m.codexupdate_confirm()}
         </button>
@@ -204,6 +230,11 @@
 </div>
 
 <style>
+  .target {
+    color: var(--color-ink-bright);
+    font-size: var(--fs-base);
+    overflow-wrap: anywhere;
+  }
   .overlay {
     position: fixed;
     inset: 0;

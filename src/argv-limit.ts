@@ -86,6 +86,13 @@ export class OversizedArgvError extends Error {
   }
 }
 
+/** A definitive size rejection at the start boundary, including the unmapped kernel error. */
+export function isArgvTooLarge(error: unknown): boolean {
+  return (
+    error instanceof OversizedArgvError || (error as NodeJS.ErrnoException | null)?.code === "E2BIG"
+  );
+}
+
 /** Map a caught spawn error to {@link OversizedArgvError} when the kernel said `E2BIG`, else null.
  *  Uses the OS's own verdict rather than a predicted limit, so it can never over-refuse an argv a
  *  large-page kernel would have accepted. */

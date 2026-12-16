@@ -2720,7 +2720,9 @@
         "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPlanTests.swift\",\"ShepherdClientPlanTests\",\"answers(delivered: Bool) async throws\"]"
       ],
       "reason": "Retained unchanged in ShepherdKitTests.",
-      "assertionChanges": []
+      "assertionChanges": [
+        "fixture: The HTTP fixture sends the displayed versioned block ID and verifies it in the serialized request for both delivery outcomes."
+      ]
     },
     {
       "oldID": "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPlanTests.swift\",\"ShepherdClientPlanTests\",\"commonFailures(route: Route, status: Int) async throws\"]",
@@ -9828,7 +9830,9 @@
         "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/QuestionFormCoreTests.swift\",\"CoreSeamTests.QuestionFormTests\",\"buildsEveryAnswerWithWireIDsSortedOptionsAndUntrimmedText()\"]"
       ],
       "reason": "Shared scenario moved to ShepherdAppCoreTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
-      "assertionChanges": []
+      "assertionChanges": [
+        "fixture: Use the displayed versioned form ID in all expected answers, retaining the assertions on order, indices and original text."
+      ]
     },
     {
       "oldID": "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/QuestionFormTests.swift\",\"QuestionFormTests\",\"confirmationCannotOutliveItsContextOrAnswers(change: String) async\"]",
@@ -9920,7 +9924,9 @@
         "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/QuestionFormCoreTests.swift\",\"CoreSeamTests.QuestionFormTests\",\"unknownQuestionKindCannotSendAnInventedAnswer()\"]"
       ],
       "reason": "Shared scenario moved to ShepherdAppCoreTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
-      "assertionChanges": []
+      "assertionChanges": [
+        "fixture: Give the unknown-kind fixture a valid form ID so this case continues to exercise the unknown question kind."
+      ]
     },
     {
       "oldID": "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/QuestionFormTests.swift\",\"QuestionFormTests\",\"writeInFlightLocksInputsAndRejectsDuplicateSubmission() async\"]",
@@ -13243,7 +13249,11 @@
     "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/VisualTimelineTests.swift\",\"VisualTimelineTests\",\"showingAWindowImmediatelyRefreshesSlowClocks() throws\"]",
     "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/VisualTimelineTests.swift\",\"VisualTimelineTests\",\"probeTracksOnlyItsCurrentWindow() async\"]",
     "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/HeavySlotEntryTests.swift\",\"HeavySlotEntryTests\",\"sharedPollFollowsPowerCyclesAndStaysStoppedAfterTeardown() throws\"]",
-    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/RemoteSessionParityTests.swift\",\"CoreSeamTests.RemoteSessionParityTests\",\"planRequestsKeepTheirOriginalOwner() async throws\"]"
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/RemoteSessionParityTests.swift\",\"CoreSeamTests.RemoteSessionParityTests\",\"planRequestsKeepTheirOriginalOwner() async throws\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/QuestionFormCoreTests.swift\",\"CoreSeamTests.QuestionFormTests\",\"unversionedPlanCannotSend(id: String) async\"]",
+    "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/QuestionFormCoreTests.swift\",\"CoreSeamTests.QuestionFormTests\",\"pendingDecisionShowsPendingDelivery() async\"]",
+    "[\"ShepherdKitTests\",\"native/Tests/ShepherdKitTests/ShepherdClientPlanTests.swift\",\"ShepherdClientPlanTests\",\"legacyPlanAnswers() async throws\"]",
+    "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/QuestionFormTests.swift\",\"MacSeamTests.QuestionFormTests\",\"unversionedPlanCannotSend(id: String) async\"]"
   ],
   "iosFeatureAdded": [
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSSessionViewTests.swift\",\"IOSSessionViewTests\",\"testProgressStripWrapsAtLargeType()\"]",
@@ -13397,6 +13407,7 @@
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicGroupingTests.swift\",\"IOSEpicGroupingTests\",\"testRowHaltBelongsOnlyToItsRepoAndParentAndNamesEveryCause() throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testRowHaltReadsTheWaysOutOnlyForItsOwnEpicAndFixesThroughTheSharedFlow() async throws\"]",
     "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSEpicControlTests.swift\",\"IOSEpicControlTests\",\"testRenderRowHaltOnTheHeaderAndItsFixSheet() async throws\"]",
-    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPlanTests.swift\",\"IOSPlanTests\",\"testOwnerChangeDropsPreviousPlanConfirmation() async\"]"
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPlanTests.swift\",\"IOSPlanTests\",\"testOwnerChangeDropsPreviousPlanConfirmation() async\"]",
+    "[\"ShepherdIOSTests\",\"native/Apps/ShepherdIOS/Tests/IOSPlanTests.swift\",\"IOSPlanTests\",\"testLegacyQuestionRemainsReadOnlyWhenPlanIsApproved() async throws\"]"
   ]
 }

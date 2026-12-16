@@ -282,6 +282,11 @@
     "CoreSeamTests.ComposeParityTests/authenticationCancellationOrUnrelatedSwitchDiscardsPrompt": [
       "false",
       "true"
+    ],
+    "CoreSeamTests.QuestionFormTests/unversionedPlanCannotSend": [
+      "\"legacy-choice\"",
+      "\"pq1-short\"",
+      "\"pq1-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\""
     ]
   }
 }

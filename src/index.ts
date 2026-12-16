@@ -1,3 +1,4 @@
+import { hasPlanDeliveryReceipt } from "./agent-messages";
 import { RepoLeitrechnerService } from "./repo-leitrechner";
 import { codexAssistantSupported } from "./operator-assistant-codex";
 import {
@@ -2500,6 +2501,23 @@ deferredStarts.push(() => {
 // execution; interactive ones wait for the operator's explicit Go). Mirrors
 // reviewService's deps, cap thunk, and model source.
 const planGate = new PlanGateService({
+  formReply: (id, text) => service.reply(id, text),
+  decisionTransport: {
+    deliver: (id, thread, text, callbacks) =>
+      service.deliverPlanDecision(id, thread, text, callbacks),
+    prepareText: (id, text) => service.planDecisionText(id, text),
+    ended: (id, thread) => service.planDecisionPlannerEnded(id, thread),
+    received: async (session, thread, text, since) => {
+      const path = transcriptPathFor(
+        session.agentProvider === "codex"
+          ? { ...session, providerSessionId: thread }
+          : { ...session, claudeSessionId: thread },
+        appDeps,
+      );
+      return !!path && hasPlanDeliveryReceipt(path, session.agentProvider ?? "claude", text, since);
+    },
+  },
+  transcriptPath: (session) => transcriptPathFor(session, appDeps),
   // #4161: no plan review starts until recoverAtBoot() (deferredStarts below) has finished.
   bootRecovery: true,
   capacity: capacityCheck,
@@ -3061,6 +3079,9 @@ deferredStarts.push(() => {
     // a rejected applyApproved → release → releasePlanGate → reply → herdr.send propagates straight
     // out of the timer callback as an unhandled rejection.
     void planGate.tick().catch((err) => console.warn("[plan-gate] tick failed:", err));
+    void planGate
+      .tickDeliveries()
+      .catch((err) => console.warn("[plan-gate] delivery tick failed:", err));
     void planGate
       .sweepCompletedCodexPlans()
       .catch((err) => console.warn("[plan-gate] Codex completion sweep failed:", err));
@@ -4967,6 +4988,8 @@ const appDeps: AppDeps = {
     isReviewing: (id) => planGate.isReviewing(id),
     isRetryingRelease: (id, approval) => planGate.isRetryingRelease(id, approval),
     consider: (s, opts) => planGate.consider(s, opts),
+    answerQuestions: (s, raw) => planGate.answerQuestions(s, raw),
+    resolveDelivery: (s, id, action) => planGate.resolveDelivery(s, id, action),
     resume: (s) => planGate.resume(s),
     dismiss: (s) => planGate.dismiss(s),
     cancel: (id) => planGate.cancel(id),

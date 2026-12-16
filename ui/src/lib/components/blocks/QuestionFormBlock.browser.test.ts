@@ -2,10 +2,11 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "../../../app.css";
+import VisualReview from "../VisualReview.svelte";
 import QuestionFormBlock from "./QuestionFormBlock.svelte";
 
 const answerPlanQuestions = vi.fn<
-  (id: string, answers: unknown[]) => Promise<{ delivered: boolean }>
+  (id: string, answers: unknown[]) => Promise<{ delivered: boolean; deliveryPending?: boolean }>
 >(async () => ({ delivered: true }));
 vi.mock("#lib/api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("#lib/api.js")>();
@@ -115,15 +116,36 @@ describe("QuestionFormBlock", () => {
 });
 
 describe("QuestionFormBlock — interactive (answerCtx present)", () => {
+  const id = "pq1-" + "a".repeat(60);
   const block = {
     type: "question-form" as const,
-    id: "qf",
+    id,
     questions: [
       { id: "q1", prompt: "Which approach?", kind: "single" as const, options: ["Reuse", "New"] },
       { id: "q2", prompt: "Edge cases?", kind: "multi" as const, options: ["Empty", "Huge"] },
       { id: "q3", prompt: "Notes?", kind: "freeform" as const },
     ],
   };
+
+  it("discards the previous selection when the version changes with the same question id", async () => {
+    const answerCtx = { sessionId: "s1", locked: false };
+    const first = { ...block, questions: [block.questions[0]!] };
+    const { rerender } = await render(VisualReview, { blocks: [first], answerCtx });
+    await page.getByRole("radio", { name: "Reuse" }).click();
+    const second = {
+      ...first,
+      id: "pq1-" + "b".repeat(60),
+      questions: [{ ...first.questions[0]!, options: ["New", "Reuse"] }],
+    };
+    await rerender({ blocks: [second], answerCtx });
+    await expect.element(page.getByRole("button")).toBeDisabled();
+    await expect.element(page.getByRole("radio", { name: "New" })).not.toBeChecked();
+    await page.getByRole("radio", { name: "Reuse" }).click();
+    await page.getByRole("button").click();
+    expect(answerPlanQuestions).toHaveBeenCalledWith("s1", [
+      { blockId: second.id, questionId: "q1", optionIndices: [1] },
+    ]);
+  });
 
   it("enables inputs when answerCtx is present", async () => {
     const { container } = await render(QuestionFormBlock, {
@@ -156,9 +178,9 @@ describe("QuestionFormBlock — interactive (answerCtx present)", () => {
     const [sid, answers] = answerPlanQuestions.mock.calls[0]!;
     expect(sid).toBe("sess-9");
     expect(answers).toEqual([
-      { blockId: "qf", questionId: "q1", optionIndices: [1] },
-      { blockId: "qf", questionId: "q2", optionIndices: [] },
-      { blockId: "qf", questionId: "q3", text: "keep it minimal" },
+      { blockId: id, questionId: "q1", optionIndices: [1] },
+      { blockId: id, questionId: "q2", optionIndices: [] },
+      { blockId: id, questionId: "q3", text: "keep it minimal" },
     ]);
     await expect.element(page.getByText("Answers sent to the planning agent.")).toBeInTheDocument();
   });
@@ -181,12 +203,18 @@ describe("QuestionFormBlock — interactive (answerCtx present)", () => {
     await expect.element(page.getByRole("button")).toBeDisabled();
   });
 
-  it("surfaces an undelivered note when the steer can't reach the agent", async () => {
-    answerPlanQuestions.mockResolvedValueOnce({ delivered: false });
+  it.each([
+    [{ delivered: false }, "Answers recorded. Shepherd could not deliver them to the planner."],
+    [
+      { delivered: false, deliveryPending: true },
+      "Answers recorded. Delivery to the planner is pending.",
+    ],
+  ] as const)("shows the delivery status for %j", async (result, message) => {
+    answerPlanQuestions.mockResolvedValueOnce(result);
     const { container } = await render(QuestionFormBlock, {
       block: {
         type: "question-form" as const,
-        id: "qf",
+        id,
         questions: [{ id: "q1", prompt: "Pick", kind: "single" as const, options: ["a", "b"] }],
       },
       answerCtx: { sessionId: "s1", locked: false },
@@ -194,9 +222,7 @@ describe("QuestionFormBlock — interactive (answerCtx present)", () => {
     const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
     await page.elementLocator(radios[0]!).click();
     await page.getByRole("button").click();
-    await expect
-      .element(page.getByText("Couldn't reach the planning agent — it may have already moved on."))
-      .toBeInTheDocument();
+    await expect.element(page.getByRole("status")).toHaveTextContent(message);
   });
 });
 

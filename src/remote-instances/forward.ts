@@ -76,6 +76,8 @@ const FORWARDED: ReadonlySet<string> = new Set([
   "GET leftovers", // what archiving would leave running — the archive confirm reads it first
   "POST go",
   "POST answer-plan-questions",
+  "POST plan-delivery/confirm",
+  "POST plan-delivery/retry",
   "GET plan",
   "GET plan/revisions",
   "POST plan-edits",

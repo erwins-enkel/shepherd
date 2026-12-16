@@ -476,6 +476,8 @@ const DELIBERATE_TAIL: Readonly<Record<string, readonly string[]>> = {
     "/api/sessions/:p/gh-grants/:p",
     // Answering an Action Request: the demo's Operator Assistant never runs, so none is raised.
     "/api/sessions/:p/action-request",
+    // No demo gate has an uncertain planner delivery that can be confirmed or retried.
+    "/api/sessions/:p/plan-delivery/:p",
     // Canceling a task whose start on a machine is unknown (#2774), or redirecting one that
     // waits for its machine (#2775): the demo connects no machines, so no such row renders.
     "/api/remote-dispatches/:p",

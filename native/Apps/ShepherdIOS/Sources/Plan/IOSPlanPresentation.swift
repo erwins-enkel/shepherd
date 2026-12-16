@@ -142,7 +142,7 @@ final class IOSPlanPresentation {
     }
 
     private func context(for index: Int, block: VisualBlockQuestionForm) -> QuestionAnswerContext? {
-        guard access.allowed, !answered(block),
+        guard access.allowed, (!isVersionedPlanQuestionID(block.id) || !answered(block)),
               actions.gate?.blocks?.indices.contains(index) == true,
               actions.gate?.blocks?[index].value13 == block else { return nil }
         // PlanTabActions owns planning/executing and review/quota locks.

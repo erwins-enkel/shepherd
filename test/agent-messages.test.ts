@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   looksLikeQuestion,
+  planClarifications,
+  hasPlanDeliveryReceipt,
   parseClaudeMessages,
   parseCodexMessages,
   sessionMessages,
@@ -771,6 +773,169 @@ test("assistant history resolves the answer after its call leaves the message ta
         id: expect.any(String),
       }),
     ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+for (const provider of ["claude", "codex"] as const) {
+  test(
+    provider +
+      " plan pairs include the recommendation, stop at intervening steers and respect both timestamps",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), "plan-dialog-"));
+      const path = join(dir, "planner.jsonl");
+      const ts = (n: number) => new Date(n).toISOString();
+      const ask = (text: string, n: number) => ({
+        ...(provider === "claude" ? assistantText(text) : codexMessage("assistant", text)),
+        timestamp: ts(n),
+      });
+      const answer = (text: string, n: number) =>
+        provider === "claude" ? userText(text, { timestamp: ts(n) }) : codexUserItem(text, ts(n));
+      const q = "Purge or archive?\n\nI recommend archive.";
+      try {
+        writeFileSync(
+          path,
+          jsonl(
+            ask("Before planning?", 10),
+            answer("too late", 20),
+            ask(q, 21),
+            { type: "tool", payload: "z".repeat(2_500_000), timestamp: ts(22) },
+            answer("your recommendation", 23),
+            ask("Again?", 24),
+            answer("The operator answered the open questions on `.shepherd-plan.md`.", 25),
+            answer("orphaned", 26),
+            ask("Cross boundary?", 29),
+            answer("during execution", 30),
+          ),
+        );
+        expect(
+          await planClarifications(path, provider, { startedAt: 20, endedAt: 30 }, 32),
+        ).toEqual([{ question: q, answer: "your recommendation", ts: 23 }]);
+        expect(
+          await planClarifications(path, provider, { startedAt: 20, endedAt: null }, 22),
+        ).toEqual([]);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test(provider + " receipt requires the exact recorded user turn after provision", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "plan-receipt-"));
+    const path = join(dir, "planner.jsonl");
+    const text = "The operator answered the open questions.\nDelivery 123";
+    const turn = (t: string) => (provider === "claude" ? userText(t) : codexUserItem(t));
+    const envelope =
+      provider === "claude"
+        ? '\n\n<pasted_content id="7">\n' + text + "\n</pasted_content>\n"
+        : text;
+    try {
+      for (const t of [" " + text, text + "\n", text + " more"]) {
+        writeFileSync(path, jsonl(turn(t)));
+        expect(await hasPlanDeliveryReceipt(path, provider, text, Date.parse(TS))).toBe(false);
+      }
+      writeFileSync(path, jsonl(turn(envelope)));
+      expect(await hasPlanDeliveryReceipt(path, provider, text, Date.parse(TS) + 1)).toBe(false);
+      expect(await hasPlanDeliveryReceipt(path, provider, text, Date.parse(TS))).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test("native Claude results require the exact call and original question, both within planning", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "plan-native-"));
+  const path = join(dir, "claude.jsonl");
+  const stamp = (n: number) => new Date(n).toISOString();
+  const ask = (id: string, n: number) => ({
+    ...assistantToolUse(
+      "AskUserQuestion",
+      {
+        questions: [
+          { question: "Retain?", options: [{ label: "Archive", description: "recommended" }] },
+        ],
+      },
+      id,
+    ),
+    timestamp: stamp(n),
+  });
+  const reply = (id: string, n: number, answers: Record<string, string>) => ({
+    ...toolResult(id),
+    timestamp: stamp(n),
+    toolUseResult: { answers },
+  });
+  try {
+    writeFileSync(
+      path,
+      jsonl(
+        ask("before", 9),
+        reply("before", 11, { "Retain?": "wrong" }),
+        ask("keep", 12),
+        reply("unrelated", 13, { "Retain?": "wrong" }),
+        reply("keep", 14, { "Retain?": "Archive", "Forged?": "wrong" }),
+        ask("cross", 19),
+        reply("cross", 20, { "Retain?": "wrong" }),
+      ),
+    );
+    expect(await planClarifications(path, "claude", { startedAt: 10, endedAt: 20 }, 25)).toEqual([
+      { question: "Retain?\nArchive — recommended", answer: "Archive", ts: 14 },
+    ]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("native Codex answers use the call and question identity and their actual event time", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "plan-native-"));
+  const path = join(dir, "codex.jsonl");
+  const fixture = readFileSync(
+    new URL("./fixtures/codex-questions/async-roundtrip.jsonl", import.meta.url),
+    "utf8",
+  )
+    .trim()
+    .split("\n");
+  try {
+    writeFileSync(
+      path,
+      jsonl(
+        ...fixture.map((line, i) => ({
+          ...JSON.parse(line),
+          timestamp: new Date(100 + i).toISOString(),
+        })),
+      ),
+    );
+    expect(await planClarifications(path, "codex", { startedAt: 100, endedAt: 104 }, 110)).toEqual([
+      { question: "QPROBE-COLOR\nRed\nBlue", answer: "Blue", ts: 103 },
+    ]);
+    expect(await planClarifications(path, "codex", { startedAt: 102, endedAt: null }, 110)).toEqual(
+      [],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an intervening user image clears a text question for both providers", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "plan-image-"));
+  const path = join(dir, "chat.jsonl");
+  try {
+    for (const provider of ["codex", "claude"] as const) {
+      const claude = provider === "claude";
+      writeFileSync(
+        path,
+        jsonl(
+          claude ? assistantText("Archive?") : codexMessage("assistant", "Archive?"),
+          claude
+            ? { ...userText(""), message: { content: [{ type: "image", source: {} }] } }
+            : codexUserItem("", TS, [{ type: "local_image" }]),
+          claude ? userText("Unrelated") : codexUserItem("Unrelated"),
+        ),
+      );
+      expect(
+        await planClarifications(path, provider, { startedAt: 1, endedAt: null }, Date.parse(TS)),
+      ).toEqual([]);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

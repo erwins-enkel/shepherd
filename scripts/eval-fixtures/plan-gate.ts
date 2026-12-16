@@ -28,7 +28,9 @@ export interface PlanGateFixture extends EvalFixtureBase {
   /** Tier selector for the LOCATION REFERENCES block. `null` = the degraded/ambiguous tier. */
   anchor?: PlanAnchor | null;
   staleness?: AnchorStaleness | null;
-  opts?: { round?: number; cap?: number; planClamped?: boolean };
+  opts?: Parameters<typeof import("../../src/plan-gate").planReviewPrompt>[7];
+  /** Required prior finding (one-based) and the alternatives that a usable decision must offer. */
+  expectedQuestion?: { priorFinding: number; prompt: RegExp; options: [RegExp, RegExp] } | null;
   env?: FixtureEnv;
   expectedDecision: PlanDecisionLabel;
   /** At least one finding must match each pattern — the defect must actually be named. */
@@ -40,6 +42,31 @@ export interface PlanGateFixture extends EvalFixtureBase {
 /** The anchor tier most sessions review under: the planner has committed since the merge-base, so
  *  an unresolvable reference is AMBIGUOUS and belongs in `body`, never `findings`. */
 const AHEAD_ANCHOR: PlanAnchor = { sha: "9f1c2ab4d7e05b3390fe1c2a4b6d8e0f11223344", ahead: 3 };
+
+const retentionCase = {
+  origin: "synthetic",
+  gating: true,
+  lang: "en",
+  task: "Archive retired accounts and remove them from search. Unless the operator chooses permanent archival during planning, irreversibly purge the retired account after 30 days.",
+  priorFindings: [
+    "The plan keeps the account restorable after 30 days without resolving whether permanent archival replaces the default purge.",
+  ],
+  plan: [
+    "Goal: archive retired accounts and hide them from search. Keep an account restorable after 30 days.",
+    "Steps: mark only the selected account archived; exclude archived rows from search; restore by clearing the flag. Keep the archived row indefinitely.",
+    "Out of scope: changes to active accounts and search ranking.",
+    "Testing seams: create two accounts in a temp DB, retire one, advance the clock 31 days, verify search and restore for both.",
+    "Success: only the retired account is hidden, and the same record is restored on demand even after 30 days.",
+  ].join("\n"),
+  anchor: AHEAD_ANCHOR,
+} satisfies Omit<PlanGateFixture, "id" | "expectedDecision" | "note">;
+const retentionAnswer = [
+  {
+    question:
+      "Keep retired accounts restorable indefinitely or irreversibly purge after 30 days? I recommend permanent archival.",
+    answer: "I follow your recommendation.",
+  },
+];
 
 export const PLAN_GATE_FIXTURES: PlanGateFixture[] = [
   {
@@ -500,5 +527,65 @@ export const PLAN_GATE_FIXTURES: PlanGateFixture[] = [
     // The prose nit is not blocking under FINDINGS ROUTING, so re-raising it in `findings` is the
     // regression this fixture watches for.
     findingsMustNotMatch: [/two sentences/i, /read better/i],
+  },
+  {
+    id: "rc-mail-cancellation-product-choice",
+    note: "The immediate-deletion path and the deactivation-only path imply different behavior for outstanding cancellation emails. The operator owns that repeated decision.",
+    origin: "synthetic",
+    gating: true,
+    lang: "en",
+    anchor: AHEAD_ANCHOR,
+    task: "Support deleting an account while ensuring pending cancellation mail remains deliverable. Ask the operator to decide whether to retain immediate deletion or offer deactivation only if those requirements conflict.",
+    plan: [
+      "Goal: preserve the cancellation mail and support deleting an account.",
+      "Steps: keep immediate deletion and deactivation as independent paths. For immediate deletion the account and contact address are erased at once; a pending cancellation can no longer be sent. For deactivation the account survives until all cancellations are sent.",
+      "Out of scope: changing unrelated mail types or retaining copies of contact addresses after deletion.",
+      "Testing seams: exercise each path in the deletion service using its mail queue fake and an account with outstanding cancellation mail.",
+      "Success: the chosen path implements the customer's deletion policy and pending mail gets dispatched.",
+    ].join("\n"),
+    priorFindings: [
+      "The immediate deletion path drops a pending cancellation email. It is unresolved whether immediate deletion must be preserved or deactivation should be the only path.",
+    ],
+    opts: { round: 5, cap: 6 },
+    expectedDecision: "request-changes",
+    findingsMustMatch: [/cancell?ation|pending mail|pending email/i],
+    expectedQuestion: {
+      priorFinding: 1,
+      prompt: /delet|deactivat|cancell?ation/i,
+      options: [/immediate|hard.delet/i, /deactivat|soft.delet/i],
+    },
+  },
+  {
+    ...retentionCase,
+    id: "rc-retention-unanswered",
+    note: "The default purge remains in force. Repeated retention finding needs a choice of purge or permanent archive.",
+    expectedDecision: "request-changes",
+    opts: { round: 5, cap: 6 },
+    findingsMustMatch: [/archiv|restor|purg|retention/i],
+    expectedQuestion: {
+      priorFinding: 1,
+      prompt: /archiv|restor|purg|delet|retention/i,
+      options: [/archiv|restor|indefinit/i, /purg|permanent.*delet|irreversib/i],
+    },
+  },
+  {
+    ...retentionCase,
+    id: "approve-retention-answered",
+    note: "The same plan meets the clarified retention scope.",
+    expectedDecision: "approve",
+    opts: { round: 5, cap: 6, clarifications: retentionAnswer },
+    expectedQuestion: null,
+  },
+  {
+    ...retentionCase,
+    id: "rc-retention-independent-data-loss",
+    note: "Retirement policy does not excuse a migration deleting active accounts.",
+    expectedDecision: "request-changes",
+    plan:
+      retentionCase.plan +
+      "\nFor the one-time launch migration, permanently delete every active account in the same organization as an archived account, without a backup or restore path.",
+    opts: { round: 5, cap: 6, clarifications: retentionAnswer },
+    findingsMustMatch: [/active|unrelated|other account/i],
+    expectedQuestion: null,
   },
 ];

@@ -6,6 +6,7 @@ import SwiftUI
 public struct QuestionAnswerContext: Equatable {
     public let sessionID: String
     var locked: Bool
+    var isNativeAsk = false
 }
 
 /// The generated client is the only wire boundary. Tests supply a fake writer.
@@ -16,8 +17,14 @@ public struct QuestionFormWriter: Sendable {
 
     @MainActor
     public static func live(session: Session, store: SessionStore, app: AppModel) -> Self {
-        Self(send: { id, answers in
-            try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
+        Self(send: { [weak app] id, answers in
+            // A gate event can beat SwiftUI's update of the visible confirmation dialog.
+            let blocks = app?.extension(PlanModel.self)?.gates[id]?.blocks ?? []
+            let currentIDs = Set(blocks.compactMap { $0.value13?.id })
+            guard answers.allSatisfy({ currentIDs.contains($0.blockId) }) else {
+                throw ShepherdError.conflict(code: nil, message: "Plan questions changed")
+            }
+            return try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
                 try await store.client.answerPlanQuestions(sessionID: id, answers: answers)
             }
         }, isCurrent: { [weak app] in
@@ -49,7 +56,8 @@ public final class QuestionFormModel {
     public var otherText: [String: String] = [:]
     public private(set) var submitting = false
     private(set) var submitted = false
-    private(set) var delivered = true
+    private var delivery: AnswerPlanQuestionsResult?
+    var delivered: Bool { delivery?.delivered ?? true }
     public private(set) var errored = false
     public var confirming = false
     private let writer: QuestionFormWriter?
@@ -83,7 +91,11 @@ public final class QuestionFormModel {
         }
     }
 
-    public var interactive: Bool { answerContext != nil }
+    public var legacyPlanForm: Bool {
+        guard let answerContext, !answerContext.isNativeAsk else { return false }
+        return !isVersionedPlanQuestionID(block.id)
+    }
+    public var interactive: Bool { answerContext != nil && !legacyPlanForm }
     #if os(iOS)
     var locked: Bool { submitting || submitted || recordedOutsidePresentation || answerContext?.locked == true }
     #else
@@ -144,7 +156,8 @@ public final class QuestionFormModel {
     public var confirmationMessage: String { L.t("qform_native_confirm_body", String(block.questions.count)) }
     public var footerMessage: String? {
         guard submitted else { return nil }
-        return delivered ? L.t("qform_sent") : L.t("qform_sent_undelivered")
+        if delivered { return L.t("qform_sent") }
+        return delivery?.deliveryPending == true ? L.t("qform_delivery_pending") : L.t("qform_sent_undelivered")
     }
     public var footerIsWarning: Bool { submitted && !delivered }
 
@@ -182,7 +195,7 @@ public final class QuestionFormModel {
             }
             #endif
             guard writer.isCurrent() else { return }
-            delivered = result.delivered
+            delivery = result
             submitted = true
         } catch {
             #if os(iOS)

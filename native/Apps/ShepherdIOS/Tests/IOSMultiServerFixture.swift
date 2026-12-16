@@ -21,6 +21,10 @@ final class IOSMultiServerFixtureTransport: URLProtocol, @unchecked Sendable {
     static func setUnavailable(_ value: Bool, for url: URL) {
         unavailable.withLock { if value { $0.insert(url.host() ?? "") } else { $0.remove(url.host() ?? "") } }
     }
+    private static let nextSettingsFailures = Mutex<Set<String>>([])
+    static func failNextSettingsRead(at url: URL) {
+        _ = nextSettingsFailures.withLock { $0.insert(url.host() ?? "") }
+    }
     private static let snapshots = Mutex<[String: [Session]]>([:])
     private static let repos = Mutex<[String: String]>([:])
     private static let settings = Mutex<[String: String]>([:])
@@ -65,6 +69,10 @@ final class IOSMultiServerFixtureTransport: URLProtocol, @unchecked Sendable {
         if Self.blockedLists.withLock({ $0.contains(url.host() ?? "") }),
            ["/api/recaps", "/api/sessions/done", "/api/sessions/archived", "/api/up-next"].contains(url.path) { return }
         if Self.hanging.withLock({ $0.contains(url.host() ?? "") }) { return }
+        if url.path == "/api/settings", Self.nextSettingsFailures.withLock({ $0.remove(url.host() ?? "") != nil }) {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
         if Self.unavailable.withLock({ $0.contains(url.host() ?? "") }) {
             client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
             return

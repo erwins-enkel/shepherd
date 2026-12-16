@@ -3,7 +3,7 @@ import ShepherdKit
 
 extension QuestionAnswerContext {
     public func lockedForIOS(_ locked: Bool) -> Self {
-        Self(sessionID: sessionID, locked: self.locked || locked)
+        Self(sessionID: sessionID, locked: self.locked || locked, isNativeAsk: isNativeAsk)
     }
 }
 

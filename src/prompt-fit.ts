@@ -127,6 +127,16 @@ export function clampList(items: string[], keepCount: number, noun = "items"): s
 
 // ── the ladder ────────────────────────────────────────────────────────────────
 
+export interface ClarificationPair {
+  question: string;
+  answer: string;
+}
+
+export interface ClarificationSlice {
+  pairs: readonly ClarificationPair[];
+  omitted: number;
+}
+
 export type ClampSpec =
   | {
       id: string;
@@ -136,9 +146,10 @@ export type ClampSpec =
       /** Refuse rather than retain fewer than this many bytes (usefulness floor). */
       minUseful?: number;
     }
-  | { id: string; kind: "list"; items: string[]; noun?: string };
+  | { id: string; kind: "list"; items: string[]; noun?: string }
+  | { id: string; kind: "clarifications"; pairs: readonly ClarificationPair[] };
 
-export type ClampValue = string | string[];
+export type ClampValue = string | string[] | ClarificationSlice;
 export type ClampValues = Record<string, ClampValue>;
 
 /** What a single clamp did — carried to the log line and the operator-facing notice, so a
@@ -173,9 +184,32 @@ export function describeClamps(clamps: ClampRecord[]): string {
 }
 
 function valueBytes(v: ClampValue): number {
+  if (typeof v !== "string" && !Array.isArray(v))
+    return v.pairs.reduce(
+      (n, p) => n + Buffer.byteLength(p.question) + Buffer.byteLength(p.answer),
+      0,
+    );
   return Array.isArray(v)
     ? v.reduce((n, s) => n + Buffer.byteLength(s, "utf8"), 0)
     : Buffer.byteLength(v, "utf8");
+}
+
+function fullBlock(spec: ClampSpec): ClampValue {
+  if (spec.kind === "clarifications") return { pairs: spec.pairs, omitted: 0 };
+  return spec.kind === "text" ? spec.text : spec.items;
+}
+
+function retainedBlock(spec: ClampSpec, count: number): ClampValue {
+  switch (spec.kind) {
+    case "text":
+      return clampBlock(spec.text, count, spec.mode);
+    case "list":
+      return clampList(spec.items, count, spec.noun);
+    case "clarifications": {
+      const omitted = spec.pairs.length - count;
+      return { pairs: spec.pairs.slice(omitted), omitted };
+    }
+  }
 }
 
 /**
@@ -200,7 +234,7 @@ export function fitAssembledPrompt(args: {
   const { budget, specs, compose, measure } = args;
 
   const values: ClampValues = {};
-  for (const spec of specs) values[spec.id] = spec.kind === "text" ? spec.text : spec.items;
+  for (const spec of specs) values[spec.id] = fullBlock(spec);
 
   let prompt = compose(values);
   let measured = measure(prompt);
@@ -229,6 +263,16 @@ export function fitAssembledPrompt(args: {
   // search only ever lands there via shrinkSpec's best-effort branch, which flags it.
   if (usefulnessBound) return refuse(true, measured, budget);
   return { ok: true, prompt, clamps };
+}
+
+/** The floor is known to fit. Find the largest retained size that still fits. */
+function largestRetainedSize(low: number, high: number, fits: (n: number) => boolean): number {
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (fits(mid)) low = mid;
+    else high = mid - 1;
+  }
+  return low;
 }
 
 /** Fit ONE block as small as it needs to be and no smaller, or report that it cannot help.
@@ -260,28 +304,21 @@ function shrinkSpec(
   const floorTermination = spec.kind === "text" ? MIN_CLAMP_KEEP : 0;
   const floorUseful = spec.kind === "text" ? (spec.minUseful ?? 0) : 0;
   const lo = Math.max(floorTermination, floorUseful);
-  const hi = spec.kind === "text" ? fromBytes : spec.items.length;
+  const hi =
+    spec.kind === "text"
+      ? fromBytes
+      : spec.kind === "clarifications"
+        ? spec.pairs.length
+        : spec.items.length;
   if (hi <= lo) return null; // nothing this block can give up
 
-  const render = (n: number): ClampValue =>
-    spec.kind === "text"
-      ? clampBlock(spec.text, n, spec.mode)
-      : clampList(spec.items, n, spec.noun);
-  const measureAt = (n: number): number => measure(compose({ ...values, [spec.id]: render(n) }));
+  const render = (n: number) => retainedBlock(spec, n);
+  const fits = (n: number): boolean =>
+    measure(compose({ ...values, [spec.id]: render(n) })) <= budget;
 
-  // Does even the floor fit? If not, take the floor (best effort) and let the caller move on.
-  const floorFits = measureAt(lo) <= budget;
-  let best = lo;
-  if (floorFits) {
-    let low = lo;
-    let high = hi;
-    while (low < high) {
-      const mid = Math.ceil((low + high) / 2);
-      if (measureAt(mid) <= budget) low = mid;
-      else high = mid - 1;
-    }
-    best = low;
-  }
+  // If even the floor doesn't fit, take it (best effort) and let the next block absorb the rest.
+  const floorFits = fits(lo);
+  const best = floorFits ? largestRetainedSize(lo, hi, fits) : lo;
 
   const candidate = render(best);
   const prompt = compose({ ...values, [spec.id]: candidate });
@@ -299,7 +336,7 @@ function shrinkSpec(
       id: spec.id,
       fromBytes,
       toBytes: valueBytes(candidate),
-      ...(spec.kind === "list" ? { droppedItems: spec.items.length - best } : {}),
+      ...(spec.kind !== "text" ? { droppedItems: hi - best } : {}),
     },
   };
 }

@@ -1712,6 +1712,8 @@ export const KEYS_PLAN: readonly string[] = [
   "qform_native_confirm_body",
   "qform_sent",
   "qform_sent_undelivered",
+  "qform_delivery_pending",
+  "qform_legacy_terminal",
   "qform_submit",
   "qform_submit_error",
   "qform_submitting",

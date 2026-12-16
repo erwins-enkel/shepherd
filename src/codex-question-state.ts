@@ -23,6 +23,7 @@ export interface CodexRecordedAnswer {
 interface Request {
   id: string;
   mode: "sync" | "async";
+  askedAt: number;
   questions: AskQuestion[];
   nativeIds: string[];
   answers: Map<number, Pick<CodexRecordedAnswer, "answer" | "ts">>;
@@ -137,7 +138,7 @@ export class CodexQuestionState {
     if (p.type !== "item_completed") return;
     const item = object(p.item);
     if (item?.type === "AgentMessage" && item.delivery === "async")
-      this.add(item.id, item.questions, "async");
+      this.add(item.id, item.questions, "async", ts);
     if (item?.type === "UserMessage") this.userContent(item.content, ts);
   }
 
@@ -149,7 +150,7 @@ export class CodexQuestionState {
           : p.name === "request_user_input"
             ? "sync"
             : null;
-      if (mode) this.add(p.call_id, object(json(p.arguments))?.questions, mode);
+      if (mode) this.add(p.call_id, object(json(p.arguments))?.questions, mode, ts);
     } else if (p.type === "function_call_output" && typeof p.call_id === "string") {
       this.syncReply(p.call_id, p.output, ts);
     } else if (p.type === "message" && p.role === "user") this.userContent(p.content, ts);
@@ -258,10 +259,11 @@ export class CodexQuestionState {
     r.closed = true; // a native sync result, including cancellation, ends its dialog
   }
 
-  private add(id: unknown, input: unknown, mode: Request["mode"]): void {
+  private add(id: unknown, input: unknown, mode: Request["mode"], askedAt: number): void {
     if (typeof id !== "string" || !id || this.requests.has(id)) return;
     const parsed = parseQuestions(input, mode);
-    if (parsed) this.requests.set(id, { id, mode, ...parsed, answers: new Map(), closed: false });
+    if (parsed)
+      this.requests.set(id, { id, mode, askedAt, ...parsed, answers: new Map(), closed: false });
   }
 
   private userContent(content: unknown, ts: number): void {
@@ -308,6 +310,18 @@ export class CodexQuestionState {
         ...answer,
       })),
     );
+  }
+
+  hasRequest(id: string): boolean {
+    return this.requests.has(id);
+  }
+
+  /** For review evidence, both sides of the exchange must belong to the same planning phase. */
+  answeredDialogs() {
+    return this.answered().map((a) => {
+      const request = this.requests.get(a.id)!;
+      return { ...a, askedAt: request.askedAt, options: request.questions[a.index]!.options };
+    });
   }
 
   candidates(): CodexAsk[] {

@@ -2808,6 +2808,11 @@ describe("UnitRow mirrored session (#2762)", () => {
     const taskId = page.getByRole("button", {
       name: m.taskid_button_title({ desig: "MacBook · TASK-07" }),
     });
+    // A pointer over the machine badge opens its tooltip across the designation.
+    await page.getByRole("img", { name: m.remote_runs_on({ machine: "MacBook" }) }).hover();
+    await expect.element(page.getByRole("tooltip")).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector(".status-tip:popover-open")).toBeNull();
     await taskId.click();
     await expect
       .element(page.getByRole("menuitem", { name: m.taskid_recommend_opus() }))

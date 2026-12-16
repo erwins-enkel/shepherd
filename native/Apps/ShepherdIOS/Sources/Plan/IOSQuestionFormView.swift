@@ -27,7 +27,9 @@ struct IOSQuestionFormView: View {
                     input(question).disabled(model.inputsDisabled)
                 }
             }
-            if let message = model.footerMessage {
+            if model.legacyPlanForm {
+                Text(verbatim: L.t("qform_legacy_terminal")).foregroundStyle(SessionListStyle.muted)
+            } else if let message = model.footerMessage {
                 Label(message, systemImage: model.footerIsWarning ? "exclamationmark.triangle" : "checkmark.circle")
                     .foregroundStyle(model.footerIsWarning ? SessionListStyle.amber : SessionListStyle.muted)
                     .accessibilityIdentifier("question-form-sent")

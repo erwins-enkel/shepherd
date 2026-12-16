@@ -131,7 +131,7 @@ public final class AskAnswerFlow {
     public func form(sessionID: String, ask: PendingAsk) -> QuestionFormModel {
         if let form = forms[ask.toolUseId] { return form }
         let form = QuestionFormModel(block: AskForm.block(ask),
-            answerContext: QuestionAnswerContext(sessionID: sessionID, locked: false), writer: nil,
+            answerContext: QuestionAnswerContext(sessionID: sessionID, locked: false, isNativeAsk: true), writer: nil,
             otherQuestionIDs: AskForm.otherQuestionIDs(ask), requiresMultiChoice: true)
         forms[ask.toolUseId] = form
         return form

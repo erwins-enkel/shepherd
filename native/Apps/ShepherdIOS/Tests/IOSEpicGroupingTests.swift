@@ -80,24 +80,27 @@ final class IOSEpicGroupingTests: XCTestCase {
     }
 
     func testRemoteEpicsSubscribeAtStartAndReloadAfterConnectionReturnsLive() async throws {
-        URLProtocol.registerClass(IOSMultiServerFixtureTransport.self)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [IOSMultiServerFixtureTransport.self]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
         let launch = try IOSLaunchEnvironment(configuration: .init(isIsolated: true))
         let app = launch.makeModel()
         let profile = ServerProfile(name: "events", baseURL: URL(string: "https://remote-epic-events.multi.fixture.invalid")!,
             mode: .remote, credentialKey: "remote-epic-events")
         try launch.credentials.save(.init(token: "fixture", tokenId: "fixture"), for: profile.credentialKey)
         IOSMultiServerFixtureTransport.set([], for: profile.baseURL)
-        let client = try ShepherdClient(profile: profile, credentials: launch.credentials, requestAttempts: 1)
+        let client = try ShepherdClient(profile: profile, credentials: launch.credentials, urlSession: session, requestAttempts: 1)
         let store = SessionStore(client: client)
         let epic = try remoteEpic(), next = try remoteEpic(parent: 300)
         var reads = 0
         var loaded = [epic]
         let model = IOSRemoteEpics(store: store, app: app, read: { reads += 1; return loaded })
         defer { model.teardown(); store.stop() }
-        func settle(_ condition: () -> Bool) async {
+        func settle(file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async {
             let deadline = ContinuousClock.now.advanced(by: .seconds(5))
-            while !condition(), ContinuousClock.now < deadline { await Task.yield() }
-            XCTAssertTrue(condition())
+            while !condition(), ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertTrue(condition(), file: file, line: line)
         }
         await settle { model.epics.count == 1 }
         let bootstrapReads = reads
@@ -109,12 +112,14 @@ final class IOSEpicGroupingTests: XCTestCase {
         await settle { model.epics.first?.epic.parentIssueNumber == 300 }
         let beforeReconnect = reads
         loaded = []
-        IOSMultiServerFixtureTransport.setUnavailable(true, for: profile.baseURL)
-        defer { IOSMultiServerFixtureTransport.setUnavailable(false, for: profile.baseURL) }
-        let reconnect = Task { await store.start() }
-        await settle { if case .offline = store.connection { return true }; return false }
-        IOSMultiServerFixtureTransport.setUnavailable(false, for: profile.baseURL)
-        await reconnect.value
+        func settingsReads() -> Int {
+            IOSMultiServerFixtureTransport.requests(at: profile.baseURL).filter { $0 == "/api/settings" }.count
+        }
+        let beforeFailure = settingsReads()
+        IOSMultiServerFixtureTransport.failNextSettingsRead(at: profile.baseURL)
+        await store.start()
+        XCTAssertEqual(settingsReads() - beforeFailure, 2, "The failed bootstrap must retry before the store returns live")
+        XCTAssertEqual(store.connection, .live)
         await settle { reads > beforeReconnect && model.epics.isEmpty }
         // A transport failure/retry leaves the same event tap alive.
         store.apply(.unknown(name: "remote:epics", payload: try JSONEncoder().encode(

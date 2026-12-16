@@ -15,6 +15,7 @@ import {
 } from "../src/herdr";
 import { setDetectedHerdrVersion } from "../src/herdr-capabilities";
 import { SpawnCanceled } from "../src/spawn-progress";
+import { assertDecisionHandoffRefused } from "./helpers/plan-decision-service";
 import { readTypedScript } from "./helpers/spawn-script";
 
 // ── captured 0.7.5 (protocol 17) reply fixtures ──────────────────────────────
@@ -770,4 +771,42 @@ test("stop (0.7.5): closes the recorded tab of a started agent", async () => {
   calls.length = 0;
   await d.stop("term_075");
   expect(calls.some((c) => c[0] === "tab" && c[1] === "close" && c[2] === "t_075")).toBe(true);
+});
+
+test.each(["takeover", "replace", "empty"] as const)(
+  "guarded CLI handoff rolls back its own prepared tab and script after %s",
+  async (change) => {
+    const { d, calls } = mkDriver(route);
+    await assertDecisionHandoffRefused(d, scratch, change);
+    expect(
+      calls.filter(
+        ([kind, op]) => kind === "pane" && ["run", "send-text", "send-keys"].includes(op!),
+      ),
+    ).toEqual([]);
+    expect(calls.filter(([kind, op]) => kind === "tab" && op === "close")).toEqual([
+      ["tab", "close", "t_075"],
+    ]);
+  },
+);
+
+test("pane run propagates E2BIG without retry", async () => {
+  const { d, calls } = mkDriver((args) => {
+    if (args[0] === "pane" && args[1] === "run")
+      throw Object.assign(new Error("too large"), { code: "E2BIG" });
+    return route(args);
+  });
+  await expect(d.start("planner", "/wt/a", ["codex"])).rejects.toMatchObject({
+    name: "OversizedArgvError",
+  });
+  expect(calls.filter(([kind, op]) => kind === "pane" && op === "run")).toHaveLength(1);
+});
+
+test("legacy CLI refuses an unreserved plan decision before agent start or squatter eviction", async () => {
+  setDetectedHerdrVersion("0.7.4");
+  const { d, calls } = mkDriver(route);
+  await assertDecisionHandoffRefused(d, null, "empty");
+  expect(calls.filter(([kind, op]) => kind === "agent" && op === "start")).toEqual([]);
+  expect(calls.filter(([kind, op]) => kind === "tab" && op === "close")).toEqual([
+    ["tab", "close", "t_075"],
+  ]);
 });

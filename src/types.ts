@@ -1035,6 +1035,9 @@ export interface SpawnNotice {
 }
 
 export interface PlanGate {
+  reviewIdentity?: import("./plan-decision-store").PlanReviewIdentity;
+  manualDelivery?: { id: string; threadId: string; text: string };
+  decisionDelivery?: { id: string; threadId: string; status: "uncertain" };
   sessionId: string;
   planHash: string; // sha256 of the reviewed plan text; dedups re-reviews of an unchanged plan on the auto-path (the manual force path bypasses that dedupe)
   decision: PlanDecision;
@@ -1405,6 +1408,8 @@ export interface ReviewerSpawnRow {
   /** `plan_gate` only: hash of the plan text the reviewer was given (#4160). Restart adoption
    *  stamps the verdict on this, not on the live plan. NULL for other kinds and legacy rows. */
   reviewedPlanHash?: string | null;
+  planSnapshot?: string | null;
+  planQuestionApplied?: number;
 }
 
 /** Terminal state of one reviewer run. `review` kinds resolve to clean/changes_requested/error;

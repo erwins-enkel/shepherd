@@ -7,9 +7,9 @@ import {
   herdrSpawnSupported,
   herdrUsesExternalRegistrationSpawn,
 } from "./herdr-capabilities";
-import { posixShellJoin, oversizedFromArgv } from "./argv-limit";
+import { posixShellJoin, oversizedFromArgv, isArgvTooLarge } from "./argv-limit";
 import { maintenance } from "./maintenance";
-import { spawnCommandLine } from "./spawn-script";
+import { prepareSpawnScript } from "./spawn-script";
 import { compileCacheDir, agentTmpDir } from "./tmp-sweep";
 import { claudeSpawnPinned } from "./mise-claude";
 import { agentScopeEnabled, agentScopePrefix } from "./agent-scope";
@@ -1007,6 +1007,37 @@ export async function stopViaRecordedTab(
   );
 }
 
+/** A plan decision may start only under native thread ownership covering every starter (including
+ * independent Codex clients), from the final check through takeover by the child. A capable
+ * driver rechecks process exit under that reservation, calls begin() and hands off atomically
+ * with the gate comparison. It must not issue an unguarded write or retry. */
+export interface PlanDecisionStartGuard {
+  threadId: string;
+  check(): Promise<"current" | "manual" | "stale">;
+  begin(): boolean;
+}
+
+export class PlanDecisionStartRefused extends Error {
+  constructor(readonly result: "manual" | "stale") {
+    super(`Cannot start plan decision: ${result}`);
+  }
+}
+
+/** Current CLI and socket protocols have no native thread reservation. Even positive evidence
+ * of a previous exit can go stale while the workspace, tab and script are being prepared. */
+export async function refuseUnreservedPlanDecision(guard: PlanDecisionStartGuard): Promise<never> {
+  const state = await guard.check();
+  throw new PlanDecisionStartRefused(state === "stale" ? "stale" : "manual");
+}
+
+export type GuardedPlanDecisionStart = (
+  name: string,
+  cwd: string,
+  argv: string[],
+  env: Record<string, string>,
+  opts: HerdrStartOptions & { planDecision: PlanDecisionStartGuard },
+) => Promise<HerdrAgent>;
+
 /**
  * Per-spawn options for `start()`.
  *
@@ -1018,6 +1049,7 @@ export async function stopViaRecordedTab(
 export interface HerdrStartOptions {
   signal?: AbortSignal;
   unsetEnv?: readonly string[];
+  planDecision?: PlanDecisionStartGuard;
 }
 
 /**
@@ -1026,6 +1058,14 @@ export interface HerdrStartOptions {
  * callers keep using `Pick<HerdrDriver, …>` today; nothing about them changes.
  */
 export interface IHerdrDriver {
+  /** Positive exit evidence for this exact native thread and process instance. Drivers with
+   * only foreground names, pane snapshots or an empty agent list leave this absent. */
+  planDecisionProcessEnded?(
+    sessionId: string,
+    threadId: string,
+    terminalId: string,
+  ): Promise<boolean>;
+  startPlanDecision?: GuardedPlanDecisionStart;
   /** Every live agent (`agent list`). The read surface is async-only (#3127): a blocking read
    *  stalls Bun's single loop for as long as herdr takes to answer. */
   listAsync(): Promise<HerdrAgent[]>;
@@ -1328,6 +1368,8 @@ export class HerdrDriver implements IHerdrDriver {
     );
   }
 
+  readonly startPlanDecision: GuardedPlanDecisionStart = this.start;
+
   /**
    * Create a dedicated full-width tab for one agent and return its id + root pane id. Shared by both
    * spawn paths (the ≤0.7.4 `agent start` split and the 0.7.5 `pane run`). Each agent gets its OWN
@@ -1387,7 +1429,7 @@ export class HerdrDriver implements IHerdrDriver {
       if (!paneId) throw new Error(`herdr: tab create returned no root pane for ${name}`);
       recordPowerPane(paneId);
       const wrapped = buildWrappedArgv(argv, env, opts?.unsetEnv);
-      await this.runInReadyPane(paneId, wrapped);
+      await this.runInReadyPane(paneId, wrapped, opts?.planDecision);
       // Second defined checkpoint. It matters most for the SANDBOXED branch below, which resolves
       // through a quick registration rather than a poll loop and would otherwise hand back a live
       // agent for a spawn the operator already cancelled. Throwing here lands in the catch, which
@@ -1487,7 +1529,11 @@ export class HerdrDriver implements IHerdrDriver {
    * rejects before executing, so a retry never double-launches. CLI quirk: the `pane_id` positional
    * precedes any flags — here it precedes the command argv.
    */
-  private async runInReadyPane(paneId: string, wrapped: string[]): Promise<void> {
+  private async runInReadyPane(
+    paneId: string,
+    wrapped: string[],
+    guard?: PlanDecisionStartGuard,
+  ): Promise<void> {
     // herdr's `pane run` TYPES the command into the pane's interactive shell (it does not execvp the
     // argv). Two consequences, both handled by `spawnCommandLine`:
     //  - a raw multi-arg spread (`...wrapped`) would be space-joined UNQUOTED, shattering any element
@@ -1498,7 +1544,9 @@ export class HerdrDriver implements IHerdrDriver {
     // So the argv goes into a throwaway script and only `sh '<path>'` is typed. Written ONCE, before
     // the retry loop: a rejected `pane run` never executed the script, so it is still on disk for the
     // next attempt (and self-deletes the moment it does run).
-    const cmdline = await spawnCommandLine(wrapped);
+    const script = await prepareSpawnScript(wrapped);
+    if (guard) await refuseUnreservedPlanDecision(guard).finally(script.discard);
+    const cmdline = script.command;
     const MAX_ATTEMPTS = 3;
     let lastErr: unknown;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -1506,6 +1554,7 @@ export class HerdrDriver implements IHerdrDriver {
         await this.asyncRunner(["pane", "run", paneId, cmdline]);
         return;
       } catch (err) {
+        if (isArgvTooLarge(err)) throw oversizedFromArgv(err, wrapped) ?? err;
         lastErr = err;
       }
     }
@@ -1600,6 +1649,7 @@ export class HerdrDriver implements IHerdrDriver {
       // name), then retry. Bounded at 3 total attempts.
       // Capture the authoritative handle before root-pane cleanup: a fast role can already be
       // absent from agent.list, and closing the remaining shell pane can remove the whole tab.
+      if (opts?.planDecision) await refuseUnreservedPlanDecision(opts.planDecision);
       const agent = await this.startAgentWithCollisionRetry(name, tabId, cwd, wrapped);
       // Retain the authoritative spawn handle (#1852): the tab exists and is ours even
       // if the process inside dies before it ever appears in `agent list`.

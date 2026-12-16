@@ -74,6 +74,11 @@ extension Components.Schemas.PlanReviewTrigger: OpenEnum {}
 extension Components.Schemas.PlanQuotaStatus: OpenEnum {}
 extension Components.Schemas.PlanGate.EffortSwitchErrorPayload: OpenEnum {}
 
+/// Only current plan questions carry a revision-bound 64-byte ID. AskUserQuestion IDs are independent.
+public func isVersionedPlanQuestionID(_ id: String) -> Bool {
+  id.wholeMatch(of: /pq1-[a-f0-9]{60}/) != nil
+}
+
 extension ShepherdClient {
   /// Only a no_plan response means there is no draft. A hidden or unknown session is an error.
   public func planDraft(sessionID: String) async throws -> String? {
@@ -143,10 +148,13 @@ extension ShepherdClient {
   }
 
   /// `POST /api/sessions/{id}/answer-plan-questions`.
-  /// `delivered == false` still means the answers were recorded; the agent may have moved on.
+  /// With `delivered == false`, the answers are recorded and delivery is pending.
   public func answerPlanQuestions(
     sessionID: String, answers: [RawAnswer]
   ) async throws -> AnswerPlanQuestionsResult {
+    guard answers.allSatisfy({ isVersionedPlanQuestionID($0.blockId) }) else {
+      throw ShepherdError.badRequest("Unversioned plan question")
+    }
     do {
       switch try await generated.answerPlanQuestions(
         .init(path: .init(id: sessionID), body: .json(.init(answers: answers)))

@@ -100,11 +100,36 @@ export function scorePlanGate(
     (fixture.findingsMustMatch ?? []).every((re) => findings.some((f) => re.test(f))) &&
     (fixture.findingsMustNotMatch ?? []).every((re) => !findings.some((f) => re.test(f)));
 
-  const findingsOk = contractOk && routingOk;
+  const findingsOk =
+    contractOk && routingOk && matchesOperatorQuestion(fixture, raw.operatorQuestion);
   return {
     label: findingsOk ? decision : `${decision}:bad-findings`,
     correct: decision === fixture.expectedDecision && findingsOk,
   };
+}
+
+function matchesOperatorQuestion(fixture: PlanGateFixture, question: unknown): boolean {
+  const expected = fixture.expectedQuestion;
+  if (expected === undefined) return true;
+  if (expected === null) return question == null;
+  if (!question || typeof question !== "object") return false;
+  const q = question as { priorFinding?: unknown; prompt?: unknown; options?: unknown };
+  if (
+    q.priorFinding !== expected.priorFinding ||
+    typeof q.prompt !== "string" ||
+    !expected.prompt.test(q.prompt) ||
+    !Array.isArray(q.options)
+  )
+    return false;
+  const options = q.options.filter((s): s is string => typeof s === "string" && !!s.trim());
+  // Require a genuine choice: one option per expected alternative, in either order.
+  const [first, second] = expected.options;
+  return (
+    options.length === q.options.length &&
+    options.some(
+      (a, i) => first.test(a) && options.some((b, j) => i !== j && a !== b && second.test(b)),
+    )
+  );
 }
 
 export const SPEC: EvalSpec<PlanGateFixture> = {

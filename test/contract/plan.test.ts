@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { PlanGateService } from "../../src/plan-gate";
+import type { PlanGate } from "../../src/types";
 import * as fx from "./plan-fixtures";
 import {
   bearer,
@@ -244,6 +246,35 @@ describe("keyed question answers (#4352)", () => {
 });
 
 describe("answer plan questions", () => {
+  let previousCache: ContractServer["deps"]["planGateCache"];
+  let previousGate: ContractServer["deps"]["planGate"];
+  beforeAll(() => {
+    previousCache = s.deps.planGateCache;
+    previousGate = s.deps.planGate;
+    const unexpected = () => {
+      throw new Error("plan question must not start a reviewer or planner");
+    };
+    const gate = new PlanGateService({
+      store: s.deps.store,
+      herdr: { start: unexpected, listAsync: async () => [], stop: unexpected },
+      worktree: { createDetached: unexpected, remove: unexpected, gitCommonDir: unexpected },
+      paneAlive: async () => true,
+      reply: async () => false,
+      resume: unexpected,
+      release: unexpected,
+      regate: unexpected,
+      onChange: () => {},
+    });
+    s.deps.planGateCache = { snapshot: () => gate.snapshot() };
+    s.deps.planGate = {
+      consider: (session, opts) => gate.consider(session, opts),
+      answerQuestions: (session, answers) => gate.answerQuestions(session, answers),
+    };
+  });
+  afterAll(() => {
+    s.deps.planGateCache = previousCache;
+    s.deps.planGate = previousGate;
+  });
   test("walks the whole guard ladder: 400, 404, 409, 409, 400, then 200", async () => {
     const id = await createSession("answer me");
 
@@ -279,9 +310,24 @@ describe("answer plan questions", () => {
     )) as { error: string };
     expect(none.error).toBe("no plan questions");
 
-    s.deps.store.putPlanGate({ ...fx.gate, sessionId: id });
+    const repo = s.deps.store.getRepoConfig(s.validRepo);
+    s.deps.store.setRepoConfig(s.validRepo, { ...repo, buildQueueEnabled: true });
+    s.deps.store.replaceBuildQueue(id, [{ title: "Implement" }]);
+    // The operator opened this unversioned snapshot before the server update.
+    s.deps.store.putPlanGate({ ...fx.gate, sessionId: id, answeredQuestionKeys: [] });
+    const answerPath = `/api/sessions/${id}/answer-plan-questions`;
+    const stale = await postJson(answerPath, {
+      answers: [{ blockId: "b5", questionId: "q1", optionIndices: [0] }],
+    });
+    expect(stale.status).toBe(409);
+    await validateResponse("POST", "/api/sessions/{id}/answer-plan-questions", stale);
+    expect(s.deps.store.getPlanGate(id)?.answeredQuestionKeys ?? []).toEqual([]);
+    const reopened = (await (await get("/api/plan-gates")).json()) as Record<string, PlanGate>;
+    const blockId = reopened[id]?.blocks?.find((block) => block.type === "question-form")?.id;
+    expect(blockId).toMatch(/^pq1-[a-f0-9]{60}$/);
+    // Installed clients echo the displayed ID in the existing {answers} payload.
     const unresolvable = await postJson(`/api/sessions/${id}/answer-plan-questions`, {
-      answers: [{ blockId: "b5", questionId: "q1", optionIndices: [99] }],
+      answers: [{ blockId, questionId: "q1", optionIndices: [99] }],
     });
     // An out-of-range single index is DROPPED by resolvePlanAnswers, leaving nothing resolved.
     expect(unresolvable.status).toBe(400);
@@ -289,9 +335,9 @@ describe("answer plan questions", () => {
 
     const ok = await postJson(`/api/sessions/${id}/answer-plan-questions`, {
       answers: [
-        { blockId: "b5", questionId: "q1", optionIndices: [0] },
-        { blockId: "b5", questionId: "q2", optionIndices: [] },
-        { blockId: "b5", questionId: "q3", text: "60 seconds" },
+        { blockId, questionId: "q1", optionIndices: [0] },
+        { blockId, questionId: "q2", optionIndices: [] },
+        { blockId, questionId: "q3", text: "60 seconds" },
       ],
     });
     expect(ok.status).toBe(200);
@@ -304,8 +350,48 @@ describe("answer plan questions", () => {
     expect(typeof result.delivered).toBe("boolean");
     // An EMPTY multi selection is a real answer ("none of these"), so its key is recorded.
     const merged = s.deps.store.getPlanGate(id);
-    expect(merged?.answeredQuestionKeys).toContain("b5 q2");
+    expect(merged?.answeredQuestionKeys).toContain(`${blockId} q2`);
+    expect(s.deps.store.get(id)?.planPhase).toBe("planning");
+    const queue = await (await get(`/api/sessions/${id}/queue`)).json();
+    expect(queue.approved).toBe(false);
+    s.deps.store.setRepoConfig(s.validRepo, repo);
   });
+});
+
+describe("uncertain plan delivery", () => {
+  test.each(["confirm", "retry"] as const)(
+    "%s validates the delivery ID and status",
+    async (action) => {
+      const id = await createSession("review the uncertain delivery");
+      const previous = s.deps.planGate;
+      const seen: string[] = [];
+      s.deps.planGate = {
+        consider: async () => "skipped",
+        resolveDelivery: async (target, deliveryId, decision) => {
+          seen.push(decision);
+          return target.id === id && deliveryId === "current";
+        },
+      };
+      const template = `/api/sessions/{id}/plan-delivery/${action}`;
+      const path = template.replace("{id}", id);
+      try {
+        for (const [url, body, auth, status] of [
+          [path, { id: "current" }, false, 401],
+          [path, {}, true, 400],
+          [template.replace("{id}", "missing"), { id: "current" }, true, 404],
+          [path, { id: "superseded" }, true, 409],
+          [path, { id: "current" }, true, 200],
+        ] as const) {
+          const response = await postJson(url, body, auth);
+          expect(response.status).toBe(status);
+          await validateResponse("POST", template, response);
+        }
+        expect(seen).toEqual([action, action]);
+      } finally {
+        s.deps.planGate = previous;
+      }
+    },
+  );
 });
 
 describe("review-plan and quota", () => {

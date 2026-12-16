@@ -1947,3 +1947,23 @@ test("a normal run is not refused by the pre-flight estimate", async () => {
   });
   expect(await runEval(testSpec(), ["--trials", "2", "--threshold", "1"], send)).toBe(EXIT.PASS);
 });
+
+test("the repeated product finding needs a referenced question with distinct alternatives", () => {
+  const fixture = PLAN_GATE_SPEC.fixtures.find((f) => f.id === "rc-retention-unanswered")!;
+  const verdict = { decision: "request-changes", findings: fixture.priorFindings };
+  const question = {
+    priorFinding: 1,
+    prompt: "Archive or purge?",
+    options: ["Archive indefinitely", "Purge after 30 days"],
+  };
+  expect(scorePlanGate(fixture, verdict).correct).toBe(false);
+  expect(scorePlanGate(fixture, { ...verdict, operatorQuestion: question }).correct).toBe(true);
+  for (const changes of [
+    { priorFinding: 2 },
+    { prompt: "" },
+    { options: ["Archive indefinitely", "Restore later"] },
+  ])
+    expect(
+      scorePlanGate(fixture, { ...verdict, operatorQuestion: { ...question, ...changes } }).correct,
+    ).toBe(false);
+});

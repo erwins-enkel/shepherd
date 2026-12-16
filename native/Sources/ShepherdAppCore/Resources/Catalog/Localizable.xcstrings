@@ -46323,6 +46323,23 @@
         }
       }
     },
+    "qform_delivery_pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antworten gespeichert. Die Zustellung an den Planer steht aus."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answers recorded. Delivery to the planner is pending."
+          }
+        }
+      }
+    },
     "qform_freeform_placeholder": {
       "extractionState": "manual",
       "localizations": {
@@ -46408,6 +46425,23 @@
         }
       }
     },
+    "qform_legacy_terminal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib die Frage und deine Antwort im Planerterminal ein."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the question and your answer in the planner terminal."
+          }
+        }
+      }
+    },
     "qform_native_confirm_body": {
       "comment": "%1$@ = count",
       "extractionState": "manual",
@@ -46483,13 +46517,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Planungsagent nicht erreichbar – er ist möglicherweise bereits weitergezogen."
+            "value": "Antworten gespeichert. Shepherd konnte sie dem Planer nicht zustellen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't reach the planning agent — it may have already moved on."
+            "value": "Answers recorded. Shepherd could not deliver them to the planner."
           }
         }
       }

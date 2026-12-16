@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createSession,
+  answerPlanQuestions,
   ApiError,
   resumeSession,
   resumeFailureMessage,
@@ -9,6 +10,7 @@ import {
   getCommands,
   getPlanDraft,
   releasePlanGate,
+  resolvePlanDelivery,
   approveBuildQueue,
   replySession,
   getUpNext,
@@ -17,6 +19,36 @@ import {
 vi.mock("#lib/auth.svelte.js", () => ({
   auth: { unauthenticated: false, checked: false },
 }));
+
+describe("answerPlanQuestions", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    [{ delivered: false }, false],
+    [{ delivered: false, deliveryPending: true }, true],
+  ] as const)("reads pending delivery from the server response %j", async (body, pending) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(body)),
+    );
+    const result = await answerPlanQuestions("s1", [
+      { blockId: "pq1-" + "a".repeat(60), questionId: "q", text: "answer" },
+    ]);
+    expect(result).toEqual({ delivered: false, deliveryPending: pending });
+  });
+
+  it.each(["legacy", "pq1-short", "pq1-" + "A".repeat(60), "pq1-" + "a".repeat(60) + "\n"])(
+    "does not send an unversioned plan form (%s)",
+    async (blockId) => {
+      const fetchMock = vi.fn(async () => Response.json({ delivered: true }));
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(
+        answerPlanQuestions("s1", [{ blockId, questionId: "q", text: "answer" }]),
+      ).rejects.toThrow();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+});
 
 describe("getPlanDraft", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -273,6 +305,12 @@ describe("mirrored plan requests", () => {
     await releasePlanGate("id", { owner });
     await approveBuildQueue("id", owner);
     await replySession("id", "plan only", { owner });
+    await answerPlanQuestions(
+      "id",
+      [{ blockId: "pq1-" + "a".repeat(60), questionId: "q", text: "yes" }],
+      owner,
+    );
+    await resolvePlanDelivery("id", "delivery", "confirm", owner);
     for (const [, init] of calls.mock.calls) {
       expect(new Headers(init.headers).get("x-shepherd-expected-host")).toBe("mac");
       expect(new Headers(init.headers).get("content-type")).toContain("application/json");

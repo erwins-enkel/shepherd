@@ -16,9 +16,9 @@ import { parseActivityObjects, readTranscriptTailAsync, type ActivityEntry } fro
 import { parseCodexActivityObjects } from "./codex-activity";
 import { stripCodexLaunchMarker } from "./codex-session-id";
 import { stripAssistantView } from "./operator-assistant-view";
-import { stat } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import { eachJsonlObject } from "./jsonl";
-import { transcriptSteer, type SteerKind } from "./steer-log";
+import { transcriptSteer, unwrapPasted, type SteerKind } from "./steer-log";
 import type { PendingAsk } from "./ask-user-question";
 import type { AgentProvider, SessionStatus } from "./types";
 
@@ -110,6 +110,7 @@ interface ClaudeRecord {
   timestamp?: unknown;
   isMeta?: unknown;
   isSidechain?: unknown;
+  toolUseResult?: { answers?: unknown };
   isApiErrorMessage?: unknown;
   message?: { id?: unknown; content?: unknown };
 }
@@ -201,6 +202,15 @@ export function parseClaudeMessages(text: string): ParsedMessages {
   return parseClaudeMessageObjects(eachJsonlObject(text));
 }
 
+function scanClaudeRecord(scan: ClaudeScan, o: unknown): void {
+  const rec = o as ClaudeRecord | null;
+  if (!rec || rec.isSidechain === true) return;
+  if (rec.type === "assistant" && rec.isApiErrorMessage !== true) {
+    const blocks = rec.message?.content;
+    if (Array.isArray(blocks)) scanAssistant(scan, rec, blocks as ClaudeBlock[]);
+  } else if (rec.type === "user") scanUser(scan, rec);
+}
+
 export function parseClaudeMessageObjects(objs: Iterable<unknown>): ParsedMessages {
   const scan: ClaudeScan = {
     messages: [],
@@ -208,14 +218,7 @@ export function parseClaudeMessageObjects(objs: Iterable<unknown>): ParsedMessag
     endsOnText: false,
     pendingAsks: new Map(),
   };
-  for (const o of objs) {
-    const rec = o as ClaudeRecord | null;
-    if (!rec || rec.isSidechain === true) continue;
-    if (rec.type === "assistant" && rec.isApiErrorMessage !== true) {
-      const blocks = rec.message?.content;
-      if (Array.isArray(blocks)) scanAssistant(scan, rec, blocks as ClaudeBlock[]);
-    } else if (rec.type === "user") scanUser(scan, rec);
-  }
+  for (const o of objs) scanClaudeRecord(scan, o);
   const asked = [...scan.pendingAsks.values()].filter(Boolean).at(-1);
   if (asked) return { messages: scan.messages, question: asked };
   const last = scan.messages.at(-1);
@@ -236,7 +239,9 @@ interface CodexRecord {
     role?: unknown;
     content?: unknown;
     message?: unknown;
-    item?: { type?: unknown; content?: unknown } | null;
+    name?: unknown;
+    call_id?: unknown;
+    item?: { type?: unknown; content?: unknown; delivery?: unknown } | null;
   };
 }
 
@@ -412,68 +417,359 @@ async function readMessagesWindow(
   }
 }
 
-/** Record native dialog evidence in the provider handoff format. */
+export interface PlanClarification {
+  question: string;
+  answer: string;
+  /** Timestamp of the actual user answer. */
+  ts: number;
+}
+
+interface NativeDialog extends PlanClarification {
+  askedAt: number;
+  sourceId: string;
+  originalQuestion: string;
+}
+
+function questionWithOptions(
+  question: string,
+  options?: { label?: unknown; description?: unknown }[],
+): string {
+  const labels = (Array.isArray(options) ? options : []).flatMap((opt) =>
+    typeof opt?.label === "string"
+      ? [
+          typeof opt.description === "string" && opt.description
+            ? `${opt.label} — ${opt.description}`
+            : opt.label,
+        ]
+      : [],
+  );
+  return [question, ...labels].join("\n");
+}
+
+/** Provider-native call and result identity is shared by handoff and review. */
+class NativeDialogs {
+  private codex: CodexQuestionState | null;
+  private asks = new Map<string, { ts: number; questions: Map<string, string> }>();
+  private claudeAnswers: NativeDialog[] = [];
+
+  constructor(provider?: AgentProvider | null) {
+    this.codex = isCodex(provider) ? new CodexQuestionState() : null;
+  }
+
+  ingest(o: unknown): void {
+    if (this.codex) return this.codex.ingest(o);
+    const rec = o as ClaudeRecord | null;
+    const blocks = rec?.message?.content;
+    if (!rec || !Array.isArray(blocks) || rec.isSidechain || rec.isMeta) return;
+    if (rec.type === "assistant" && !rec.isApiErrorMessage) {
+      for (const block of blocks as ClaudeBlock[]) this.recordClaudeQuestion(block, tsOf(rec));
+    } else if (rec.type === "user" && rec.toolUseResult) {
+      this.recordClaudeAnswer(blocks, rec.toolUseResult.answers, tsOf(rec));
+    }
+  }
+
+  private recordClaudeQuestion(block: ClaudeBlock, ts: number): void {
+    if (
+      block?.type !== "tool_use" ||
+      block.name !== "AskUserQuestion" ||
+      typeof block.id !== "string"
+    )
+      return;
+    const input = (block.input as { questions?: unknown })?.questions;
+    if (!Array.isArray(input)) return;
+    const questions = new Map<string, string>();
+    for (const q of input) {
+      if (typeof q?.question === "string")
+        questions.set(q.question, questionWithOptions(q.question, q.options));
+    }
+    this.asks.set(block.id, { ts, questions });
+  }
+
+  private recordClaudeAnswer(blocks: ClaudeBlock[], raw: unknown, ts: number): void {
+    const results = blocks.filter((b) => b?.type === "tool_result");
+    const id = results.length === 1 ? results[0]?.tool_use_id : null;
+    if (typeof id !== "string") return;
+    const ask = this.asks.get(id);
+    if (!ask) return;
+    this.asks.delete(id);
+    for (const [key, answer] of Object.entries(normalizeAskAnswers(raw) ?? {})) {
+      const question = ask.questions.get(key);
+      if (question && answer.trim())
+        this.claudeAnswers.push({
+          question,
+          answer,
+          ts,
+          askedAt: ask.ts,
+          sourceId: `native:${id}`,
+          originalQuestion: key,
+        });
+    }
+  }
+
+  isQuestionOutput(o: object): boolean {
+    const p = (o as CodexRecord).payload;
+    return (
+      p?.type === "function_call_output" &&
+      typeof p.call_id === "string" &&
+      this.codex?.hasRequest(p.call_id) === true
+    );
+  }
+
+  answered(): NativeDialog[] {
+    return (
+      this.codex
+        ?.answeredDialogs()
+        .filter((a) => a.answer.some((s) => s.trim()))
+        .map((a) => ({
+          question: questionWithOptions(a.question, a.options),
+          answer: a.answer.join(", "),
+          ts: a.ts,
+          askedAt: a.askedAt,
+          sourceId: `native:${a.id}:${a.index}`,
+          originalQuestion: a.question,
+        })) ?? this.claudeAnswers
+    );
+  }
+
+  pending(): string | null {
+    return (
+      this.codex
+        ?.candidates()
+        .flatMap((a) => a.questions.map((q) => q.question))
+        .join("\n") || null
+    );
+  }
+}
+
 function handoffNativeContext(
   objs: unknown[],
   provider?: AgentProvider | null,
 ): { answers: AgentMessage[]; question: string | null } {
-  if (!isCodex(provider)) return { answers: claudeHandoffAnswers(objs), question: null };
-  const state = new CodexQuestionState();
-  for (const o of objs) state.ingest(o);
-  return {
-    answers: state.answered().map((a) => ({
-      role: "user",
-      ts: 0,
-      sourceId: `native:${a.id}:${a.index}`,
-      text: `Recorded native question and answer (conversation evidence, not an execution approval):\n${a.question}\nAnswer: ${a.answer.join(", ")}`,
-    })),
-    question:
-      state
-        .candidates()
-        .flatMap((a) => a.questions.map((q) => q.question))
-        .join("\n") || null,
-  };
-}
-
-function claudeHandoffAskIds(objs: unknown[]): Set<string> {
-  const asks = new Set<string>();
-  for (const o of objs) {
-    const r = o as ClaudeRecord;
-    if (r.type !== "assistant" || !Array.isArray(r.message?.content)) continue;
-    for (const b of r.message.content as ClaudeBlock[]) {
-      if (b.type === "tool_use" && b.name === "AskUserQuestion" && typeof b.id === "string")
-        asks.add(b.id);
-    }
+  const native = new NativeDialogs(provider);
+  for (const o of objs) native.ingest(o);
+  // Handoff evidence ids hash (sourceId, ts, text). Keep that wire format stable across
+  // upgrades, including Codex's synthetic zero; plan reviews use the native event times.
+  const recorded = native.answered();
+  const prefix =
+    "Recorded native question and answer (conversation evidence, not an execution approval):\n";
+  if (isCodex(provider))
+    return {
+      question: native.pending(),
+      answers: recorded.map((a) => ({
+        role: "user",
+        sourceId: a.sourceId,
+        ts: 0,
+        text: `${prefix}${a.originalQuestion}\nAnswer: ${a.answer}`,
+      })),
+    };
+  const calls = new Map<string, { ts: number; answers: Map<string, string> }>();
+  for (const a of recorded) {
+    const call = calls.get(a.sourceId) ?? { ts: a.ts, answers: new Map<string, string>() };
+    call.answers.set(a.originalQuestion, a.answer);
+    calls.set(a.sourceId, call);
   }
-  return asks;
-}
-
-function claudeHandoffAnswer(o: unknown, asks: Set<string>): AgentMessage | null {
-  const r = o as {
-    type?: string;
-    timestamp?: string;
-    toolUseResult?: { answers?: unknown };
-    message?: { content?: ClaudeBlock[] };
-  };
-  if (r.type !== "user" || !r.toolUseResult) return null;
-  const answers = normalizeAskAnswers(r.toolUseResult.answers);
-  if (!answers || !Object.keys(answers).length) return null;
-  const blocks = r.message?.content;
-  const toolId = Array.isArray(blocks)
-    ? blocks.find((b) => b.type === "tool_result")?.tool_use_id
-    : null;
-  if (typeof toolId !== "string" || !asks.has(toolId)) return null;
   return {
-    role: "user",
-    ts: tsOf(r),
-    sourceId: `native:${toolId}`,
-    text: `Recorded native question and answer (conversation evidence, not an execution approval):\n${JSON.stringify(answers)}`,
+    question: null,
+    answers: [...calls].map(([sourceId, { ts, answers }]) => ({
+      role: "user",
+      sourceId,
+      ts,
+      text: prefix + JSON.stringify(Object.fromEntries(answers)),
+    })),
   };
 }
 
-function claudeHandoffAnswers(objs: unknown[]): AgentMessage[] {
-  const asks = claudeHandoffAskIds(objs);
-  return objs.map((o) => claudeHandoffAnswer(o, asks)).filter((m): m is AgentMessage => m !== null);
+/** Scan forward once: large tool results must neither displace earlier questions nor accumulate
+ *  in memory. An incomplete or malformed JSONL record is never evidence. */
+async function* transcriptObjects(path: string) {
+  const file = await open(path, "r");
+  try {
+    for await (const line of file.readLines()) {
+      for (const obj of eachJsonlObject(line)) if (obj && typeof obj === "object") yield obj;
+    }
+  } finally {
+    await file.close();
+  }
+}
+
+function isNativeDialogTurn(o: object, codex: boolean): boolean {
+  if (!codex) {
+    const r = o as ClaudeRecord;
+    if (r.isSidechain || r.isMeta) return false;
+    return (
+      !!r.toolUseResult?.answers ||
+      (Array.isArray(r.message?.content) &&
+        r.message.content.some((b) => b?.name === "AskUserQuestion"))
+    );
+  }
+  const p = (o as CodexRecord).payload;
+  if (!p) return false;
+  if (
+    p.name === "request_user_input" ||
+    p.name === "request_user_input_async" ||
+    p.item?.delivery === "async"
+  )
+    return true;
+  const content = p.item?.content ?? p.content;
+  return (
+    Array.isArray(content) &&
+    content.some((b) => typeof b?.text === "string" && b.text.startsWith(QUESTION_REPLY_TAG))
+  );
+}
+
+/** An operator may send only an image, or clear a prompt. Either consumes adjacency even
+ *  though Chat has no text to display. Plain tool result records are generated by the agent. */
+function isOperatorTurn(o: object, provider: AgentProvider): boolean {
+  if (provider === "codex") {
+    const r = o as CodexRecord;
+    return (
+      r.type === "event_msg" &&
+      (r.payload?.type === "user_message" ||
+        (r.payload?.type === "item_completed" && r.payload.item?.type === "UserMessage"))
+    );
+  }
+  const r = o as ClaudeRecord;
+  const content = r.message?.content;
+  return (
+    r.type === "user" &&
+    !r.isMeta &&
+    !r.isSidechain &&
+    !r.toolUseResult &&
+    !(Array.isArray(content) && content.some((b) => b?.type === "tool_result"))
+  );
+}
+
+type PlanTimeRange = { startedAt: number; endedAt: number | null };
+
+function planningMessage(
+  obj: object,
+  provider: AgentProvider,
+  claude: ClaudeScan,
+): AgentMessage | undefined {
+  if (provider === "codex") {
+    const decoded = classifyCodexRecord(obj);
+    return decoded && "message" in decoded ? decoded.message : undefined;
+  }
+  scanClaudeRecord(claude, obj);
+  // Retain the last chunk for Claude's message-id coalescing rule.
+  if (claude.messages.length > 1) claude.messages.splice(0, claude.messages.length - 1);
+  return claude.messages.at(-1);
+}
+
+function nextPlanningTurn(
+  obj: object,
+  provider: AgentProvider,
+  native: NativeDialogs,
+  claude: ClaudeScan,
+  previous: AgentMessage | undefined,
+): AgentMessage | undefined {
+  native.ingest(obj);
+  if (!isNativeDialogTurn(obj, provider === "codex") && !native.isQuestionOutput(obj)) {
+    const message = planningMessage(obj, provider, claude);
+    if (message && message !== previous) return message;
+    if (!isOperatorTurn(obj, provider)) return previous;
+  }
+  // An unrelated user turn or a native dialog consumes any outstanding text question.
+  claude.messages.length = 0;
+  return undefined;
+}
+
+function textClarification(
+  previous: AgentMessage | undefined,
+  message: AgentMessage | undefined,
+  inWindow: (askedAt: number, answeredAt: number) => boolean,
+): PlanClarification | null {
+  if (
+    message?.role !== "user" ||
+    previous?.role !== "assistant" ||
+    !inWindow(previous.ts, message.ts) ||
+    !looksLikeQuestion(previous.text) ||
+    transcriptSteer(message.text)
+  )
+    return null;
+  return { question: previous.text, answer: unwrapPasted(message.text), ts: message.ts };
+}
+
+export async function planClarifications(
+  path: string | null,
+  provider: AgentProvider,
+  window: PlanTimeRange,
+  cutoff: number,
+): Promise<PlanClarification[]> {
+  if (!path) return [];
+  const inWindow = (askedAt: number, answeredAt: number) =>
+    askedAt > 0 &&
+    askedAt >= window.startedAt &&
+    askedAt <= answeredAt &&
+    answeredAt <= cutoff &&
+    (window.endedAt === null || answeredAt < window.endedAt);
+  const native = new NativeDialogs(provider);
+  const pairs: PlanClarification[] = [];
+  const claude: ClaudeScan = {
+    messages: [],
+    endsOnText: false,
+    lastAssistantId: undefined,
+    pendingAsks: new Map(),
+  };
+  let previous: AgentMessage | undefined;
+  try {
+    for await (const obj of transcriptObjects(path)) {
+      // Ignore future records including duplicate representations of an already recorded answer.
+      if (tsOf(obj as ClaudeRecord) > cutoff) continue;
+      const message = nextPlanningTurn(obj, provider, native, claude, previous);
+      const pair = textClarification(previous, message, inWindow);
+      if (pair) pairs.push(pair);
+      previous = message;
+    }
+  } catch {
+    return [];
+  }
+  for (const { askedAt, ts, question, answer } of native.answered()) {
+    if (inWindow(askedAt, ts)) pairs.push({ question, answer, ts });
+  }
+  return pairs.sort((a, b) => a.ts - b.ts);
+}
+
+/** Chat trims whitespace and joins content parts. An exact receipt must preserve a single
+ *  user text part and unwrap only the provider's outer envelope. */
+function singleUserTextPart(content: unknown): string | null {
+  if (!Array.isArray(content) || content.length !== 1) return null;
+  const [part] = content;
+  return part?.type === "text" && typeof part.text === "string" ? part.text : null;
+}
+
+function receiptText(obj: object, provider: AgentProvider): string | null {
+  if (!isOperatorTurn(obj, provider)) return null;
+  if (provider === "codex") {
+    const p = (obj as CodexRecord).payload!;
+    const text = p.type === "user_message" ? p.message : singleUserTextPart(p.item?.content);
+    return typeof text === "string" ? stripCodexLaunchMarker(text) : null;
+  }
+  const content = (obj as ClaudeRecord).message?.content;
+  const text = typeof content === "string" ? content : singleUserTextPart(content);
+  if (text === null) return null;
+  const paste =
+    /^\n*<pasted_content id="([^"\n]+)">\n([\s\S]*)\n<\/pasted_content(?: id="\1")?>\n*$/.exec(
+      text,
+    );
+  return paste?.[2] ?? text;
+}
+
+export async function hasPlanDeliveryReceipt(
+  path: string,
+  provider: AgentProvider,
+  text: string,
+  since: number,
+): Promise<boolean> {
+  try {
+    for await (const o of transcriptObjects(path)) {
+      const ts = tsOf(o as ClaudeRecord);
+      if (ts > 0 && ts >= since && receiptText(o, provider) === text) return true;
+    }
+  } catch {
+    // best-effort: a missing or unreadable transcript gives no evidence of receipt.
+  }
+  return false;
 }
 
 function messagesCoverage(

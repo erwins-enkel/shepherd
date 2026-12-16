@@ -1176,7 +1176,7 @@ components:
         - instanceId
         - name
         - platform
-      description: "Set only on a session mirrored from a connected machine. Absent on this instance's own sessions. Mirrored session updates carry the same `host` and `connection`. Its actions and reads under `/api/sessions/{id}` are forwarded to the machine when they are on the forwarded list (reply, interrupt, archive and its leftovers, go, answer-plan-questions, the plan and its edits, answer-ask, keyed question answers and their receipts, rename, amendments, autopilot, automerge, ready, artifact hiding, diff and its annotations, messages, activity, usage, worktree and scratchpad listings, downloads and upload, and the preview: its start, stop and where it opens, a URL on the machine's own host); any other route answers 409 `remote_unsupported`, an id more than one machine reports 409 `remote_ambiguous`, and a machine that gives no usable answer 502 `machine_unreachable`, `machine_timeout` or `machine_unauthorized`."
+      description: "Set only on a session mirrored from a connected machine. Absent on this instance's own sessions. Mirrored session updates carry the same `host` and `connection`. Its actions and reads under `/api/sessions/{id}` are forwarded to the machine when they are on the forwarded list (reply, interrupt, archive and its leftovers, go, answer-plan-questions, plan-delivery/confirm and plan-delivery/retry, the plan and its edits, answer-ask, keyed question answers and their receipts, rename, amendments, autopilot, automerge, ready, artifact hiding, diff and its annotations, messages, activity, usage, worktree and scratchpad listings, downloads and upload, and the preview: its start, stop and where it opens, a URL on the machine's own host); any other route answers 409 `remote_unsupported`, an id more than one machine reports 409 `remote_ambiguous`, and a machine that gives no usable answer 502 `machine_unreachable`, `machine_timeout` or `machine_unauthorized`."
       properties:
         instanceId:
           type: string
@@ -6400,6 +6400,38 @@ components:
             at:
               type: integer
               description: When, in ms since the epoch.
+        manualDelivery:
+          type: object
+          additionalProperties: true
+          description: A prepared message awaiting manual delivery in the planner thread. Copy text verbatim.
+          required:
+            - id
+            - threadId
+            - text
+          properties:
+            id:
+              type: string
+            threadId:
+              type: string
+            text:
+              type: string
+        decisionDelivery:
+          type: object
+          additionalProperties: true
+          description: A start may have delivered the answer. Inspect this thread before confirming receipt or retrying.
+          required:
+            - id
+            - threadId
+            - status
+          properties:
+            id:
+              type: string
+            threadId:
+              type: string
+            status:
+              type: string
+              enum:
+                - uncertain
         livePlanHash:
           type: string
           nullable: true
@@ -6503,13 +6535,14 @@ components:
     RawAnswer:
       type: object
       additionalProperties: false
-      description: 'One answer to one plan question (src/plan-gate.ts:1979-1986). `optionIndices` indexes PlanQuestion.options. Resolution is fail-closed: a single answer must carry exactly one in-range index or it is DROPPED; a multi answer may be empty, which is the real answer "none of these"; a freeform answer must be non-blank after trimming.'
+      description: One answer to a displayed question. For plan questions, echo its versioned blockId unchanged. A single choice requires one in-range index. A multi-choice answer must explicitly supply optionIndices; [] means none. Invalid indices are discarded and a nonempty list must retain at least one valid index. A freeform answer must remain non-blank after trimming.
       required:
         - blockId
         - questionId
       properties:
         blockId:
           type: string
+          description: For answer-plan-questions this is the opaque ID returned by the current gate, pq1- followed by 60 lowercase hexadecimal characters. Other form endpoints use their own IDs.
         questionId:
           type: string
         optionIndices:
@@ -6521,6 +6554,7 @@ components:
     AnswerPlanQuestionsRequest:
       type: object
       additionalProperties: false
+      description: Send the displayed plan question block IDs in answers. A stale or unversioned ID rejects the entire submission with 409 before choices are resolved. New clients display unversioned plan forms read-only and direct the operator to the planner terminal while planning.
       required:
         - answers
       properties:
@@ -6528,6 +6562,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RawAnswer"
+    PlanDeliveryRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+      properties:
+        id:
+          type: string
+          description: ID of the manual or uncertain delivery shown on the active gate.
     AnswerPlanQuestionsResult:
       type: object
       additionalProperties: true
@@ -6539,7 +6582,10 @@ components:
           type: boolean
         delivered:
           type: boolean
-          description: Whether the steer reached the live planning pane. False is NOT an error — the answers are recorded either way — but the operator must be told, because the agent may have moved on.
+          description: Whether delivery to the planner is confirmed. False means the answers were recorded; when the gate provides manualDelivery, the operator can copy its text into the target thread.
+        deliveryPending:
+          type: boolean
+          description: True when a saved reviewer decision is still awaiting delivery or receipt on the active gate.
     PlanSnapshot:
       type: object
       additionalProperties: true
@@ -16786,7 +16832,7 @@ paths:
               $ref: "#/components/schemas/AnswerPlanQuestionsRequest"
       responses:
         "200":
-          description: Recorded. `delivered` says whether the steer reached the live pane.
+          description: Answers recorded. `delivered` says whether delivery is confirmed.
           content:
             application/json:
               schema:
@@ -16806,7 +16852,93 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: 'Two bodies: "not in planning phase", and "no plan questions" when the gate carries no question-form block.'
+          description: The session left planning, the gate has no questions, or a displayed block ID is stale or unversioned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/plan-delivery/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: confirmPlanDelivery
+      description: Record operator confirmation of receipt after inspecting the target thread.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanDeliveryRequest"
+      responses:
+        "200":
+          description: The operator's action was accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: The request must include a delivery ID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Unknown session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The delivery changed, or this action is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/plan-delivery/retry:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: retryPlanDelivery
+      description: Retry an uncertain delivery after checking the planner has exited and the target thread has no receipt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanDeliveryRequest"
+      responses:
+        "200":
+          description: The operator's action was accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: The request must include a delivery ID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Unknown session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The delivery changed, or this action is unavailable.
           content:
             application/json:
               schema:

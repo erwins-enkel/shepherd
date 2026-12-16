@@ -115,6 +115,14 @@ export const CASES: Record<string, Case[]> = {
           { round: 5, cap: 12, planClamped: true },
         ),
     },
+    {
+      name: "clarifications",
+      render: () =>
+        planReviewPrompt(TASK, PLAN, PRIOR, null, "en", null, null, {
+          clarifications: [{ question: "Keep archived data?", answer: "Yes, archive it." }],
+          omittedClarifications: 1,
+        }),
+    },
     // The German operator-language block.
     { name: "de", render: () => planReviewPrompt(TASK, PLAN, [], null, "de") },
     // Late round with a usable baseline: the enforced ROUND wording + the baseline-plan line.

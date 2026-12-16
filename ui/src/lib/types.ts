@@ -1112,8 +1112,15 @@ export type PlanDecision = "approved" | "changes_requested" | "error";
 /** Sentinel for a server-authored plan-gate summary rendered per-locale in the UI (mirrors server
  *  `PlanSummaryCode`). Only `error` verdicts carry one today. */
 export type PlanSummaryCode = "no-verdict" | "membrane-launch";
+/** IDs supplied by a versioned plan gate fit the 64-character plan_answer field. */
+export function isVersionedPlanQuestionId(id: string): boolean {
+  return id.length === 64 && /^pq1-[a-f0-9]{60}$/.test(id);
+}
+
 /** A plan-gate verdict (mirrors server `PlanGate`), keyed client-side by session id. */
 export interface PlanGate {
+  manualDelivery?: { id: string; threadId: string; text: string };
+  decisionDelivery?: { id: string; threadId: string; status: "uncertain" };
   sessionId: string;
   planHash: string; // sha256 of the reviewed plan; dedups re-reviews of an unchanged plan
   decision: PlanDecision;

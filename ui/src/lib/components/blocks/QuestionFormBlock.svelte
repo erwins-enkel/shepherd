@@ -14,7 +14,7 @@
   const remotePlan = remotePlanContext();
 
   import QuestionOptionPreview from "./QuestionOptionPreview.svelte";
-  import type { VisualBlock, RawAnswer } from "#lib/types.js";
+  import { isVersionedPlanQuestionId, type VisualBlock, type RawAnswer } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { answerPlanQuestions } from "#lib/api.js";
   import { linkSegments } from "#lib/textLinks.js";
@@ -43,7 +43,8 @@
     ondraft?: (draft: QuestionFormDraft) => void;
   } = $props();
 
-  const interactive = $derived(!!answerCtx || !!onanswer);
+  const legacyPlan = $derived(!!answerCtx && !isVersionedPlanQuestionId(block.id));
+  const interactive = $derived(!legacyPlan && (!!answerCtx || !!onanswer));
 
   // Per-question answer state (one block per component instance → keying by q.id is collision-free).
   // Built via helpers so the initializers don't statically capture the reactive `block` prop —
@@ -85,7 +86,11 @@
 
   let submitting = $state(false);
   let submitted = $state(false);
-  let delivered = $state(true);
+  let delivery = $state({ delivered: true, deliveryPending: false });
+  const deliveryMessage = $derived.by(() => {
+    if (delivery.delivered) return m.qform_sent();
+    return delivery.deliveryPending ? m.qform_delivery_pending() : m.qform_sent_undelivered();
+  });
   let errored = $state(false);
 
   const locked = $derived(submitting || submitted || !!answerCtx?.locked);
@@ -174,12 +179,11 @@
     submitting = true;
     errored = false;
     try {
-      const res = await answerPlanQuestions(
+      delivery = await answerPlanQuestions(
         answerCtx.sessionId,
         buildAnswers(),
         ...(remotePlan ? [remotePlan] : []),
       );
-      delivered = res.delivered;
       submitted = true;
     } catch {
       errored = true;
@@ -300,11 +304,13 @@
     </div>
   {/each}
 
-  {#if interactive}
+  {#if legacyPlan}
+    <p class="qf-confirm" role="note">{m.qform_legacy_terminal()}</p>
+  {:else if interactive}
     <div class="qf-actions">
       {#if submitted && answerCtx}
-        <p class="qf-confirm" class:qf-confirm-warn={!delivered} role="status">
-          {delivered ? m.qform_sent() : m.qform_sent_undelivered()}
+        <p class="qf-confirm" class:qf-confirm-warn={!delivery.delivered} role="status">
+          {deliveryMessage}
         </p>
       {:else}
         {#if errored}

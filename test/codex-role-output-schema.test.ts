@@ -130,6 +130,19 @@ describe("Codex role output schemas", () => {
 
     const planReview = readJson(join(FIXTURE_DIR, "plan-review.json")) as Record<string, unknown>;
     expect(compiled.get("planReview")!({ ...planReview, decision: "comment" })).toBe(false);
+    const validate = compiled.get("planReview")!;
+    const choice = {
+      priorFinding: 1,
+      prompt: "Which retention policy?",
+      options: ["Purge", "Archive"],
+    };
+    expect(validate({ ...planReview, operatorQuestion: choice })).toBe(true);
+    for (const invalid of [
+      { ...choice, priorFinding: 0 },
+      { ...choice, options: ["Purge"] },
+      { ...choice, prompt: " " },
+    ])
+      expect(validate({ ...planReview, operatorQuestion: invalid })).toBe(false);
     // Plan findings are objects whose origin + boolean security drive the late-round demotion.
     const planFinding = { text: "Name the migration step.", origin: "new", security: false };
     expect(compiled.get("planReview")!({ ...planReview, findings: [planFinding] })).toBe(true);

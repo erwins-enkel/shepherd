@@ -151,6 +151,13 @@ The membrane keeps two token surfaces readable to any in-membrane tool call
   issue write plus metadata, checks, statuses and actions read. Install the App,
   with those permissions, on every account and org whose repos Shepherd works on.
 
+  Actions stays read-only, so an agent token can't re-run CI. Standard and
+  autonomous Claude sessions in any agent mode instead get the `ci_rerun` MCP
+  tool (`src/ci-rerun.ts`): the server re-runs, with its own credentials, the
+  failed jobs of every finished failed run on the session's open PR head commit —
+  no agent-chosen run ids, no cancel or dispatch — and refuses a run already on
+  its third attempt.
+
   Once any agent mode is configured the host `~/.config/gh` dir is **never**
   bound: only its `config.yml` (settings, aliases), plus the per-spawn file at
   `~/.config/gh/hosts.yml` on the `$HOME` tmpfs — so the agent gets its token

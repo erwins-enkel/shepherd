@@ -774,6 +774,10 @@ fetch CI logs and artifacts with Shepherd's `ci_download` tool, which downloads 
 into the session's worktree (`.shepherd-ci/`). Entries for those hosts you added before can be
 removed.
 
+Sessions on an agent GitHub token (App or token-file mode) can't re-run Actions themselves.
+Standard and Autonomous Claude sessions get Shepherd's `ci_rerun` tool instead: it re-runs the
+failed jobs on the session's own PR head, at most twice per run.
+
 Claude artifact hosts are built in: Claude Code's `Artifact` tool reaches a fresh
 `<uuid>.frame.claudeusercontent.com` for every artifact (plus `bridge.claudeusercontent.com`), so
 every Autonomous session allows `*.claudeusercontent.com`. Per-artifact entries you added to a

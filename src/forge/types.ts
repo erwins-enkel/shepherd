@@ -512,6 +512,8 @@ export interface ForgeRun {
   conclusion: string | null;
   attempt: number;
   headSha: string;
+  /** The branch the run ran on (GitHub `head_branch`); absent when the forge doesn't report it. */
+  headBranch?: string;
   createdAt: number; // epoch ms
   url: string;
   jobs?: ForgeRunJob[];

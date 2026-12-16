@@ -10577,6 +10577,7 @@ function mcpDeps(deps: AppDeps): AgentControlDeps {
       autopilotStepCap: () => config.autopilotStepCap,
     },
     ciDownloads: ciDownloadsFor(deps),
+    forgeFor: (dir) => deps.resolveForge?.(dir) ?? null,
     scheduleNoop: {
       hasLocalWork,
       archive: (id) => archiveAndAnnounce(deps, id, undefined, "noop"),

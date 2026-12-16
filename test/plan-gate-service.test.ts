@@ -79,6 +79,8 @@ function harness(over: any = {}) {
     clearSpawnNotice: (sessionId: string, kind: string) => notices.delete(`${sessionId}:${kind}`),
     getPlanGate: () => null,
     // #2225: no amendments by default — the ordinary un-amended session.
+    getPlanWindow: () => null,
+    listPlanFormClarifications: () => [],
     listActiveTaskAmendments: () => [],
     getPromptExperimentArm: () => null,
     putPlanGate(g: any, approvalRunId?: string) {
@@ -1805,7 +1807,7 @@ test("adoptOrphans reaps an orphan whose reviewed plan text is unrecoverable", a
   expect((h.store as any).gate).toBeUndefined(); // no verdict stamped on anything
 });
 
-test("adoptOrphans keeps the live text and blocks when the plan is unchanged", async () => {
+test("adoptOrphans keeps the live text and omits unproven blocks on a pre-snapshot row", async () => {
   const h = harness({
     now: () => 1000,
     store: {
@@ -1822,7 +1824,7 @@ test("adoptOrphans keeps the live text and blocks when the plan is unchanged", a
     approved: true,
     planHash: planHashOf("PLAN A"),
     plan: "PLAN A",
-    blocks: [BLOCK],
+    blocks: [],
   });
 });
 
@@ -2672,12 +2674,20 @@ test("forced re-review of an unchanged plan preserves answeredQuestionKeys merge
       getPlanGate: () => live,
       get: () => ({ id: "s1", auto: false }),
     },
+    readPlanBlocks: () => [
+      {
+        type: "question-form",
+        id: "q1",
+        questions: [{ id: "q1a", kind: "freeform", prompt: "Scope?" }],
+      },
+    ],
     readVerdict: () => ({ decision: "approve", summary: "ok", body: "B", findings: [] }),
   });
   expect(await h.svc.consider(planningSession() as any, { force: true })).toBe("started");
-  live = { planHash: hash, approved: false, answeredQuestionKeys: ["q1 q1a"] }; // merged mid-review
+  const key = h.recordedSpawns[0].planSnapshot.blocks[0].id + " q1a";
+  live = { planHash: hash, approved: false, answeredQuestionKeys: [key] }; // merged mid-review
   await h.svc.tick();
-  expect(h.store.gate.answeredQuestionKeys).toEqual(["q1 q1a"]); // survived the re-review
+  expect(h.store.gate.answeredQuestionKeys).toEqual([key]); // survived the re-review
 });
 
 test("a review of a CHANGED plan resets answeredQuestionKeys", async () => {
@@ -4543,5 +4553,110 @@ test.skipIf(!onLinux)(
     await h.svc.tick();
     expect((h.store as any).gate.decision).toBe("changes_requested");
     expect((h.store as any).gate.findings).toEqual(["Cover the empty-input case."]);
+  },
+);
+
+test("a forced review after restart sees only the last planning window, and re-entry isolates the next review", async () => {
+  const dir = mkdtempSync(join(process.cwd(), ".review-window-"));
+  const dbPath = join(dir, "test.db");
+  const path = join(dir, "planner.jsonl");
+  // The actual file is scanned once per eligible review. We set provider event times relative
+  // to the persisted transition clocks so the exclusive boundary is tested without sleeps.
+  try {
+    const initial = new SessionStore(dbPath);
+    const s = initial.create({
+      ...planningSession(),
+      planPhase: "planning",
+      name: "test",
+      branch: "b",
+      isolated: false,
+      herdrSession: "h",
+      herdrAgentId: "a",
+    });
+    const window = initial.getPlanWindow(s.id)!;
+    const db = (initial as unknown as { db: { run(sql: string, params: unknown[]): void } }).db;
+    db.run("UPDATE plan_windows SET startedAt=? WHERE id=?", [window.startedAt - 100, window.id]);
+    initial.setPlanPhase(s.id, "executing");
+    const store = new SessionStore(dbPath);
+    const end = store.getPlanWindow(s.id)!.endedAt!;
+    function msg(role: string, text: string, at: number) {
+      return JSON.stringify({
+        type: role,
+        timestamp: new Date(at).toISOString(),
+        message: { content: [{ type: "text", text }] },
+      });
+    }
+    writeFileSync(
+      path,
+      [
+        msg("assistant", "Archive before release?", end - 3),
+        msg("user", "Use the archive", end - 2),
+        msg("assistant", "Across the boundary?", end - 1),
+        msg("user", "after execution", end),
+        msg("assistant", "Question in execution?", end),
+        msg("user", "execution-only answer", end),
+      ].join("\n"),
+    );
+    const snapshot = () =>
+      harness({
+        now: Date.now,
+        transcriptPath: () => path,
+        store: {
+          getPlanWindow: (id: string) => store.getPlanWindow(id),
+          getPlanGate: () => ({
+            planHash: "previously approved hash",
+            approved: true,
+            round: 0,
+            findings: [],
+          }),
+        },
+      });
+    const h = snapshot();
+    expect(await h.svc.consider(store.get(s.id)!, { force: true })).toBe("started");
+    expect(promptOf(h)).toContain("Use the archive");
+    expect(promptOf(h)).not.toContain("Across the boundary?");
+    expect(promptOf(h)).not.toContain("execution-only answer");
+    store.setPlanPhase(s.id, "planning");
+    const next = snapshot();
+    expect(await next.svc.consider(store.get(s.id)!, { force: true })).toBe("started");
+    expect(promptOf(next)).not.toContain("Use the archive");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test.skipIf(!onLinux)(
+  "conversation is snapshotted once, whole older pairs are omitted before any plan clamp",
+  async () => {
+    let reads = 0;
+    let transcriptResolutions = 0;
+    const h = harness({
+      transcriptPath: () => {
+        transcriptResolutions++;
+        return null;
+      },
+      store: {
+        getPlanWindow: () => ({ id: 9, startedAt: 1, endedAt: null }),
+        listPlanFormClarifications: (_id: string, w: number, cutoff: number) => {
+          expect(w).toBe(9);
+          expect(cutoff).toBe(1000);
+          reads++;
+          return [
+            { question: "Old huge question?", answer: "x".repeat(hostArgvBudget()), ts: 10 },
+            { question: "Latest decision?", answer: "Keep archived.", ts: 12 },
+          ];
+        },
+      },
+    });
+    expect(await h.svc.consider(planningSession() as any)).toBe("started");
+    expect(reads).toBe(1);
+    expect(transcriptResolutions).toBe(1);
+    expect(promptOf(h)).toContain("1 earlier question-answer pairs omitted");
+    expect(promptOf(h)).not.toContain("Old huge question?");
+    expect(promptOf(h)).toContain("Latest decision?");
+    expect(promptOf(h)).toContain("Keep archived.");
+    expect(promptOf(h)).toContain("PLAN TEXT");
+    expect(promptOf(h)).not.toContain("NOTE ON THE PLAN BELOW");
+    expect(h.notices.size).toBe(0);
   },
 );

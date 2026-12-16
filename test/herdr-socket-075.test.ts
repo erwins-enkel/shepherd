@@ -12,6 +12,7 @@ import {
 import { HerdrSocketError, type HerdrSocketClient } from "../src/herdr-socket-client";
 import { setDetectedHerdrVersion } from "../src/herdr-capabilities";
 import { OversizedArgvError } from "../src/argv-limit";
+import { assertDecisionHandoffRefused } from "./helpers/plan-decision-service";
 import { readTypedScript } from "./helpers/spawn-script";
 import { SpawnCanceled } from "../src/spawn-progress";
 
@@ -101,6 +102,44 @@ describe("SocketHerdrDriver — 0.7.5 (protocol 17) external-registration spawn"
     if (prevAgentTmp === undefined) delete process.env.SHEPHERD_AGENT_TMPDIR;
     else process.env.SHEPHERD_AGENT_TMPDIR = prevAgentTmp;
     rmSync(scratch, { recursive: true, force: true });
+  });
+
+  it.each(["takeover", "replace", "empty"] as const)(
+    "guarded socket handoff rolls back its own prepared tab and script after %s",
+    async (change) => {
+      const { rec, client } = mkClient();
+      const driver = new SocketHerdrDriver(client, noCli);
+      await assertDecisionHandoffRefused(driver, scratch, change);
+      expect(rec.filter((r) => r.method.startsWith("pane.send"))).toEqual([]);
+      expect(rec.filter((r) => r.method === "tab.close")).toEqual([
+        { method: "tab.close", params: { tab_id: "t_075" } },
+      ]);
+    },
+  );
+
+  it("legacy socket refuses an unreserved plan decision before agent.start or squatter eviction", async () => {
+    setDetectedHerdrVersion("0.7.4");
+    const { rec, client } = mkClient();
+    const driver = new SocketHerdrDriver(client, noCli);
+    await assertDecisionHandoffRefused(driver, null, "empty");
+    expect(rec.filter((r) => r.method === "agent.start")).toEqual([]);
+    expect(rec.filter((r) => r.method === "tab.close")).toEqual([
+      { method: "tab.close", params: { tab_id: "t_075" } },
+    ]);
+  });
+
+  it("pane.send_text propagates E2BIG without retry or Enter", async () => {
+    const { rec, client } = mkClient({
+      onSendText: () => {
+        throw Object.assign(new Error("too large"), { code: "E2BIG" });
+      },
+    });
+    const driver = new SocketHerdrDriver(client, noCli);
+    await expect(driver.start("planner", "/wt/a", ["codex"])).rejects.toBeInstanceOf(
+      OversizedArgvError,
+    );
+    expect(rec.filter((r) => r.method === "pane.send_text")).toHaveLength(1);
+    expect(rec.filter((r) => r.method === "pane.send_keys")).toEqual([]);
   });
 
   it("start() SANDBOXED: runs the wrapped argv in the root pane, registers, resolves by pane_id (no pane.close)", async () => {

@@ -16,8 +16,27 @@
     "decision": { "type": "string", "enum": ["approve", "request-changes"] },
     "summary": { "type": "string", "maxLength": 100 },
     "body": { "type": "string" },
-    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } }
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "operatorQuestion": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "properties": {
+            "priorFinding": { "type": "integer", "minimum": 1 },
+            "prompt": { "type": "string", "pattern": "\\S" },
+            "options": {
+              "type": "array",
+              "minItems": 2,
+              "items": { "type": "string", "pattern": "\\S" }
+            }
+          },
+          "required": ["priorFinding", "prompt", "options"],
+          "additionalProperties": false
+        }
+      ]
+    }
   },
-  "required": ["decision", "summary", "body", "findings"],
+  "required": ["decision", "summary", "body", "findings", "operatorQuestion"],
   "additionalProperties": false
 }

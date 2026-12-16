@@ -136,6 +136,19 @@ struct ShepherdClientPlanTests {
     #expect(try await makeClient(server).releasePlanGate(sessionID: "s1"))
   }
 
+  @Test("unversioned plan answers cannot reach the server")
+  func legacyPlanAnswers() async throws {
+    let server = FakeShepherdServer()
+    defer { server.tearDown() }
+    let client = try makeClient(server)
+    await #expect(throws: ShepherdError.badRequest("Unversioned plan question")) {
+      _ = try await client.answerPlanQuestions(sessionID: "s1", answers: [
+        .init(blockId: "legacy", questionId: "q", optionIndices: [0])
+      ])
+    }
+    #expect(server.requests().isEmpty)
+  }
+
   @Test("answers remain recorded even when delivery fails", arguments: [false, true])
   func answers(delivered: Bool) async throws {
     let server = FakeShepherdServer()
@@ -143,10 +156,11 @@ struct ShepherdClientPlanTests {
     server.stub(
       "POST", "/api/sessions/s1/answer-plan-questions", status: 200,
       json: Data("{\"ok\":true,\"delivered\":\(delivered)}".utf8))
+    let id = "pq1-" + String(repeating: "b", count: 60)
     let answers: [RawAnswer] = [
-      .init(blockId: "b5", questionId: "q1", optionIndices: [1]),
-      .init(blockId: "b5", questionId: "q2", optionIndices: []),
-      .init(blockId: "b5", questionId: "q3", text: "30 seconds"),
+      .init(blockId: id, questionId: "q1", optionIndices: [1]),
+      .init(blockId: id, questionId: "q2", optionIndices: []),
+      .init(blockId: id, questionId: "q3", text: "30 seconds"),
     ]
     let result = try await makeClient(server).answerPlanQuestions(sessionID: "s1", answers: answers)
     #expect(result.ok)
@@ -155,7 +169,7 @@ struct ShepherdClientPlanTests {
     let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
     let sent = try #require(json["answers"] as? [[String: Any]])
     try #require(sent.count == 3)
-    #expect(sent[0]["blockId"] as? String == "b5")
+    #expect(sent[0]["blockId"] as? String == id)
     #expect(sent[0]["questionId"] as? String == "q1")
     #expect(sent[0]["optionIndices"] as? [Int] == [1])
     #expect(sent[1]["optionIndices"] as? [Int] == [])

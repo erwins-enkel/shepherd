@@ -6,6 +6,7 @@ import SwiftUI
 public struct QuestionAnswerContext: Equatable {
     public let sessionID: String
     var locked: Bool
+    var isNativeAsk = false
 }
 
 /// The generated client is the only wire boundary. Tests supply a fake writer.
@@ -16,8 +17,14 @@ public struct QuestionFormWriter: Sendable {
 
     @MainActor
     public static func live(session: Session, store: SessionStore, app: AppModel) -> Self {
-        Self(send: { id, answers in
-            try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
+        Self(send: { [weak app] id, answers in
+            // A gate event can beat SwiftUI's update of the visible confirmation dialog.
+            let blocks = app?.extension(PlanModel.self)?.gates[id]?.blocks ?? []
+            let currentIDs = Set(blocks.compactMap { $0.value13?.id })
+            guard answers.allSatisfy({ currentIDs.contains($0.blockId) }) else {
+                throw ShepherdError.conflict(code: nil, message: "Plan questions changed")
+            }
+            return try await ShepherdClient.$expectedHost.withValue(session.host?.instanceId) {
                 try await store.client.answerPlanQuestions(sessionID: id, answers: answers)
             }
         }, isCurrent: { [weak app] in
@@ -83,7 +90,11 @@ public final class QuestionFormModel {
         }
     }
 
-    public var interactive: Bool { answerContext != nil }
+    public var legacyPlanForm: Bool {
+        guard let answerContext, !answerContext.isNativeAsk else { return false }
+        return !isVersionedPlanQuestionID(block.id)
+    }
+    public var interactive: Bool { answerContext != nil && !legacyPlanForm }
     #if os(iOS)
     var locked: Bool { submitting || submitted || recordedOutsidePresentation || answerContext?.locked == true }
     #else

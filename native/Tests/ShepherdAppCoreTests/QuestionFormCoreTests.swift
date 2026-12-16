@@ -29,10 +29,11 @@ extension CoreSeamTests {
 @Suite(.serialized)
 @MainActor
 struct QuestionFormTests {
+    private let versionedID = "pq1-" + String(repeating: "a", count: 60)
     private let context = QuestionAnswerContext(sessionID: "s1", locked: false)
 
     private func block() -> VisualBlockQuestionForm {
-        .init(_type: .questionForm, id: "block", questions: [
+        .init(_type: .questionForm, id: versionedID, questions: [
             .init(id: "single", prompt: "Choose one", kind: .init(known: .single), options: ["A", "B"]),
             .init(id: "multi", prompt: "Choose any", kind: .init(known: .multi), options: ["A", "B", "C"]),
             .init(id: "text", prompt: "Explain", kind: .init(known: .freeform)),
@@ -41,6 +42,20 @@ struct QuestionFormTests {
 
     private func model(_ fake: QuestionFormFakeClient) -> QuestionFormModel {
         QuestionFormModel(block: block(), answerContext: context, writer: fake.writer)
+    }
+
+    @Test(arguments: ["legacy-choice", "pq1-short", "pq1-" + String(repeating: "A", count: 60)])
+    func unversionedPlanCannotSend(id: String) async {
+        let fake = QuestionFormFakeClient()
+        var legacy = block()
+        legacy.id = id
+        let form = QuestionFormModel(block: legacy, answerContext: context, writer: fake.writer)
+        fill(form)
+        #expect(form.legacyPlanForm && form.inputsDisabled)
+        form.requestConfirmation()
+        #expect(!form.confirming)
+        await form.confirmSubmission()
+        #expect(fake.calls.isEmpty)
     }
 
     private func fill(_ m: QuestionFormModel) {
@@ -90,12 +105,12 @@ struct QuestionFormTests {
         m.multi["multi"] = [2, 0]
         #expect(m.answersComplete)
         #expect(m.buildAnswers() == [
-            .init(blockId: "block", questionId: "single", optionIndices: [], text: "mine"),
-            .init(blockId: "block", questionId: "multi", optionIndices: [0, 2]),
-            .init(blockId: "block", questionId: "text", text: "x"),
+            .init(blockId: versionedID, questionId: "single", optionIndices: [], text: "mine"),
+            .init(blockId: versionedID, questionId: "multi", optionIndices: [0, 2]),
+            .init(blockId: versionedID, questionId: "text", text: "x"),
         ])
         m.otherChecked["multi"] = true
-        #expect(m.buildAnswers()[1] == .init(blockId: "block", questionId: "multi", optionIndices: [0, 2], text: "also"))
+        #expect(m.buildAnswers()[1] == .init(blockId: versionedID, questionId: "multi", optionIndices: [0, 2], text: "also"))
     }
 
     @Test func planFormsIgnoreOtherState() {
@@ -109,16 +124,16 @@ struct QuestionFormTests {
     @Test func buildsEveryAnswerWithWireIDsSortedOptionsAndUntrimmedText() {
         let m = model(QuestionFormFakeClient())
         #expect(m.buildAnswers() == [
-            .init(blockId: "block", questionId: "single", optionIndices: []),
-            .init(blockId: "block", questionId: "multi", optionIndices: []),
-            .init(blockId: "block", questionId: "text", text: ""),
+            .init(blockId: versionedID, questionId: "single", optionIndices: []),
+            .init(blockId: versionedID, questionId: "multi", optionIndices: []),
+            .init(blockId: versionedID, questionId: "text", text: ""),
         ])
         fill(m)
         m.multi["multi"] = [2, 0, 1]
         #expect(m.buildAnswers() == [
-            .init(blockId: "block", questionId: "single", optionIndices: [1]),
-            .init(blockId: "block", questionId: "multi", optionIndices: [0, 1, 2]),
-            .init(blockId: "block", questionId: "text", text: "  Keep this spacing.\n"),
+            .init(blockId: versionedID, questionId: "single", optionIndices: [1]),
+            .init(blockId: versionedID, questionId: "multi", optionIndices: [0, 1, 2]),
+            .init(blockId: versionedID, questionId: "text", text: "  Keep this spacing.\n"),
         ])
     }
 
@@ -270,7 +285,7 @@ struct QuestionFormTests {
     }
 
     @Test func unknownQuestionKindCannotSendAnInventedAnswer() {
-        let block = VisualBlockQuestionForm(_type: .questionForm, id: "future", questions: [
+        let block = VisualBlockQuestionForm(_type: .questionForm, id: versionedID, questions: [
             .init(id: "q", prompt: "Future input", kind: .init(unknown: "future-kind"))
         ])
         let m = QuestionFormModel(block: block, answerContext: context, writer: QuestionFormFakeClient().writer)

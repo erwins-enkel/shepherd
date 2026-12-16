@@ -1,11 +1,14 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, onTestFinished } from "vitest";
 import { render } from "vitest-browser-svelte";
-import { page, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import "../../app.css";
 import PlanPanel from "./PlanPanel.svelte";
 import type { PlanGate, Session } from "#lib/types.js";
 import { planGates, spawnNotices } from "#lib/reviews.svelte.js";
 import {
+  listSessions,
+  getBuildQueue,
+  getPlanGates,
   reviewPlan,
   retrySpawnNotice,
   getPlanDraft,
@@ -111,6 +114,7 @@ afterEach(() => {
   vi.mocked(getPlanDraft).mockResolvedValue(null);
   vi.mocked(releasePlanGate).mockReset();
   vi.mocked(releasePlanGate).mockResolvedValue({ ok: true });
+  vi.mocked(replySession).mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -878,6 +882,112 @@ describe("PlanPanel environment heading", () => {
 });
 
 describe("PlanPanel visual blocks", () => {
+  it.each(["legacy approved", "legacy becomes approved", "versioned approved"])(
+    "keeps the session planning and the build queue pending after answering a %s form",
+    async (scenario) => {
+      const bound = scenario === "versioned approved";
+      const id = "queue-form";
+      const active = session({ id, auto: false });
+      const actual = await vi.importActual<typeof import("#lib/api.js")>("#lib/api.js");
+      vi.mocked(replySession).mockImplementation(actual.replySession);
+      vi.mocked(releasePlanGate).mockImplementation(actual.releasePlanGate);
+      const blockId = bound ? "pq1-" + "a".repeat(60) : "planner-choice";
+      const current = gate(id, {
+        approved: scenario !== "legacy becomes approved",
+        decision: scenario === "legacy becomes approved" ? "changes_requested" : "approved",
+        blocks: [
+          {
+            type: "question-form",
+            id: blockId,
+            questions: [{ id: "scope", prompt: "Keep it?", kind: "freeform" }],
+          },
+        ],
+      });
+      const base = await commands.startPlanFormServer(active, current);
+      const http = window.fetch.bind(window);
+      onTestFinished(async () => {
+        await http(base + "/fixture/stop", { method: "POST" });
+      });
+      vi.stubGlobal("fetch", (path: string, init?: RequestInit) => http(base + path, init));
+      planGates.map = await getPlanGates();
+      await render(PlanPanel, { props: { session: active, onclose: vi.fn() } });
+      const input = page.getByPlaceholder(m.qform_freeform_placeholder());
+      if (bound) {
+        await input.fill("Disable it.");
+        await userEvent.keyboard("{Enter}");
+        await expect.element(page.getByText(m.qform_sent())).toBeVisible();
+      } else {
+        await expect.element(input).toBeDisabled();
+        await http(base + "/fixture/approve", { method: "POST" });
+        planGates.map = await getPlanGates();
+        await expect.element(page.getByText(/planner terminal/i)).toBeVisible();
+        await expect.element(input).toBeDisabled();
+        input
+          .element()
+          .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        await expect
+          .element(page.getByRole("button", { name: m.qform_submit() }))
+          .not.toBeInTheDocument();
+      }
+      expect(await (await http(base + "/fixture/writes")).json()).toEqual(
+        bound
+          ? [
+              {
+                url: `/api/sessions/${id}/answer-plan-questions`,
+                body: { answers: [{ blockId, questionId: "scope", text: "Disable it." }] },
+              },
+            ]
+          : [],
+      );
+      expect((await listSessions())[0]?.planPhase).toBe("planning");
+      expect(await getBuildQueue(id)).toMatchObject({
+        approved: false,
+        steps: [{ status: "pending" }],
+      });
+    },
+  );
+
+  it.each(["confirm", "retry"] as const)(
+    "sends %s only for the displayed uncertain delivery",
+    async (action) => {
+      const post = vi.fn(async () => Response.json({ ok: true }));
+      vi.stubGlobal("fetch", post);
+      const id = "unconfirmed";
+      planGates.map = {
+        [id]: gate(id, {
+          decisionDelivery: { id: "d2", threadId: "thread-7", status: "uncertain" },
+        }),
+      };
+      await render(PlanPanel, { props: { session: session({ id }), onclose: vi.fn() } });
+      await expect.element(page.getByText("thread-7", { exact: true })).toBeVisible();
+      await page
+        .getByRole("button", { name: action === "retry" ? "Retry delivery" : "Confirm receipt" })
+        .click();
+      expect(post).toHaveBeenCalledExactlyOnceWith(
+        `/api/sessions/${id}/plan-delivery/${action}`,
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ id: "d2" }) }),
+      );
+    },
+  );
+
+  it("copies the stored planner message unchanged and identifies its target thread", async () => {
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    try {
+      // This is the server's stored, sanitized output (including its literal-marker replacement).
+      const text =
+        "Automatic planning instruction d1\n⟦UNTRUSTED:question:nonce⟧\nKeep töne? [fence-token removed]\n⟦/UNTRUSTED:question:nonce⟧\n";
+      const delivery = { id: "d1", threadId: "planner-thread-7", text };
+      planGates.map = { copy: gate("copy", { manualDelivery: delivery }) };
+      await render(PlanPanel, { props: { session: session({ id: "copy" }), onclose: vi.fn() } });
+      await expect.element(page.getByText(delivery.threadId, { exact: true })).toBeVisible();
+      expect(document.querySelector(".manual-delivery pre")?.textContent).toBe(text);
+      await page.getByRole("button", { name: "Copy", exact: true }).click();
+      expect(write).toHaveBeenCalledExactlyOnceWith(text);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it("augments: shows caption + VisualReview blocks above plan markdown when blocks present", async () => {
     const id = "s-blocks";
     // Seed the plan gate with blocks AND plan text before render.

@@ -1,3 +1,4 @@
+import { PlanDeliveries } from "./plan-delivery";
 import { CodexFamilyModelError } from "./codex-account";
 import {
   POSTGRES_MODES,
@@ -345,7 +346,6 @@ import {
 import { scopeAllows, scopeEventData } from "./token-scopes";
 import {
   resolvePlanAnswers,
-  planAnswerSteerText,
   parsePlanEditsRequest,
   checkPlanEdits,
   planEditSteerText,
@@ -1206,6 +1206,8 @@ export interface AppDeps {
   /** Trigger an adversarial plan review for a session on demand (the /review-plan route).
    *  Wired to PlanGateService.consider in index.ts; absent in tests that don't exercise it. */
   planGate?: {
+    answerQuestions?: import("./plan-gate").PlanGateService["answerQuestions"];
+    resolveDelivery?: import("./plan-gate").PlanGateService["resolveDelivery"];
     consider: import("./plan-gate").PlanGateService["consider"];
     isReviewing?: import("./plan-gate").PlanGateService["isReviewing"];
     isRetryingRelease?: import("./plan-gate").PlanGateService["isRetryingRelease"];
@@ -8048,30 +8050,41 @@ async function handleSessionAnswerPlanQuestions({
   const s = deps.store.get(id);
   if (!s) return json({ error: "not found" }, 404);
   if (s.planPhase !== "planning") return json({ error: "not in planning phase" }, 409);
-  const gate = deps.store.getPlanGate(id);
-  if (!gate || !gate.blocks?.some((b) => b.type === "question-form")) {
-    return json({ error: "no plan questions" }, 409);
-  }
-  const resolved = resolvePlanAnswers(gate.blocks, answers as RawAnswer[]);
-  if (resolved.length === 0) return json({ error: "no answers resolved" }, 400);
-  const delivered = await deps.service.reply(id, planAnswerSteerText(resolved));
-  // Durably record the answered questions so the "unanswered plan question" attention signal
-  // clears (#1332). Keys derive from the RESOLVED answers only — a dropped invalid/blank answer
-  // never records a key. Re-fetch + planHash-guard so a concurrent finalize() that reset the
-  // keys for a NEW planHash can't be clobbered by writing back a stale gate; the read-modify-
-  // write is synchronous (no await between getPlanGate and putPlanGate) — the steer's await
-  // above sits BEFORE the re-fetch, so it widens no window the planHash guard doesn't cover.
-  const answeredKeys = resolved.map((r) => `${r.blockId} ${r.questionId}`);
-  const fresh = deps.store.getPlanGate(id);
-  if (fresh && fresh.planHash === gate.planHash) {
-    const merged: PlanGate = {
-      ...fresh,
-      answeredQuestionKeys: [...new Set([...(fresh.answeredQuestionKeys ?? []), ...answeredKeys])],
-    };
-    deps.store.putPlanGate(merged);
-    deps.events.emit("session:plangate", { id, gate: merged });
-  }
-  return json({ ok: true, delivered });
+  const result = deps.planGate?.answerQuestions
+    ? await deps.planGate.answerQuestions(s, answers as RawAnswer[])
+    : await new PlanDeliveries(
+        deps.store,
+        undefined,
+        (sid, text) => deps.service.reply(sid, text),
+        (sid, gate) => deps.events.emit("session:plangate", { id: sid, gate }),
+      ).answerQuestions(s, answers as RawAnswer[]);
+  return json(result.body, result.status);
+}
+
+async function handlePlanDeliveryResolution({
+  req,
+  parts,
+  deps,
+  agentIngress,
+}: Ctx): Promise<Response | null> {
+  const action = parts[4];
+  if (
+    req.method !== "POST" ||
+    parts.length !== 5 ||
+    parts[3] !== "plan-delivery" ||
+    (action !== "confirm" && action !== "retry")
+  )
+    return null;
+  if (agentIngress) return json({ error: "operator required" }, 403);
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const body = (await readJsonBody(req)) as { id?: unknown } | null;
+  if (typeof body?.id !== "string" || !body.id) return json({ error: "delivery id required" }, 400);
+  const s = deps.store.get(parts[2]!);
+  if (!s) return json({ error: "not found" }, 404);
+  if (!(await deps.planGate?.resolveDelivery?.(s, body.id, action)))
+    return json({ error: "delivery no longer actionable" }, 409);
+  return json({ ok: true });
 }
 
 // ── Operator plan edits (#3514) ─────────────────────────────────────────────────────────────
@@ -11027,6 +11040,7 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handleSessionRecommend,
     handleSessionGo,
     handleSessionAnswerPlanQuestions,
+    handlePlanDeliveryResolution,
     handleSessionPlan,
     handleSessionPlanEdits,
     handleSessionPlanRevisions,

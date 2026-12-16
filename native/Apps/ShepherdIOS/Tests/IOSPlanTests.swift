@@ -13,7 +13,7 @@ final class IOSPlanTests: XCTestCase {
         session.status = .init(known: .done)
         return session
     }
-    private func block(_ id: String = "questions") -> VisualBlockQuestionForm {
+    private func block(_ id: String = "pq1-" + String(repeating: "a", count: 60)) -> VisualBlockQuestionForm {
         .init(_type: .questionForm, id: id, questions: [
             .init(id: "scope", prompt: "Where should plan decisions appear?", kind: .init(known: .single), options: ["Session detail and list", "Session detail only"]),
             .init(id: "checks", prompt: "Which checks should we include?", kind: .init(known: .multi), options: ["VoiceOver", "Dynamic Type"]),
@@ -146,7 +146,7 @@ final class IOSPlanTests: XCTestCase {
         XCTAssertEqual(fake.answers.count, 1)
         XCTAssertEqual(fake.reviews, 0)
         XCTAssertEqual(fake.releases, 0)
-        XCTAssertEqual(fake.answers[0].1.map(\.blockId), ["questions", "questions", "questions"])
+        XCTAssertEqual(fake.answers[0].1.map(\.blockId), Array(repeating: block().id, count: 3))
         XCTAssertEqual(fake.answers[0].1[0].optionIndices, [0])
         XCTAssertEqual(fake.answers[0].1[1].optionIndices, [0, 1])
         XCTAssertEqual(fake.answers[0].1[2].text, "  Keep the full plan visible.\n")
@@ -450,17 +450,39 @@ final class IOSPlanTests: XCTestCase {
 
     func testQuestionIdentitiesAreBlockScopedAndAlreadyAnsweredFormsAreReadOnly() async {
         var g = gate(forms: true)
-        g.blocks = [.init(value13: block("first")), .init(value13: block("second"))]
-        g.answeredQuestionKeys = block("first").questions.map { "first \($0.id)" }
+        let a = block()
+        let b = block("pq1-" + String(repeating: "b", count: 60))
+        g.blocks = [.init(value13: a), .init(value13: b)]
+        g.answeredQuestionKeys = a.questions.map { "\(a.id) \($0.id)" }
         let p = await presentation(g)
-        let first = p.form(at: 0, block: block("first"))
-        let second = p.form(at: 1, block: block("second"))
-        XCTAssertTrue(p.answered(block("first")))
+        let first = p.form(at: 0, block: a)
+        let second = p.form(at: 1, block: b)
+        XCTAssertTrue(p.answered(a))
         XCTAssertNil(first.answerContext)
         XCTAssertTrue(first.inputsDisabled)
         fill(second)
         XCTAssertTrue(second.canSubmit)
         XCTAssertNil(first.single["scope"] ?? nil)
+    }
+
+    func testLegacyQuestionRemainsReadOnlyWhenPlanIsApproved() async throws {
+        let fake = IOSPlanRecorder()
+        let legacy = block("planner-choice")
+        var g = gate(approved: false)
+        g.blocks = [.init(value13: legacy)]
+        let p = await presentation(g, fake: fake)
+        let form = p.form(at: 0, block: legacy)
+        XCTAssertTrue(form.legacyPlanForm)
+        fill(form)
+        g.approved = true
+        g.decision = .init(known: .approved)
+        p.actions.model.receive(.unknown(name: "session:plangate", payload: try JSONEncoder().encode(SessionPlanGateEvent(id: g.sessionId, gate: g))))
+        p.update()
+        XCTAssertTrue(form.inputsDisabled)
+        form.requestConfirmation()
+        await form.confirmSubmission()
+        XCTAssertTrue(fake.answers.isEmpty)
+        XCTAssertEqual(fake.releases, 0)
     }
 
     func testReviewAndExecutionLockQuestionsAndInvalidatePendingConsent() async throws {

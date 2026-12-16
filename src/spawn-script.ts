@@ -176,5 +176,11 @@ export async function writeSpawnScript(wrapped: string[]): Promise<string> {
  *  space-prefixed lines; shells without such an option run it unchanged. +1 byte, far under the
  *  `MAX_INPUT` budget this transport exists for (#1967). */
 export async function spawnCommandLine(wrapped: string[]): Promise<string> {
-  return " " + posixShellJoin(["sh", await writeSpawnScript(wrapped)]);
+  return (await prepareSpawnScript(wrapped)).command;
+}
+
+/** Keep the path private to this attempt so a refused handoff removes only its own script. */
+export async function prepareSpawnScript(wrapped: string[]) {
+  const path = await writeSpawnScript(wrapped);
+  return { command: " " + posixShellJoin(["sh", path]), discard: () => rm(path, { force: true }) };
 }

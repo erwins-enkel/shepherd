@@ -120,6 +120,7 @@ test("the catalog is exactly the action groups' tools, in group order", () => {
 });
 
 test("each session tool runs its operator route on the resolved session", async () => {
+  const blockId = "pq1-" + "a".repeat(60);
   const cases: [
     AssistantActionTool,
     Record<string, unknown>,
@@ -129,10 +130,10 @@ test("each session tool runs its operator route on the resolved session", async 
     ["session_steer", { text: "go on" }, { method: "POST", body: { text: "go on" } }, "reply"],
     [
       "plan_answer",
-      { answers: [{ blockId: "b", questionId: "q", optionIndices: [1] }] },
+      { answers: [{ blockId, questionId: "q", optionIndices: [1] }] },
       {
         method: "POST",
-        body: { answers: [{ blockId: "b", questionId: "q", optionIndices: [1] }] },
+        body: { answers: [{ blockId, questionId: "q", optionIndices: [1] }] },
       },
       "answer-plan-questions",
     ],

@@ -379,6 +379,33 @@ test("#4352: an answer token answers and reads receipts only in its granted repo
   expect((await request(read, `/api/sessions/${own}/question-answers/qa-1`)).status).toBe(403);
 });
 
+test("repo boundary: only a full token for the planner's repository can resolve delivery", async () => {
+  const resolved: string[] = [];
+  deps.planGate = {
+    consider: async () => "skipped",
+    resolveDelivery: async (session, id, action) => {
+      resolved.push(`${session.id} ${id} ${action}`);
+      return true;
+    },
+  };
+  const [own, other] = sessions;
+  for (const action of ["confirm", "retry"]) {
+    for (const scope of ["read", "submit", "full"] as const) {
+      const { token } = mint(scope);
+      for (const session of [own!, other!]) {
+        const res = await request(
+          token,
+          `/api/sessions/${session.id}/plan-delivery/${action}`,
+          "POST",
+          { id: "delivery" },
+        );
+        expect(res.status).toBe(scope !== "full" ? 403 : session === own ? 200 : 404);
+      }
+    }
+  }
+  expect(resolved).toEqual([`${own!.id} delivery confirm`, `${own!.id} delivery retry`]);
+});
+
 test("repo boundary: create and relaunch reject foreign targets before side effects", async () => {
   const create = spyOn(deps.service, "create").mockResolvedValue(sessions[0]!);
   const relaunch = spyOn(deps.service, "relaunch").mockResolvedValue(sessions[0]!);

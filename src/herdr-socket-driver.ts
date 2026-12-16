@@ -1,5 +1,5 @@
 import { HerdrSocketClient } from "./herdr-socket-client";
-import { assertArgvWithinLimit } from "./argv-limit";
+import { assertArgvWithinLimit, isArgvTooLarge, oversizedFromArgv } from "./argv-limit";
 import { recordPowerPane } from "./power-panes";
 import {
   HerdrDriver,
@@ -20,6 +20,9 @@ import {
   parseTabs,
   readTabLabels,
   resolvePaneId,
+  refuseUnreservedPlanDecision,
+  type GuardedPlanDecisionStart,
+  type PlanDecisionStartGuard,
   sanitizeHerdrAgentName,
   stopViaRecordedTab,
   type HerdrAgent,
@@ -35,7 +38,7 @@ import {
   herdrSpawnSupported,
   herdrUsesExternalRegistrationSpawn,
 } from "./herdr-capabilities";
-import { spawnCommandLine } from "./spawn-script";
+import { prepareSpawnScript } from "./spawn-script";
 import { SpawnCanceled } from "./spawn-progress";
 import { sleep as defaultSleep } from "./async";
 
@@ -291,6 +294,8 @@ export class SocketHerdrDriver implements IHerdrDriver {
     );
   }
 
+  readonly startPlanDecision: GuardedPlanDecisionStart = this.start;
+
   /**
    * herdr 0.7.5 (protocol 17) spawn via EXTERNAL REGISTRATION — the socket sibling of
    * `HerdrDriver.startImpl075` (#1892). `agent.start` can't express Shepherd's `env`-shim + `bwrap`
@@ -321,7 +326,11 @@ export class SocketHerdrDriver implements IHerdrDriver {
     try {
       if (!rootPaneId) throw new Error(`herdr: tab.create returned no root pane for ${name}`);
       recordPowerPane(rootPaneId);
-      await this.runInReadyPane(rootPaneId, buildWrappedArgv(argv, env, opts?.unsetEnv));
+      await this.runInReadyPane(
+        rootPaneId,
+        buildWrappedArgv(argv, env, opts?.unsetEnv),
+        opts?.planDecision,
+      );
       // Second defined checkpoint — same rationale as the CLI driver: the sandboxed branch below
       // resolves without a poll loop, so this is where a cancel catches it. The catch closes the
       // tab, taking the just-launched process with it.
@@ -407,7 +416,11 @@ export class SocketHerdrDriver implements IHerdrDriver {
    * interactive shell rather than a direct exec — the script's per-token quoting keeps it robust;
    * only the 0.7.5 socket spawn path (default-off) reaches it.
    */
-  private async runInReadyPane(paneId: string, wrapped: string[]): Promise<void> {
+  private async runInReadyPane(
+    paneId: string,
+    wrapped: string[],
+    guard?: PlanDecisionStartGuard,
+  ): Promise<void> {
     // #1944: the socket path cannot surface a kernel `E2BIG` — the argv crosses a socket to the
     // daemon, which execs it out of our reach and fails opaquely. So the per-element limit is
     // checked PROACTIVELY here, before the retry loop, so an argv that can never exec fails once
@@ -419,7 +432,9 @@ export class SocketHerdrDriver implements IHerdrDriver {
     // on Darwin) truncates our multi-KB spawn line mid-flight — so the argv rides a throwaway script
     // and only `sh '<path>'` is typed (#1967). Written ONCE, before the retry loop: a rejected
     // `send_text` never delivered the line, so the script is still on disk for the next attempt.
-    const cmdline = await spawnCommandLine(wrapped);
+    const script = await prepareSpawnScript(wrapped);
+    if (guard) await refuseUnreservedPlanDecision(guard).finally(script.discard);
+    const cmdline = script.command;
     const MAX_ATTEMPTS = 3;
     let lastErr: unknown;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -428,6 +443,7 @@ export class SocketHerdrDriver implements IHerdrDriver {
         lastErr = undefined;
         break;
       } catch (err) {
+        if (isArgvTooLarge(err)) throw oversizedFromArgv(err, wrapped) ?? err;
         lastErr = err;
       }
     }
@@ -496,6 +512,7 @@ export class SocketHerdrDriver implements IHerdrDriver {
     // The tab already exists, so on ANY post-create failure we must close it — otherwise it
     // lingers forever as an empty husk with no agent in it.
     try {
+      if (opts?.planDecision) await refuseUnreservedPlanDecision(opts.planDecision);
       const agent = await this.startAgentWithCollisionRetry(
         name,
         tabId,

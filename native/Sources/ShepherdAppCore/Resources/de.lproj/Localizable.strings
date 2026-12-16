@@ -2698,11 +2698,12 @@
 "qform_kind_multi" = "Alle zutreffenden auswählen";
 "qform_kind_multi_optional" = "Alle zutreffenden auswählen (optional)";
 "qform_kind_single" = "Eine Option wählen";
+"qform_legacy_terminal" = "Gib die Frage und deine Antwort im Planerterminal ein.";
 "qform_native_confirm_body" = "Antworten auf %1$@ Fragen an den Planungsagenten senden? Diese Antworten steuern seine Arbeit.";
 "qform_other" = "Andere…";
 "qform_other_placeholder" = "Eigene Antwort";
 "qform_sent" = "Antworten an den Planungsagenten gesendet.";
-"qform_sent_undelivered" = "Planungsagent nicht erreichbar – er ist möglicherweise bereits weitergezogen.";
+"qform_sent_undelivered" = "Antworten gespeichert. Die Zustellung an den Planer steht aus.";
 "qform_submit" = "Antworten an Planungsagent senden";
 "qform_submit_error" = "Antworten konnten nicht gesendet werden. Bitte erneut versuchen.";
 "qform_submitting" = "Wird gesendet…";

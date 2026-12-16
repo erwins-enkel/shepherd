@@ -39,6 +39,7 @@
   import PlanModeSwitch, { type PlanViewMode } from "./plan-panel/PlanModeSwitch.svelte";
   import PlanToc from "./plan-panel/PlanToc.svelte";
   import PlanVerdictCard from "./plan-panel/PlanVerdictCard.svelte";
+  import PlanDelivery from "./plan-panel/PlanDelivery.svelte";
   import PlanDocument from "./plan-panel/PlanDocument.svelte";
 
   let { session, onclose }: { session: Session; onclose: () => void } = $props();
@@ -138,6 +139,9 @@
   // questions persist past approval), with submit locked while a review is in flight.
   const planAnswerCtx = $derived(
     planning ? { sessionId: session.id, locked: reviewing } : undefined,
+  );
+  const delivery = $derived(
+    planning ? (gate?.manualDelivery ?? gate?.decisionDelivery) : undefined,
   );
   const planStalled = $derived(canShowPlanStallActions(session, gate, reviewing));
   // #1944: a REFUSED plan-gate spawn. Rendered INDEPENDENTLY of `planStalled` — deliberately.
@@ -530,6 +534,11 @@
             rationale={verdict.rest}
             tone={verdictTone}
           />
+        {/if}
+        {#if delivery}
+          {#key delivery.id}
+            <PlanDelivery sessionId={session.id} {delivery} />
+          {/key}
         {/if}
         <PlanDocument
           {outline}

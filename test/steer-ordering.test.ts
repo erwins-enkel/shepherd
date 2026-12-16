@@ -1,5 +1,9 @@
-import { test, expect, describe } from "bun:test";
+import { test, expect, describe, mock } from "bun:test";
 import { SessionService } from "../src/service";
+import { config } from "../src/config";
+import { hostArgvBudget, OversizedArgvError } from "../src/argv-limit";
+import type { GuardedPlanDecisionStart } from "../src/herdr";
+import { planDecisionService } from "./helpers/plan-decision-service";
 import { SessionStore } from "../src/store";
 
 /**
@@ -204,3 +208,131 @@ test("a budget stop blocks automatic resume and reply until the operator takes o
   expect(h.store.get(h.id)?.usagePause).toBeNull();
   expect(h.store.scheduleBudget(h.id)).toBeNull();
 });
+
+test.each([
+  ["claude", "operator draft ä", ["claude"]],
+  ["codex", "Choose one\n› selected", ["codex"]],
+  ["codex", "› ", ["codex"]],
+  ["codex", "", []],
+  ["codex", "› ", ["bwrap"]],
+] as const)(
+  "a combined decision for a %s pane with %s preserves all PTY bytes",
+  async (provider, composer, procs) => {
+    let screen: string = composer;
+    const send = mock(async (_id: string, text: string) => {
+      screen += text;
+    });
+    const start = mock(async () => {
+      throw new Error("unexpected start");
+    });
+    const { id, svc, store } = planDecisionService(
+      {
+        send,
+        start,
+        startPlanDecision: start,
+        listAsync: async () =>
+          [{ agentStatus: "idle", terminalId: "terminal", paneId: "pane" }] as never,
+        readAsync: async () => screen,
+        paneForegroundProcs: async () => [...procs],
+      },
+      provider,
+    );
+    store.setGoal(id, "preserve draft", "held");
+    const begin = mock(() => true);
+    expect(
+      await svc.deliverPlanDecision(id, "thread", "combined", { isCurrent: () => true, begin }),
+    ).toBe("manual");
+    expect(begin).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(Buffer.from(screen)).toEqual(Buffer.from(composer));
+    expect(store.get(id)?.goalState).toBe("held");
+    expect(store.listSignals("/r")).toEqual([]);
+    expect(svc.lastSteerAt(id)).toBeUndefined();
+  },
+);
+
+test.skipIf(!Number.isFinite(hostArgvBudget()))(
+  "guarded Codex resume measures the saved UTF-8 argument including its language directive",
+  async () => {
+    const handedOff: string[][] = [];
+    let owner: string | null = null;
+    let capacity = false;
+    const startPlanDecision: GuardedPlanDecisionStart = async (
+      _name,
+      _cwd,
+      argv,
+      _env,
+      { planDecision },
+    ) => {
+      // This driver is the only starter of this test thread. Reserve it before the exit/gate
+      // comparison and transfer ownership synchronously with the durable claim.
+      if (owner !== null || planDecision.threadId !== "thread") throw new Error("thread occupied");
+      owner = "reserved";
+      expect(await planDecision.check()).toBe("current");
+      expect(planDecision.begin()).toBe(true);
+      owner = "child";
+      handedOff.push(argv);
+      return { terminalId: "new-terminal" } as never;
+    };
+    const { svc, id } = planDecisionService(
+      { planDecisionProcessEnded: async () => owner !== "child", startPlanDecision },
+      "codex",
+      async () => capacity,
+    );
+    const old = config.operatorLanguage;
+    try {
+      config.operatorLanguage = "de";
+      const directive = svc.planDecisionText(id, "");
+      expect(directive).toContain("<operator-language>");
+      const bytes = hostArgvBudget() - Buffer.byteLength(directive);
+      const prompt = svc.planDecisionText(
+        id,
+        "ä".repeat(Math.floor(bytes / 2)) + "x".repeat(bytes % 2),
+      );
+      expect(Buffer.byteLength(prompt)).toBe(hostArgvBudget());
+      const begin = mock(() => true);
+      const callbacks = { isCurrent: () => true, begin };
+      expect(await svc.deliverPlanDecision(id, "thread", prompt, callbacks)).toBe("retry");
+      capacity = true;
+      await expect(
+        svc.deliverPlanDecision(id, "thread", prompt + "x", callbacks),
+      ).rejects.toBeInstanceOf(OversizedArgvError);
+      expect(begin).not.toHaveBeenCalled();
+      expect(handedOff).toEqual([]);
+      expect(await svc.deliverPlanDecision(id, "thread", prompt, callbacks)).toBe("started");
+      expect(handedOff).toHaveLength(1);
+      expect(handedOff[0]!.slice(0, 3)).toEqual(["codex", "resume", "thread"]);
+      expect(handedOff[0]!.at(-1)).toBe(prompt);
+      expect(begin).toHaveBeenCalledTimes(1);
+    } finally {
+      config.operatorLanguage = old;
+    }
+  },
+);
+
+test.each(["E2BIG", "lost reply"] as const)(
+  "a claimed Codex start failure preserves its cause (%s)",
+  async (failure) => {
+    const begin = mock(() => true);
+    const { svc, id } = planDecisionService({
+      planDecisionProcessEnded: async () => true,
+      startPlanDecision: async (_name, _cwd, _argv, _env, { planDecision }) => {
+        expect(await planDecision.check()).toBe("current");
+        expect(planDecision.begin()).toBe(true);
+        throw Object.assign(new Error(failure), { code: failure });
+      },
+    });
+    const result = svc.deliverPlanDecision(id, "thread", "saved text", {
+      isCurrent: () => true,
+      begin,
+    });
+    if (failure === "E2BIG")
+      await expect(result).rejects.toMatchObject({
+        name: "OversizedArgvError",
+        cause: { code: failure },
+      });
+    else expect(await result).toBe("uncertain");
+    expect(begin).toHaveBeenCalledTimes(1);
+  },
+);

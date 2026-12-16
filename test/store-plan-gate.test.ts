@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -179,7 +180,10 @@ test("putPlanGate/getPlanGate round-trips blocks with inferred flag intact", () 
   ];
   s.putPlanGate(g({ sessionId: "s-blocks", blocks }));
   const got = s.getPlanGate("s-blocks");
-  expect(got?.blocks).toEqual(blocks);
+  expect(got?.blocks).toEqual([
+    { ...blocks[0]!, id: expect.stringMatching(/^pq1-[a-f0-9]{60}$/) },
+    ...blocks.slice(1),
+  ]);
   // inferred flag on data-model must survive the round-trip
   const dm = got?.blocks?.find((b) => b.type === "data-model") as
     { inferred?: boolean } | undefined;
@@ -197,7 +201,9 @@ test("snapshotPlanGates includes blocks for stored gate", () => {
   ];
   s.putPlanGate(g({ sessionId: "s-snap", blocks }));
   const snap = s.snapshotPlanGates();
-  expect(snap["s-snap"]?.blocks).toEqual(blocks);
+  expect(snap["s-snap"]?.blocks).toEqual([
+    { ...blocks[0]!, id: expect.stringMatching(/^pq1-[a-f0-9]{60}$/) },
+  ]);
 });
 
 test("putPlanGate without blocks round-trips as empty array", () => {
@@ -314,4 +320,59 @@ test("pruneArchivedSessions cascades to plan revisions", () => {
   s.archive(a.id);
   expect(s.pruneArchivedSessions({ maxAgeMs: 0, keepNewest: 0 })).toBeGreaterThan(0);
   expect(s.listPlanRevisions(a.id)).toEqual([]);
+});
+
+test("planning windows survive restart, close at execution, and start afresh on re-entry", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "plan-window-")), "test.db");
+  const store = new SessionStore(path);
+  const session = store.create({ ...base, planPhase: "planning" });
+  const first = store.getPlanWindow(session.id)!;
+  expect(first).toMatchObject({ startedAt: session.createdAt, endedAt: null });
+  store.setPlanPhase(session.id, "planning");
+  expect(store.getPlanWindow(session.id)).toEqual(first);
+  store.setPlanPhase(session.id, "executing");
+  const restarted = new SessionStore(path);
+  expect(restarted.getPlanWindow(session.id)).toEqual({
+    ...first,
+    endedAt: restarted.get(session.id)!.updatedAt,
+  });
+  restarted.update(session.id, { planPhase: "planning" });
+  expect(restarted.getPlanWindow(session.id)!.id).toBeGreaterThan(first.id);
+  restarted.dropPlanRevisions(session.id);
+  expect(new SessionStore(path).getPlanWindow(session.id)).toBeNull();
+});
+
+test("migration opens only current planning sessions from the migration time", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "legacy-plan-")), "test.db");
+  const store = new SessionStore(path);
+  const old = store.create({ ...base, planPhase: "planning" });
+  const executing = store.create({ ...base, planPhase: "executing" });
+  const db = new Database(path);
+  const oldForm = {
+    type: "question-form",
+    id: "old-id",
+    questions: [{ id: "q1", kind: "single", prompt: "Keep it?", options: ["Yes", "No"] }],
+  };
+  store.putPlanGate(g({ sessionId: old.id }));
+  db.run("UPDATE plan_gates SET blocks=?,answeredQuestionKeys=? WHERE sessionId=?", [
+    JSON.stringify([oldForm]),
+    JSON.stringify(["old-id q1"]),
+    old.id,
+  ]);
+  db.exec(
+    "DROP TRIGGER plan_window_created; DROP TRIGGER plan_window_closed; DROP TRIGGER plan_window_opened; DROP TABLE plan_windows;",
+  );
+  const start = Date.now();
+  const upgraded = new SessionStore(path);
+  expect(upgraded.getPlanWindow(old.id)!.startedAt).toBeGreaterThanOrEqual(start);
+  expect(upgraded.getPlanWindow(executing.id)).toBeNull();
+  const gate = upgraded.getPlanGate(old.id)!;
+  const boundId = gate.blocks![0]!.id;
+  expect(boundId).toMatch(/^pq1-[a-f0-9]{60}$/);
+  expect(gate.answeredQuestionKeys).toEqual([boundId + " q1"]);
+  upgraded.setPlanPhase(old.id, "executing");
+  upgraded.setPlanPhase(old.id, "planning");
+  expect(new SessionStore(path).getPlanGate(old.id)?.reviewIdentity?.windowId).toBe(
+    gate.reviewIdentity?.windowId,
+  );
 });

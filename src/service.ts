@@ -1,3 +1,6 @@
+import { PASTE_START, PASTE_END, sanitizeSteerText } from "./steer-text";
+export { sanitizeSteerText } from "./steer-text";
+import { assertArgvWithinLimit, OversizedArgvError, oversizedFromArgv } from "./argv-limit";
 import { redactSecretText } from "./redact";
 import {
   collectProviderHandoff,
@@ -113,11 +116,12 @@ import {
   type WorktreeMgr,
   type WorktreeResult,
 } from "./worktree";
-import type { HerdrAgent, HerdrDriver } from "./herdr";
+import type { HerdrAgent, HerdrDriver, IHerdrDriver, PlanDecisionStartGuard } from "./herdr";
 import {
   createKeyedSerializer,
   HERDR_AGENT_NAME_MAX,
   matchAgents,
+  PlanDecisionStartRefused,
   needsAccountRedrive,
   sanitizeHerdrAgentName,
 } from "./herdr";
@@ -473,6 +477,26 @@ function usedBaseCommit(input: StandardCreateInput, wt: WorktreeResult): string 
   return used;
 }
 
+export type PlanDecisionDeliveryResult = "manual" | "stale" | "started" | "retry" | "uncertain";
+export interface PlanDecisionDeliveryCallbacks {
+  isCurrent(): boolean;
+  /** Durably claim this exact gate and pending job in one synchronous transaction. */
+  begin(): boolean;
+}
+
+/** Once the driver claims an attempt, an unknown failure requires a receipt check. A proven
+ * size rejection is the exception: the gate can still publish the full prompt for copying. */
+function planDecisionStartFailure(
+  error: unknown,
+  began: boolean,
+  callbacks: PlanDecisionDeliveryCallbacks,
+): PlanDecisionDeliveryResult {
+  if (error instanceof OversizedArgvError) throw error;
+  if (began) return "uncertain";
+  if (!callbacks.isCurrent()) return "stale";
+  return error instanceof PlanDecisionStartRefused ? error.result : "manual";
+}
+
 export interface ServiceDeps {
   probeCodexFamily?: (
     context: CodexFamilyLaunchContext,
@@ -518,7 +542,7 @@ export interface ServiceDeps {
     | "startShellTab"
     | "closeTab"
   > &
-    Partial<Pick<HerdrDriver, "readAsync">>; // effort-switch confirmation (#3434); absent → never confirms
+    Partial<Pick<IHerdrDriver, "readAsync" | "planDecisionProcessEnded" | "startPlanDecision">>;
   namer: (prompt: string) => string | Promise<string>;
   /** Background namer: comprehends the prompt into a slug (null = keep heuristic). Absent → no refine. */
   refineName?: (args: { taskText: string; label: string }) => Promise<string | null>;
@@ -3414,28 +3438,6 @@ function sessionIssueFields(input: StandardCreateInput, ownSlug: string | null) 
   };
 }
 
-const PASTE_START = "\x1b[200~";
-const PASTE_END = "\x1b[201~";
-/** C0 controls except TAB/LF, DEL, and C1 (incl. the 8-bit CSI 0x9b). */
-// eslint-disable-next-line no-control-regex
-const STEER_CONTROL_RE = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
-
-/**
- * Make steer text safe to deliver inside a bracketed paste (audit N09). Paste markers are stripped
- * to a FIXED POINT — one pass would let nested input like `ESC[201ESC[201~~` reassemble a live
- * paste-end — then CR/CRLF become LF and every other control byte is dropped, so nothing inside
- * the paste can act as a raw keystroke (ESC, early submit, Ctrl-chords). Newlines and tabs stay:
- * multi-line steers are the point of the paste wrap.
- */
-export function sanitizeSteerText(text: string): string {
-  let out = text;
-  for (let prev = ""; prev !== out;) {
-    prev = out;
-    out = out.replaceAll(PASTE_START, "").replaceAll(PASTE_END, "");
-  }
-  return out.replace(/\r\n?/g, "\n").replace(STEER_CONTROL_RE, "");
-}
-
 /** A task spawn's per-repo agent secret dir (#4122) and the names it carries; `dir` undefined ⇒
  *  no secrets for this spawn. */
 interface AgentSecretsPrep {
@@ -4561,6 +4563,7 @@ export class SessionService {
       /** Plain task kind: never gets Postgres env injected (#4238). */
       plain?: boolean;
       resumeAllowed?: () => void;
+      planDecision?: PlanDecisionStartGuard;
       beforeStart?: () => Promise<void>;
       codexSpeed?: CodexSpeed;
       /** Claude session UUID — keys the scratchpad bound into a sandboxed claude's membrane. */
@@ -4774,10 +4777,20 @@ export class SessionService {
     }
     if (!family && speed?.applied === "fast") env.CODEX_HOME = codexHome();
     if (speed) speed.startedAt = Date.now();
-    return this.deps.herdr.start(ctx.name, ctx.worktreePath, argv, env, {
-      signal: ctx.signal,
-      ...(family && { unsetEnv: family.context.unsetEnv }),
-    });
+    const opts = { signal: ctx.signal, ...(family && { unsetEnv: family.context.unsetEnv }) };
+    if (ctx.planDecision) {
+      // An older driver can ignore optional start() fields. Require explicit support.
+      if (!this.deps.herdr.startPlanDecision) throw new PlanDecisionStartRefused("manual");
+      try {
+        return await this.deps.herdr.startPlanDecision(ctx.name, ctx.worktreePath, argv, env, {
+          ...opts,
+          planDecision: ctx.planDecision,
+        });
+      } catch (error) {
+        throw oversizedFromArgv(error, argv) ?? error;
+      }
+    }
+    return this.deps.herdr.start(ctx.name, ctx.worktreePath, argv, env, opts);
   }
 
   /**
@@ -5805,6 +5818,7 @@ export class SessionService {
     effort: string | null,
     sessionId: string,
     repoPath: string,
+    prompt?: string,
   ): string[] {
     // Never select by cwd: even an isolated worktree can contain an operator-started session.
     const argv = [
@@ -5823,6 +5837,10 @@ export class SessionService {
     if (spawnModel) argv.push("--model", spawnModel);
     this.pushEffortFlag(argv, effort, "codex");
     argv.push(...this.codexAllowlistFor(repoPath));
+    if (prompt !== undefined) {
+      assertArgvWithinLimit([prompt], "Codex plan decision");
+      argv.push(prompt);
+    }
     return argv;
   }
 
@@ -6058,6 +6076,7 @@ export class SessionService {
     innerArgv: string[],
     resumeAllowed?: () => void,
     beforeStart?: () => Promise<void>,
+    planDecision?: PlanDecisionStartGuard,
   ): Promise<SpawnOutcome> {
     return this.prepareSpawn(innerArgv, {
       sessionId: session.id,
@@ -6078,6 +6097,7 @@ export class SessionService {
       plain: session.plain,
       resumeAllowed,
       beforeStart,
+      planDecision,
       codexSpeed: session.codexSpeed,
       claudeSessionId: session.claudeSessionId,
     }).catch((err) => {
@@ -9532,6 +9552,123 @@ export class SessionService {
         s.usagePause.phase === (opts.usagePause.purpose === "stop" ? "requested" : "paused")
       );
     return !isUsagePaused(s);
+  }
+
+  /** Render the text once, before persisting it. The exact result also serves as the receipt. */
+  planDecisionText(id: string, text: string): string {
+    const provider = this.deps.store.get(id)?.agentProvider ?? "claude";
+    return sanitizeSteerText(text) + operatorLanguageSteerSuffix(provider, config.operatorLanguage);
+  }
+
+  /** Positive exit evidence only. A healthy CLI at an empty prompt, a hidden bwrap child,
+   * and an empty/missing process list all take the manual path with the shipped drivers. */
+  async planDecisionPlannerEnded(id: string, threadId: string): Promise<boolean> {
+    const s = this.deps.store.get(id);
+    if (
+      !s ||
+      s.agentProvider !== "codex" ||
+      !s.codexLaunchId ||
+      !threadId ||
+      s.providerSessionId !== threadId ||
+      !this.deps.herdr.planDecisionProcessEnded
+    )
+      return false;
+    try {
+      if (!(await this.deps.herdr.planDecisionProcessEnded(id, threadId, s.herdrAgentId)))
+        return false;
+    } catch {
+      return false;
+    }
+    const now = this.deps.store.get(id);
+    return (
+      now?.herdrAgentId === s.herdrAgentId &&
+      now.codexLaunchId === s.codexLaunchId &&
+      now.providerSessionId === threadId &&
+      now.agentProvider === "codex"
+    );
+  }
+
+  /** Start with the persisted prompt as one positional, only at a driver's authoritative
+   * native-thread handoff. This path never steers or stops an existing planner. */
+  async deliverPlanDecision(
+    id: string,
+    threadId: string,
+    text: string,
+    callbacks: PlanDecisionDeliveryCallbacks,
+  ): Promise<PlanDecisionDeliveryResult> {
+    const s = this.deps.store.get(id);
+    if (!callbacks.isCurrent() || !s || s.planPhase !== "planning" || s.status === "archived")
+      return "stale";
+    const eligible = () => this.canStartPlanDecision(s, threadId);
+    const check: PlanDecisionStartGuard["check"] = async () => {
+      const ended = eligible() && (await this.planDecisionPlannerEnded(id, threadId));
+      if (!callbacks.isCurrent()) return "stale";
+      return ended && eligible() ? "current" : "manual";
+    };
+    const target = await check();
+    if (target !== "current") return target;
+    let began = false;
+    const guard: PlanDecisionStartGuard = {
+      threadId,
+      check,
+      begin: () => {
+        if (began || !eligible() || !callbacks.isCurrent() || !callbacks.begin()) return false;
+        began = true;
+        return true;
+      },
+    };
+    try {
+      const outcome = await this.prepareDecisionResume(s, text, guard, callbacks);
+      if (typeof outcome === "string") return outcome;
+      if (outcome.ok && began) {
+        // Waiting for herdr's post-start detection may yield to a replacement or newer resume.
+        if (eligible()) this.finishResumeSpawn(s, outcome);
+        return "started";
+      }
+      return began || outcome.ok ? "uncertain" : "manual";
+    } catch (error) {
+      return planDecisionStartFailure(error, began, callbacks);
+    }
+  }
+
+  private canStartPlanDecision(s: Session, threadId: string): boolean {
+    const now = this.deps.store.get(s.id);
+    return (
+      !!now &&
+      now.planPhase === "planning" &&
+      now.status !== "archived" &&
+      now.agentProvider === "codex" &&
+      !!s.codexLaunchId &&
+      now.codexLaunchId === s.codexLaunchId &&
+      now.providerSessionId === threadId &&
+      now.herdrAgentId === s.herdrAgentId &&
+      !isShelved(now) &&
+      !this.isClosing(s.id) &&
+      !this.resumeInFlight.has(s.id) &&
+      !this.handoffHeld(s.id) &&
+      this.resumeStillAllowed(s.id, { automatic: true })
+    );
+  }
+
+  private async prepareDecisionResume(
+    s: Session,
+    text: string,
+    guard: PlanDecisionStartGuard,
+    callbacks: PlanDecisionDeliveryCallbacks,
+  ): Promise<SpawnOutcome | "stale" | "retry" | "manual"> {
+    const argv = this.buildCodexResumeArgv(
+      s.model,
+      phaseEffort(s),
+      guard.threadId,
+      s.repoPath,
+      text,
+    );
+    if (!this.deps.herdr.startPlanDecision) return "manual";
+    if (this.deps.capacity && !(await this.deps.capacity(s)))
+      return callbacks.isCurrent() ? "retry" : "stale";
+    if (!callbacks.isCurrent()) return "stale";
+    if (!this.canStartPlanDecision(s, guard.threadId)) return "manual";
+    return this.prepareResumeSpawn(s, argv, undefined, undefined, guard);
   }
 
   /** Deliver an internal task steer, reviving an exited planner by exact identity first.

@@ -2698,11 +2698,12 @@
 "qform_kind_multi" = "Select all that apply";
 "qform_kind_multi_optional" = "Select all that apply (optional)";
 "qform_kind_single" = "Select one";
+"qform_legacy_terminal" = "Enter the question and your answer in the planner terminal.";
 "qform_native_confirm_body" = "Send answers to %1$@ questions to the planning agent? These answers will guide its work.";
 "qform_other" = "Other…";
 "qform_other_placeholder" = "Your own answer";
 "qform_sent" = "Answers sent to the planning agent.";
-"qform_sent_undelivered" = "Couldn't reach the planning agent — it may have already moved on.";
+"qform_sent_undelivered" = "Answers recorded. Delivery to the planner is pending.";
 "qform_submit" = "Send answers to planning agent";
 "qform_submit_error" = "Couldn't send answers. Please try again.";
 "qform_submitting" = "Sending…";

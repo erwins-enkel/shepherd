@@ -58,7 +58,9 @@ struct QuestionFormBody: View {
                     input(question).disabled(model.inputsDisabled)
                 }
             }
-            if model.interactive {
+            if model.legacyPlanForm {
+                Text(verbatim: L.t("qform_legacy_terminal")).foregroundStyle(.secondary)
+            } else if model.interactive {
                 if let message = model.footerMessage {
                     Label {
                         Text(verbatim: message)

@@ -32,10 +32,11 @@ extension MacSeamTests {
 @Suite(.serialized)
 @MainActor
 struct QuestionFormTests {
+    private let versionedID = "pq1-" + String(repeating: "a", count: 60)
     private let context = QuestionAnswerContext(sessionID: "s1", locked: false)
 
     private func block() -> VisualBlockQuestionForm {
-        .init(_type: .questionForm, id: "block", questions: [
+        .init(_type: .questionForm, id: versionedID, questions: [
             .init(id: "single", prompt: "Choose one", kind: .init(known: .single), options: ["A", "B"]),
             .init(id: "multi", prompt: "Choose any", kind: .init(known: .multi), options: ["A", "B", "C"]),
             .init(id: "text", prompt: "Explain", kind: .init(known: .freeform)),
@@ -44,6 +45,20 @@ struct QuestionFormTests {
 
     private func model(_ fake: QuestionFormFakeClient) -> QuestionFormModel {
         QuestionFormModel(block: block(), answerContext: context, writer: fake.writer)
+    }
+
+    @Test(arguments: ["legacy-choice", "pq1-short", "pq1-" + String(repeating: "A", count: 60)])
+    func unversionedPlanCannotSend(id: String) async {
+        let fake = QuestionFormFakeClient()
+        var legacy = block()
+        legacy.id = id
+        let form = QuestionFormModel(block: legacy, answerContext: context, writer: fake.writer)
+        fill(form)
+        #expect(form.legacyPlanForm && form.inputsDisabled)
+        form.requestConfirmation()
+        #expect(!form.confirming)
+        await form.confirmSubmission()
+        #expect(fake.calls.isEmpty)
     }
 
     private func fill(_ m: QuestionFormModel) {

@@ -91,6 +91,8 @@ const SESSION_POSTS = new Set([
   "rename",
   "go",
   "answer-plan-questions",
+  "plan-delivery/confirm",
+  "plan-delivery/retry",
   "plan-edits",
   "answer-ask",
   "question-answers",

@@ -1851,7 +1851,7 @@
   "qform_submit": "Send answers to planning agent",
   "qform_submitting": "Sending…",
   "qform_sent": "Answers sent to the planning agent.",
-  "qform_sent_undelivered": "Couldn't reach the planning agent — it may have already moved on.",
+  "qform_sent_undelivered": "Answers recorded. Delivery to the planner is pending.",
   "qform_submit_error": "Couldn't send answers. Please try again.",
   "planpanel_proposed_caption": "Proposed — not yet built · the plan text below is authoritative",
   "feat_visual_plan_title": "Visual plans",
@@ -9917,5 +9917,18 @@
   "settings_machines_codex_check_failed": "Could not check the Codex version on this machine.",
   "settings_machines_codex_current": "Codex {version} is up to date.",
   "feat_remote_codex_update_title": "Codex updates for connected machines",
-  "feat_remote_codex_update_body": "Open Settings → Machines to check for Codex updates on a connected machine. The confirmation shows which server the update will run on."
+  "feat_remote_codex_update_body": "Open Settings → Machines to check for Codex updates on a connected machine. The confirmation shows which server the update will run on.",
+  "qform_legacy_terminal": "Enter the question and your answer in the planner terminal.",
+  "plan_delivery_manual": "Send in planner terminal",
+  "plan_delivery_thread": "Target thread",
+  "plan_delivery_manual_help": "Copy the message and send it at the empty prompt in this thread. If the planner has exited, reopen the same thread first.",
+  "plan_delivery_copy": "Copy",
+  "plan_delivery_uncertain": "Delivery unconfirmed",
+  "plan_delivery_check_help": "Check the target thread for the message. Confirm receipt if it arrived. Retry only if the planner has exited and the message is missing.",
+  "plan_delivery_confirm": "Confirm receipt",
+  "plan_delivery_retry": "Retry delivery",
+  "plan_delivery_recorded": "Action recorded.",
+  "plan_delivery_update_failed": "Could not update this delivery. Check the current plan and thread.",
+  "feat_plan_review_questions_title": "Answer a plan review question",
+  "feat_plan_review_questions_body": "When a review needs a decision, answer it in the plan panel. If the planner needs the answer in its terminal, copy the prepared message into the thread shown."
 }

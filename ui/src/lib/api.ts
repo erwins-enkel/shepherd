@@ -1,5 +1,10 @@
 import { replaceRequestId, settleReplaceRequest } from "./provider-handoff";
-import type { AssistantRuntimeSettings, AssistantSwitchState, ExecutionHold } from "./types";
+import {
+  isVersionedPlanQuestionId,
+  type AssistantRuntimeSettings,
+  type AssistantSwitchState,
+  type ExecutionHold,
+} from "./types";
 import type {
   EgressBlock,
   EgressSuggestion,
@@ -3501,15 +3506,15 @@ export async function dismissQuota(
   return { status: body.status ?? "not-stalled" };
 }
 
-/** Submit operator answers to a plan's question-form (#803). The server resolves them against the
- *  gate's persisted questions, composes a steer, and delivers it to the live planning agent.
- *  Returns whether the steer reached the PTY (`delivered:false` ⇒ the planning pane is gone).
- *  Throws on non-2xx (e.g. 409 once the session leaves the planning phase). */
+/** Record answers to the displayed version of a planning form. Delivery may still be pending. */
 export async function answerPlanQuestions(
   id: string,
   answers: RawAnswer[],
   owner?: PlanOwner,
 ): Promise<{ delivered: boolean }> {
+  if (!answers.every((answer) => isVersionedPlanQuestionId(answer.blockId))) {
+    throw new Error("Unversioned plan question");
+  }
   const r = await planRequest(
     owner,
     `/api/sessions/${id}/answer-plan-questions`,
@@ -3518,6 +3523,21 @@ export async function answerPlanQuestions(
   if (!r.ok) throw await failed(r, "answer-plan-questions");
   const body = (await r.json().catch(() => ({}))) as { delivered?: boolean };
   return { delivered: body.delivered === true };
+}
+
+/** Resolve an uncertain attempt after the operator has checked the target thread. */
+export async function resolvePlanDelivery(
+  sessionId: string,
+  id: string,
+  action: "confirm" | "retry",
+  owner?: PlanOwner,
+): Promise<void> {
+  const response = await planRequest(
+    owner,
+    `/api/sessions/${encodeURIComponent(sessionId)}/plan-delivery/${action}`,
+    JSON_POST({ id }),
+  );
+  if (!response.ok) throw await failed(response, "plan-delivery");
 }
 
 /** Answer the open AskUserQuestion dialog (#3165): the server types the answers into the pane and

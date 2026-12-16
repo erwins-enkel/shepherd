@@ -231,9 +231,12 @@ test("herd_status with a desig adds the plan-gate summary, last signals and PR/C
   expect(out.planGate).toMatchObject({ decision: "changes_requested", approved: false, round: 2 });
   expectFenced(out.planGate.summary);
   // The questions, addressed the way plan_answer takes them; options indexed.
+  const formIds = store.getPlanGate(planning.id)!.blocks!.map((block) => block.id);
+  for (const id of formIds) expect(id).toMatch(/^pq1-[a-f0-9]{60}$/);
   expect(out.planGate.questions).toMatchObject([
-    { blockId: "qf", questionId: "q1", kind: "single", answered: true },
-    { blockId: "qf", questionId: "q2", kind: "single", answered: false },
+    { blockId: formIds[0], questionId: "q1", kind: "single", answered: true },
+    { blockId: formIds[0], questionId: "q2", kind: "single", answered: false },
+    { blockId: formIds[1], questionId: "q5", kind: "single", answered: false },
   ]);
   expectFencedText(out.planGate.questions[1].prompt, "Where?");
   expectFencedText(out.planGate.questions[1].options, "0: c\n1: d");

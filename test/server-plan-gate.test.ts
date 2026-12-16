@@ -360,6 +360,10 @@ function seedPlanningSession(
   return seeded.id;
 }
 
+function displayedFormId(store: SessionStore, id: string) {
+  return store.getPlanGate(id)?.blocks?.find((b) => b.type === "question-form")?.id ?? "unbound";
+}
+
 const POST_ANSWERS = (answers: unknown) => ({
   method: "POST",
   headers: { "content-type": "application/json" },
@@ -387,14 +391,14 @@ test("POST answer-plan-questions → composes steer, calls reply, returns delive
   const res = await app.fetch(
     new Request(
       `http://x/api/sessions/${id}/answer-plan-questions`,
-      POST_ANSWERS([{ blockId: "qf1", questionId: "q1", optionIndices: [1] }]),
+      POST_ANSWERS([{ blockId: displayedFormId(store, id), questionId: "q1", optionIndices: [1] }]),
     ),
   );
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ ok: true, delivered: true });
   expect(replies.length).toBe(1);
   expect(replies[0]!.id).toBe(id);
-  expect(replies[0]!.text).toContain("- Which approach?\n  → New");
+  expect(replies[0]!.text).toContain("For question 1, the operator selected option(s) 2.");
   expect(replies[0]!.text).toContain("then stop so it can be re-reviewed");
 });
 
@@ -411,7 +415,7 @@ test("POST answer-plan-questions → delivered:false when reply can't reach the 
   const res = await app.fetch(
     new Request(
       `http://x/api/sessions/${id}/answer-plan-questions`,
-      POST_ANSWERS([{ blockId: "qf1", questionId: "q1", optionIndices: [0] }]),
+      POST_ANSWERS([{ blockId: displayedFormId(store, id), questionId: "q1", optionIndices: [0] }]),
     ),
   );
   expect(res.status).toBe(200);
@@ -447,7 +451,7 @@ test("POST answer-plan-questions → 404 for unknown session", async () => {
   const res = await app.fetch(
     new Request(
       "http://x/api/sessions/nope/answer-plan-questions",
-      POST_ANSWERS([{ blockId: "qf1", questionId: "q1", optionIndices: [0] }]),
+      POST_ANSWERS([{ blockId: "old-form", questionId: "q1", optionIndices: [0] }]),
     ),
   );
   expect(res.status).toBe(404);
@@ -467,7 +471,7 @@ test("POST answer-plan-questions → 409 when session is not in planning phase",
   const res = await app.fetch(
     new Request(
       `http://x/api/sessions/${id}/answer-plan-questions`,
-      POST_ANSWERS([{ blockId: "qf1", questionId: "q1", optionIndices: [0] }]),
+      POST_ANSWERS([{ blockId: displayedFormId(store, id), questionId: "q1", optionIndices: [0] }]),
     ),
   );
   expect(res.status).toBe(409);
@@ -481,7 +485,7 @@ test("POST answer-plan-questions → 409 when the gate has no question-form", as
   const res = await app.fetch(
     new Request(
       `http://x/api/sessions/${id}/answer-plan-questions`,
-      POST_ANSWERS([{ blockId: "qf1", questionId: "q1", optionIndices: [0] }]),
+      POST_ANSWERS([{ blockId: displayedFormId(store, id), questionId: "q1", optionIndices: [0] }]),
     ),
   );
   expect(res.status).toBe(409);
@@ -502,7 +506,9 @@ test("POST answer-plan-questions → 400 when nothing resolves", async () => {
   const res = await app.fetch(
     new Request(
       `http://x/api/sessions/${id}/answer-plan-questions`,
-      POST_ANSWERS([{ blockId: "qf1", questionId: "unknown", optionIndices: [0] }]),
+      POST_ANSWERS([
+        { blockId: displayedFormId(store, id), questionId: "unknown", optionIndices: [0] },
+      ]),
     ),
   );
   expect(res.status).toBe(400);
@@ -529,16 +535,19 @@ test("POST answer-plan-questions → records the answered key + re-emits the gat
   const res = await app.fetch(
     new Request(
       `http://x/api/sessions/${id}/answer-plan-questions`,
-      POST_ANSWERS([{ blockId: "qf1", questionId: "q1", optionIndices: [1] }]),
+      POST_ANSWERS([{ blockId: displayedFormId(store, id), questionId: "q1", optionIndices: [1] }]),
     ),
   );
   expect(res.status).toBe(200);
   // Durable: the resolved key is persisted so the attention signal clears across reconnect.
-  expect(store.getPlanGate(id)?.answeredQuestionKeys).toEqual(["qf1 q1"]);
+  expect(store.getPlanGate(id)?.answeredQuestionKeys).toEqual([displayedFormId(store, id) + " q1"]);
   // Re-emitted so HoldReasonService recomputes + the client store updates.
-  expect(emitted.some((e) => e.id === id && e.gate?.answeredQuestionKeys?.includes("qf1 q1"))).toBe(
-    true,
-  );
+  expect(
+    emitted.some(
+      (e) =>
+        e.id === id && e.gate?.answeredQuestionKeys?.includes(displayedFormId(store, id) + " q1"),
+    ),
+  ).toBe(true);
 });
 
 test("POST answer-plan-questions → a dropped invalid answer records no key (no false-clear)", async () => {
@@ -548,7 +557,9 @@ test("POST answer-plan-questions → a dropped invalid answer records no key (no
   const res = await app.fetch(
     new Request(
       `http://x/api/sessions/${id}/answer-plan-questions`,
-      POST_ANSWERS([{ blockId: "qf1", questionId: "q1", optionIndices: [99] }]),
+      POST_ANSWERS([
+        { blockId: displayedFormId(store, id), questionId: "q1", optionIndices: [99] },
+      ]),
     ),
   );
   expect(res.status).toBe(400);
@@ -577,7 +588,7 @@ test("POST answer-plan-questions → skips the durable write when a concurrent f
   const res = await app.fetch(
     new Request(
       `http://x/api/sessions/${id}/answer-plan-questions`,
-      POST_ANSWERS([{ blockId: "qf1", questionId: "q1", optionIndices: [1] }]),
+      POST_ANSWERS([{ blockId: displayedFormId(store, id), questionId: "q1", optionIndices: [1] }]),
     ),
   );
   expect(res.status).toBe(200);

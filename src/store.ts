@@ -1,3 +1,4 @@
+import { bindPlanForms, PlanDecisionStore, type PlanReviewSnapshot } from "./plan-decision-store";
 import type { HandoffRecord } from "./provider-handoff";
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { effectiveRepoConfig, readRepoConfigFile, REPO_RULE_DEFAULTS } from "./repo-config-file";
@@ -1218,6 +1219,7 @@ function coerceEffortSwitchError(v: string | null): EffortSwitchError | null {
 
 /** SQLite row shape for the plan_gates table. */
 type PlanGateRow = {
+  reviewIdentity: string | null;
   sessionId: string;
   planHash: string | null;
   decision: string;
@@ -1981,7 +1983,16 @@ export const REVIEWER_SPAWNS_DDL = `CREATE TABLE IF NOT EXISTS reviewer_spawns (
   providerSessionId TEXT,
   outcome           TEXT,
   planDrift         TEXT,
-  reviewedPlanHash  TEXT)`;
+  reviewedPlanHash  TEXT,
+  planSnapshot      TEXT,
+  planQuestionApplied INTEGER NOT NULL DEFAULT 0)`;
+
+export interface PlanWindow {
+  id: number;
+  startedAt: number;
+  /** Exclusive end, or null while the planner is still active. */
+  endedAt: number | null;
+}
 
 export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
   private db: Database;
@@ -1993,6 +2004,12 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         this.db.run(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
       }
     }
+  }
+
+  readonly planDecisions: PlanDecisionStore;
+
+  listPlanFormClarifications(sessionId: string, windowId: number, cutoff: number) {
+    return this.planDecisions.clarifications(sessionId, windowId, cutoff);
   }
 
   constructor(path: string) {
@@ -2280,6 +2297,9 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       livePlanHash TEXT,
       approvedAt INTEGER)`);
     this.migratePlanGateColumns();
+    this.initPlanWindows();
+    this.planDecisions = new PlanDecisionStore(this.db);
+    this.migratePlanFormIds();
     // Plan revisions (#3514): every plan text a review started on, and every operator edit with
     // its edits. Numbered per session from 1; `edits` is a JSON PlanEdit[] ('[]' for the agent).
     this.db.run(`CREATE TABLE IF NOT EXISTS plan_revisions (
@@ -6314,15 +6334,14 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     } catch {
       blocks = [];
     }
-    let answeredQuestionKeys: string[] = [];
-    try {
-      const parsed = JSON.parse(r.answeredQuestionKeys ?? "[]");
-      if (Array.isArray(parsed))
-        answeredQuestionKeys = parsed.filter((x): x is string => typeof x === "string");
-    } catch {
-      answeredQuestionKeys = [];
-    }
-    return {
+    const answeredQuestionKeys = parseStringListJson(r.answeredQuestionKeys).filter(
+      (key) => typeof key === "string",
+    );
+    const reviewIdentity: PlanGate["reviewIdentity"] = r.reviewIdentity
+      ? JSON.parse(r.reviewIdentity)
+      : undefined;
+    const gate: PlanGate = {
+      ...(reviewIdentity && { reviewIdentity }),
       sessionId: r.sessionId,
       planHash: r.planHash ?? "",
       decision: r.decision,
@@ -6350,12 +6369,14 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       effortSwitchError: coerceEffortSwitchError(r.effortSwitchError),
       operatorRelease: hydrateOperatorRelease(r),
     } as PlanGate;
+    this.planDecisions.view(gate);
+    return gate;
   }
 
   getPlanGate(sessionId: string): PlanGate | null {
     const r = this.db
       .query(
-        `SELECT sessionId, planHash, decision, summary, summaryCode, body, findings, round, cap, approved, plan, updatedAt, blocks, answeredQuestionKeys, reviewerProvider, reviewerModel, reviewerEffort, finalRoundPending, dismissed, livePlanHash, approvedAt, effortSwitchError, operatorReleaseRevision, operatorReleaseFrom, operatorReleaseAt
+        `SELECT sessionId, planHash, decision, summary, summaryCode, body, findings, round, cap, approved, plan, updatedAt, blocks, answeredQuestionKeys, reviewerProvider, reviewerModel, reviewerEffort, finalRoundPending, dismissed, livePlanHash, approvedAt, effortSwitchError, operatorReleaseRevision, operatorReleaseFrom, operatorReleaseAt, reviewIdentity
               FROM plan_gates WHERE sessionId = ?`,
       )
       .get(sessionId) as PlanGateRow | null;
@@ -6389,10 +6410,39 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     };
   }
 
-  putPlanGate(g: PlanGate, approvalRunId?: string): void {
+  /** Bind pre-upgrade gates once, before a later planning window opens. */
+  private migratePlanFormIds(): void {
+    for (const { sessionId } of this.db
+      .query<{ sessionId: string }, []>(
+        "SELECT sessionId FROM plan_gates WHERE reviewIdentity IS NULL AND blocks LIKE '%question-form%'",
+      )
+      .all()) {
+      const gate = this.getPlanGate(sessionId);
+      if (gate?.blocks?.some((b) => b.type === "question-form")) this.putPlanGate(gate);
+    }
+  }
+
+  private bindUnversionedPlanForm(gate: PlanGate): PlanGate {
+    if (gate.reviewIdentity || !gate.blocks?.some((b) => b.type === "question-form")) return gate;
+    const windowId = this.getPlanWindow(gate.sessionId)?.id ?? null;
+    return {
+      ...gate,
+      ...bindPlanForms(
+        gate.sessionId,
+        windowId,
+        gate.planHash,
+        gate.blocks,
+        gate.answeredQuestionKeys,
+      ),
+      reviewIdentity: { windowId, runId: null },
+    };
+  }
+
+  putPlanGate(gate: PlanGate, approvalRunId?: string): void {
+    const g = this.bindUnversionedPlanForm(gate);
     this.db.run(
-      `INSERT INTO plan_gates (sessionId, planHash, decision, summary, summaryCode, body, findings, round, cap, approved, plan, updatedAt, blocks, answeredQuestionKeys, reviewerProvider, reviewerModel, reviewerEffort, finalRoundPending, dismissed, livePlanHash, approvedAt, effortSwitchError, operatorReleaseRevision, operatorReleaseFrom, operatorReleaseAt, approvalRunId)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CASE WHEN ? THEN ? END)
+      `INSERT INTO plan_gates (sessionId, planHash, decision, summary, summaryCode, body, findings, round, cap, approved, plan, updatedAt, blocks, answeredQuestionKeys, reviewerProvider, reviewerModel, reviewerEffort, finalRoundPending, dismissed, livePlanHash, approvedAt, effortSwitchError, operatorReleaseRevision, operatorReleaseFrom, operatorReleaseAt, reviewIdentity, approvalRunId)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CASE WHEN ? THEN ? END)
        ON CONFLICT(sessionId) DO UPDATE SET planHash=excluded.planHash, decision=excluded.decision,
          summary=excluded.summary, summaryCode=excluded.summaryCode, body=excluded.body, findings=excluded.findings,
          round=excluded.round, cap=excluded.cap, approved=excluded.approved,
@@ -6406,6 +6456,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          operatorReleaseRevision=excluded.operatorReleaseRevision,
          operatorReleaseFrom=excluded.operatorReleaseFrom,
          operatorReleaseAt=excluded.operatorReleaseAt,
+         reviewIdentity=excluded.reviewIdentity,
          approvalRunId=CASE WHEN excluded.approved = 1
            THEN COALESCE(excluded.approvalRunId, plan_gates.approvalRunId) ELSE NULL END`,
       [
@@ -6432,6 +6483,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         orNull(g.approvedAt),
         orNull(g.effortSwitchError),
         ...operatorReleaseColumns(g.operatorRelease),
+        orNull(JSON.stringify(g.reviewIdentity)),
         Number(g.approved),
         orNull(approvalRunId),
       ],
@@ -6510,7 +6562,10 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
   }
 
   dropPlanRevisions(sessionId: string): void {
-    this.db.run(`DELETE FROM plan_revisions WHERE sessionId = ?`, [sessionId]);
+    this.db.transaction(() => {
+      this.db.run(`DELETE FROM plan_revisions WHERE sessionId = ?`, [sessionId]);
+      this.db.run(`DELETE FROM plan_windows WHERE sessionId = ?`, [sessionId]);
+    })();
   }
 
   private insertPlanRevision(
@@ -6822,7 +6877,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
   snapshotPlanGates(): Record<string, PlanGate> {
     const rows = this.db
       .query(
-        `SELECT sessionId, planHash, decision, summary, summaryCode, body, findings, round, cap, approved, plan, updatedAt, blocks, answeredQuestionKeys, reviewerProvider, reviewerModel, reviewerEffort, finalRoundPending, dismissed, livePlanHash, approvedAt, effortSwitchError, operatorReleaseRevision, operatorReleaseFrom, operatorReleaseAt FROM plan_gates`,
+        `SELECT sessionId, planHash, decision, summary, summaryCode, body, findings, round, cap, approved, plan, updatedAt, blocks, answeredQuestionKeys, reviewerProvider, reviewerModel, reviewerEffort, finalRoundPending, dismissed, livePlanHash, approvedAt, effortSwitchError, operatorReleaseRevision, operatorReleaseFrom, operatorReleaseAt, reviewIdentity FROM plan_gates`,
       )
       .all() as PlanGateRow[];
     const out: Record<string, PlanGate> = {};
@@ -7174,6 +7229,42 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       `UPDATE sessions SET goalCondition = ?, goalState = ?, updatedAt = ? WHERE id = ?`,
       [condition, state, Date.now(), id],
     );
+  }
+
+  /** Triggers run in the phase writer's transaction, including create() and generic update(). */
+  private initPlanWindows(): void {
+    if (
+      this.db.query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='plan_windows'").get()
+    )
+      return;
+    this.db.run(`CREATE TABLE plan_windows (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, sessionId TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      startedAt INTEGER NOT NULL, endedAt INTEGER)`);
+    this.db.run("CREATE INDEX plan_windows_session ON plan_windows(sessionId, id)");
+    // The pre-upgrade phase of a historical turn cannot be proved. Evidence starts now.
+    this.db.run(
+      `INSERT INTO plan_windows(sessionId, startedAt)
+      SELECT id, ? FROM sessions WHERE planPhase = 'planning' AND status != 'archived'`,
+      [Date.now()],
+    );
+    this.db
+      .run(`CREATE TRIGGER plan_window_created AFTER INSERT ON sessions WHEN NEW.planPhase = 'planning'
+      BEGIN INSERT INTO plan_windows(sessionId, startedAt) VALUES(NEW.id, NEW.createdAt); END`);
+    this.db.run(`CREATE TRIGGER plan_window_opened AFTER UPDATE OF planPhase ON sessions
+      WHEN OLD.planPhase IS NOT 'planning' AND NEW.planPhase = 'planning'
+      BEGIN INSERT INTO plan_windows(sessionId, startedAt) VALUES(NEW.id, NEW.updatedAt); END`);
+    this.db.run(`CREATE TRIGGER plan_window_closed AFTER UPDATE OF planPhase ON sessions
+      WHEN OLD.planPhase = 'planning' AND NEW.planPhase IS NOT 'planning'
+      BEGIN UPDATE plan_windows SET endedAt = NEW.updatedAt WHERE sessionId = NEW.id AND endedAt IS NULL; END`);
+  }
+
+  getPlanWindow(sessionId: string): PlanWindow | null {
+    return this.db
+      .query<PlanWindow, [string]>(
+        `SELECT id, startedAt, endedAt FROM plan_windows
+      WHERE sessionId = ? ORDER BY id DESC LIMIT 1`,
+      )
+      .get(sessionId);
   }
 
   setPlanPhase(id: string, phase: Session["planPhase"]): void {
@@ -7653,11 +7744,12 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     spawnedAt: number;
     /** plan_gate only: hash of the plan text this reviewer was given (#4160). */
     reviewedPlanHash?: string | null;
+    planSnapshot?: PlanReviewSnapshot;
   }): void {
     this.db.run(
       `INSERT INTO reviewer_spawns
-         (reviewerSessionId, taskSessionId, kind, worktreePath, reviewerProvider, model, reviewerEffort, spawnedAt, reviewedPlanHash)
-       VALUES (?,?,?,?,?,?,?,?,?)`,
+         (reviewerSessionId, taskSessionId, kind, worktreePath, reviewerProvider, model, reviewerEffort, spawnedAt, reviewedPlanHash, planSnapshot)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
       [
         r.reviewerSessionId,
         r.taskSessionId,
@@ -7668,6 +7760,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         r.reviewerEffort ?? null,
         r.spawnedAt,
         r.reviewedPlanHash ?? null,
+        r.planSnapshot ? JSON.stringify(r.planSnapshot) : null,
       ],
     );
   }
@@ -9261,6 +9354,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("answeredQuestionKeys", `answeredQuestionKeys TEXT NOT NULL DEFAULT '[]'`);
     add("reviewerProvider", `reviewerProvider TEXT`);
     add("reviewerModel", `reviewerModel TEXT`);
+    add("reviewIdentity", `reviewIdentity TEXT`);
     add("reviewerEffort", `reviewerEffort TEXT`);
     // finalRoundPending: the cap-th plan-rework steer just landed and the agent is revising the
     // FINAL round (planStallStatus reads it). dismissed: operator took over this stalled plan
@@ -9315,6 +9409,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // The plan hash a plan_gate reviewer was given (#4160), so a restart adopts its verdict onto the
     // text it read. Legacy rows stay NULL and adopt the live plan, as before.
     add("reviewedPlanHash", `reviewedPlanHash TEXT`);
+    add("planSnapshot", `planSnapshot TEXT`);
+    add("planQuestionApplied", `planQuestionApplied INTEGER NOT NULL DEFAULT 0`);
   }
 
   // ── build queue ──────────────────────────────────────────────────────────────

@@ -53,9 +53,12 @@ function world(over: any = {}) {
     getRepoConfig: () => ({ planGateEnabled: true }),
     addSignal() {},
     setPlanPhase() {},
+    getPlanWindow: () => null,
+    listPlanFormClarifications: () => [],
     listActiveTaskAmendments: () => [],
     getPromptExperimentArm: () => null,
-    recordReviewerSpawn: (r: any) => state.spawns.push({ ...r, completedAt: null }),
+    recordReviewerSpawn: (r: any) =>
+      state.spawns.push({ ...r, planSnapshot: JSON.stringify(r.planSnapshot), completedAt: null }),
     completeReviewerSpawn: (id: string, _u: unknown, at: number) => {
       const row = state.spawns.find((s) => s.reviewerSessionId === id);
       if (row) row.completedAt = at;

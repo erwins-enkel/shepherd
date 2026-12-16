@@ -2121,6 +2121,8 @@ test("recordReviewerSpawn then listReviewerSpawns returns the row with NULL toke
     outcome: null,
     planDrift: null,
     reviewedPlanHash: null,
+    planSnapshot: null,
+    planQuestionApplied: 0,
   });
 });
 
@@ -2157,6 +2159,8 @@ test("reviewer_spawns FRESH schema (DDL alone, no migration) already has provide
   expect(cols).toContain("cacheWrite1hTokens");
   // #4160: and for the plan hash a plan_gate reviewer was given.
   expect(cols).toContain("reviewedPlanHash");
+  expect(cols).toContain("planSnapshot");
+  expect(cols).toContain("planQuestionApplied");
 });
 
 test("reviewer_spawns migration: an old table without providerSessionId gains a NULL column", () => {

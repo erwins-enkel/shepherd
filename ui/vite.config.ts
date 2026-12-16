@@ -10,6 +10,7 @@ import { playwright } from "@vitest/browser-playwright";
 import type { Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 import { paraglideSplit } from "./vite/paraglide-split.ts";
+import { startPlanFormServer } from "./test/plan-form-server.ts";
 
 function paraglide(
   outputStructure: "message-modules" | "locale-modules",
@@ -148,6 +149,7 @@ export default defineConfig({
           browser: {
             enabled: true,
             provider: playwright(),
+            commands: { startPlanFormServer },
             headless: true,
             instances: [{ browser: "chromium" }],
             // vitest 5 flipped locator text matching to exact + case-sensitive by

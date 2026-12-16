@@ -50,12 +50,13 @@ import {
 import { basename } from "node:path";
 import { effectiveAutopilot } from "./effective-autopilot";
 import type { CiDownloads } from "./ci-download";
+import { rerunFailedCi } from "./ci-rerun";
 import { egressApplies, isSandboxProfile } from "./sandbox";
 import { pinnedVersionError, validateEpicDraft } from "./epic-author";
 import type { RateLimitSnapshot } from "./forge/rate-limit";
-import type { GitState } from "./forge/types";
+import type { GitForge, GitState } from "./forge/types";
 import type { LoginRequestService } from "./login-request";
-import { agentGhAppConfigured, isGhOptInPermission } from "./agent-gh-env";
+import { agentGhAppConfigured, agentGhModeConfigured, isGhOptInPermission } from "./agent-gh-env";
 import type { GhPermissionRequestService } from "./gh-grant";
 import { isOperatorAssistant } from "./operator-assistant-core";
 import type { ActionRequestService } from "./action-request";
@@ -136,6 +137,10 @@ export interface AgentControlDeps {
   ghPermissionWaitMs?: number;
   /** Is GitHub App mode configured? default `agentGhAppConfigured(process.env)`. */
   ghAppModeConfigured?: () => boolean;
+  /** Is any agent gh token mode configured? default `agentGhModeConfigured(process.env)`. */
+  ghAgentModeConfigured?: () => boolean;
+  /** The forge of a repo dir (`ci_rerun`); absent ⇒ the tool answers "unavailable". */
+  forgeFor?: (dir: string) => GitForge | null;
   /** Review feedback (#4139); absent ⇒ `review_feedback_addressed` answers "unavailable". */
   reviewFeedback?: Pick<ReviewFeedbackService, "markAddressed">;
   /** On-demand Postgres (#4232); absent ⇒ `postgres_request` answers "unavailable" and the
@@ -1239,6 +1244,18 @@ const CI_DOWNLOAD: McpTool = {
   },
 };
 
+const CI_RERUN: McpTool = {
+  name: "ci_rerun",
+  description:
+    "Re-run the failed jobs of your open PR's CI on its current head commit. Use it instead of " +
+    '`gh run rerun` (your token can\'t re-run: 403 "Resource not accessible by integration") ' +
+    "and instead of pushing just to retrigger CI — but only when the failure is unrelated to " +
+    "your change (a flaky test, a lost runner, an infra timeout); fix real failures. Takes no " +
+    "arguments: Shepherd re-runs every finished failed run on your PR head. A run already " +
+    "re-run twice is refused. Don't poll afterwards — Shepherd tells you when CI finishes.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+};
+
 /** What a session is allowed to drive. Kept separate from the session ROW because the spawn path
  *  needs the answer before the row exists (`create` pre-generates the id), while the request path
  *  reads it back off the row. */
@@ -1264,6 +1281,8 @@ export interface AgentCapabilities {
   /** `gh_request_permission` (#4119) — a non-plain, sandboxed Claude task session in a forge repo
    *  while GitHub App mode is configured. */
   ghPermissionRequest?: boolean;
+  /** `ci_rerun` — see {@link ciRerunAllowed}. */
+  ciRerun?: boolean;
   /** `review_feedback_addressed` (#4139) — a non-plain session in a forge repo that opted into
    *  resolving addressed review threads. */
   reviewFeedbackResolve?: boolean;
@@ -1325,6 +1344,7 @@ function toolsFor(caps: AgentCapabilities): McpTool[] {
   if (caps.scheduleNoop) tools.push(SCHEDULE_NOOP);
   if (caps.ciDownload) tools.push(CI_DOWNLOAD);
   if (caps.ghPermissionRequest) tools.push(GH_REQUEST_PERMISSION);
+  if (caps.ciRerun) tools.push(CI_RERUN);
   if (caps.reviewFeedbackResolve) tools.push(REVIEW_FEEDBACK_ADDRESSED);
   if (caps.postgresRequest) tools.push(POSTGRES_REQUEST, POSTGRES_RESET, POSTGRES_STATUS);
   if (caps.operatorDiag) tools.push(...OPERATOR_DIAG_TOOLS);
@@ -1379,6 +1399,25 @@ export function ghPermissionRequestAllowed(o: {
 }): boolean {
   return (
     o.appModeConfigured &&
+    !o.plain &&
+    (o.profile === "standard" || o.profile === "autonomous") &&
+    o.repoMode !== "lightweight" &&
+    o.agentProvider !== "codex"
+  );
+}
+
+/** The `ciRerun` rule, shared by the spawn path and the row path: a sandboxed session on an
+ *  agent gh token (App or token-file mode), which can't re-run Actions itself — trusted keeps the
+ *  operator's own `gh` — in a forge repo. Codex sessions get no MCP control plane. */
+export function ciRerunAllowed(o: {
+  plain: boolean | undefined;
+  profile: string | null;
+  repoMode: string;
+  agentProvider?: string | null;
+  agentGhMode: boolean;
+}): boolean {
+  return (
+    o.agentGhMode &&
     !o.plain &&
     (o.profile === "standard" || o.profile === "autonomous") &&
     o.repoMode !== "lightweight" &&
@@ -1446,6 +1485,13 @@ export function sessionCapabilities(deps: AgentControlDeps, sessionId: string): 
       repoMode: repoConfig.repoMode,
       agentProvider: session.agentProvider,
       appModeConfigured: (deps.ghAppModeConfigured ?? agentGhAppConfigured)(),
+    }),
+    ciRerun: ciRerunAllowed({
+      plain: session.plain,
+      profile: session.sandboxApplied,
+      repoMode: repoConfig.repoMode,
+      agentProvider: session.agentProvider,
+      agentGhMode: (deps.ghAgentModeConfigured ?? agentGhModeConfigured)(),
     }),
     reviewFeedbackResolve: reviewFeedbackResolveAllowed({ plain: session.plain, repoConfig }),
     postgresRequest: postgresRequestAllowed({
@@ -1534,6 +1580,36 @@ async function applyCiDownload(
   );
 }
 
+async function applyCiRerun(
+  deps: AgentControlDeps,
+  sessionId: string,
+): Promise<ApplyResult<unknown>> {
+  const session = deps.store.get(sessionId);
+  if (!session) return { ok: false, status: 404, error: "unknown session" };
+  const pr = deps.prCache?.get(sessionId);
+  if (pr?.state !== "open" || !pr.headSha || !session.branch)
+    return {
+      ok: false,
+      status: 409,
+      error: "no open PR with a known head commit for this session",
+    };
+  const forge = deps.forgeFor?.(session.repoPath) ?? null;
+  if (!forge?.headWorkflowRuns || !forge.rerunWorkflowRun)
+    return { ok: false, status: 503, error: "ci_rerun is unavailable for this repo" };
+  try {
+    const data = await rerunFailedCi(
+      {
+        headWorkflowRuns: forge.headWorkflowRuns.bind(forge),
+        rerunWorkflowRun: forge.rerunWorkflowRun.bind(forge),
+      },
+      { headSha: pr.headSha, headBranch: session.branch },
+    );
+    return { ok: true, data };
+  } catch (e) {
+    return { ok: false, status: 502, error: e instanceof Error ? e.message : "ci_rerun failed" };
+  }
+}
+
 type ToolHandler = (
   deps: AgentControlDeps,
   sessionId: string,
@@ -1576,6 +1652,7 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
     applyBrowserRequestLogin(deps, id, args, signal),
   schedule_noop: (deps, id, args) => applyScheduleNoop(deps, id, args),
   ci_download: (deps, id, args, signal) => applyCiDownload(deps, id, args, signal),
+  ci_rerun: (deps, id) => applyCiRerun(deps, id),
   gh_request_permission: (deps, id, args, signal) =>
     applyGhRequestPermission(deps, id, args, signal),
   review_feedback_addressed: (deps, id, args) => applyReviewFeedbackAddressed(deps, id, args),

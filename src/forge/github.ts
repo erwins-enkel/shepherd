@@ -5092,6 +5092,7 @@ interface GhApiRun {
   conclusion?: string | null;
   run_attempt?: number | null;
   head_sha?: string | null;
+  head_branch?: string | null;
   created_at?: string | null;
   html_url?: string | null;
 }
@@ -5107,6 +5108,7 @@ function mapGhApiRun(r: GhApiRun, jobs?: ForgeRunJob[]): ForgeRun {
     conclusion: r.conclusion ?? null,
     attempt: r.run_attempt ?? 1,
     headSha: r.head_sha ?? "",
+    ...(r.head_branch ? { headBranch: r.head_branch } : {}),
     createdAt: Number.isFinite(ts) ? ts : 0,
     url: r.html_url ?? "",
     ...(jobs ? { jobs } : {}),

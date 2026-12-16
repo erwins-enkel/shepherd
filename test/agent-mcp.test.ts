@@ -7,6 +7,7 @@ import {
   agentMcpConfigArg,
   agentTools,
   ciDownloadAllowed,
+  ciRerunAllowed,
   ghPermissionRequestAllowed,
   postgresRequestAllowed,
   applyEpicDraft,
@@ -25,7 +26,7 @@ import { ASSISTANT_ACTION_GROUPS } from "../src/operator-assistant-permissions";
 import { SessionStore, type RepoConfig } from "../src/store";
 import type { MarkAddressedOutcome } from "../src/review-feedback";
 import type { RateLimitSnapshot } from "../src/forge/rate-limit";
-import type { GitState } from "../src/forge/types";
+import type { ForgeRun, GitForge, GitState } from "../src/forge/types";
 import { EventHub } from "../src/events";
 import { LoginRequestService } from "../src/login-request";
 import { GhPermissionRequestService } from "../src/gh-grant";
@@ -1397,6 +1398,93 @@ test("ci_download without a broker is an isError result", async () => {
   );
   expect(isError).toBe(true);
   expect(payload.error).toContain("unavailable");
+});
+
+// ── ci_rerun ─────────────────────────────────────────────────────────────────
+
+describe("ci_rerun", () => {
+  const names = (deps: AgentControlDeps, id: string) => agentTools(deps, id).map((t) => t.name);
+  const withMode = (h: ReturnType<typeof harness>, on = true): AgentControlDeps => ({
+    ...h.deps,
+    ghAgentModeConfigured: () => on,
+  });
+
+  test("offered only to sandboxed, non-plain sessions while an agent gh mode is on", () => {
+    for (const profile of ["standard", "autonomous"] as const) {
+      const h = harness({ sandboxApplied: profile });
+      expect(names(withMode(h), h.sessionId)).toContain("ci_rerun");
+      expect(names(withMode(h, false), h.sessionId)).not.toContain("ci_rerun");
+    }
+    const trusted = harness({ sandboxApplied: "trusted" });
+    expect(names(withMode(trusted), trusted.sessionId)).not.toContain("ci_rerun");
+    const plain = harness({ sandboxApplied: "standard", plain: true });
+    expect(names(withMode(plain), plain.sessionId)).not.toContain("ci_rerun");
+    const base = { plain: false, profile: "standard", repoMode: "forge", agentGhMode: true };
+    expect(ciRerunAllowed(base)).toBe(true);
+    expect(ciRerunAllowed({ ...base, agentProvider: "codex" })).toBe(false);
+    expect(ciRerunAllowed({ ...base, repoMode: "lightweight" })).toBe(false);
+  });
+
+  test("a trusted session calling ci_rerun is the -32602 entitlement error", async () => {
+    const h = harness({ sandboxApplied: "trusted" });
+    const body = (await call(withMode(h), h.sessionId, "ci_rerun", {})).body as {
+      error: { code: number };
+    };
+    expect(body.error.code).toBe(-32602);
+  });
+
+  test("refuses without an open PR head", async () => {
+    const h = harness({ sandboxApplied: "standard" });
+    const deps = { ...withMode(h), prCache: { get: () => ({ state: "merged" }) as GitState } };
+    const { isError, payload } = toolPayload(await call(deps, h.sessionId, "ci_rerun", {}));
+    expect(isError).toBe(true);
+    expect(payload.error).toContain("no open PR");
+  });
+
+  test("without a forge it is unavailable", async () => {
+    const h = harness({ sandboxApplied: "standard" });
+    const git = { state: "open", headSha: "abc" } as GitState;
+    const deps = { ...withMode(h), prCache: { get: () => git } };
+    const { isError, payload } = toolPayload(await call(deps, h.sessionId, "ci_rerun", {}));
+    expect(isError).toBe(true);
+    expect(payload.error).toContain("unavailable");
+  });
+
+  test("re-runs the failed runs of the session's own repo + cached PR head", async () => {
+    const h = harness({ sandboxApplied: "autonomous" });
+    const git = { state: "open", headSha: "abc" } as GitState;
+    const seen: unknown[] = [];
+    const failed = {
+      id: 5,
+      workflowName: "CI",
+      event: "pull_request",
+      workflowFile: "ci.yml",
+      status: "completed",
+      conclusion: "failure",
+      attempt: 1,
+      headSha: "abc",
+      headBranch: "shepherd/test-session",
+    } as ForgeRun;
+    const forge = {
+      headWorkflowRuns: async (sha: string) => (seen.push(["runs", sha]), [failed]),
+      rerunWorkflowRun: async (id: number, o: { failedOnly: boolean }) => {
+        seen.push(["rerun", id, o.failedOnly]);
+      },
+    } as unknown as GitForge;
+    const deps: AgentControlDeps = {
+      ...withMode(h),
+      prCache: { get: () => git },
+      forgeFor: (dir) => (seen.push(["forge", dir]), forge),
+    };
+    const { isError, payload } = toolPayload(await call(deps, h.sessionId, "ci_rerun", {}));
+    expect(isError).toBe(false);
+    expect(payload.rerun).toEqual([{ runId: 5, workflow: "CI", attempt: 2 }]);
+    expect(seen).toEqual([
+      ["forge", "/repo"],
+      ["runs", "abc"],
+      ["rerun", 5, true],
+    ]);
+  });
 });
 
 // ── gh_request_permission (#4119) ────────────────────────────────────────────

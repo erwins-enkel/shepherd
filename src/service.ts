@@ -85,6 +85,7 @@ import {
   agentMcpConfigArg,
   browserLoginAllowed,
   ciDownloadAllowed,
+  ciRerunAllowed,
   ghPermissionRequestAllowed,
   postgresRequestAllowed,
   reviewFeedbackResolveAllowed,
@@ -283,7 +284,7 @@ import {
   type MembraneMiseInputs,
   type MembraneStateInputs,
 } from "./membrane-state";
-import { agentGhAppConfigured } from "./agent-gh-env";
+import { agentGhAppConfigured, agentGhModeConfigured } from "./agent-gh-env";
 import type { GhGrantService } from "./gh-grant";
 import {
   removeSessionSecretDir,
@@ -5682,6 +5683,12 @@ export class SessionService {
         profile,
         repoMode: repoConfig.repoMode,
         appModeConfigured: agentGhAppConfigured(),
+      }),
+      ciRerun: ciRerunAllowed({
+        plain: input.plain,
+        profile,
+        repoMode: repoConfig.repoMode,
+        agentGhMode: agentGhModeConfigured(),
       }),
       reviewFeedbackResolve: reviewFeedbackResolveAllowed({ plain: input.plain, repoConfig }),
       postgresRequest: postgresRequestAllowed({

@@ -136,7 +136,7 @@ struct ShepherdClientPlanTests {
     #expect(try await makeClient(server).releasePlanGate(sessionID: "s1"))
   }
 
-  @Test("unversioned plan answers cannot reach the server")
+  @Test("unversioned plan answers cannot reach the server", .timeLimit(.minutes(1)))
   func legacyPlanAnswers() async throws {
     let server = FakeShepherdServer()
     defer { server.tearDown() }

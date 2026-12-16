@@ -45,20 +45,24 @@
   {#if "text" in delivery}
     <p>{m.plan_delivery_manual_help()}</p>
     <pre>{delivery.text}</pre>
-    <button class="gbtn" type="button" onclick={() => "text" in delivery && copy(delivery.text)}>
-      {m.plan_delivery_copy()}
-    </button>
   {:else}
     <p>{m.plan_delivery_check_help()}</p>
-    <div class="actions">
-      <button class="gbtn" type="button" disabled={busy} onclick={() => resolve("confirm")}>
-        {m.plan_delivery_confirm()}
+  {/if}
+  <div class="actions">
+    {#if "text" in delivery}
+      <button class="gbtn" type="button" onclick={() => "text" in delivery && copy(delivery.text)}>
+        {m.plan_delivery_copy()}
       </button>
+    {/if}
+    <button class="gbtn" type="button" disabled={busy} onclick={() => resolve("confirm")}>
+      {m.plan_delivery_confirm()}
+    </button>
+    {#if !("text" in delivery)}
       <button class="gbtn" type="button" disabled={busy} onclick={() => resolve("retry")}>
         {m.plan_delivery_retry()}
       </button>
-    </div>
-  {/if}
+    {/if}
+  </div>
   {#if feedback}<p role="status">{feedback}</p>{/if}
 </section>
 

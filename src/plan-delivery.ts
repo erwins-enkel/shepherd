@@ -155,13 +155,13 @@ export class PlanDeliveries {
     if (gate) this.notify(id, gate);
   }
 
-  private current(d: PlanDecisionDelivery) {
+  private currentSession(d: PlanDecisionDelivery): Session | null {
     const s = this.store.get(d.sessionId);
     const g = this.store.getPlanGate(d.sessionId);
     const w = this.store.getPlanWindow?.(d.sessionId);
-    return (
-      s?.status !== "archived" &&
+    const matches =
       s?.planPhase === "planning" &&
+      s.status !== "archived" &&
       (s.agentProvider ?? "claude") === d.provider &&
       threadOf(s) === d.threadId &&
       w?.id === d.windowId &&
@@ -173,13 +173,13 @@ export class PlanDeliveries {
       !g.approved &&
       g.planHash === d.planHash &&
       g.round === d.round &&
-      !g.reviewIdentity.reworkDelivered
-    );
+      !g.reviewIdentity.reworkDelivered;
+    return matches ? s : null;
   }
 
   private receive(d: PlanDecisionDelivery, db: PlanDecisionStore, requireCurrent = false) {
     const accepted = db.transaction(() => {
-      const current = this.current(d);
+      const current = this.currentSession(d);
       if (requireCurrent && !current) return false;
       if (!db.change(d, "received", this.now())) return false;
       if (current) {
@@ -198,7 +198,7 @@ export class PlanDeliveries {
   async drive(d: PlanDecisionDelivery, capacityWake = false) {
     if (
       this.active.has(d.id) ||
-      (d.state === "pending" && !capacityWake && d.nextAttempt > this.now())
+      (d.nextAttempt > this.now() && !(capacityWake && d.state === "pending"))
     )
       return;
     this.active.add(d.id);
@@ -214,33 +214,34 @@ export class PlanDeliveries {
     const transport = this.transport;
     if (!db || !transport) return;
     const live = db.forRun(d.runId);
-    if (!live || live.state !== d.state || live.since !== d.since) return;
-    if (d.state === "pending") {
+    if (
+      !live ||
+      live.state !== d.state ||
+      live.since !== d.since ||
+      live.nextAttempt !== d.nextAttempt
+    )
+      return;
+    if (d.state === "received" || d.state === "superseded") return;
+    const session = this.currentSession(d);
+    if (!session) {
+      db.change(d, "superseded", this.now());
+    } else if (d.state === "pending") {
       await this.deliverPending(d, db, transport);
-    } else if (d.state === "started" || d.state === "manual") {
-      await this.checkReceipt(d, db, transport);
+    } else {
+      await this.checkReceipt(session, d, db, transport);
     }
   }
 
   private async checkReceipt(
+    session: Session,
     d: PlanDecisionDelivery,
     db: PlanDecisionStore,
     transport: PlanDeliveryTransport,
   ) {
-    const session = this.store.get(d.sessionId);
-    if (
-      session &&
-      (await transport.received(
-        { ...session, agentProvider: d.provider },
-        d.threadId,
-        d.text,
-        d.since,
-      ))
-    ) {
-      this.receive(d, db);
-    } else {
-      db.change(d, d.state, d.since, this.now() + 5000);
-    }
+    const now = this.now();
+    const delay = Math.min(300_000, Math.max(5_000, Math.floor((now - d.since) / 2)));
+    if (!db.change(d, d.state, d.since, now + delay)) return;
+    if (await transport.received(session, d.threadId, d.text, d.since)) this.receive(d, db);
   }
 
   private async deliverPending(
@@ -248,22 +249,18 @@ export class PlanDeliveries {
     db: PlanDecisionStore,
     transport: PlanDeliveryTransport,
   ) {
-    if (!this.current(d)) {
-      db.change(d, "superseded", this.now());
-      return;
-    }
     let claimed: PlanDecisionDelivery | null = null;
     const begin = () =>
       db.transaction(() => {
         const now = this.now();
-        if (!this.current(d) || !db.change(d, "started", now)) return false;
+        if (!this.currentSession(d) || !db.change(d, "started", now)) return false;
         claimed = { ...d, state: "started", since: now };
         return true;
       });
     let result: Awaited<ReturnType<PlanDeliveryTransport["deliver"]>>;
     try {
       result = await transport.deliver(d.sessionId, d.threadId, d.text, {
-        isCurrent: () => this.current(d),
+        isCurrent: () => !!this.currentSession(d),
         begin,
       });
     } catch (err) {
@@ -288,12 +285,12 @@ export class PlanDeliveries {
   ) {
     const attempt = claimed ?? d;
     if (result === "manual")
-      db.change(attempt, this.current(d) ? "manual" : "superseded", this.now());
+      db.change(attempt, this.currentSession(d) ? "manual" : "superseded", this.now());
     if (result === "stale" && !claimed) db.change(d, "superseded", this.now());
     if (result === "retry" && !claimed && db.change(d, "pending", d.since, this.now() + 5000)) {
       const session = this.store.get(d.sessionId);
       const gate = this.store.getPlanGate(d.sessionId);
-      if (session && gate && this.current(d)) await this.waitForCapacity?.(session, gate);
+      if (session && gate && this.currentSession(d)) await this.waitForCapacity?.(session, gate);
     }
   }
 
@@ -305,20 +302,14 @@ export class PlanDeliveries {
     const db = this.store.planDecisions;
     const runId = this.store.getPlanGate(s.id)?.reviewIdentity?.runId;
     const d = runId && db?.forRun(runId);
-    if (
-      !d ||
-      d.id !== id ||
-      d.state !== "started" ||
-      !db ||
-      !this.current(d) ||
-      this.active.has(d.id)
-    )
-      return false;
-    if (action === "confirm") return this.receive(d, db, true);
+    if (!d || d.id !== id || !db || !this.currentSession(d)) return false;
+    if (action === "confirm" && (d.state === "manual" || d.state === "started"))
+      return this.receive(d, db, true);
+    if (d.state !== "started" || this.active.has(d.id)) return false;
     if (!this.transport || !(await this.transport.ended(s.id, d.threadId))) return false;
     if (await this.transport.received(s, d.threadId, d.text, d.since))
       return this.receive(d, db, true);
-    if (!this.current(d) || !db.change(d, "pending", this.now())) return false;
+    if (!this.currentSession(d) || !db.change(d, "pending", this.now())) return false;
     await this.drive(db.forRun(runId)!);
     return true;
   }

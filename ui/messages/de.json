@@ -9921,7 +9921,7 @@
   "qform_legacy_terminal": "Gib die Frage und deine Antwort im Planerterminal ein.",
   "plan_delivery_manual": "Im Planerterminal senden",
   "plan_delivery_thread": "Zielthread",
-  "plan_delivery_manual_help": "Kopiere die Nachricht und sende sie im leeren Eingabefeld dieses Threads. Falls der Planer beendet ist, öffne zuerst denselben Thread erneut.",
+  "plan_delivery_manual_help": "Sende die Nachricht im leeren Eingabefeld dieses Threads. Falls der Planer beendet ist, öffne den Thread zuerst erneut. Steht die Zustellung danach noch aus, prüfe, ob der Planer die Entscheidung erhalten hat, und bestätige den Empfang.",
   "plan_delivery_copy": "Kopieren",
   "plan_delivery_uncertain": "Zustellung ungeklärt",
   "plan_delivery_check_help": "Prüfe, ob die Nachricht im Zielthread steht. Wenn sie angekommen ist, bestätige den Empfang. Starte die Zustellung nur erneut, wenn der Planer beendet ist und die Nachricht fehlt.",

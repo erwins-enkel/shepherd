@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -193,6 +193,23 @@ function verdict(finding: string, operatorQuestion: typeof question | null): Raw
     operatorQuestion,
   };
 }
+
+test("a failed delivery sweep cannot prevent a ready reviewer verdict from being published", async () => {
+  const h = fixture();
+  h.plan("Deactivate the account");
+  expect(await h.service.consider(h.session)).toBe("started");
+  h.putVerdict(verdict(technicalFinding, null));
+  spyOn(h.store.planDecisions, "due").mockImplementation(() => {
+    throw new Error("delivery sweep failed");
+  });
+  const [delivery, review] = await Promise.allSettled([
+    h.service.tickDeliveries(),
+    h.service.tick(),
+  ]);
+  expect(delivery.status).toBe("rejected");
+  expect(review.status).toBe("fulfilled");
+  expect(h.store.getPlanGate(h.session.id)?.findings).toEqual([technicalFinding]);
+});
 
 test("a repeated, still blocking cancellation choice holds the interactive session at 5/6", async () => {
   const h = fixture();

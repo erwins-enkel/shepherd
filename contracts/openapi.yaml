@@ -5195,7 +5195,9 @@ components:
       additionalProperties: false
       required: [id]
       properties:
-        id: { type: string, description: ID of the uncertain delivery shown on the active gate. }
+        id:
+          type: string
+          description: ID of the manual or uncertain delivery shown on the active gate.
     AnswerPlanQuestionsResult:
       type: object
       additionalProperties: true

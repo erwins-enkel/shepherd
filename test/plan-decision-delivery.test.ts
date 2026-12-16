@@ -32,6 +32,7 @@ function fixture() {
   roots.push(root);
   let now = Date.now();
   const clock = () => now;
+  const receipt = mock(hasPlanDeliveryReceipt);
   const state = {
     capacity: true,
     owner: "ended" as "ended" | "reserved" | "child" | "operator",
@@ -98,7 +99,7 @@ function fixture() {
         prepareText: (...args) => service.planDecisionText(...args),
         ended: (...args) => service.planDecisionPlannerEnded(...args),
         received: (s, thread, text, since) =>
-          hasPlanDeliveryReceipt(join(root, thread + ".jsonl"), s.agentProvider!, text, since),
+          receipt(join(root, thread + ".jsonl"), s.agentProvider!, text, since),
       },
       reply: async (id, text) => {
         await send(id, text);
@@ -137,7 +138,7 @@ function fixture() {
       return (await res.json()) as { ok: boolean; delivered: boolean };
     };
     const capacity = () => planGate.resumeCapacity(store.get(sessionId)!, "same-hash:5");
-    const tick = () => planGate.tick();
+    const tick = () => planGate.tickDeliveries();
     const resolve = async (id: string, action: "confirm" | "retry") => {
       const response = await app.fetch(
         new Request(`http://x/api/sessions/planner/plan-delivery/${action}`, {
@@ -148,7 +149,7 @@ function fixture() {
       );
       return response.status;
     };
-    return { store, gate, job, post, capacity, tick, resolve };
+    return { store, gate, job, post, capacity, tick, resolve, reviewTick: () => planGate.tick() };
   }
 
   const backend = open();
@@ -215,8 +216,9 @@ function fixture() {
     ordinaryStart,
     open,
     record,
-    advance: () => {
-      now += 60000;
+    receipt,
+    advance: (ms = 60000) => {
+      now += ms;
     },
   };
 }
@@ -289,8 +291,8 @@ test.each(["manual", "exclusive"] as const)(
   },
 );
 
-test.each(["replace-run", "execution", "new-window", "provider-handoff"] as const)(
-  "late receipt after %s acknowledges history without spending the current gate's round",
+test.each(["replace-run", "execution", "new-window", "provider-handoff", "dismiss"] as const)(
+  "a job superseded by %s is retired before reading the transcript",
   async (change) => {
     const h = fixture();
     await h.backend.post("deactivate");
@@ -308,6 +310,8 @@ test.each(["replace-run", "execution", "new-window", "provider-handoff"] as cons
         agentProvider: "claude",
         claudeSessionId: "new-thread",
       });
+    } else if (change === "dismiss") {
+      b.store.putPlanGate({ ...b.gate(), dismissed: true });
     } else {
       b.store.setPlanPhase(sessionId, "executing");
       if (change === "new-window") b.store.setPlanPhase(sessionId, "planning");
@@ -318,7 +322,9 @@ test.each(["replace-run", "execution", "new-window", "provider-handoff"] as cons
     h.advance();
     await Promise.all([b.tick(), b.capacity()]);
     const after = b.gate();
-    expect(b.job().state).toBe("received");
+    expect(b.job().state).toBe("superseded");
+    expect(h.receipt).not.toHaveBeenCalled();
+    expect(b.store.planDecisions.due(Number.MAX_SAFE_INTEGER)).toEqual([]);
     expect(after.round).toBe(before.round);
     expect(after.finalRoundPending).toBe(before.finalRoundPending);
     expect(after.reviewIdentity).toEqual(before.reviewIdentity);
@@ -327,6 +333,44 @@ test.each(["replace-run", "execution", "new-window", "provider-handoff"] as cons
     expect(h.state.writes).toEqual([]);
   },
 );
+
+test("a scan that finishes after the window closes records only a historical receipt", async () => {
+  const h = fixture();
+  const b = h.backend;
+  await b.post("deactivate");
+  const scan = Promise.withResolvers<boolean>();
+  h.receipt.mockImplementationOnce(() => scan.promise);
+  const deliveryTick = b.tick();
+  expect(h.receipt).toHaveBeenCalledTimes(1);
+  await b.reviewTick();
+  b.store.setPlanPhase(sessionId, "executing");
+  scan.resolve(true);
+  await deliveryTick;
+  expect(b.job().state).toBe("received");
+  expect(b.gate().round).toBe(5);
+});
+
+test("an unreadable transcript backs off across tick, answer and capacity retries", async () => {
+  const h = fixture();
+  h.state.owner = "operator";
+  const b = h.backend;
+  await b.post("deactivate");
+  h.receipt.mockRejectedValueOnce(new Error("unreadable"));
+  await expect(b.tick()).rejects.toThrow("unreadable");
+  const first = b.job();
+  expect(first.nextAttempt - first.since).toBe(5000);
+  h.advance(30000);
+  await b.tick();
+  expect(b.job().nextAttempt).toBe(first.since + 45000);
+  const recovered = h.open();
+  await Promise.all([recovered.post("deactivate"), recovered.tick(), recovered.capacity()]);
+  expect(h.receipt).toHaveBeenCalledTimes(2);
+  recovered.store.setPlanPhase(sessionId, "executing");
+  h.advance();
+  await recovered.tick();
+  expect(recovered.job().state).toBe("superseded");
+  expect(h.receipt).toHaveBeenCalledTimes(2);
+});
 
 test.skipIf(!Number.isFinite(hostArgvBudget())).each(["limit", "one-over", "E2BIG"] as const)(
   "multibyte HTTP answer at %s keeps the exact saved prompt across retries and restart",
@@ -397,15 +441,24 @@ test("operator retry requires an ended planner, then a late receipt wins over an
   expect(await b.resolve(id, "confirm")).toBe(409);
 });
 
-test("operator confirmation claims only the named uncertain delivery, once", async () => {
-  const h = fixture();
-  await h.backend.post("deactivate");
-  const b = h.open();
-  const job = b.job();
-  expect(await b.resolve("another-delivery", "confirm")).toBe(409);
-  expect(b.gate().round).toBe(5);
-  expect(await b.resolve(job.id, "confirm")).toBe(200);
-  expect(await b.resolve(job.id, "confirm")).toBe(409);
-  expect(b.gate()).toMatchObject({ round: 6, finalRoundPending: true });
-  expect(h.state.starts).toHaveLength(1);
-});
+test.each(["manual", "started"])(
+  "operator confirmation claims only the named %s delivery, once",
+  async (state) => {
+    const h = fixture();
+    if (state === "manual") h.state.owner = "operator";
+    await h.backend.post("deactivate");
+    const b = h.open();
+    const job = b.job();
+    expect(await b.resolve("another-delivery", "confirm")).toBe(409);
+    if (state === "manual") {
+      h.record(threadId, "I sent an edited version of the decision.");
+      await b.tick();
+      expect(await b.resolve(job.id, "retry")).toBe(409);
+    }
+    expect(b.gate().round).toBe(5);
+    expect(await b.resolve(job.id, "confirm")).toBe(200);
+    expect(await b.resolve(job.id, "confirm")).toBe(409);
+    expect(b.gate()).toMatchObject({ round: 6, finalRoundPending: true });
+    expect(h.state.starts).toHaveLength(state === "started" ? 1 : 0);
+  },
+);

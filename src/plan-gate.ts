@@ -1989,9 +1989,13 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
     return exited;
   }
 
+  /** Receipt scans run independently so a slow planner transcript cannot delay reviewer verdicts. */
+  tickDeliveries(): Promise<void> {
+    return this.deliveries.tick();
+  }
+
   /** Finalize any in-flight plan review whose verdict file is ready or that timed out. */
   async tick(): Promise<void> {
-    await this.deliveries.tick();
     for (const f of [...this.inflight.values()]) {
       if (f.finalizing) continue; // already being finalized by an overlapping tick
       const raw = this.readVerdict(f.worktreePath, f.reviewerSessionId);

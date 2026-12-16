@@ -972,6 +972,8 @@ describe("PlanPanel visual blocks", () => {
 
   it("copies the stored planner message unchanged and identifies its target thread", async () => {
     const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const post = vi.fn(async () => Response.json({ ok: true }));
+    vi.stubGlobal("fetch", post);
     try {
       // This is the server's stored, sanitized output (including its literal-marker replacement).
       const text =
@@ -983,6 +985,12 @@ describe("PlanPanel visual blocks", () => {
       expect(document.querySelector(".manual-delivery pre")?.textContent).toBe(text);
       await page.getByRole("button", { name: "Copy", exact: true }).click();
       expect(write).toHaveBeenCalledExactlyOnceWith(text);
+      expect(page.getByRole("button", { name: "Retry delivery" }).elements()).toHaveLength(0);
+      await page.getByRole("button", { name: "Confirm receipt" }).click();
+      expect(post).toHaveBeenCalledWith(
+        "/api/sessions/copy/plan-delivery/confirm",
+        expect.objectContaining({ method: "POST", body: JSON.stringify({ id: delivery.id }) }),
+      );
     } finally {
       write.mockRestore();
     }

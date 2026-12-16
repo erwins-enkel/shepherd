@@ -9921,7 +9921,7 @@
   "qform_legacy_terminal": "Enter the question and your answer in the planner terminal.",
   "plan_delivery_manual": "Send in planner terminal",
   "plan_delivery_thread": "Target thread",
-  "plan_delivery_manual_help": "Copy the message and send it at the empty prompt in this thread. If the planner has exited, reopen the same thread first.",
+  "plan_delivery_manual_help": "Send the message at an empty prompt in this thread. Reopen the thread first if the planner has exited. If delivery still shows as pending, check that the planner received the decision, then confirm receipt.",
   "plan_delivery_copy": "Copy",
   "plan_delivery_uncertain": "Delivery unconfirmed",
   "plan_delivery_check_help": "Check the target thread for the message. Confirm receipt if it arrived. Retry only if the planner has exited and the message is missing.",

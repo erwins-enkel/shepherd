@@ -3525,7 +3525,7 @@ export async function answerPlanQuestions(
   return { delivered: body.delivered === true };
 }
 
-/** Resolve an uncertain attempt after the operator has checked the target thread. */
+/** Confirm a manual or uncertain delivery, or retry an uncertain start after checking the thread. */
 export async function resolvePlanDelivery(
   sessionId: string,
   id: string,

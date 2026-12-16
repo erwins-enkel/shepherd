@@ -986,7 +986,7 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
     if (!completed || state.turnId === completed.turnId) return;
     const gate = this.deps.store.getPlanGate(session.id);
     // Keep this completion eligible if the receipt arrives while the pane still reports blocked.
-    if (this.waitingForDecision(session, gate)) return;
+    if (this.deliveries.waitingForDecision(session, gate)) return;
     state.turnId = completed.turnId; // Reserve before awaiting any parallel trigger.
     if (gate?.approved) {
       await this.noteLivePlan(session);
@@ -1033,7 +1033,7 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
     const prior = this.deps.store.getPlanGate(session.id);
     // An approved gate still short-circuits the AUTO path unconditionally. The forced path defers
     // its decision until the plan is hashed (#2224) — the one bypass is an EDITED approved plan.
-    if (this.waitingForDecision(session, prior)) return "skipped";
+    if (this.deliveries.waitingForDecision(session, prior)) return "skipped";
     if (!force && prior?.approved) return "skipped"; // already cleared → execution allowed, don't re-review
     const plan = (this.readPlan(session.worktreePath) ?? "").trim();
     if (!plan) return "plan-unavailable"; // missing / unreadable / empty → nothing usable to review
@@ -1071,16 +1071,6 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
       if (this.starting.delete(id) && prior?.approved && !this.inflight.has(id))
         this.deps.onAttentionChanged?.(id);
     };
-  }
-
-  private waitingForDecision(session: Session, prior: PlanGate | null): boolean {
-    return Boolean(
-      session.planPhase === "planning" &&
-      prior?.reviewIdentity?.questionBlockId &&
-      !prior.reviewIdentity.reworkDelivered &&
-      !prior.dismissed &&
-      this.deps.store.getPlanWindow(session.id)?.id === prior.reviewIdentity.windowId,
-    );
   }
 
   private snapshotDialog(session: Session): PlanDialogSnapshot {
@@ -2626,12 +2616,7 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
   async resume(session: Session): Promise<boolean> {
     const gate = this.deps.store.getPlanGate(session.id);
     if (!gate || gate.decision !== "changes_requested") return false; // nothing to resume
-    if (
-      gate.reviewIdentity?.questionBlockId &&
-      !gate.reviewIdentity.reworkDelivered &&
-      !gate.dismissed
-    )
-      return false;
+    if (this.deliveries.waitingForDecision(session, gate)) return false;
     // Re-engaging active rework from a fresh round budget: clear dismissed + finalRoundPending so
     // the re-steered agent classifies as REWORK RUNNING again (not stalled/taken-over).
     const reset = { ...gate, round: 0, finalRoundPending: false, dismissed: false };

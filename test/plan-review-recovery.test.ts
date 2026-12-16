@@ -260,6 +260,44 @@ async function awaitingReceipt(source: "transcript" | "confirm") {
   return { h, service, delivery, receive };
 }
 
+test.each(["before retirement", "after retirement and restart"] as const)(
+  "a planner thread replacement allows re-review %s with the recorded decision",
+  async (when) => {
+    const { h, service, delivery } = await awaitingReceipt("confirm");
+    let gateService = service;
+    let store = h.store;
+    const { runId, questionBlockId } = store.getPlanGate(h.session.id)!.reviewIdentity!;
+    expect(await service.consider(h.session, { force: true })).toBe("skipped");
+    expect(await service.resume(h.session)).toBe(false);
+    h.store.update(h.session.id, { claudeSessionId: "replacement-thread" });
+    if (when === "after retirement and restart") {
+      await service.tickDeliveries();
+      expect(h.store.planDecisions.forRun(runId!)?.state).toBe("superseded");
+      // Reattaching the original thread cannot reactivate a retired delivery.
+      h.store.update(h.session.id, { claudeSessionId: delivery.threadId });
+      store = new SessionStore(h.path);
+      gateService = new PlanGateService(h.deps(store));
+    }
+
+    const planner = store.get(h.session.id)!;
+    expect(store.getPlanGate(planner.id)?.manualDelivery).toBeUndefined();
+    expect(await gateService.resolveDelivery(planner, delivery.id, "confirm")).toBe(false);
+    expect(await gateService.consider(planner, { force: true })).toBe("started");
+    expect(h.prompts.at(-1)).toMatch(
+      /⟦UNTRUSTED:operator answer:[^⟧]*⟧\nOption 2: Nur deaktivieren\n/,
+    );
+    expect(store.getPlanGate(planner.id)?.round).toBe(5);
+    expect(h.steers).toHaveLength(1);
+    const replay = await gateService.answerQuestions(planner, [
+      { blockId: questionBlockId!, questionId: "decision", optionIndices: [1] },
+    ]);
+    expect(replay.status).toBe(409);
+    h.putVerdict({ decision: "approve", summary: "Ready", findings: [] });
+    await gateService.tick();
+    expect(store.getPlanGate(planner.id)?.approved).toBe(true);
+  },
+);
+
 test.each([
   ["transcript", "idle"],
   ["confirm", "done"],

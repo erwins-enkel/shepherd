@@ -74,16 +74,13 @@ export class PlanDeliveries {
     if (!job)
       return { status: 200, body: { ok: true, delivered: await this.reply(s.id, message) } };
     await this.drive(job);
-    const state = db.forRun(job.runId)?.state;
+    const updated = db.forRun(job.runId);
+    const delivered = updated?.state === "received";
+    if (!delivered && !this.deliveryPending(updated))
+      return error(409, "This delivery is no longer active. Review the plan again.");
     return {
       status: 200,
-      body: {
-        ok: true,
-        delivered: state === "received",
-        deliveryPending:
-          (state === "pending" || state === "manual" || state === "started") &&
-          !!this.currentSession(job),
-      },
+      body: { ok: true, delivered, deliveryPending: !delivered },
     };
   }
 
@@ -166,9 +163,36 @@ export class PlanDeliveries {
     if (gate) this.notify(id, gate);
   }
 
-  private currentSession(d: PlanDecisionDelivery): Session | null {
+  waitingForDecision(s: Session, gate: PlanGate | null): boolean {
+    const identity = gate?.reviewIdentity;
+    if (
+      !gate ||
+      !identity?.questionBlockId ||
+      identity.reworkDelivered ||
+      gate.dismissed ||
+      s.planPhase !== "planning"
+    )
+      return false;
+    const job = identity.runId && this.store.planDecisions?.forRun(identity.runId);
+    if (job) return this.deliveryPending(job, gate);
+    // The operator has not submitted this window's question yet.
+    return this.store.getPlanWindow?.(s.id)?.id === identity.windowId;
+  }
+
+  private deliveryPending(job: PlanDecisionDelivery | null, gate?: PlanGate) {
+    return (
+      !!job &&
+      job.state !== "superseded" &&
+      job.state !== "received" &&
+      !!this.currentSession(job, gate)
+    );
+  }
+
+  private currentSession(
+    d: PlanDecisionDelivery,
+    g = this.store.getPlanGate(d.sessionId),
+  ): Session | null {
     const s = this.store.get(d.sessionId);
-    const g = this.store.getPlanGate(d.sessionId);
     const w = this.store.getPlanWindow?.(d.sessionId);
     const matches =
       s?.planPhase === "planning" &&

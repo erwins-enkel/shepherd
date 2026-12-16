@@ -2693,6 +2693,7 @@
 "pulseactions_stop" = "Stoppen";
 "pulseactions_stop_failed" = "Der Agent konnte nicht gestoppt werden.";
 "pulseactions_take_over" = "Übernehmen";
+"qform_delivery_pending" = "Antworten gespeichert. Die Zustellung an den Planer steht aus.";
 "qform_freeform_placeholder" = "Freitextantwort";
 "qform_kind_freeform" = "Freie Antwort";
 "qform_kind_multi" = "Alle zutreffenden auswählen";
@@ -2703,7 +2704,7 @@
 "qform_other" = "Andere…";
 "qform_other_placeholder" = "Eigene Antwort";
 "qform_sent" = "Antworten an den Planungsagenten gesendet.";
-"qform_sent_undelivered" = "Antworten gespeichert. Die Zustellung an den Planer steht aus.";
+"qform_sent_undelivered" = "Antworten gespeichert. Shepherd konnte sie dem Planer nicht zustellen.";
 "qform_submit" = "Antworten an Planungsagent senden";
 "qform_submit_error" = "Antworten konnten nicht gesendet werden. Bitte erneut versuchen.";
 "qform_submitting" = "Wird gesendet…";

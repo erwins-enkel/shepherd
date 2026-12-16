@@ -6,7 +6,7 @@ import VisualReview from "../VisualReview.svelte";
 import QuestionFormBlock from "./QuestionFormBlock.svelte";
 
 const answerPlanQuestions = vi.fn<
-  (id: string, answers: unknown[]) => Promise<{ delivered: boolean }>
+  (id: string, answers: unknown[]) => Promise<{ delivered: boolean; deliveryPending?: boolean }>
 >(async () => ({ delivered: true }));
 vi.mock("#lib/api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("#lib/api.js")>();
@@ -203,8 +203,14 @@ describe("QuestionFormBlock — interactive (answerCtx present)", () => {
     await expect.element(page.getByRole("button")).toBeDisabled();
   });
 
-  it("surfaces an undelivered note when the steer can't reach the agent", async () => {
-    answerPlanQuestions.mockResolvedValueOnce({ delivered: false });
+  it.each([
+    [{ delivered: false }, "Answers recorded. Shepherd could not deliver them to the planner."],
+    [
+      { delivered: false, deliveryPending: true },
+      "Answers recorded. Delivery to the planner is pending.",
+    ],
+  ] as const)("shows the delivery status for %j", async (result, message) => {
+    answerPlanQuestions.mockResolvedValueOnce(result);
     const { container } = await render(QuestionFormBlock, {
       block: {
         type: "question-form" as const,
@@ -216,9 +222,7 @@ describe("QuestionFormBlock — interactive (answerCtx present)", () => {
     const radios = container.querySelectorAll<HTMLInputElement>('input[type="radio"]');
     await page.elementLocator(radios[0]!).click();
     await page.getByRole("button").click();
-    await expect
-      .element(page.getByText("Answers recorded. Delivery to the planner is pending."))
-      .toBeInTheDocument();
+    await expect.element(page.getByRole("status")).toHaveTextContent(message);
   });
 });
 

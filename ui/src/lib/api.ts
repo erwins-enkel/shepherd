@@ -3511,7 +3511,7 @@ export async function answerPlanQuestions(
   id: string,
   answers: RawAnswer[],
   owner?: PlanOwner,
-): Promise<{ delivered: boolean }> {
+): Promise<{ delivered: boolean; deliveryPending: boolean }> {
   if (!answers.every((answer) => isVersionedPlanQuestionId(answer.blockId))) {
     throw new Error("Unversioned plan question");
   }
@@ -3521,8 +3521,11 @@ export async function answerPlanQuestions(
     JSON_POST({ answers }),
   );
   if (!r.ok) throw await failed(r, "answer-plan-questions");
-  const body = (await r.json().catch(() => ({}))) as { delivered?: boolean };
-  return { delivered: body.delivered === true };
+  const body = (await r.json().catch(() => ({}))) as {
+    delivered?: boolean;
+    deliveryPending?: boolean;
+  };
+  return { delivered: body.delivered === true, deliveryPending: body.deliveryPending === true };
 }
 
 /** Confirm a manual or uncertain delivery, or retry an uncertain start after checking the thread. */

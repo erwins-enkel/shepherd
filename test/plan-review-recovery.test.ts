@@ -239,6 +239,40 @@ test("a repeated, still blocking cancellation choice holds the interactive sessi
   expect(h.store.getPlanGate(h.session.id)).toEqual(gate);
 });
 
+test.each(["transcript", "confirm"] as const)(
+  "a late %s receipt starts one final review of an already settled revision",
+  async (source) => {
+    const h = fixture();
+    await h.deliverFifthRework();
+    const deps = h.deps(h.store);
+    deps.decisionTransport!.received = async () => source === "transcript";
+    const service = new PlanGateService(deps);
+    expect(await service.consider(h.session)).toBe("started");
+    h.putVerdict(verdict(mailFinding, question));
+    await service.tick();
+    const blockId = h.store.getPlanGate(h.session.id)!.reviewIdentity!.questionBlockId!;
+    await service.answerQuestions(h.session, [
+      { blockId, questionId: "decision", optionIndices: [1] },
+    ]);
+    const delivery = h.store.getPlanGate(h.session.id)!.manualDelivery!;
+    h.plan("Revised plan: deactivate only.");
+    expect(await service.consider(h.session)).toBe("skipped");
+    const reconsider = spyOn(service, "consider");
+    if (source === "transcript") await service.tickDeliveries();
+    else expect(await service.resolveDelivery(h.session, delivery.id, "confirm")).toBe(true);
+    await service.tickDeliveries();
+    expect(await service.resolveDelivery(h.session, delivery.id, "confirm")).toBe(false);
+    expect(reconsider).toHaveBeenCalledTimes(1);
+    await reconsider.mock.results[0]!.value;
+    expect(h.prompts).toHaveLength(3);
+    expect(h.prompts.at(-1)).toContain("Revised plan: deactivate only.");
+    expect(h.store.getPlanGate(h.session.id)?.round).toBe(6);
+    h.putVerdict({ decision: "approve", summary: "Ready", findings: [] });
+    await service.tick();
+    expect(h.store.getPlanGate(h.session.id)?.approved).toBe(true);
+  },
+);
+
 for (const [label, auto, oldFinding, current, raw] of [
   ["automatic product decision", true, mailFinding, mailFinding, question],
   ["ordinary technical defect", false, technicalFinding, technicalFinding, null],

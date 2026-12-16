@@ -9,6 +9,7 @@ import Testing
 private final class QuestionFormFakeClient {
     var calls: [(String, [RawAnswer])] = []
     var delivered = true
+    var deliveryPending: Bool?
     var fails = false
     var suspended = false
     private var continuation: CheckedContinuation<Void, Never>?
@@ -18,7 +19,7 @@ private final class QuestionFormFakeClient {
             calls.append((id, answers))
             if suspended { await withCheckedContinuation { continuation = $0 } }
             if fails { throw ShepherdError.notFound }
-            return .init(ok: true, delivered: delivered)
+            return .init(ok: true, delivered: delivered, deliveryPending: deliveryPending)
         }
     }
 
@@ -188,6 +189,18 @@ struct QuestionFormTests {
         #expect(m.delivered == delivered)
         #expect(m.footerMessage == (delivered ? L.t("qform_sent") : L.t("qform_sent_undelivered")))
         #expect(m.footerIsWarning == !delivered)
+    }
+
+    @Test func pendingDecisionShowsPendingDelivery() async {
+        let fake = QuestionFormFakeClient()
+        fake.delivered = false
+        fake.deliveryPending = true
+        let m = model(fake)
+        fill(m)
+        m.requestConfirmation()
+        await m.confirmSubmission()
+        #expect(m.footerMessage == L.t("qform_delivery_pending"))
+        #expect(m.footerIsWarning)
     }
 
     @Test func writeInFlightLocksInputsAndRejectsDuplicateSubmission() async {

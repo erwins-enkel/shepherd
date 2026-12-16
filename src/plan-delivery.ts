@@ -11,7 +11,10 @@ import {
 import type { PlanDecisionDelivery, PlanDecisionStore } from "./plan-decision-store";
 import { isArgvTooLarge } from "./argv-limit";
 
-type AnswerResult = { status: number; body: { ok?: boolean; delivered?: boolean; error?: string } };
+type AnswerResult = {
+  status: number;
+  body: { ok?: boolean; delivered?: boolean; deliveryPending?: boolean; error?: string };
+};
 type GateStore = Pick<SessionStore, "get" | "putPlanGate" | "getPlanGate"> &
   Partial<Pick<SessionStore, "getPlanWindow" | "planDecisions">>;
 
@@ -58,6 +61,7 @@ export class PlanDeliveries {
     private notify: (id: string, gate: PlanGate) => void,
     private now: () => number = Date.now,
     private waitForCapacity?: (session: Session, gate: PlanGate) => Promise<boolean>,
+    private onReworkReceived?: (session: Session) => void,
   ) {}
 
   async answerQuestions(s: Session, raw: RawAnswer[]): Promise<AnswerResult> {
@@ -70,9 +74,16 @@ export class PlanDeliveries {
     if (!job)
       return { status: 200, body: { ok: true, delivered: await this.reply(s.id, message) } };
     await this.drive(job);
+    const state = db.forRun(job.runId)?.state;
     return {
       status: 200,
-      body: { ok: true, delivered: db.forRun(job.runId)?.state === "received" },
+      body: {
+        ok: true,
+        delivered: state === "received",
+        deliveryPending:
+          (state === "pending" || state === "manual" || state === "started") &&
+          !!this.currentSession(job),
+      },
     };
   }
 
@@ -189,10 +200,12 @@ export class PlanDeliveries {
         g.reviewIdentity!.reworkDelivered = true;
         this.store.putPlanGate(g);
       }
-      return true;
+      return { current };
     });
-    if (accepted) this.changed(d.sessionId);
-    return accepted;
+    if (!accepted) return false;
+    this.changed(d.sessionId);
+    if (accepted.current) this.onReworkReceived?.(accepted.current);
+    return true;
   }
 
   async drive(d: PlanDecisionDelivery, capacityWake = false) {

@@ -56,7 +56,8 @@ public final class QuestionFormModel {
     public var otherText: [String: String] = [:]
     public private(set) var submitting = false
     private(set) var submitted = false
-    private(set) var delivered = true
+    private var delivery: AnswerPlanQuestionsResult?
+    var delivered: Bool { delivery?.delivered ?? true }
     public private(set) var errored = false
     public var confirming = false
     private let writer: QuestionFormWriter?
@@ -155,7 +156,8 @@ public final class QuestionFormModel {
     public var confirmationMessage: String { L.t("qform_native_confirm_body", String(block.questions.count)) }
     public var footerMessage: String? {
         guard submitted else { return nil }
-        return delivered ? L.t("qform_sent") : L.t("qform_sent_undelivered")
+        if delivered { return L.t("qform_sent") }
+        return delivery?.deliveryPending == true ? L.t("qform_delivery_pending") : L.t("qform_sent_undelivered")
     }
     public var footerIsWarning: Bool { submitted && !delivered }
 
@@ -193,7 +195,7 @@ public final class QuestionFormModel {
             }
             #endif
             guard writer.isCurrent() else { return }
-            delivered = result.delivered
+            delivery = result
             submitted = true
         } catch {
             #if os(iOS)

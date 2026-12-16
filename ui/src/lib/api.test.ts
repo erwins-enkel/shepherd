@@ -23,6 +23,20 @@ vi.mock("#lib/auth.svelte.js", () => ({
 describe("answerPlanQuestions", () => {
   afterEach(() => vi.unstubAllGlobals());
 
+  it.each([
+    [{ delivered: false }, false],
+    [{ delivered: false, deliveryPending: true }, true],
+  ] as const)("reads pending delivery from the server response %j", async (body, pending) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(body)),
+    );
+    const result = await answerPlanQuestions("s1", [
+      { blockId: "pq1-" + "a".repeat(60), questionId: "q", text: "answer" },
+    ]);
+    expect(result).toEqual({ delivered: false, deliveryPending: pending });
+  });
+
   it.each(["legacy", "pq1-short", "pq1-" + "A".repeat(60), "pq1-" + "a".repeat(60) + "\n"])(
     "does not send an unversioned plan form (%s)",
     async (blockId) => {

@@ -135,7 +135,7 @@ function fixture() {
         }),
       );
       expect(res.status).toBe(200);
-      return (await res.json()) as { ok: boolean; delivered: boolean };
+      return (await res.json()) as { ok: boolean; delivered: boolean; deliveryPending?: boolean };
     };
     const capacity = () => planGate.resumeCapacity(store.get(sessionId)!, "same-hash:5");
     const tick = () => planGate.tickDeliveries();
@@ -229,7 +229,11 @@ test.each(["manual", "exclusive"] as const)(
     const h = fixture();
     const saved = "Only deactivate.";
     h.state.capacity = false;
-    expect(await h.backend.post(saved)).toEqual({ ok: true, delivered: false });
+    expect(await h.backend.post(saved)).toEqual({
+      ok: true,
+      delivered: false,
+      deliveryPending: true,
+    });
     const first = h.backend.job();
     expect(first).toMatchObject({ state: "pending", threadId, round: 5 });
     expect(h.state.starts).toHaveLength(0);
@@ -389,7 +393,11 @@ test.skipIf(!Number.isFinite(hostArgvBudget())).each(["limit", "one-over", "E2BI
       const answer = "ä".repeat(Math.floor(n / 2)) + "a".repeat(n % 2);
       const h = fixture();
       h.state.startError = variant === "E2BIG";
-      expect(await h.backend.post(answer)).toEqual({ ok: true, delivered: false });
+      expect(await h.backend.post(answer)).toEqual({
+        ok: true,
+        delivered: false,
+        deliveryPending: true,
+      });
       const job = h.backend.job();
       expect(Buffer.byteLength(job.text)).toBe(budget);
       expect(job.text).toContain(answer);

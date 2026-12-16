@@ -884,6 +884,12 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
       deps.onChange,
       this.now,
       (s, g) => this.taskCapacity(s, `${g.planHash}:${g.round}`, "planFindings"),
+      (s) => {
+        // The planner may already have settled while the gate was waiting for this receipt.
+        void this.consider(s).catch((err) =>
+          console.warn(`[plan-gate] consider after decision receipt failed for ${s.id}:`, err),
+        );
+      },
     );
     this.timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.capSetting = deps.cap;

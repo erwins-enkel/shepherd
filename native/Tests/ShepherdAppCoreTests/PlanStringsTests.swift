@@ -92,6 +92,7 @@ struct PlanStringsTests {
         "qform_kind_single",
         "qform_sent",
         "qform_sent_undelivered",
+        "qform_delivery_pending",
         "qform_submit",
         "qform_submit_error",
         "qform_submitting",

@@ -5209,6 +5209,9 @@ components:
           description: >-
             Whether delivery to the planner is confirmed. False means the answers were recorded;
             when the gate provides manualDelivery, the operator can copy its text into the target thread.
+        deliveryPending:
+          type: boolean
+          description: True when a saved reviewer decision is still awaiting delivery or receipt on the active gate.
     PlanSnapshot:
       type: object
       additionalProperties: true

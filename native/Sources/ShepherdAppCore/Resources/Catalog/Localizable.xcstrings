@@ -46323,6 +46323,23 @@
         }
       }
     },
+    "qform_delivery_pending": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antworten gespeichert. Die Zustellung an den Planer steht aus."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answers recorded. Delivery to the planner is pending."
+          }
+        }
+      }
+    },
     "qform_freeform_placeholder": {
       "extractionState": "manual",
       "localizations": {
@@ -46500,13 +46517,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Antworten gespeichert. Die Zustellung an den Planer steht aus."
+            "value": "Antworten gespeichert. Shepherd konnte sie dem Planer nicht zustellen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Answers recorded. Delivery to the planner is pending."
+            "value": "Answers recorded. Shepherd could not deliver them to the planner."
           }
         }
       }

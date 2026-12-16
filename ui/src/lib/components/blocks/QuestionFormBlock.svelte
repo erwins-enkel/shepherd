@@ -86,7 +86,11 @@
 
   let submitting = $state(false);
   let submitted = $state(false);
-  let delivered = $state(true);
+  let delivery = $state({ delivered: true, deliveryPending: false });
+  const deliveryMessage = $derived.by(() => {
+    if (delivery.delivered) return m.qform_sent();
+    return delivery.deliveryPending ? m.qform_delivery_pending() : m.qform_sent_undelivered();
+  });
   let errored = $state(false);
 
   const locked = $derived(submitting || submitted || !!answerCtx?.locked);
@@ -175,12 +179,11 @@
     submitting = true;
     errored = false;
     try {
-      const res = await answerPlanQuestions(
+      delivery = await answerPlanQuestions(
         answerCtx.sessionId,
         buildAnswers(),
         ...(remotePlan ? [remotePlan] : []),
       );
-      delivered = res.delivered;
       submitted = true;
     } catch {
       errored = true;
@@ -306,8 +309,8 @@
   {:else if interactive}
     <div class="qf-actions">
       {#if submitted && answerCtx}
-        <p class="qf-confirm" class:qf-confirm-warn={!delivered} role="status">
-          {delivered ? m.qform_sent() : m.qform_sent_undelivered()}
+        <p class="qf-confirm" class:qf-confirm-warn={!delivery.delivered} role="status">
+          {deliveryMessage}
         </p>
       {:else}
         {#if errored}

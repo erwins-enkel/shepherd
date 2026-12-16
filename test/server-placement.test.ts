@@ -45,8 +45,8 @@ interface Node {
   probes: number;
   load1: number;
   port: number;
-  /** The next task this node sends to a machine reaches it, but the answer is lost. */
-  dropCreate: boolean;
+  /** Disconnect the peer after it accepts the next create, before the sender gets its reply. */
+  disconnectAfterCreate?: () => void;
 }
 
 const nodes: Node[] = [];
@@ -129,7 +129,7 @@ function startNode(
   });
   remoteInstances.onChange((id) => remoteSessions.sync(id));
   const forge = { slug, isFork: false } as unknown as GitForge;
-  const node = { ok: [...ok], probes: 0, dropCreate: false, load1: 1 } as Node;
+  const node = { ok: [...ok], probes: 0, load1: 1 } as Node;
   const deps = {
     store,
     events,
@@ -166,8 +166,9 @@ function startNode(
     events,
     fetch: async (input, init) => {
       const res = await fetch(input, init);
-      if (node.dropCreate && init.method === "POST" && input.endsWith("/api/sessions")) {
-        node.dropCreate = false;
+      if (node.disconnectAfterCreate && init.method === "POST" && input.endsWith("/api/sessions")) {
+        node.disconnectAfterCreate();
+        delete node.disconnectAfterCreate;
         await res.body?.cancel();
         throw new TypeError("connection reset after the machine accepted");
       }
@@ -1151,11 +1152,20 @@ describe("waiting for the right machine (#2775)", () => {
     const cancel = await call(linux, "DELETE", `/api/remote-dispatches/${busy.id}`);
     expect(cancel.body).toMatchObject({ state: "canceled" });
     expect(mac.deps.store.listHeldTasks()).toEqual([]);
-    // Start status unknown: the answer is lost on the way back.
-    linux.dropCreate = true;
+    // The Mac accepts the create but goes offline before Linux receives its reply.
+    linux.disconnectAfterCreate = () => mac.server.stop(true);
     const lost = await create(linux, { ...task(linux), target: { instanceId: mac.id } });
     expect(lost.status).toBe(504);
+    await linux.deps.remoteInstances.check(mac.id);
     await snapshot();
+    await wake(mac, linux);
+    expect(
+      await until(
+        () => waiting(linux),
+        (l) => l.length === 0,
+      ),
+    ).toEqual([]);
+    expect(mac.created).toHaveLength(1);
 
     expect(seen).toEqual([
       ["waiting", "offline"],

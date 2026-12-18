@@ -782,6 +782,11 @@ red CI with the run linked: the merge train holds it, autopilot asks the agent t
 instead of reading job logs, and the session shows up as CI failed. Shepherd never re-runs a
 run a second time.
 
+**CI fails while other checks still run.** A PR reads as red as soon as one job fails, but GitHub
+re-runs a run only once it has finished. Autopilot sends the CI-fix message once for that commit,
+then waits until every check has finished before asking again. The wait doesn't use up the
+session's autopilot steps.
+
 In a repo with PR CI, a PR without any checks never reads as ready to merge: its merge row says
 **No checks** and its Merge button stays locked until checks report.
 

@@ -81,7 +81,7 @@ const finished = (c: ChecksState): c is "success" | "failure" => c === "success"
 
 /** Checks still running on the head. The rollup is worst-of with failure ABOVE pending, so a red
  *  rollup can still have jobs in flight; absent per-job data (REST fallback, Gitea) reads as none. */
-function inFlight(git: GitState): boolean {
+export function checksInFlight(git: GitState): boolean {
   return (
     (git.runningChecks?.length ?? 0) > 0 || (git.jobs ?? []).some((j) => j.state === "pending")
   );
@@ -90,7 +90,7 @@ function inFlight(git: GitState): boolean {
 /** The announced-pair key: in-flight is part of it so a red head whose remaining jobs then finish
  *  is a new pair — the steer waits for that, and then names every failure, not the first one. */
 function pairKey(git: GitState): string {
-  return `${git.headSha ?? ""}:${git.checks}:${inFlight(git) ? "running" : "done"}`;
+  return `${git.headSha ?? ""}:${git.checks}:${checksInFlight(git) ? "running" : "done"}`;
 }
 
 /** Sessions the steer may address: a live agent session with an open PR, not planning and not
@@ -214,7 +214,7 @@ export function attachCiSteer(
   };
 
   const onGit = (id: string, git: GitState) => {
-    const running = inFlight(git);
+    const running = checksInFlight(git);
     const key = pairKey(git);
     const prev = last.get(id);
     last.set(id, key);

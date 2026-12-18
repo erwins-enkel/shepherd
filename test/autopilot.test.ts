@@ -10,6 +10,7 @@ import {
   epicBaseDirective,
   CI_FIX_STEER,
   CI_CAP_MESSAGE,
+  CI_RUNNING_NOTE,
   AUTH_FAIL_MESSAGE,
   EMPTY_COMPLETION_STEER,
   EMPTY_COMPLETION_MESSAGE,
@@ -1444,6 +1445,129 @@ test("noteCiSteered: no-op when autopilot is off or the session is handed back",
 
 test("CI_FIX_STEER no longer claims the critic skips a red PR", () => {
   expect(CI_FIX_STEER).not.toContain("won't review");
+});
+
+// ── Red head with checks still running: one early CI-fix steer, then hold until CI settles ──
+
+/** Red rollup while another job still runs: GitHub can't re-run anything yet. */
+const redRunning = (headSha = "sha1"): GitState =>
+  git({
+    headSha,
+    runningChecks: ["CI / scale"],
+    jobs: [
+      { name: "CI / test", state: "failure" },
+      { name: "CI / scale", state: "pending" },
+    ],
+  });
+const redSettled = (headSha = "sha1"): GitState =>
+  git({ headSha, runningChecks: [], jobs: [{ name: "CI / test", state: "failure" }] });
+const RUNNING_STEER = `${CI_FIX_STEER}\n${CI_RUNNING_NOTE}`;
+const ciFixSteers = (h: { events: any[] }) =>
+  h.events.filter((e) => typeof e.steer === "string" && e.steer.startsWith(CI_FIX_STEER));
+
+async function captureLog(fn: () => Promise<void>): Promise<string[]> {
+  const lines: string[] = [];
+  const orig = console.log;
+  console.log = (...args: unknown[]) => void lines.push(args.map(String).join(" "));
+  try {
+    await fn();
+  } finally {
+    console.log = orig;
+  }
+  return lines;
+}
+
+test("ci-running: idle ticks send one early steer, then hold — no bump, no pause, no classify", async () => {
+  const h = harness({
+    session: sess({ status: "done", autopilotStepCount: 8 }),
+    repoEnabled: true,
+    openPr: true,
+    prGit: redRunning(),
+  });
+  const lines = await captureLog(async () => {
+    for (let i = 0; i < 5; i++) {
+      await h.svc.tick();
+      await flush();
+    }
+    await h.svc.onDone("s1");
+    await flush();
+  });
+  expect(ciFixSteers(h)).toEqual([{ steer: RUNNING_STEER }]);
+  expect(h.state().autopilotStepCount).toBe(9);
+  expect(h.state().autopilotPaused).toBe(false);
+  expect(h.classifyCount()).toBe(0);
+  expect(lines.filter((l) => l.includes("reason=ci-running"))).toHaveLength(1);
+});
+
+test("ci-running: the onGit edge steer counts as the early steer; ticks then hold", async () => {
+  const h = harness({ session: sess({ status: "done" }), repoEnabled: true, prGit: redRunning() });
+  h.svc.onGit("s1", redRunning());
+  await flush();
+  for (let i = 0; i < 3; i++) {
+    await h.svc.tick();
+    await flush();
+  }
+  expect(ciFixSteers(h)).toEqual([{ steer: RUNNING_STEER }]);
+});
+
+test("ci-running: once every job finishes red, the next tick steers again", async () => {
+  const o: { session: Session; repoEnabled: boolean; prGit: GitState } = {
+    session: sess({ status: "done" }),
+    repoEnabled: true,
+    prGit: redRunning(),
+  };
+  const h = harness(o);
+  await h.svc.tick();
+  await h.svc.tick();
+  await flush();
+  expect(ciFixSteers(h)).toHaveLength(1);
+  o.prGit = redSettled();
+  await h.svc.tick();
+  await flush();
+  expect(ciFixSteers(h)).toEqual([{ steer: RUNNING_STEER }, { steer: CI_FIX_STEER }]);
+});
+
+test("ci-running: a new head gets its own early steer", async () => {
+  const o: { session: Session; repoEnabled: boolean; prGit: GitState } = {
+    session: sess({ status: "done" }),
+    repoEnabled: true,
+    prGit: redRunning("sha1"),
+  };
+  const h = harness(o);
+  await h.svc.tick();
+  await flush();
+  o.prGit = redRunning("sha2");
+  await h.svc.tick();
+  await h.svc.tick();
+  await flush();
+  expect(ciFixSteers(h)).toHaveLength(2);
+});
+
+test("ci-running: without job data a red head re-steers as before", async () => {
+  const h = harness({ session: sess({ status: "done" }), repoEnabled: true, prGit: git() });
+  for (let i = 0; i < 3; i++) await h.svc.tick();
+  await flush();
+  expect(ciFixSteers(h)).toEqual(Array(3).fill({ steer: CI_FIX_STEER }));
+});
+
+test("ci-running: a held head records no capacity demand", async () => {
+  let asked = 0;
+  const h = harness({
+    session: sess({ status: "done" }),
+    repoEnabled: true,
+    prGit: redRunning(),
+    capacity: async () => {
+      asked++;
+      return true;
+    },
+  });
+  await h.svc.tick();
+  await flush();
+  const after = asked;
+  await h.svc.tick();
+  h.svc.onGit("s1", redRunning());
+  await flush();
+  expect(asked).toBe(after);
 });
 
 /** A stuck-red full-auto idle session: autopilot on, full-auto, cached open+red PR. */

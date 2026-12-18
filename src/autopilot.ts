@@ -12,6 +12,7 @@ import { isConflicting, isDefiniteConflict } from "./pr-conflict";
 import { OWNERSHIP_TTL_MS } from "./automerge-core";
 import { stewardDefers } from "./forge/claude-ship";
 import { ciStartupSteer } from "./ci-startup-failure";
+import { checksInFlight } from "./ci-steer";
 import { DRAFT_PR_NOTE } from "./service";
 import { resumeThenSteer } from "./resume-then-steer";
 import { isOperatorAssistant } from "./operator-assistant-core";
@@ -116,7 +117,8 @@ type CiSkipReason =
   | "background-busy"
   | "critic-reviewing"
   | "operator-ci-restart"
-  | "steward-watching";
+  | "steward-watching"
+  | "ci-running";
 
 export const CI_FIX_STEER = [
   "You're in autopilot and CI is failing on your open pull request. Fix it: find the failing",
@@ -129,10 +131,18 @@ export const CI_FIX_STEER = [
   "jobs instead of pushing: the `ci_rerun` tool if you have it, else `gh run rerun <id> --failed`.",
 ].join("\n");
 
+/** Appended to CI_FIX_STEER while other checks still run on the red head: GitHub re-runs only
+ *  finished runs, so the agent fixes a real failure now or waits for the next steer. */
+export const CI_RUNNING_NOTE =
+  "Some checks are still running, so GitHub can't re-run anything yet: fix a real failure now; " +
+  "if it's a flake, just wait — Shepherd steers you again once CI finishes.";
+
 /** The CI-fix steer for a red head: a run that failed before creating any job has no checks or
  *  logs to read, so it gets its own text (#3831, src/ci-startup-failure.ts). */
 function ciFixSteer(git: GitState): string {
-  return ciStartupSteer(git) ?? CI_FIX_STEER;
+  const startup = ciStartupSteer(git);
+  if (startup) return startup;
+  return checksInFlight(git) ? `${CI_FIX_STEER}\n${CI_RUNNING_NOTE}` : CI_FIX_STEER;
 }
 
 /** Agent-facing steer when an idle, review-passed PR can't merge because it's behind its base
@@ -402,6 +412,10 @@ export class AutopilotService {
   private ciNudged = new Map<string, string>();
   // Last `head:reason` logged by skipCi per session, so each CI-red stand-down logs once per head.
   private ciSkipLogged = new Map<string, string>();
+  // Head of the last CI-fix steer sent (and not known to have failed), on any path. While checks still run on that head
+  // it holds further CI-fix steers (ciRunningHold): GitHub can't re-run an unfinished run, so a
+  // re-steer every idle tick only burns the step budget into a cap pause.
+  private ciSteeredHead = new Map<string, string>();
   // Conflict fast path (onGit → nudgeConflict): the head SHA we last steered a rebase for on the
   // git EDGE, so a later `session:git` for the same still-dirty head (e.g. a checks flip) doesn't
   // re-steer. The sustained re-steer on an unchanged conflicting head stays tick()'s job.
@@ -847,6 +861,7 @@ export class AutopilotService {
     this.nudges.delete(id);
     this.openSeen.delete(id);
     this.ciNudged.delete(id);
+    this.ciSteeredHead.delete(id);
     this.ciSkipLogged.delete(id);
     this.conflictNudged.delete(id);
     this.pending.delete(id);
@@ -882,6 +897,7 @@ export class AutopilotService {
       // the handoff reset and the CI-fix nudge.
       this.openSeen.delete(id);
       this.ciNudged.delete(id);
+      this.ciSteeredHead.delete(id);
       this.ciSkipLogged.delete(id);
       this.conflictNudged.delete(id);
       return;
@@ -917,6 +933,7 @@ export class AutopilotService {
     // Before the capacity call: a held head must not record codex capacity demand.
     if (this.stewardOwns(s, git)) return void this.skipCi(s, git, "steward-watching", false);
     if (this.criticHolds(s, git)) return void this.skipCi(s, git, "critic-reviewing", false);
+    if (this.ciRunningHold(s, git)) return void this.skipCi(s, git, "ci-running", false);
     // Likewise a reclaimable session that isn't resting: tick() steers once it is.
     if (ciReclaimable(s) && this.working(s)) return void this.skipWorking(s, git);
     if (!this.deps.capacity) this.considerCi(s, git);
@@ -1033,9 +1050,10 @@ export class AutopilotService {
     if (this.deps.fullAuto(s.id) && git.mergeStateStatus === "behind") return skip("behind-defer");
     if (!git.headSha) return skip("no-head"); // can't dedup a headless rollup → skip rather than spam
     if (this.ciNudged.get(s.id) === git.headSha) return; // already nudged this exact red head
-    // Re-checked here: a critic may have started on this head during onGit's capacity wait.
-    // ciNudged stays unset so the head is still steerable once the hold lifts.
-    if (this.criticHolds(s, git)) return skip("critic-reviewing");
+    // Re-checked here: a critic may have started on this head, or a tick steered it, during
+    // onGit's capacity wait. ciNudged stays unset so the head is still steerable once it lifts.
+    const held = this.edgeHold(s, git);
+    if (held) return skip(held);
     if (s.autopilotStepCount >= this.stepCap) {
       skip("step-cap");
       this.pause(s, CI_CAP_MESSAGE); // runaway guard — stop thrashing CI, surface to operator
@@ -1046,9 +1064,12 @@ export class AutopilotService {
     // Fire-and-forget (the caller chain onGit→considerCi is sync). driveSteer's best-effort
     // only covers falsy returns, not throws — resume() can reject (herdr down on the
     // dead-pane path) and onGit's chain has no catch, so net rejections here.
+    this.noteCiFixSent(s.id, git);
     void this.driveSteer(s, ciFixSteer(git))
       .then((landed) => {
-        if (!landed) skip("not-delivered");
+        if (landed) return;
+        this.dropCiFixSent(s.id, git);
+        skip("not-delivered");
       })
       .catch((err) => console.warn("[autopilot] ci-fix steer:", err));
   }
@@ -1120,11 +1141,36 @@ export class AutopilotService {
   }
 
   /** A red PR reEngageCi claims (no classify) without steering, bumping or pausing: PR Steward
-   *  fixes its CI (#4146), or the operator's CI-restart cancel reads red (#2863). */
+   *  fixes its CI (#4146), the operator's CI-restart cancel reads red (#2863), or this head was
+   *  already CI-fix steered and its checks are still running. */
   private claimedRedHold(s: Session, git: GitState): CiSkipReason | null {
     if (this.stewardOwns(s, git)) return "steward-watching";
     if (this.deps.ciRestartHeld?.(s.id)) return "operator-ci-restart";
+    if (this.ciRunningHold(s, git)) return "ci-running";
     return null;
+  }
+
+  /** A CI-fix steer already landed on this red head while checks still run on it: nothing can be
+   *  re-run until they finish, so hold until the head settles (or a new head arrives). Without
+   *  per-job data (REST fallback, Gitea) nothing reads as running, so it never holds. */
+  private ciRunningHold(s: Session, git: GitState): boolean {
+    return !!git.headSha && this.ciSteeredHead.get(s.id) === git.headSha && checksInFlight(git);
+  }
+
+  /** considerCi's post-capacity re-check of the holds edgeCiFix checked before the wait. */
+  private edgeHold(s: Session, git: GitState): CiSkipReason | null {
+    if (this.criticHolds(s, git)) return "critic-reviewing";
+    return this.ciRunningHold(s, git) ? "ci-running" : null;
+  }
+
+  /** Recorded at send time so a tick or done edge racing the in-flight steer can't double it;
+   *  dropped again when the steer doesn't land. */
+  private noteCiFixSent(id: string, git: GitState): void {
+    if (git.headSha) this.ciSteeredHead.set(id, git.headSha);
+  }
+
+  private dropCiFixSent(id: string, git: GitState): void {
+    if (this.ciSteeredHead.get(id) === git.headSha) this.ciSteeredHead.delete(id);
   }
 
   /** The shared tail of reEngageCi: hand back at the step cap, else count the attempt and steer
@@ -1152,9 +1198,12 @@ export class AutopilotService {
     // (the steer coalesces at the PTY) and bounded by the cap — it only ever hastens the clean
     // hand-back, never a silent hang.
     this.bump(s);
+    this.noteCiFixSent(s.id, git);
     void this.sendSteer(s, ciFixSteer(git))
       .then((landed) => {
-        if (!landed) this.skipCi(s, git, "not-delivered", true);
+        if (landed) return;
+        this.dropCiFixSent(s.id, git);
+        this.skipCi(s, git, "not-delivered", true);
       })
       .catch((err) => console.warn("[autopilot] ci re-engage steer:", err));
     return true;
@@ -1214,6 +1263,7 @@ export class AutopilotService {
     if (!cur || cur.status === "archived") return;
     if (landed) {
       this.ciNudged.set(s.id, git.headSha!);
+      this.noteCiFixSent(s.id, git);
       this.bump(cur);
       return;
     }
@@ -1256,6 +1306,7 @@ export class AutopilotService {
     const s = this.deps.store.get(id);
     if (!s || !this.enabled(s) || ciHandedBack(s)) return;
     this.ciNudged.set(id, headSha);
+    this.ciSteeredHead.set(id, headSha);
     if (!ciReclaimable(s)) this.bump(s);
   }
 
@@ -1518,7 +1569,12 @@ export class AutopilotService {
   /** A red PR nothing will CI-fix right now — a rebase actor, the critic (#3426) or PR Steward
    *  (#4146) holds it — so tick() must not record capacity demand for it. */
   private redHeld(s: Session, git: GitState): boolean {
-    return this.ownedByRebaser(s, git) || this.criticHolds(s, git) || this.stewardOwns(s, git);
+    return (
+      this.ownedByRebaser(s, git) ||
+      this.criticHolds(s, git) ||
+      this.stewardOwns(s, git) ||
+      this.ciRunningHold(s, git)
+    );
   }
 
   async tick(): Promise<void> {

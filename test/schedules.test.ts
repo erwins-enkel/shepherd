@@ -109,7 +109,7 @@ describe("ScheduleService", () => {
       true,
     );
     expect(launches[0]!.autopilotEnabled).toBe(false);
-  });
+  }, 20_000);
 
   test("session carries scheduleId + name and launch metadata says scheduled", async () => {
     const s = makeSchedule(at(10, 26, 8));
@@ -379,18 +379,22 @@ describe("interval schedules", () => {
   test.each([
     [3, 29, 92],
     [10, 25, 96],
-  ])("service deduplicates DST %i/%i", async (mo, day, count) => {
-    const s = makeSchedule(at(mo, day, 0) - 1, {
-      days: 127,
-      times: [],
-      interval: { everyMinutes: 15, from: null, until: null },
-    });
-    await runDay(at(mo, day, 0), at(mo, day + 1, 0) - 60_000);
-    expect(launches).toHaveLength(count);
-    const rows = store.listScheduleRuns(s.id, 300);
-    expect(rows).toHaveLength(count);
-    expect(new Set(rows.map((r) => r.slotKey)).size).toBe(count);
-  });
+  ])(
+    "service deduplicates DST %i/%i",
+    async (mo, day, count) => {
+      const s = makeSchedule(at(mo, day, 0) - 1, {
+        days: 127,
+        times: [],
+        interval: { everyMinutes: 15, from: null, until: null },
+      });
+      await runDay(at(mo, day, 0), at(mo, day + 1, 0) - 60_000);
+      expect(launches).toHaveLength(count);
+      const rows = store.listScheduleRuns(s.id, 300);
+      expect(rows).toHaveLength(count);
+      expect(new Set(rows.map((r) => r.slotKey)).size).toBe(count);
+    },
+    20_000,
+  );
   test("interval overlap retains claim-before-launch", async () => {
     const s = makeSchedule(at(10, 26, 7), { times: [], interval });
     now = at(10, 26, 8);

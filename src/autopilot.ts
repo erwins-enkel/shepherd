@@ -1141,12 +1141,10 @@ export class AutopilotService {
   }
 
   /** A red PR reEngageCi claims (no classify) without steering, bumping or pausing: PR Steward
-   *  fixes its CI (#4146), the operator's CI-restart cancel reads red (#2863), or this head was
-   *  already CI-fix steered and its checks are still running. */
+   *  fixes its CI (#4146), or the operator's CI-restart cancel reads red (#2863). */
   private claimedRedHold(s: Session, git: GitState): CiSkipReason | null {
     if (this.stewardOwns(s, git)) return "steward-watching";
     if (this.deps.ciRestartHeld?.(s.id)) return "operator-ci-restart";
-    if (this.ciRunningHold(s, git)) return "ci-running";
     return null;
   }
 
@@ -1179,6 +1177,9 @@ export class AutopilotService {
    *  the first tick after the critic settles steers normally. */
   private steerCiFix(s: Session, git: GitState): boolean {
     if (this.criticHolds(s, git)) return this.skipCi(s, git, "critic-reviewing", true);
+    // After reEngageCi's rebaser stand-downs, so a red head that falls behind still gets its
+    // rebase steer while checks run.
+    if (this.ciRunningHold(s, git)) return this.skipCi(s, git, "ci-running", true);
     // Cap check BEFORE any bump/steer: at the budget, hand back instead of thrashing CI.
     if (s.autopilotStepCount >= this.stepCap) {
       this.skipCi(s, git, "step-cap", true);

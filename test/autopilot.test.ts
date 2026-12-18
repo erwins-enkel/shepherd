@@ -1550,6 +1550,31 @@ test("ci-running: without job data a red head re-steers as before", async () => 
   expect(ciFixSteers(h)).toEqual(Array(3).fill({ steer: CI_FIX_STEER }));
 });
 
+test("ci-running: a steered running red head that falls behind still gets its rebase steer", async () => {
+  const o: {
+    session: Session;
+    repoEnabled: boolean;
+    openPr: boolean;
+    prGit: GitState;
+    review: ReviewVerdict;
+  } = {
+    session: sess({ status: "done" }),
+    repoEnabled: true,
+    openPr: true,
+    prGit: redRunning(),
+    review: review(),
+  };
+  const h = harness(o);
+  await h.svc.tick();
+  await flush();
+  expect(ciFixSteers(h)).toHaveLength(1);
+  o.prGit = { ...redRunning(), mergeStateStatus: "behind" };
+  await h.svc.tick();
+  await flush();
+  expect(h.events).toContainEqual({ steer: rebaseSteer("main") });
+  expect(ciFixSteers(h)).toHaveLength(1);
+});
+
 test("ci-running: a held head records no capacity demand", async () => {
   let asked = 0;
   const h = harness({

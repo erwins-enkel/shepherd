@@ -13,7 +13,7 @@
   "dependencies": {
     "@astrojs/starlight": "^0.43.3",
     "@vercel/analytics": "^2.0.1",
-    "astro": "^7.5.1",
+    "astro": "^7.5.2",
     "astro-og-canvas": "^0.13.3"
   },
   "devDependencies": {

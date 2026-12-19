@@ -180,6 +180,7 @@
   }
 
   async function dryRunFirst() {
+    if (probeStarting) return;
     probeStarting = true;
     try {
       await startAutonomyProbe(repoPath);
@@ -295,6 +296,7 @@
 <AutonomyProbeReport
   {repoPath}
   reload={probeReload}
+  starting={probeStarting}
   canSwitch={!autonomous}
   onrunagain={dryRunFirst}
   onswitch={switchToAutonomous}

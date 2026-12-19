@@ -34,8 +34,8 @@ export interface ProbeReport {
 export interface ProbeFacts {
   /** Commits on the probe branch past its base commit; null = unknown. */
   commitsAhead: number | null;
-  /** Changed/untracked worktree paths (capped). */
-  dirtyPaths: string[];
+  /** Changed/untracked worktree paths (capped); null = unknown (git could not be read). */
+  dirtyPaths: string[] | null;
 }
 
 /** Whether anything left the machine: the probe's branch on the remote, a PR for the session. */

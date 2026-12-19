@@ -10244,6 +10244,20 @@ test("spawnSettingsOverlay: PROBE_DENY joins the deny list only for a probe", ()
   for (const rule of PROBE_DENY) expect(deny({})).not.toContain(rule);
 });
 
+test("startAutonomyProbe: a second start while the first is still creating is refused", async () => {
+  const store = new SessionStore(":memory:");
+  const captured: { argv?: string[] } = {};
+  const svc = new SessionService(sandboxResearchDeps(store, captured) as any);
+  const [a, b] = await Promise.allSettled([
+    svc.startAutonomyProbe("/repo"),
+    svc.startAutonomyProbe("/repo"),
+  ]);
+  expect(a.status).toBe("fulfilled");
+  expect(b.status).toBe("rejected");
+  expect((b as PromiseRejectedResult).reason).toBeInstanceOf(ProbeRunningError);
+  expect(store.list().filter((x) => x.probe)).toHaveLength(1);
+});
+
 test("startAutonomyProbe: autonomous Claude probe, autopilot + plan gate off, denials ride; one at a time", async () => {
   const store = new SessionStore(":memory:");
   const captured: { argv?: string[] } = {};
@@ -10273,6 +10287,10 @@ test("startAutonomyProbe: autonomous Claude probe, autopilot + plan gate off, de
   // No config change: the repo's extra hosts are untouched.
   expect(store.getRepoConfig("/repo").egressExtraHosts).toEqual(before);
   await expect(svc.startAutonomyProbe("/repo")).rejects.toBeInstanceOf(ProbeRunningError);
+  // A relaunch stays a Claude probe even when asked for Codex: PROBE_DENY is Claude-only.
+  const again = await svc.relaunch(s.id, undefined, { agentProvider: "codex" });
+  expect(store.get(again.id)?.probe).toBe(true);
+  expect(store.get(again.id)?.agentProvider).toBe("claude");
   // A normal session is no probe.
   const n = await svc.create({
     repoPath: "/repo",

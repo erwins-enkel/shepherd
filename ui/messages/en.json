@@ -10109,5 +10109,6 @@
   "autonomy_probe_dry_run_first": "Dry run first",
   "autonomy_probe_skip": "Switch without dry run",
   "feat_autonomy_dry_run_title": "Dry run before going Autonomous",
-  "feat_autonomy_dry_run_body": "Switching a repo to Autonomous now offers a dry run: a session in the Autonomous tier installs dependencies and runs the check without changing anything. Its report lists blocked hosts, each one click from the repo's allowlist, and tests that failed on missing env vars."
+  "feat_autonomy_dry_run_body": "Switching a repo to Autonomous now offers a dry run: a session in the Autonomous tier installs dependencies and runs the check without changing anything. Its report lists blocked hosts, each one click from the repo's allowlist, and tests that failed on missing env vars.",
+  "autonomy_probe_facts_unknown": "Could not read the dry run's worktree, so changes it may have left behind are unknown."
 }

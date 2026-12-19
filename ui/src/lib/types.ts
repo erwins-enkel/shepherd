@@ -1495,7 +1495,7 @@ export interface AutonomyProbe {
     check: AutonomyProbeStep;
     missingEnv: { test: string; vars: string[]; evidence: string }[];
   } | null;
-  facts: { commitsAhead: number | null; dirtyPaths: string[] } | null;
+  facts: { commitsAhead: number | null; dirtyPaths: string[] | null } | null;
   published: {
     branchOnRemote: boolean | null;
     pr: { number: number; url: string } | null;

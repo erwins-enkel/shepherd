@@ -11,6 +11,7 @@
   let {
     repoPath,
     reload = 0,
+    starting = false,
     canSwitch = true,
     onrunagain,
     onswitch,
@@ -18,6 +19,8 @@
     repoPath: string;
     /** Bumped by the host after it started a probe, so the report reloads at once. */
     reload?: number;
+    /** A start is pending: Run again stays disabled. */
+    starting?: boolean;
     /** Offer "Switch to Autonomous" (false once the repo already is). */
     canSwitch?: boolean;
     onrunagain: () => void;
@@ -60,6 +63,7 @@
   <AutonomyProbeBody
     {repoPath}
     {probe}
+    {starting}
     {canSwitch}
     onallowed={() => load(repoPath)}
     {onrunagain}

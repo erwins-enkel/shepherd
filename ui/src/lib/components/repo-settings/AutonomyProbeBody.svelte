@@ -1,6 +1,7 @@
 <script lang="ts">
   import { m } from "#lib/paraglide/messages.js";
   import type { AutonomyProbe } from "#lib/types.js";
+  import { firstSafeHttpUrl } from "#lib/url.js";
   import RepoSettingRow from "./RepoSettingRow.svelte";
   import EgressHostList from "./EgressHostList.svelte";
   import AutonomyProbeStep from "./AutonomyProbeStep.svelte";
@@ -10,6 +11,7 @@
   let {
     repoPath,
     probe,
+    starting,
     canSwitch,
     onallowed,
     onrunagain,
@@ -17,6 +19,7 @@
   }: {
     repoPath: string;
     probe: AutonomyProbe;
+    starting: boolean;
     canSwitch: boolean;
     onallowed: () => void;
     onrunagain: () => void;
@@ -37,13 +40,17 @@
     const pub = probe.published;
     if (pub && (pub.branchOnRemote === true || pub.pr))
       out.push({ text: m.autonomy_probe_published(), alert: true });
-    const commits = probe.facts?.commitsAhead ?? 0;
-    const files = probe.facts?.dirtyPaths.length ?? 0;
+    const facts = probe.facts;
+    if (facts && (facts.commitsAhead === null || facts.dirtyPaths === null))
+      out.push({ text: m.autonomy_probe_facts_unknown(), alert: false });
+    const commits = facts?.commitsAhead ?? 0;
+    const files = facts?.dirtyPaths?.length ?? 0;
     if (commits > 0 || files > 0)
       out.push({ text: m.autonomy_probe_changed({ commits, files }), alert: false });
     return out;
   });
   const pr = $derived(probe.published?.pr ?? null);
+  const safePrUrl = $derived(firstSafeHttpUrl(pr?.url));
   const steps = $derived(
     probe.report
       ? [
@@ -73,10 +80,12 @@
       {#each warnings as w (w.text)}
         <p class={["ap-warn", { alert: w.alert }]} role={w.alert ? "alert" : undefined}>{w.text}</p>
       {/each}
-      {#if pr}
+      {#if pr && safePrUrl}
         <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL -->
-        <a href={pr.url} target="_blank" rel="noreferrer" class="ap-mono">PR #{pr.number}</a>
+        <a href={safePrUrl} target="_blank" rel="noreferrer" class="ap-mono">PR #{pr.number}</a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
+      {:else if pr}
+        <span class="ap-mono">PR #{pr.number}</span>
       {/if}
       {#each steps as row (row.label)}
         <AutonomyProbeStep label={row.label} step={row.step} />
@@ -117,7 +126,7 @@
               {m.autonomy_probe_switch()}
             </button>
           {/if}
-          <button class="bs-btn" type="button" onclick={onrunagain}>
+          <button class="bs-btn" type="button" disabled={starting} onclick={onrunagain}>
             {m.autonomy_probe_run_again()}
           </button>
         </div>

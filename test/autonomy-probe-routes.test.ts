@@ -11,6 +11,7 @@ import { makeAgentIngressApp, makeApp, type AppDeps } from "../src/server";
 import { ProbeRunningError } from "../src/service";
 import { SessionStore } from "../src/store";
 import type { ProbeView } from "../src/autonomy-probe";
+import { probeGitFacts } from "../src/autonomy-probe-git";
 
 // #4598: the autonomous-tier dry run's routes — start, read, and the agent's report.
 
@@ -206,4 +207,13 @@ test("start: 202 with the session id; 409 while a probe runs; GET null before an
   const busy = await post();
   expect(busy.status).toBe(409);
   expect(await busy.json()).toMatchObject({ code: "probe-running", sessionId: "abc" });
+});
+
+test("probeGitFacts: an unreadable worktree reads as unknown (null), never as clean", async () => {
+  const stray = join(root, "not-a-worktree");
+  mkdirSync(stray);
+  expect(await probeGitFacts(repoPath, stray, head())).toEqual({
+    commitsAhead: null,
+    dirtyPaths: null,
+  });
 });

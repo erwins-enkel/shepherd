@@ -37,7 +37,7 @@ export async function probeGitFacts(
   try {
     pin = await resolveWorktreePin(repoPath, worktreePath);
   } catch {
-    return { commitsAhead: null, dirtyPaths: [] };
+    return { commitsAhead: null, dirtyPaths: null };
   }
   const run = async (args: string[]) =>
     (await execGit(args, { ...opts(worktreePath), pin })).stdout;
@@ -48,18 +48,14 @@ export async function probeGitFacts(
       )
     : Promise.resolve(null);
   const dirty = run(["status", "--porcelain", "--untracked-files=all"]).catch(
-    // best-effort: the dirty list is advisory; the commit count and published check still stand
-    () => "",
+    // best-effort: an unreadable status reads as unknown (null), never as "no changes"
+    () => null,
   );
   const [ahead, status] = await Promise.all([count, dirty]);
   const n = ahead === null ? NaN : Number(ahead.trim());
   return {
     commitsAhead: Number.isInteger(n) ? n : null,
-    dirtyPaths: status
-      .split("\n")
-      .map((l) => l.slice(3).trim())
-      .filter(Boolean)
-      .slice(0, MAX_DIRTY_PATHS),
+    dirtyPaths: status === null ? null : parseDirtyPaths(status),
   };
 }
 
@@ -78,4 +74,13 @@ export async function branchOnRemote(
   } catch {
     return null;
   }
+}
+
+/** `git status --porcelain` lines (`XY path`) → paths, capped. */
+function parseDirtyPaths(status: string): string[] {
+  return status
+    .split("\n")
+    .map((l) => l.slice(3).trim())
+    .filter(Boolean)
+    .slice(0, MAX_DIRTY_PATHS);
 }

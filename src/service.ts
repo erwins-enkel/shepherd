@@ -366,10 +366,25 @@ export class UntrustedIssueAuthorError extends Error {
   }
 }
 
+/** The provider a relaunch spawns. A dry-run probe (#4598) stays Claude whatever the override:
+ *  its no-commit/no-PR denials (PROBE_DENY) are Claude Code permission rules, absent on Codex. */
+function relaunchProvider(
+  original: Pick<Session, "agentProvider" | "probe">,
+  overrides: Pick<RelaunchOverrides, "agentProvider"> | undefined,
+): AgentProvider {
+  if (original.probe) return "claude";
+  return overrides?.agentProvider ?? original.agentProvider ?? "claude";
+}
+
 /** A dry run (#4598) is already running for the repo: one probe at a time. */
 export class ProbeRunningError extends Error {
-  constructor(readonly sessionId: string) {
-    super(`a dry run is already running for this repo (session ${sessionId})`);
+  /** `sessionId` null = the running probe is still being created. */
+  constructor(readonly sessionId: string | null) {
+    super(
+      sessionId
+        ? `a dry run is already running for this repo (session ${sessionId})`
+        : "a dry run is already starting for this repo",
+    );
     this.name = "ProbeRunningError";
   }
 }
@@ -7735,13 +7750,27 @@ export class SessionService {
    * Throws {@link ProbeRunningError} while the repo's latest probe is live and unreported.
    */
   async startAutonomyProbe(repoPath: string): Promise<Session> {
-    const store = this.deps.store;
-    const latest = store.latestAutonomyProbe(repoPath);
+    // The probe row only lands in create()'s final transaction, seconds in: hold the repo for
+    // the whole create so a second start in that window is refused too.
+    if (this.#probesStarting.has(repoPath)) throw new ProbeRunningError(null);
+    const latest = this.deps.store.latestAutonomyProbe(repoPath);
     if (latest && latest.reportJson === null) {
-      const s = store.get(latest.sessionId);
+      const s = this.deps.store.get(latest.sessionId);
       if (s && s.status !== "archived") throw new ProbeRunningError(s.id);
     }
-    const cfg = store.getRepoConfig(repoPath);
+    this.#probesStarting.add(repoPath);
+    try {
+      return await this.createAutonomyProbe(repoPath);
+    } finally {
+      this.#probesStarting.delete(repoPath);
+    }
+  }
+
+  /** Repos whose dry-run create is in flight (#4598). */
+  #probesStarting = new Set<string>();
+
+  private async createAutonomyProbe(repoPath: string): Promise<Session> {
+    const cfg = this.deps.store.getRepoConfig(repoPath);
     const baseBranch =
       (await resolveDefaultBranch(repoPath, {})) ?? (await checkedOutBranch(repoPath)) ?? "main";
     return this.create({
@@ -7929,7 +7958,7 @@ export class SessionService {
   ): StandardCreateInput {
     // Provider/model coupling: resolve the EFFECTIVE provider and reconcile the carried model
     // against it (see reconcileRelaunchModel) so a provider switch never drags an incompatible model.
-    const agentProvider = overrides?.agentProvider ?? original.agentProvider ?? "claude";
+    const agentProvider = relaunchProvider(original, overrides);
     const model = reconcileRelaunchModel(
       overrides?.model,
       original,

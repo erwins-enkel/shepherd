@@ -10109,5 +10109,6 @@
   "autonomy_probe_dry_run_first": "Erst Probelauf",
   "autonomy_probe_skip": "Ohne Probelauf umstellen",
   "feat_autonomy_dry_run_title": "Probelauf vor dem Wechsel zu Autonom",
-  "feat_autonomy_dry_run_body": "Beim Umstellen eines Repos auf Autonom gibt es jetzt einen Probelauf: Eine Sitzung in der Stufe Autonom installiert Abhängigkeiten und führt den Check aus, ohne etwas zu ändern. Ihr Bericht listet blockierte Hosts, jeweils einen Klick von der Allowlist des Repos entfernt, und Tests, die an fehlenden Env-Variablen scheiterten."
+  "feat_autonomy_dry_run_body": "Beim Umstellen eines Repos auf Autonom gibt es jetzt einen Probelauf: Eine Sitzung in der Stufe Autonom installiert Abhängigkeiten und führt den Check aus, ohne etwas zu ändern. Ihr Bericht listet blockierte Hosts, jeweils einen Klick von der Allowlist des Repos entfernt, und Tests, die an fehlenden Env-Variablen scheiterten.",
+  "autonomy_probe_facts_unknown": "Der Worktree des Probelaufs ließ sich nicht lesen; ob er Änderungen hinterlassen hat, ist unbekannt."
 }

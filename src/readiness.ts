@@ -26,6 +26,7 @@ import { basename, dirname, join } from "node:path";
 import { INTENT_ISSUE_TEMPLATE } from "./intent-shape";
 import { SHEPHERD_IGNORE_GLOB } from "./shepherd-exclude";
 import { mergeTsconfigs, tsconfigStrictness, type TsConfigStrictness } from "./readiness-tsconfig";
+import { resolveCheckCommand } from "./stop-gate";
 
 export type GuardrailId =
   | "formatter"
@@ -76,8 +77,13 @@ export interface ReadinessReport {
    *  adopt task leaves the repo's templates alone and {@link ReadinessReport.issueTemplate} is
    *  reference-only (the panel says so); absent ⇒ the prescription tells the agent to create it. */
   hasIssueTemplates: boolean;
-  /** Generated, stack-tailored house-rules snippet. Verbatim artifact — exempt from i18n. */
+  /** Generated CLAUDE.md snippet: only the rules the code can't show (each with its reason) and
+   *  the repo's exact check command when it has one. Verbatim artifact — exempt from i18n. */
   claudeMd: string;
+  /** The to-install list for the missing guardrails, leverage-ranked, with install steps — shown
+   *  in the Readiness tab, never part of {@link ReadinessReport.claudeMd}. Verbatim artifact, exempt
+   *  from i18n; `""` when there is nothing to install and on the not-applicable path. */
+  prescription: string;
   /** The prescribed intent-shaped issue template (issue #2158) — the same sections a shaped New
    *  Task brief carries, so a DRAINED backlog issue arrives pre-structured. Verbatim artifact,
    *  exempt from i18n; `""` on the not-applicable path. */
@@ -115,12 +121,11 @@ interface EcosystemProfile<Ctx extends FileScan> {
   /** Gathers every file probe up front (async), so the detectors run sync over in-memory data. */
   buildContext: (dir: string, roots: string[]) => Promise<Ctx>;
   guardrails: GuardrailDef<Ctx>[];
-  stackLabel: (ctx: Ctx) => string;
   toolingLabel: (id: GuardrailId) => string;
   churnPlain: (id: GuardrailId) => string;
   installSteps: (ctx: Ctx, id: GuardrailId) => string[];
   prescriptionNote: (ctx: Ctx, id: GuardrailId) => string[];
-  /** Extra section appended after the adopt-list (JS: the .prettierignore note; Rust: none). */
+  /** Extra section appended after the to-install list (JS: the .prettierignore note; Rust: none). */
   trailingNote: (ctx: Ctx) => string;
   /** Toolchain pins the repo commits (JS: packageManager/engines; Rust: rust-toolchain; Swift: .swift-version) — read by
    *  the greenfield profile (#3107), not scored here. */
@@ -698,8 +703,6 @@ const jsProfile: EcosystemProfile<RepoScan> = {
   detectRoots: findPackageRoots,
   buildContext: buildJsContext,
   guardrails: GUARDRAILS,
-  stackLabel: (s) =>
-    s.deps.has("typescript") || s.has("tsconfig.json") ? "TypeScript" : "JavaScript",
   toolingLabel: (id) => TOOLING_LABEL[id],
   churnPlain: (id) => CHURN_PLAIN[id],
   installSteps: (s, id) => INSTALL_STEPS[id](PM_VERBS[s.pm]),
@@ -931,7 +934,6 @@ const rustProfile: EcosystemProfile<RustScan> = {
   detectRoots: findCargoRoots,
   buildContext: buildRustContext,
   guardrails: RUST_GUARDRAILS,
-  stackLabel: () => "Rust",
   toolingLabel: (id) => RUST_TOOLING_LABEL[id as RustGuardrailId],
   churnPlain: (id) => RUST_CHURN_PLAIN[id as RustGuardrailId],
   installSteps: (_s, id) => RUST_INSTALL_STEPS[id as RustGuardrailId](),
@@ -1106,7 +1108,6 @@ const swiftProfile: EcosystemProfile<SwiftScan> = {
   detectRoots: findSwiftRoots,
   buildContext: buildSwiftContext,
   guardrails: SWIFT_GUARDRAILS,
-  stackLabel: () => "Swift",
   toolingLabel: (id) => SWIFT_TOOLING_LABEL[id as SwiftGuardrailId],
   churnPlain: (id) => SWIFT_CHURN_PLAIN[id as SwiftGuardrailId],
   installSteps: (_s, id) => SWIFT_INSTALL_STEPS[id as SwiftGuardrailId](),
@@ -1292,7 +1293,6 @@ const pythonProfile: EcosystemProfile<PythonScan> = {
   detectRoots: findPyprojectRoots,
   buildContext: buildPythonContext,
   guardrails: PYTHON_GUARDRAILS,
-  stackLabel: () => "Python",
   toolingLabel: (id) => PYTHON_TOOLING_LABEL[id as PythonGuardrailId],
   churnPlain: (id) => PYTHON_CHURN_PLAIN[id as PythonGuardrailId],
   installSteps: (_s, id) => PYTHON_INSTALL_STEPS[id as PythonGuardrailId](),
@@ -1437,6 +1437,7 @@ async function runProfile<Ctx extends FileScan>(
   profile: EcosystemProfile<Ctx>,
   dir: string,
   deep: boolean,
+  checkCommand: string | null,
 ): Promise<ReadinessReport | null> {
   const roots = await profile.detectRoots(dir, deep);
   if (roots.length === 0) return null;
@@ -1457,7 +1458,8 @@ async function runProfile<Ctx extends FileScan>(
     checks,
     hasAgentInstructions: present("agent_instructions"),
     hasIssueTemplates: present("issue_templates"),
-    claudeMd: generateClaudeMd(profile, ctx, checks),
+    claudeMd: generateClaudeMd(checkCommand),
+    prescription: generatePrescription(profile, ctx, checks),
     issueTemplate: INTENT_ISSUE_TEMPLATE,
   };
 }
@@ -1493,9 +1495,14 @@ async function firstProfile<T>(
  * and every currently-applicable repo is unchanged) and produces its scorecard, or a
  * not-applicable report when the repo matches no supported ecosystem.
  */
-export async function analyzeReadiness(dir: string): Promise<ReadinessReport> {
+export async function analyzeReadiness(
+  dir: string,
+  checkCommand?: string | null,
+): Promise<ReadinessReport> {
+  // Same source as the stop gate: the repo's `checkCommand`, else `scripts/check.sh` when present.
+  const check = await resolveCheckCommand(checkCommand, dir);
   return (
-    (await firstProfile(dir, runProfile)) ?? {
+    (await firstProfile(dir, (p, d, deep) => runProfile(p, d, deep, check))) ?? {
       applicable: false,
       ecosystem: null,
       score: 0,
@@ -1503,6 +1510,7 @@ export async function analyzeReadiness(dir: string): Promise<ReadinessReport> {
       hasAgentInstructions: false,
       hasIssueTemplates: false,
       claudeMd: "",
+      prescription: "",
       issueTemplate: "",
     }
   );
@@ -1558,13 +1566,15 @@ export async function scanEcosystem(dir: string): Promise<EcosystemScan> {
 export const GUARDRAIL_BLIND_SPOTS = `## What the guardrails can't catch
 
 - **Fail closed.** Render error/unreachable paths as explicit failures; never let a
-  swallowed error, empty result, or zero count masquerade as success. Where a
-  swallowed-error lint rule is adopted (see the adopt-list), it catches empty
-  \`catch {}\` / \`.catch(() => {})\`; every other swallow is still on you.
+  swallowed error, empty result, or zero count masquerade as success. A swallowed-error
+  lint rule catches only empty \`catch {}\` / \`.catch(() => {})\`; every other swallow is
+  on you. *Why:* a failure that reads as success raises no alarm until something breaks.
 - **Single source of truth.** Derive counts, totals, and dimensions from the data
-  (array length, column count) — never hardcode a magic number that silently drifts.
+  (array length, column count) — never hardcode a magic number. *Why:* a hardcoded number
+  drifts silently when the data changes, and no check fails.
 - **Keep names and comments honest.** When you change a function's behavior, update
-  its name, doc comment, and inline comments to match — no stale comment left behind.`;
+  its name, doc comment, and inline comments to match. *Why:* the next agent trusts a
+  stale comment over the code and builds on the wrong behavior.`;
 
 /** One adopt-list entry: label, churn line, then the indented notes and `$ ` install steps. */
 function adoptLine<Ctx extends FileScan>(
@@ -1585,8 +1595,8 @@ const emptyScan = { dir: "", has: () => false, glob: () => [] };
 
 /**
  * The complete guardrail adopt-list for a NEW project of `ecosystem` (#3109): every guardrail of
- * the profile, in leverage order, rendered exactly as {@link generateClaudeMd} prescribes a missing
- * one — so the bootstrap directive and the Readiness artifact share one set of install steps.
+ * the profile, in leverage order, rendered exactly as {@link generatePrescription} prescribes a
+ * missing one — so the bootstrap directive and the Readiness artifact share one set of install steps.
  */
 export function bootstrapGuardrailChecklist(ecosystem: Ecosystem, pm: PackageManager): string {
   if (ecosystem === "python") {
@@ -1620,50 +1630,43 @@ export function bootstrapGuardrailChecklist(ecosystem: Ecosystem, pm: PackageMan
 }
 
 /**
- * A repo-tailored house-rules snippet: the few failure modes tooling can't catch, plus a
- * prescription of the missing tooling.
+ * The generated CLAUDE.md snippet (#4592): only what the code can't show, every rule with a
+ * one-line reason, plus the repo's exact check command when it has one. No top-level heading and
+ * no tooling list — missing tooling is installed, not described ({@link generatePrescription}).
  *
- * The posture section is deliberately short (issue #2015). It used to carry seven bullets —
- * simplicity first, surgical changes, verify before claiming done and no dead code among them —
- * which either restate the engineering posture every Shepherd spawn already receives in its system
- * prompt, or state general judgement a capable model follows unprompted. This file is written into
- * a *target* repo, where it is re-read on every turn of every session, so prose that says nothing
- * new is pure cost. What survives is what fails QUIETLY: a swallowed error reading as success, a
- * hardcoded count drifting, a doc comment left stale by a behavior change — none of which a gate
- * fires on. Anything a gate CAN catch belongs in the prescription below as tooling, not here as
- * prose. Keep it that way when editing.
- *
- * Fully profile-driven: the stack label,
- * all four adopt-line maps (tooling label, churn prose, install steps, prescription
- * note) and the trailing section come from the selected profile, so nothing JS-specific
- * (e.g. a "prettier + lint-staged" churn line) can leak into another stack's artifact.
+ * The posture section is deliberately short (issue #2015): a target repo re-reads this file on
+ * every turn of every session, so prose that restates the spawn prompt's engineering posture or
+ * general judgement is pure cost. What survives is what fails QUIETLY — a swallowed error reading
+ * as success, a hardcoded count drifting, a stale doc comment — none of which a gate fires on.
  * Returned verbatim — it's a generated artifact for the *target* repo, exempt from i18n.
  */
-function generateClaudeMd<Ctx extends FileScan>(
+function generateClaudeMd(checkCommand: string | null): string {
+  const check = checkCommand
+    ? `## Before you stop
+
+- Run \`${checkCommand}\` and fix every failure before you stop. *Why:* it is this repo's
+  gate; in unattended sessions Shepherd's stop gate runs the same command and blocks the stop
+  while it is red.
+
+`
+    : "";
+  return `${check}${GUARDRAIL_BLIND_SPOTS}\n`;
+}
+
+/**
+ * The to-install list: every missing guardrail, leverage-ranked, as {@link adoptLine} renders it,
+ * plus the profile's trailing note. Fully profile-driven, so nothing JS-specific (e.g. a "prettier
+ * + lint-staged" churn line) leaks into another stack's list. `""` when there is nothing to
+ * install. Verbatim artifact, exempt from i18n.
+ */
+function generatePrescription<Ctx extends FileScan>(
   profile: EcosystemProfile<Ctx>,
   ctx: Ctx,
   checks: GuardrailCheck[],
 ): string {
-  const stack = profile.stackLabel(ctx);
   const missing = checks.filter((c) => !c.present).sort((a, b) => b.weight - a.weight);
-
-  const adoptLines = missing.length
-    ? missing.map((c) => adoptLine(profile, ctx, c.id)).join("\n")
-    : "- None — your deterministic guardrails already cover the baseline.";
-
-  return `# House rules for AI agents (${stack})
-
-Generated by Shepherd's AI-readiness analyzer. The goal: let an agent ship here
-with minimal human back-and-forth by having deterministic guardrails do the
-coaching — the gate fails, the agent self-corrects, a human is never pulled in to
-re-explain a mechanical defect.
-
-${GUARDRAIL_BLIND_SPOTS}
-
-## Adopt these guardrails (highest leverage first)
-
-${adoptLines}
-${profile.trailingNote(ctx)}`;
+  const lines = missing.map((c) => adoptLine(profile, ctx, c.id)).join("\n");
+  return `${lines}\n${profile.trailingNote(ctx)}`.trim();
 }
 
 // ── JS/TS prescription tables (exported: consumed by the js-ts profile + tests) ──────

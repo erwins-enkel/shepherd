@@ -17,9 +17,9 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(tmpRoot, { recursive: true, force: true }));
 
-function deps(): AppDeps {
+function deps(checkCommand: string | null = null): AppDeps {
   return {
-    store: {} as SessionStore,
+    store: { getRepoConfig: () => ({ checkCommand }) } as unknown as SessionStore,
     service: {} as SessionService,
     events: { emit: () => {} } as unknown as EventHub,
     usageLimits: { limits: () => ({}) } as never,
@@ -44,6 +44,15 @@ test("GET /api/readiness scans the repo and returns a scorecard", async () => {
   expect(Array.isArray(body.checks)).toBe(true);
   expect(body.checks.find((c: { id: string }) => c.id === "linter").present).toBe(true);
   expect(typeof body.claudeMd).toBe("string");
+  expect(body.claudeMd).not.toContain("## Before you stop");
+  expect(body.prescription).toContain("A CI workflow");
+});
+
+test("GET /api/readiness names the repo's checkCommand in the snippet (#4592)", async () => {
+  writeFileSync(join(repoDir, "package.json"), JSON.stringify({ name: "r" }));
+  const res = await makeApp(deps("bun run check")).fetch(req(repoDir));
+  expect(res.status).toBe(200);
+  expect((await res.json()).claudeMd).toContain("Run `bun run check` and fix");
 });
 
 test("GET /api/readiness scans a Rust crate and returns a rust scorecard", async () => {

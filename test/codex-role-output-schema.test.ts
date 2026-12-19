@@ -17,6 +17,7 @@ const CASES: readonly [SchemaName, string][] = [
   ["critic", "critic.json"],
   ["criticWithPlan", "critic-with-plan.json"],
   ["requirements", "requirements.json"],
+  ["prTiers", "pr-tiers.json"],
 ];
 
 function readJson(path: string): unknown {

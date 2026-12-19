@@ -223,6 +223,7 @@ import {
   deriveRequirementsViaJudge,
   REQUIREMENTS_LABEL,
 } from "./requirements-llm";
+import { classifyMergedPrsViaAgent, PROTECT_PROPOSE_LABEL } from "./protected-path-proposals";
 import { CountsService } from "./backlog";
 import { OpenPrSnapshotService } from "./open-pr-snapshot";
 import { GithubReadCache } from "./github-read-cache";
@@ -3871,6 +3872,7 @@ deferredStarts.push(() => {
   void reapTransientByLabel(herdr, SHAPE_LABEL, new Set(), "[shape]");
   void reapTransientByLabel(herdr, STEERING_LABEL, new Set(), "[steering]");
   void reapTransientByLabel(herdr, REQUIREMENTS_LABEL, new Set(), "[requirements]");
+  void reapTransientByLabel(herdr, PROTECT_PROPOSE_LABEL, new Set(), "[protect-paths]");
   // Retired helpers (#3139): close any tab a pre-retirement lifetime left behind.
   for (const legacy of ["__distill__", "__optimize__", "__merge__"])
     void reapTransientByLabel(herdr, legacy, new Set(), "[retired-helper]");
@@ -5152,6 +5154,16 @@ const appDeps: AppDeps = {
       task,
       { herdr, provider: env.provider, model: env.model, effort: env.effort, signal },
       `${REQUIREMENTS_LABEL}${randomUUID().slice(0, 8)}`,
+    );
+  },
+  // Protected-path proposals (#4599): merged PRs sorted into risk tiers by a helper on the
+  // autopilot classifier's role CLI and model, like the requirements reader above.
+  classifyMergedPrs: (prs, signal) => {
+    const env = roleEnv(config.autopilotCli, config.autopilotModel, config.autopilotEffort);
+    return classifyMergedPrsViaAgent(
+      prs,
+      { herdr, provider: env.provider, model: env.model, effort: env.effort, signal },
+      `${PROTECT_PROPOSE_LABEL}${randomUUID().slice(0, 8)}`,
     );
   },
 };

@@ -145,6 +145,7 @@ import type {
   RemoteEpic,
   PlacementPreview,
   RequirementsDerivation,
+  ProtectedPathProposals,
   PlacementRefusal,
   IncomingMirror,
   RemoteInstance,
@@ -4623,6 +4624,16 @@ export async function signoffProtectedPaths(
     { headSha },
     "sign off protected paths",
   );
+}
+
+/** Propose protected paths from the repo's last `limit` merged PRs (#4599). Suggestions only —
+ *  accepting one is a repo-config write. 409 when the forge can't list merged PRs or a run is
+ *  already going. */
+export async function proposeProtectedPaths(
+  repo: string,
+  limit: number,
+): Promise<ProtectedPathProposals> {
+  return postJson("/api/protected-path-proposals", { repo, limit }, "propose protected paths");
 }
 
 /** Durable post-merge steps (#1061): records still owing manual steps after merge (Owed lens). */

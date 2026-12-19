@@ -116,6 +116,7 @@ import type {
   PrComment,
   PrReviewerState,
   PrReviewMeta,
+  MergedPr,
   ResearchReportCandidate,
   PrFeedback,
   PrStatus,
@@ -4553,6 +4554,35 @@ export class GithubForge implements GitForge {
       previous_filename?: string | null;
     }[][];
     return changedFilePaths(pages.flat());
+  }
+
+  /** One GraphQL list call (#4599): `gh pr list --json files` reports up to 100 files per PR —
+   *  enough for a suggestion; a bigger PR is judged on what it shows. */
+  async listMergedPrs(limit: number): Promise<MergedPr[]> {
+    const out = await this.run([
+      "pr",
+      "list",
+      "--repo",
+      this.slug,
+      "--state",
+      "merged",
+      "--limit",
+      String(limit),
+      "--json",
+      "number,title,files",
+    ]);
+    const prs = JSON.parse(out || "[]") as {
+      number?: number;
+      title?: string | null;
+      files?: { path?: string | null }[] | null;
+    }[];
+    return prs
+      .filter((pr) => typeof pr.number === "number")
+      .map((pr) => ({
+        number: pr.number as number,
+        title: pr.title ?? "",
+        paths: [...new Set((pr.files ?? []).flatMap((f) => (f.path ? [f.path] : [])))],
+      }));
   }
 
   async prReviewMeta(prNumber: number): Promise<PrReviewMeta | null> {

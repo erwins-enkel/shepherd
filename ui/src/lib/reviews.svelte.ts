@@ -1075,9 +1075,10 @@ export class RepoConfigStore {
     return (this.protectedPaths[repoPath] ?? null) !== null;
   }
 
-  /** #4587: store a list; null resets to the default. */
-  async setProtectedPaths(repoPath: string, paths: string[] | null) {
-    await this.write(repoPath, { protectedPaths: paths });
+  /** #4587: store a list; null resets to the default. Resolves to the saved config, or null when
+   *  the write failed (and was rolled back). */
+  setProtectedPaths(repoPath: string, paths: string[] | null) {
+    return this.write(repoPath, { protectedPaths: paths });
   }
 
   async setAutoLabel(repoPath: string, s: string) {

@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "properties": {
+    "tiers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": { "type": "integer" },
+          "tier": { "type": "string", "enum": ["docs", "ordinary", "riskiest"] }
+        },
+        "required": ["number", "tier"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["tiers"],
+  "additionalProperties": false
+}

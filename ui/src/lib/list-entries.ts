@@ -107,3 +107,27 @@ export function checkReviewBot(
   if (existing.length >= REVIEW_FEEDBACK_BOTS_MAX) return { ok: false, reason: "full" };
   return { ok: true, value: login };
 }
+
+/** The server keeps at most this many protected-path globs (#4587). */
+export const PROTECTED_PATHS_MAX = 100;
+const PROTECTED_PATH_MAX_LEN = 200;
+
+/** A protected-path glob (protectedPaths, #4587): src/server.ts → parseProtectedPaths — trimmed,
+ *  1–200 chars, repo-relative (no leading `/`, no `..` segment, no backslash or newline). */
+export function checkProtectedPath(
+  raw: string,
+  existing: readonly string[],
+): ListEntryCheck<"empty" | "invalid" | "duplicate" | "full"> {
+  const p = raw.trim();
+  if (!p) return { ok: false, reason: "empty" };
+  if (
+    p.length > PROTECTED_PATH_MAX_LEN ||
+    p.startsWith("/") ||
+    /[\0\n\r\\]/.test(p) ||
+    p.split("/").includes("..")
+  )
+    return { ok: false, reason: "invalid" };
+  if (existing.includes(p)) return { ok: false, reason: "duplicate" };
+  if (existing.length >= PROTECTED_PATHS_MAX) return { ok: false, reason: "full" };
+  return { ok: true, value: p };
+}

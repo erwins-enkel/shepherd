@@ -469,6 +469,8 @@ const OVERLAY_MAPS = {
   previewOpenMode: "previewOpenMode",
   defaultTaskInstanceId: "defaultTaskInstanceId",
   checkCommand: "checkCommand",
+  protectedPathsEnabled: "protectedPathsEnabled",
+  protectedPaths: "protectedPaths",
   maxAuto: "maxAuto",
   autoLabel: "autoLabel",
   priorityLabels: "priorityLabels",
@@ -526,6 +528,9 @@ export class RepoConfigStore {
   defaultExecutionEffort = $state<Record<string, string>>({}); // per-repo plan-gated execution effort (default "inherit")
   defaultTaskInstanceId = $state<Record<string, string | null>>({});
   checkCommand = $state<Record<string, string | null>>({}); // stop-gate check (#4583; null = scripts/check.sh)
+  protectedPathsEnabled = $state<Record<string, boolean>>({}); // protected-path merge hold (default on, #4587)
+  protectedPaths = $state<Record<string, string[] | null>>({}); // protected-path globs (null = default list)
+  protectedPathsDefault = $state<Record<string, string[]>>({}); // derived: the default list (read-only)
   previewOpenMode = $state<Record<string, RepoConfig["previewOpenMode"]>>({}); // Preview chip action (default ask)
   maxAuto = $state<Record<string, number>>({}); // max concurrent auto sessions (default 1)
   autoLabel = $state<Record<string, string>>({}); // label used to pick drain issues (default "shepherd:auto")
@@ -552,6 +557,7 @@ export class RepoConfigStore {
   copyStateFrom(source: RepoConfigStore) {
     for (const map of Object.values(OVERLAY_MAPS)) this[map] = source[map] as never;
     this.noPrCi = source.noPrCi;
+    this.protectedPathsDefault = source.protectedPathsDefault;
     this.sandboxDefault = source.sandboxDefault;
     this.pendingRules = source.pendingRules;
     this.rowExists = source.rowExists;
@@ -665,6 +671,18 @@ export class RepoConfigStore {
       this.sandboxDefault = { ...this.sandboxDefault, [repoPath]: c.sandboxDefaultProfile };
     if (c.checkCommand !== undefined)
       this.checkCommand = { ...this.checkCommand, [repoPath]: c.checkCommand };
+    if (c.protectedPathsEnabled !== undefined)
+      this.protectedPathsEnabled = {
+        ...this.protectedPathsEnabled,
+        [repoPath]: c.protectedPathsEnabled,
+      };
+    if (c.protectedPaths !== undefined)
+      this.protectedPaths = { ...this.protectedPaths, [repoPath]: c.protectedPaths };
+    if (c.protectedPathsDefault !== undefined)
+      this.protectedPathsDefault = {
+        ...this.protectedPathsDefault,
+        [repoPath]: c.protectedPathsDefault,
+      };
     if (c.defaultTaskInstanceId !== undefined)
       this.defaultTaskInstanceId = {
         ...this.defaultTaskInstanceId,
@@ -1036,6 +1054,30 @@ export class RepoConfigStore {
 
   checkCommandFor(repoPath: string): string {
     return this.checkCommand[repoPath] ?? "";
+  }
+
+  /** #4587: the protected-path hold is on unless the repo turned it off. */
+  protectedPathsOn(repoPath: string): boolean {
+    return this.protectedPathsEnabled[repoPath] ?? true;
+  }
+
+  async toggleProtectedPaths(repoPath: string) {
+    await this.write(repoPath, { protectedPathsEnabled: !this.protectedPathsOn(repoPath) });
+  }
+
+  /** #4587: the list in force — the stored one, else the server's default list. */
+  protectedPathsFor(repoPath: string): string[] {
+    return this.protectedPaths[repoPath] ?? this.protectedPathsDefault[repoPath] ?? [];
+  }
+
+  /** #4587: whether the repo stores its own list (vs the default). */
+  protectedPathsCustom(repoPath: string): boolean {
+    return (this.protectedPaths[repoPath] ?? null) !== null;
+  }
+
+  /** #4587: store a list; null resets to the default. */
+  async setProtectedPaths(repoPath: string, paths: string[] | null) {
+    await this.write(repoPath, { protectedPaths: paths });
   }
 
   async setAutoLabel(repoPath: string, s: string) {

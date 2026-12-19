@@ -6,6 +6,8 @@
   import { MERGE_MODES, effectiveMergeMode } from "#lib/merge-mode.js";
   import RepoSettingRow from "./RepoSettingRow.svelte";
   import RepoRolesFields from "./RepoRolesFields.svelte";
+  import ListField from "./ListField.svelte";
+  import { checkProtectedPath } from "#lib/list-entries.js";
   import { useSettingLink } from "./setting-link";
   import { mergeModeName } from "./sections";
   import "../automation-settings/automation-fields.css";
@@ -51,6 +53,16 @@
         ? m.automation_signoff_critic_help()
         : m.automation_signoff_either_help(),
   );
+  // #4587: PRs touching guardrail files wait for the operator's sign-off before the train merges.
+  const protectedOn = $derived(repoConfig.protectedPathsOn(repoPath));
+  const protectedList = $derived(repoConfig.protectedPathsFor(repoPath));
+  const protectedCustom = $derived(repoConfig.protectedPathsCustom(repoPath));
+  const PROTECTED_ERRORS = {
+    empty: () => m.reposettings_protected_paths_err_empty(),
+    invalid: () => m.reposettings_protected_paths_err_invalid(),
+    duplicate: () => m.reposettings_protected_paths_err_duplicate(),
+    full: () => m.reposettings_protected_paths_err_full(),
+  };
   // #3104: a GitHub repo where no workflow runs on pull requests holds autonomous merges.
   const noPrCi = $derived(repoConfig.noPrCiOn(repoPath) && !lightweight);
 </script>
@@ -155,6 +167,47 @@
   ontoggle={() => repoConfig.toggleManualStepsIssue(repoPath)}
 />
 <RepoSettingRow
+  field="protectedPathsEnabled"
+  glyph="⛨"
+  name={m.reposettings_protected_paths_name()}
+  desc={m.reposettings_protected_paths_desc()}
+  checked={protectedOn}
+  ontoggle={() => repoConfig.toggleProtectedPaths(repoPath)}
+/>
+{#if protectedOn}
+  <RepoSettingRow
+    field="protectedPaths"
+    name={m.reposettings_protected_paths_list_name()}
+    desc={protectedCustom ? "" : m.reposettings_protected_paths_default()}
+    indent
+  >
+    {#snippet below()}
+      <ListField
+        field="protectedPaths"
+        name={m.reposettings_protected_paths_list_name()}
+        items={protectedList}
+        check={checkProtectedPath}
+        errors={PROTECTED_ERRORS}
+        placeholder={m.reposettings_protected_paths_placeholder()}
+        addLabel={m.reposettings_protected_paths_add()}
+        removeLabel={(path) => m.reposettings_protected_paths_remove({ path })}
+        empty={m.reposettings_protected_paths_empty()}
+        bare
+        onchange={(next) => repoConfig.setProtectedPaths(repoPath, next)}
+      />
+      {#if protectedCustom}
+        <button
+          class="bs-btn reset"
+          type="button"
+          onclick={() => repoConfig.setProtectedPaths(repoPath, null)}
+        >
+          {m.reposettings_protected_paths_reset()}
+        </button>
+      {/if}
+    {/snippet}
+  </RepoSettingRow>
+{/if}
+<RepoSettingRow
   field="claudeShipStewardDefer"
   glyph="⇄"
   name={m.automation_claude_ship_steward_defer_name()}
@@ -168,6 +221,9 @@
     </p>{/if}<RepoRolesFields {repoPath} />{/if}
 
 <style>
+  .reset {
+    margin-top: 6px;
+  }
   .note {
     margin: 2px 0 0;
     font-size: var(--fs-meta);

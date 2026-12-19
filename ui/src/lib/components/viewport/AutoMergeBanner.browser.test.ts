@@ -110,6 +110,49 @@ describe("AutoMergeBanner", () => {
     expect(h.owned()).toBe(false);
   });
 
+  it("protected paths (#4587): names the files and signs off the shown head", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    try {
+      mount("protected_paths", {
+        status: {
+          ...status(null),
+          waiting: [{ sessionId: ID, code: "protected_paths", files: [".github/ci.yml"] }],
+        },
+      });
+      await expect.poll(() => banner()?.dataset.owner).toBe("operator");
+      expect(banner()!.textContent).toContain(
+        m.automergebanner_protected_paths_files({ files: ".github/ci.yml" }),
+      );
+      await page
+        .getByRole("button", {
+          name: m.automergebanner_protected_paths_signoff({ sha: "4fba4ee" }),
+        })
+        .click();
+      await expect.poll(() => fetchSpy.mock.calls.length).toBe(1);
+      const [url, init] = fetchSpy.mock.calls[0]!;
+      expect(String(url)).toBe(`/api/sessions/${ID}/signoff-protected-paths`);
+      expect(JSON.parse(String(init?.body))).toEqual({ headSha: git().headSha });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("protected paths, files unlistable (#4587): says so, still offers sign-off", async () => {
+    mount("protected_paths", {
+      status: { ...status(null), waiting: [{ sessionId: ID, code: "protected_paths", files: [] }] },
+    });
+    await expect
+      .poll(() => banner()?.textContent ?? "")
+      .toContain(m.automergebanner_protected_paths_unknown());
+    expect(
+      page.getByRole("button", {
+        name: m.automergebanner_protected_paths_signoff({ sha: "4fba4ee" }),
+      }),
+    ).toBeTruthy();
+  });
+
   it("autopilot handed back: amber operator strip saying so, no dimming", async () => {
     const h = mount("checks_failed", { handedBack: true });
     await expect.poll(() => banner()?.dataset.owner).toBe("operator");

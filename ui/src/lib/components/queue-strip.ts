@@ -390,7 +390,8 @@ export function mergeTrainIsAttention(state: string): boolean {
     state === "merge_error" ||
     state === "rebase_cap" ||
     state === "stacked" ||
-    state === "migrations"
+    state === "migrations" ||
+    state === "protected_paths"
   );
 }
 
@@ -414,6 +415,8 @@ export function mergeTrainLabel(state: string | null | undefined): string {
       return m.automerge_state_stack_untested();
     case "migrations":
       return m.automerge_state_migrations();
+    case "protected_paths":
+      return m.automerge_state_protected_paths();
     default:
       return "";
   }

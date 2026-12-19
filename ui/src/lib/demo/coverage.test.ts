@@ -425,6 +425,8 @@ const DELIBERATE_TAIL: Readonly<Record<string, readonly string[]>> = {
     "/api/epic/diagnose",
     "/api/epic/import",
     "/api/epics/completed/ack-migrations",
+    // #4587: no seeded full-auto PR touches protected paths, so no sign-off button shows.
+    "/api/sessions/:p/signoff-protected-paths",
     "/api/epics/completed/acknowledge",
     "/api/epics/completed/dismiss",
     "/api/epics/completed/land",

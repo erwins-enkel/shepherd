@@ -700,6 +700,15 @@ const DESIG_PREFIX = "TASK-";
  *  owning process crashed or wedged. A still-running create is never reclaimable. */
 export const TERMINAL_CLAIM_TTL_MS = 30_000;
 
+/** An autonomous-tier dry run (#4598): its probe session and, once reported, the stored report. */
+export interface AutonomyProbeRow {
+  sessionId: string;
+  repoPath: string;
+  startedAt: number;
+  reportJson: string | null;
+  reportedAt: number | null;
+}
+
 /** A stop-gate pass (#4584): the HEAD and tree state the check passed on, and the command run. */
 export interface CheckPass {
   head: string;
@@ -1039,7 +1048,8 @@ const COLS = `id, desig, name, prompt, repoPath, baseBranch, branch, worktreePat
 const READ_COLS = `${COLS}, runtimeModel, runtimeEffort, codexSpeedObservedJson, codexStandardBlocked, contextTokens, coldResumeAt, resumeCostUnits, settledAt,
   claudeAiConnectors, ingressStamp, shelved, artifactEnabled, usagePauseJson, ghGrantsJson, artifactsJson, scheduleId, goalCondition, goalState,
   (SELECT name FROM schedules WHERE schedules.id = sessions.scheduleId) AS scheduleName,
-  (bootstrapStackJson IS NOT NULL OR bootstrapPhase IS NOT NULL) AS bootstrap`;
+  (bootstrapStackJson IS NOT NULL OR bootstrapPhase IS NOT NULL) AS bootstrap,
+  EXISTS(SELECT 1 FROM autonomy_probes p WHERE p.sessionId = sessions.id) AS probe`;
 
 function codexSpeedLaunchJson(launch: Session["codexSpeedLaunch"]): string | null {
   return launch ? JSON.stringify(launch) : null;
@@ -1163,6 +1173,7 @@ type SessionRow = {
   landingRepair: number;
   plain: number;
   bootstrap: number;
+  probe: number;
   terminal: number;
   terminalTabId: string | null;
   terminalPaneId: string | null;
@@ -2086,6 +2097,14 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       model TEXT, effort TEXT, status TEXT NOT NULL, lastState TEXT NOT NULL,
       auto INTEGER NOT NULL DEFAULT 0, issueNumber INTEGER,
       createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, archivedAt INTEGER)`);
+    // Autonomous-tier dry runs (#4598): one row per probe session (before any
+    // session read: READ_COLS derives `probe` from it). Machine-local, never replicated.
+    this.db.run(`CREATE TABLE IF NOT EXISTS autonomy_probes (
+      sessionId TEXT PRIMARY KEY, repoPath TEXT NOT NULL, startedAt INTEGER NOT NULL,
+      reportJson TEXT, reportedAt INTEGER)`);
+    this.db.run(
+      `CREATE INDEX IF NOT EXISTS autonomy_probes_repo ON autonomy_probes(repoPath, startedAt)`,
+    );
     this.migrateSessionColumns();
     this.normalizeCleanTerminalStatus();
     this.db.run(`CREATE TABLE IF NOT EXISTS session_git_cache (
@@ -5028,6 +5047,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       landingRepair: Boolean(input.landingRepair),
       plain: Boolean(input.plain),
       bootstrap: isBootstrapInput(input),
+      probe: Boolean(input.probe),
       terminal: Boolean(input.terminal),
       terminalTabId: strOrNull(input.terminalTabId),
       terminalPaneId: strOrNull(input.terminalPaneId),
@@ -5145,6 +5165,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       );
       this.setResearchStart(s.id, researchStartedAt, researchStartHead);
       this.setBootstrap(s.id, input);
+      this.recordProbe(s, now);
       return this.setSchedule(s, scheduleRun);
     })();
   }
@@ -8589,6 +8610,56 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     return [...byHost.values()].slice(0, limit);
   }
 
+  /** The hosts the egress firewall blocked for ONE session (#4598's dry-run report). */
+  listEgressBlocksForSession(sessionId: string): string[] {
+    return (
+      this.db
+        .query<{ host: string }, [string]>(
+          `SELECT DISTINCT payload AS host FROM signals
+           WHERE sessionId = ? AND kind = 'egress_drop' ORDER BY host`,
+        )
+        .all(sessionId) as { host: string }[]
+    ).map((r) => r.host);
+  }
+
+  // ── autonomous-tier dry runs (#4598) ─────────────────────────────────────────
+
+  /** A probe session's `autonomy_probes` row, written in its create transaction. */
+  private recordProbe(s: Session, now: number): void {
+    if (s.probe) this.insertAutonomyProbe(s.id, s.repoPath, now);
+  }
+
+  insertAutonomyProbe(sessionId: string, repoPath: string, startedAt = Date.now()): void {
+    this.db.run(`INSERT INTO autonomy_probes (sessionId, repoPath, startedAt) VALUES (?, ?, ?)`, [
+      sessionId,
+      repoPath,
+      startedAt,
+    ]);
+  }
+
+  /** Store (or overwrite) a probe's report. Returns false for a session that is not a probe. */
+  setAutonomyProbeReport(sessionId: string, reportJson: string, at = Date.now()): boolean {
+    return (
+      this.db.run(`UPDATE autonomy_probes SET reportJson = ?, reportedAt = ? WHERE sessionId = ?`, [
+        reportJson,
+        at,
+        sessionId,
+      ]).changes > 0
+    );
+  }
+
+  /** The repo's most recent probe, or null. */
+  latestAutonomyProbe(repoPath: string): AutonomyProbeRow | null {
+    return (
+      (this.db
+        .query(
+          `SELECT sessionId, repoPath, startedAt, reportJson, reportedAt FROM autonomy_probes
+           WHERE repoPath = ? ORDER BY startedAt DESC, rowid DESC LIMIT 1`,
+        )
+        .get(repoPath) as AutonomyProbeRow | null) ?? null
+    );
+  }
+
   pruneSignals(beforeTs: number): number {
     const n = (
       this.db.query(`SELECT COUNT(*) AS c FROM signals WHERE ts < ?`).get(beforeTs) as { c: number }
@@ -10127,6 +10198,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       landingRepair: !!r.landingRepair,
       plain: !!r.plain,
       bootstrap: !!r.bootstrap,
+      probe: !!r.probe,
       terminal: !!r.terminal,
       terminalTabId: strOrNull(r.terminalTabId),
       terminalPaneId: strOrNull(r.terminalPaneId),

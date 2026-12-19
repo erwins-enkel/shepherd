@@ -1477,6 +1477,32 @@ export type SandboxProfile = "trusted" | "standard" | "autonomous";
 /** A repo's stored sandbox setting: a profile, or "inherit" = the global default (#2100). */
 export type RepoSandboxSetting = SandboxProfile | "inherit";
 
+/** An autonomous-tier dry run (#4598); mirrors `ProbeView` in src/autonomy-probe.ts. */
+export interface AutonomyProbeStep {
+  command: string;
+  exitCode: number | null;
+  summary: string;
+}
+export interface AutonomyProbe {
+  sessionId: string;
+  startedAt: number;
+  reportedAt: number | null;
+  status: "running" | "reported" | "abandoned";
+  sandboxApplied: SandboxProfile | null;
+  egressApplied: boolean;
+  report: {
+    install: AutonomyProbeStep;
+    check: AutonomyProbeStep;
+    missingEnv: { test: string; vars: string[]; evidence: string }[];
+  } | null;
+  facts: { commitsAhead: number | null; dirtyPaths: string[] | null } | null;
+  published: {
+    branchOnRemote: boolean | null;
+    pr: { number: number; url: string } | null;
+  } | null;
+  blocked: { host: string; allowed: boolean }[];
+}
+
 /** One host the Autonomous egress firewall blocked for a repo (#3922); mirrors src/types.ts. */
 export interface EgressBlock {
   host: string;

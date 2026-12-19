@@ -189,6 +189,10 @@ export interface Session {
    *  guardrail as one PR to the default branch. Plan gate + autopilot forced off. Optional like
    *  `plain`; the store derives it from the persisted resolved stack. */
   bootstrap?: boolean;
+  /** True for an autonomous-tier DRY RUN probe (#4598): installs deps, runs the check, reports via
+   *  `probe-report` — no edits, commits or PR. Optional like `plain`; the store derives it from the
+   *  `autonomy_probes` row. */
+  probe?: boolean;
   /** True for a clean-terminal session: a bare operator shell in the repo's MAIN checkout
    *  (pane-direct — no herdr agent, no worktree, no prompt). Fenced out of every agent-input
    *  and agent-lifecycle flow; its pane target lives in terminalTabId/terminalPaneId.
@@ -494,6 +498,9 @@ export interface StandardCreateInput {
   plain?: boolean;
   /** Bootstrap task kind (#3109); absent → false. Forces the plan gate and autopilot OFF. */
   bootstrap?: boolean;
+  /** Autonomous-tier dry-run probe (#4598); absent → false. Set ONLY by
+   *  `SessionService.startAutonomyProbe` (no HTTP create body passes it). */
+  probe?: boolean;
   /** The House Stack resolved for a bootstrap spawn. Set ONLY by the service at create time (no
    *  HTTP route passes it) and persisted so a resume re-renders the same pins. */
   bootstrapStack?: ResolvedHouseStack;

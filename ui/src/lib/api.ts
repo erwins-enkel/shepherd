@@ -6,6 +6,7 @@ import {
   type ExecutionHold,
 } from "./types";
 import type {
+  AutonomyProbe,
   EgressBlock,
   EgressSuggestion,
   RepoSecret,
@@ -4066,6 +4067,32 @@ export async function getRepoEgressBlocks(repoPath: string): Promise<{ hosts: Eg
     `/api/repo-egress-blocks?repo=${encodeURIComponent(repoPath)}`,
     "repo-egress-blocks",
   );
+}
+
+/** The repo's latest autonomous-tier dry run (#4598), or null before any. */
+export async function getAutonomyProbe(repoPath: string): Promise<AutonomyProbe | null> {
+  const r = await getJson<{ probe: AutonomyProbe | null }>(
+    `/api/repo-autonomy-probe?repo=${encodeURIComponent(repoPath)}`,
+    "repo-autonomy-probe",
+  );
+  return r.probe;
+}
+
+/** Start an autonomous-tier dry run (#4598). A running one rejects with code `probe-running`. */
+export async function startAutonomyProbe(repoPath: string): Promise<{ sessionId: string }> {
+  const r = await fetch(`/api/repo-autonomy-probe?repo=${encodeURIComponent(repoPath)}`, {
+    method: "POST",
+  });
+  if (!r.ok) {
+    flagIfUnauthorized(r.status);
+    const body = (await r.json().catch(() => null)) as { error?: string; code?: string } | null;
+    throw new ApiError(
+      r.status,
+      body?.error ?? `repo-autonomy-probe failed: ${r.status}`,
+      body?.code,
+    );
+  }
+  return r.json();
 }
 
 /** Registry hosts the repo's tracked lockfiles name, minus allowed and blocked-listed ones (#3927). */

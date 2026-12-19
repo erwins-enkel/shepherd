@@ -31,7 +31,8 @@ export interface AgentHook {
   matcher: string | null;
   /** The handler type (`command`, `http`, `mcp_tool`, `prompt`, `agent`, or an unknown one). */
   type: string;
-  /** What runs: the command line, URL, `server/tool` or prompt; `""` for an unknown type. */
+  /** What runs: the command line, URL, `server/tool` or prompt. An unknown type shows its
+   *  `command` when it has a string one, else `""`. */
   detail: string;
 }
 

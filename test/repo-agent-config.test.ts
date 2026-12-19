@@ -58,6 +58,7 @@ test("extracts hooks, allow rules, sandbox overrides and MCP enablement", async 
             { type: "mcp_tool", server: "mem", tool: "save" },
             { type: "prompt", prompt: "check it" },
             { type: "future" },
+            { type: "future", command: "./run.sh" },
           ],
         },
       ],
@@ -74,6 +75,7 @@ test("extracts hooks, allow rules, sandbox overrides and MCP enablement", async 
     { event: "Stop", matcher: null, type: "mcp_tool", detail: "mem/save" },
     { event: "Stop", matcher: null, type: "prompt", detail: "check it" },
     { event: "Stop", matcher: null, type: "future", detail: "" },
+    { event: "Stop", matcher: null, type: "future", detail: "./run.sh" },
   ]);
   expect(f.allow).toEqual(["Bash(npm test:*)", "WebFetch"]);
   expect(f.sandbox).toEqual([

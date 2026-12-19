@@ -1586,6 +1586,9 @@ export interface RepoConfig {
   previewStartScript?: string | null;
   /** Command captured when Shepherd generated the local preview start script. */
   previewStartCommand?: string | null;
+  /** Stop gate (#4583): the check an autopilot session must pass before it may stop; null → the
+   *  worktree's scripts/check.sh when present. Absent from older servers. */
+  checkCommand?: string | null;
   /** What clicking a live Preview chip does by default for this repo. */
   previewOpenMode: "ask" | "inline" | "tab";
   /** Preferred remote for New Task on this Shepherd. */

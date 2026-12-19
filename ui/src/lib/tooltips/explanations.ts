@@ -65,6 +65,19 @@ export function autopilotExplanation(): TooltipExplanation {
   };
 }
 
+/** Repo settings › Start › Stop gate check (#4583). */
+export function checkCommandExplanation(): TooltipExplanation {
+  return {
+    title: m.tooltip_checkcommand_title(),
+    summary: m.tooltip_checkcommand_summary(),
+    sections: [
+      { label: m.tooltip_checkcommand_when(), text: m.tooltip_checkcommand_when_body() },
+      { label: m.tooltip_checkcommand_empty(), text: m.tooltip_checkcommand_empty_body() },
+      { label: m.tooltip_checkcommand_cost(), text: m.tooltip_checkcommand_cost_body() },
+    ],
+  };
+}
+
 export function coldResumeExplanation(params: {
   context: string;
   units: string;

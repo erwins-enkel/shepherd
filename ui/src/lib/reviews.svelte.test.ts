@@ -619,6 +619,17 @@ test("repoConfig.setAutoLabel updates the label", async () => {
   expect(repoConfig.autoLabelFor("/repo")).toBe("custom");
 });
 
+test("repoConfig.setCheckCommand sets and clears the stop-gate check (#4583)", async () => {
+  vi.mocked(putRepoConfig).mockResolvedValue(rc({ checkCommand: "make check" }));
+  await repoConfig.setCheckCommand("/repo", "  make check ");
+  expect(putRepoConfig).toHaveBeenCalledWith("/repo", { checkCommand: "make check" });
+  expect(repoConfig.checkCommandFor("/repo")).toBe("make check");
+  vi.mocked(putRepoConfig).mockResolvedValue(rc({ checkCommand: null }));
+  await repoConfig.setCheckCommand("/repo", "   ");
+  expect(putRepoConfig).toHaveBeenLastCalledWith("/repo", { checkCommand: null });
+  expect(repoConfig.checkCommandFor("/repo")).toBe("");
+});
+
 test("repoConfig.setUsageCeiling updates the threshold", async () => {
   vi.mocked(putRepoConfig).mockResolvedValue(rc({ usageCeilingPct: 60 }));
   await repoConfig.setUsageCeiling("/repo", 60);

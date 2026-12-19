@@ -468,6 +468,7 @@ const OVERLAY_MAPS = {
   defaultExecutionEffort: "defaultExecutionEffort",
   previewOpenMode: "previewOpenMode",
   defaultTaskInstanceId: "defaultTaskInstanceId",
+  checkCommand: "checkCommand",
   maxAuto: "maxAuto",
   autoLabel: "autoLabel",
   priorityLabels: "priorityLabels",
@@ -524,6 +525,7 @@ export class RepoConfigStore {
   defaultEffort = $state<Record<string, string>>({}); // per-repo default-effort override (default "inherit")
   defaultExecutionEffort = $state<Record<string, string>>({}); // per-repo plan-gated execution effort (default "inherit")
   defaultTaskInstanceId = $state<Record<string, string | null>>({});
+  checkCommand = $state<Record<string, string | null>>({}); // stop-gate check (#4583; null = scripts/check.sh)
   previewOpenMode = $state<Record<string, RepoConfig["previewOpenMode"]>>({}); // Preview chip action (default ask)
   maxAuto = $state<Record<string, number>>({}); // max concurrent auto sessions (default 1)
   autoLabel = $state<Record<string, string>>({}); // label used to pick drain issues (default "shepherd:auto")
@@ -661,6 +663,8 @@ export class RepoConfigStore {
       };
     if (c.sandboxDefaultProfile !== undefined)
       this.sandboxDefault = { ...this.sandboxDefault, [repoPath]: c.sandboxDefaultProfile };
+    if (c.checkCommand !== undefined)
+      this.checkCommand = { ...this.checkCommand, [repoPath]: c.checkCommand };
     if (c.defaultTaskInstanceId !== undefined)
       this.defaultTaskInstanceId = {
         ...this.defaultTaskInstanceId,
@@ -1022,6 +1026,16 @@ export class RepoConfigStore {
 
   async setMaxAuto(repoPath: string, n: number) {
     await this.write(repoPath, { maxAuto: n });
+  }
+
+  /** Stop gate (#4583): empty clears it (the gate falls back to scripts/check.sh). */
+  async setCheckCommand(repoPath: string, command: string) {
+    const trimmed = command.trim();
+    await this.write(repoPath, { checkCommand: trimmed ? trimmed : null });
+  }
+
+  checkCommandFor(repoPath: string): string {
+    return this.checkCommand[repoPath] ?? "";
   }
 
   async setAutoLabel(repoPath: string, s: string) {

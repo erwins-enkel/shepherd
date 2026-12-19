@@ -9,9 +9,10 @@
   import AutomationDrainFields from "../automation-settings/AutomationDrainFields.svelte";
   import AutomationBootstrap from "../automation-settings/AutomationBootstrap.svelte";
   import { drainRailsActive, drainSandboxHeld } from "./drain-hold";
+  import { checkCommandExplanation } from "#lib/tooltips/explanations.js";
 
   // Start & flow (#3443): how work starts and runs — the backlog drain and its rails, project
-  // bootstrap, the plan gate, the build queue and autopilot.
+  // bootstrap, the plan gate, the build queue, autopilot and its stop gate check (#4583).
   let {
     repoPath,
     sessionId,
@@ -36,6 +37,19 @@
   const alongside = $derived(
     flags.autoDrain && repoConfig.labelDrainAlongsideEpicsOn(repoPath) && !lightweight,
   );
+  const checkId = $props.id();
+  let checkCommand = $state(""); // filled from the store by the effect below
+  let checkFocused = $state(false);
+  // Follow the store (another tab, a reload) unless the operator is typing.
+  $effect(() => {
+    const stored = repoConfig.checkCommandFor(repoPath);
+    if (!checkFocused) checkCommand = stored;
+  });
+  async function commitCheckCommand() {
+    if (checkCommand.trim() === repoConfig.checkCommandFor(repoPath)) return;
+    await repoConfig.setCheckCommand(repoPath, checkCommand);
+    checkCommand = repoConfig.checkCommandFor(repoPath);
+  }
   const planReviewing = $derived(sessionId ? planGates.isReviewing(sessionId) : false);
   // The switch is a repo default; the plan gate is also a per-task one-shot set at creation, so a
   // gated task says its own phase — a New Task tick then doesn't read as "off".
@@ -154,8 +168,53 @@
   checked={flags.autopilot}
   ontoggle={() => repoConfig.toggleAutopilot(repoPath)}
 />
+<RepoSettingRow
+  field="checkCommand"
+  glyph="✓"
+  name={m.reposettings_checkcommand_name()}
+  desc={m.reposettings_checkcommand_desc()}
+  explanation={checkCommandExplanation()}
+>
+  {#snippet below()}
+    <input
+      class="check-command"
+      type="text"
+      spellcheck="false"
+      autocomplete="off"
+      placeholder="scripts/check.sh"
+      bind:value={checkCommand}
+      aria-label={m.reposettings_checkcommand_name()}
+      aria-describedby="{checkId}-hint"
+      onfocus={() => (checkFocused = true)}
+      onblur={() => {
+        checkFocused = false;
+        void commitCheckCommand();
+      }}
+      onkeydown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+    />
+    <p id="{checkId}-hint" class="check-hint">{m.reposettings_checkcommand_hint()}</p>
+  {/snippet}
+</RepoSettingRow>
 
 <style>
+  .check-command {
+    width: 100%;
+    margin-top: 6px;
+    padding: 3px 6px;
+    font-family: var(--font-mono);
+    font-size: var(--fs-meta);
+    color: var(--color-ink);
+    background: var(--color-panel);
+    border: 1px solid var(--color-line);
+    border-radius: 2px;
+  }
+  .check-hint {
+    margin: 4px 0 0;
+    font-size: var(--fs-meta);
+    color: var(--color-faint);
+  }
   /* Epic-mode banner: unmistakable notice that an epic leads — label-drain is suspended, or
      (#4103) standalone labeled issues share its slots. Sits above the drain row. */
   .epic-mode-banner {

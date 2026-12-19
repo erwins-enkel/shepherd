@@ -9941,5 +9941,18 @@
   "hold_cta_gh_grant_arm": "Erteilen?",
   "hold_cta_gh_deny_title": "Die Anfrage ablehnen, ohne das GitHub-Token zu erweitern",
   "feat_herd_request_waiting_title": "Sessions, die auf eine Berechtigung oder Anmeldung warten, fallen in der Liste auf",
-  "feat_herd_request_waiting_body": "Eine Session, die auf die GitHub-Berechtigung workflows oder auf eine Anmeldung im Shared Browser wartet, sieht nicht mehr aus, als würde sie arbeiten. Ihre Zeile zeigt die rote Wartet-auf-dich-Tönung und den Punkt. Anfragen für die workflows-Berechtigung lassen sich direkt in der Zeile erteilen oder ablehnen."
+  "feat_herd_request_waiting_body": "Eine Session, die auf die GitHub-Berechtigung workflows oder auf eine Anmeldung im Shared Browser wartet, sieht nicht mehr aus, als würde sie arbeiten. Ihre Zeile zeigt die rote Wartet-auf-dich-Tönung und den Punkt. Anfragen für die workflows-Berechtigung lassen sich direkt in der Zeile erteilen oder ablehnen.",
+  "reposettings_checkcommand_name": "Stop-Prüfung",
+  "reposettings_checkcommand_desc": "Befehl, den ein Autopilot-Agent bestehen muss, bevor er anhalten darf",
+  "reposettings_checkcommand_hint": "Leer: führt scripts/check.sh aus, wenn der Worktree eines hat; sonst keine Prüfung. Gilt ab dem nächsten Start oder Fortsetzen.",
+  "tooltip_checkcommand_title": "Stop-Prüfung",
+  "tooltip_checkcommand_summary": "Bevor ein Autopilot-Agent seinen Zug beendet, führt Shepherd diese Prüfung in seinem Worktree aus. Ein Fehlschlag geht an den Agenten zurück, der weiterarbeitet.",
+  "tooltip_checkcommand_when": "Wann sie läuft",
+  "tooltip_checkcommand_when_body": "Nur solange die Sitzung im Autopilot läuft, und nur wenn HEAD oder die nicht committeten Änderungen sich seit dem letzten Lauf geändert haben. Begleitete Sitzungen führen sie nie aus.",
+  "tooltip_checkcommand_empty": "Wenn leer",
+  "tooltip_checkcommand_empty_body": "Shepherd führt scripts/check.sh aus, wenn der Worktree eines hat. Ohne beides gibt es keine Prüfung.",
+  "tooltip_checkcommand_cost": "Kosten und Grenzen",
+  "tooltip_checkcommand_cost_body": "Die Prüfung wartet auf den Prüfslot und wird nach 9 Minuten abgebrochen. Nach 3 Fehlversuchen in Folge lässt die Prüfung den Agenten für den Rest der Sitzung anhalten.",
+  "feat_stop_gate_title": "Stop-Prüfung für Autopilot-Sitzungen",
+  "feat_stop_gate_body": "Bevor ein Autopilot-Agent seinen Zug beendet, führt Shepherd jetzt die Prüfung des Repos aus (scripts/check.sh oder den Befehl unter Repo-Einstellungen → Start & Ablauf → Stop-Prüfung) und gibt Fehlschläge an den Agenten zurück."
 }

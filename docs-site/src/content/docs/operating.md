@@ -749,6 +749,42 @@ without queuing.
 - A sandboxed session spawned before the update can't see the runner until it
   is respawned.
 
+## Stop gate
+
+Before an autopilot Claude session ends a turn, Shepherd runs the repo's check
+in the session's worktree and hands any failure back to the agent, which keeps
+working ([#4583](https://github.com/erwins-enkel/shepherd/issues/4583)).
+
+**Which check.** Set it per repo under **Repo settings → Start & flow → Stop gate
+check**. Leave it empty and the gate runs `scripts/check.sh` when the worktree
+has one; with neither, the session gets no gate. A change applies at the next
+spawn or resume.
+
+**When it runs.**
+
+- Only while the session is on autopilot at the moment it stops. An attended
+  session never runs it, including one switched off autopilot mid-run. Plain
+  sessions, the plan gate's planning phase, paused autopilot, merge trains and
+  the Operator Assistant are skipped too.
+- Only when HEAD or the uncommitted changes differ from the last run. An
+  unchanged Stop after a pass is let through; after a failure it is blocked
+  again with the saved output, without re-running.
+
+**Cost and limits.**
+
+- The check waits for the [check slot](#heavy-checks-take-turns) like any
+  heavy check. Slot wait and run share a 9-minute budget; the hook's own
+  timeout is 9.5 minutes. A run past the budget is killed and counts as a
+  failed try, as does a slot that stays busy.
+- A failure blocks the Stop with the last 60 lines (at most 4,000 characters)
+  of the check's output.
+- After 3 failed tries in a row the gate lets the agent stop for the rest of
+  the session and logs `[stop-gate] … gave up` to the server log. A pass resets
+  the count.
+- If Shepherd can't be reached, the Stop is let through.
+
+Claude spawns only — Codex sessions have no Stop hook.
+
 ## Auto-merge without PR CI
 
 Full auto-merge waits for green CI before it merges a PR. Two cases have no CI to wait for, and

@@ -47,11 +47,48 @@
         return m.readiness_forge_required_checks();
       case "auto_label":
         return m.readiness_forge_auto_label({ label: data?.supported ? data.autoLabel : "" });
+      case "required_check_jobs":
+        return m.readiness_forge_required_check_jobs();
+      case "required_check_app":
+        return m.readiness_forge_required_check_app();
+      case "required_check_unconditional":
+        return m.readiness_forge_required_check_unconditional();
+      case "bypass_empty":
+        return m.readiness_forge_bypass_empty();
+      case "dismiss_stale_reviews":
+        return m.readiness_forge_dismiss_stale();
+      case "deploy_environment":
+        return m.readiness_forge_deploy_environment();
+      case "risky_triggers":
+        return m.readiness_forge_risky_triggers();
+    }
+  }
+
+  /** What to change for a hint-only hardening check (#4595). */
+  function advice(id: ForgeCheckId): string | null {
+    switch (id) {
+      case "required_check_jobs":
+        return m.readiness_forge_required_check_jobs_hint();
+      case "required_check_app":
+        return m.readiness_forge_required_check_app_hint();
+      case "required_check_unconditional":
+        return m.readiness_forge_required_check_unconditional_hint();
+      case "bypass_empty":
+        return m.readiness_forge_bypass_empty_hint();
+      case "dismiss_stale_reviews":
+        return m.readiness_forge_dismiss_stale_hint();
+      case "deploy_environment":
+        return m.readiness_forge_deploy_environment_hint();
+      case "risky_triggers":
+        return m.readiness_forge_risky_triggers_hint();
+      default:
+        return null;
     }
   }
 
   function hint(c: ForgeCheck): string | null {
     if (c.state === "unknown") return m.readiness_forge_hint_unknown();
+    if (c.state === "hint" && !c.reason) return advice(c.id);
     switch (c.reason) {
       case "no_admin":
         return m.readiness_forge_hint_no_admin();
@@ -106,6 +143,33 @@
   }
 </script>
 
+{#snippet row(c: ForgeCheck)}
+  {@const h = hint(c)}
+  <li class="row">
+    <span class="dot {c.state}" aria-hidden="true">{c.state === "ok" ? "●" : "○"}</span>
+    <div class="row-body">
+      <div class="row-title">{title(c.id)}</div>
+      <div class="row-values">
+        <span>{m.readiness_forge_current()}: {formatValue(c.current, words())}</span>
+        {#if c.state !== "ok"}
+          <span>{m.readiness_forge_target()}: {formatValue(c.target, words())}</span>
+        {/if}
+      </div>
+      {#if h}<div class="row-hint">{h}</div>{/if}
+    </div>
+    {#if c.state === "fix"}
+      <button
+        class="cta"
+        type="button"
+        disabled={applying.has(applyKey(repoPath, c.id))}
+        onclick={() => apply(c.id)}
+      >
+        {m.readiness_forge_apply()}
+      </button>
+    {/if}
+  </li>
+{/snippet}
+
 <div class="section" use:coachTarget={"readiness-forge"}>
   <div class="section-head">{m.readiness_forge_heading()}</div>
   {#if loading}
@@ -115,34 +179,21 @@
   {:else if !data.supported}
     <div class="note">{m.readiness_forge_unsupported()}</div>
   {:else}
+    {@const settings = data.checks.filter((c) => c.group !== "hardening")}
+    {@const hardening = data.checks.filter((c) => c.group === "hardening")}
     <ul class="list">
-      {#each data.checks as c (c.id)}
-        {@const h = hint(c)}
-        <li class="row">
-          <span class="dot {c.state}" aria-hidden="true">{c.state === "ok" ? "●" : "○"}</span>
-          <div class="row-body">
-            <div class="row-title">{title(c.id)}</div>
-            <div class="row-values">
-              <span>{m.readiness_forge_current()}: {formatValue(c.current, words())}</span>
-              {#if c.state !== "ok"}
-                <span>{m.readiness_forge_target()}: {formatValue(c.target, words())}</span>
-              {/if}
-            </div>
-            {#if h}<div class="row-hint">{h}</div>{/if}
-          </div>
-          {#if c.state === "fix"}
-            <button
-              class="cta"
-              type="button"
-              disabled={applying.has(applyKey(repoPath, c.id))}
-              onclick={() => apply(c.id)}
-            >
-              {m.readiness_forge_apply()}
-            </button>
-          {/if}
-        </li>
+      {#each settings as c (c.id)}
+        {@render row(c)}
       {/each}
     </ul>
+    {#if hardening.length}
+      <div class="sub-head">{m.readiness_forge_hardening_heading()}</div>
+      <ul class="list">
+        {#each hardening as c (c.id)}
+          {@render row(c)}
+        {/each}
+      </ul>
+    {/if}
   {/if}
 </div>
 
@@ -156,6 +207,13 @@
     text-transform: uppercase;
     color: var(--color-muted);
     margin-bottom: 8px;
+  }
+  .sub-head {
+    font-size: var(--fs-micro);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-faint);
+    margin: 14px 0 8px;
   }
   .note {
     font-size: var(--fs-meta);

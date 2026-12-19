@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { deriveRequiredChecks, forgeChecks, isForgeCheckId } from "../src/readiness-forge-core";
 import type { RepoForgeSettings } from "../src/forge/types";
+import type { WorkflowFile } from "../src/readiness-forge-core";
 
 const OK: RepoForgeSettings = {
   defaultBranch: "main",
@@ -8,15 +9,22 @@ const OK: RepoForgeSettings = {
   autoMergeAllowed: true,
   deleteBranchOnMerge: true,
   requiredChecks: ["ci"],
+  requiredCheckSources: [{ context: "ci", appId: 15368 }],
+  bypassActors: [],
+  dismissStaleReviews: true,
+  environments: [],
   labelExists: true,
   canAdminister: true,
   canPush: true,
   planLimited: false,
 };
 
-const byId = (s: RepoForgeSettings, derived: string[] = []) =>
+const byId = (s: RepoForgeSettings, derived: string[] = [], workflows: WorkflowFile[] = []) =>
   Object.fromEntries(
-    forgeChecks(s, { mergeMethod: "squash", derivedChecks: derived }).map((c) => [c.id, c]),
+    forgeChecks(s, { mergeMethod: "squash", derivedChecks: derived, workflows }).map((c) => [
+      c.id,
+      c,
+    ]),
   );
 
 describe("deriveRequiredChecks", () => {
@@ -85,8 +93,10 @@ jobs:
 describe("forgeChecks", () => {
   test("all ok", () => {
     expect(
-      forgeChecks(OK, { mergeMethod: "squash", derivedChecks: [] }).map((c) => c.state),
-    ).toEqual(["ok", "ok", "ok", "ok", "ok"]);
+      forgeChecks(OK, { mergeMethod: "squash", derivedChecks: [], workflows: [] }).map(
+        (c) => `${c.group}:${c.state}`,
+      ),
+    ).toEqual([...Array(5).fill("settings:ok"), ...Array(7).fill("hardening:ok")]);
   });
 
   test("mismatches with admin → fix with current/target", () => {
@@ -104,6 +114,7 @@ describe("forgeChecks", () => {
     // The fix turns the configured method on and leaves the others as the operator set them.
     expect(c.merge_methods).toEqual({
       id: "merge_methods",
+      group: "settings",
       state: "fix",
       current: ["merge", "rebase"],
       target: ["merge", "squash", "rebase"],
@@ -119,6 +130,7 @@ describe("forgeChecks", () => {
       byId({ ...OK, mergeMethods: { merge: true, squash: true, rebase: true } }).merge_methods,
     ).toEqual({
       id: "merge_methods",
+      group: "settings",
       state: "ok",
       current: ["merge", "squash", "rebase"],
       target: ["merge", "squash", "rebase"],
@@ -153,6 +165,7 @@ describe("forgeChecks", () => {
     ]);
     expect(c.auto_merge).toEqual({
       id: "auto_merge",
+      group: "settings",
       state: "hint",
       current: false,
       target: true,
@@ -160,6 +173,7 @@ describe("forgeChecks", () => {
     });
     expect(c.required_checks).toEqual({
       id: "required_checks",
+      group: "settings",
       state: "hint",
       current: [],
       target: ["lint"],
@@ -190,5 +204,236 @@ describe("forgeChecks", () => {
   test("isForgeCheckId", () => {
     expect(isForgeCheckId("auto_label")).toBe(true);
     expect(isForgeCheckId("nope")).toBe(false);
+  });
+});
+
+const wf = (file: string, text: string): WorkflowFile => ({ file, text });
+
+describe("forgeChecks hardening (#4595)", () => {
+  const HARDENING = [
+    "required_check_jobs",
+    "required_check_app",
+    "required_check_unconditional",
+    "bypass_empty",
+    "dismiss_stale_reviews",
+    "deploy_environment",
+  ];
+
+  test("withheld or failed reads → unknown, never ok", () => {
+    const c = byId(
+      {
+        ...OK,
+        requiredChecks: null,
+        requiredCheckSources: null,
+        bypassActors: null,
+        dismissStaleReviews: null,
+        environments: null,
+      },
+      [],
+      [
+        wf(
+          "deploy.yml",
+          "on: push\njobs:\n  d: {environment: prod, steps: [{run: '${{ secrets.K }}'}]}\n",
+        ),
+      ],
+    );
+    for (const id of HARDENING) expect(c[id]).toMatchObject({ state: "unknown", current: null });
+  });
+
+  test("plan-limited → ruleset-backed checks hint plan", () => {
+    const c = byId({ ...OK, requiredChecks: null, requiredCheckSources: null, planLimited: true });
+    for (const id of HARDENING.slice(0, 5))
+      expect(c[id]).toMatchObject({ state: "hint", reason: "plan" });
+  });
+
+  test("required check named after a workflow, not a job", () => {
+    const ci = wf("ci.yml", "name: CI\non: pull_request\njobs:\n  lint: {}\n");
+    const unnamed = wf("x.yml", "on: pull_request\njobs:\n  t: {}\n");
+    const same = wf("same.yml", "name: build\non: pull_request\njobs:\n  build: {}\n");
+    const c = byId(
+      { ...OK, requiredChecks: ["CI", "lint", ".github/workflows/x.yml", "build", "codecov"] },
+      [],
+      [ci, unnamed, same],
+    );
+    expect(c.required_check_jobs).toMatchObject({
+      group: "hardening",
+      state: "hint",
+      current: [".github/workflows/x.yml", "CI"],
+      target: [],
+    });
+    expect(byId(OK, [], [ci]).required_check_jobs!.state).toBe("ok");
+  });
+
+  test("required checks not pinned to GitHub Actions", () => {
+    const ci = wf("ci.yml", "on: pull_request\njobs:\n  lint: {}\n");
+    const c = byId(
+      {
+        ...OK,
+        requiredCheckSources: [
+          { context: "lint", appId: 15368 },
+          { context: "any", appId: null },
+          { context: "neg", appId: -1 },
+          { context: "codecov/patch", appId: 254 },
+        ],
+      },
+      [],
+      [ci],
+    );
+    expect(c.required_check_app).toMatchObject({ state: "hint", current: ["any", "neg"] });
+    // A local job pinned to another app can be spoofed by that app.
+    const other = byId({ ...OK, requiredCheckSources: [{ context: "lint", appId: 99 }] }, [], [ci]);
+    expect(other.required_check_app).toMatchObject({ state: "hint", current: ["lint"] });
+  });
+
+  test("conditional required jobs: if:, needs chain, always() exempt", () => {
+    const ci = wf(
+      "ci.yml",
+      `on: pull_request
+jobs:
+  changes: {if: "github.actor != 'bot'"}
+  test: {needs: changes}
+  gate: {needs: [changes, test], if: "\${{ always() }}"}
+  mixed: {needs: changes, if: "always() && github.ref == 'x'"}
+  plain: {}
+  off: {if: false}
+`,
+    );
+    const c = byId(
+      { ...OK, requiredChecks: ["changes", "test", "gate", "mixed", "plain", "off", "ext"] },
+      [],
+      [ci],
+    );
+    expect(c.required_check_unconditional).toMatchObject({
+      state: "hint",
+      current: ["changes", "mixed", "off", "test"],
+    });
+  });
+
+  test("bypass actors listed; empty → ok", () => {
+    const c = byId({ ...OK, bypassActors: ["RepositoryRole#5", "enforce_admins"] });
+    expect(c.bypass_empty).toMatchObject({
+      state: "hint",
+      current: ["RepositoryRole#5", "enforce_admins"],
+      target: [],
+    });
+    expect(byId(OK).bypass_empty!.state).toBe("ok");
+  });
+
+  test("stale approvals not dismissed → hint", () => {
+    expect(byId({ ...OK, dismissStaleReviews: false }).dismiss_stale_reviews).toEqual({
+      id: "dismiss_stale_reviews",
+      group: "hardening",
+      state: "hint",
+      current: false,
+      target: true,
+    });
+  });
+
+  test("deploy secrets need an environment restricted to the default branch", () => {
+    const job = (name: string, env?: string) =>
+      `  ${name}: {${env ? `environment: ${env}, ` : ""}steps: [{run: "\${{ secrets.DEPLOY_KEY }}"}]}\n`;
+    const deploy = wf(
+      "deploy.yml",
+      "on: {push: {branches: [main]}}\njobs:\n" +
+        job("bare") +
+        job("all", "all") +
+        job("prot", "prot") +
+        job("main", "main-only") +
+        job("other", "other") +
+        job("tag", "tagged") +
+        job("missing", "ghost") +
+        job("tmpl", "'${{ inputs.env }}'") +
+        "  token: {steps: [{run: '${{ secrets.GITHUB_TOKEN }}'}]}\n" +
+        "  none: {}\n",
+    );
+    const pr = wf("pr.yml", "on: pull_request\njobs:\n" + job("ci"));
+    const c = byId(
+      {
+        ...OK,
+        environments: [
+          { name: "all", branchPolicy: "all" },
+          { name: "prot", branchPolicy: "protected" },
+          { name: "main-only", branchPolicy: [{ name: "main", type: "branch" }] },
+          {
+            name: "other",
+            branchPolicy: [
+              { name: "main", type: "branch" },
+              { name: "dev", type: "branch" },
+            ],
+          },
+          { name: "tagged", branchPolicy: [{ name: "main", type: "tag" }] },
+        ],
+      },
+      [],
+      [deploy, pr],
+    );
+    expect(c.deploy_environment).toMatchObject({
+      state: "hint",
+      current: [
+        "deploy.yml: all (all)",
+        "deploy.yml: bare",
+        "deploy.yml: missing (ghost)",
+        "deploy.yml: other (other)",
+        "deploy.yml: tag (tagged)",
+        "deploy.yml: tmpl",
+      ],
+    });
+  });
+
+  test("a workflow-level env secret makes every job a deploy job", () => {
+    const deploy = wf(
+      "rel.yml",
+      "on: workflow_dispatch\nenv:\n  K: ${{ secrets.NPM_TOKEN }}\njobs:\n  a: {}\n  b: {}\n",
+    );
+    expect(byId(OK, [], [deploy]).deploy_environment).toMatchObject({
+      state: "hint",
+      current: ["rel.yml: a", "rel.yml: b"],
+    });
+  });
+
+  test("environments unreadable: env-less offenders still hint", () => {
+    const deploy = wf(
+      "d.yml",
+      "on: push\njobs:\n  a: {steps: [{run: '${{ secrets.X }}'}]}\n  b: {environment: prod, steps: [{run: '${{ secrets.X }}'}]}\n",
+    );
+    expect(byId({ ...OK, environments: null }, [], [deploy]).deploy_environment).toMatchObject({
+      state: "hint",
+      current: ["d.yml: a"],
+    });
+  });
+
+  test("risky triggers referencing secrets warn with file and trigger", () => {
+    const comment = wf(
+      "bot.yml",
+      "on:\n  issue_comment: {types: [created]}\njobs:\n  r: {steps: [{run: '${{ secrets.GITHUB_TOKEN }}'}]}\n",
+    );
+    const envOnly = wf(
+      "target.yml",
+      "on: [pull_request_target, issue_comment]\nenv:\n  T: ${{ secrets.API }}\njobs:\n  r: {}\n",
+    );
+    const inherit = wf(
+      "reuse.yml",
+      "on: pull_request_target\njobs:\n  call: {uses: ./.github/workflows/x.yml, secrets: inherit}\n",
+    );
+    const clean = wf("stale.yml", "on:\n  issue_comment: {}\njobs:\n  s: {}\n");
+    const push = wf("p.yml", "on: push\njobs:\n  s: {steps: [{run: '${{ secrets.X }}'}]}\n");
+    const c = byId(OK, [], [comment, envOnly, inherit, clean, push]);
+    expect(c.risky_triggers).toMatchObject({
+      group: "hardening",
+      state: "hint",
+      current: [
+        "bot.yml: issue_comment",
+        "reuse.yml: pull_request_target",
+        "target.yml: issue_comment",
+        "target.yml: pull_request_target",
+      ],
+      target: [],
+    });
+    expect(byId(OK, [], [clean, push]).risky_triggers!.state).toBe("ok");
+  });
+
+  test("hardening checks never offer Apply", () => {
+    const c = byId({ ...OK, bypassActors: ["x"], dismissStaleReviews: false, canAdminister: true });
+    for (const id of [...HARDENING, "risky_triggers"]) expect(c[id]!.state).not.toBe("fix");
   });
 });

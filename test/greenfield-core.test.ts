@@ -32,7 +32,15 @@ const okForge = {
   supported: true as const,
   defaultBranch: "main",
   autoLabel: "shepherd",
-  checks: [{ id: "auto_merge" as const, state: "ok" as const, current: true, target: true }],
+  checks: [
+    {
+      id: "auto_merge" as const,
+      group: "settings" as const,
+      state: "ok" as const,
+      current: true,
+      target: true,
+    },
+  ],
 };
 
 function empty(): GreenfieldInputs {
@@ -156,4 +164,19 @@ test("forge settings: a plan-limited hint doesn't block", () => {
   const i = full();
   i.forge = { ...okForge, checks: [{ ...okForge.checks[0]!, state: "hint", reason: "plan" }] };
   expect(buildGreenfieldReport(i).mustHavesMissing).toEqual([]);
+});
+
+test("forge settings: hardening hints don't block (#4595)", () => {
+  const i = full();
+  const bypass = {
+    id: "bypass_empty" as const,
+    group: "hardening" as const,
+    state: "hint" as const,
+    current: ["RepositoryRole#5"],
+    target: [],
+  };
+  i.forge = { ...okForge, checks: [...okForge.checks, bypass] };
+  const r = buildGreenfieldReport(i);
+  expect(r.mustHavesMissing).toEqual([]);
+  expect(r.items.find((x) => x.id === "forge_settings")!.evidence).toEqual(["1 forge checks ok"]);
 });

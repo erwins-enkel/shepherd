@@ -10010,5 +10010,22 @@
   "lasting_constraints_remove_aria": "Remove this lasting steer",
   "lasting_constraints_remove_failed": "Couldn't remove the lasting steer.",
   "feat_lasting_steers_title": "Lasting steers survive compaction",
-  "feat_lasting_steers_body": "Turn on Lasting in a Claude session's Chat composer before you send a steer. Shepherd keeps it and hands it back to the agent after every compaction. Lasting steers are listed above the Chat, where you can remove them."
+  "feat_lasting_steers_body": "Turn on Lasting in a Claude session's Chat composer before you send a steer. Shepherd keeps it and hands it back to the agent after every compaction. Lasting steers are listed above the Chat, where you can remove them.",
+  "readiness_forge_hardening_heading": "Branch rules and workflows",
+  "readiness_forge_required_check_jobs": "Required checks name jobs, not workflows",
+  "readiness_forge_required_check_jobs_hint": "A check named after a workflow never reports, because GitHub reports one check per job, so pull requests wait forever. Require the job's name instead.",
+  "readiness_forge_required_check_app": "Required checks pinned to GitHub Actions",
+  "readiness_forge_required_check_app_hint": "An unpinned check passes on any commit status with that name, and anyone with write access, an agent included, can post one. Pin each check to the GitHub Actions app in the ruleset.",
+  "readiness_forge_required_check_unconditional": "No required job is conditional",
+  "readiness_forge_required_check_unconditional_hint": "A job skipped by its if: condition, or by a skipped job it needs, reports success, so the required check passes without running. Drop the condition or require a job that always runs.",
+  "readiness_forge_bypass_empty": "Nobody can bypass the branch rules",
+  "readiness_forge_bypass_empty_hint": "Everyone on the bypass list, admins included, can merge past the required checks. Empty the list, and give release bots a GitHub App token so their checks run instead.",
+  "readiness_forge_dismiss_stale": "Stale approvals dismissed on push",
+  "readiness_forge_dismiss_stale_hint": "An approval shouldn't carry over to commits pushed after it. Turn on dismissing stale pull request approvals when new commits are pushed.",
+  "readiness_forge_deploy_environment": "Deploy secrets in a default-branch environment",
+  "readiness_forge_deploy_environment_hint": "These jobs use secrets that any branch can read by editing the workflow. Move the secrets into an environment whose deployment branches are limited to the default branch, and set environment: on the job.",
+  "readiness_forge_risky_triggers": "No secrets in comment or pull_request_target workflows",
+  "readiness_forge_risky_triggers_hint": "Review-feedback mode makes agents answer comments, so a commenter can steer an agent toward these workflows. Keep secrets out of workflows triggered by issue_comment or pull_request_target.",
+  "feat_readiness_forge_hardening_title": "Branch rules and workflow checks in Readiness",
+  "feat_readiness_forge_hardening_body": "Readiness now flags weak branch rules: required checks that never report, can be faked or get skipped, bypass lists, stale approvals and deploy secrets outside a default-branch environment. It also warns about comment-triggered workflows that use secrets."
 }

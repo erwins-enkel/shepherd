@@ -10010,5 +10010,22 @@
   "lasting_constraints_remove_aria": "Diesen dauerhaften Steer entfernen",
   "lasting_constraints_remove_failed": "Der dauerhafte Steer konnte nicht entfernt werden.",
   "feat_lasting_steers_title": "Dauerhafte Steers überstehen die Komprimierung",
-  "feat_lasting_steers_body": "Schalte im Chat-Eingabefeld einer Claude-Session Dauerhaft ein, bevor du einen Steer sendest. Shepherd behält ihn und gibt ihn dem Agenten nach jeder Komprimierung zurück. Dauerhafte Steers stehen über dem Chat, dort kannst du sie entfernen."
+  "feat_lasting_steers_body": "Schalte im Chat-Eingabefeld einer Claude-Session Dauerhaft ein, bevor du einen Steer sendest. Shepherd behält ihn und gibt ihn dem Agenten nach jeder Komprimierung zurück. Dauerhafte Steers stehen über dem Chat, dort kannst du sie entfernen.",
+  "readiness_forge_hardening_heading": "Branch-Regeln und Workflows",
+  "readiness_forge_required_check_jobs": "Pflicht-Checks nennen Jobs, keine Workflows",
+  "readiness_forge_required_check_jobs_hint": "Ein Check mit dem Namen eines Workflows meldet sich nie, denn GitHub meldet einen Check pro Job – Pull Requests warten dann ewig. Verlange stattdessen den Namen des Jobs.",
+  "readiness_forge_required_check_app": "Pflicht-Checks an GitHub Actions gebunden",
+  "readiness_forge_required_check_app_hint": "Ein ungebundener Check gilt mit jedem Commit-Status dieses Namens als bestanden, und den kann jeder mit Schreibzugriff setzen, auch ein Agent. Binde jeden Check im Ruleset an die GitHub-Actions-App.",
+  "readiness_forge_required_check_unconditional": "Kein Pflicht-Job ist bedingt",
+  "readiness_forge_required_check_unconditional_hint": "Ein Job, den seine if:-Bedingung oder ein übersprungener vorausgesetzter Job überspringt, meldet Erfolg – der Pflicht-Check besteht, ohne zu laufen. Entferne die Bedingung oder verlange einen Job, der immer läuft.",
+  "readiness_forge_bypass_empty": "Niemand kann die Branch-Regeln umgehen",
+  "readiness_forge_bypass_empty_hint": "Alle auf der Bypass-Liste, Admins eingeschlossen, können an den Pflicht-Checks vorbei mergen. Leere die Liste und gib Release-Bots ein GitHub-App-Token, damit ihre Checks stattdessen laufen.",
+  "readiness_forge_dismiss_stale": "Veraltete Freigaben werden bei Push verworfen",
+  "readiness_forge_dismiss_stale_hint": "Eine Freigabe sollte nicht für Commits gelten, die danach gepusht werden. Schalte das Verwerfen veralteter Pull-Request-Freigaben bei neuen Commits ein.",
+  "readiness_forge_deploy_environment": "Deploy-Secrets in einer Default-Branch-Umgebung",
+  "readiness_forge_deploy_environment_hint": "Diese Jobs nutzen Secrets, die jeder Branch durch Ändern des Workflows auslesen kann. Verschiebe die Secrets in eine Umgebung, deren Deployment-Branches auf den Default-Branch beschränkt sind, und setze environment: am Job.",
+  "readiness_forge_risky_triggers": "Keine Secrets in Kommentar- oder pull_request_target-Workflows",
+  "readiness_forge_risky_triggers_hint": "Im Review-Feedback-Modus beantworten Agents Kommentare – wer kommentiert, kann einen Agent also zu diesen Workflows lenken. Halte Secrets aus Workflows heraus, die durch issue_comment oder pull_request_target ausgelöst werden.",
+  "feat_readiness_forge_hardening_title": "Branch-Regeln und Workflow-Prüfungen in Readiness",
+  "feat_readiness_forge_hardening_body": "Readiness markiert jetzt schwache Branch-Regeln: Pflicht-Checks, die sich nie melden, gefälscht oder übersprungen werden können, Bypass-Listen, veraltete Freigaben und Deploy-Secrets außerhalb einer Default-Branch-Umgebung. Außerdem warnt es vor kommentargesteuerten Workflows mit Secrets."
 }

@@ -117,9 +117,11 @@ function forgeSettings(i: GreenfieldInputs): GreenfieldItem | null {
   if (i.forge === "error") return item("forge_settings", "must", []);
   if (!i.forge.supported) return null;
   // A check the repo's plan can't have (private repo on GitHub Free) can't block: the drain's
-  // merge train merges by itself and never needs host auto-merge.
-  const ok = i.forge.checks.every((c) => c.state === "ok" || c.reason === "plan");
-  return item("forge_settings", "must", [`${i.forge.checks.length} forge checks ok`], ok);
+  // merge train merges by itself and never needs host auto-merge. Hardening checks (#4595) are
+  // advice, not what the drain needs, so they never hold a bootstrap.
+  const checks = i.forge.checks.filter((c) => c.group === "settings");
+  const ok = checks.every((c) => c.state === "ok" || c.reason === "plan");
+  return item("forge_settings", "must", [`${checks.length} forge checks ok`], ok);
 }
 
 /** A scan-derived guardrail as a greenfield item; null when the check doesn't apply. */

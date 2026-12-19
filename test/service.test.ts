@@ -54,7 +54,9 @@ import {
   detectEpicIntent,
   UntrustedIssueAuthorError,
   sanitizeSteerText,
+  ProbeRunningError,
 } from "../src/service";
+import { PROBE_DENY } from "../src/autonomy-probe";
 import { ModelUnavailableError } from "../src/claude-account-models";
 import { BrowserTokenSigner } from "../src/browser-token";
 import { playwrightMirrorTokenSubject } from "../src/playwright-mirror";
@@ -10217,6 +10219,69 @@ test("create landingRepair: persists landingRepair flag; non-landingRepair stays
     images: [],
   });
   expect(store.get(n.id)?.landingRepair).toBe(false);
+});
+
+// ── autonomous-tier dry-run probe (#4598) ──────────────────────────────────
+
+test("composeSystemPrompt: probe is a non-code primary directive (no PR, plan-gate, autopilot, build-queue)", () => {
+  const sp = composeSystemPrompt(true, {
+    probe: true,
+    planGate: "interactive",
+    buildQueue: "QUEUE",
+  });
+  expect(sp).toContain("<probe-directive>");
+  expect(sp).toContain("/probe-report");
+  expect(sp).not.toContain("<autopilot-directive>");
+  expect(sp).not.toContain("<plan-gate-directive>");
+  expect(sp).not.toContain("<build-queue>");
+  expect(sp).not.toContain("<single-pr-invariant>");
+});
+
+test("spawnSettingsOverlay: PROBE_DENY joins the deny list only for a probe", () => {
+  const deny = (o: Parameters<typeof spawnSettingsOverlay>[0]) =>
+    (JSON.parse(spawnSettingsOverlay(o)).permissions?.deny ?? []) as string[];
+  for (const rule of PROBE_DENY) expect(deny({ probe: true })).toContain(rule);
+  for (const rule of PROBE_DENY) expect(deny({})).not.toContain(rule);
+});
+
+test("startAutonomyProbe: autonomous Claude probe, autopilot + plan gate off, denials ride; one at a time", async () => {
+  const store = new SessionStore(":memory:");
+  const captured: { argv?: string[] } = {};
+  store.setRepoConfig("/repo", {
+    ...store.getRepoConfig("/repo"),
+    planGateEnabled: true,
+    autopilotEnabled: true,
+    egressExtraHosts: ["registry.corp.example"],
+  });
+  const svc = new SessionService(sandboxResearchDeps(store, captured) as any);
+  const before = store.getRepoConfig("/repo").egressExtraHosts;
+  const s = await svc.startAutonomyProbe("/repo");
+  const row = store.get(s.id)!;
+  expect(row.probe).toBe(true);
+  expect(row.agentProvider).toBe("claude");
+  expect(row.planPhase).toBeNull();
+  expect(row.autopilotEnabled).toBe(false);
+  expect(row.sandboxApplied).toBe("autonomous");
+  expect(row.egressApplied).toBe(true);
+  expect(store.latestAutonomyProbe("/repo")?.sessionId).toBe(s.id);
+  const argv = captured.argv!;
+  const sp = sysPrompt(argv);
+  expect(sp).toContain("<probe-directive>");
+  expect(sp).not.toContain("<autopilot-directive>");
+  const settings = JSON.parse(argv[argv.indexOf("--settings") + 1]!);
+  for (const rule of PROBE_DENY) expect(settings.permissions.deny).toContain(rule);
+  // No config change: the repo's extra hosts are untouched.
+  expect(store.getRepoConfig("/repo").egressExtraHosts).toEqual(before);
+  await expect(svc.startAutonomyProbe("/repo")).rejects.toBeInstanceOf(ProbeRunningError);
+  // A normal session is no probe.
+  const n = await svc.create({
+    repoPath: "/repo",
+    baseBranch: "main",
+    prompt: "y",
+    model: null,
+    images: [],
+  });
+  expect(store.get(n.id)?.probe).toBe(false);
 });
 
 test("create landingRepair: plan gate forced off even when repo planGateEnabled is true", async () => {

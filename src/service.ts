@@ -147,8 +147,11 @@ import {
 } from "./prompt-experiments";
 import { readCodexExtensions, skillNameFrom, type CodexExtensions } from "./commands";
 import { buildToolGuardFragment, toolGuardMembranePaths } from "./tool-guard-hook";
-import { isMergeTrainDriver } from "./stop-gate";
+import { isMergeTrainDriver, resolveCheckCommand } from "./stop-gate";
+import { resolveDefaultBranch } from "./pull";
 import { buildStopGateFragment, stopGateMembranePaths, stopGateWanted } from "./stop-gate-hook";
+import { PROBE_DENY, probeDirective, probePrompt } from "./autonomy-probe";
+import { checkedOutBranch } from "./autonomy-probe-git";
 import { buildCompactContextFragment, compactContextMembranePaths } from "./compact-context-hook";
 import {
   AGENT_SKILL_NAMES,
@@ -198,13 +201,19 @@ import {
   clampCodexModelForAuth,
   modelCompatibleWithProvider,
   modelForProviderOrDefault,
+  drainSpawnModel,
+  resolveProviderDefaultModelSetting,
   spawnModelForAvailability,
   type CodexAuthMode,
 } from "./default-model";
 import { readCodexAuthMode } from "./codex-auth";
 import { assertModelAvailable } from "./claude-account-models";
 import { codexNoDaemonArgs } from "./codex-cli-capabilities";
-import { effortForSpawn } from "./default-effort";
+import {
+  drainSpawnEffort,
+  effortForSpawn,
+  resolveProviderDefaultEffortSetting,
+} from "./default-effort";
 import {
   countMatches,
   describePane,
@@ -354,6 +363,14 @@ export class UntrustedIssueAuthorError extends Error {
       `autonomous spawn refused: issue #${issueNumber} author is untrusted (association=${association ?? "unknown"})`,
     );
     this.name = "UntrustedIssueAuthorError";
+  }
+}
+
+/** A dry run (#4598) is already running for the repo: one probe at a time. */
+export class ProbeRunningError extends Error {
+  constructor(readonly sessionId: string) {
+    super(`a dry run is already running for this repo (session ${sessionId})`);
+    this.name = "ProbeRunningError";
   }
 }
 
@@ -956,16 +973,19 @@ type OverlayPermissions = { defaultMode: string; allow: string[]; ask: string[];
 
 /** The overlay's `permissions` block: the caller's own (the Operator Assistant's) plus, under
  *  `config.trimBuiltinTools`, the {@link UNUSED_BUILTIN_TOOLS} denials minus `keep` (see
- *  {@link builtinToolsNeededBy}), plus {@link AGENT_MERGE_DENY} unless `mergeAllowed`.
+ *  {@link builtinToolsNeededBy}), plus {@link AGENT_MERGE_DENY} unless `mergeAllowed`, plus
+ *  {@link PROBE_DENY} for a dry-run probe (#4598).
  *  `undefined` → key omitted. */
 function overlayPermissions(
   base: OverlayPermissions | undefined,
   keep: readonly string[] = [],
   mergeAllowed = false,
+  probe = false,
 ): Partial<OverlayPermissions> | undefined {
   const deny = [
     ...(config.trimBuiltinTools ? UNUSED_BUILTIN_TOOLS.filter((t) => !keep.includes(t)) : []),
     ...(mergeAllowed ? [] : AGENT_MERGE_DENY),
+    ...(probe ? PROBE_DENY : []),
   ];
   if (deny.length === 0) return base;
   return { ...base, deny: [...(base?.deny ?? []), ...deny] };
@@ -1053,6 +1073,8 @@ export function spawnSettingsOverlay(
     ciWatchAllowed?: boolean;
     /** Lifts {@link AGENT_MERGE_DENY}: a merge train driver, or the Operator Assistant. */
     mergeAllowed?: boolean;
+    /** A dry-run probe (#4598): {@link PROBE_DENY} joins `permissions.deny`. */
+    probe?: boolean;
     /** Trimmed built-ins the session's task needs back ({@link builtinToolsNeededBy}). */
     builtinToolsNeeded?: readonly string[];
     /** The stop gate's `Stop` command hook (#4583; see stopGateWanted). */
@@ -1079,6 +1101,7 @@ export function spawnSettingsOverlay(
     opts.permissions,
     opts.builtinToolsNeeded,
     opts.mergeAllowed,
+    opts.probe,
   );
   if (permissions) settings.permissions = permissions;
   // #1159: an api key gets the five-minute prompt cache by default, so a coffee-break idle
@@ -2687,6 +2710,7 @@ function primaryDirectiveBlock(
     epicAuthoring?: string | null;
     bootstrap?: string | null;
     landingRepair?: boolean;
+    probe?: boolean;
     planGate?: "interactive" | "auto";
     operatorLanguage?: OperatorLanguage;
     selfReviewAblated?: boolean;
@@ -2701,6 +2725,8 @@ function primaryDirectiveBlock(
   if (opts.research) {
     return taggedBlock("research-directive", researchDirective(agentProvider));
   }
+  // The dry-run probe (#4598) reports, never codes: same tier as research.
+  if (opts.probe) return taggedBlock("probe-directive", probeDirective());
   // Bootstrap (#3109) replaces plan-gate/autopilot too: its P1 grilling IS the planning step. The
   // pre-baked text (resolved pins) is composed by directiveBlocks, mirroring epicAuthoring.
   if (opts.bootstrap) {
@@ -2895,6 +2921,9 @@ export interface ComposeSystemPromptOptions {
   /** Plain task kind; absent/false → off. Suppresses the same blocks as the other non-code modes
    *  and adds no directive of its own — the agent runs as the bare CLI would. */
   plain?: boolean;
+  /** Autonomous-tier dry-run probe (#4598); absent/false → off. A non-code mode with its own
+   *  primary directive (report via `probe-report`, no edits/commits/PR). */
+  probe?: boolean;
   /** Pre-baked bootstrap directive text (resolved pins, #3109), or null/absent when off. A CODE
    *  mode (it opens a PR), so unlike the kinds above it suppresses only plan-gate/autopilot. */
   bootstrap?: string | null;
@@ -5443,6 +5472,7 @@ export class SessionService {
       | "epicAuthoring"
       | "landingRepair"
       | "plain"
+      | "probe"
       | "bootstrap"
       | "bootstrapStack"
       | "bootstrapPhase"
@@ -5529,6 +5559,7 @@ export class SessionService {
       bootstrap,
       landingRepair: input.landingRepair,
       plain: input.plain,
+      probe: input.probe,
       auto: input.auto,
       scheduled: Boolean(input.scheduleId),
       mergeTrain: isMergeTrainDriver(input),
@@ -5779,6 +5810,7 @@ export class SessionService {
             this.deps.store.getSchedule(input.scheduleId)?.usageLimit?.pauseAtStop === true,
           ciWatchAllowed: isMergeTrainDriver(input),
           mergeAllowed: isMergeTrainDriver(input),
+          probe: input.probe,
           builtinToolsNeeded: builtinToolsNeededBy(input.prompt),
           stopGate: await stopGateWanted(input, repoConfig.checkCommand, worktreePath),
         },
@@ -5937,6 +5969,7 @@ export class SessionService {
               this.deps.store.getSchedule(s.scheduleId)?.usageLimit?.pauseAtStop === true),
           ciWatchAllowed: isMergeTrainDriver(s),
           mergeAllowed: isMergeTrainDriver(s),
+          probe: s.probe,
           builtinToolsNeeded: sessionBuiltinToolsNeeded(s),
           stopGate: await stopGateWanted(s, repoConfig.checkCommand, s.worktreePath),
         },
@@ -6927,6 +6960,7 @@ export class SessionService {
         epicAuthoring: spawnInput.epicAuthoring ?? false,
         landingRepair: spawnInput.landingRepair ?? false,
         plain: spawnInput.plain ?? false,
+        probe: Boolean(spawnInput.probe),
         bootstrapStack: spawnInput.bootstrapStack,
         bootstrapPhase: spawnInput.bootstrapPhase,
         mergeTrainPrs: spawnInput.mergeTrainPrs,
@@ -7693,6 +7727,47 @@ export class SessionService {
     return copied;
   }
 
+  /**
+   * Start an autonomous-tier dry run for `repoPath` (#4598): a Claude session forced into the
+   * `autonomous` profile with autopilot and the plan gate off, whose `probe` kind carries the
+   * report-only directive and {@link PROBE_DENY}. The store records the `autonomy_probes` row in
+   * the create transaction. Never touches the repo's config — the operator decides on the report.
+   * Throws {@link ProbeRunningError} while the repo's latest probe is live and unreported.
+   */
+  async startAutonomyProbe(repoPath: string): Promise<Session> {
+    const store = this.deps.store;
+    const latest = store.latestAutonomyProbe(repoPath);
+    if (latest && latest.reportJson === null) {
+      const s = store.get(latest.sessionId);
+      if (s && s.status !== "archived") throw new ProbeRunningError(s.id);
+    }
+    const cfg = store.getRepoConfig(repoPath);
+    const baseBranch =
+      (await resolveDefaultBranch(repoPath, {})) ?? (await checkedOutBranch(repoPath)) ?? "main";
+    return this.create({
+      repoPath,
+      baseBranch,
+      prompt: probePrompt(await resolveCheckCommand(cfg.checkCommand, repoPath)),
+      agentProvider: "claude",
+      model: drainSpawnModel(
+        resolveProviderDefaultModelSetting(
+          cfg.defaultModel,
+          "claude",
+          config.defaultModel,
+          config.defaultCodexModel,
+        ),
+      ),
+      effort: drainSpawnEffort(
+        resolveProviderDefaultEffortSetting(cfg.defaultEffort, "claude", config),
+      ),
+      images: [],
+      sandboxProfile: "autonomous",
+      autopilotEnabled: false,
+      planGateEnabled: false,
+      probe: true,
+    });
+  }
+
   /** Agent-verb fence: a clean-terminal session has no agent to resume/relaunch/steer/restore —
    *  refuse with the typed 409 error instead of undefined behavior. See TerminalSessionError. */
   private assertNotTerminal(s: Session, verb: string): void {
@@ -7890,6 +7965,8 @@ export class SessionService {
       plain: pickOverride(overrides?.plain, original.plain),
       // Carry the bootstrap flag; the relaunch's create re-resolves the House Stack (#3109).
       bootstrap: pickOverride(overrides?.bootstrap, original.bootstrap),
+      // A relaunched dry run (#4598) stays a probe: its directive and denials, and a new report row.
+      probe: original.probe,
       epicParent: carriedEpicParent(original, overrides),
       // #3191: an incremental epic child stays one across a relaunch (same repoint rule).
       incrementalEpicParent: carriedEpicParent(original, overrides, "incrementalEpicParent"),

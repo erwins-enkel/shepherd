@@ -172,6 +172,7 @@ function criticScenarios(): Record<string, string> {
       delta: { paths: [], pathsTruncated: 0, commits: [], commitsTruncated: 0 },
     }),
     epicNoBase: render("0a1b2c3", "task", [], [], null, { ...EPIC, baseSha: null, delta: null }),
+    epicUnknownDelta: render("0a1b2c3", "task", [], [], null, { ...EPIC, delta: null }),
     unapprovedPlan: render("0a1b2c3", "task", [], [], null, null, {
       plan: "the plan",
       planApproved: false,

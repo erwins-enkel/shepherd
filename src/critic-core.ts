@@ -537,7 +537,7 @@ function epicDeltaLines(epic: EpicContext, sha: string): string[] {
   if (!delta) {
     return [
       "",
-      `Enumerate what your tree cannot see with \`git diff --name-only HEAD...${sha}\` (three-dot, so any path NOT listed is identical to what your tree already shows) and \`git log --oneline HEAD..${sha}\`. That path list is a CANDIDATE set, not a reading list — read only the paths bearing on identifiers this PR's diff actually introduces or relies on.`,
+      `Enumerate what your tree cannot see with \`git diff --name-only HEAD...${sha}\` (three-dot, so any path not listed is identical to what your tree already shows) and \`git log --oneline HEAD..${sha}\`. That path list is a candidate set, not a reading list — read only the paths bearing on identifiers this PR's diff actually introduces or relies on.`,
     ];
   }
   // The truncation notice is SHEPHERD-authored and must land OUTSIDE the fence. `UNTRUSTED_CONTENT_

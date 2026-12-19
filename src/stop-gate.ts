@@ -87,7 +87,10 @@ export function isMergeTrainDriver(s: { mergeTrainPrs?: number[] | null }): bool
 
 /** Sessions whose spawn/resume overlay may carry the Stop hook at all (eligibility is decided at
  *  Stop time — an attended session gets the hook so a later autopilot toggle applies). */
-export function stopGateSpawnable(s: Pick<GateSession, "operatorAssistant" | "mergeTrainPrs">) {
+export function stopGateSpawnable(s: {
+  operatorAssistant?: boolean;
+  mergeTrainPrs?: number[] | null;
+}): boolean {
   return !isOperatorAssistant(s) && !isMergeTrainDriver(s);
 }
 

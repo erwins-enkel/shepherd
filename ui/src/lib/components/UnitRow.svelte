@@ -462,6 +462,7 @@
     clearTimeout(goArmTimer);
     clearTimeout(retryArmTimer);
     clearTimeout(epicArmTimer);
+    clearTimeout(grantArmTimer);
     if (openRow === close) openRow = null;
   });
 

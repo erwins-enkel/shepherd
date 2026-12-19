@@ -103,20 +103,22 @@
 
   const shown = $derived(view.show && showsBottomStrip(tab));
 
-  // #4587: the protected files (or that they couldn't be listed) + a sign-off for this exact head.
-  const protectedFiles = $derived(
-    status?.waiting?.find((w) => w.sessionId === sessionId)?.files ?? [],
-  );
+  // #4587: the protected files (or that they couldn't be listed) + a sign-off for the head they
+  // were read from — never the live git head, which may already carry protected changes the
+  // banner hasn't shown yet (the server then refuses the stale head with a 409).
+  const protectedWait = $derived(status?.waiting?.find((w) => w.sessionId === sessionId));
+  const protectedFiles = $derived(protectedWait?.files ?? []);
+  const protectedHead = $derived(protectedWait?.headSha ?? "");
   const protectedReason = $derived(
     protectedFiles.length
       ? m.automergebanner_protected_paths_files({ files: protectedFilesText(protectedFiles) })
       : m.automergebanner_protected_paths_unknown(),
   );
-  const canSignOff = $derived(view.code === "protected_paths" && !!git?.headSha);
+  const canSignOff = $derived(view.code === "protected_paths" && !!protectedHead);
   let signingOff = $state(false);
 
   async function signOff() {
-    const head = git?.headSha;
+    const head = protectedHead;
     if (!head || signingOff) return;
     signingOff = true;
     try {
@@ -198,7 +200,7 @@
     </span>
     {#if canSignOff}
       <button class="am-merge" type="button" disabled={signingOff} onclick={signOff}>
-        {m.automergebanner_protected_paths_signoff({ sha })}
+        {m.automergebanner_protected_paths_signoff({ sha: protectedHead.slice(0, 7) })}
       </button>
     {/if}
     {#if canMergeWithoutCi}

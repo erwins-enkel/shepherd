@@ -63,6 +63,9 @@ export interface AutoMergeWait {
   /** `protected_paths` only (#4587): the protected files the PR touches, at most
    *  {@link WAIT_FILES_MAX}; [] = its changed files could not be listed. */
   files?: string[];
+  /** `protected_paths` only (#4587): the head `files` were read from — the one a sign-off
+   *  must name, so a push since then is refused (409) rather than signed off unseen. */
+  headSha?: string;
 }
 
 /** Most protected files named per wait entry (#4587). */
@@ -630,9 +633,8 @@ export class AutoMergeService {
         const code = mergeWaitReason(v, state);
         if (!code) return [];
         if (code !== "protected_paths") return [{ sessionId: v.id, code }];
-        return [
-          { sessionId: v.id, code, files: (v.protectedFiles ?? []).slice(0, WAIT_FILES_MAX) },
-        ];
+        const files = (v.protectedFiles ?? []).slice(0, WAIT_FILES_MAX);
+        return [{ sessionId: v.id, code, files, ...(v.headSha ? { headSha: v.headSha } : {}) }];
       }),
     );
     return state;

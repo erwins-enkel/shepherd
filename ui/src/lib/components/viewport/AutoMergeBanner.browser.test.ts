@@ -118,7 +118,14 @@ describe("AutoMergeBanner", () => {
       mount("protected_paths", {
         status: {
           ...status(null),
-          waiting: [{ sessionId: ID, code: "protected_paths", files: [".github/ci.yml"] }],
+          waiting: [
+            {
+              sessionId: ID,
+              code: "protected_paths",
+              files: [".github/ci.yml"],
+              headSha: git().headSha!,
+            },
+          ],
         },
       });
       await expect.poll(() => banner()?.dataset.owner).toBe("operator");
@@ -139,9 +146,38 @@ describe("AutoMergeBanner", () => {
     }
   });
 
+  it("protected paths (#4587): signs off the evaluated head, not a newer live head", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    const evaluated = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    try {
+      mount("protected_paths", {
+        status: {
+          ...status(null),
+          waiting: [
+            { sessionId: ID, code: "protected_paths", files: ["a/.github/x"], headSha: evaluated },
+          ],
+        },
+      });
+      await page
+        .getByRole("button", {
+          name: m.automergebanner_protected_paths_signoff({ sha: "1111111" }),
+        })
+        .click();
+      await expect.poll(() => fetchSpy.mock.calls.length).toBe(1);
+      expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({ headSha: evaluated });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("protected paths, files unlistable (#4587): says so, still offers sign-off", async () => {
     mount("protected_paths", {
-      status: { ...status(null), waiting: [{ sessionId: ID, code: "protected_paths", files: [] }] },
+      status: {
+        ...status(null),
+        waiting: [{ sessionId: ID, code: "protected_paths", files: [], headSha: git().headSha! }],
+      },
     });
     await expect
       .poll(() => banner()?.textContent ?? "")

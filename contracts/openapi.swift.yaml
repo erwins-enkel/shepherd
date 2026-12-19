@@ -2217,6 +2217,9 @@ components:
           items:
             type: string
           description: "`protected_paths` only (#4587): the protected files the PR touches (at most 50); empty when its changed files could not be listed."
+        headSha:
+          type: string
+          description: "`protected_paths` only (#4587): the PR head `files` were read from. A sign-off names this head, so a push since then is refused (409)."
     MergeWaitCode:
       anyOf:
         - $ref: "#/components/schemas/MergeWaitCodeKnown"

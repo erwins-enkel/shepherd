@@ -1665,6 +1665,8 @@ export interface AutoMergeWait {
   code: MergeWaitCode;
   /** `protected_paths` only (#4587): the protected files the PR touches; [] = unlistable. */
   files?: string[];
+  /** `protected_paths` only (#4587): the head `files` were read from; a sign-off names it. */
+  headSha?: string;
 }
 
 /** Live draft-reconcile result pushed per session (mirrors server DraftReconcileStatus).

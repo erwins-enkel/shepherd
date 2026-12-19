@@ -1592,7 +1592,12 @@ test("protected_paths: a PR touching .github/** holds, names the file, never mer
   const last = (emitStatus as any).mock.calls.at(-1)[0];
   expect(last).toMatchObject({ state: "protected_paths", detail: "TASK-01", sessionId: "s1" });
   expect(last.waiting).toEqual([
-    { sessionId: "s1", code: "protected_paths", files: [".github/workflows/ci.yml"] },
+    {
+      sessionId: "s1",
+      code: "protected_paths",
+      files: [".github/workflows/ci.yml"],
+      headSha: "h1",
+    },
   ]);
 });
 
@@ -1643,7 +1648,7 @@ test("protected_paths: a failed read holds (files []), spends no merge budget, r
   for (let i = 0; i < 5; i++) await svc.pump("/r");
   expect(merge.mock.calls.length).toBe(0);
   expect((emitStatus as any).mock.calls.at(-1)[0].waiting).toEqual([
-    { sessionId: "s1", code: "protected_paths", files: [] },
+    { sessionId: "s1", code: "protected_paths", files: [], headSha: "h1" },
   ]);
   expect(statesOf(emitStatus)).not.toContain("merge_error");
   fail = false;

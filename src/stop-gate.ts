@@ -1,9 +1,15 @@
 import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { effectiveAutopilot } from "./effective-autopilot";
-import { captureRevision, type HeavySlotRevision, isStale } from "./heavy-slot-revision";
+import {
+  captureRevision,
+  type HeavySlotRevision,
+  isCleanRevision,
+  isStale,
+  readHead,
+} from "./heavy-slot-revision";
 import { isOperatorAssistant } from "./operator-assistant-core";
-import type { RepoConfig } from "./store";
+import type { CheckPass, RepoConfig } from "./store";
 import type { Session } from "./types";
 
 /**
@@ -37,13 +43,19 @@ type GateSession = Pick<
   | "planPhase"
   | "autopilotPaused"
   | "autopilotEnabled"
+  | "agentProvider"
 >;
 
 export interface StopGateDeps {
   store: {
     get(id: string): GateSession | null | undefined;
     getRepoConfig(repoPath: string): Pick<RepoConfig, "autopilotEnabled" | "checkCommand">;
+    /** #4584: the latest pass, persisted so the completion gate survives a restart. */
+    recordCheckPass(id: string, pass: CheckPass): void;
+    getCheckPass(id: string): CheckPass | null;
   };
+  /** The worktree's current HEAD (throws when unknown); injectable for tests. */
+  head?: (worktreePath: string, repoPath: string) => Promise<string>;
   /** Host-side fingerprint of the worktree (HEAD + diff + untracked); injectable for tests. */
   capture?: (worktreePath: string, repoPath: string) => Promise<HeavySlotRevision>;
   /** Whether a file exists; injectable for tests. */
@@ -63,6 +75,11 @@ export interface ReportInput {
 }
 
 export type ReportAnswer = { block: boolean; message?: string };
+
+/** The autopilot completion gate's answer (#4584): `none` = no check applies to the session,
+ *  `pass` = a pass is recorded on the current head from a clean tree with the current command,
+ *  `missing` = a check applies but no such pass is recorded. */
+export type CompletionCheck = "none" | "pass" | "missing";
 
 interface LastRun {
   revision: HeavySlotRevision;
@@ -208,6 +225,15 @@ export class StopGateService {
     st.lastRun = run;
     if (input.passed) {
       st.failures = 0;
+      // The revision is the one captured host-side at `begin` (the hook's body carries none): the
+      // agent owns the worktree, so its own claim of a SHA would not be evidence.
+      const { head } = run.revision;
+      if (head !== null)
+        this.#deps.store.recordCheckPass(id, {
+          head,
+          clean: isCleanRevision(run.revision),
+          command: run.command,
+        });
       return { block: false };
     }
     // Switched to attended while the check ran: record it, but never hold an attended Stop.
@@ -215,5 +241,34 @@ export class StopGateService {
       return { block: false };
     if (this.#fail(s, st)) return { block: false };
     return { block: true, message: blockMessage(run, false) };
+  }
+
+  /**
+   * The autopilot completion gate (#4584): is a pass recorded on the session's current head? Only
+   * sessions that carry the Stop hook can record one — a plain session, the Operator Assistant, a
+   * merge train or a Codex session never can, so they (and repos with no check) get `none`.
+   *
+   * A failed lookup (git or store error) FAILS OPEN — logged, answered `pass` — like the diff
+   * check beside it: a systemic fault must not route every drain completion to a human, and the
+   * Stop hook has already blocked any failing Stop.
+   */
+  async completionCheck(id: string): Promise<CompletionCheck> {
+    const s = this.#deps.store.get(id);
+    if (!s || s.plain || !stopGateSpawnable(s)) return "none";
+    if ((s.agentProvider ?? "claude") !== "claude") return "none";
+    const cfg = this.#deps.store.getRepoConfig(s.repoPath);
+    const command = await resolveCheckCommand(cfg.checkCommand, s.worktreePath, this.#deps.exists);
+    if (!command) return "none";
+    try {
+      const pass = this.#deps.store.getCheckPass(id);
+      if (!pass || !pass.clean || pass.command !== command) return "missing";
+      const head = await (this.#deps.head ?? readHead)(s.worktreePath, s.repoPath);
+      return pass.head === head ? "pass" : "missing";
+    } catch (err) {
+      this.#log(
+        `completion check lookup failed for ${s.desig ?? s.id}: ${String(err)} — failing open`,
+      );
+      return "pass";
+    }
   }
 }

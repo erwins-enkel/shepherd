@@ -162,3 +162,15 @@ test("repo config autopilotEnabled defaults off and round-trips", () => {
   });
   expect(store.getRepoConfig("/repo").autopilotEnabled).toBe(true);
 });
+
+test("stop-gate check pass (#4584): round-trip, overwrite, null when none/unknown", () => {
+  const store = freshStore();
+  const id = seed(store).id;
+  expect(store.getCheckPass(id)).toBeNull();
+  store.recordCheckPass(id, { head: "h1", clean: false, command: "bun run check" });
+  expect(store.getCheckPass(id)).toEqual({ head: "h1", clean: false, command: "bun run check" });
+  store.recordCheckPass(id, { head: "h2", clean: true, command: "make check" });
+  expect(store.getCheckPass(id)).toEqual({ head: "h2", clean: true, command: "make check" });
+  store.recordCheckPass("nope", { head: "h", clean: true, command: "c" });
+  expect(store.getCheckPass("nope")).toBeNull();
+});

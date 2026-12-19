@@ -691,6 +691,13 @@ const DESIG_PREFIX = "TASK-";
  *  owning process crashed or wedged. A still-running create is never reclaimable. */
 export const TERMINAL_CLAIM_TTL_MS = 30_000;
 
+/** A stop-gate pass (#4584): the HEAD and tree state the check passed on, and the command run. */
+export interface CheckPass {
+  head: string;
+  clean: boolean;
+  command: string;
+}
+
 export interface RepoConfig {
   /** Repo-only persistent instance ID for global background jobs; never stored in SQLite. */
   leitrechner?: string | null;
@@ -2030,8 +2037,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // is sub-second, so the worst-case wait is a brief, bounded stall — not a crash. Keep equal to
     // BUSY_TIMEOUT_MS in scripts/backup.ts.
     this.db.run("PRAGMA busy_timeout = 5000");
-    // Everything below is ONE transaction. A fresh open fires 132 write statements: 43
-    // CREATE TABLE IF NOT EXISTS (40 here, REVIEWER_SPAWNS_DDL, DISPATCHES_DDL,
+    // Everything below is ONE transaction. A fresh open fires 133 write statements: 44
+    // CREATE TABLE IF NOT EXISTS (41 here, REVIEWER_SPAWNS_DDL, DISPATCHES_DDL,
     // REMOTE_DISPATCHES_DDL, and terminal_claims inside
     // migrateSessionColumns), 10 index creations (9 here plus that method's partial unique
     // index), 73 ALTER TABLE column adds behind PRAGMA table_info probes, and 3 seed INSERTs.
@@ -2061,6 +2068,12 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       sessionId TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
       gitJson TEXT NOT NULL,
       updatedAt INTEGER NOT NULL)`);
+    // #4584: the session's latest stop-gate pass — the revision the check passed on, read by the
+    // autopilot completion gate. Goes with the sessions row.
+    this.db.run(`CREATE TABLE IF NOT EXISTS stop_gate_passes (
+      sessionId TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+      head TEXT NOT NULL, clean INTEGER NOT NULL, command TEXT NOT NULL,
+      passedAt INTEGER NOT NULL)`);
     // #4119: append-only audit of opt-in gh permission grants (grant / revoke / archive / the
     // GitHub-side token revoke outcome). No FK: the audit outlives a forgotten session row.
     this.db.run(`CREATE TABLE IF NOT EXISTS gh_grant_log (
@@ -5773,6 +5786,26 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         kind,
         entryKey,
       ]);
+  }
+
+  /** #4584: record the session's latest stop-gate pass (replaces any earlier one). No-op for an
+   *  unknown session. */
+  recordCheckPass(sessionId: string, pass: CheckPass): void {
+    this.db.run(
+      `INSERT INTO stop_gate_passes (sessionId, head, clean, command, passedAt)
+       SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ?)
+       ON CONFLICT(sessionId) DO UPDATE SET head=excluded.head, clean=excluded.clean,
+         command=excluded.command, passedAt=excluded.passedAt`,
+      [sessionId, pass.head, pass.clean ? 1 : 0, pass.command, Date.now(), sessionId],
+    );
+  }
+
+  /** #4584: the session's latest stop-gate pass, or null when none is recorded. */
+  getCheckPass(sessionId: string): CheckPass | null {
+    const row = this.db
+      .query(`SELECT head, clean, command FROM stop_gate_passes WHERE sessionId = ?`)
+      .get(sessionId) as { head: string; clean: number; command: string } | null;
+    return row ? { head: row.head, clean: row.clean === 1, command: row.command } : null;
   }
 
   putSessionGitCache(sessionId: string, state: GitState): boolean {

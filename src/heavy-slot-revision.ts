@@ -65,6 +65,23 @@ export async function captureRevision(
   }
 }
 
+/** SHA-1 of empty input: `captureRevision`'s treeHash when there is no diff and nothing untracked. */
+const EMPTY_TREE_HASH = createHash("sha1").digest("hex");
+
+/** A known HEAD with no uncommitted changes (tracked or untracked). */
+export function isCleanRevision(rev: HeavySlotRevision): boolean {
+  return rev.head !== null && rev.treeHash === EMPTY_TREE_HASH;
+}
+
+/** The worktree's `HEAD` sha, pinned like captureRevision. Throws when git can't tell — unlike
+ *  captureRevision, so a caller can tell a lookup failure from an answer. */
+export async function readHead(worktreePath: string, repoPath: string): Promise<string> {
+  const pin = await resolveWorktreePin(repoPath, worktreePath);
+  const head = (await git(worktreePath, pin, ["rev-parse", "HEAD"])).trim();
+  if (!head) throw new Error("rev-parse HEAD returned nothing");
+  return head;
+}
+
 /** Stale unless both sides are known and identical — an unknown revision is never "current". */
 export function isStale(stored: HeavySlotRevision, current: HeavySlotRevision): boolean {
   if (stored.head === null || current.head === null) return true;

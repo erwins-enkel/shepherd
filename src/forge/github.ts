@@ -66,6 +66,19 @@ import type { GithubCacheEntry, GithubReadCache, IssueRelations } from "../githu
 import { bodyWithIssueLink } from "./issue-link";
 import { parseGithubSlug } from "./remote";
 import {
+  ACTIONS_APP_ID,
+  basePolicy,
+  classicBypass,
+  customPolicies,
+  dismissesStaleReviews,
+  requiredCheckSources,
+  rulesetBypass,
+  rulesetIds,
+  type GhBranchRule,
+  type GhEnvironment,
+  type GhProtection,
+} from "./github-branch-rules";
+import {
   changedFilePaths,
   CRITIC_REVIEW_MARKER,
   EmptyDiffError,
@@ -110,6 +123,7 @@ import type {
   RedeployInput,
   RepoCounts,
   RepoForgeSettings,
+  ForgeEnvironment,
   RepoMergeSettings,
   RepoSettingsPatch,
   RollupEntry,
@@ -757,6 +771,14 @@ function isGhPlanLimited(e: unknown): boolean {
     String((e as { stderr?: unknown })?.stderr ?? e),
   );
 }
+
+/** Bound on per-environment branch-policy reads in one Readiness forge scan. */
+const MAX_ENV_POLICY_READS = 50;
+
+type BranchRuleFacts = Pick<
+  RepoForgeSettings,
+  "requiredChecks" | "requiredCheckSources" | "bypassActors" | "dismissStaleReviews" | "planLimited"
+>;
 
 /** A conditional `gh api` read GitHub answered `304 Not Modified` (gh exits 1 on it). */
 function isGhNotModified(e: unknown): boolean {
@@ -3637,9 +3659,10 @@ export class GithubForge implements GitForge {
     const branch = repo.default_branch || (await this.defaultBranch());
     const flags = [repo.allow_merge_commit, repo.allow_squash_merge, repo.allow_rebase_merge];
     const bool = (v: unknown) => (typeof v === "boolean" ? v : null);
-    const [{ checks: requiredChecks, planLimited }, labelExists] = await Promise.all([
-      this.requiredChecks(branch),
+    const [rules, labelExists, environments] = await Promise.all([
+      this.branchRules(branch),
       this.labelExists(label),
+      this.environments(),
     ]);
     return {
       defaultBranch: branch,
@@ -3648,54 +3671,109 @@ export class GithubForge implements GitForge {
         : null,
       autoMergeAllowed: bool(repo.allow_auto_merge),
       deleteBranchOnMerge: bool(repo.delete_branch_on_merge),
-      requiredChecks,
+      requiredChecks: rules.requiredChecks,
+      requiredCheckSources: rules.requiredCheckSources,
+      bypassActors: rules.bypassActors,
+      dismissStaleReviews: rules.dismissStaleReviews,
+      environments,
       labelExists,
       canAdminister: repo.permissions?.admin === true,
       canPush: repo.permissions?.push === true,
-      planLimited,
+      planLimited: rules.planLimited,
     };
   }
 
-  /** Required status-check contexts on `branch` from active rulesets plus classic branch
-   *  protection; null when either is unreadable. `planLimited` when the repo's plan has
-   *  neither (private repo on GitHub Free). */
-  private async requiredChecks(
-    branch: string,
-  ): Promise<{ checks: string[] | null; planLimited: boolean }> {
+  /** Branch-rule facts for `branch` from its active rules plus classic protection. Every field is
+   *  null when either is unreadable; `planLimited` when the repo's plan has neither (private repo
+   *  on GitHub Free). Bypass is also null when a ruleset withholds its bypass list. */
+  private async branchRules(branch: string): Promise<BranchRuleFacts> {
     const ref = encodeURIComponent(branch);
+    let rules: GhBranchRule[];
+    let classic: GhProtection | null;
     try {
-      const [rules, classic] = await Promise.all([
-        this.rulesetChecks(ref),
-        this.classicChecks(ref),
-      ]);
-      return { checks: [...new Set([...rules, ...classic])].sort(), planLimited: false };
+      [rules, classic] = await Promise.all([this.activeRules(ref), this.classicProtection(ref)]);
     } catch (e) {
-      return { checks: null, planLimited: isGhPlanLimited(e) };
+      return {
+        requiredChecks: null,
+        requiredCheckSources: null,
+        bypassActors: null,
+        dismissStaleReviews: null,
+        planLimited: isGhPlanLimited(e),
+      };
     }
+    const sources = requiredCheckSources(rules, classic);
+    return {
+      requiredChecks: [...new Set(sources.map((c) => c.context))].sort(),
+      requiredCheckSources: sources,
+      bypassActors: await this.bypassActors(rules, classic),
+      dismissStaleReviews: dismissesStaleReviews(rules, classic),
+      planLimited: false,
+    };
   }
 
-  private async rulesetChecks(ref: string): Promise<string[]> {
-    const rules = JSON.parse(
+  private async activeRules(ref: string): Promise<GhBranchRule[]> {
+    return JSON.parse(
       (await this.run(["api", `repos/${this.slug}/rules/branches/${ref}?per_page=100`])) || "[]",
-    ) as { type?: string; parameters?: { required_status_checks?: { context?: string }[] } }[];
-    return rules
-      .filter((r) => r.type === "required_status_checks")
-      .flatMap((r) => r.parameters?.required_status_checks ?? [])
-      .flatMap((c) => (c.context ? [c.context] : []));
+    ) as GhBranchRule[];
   }
 
-  /** Classic branch-protection contexts; a 404 (branch unprotected) means none. */
-  private async classicChecks(ref: string): Promise<string[]> {
+  /** Classic branch protection; a 404 (branch unprotected) means none. */
+  private async classicProtection(ref: string): Promise<GhProtection | null> {
     try {
-      const out = await this.run([
-        "api",
-        `repos/${this.slug}/branches/${ref}/protection/required_status_checks`,
-      ]);
-      return (JSON.parse(out || "{}") as { contexts?: string[] }).contexts ?? [];
+      const out = await this.run(["api", `repos/${this.slug}/branches/${ref}/protection`]);
+      return JSON.parse(out || "{}") as GhProtection;
     } catch (e) {
-      if (isGhNotFound(e)) return [];
+      if (isGhNotFound(e)) return null;
       throw e;
     }
+  }
+
+  /** Bypass actors of every ruleset behind `rules` plus classic protection; null when any
+   *  ruleset's list is withheld or unreadable. */
+  private async bypassActors(
+    rules: GhBranchRule[],
+    classic: GhProtection | null,
+  ): Promise<string[] | null> {
+    try {
+      const lists = await Promise.all(
+        rulesetIds(rules).map(async (id) =>
+          rulesetBypass(
+            JSON.parse((await this.run(["api", `repos/${this.slug}/rulesets/${id}`])) || "{}"),
+          ),
+        ),
+      );
+      if (lists.some((l) => l === null)) return null;
+      return [...lists.flatMap((l) => l ?? []), ...classicBypass(classic)];
+    } catch {
+      return null; // unreadable ⇒ unknown, never "no bypass"
+    }
+  }
+
+  /** Deployment environments with their branch policy; null when unreadable or too many. */
+  private async environments(): Promise<ForgeEnvironment[] | null> {
+    try {
+      const res = JSON.parse(
+        (await this.run(["api", `repos/${this.slug}/environments?per_page=100`])) || "{}",
+      ) as { total_count?: number; environments?: GhEnvironment[] };
+      const envs = (res.environments ?? []).filter(
+        (e): e is GhEnvironment & { name: string } => typeof e.name === "string",
+      );
+      if ((res.total_count ?? 0) > envs.length) return null;
+      if (envs.filter((e) => basePolicy(e) === null).length > MAX_ENV_POLICY_READS) return null;
+      return await Promise.all(
+        envs.map(async (e) => ({
+          name: e.name,
+          branchPolicy: basePolicy(e) ?? (await this.envPolicies(e.name)),
+        })),
+      );
+    } catch {
+      return null; // unreadable ⇒ unknown
+    }
+  }
+
+  private async envPolicies(name: string): Promise<{ name: string; type: "branch" | "tag" }[]> {
+    const path = `repos/${this.slug}/environments/${encodeURIComponent(name)}/deployment-branch-policies?per_page=100`;
+    return customPolicies(JSON.parse((await this.run(["api", path])) || "{}"));
   }
 
   private async labelExists(label: string): Promise<boolean> {
@@ -3733,14 +3811,19 @@ export class GithubForge implements GitForge {
       target: "branch",
       enforcement: "active",
       conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
-      // Repo admins may bypass, so a release/bot PR whose checks never report can still land.
-      bypass_actors: [{ actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always" }],
+      // Nobody bypasses, admins included (#4595): give release bots an App token so their
+      // checks run instead.
+      bypass_actors: [],
       rules: [
         {
           type: "required_status_checks",
           parameters: {
             strict_required_status_checks_policy: false,
-            required_status_checks: contexts.map((context) => ({ context })),
+            // Pinned to GitHub Actions: no other source can post a passing status of that name.
+            required_status_checks: contexts.map((context) => ({
+              context,
+              integration_id: ACTIONS_APP_ID,
+            })),
           },
         },
       ],

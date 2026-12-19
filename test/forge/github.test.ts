@@ -4289,16 +4289,56 @@ test("GithubForge.repoForgeSettings: flags, rules ∪ classic checks, label, per
       permissions: { admin: false, push: true },
     }),
     "api repos/o/r/rules/branches/trunk?per_page=100": JSON.stringify([
-      { type: "pull_request" },
+      { type: "pull_request", ruleset_id: 7, parameters: { dismiss_stale_reviews_on_push: false } },
       {
         type: "required_status_checks",
-        parameters: { required_status_checks: [{ context: "lint" }, { context: "test" }] },
+        ruleset_id: 7,
+        parameters: {
+          required_status_checks: [{ context: "lint", integration_id: 15368 }, { context: "test" }],
+        },
       },
     ]),
-    "api repos/o/r/branches/trunk/protection/required_status_checks": JSON.stringify({
-      contexts: ["build", "lint"],
+    "api repos/o/r/rulesets/7": JSON.stringify({
+      bypass_actors: [
+        { actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always" },
+        { actor_id: null, actor_type: "OrganizationAdmin" },
+      ],
+    }),
+    "api repos/o/r/branches/trunk/protection": JSON.stringify({
+      enforce_admins: { enabled: false },
+      required_status_checks: {
+        contexts: ["build", "lint"],
+        checks: [
+          { context: "build", app_id: -1 },
+          { context: "lint", app_id: 15368 },
+        ],
+      },
+      required_pull_request_reviews: {
+        dismiss_stale_reviews: true,
+        bypass_pull_request_allowances: { users: [{ login: "alice" }], teams: [], apps: [] },
+      },
     }),
     "api repos/o/r/labels/shepherd%3Aauto": null,
+    "api repos/o/r/environments?per_page=100": JSON.stringify({
+      total_count: 3,
+      environments: [
+        { name: "dev", deployment_branch_policy: null },
+        {
+          name: "prod",
+          deployment_branch_policy: { protected_branches: false, custom_branch_policies: true },
+        },
+        {
+          name: "safe",
+          deployment_branch_policy: { protected_branches: true, custom_branch_policies: false },
+        },
+      ],
+    }),
+    "api repos/o/r/environments/prod/deployment-branch-policies?per_page=100": JSON.stringify({
+      branch_policies: [
+        { name: "trunk", type: "branch" },
+        { name: "v*", type: "tag" },
+      ],
+    }),
   });
   expect(await new GithubForge("o/r", {}, run).repoForgeSettings!("shepherd:auto")).toEqual({
     defaultBranch: "trunk",
@@ -4306,10 +4346,52 @@ test("GithubForge.repoForgeSettings: flags, rules ∪ classic checks, label, per
     autoMergeAllowed: false,
     deleteBranchOnMerge: true,
     requiredChecks: ["build", "lint", "test"],
+    requiredCheckSources: [
+      { context: "lint", appId: 15368 },
+      { context: "test", appId: null },
+      { context: "build", appId: null },
+      { context: "lint", appId: 15368 },
+    ],
+    bypassActors: ["RepositoryRole#5", "OrganizationAdmin", "enforce_admins", "User:alice"],
+    dismissStaleReviews: true,
+    environments: [
+      { name: "dev", branchPolicy: "all" },
+      {
+        name: "prod",
+        branchPolicy: [
+          { name: "trunk", type: "branch" },
+          { name: "v*", type: "tag" },
+        ],
+      },
+      { name: "safe", branchPolicy: "protected" },
+    ],
     labelExists: false,
     canAdminister: false,
     canPush: true,
     planLimited: false,
+  });
+});
+
+test("GithubForge.repoForgeSettings: withheld bypass list or failed env read → null", async () => {
+  const run = async (args: string[]) => {
+    const key = args.join(" ");
+    if (key === "api repos/o/r") return JSON.stringify({ default_branch: "main" });
+    if (key.startsWith("api repos/o/r/rules/"))
+      return JSON.stringify([{ type: "deletion", ruleset_id: 9 }]);
+    if (key === "api repos/o/r/rulesets/9")
+      return JSON.stringify({ current_user_can_bypass: "never" });
+    if (key.includes("/protection"))
+      throw Object.assign(new Error("gh failed"), { stderr: "HTTP 404: Branch not protected" });
+    if (key.includes("/environments"))
+      throw Object.assign(new Error("gh failed"), { stderr: "HTTP 403: Forbidden" });
+    return "{}";
+  };
+  expect(await new GithubForge("o/r", {}, run).repoForgeSettings!("x")).toMatchObject({
+    requiredChecks: [],
+    requiredCheckSources: [],
+    bypassActors: null,
+    dismissStaleReviews: false,
+    environments: null,
   });
 });
 
@@ -4334,6 +4416,9 @@ test("GithubForge.repoForgeSettings: plan 403 on rules → planLimited, checks u
   expect(await new GithubForge("o/r", {}, run).repoForgeSettings!("x")).toMatchObject({
     autoMergeAllowed: false,
     requiredChecks: null,
+    requiredCheckSources: null,
+    bypassActors: null,
+    dismissStaleReviews: null,
     planLimited: true,
   });
 });
@@ -4367,7 +4452,7 @@ test("GithubForge.repoForgeSettings: withheld flags → null, unprotected branch
   const { run } = exactRunner({
     "api repos/o/r": JSON.stringify({ default_branch: "main" }),
     "api repos/o/r/rules/branches/main?per_page=100": "[]",
-    "api repos/o/r/branches/main/protection/required_status_checks": null,
+    "api repos/o/r/branches/main/protection": null,
     "api repos/o/r/labels/x": "{}",
   });
   expect(await new GithubForge("o/r", {}, run).repoForgeSettings!("x")).toMatchObject({
@@ -4375,6 +4460,8 @@ test("GithubForge.repoForgeSettings: withheld flags → null, unprotected branch
     autoMergeAllowed: null,
     deleteBranchOnMerge: null,
     requiredChecks: [],
+    bypassActors: [],
+    dismissStaleReviews: false,
     labelExists: true,
   });
 });
@@ -4421,10 +4508,17 @@ test("GithubForge.createRequiredChecksRuleset: POSTs the ruleset JSON via --inpu
     target: "branch",
     enforcement: "active",
     conditions: { ref_name: { include: ["~DEFAULT_BRANCH"] } },
+    // Nobody bypasses, and only GitHub Actions can report the checks (#4595).
+    bypass_actors: [],
     rules: [
       {
         type: "required_status_checks",
-        parameters: { required_status_checks: [{ context: "lint" }, { context: "test" }] },
+        parameters: {
+          required_status_checks: [
+            { context: "lint", integration_id: 15368 },
+            { context: "test", integration_id: 15368 },
+          ],
+        },
       },
     ],
   });

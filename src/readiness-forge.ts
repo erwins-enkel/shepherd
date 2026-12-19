@@ -5,14 +5,19 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitForge } from "./forge/types";
-import { forgeChecks, deriveRequiredChecks, type ForgeCheckId } from "./readiness-forge-core";
+import {
+  forgeChecks,
+  deriveRequiredChecks,
+  type ForgeCheckId,
+  type WorkflowFile,
+} from "./readiness-forge-core";
 import type { ForgeReadiness } from "./readiness-forge-core";
 
 /** Bound on workflow files read per scan (a repo with more is not the common case). */
 const MAX_WORKFLOWS = 50;
 
-/** Raw text of the repo's `.github/workflows/*.y{a,}ml`; missing dir → []. */
-async function readWorkflows(dir: string): Promise<string[]> {
+/** The repo's `.github/workflows/*.y{a,}ml` (name + raw text); missing dir → []. */
+async function readWorkflows(dir: string): Promise<WorkflowFile[]> {
   const base = join(dir, ".github", "workflows");
   let names: string[];
   try {
@@ -22,12 +27,13 @@ async function readWorkflows(dir: string): Promise<string[]> {
   }
   const files = names
     .filter((n) => n.endsWith(".yml") || n.endsWith(".yaml"))
+    .sort()
     .slice(0, MAX_WORKFLOWS);
   const texts = await Promise.all(
     // best-effort: unreadable workflow ⇒ treated as empty
     files.map((n) => readFile(join(base, n), "utf8").catch(() => "")),
   );
-  return texts.filter(Boolean);
+  return files.flatMap((file, i) => (texts[i] ? [{ file, text: texts[i] }] : []));
 }
 
 type SettingsForge = GitForge & Required<Pick<GitForge, "repoForgeSettings">>;
@@ -52,7 +58,11 @@ export async function forgeReadiness(
     autoLabel,
     checks: forgeChecks(settings, {
       mergeMethod: forge.mergeMethod,
-      derivedChecks: deriveRequiredChecks(workflows, settings.defaultBranch),
+      derivedChecks: deriveRequiredChecks(
+        workflows.map((w) => w.text),
+        settings.defaultBranch,
+      ),
+      workflows,
     }),
   };
 }

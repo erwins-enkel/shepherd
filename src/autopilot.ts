@@ -19,6 +19,7 @@ import { isOperatorAssistant } from "./operator-assistant-core";
 import { isShelved } from "./shelve";
 import { isUsagePaused } from "./schedule-pause";
 import { withTimeout } from "./async";
+import type { CompletionCheck } from "./stop-gate";
 
 /**
  * Agent-facing steer templates. NOT UI chrome — never i18n'd (they are typed into the
@@ -221,6 +222,19 @@ export const EMPTY_COMPLETION_STEER = [
 export const EMPTY_COMPLETION_MESSAGE =
   "Autopilot reported the task complete but produced no changes and no PR — over to you.";
 
+/** Agent-facing steer when a drain session reports complete but no stop-gate pass is recorded on its
+ *  current head (#4584). Typed into the agent PTY, never i18n'd. */
+export const CHECK_PASS_MISSING_STEER = [
+  "You're in autopilot and you reported the task complete, but the repo's check has no recorded pass",
+  "on your current commit. Commit all your work so the working tree is clean, then end your turn:",
+  "Shepherd's stop gate runs the check then. Fix whatever it reports until it passes.",
+].join("\n");
+
+/** Hand-back text when the completion gate finds no check pass on the current head after its one
+ *  re-prompt (#4584). Plain English, like EMPTY_COMPLETION_MESSAGE. */
+export const CHECK_PASS_MISSING_MESSAGE =
+  "Autopilot reported the task complete, but no passing check is recorded on the current head — over to you.";
+
 /** Steers autopilot will only consider for these block shapes. menu/stall always surface. */
 const STEERABLE_SHAPES = new Set(["awaiting-input", "yes-no"]);
 
@@ -269,6 +283,9 @@ export interface AutopilotDeps {
    *  base (no LLM, no fetch). Paired with hasPr to answer "did anything happen" before autopilot
    *  accepts a `complete` verdict for a drain session. */
   hasDiff: (id: string) => Promise<boolean>;
+  /** #4584: whether the session's check has a recorded pass on its current head
+   *  (StopGateService.completionCheck). `none` = no check applies. Omitted → `none`. */
+  checkPass?: (id: string) => Promise<CompletionCheck>;
   /** Register a lightweight (local) session's pseudo-PR server-side. Replaces the forge-mode
    *  open-a-PR steer for a `lightweight` repo: the agent has no `gh`, so the deliberate
    *  completion barrier runs here instead of being typed into the PTY. Best-effort — the
@@ -371,6 +388,7 @@ const GUARD_PAUSE_MESSAGES: ReadonlySet<string> = new Set([
   REBASE_CAP_MESSAGE,
   NUDGE_STALL_MESSAGE,
   EMPTY_COMPLETION_MESSAGE,
+  CHECK_PASS_MISSING_MESSAGE,
   AUTH_FAIL_MESSAGE,
 ]);
 
@@ -533,24 +551,25 @@ export class AutopilotService {
 
   /** Accept (or gate) a `complete` verdict. Pre-completion verification gate (#1009): for a
    *  DRAIN/auto session with no PR, verify deterministically (no LLM) that something happened — a
-   *  committed diff — before marking done; on empty, re-prompt once then route to needs-human.
+   *  committed diff — and (#4584) that the repo's check has a recorded pass on the current head,
+   *  before marking done; on a miss, re-prompt once then route to needs-human.
    *  Attended sessions are exempt: a non-code `complete` (issue creation / one-off answer) is
    *  legitimate there and must not be false-flagged, so they complete unconditionally. So do
    *  landingRepair sessions (as in handleFinished): they push straight to their base (the PR's
    *  head branch), so diff-vs-base is empty by design and they never open a PR. */
   private async verifyAndComplete(s: Session, summary: string): Promise<void> {
     if (s.auto && !s.landingRepair && !this.deps.hasPr(s.id)) {
-      const empty = !(await this.deps.hasDiff(s.id));
-      // hasDiff is async — re-read the session and PR state after the await (it may have been
-      // archived / toggled off, or a PR may have appeared during the await).
+      const gate = await this.completionGate(s.id);
+      // The gate awaits — re-read the session and PR state after it (it may have been archived /
+      // toggled off, or a PR may have appeared during the await).
       const cur = this.deps.store.get(s.id);
       if (!cur || cur.status === "archived") return;
-      // Re-derive empty/PR on the fresh row rather than reusing eligible(): a full-auto session
-      // stays eligible past PR-open, so eligible() would not stand it down here — we want a PR that
+      // Re-derive PR on the fresh row rather than reusing eligible(): a full-auto session stays
+      // eligible past PR-open, so eligible() would not stand it down here — we want a PR that
       // appeared during the await to fall through to markComplete. Don't "simplify" this to
       // eligible() without accounting for that fullAuto interaction (it would change behavior).
-      if (empty && !this.deps.hasPr(cur.id)) {
-        await this.handleEmptyCompletion(cur);
+      if (gate && !this.deps.hasPr(cur.id)) {
+        await this.repromptOrHandBack(cur, gate.steer, gate.message);
         return;
       }
       this.markComplete(cur, summary);
@@ -559,17 +578,27 @@ export class AutopilotService {
     this.markComplete(s, summary);
   }
 
-  /** Empty-completion handler (#1009): the session reported complete with no diff and no PR. Re-prompt
-   *  the agent exactly once (bounded by the persisted completionRepromptCount), then hand it to a
-   *  human rather than silently filing it as done. */
-  private async handleEmptyCompletion(s: Session): Promise<void> {
+  /** What blocks an auto session's no-PR completion, or null: no committed diff (#1009), else no
+   *  recorded check pass on the current head (#4584). */
+  private async completionGate(id: string): Promise<{ steer: string; message: string } | null> {
+    if (!(await this.deps.hasDiff(id)))
+      return { steer: EMPTY_COMPLETION_STEER, message: EMPTY_COMPLETION_MESSAGE };
+    if ((await this.deps.checkPass?.(id)) === "missing")
+      return { steer: CHECK_PASS_MISSING_STEER, message: CHECK_PASS_MISSING_MESSAGE };
+    return null;
+  }
+
+  /** Blocked-completion handler (#1009, #4584): the session reported complete but a completion gate
+   *  failed. Re-prompt the agent exactly once (bounded by the persisted completionRepromptCount,
+   *  shared by both gates), then hand it to a human rather than silently filing it as done. */
+  private async repromptOrHandBack(s: Session, steer: string, message: string): Promise<void> {
     if (this.deps.capacity && !(await this.deps.capacity(s))) return;
     if (s.completionRepromptCount >= 1) {
-      this.pause(s, EMPTY_COMPLETION_MESSAGE); // re-prompt already spent → needs-human
+      this.pause(s, message); // re-prompt already spent → needs-human
       return;
     }
     this.deps.store.setAutopilotState(s.id, { completionReprompt: s.completionRepromptCount + 1 });
-    await this.driveSteer(s, EMPTY_COMPLETION_STEER);
+    await this.driveSteer(s, steer);
   }
 
   /** Send `text` into the session, resuming an exited pane first (shared with the plan gate via

@@ -3417,6 +3417,8 @@ const autopilot = new AutopilotService({
       return true;
     }
   },
+  // #4584: a recorded stop-gate pass on the current head (fails open on a lookup error, logged).
+  checkPass: (id) => stopGate.completionCheck(id),
   prGit: (id) => prPoller.snapshot()[id] ?? null,
   fullAuto: (id) => {
     const s = store.get(id);

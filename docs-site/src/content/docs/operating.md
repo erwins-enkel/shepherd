@@ -783,6 +783,14 @@ spawn or resume.
   the count.
 - If Shepherd can't be reached, the Stop is let through.
 
+**Completion.** When an autopilot drain session reports its task complete
+without a PR, Shepherd also wants a passing check on the current commit, run
+on a clean working tree with the current check command
+([#4584](https://github.com/erwins-enkel/shepherd/issues/4584)). Without one,
+it asks the agent once to commit and let the check run, then hands the session
+back to you. If Shepherd can't look up the pass, it logs that and lets the
+session complete.
+
 Claude spawns only — Codex sessions have no Stop hook.
 
 ## Auto-merge without PR CI

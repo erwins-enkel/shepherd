@@ -5652,6 +5652,31 @@ test("composeSystemPrompt: the self-review treatment drops both ritual clauses, 
   expect(composeSystemPrompt(true, { selfReviewAblated: false })).toBe(control);
 });
 
+// #4581: the boosters bake-in left the self-review experiment alone — its sentences and its arm
+// split stay byte-identical.
+test("self-review: the experiment's sentences and arm assignment are pinned", () => {
+  const autopilotSentence =
+    "Then self-review the diff you produced — read your own changes for bugs, security issues, " +
+    "and quality defects and fix what you find BEFORE opening the PR; keep this to the code you " +
+    "changed, do not expand scope or add unrequested improvements. ";
+  const planGoSentence =
+    "Then self-review the diff you produced — read your own changes for bugs, security issues, " +
+    "and quality defects and fix what you find before opening the PR; keep this to the code you " +
+    "changed, do not expand scope. ";
+  expect(composeSystemPrompt(true)).toContain(autopilotSentence);
+  expect(composeSystemPrompt(true, { selfReviewAblated: true })).not.toContain(autopilotSentence);
+  expect(planGoSteer(false)).toContain(planGoSentence);
+  expect(planGoSteer(false, undefined, undefined, { selfReviewAblated: true })).not.toContain(
+    planGoSentence,
+  );
+  expect(["pin-a", "pin-b", "pin-c", "pin-d"].map((id) => armFor(id, "self-review"))).toEqual([
+    "control",
+    "control",
+    "treatment",
+    "control",
+  ]);
+});
+
 test("create enrolls a fresh claude spawn and assembles the prompt for its arm", async () => {
   const store = new SessionStore(":memory:");
   store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify(["self-review"]));

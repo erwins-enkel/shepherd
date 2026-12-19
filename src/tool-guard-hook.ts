@@ -20,12 +20,12 @@ const HEAVY_SLOT_RUNNER = resolve(import.meta.dir, "..", "scripts", "heavy-slot.
 /** Interpreter for the guard: the REALPATH of the node binary Shepherd already resolved. It must be
  *  the realpath, because that (via its bin dir) is what `nodeToolchainFlags` binds into the
  *  membrane — a symlink under a tmpfs'd `$HOME` would not resolve inside the sandbox. */
-function toolGuardInterpreter(): string {
+export function toolGuardInterpreter(): string {
   return safeRealpath(config.nodeBin);
 }
 
 /** Single-quote a path for the hook's shell command (paths may contain spaces). */
-function shellQuote(path: string): string {
+export function shellQuote(path: string): string {
   return `'${path.replaceAll("'", `'\\''`)}'`;
 }
 

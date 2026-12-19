@@ -8851,6 +8851,13 @@ components:
           type:
             - string
             - "null"
+        checkCommand:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+          description: >-
+            Stop gate (#4583): the check an unattended (autopilot) Claude session must pass before it may stop. Trimmed; empty or null clears it, and the gate then falls back to the worktree's scripts/check.sh when present. Machine-local, never written to the repo config file.
         defaultTaskInstanceId:
           type: [string, "null"]
           description: Preferred configured remote instance UUID for New Task on this Shepherd. Null clears the preference.
@@ -9128,6 +9135,13 @@ components:
           type:
             - string
             - "null"
+        checkCommand:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+          description: >-
+            Stop gate (#4583): the check an unattended (autopilot) Claude session must pass before it may stop. Trimmed; empty or null clears it, and the gate then falls back to the worktree's scripts/check.sh when present. Machine-local, never written to the repo config file.
         defaultTaskInstanceId:
           type: [string, "null"]
           description: Preferred configured remote instance UUID for New Task on this Shepherd. Null clears the preference.
@@ -10488,6 +10502,13 @@ components:
           type:
             - string
             - "null"
+        checkCommand:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+          description: >-
+            Stop gate (#4583): the check an unattended (autopilot) Claude session must pass before it may stop. Trimmed; empty or null clears it, and the gate then falls back to the worktree's scripts/check.sh when present. Machine-local, never written to the repo config file.
         defaultTaskInstanceId:
           type: [string, "null"]
           description: Preferred configured remote instance UUID for New Task on this Shepherd. Null clears the preference.

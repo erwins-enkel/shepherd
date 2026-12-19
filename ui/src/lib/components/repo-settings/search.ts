@@ -188,6 +188,12 @@ export function repoSettingsSearchEntries(showTaskMachine = false): RepoSettings
       name: m.automation_autopilot_name(),
       description: m.automation_autopilot_desc(),
     },
+    {
+      section: "start",
+      field: "checkCommand",
+      name: m.reposettings_checkcommand_name(),
+      description: m.reposettings_checkcommand_desc(),
+    },
     { section: "schedules", field: "schedules", name: m.schedules_title(), description: "" },
     {
       section: "review",

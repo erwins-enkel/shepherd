@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { SessionStore } from "../src/store";
 import { HeavySlotService } from "../src/heavy-slot";
-import { EXIT_QUEUED, commandFrom, ingressConfig, main } from "../scripts/heavy-slot.mjs";
+import { EXIT_QUEUED, commandFrom, ingressConfig, main, waitFrom } from "../scripts/heavy-slot.mjs";
 import type { Session } from "../src/types";
 
 // The heavy-check runner (scripts/heavy-slot.mjs, #3181) as real subprocesses against a real
@@ -130,6 +130,30 @@ describe("heavy-slot runner", () => {
       header: ["x-shepherd-ingress-key", "k1"],
     });
     expect(ingressConfig({ SHEPHERD_SESSION_ID: "abc" })).toBeNull();
+    expect(
+      ingressConfig(
+        {
+          SHEPHERD_AGENT_API_URL: "http://127.0.0.1:7331/",
+          SHEPHERD_SESSION_ID: "abc",
+          SHEPHERD_INGRESS_HEADER_FILE: "/h",
+        },
+        () => "x-shepherd-ingress-key: k1\n",
+        "stop-gate",
+      )?.endpoint,
+    ).toBe("http://127.0.0.1:7331/api/sessions/abc/stop-gate");
+  });
+
+  test("--wait-ms is parsed, bounded and stripped (#4583)", async () => {
+    expect(waitFrom(["--", "x"])).toEqual({ waitMs: undefined, rest: ["--", "x"] });
+    expect(waitFrom(["--wait-ms", "240000", "--", "x"])).toEqual({
+      waitMs: 240_000,
+      rest: ["--", "x"],
+    });
+    expect(waitFrom(["--wait-ms", "-1", "--", "x"])).toBeNull();
+    expect(waitFrom(["--wait-ms", "600001", "--", "x"])).toBeNull();
+    expect(waitFrom(["--wait-ms", "abc", "--", "x"])).toBeNull();
+    expect(await main(["--wait-ms", "nope", "--", "true"], {})).toBe(2);
+    expect(await main(["--wait-ms", "1000", "--", "true"], {})).toBe(0);
   });
 
   test.skipIf(process.platform !== "linux")(

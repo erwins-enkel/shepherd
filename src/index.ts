@@ -181,6 +181,7 @@ import { attachMergeSteer } from "./merge-steer";
 import { CiRestartHolds } from "./ci-restart-hold";
 import { CiStartupFailureService } from "./ci-startup-failure";
 import { createRateLimitSteer } from "./rate-limit-steer";
+import { StopGateService } from "./stop-gate";
 import { HeavySlotService } from "./heavy-slot";
 import { recordHeavyPeak, resolveHeavySlotConfig, writeHeavyListFile } from "./heavy-slot-apply";
 import { HEAVY_SLOT_SETTING, storedHeavySlotSettings } from "./heavy-slot-settings";
@@ -2877,6 +2878,8 @@ const heavySlot = new HeavySlotService({
 });
 writeHeavyListFile(storedHeavySlotSettings(store.getSetting(HEAVY_SLOT_SETTING)));
 void heavySlot.start();
+// #4583: the stop gate's per-session decision state (the hook runs the check in the membrane).
+const stopGate = new StopGateService({ store });
 
 // Reduced-push "ready-after-5s" evaluator (#896): while reducedPushMode is on, fire the
 // `ready` push once a session holds the ready set for ≥5s (with warm-up + seed-on-arm guard).
@@ -5078,6 +5081,7 @@ const appDeps: AppDeps = {
   autoMerge: { snapshot: () => autoMerge.snapshot() },
   reviewFeedback,
   heavySlot,
+  stopGate,
   holds: { snapshot: () => holdService.snapshot() },
   // Read the source session's recent terminal history off its live pane and hand it to a
   // transient second agent for a next-prompt recommendation. The menu offers this on every

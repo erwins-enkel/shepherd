@@ -3792,6 +3792,7 @@ export type RepoConfigPatch = Partial<
     | "pinned"
     | "previewStartScript"
     | "previewStartCommand"
+    | "checkCommand"
     | "previewOpenMode"
     | "defaultTaskInstanceId"
     | "reviewFeedbackMode"

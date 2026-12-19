@@ -862,6 +862,19 @@ describe("runtime resource settings", () => {
   });
 });
 
+test("a runner's waitMs holds its place past a shorter waitMinutes (#4583)", async () => {
+  const h = harness({ waitMinutes: 0 });
+  await h.svc.start();
+  await h.svc.acquire("s1", "vitest run", "/wt/s1");
+  const queued = await h.svc.acquire("s2", "scripts/check.sh", "/wt/s2", true, 240_000);
+  expect(queued).toMatchObject({ decision: "queued", waitUntil: 1_240_000 });
+  await h.svc.finish("s1", "j1", 0);
+  expect(h.steers).toEqual([]);
+  expect(await h.svc.acquire("s2", "scripts/check.sh", "/wt/s2", true, 240_000)).toMatchObject({
+    decision: "run",
+  });
+});
+
 test("older runners still get a steer when bounded waiting is configured", async () => {
   const h = harness({ waitMinutes: 2 });
   await h.svc.start();

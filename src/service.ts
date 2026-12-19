@@ -147,6 +147,8 @@ import {
 } from "./prompt-experiments";
 import { readCodexExtensions, skillNameFrom, type CodexExtensions } from "./commands";
 import { buildToolGuardFragment, toolGuardMembranePaths } from "./tool-guard-hook";
+import { isMergeTrainDriver } from "./stop-gate";
+import { buildStopGateFragment, stopGateMembranePaths, stopGateWanted } from "./stop-gate-hook";
 import {
   AGENT_SKILL_NAMES,
   AGENT_SKILLS_DIR,
@@ -1027,6 +1029,9 @@ function overlayPermissions(
  * — set for a merge train driver and the Operator Assistant, whose permissions stay its own.
  * Independent of `trimBuiltinTools`.
  *
+ * `stopGate` (#4583) adds the stop gate's `Stop` command hook (buildStopGateFragment), concatenated
+ * after the ingest's http `Stop` entry when both ride. Absent → no such hook.
+ *
  * `assistantView` (the Operator Assistant only, #3161 — see buildAssistantViewHookFragment) adds
  * its `UserPromptSubmit` hook to the same `hooks` object. Independent of `hooksIngest`: it is how
  * the operator's view reaches the model, not telemetry. Absent → no such key.
@@ -1045,6 +1050,8 @@ export function spawnSettingsOverlay(
     mergeAllowed?: boolean;
     /** Trimmed built-ins the session's task needs back ({@link builtinToolsNeededBy}). */
     builtinToolsNeeded?: readonly string[];
+    /** The stop gate's `Stop` command hook (#4583; see stopGateWanted). */
+    stopGate?: boolean;
   } = {},
 ): string {
   const settings: Record<string, unknown> = {
@@ -1059,20 +1066,7 @@ export function spawnSettingsOverlay(
   if (opts.disableSkills && opts.disableSkills.length > 0) {
     settings.skillOverrides = Object.fromEntries(opts.disableSkills.map((name) => [name, "off"]));
   }
-  // The guard owns `PreToolUse(Bash)`; the ingest hooks own the lifecycle events plus
-  // `PreToolUse(AskUserQuestion)` (#3165); the assistant's view hook owns `UserPromptSubmit`.
-  // Merged key-wise, with the one shared key — `PreToolUse` — concatenated so neither matcher
-  // entry overwrites the other.
-  const guard = buildToolGuardFragment({ ciWatchAllowed: opts.ciWatchAllowed });
-  const ingest = config.hooksIngest && opts.hooks ? buildHooksFragment(opts.hooks) : {};
-  const hooks: Record<string, unknown> = {
-    ...guard,
-    ...ingest,
-    ...(opts.assistantView ? buildAssistantViewHookFragment(opts.assistantView) : {}),
-  };
-  if (guard.PreToolUse && ingest.PreToolUse) {
-    hooks.PreToolUse = [...(guard.PreToolUse as unknown[]), ...(ingest.PreToolUse as unknown[])];
-  }
+  const hooks = overlayHooks(opts);
   if (Object.keys(hooks).length > 0) settings.hooks = hooks;
   const permissions = overlayPermissions(
     opts.permissions,
@@ -1090,6 +1084,38 @@ export function spawnSettingsOverlay(
   // returns {} so the JSON is byte-for-byte identical to before (see spawn-auth).
   Object.assign(settings, apiKeySettingsFragment());
   return JSON.stringify(settings);
+}
+
+/**
+ * The overlay's merged `hooks` object. The guard owns `PreToolUse(Bash)`; the ingest hooks own the
+ * lifecycle events plus `PreToolUse(AskUserQuestion)` (#3165); the assistant's view hook owns
+ * `UserPromptSubmit`; the stop gate (#4583) adds a `Stop` command hook. Merged key-wise, with the
+ * shared keys — `PreToolUse`, and `Stop` when the gate rides — concatenated so no entry overwrites
+ * another.
+ */
+function overlayHooks(opts: {
+  ciWatchAllowed?: boolean;
+  hooks?: HookTarget;
+  assistantView?: HookTarget;
+  stopGate?: boolean;
+}): Record<string, unknown> {
+  const guard = buildToolGuardFragment({ ciWatchAllowed: opts.ciWatchAllowed });
+  const ingest = config.hooksIngest && opts.hooks ? buildHooksFragment(opts.hooks) : {};
+  const hooks: Record<string, unknown> = {
+    ...guard,
+    ...ingest,
+    ...(opts.assistantView ? buildAssistantViewHookFragment(opts.assistantView) : {}),
+  };
+  if (guard.PreToolUse && ingest.PreToolUse) {
+    hooks.PreToolUse = [...(guard.PreToolUse as unknown[]), ...(ingest.PreToolUse as unknown[])];
+  }
+  if (opts.stopGate) {
+    hooks.Stop = [
+      ...((ingest.Stop as unknown[] | undefined) ?? []),
+      ...buildStopGateFragment().Stop,
+    ];
+  }
+  return hooks;
 }
 
 /**
@@ -1614,12 +1640,6 @@ const LANDING_REPAIR_CI_NOTICE =
 function ciWaitNotice(opts: { mergeTrain?: boolean; landingRepair?: boolean }): string {
   if (opts.mergeTrain) return MERGE_TRAIN_CI_NOTICE;
   return opts.landingRepair ? LANDING_REPAIR_CI_NOTICE : CI_WAIT_NOTICE;
-}
-
-/** Was this session launched as a merge train? Decides the CI watch and merge-deny (#4578)
- *  exemptions on spawn and resume. */
-function isMergeTrainDriver(s: { mergeTrainPrs?: number[] | null }): boolean {
-  return (s.mergeTrainPrs?.length ?? 0) > 0;
 }
 
 /**
@@ -4691,7 +4711,14 @@ export class SessionService {
           // #2002: the PreToolUse guard script must exist INSIDE the membrane — the standing
           // notices it replaces are dropped host-side, so a missing bind would leave a sandboxed
           // session with neither. Empty when the guard is off.
-          agentSupportPaths: [...toolGuardMembranePaths(), ...agentSkillsMembranePaths()],
+          // #4583: the stop gate's hook script + the heavy-check runner it imports (deduped).
+          agentSupportPaths: [
+            ...new Set([
+              ...toolGuardMembranePaths(),
+              ...stopGateMembranePaths(),
+              ...agentSkillsMembranePaths(),
+            ]),
+          ],
           // This session's Browser Attach config only (single-file RO bind); null otherwise.
           browserConfigFile,
           // This session's own ingress spawn files only (#3337) — read by claude at startup.
@@ -5660,6 +5687,7 @@ export class SessionService {
     trim: Awaited<ReturnType<typeof trimDecision>>,
     baseUrl: string,
     profile: SandboxProfile,
+    worktreePath: string,
   ): Promise<string[]> {
     const repoConfig = this.deps.store.getRepoConfig(input.repoPath);
     this.spawnConnectorStamp.set(sessionId, repoConfig.claudeAiConnectorsEnabled);
@@ -5735,6 +5763,7 @@ export class SessionService {
           ciWatchAllowed: isMergeTrainDriver(input),
           mergeAllowed: isMergeTrainDriver(input),
           builtinToolsNeeded: builtinToolsNeededBy(input.prompt),
+          stopGate: await stopGateWanted(input, repoConfig.checkCommand, worktreePath),
         },
         caps,
       )),
@@ -5866,7 +5895,8 @@ export class SessionService {
 
   private async buildClaudeResumeArgv(s: Session, trim: TrimDecision): Promise<string[]> {
     const baseUrl = this.resolveSpawnBaseUrl(s.sandboxApplied ?? undefined, s.repoPath);
-    const connectors = this.deps.store.getRepoConfig(s.repoPath).claudeAiConnectorsEnabled;
+    const repoConfig = this.deps.store.getRepoConfig(s.repoPath);
+    const connectors = repoConfig.claudeAiConnectorsEnabled;
     this.spawnConnectorStamp.set(s.id, connectors);
     const caps = sessionCapabilities(this.deps, s.id);
     const argv = [
@@ -5891,6 +5921,7 @@ export class SessionService {
           ciWatchAllowed: isMergeTrainDriver(s),
           mergeAllowed: isMergeTrainDriver(s),
           builtinToolsNeeded: sessionBuiltinToolsNeeded(s),
+          stopGate: await stopGateWanted(s, repoConfig.checkCommand, s.worktreePath),
         },
         caps,
       )),
@@ -6523,6 +6554,7 @@ export class SessionService {
             trim,
             baseUrl,
             resolveProfile(profileOverride, repoConfig.sandboxProfile, this.defaultProfile),
+            wt.worktreePath,
           );
     return {
       launchIdentity:

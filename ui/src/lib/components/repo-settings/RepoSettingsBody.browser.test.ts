@@ -252,6 +252,41 @@ describe("RepoSettingsBody — backlog settings while an epic leads (#4103)", ()
   });
 });
 
+describe("RepoSettingsBody — stop gate check (#4583)", () => {
+  const REPO = "/tmp/repo";
+  const input = () =>
+    document.querySelector<HTMLInputElement>('[data-field="checkCommand"] input.check-command');
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    repoConfig.checkCommand = {};
+  });
+
+  it("shows the stored command and commits an edit or a clear on blur", async () => {
+    repoConfig.checkCommand = { [REPO]: "make check" };
+    const set = vi.spyOn(repoConfig, "setCheckCommand").mockImplementation(async (_r, v) => {
+      repoConfig.checkCommand = { [REPO]: v.trim() || null };
+    });
+    await mount("start", { repoPath: REPO });
+    await expect.poll(() => input()?.value).toBe("make check");
+    expect(input()!.placeholder).toBe("scripts/check.sh");
+    await expect.element(page.getByText(m.reposettings_checkcommand_hint())).toBeVisible();
+
+    input()!.focus();
+    input()!.value = "bun run check";
+    input()!.dispatchEvent(new Event("input", { bubbles: true }));
+    input()!.blur();
+    await expect.poll(() => set.mock.calls.at(-1)).toEqual([REPO, "bun run check"]);
+
+    input()!.focus();
+    input()!.value = "";
+    input()!.dispatchEvent(new Event("input", { bubbles: true }));
+    input()!.blur();
+    await expect.poll(() => set.mock.calls.at(-1)).toEqual([REPO, ""]);
+    await expect.poll(() => input()?.value).toBe("");
+  });
+});
+
 describe("RepoSettingsBody — Open shared browser", () => {
   const REPO = "/tmp/repo";
   const openButton = () => page.getByRole("button", { name: m.automation_shared_browser_open() });

@@ -55,7 +55,11 @@ export function commandFrom(argv) {
  * The agent-ingress endpoint and key header for this session, or null when this process does not
  * run inside a Shepherd session (or its key file is unreadable).
  */
-export function ingressConfig(env, readFile = (p) => readFileSync(p, "utf8")) {
+export function ingressConfig(
+  env,
+  readFile = (p) => readFileSync(p, "utf8"),
+  route = "heavy-slot",
+) {
   const base = env.SHEPHERD_AGENT_API_URL;
   const id = env.SHEPHERD_SESSION_ID;
   const headerFile = env.SHEPHERD_INGRESS_HEADER_FILE;
@@ -77,7 +81,7 @@ export function ingressConfig(env, readFile = (p) => readFileSync(p, "utf8")) {
       id.includes("\0")
     )
       return null;
-    url.pathname = `/api/sessions/${encodeURIComponent(id)}/heavy-slot`;
+    url.pathname = `/api/sessions/${encodeURIComponent(id)}/${route}`;
 
     // The file carries this session's auth header. Outside loopback/the sandbox host gateway,
     // require the exact origin pinned by the server alongside its selected agent API URL (same
@@ -166,16 +170,34 @@ function run(
   });
 }
 
+/** Most a caller may ask the server to hold a queued place for the runner (`--wait-ms`). */
+export const MAX_WAIT_MS = 600_000;
+
+/**
+ * Strip an optional leading `--wait-ms <n>` (the stop gate, #4583: wait for the slot instead of
+ * leaving the queue to a later steer). Returns the wait and the remaining argv; null on a bad value.
+ */
+export function waitFrom(argv) {
+  if (argv[0] !== "--wait-ms") return { waitMs: undefined, rest: argv };
+  const n = Number(argv[1]);
+  if (!Number.isInteger(n) || n < 0 || n > MAX_WAIT_MS) return null;
+  return { waitMs: n, rest: argv.slice(2) };
+}
+
 /** The whole runner; returns the exit code. Exported for the test's in-process seams. */
-export async function main(argv = process.argv.slice(2), env = process.env) {
+export async function main(rawArgv = process.argv.slice(2), env = process.env) {
+  const wait = waitFrom(rawArgv);
+  const argv = wait?.rest ?? [];
   const shellCommand = commandFrom(argv);
   const direct =
     argv[0] === "--exec" &&
     argv.length >= 2 &&
     argv[1].length > 0 &&
     argv.every((arg) => typeof arg === "string" && !arg.includes("\0"));
-  if (!shellCommand && !direct) {
-    process.stderr.write("usage: heavy-slot.mjs -- '<command>' | --exec <executable> [args…]\n");
+  if (!wait || (!shellCommand && !direct)) {
+    process.stderr.write(
+      "usage: heavy-slot.mjs [--wait-ms <n>] -- '<command>' | --exec <executable> [args…]\n",
+    );
     return 2;
   }
   // Only the Guard's single-command mode interprets Bash syntax. Direct argv is never rebuilt
@@ -196,7 +218,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   try {
     answer = await post(
       cfg,
-      { op: "acquire", command, cwd: process.cwd(), canWait: true },
+      { op: "acquire", command, cwd: process.cwd(), canWait: true, waitMs: wait.waitMs },
       ACQUIRE_TIMEOUT_MS,
     );
   } catch (err) {
@@ -217,7 +239,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     try {
       answer = await post(
         cfg,
-        { op: "acquire", command, cwd: process.cwd(), canWait: true },
+        { op: "acquire", command, cwd: process.cwd(), canWait: true, waitMs: wait.waitMs },
         ACQUIRE_TIMEOUT_MS,
       );
     } catch {

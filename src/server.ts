@@ -933,6 +933,8 @@ export interface AppDeps {
     PostgresService,
     "applySettings" | "request" | "reset" | "sessionStatus" | "settings" | "promote"
   >;
+  /** Stop gate (#4583): the Stop hook's `begin`/`report`; absent → the hook fails open. */
+  stopGate?: Pick<import("./stop-gate").StopGateService, "begin" | "report">;
   /** Host-wide heavy-check slot (#3181); absent → `/api/heavy-slot` reports it switched off. */
   heavySlot?: HeavySlotSource &
     Partial<
@@ -4214,6 +4216,7 @@ type RepoCfgBody = {
   repoMode?: unknown;
   previewStartScript?: unknown;
   previewStartCommand?: unknown;
+  checkCommand?: unknown;
   previewOpenMode?: unknown;
   defaultTaskInstanceId?: unknown;
   reviewFeedbackMode?: unknown;
@@ -4253,6 +4256,7 @@ type RepoCfgScalars = {
   repoMode?: "forge" | "lightweight";
   previewStartScript?: string | null;
   previewStartCommand?: string | null;
+  checkCommand?: string | null;
   previewOpenMode?: "ask" | "inline" | "tab";
   defaultTaskInstanceId?: string | null;
   reviewFeedbackMode?: ReviewFeedbackMode;
@@ -4289,6 +4293,17 @@ function parseRepoSkillAllowlist(v: unknown): unknown {
   return r.ok ? r.value : { error: r.error };
 }
 
+/** Longest stop-gate check command (#4583) a repo may store. */
+const CHECK_COMMAND_MAX = 2000;
+
+/** The stop-gate `checkCommand` (#4583): trimmed, empty → null (falls back to scripts/check.sh). */
+function parseCheckCommand(v: unknown): string | null | { error: string } {
+  const out = parseNullableString(v);
+  if (typeof out === "string" && (out.length > CHECK_COMMAND_MAX || out.includes("\0")))
+    return { error: `checkCommand must be at most ${CHECK_COMMAND_MAX} characters` };
+  return out;
+}
+
 function parseNullableString(v: unknown): string | null | { error: string } {
   if (v === null) return null;
   if (typeof v !== "string") return { error: "field must be a string or null" };
@@ -4321,6 +4336,7 @@ const REPO_CFG_SCALAR_PARSERS: readonly [keyof RepoCfgScalars, (v: unknown) => u
   ["repoMode", parseRepoMode],
   ["previewStartScript", parseNullableString],
   ["previewStartCommand", parseNullableString],
+  ["checkCommand", parseCheckCommand],
   ["previewOpenMode", parsePreviewOpenMode],
   [
     "defaultTaskInstanceId",
@@ -4395,6 +4411,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
       repoMode?: "forge" | "lightweight";
       previewStartScript?: string | null;
       previewStartCommand?: string | null;
+      checkCommand?: string | null;
       previewOpenMode?: "ask" | "inline" | "tab";
       defaultTaskInstanceId?: string | null;
       reviewFeedbackMode?: ReviewFeedbackMode;
@@ -4440,6 +4457,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     repoMode,
     previewStartScript,
     previewStartCommand,
+    checkCommand,
     previewOpenMode,
     defaultTaskInstanceId,
     reviewFeedbackMode,
@@ -4455,7 +4473,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     return json(
       {
         error:
-          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
+          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, checkCommand, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
       },
       400,
     );
@@ -4502,6 +4520,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     repoMode,
     previewStartScript,
     previewStartCommand,
+    checkCommand,
     previewOpenMode,
     defaultTaskInstanceId,
     reviewFeedbackMode,
@@ -8777,6 +8796,11 @@ function boundedString(v: unknown, max: number): string | null {
   return typeof v === "string" && v.length > 0 && v.length <= max ? v : null;
 }
 
+/** The runner's optional `waitMs` (#4583): an integer in 0–600000, anything else → 0. */
+function heavyWaitMs(v: unknown): number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 600_000 ? v : 0;
+}
+
 type HeavySlotDeps = Pick<
   import("./heavy-slot").HeavySlotService,
   "acquire" | "acquireOperator" | "started" | "finish"
@@ -8795,7 +8819,7 @@ const HEAVY_SLOT_OPS: Record<
     const out =
       id === OPERATOR_HOLDER
         ? await slot.acquireOperator(command, cwd)
-        : await slot.acquire(id, command, cwd, body.canWait === true);
+        : await slot.acquire(id, command, cwd, body.canWait === true, heavyWaitMs(body.waitMs));
     return out ? json(out) : json({ error: "not found" }, 404);
   },
   async started(slot, id, body) {
@@ -8851,6 +8875,31 @@ function runHeavySlotOp(
   const op = typeof body.op === "string" && Object.hasOwn(HEAVY_SLOT_OPS, body.op) ? body.op : null;
   if (!op) return json({ error: "op must be acquire, started, bind or finished" }, 400);
   return HEAVY_SLOT_OPS[op]!(slot, id, body);
+}
+
+// POST /api/sessions/:id/stop-gate — the Stop hook (scripts/stop-gate.mjs, #4583). `op: "begin"`
+// asks whether to run the repo's check now; `op: "report"` hands back the result of a run `begin`
+// started. Reached through the agent ingress (allowlisted, per-session key); no service → 503,
+// which the hook treats as fail-open (Stop allowed).
+async function handleSessionStopGate({ req, parts, deps }: Ctx): Promise<Response | null> {
+  if (!(req.method === "POST" && parts[2] && parts[3] === "stop-gate" && !parts[4])) return null;
+  if (!deps.stopGate) return json({ error: "stop gate unavailable" }, 503);
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const id = parts[2];
+  if (body.op === "begin") {
+    const out = await deps.stopGate.begin(id);
+    return out ? json(out) : json({ error: "not found" }, 404);
+  }
+  if (body.op === "report") {
+    const outcome = boundedString(body.outcome, 200);
+    const tail = typeof body.tail === "string" ? body.tail.slice(-20_000) : "";
+    if (typeof body.passed !== "boolean" || !outcome)
+      return json({ error: "report needs a boolean passed and an outcome" }, 400);
+    const out = deps.stopGate.report(id, { passed: body.passed, outcome, tail });
+    return out ? json(out) : json({ error: "no run pending" }, 409);
+  }
+  return json({ error: "op must be begin or report" }, 400);
 }
 
 async function handleResearchReportIssue({ req, parts, deps, agentIngress }: Ctx) {
@@ -11069,6 +11118,7 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handleSessionRename,
     handleResearchReportIssue,
     handleSessionHeavySlot,
+    handleSessionStopGate,
     handleSessionResume,
     handleSessionArtifact,
     handleSessionReady,
@@ -17372,7 +17422,9 @@ export function makeApp(deps: AppDeps, opts: { skipAuth?: boolean } = {}) {
  *     every route here except `browser` it needs the ingress key header (#3337), which a skill
  *     sends with curl's `-H @"$SHEPHERD_INGRESS_HEADER_FILE"` (#3370).
  *   - `heavy-slot`: the heavy-check runner (scripts/heavy-slot.mjs, #3181) asks for the host-wide
- *     slot before a test/build starts and reports its exit — on its own session's jobs only. */
+ *     slot before a test/build starts and reports its exit — on its own session's jobs only.
+ *   - `stop-gate`: the Stop hook (scripts/stop-gate.mjs, #4583) asks whether to run the repo's check
+ *     and reports the result. */
 const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
   ["hooks", ["POST"]],
   ["assistant-view", ["POST"]],
@@ -17381,6 +17433,7 @@ const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
   ["epic-draft", ["PUT", "GET"]],
   ["rename", ["POST"]],
   ["heavy-slot", ["POST"]],
+  ["stop-gate", ["POST"]],
   ["browser", ["GET"]],
 ]);
 

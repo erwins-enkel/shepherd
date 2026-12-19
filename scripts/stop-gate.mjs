@@ -98,11 +98,12 @@ function runCheck(opts, command, cwd, env, deadline) {
     };
     let child;
     try {
-      child = spawn(
-        process.execPath,
-        [opts.runner, "--wait-ms", String(waitMs), "--", command],
-        { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] },
-      );
+      child = spawn(process.execPath, [opts.runner, "--wait-ms", String(waitMs), "--", command], {
+        cwd,
+        env,
+        detached: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
     } catch (err) {
       resolve({ code: 127, timedOut: false, output: String(err?.message ?? err) });
       return;

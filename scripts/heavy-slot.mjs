@@ -55,7 +55,11 @@ export function commandFrom(argv) {
  * The agent-ingress endpoint and key header for this session, or null when this process does not
  * run inside a Shepherd session (or its key file is unreadable).
  */
-export function ingressConfig(env, readFile = (p) => readFileSync(p, "utf8"), route = "heavy-slot") {
+export function ingressConfig(
+  env,
+  readFile = (p) => readFileSync(p, "utf8"),
+  route = "heavy-slot",
+) {
   const base = env.SHEPHERD_AGENT_API_URL;
   const id = env.SHEPHERD_SESSION_ID;
   const headerFile = env.SHEPHERD_INGRESS_HEADER_FILE;

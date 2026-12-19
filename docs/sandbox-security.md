@@ -743,6 +743,13 @@ execution controls below, Shepherd bounds the injection surface at ingestion
   `REVIEW_POLICY_MAX_BYTES` (8 KB) with a visible marker, a bad SHA or git
   failure yields no block, and the delimiters are plain markers rather than a
   nonce fence because the content is trusted by construction.
+  The plan reviewer (`src/plan-gate.ts`) embeds the same policy through the same
+  reader, read from its anchor commit (the merge-base of the planner's branch
+  with `origin/<base>`), never from the planner's tree. Because that local ref is
+  planner-writable, the policy is read only after `defaultVerifyPolicyAnchor`
+  proves the anchor is an ancestor of the base tip freshly fetched into the
+  reviewer's own worktree (`FETCH_HEAD`); offline or unproven ⇒ no policy block.
+  A planner-committed `REVIEW.md` is never honored.
 - **Trusted-by-provenance exception: operator task amendments.** The four prompts
   that treat a session's task as ground truth (session critic, plan reviewer,
   autopilot classifier, recap) carry a second unfenced block: the

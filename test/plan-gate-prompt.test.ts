@@ -650,3 +650,45 @@ test("clarifications fence question and answer separately and preserve explicit 
   expect(full).toContain("Drop a prior scope finding");
   expect(planReviewPrompt("task", "plan")).not.toContain("CLARIFIED PLANNING DECISIONS");
 });
+
+// ── #4580: the base-committed repo review policy reaches the plan reviewer ─────────────────────
+
+test("#4580 a review policy is embedded unfenced between the markers, before LOCATION REFERENCES", () => {
+  const p = planReviewPrompt("do X", "PLAN TEXT", [], null, "en", undefined, undefined, {
+    reviewPolicy: "# Policy\nNever run sync exec on the server loop.",
+  });
+  expect(p).toContain(
+    "--- BEGIN REPO REVIEW POLICY ---\n# Policy\nNever run sync exec on the server loop.\n--- END REPO REVIEW POLICY ---",
+  );
+  expect(p).toContain("apply it to the PLAN");
+  expect(p.indexOf("PLAN (.shepherd-plan.md):")).toBeLessThan(p.indexOf("REPO REVIEW POLICY"));
+  expect(p.indexOf("--- END REPO REVIEW POLICY ---")).toBeLessThan(
+    p.indexOf("LOCATION REFERENCES — "),
+  );
+  expect(p.indexOf("--- END REPO REVIEW POLICY ---")).toBeLessThan(
+    p.indexOf("FINDINGS ROUTING — "),
+  );
+});
+
+test("#4580 the policy text survives the boosters treatment verbatim", () => {
+  const policy = "ALWAYS cite the RULE. NEVER block on STYLE.";
+  const p = planReviewPrompt("do X", "PLAN TEXT", [], null, "en", undefined, undefined, {
+    reviewPolicy: policy,
+    boostersAblated: true,
+  });
+  expect(p).toContain(
+    `--- BEGIN REPO REVIEW POLICY ---\n${policy}\n--- END REPO REVIEW POLICY ---`,
+  );
+});
+
+test("#4580 no review policy ⇒ the plan-review prompt is byte-identical", () => {
+  const bare = planReviewPrompt("do X", "PLAN TEXT");
+  for (const reviewPolicy of [undefined, null, "", "  \n"]) {
+    expect(
+      planReviewPrompt("do X", "PLAN TEXT", [], undefined, "en", undefined, undefined, {
+        reviewPolicy,
+      }),
+    ).toBe(bare);
+  }
+  expect(bare).not.toContain("REPO REVIEW POLICY");
+});

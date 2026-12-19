@@ -304,6 +304,8 @@ const repoLensGetRoutes: Record<string, GetHandler> = {
   "/api/repo-egress-blocks": () => json({ hosts: [] }),
   // …and no repo checkout to read lockfiles from (#3927).
   "/api/repo-egress-suggestions": () => json({ hosts: [] }),
+  // …and spawns no agents, so no repo has an autonomous-tier dry run (#4598).
+  "/api/repo-autonomy-probe": () => json({ probe: null }),
   // The demo spawns no agents, so no repo holds agent secrets (#4122). Saving one lands on the
   // permissive tail; the list stays empty.
   "/api/repo-secrets": () => json({ secrets: [] }),

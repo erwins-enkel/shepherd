@@ -70,6 +70,7 @@ import {
   PREVIEW_SETUP_STEER,
   readEnabledPluginIds,
   readSkillNames,
+  ProbeRunningError,
   ReplyPastedNotSubmittedError,
   RestoreError,
   TerminalExistsError,
@@ -684,6 +685,14 @@ import { countDefinedWorkflows, type CountsService, type RepoCounts } from "./ba
 import { invalidateIssuePeek, peekIssue } from "./issue-peek";
 import { createIssueWithLabels, issueForgeGap } from "./issue-create";
 import { publishResearchReportIssue } from "./research-report-issue";
+import {
+  parseProbeReport,
+  probeView,
+  type ProbePublished,
+  type ProbeView,
+  type StoredProbeReport,
+} from "./autonomy-probe";
+import { branchOnRemote, probeGitFacts } from "./autonomy-probe-git";
 import type { ResolveForge } from "./forge/resolve";
 import { redactSecretText } from "./redact";
 import { SNAPSHOT_TTL_MS, type OpenPrSnapshotService } from "./open-pr-snapshot";
@@ -5722,6 +5731,56 @@ async function handleRepoEgressBlocks({ req, parts, url, deps }: Ctx): Promise<R
   return json({ hosts });
 }
 
+// /api/repo-autonomy-probe?repo=<path> (#4598) — the autonomous-tier dry run. POST starts a probe
+// session (one per repo at a time); GET reads the latest one as the Settings report renders it.
+// Neither ever writes the repo's config: a blocked host reaches `egressExtraHosts` only through
+// the operator's click on the report (the ordinary repo-config write).
+async function handleRepoAutonomyProbe({ req, parts, url, deps }: Ctx): Promise<Response | null> {
+  if (!(parts[0] === "api" && parts[1] === "repo-autonomy-probe" && !parts[2])) return null;
+  if (req.method !== "GET" && req.method !== "POST") return null;
+  const dir = safeRepoDir(url.searchParams.get("repo") ?? "", config.repoRoot);
+  if (!dir) return json({ error: "invalid repo" }, 400);
+  if (req.method === "GET") return json({ probe: await autonomyProbeView(deps, dir) });
+  let session: Session;
+  try {
+    session = await deps.service.startAutonomyProbe(dir);
+  } catch (e) {
+    if (e instanceof ProbeRunningError)
+      return json({ error: e.message, code: "probe-running", sessionId: e.sessionId }, 409);
+    return createErrorResponse(e);
+  }
+  deps.events.emit("session:new", session);
+  return json({ sessionId: session.id }, 202);
+}
+
+/** Whether the probe published anything: its branch on the remote, or a PR the poller found. */
+async function probePublished(deps: AppDeps, s: Session): Promise<ProbePublished> {
+  const pr = deps.prCache?.get(s.id);
+  return {
+    branchOnRemote: await branchOnRemote(s.repoPath, s.branch),
+    pr:
+      pr && pr.state !== "none" && pr.number !== undefined
+        ? { number: pr.number, url: pr.url ?? "" }
+        : null,
+  };
+}
+
+async function autonomyProbeView(deps: AppDeps, dir: string): Promise<ProbeView | null> {
+  const row = deps.store.latestAutonomyProbe(dir);
+  if (!row) return null;
+  const s = deps.store.get(row.sessionId) ?? null;
+  // Re-asked on every read once the probe stopped running: a push can land after the report.
+  const running = row.reportJson === null && s !== null && s.status !== "archived";
+  const published = s && !running ? await probePublished(deps, s) : null;
+  return probeView(
+    row,
+    s,
+    deps.store.listEgressBlocksForSession(row.sessionId),
+    repoEgressAllowlist(deps.store, dir),
+    published,
+  );
+}
+
 // GET /api/repo-egress-suggestions?repo=<path> (#3927) — the registry hosts the repo's tracked
 // lockfiles name, minus those its effective allowlist covers (host AND port) and those the blocked
 // list already offers. Allowlist entries (`host`, or `host:port` off 443); the UI's trust tiers
@@ -9125,6 +9184,39 @@ async function handleResearchReportIssue({ req, parts, deps, agentIngress }: Ctx
   return json(outcome.body, outcome.status);
 }
 
+// POST /api/sessions/:id/probe-report (agent ingress, #4598) — a dry-run probe's report. The server
+// adds what it observed itself (git facts, published check, blocked hosts) and stores it. Never
+// touches repo config.
+async function handleProbeReport({ req, parts, deps, agentIngress }: Ctx) {
+  const [, , id, leaf, extra] = parts;
+  if (req.method !== "POST" || leaf !== "probe-report" || !id || extra) return null;
+  if (!agentIngress || !SESSION_ID_RE.test(id)) return json({ error: "not found" }, 404);
+  if (!ingressKeyAllowed(deps, id, leaf, req)) return json({ error: "unauthorized" }, 401);
+  const s = deps.store.get(id);
+  if (!s?.probe) return json({ error: "not found" }, 404);
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const text = await readCappedText(req, 100_000);
+  if (text === null) return json({ error: "payload too large" }, 413);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return json({ error: "invalid json" }, 400);
+  }
+  const report = parseProbeReport(body);
+  if (!report) return json({ error: "invalid report shape" }, 400);
+  await deps.egress?.flush(id);
+  const stored: StoredProbeReport = {
+    report,
+    facts: await probeGitFacts(s.repoPath, s.worktreePath, s.baseCommit ?? null),
+    published: await probePublished(deps, s),
+    blocked: deps.store.listEgressBlocksForSession(id),
+  };
+  deps.store.setAutonomyProbeReport(id, JSON.stringify(stored));
+  return json({ ok: true });
+}
+
 // POST /api/sessions/:id/rename — rename a session (display name + git branch).
 // An open PR makes it display-only: the branch stays put so the PR survives.
 async function handleSessionRename({ req, parts, deps }: Ctx): Promise<Response | null> {
@@ -11310,6 +11402,7 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handlePreviewReach,
     handleSessionRename,
     handleResearchReportIssue,
+    handleProbeReport,
     handleSessionHeavySlot,
     handleSessionStopGate,
     handleSessionResume,
@@ -17470,6 +17563,7 @@ const ROUTE_HANDLERS = [
   handleRepoRolesAutoMerge,
   handleRepoCollaborators,
   handleRepoEgressBlocks,
+  handleRepoAutonomyProbe,
   handleRepoEgressSuggestions,
   handleDocAgent,
   handleDocAgentRuns,
@@ -17690,6 +17784,7 @@ export function makeApp(deps: AppDeps, opts: { skipAuth?: boolean } = {}) {
  *     slot before a test/build starts and reports its exit — on its own session's jobs only.
  *   - `stop-gate`: the Stop hook (scripts/stop-gate.mjs, #4583) asks whether to run the repo's check
  *     and reports the result.
+ *   - `probe-report`: a dry-run probe (#4598) posts its report; 404 for every other session.
  *   - `lasting-context`: the `SessionStart(compact)` hook (scripts/compact-context.mjs, #4590) reads
  *     the session's lasting steers back after a compaction. */
 const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
@@ -17701,6 +17796,7 @@ const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
   ["rename", ["POST"]],
   ["heavy-slot", ["POST"]],
   ["stop-gate", ["POST"]],
+  ["probe-report", ["POST"]],
   ["lasting-context", ["GET"]],
   ["browser", ["GET"]],
 ]);

@@ -94,6 +94,18 @@ The toolchain is bound read-only: node's bin dir and the server's own bun
 on Shepherd's own PATH and preferring the real binary over mise
 command-wrapper links (#3751). Under `autonomous`,
 `bun install` still fails, since no package registry is an egress host.
+**Dry run before switching to Autonomous** (#4598, `src/autonomy-probe.ts`): picking
+Autonomous in Repo settings › Agent offers **Dry run first** (skippable). It starts a Claude
+`probe` session in the autonomous tier (autopilot, plan gate and stop gate off) that installs
+deps and runs the check (`checkCommand`, else `scripts/check.sh`) unchanged, then posts a report
+to the agent-ingress route `probe-report`. The probe makes no commits and opens no PR. Its spawn
+denies `git … commit`/`push`, `gh pr`/`gh issue`, write-shaped `gh api` calls and the file-edit
+tools (`PROBE_DENY`, the same glob semantics as the merge deny). Glob rules cannot cover every
+route out, so the server checks what it can observe at report time and on each read: commits past
+`baseCommit`, dirty paths, the branch on `origin` (`ls-remote`) and a PR in the PR cache. Any hit
+shows as a warning on the report. Blocked hosts come from the session's own `egress_drop`
+signals, never from the agent. Each blocked host is one operator click from `egressExtraHosts`.
+The probe never writes repo config.
 
 This note records two residuals the operator has **accepted** after the audit.
 

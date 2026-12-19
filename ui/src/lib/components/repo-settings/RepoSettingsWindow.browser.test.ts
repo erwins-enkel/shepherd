@@ -274,6 +274,8 @@ describe("RepoSettingsWindow — every section saves through /api/repo-config", 
     await page
       .getByRole("combobox", { name: m.automation_sandbox_profile_label() })
       .selectOptions("autonomous");
+    // #4598: Autonomous first offers a dry run; skipping it saves the pick.
+    await page.getByRole("button", { name: m.autonomy_probe_skip() }).click();
     await vi.waitFor(() => expect(api.puts).toContainEqual({ sandboxProfile: "autonomous" }));
   });
 

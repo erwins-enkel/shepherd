@@ -1329,8 +1329,11 @@ export function isNonCodeMode(modes: {
   epicAuthoring?: unknown;
   landingRepair?: unknown;
   plain?: unknown;
+  probe?: unknown;
 }): boolean {
-  return Boolean(modes.research || modes.epicAuthoring || modes.landingRepair || modes.plain);
+  return Boolean(
+    modes.research || modes.epicAuthoring || modes.landingRepair || modes.plain || modes.probe,
+  );
 }
 
 /** The tools those capabilities warrant, in a stable order. */

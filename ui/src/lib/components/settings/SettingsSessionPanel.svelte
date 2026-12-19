@@ -24,6 +24,7 @@
   import SettingRow from "./SettingRow.svelte";
   import SettingToggle from "./SettingToggle.svelte";
   import SettingsEgressBlock from "./SettingsEgressBlock.svelte";
+  import SettingsTrustedReposBlock from "./SettingsTrustedReposBlock.svelte";
   import SettingsPromptExperimentsBlock from "./SettingsPromptExperimentsBlock.svelte";
   import "./settings-controls.css";
   import { toasts } from "#lib/toasts.svelte.js";
@@ -419,6 +420,8 @@
     />
   {/snippet}
 </SettingRow>
+
+<SettingsTrustedReposBlock {query} />
 
 <SettingsEgressBlock {payload} {query} />
 

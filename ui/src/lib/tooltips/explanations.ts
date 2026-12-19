@@ -576,6 +576,20 @@ export function agentSecretsExplanation(): TooltipExplanation {
   };
 }
 
+/** Settings › Session's move-to-standard nudge (#4586): what the move changes, costs, and how to undo it. */
+export function trustedReposMoveExplanation(): TooltipExplanation {
+  return {
+    title: m.tooltip_trusted_repos_title(),
+    summary: m.tooltip_trusted_repos_summary(),
+    sections: [
+      { label: m.tooltip_trusted_repos_changes(), text: m.tooltip_trusted_repos_changes_body() },
+      { label: m.tooltip_trusted_repos_costs(), text: m.tooltip_trusted_repos_costs_body() },
+      { label: m.tooltip_trusted_repos_running(), text: m.tooltip_trusted_repos_running_body() },
+      { label: m.tooltip_trusted_repos_revert(), text: m.tooltip_trusted_repos_revert_body() },
+    ],
+  };
+}
+
 /** Settings › Session › Standard allowed hosts: what the list is, who gets it, when it applies. */
 export function egressStandardHostsExplanation(): TooltipExplanation {
   return {

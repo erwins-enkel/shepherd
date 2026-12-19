@@ -3862,6 +3862,28 @@ export async function getPostgresRepos(): Promise<{ repos: PostgresRepo[] }> {
   return getJson("/api/postgres/repos", "postgres-repos");
 }
 
+/** A repo explicitly on the unconfined `trusted` sandbox profile (#4586). */
+export interface TrustedSandboxRepo {
+  repoPath: string;
+  name: string;
+  autoDrainEnabled: boolean;
+  autoMergeEnabled: boolean;
+}
+
+/** Settings › Session's move-to-standard nudge (#4586): `available` only where this host's bwrap
+ *  self-test passes; repos exclude dismissed ones, drain/auto-merge first. */
+export async function getTrustedSandboxRepos(): Promise<{
+  available: boolean;
+  repos: TrustedSandboxRepo[];
+}> {
+  return getJson("/api/sandbox/trusted-repos", "trusted-sandbox-repos");
+}
+
+/** Hide one repo from the move-to-standard nudge for good; its profile is unchanged. */
+export async function dismissTrustedSandboxRepo(repoPath: string): Promise<void> {
+  await postJson("/api/sandbox/trusted-repos/dismiss", { repoPath }, "trusted-sandbox-dismiss");
+}
+
 /** Project-bootstrap state of a repo (#3105) — mirrors the server's RepoBootstrapView. */
 export interface RepoBootstrapView {
   state: "off" | "active" | "done";

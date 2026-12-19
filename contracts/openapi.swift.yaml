@@ -12472,6 +12472,47 @@ components:
           items:
             $ref: "#/components/schemas/PostgresRepo"
           description: Repos under the repo root with postgresMode on-request or auto, sorted by name.
+    TrustedSandboxRepo:
+      type: object
+      additionalProperties: false
+      required:
+        - repoPath
+        - name
+        - autoDrainEnabled
+        - autoMergeEnabled
+      properties:
+        repoPath:
+          type: string
+          description: Realpath the repo config keys on.
+        name:
+          type: string
+        autoDrainEnabled:
+          type: boolean
+        autoMergeEnabled:
+          type: boolean
+    TrustedSandboxRepoList:
+      type: object
+      additionalProperties: false
+      required:
+        - available
+        - repos
+      properties:
+        available:
+          type: boolean
+          description: This host's bwrap self-test passes. False means no nudge and an empty list.
+        repos:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrustedSandboxRepo"
+          description: Repos explicitly set to trusted and not dismissed, drain or auto-merge repos first, then by name.
+    TrustedSandboxDismiss:
+      type: object
+      additionalProperties: false
+      required:
+        - repoPath
+      properties:
+        repoPath:
+          type: string
     RepoConfigPatch:
       type: object
       additionalProperties: false
@@ -20892,6 +20933,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PostgresRepoList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/sandbox/trusted-repos:
+    get:
+      operationId: getTrustedSandboxRepos
+      description: The move-to-standard nudge (#4586) — repos explicitly on the trusted (unconfined) sandbox profile, offered only where this host's bwrap self-test passes. Repos outside the repo root, a scoped token's grant or dismissed drop out. Moving one is a plain repo-config PUT of sandboxProfile standard.
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrustedSandboxRepoList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/sandbox/trusted-repos/dismiss:
+    post:
+      operationId: dismissTrustedSandboxRepo
+      description: Hide one repo from the move-to-standard nudge for good (#4586). Its profile is unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrustedSandboxDismiss"
+      responses:
+        "200":
+          description: Dismissed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Not a listed trusted repo, or a malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
   /api/repo-bootstrap:

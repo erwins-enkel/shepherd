@@ -17,6 +17,7 @@ import {
   wrapArgv,
   detectBackend,
   resetBackendCache,
+  cachedBackend,
   backendSelfTestFailed,
   BACKEND_RETRY_MS,
   collectPassthroughEnv,
@@ -1239,6 +1240,15 @@ describe("detectBackend (injected run)", () => {
 
   test("available when all probes exit 0", () => {
     expect(detectBackend(depsAll(0))).toBe("bwrap");
+  });
+
+  test("#4586: cachedBackend reads the verdict without probing", () => {
+    expect(cachedBackend()).toBeUndefined();
+    expect(detectBackend(depsAll(0))).toBe("bwrap");
+    expect(cachedBackend()).toBe("bwrap");
+    resetBackendCache();
+    expect(detectBackend(depsAll(1))).toBeNull();
+    expect(cachedBackend()).toBeNull();
   });
 
   test("null when bwrap --version fails", () => {

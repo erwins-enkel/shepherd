@@ -835,10 +835,29 @@ In a repo with PR CI, a PR without any checks never reads as ready to merge: its
 **No checks** and its Merge button stays locked until checks report.
 
 When the merge train holds a full-auto PR on something only you can resolve (no PR CI, CI skipping
-the PR, branch protection, a missing sign-off, a critic error, repeated merge failures, a stack or
-migrations) and the session is idle or done, the session's row in the Herd names the reason and
+the PR, branch protection, a missing sign-off, a critic error, repeated merge failures, a stack,
+migrations or protected paths) and the session is idle or done, the session's row in the Herd names the reason and
 you get one push notification (**CI** category). `shepherd holds` lists it as `automerge-held`
 with the train's `waitCode`. The hold clears as soon as the train stops reporting the reason.
+
+## Protected paths
+
+Some files decide what counts as done: CI workflows, agent configuration, the stop-gate check and
+acceptance tests. An agent that edits them could weaken its own checks, so a full-auto PR that
+changes one doesn't merge on its own. The hold is on for every repo by default.
+
+- The merge train still rebases the PR, then holds it. The session banner names up to five of the
+  protected files and offers **Sign off** for the PR's current commit. Signing off lets the train
+  merge that commit only: a new push holds the PR again until you sign off the new commit.
+- If Shepherd can't list the PR's changed files, it holds the PR as if it touched a protected
+  path and says so. A failed read doesn't count toward the merge-failure limit.
+- An epic's landing PR that touches a protected path is not landed automatically. The landing row
+  names the files; land it by hand with **Land**.
+
+The default list is `.github/**`, `.claude/**`, `scripts/check.sh`, `**/*accept*.test.*`,
+`docs/acceptance/**`, `scripts/eval-fingerprints.json` and the script the repo's stop-gate check
+runs. Edit the list, reset it to the default or turn the hold off under repo settings → **Merge**.
+Both settings belong to this machine and are not written to `.shepherd/config.json`.
 
 ## Review feedback from people and bots
 

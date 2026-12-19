@@ -478,6 +478,7 @@ export interface DrainDeps {
     | "getRepoBootstrap"
     | "getReview"
     | "getPrReview"
+    | "setEpicProtectedPaths"
     | "archive"
     | "getEpicRun"
     | "setEpicRun"

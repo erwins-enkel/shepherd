@@ -148,6 +148,7 @@ import {
 import { deboost } from "./prompt-deboost";
 import { readCodexExtensions, skillNameFrom, type CodexExtensions } from "./commands";
 import { buildToolGuardFragment, toolGuardMembranePaths } from "./tool-guard-hook";
+import { isMergeTrainDriver } from "./stop-gate";
 import {
   AGENT_SKILL_NAMES,
   AGENT_SKILLS_DIR,
@@ -1615,12 +1616,6 @@ const LANDING_REPAIR_CI_NOTICE =
 function ciWaitNotice(opts: { mergeTrain?: boolean; landingRepair?: boolean }): string {
   if (opts.mergeTrain) return MERGE_TRAIN_CI_NOTICE;
   return opts.landingRepair ? LANDING_REPAIR_CI_NOTICE : CI_WAIT_NOTICE;
-}
-
-/** Was this session launched as a merge train? Decides the CI watch and merge-deny (#4578)
- *  exemptions on spawn and resume. */
-function isMergeTrainDriver(s: { mergeTrainPrs?: number[] | null }): boolean {
-  return (s.mergeTrainPrs?.length ?? 0) > 0;
 }
 
 /**

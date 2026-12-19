@@ -933,6 +933,8 @@ export interface AppDeps {
     PostgresService,
     "applySettings" | "request" | "reset" | "sessionStatus" | "settings" | "promote"
   >;
+  /** Stop gate (#4583): the Stop hook's `begin`/`report`; absent → the hook fails open. */
+  stopGate?: Pick<import("./stop-gate").StopGateService, "begin" | "report">;
   /** Host-wide heavy-check slot (#3181); absent → `/api/heavy-slot` reports it switched off. */
   heavySlot?: HeavySlotSource &
     Partial<
@@ -8875,6 +8877,31 @@ function runHeavySlotOp(
   return HEAVY_SLOT_OPS[op]!(slot, id, body);
 }
 
+// POST /api/sessions/:id/stop-gate — the Stop hook (scripts/stop-gate.mjs, #4583). `op: "begin"`
+// asks whether to run the repo's check now; `op: "report"` hands back the result of a run `begin`
+// started. Reached through the agent ingress (allowlisted, per-session key); no service → 503,
+// which the hook treats as fail-open (Stop allowed).
+async function handleSessionStopGate({ req, parts, deps }: Ctx): Promise<Response | null> {
+  if (!(req.method === "POST" && parts[2] && parts[3] === "stop-gate" && !parts[4])) return null;
+  if (!deps.stopGate) return json({ error: "stop gate unavailable" }, 503);
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const id = parts[2];
+  if (body.op === "begin") {
+    const out = await deps.stopGate.begin(id);
+    return out ? json(out) : json({ error: "not found" }, 404);
+  }
+  if (body.op === "report") {
+    const outcome = boundedString(body.outcome, 200);
+    const tail = typeof body.tail === "string" ? body.tail.slice(-20_000) : "";
+    if (typeof body.passed !== "boolean" || !outcome)
+      return json({ error: "report needs a boolean passed and an outcome" }, 400);
+    const out = deps.stopGate.report(id, { passed: body.passed, outcome, tail });
+    return out ? json(out) : json({ error: "no run pending" }, 409);
+  }
+  return json({ error: "op must be begin or report" }, 400);
+}
+
 async function handleResearchReportIssue({ req, parts, deps, agentIngress }: Ctx) {
   const [, , id, leaf, extra] = parts;
   if (req.method !== "POST" || leaf !== "research-report-issue" || !id || extra) return null;
@@ -11091,6 +11118,7 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handleSessionRename,
     handleResearchReportIssue,
     handleSessionHeavySlot,
+    handleSessionStopGate,
     handleSessionResume,
     handleSessionArtifact,
     handleSessionReady,
@@ -17394,7 +17422,9 @@ export function makeApp(deps: AppDeps, opts: { skipAuth?: boolean } = {}) {
  *     every route here except `browser` it needs the ingress key header (#3337), which a skill
  *     sends with curl's `-H @"$SHEPHERD_INGRESS_HEADER_FILE"` (#3370).
  *   - `heavy-slot`: the heavy-check runner (scripts/heavy-slot.mjs, #3181) asks for the host-wide
- *     slot before a test/build starts and reports its exit — on its own session's jobs only. */
+ *     slot before a test/build starts and reports its exit — on its own session's jobs only.
+ *   - `stop-gate`: the Stop hook (scripts/stop-gate.mjs, #4583) asks whether to run the repo's check
+ *     and reports the result. */
 const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
   ["hooks", ["POST"]],
   ["assistant-view", ["POST"]],
@@ -17403,6 +17433,7 @@ const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
   ["epic-draft", ["PUT", "GET"]],
   ["rename", ["POST"]],
   ["heavy-slot", ["POST"]],
+  ["stop-gate", ["POST"]],
   ["browser", ["GET"]],
 ]);
 

@@ -13,17 +13,6 @@ targeted `swift test --package-path native --filter <test>`, never with `bun`. S
 > load automatically when you touch the files they govern. They are published under
 > **Reference** on the docs site.
 
-Explanatory hover text must be scannable: **a descriptive title, a short summary,
-and labelled sections with one idea each**. Use lists for genuinely parallel choices
-and emphasize costs, consequences and next steps. Plain strings are for short action
-or status labels, not multi-sentence explanations. Reuse `ui/src/lib/tooltips/`
-(`TooltipExplanation`, `TooltipBody`, `statusTip`) instead of adding local markup,
-HTML/Markdown strings or native `title` essays. Keep all copy in EN + DE catalogs.
-The module's typed interface documents this rule at the call site; live examples
-and copy-paste usage live at `/design-system`. Preserve hover-to-panel reading,
-Escape dismissal, keyboard/touch access and viewport-safe wrapping when changing
-an explanation surface. Longer instructions belong in a disclosure or docs.
-
 **Every iOS build distributed through TestFlight must include build-specific release notes in
 App Store Connect's `What to Test` field**, readable in the TestFlight app. This applies to
 nightly, after-merge, manual and preview uploads. Summarize changes since the previous
@@ -79,10 +68,9 @@ Parallel agents never share a worktree. Remove it (`git worktree remove`) once i
 
 ## Branch hygiene
 
-Cut every branch from **`origin/main`** — never from another feature branch or a shared
-"dev-integration" branch. **Rebase** to update; never `git merge main` into your branch. One
-feature per branch. A branch that merges other branches drags their commits and a bloated diff
-into the PR.
+Cut every branch from **`origin/main`**, one feature per branch. CI's `branch-hygiene` job
+(`scripts/check-branch-hygiene.sh`) refuses merge commits, so rebase to update; it can't catch a
+linear branch cut from another feature branch.
 
 ## Locale-catalog merge conflicts are real
 

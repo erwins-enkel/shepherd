@@ -51,4 +51,4 @@ CI and the git hooks already check these. Do not raise them:
 
 - At most 5 per review, never blocking.
 - Pick the ones worth reading: a misleading name or comment, copy that breaks the hover-text rule
-  in `CLAUDE.md`, a dead branch the diff introduced.
+  (`.claude/rules/ui-design-system.md` rule 6), a dead branch the diff introduced.

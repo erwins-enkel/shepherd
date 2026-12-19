@@ -18,7 +18,7 @@
   // newcomer needs to notice the affordance. Default off: every existing site is unchanged.
   //
   // `text` may be a structured `TooltipExplanation` (title, summary, labelled sections — see
-  // CLAUDE.md); it then renders through the shared `TooltipBody` in a wider panel. Plain
+  // .claude/rules/ui-design-system.md); it then renders through the shared `TooltipBody` in a wider panel. Plain
   // strings render verbatim as before.
   let {
     text,

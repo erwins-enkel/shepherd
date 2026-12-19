@@ -92,8 +92,8 @@ An analysis-only request produces findings without raising the ceiling.
 v<candidate> --repo herdrdev/herdr --json assets`). Without it, every install and
    downgrade of the new ceiling refuses to run.
    Locate tests that treat the candidate as unsupported and move those cases to a
-   still-unsupported version while retaining coverage of the block. Update the
-   bump history under the SOP when the compatibility task authorizes that guidance
+   still-unsupported version while retaining coverage of the block. Extend
+   `docs/herdr-compat/bump-history.md` when the compatibility task authorizes that
    edit; otherwise include the proposed history entry in the report.
 
 6. **Verify and deliver.** Rerun compatibility checks as needed with the recorded

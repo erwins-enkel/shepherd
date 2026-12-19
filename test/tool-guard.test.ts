@@ -8,6 +8,7 @@ import {
   CI_POLL_CONTEXT,
   CI_WATCH_REASON,
   DEPLOY_WATCH_CONTEXT,
+  PR_CREATE_CONTEXT,
   RATE_LIMIT_REASON,
   TRAIN_WATCH_CONTEXT,
   type ToolGuardContext,
@@ -525,8 +526,17 @@ describe("#2002 deterministic backstops for the moved notices", () => {
     expect(d?.additionalContext).toContain("Manual-Step:");
     expect(d?.additionalContext).toContain("shepherd-pull-requests");
     expect(d?.additionalContext).toContain("rebased");
+    // #4589: the four PR-body sections a reviewer needs; the skill holds their template.
+    for (const heading of ["## Testing", "## Decisions", "## Risk", "## Revert"])
+      expect(d?.additionalContext).toContain(heading);
     // It informs, it does not gate: no permission decision rides along.
     expect(d).not.toHaveProperty("permissionDecision");
+  });
+
+  it("keeps the `gh pr create` context a single bounded string", () => {
+    // It lands in context on every PR open; growth past this means the detail belongs in the skill.
+    expect(typeof PR_CREATE_CONTEXT).toBe("string");
+    expect(PR_CREATE_CONTEXT.length).toBeLessThan(1400);
   });
 
   it("does not fire on other gh subcommands", () => {

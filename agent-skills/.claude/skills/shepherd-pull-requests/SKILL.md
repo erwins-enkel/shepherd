@@ -1,6 +1,6 @@
 ---
 name: shepherd-pull-requests
-description: How a Shepherd session opens a pull request - exactly one PR per session, what to do when the work is too large for one (promote to an epic, or ship a slice plus a follow-up issue), and how to declare manual operator steps so they survive merge. Load before running `gh pr create`, or as soon as a task looks like it needs more than one PR.
+description: How a Shepherd session opens a pull request - exactly one PR per session, what to do when the work is too large for one (promote to an epic, or ship a slice plus a follow-up issue), what the PR body must contain (testing evidence, decisions, risk, revert), and how to declare manual operator steps so they survive merge. Load before running `gh pr create`, or as soon as a task looks like it needs more than one PR.
 ---
 
 # Opening a pull request from a Shepherd session
@@ -29,6 +29,49 @@ Never split the work across two PRs from this one session.
 
 If your issue lives in another repo (its body says `Target repo:` and your prompt says the issue
 lives in `owner/name#N`), open the one PR in **this** repo and put `Closes owner/name#N` in its body.
+
+## The PR body: four reviewer sections
+
+A reviewer — human or critic — needs evidence, not claims. Every PR body carries these four
+sections, alongside `Closes #N` and any manual-steps carrier (below). Never omit one; keep each
+short.
+
+```markdown
+<one or two lines: what changed and why>
+
+## Testing
+
+<each command you ran, with its trimmed real output; name what you left to CI>
+
+## Decisions
+
+<each choice you made and the alternative you rejected, one line each>
+
+## Risk
+
+<what could break and how far it reaches; write "Low — <why>" rather than leaving it out>
+
+## Revert
+
+<how to undo it, usually `git revert <sha>`; name anything a revert does NOT undo>
+```
+
+- **Testing** shows the exact command and what it printed — not "tests pass". For a docs-only
+  change, list the static checks you ran. Example:
+
+  ```text
+  $ bun test ./test/tool-guard.test.ts
+   61 pass
+   0 fail
+  Ran 61 tests across 1 file. [269.00ms]
+  ```
+
+- **Decisions** records choices a reviewer could question: an approach picked over another, a
+  scope cut, an assumption you proceeded on.
+- **Risk** names the realistic failure mode and its blast radius, so the reviewer knows where to
+  look.
+- **Revert** calls out what a plain revert leaves behind: a migration already applied, a
+  backfill, a flipped flag, external state.
 
 ## Rebase before every push
 

@@ -54,7 +54,6 @@ async function withAuth<T>(
 }
 import type { GitForge, GitState, PrComment, PrStatus } from "../src/forge/types";
 import type { Session, ReviewVerdict } from "../src/types";
-import { UNTRUSTED_CONTENT_DIRECTIVE } from "../src/untrusted";
 
 function session(over: Partial<Session> = {}): Session {
   return {
@@ -958,8 +957,8 @@ test("operator edits stay authorized on a plan no gate approved (#3518)", async 
   );
   await new ReviewService(d as any).consider(session(), OPEN_GREEN);
   const prompt = started[0]!.argv.at(-1)!;
-  expect(prompt).toContain("NO plan reviewer approved this text");
-  expect(prompt).toContain("they ARE authorized");
+  expect(prompt).toContain("No plan reviewer approved this text");
+  expect(prompt).toContain("they are authorized");
 });
 
 test("a review of an unedited plan carries no provenance block (#3518)", async () => {
@@ -2653,7 +2652,7 @@ test("reviewPrompt carries the diff-scope rule, path-prefix requirement, and re-
   expect(p).toContain('repo-relative path followed by ": "');
   // the precedence carve-out amends the re-raise directives: drop, don't re-raise, if the
   // finding's file isn't in the diff
-  expect(p).toContain("UNLESS its file is not in");
+  expect(p).toContain("unless its file is not in");
   expect(p.toLowerCase()).toContain("do not re-raise");
   // out-of-scope body section + decision-consistency note
   expect(p).toContain("Out of scope (pre-existing, not in this PR):");
@@ -4084,7 +4083,7 @@ test("reviewPrompt enforces verification discipline (grounding, not plausibility
   expect(p).toContain("cite the concrete ground truth");
   expect(p).toContain("path:line");
   // cannot-verify vs wrong distinction
-  expect(p).toContain("CANNOT-VERIFY vs WRONG");
+  expect(p).toContain("CANNOT-VERIFY vs wrong");
   // attribution rule for cross-tree findings
   expect(p).toContain("ATTRIBUTION when a verified problem points outside the diff");
 });
@@ -4934,7 +4933,7 @@ test("#1757 epic child: the critic prompt carries the EPIC CONTEXT block + the c
   const prompt = started[0]!.argv.at(-1)!;
   expect(prompt).toContain("EPIC CONTEXT");
   expect(prompt).toContain("epic/1757-critic");
-  expect(prompt).toContain("OVERRIDES the VERIFY rule");
+  expect(prompt).toContain("Overrides the VERIFY rule");
   // the server-collected delta is embedded (and fenced) so the enumeration is data, not diligence
   expect(prompt).toContain("⟦UNTRUSTED:base delta paths:");
   expect(prompt).toContain("src/base-only.ts");
@@ -4969,8 +4968,8 @@ test("#1757 epic child with an unresolvable base: degraded block, no delta colle
   await new ReviewService(d as any).consider(session({ baseBranch: "epic/9-x" }), OPEN_GREEN);
   const prompt = started[0]!.argv.at(-1)!;
   expect(prompt).toContain("EPIC CONTEXT");
-  expect(prompt).toContain("OVERRIDES the VERIFY rule");
-  expect(prompt).toContain("It is NOT a finding.");
+  expect(prompt).toContain("Overrides the VERIFY rule");
+  expect(prompt).toContain("It is not a finding.");
   expect(prompt).not.toContain("git show");
   expect(collected).toBe(0); // nothing to collect against — never shell out
 });
@@ -5064,28 +5063,6 @@ test("tab baseline: repeated critic runs (finalize + forget) leave zero open tab
 // ── #1948: the effective round briefed to the PR critic, at the service seam ───────────────────
 
 const criticPrompt = (started: any[]) => started[0]!.argv.at(-1) as string;
-
-// ── boosters prompt experiment: the critic reads its task session's stored arm ─────────────────
-
-test("boosters: a treatment session's critic gets de-boosted wording; control stays as is", async () => {
-  const run = async (arm: "treatment" | "control" | null) => {
-    const { deps: d, started } = makeDeps({});
-    const asked: string[] = [];
-    d.store.getPromptExperimentArm = (id: string, experiment: string) => {
-      asked.push(`${id}:${experiment}`);
-      return experiment === "boosters" ? arm : null;
-    };
-    await new ReviewService(d as any).consider(session(), OPEN_GREEN);
-    return { prompt: criticPrompt(started), asked };
-  };
-  const control = await run(null);
-  expect((await run("control")).prompt).toBe(control.prompt);
-  const treated = await run("treatment");
-  expect(treated.asked).toEqual([`${session().id}:boosters`]);
-  expect(control.prompt).toContain("Judge ONLY whether");
-  expect(treated.prompt).toContain("Judge only whether");
-  expect(treated.prompt).toContain(UNTRUSTED_CONTENT_DIRECTIVE);
-});
 
 test("#1948: a first review briefs round 1 of the cap", async () => {
   const { deps: d, started } = makeDeps({ cap: 8 });
@@ -6111,7 +6088,7 @@ test("late round + usable baseline: a NEW finding no longer blocks or steers", a
   const p = criticPrompt(started);
   expect(p).toContain("rework round 2 of at most 2");
   expect(p).toContain("`git diff aaaa111 HEAD`");
-  expect(p).toContain("Shepherd records NEW points");
+  expect(p).toContain("Shepherd records new points");
   await svc.tick();
   const v = reviews["s1"]!;
   expect(v.decision).toBe("commented"); // troubleHold keys on changes_requested — no hold
@@ -6175,7 +6152,7 @@ test("A changes_requested → error on B → retry on B: no baseline, demotion s
   expect(hasCommitCalls).toBe(0);
   const p = criticPrompt(started);
   expect(p).toContain("rework round 2 of at most 2"); // still late — the streak survived the error
-  expect(p).not.toContain("Shepherd records NEW points");
+  expect(p).not.toContain("Shepherd records new points");
   expect(p).toContain("fail outright");
   await svc.tick();
   expect(reviews["s1"]!.decision).toBe("changes_requested");
@@ -6197,7 +6174,7 @@ test("late round whose baseline head is missing from the critic worktree: demoti
   await svc.consider(session(), OPEN_GREEN);
   const p = criticPrompt(started);
   expect(p).not.toContain("git diff aaaa111");
-  expect(p).not.toContain("Shepherd records NEW points");
+  expect(p).not.toContain("Shepherd records new points");
   await svc.tick();
   expect(reviews["s1"]!.decision).toBe("changes_requested");
   expect(reviews["s1"]!.findings).toEqual(["src/foo.ts: arrow keys reach the dashboard shortcut"]);

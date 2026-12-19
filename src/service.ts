@@ -145,7 +145,6 @@ import {
   type PromptExperimentPath,
   storedTreatment,
 } from "./prompt-experiments";
-import { deboost } from "./prompt-deboost";
 import { readCodexExtensions, skillNameFrom, type CodexExtensions } from "./commands";
 import { buildToolGuardFragment, toolGuardMembranePaths } from "./tool-guard-hook";
 import {
@@ -1425,7 +1424,7 @@ function tmpfsWorktreeNotice(agentProvider: AgentProvider): string {
       ? "Your scratch/temp directory is typically on a small tmpfs with a hard inode cap, so it " +
         "is the wrong home for exactly two things:"
       : "Your Scratchpad Directory instruction stands for ordinary temporary files. That " +
-        "directory is on a small tmpfs with a HARD INODE CAP (independent of its byte size), so " +
+        "directory is on a small tmpfs with a hard inode cap (independent of its byte size), so " +
         "it is the wrong home for exactly two things:";
   const body =
     "\n- **git worktrees** — never `git worktree add` under the scratchpad, `$TMPDIR`, or /tmp. " +
@@ -1433,9 +1432,9 @@ function tmpfsWorktreeNotice(agentProvider: AgentProvider): string {
     "- **dependency installs** — never run `bun install` / `npm install` / `pnpm install` / " +
     "`yarn install` under the scratchpad, `$TMPDIR`, or /tmp.\n\n" +
     "Why it matters (the failure is easy to misdiagnose): pnpm must keep its content-addressable " +
-    "store on the SAME filesystem as the install target so it can hardlink, so an install under " +
+    "store on the same filesystem as the install target so it can hardlink, so an install under " +
     "/tmp makes it fork a second store there. That store is hundreds of thousands of tiny files " +
-    "and exhausts the tmpfs INODE table — every subsequent write fails with ENOSPC while " +
+    "and exhausts the tmpfs inode table — every subsequent write fails with ENOSPC while " +
     '`df -h` still shows plenty of free space. Reading it as "disk full" sends you the wrong way; ' +
     "`df -i` is what shows the real cause.";
   // Sub-agents inherit the harness scratchpad instruction but not this prompt, so the constraint
@@ -1443,7 +1442,7 @@ function tmpfsWorktreeNotice(agentProvider: AgentProvider): string {
   const subAgents =
     agentProvider === "codex"
       ? ""
-      : "\n\nSub-agents do NOT inherit this instruction, but they DO receive the same Scratchpad " +
+      : "\n\nSub-agents do not inherit this instruction, but they do receive the same Scratchpad " +
         "Directory block. So when you dispatch a sub-agent whose task might create a git worktree " +
         "or run a dependency install, restate this constraint in that sub-agent's prompt.";
   return opening + body + subAgents;
@@ -1460,8 +1459,8 @@ function tmpfsWorktreeNotice(agentProvider: AgentProvider): string {
 const CONTEXT_TRIM_NOTICE =
   "This unattended session runs with Claude Code's built-in skills, your personal " +
   "(~/.claude/skills) skills, and every optional plugin disabled to cut per-turn context " +
-  "overhead. The Skill tool IS available and this repository's own skills (.claude/skills/) " +
-  "load normally — use them. Any OTHER skill named in CLAUDE.md or memory files (superpowers " +
+  "overhead. The Skill tool is available and this repository's own skills (.claude/skills/) " +
+  "load normally — use them. Any other skill named in CLAUDE.md or memory files (superpowers " +
   "and other plugin/personal skills) is not installed here: ignore that instruction and use " +
   "built-in tools directly instead (the Agent tool for subagent execution, Bash, Edit, and so " +
   "on). Slash commands are not typed in this session.";
@@ -1491,7 +1490,7 @@ const ENGINEERING_POSTURE_BASE =
   "no features beyond what was asked, no abstractions for single-use code, no unrequested " +
   "flexibility/config, no error handling for genuinely impossible cases.\n" +
   "- Surgical changes: every changed line should trace to the request. Don't refactor working code, " +
-  "reformat, or polish adjacent code/comments; match existing style. Delete only what YOUR change " +
+  "reformat, or polish adjacent code/comments; match existing style. Delete only what your change " +
   "orphaned; surface pre-existing dead code rather than silently expanding the diff.\n" +
   "- Goal-driven execution: turn the task into explicit, verifiable success criteria up front, then " +
   "loop until they actually pass";
@@ -1526,7 +1525,7 @@ const RESEARCH_FIRST_NOTICE =
   "note in one or two lines what you found and why you chose it. Skip this for trivial edits and " +
   "well-established patterns you're already confident about; it exists to stop you scaffolding many " +
   "files against a stale or assumed API with no human to correct course. A framework or library " +
-  "MAJOR version is never a well-established pattern: whenever you choose, pin or keep one, confirm " +
+  "major version is never a well-established pattern: whenever you choose, pin or keep one, confirm " +
   "the current stable major from the package registry or official docs — never from memory.";
 
 /**
@@ -1706,16 +1705,16 @@ function autopilotDirective(selfReviewAblated: boolean): string {
  * text, so fixed English — same precedent as SINGLE_PR_INVARIANT.
  */
 export const EPIC_SHAPE_CONTRACT =
-  "Shepherd recognizes an epic ONLY structurally — the parent issue's body must reference each " +
-  "child's REAL issue number. Create the child issues first (`gh issue create`), capture their " +
-  "numbers, then edit the parent body to add EITHER a fenced dag block, e.g.:\n" +
+  "Shepherd recognizes an epic only structurally — the parent issue's body must reference each " +
+  "child's real issue number. Create the child issues first (`gh issue create`), capture their " +
+  "numbers, then edit the parent body to add either a fenced dag block, e.g.:\n" +
   "```epic-dag\n" +
   "#12\n" +
   "#13 <- #12\n" +
   "```\n" +
-  "(one `#<n>` line per child; `#<n> <- #<m>` when #n is blocked by #m), OR a task-list with one " +
-  "`- [ ] #12`-style line per child issue. This body marker is MANDATORY even when the children " +
-  "have no dependencies. NOT recognized as an epic: an `epic` label, an `[EPIC]` title prefix, " +
+  "(one `#<n>` line per child; `#<n> <- #<m>` when #n is blocked by #m), or a task-list with one " +
+  "`- [ ] #12`-style line per child issue. This body marker is mandatory even when the children " +
+  "have no dependencies. Not recognized as an epic: an `epic` label, an `[EPIC]` title prefix, " +
   "or a prose checklist without `#<n>` issue references.";
 
 /**
@@ -1746,18 +1745,18 @@ export const EPIC_SHAPE_CONTRACT =
  */
 const SINGLE_PR_INVARIANT =
   'When you open a pull request, open exactly one — never a second, and never label work "PR 1 of ' +
-  'N." This holds even when the task or its issue describes multiple parts, phases, or "Part A / ' +
-  'Part B." If the work is genuinely too large for one cohesive PR, pick ONE of:\n' +
+  'N." Shepherd tracks one branch per session, so a second PR is never reviewed, merge-tracked ' +
+  'or recapped. This holds even when the task or its issue describes multiple parts, phases, or "Part A / ' +
+  'Part B." If the work is genuinely too large for one cohesive PR, pick one of:\n' +
   "- (a) Promote to an epic: convert the issue into an epic — create one child issue per " +
-  "intended PR and mark the parent body so Shepherd recognizes it (shape below) — open NO pull " +
-  "request yourself, then STOP and tell the operator the epic is ready to drain. Shepherd drains " +
+  "intended PR and mark the parent body so Shepherd recognizes it (shape below) — open no pull " +
+  "request yourself, then stop and tell the operator the epic is ready to drain. Shepherd drains " +
   "each sub-issue as its own session and its own PR, but that drain is operator-started — you " +
   "cannot trigger it yourself.\n" +
   "- (b) Ship one PR + file a follow-up: complete and open a single cohesive PR for the slice you " +
   "can finish, then `gh issue create` a follow-up issue capturing the remainder for a later agent, " +
   "and reference it from the PR body. This is the always-safe default.\n" +
-  `For option (a), the epic's shape matters: ${EPIC_SHAPE_CONTRACT}\n` +
-  "Never split the work across two PRs from this one session.";
+  `For option (a), the epic's shape matters: ${EPIC_SHAPE_CONTRACT}`;
 
 /**
  * Epic-authoring notice (issue #1391) for a DIRECT operator epic ask ("create an epic for X",
@@ -1778,9 +1777,9 @@ const EPIC_AUTHORING_NOTICE =
   "This task's prompt suggests it may involve creating an epic, creating sub-issues, or " +
   `promoting an issue to an epic. If so, the shape matters: ${EPIC_SHAPE_CONTRACT}\n` +
   "To promote an existing issue #N to an epic: create the child issues first, capture their " +
-  "numbers, then EDIT #N's body (`gh issue edit`) to add the fence/task-list referencing those " +
+  "numbers, then edit #N's body (`gh issue edit`) to add the fence/task-list referencing those " +
   "numbers — creating children while leaving the parent body unmarked leaves #N unrecognized.\n" +
-  "IF the ask is to create or promote an epic, the epic itself is the deliverable — open NO pull " +
+  "If the ask is to create or promote an epic, the epic itself is the deliverable — open no pull " +
   "request, and stop once the parent body carries the marker. If this task merely mentions these " +
   "words and the actual ask is a code change, ignore this notice and proceed normally.";
 
@@ -1834,12 +1833,12 @@ export function composeEpicSteer(text: string, intentText: string = text): strin
  * auto-merge (hasBlockingManualSteps, src/automerge-core.ts), so a fabricated step strands the PR.
  */
 export const MANUAL_STEPS_NOTICE =
-  "Before you open the pull request, declare any MANUAL OPERATOR STEPS the change implies — work a " +
+  "Before you open the pull request, declare any manual operator steps the change implies — work a " +
   "human must do around merge/deploy that the diff itself cannot perform (flip a feature flag, set " +
   "an env var, run a one-off backfill/migration, restart a worker, DNS cutover, seed a record). " +
   "Shepherd parses these from the PR body and surfaces them on the Owed lens so they survive merge " +
   "and teardown.\n" +
-  "Declare them in the PR body with EITHER carrier:\n" +
+  "Declare them in the PR body with either carrier:\n" +
   "- A fenced block — each `- [ ]` line is one step:\n" +
   "```shepherd:manual-steps\n" +
   "- [ ] Set the FEATURE_X env var in production\n" +
@@ -1847,7 +1846,7 @@ export const MANUAL_STEPS_NOTICE =
   "```\n" +
   "- Or column-0 `Manual-Step:` trailer lines (flush-left, outside any fence), e.g. a line reading " +
   "exactly `Manual-Step: Rotate the signing key`.\n" +
-  "Prefix a step with `POST-MERGE:` when it must happen AFTER the PR merges.\n" +
+  "Prefix a step with `POST-MERGE:` when it must happen after the PR merges.\n" +
   "Most PRs need no manual steps: if merging fully completes the change, omit the carrier " +
   "entirely. Declare a step only for a real out-of-band action a human must take — an un-acked " +
   "non-`POST-MERGE` step blocks the PR's auto-merge, so a spurious one strands a PR that was " +
@@ -1869,17 +1868,17 @@ export const MANUAL_STEPS_NOTICE =
 function researchDirective(agentProvider: AgentProvider): string {
   const head =
     agentProvider === "codex"
-      ? "You are running as an attended RESEARCH task — open-ended web research, NOT " +
+      ? "You are running as an attended research task — open-ended web research, not " +
         "writing product code.\n" +
         "- Use web search / fetch to investigate thoroughly, then synthesize the findings yourself.\n"
-      : "You are running as an attended RESEARCH task — open-ended web research with sub-agents, NOT " +
+      : "You are running as an attended research task — open-ended web research with sub-agents, not " +
         "writing product code.\n" +
         "- Use web search / fetch and dispatch sub-agents to investigate thoroughly, then synthesize " +
         "the findings yourself.\n";
   return (
     head +
-    "- Deliver exactly ONE of: (a) a markdown report written to `docs/research/<slug>.md` and " +
-    "opened as a report-only PR — that report file is the ENTIRE diff, no code changes; or (b) a " +
+    "- Deliver exactly one of: (a) a markdown report written to `docs/research/<slug>.md` and " +
+    "opened as a report-only PR — that report file is the entire diff, no code changes; or (b) a " +
     "tracker issue capturing the findings and recommendation. Choose (a) for reference material, " +
     "(b) for actionable follow-up work.\n" +
     "- For a github.com tracker, publish (b) via " +
@@ -1890,7 +1889,7 @@ function researchDirective(agentProvider: AgentProvider): string {
     "Use the tracker's normal issue creation for GitHub Enterprise or Gitea, or on 422 or 503. " +
     "On 400 fix the request and retry. On 409 or 502, or if the response is lost, " +
     "retry only this endpoint and report any unresolved error.\n" +
-    "- Do NOT open a code pull request and do NOT modify product code. Once your deliverable " +
+    "- Do not open a code pull request and do not modify product code. Once your deliverable " +
     "(report PR or issue) is up, you are done.\n" +
     "- You are attended: ask the user on a genuine product/requirements decision; otherwise keep going."
   );
@@ -1942,8 +1941,8 @@ export function epicAuthoringDirective(args: {
       : "Research the repo and its docs (read files, dispatch sub-agents) to ground the scope.\n";
   const submit =
     agentProvider === "codex"
-      ? "- Emit the draft by PUTting this exact JSON to the endpoint below, then STOP and wait for " +
-        "the operator to review it in the UI. Author `parent.body` WITHOUT any epic-dag fence or " +
+      ? "- Emit the draft by PUTting this exact JSON to the endpoint below, then stop and wait for " +
+        "the operator to review it in the UI. Author `parent.body` without any epic-dag fence or " +
         "issue numbers — the server appends the structural marker with real numbers at creation " +
         'time. `key` is a stable temp id you assign per child (e.g. "c1") used only for ' +
         "`blockedBy` edges:\n\n" +
@@ -1956,15 +1955,15 @@ export function epicAuthoringDirective(args: {
         `     ${draftUrl}\n` +
         `   Re-PUT the whole draft to revise it when the operator asks for changes (the amend loop). ` +
         `Inspect the current draft any time with a GET on ${draftUrl} (same key header).\n\n`
-      : "- Submit the draft with the `epic_draft` tool (on the `shepherd` MCP server), then STOP " +
+      : "- Submit the draft with the `epic_draft` tool (on the `shepherd` MCP server), then stop " +
         "and wait for the operator to review it in the UI. Re-submit the whole draft to revise it " +
         "when the operator asks for changes (the amend loop).\n";
   return (
-    "You are running as an attended EPIC-AUTHORING task — guided shaping of a rough product idea " +
-    "into a reviewable EPIC DRAFT. You do NOT write product code and you do NOT create or edit any " +
+    "You are running as an attended epic-authoring task — guided shaping of a rough product idea " +
+    "into a reviewable epic draft. You do not write product code and you do not create or edit any " +
     "GitHub issues yourself.\n" +
     investigate +
-    "- Shape the work as an epic: decompose it into child issues that are tracer-bullet VERTICAL " +
+    "- Shape the work as an epic: decompose it into child issues that are tracer-bullet vertical " +
     "SLICES — each child a thin end-to-end cut with an observable result, sized to land in a single " +
     "PR (one child = one PR = one Shepherd session). A child too big for one PR is itself an epic — " +
     "split it further. Give each child a crisp title, a body stating the goal, and a checkable " +
@@ -1976,17 +1975,17 @@ export function epicAuthoringDirective(args: {
     "(e.g. Goal, Confirmed decisions) — the review builds its table of contents from them — keep " +
     "paragraphs short, and write labelled points as `- **Label:** text`. Acceptance criteria and " +
     "non-goals belong in their own fields, not in the body.\n" +
-    '- Acceptance criteria NEVER carry version numbers (no "SvelteKit 2", no `pkg@5`): refer to ' +
+    '- Acceptance criteria never carry version numbers (no "SvelteKit 2", no `pkg@5`): refer to ' +
     '"the pinned stack in CLAUDE.md" instead. The server rejects a draft that pins one.\n' +
-    "- You are attended: when a product/requirements decision is unresolved, ask the user ONE " +
+    "- You are attended: when a product/requirements decision is unresolved, ask the user one " +
     "focused question at a time. Research discoverable facts from the repo yourself instead of " +
     "asking.\n" +
     submit +
-    "- HARD RULE — no GitHub writes: NEVER run `gh issue create`/`gh issue edit`, NEVER call the " +
-    "epic import endpoint, NEVER open a pull request. The operator approves the draft in the UI and " +
-    "a separate SERVER step creates the parent + child issues and wires their links.\n" +
-    "- The EPIC is the entire deliverable. Once you have submitted a draft you are satisfied with " +
-    "and answered the operator's questions, STOP — creation happens on approval, not by you."
+    "- No GitHub writes: don't run `gh issue create`/`gh issue edit`, call the epic import " +
+    "endpoint, or open a pull request. The operator approves the draft in the UI and " +
+    "a separate server step creates the parent + child issues and wires their links.\n" +
+    "- The epic is the entire deliverable. Once you have submitted a draft you are satisfied with " +
+    "and answered the operator's questions, stop — creation happens on approval, not by you."
   );
 }
 
@@ -2017,7 +2016,7 @@ function landingRepairDirective(agentProvider: AgentProvider): string {
         "`gh run view <run-id> --log-failed`, `git log`/`git diff` — dispatching " +
         "sub-agents to investigate in parallel if it helps.\n";
   return (
-    "You are repairing an existing pull request — an epic LANDING pull request, or another open " +
+    "You are repairing an existing pull request — an epic landing pull request, or another open " +
     "pull request the operator asked you to fix. You are working in a scratch branch cut from " +
     "the pull request's head branch (for a landing PR: the epic integration branch). The task " +
     "prompt states the goal (e.g. a red CI or a merge conflict with the base branch), names the " +
@@ -2025,12 +2024,12 @@ function landingRepairDirective(agentProvider: AgentProvider): string {
     "- Goal: exactly what the task prompt asks — nothing broader.\n" +
     investigate +
     "- Fix the cause, run the repo's own checks, and commit.\n" +
-    "- Publish by pushing to the pull request's head branch with the EXACT push command from the " +
+    "- Publish by pushing to the pull request's head branch with the exact push command from the " +
     "task prompt — this updates the open pull request and re-triggers its CI. A plain `git push` " +
-    "will NOT work (your scratch branch has no upstream).\n" +
+    "will not work (your scratch branch has no upstream).\n" +
     "- When the task prompt allows it and the cause is the pull request's own metadata (e.g. a " +
     "check on its title), fix that with `gh pr edit` instead — no commit or push is needed for it.\n" +
-    "- Do NOT open a pull request; do NOT run `gh pr create` — the pull request already exists.\n" +
+    "- Do not open a pull request; do not run `gh pr create` — the pull request already exists.\n" +
     "- Once the task prompt's goal is met, or you have pushed your best fix, you are done."
   );
 }
@@ -2080,14 +2079,14 @@ export function buildQueueDirective(args: {
   const curationGate = autopilot
     ? "No human will gate this run — the queue is auto-approved for visibility and curation. " +
       "Author the queue, then immediately begin executing the steps in order without waiting."
-    : "After you author the queue, STOP and wait. A human will review, edit, and approve it " +
+    : "After you author the queue, stop and wait. A human will review, edit, and approve it " +
       "in the UI; you will then receive a message telling you to begin. " +
-      "Do NOT start executing steps until you get that go-ahead.";
+      "Do not start executing steps until you get that go-ahead.";
 
   if (agentProvider !== "codex") {
     return (
       "This session has a build queue: an ordered, curatable, self-revising plan that you author " +
-      "before starting work, then execute step-by-step IN THIS SAME SESSION. Each step builds on " +
+      "before starting work, then execute step-by-step in this same session. Each step builds on " +
       "the previous one and you retain full context throughout — no context loss between steps.\n" +
       "Author it with the `queue_write` tool, and keep its status honest with `queue_step` as you " +
       "work. Both are on the `shepherd` MCP server; their parameters are the contract.\n" +
@@ -2097,7 +2096,7 @@ export function buildQueueDirective(args: {
 
   return (
     "This session has a build queue: an ordered, curatable, self-revising plan that you author " +
-    "via the Shepherd API, then execute step-by-step IN THIS SAME SESSION. Each step builds on " +
+    "via the Shepherd API, then execute step-by-step in this same session. Each step builds on " +
     "the previous one and you retain full context throughout — no context loss between steps.\n\n" +
     "Build-queue API (use these exact curl commands):\n\n" +
     "1. Author / replace the whole plan (do this first, before starting any work):\n" +
@@ -2106,8 +2105,8 @@ export function buildQueueDirective(args: {
     `     -H "Content-Type: application/json" \\\n` +
     `     -d '{"steps":[{"id":"s1","title":"Step title","detail":"Optional detail"}]}' \\\n` +
     `     ${queueUrl}\n` +
-    "   Assign each step your own short, stable `id` (`s1`, `s2`, …) and ALWAYS resend a step with " +
-    "the SAME `id` on every PUT: an id you own is stored verbatim and never regenerated, so your " +
+    "   Assign each step your own short, stable `id` (`s1`, `s2`, …) and always resend a step with " +
+    "the same `id` on every PUT: an id you own is stored verbatim and never regenerated, so your " +
     "cached ids stay valid across re-PUTs. The response echoes each step's `id` and the queue's " +
     "`approved` flag.\n\n" +
     "2. Mark a step's progress (use the `id` values from the PUT/GET response):\n" +
@@ -2123,16 +2122,16 @@ export function buildQueueDirective(args: {
     `     ${queueUrl}/steps/{stepId}     # when you finish a step\n` +
     '   Use "skipped" if you decide to drop a step.\n\n' +
     "   Update as you go: mark a step `active` the moment you start it and `done` the moment you " +
-    "finish — never batch the updates at the end. Work the steps IN ORDER; when you advance a step " +
+    "finish — never batch the updates at the end. Work the steps in order; when you advance a step " +
     "the server automatically completes any earlier steps still pending, so even a single timely " +
     "update keeps the whole queue accurate. The operator's view of your progress depends entirely " +
     "on these. If your reported statuses ever fall behind your actual progress you may receive a " +
     "reminder to reconcile them — do so promptly.\n\n" +
     "   The POST response echoes the full queue — confirm your step's new status in it. A 4xx body " +
-    "means the update did NOT take. IMPORTANT: ids you assign yourself (`s1`, `s2`, …) are kept " +
+    "means the update did not take. Important: ids you assign yourself (`s1`, `s2`, …) are kept " +
     "verbatim across every PUT, so always reuse them — that is what keeps your cached ids valid. " +
-    "Only a step PUT WITHOUT an `id` gets a server-generated one, and an omitted id survives a " +
-    "re-PUT only when that step keeps the same position AND title; otherwise it is regenerated. " +
+    "Only a step PUT without an `id` gets a server-generated one, and an omitted id survives a " +
+    "re-PUT only when that step keeps the same position and title; otherwise it is regenerated. " +
     "So the rule is: assign and resend your own ids. Fallback only if you didn't — re-GET (or read " +
     "the PUT response) to pick up the current ids before posting status. A short id resolves by " +
     "exact match; a server UUID may also be posted as an unambiguous prefix of ≥8 chars (a 409 " +
@@ -2140,7 +2139,7 @@ export function buildQueueDirective(args: {
     "3. Inspect the current queue at any time:\n" +
     `   curl -s ${INGRESS_CURL_FLAG} ${queueUrl}\n\n` +
     "Self-revision: if you discover a better approach mid-run, PUT an updated steps array. " +
-    "Only add, change, or remove steps that are still PENDING. ALWAYS include each carried step " +
+    "Only add, change, or remove steps that are still pending. Always include each carried step " +
     "with its existing `id` (its status is kept server-side) — that is how completed and " +
     "in-progress steps keep their identity across the revision.\n\n" +
     "Runaway guard: keep the plan small and focused (a handful of steps). " +
@@ -2164,34 +2163,34 @@ export function planBlockInstructions(opts: {
   const lines: string[] = [
     "## Optional visual-plan sidecar",
     "",
-    "Emitting blocks is OPTIONAL. The authoritative plan is `.shepherd-plan.md`; " +
+    "Emitting blocks is optional. The authoritative plan is `.shepherd-plan.md`; " +
       "`.shepherd-plan-blocks.json` is purely a visual-rendering aid for that plan. " +
-      "It is NOT a place to park decisions or open questions.",
+      "It is not a place to park decisions or open questions.",
     "",
-    "**Sidecar contract:** write a JSON ARRAY of blocks to `.shepherd-plan-blocks.json` " +
+    "**Sidecar contract:** write a JSON array of blocks to `.shepherd-plan-blocks.json` " +
       "in the repo root (same directory as `.shepherd-plan.md`). Strict valid JSON, no comments.",
     "",
     "**Same-turn write coupling (critical):** write/update `.shepherd-plan-blocks.json` " +
       "in the same turn as — and before you stop after — writing/updating `.shepherd-plan.md`. " +
-      "Re-write the sidecar on EVERY plan revision. " +
+      "Re-write the sidecar on every plan revision. " +
       "(The server captures blocks when it reviews the plan; a sidecar written after the plan text is missed.)",
     "",
-    "**No diff at plan time:** a plan is built TOWARD a change, so there is NO diff yet. Therefore: " +
+    "**No diff at plan time:** a plan is built toward a change, so there is no diff yet. Therefore: " +
       "do not use `diff`, `code`, or `annotated-code` blocks (the server drops them — there is no real content to show). " +
-      "`file-tree` lists the paths the plan INTENDS to touch (intended, not yet changed). " +
-      '`data-model`/`api-endpoint`/`mermaid` describe PROPOSED designs and will be tagged "inferred" automatically.',
+      "`file-tree` lists the paths the plan intends to touch (intended, not yet changed). " +
+      '`data-model`/`api-endpoint`/`mermaid` describe proposed designs and will be tagged "inferred" automatically.',
     "",
     "**Block catalog (plan-relevant subset):**",
     '- rich-text:    {"type":"rich-text","id":"<unique>","markdown":"<prose>"} — narrative / the why.',
     '- callout:      {"type":"callout","id":"...","tone":"info|decision|risk|warning|success","markdown":"..."} — toned note for a decision, risk, or assumption.',
-    '- file-tree:    {"type":"file-tree","id":"...","title?":"...","entries":[{"path":"<intended path>","change":"added|modified|removed|renamed","note?":"<short>"}]} — paths the plan INTENDS to touch.',
+    '- file-tree:    {"type":"file-tree","id":"...","title?":"...","entries":[{"path":"<intended path>","change":"added|modified|removed|renamed","note?":"<short>"}]} — paths the plan intends to touch.',
     '- data-model:   {"type":"data-model","id":"...","entities":[{"id":"...","name":"...","fields":[{"name":"...","type":"...","pk?":true,"fk?":"<ref>","nullable?":true}]}],"relations?":[{"from":"...","to":"...","kind":"..."}]} — proposed ERD. Will be tagged inferred automatically.',
     '- api-endpoint: {"type":"api-endpoint","id":"...","method":"GET|POST|...","path":"<route>","summary?":"...","params?":[{"name":"...","in":"path|query|body","type":"...","required?":true}],"responses?":[{"status":200,"description?":"..."}]} — proposed route. Will be tagged inferred automatically.',
     '- table:        {"type":"table","id":"...","columns":["A","B"],"rows":[["a","b"]]} — columnar comparison or summary. Redact secrets.',
     '- checklist:    {"type":"checklist","id":"...","items":[{"id":"...","label":"...","note?":"...","checked?":false}]} — task list or step checklist.',
     '- mermaid:      {"type":"mermaid","id":"...","source":"<mermaid diagram source>","caption?":"..."} — proposed architecture or flow diagram. Will be tagged inferred automatically.',
-    '- wireframe:    {"type":"wireframe","id":"...","surface":"browser|desktop|mobile|popover|panel","html":"<themed HTML mockup>","caption?":"..."} — ONLY for intended UI. ' +
-      "Author with the wf helper classes + class-based color; NEVER inline hex/rgb()/hsl()/color()/font-family/box-shadow, and never <script>/<style>/event handlers/href.",
+    '- wireframe:    {"type":"wireframe","id":"...","surface":"browser|desktop|mobile|popover|panel","html":"<themed HTML mockup>","caption?":"..."} — only for intended UI. ' +
+      "Author with the wf helper classes + class-based color; never inline hex/rgb()/hsl()/color()/font-family/box-shadow, and never <script>/<style>/event handlers/href.",
   ];
 
   if (opts.allowQuestionForm) {
@@ -2240,7 +2239,7 @@ export function planBlockInstructions(opts: {
  *  `foo.ts (line 411)` reach the reviewer intact. Claiming blanket removal would overstate the
  *  guarantee, and the barred-from-findings half is the part that actually holds unconditionally. */
 const PLAN_REFERENCE_STYLE =
-  "Reference code by FILE PATH + SYMBOL (e.g. `src/foo.ts` → `handleX()`), never by line number: " +
+  "Reference code by file path + symbol (e.g. `src/foo.ts` → `handleX()`), never by line number: " +
   "path-attached line refs are stripped from the plan the reviewer is shown, and it is barred from " +
   "raising location findings either way, so a line citation is noise, not evidence.\n";
 
@@ -2287,14 +2286,14 @@ function planGateDirectiveInteractive(
 ): string {
   const stopClause =
     agentProvider === "codex"
-      ? "Do NOT write or modify ANY code this turn. Your ONLY deliverable right now is the plan file " +
-        "`.shepherd-plan.md`; once you have written it, STOP and wait for review — do not start implementing.\n"
+      ? "Do not write or modify any code this turn. Your only deliverable right now is the plan file " +
+        "`.shepherd-plan.md`; once you have written it, stop and wait for review — do not start implementing.\n"
       : "";
   const askStep =
     agentProvider === "codex"
-      ? "2. Ask the user actively — do NOT hide questions in the plan or a spec file. Ask your " +
+      ? "2. Ask the user actively — do not hide questions in the plan or a spec file. Ask your " +
         "clarifying questions using the interactive question instructions. Keep "
-      : "2. Ask the user actively — do NOT hide questions in the plan or a spec file. Use the AskUserQuestion " +
+      : "2. Ask the user actively — do not hide questions in the plan or a spec file. Use the AskUserQuestion " +
         "tool for choice-style clarifications, and ask open-ended questions directly in the conversation. Keep ";
   const answeredQuestionsStep =
     agentProvider === "codex"
@@ -2303,7 +2302,7 @@ function planGateDirectiveInteractive(
       : "";
   return (
     stopClause +
-    "You are in Shepherd's pre-execution PLAN GATE. Do NOT write or modify any product code yet.\n" +
+    "You are in Shepherd's pre-execution plan gate. Do not write or modify any product code yet.\n" +
     "1. Research the codebase enough to plan confidently. Think before coding: state your key " +
     "assumptions, surface genuine ambiguity and any clearly simpler approach, and name what is unclear — " +
     "this phase is where that gets resolved, not mid-implementation.\n" +
@@ -2314,13 +2313,13 @@ function planGateDirectiveInteractive(
     "\n" +
     "3. When aligned, write the plan to `.shepherd-plan.md` at the repo root (goal, approach, out of " +
     "scope, files, testing seams + decisions, steps, risks, success criteria) and tell the user it's " +
-    "ready for review. The plan must contain NO open / " +
+    "ready for review. The plan must contain no open / " +
     "unresolved / TBD questions — resolve every question by asking first; it may still record stated " +
     "assumptions and resolved decisions.\n" +
     PLAN_REFERENCE_STYLE +
     PLAN_DENSITY_BUDGET +
     "An adversarial reviewer will critique the plan; address its findings by revising `.shepherd-plan.md`. " +
-    "Begin implementing ONLY after the plan is approved and you are told to execute.\n\n" +
+    "Begin implementing only after the plan is approved and you are told to execute.\n\n" +
     planBlockInstructions({ allowQuestionForm: false, agentProvider, operatorLanguage })
   );
 }
@@ -2349,21 +2348,21 @@ function planGateDirectiveAuto(
 ): string {
   const stopClause =
     agentProvider === "codex"
-      ? "Do NOT write or modify ANY code this turn. Your ONLY deliverable right now is the plan file " +
-        "`.shepherd-plan.md`; once you have written it, STOP and wait — do not start implementing.\n"
+      ? "Do not write or modify any code this turn. Your only deliverable right now is the plan file " +
+        "`.shepherd-plan.md`; once you have written it, stop and wait — do not start implementing.\n"
       : "";
   return (
     stopClause +
-    "You are in Shepherd's pre-execution PLAN GATE, running unattended (no human to ask). Do NOT write " +
+    "You are in Shepherd's pre-execution plan gate, running unattended (no human to ask). Do not write " +
     "or modify product code yet. Research the codebase, then write a concrete plan to `.shepherd-plan.md` " +
     "at the repo root (goal, approach, out of scope, files, testing seams + decisions, steps, risks, " +
     "success criteria). Think before coding: state your key assumptions, surface genuine ambiguity and " +
-    "any clearly simpler approach, and name what is unclear — resolve it HERE, because once the plan is " +
+    "any clearly simpler approach, and name what is unclear — resolve it here, because once the plan is " +
     "approved you execute autonomously and proceed on those stated assumptions rather than pausing.\n" +
     PLAN_REFERENCE_STYLE +
     PLAN_DENSITY_BUDGET +
     "An adversarial reviewer " +
-    "will critique it; revise `.shepherd-plan.md` to address findings. Begin implementing ONLY after you " +
+    "will critique it; revise `.shepherd-plan.md` to address findings. Begin implementing only after you " +
     "are told the plan is approved.\n\n" +
     planBlockInstructions({ allowQuestionForm: true, agentProvider, operatorLanguage })
   );
@@ -2377,9 +2376,9 @@ export { PLAN_GATE_DIRECTIVE_INTERACTIVE, PLAN_GATE_DIRECTIVE_AUTO };
  * off; this note is the primary, best-effort signal so the agent opens it correctly up front.
  */
 export const DRAFT_PR_NOTE =
-  "This repo runs in draft mode: when you open the pull request, open it as a DRAFT (`gh pr create --draft`). " +
+  "This repo runs in draft mode: when you open the pull request, open it as a draft (`gh pr create --draft`). " +
   "Shepherd promotes it to ready-for-review automatically once it's signed off (a human approval and/or the " +
-  "critic, per repo config) — do NOT run `gh pr ready` yourself.";
+  "critic, per repo config) — do not run `gh pr ready` yourself.";
 
 /**
  * Build the steer text sent to an agent to start its dev server in the background.
@@ -2851,11 +2850,6 @@ export interface ComposeSystemPromptOptions {
    *  (src/prompt-experiments.ts): the posture and autopilot directive drop their verification-ritual
    *  clauses. Absent/false → byte-identical to today. */
   selfReviewAblated?: boolean;
-  /** The session sits in the `boosters` prompt experiment's treatment arm: every block except the
-   *  untrusted-content boundary, the steer-provenance notice and the bootstrap directive is
-   *  de-boosted (src/prompt-deboost.ts).
-   *  Absent/false → byte-identical to today. */
-  boostersAblated?: boolean;
   providerHandoffBootstrap?: boolean;
   research?: boolean;
   /** Pre-baked epic-authoring directive text (endpoint + session id), or null/absent when off.
@@ -3042,24 +3036,7 @@ export function composeSystemPromptBlocks(
   });
   if (primary) blocks.push(primary);
   blocks.push(...trailingBlocks(opts, nonCodeMode, operatorLanguage, skills));
-  return deboostBlocks(blocks, opts.boostersAblated === true);
-}
-
-/** Blocks the `boosters` treatment leaves as written: the untrusted-content boundary and the
- *  steer-provenance notice (security rules on what counts as data vs. an operator message, held
- *  constant across arms), and the bootstrap directive (outside the experiment). */
-const DEBOOST_EXEMPT_BLOCKS: ReadonlySet<string> = new Set([
-  "untrusted-content-boundary",
-  "steer-provenance-notice",
-  "bootstrap-directive",
-]);
-
-/** The treatment-arm form of an assembled block list; the list itself when `ablated` is false. */
-function deboostBlocks(blocks: PromptBlock[], ablated: boolean): PromptBlock[] {
-  if (!ablated) return blocks;
-  return blocks.map((b) =>
-    DEBOOST_EXEMPT_BLOCKS.has(b.name) ? b : { ...b, text: deboost(b.text) },
-  );
+  return blocks;
 }
 
 /**
@@ -5501,7 +5478,6 @@ export class SessionService {
           });
     return composeSystemPromptBlocks(autopilotActive, {
       selfReviewAblated: this.inPromptTreatment(sessionId, ctx.agentProvider, "self-review"),
-      boostersAblated: this.inPromptTreatment(sessionId, ctx.agentProvider, "boosters"),
       providerHandoffBootstrap:
         !ctx.handoffDelivery && this.deps.store.providerHandoffHeld(sessionId),
       research: input.research,

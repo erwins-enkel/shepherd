@@ -20,11 +20,6 @@ export const PROMPT_EXPERIMENT_COPY: Record<string, PromptExperimentCopy> = {
     hint: () => m.settings_prompt_experiment_self_review_hint(),
     changes: () => m.settings_prompt_experiment_self_review_changes(),
   },
-  boosters: {
-    label: () => m.settings_prompt_experiment_boosters_label(),
-    hint: () => m.settings_prompt_experiment_boosters_hint(),
-    changes: () => m.settings_prompt_experiment_boosters_changes(),
-  },
   "superpowers-off-attended": {
     label: () => m.settings_prompt_experiment_superpowers_label(),
     hint: () => m.settings_prompt_experiment_superpowers_hint(),

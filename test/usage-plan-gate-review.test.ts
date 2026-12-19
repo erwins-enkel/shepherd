@@ -289,6 +289,16 @@ describe("reviewer transcript parsers", () => {
     expect(reviewerPriorFindings(lines)).toEqual(["first point", "second\nspans lines"]);
   });
 
+  test("a pre-#4581 RE-REVIEW prompt still parses", () => {
+    const prompt = planReviewPrompt("task", PLAN, ["first point"]).replace(
+      "\nThis is a re-review",
+      "\nThis is a RE-REVIEW",
+    );
+    const lines = [user(T0, prompt)];
+    expect(reviewerPromptPlan(lines)).toBe(PLAN);
+    expect(reviewerPriorFindings(lines)).toEqual(["first point"]);
+  });
+
   test("legacy prompt with no later block runs to `Write your verdict`, else to the end", () => {
     const a = [user(T0, "PLAN (.shepherd-plan.md):\nstep 1\n\nWrite your verdict as JSON")];
     expect(reviewerPromptPlan(a)).toBe("step 1");

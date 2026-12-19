@@ -813,8 +813,8 @@ test("en is byte-identical: buildRecapPrompt with/without explicit operatorLangu
   expect(withEnLang).toBe(withoutLang);
   expect(withoutLang).not.toContain("German");
   expect(withEnLang).not.toContain("German");
-  expect(withoutLang).not.toContain("write ONLY these natural-language fields");
-  expect(withEnLang).not.toContain("write ONLY these natural-language fields");
+  expect(withoutLang).not.toContain("write only these natural-language fields");
+  expect(withEnLang).not.toContain("write only these natural-language fields");
 });
 
 test("de: buildRecapPrompt names headline/body/openItems as German-prose fields, keeps verdict literal", () => {
@@ -842,7 +842,7 @@ test("de: buildRecapPrompt carries the VisualBlock verbatim-fields rule (visualB
     context: "",
     operatorLanguage: "de",
   });
-  expect(p).toContain("write ONLY these natural-language fields");
+  expect(p).toContain("write only these natural-language fields");
   for (const field of ["type", "tone", "mermaid.source"]) {
     expect(p).toContain(field);
   }

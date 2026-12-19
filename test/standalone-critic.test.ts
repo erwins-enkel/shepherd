@@ -1329,7 +1329,7 @@ test("#1757 epic child PR: the prompt carries the EPIC CONTEXT block", async () 
   const prompt = spies.started[0]!.argv.at(-1)!;
   expect(prompt).toContain("EPIC CONTEXT");
   expect(prompt).toContain("epic/1757-critic");
-  expect(prompt).toContain("OVERRIDES the VERIFY rule");
+  expect(prompt).toContain("Overrides the VERIFY rule");
   expect(prompt).toContain("⟦UNTRUSTED:base delta paths:");
 });
 

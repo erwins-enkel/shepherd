@@ -10,7 +10,6 @@ import { SessionService } from "../src/service";
 import { SessionRouter } from "../src/session-router";
 import { SessionStore } from "../src/store";
 import { CODEX_ROLE_OUTPUT_SCHEMAS } from "../src/codex-role-output-schema";
-import { UNTRUSTED_CONTENT_DIRECTIVE } from "../src/untrusted";
 
 const CODEX_FIXTURE = join(import.meta.dir, "fixtures/codex-activity/rollout-role-exec.jsonl");
 
@@ -3161,28 +3160,6 @@ test("operator-language: reviewer prompt reads operatorLanguage per spawn, not c
   expect(h.started[1].argv.at(-1)).toContain("German");
 });
 
-// ── boosters prompt experiment: the plan reviewer reads its task session's stored arm ─────────
-
-test("boosters: a treatment session's plan reviewer gets de-boosted wording; control stays as is", async () => {
-  const run = async (arm: "treatment" | "control" | null) => {
-    const h = harness();
-    const asked: string[] = [];
-    h.store.getPromptExperimentArm = (id: string, experiment: string) => {
-      asked.push(`${id}:${experiment}`);
-      return experiment === "boosters" ? arm : null;
-    };
-    expect(await h.svc.consider(planningSession() as any)).toBe("started");
-    return { prompt: h.started[0].argv.at(-1) as string, asked };
-  };
-  const control = await run(null);
-  expect((await run("control")).prompt).toBe(control.prompt);
-  const treated = await run("treatment");
-  expect(treated.asked).toEqual(["s1:boosters"]);
-  expect(control.prompt).toContain("Read-only — do NOT modify");
-  expect(treated.prompt).toContain("Read-only — do not modify");
-  expect(treated.prompt).toContain(UNTRUSTED_CONTENT_DIRECTIVE);
-});
-
 // ── Deterministic tab-baseline (#1852) ────────────────────────────────────────
 //
 // Repeated full reviewer lifecycles against a fake herdr that models the #1852 driver
@@ -3288,8 +3265,8 @@ test("anchored=false suppresses the anchor claim AND skips staleness entirely", 
   });
   await h.svc.consider(planningSession() as any);
   const prompt = h.started[0].argv.at(-1) as string;
-  expect(prompt).toContain("could NOT be tied");
-  expect(prompt).not.toContain("reads IDENTICALLY");
+  expect(prompt).toContain("could not be tied");
+  expect(prompt).not.toContain("reads identically");
   // Measuring drift from an anchor that isn't the planner's tree would be meaningless.
   expect(stalenessCalls).toBe(0);
 });
@@ -3301,8 +3278,8 @@ test("ahead>0 routes unresolvable refs to body; the staleness block reaches the 
   });
   await h.svc.consider(planningSession() as any);
   const prompt = h.started[0].argv.at(-1) as string;
-  expect(prompt).toContain("2 commit(s) SINCE that merge-base");
-  expect(prompt).not.toContain("IS therefore a finding");
+  expect(prompt).toContain("2 commit(s) since that merge-base");
+  expect(prompt).not.toContain("is therefore a finding");
   expect(prompt).toContain("7 commit(s) behind");
   expect(prompt).toContain("Anchor staleness (informational, non-blocking):");
 });
@@ -3386,7 +3363,7 @@ test("prior findings are re-raised into the next prompt verbatim, line numbers i
   expect(prompt).toContain("the ref src/old.ts:99 points at the wrong function");
   // ...and the prompt must tell the reviewer that reproducing it is REQUIRED, so the new
   // "cite path + symbol, not line numbers" rule cannot be read as an order to rewrite it.
-  expect(prompt).toContain("EXEMPTION: re-raising a prior finding verbatim is REQUIRED");
+  expect(prompt).toContain("EXEMPTION: re-raising a prior finding verbatim is required");
 });
 
 // ── #1948: the EFFECTIVE round briefed to the reviewer, asserted at the service seam ───────────
@@ -3553,7 +3530,7 @@ test.skipIf(!onLinux)(
 
     expect(prompt).toContain("mechanical, not authorial");
     // ...and the SCOPE/TESTABILITY clause (#1948 wording) is still there — the qualifier is ADDITIVE.
-    expect(prompt).toContain("A boundary or seam that is genuinely ABSENT is blocking.");
+    expect(prompt).toContain("A boundary or seam that is genuinely absent is blocking.");
   },
 );
 
@@ -4499,7 +4476,7 @@ test("late round + baseline: an all-NEW verdict is approved, items become sugges
   const p = promptOf(h);
   expect(p).toContain("rework round 2 of at most 2");
   expect(p).toContain(".shepherd-plan-previous.md");
-  expect(p).toContain("Shepherd records NEW points");
+  expect(p).toContain("Shepherd records new points");
   await h.svc.tick();
   const gate = (h.store as any).gate;
   expect(gate.decision).toBe("approved");
@@ -4538,7 +4515,7 @@ test("prior error gate: no baseline, demotion suspended", async () => {
   });
   await h.svc.consider(planningSession() as any);
   expect(written).toEqual([]);
-  expect(promptOf(h)).not.toContain("Shepherd records NEW points");
+  expect(promptOf(h)).not.toContain("Shepherd records new points");
   await h.svc.tick();
   expect((h.store as any).gate.decision).toBe("changes_requested");
   expect((h.store as any).gate.findings).toEqual(["Cover the empty-input case."]);
@@ -4567,7 +4544,7 @@ test("the baseline plan cannot be written: demotion suspended", async () => {
     },
   });
   await h.svc.consider(planningSession() as any);
-  expect(promptOf(h)).not.toContain("Shepherd records NEW points");
+  expect(promptOf(h)).not.toContain("Shepherd records new points");
   await h.svc.tick();
   expect((h.store as any).gate.decision).toBe("changes_requested");
 });
@@ -4592,7 +4569,7 @@ test.skipIf(!onLinux)(
     expect(written).toHaveLength(1);
     const p = promptOf(h);
     expect(p).toMatch(/\[… \d+ bytes elided …\]/);
-    expect(p).not.toContain("Shepherd records NEW points");
+    expect(p).not.toContain("Shepherd records new points");
     expect(p).not.toContain(".shepherd-plan-previous.md");
     await h.svc.tick();
     expect((h.store as any).gate.decision).toBe("changes_requested");

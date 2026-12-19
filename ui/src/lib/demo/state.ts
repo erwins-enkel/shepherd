@@ -62,6 +62,7 @@ import type {
   WorkflowJob,
   ReadinessReport,
   ForgeReadiness,
+  RepoAgentConfig,
   FrameworkDrift,
   GreenfieldReport,
   RepoRoles,
@@ -539,6 +540,10 @@ export const demoState = {
       { id: "risky_triggers", group: "hardening", state: "ok", current: [], target: [] },
     ],
   }),
+
+  /** GET /api/readiness/agent-config?repo= — the Readiness tab's repo agent config section
+   *  (#4596). The demo repos define none. */
+  repoAgentConfig: (): RepoAgentConfig => ({ tier: "standard", files: [] }),
 
   /** GET /api/readiness/drift?repo= — the Readiness tab's Framework majors section (#3113). Every
    *  package is on the current line and no story can be filed: the demo has no forge to write to. */

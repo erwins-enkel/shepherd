@@ -502,6 +502,7 @@ export interface DrainDeps {
     | "isEpicIntegratedChild"
     | "epicClaimHoldParent"
     | "recordEpicIntegrated"
+    | "upsertDeliveryFact"
     | "listEpicIntegratedDetails"
     | "recordEpicCompleted"
     | "markEpicIncrementalSucceeded"
@@ -5589,6 +5590,20 @@ export class DrainService {
       );
       return; // leave the session live; next tick retries. Do NOT record or archive.
     }
+    // #4606: the drain archives with reason "drain", which stamps nothing, so record the merge in
+    // the delivery fact here — before the archive, so a failed or paused teardown keeps it.
+    // First-write-wins keeps an earlier poller-observed merge.
+    const mergedAt = Date.now();
+    this.deps.store.upsertDeliveryFact({
+      sessionId: s.id,
+      repoPath: s.repoPath,
+      desig: s.desig,
+      issueNumber: s.issueNumber,
+      prNumber: decision.prNumber,
+      createdAt: s.createdAt,
+      mergedAt,
+      now: mergedAt,
+    });
     this.deps.store.recordEpicIntegrated(
       repoPath,
       parent,

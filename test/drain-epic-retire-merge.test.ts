@@ -333,6 +333,66 @@ describe("epic child retire → squash-merge into integration branch", () => {
   });
 });
 
+// ── #4606: a drain-merged epic child stamps its delivery fact's mergedAt ─────────────────────────
+
+describe("epic child retire stamps delivery_facts.mergedAt", () => {
+  const factFor = (h: Harness, id: string) =>
+    h.store.listMergedDeliveryFacts(0).find((f) => f.sessionId === id);
+
+  test("successful merge stamps mergedAt + PR number, even when the archive fails", async () => {
+    const h = makeHarness({
+      epicStatus: "running",
+      archiveImpl: async () => {
+        throw new Error("worktree remove failed");
+      },
+    });
+    const s = seedReadyChild(h, EPIC_BRANCH);
+    const before = Date.now();
+
+    await h.drain.pump(REPO);
+
+    expect(h.forgeRec.merges).toHaveLength(1);
+    expect(h.store.get(s.id)?.status).not.toBe("archived");
+    const fact = factFor(h, s.id);
+    expect(fact?.prNumber).toBe(PR);
+    expect(fact?.issueNumber).toBe(CHILD);
+    expect(fact?.mergedAt).toBeGreaterThanOrEqual(before);
+  });
+
+  test("merge throws: no mergedAt", async () => {
+    const h = makeHarness({
+      epicStatus: "running",
+      mergeImpl: async () => {
+        throw new Error("merge conflict");
+      },
+    });
+    const s = seedReadyChild(h, EPIC_BRANCH);
+
+    await h.drain.pump(REPO);
+
+    expect(factFor(h, s.id)).toBeUndefined();
+  });
+
+  test("an earlier observed mergedAt is kept (first-write-wins)", async () => {
+    const h = makeHarness({ epicStatus: "running" });
+    const s = seedReadyChild(h, EPIC_BRANCH);
+    h.store.upsertDeliveryFact({
+      sessionId: s.id,
+      repoPath: REPO,
+      desig: s.desig,
+      issueNumber: CHILD,
+      createdAt: s.createdAt,
+      mergedAt: 1234,
+      now: 1234,
+    });
+
+    await h.drain.pump(REPO);
+
+    expect(h.forgeRec.merges).toHaveLength(1);
+    expect(factFor(h, s.id)?.mergedAt).toBe(1234);
+  });
+});
+
 // ── #2067: the retire path routes on the stamped fact, not the base-branch name ─────────────────
 
 describe("epic child retire routes on the persisted epicParent", () => {

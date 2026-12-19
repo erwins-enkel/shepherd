@@ -1,4 +1,8 @@
 import { test, expect } from "bun:test";
+import { Database } from "bun:sqlite";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { SessionStore } from "../src/store";
 import { DeliveryFactsService } from "../src/delivery";
 import type { GitState } from "../src/forge/types";
@@ -313,4 +317,68 @@ test("archive keeps nothing for a PR-less session or a cache row with a non-http
   const prs = store.archivedPrs([odd.id, none.id]);
   expect(prs.has(odd.id)).toBe(false);
   expect(prs.has(none.id)).toBe(false);
+});
+
+// ── #4606: boot backfill of drain-merged epic children's mergedAt from epic_integrated ─────────
+
+test("boot backfill fills mergedAt from epic_integrated, unambiguous matches only, idempotently", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "delivery-backfill-")), "s.db");
+  const repo = "/repos/alpha";
+  const seed = new SessionStore(path);
+  const fact = (sessionId: string, prNumber: number | null, mergedAt: number | null = null) =>
+    seed.upsertDeliveryFact({
+      sessionId,
+      repoPath: repo,
+      desig: sessionId,
+      issueNumber: 1,
+      prNumber,
+      createdAt: 100,
+      mergedAt,
+      now: 100,
+    });
+  fact("matched", 10);
+  fact("already", 11, 999);
+  fact("unintegrated", 12);
+  fact("sharedA", 13); // two sessions on one PR → ambiguous
+  fact("sharedB", 13);
+  fact("noPr", null);
+  fact("nullIntegrationPr", 14);
+
+  const raw = new Database(path);
+  const integrate = (child: number, pr: number | null, createdAt: number) =>
+    raw.run(
+      `INSERT INTO epic_integrated (repoPath, parentIssueNumber, childNumber, createdAt, prNumber)
+       VALUES (?,?,?,?,?)`,
+      [repo, 500, child, createdAt, pr],
+    );
+  integrate(1, 10, 2_000);
+  integrate(2, 11, 3_000);
+  integrate(4, 13, 4_000);
+  integrate(5, null, 5_000);
+  raw.close();
+
+  const mergedAt = () => {
+    const db = new Database(path, { readonly: true });
+    const rows = db.query(`SELECT sessionId, mergedAt FROM delivery_facts`).all() as {
+      sessionId: string;
+      mergedAt: number | null;
+    }[];
+    db.close();
+    return Object.fromEntries(rows.map((r) => [r.sessionId, r.mergedAt]));
+  };
+
+  new SessionStore(path); // reopen → boot backfill
+  const after = mergedAt();
+  expect(after).toEqual({
+    matched: 2_000,
+    already: 999,
+    unintegrated: null,
+    sharedA: null,
+    sharedB: null,
+    noPr: null,
+    nullIntegrationPr: null,
+  });
+
+  new SessionStore(path); // a second boot changes nothing
+  expect(mergedAt()).toEqual(after);
 });

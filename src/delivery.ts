@@ -32,7 +32,9 @@ function ciObservation(git: GitState): CiObservation | null {
  * a forge observation, so it rides the `session:git` event. `mergedAt` is stamped by
  * `SessionStore.archive(id, 'merged')` instead — the merge train never emits `session:git` for a
  * session it merges (`AutoMergeService.doMerge` → `settleMergedSession` archives and drops the
- * session from the PR poller), so the event alone would exclude every autonomous merge. This
+ * session from the PR poller), so the event alone would exclude every autonomous merge. The
+ * drain's epic-child squash into `epic/*` archives as "drain", so `Drain.retireEpicChild` stamps
+ * `mergedAt` itself (#4606). This
  * service still stamps `mergedAt` on an OBSERVED merge, which covers an out-of-band merge the
  * poller sees before teardown runs; `upsertDeliveryFact` is first-write-wins, so whichever site
  * fires first supplies the earliest — and therefore truest — observation.

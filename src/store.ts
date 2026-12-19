@@ -2291,7 +2291,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // `pruneArchivedSessions` hard-deletes the sessions row at 30 days. Archive-decoupled by the
     // same rule as reviewer_spawns / post_merge_steps — NO FK, deliberately absent from the prune
     // cascade, own retention sweep. Display fields are denormalized so a row still reads once the
-    // sessions row is gone. Forward-only: nothing backfills rows for pre-existing sessions.
+    // sessions row is gone. Forward-only: nothing backfills rows for pre-existing sessions (only
+    // `mergedAt` of existing rows is filled, from `epic_integrated` — backfillEpicChildMergedAt).
     this.db.run(`CREATE TABLE IF NOT EXISTS delivery_facts (
       sessionId   TEXT PRIMARY KEY,
       repoPath    TEXT NOT NULL,
@@ -2643,6 +2644,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       PRIMARY KEY (repoPath, parentIssueNumber))`);
     this.migrateEpicClockColumns();
     this.backfillEpicClocks();
+    this.backfillEpicChildMergedAt();
     // #645: a child whose PR targets a base other than the pinned epic branch is parked here at
     // retire (fail-closed: not merged, not integrated). Keyed per child; the row is the throttle
     // anchor (bounds prReviewMeta to ≤1/child/~60s while stuck) and the assembleEpic warning source.
@@ -5832,7 +5834,9 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
    * session from the PR poller. That settle path (shared by the train, `Drain.reapMerged` and the
    * manual merge route) is the only writer of `archive(id, 'merged')`, so stamping here is the one
    * point no merge path can bypass. Sourcing `mergedAt` from the git event alone would have
-   * silently excluded every autonomous merge from the delivery metrics.
+   * silently excluded every autonomous merge from the delivery metrics. The one merge that does not
+   * settle here is the drain's epic-child squash into `epic/*` (archive reason "drain"):
+   * `Drain.retireEpicChild` stamps that itself (#4606).
    *
    * It records the SETTLE time, not the forge's merge timestamp — a server that was down when the
    * PR merged stamps late. First-write-wins in `upsertDeliveryFact` keeps an earlier
@@ -8170,8 +8174,9 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
   /**
    * Create-or-fill one session's delivery fact row. Every timestamp is FIRST-WRITE-WINS
    * (`COALESCE(existing, new)`): the merged event replays on the boot warm-tick, and both the
-   * `session:git` observation and the merge-teardown archive can stamp `mergedAt` for the same
-   * session — whichever lands first is the earliest, hence the truest, observation.
+   * `session:git` observation, the merge-teardown archive and the drain's epic-child merge can
+   * stamp `mergedAt` for the same session — whichever lands first is the earliest, hence the
+   * truest, observation.
    *
    * `repoPath`/`desig`/`createdAt` are set once at insert and never overwritten, so a later
    * partial call can't blank them.
@@ -9367,6 +9372,28 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         ],
       );
     }
+  }
+
+  /** #4606: fill `delivery_facts.mergedAt` for epic children the drain squash-merged before its
+   *  retire path stamped it (archive reason "drain" stamps nothing, so the fact only had it when
+   *  the PR poller happened to see the merge first). Source: the child's `epic_integrated` row,
+   *  matched on (repoPath, prNumber), its `createdAt` being when the merge was recorded. A PR
+   *  shared by more than one delivery fact (a follow-up session adopting it) or by more than one
+   *  integration row is ambiguous and skipped, so no merge is counted twice. Never creates rows;
+   *  idempotent — a filled row no longer matches `mergedAt IS NULL`. */
+  private backfillEpicChildMergedAt(): void {
+    this.db.run(
+      `WITH ei AS (
+         SELECT repoPath, prNumber, MIN(createdAt) AS mergedAt FROM epic_integrated
+         WHERE prNumber IS NOT NULL GROUP BY repoPath, prNumber HAVING COUNT(*) = 1),
+       df AS (
+         SELECT repoPath, prNumber FROM delivery_facts
+         WHERE prNumber IS NOT NULL GROUP BY repoPath, prNumber HAVING COUNT(*) = 1)
+       UPDATE delivery_facts SET mergedAt = ei.mergedAt
+       FROM ei JOIN df ON df.repoPath = ei.repoPath AND df.prNumber = ei.prNumber
+       WHERE delivery_facts.mergedAt IS NULL
+         AND delivery_facts.repoPath = ei.repoPath AND delivery_facts.prNumber = ei.prNumber`,
+    );
   }
 
   /** Every recorded start of an epic's child work: its sessions (stamped `epicParent`, else the

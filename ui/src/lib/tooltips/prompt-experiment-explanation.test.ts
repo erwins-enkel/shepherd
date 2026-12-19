@@ -22,7 +22,6 @@ describe("promptExperimentExplanation", () => {
     }
     expect(Object.keys(PROMPT_EXPERIMENT_COPY)).toEqual([
       "self-review",
-      "boosters",
       "superpowers-off-attended",
     ]);
   });

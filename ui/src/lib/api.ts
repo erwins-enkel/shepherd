@@ -115,6 +115,7 @@ import type {
   EpicAutoFixState,
   Recap,
   TaskAmendment,
+  LastingConstraint,
   ReviewFeedbackPending,
   ReviewFeedbackSendRefusal,
   CompletedEpic,
@@ -1861,16 +1862,22 @@ export async function getGithubActionsBilling(): Promise<GithubActionsBilling> {
 
 /** Steer a session. Resolves once the text was delivered, with the plan gate's `hold` on the
  *  session (#4311): null when nothing keeps it from executing, or when an older server sent none.
- *  `resume` asks the server to resume a stopped session that has a conversation first. */
+ *  `resume` asks the server to resume a stopped session that has a conversation first. `lasting`
+ *  keeps the steer as a lasting constraint (#4590); refusals throw an {@link ApiError} with code
+ *  `lasting_too_long` or `lasting_full`. */
 export async function replySession(
   id: string,
   text: string,
-  opts?: { resume?: boolean; owner?: PlanOwner },
+  opts?: { resume?: boolean; owner?: PlanOwner; lasting?: boolean },
 ): Promise<{ hold: ExecutionHold | null }> {
   const r = await planRequest(opts?.owner, `/api/sessions/${id}/reply`, {
     method: "POST",
     headers: JSON_HEADERS,
-    body: JSON.stringify(opts?.resume ? { text, resume: true } : { text }),
+    body: JSON.stringify({
+      text,
+      ...(opts?.resume ? { resume: true } : {}),
+      ...(opts?.lasting ? { lasting: true } : {}),
+    }),
   });
   if (!r.ok) throw await failed(r, "reply");
   const body = (await r.json().catch(() => null)) as { hold?: ExecutionHold | null } | null;
@@ -3271,6 +3278,22 @@ export async function retractAmendment(
   return r.json() as Promise<{ amendment: TaskAmendment }>;
 }
 
+/** A session's lasting steers (#4590), oldest first. */
+export async function getLastingConstraints(id: string): Promise<LastingConstraint[]> {
+  const r = await fetch(`/api/sessions/${id}/lasting-constraints`);
+  if (!r.ok) throw await failed(r, "lasting constraints");
+  return ((await r.json()) as { constraints: LastingConstraint[] }).constraints;
+}
+
+/** Remove one lasting steer (#4590); later compactions no longer re-inject it. */
+export async function removeLastingConstraint(id: string, constraintId: string): Promise<void> {
+  const r = await fetch(
+    `/api/sessions/${id}/lasting-constraints/${encodeURIComponent(constraintId)}`,
+    { method: "DELETE" },
+  );
+  if (!r.ok) throw await failed(r, "remove lasting constraint");
+}
+
 /** Every session's pending PR review feedback (#4126); sessions with nothing pending are absent.
  *  With `host` (a machine's instance ID) it is that machine's snapshot, read through the
  *  coordinator (#4139). */
@@ -3792,6 +3815,9 @@ export type RepoConfigPatch = Partial<
     | "pinned"
     | "previewStartScript"
     | "previewStartCommand"
+    | "checkCommand"
+    | "protectedPathsEnabled"
+    | "protectedPaths"
     | "previewOpenMode"
     | "defaultTaskInstanceId"
     | "reviewFeedbackMode"
@@ -3859,6 +3885,28 @@ export interface PostgresRepo {
 /** The repos with Postgres on (on-request or auto), sorted by name — Settings › Resources › Postgres's list. */
 export async function getPostgresRepos(): Promise<{ repos: PostgresRepo[] }> {
   return getJson("/api/postgres/repos", "postgres-repos");
+}
+
+/** A repo explicitly on the unconfined `trusted` sandbox profile (#4586). */
+export interface TrustedSandboxRepo {
+  repoPath: string;
+  name: string;
+  autoDrainEnabled: boolean;
+  autoMergeEnabled: boolean;
+}
+
+/** Settings › Session's move-to-standard nudge (#4586): `available` only where this host's bwrap
+ *  self-test passes; repos exclude dismissed ones, drain/auto-merge first. */
+export async function getTrustedSandboxRepos(): Promise<{
+  available: boolean;
+  repos: TrustedSandboxRepo[];
+}> {
+  return getJson("/api/sandbox/trusted-repos", "trusted-sandbox-repos");
+}
+
+/** Hide one repo from the move-to-standard nudge for good; its profile is unchanged. */
+export async function dismissTrustedSandboxRepo(repoPath: string): Promise<void> {
+  await postJson("/api/sandbox/trusted-repos/dismiss", { repoPath }, "trusted-sandbox-dismiss");
 }
 
 /** Project-bootstrap state of a repo (#3105) — mirrors the server's RepoBootstrapView. */
@@ -4519,6 +4567,19 @@ export async function ackManualSteps(sessionId: string): Promise<{ ok: boolean }
     `/api/sessions/${encodeURIComponent(sessionId)}/ack-manual-steps`,
     {},
     "acknowledge manual steps",
+  );
+}
+
+/** Sign off the protected-path changes of the session PR's current head (#4587). The server
+ *  answers 409 when `headSha` is no longer the PR's head. */
+export async function signoffProtectedPaths(
+  sessionId: string,
+  headSha: string,
+): Promise<{ ok: boolean }> {
+  return postJson(
+    `/api/sessions/${encodeURIComponent(sessionId)}/signoff-protected-paths`,
+    { headSha },
+    "sign off protected paths",
   );
 }
 

@@ -11,7 +11,11 @@ whose self-test fails keeps `standard` and runs degraded) and `autonomous`
 (membrane + per-spawn network-egress firewall; the confined choice for `auto=true`
 drain/autopilot). A repo set to **Default** (`inherit`) follows
 `SHEPHERD_SANDBOX_DEFAULT_PROFILE` when set, else that built-in default; repos with
-sessions from before #2100 were pinned to `trusted` once on upgrade.
+sessions from before #2100 were pinned to `trusted` once on upgrade. A `repo_config` row
+written without a profile, or holding an unparseable one, also reads `inherit` (#4586).
+Where the bwrap self-test passes, Settings › Session lists the repos explicitly on
+`trusted` (drain/auto-merge first) with a one-click move to `standard` for future spawns
+and a persistent per-repo dismiss (`GET /api/sandbox/trusted-repos`).
 The egress firewall (slirp4netns + nftables + dnsmasq, shipped in **PR #601**,
 closed **#551** — `src/egress.ts`) confines outbound traffic to
 `api.anthropic.com` + `statsig.anthropic.com` + `*.claudeusercontent.com`
@@ -743,6 +747,13 @@ execution controls below, Shepherd bounds the injection surface at ingestion
   `REVIEW_POLICY_MAX_BYTES` (8 KB) with a visible marker, a bad SHA or git
   failure yields no block, and the delimiters are plain markers rather than a
   nonce fence because the content is trusted by construction.
+  The plan reviewer (`src/plan-gate.ts`) embeds the same policy through the same
+  reader, read from its anchor commit (the merge-base of the planner's branch
+  with `origin/<base>`), never from the planner's tree. Because that local ref is
+  planner-writable, the policy is read only after `defaultVerifyPolicyAnchor`
+  proves the anchor is an ancestor of the base tip freshly fetched into the
+  reviewer's own worktree (`FETCH_HEAD`); offline or unproven ⇒ no policy block.
+  A planner-committed `REVIEW.md` is never honored.
 - **Trusted-by-provenance exception: operator task amendments.** The four prompts
   that treat a session's task as ground truth (session critic, plan reviewer,
   autopilot classifier, recap) carry a second unfenced block: the
@@ -833,6 +844,17 @@ still stand.
   guard rewrites nothing, and with the server unreachable the command runs
   unmanaged. Codex sessions reach the same runner through PATH shims
   (`scripts/slot-shim.mjs`) instead of a hook.
+- **Agents never merge; the merge train does (#4578).** Every Claude task
+  spawn and resume overlay adds `AGENT_MERGE_DENY` (`src/service.ts`) to
+  `permissions.deny`: `gh pr merge` in any form, merge-shaped `gh api` calls
+  (REST `pulls/<n>/merge`, GraphQL `mergePullRequest` /
+  `enablePullRequestAutoMerge`), and `gh pr review --approve` / `-a`. Verified
+  with a real spawn on Claude Code 2.1.352: `permissions.deny` binds under
+  `--dangerously-skip-permissions`, including compound commands
+  (`cd x && gh pr merge 1`). A mention as data (an `echo`, a heredoc, a commit
+  message) still runs. Merge train driver sessions and the Operator Assistant
+  are exempt. Re-verify on Claude Code upgrades; the tool guard is the fallback
+  if a future CLI stops honoring deny rules in bypass mode.
 - **Autonomous task agents** run `--dangerously-skip-permissions`, but behind
   **both** the filesystem and the egress membrane. `standard` auto-spawns are
   refused outright (`src/sandbox.ts` `autoHoldReason`).

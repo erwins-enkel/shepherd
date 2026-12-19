@@ -188,6 +188,12 @@ export function repoSettingsSearchEntries(showTaskMachine = false): RepoSettings
       name: m.automation_autopilot_name(),
       description: m.automation_autopilot_desc(),
     },
+    {
+      section: "start",
+      field: "checkCommand",
+      name: m.reposettings_checkcommand_name(),
+      description: m.reposettings_checkcommand_desc(),
+    },
     { section: "schedules", field: "schedules", name: m.schedules_title(), description: "" },
     {
       section: "review",
@@ -262,6 +268,18 @@ export function repoSettingsSearchEntries(showTaskMachine = false): RepoSettings
       field: "manualStepsIssueEnabled",
       name: m.automation_manual_steps_issue_name(),
       description: m.automation_manual_steps_issue_desc(),
+    },
+    {
+      section: "merge",
+      field: "protectedPathsEnabled",
+      name: m.reposettings_protected_paths_name(),
+      description: m.reposettings_protected_paths_desc(),
+    },
+    {
+      section: "merge",
+      field: "protectedPaths",
+      name: m.reposettings_protected_paths_list_name(),
+      description: m.reposettings_protected_paths_default(),
     },
     {
       section: "merge",

@@ -320,6 +320,32 @@ test("repo config, role no-op, push refusal and collaborator fallback", async ()
     repos: { name: string }[];
   };
   expect(postgres.repos).toContainEqual(expect.objectContaining({ name: "repo" }));
+  // #4586: an explicit-trusted repo shows in the move-to-standard nudge where bwrap works.
+  await request(
+    "PUT",
+    "/api/repo-config",
+    200,
+    { sandboxProfile: "trusted" },
+    "/api/repo-config" + query,
+  );
+  const savedWorks = s.deps.sandboxBackendWorks;
+  s.deps.sandboxBackendWorks = () => true;
+  try {
+    const nudge = (await request("GET", "/api/sandbox/trusted-repos", 200)) as {
+      available: boolean;
+      repos: { name: string; repoPath: string }[];
+    };
+    expect(nudge.available).toBe(true);
+    const listed = nudge.repos.find((r) => r.name === "repo")!;
+    expect(listed).toBeDefined();
+    const dismiss = "/api/sandbox/trusted-repos/dismiss";
+    await request("POST", dismiss, 400, { repoPath: "/nowhere" });
+    expect(await request("POST", dismiss, 200, { repoPath: listed.repoPath })).toEqual({
+      ok: true,
+    });
+  } finally {
+    s.deps.sandboxBackendWorks = savedWorks;
+  }
   await request(
     "PUT",
     "/api/repo-config",

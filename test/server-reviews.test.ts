@@ -7,6 +7,7 @@ import { REVIEW_FEEDBACK_PRESET_BOTS } from "../src/review-feedback-core";
 import { EventHub } from "../src/events";
 import type { ReviewVerdict } from "../src/types";
 import { config } from "../src/config";
+import { defaultProtectedPaths } from "../src/protected-paths";
 
 let tmpRoot: string;
 let repoDir: string;
@@ -142,6 +143,9 @@ const LOCAL_CONFIG_METADATA = {
     repoMode: "rechner",
     previewStartScript: "rechner",
     previewStartCommand: "rechner",
+    checkCommand: "rechner",
+    protectedPathsEnabled: "rechner",
+    protectedPaths: "rechner",
     previewOpenMode: "rechner",
     defaultTaskInstanceId: "rechner",
     pluginAllowlist: "rechner",
@@ -204,6 +208,10 @@ test("GET /api/repo-config defaults to critic on + auto-address off", async () =
     repoMode: "forge",
     previewStartScript: null,
     previewStartCommand: null,
+    checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
+    protectedPathsDefault: defaultProtectedPaths(null),
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -251,6 +259,33 @@ test("PUT /api/repo-config persists pinned; non-boolean pinned → 400", async (
   expect(((await ok.json()) as { pinned: boolean }).pinned).toBe(true);
   const get = await app.fetch(new Request(url));
   expect(((await get.json()) as { pinned: boolean }).pinned).toBe(true);
+});
+
+test("PUT /api/repo-config sets and clears checkCommand (#4583)", async () => {
+  const { app } = harness();
+  const url = `http://x/api/repo-config?repo=${encodeURIComponent(repoDir)}`;
+  const put = (body: unknown) =>
+    app.fetch(
+      new Request(url, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  const read = async () =>
+    ((await (await app.fetch(new Request(url))).json()) as { checkCommand: string | null })
+      .checkCommand;
+  expect((await put({ checkCommand: 42 })).status).toBe(400);
+  expect((await put({ checkCommand: "x".repeat(2001) })).status).toBe(400);
+  expect((await put({ checkCommand: "  bun run check  " })).status).toBe(200);
+  expect(await read()).toBe("bun run check");
+  expect((await put({ pinned: true })).status).toBe(200);
+  expect(await read()).toBe("bun run check");
+  expect((await put({ checkCommand: "" })).status).toBe(200);
+  expect(await read()).toBeNull();
+  expect((await put({ checkCommand: "make check" })).status).toBe(200);
+  expect((await put({ checkCommand: null })).status).toBe(200);
+  expect(await read()).toBeNull();
 });
 
 test("PUT /api/repo-config persists postgresMode (#4232); an unknown mode → 400", async () => {
@@ -332,6 +367,10 @@ test("PUT /api/repo-config sets criticEnabled=false, GET reflects it", async () 
     repoMode: "forge",
     previewStartScript: null,
     previewStartCommand: null,
+    checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
+    protectedPathsDefault: defaultProtectedPaths(null),
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -391,6 +430,10 @@ test("PUT /api/repo-config sets criticEnabled=false, GET reflects it", async () 
     repoMode: "forge",
     previewStartScript: null,
     previewStartCommand: null,
+    checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
+    protectedPathsDefault: defaultProtectedPaths(null),
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -460,6 +503,10 @@ test("PUT /api/repo-config toggles autoAddressEnabled independently of criticEna
     repoMode: "forge",
     previewStartScript: null,
     previewStartCommand: null,
+    checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
+    protectedPathsDefault: defaultProtectedPaths(null),
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,

@@ -147,7 +147,7 @@ export function visualBlockLanguageLine(lang: OperatorLanguage): string | null {
   const name = LANGUAGE_NAMES[lang];
   return (
     `When authoring VisualBlock[] JSON (the plan sidecar .shepherd-plan-blocks.json or the recap ` +
-    `sidecar .shepherd-recap-blocks.json), write ONLY these natural-language fields in ${name}: ` +
+    `sidecar .shepherd-recap-blocks.json), write only these natural-language fields in ${name}: ` +
     `${backtickList(VISUAL_BLOCK_TRANSLATE_FIELDS)}. ` +
     `Leave every other field exactly as you would in English — never translate: ` +
     `${backtickList(VISUAL_BLOCK_VERBATIM_FIELDS)}. An off-enum or reworded identifier/path/enum ` +

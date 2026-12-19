@@ -1373,6 +1373,15 @@ export interface TaskAmendment {
   retractedAt: number | null;
 }
 
+/** A steer the operator marked lasting (#4590): re-injected into a Claude session after a
+ *  compaction. Mirrors LastingConstraint in src/lasting-constraints.ts. */
+export interface LastingConstraint {
+  id: string;
+  sessionId: string;
+  text: string;
+  createdAt: number;
+}
+
 /** One piece of PR review feedback ingested for a session (#4126): a review body (`review`), an
  *  inline review comment (`rc`) or a PR conversation comment (`ic`), from someone with write access
  *  or an allowlisted review bot. Mirrors the server's `ReviewFeedbackItem`. `body` is untrusted
@@ -1586,6 +1595,16 @@ export interface RepoConfig {
   previewStartScript?: string | null;
   /** Command captured when Shepherd generated the local preview start script. */
   previewStartCommand?: string | null;
+  /** Stop gate (#4583): the check an autopilot session must pass before it may stop; null → the
+   *  worktree's scripts/check.sh when present. Absent from older servers. */
+  checkCommand?: string | null;
+  /** #4587: hold train merges / landing-PR auto-land of PRs touching protected paths until the
+   *  operator signs off (default on). Absent from older servers. */
+  protectedPathsEnabled?: boolean;
+  /** #4587: the protected-path globs; null = the default list (`protectedPathsDefault`). */
+  protectedPaths?: string[] | null;
+  /** #4587: derived, read-only — the list in force while `protectedPaths` is null. */
+  protectedPathsDefault?: string[];
   /** What clicking a live Preview chip does by default for this repo. */
   previewOpenMode: "ask" | "inline" | "tab";
   /** Preferred remote for New Task on this Shepherd. */
@@ -1610,7 +1629,7 @@ export interface AutoMergeStatus {
   repoPath: string;
   enabled: boolean;
   /** "merging" | "rebasing" | "merge_error" | "rebase_cap" | "stacked" | "stack_untested" |
-   *  "migrations" | other
+   *  "migrations" | "protected_paths" | other
    *  hold codes while acting/paused; null when idle. */
   state: string | null;
   /** A desig for the operator banner, when relevant. */
@@ -1644,6 +1663,7 @@ export type MergeWaitCode =
   | "stacked"
   | "manual_steps"
   | "migrations"
+  | "protected_paths"
   | "no_ci"
   | "checks_absent"
   | "queued";
@@ -1652,6 +1672,10 @@ export type MergeWaitCode =
 export interface AutoMergeWait {
   sessionId: string;
   code: MergeWaitCode;
+  /** `protected_paths` only (#4587): the protected files the PR touches; [] = unlistable. */
+  files?: string[];
+  /** `protected_paths` only (#4587): the head `files` were read from; a sign-off names it. */
+  headSha?: string;
 }
 
 /** Live draft-reconcile result pushed per session (mirrors server DraftReconcileStatus).
@@ -2053,6 +2077,9 @@ export interface CompletedEpic {
   // ask for acknowledgement before it can be cleared — never gates the completion flip.
   migrationPaths: string[];
   migrationsAckedAt: number | null;
+  /** #4587: protected files that hold the landing PR's auto-land ([] = unlistable); null/absent
+   *  = not held. */
+  protectedPaths?: string[] | null;
   /** #3838: how the epic ended (mirrors server EpicOutcome); null/absent while its landing is open.
    *  `landed`/`incremental` is a success that stays in view until the operator acknowledges it. */
   outcome?: "landed" | "incremental" | "closed-unlanded" | null;

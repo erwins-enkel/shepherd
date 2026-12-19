@@ -354,10 +354,19 @@ export class HeavySlotService {
     command: string,
     cwd: string | null,
     canWait = false,
+    waitMs = 0,
   ): Promise<AcquireResponse | null> {
     const session = this.#deps.store.get(sessionId);
     if (!session || session.status === "archived") return null;
-    return this.#acquire(sessionId, command, cwd, session.repoPath, session.worktreePath, canWait);
+    return this.#acquire(
+      sessionId,
+      command,
+      cwd,
+      session.repoPath,
+      session.worktreePath,
+      canWait,
+      waitMs,
+    );
   }
 
   /**
@@ -382,6 +391,7 @@ export class HeavySlotService {
     repoPath: string,
     worktreePath: string,
     canWait = false,
+    waitMs = 0,
   ): Promise<AcquireResponse> {
     if (!this.#deps.enabled) return { decision: "run", unmanaged: true };
     if (this.#now() - (this.#brake.sampledAt ?? 0) > SAMPLE_FRESH_MS) await this.#sample();
@@ -396,7 +406,7 @@ export class HeavySlotService {
       },
       this.#ctx(),
     );
-    if (out.kind === "queued" && canWait) this.#renewPoll(out.job.id);
+    if (out.kind === "queued" && canWait) this.#renewPoll(out.job.id, waitMs);
     if (out.kind === "run") this.#clearPoll(out.job.id);
     const compound = this.#trackCompound(out, command);
     if (out.kind === "run" && holder !== OPERATOR_HOLDER) {
@@ -452,9 +462,12 @@ export class HeavySlotService {
     return short ? `${s.desig} (${short})` : s.desig;
   }
 
-  #renewPoll(jobId: string): void {
+  /** `waitMs`: a caller that must wait itself (the stop gate, #4583) holds its place at least
+   *  that long, even when the operator's `waitMinutes` is shorter. */
+  #renewPoll(jobId: string, waitMs = 0): void {
     if (!this.#blockingUntil.has(jobId)) {
-      this.#blockingUntil.set(jobId, this.#now() + (this.#deps.waitMinutes ?? 0) * 60_000);
+      const wait = Math.max((this.#deps.waitMinutes ?? 0) * 60_000, waitMs);
+      this.#blockingUntil.set(jobId, this.#now() + wait);
     }
     this.#pollLease.set(jobId, Math.min(this.#blockingUntil.get(jobId)!, this.#now() + 20_000));
   }

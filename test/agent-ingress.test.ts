@@ -50,6 +50,9 @@ test("isAgentIngressRoute: ALLOWS exactly the agent→server routes", () => {
   );
   // Heavy-check runner (#3181): acquire/started/finished on the session's own jobs.
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/heavy-slot`))).toBe(true);
+  expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/stop-gate`))).toBe(true);
+  // The compact hook's read (#4590).
+  expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/lasting-context`))).toBe(true);
   // Browser Attach (ADR 0001): a GET WebSocket upgrade, token-gated in serveAgentIngress.
   expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/browser`))).toBe(true);
 });
@@ -108,9 +111,20 @@ test("isAgentIngressRoute: DENIES everything else (containment property)", () =>
   );
   // The heavy-check route is POST-only, exact-path; the operator's host-wide view is no agent route.
   expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/heavy-slot`))).toBe(false);
+  expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/stop-gate`))).toBe(false);
+  // Lasting steers (#4590): the hook reads; listing and removing stay the operator's.
+  expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/lasting-context`))).toBe(false);
+  expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/lasting-constraints`))).toBe(false);
+  expect(isAgentIngressRoute("DELETE", parts(`/api/sessions/${ID}/lasting-constraints/x`))).toBe(
+    false,
+  );
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/heavy-slot/x`))).toBe(false);
   expect(isAgentIngressRoute("GET", parts(`/api/heavy-slot`))).toBe(false);
   expect(isAgentIngressRoute("POST", parts(`/api/heavy-slot/jobs/j1/release`))).toBe(false);
+  // #4587: an agent never signs off its own protected-path changes.
+  expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/signoff-protected-paths`))).toBe(
+    false,
+  );
   // Wrong methods on the allowed paths.
   expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/hooks`))).toBe(false);
   expect(isAgentIngressRoute("PUT", parts(`/api/sessions/${ID}/hooks`))).toBe(false);
@@ -435,7 +449,7 @@ test("makeAgentIngressApp: POST /api/sessions/:id/heavy-slot needs the key and t
   const ok = await app.fetch(post({ op: "acquire", command: "bun run test", cwd: "/wt" }));
   expect(ok.status).toBe(200);
   expect(await ok.json()).toEqual({ decision: "run", jobId: "j1" });
-  expect(calls[0]).toEqual(["acquire", ID, "bun run test", "/wt", false]);
+  expect(calls[0]).toEqual(["acquire", ID, "bun run test", "/wt", false, 0]);
 
   const fin = await app.fetch(post({ op: "finished", jobId: "j1", exitCode: 1 }));
   expect(await fin.json()).toEqual({ ok: true });
@@ -445,13 +459,54 @@ test("makeAgentIngressApp: POST /api/sessions/:id/heavy-slot needs the key and t
     post({ op: "acquire", command: "bun run test", cwd: "/wt", canWait: true }),
   );
   expect(waiting.status).toBe(200);
-  expect(calls[2]).toEqual(["acquire", ID, "bun run test", "/wt", true]);
+  expect(calls[2]).toEqual(["acquire", ID, "bun run test", "/wt", true, 0]);
+  // #4583: a bounded waitMs is forwarded; an out-of-range one is dropped to 0.
+  await app.fetch(post({ op: "acquire", command: "c", cwd: "/wt", canWait: true, waitMs: 240000 }));
+  expect(calls[3]).toEqual(["acquire", ID, "c", "/wt", true, 240_000]);
+  await app.fetch(post({ op: "acquire", command: "c", cwd: "/wt", canWait: true, waitMs: 9e9 }));
+  expect(calls[4]).toEqual(["acquire", ID, "c", "/wt", true, 0]);
 
   expect((await app.fetch(post({ op: "acquire", command: "" }))).status).toBe(400);
   expect((await app.fetch(post({ op: "started", jobId: "j1", pgid: -1 }))).status).toBe(400);
   expect((await app.fetch(post({ op: "nope", jobId: "j1" }))).status).toBe(400);
   // The operator's host-wide routes are not reachable through the ingress at all.
   expect((await app.fetch(new Request("http://x/api/heavy-slot"))).status).toBe(404);
+});
+
+test("makeAgentIngressApp: POST /api/sessions/:id/stop-gate needs the key; begin/report validate (#4583)", async () => {
+  const deps = makeDeps();
+  const calls: unknown[][] = [];
+  deps.stopGate = {
+    begin: async (id) => {
+      calls.push(["begin", id]);
+      return { run: true, command: "bun run check" };
+    },
+    report: (id, input) => {
+      calls.push(["report", id, input]);
+      return { block: true, message: "m" };
+    },
+  };
+  deps.store.get = ((id: string) => ({ id, status: "running" })) as any;
+  const post = (body: unknown) =>
+    new Request(`http://x/api/sessions/${ID}/stop-gate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  expect((await makeAgentIngressApp(deps).fetch(post({ op: "begin" }))).status).toBe(401);
+  const app = keyedIngressApp(deps);
+  const begin = await app.fetch(post({ op: "begin" }));
+  expect(await begin.json()).toEqual({ run: true, command: "bun run check" });
+  const rep = await app.fetch(post({ op: "report", passed: false, outcome: "exit 1", tail: "t" }));
+  expect(await rep.json()).toEqual({ block: true, message: "m" });
+  expect(calls).toEqual([
+    ["begin", ID],
+    ["report", ID, { passed: false, outcome: "exit 1", tail: "t" }],
+  ]);
+  expect((await app.fetch(post({ op: "report", passed: "no", outcome: "x" }))).status).toBe(400);
+  expect((await app.fetch(post({ op: "nope" }))).status).toBe(400);
+  delete deps.stopGate;
+  expect((await keyedIngressApp(deps).fetch(post({ op: "begin" }))).status).toBe(503);
 });
 
 test("makeAgentIngressApp: the MCP endpoint delegates and drives the queue through a tool call (issue #2003)", async () => {

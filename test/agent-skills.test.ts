@@ -41,6 +41,15 @@ describe("#2002 shipped agent skills", () => {
     expect(parsed.members).toEqual([12, 13]);
     expect(parsed.edges).toEqual([{ dependent: 13, blocker: 12 }]);
   });
+
+  it("documents the same four PR-body sections the `gh pr create` context names", () => {
+    // #4589: the guard names the sections and points here; this keeps the template in step.
+    const skill = read("shepherd-pull-requests");
+    for (const heading of ["## Testing", "## Decisions", "## Risk", "## Revert"])
+      expect(`${heading}: ${skill.includes(`\n${heading}\n`)}`).toBe(`${heading}: true`);
+    // The testing example shows a command, not just a claim that tests pass.
+    expect(skill).toMatch(/^\s*\$ bun test \S+/m);
+  });
 });
 
 describe("shepherd-cli skill stays in step with the CLI reference", () => {

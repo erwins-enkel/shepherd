@@ -224,6 +224,13 @@ describe("mergeTrainIsAttention", () => {
   });
 });
 
+describe("protected_paths train state (#4587)", () => {
+  it("is an attention state with its own label", () => {
+    expect(mergeTrainIsAttention("protected_paths")).toBe(true);
+    expect(mergeTrainLabel("protected_paths").length).toBeGreaterThan(0);
+  });
+});
+
 describe("mergeTrainLabel", () => {
   it("returns non-empty string for merging", () => {
     expect(mergeTrainLabel("merging").length).toBeGreaterThan(0);

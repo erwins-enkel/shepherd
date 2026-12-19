@@ -47,12 +47,12 @@ const AREA_PREFIXES = [
 const DOCS_SITE_PREFIXES = ["docs-site/", "docs/", "src/"];
 
 const basename = (f) => f.slice(f.lastIndexOf("/") + 1);
-const isGlobal = (f) =>
+export const isGlobal = (f) =>
   GLOBAL_NAMES.has(basename(f)) ||
   GLOBAL_NAME_PATTERNS.some((re) => re.test(basename(f))) ||
   GLOBAL_PREFIXES.some((p) => f.startsWith(p));
 // Only docs/** and TOP-LEVEL .md. Nested .md (SKILL.md, rules) is read by tests.
-const isDocs = (f) => f.startsWith("docs/") || (!f.includes("/") && f.endsWith(".md"));
+export const isDocs = (f) => f.startsWith("docs/") || (!f.includes("/") && f.endsWith(".md"));
 const isArea = (f) => AREA_PREFIXES.some((p) => f.startsWith(p));
 
 /** Which gated jobs must run for this change set. */

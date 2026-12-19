@@ -749,6 +749,50 @@ without queuing.
 - A sandboxed session spawned before the update can't see the runner until it
   is respawned.
 
+## Stop gate
+
+Before an autopilot Claude session ends a turn, Shepherd runs the repo's check
+in the session's worktree and hands any failure back to the agent, which keeps
+working ([#4583](https://github.com/erwins-enkel/shepherd/issues/4583)).
+
+**Which check.** Set it per repo under **Repo settings → Start & flow → Stop gate
+check**. Leave it empty and the gate runs `scripts/check.sh` when the worktree
+has one; with neither, the session gets no gate. A change applies at the next
+spawn or resume.
+
+**When it runs.**
+
+- Only while the session is on autopilot at the moment it stops. An attended
+  session never runs it, including one switched off autopilot mid-run. Plain
+  sessions, the plan gate's planning phase, paused autopilot, merge trains and
+  the Operator Assistant are skipped too.
+- Only when HEAD or the uncommitted changes differ from the last run. An
+  unchanged Stop after a pass is let through; after a failure it is blocked
+  again with the saved output, without re-running.
+
+**Cost and limits.**
+
+- The check waits for the [check slot](#heavy-checks-take-turns) like any
+  heavy check. Slot wait and run share a 9-minute budget; the hook's own
+  timeout is 9.5 minutes. A run past the budget is killed and counts as a
+  failed try, as does a slot that stays busy.
+- A failure blocks the Stop with the last 60 lines (at most 4,000 characters)
+  of the check's output.
+- After 3 failed tries in a row the gate lets the agent stop for the rest of
+  the session and logs `[stop-gate] … gave up` to the server log. A pass resets
+  the count.
+- If Shepherd can't be reached, the Stop is let through.
+
+**Completion.** When an autopilot drain session reports its task complete
+without a PR, Shepherd also wants a passing check on the current commit, run
+on a clean working tree with the current check command
+([#4584](https://github.com/erwins-enkel/shepherd/issues/4584)). Without one,
+it asks the agent once to commit and let the check run, then hands the session
+back to you. If Shepherd can't look up the pass, it logs that and lets the
+session complete.
+
+Claude spawns only — Codex sessions have no Stop hook.
+
 ## Auto-merge without PR CI
 
 Full auto-merge waits for green CI before it merges a PR. Two cases have no CI to wait for, and
@@ -791,10 +835,29 @@ In a repo with PR CI, a PR without any checks never reads as ready to merge: its
 **No checks** and its Merge button stays locked until checks report.
 
 When the merge train holds a full-auto PR on something only you can resolve (no PR CI, CI skipping
-the PR, branch protection, a missing sign-off, a critic error, repeated merge failures, a stack or
-migrations) and the session is idle or done, the session's row in the Herd names the reason and
+the PR, branch protection, a missing sign-off, a critic error, repeated merge failures, a stack,
+migrations or protected paths) and the session is idle or done, the session's row in the Herd names the reason and
 you get one push notification (**CI** category). `shepherd holds` lists it as `automerge-held`
 with the train's `waitCode`. The hold clears as soon as the train stops reporting the reason.
+
+## Protected paths
+
+Some files decide what counts as done: CI workflows, agent configuration, the stop-gate check and
+acceptance tests. An agent that edits them could weaken its own checks, so a full-auto PR that
+changes one doesn't merge on its own. The hold is on for every repo by default.
+
+- The merge train still rebases the PR, then holds it. The session banner names up to five of the
+  protected files and offers **Sign off** for the PR's current commit. Signing off lets the train
+  merge that commit only: a new push holds the PR again until you sign off the new commit.
+- If Shepherd can't list the PR's changed files, it holds the PR as if it touched a protected
+  path and says so. A failed read doesn't count toward the merge-failure limit.
+- An epic's landing PR that touches a protected path is not landed automatically. The landing row
+  names the files; land it by hand with **Land**.
+
+The default list is `.github/**`, `.claude/**`, `scripts/check.sh`, `**/*accept*.test.*`,
+`docs/acceptance/**`, `scripts/eval-fingerprints.json` and the script the repo's stop-gate check
+runs. Edit the list, reset it to the default or turn the hold off under repo settings → **Merge**.
+Both settings belong to this machine and are not written to `.shepherd/config.json`.
 
 ## Review feedback from people and bots
 
@@ -946,6 +1009,25 @@ Device → Session opens on**; the choice is saved per device.
 
 The Chat reads the transcript only while it is on screen: every 2 s while the agent works, every
 8 s at rest. A herd card never reads it.
+
+### Lasting steers
+
+A compaction (`/compact`, or Claude compacting on its own) summarizes the conversation, and a
+constraint you gave by steer can get lost in that summary. To keep one in force, turn on
+**Lasting** in a Claude session's Chat composer before you send it. Shepherd delivers the steer as
+usual and also keeps it. After every compaction the agent gets its lasting steers back as context.
+Startup, resume and a session with no lasting steers are unchanged.
+
+- **Limits:** a session keeps up to 10 lasting steers of up to 800 characters each. A longer steer,
+  or an 11th, is refused before it's sent, and Lasting stays on so you can shorten it or remove one.
+- **Review and remove:** the session's lasting steers are listed above the Chat. **×** removes one,
+  and later compactions no longer bring it back.
+- **Only you** can mark a steer lasting. An agent steering a session can't.
+- Claude sessions only: a Codex session doesn't get them back after its own compaction. The steer
+  chips and the Terminal's compose bar have no Lasting toggle.
+- The hook that hands them back is a `SessionStart` command hook (matcher `compact`) in the
+  session's `--settings`. It reaches Shepherd over the agent ingress with the session's key, as the
+  stop gate does, so it works in every sandbox tier.
 
 ## Steering report
 

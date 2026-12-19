@@ -14,6 +14,8 @@ import {
   AUTH_FAIL_MESSAGE,
   EMPTY_COMPLETION_STEER,
   EMPTY_COMPLETION_MESSAGE,
+  CHECK_PASS_MISSING_STEER,
+  CHECK_PASS_MISSING_MESSAGE,
   rebaseSteer,
   REBASE_CAP_MESSAGE,
   NUDGE_STALL_MESSAGE,
@@ -4101,4 +4103,98 @@ test("#4146: a Steward-held red PR never reaches the capacity gate (edge or tick
   await flush();
   expect(asked).toBe(0);
   expect([...edge.events, ...tick.events].some((e) => "steer" in e)).toBe(false);
+});
+
+// ───────────────────── check-pass completion gate (#4584) ─────────────────────
+// After the diff gate, an auto session's no-PR `complete` also needs a stop-gate pass recorded on
+// the current head (when the repo has a check). Missing → one re-prompt, then needs-human.
+
+function withCheckPass(h: ReturnType<typeof harness>, answer: "none" | "pass" | "missing") {
+  const calls: string[] = [];
+  (h.svc as any).deps.checkPass = async (id: string) => {
+    calls.push(id);
+    return answer;
+  };
+  return calls;
+}
+
+test("check-pass gate: missing first time → CHECK_PASS_MISSING_STEER, reprompt count 1", async () => {
+  const h = harness({
+    session: sess({ auto: true, status: "done", completionRepromptCount: 0 }),
+    verdict: { kind: "complete", summary: "All done." },
+    repoEnabled: true,
+    hasDiff: true,
+  });
+  withCheckPass(h, "missing");
+  await h.svc.onDone("s1");
+  expect(h.events).toContainEqual({ steer: CHECK_PASS_MISSING_STEER });
+  expect(h.state().completionRepromptCount).toBe(1);
+  expect(h.state().autopilotComplete).toBe(false);
+  expect(h.state().autopilotPaused).toBe(false);
+});
+
+test("check-pass gate: missing after the re-prompt → needs-human naming the missing check pass", async () => {
+  const h = harness({
+    session: sess({ auto: true, status: "done", completionRepromptCount: 1 }),
+    verdict: { kind: "complete", summary: "All done." },
+    repoEnabled: true,
+    hasDiff: true,
+  });
+  withCheckPass(h, "missing");
+  await h.svc.onDone("s1");
+  expect(h.events).toContainEqual({ pause: "s1", q: CHECK_PASS_MISSING_MESSAGE });
+  expect(CHECK_PASS_MISSING_MESSAGE).toContain("no passing check");
+  expect(h.events.some((e: any) => "steer" in e)).toBe(false);
+  expect(h.state().autopilotPaused).toBe(true);
+  expect(h.state().autopilotComplete).toBe(false);
+});
+
+test.each(["pass", "none"] as const)(
+  "check-pass gate: %s → completes as before",
+  async (answer) => {
+    const h = harness({
+      session: sess({ auto: true, status: "done" }),
+      verdict: { kind: "complete", summary: "All done." },
+      repoEnabled: true,
+      hasDiff: true,
+    });
+    const calls = withCheckPass(h, answer);
+    await h.svc.onDone("s1");
+    expect(calls).toEqual(["s1"]);
+    expect(h.events).toContainEqual({ complete: "s1", summary: "All done." });
+    expect(h.state().autopilotComplete).toBe(true);
+    expect(h.state().completionRepromptCount).toBe(0);
+  },
+);
+
+test.each([
+  ["attended", { auto: false }, true],
+  ["landingRepair", { auto: true, landingRepair: true }, true],
+  ["empty diff", { auto: true }, false],
+] as const)("check-pass gate: %s → checkPass never consulted", async (_label, over, diff) => {
+  const h = harness({
+    session: sess({ status: "done", ...over }),
+    verdict: { kind: "complete", summary: "All done." },
+    repoEnabled: true,
+    hasDiff: diff,
+  });
+  const calls = withCheckPass(h, "missing");
+  await h.svc.onDone("s1");
+  expect(calls).toEqual([]);
+  if (diff) expect(h.events).toContainEqual({ complete: "s1", summary: "All done." });
+  else expect(h.events).toContainEqual({ steer: EMPTY_COMPLETION_STEER });
+});
+
+test("check-pass gate: PR exists → checkPass never consulted, completes", async () => {
+  const h = harness({
+    session: sess({ auto: true, status: "done" }),
+    verdict: { kind: "complete", summary: "PR already open." },
+    repoEnabled: true,
+    openPr: true,
+    fullAuto: true,
+  });
+  const calls = withCheckPass(h, "missing");
+  await h.svc.onDone("s1");
+  expect(calls).toEqual([]);
+  expect(h.events).toContainEqual({ complete: "s1", summary: "PR already open." });
 });

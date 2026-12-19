@@ -57,6 +57,7 @@ const WAIT_REASON_EN: WaitReasons = {
   merge_backoff: "merging failed repeatedly",
   stacked: "the PR is part of a stack; land it from the Backlog",
   migrations: "the PR touches database migrations; merge it by hand",
+  protected_paths: "the PR touches protected paths; sign off its current head",
   signoff: "the PR needs sign-off",
   steward_behind: "the PR is behind its base while PR Steward watches it",
 };
@@ -70,6 +71,7 @@ const WAIT_REASON_DE: WaitReasons = {
   merge_backoff: "Mergen ist wiederholt fehlgeschlagen",
   stacked: "der PR ist Teil eines Stacks; lande ihn aus dem Backlog",
   migrations: "der PR ändert Datenbank-Migrationen; merge ihn von Hand",
+  protected_paths: "der PR ändert geschützte Pfade; gib seinen aktuellen Stand frei",
   signoff: "der PR braucht eine Freigabe",
   steward_behind: "der PR liegt hinter seiner Basis, während PR Steward ihn beobachtet",
 };

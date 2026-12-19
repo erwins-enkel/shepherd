@@ -1,7 +1,12 @@
 import { bindPlanForms, PlanDecisionStore, type PlanReviewSnapshot } from "./plan-decision-store";
 import type { HandoffRecord } from "./provider-handoff";
 import { Database, type SQLQueryBindings } from "bun:sqlite";
-import { effectiveRepoConfig, readRepoConfigFile, REPO_RULE_DEFAULTS } from "./repo-config-file";
+import {
+  effectiveRepoConfig,
+  peekRepoConfigFile,
+  readRepoConfigFile,
+  REPO_RULE_DEFAULTS,
+} from "./repo-config-file";
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -79,6 +84,7 @@ import type {
   PromptExperimentPath,
 } from "./prompt-experiments";
 import type { TaskAmendment } from "./task-amendments";
+import { LASTING_MAX_ITEMS, type LastingConstraint } from "./lasting-constraints";
 import type {
   CapRow,
   CapStore,
@@ -150,6 +156,9 @@ export interface EpicCompletedRow {
   landingRebasePauseReason: "cap" | "conflict" | "driver" | null;
   migrationPaths: string[];
   migrationsAckedAt: number | null;
+  /** #4587: the protected files that hold the landing PR's auto-land ([] = its changed files
+   *  could not be listed); null = not held. */
+  protectedPaths: string[] | null;
   landingRepairCount: number;
   landingRepairHead: string | null;
   landingRepairSessionId: string | null;
@@ -691,6 +700,13 @@ const DESIG_PREFIX = "TASK-";
  *  owning process crashed or wedged. A still-running create is never reclaimable. */
 export const TERMINAL_CLAIM_TTL_MS = 30_000;
 
+/** A stop-gate pass (#4584): the HEAD and tree state the check passed on, and the command run. */
+export interface CheckPass {
+  head: string;
+  clean: boolean;
+  command: string;
+}
+
 export interface RepoConfig {
   /** Repo-only persistent instance ID for global background jobs; never stored in SQLite. */
   leitrechner?: string | null;
@@ -794,6 +810,15 @@ export interface RepoConfig {
   previewStartScript?: string | null;
   /** The command captured when the local preview script was generated; used to recreate stale scripts. */
   previewStartCommand?: string | null;
+  /** Stop gate (#4583): the check an unattended session must pass before it may stop. Null → the
+   *  worktree's `scripts/check.sh` when present, else no gate. Machine-local, never replicated. */
+  checkCommand?: string | null;
+  /** #4587: hold train merges / landing-PR auto-land of PRs touching protected paths until the
+   *  operator signs off. Default ON (the store always materializes it; absent only in hand-built
+   *  configs). Machine-local, never replicated (a PR can't drop its own guard). */
+  protectedPathsEnabled?: boolean;
+  /** #4587: the protected-path globs; null/absent = the default list (src/protected-paths.ts). */
+  protectedPaths?: string[] | null;
   /** What clicking a live Preview chip does by default for this repo. */
   previewOpenMode: "ask" | "inline" | "tab";
   /** Preferred remote for New Task on this Shepherd. */
@@ -1397,6 +1422,9 @@ type RepoCfgRow = {
   pinned: number;
   previewStartScript: string | null;
   previewStartCommand: string | null;
+  checkCommand: string | null;
+  protectedPathsEnabled: number | null;
+  protectedPaths: string | null;
   previewOpenMode: string;
   defaultTaskInstanceId: string | null;
   pluginAllowlist: string | null;
@@ -1696,6 +1724,9 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
       pinned: false,
       previewStartScript: null,
       previewStartCommand: null,
+      checkCommand: null,
+      protectedPathsEnabled: true,
+      protectedPaths: null,
       previewOpenMode: "ask",
       defaultTaskInstanceId: null,
       pluginAllowlist: null,
@@ -1725,7 +1756,8 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
     autoLabel: r.autoLabel,
     priorityLabels: parseStringListJson(r.priorityLabels),
     usageCeilingPct: r.usageCeilingPct,
-    sandboxProfile: isRepoSandboxSetting(r.sandboxProfile) ? r.sandboxProfile : "trusted",
+    // #4586: an unparseable value follows the global default, like an absent row (#2100).
+    sandboxProfile: isRepoSandboxSetting(r.sandboxProfile) ? r.sandboxProfile : "inherit",
     agentProvider: normalizeRepoAgentProviderSetting(r.agentProvider) ?? "inherit",
     defaultModel: normalizeRepoDefaultModelSetting(r.defaultModel) ?? "inherit",
     defaultEffort: normalizeRepoDefaultEffortSetting(r.defaultEffort) ?? "inherit",
@@ -1750,6 +1782,9 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
     pinned: !!r.pinned,
     previewStartScript: r.previewStartScript ?? null,
     previewStartCommand: r.previewStartCommand ?? null,
+    checkCommand: r.checkCommand ?? null,
+    protectedPathsEnabled: r.protectedPathsEnabled !== 0,
+    protectedPaths: parseNullableStringListJson(r.protectedPaths),
     previewOpenMode: normalizePreviewOpenMode(r.previewOpenMode),
     defaultTaskInstanceId: r.defaultTaskInstanceId,
     pluginAllowlist: parseNullableStringListJson(r.pluginAllowlist),
@@ -1805,6 +1840,9 @@ function repoConfigParams(repoPath: string, cfg: RepoConfig): SQLQueryBindings[]
     Number(Boolean(cfg.pinned)),
     cfg.previewStartScript ?? null,
     cfg.previewStartCommand ?? null,
+    cfg.checkCommand ?? null,
+    Number(cfg.protectedPathsEnabled !== false),
+    nullableStringListJson(cfg.protectedPaths),
     cfg.previewOpenMode,
     cfg.defaultTaskInstanceId ?? null,
     nullableStringListJson(cfg.pluginAllowlist),
@@ -2023,8 +2061,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // is sub-second, so the worst-case wait is a brief, bounded stall — not a crash. Keep equal to
     // BUSY_TIMEOUT_MS in scripts/backup.ts.
     this.db.run("PRAGMA busy_timeout = 5000");
-    // Everything below is ONE transaction. A fresh open fires 132 write statements: 43
-    // CREATE TABLE IF NOT EXISTS (40 here, REVIEWER_SPAWNS_DDL, DISPATCHES_DDL,
+    // Everything below is ONE transaction. A fresh open fires 133 write statements: 44
+    // CREATE TABLE IF NOT EXISTS (41 here, REVIEWER_SPAWNS_DDL, DISPATCHES_DDL,
     // REMOTE_DISPATCHES_DDL, and terminal_claims inside
     // migrateSessionColumns), 10 index creations (9 here plus that method's partial unique
     // index), 73 ALTER TABLE column adds behind PRAGMA table_info probes, and 3 seed INSERTs.
@@ -2054,6 +2092,12 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       sessionId TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
       gitJson TEXT NOT NULL,
       updatedAt INTEGER NOT NULL)`);
+    // #4584: the session's latest stop-gate pass — the revision the check passed on, read by the
+    // autopilot completion gate. Goes with the sessions row.
+    this.db.run(`CREATE TABLE IF NOT EXISTS stop_gate_passes (
+      sessionId TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+      head TEXT NOT NULL, clean INTEGER NOT NULL, command TEXT NOT NULL,
+      passedAt INTEGER NOT NULL)`);
     // #4119: append-only audit of opt-in gh permission grants (grant / revoke / archive / the
     // GitHub-side token revoke outcome). No FK: the audit outlives a forgotten session row.
     this.db.run(`CREATE TABLE IF NOT EXISTS gh_grant_log (
@@ -2312,6 +2356,15 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       createdAt INTEGER NOT NULL,
       PRIMARY KEY (sessionId, revision))`);
     this.initProviderHandoffs();
+    // Lasting steer constraints (#4590): re-injected after a Claude compaction. Hard delete.
+    this.db.run(`CREATE TABLE IF NOT EXISTS lasting_constraints (
+      id TEXT PRIMARY KEY,
+      sessionId TEXT NOT NULL,
+      text TEXT NOT NULL,
+      createdAt INTEGER NOT NULL)`);
+    this.db.run(
+      `CREATE INDEX IF NOT EXISTS idx_lasting_constraints_session ON lasting_constraints (sessionId, createdAt)`,
+    );
     // Operator task amendments (#2225). APPEND-ONLY BY DESIGN: no method anywhere updates `text`,
     // so an authorization record can never be rewritten after the fact. `retractedAt` is the soft
     // delete — a retracted row stops reaching every prompt but stays in the operator's record.
@@ -3261,7 +3314,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         `SELECT criticEnabled, criticAllPrs, criticSmellLensEnabled, claudeReviewSkipsCritic, autoAddressEnabled, autopilotEnabled, planGateEnabled,
                 autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, signoffAuthority,
                 maxAuto, autoLabel, priorityLabels, usageCeilingPct, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, repoMode,
-                manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, previewOpenMode, defaultTaskInstanceId,
+                manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId,
                 pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls
          FROM repo_config WHERE repoPath = ?`,
       )
@@ -3279,8 +3332,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          (repoPath, criticEnabled, criticAllPrs, criticSmellLensEnabled, claudeReviewSkipsCritic, autoAddressEnabled, autopilotEnabled, planGateEnabled,
           autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, signoffAuthority,
           maxAuto, autoLabel, priorityLabels, usageCeilingPct, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, repoMode,
-          manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, previewOpenMode, defaultTaskInstanceId, pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, updatedAt)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, updatedAt)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(repoPath) DO UPDATE SET criticEnabled = excluded.criticEnabled,
          criticAllPrs = excluded.criticAllPrs,
          criticSmellLensEnabled = excluded.criticSmellLensEnabled,
@@ -3319,6 +3372,9 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          pinned = excluded.pinned,
          previewStartScript = excluded.previewStartScript,
          previewStartCommand = excluded.previewStartCommand,
+         checkCommand = excluded.checkCommand,
+         protectedPathsEnabled = excluded.protectedPathsEnabled,
+         protectedPaths = excluded.protectedPaths,
          previewOpenMode = excluded.previewOpenMode,
          defaultTaskInstanceId = excluded.defaultTaskInstanceId,
          pluginAllowlist = excluded.pluginAllowlist,
@@ -3374,6 +3430,49 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       repoPath: string;
     }[];
     return new Set(rows.map((r) => r.repoPath));
+  }
+
+  /** Repos whose stored sandbox profile is explicitly `trusted` (#4586), with their drain and
+   *  auto-merge flags. Those flags only order and tag the nudge, so a repo file's rules come from
+   *  the last cached read (drain and the merge train keep theirs warm) and never from Git here;
+   *  a repo whose file was never read shows its local flags. One batch DB read. */
+  trustedSandboxRepos(): {
+    repoPath: string;
+    autoDrainEnabled: boolean;
+    autoMergeEnabled: boolean;
+  }[] {
+    const rows = this.db
+      .query(
+        `SELECT repoPath, autoDrainEnabled, autoMergeEnabled, repoMode FROM repo_config
+         WHERE sandboxProfile = 'trusted'`,
+      )
+      .all() as {
+      repoPath: string;
+      autoDrainEnabled: number;
+      autoMergeEnabled: number;
+      repoMode: string;
+    }[];
+    return rows.map((r) => {
+      const file = r.repoMode === "lightweight" ? null : peekRepoConfigFile(r.repoPath);
+      // A file with rules is the whole rule set: an absent key there means its default (off).
+      const flags = file ? { ...REPO_RULE_DEFAULTS, ...file.rules } : r;
+      return {
+        repoPath: r.repoPath,
+        autoDrainEnabled: !!flags.autoDrainEnabled,
+        autoMergeEnabled: !!flags.autoMergeEnabled,
+      };
+    });
+  }
+
+  /** Repos the operator dismissed from the move-to-standard nudge (#4586). */
+  sandboxNudgeDismissed(): Set<string> {
+    const list = parseStringListJson(this.getSetting("sandboxNudgeDismissed"));
+    return new Set(list);
+  }
+
+  dismissSandboxNudge(repoPath: string): void {
+    const next = this.sandboxNudgeDismissed().add(repoPath);
+    this.setSetting("sandboxNudgeDismissed", JSON.stringify([...next]));
   }
 
   /** repoPath → mode for repos with on-demand Postgres switched on (#4232, `auto` #4238) — one
@@ -4577,20 +4676,28 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
                 migrationPathsJson, migrationsAckedAt, landingRepairCount, landingRepairHead,
                 landingRepairSessionId, landingRerunHead, landingRerunCount, landingRerunUnavailable,
                 landingConflictReworkCount, landingConflictSince, landingConflictEscalatedAt,
-                outcome, succeededAt, acknowledgedAt
+                outcome, succeededAt, acknowledgedAt, protectedPathsJson
          FROM epic_completed WHERE ${where}`;
     type Raw = Omit<
       EpicCompletedRow,
-      "landingRebasePauseReason" | "landingRerunUnavailable" | "migrationPaths"
+      "landingRebasePauseReason" | "landingRerunUnavailable" | "migrationPaths" | "protectedPaths"
     > & {
       landingRebasePauseReason: string | null;
       migrationPathsJson: string | null;
+      protectedPathsJson: string | null;
       landingRerunUnavailable: number;
     };
     const rows = this.db.query(sql).all(...params) as Raw[];
     return rows.map(
-      ({ migrationPathsJson, landingRebasePauseReason, landingRerunUnavailable, ...rest }) => ({
+      ({
+        migrationPathsJson,
+        protectedPathsJson,
+        landingRebasePauseReason,
+        landingRerunUnavailable,
+        ...rest
+      }) => ({
         ...rest,
+        protectedPaths: parseNullableStringListJson(protectedPathsJson),
         landingRebasePauseReason: landingRebasePauseReason as "cap" | "conflict" | "driver" | null,
         landingRerunUnavailable: landingRerunUnavailable === 1,
         migrationPaths: parseFindings(migrationPathsJson),
@@ -4812,6 +4919,22 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       `UPDATE epic_completed SET migrationPathsJson = ? WHERE repoPath = ? AND parentIssueNumber = ?`,
       [JSON.stringify(paths), repoPath, parentIssueNumber],
     );
+  }
+
+  /** #4587: record what holds a landing PR's auto-land — the protected files it touches ([] =
+   *  unlistable) — or null to clear it. Returns whether the stored value changed. */
+  setEpicProtectedPaths(
+    repoPath: string,
+    parentIssueNumber: number,
+    files: string[] | null,
+  ): boolean {
+    const json = files === null ? null : JSON.stringify(files);
+    const res = this.db.run(
+      `UPDATE epic_completed SET protectedPathsJson = ?
+         WHERE repoPath = ? AND parentIssueNumber = ? AND protectedPathsJson IS NOT ?`,
+      [json, repoPath, parentIssueNumber, json],
+    );
+    return res.changes > 0;
   }
 
   /** Acknowledge a completed epic's landing-PR migrations (#645): stamp `migrationsAckedAt` AND
@@ -5765,6 +5888,26 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         kind,
         entryKey,
       ]);
+  }
+
+  /** #4584: record the session's latest stop-gate pass (replaces any earlier one). No-op for an
+   *  unknown session. */
+  recordCheckPass(sessionId: string, pass: CheckPass): void {
+    this.db.run(
+      `INSERT INTO stop_gate_passes (sessionId, head, clean, command, passedAt)
+       SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM sessions WHERE id = ?)
+       ON CONFLICT(sessionId) DO UPDATE SET head=excluded.head, clean=excluded.clean,
+         command=excluded.command, passedAt=excluded.passedAt`,
+      [sessionId, pass.head, pass.clean ? 1 : 0, pass.command, Date.now(), sessionId],
+    );
+  }
+
+  /** #4584: the session's latest stop-gate pass, or null when none is recorded. */
+  getCheckPass(sessionId: string): CheckPass | null {
+    const row = this.db
+      .query(`SELECT head, clean, command FROM stop_gate_passes WHERE sessionId = ?`)
+      .get(sessionId) as { head: string; clean: number; command: string } | null;
+    return row ? { head: row.head, clean: row.clean === 1, command: row.command } : null;
   }
 
   putSessionGitCache(sessionId: string, state: GitState): boolean {
@@ -6797,6 +6940,47 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     return amendments.length;
   }
 
+  // ── lasting steer constraints (issue #4590) ────────────────────────────────
+
+  /** A session's lasting constraints, oldest first (rowid breaks same-millisecond ties). */
+  listLastingConstraints(sessionId: string): LastingConstraint[] {
+    return this.db
+      .query(
+        `SELECT id, sessionId, text, createdAt FROM lasting_constraints
+         WHERE sessionId = ? ORDER BY createdAt ASC, rowid ASC`,
+      )
+      .all(sessionId) as LastingConstraint[];
+  }
+
+  /** Store one lasting constraint, or null when the session already holds
+   *  {@link LASTING_MAX_ITEMS} (count and insert in one transaction, so the cap holds). */
+  addLastingConstraint(
+    sessionId: string,
+    text: string,
+    now: number = Date.now(),
+  ): LastingConstraint | null {
+    return this.db.transaction((): LastingConstraint | null => {
+      const { n } = this.db
+        .query(`SELECT COUNT(*) AS n FROM lasting_constraints WHERE sessionId = ?`)
+        .get(sessionId) as { n: number };
+      if (n >= LASTING_MAX_ITEMS) return null;
+      const row: LastingConstraint = { id: randomUUID(), sessionId, text, createdAt: now };
+      this.db.run(
+        `INSERT INTO lasting_constraints (id, sessionId, text, createdAt) VALUES (?,?,?,?)`,
+        [row.id, row.sessionId, row.text, row.createdAt],
+      );
+      return row;
+    })();
+  }
+
+  /** Remove one lasting constraint; scoped to its session. False when it is not there. */
+  removeLastingConstraint(sessionId: string, id: string): boolean {
+    return (
+      this.db.run(`DELETE FROM lasting_constraints WHERE id = ? AND sessionId = ?`, [id, sessionId])
+        .changes > 0
+    );
+  }
+
   // ── spawn-prompt budget (issue #1999) ──────────────────────────────────────
 
   /** Record what one spawn's assembled system prompt cost, block by block. Upsert by sessionId:
@@ -7715,6 +7899,24 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       artifactsHideMark: number | null;
     } | null;
     return row?.artifactsHideMark ?? null;
+  }
+
+  /** #4587: the PR head the operator signed this session's protected-path changes off for, or
+   *  null. Only that exact head clears the merge train's `protected_paths` hold. */
+  protectedPathsSignoff(id: string): string | null {
+    const row = this.db
+      .query(`SELECT protectedPathsSignoffHead FROM sessions WHERE id = ?`)
+      .get(id) as { protectedPathsSignoffHead: string | null } | null;
+    return row?.protectedPathsSignoffHead ?? null;
+  }
+
+  /** #4587: sign off the protected-path changes of `headSha` (replaces any earlier head). */
+  signOffProtectedPaths(id: string, headSha: string): void {
+    this.db.run(`UPDATE sessions SET protectedPathsSignoffHead = ?, updatedAt = ? WHERE id = ?`, [
+      headSha,
+      Date.now(),
+      id,
+    ]);
   }
 
   /** Acknowledge a session's manual operator steps (#1060): stamp `manualStepsAckedAt`, clearing
@@ -8655,6 +8857,10 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         params,
       );
       this.db.run(
+        `DELETE FROM lasting_constraints WHERE sessionId IN (SELECT id FROM sessions WHERE ${victims})`,
+        params,
+      );
+      this.db.run(
         `DELETE FROM base_notices WHERE sessionId IN (SELECT id FROM sessions WHERE ${victims})`,
         params,
       );
@@ -8831,6 +9037,9 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("artifactsJson", `artifactsJson TEXT`);
     // #3877: the newest artifact-row hide stamp issued, written only via setSessionArtifacts.
     add("artifactsHideMark", `artifactsHideMark INTEGER`);
+    // #4587: the PR head the operator signed protected-path changes off for; written only via
+    // signOffProtectedPaths.
+    add("protectedPathsSignoffHead", `protectedPathsSignoffHead TEXT`);
     add("scheduleBudgetJson", `scheduleBudgetJson TEXT`);
     add("scheduleBudgetEnded", `scheduleBudgetEnded INTEGER NOT NULL DEFAULT 0`);
     add("usagePauseOptOut", `usagePauseOptOut INTEGER NOT NULL DEFAULT 0`);
@@ -9001,7 +9210,14 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("usageCeilingPct", `usageCeilingPct INTEGER NOT NULL DEFAULT 80`);
     add("draftMode", `draftMode INTEGER NOT NULL DEFAULT 0`);
     add("signoffAuthority", `signoffAuthority TEXT NOT NULL DEFAULT 'human'`);
-    add("sandboxProfile", `sandboxProfile TEXT NOT NULL DEFAULT 'trusted'`);
+    // #4586: a row written without a profile follows the global default. Rows that predate the
+    // column keep the unconfined tier they ran with, so the upgrade flips no existing repo.
+    if (!cols.some((c) => c.name === "sandboxProfile")) {
+      this.db.run(
+        `ALTER TABLE repo_config ADD COLUMN sandboxProfile TEXT NOT NULL DEFAULT 'inherit'`,
+      );
+      this.db.run(`UPDATE repo_config SET sandboxProfile = 'trusted'`);
+    }
     // #3441: per-repo coding CLI; 'inherit' follows the global defaultAgentProvider.
     add("agentProvider", `agentProvider TEXT NOT NULL DEFAULT 'inherit'`);
     add("defaultModel", `defaultModel TEXT NOT NULL DEFAULT 'inherit'`);
@@ -9040,6 +9256,11 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // Local preview launcher metadata. Nullable: absent until first successful script setup.
     add("previewStartScript", `previewStartScript TEXT`);
     add("previewStartCommand", `previewStartCommand TEXT`);
+    // #4583: stop-gate check command; NULL = scripts/check.sh fallback.
+    add("checkCommand", `checkCommand TEXT`);
+    // #4587: protected-path merge hold; default ON, list NULL = default globs.
+    add("protectedPathsEnabled", `protectedPathsEnabled INTEGER NOT NULL DEFAULT 1`);
+    add("protectedPaths", `protectedPaths TEXT`);
     add("defaultTaskInstanceId", "defaultTaskInstanceId TEXT");
     add("previewOpenMode", `previewOpenMode TEXT NOT NULL DEFAULT 'ask'`);
     // #3780: plugin / personal-skill allowlists; JSON string array, NULL = untouched.
@@ -9220,6 +9441,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // yet acknowledged.
     add("migrationPathsJson", `migrationPathsJson TEXT`);
     add("migrationsAckedAt", `migrationsAckedAt INTEGER`);
+    // #4587: protected files holding the landing PR's auto-land (JSON array); NULL = not held.
+    add("protectedPathsJson", `protectedPathsJson TEXT`);
     // Landing-repair session counters: lifetime dispatch count + the epic-branch head SHA
     // recorded at the last repair dispatch. Mirrors landingRebaseCount / landingPrUrl's
     // nullable-TEXT handling.

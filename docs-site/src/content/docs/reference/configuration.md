@@ -383,8 +383,12 @@ never enrolled. Turning an experiment off stops new enrollments only.
 | Experiment    | Treatment changes |
 | ------------- | ----------------- |
 | `self-review` | Drops the "self-review the diff before opening the PR" sentence (autopilot directive and plan-gate Go message) and the posture's "never declare work done before verifying" clause. The lint/check/test instruction stays. |
-| `boosters`    | Lowers ALL-CAPS emphasis (NEVER, MUST, ONLY, STOP, …) to normal case in the spawn directives and in the session's critic and plan-review prompts, and lets a few rules state their reason (`src/prompt-deboost.ts`). Acronyms, contract tokens, section labels, the untrusted-content boundary and steer-provenance notice, steers and quoted data (task, plan, prior findings, fenced content) stay as written. |
 | `superpowers-off-attended` | Switches the operator's superpowers plugin (its SessionStart "you must invoke a skill" prompt and its skills) off in the spawn's settings overlay. Enrolls only attended Claude spawns where that plugin would load: not drain-trimmed spawns, and not repos whose plugin allowlist already excludes it. Baseline: `docs/research/attended-plugin-context-2026-12-09.md`. |
+
+A retired experiment's toggle disappears, but its stored arms stay in the database. `boosters`
+(lower-case instead of ALL-CAPS emphasis in the agent prompts) was retired in favour of its
+treatment wording, which is now the only wording. See
+[the analysis](https://github.com/erwins-enkel/shepherd/blob/main/docs/research/boosters-merged-dip.md).
 
 Compare the arms with `bun run experiment-report <experiment> [--since YYYY-MM-DD] [--md]`.
 It opens the live DB read-only and reports, per arm: task cost-units, post-Go execution
@@ -472,8 +476,8 @@ dependency install under a tmpfs root. The refusal carries the explanation, so t
 only when it matters. It runs as a local `command` hook (not the fail-open HTTP ingest transport)
 so the deny still holds for unattended, sandboxed sessions, and it is bound into the bwrap membrane
 so it exists inside the sandbox too. It also injects non-blocking reminders: the one-PR and
-manual-steps rules on `gh pr create`, and "rebase onto the PR's base before every push" on
-`git push`. Claude spawns only — Codex spawns have no such mechanism and
+manual-steps rules plus the four PR-body sections (testing, decisions, risk, revert) on
+`gh pr create`, and "rebase onto the PR's base before every push" on `git push`. Claude spawns only — Codex spawns have no such mechanism and
 keep the equivalent prompt notices resident.
 
 | Variable               | Default             | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |

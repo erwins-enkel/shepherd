@@ -9,6 +9,13 @@ export function commandFrom(argv: readonly string[]): string | null;
 export function ingressConfig(
   env: Record<string, string | undefined>,
   readFile?: (path: string) => string,
+  route?: string,
 ): { endpoint: string; header: [string, string] } | null;
+
+export const MAX_WAIT_MS: number;
+
+export function waitFrom(
+  argv: readonly string[],
+): { waitMs: number | undefined; rest: readonly string[] } | null;
 
 export function main(argv?: string[], env?: Record<string, string | undefined>): Promise<number>;

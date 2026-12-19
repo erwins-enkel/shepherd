@@ -161,6 +161,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/agent-extensions"),
   get("/api/repo-run-defaults"),
   get("/api/postgres/repos"),
+  get("/api/sandbox/trusted-repos"),
   get("/api/schedules", `/api/schedules?repo=${r}`),
   get("/api/commands", `/api/commands?repo=${r}`),
   get("/api/todo", `/api/todo?repo=${r}`),
@@ -281,6 +282,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/sessions/:p/worktree", `/api/sessions/${PROBE}/worktree`),
   get("/api/sessions/:p/usage", `/api/sessions/${PROBE}/usage`),
   get("/api/sessions/:p/leftovers", `/api/sessions/${PROBE}/leftovers`),
+  get("/api/sessions/:p/lasting-constraints", `/api/sessions/${PROBE}/lasting-constraints`),
   get("/api/sessions/:p/queue", `/api/sessions/${PROBE}/queue`),
   get("/api/sessions/:p/plan", `/api/sessions/${PROBE}/plan`),
 
@@ -341,6 +343,9 @@ const DELIBERATE_TAIL: Readonly<Record<string, readonly string[]>> = {
     "/api/heavy-slot/release",
   ],
 
+  // The trusted-repos nudge reads `available: false` in the demo, so no row offers Dismiss (#4586).
+  "sandbox nudge dismiss": ["/api/sandbox/trusted-repos/dismiss"],
+
   // Speed controls require a locally installed Codex and are absent from demo payloads.
   "local Codex speed": ["/api/settings/codex-speed", "/api/sessions/:p/codex-speed"],
 
@@ -399,6 +404,8 @@ const DELIBERATE_TAIL: Readonly<Record<string, readonly string[]>> = {
   "session reads with no seeded subject": [
     "/api/sessions/:p/amendments",
     "/api/sessions/:p/amendments/:p",
+    // Removing a lasting steer (#4590): the demo seeds none, so no remove button shows.
+    "/api/sessions/:p/lasting-constraints/:p",
     "/api/sessions/:p/diff/annotations",
     "/api/sessions/:p/epic-draft",
     "/api/sessions/:p/git/reviewers",
@@ -421,6 +428,8 @@ const DELIBERATE_TAIL: Readonly<Record<string, readonly string[]>> = {
     "/api/epic/diagnose",
     "/api/epic/import",
     "/api/epics/completed/ack-migrations",
+    // #4587: no seeded full-auto PR touches protected paths, so no sign-off button shows.
+    "/api/sessions/:p/signoff-protected-paths",
     "/api/epics/completed/acknowledge",
     "/api/epics/completed/dismiss",
     "/api/epics/completed/land",

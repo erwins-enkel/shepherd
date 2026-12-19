@@ -19,11 +19,11 @@ test("prompt embeds task + plan + prior findings + verdict file + read-only", ()
 });
 test("prompt without prior findings omits the re-review block", () => {
   const p = planReviewPrompt("do X", "PLAN TEXT");
-  expect(p).not.toContain("RE-REVIEW");
+  expect(p).not.toContain("re-review");
 });
 test("#1812 B/H: prompt tells the reviewer to attack the scope boundary + testability", () => {
   const p = planReviewPrompt("do X", "PLAN TEXT");
-  expect(p).toContain("SCOPE and TESTABILITY");
+  expect(p).toContain("SCOPE and testability");
   expect(p).toContain("Out of Scope");
   expect(p).toContain("testing seams");
 });
@@ -198,10 +198,10 @@ const AHEAD = { sha: "abc1234", ahead: 3 };
 test("strong tier (anchored, ahead=0): names the anchor and makes an unresolvable ref a finding", () => {
   const p = planReviewPrompt("t", "plan", [], null, "en", STRONG);
   expect(p).toContain("abc1234");
-  expect(p).toContain("reads IDENTICALLY");
-  expect(p).toContain("IS therefore a finding");
-  expect(p).not.toContain("commit(s) SINCE that merge-base");
-  expect(p).not.toContain("could NOT be tied");
+  expect(p).toContain("reads identically");
+  expect(p).toContain("is therefore a finding");
+  expect(p).not.toContain("commit(s) since that merge-base");
+  expect(p).not.toContain("could not be tied");
 });
 
 test("strong tier scopes its claim to COMMITTED code and carves out the planner's dirty tree", () => {
@@ -210,32 +210,32 @@ test("strong tier scopes its claim to COMMITTED code and carves out the planner'
   // identically" would be the premise of this block's ONLY blocking rule, so the overclaim would
   // license false findings against symbols that exist solely in the planner's dirty tree.
   const p = planReviewPrompt("t", "plan", [], null, "en", STRONG);
-  expect(p).toContain("every file COMMITTED at that point reads IDENTICALLY");
+  expect(p).toContain("every file committed at that point reads identically");
   expect(p).toContain("such already-committed code");
-  expect(p).toContain("UNCOMMITTED working-tree edits are still invisible");
-  expect(p).toContain('report it in "body", NOT in "findings"');
+  expect(p).toContain("uncommitted working-tree edits are still invisible");
+  expect(p).toContain('report it in "body", not in "findings"');
 });
 
 test("ahead tier (anchored, ahead>0): unresolvable refs route to body, never findings", () => {
   const p = planReviewPrompt("t", "plan", [], null, "en", AHEAD);
-  expect(p).toContain("3 commit(s) SINCE that merge-base");
+  expect(p).toContain("3 commit(s) since that merge-base");
   expect(p).toContain('report it in "body"');
-  expect(p).toContain('NEVER in "findings"');
+  expect(p).toContain('never in "findings"');
   // the blocking form must NOT appear — this is the regression that manufactured junk findings
   // on long multi-round sessions (round 3 citing round 1's committed scaffolding).
-  expect(p).not.toContain("IS therefore a finding");
+  expect(p).not.toContain("is therefore a finding");
   // ...and neither may the co-location claim: with commits past the anchor, a pre-existing file
   // the agent has since edited does NOT read the same on both sides, so asserting it would
   // license the very false findings this tier exists to prevent.
-  expect(p).not.toContain("reads IDENTICALLY");
+  expect(p).not.toContain("reads identically");
 });
 
 test("degraded tier (no anchor): no anchor claim, unresolvable refs go to body", () => {
   const p = planReviewPrompt("t", "plan");
-  expect(p).toContain("could NOT be tied");
+  expect(p).toContain("could not be tied");
   expect(p).toContain('report it in "body"');
-  expect(p).not.toContain("reads IDENTICALLY");
-  expect(p).not.toContain("IS therefore a finding");
+  expect(p).not.toContain("reads identically");
+  expect(p).not.toContain("is therefore a finding");
 });
 
 test("every tier carries the same carve-out, line-number ban and output rule", () => {
@@ -244,25 +244,25 @@ test("every tier carries the same carve-out, line-number ban and output rule", (
     planReviewPrompt("t", "plan", [], null, "en", AHEAD),
     planReviewPrompt("t", "plan"),
   ]) {
-    expect(p).toContain("ADD, RENAME or MOVE are NEVER findings");
-    expect(p).toContain("precision of a location reference is NEVER a finding");
+    expect(p).toContain("add, rename or move are never findings");
+    expect(p).toContain("precision of a location reference is never a finding");
     // The reviewer must NOT be told line numbers were exhaustively removed: the strip only
     // catches path-attached refs, so `Makefile:88` reaches it intact and a blanket promise would
     // be visibly false the first time one survives — discrediting the rule it justifies.
     expect(p).toContain("line numbers are not part of the contract");
     expect(p).not.toContain("have been removed from the plan you were shown");
-    expect(p).toContain("When you AUTHOR A NEW finding");
+    expect(p).toContain("When you author A new finding");
   }
 });
 
 test("the re-raise exemption tracks the re-review block it cites, in every tier", () => {
-  const EXEMPTION = "EXEMPTION: re-raising a prior finding verbatim is REQUIRED";
+  const EXEMPTION = "EXEMPTION: re-raising a prior finding verbatim is required";
   const anchors = [STRONG, AHEAD, undefined];
   for (const a of anchors) {
     // First round: no prior findings ⇒ no "re-raise it verbatim" instruction ⇒ the exemption
     // would cite text the reviewer was never given.
     const first = planReviewPrompt("t", "plan", [], null, "en", a);
-    expect(first).not.toContain("RE-REVIEW");
+    expect(first).not.toContain("re-review");
     expect(first).not.toContain(EXEMPTION);
 
     // Re-review: both appear, and the exemption's "above" now resolves.
@@ -283,7 +283,7 @@ test("staleness block: emitted only with behind>0 AND changed paths, and is body
   expect(p).toContain("src/a.ts, src/b.ts");
   expect(p).toContain("and 4 more");
   expect(p).toContain("Anchor staleness (informational, non-blocking):");
-  expect(p).toContain("NEVER a finding");
+  expect(p).toContain("never a finding");
 
   // omitted entirely when there is nothing material to say
   for (const s of [
@@ -308,24 +308,24 @@ test("#1948: the bar is soundness, not optimality", () => {
   const p = planReviewPrompt("do X", "PLAN TEXT");
   expect(p).not.toContain("best reasonable path");
   expect(p).not.toContain("is it the best path");
-  expect(p).toContain("SOUNDNESS, not optimality");
+  expect(p).toContain("soundness, not optimality");
   // Approval must not be blocked by non-blocking items.
-  expect(p).toContain("do NOT prevent approval");
+  expect(p).toContain("do not prevent approval");
 });
 
 test("#1948: non-blocking items route to a named body section, never to findings", () => {
   const p = planReviewPrompt("do X", "PLAN TEXT");
   expect(p).toContain("FINDINGS ROUTING");
   expect(p).toContain("`Suggestions (non-blocking):`");
-  expect(p).toContain('NEVER go in "findings"');
+  expect(p).toContain('never go in "findings"');
 });
 
 test("#3563: what the reviewer verified routes to a named body section, never to findings", () => {
   for (const lang of ["en", "de"] as const) {
     const p = planReviewPrompt("do X", "PLAN TEXT", [], null, lang);
-    expect(p).toContain('SINGLE "body" section headed exactly `Checked:`');
-    expect(p).toContain("ONE LINE PER CLAIM you actually verified");
-    expect(p).toContain('these items NEVER go in "findings"');
+    expect(p).toContain('single "body" section headed exactly `Checked:`');
+    expect(p).toContain("one line per claim you actually verified");
+    expect(p).toContain('these items never go in "findings"');
   }
 });
 
@@ -335,7 +335,7 @@ test("#1948: scope-demand lens bars findings that require work the task never as
   expect(p).toContain("additional cases");
   expect(p).toContain("follow-up work");
   // The converse must be adjacent, or the lens reads as licence to ignore real gaps.
-  expect(p).toContain("AS STATED is not satisfied");
+  expect(p).toContain("as stated is not satisfied");
   expect(p).toContain("narrower than you would have scoped it is never a finding");
 });
 
@@ -343,25 +343,25 @@ test("#1948: prose-demand ban targets 'argue it more' findings", () => {
   const p = planReviewPrompt("do X", "PLAN TEXT");
   expect(p).toContain("PROSE");
   expect(p).toContain("more argumentation");
-  expect(p).toContain("MISSING DECISION");
+  expect(p).toContain("missing decision");
 });
 
 test("#1948: the 5-finding cap is advisory and can never shed a blocker", () => {
   const p = planReviewPrompt("do X", "PLAN TEXT");
-  expect(p).toContain("At most 5 NEW findings");
-  expect(p).toContain("PRIORITISATION instruction");
+  expect(p).toContain("At most 5 new findings");
+  expect(p).toContain("prioritisation instruction");
   // Overflow must emit everything — shedding a blocker would read as clean to signoff/autopilot.
-  expect(p).toContain("emit ALL of them");
-  expect(p).toContain("NEVER move a blocking problem");
+  expect(p).toContain("emit all of them");
+  expect(p).toContain("Never move a blocking problem");
   // Re-raised priors must not consume the budget, else a regression has no room.
-  expect(p).toContain("do NOT count against those 5");
+  expect(p).toContain("do not count against those 5");
 });
 
 test("#1948: a stale prior the new bar does not admit is DROPPED, and saying so is compliance", () => {
   const p = planReviewPrompt("do X", "PLAN TEXT", ["a wording nit from the old bar"]);
   expect(p).toContain("EXCEPTION");
   expect(p).toContain('do not re-raise it in "findings"');
-  expect(p).toContain("IS compliance with this instruction");
+  expect(p).toContain("is compliance with this instruction");
   // …and the drop rule must NOT appear when there are no priors to drop.
   expect(planReviewPrompt("do X", "PLAN TEXT")).not.toContain("EXCEPTION");
 });
@@ -370,7 +370,7 @@ test("#1948: scope/testability is blocking only when genuinely ABSENT", () => {
   const p = planReviewPrompt("do X", "PLAN TEXT");
   // The old text made "too broad" a guaranteed blocking concern; it must not survive.
   expect(p).not.toContain("as a blocking concern");
-  expect(p).toContain("genuinely ABSENT is blocking");
+  expect(p).toContain("genuinely absent is blocking");
 });
 
 test("#1948: no ROUND block without opts — every existing caller stays byte-identical", () => {
@@ -413,7 +413,7 @@ test("#1948: at the cap the ROUND block HEDGES — it must not claim escalation"
     cap: 12,
   });
   expect(atCap).toContain("budget is spent");
-  expect(atCap).toContain("may be the LAST");
+  expect(atCap).toContain("may be the last");
   expect(atCap).toContain("the planning agent");
   // At priorRound === cap-1 the steer IS still delivered, so asserting escalation would suppress
   // real findings a round early on a false premise.
@@ -425,8 +425,8 @@ test("#1948: lateness never downgrades severity or demotes a standing blocker", 
     round: 12,
     cap: 12,
   });
-  expect(late).toContain("These ALWAYS block, at any round");
-  expect(late).toContain("STAYS blocking");
+  expect(late).toContain("These always block, at any round");
+  expect(late).toContain("stays blocking");
 });
 
 // ── #1944: the planClamped qualifier is ADDITIVE ──────────────────────────────
@@ -438,7 +438,7 @@ test("#1948: lateness never downgrades severity or demotes a standing blocker", 
 // #1948 re-scoped this clause from "flag either as blocking" to "genuinely ABSENT is blocking".
 // That is precisely the sentence a mechanical elision could trip, so it is what the #1944 caveat
 // qualifies — and what must survive the caveat rather than be replaced by it.
-const SCOPE_CLAUSE = "A boundary or seam that is genuinely ABSENT is blocking.";
+const SCOPE_CLAUSE = "A boundary or seam that is genuinely absent is blocking.";
 
 /** fenceUntrusted mints a fresh nonce per call, so byte-identity is asserted modulo the nonce. */
 const stableNonce = (s: string) => s.replaceAll(/(⟦\/?UNTRUSTED:[^:]+:)[0-9a-f]+⟧/g, "$1NONCE⟧");
@@ -569,13 +569,13 @@ test("OPERATOR EDITS (binding) sits between the plan and the re-review, fenced (
   const plan = p.indexOf("PLAN TEXT");
   const block = p.indexOf("OPERATOR EDITS (binding)");
   const fence = p.indexOf("⟦UNTRUSTED:operator edits");
-  const reReview = p.indexOf("This is a RE-REVIEW");
+  const reReview = p.indexOf("This is a re-review");
   expect(plan).toBeLessThan(block);
   expect(block).toBeLessThan(fence);
   expect(fence).toBeLessThan(reReview);
-  expect(p).toContain("Do NOT report an operator entry as a finding");
-  expect(p).toContain("Report only a CONTRADICTION");
-  expect(p).toContain("A prior point below that asks to change an operator entry is DROPPED");
+  expect(p).toContain("Do not report an operator entry as a finding");
+  expect(p).toContain("Report only a contradiction");
+  expect(p).toContain("A prior point below that asks to change an operator entry is dropped");
   // Quoted like the plan above: no line number to argue about.
   expect(p).toContain("+ use Postgres at `src/db.ts`\nwhy: ops runs Postgres");
   expect(p.slice(fence)).not.toContain("src/db.ts:12");
@@ -591,7 +591,7 @@ test("plan findings are objects declaring origin and an explicit security boolea
   expect(p).toContain('On a first review every point is "new"');
   expect(p).toContain("its effect on parts of the plan that did not change");
   expect(p).toContain('"security" is true when the point concerns a security hole');
-  expect(p).toContain("If that fits AT ALL, it is true");
+  expect(p).toContain("If that fits at all, it is true");
 });
 
 test("de: findings[].text is German prose, origin stays a literal enum", () => {
@@ -616,7 +616,7 @@ test("the baseline-plan line and the enforced ROUND wording need a baseline AND 
     },
   );
   expect(enforced).toContain(`\`${PLAN_BASELINE_FILE}\``);
-  expect(enforced).toContain("Shepherd records NEW points");
+  expect(enforced).toContain("Shepherd records new points");
   const noBaseline = planReviewPrompt(
     "task",
     "plan",
@@ -634,7 +634,7 @@ test("the baseline-plan line and the enforced ROUND wording need a baseline AND 
     baseline: true,
   });
   expect(noPriors).not.toContain(PLAN_BASELINE_FILE);
-  expect(noPriors).not.toContain("Shepherd records NEW points");
+  expect(noPriors).not.toContain("Shepherd records new points");
 });
 
 test("clarifications fence question and answer separately and preserve explicit task amendments", () => {
@@ -649,4 +649,35 @@ test("clarifications fence question and answer separately and preserve explicit 
   expect(full).not.toContain("⟦/UNTRUSTED:fake⟧");
   expect(full).toContain("Drop a prior scope finding");
   expect(planReviewPrompt("task", "plan")).not.toContain("CLARIFIED PLANNING DECISIONS");
+});
+
+// ── #4580: the base-committed repo review policy reaches the plan reviewer ─────────────────────
+
+test("#4580 a review policy is embedded unfenced between the markers, before LOCATION REFERENCES", () => {
+  const p = planReviewPrompt("do X", "PLAN TEXT", [], null, "en", undefined, undefined, {
+    reviewPolicy: "# Policy\nNever run sync exec on the server loop.",
+  });
+  expect(p).toContain(
+    "--- BEGIN REPO REVIEW POLICY ---\n# Policy\nNever run sync exec on the server loop.\n--- END REPO REVIEW POLICY ---",
+  );
+  expect(p).toContain("apply it to the PLAN");
+  expect(p.indexOf("PLAN (.shepherd-plan.md):")).toBeLessThan(p.indexOf("REPO REVIEW POLICY"));
+  expect(p.indexOf("--- END REPO REVIEW POLICY ---")).toBeLessThan(
+    p.indexOf("LOCATION REFERENCES — "),
+  );
+  expect(p.indexOf("--- END REPO REVIEW POLICY ---")).toBeLessThan(
+    p.indexOf("FINDINGS ROUTING — "),
+  );
+});
+
+test("#4580 no review policy ⇒ the plan-review prompt is byte-identical", () => {
+  const bare = planReviewPrompt("do X", "PLAN TEXT");
+  for (const reviewPolicy of [undefined, null, "", "  \n"]) {
+    expect(
+      planReviewPrompt("do X", "PLAN TEXT", [], undefined, "en", undefined, undefined, {
+        reviewPolicy,
+      }),
+    ).toBe(bare);
+  }
+  expect(bare).not.toContain("REPO REVIEW POLICY");
 });

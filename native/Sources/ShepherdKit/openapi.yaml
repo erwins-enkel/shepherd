@@ -2212,6 +2212,14 @@ components:
           type: string
         code:
           $ref: "#/components/schemas/MergeWaitCode"
+        files:
+          type: array
+          items:
+            type: string
+          description: "`protected_paths` only (#4587): the protected files the PR touches (at most 50); empty when its changed files could not be listed."
+        headSha:
+          type: string
+          description: "`protected_paths` only (#4587): the PR head `files` were read from. A sign-off names this head, so a push since then is refused (409)."
     MergeWaitCode:
       anyOf:
         - $ref: "#/components/schemas/MergeWaitCodeKnown"
@@ -2239,6 +2247,7 @@ components:
         - stacked
         - manual_steps
         - migrations
+        - protected_paths
         - no_ci
         - checks_absent
         - queued
@@ -4333,6 +4342,9 @@ components:
         resume:
           type: boolean
           description: Resume a stopped session that has a conversation first, then deliver. A live agent is steered without a resume.
+        lasting:
+          type: boolean
+          description: Keep this steer as a lasting constraint (#4590), re-injected into a Claude session after a compaction. Operator only (403 `lasting_operator_only` otherwise); at most 800 characters (400 `lasting_too_long`) and 10 per session (409 `lasting_full`), all checked before delivery. Stored only once delivered.
     SessionReplyResult:
       type: object
       additionalProperties: false
@@ -4344,6 +4356,9 @@ components:
           type: boolean
         hold:
           $ref: "#/components/schemas/ExecutionHold"
+        lasting:
+          type: boolean
+          description: Sent only for a `lasting` steer. Whether it was stored; false only when a concurrent lasting steer took the last slot after the pre-delivery check.
     ExecutionHold:
       type: object
       additionalProperties: false
@@ -5682,6 +5697,35 @@ components:
           type:
             - integer
             - "null"
+    LastingConstraint:
+      type: object
+      additionalProperties: true
+      required:
+        - id
+        - sessionId
+        - text
+        - createdAt
+      description: Copied from LastingConstraint in src/lasting-constraints.ts. The steer text as delivered, trimmed.
+      properties:
+        id:
+          type: string
+        sessionId:
+          type: string
+        text:
+          type: string
+        createdAt:
+          type: integer
+    LastingConstraintList:
+      type: object
+      additionalProperties: false
+      required:
+        - constraints
+      properties:
+        constraints:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: "#/components/schemas/LastingConstraint"
     AmendmentCreated:
       type: object
       additionalProperties: true
@@ -6413,6 +6457,13 @@ components:
             - integer
             - "null"
           description: When the operator acknowledged `migrationPaths`; null until then.
+        protectedPaths:
+          type:
+            - array
+            - "null"
+          items:
+            type: string
+          description: "#4587: protected files that hold the landing PR's auto-land (land it by hand); an empty array means its changed files could not be listed. Null when not held."
         landingRebasePauseReason:
           description: Why the auto-rebase pass paused; null when it did not.
           anyOf:
@@ -12225,6 +12276,11 @@ components:
         noPrCi:
           type: boolean
           description: "Derived, read-only (responses only): the repo is on GitHub and none of its workflows runs on pull requests, so its PRs carry no checks."
+        protectedPathsDefault:
+          type: array
+          items:
+            type: string
+          description: "Derived, read-only (responses only, #4587): the protected-path list in force while `protectedPaths` is null — the default globs plus the stop-gate check command's script when it names a repo file."
         epicStacksEnabled:
           type: boolean
         labelDrainAlongsideEpics:
@@ -12322,6 +12378,25 @@ components:
           type:
             - string
             - "null"
+        checkCommand:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+          description: "Stop gate (#4583): the check an unattended (autopilot) Claude session must pass before it may stop. Trimmed; empty or null clears it, and the gate then falls back to the worktree's scripts/check.sh when present. Machine-local, never written to the repo config file."
+        protectedPathsEnabled:
+          type: boolean
+          description: "Protected-path merge hold (#4587): the merge train holds a PR that touches a protected path until the operator signs off its current head, and the epic landing PR is not auto-landed. On by default. Machine-local, never written to the repo config file."
+        protectedPaths:
+          type:
+            - array
+            - "null"
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          description: Protected-path globs (#4587; `**` and `*`, repo-relative). Null = the default list (`protectedPathsDefault`). Entries are trimmed and deduped; no leading `/`, `..` or backslash.
         defaultTaskInstanceId:
           type:
             - string
@@ -12466,6 +12541,47 @@ components:
           items:
             $ref: "#/components/schemas/PostgresRepo"
           description: Repos under the repo root with postgresMode on-request or auto, sorted by name.
+    TrustedSandboxRepo:
+      type: object
+      additionalProperties: false
+      required:
+        - repoPath
+        - name
+        - autoDrainEnabled
+        - autoMergeEnabled
+      properties:
+        repoPath:
+          type: string
+          description: Realpath the repo config keys on.
+        name:
+          type: string
+        autoDrainEnabled:
+          type: boolean
+        autoMergeEnabled:
+          type: boolean
+    TrustedSandboxRepoList:
+      type: object
+      additionalProperties: false
+      required:
+        - available
+        - repos
+      properties:
+        available:
+          type: boolean
+          description: This host's bwrap self-test passes. False means no nudge and an empty list.
+        repos:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrustedSandboxRepo"
+          description: Repos explicitly set to trusted and not dismissed, drain or auto-merge repos first, then by name.
+    TrustedSandboxDismiss:
+      type: object
+      additionalProperties: false
+      required:
+        - repoPath
+      properties:
+        repoPath:
+          type: string
     RepoConfigPatch:
       type: object
       additionalProperties: false
@@ -12595,6 +12711,25 @@ components:
           type:
             - string
             - "null"
+        checkCommand:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+          description: "Stop gate (#4583): the check an unattended (autopilot) Claude session must pass before it may stop. Trimmed; empty or null clears it, and the gate then falls back to the worktree's scripts/check.sh when present. Machine-local, never written to the repo config file."
+        protectedPathsEnabled:
+          type: boolean
+          description: "Protected-path merge hold (#4587): the merge train holds a PR that touches a protected path until the operator signs off its current head, and the epic landing PR is not auto-landed. On by default. Machine-local, never written to the repo config file."
+        protectedPaths:
+          type:
+            - array
+            - "null"
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          description: Protected-path globs (#4587; `**` and `*`, repo-relative). Null = the default list (`protectedPathsDefault`). Entries are trimmed and deduped; no leading `/`, `..` or backslash.
         defaultTaskInstanceId:
           type:
             - string
@@ -14035,6 +14170,25 @@ components:
           type:
             - string
             - "null"
+        checkCommand:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+          description: "Stop gate (#4583): the check an unattended (autopilot) Claude session must pass before it may stop. Trimmed; empty or null clears it, and the gate then falls back to the worktree's scripts/check.sh when present. Machine-local, never written to the repo config file."
+        protectedPathsEnabled:
+          type: boolean
+          description: "Protected-path merge hold (#4587): the merge train holds a PR that touches a protected path until the operator signs off its current head, and the epic landing PR is not auto-landed. On by default. Machine-local, never written to the repo config file."
+        protectedPaths:
+          type:
+            - array
+            - "null"
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          description: Protected-path globs (#4587; `**` and `*`, repo-relative). Null = the default list (`protectedPathsDefault`). Entries are trimmed and deduped; no leading `/`, `..` or backslash.
         defaultTaskInstanceId:
           type:
             - string
@@ -15924,13 +16078,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/SessionReplyResult"
         "400":
-          description: "The body was not {text: string}."
+          description: "The body was not {text: string}, or a lasting steer was over 800 characters (code lasting_too_long)."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: A lasting steer from an agent caller (code lasting_operator_only). Not delivered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: Unknown id, or the session has no live agent pane and was not resumed.
           content:
@@ -15938,7 +16098,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: Reply pasted but Enter was withheld. Error code is reply_pasted_not_submitted.
+          description: Reply pasted but Enter was withheld (code reply_pasted_not_submitted), or a lasting steer on a session that already keeps 10 (code lasting_full, not delivered).
           content:
             application/json:
               schema:
@@ -17079,6 +17239,61 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Unknown id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/lasting-constraints:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listLastingConstraints
+      description: The session's lasting steers (#4590), re-injected into a Claude session after a compaction.
+      responses:
+        "200":
+          description: The list, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LastingConstraintList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Unknown id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/lasting-constraints/{constraintId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: constraintId
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: removeLastingConstraint
+      description: Remove one lasting steer; later compactions no longer re-inject it.
+      responses:
+        "200":
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such constraint on this session.
           content:
             application/json:
               schema:
@@ -18665,6 +18880,57 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/signoff-protected-paths:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: signoffProtectedPaths
+      description: "#4587: sign off the protected-path changes of the session PR's current head, clearing the merge train's `protected_paths` hold for that head only. Operator-only."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - headSha
+              properties:
+                headSha:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The head is not the PR's current head (or there is no open PR).
           content:
             application/json:
               schema:
@@ -20874,6 +21140,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PostgresRepoList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/sandbox/trusted-repos:
+    get:
+      operationId: getTrustedSandboxRepos
+      description: The move-to-standard nudge (#4586) — repos explicitly on the trusted (unconfined) sandbox profile, offered only where this host's bwrap self-test passes. Repos outside the repo root, a scoped token's grant or dismissed drop out. Moving one is a plain repo-config PUT of sandboxProfile standard.
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrustedSandboxRepoList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/sandbox/trusted-repos/dismiss:
+    post:
+      operationId: dismissTrustedSandboxRepo
+      description: Hide one repo from the move-to-standard nudge for good (#4586). Its profile is unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrustedSandboxDismiss"
+      responses:
+        "200":
+          description: Dismissed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Not a listed trusted repo, or a malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
   /api/repo-bootstrap:

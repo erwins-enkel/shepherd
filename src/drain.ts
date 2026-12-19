@@ -89,6 +89,7 @@ import {
   type WedgeChildFact,
 } from "./epic-stack";
 import { detectMigrationPaths } from "./epic-migrations";
+import { effectiveProtectedPaths, protectedMatches } from "./protected-paths";
 import {
   anyLiveRepairSession,
   buildRollup,
@@ -477,6 +478,7 @@ export interface DrainDeps {
     | "getRepoBootstrap"
     | "getReview"
     | "getPrReview"
+    | "setEpicProtectedPaths"
     | "archive"
     | "getEpicRun"
     | "setEpicRun"
@@ -767,6 +769,9 @@ export class DrainService {
   // consecutive merge failures on the current landing-PR head + when the epic is blocked until.
   // A new head or a success clears the entry. In-memory (ephemeral); mirrors AutoMergeService.
   private landMergeFail = new Map<string, { head: string; count: number; blockedUntil: number }>();
+  /** #4587: each landing PR's changed paths, keyed `${repoPath}#${prNumber}`, with the head they
+   *  were read on — a new head re-reads. Successful reads only. In-memory (ephemeral). */
+  private landingChangedPaths = new Map<string, { head: string; paths: string[] }>();
   // sessionIds whose claim label onArchived must NOT release. Populated in doRetire
   // (a ready PR stays open → keep the claim so no instance re-spawns it; the human
   // merge auto-closes the issue, retiring the claim) and in onGit ONLY for a merge
@@ -5001,6 +5006,9 @@ export class DrainService {
     // #3367: the session train's verdict gate, on the landing PR's pr_reviews row — the critic
     // must have cleared this exact head. Held → Land CTA (or the next sweep's verdict).
     if (this.landingVerdictHeld(repoPath, prNumber, pr.headSha, cfg.criticEnabled)) return;
+    // #4587: protected paths (or unlistable files) → the operator lands it (Land CTA).
+    if (await this.landingProtectedHeld(forge, repoPath, parentIssueNumber, prNumber, pr.headSha))
+      return;
     const key = `${repoPath}#${parentIssueNumber}`;
     if (this.landMergeBlocked(key, pr.headSha)) return; // backed off on this head
     try {
@@ -5017,7 +5025,54 @@ export class DrainService {
       this.landingPrs.invalidate(repoPath, branch);
     }
     this.landMergeFail.delete(key); // success clears any backoff
+    this.landingChangedPaths.delete(`${repoPath}#${prNumber}`);
     this.reconcileAutoLand(repoPath, parentIssueNumber, "merged", pr);
+  }
+
+  /** #4587: whether the landing PR's head touches protected paths — or its changed files can't be
+   *  listed (fail closed) — with the repo's hold on. Records what holds it on the `epic_completed`
+   *  row (null once a later head is clean) so the band can say why it isn't landing. Not a merge
+   *  attempt: arms no backoff. */
+  private async landingProtectedHeld(
+    forge: GitForge,
+    repoPath: string,
+    parentIssueNumber: number,
+    prNumber: number,
+    headSha: string,
+  ): Promise<boolean> {
+    const cfg = this.deps.store.getRepoConfig(repoPath);
+    const files =
+      cfg.protectedPathsEnabled === true
+        ? protectedMatches(
+            await this.landingPathsFor(forge, repoPath, prNumber, headSha),
+            effectiveProtectedPaths(cfg),
+          )
+        : [];
+    const held = files === null ? [] : files.length > 0 ? files : null;
+    if (this.deps.store.setEpicProtectedPaths(repoPath, parentIssueNumber, held))
+      this.emitCompleted(repoPath, parentIssueNumber);
+    return held !== null;
+  }
+
+  /** The landing PR's changed paths on `headSha`, cached per head; null when unlistable. */
+  private async landingPathsFor(
+    forge: GitForge,
+    repoPath: string,
+    prNumber: number,
+    headSha: string,
+  ): Promise<string[] | null> {
+    const key = `${repoPath}#${prNumber}`;
+    const hit = this.landingChangedPaths.get(key);
+    if (hit?.head === headSha) return hit.paths;
+    if (!forge.prChangedPaths) return null;
+    try {
+      const paths = await forge.prChangedPaths(prNumber);
+      this.landingChangedPaths.set(key, { head: headSha, paths });
+      return paths;
+    } catch (err) {
+      console.warn(`[drain] landing pr#${prNumber} changed-paths read failed; holding:`, err);
+      return null;
+    }
   }
 
   /** Whether the standalone critic's landing-PR verdict holds the merge of `headSha`. Same

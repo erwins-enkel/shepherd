@@ -400,6 +400,9 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     pinned: false,
     previewStartScript: null,
     previewStartCommand: null,
+    checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -448,6 +451,9 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     pinned: false,
     previewStartScript: null,
     previewStartCommand: null,
+    checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "tab",
   });
   expect(store.getRepoConfig("/repo/a")).toEqual({
@@ -490,6 +496,9 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     pinned: false,
     previewStartScript: null,
     previewStartCommand: null,
+    checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "tab",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -538,6 +547,9 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     pinned: false,
     previewStartScript: null,
     previewStartCommand: null,
+    checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "ask",
   });
   expect(store.getRepoConfig("/repo/a")).toEqual({
@@ -580,6 +592,9 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     pinned: false,
     previewStartScript: null,
     previewStartCommand: null,
+    checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -590,6 +605,54 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     postgresMode: "off",
     postgresBypassRls: false,
   });
+});
+
+test("repo_config: protected-path hold defaults on with the default list, round-trips (#4587)", () => {
+  const store = new SessionStore(":memory:");
+  const cfg = store.getRepoConfig("/repo/prot");
+  expect(cfg.protectedPathsEnabled).toBe(true);
+  expect(cfg.protectedPaths).toBeNull();
+  store.setRepoConfig("/repo/prot", {
+    ...cfg,
+    protectedPathsEnabled: false,
+    protectedPaths: ["infra/**"],
+  });
+  expect(store.getRepoConfig("/repo/prot")).toMatchObject({
+    protectedPathsEnabled: false,
+    protectedPaths: ["infra/**"],
+  });
+  store.setRepoConfig("/repo/prot", { ...store.getRepoConfig("/repo/prot"), protectedPaths: null });
+  expect(store.getRepoConfig("/repo/prot").protectedPaths).toBeNull();
+});
+
+test("sessions: protected-path sign-off is per head and replaces the earlier one (#4587)", () => {
+  const store = mk();
+  const s = store.create(base);
+  expect(store.protectedPathsSignoff(s.id)).toBeNull();
+  store.signOffProtectedPaths(s.id, "h1");
+  expect(store.protectedPathsSignoff(s.id)).toBe("h1");
+  store.signOffProtectedPaths(s.id, "h2");
+  expect(store.protectedPathsSignoff(s.id)).toBe("h2");
+});
+
+test("epic_completed: protected paths set/clear, reports change only (#4587)", () => {
+  const store = mk();
+  store.recordEpicCompleted({
+    repoPath: "/r",
+    parentIssueNumber: 1,
+    parentTitle: "E",
+    completedAt: 1,
+    childrenJson: "[]",
+  });
+  expect(store.listEpicCompleted("/r")[0]?.protectedPaths).toBeNull();
+  expect(store.setEpicProtectedPaths("/r", 1, [".github/ci.yml"])).toBe(true);
+  expect(store.setEpicProtectedPaths("/r", 1, [".github/ci.yml"])).toBe(false);
+  expect(store.listEpicCompleted("/r")[0]?.protectedPaths).toEqual([".github/ci.yml"]);
+  expect(store.setEpicProtectedPaths("/r", 1, [])).toBe(true);
+  expect(store.listEpicCompleted("/r")[0]?.protectedPaths).toEqual([]);
+  expect(store.setEpicProtectedPaths("/r", 1, null)).toBe(true);
+  expect(store.setEpicProtectedPaths("/r", 1, null)).toBe(false);
+  expect(store.listEpicCompleted("/r")[0]?.protectedPaths).toBeNull();
 });
 
 test("repo_config: preWarmEpicLandingCi defaults off, round-trips through set/getRepoConfig (#1664)", () => {
@@ -869,6 +932,9 @@ test("repo_config: drain fields default off/cap-1/default-label/ceiling-80, pers
     pinned: false,
     previewStartScript: null,
     previewStartCommand: null,
+    checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "ask",
   });
   expect(store.getRepoConfig("/repo/d")).toMatchObject({
@@ -1636,7 +1702,7 @@ test("repo config: sandboxProfile round-trips through set/get", () => {
   expect(store.getRepoConfig("/r").sandboxProfile).toBe("standard");
 });
 
-test("repo config: a garbage stored sandboxProfile falls back to trusted", () => {
+test("repo config: a garbage stored sandboxProfile falls back to inherit (#4586)", () => {
   const dir = mkdtempSync(join(tmpdir(), "shepherd-store-sandbox-"));
   const dbPath = join(dir, "test.db");
   try {
@@ -1647,14 +1713,14 @@ test("repo config: a garbage stored sandboxProfile falls back to trusted", () =>
     const raw = new Database(dbPath);
     raw.run(`UPDATE repo_config SET sandboxProfile = 'bogus' WHERE repoPath = '/r'`);
     raw.close();
-    // a fresh store reads the legacy/garbage value and the guard maps it to trusted
-    expect(new SessionStore(dbPath).getRepoConfig("/r").sandboxProfile).toBe("trusted");
+    // a fresh store reads the garbage value and the guard maps it to inherit
+    expect(new SessionStore(dbPath).getRepoConfig("/r").sandboxProfile).toBe("inherit");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("repo_config migration: an old row without sandboxProfile gains the trusted default", () => {
+test("repo_config migration: an old row without sandboxProfile is pinned trusted; later rows default to inherit (#4586)", () => {
   const dir = mkdtempSync(join(tmpdir(), "shepherd-store-migrate-"));
   const dbPath = join(dir, "test.db");
   try {
@@ -1665,9 +1731,49 @@ test("repo_config migration: an old row without sandboxProfile gains the trusted
       updatedAt INTEGER NOT NULL)`);
     raw.run(`INSERT INTO repo_config (repoPath, criticEnabled, updatedAt) VALUES ('/old', 1, 1)`);
     raw.close();
-    // opening through the store runs migrateRepoConfigColumns, adding the column with its default
+    // opening through the store adds the column and pins the pre-existing row to trusted
     const store = new SessionStore(dbPath);
     expect(store.getRepoConfig("/old").sandboxProfile).toBe("trusted");
+    const after = new Database(dbPath);
+    after.run(`INSERT INTO repo_config (repoPath, updatedAt) VALUES ('/new', 2)`);
+    after.close();
+    expect(new SessionStore(dbPath).getRepoConfig("/new").sandboxProfile).toBe("inherit");
+    expect(new SessionStore(dbPath).getRepoConfig("/old").sandboxProfile).toBe("trusted");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#4586: a fresh row without sandboxProfile reads inherit; explicit trusted survives a reopen", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shepherd-store-sandbox-default-"));
+  const dbPath = join(dir, "test.db");
+  try {
+    const store = new SessionStore(dbPath);
+    store.setRepoConfig("/explicit", {
+      ...store.getRepoConfig("/explicit"),
+      sandboxProfile: "trusted",
+    });
+    const raw = new Database(dbPath);
+    raw.run(`INSERT INTO repo_config (repoPath, updatedAt) VALUES ('/bare', 1)`);
+    raw.close();
+    const reopened = new SessionStore(dbPath);
+    expect(reopened.getRepoConfig("/bare").sandboxProfile).toBe("inherit");
+    expect(reopened.getRepoConfig("/explicit").sandboxProfile).toBe("trusted");
+    expect(reopened.trustedSandboxRepos().map((r) => r.repoPath)).toEqual(["/explicit"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#4586: sandbox nudge dismissals persist across a reopen", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shepherd-store-sandbox-nudge-"));
+  const dbPath = join(dir, "test.db");
+  try {
+    const store = new SessionStore(dbPath);
+    store.dismissSandboxNudge("/a");
+    store.dismissSandboxNudge("/a");
+    store.dismissSandboxNudge("/b");
+    expect([...new SessionStore(dbPath).sandboxNudgeDismissed()]).toEqual(["/a", "/b"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

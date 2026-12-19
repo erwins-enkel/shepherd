@@ -183,6 +183,40 @@ describe("rename", () => {
   });
 });
 
+describe("lasting constraints (#4590)", () => {
+  const get = (path: string, auth = true) =>
+    fetch(`${s.baseUrl}${path}`, { headers: auth ? bearer(token) : {} });
+  const del = (path: string, auth = true) =>
+    fetch(`${s.baseUrl}${path}`, { method: "DELETE", headers: auth ? bearer(token) : {} });
+  const LIST = "/api/sessions/{id}/lasting-constraints";
+  const ONE = "/api/sessions/{id}/lasting-constraints/{constraintId}";
+
+  test("lists a session's lasting steers and removes one", async () => {
+    const id = await createSession("lasting");
+    const c = s.deps.store.addLastingConstraint(id, "never touch src/a.ts")!;
+    const list = await get(`/api/sessions/${id}/lasting-constraints`);
+    expect(list.status).toBe(200);
+    expect(await validateResponse("GET", LIST, list)).toEqual({ constraints: [c] });
+
+    const gone = await get("/api/sessions/nope/lasting-constraints");
+    expect(gone.status).toBe(404);
+    await validateResponse("GET", LIST, gone);
+    const anon = await get(`/api/sessions/${id}/lasting-constraints`, false);
+    expect(anon.status).toBe(401);
+    await validateResponse("GET", LIST, anon);
+
+    const anonDel = await del(`/api/sessions/${id}/lasting-constraints/${c.id}`, false);
+    expect(anonDel.status).toBe(401);
+    await validateResponse("DELETE", ONE, anonDel);
+    const removed = await del(`/api/sessions/${id}/lasting-constraints/${c.id}`);
+    expect(removed.status).toBe(200);
+    await validateResponse("DELETE", ONE, removed);
+    const again = await del(`/api/sessions/${id}/lasting-constraints/${c.id}`);
+    expect(again.status).toBe(404);
+    await validateResponse("DELETE", ONE, again);
+  });
+});
+
 describe("amendments", () => {
   test("records an amendment, rejects an empty one and an unknown id", async () => {
     const id = await createSession("amend me");

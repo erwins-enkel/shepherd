@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { autoMergeView, waitCodeFor, waitOwner } from "./auto-merge-banner";
+import { autoMergeView, protectedFilesText, waitCodeFor, waitOwner } from "./auto-merge-banner";
 import type { AutoMergeStatus, MergeWaitCode } from "./types";
 
 const status = (waiting: AutoMergeStatus["waiting"]): AutoMergeStatus => ({
@@ -55,6 +55,7 @@ describe("waitOwner", () => {
     "merge_backoff",
     "manual_steps",
     "stacked",
+    "protected_paths",
     "signoff",
     "protection_blocked",
     "approval_pending",
@@ -111,5 +112,12 @@ describe("autoMergeView", () => {
       show: false,
       owned: true,
     });
+  });
+});
+
+describe("protectedFilesText (#4587)", () => {
+  it("joins up to five files and counts the rest", () => {
+    expect(protectedFilesText([".github/a.yml"])).toBe(".github/a.yml");
+    expect(protectedFilesText(["a", "b", "c", "d", "e", "f", "g"])).toBe("a, b, c, d, e +2");
   });
 });

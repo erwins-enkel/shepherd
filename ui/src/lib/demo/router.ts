@@ -144,6 +144,8 @@ const bootstrapGetRoutes: Record<string, GetHandler> = {
   "/api/repo-run-defaults": () => json({ repos: [] }),
   // Settings › Resources › Postgres's repos (#4232): no demo repo has Postgres on.
   "/api/postgres/repos": () => json({ repos: [] }),
+  // Settings › Session's move-to-standard nudge (#4586): the demo host has no sandbox, so no nudge.
+  "/api/sandbox/trusted-repos": () => json({ available: false, repos: [] }),
   // Operator schedules (#3469): the demo seeds none; a list keeps `schedules.listFor` an array.
   "/api/schedules": () => json({ schedules: [] }),
   // The repo index. Fired on mount by `repos.load()`; without it `listRepos()` saw the
@@ -431,6 +433,10 @@ function handleSessionDetailGet(path: string, url: URL): Response | null {
   }
   if (/^\/api\/sessions\/[^/]+\/leftovers$/.test(path)) {
     return json(demoState.leftovers());
+  }
+  // Lasting steers (#4590): no demo session keeps any, so the Chat shows no list.
+  if (/^\/api\/sessions\/[^/]+\/lasting-constraints$/.test(path)) {
+    return json({ constraints: [] });
   }
   return handlePlanGet(path);
 }

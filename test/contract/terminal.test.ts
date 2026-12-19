@@ -2,7 +2,8 @@ import { describe, expect, test, beforeAll, afterAll, spyOn } from "bun:test";
 import { ReplyPastedNotSubmittedError } from "../../src/service";
 import { RESIZE_PREFIX } from "../../src/operator-activity";
 import { VIEW_PREFIX } from "../../src/operator-assistant-view";
-import { PTY_GONE_CODE, PTY_SUPERSEDED_CODE } from "../../src/server";
+import { PTY_GONE_CODE, PTY_SUPERSEDED_CODE, makeApp } from "../../src/server";
+import { LASTING_MAX_CHARS, LASTING_MAX_ITEMS } from "../../src/lasting-constraints";
 import { PTY_MACHINE_UNREACHABLE_CODE } from "../../src/remote-instances/terminal";
 import {
   bearer,
@@ -148,6 +149,47 @@ describe("POST /api/sessions/{id}/reply", () => {
     await validateResponse("POST", "/api/sessions/{id}/reply", res);
   });
 
+  test("a lasting steer is stored and says so; refusals come before delivery (#4590)", async () => {
+    const create = await fetch(`${s.baseUrl}/api/sessions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...bearer(token) },
+      body: JSON.stringify({ repoPath: s.validRepo, baseBranch: "main", prompt: "lasting" }),
+    });
+    const { id } = (await validateResponse("POST", "/api/sessions", create)) as { id: string };
+
+    const ok = await reply(id, { text: "never touch src/a.ts", lasting: true });
+    expect(ok.status).toBe(200);
+    expect(await validateResponse("POST", "/api/sessions/{id}/reply", ok)).toMatchObject({
+      ok: true,
+      lasting: true,
+    });
+
+    const long = await reply(id, { text: "x".repeat(LASTING_MAX_CHARS + 1), lasting: true });
+    expect(long.status).toBe(400);
+    expect(await validateResponse("POST", "/api/sessions/{id}/reply", long)).toMatchObject({
+      code: "lasting_too_long",
+    });
+
+    const agent = await makeApp(s.deps, { skipAuth: true }).fetch(
+      new Request(`http://x/api/sessions/${id}/reply`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "x", lasting: true }),
+      }),
+    );
+    expect(agent.status).toBe(403);
+    expect(await validateResponse("POST", "/api/sessions/{id}/reply", agent)).toMatchObject({
+      code: "lasting_operator_only",
+    });
+
+    for (let i = 1; i < LASTING_MAX_ITEMS; i++) s.deps.store.addLastingConstraint(id, `c${i}`);
+    const full = await reply(id, { text: "one more", lasting: true });
+    expect(full.status).toBe(409);
+    expect(await validateResponse("POST", "/api/sessions/{id}/reply", full)).toMatchObject({
+      code: "lasting_full",
+    });
+  });
+
   test("the declared request schema is the one the server accepts", () => {
     const schema = loadContract().components.schemas.ReplyRequest as {
       required: string[];
@@ -156,7 +198,7 @@ describe("POST /api/sessions/{id}/reply", () => {
     };
     expect(schema.required).toEqual(["text"]);
     expect(schema.additionalProperties).toBe(false);
-    expect(Object.keys(schema.properties)).toEqual(["text", "resume"]);
+    expect(Object.keys(schema.properties)).toEqual(["text", "resume", "lasting"]);
   });
 });
 

@@ -1,4 +1,4 @@
-import { test, expect, describe } from "bun:test";
+import { test, expect, describe, mock, spyOn } from "bun:test";
 import { DrainService } from "../src/drain";
 import { SessionStore } from "../src/store";
 import type { GitForge, Issue, MergeInput, PrStatus, SubIssueRef } from "../src/forge/types";
@@ -56,6 +56,8 @@ interface ForgeSpy {
 function fakeForge(opts: {
   prStatus?: (head: string) => Promise<PrStatus>;
   merge?: (prNumber: number, o: MergeInput) => Promise<void>;
+  /** #4587: the landing PR's changed files; null = a forge without the method. */
+  prChangedPaths?: ((n: number) => Promise<string[]>) | null;
 }): ForgeSpy {
   const mergeCalls: MergeCall[] = [];
   const prStatusCalls: string[] = [];
@@ -94,6 +96,9 @@ function fakeForge(opts: {
     getIssue: async (): Promise<Issue | null> => null,
     listSubIssues: async (): Promise<SubIssueRef[]> => [],
     listBlockedBy: async () => [],
+    ...(opts.prChangedPaths === null
+      ? {}
+      : { prChangedPaths: opts.prChangedPaths ?? (async () => ["src/a.ts"]) }),
   };
   return { forge, mergeCalls, prStatusCalls };
 }
@@ -116,6 +121,8 @@ function makeHarness(opts: {
   noPin?: boolean;
   mergeWithoutCi?: boolean;
   criticEnabled?: boolean;
+  prChangedPaths?: ((n: number) => Promise<string[]>) | null;
+  protectedPathsEnabled?: boolean;
 }): Harness {
   const store = new SessionStore(":memory:");
   store.setRepoConfig(REPO, {
@@ -154,6 +161,7 @@ function makeHarness(opts: {
     browserAllowedHosts: [],
     hidden: false,
     pinned: false,
+    protectedPathsEnabled: opts.protectedPathsEnabled ?? true,
   });
 
   const spy = fakeForge(opts);
@@ -595,5 +603,70 @@ describe("auto-land of integrated epics (#1044)", () => {
       expect(h.spy.mergeCalls).toHaveLength(0);
       expect(row(h).landingState).toBe("open");
     });
+  });
+});
+
+describe("protected-path hold on the landing PR (#4587)", () => {
+  const ready = { autoMergeEnabled: true, prStatus: async () => readyPr() };
+
+  test("landing PR touching .github/** → not merged, files recorded, no backoff", async () => {
+    const h = makeHarness({ ...ready, prChangedPaths: async () => [".github/ci.yml", "src/a.ts"] });
+    seedOpenLanding(h);
+    await h.drain.tick();
+    await h.drain.tick();
+    expect(h.spy.mergeCalls).toHaveLength(0);
+    expect(row(h).landingState).toBe("open");
+    expect(row(h).protectedPaths).toEqual([".github/ci.yml"]);
+    expect(h.completedEmits.length).toBeGreaterThan(0);
+  });
+
+  test("changed files unreadable (throw / no method) → held with []", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const thrown = makeHarness({
+      ...ready,
+      prChangedPaths: async () => {
+        throw new Error("gh down");
+      },
+    });
+    seedOpenLanding(thrown);
+    await thrown.drain.tick();
+    warn.mockRestore();
+    expect(thrown.spy.mergeCalls).toHaveLength(0);
+    expect(row(thrown).protectedPaths).toEqual([]);
+    const absent = makeHarness({ ...ready, prChangedPaths: null });
+    seedOpenLanding(absent);
+    await absent.drain.tick();
+    expect(absent.spy.mergeCalls).toHaveLength(0);
+    expect(row(absent).protectedPaths).toEqual([]);
+  });
+
+  test("a later clean head lands and clears the record; one read per head", async () => {
+    let head = "deadbeef";
+    const paths = mock(async () => (head === "deadbeef" ? [".claude/x.md"] : ["src/a.ts"]));
+    const h = makeHarness({
+      autoMergeEnabled: true,
+      prStatus: async () => readyPr({ headSha: head }),
+      prChangedPaths: paths,
+    });
+    seedOpenLanding(h);
+    await h.drain.tick();
+    await h.drain.tick();
+    expect(paths).toHaveBeenCalledTimes(1);
+    expect(h.spy.mergeCalls).toHaveLength(0);
+    head = "cafe";
+    seedVerdict(h, "cafe");
+    await h.drain.tick();
+    expect(h.spy.mergeCalls).toHaveLength(1);
+    expect(h.spy.mergeCalls[0]!.expectedHeadSha).toBe("cafe");
+    expect(row(h).protectedPaths).toBeNull();
+  });
+
+  test("hold off → lands without reading the files", async () => {
+    const paths = mock(async () => [".github/ci.yml"]);
+    const h = makeHarness({ ...ready, prChangedPaths: paths, protectedPathsEnabled: false });
+    seedOpenLanding(h);
+    await h.drain.tick();
+    expect(h.spy.mergeCalls).toHaveLength(1);
+    expect(paths).not.toHaveBeenCalled();
   });
 });

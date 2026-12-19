@@ -3,7 +3,6 @@ import { ingressConfig } from "../scripts/heavy-slot.mjs";
 import { codexLaunchMarker } from "../src/codex-session-id";
 import { describe, test, expect, spyOn } from "bun:test";
 import { armFor, PROMPT_EXPERIMENTS_SETTING } from "../src/prompt-experiments";
-import { deboost } from "../src/prompt-deboost";
 import {
   mkdtempSync,
   mkdirSync,
@@ -30,6 +29,7 @@ import {
   spawnSettingsOverlay,
   codexAllowlistArgs,
   UNUSED_BUILTIN_TOOLS,
+  AGENT_MERGE_DENY,
   builtinToolsNeededBy,
   artifactTrimmed,
   buildHooksFragment,
@@ -131,7 +131,7 @@ test("createSession: names, makes worktree, starts herdr, persists", async () =>
     "--session-id",
     s.claudeSessionId,
     "--settings",
-    spawnSettingsOverlay(),
+    spawnSettingsOverlay({ compactContext: true }),
     ...mcpArgs(s.id),
     "--append-system-prompt",
     composeSystemPrompt(false, { previewHint: true }), // engineering-posture + branch-rename notice
@@ -538,7 +538,7 @@ test("createSession: codex + research → inline research directive, codex varia
   });
   const prompt = codexPrompt(calls.start.argv);
   expect(prompt).toContain("<research-directive>");
-  expect(prompt).toContain("attended RESEARCH task");
+  expect(prompt).toContain("attended research task");
   expect(prompt).toContain("$SHEPHERD_SESSION_ID/research-report-issue");
   expect(prompt).toContain('-H @"$SHEPHERD_INGRESS_HEADER_FILE"');
   expect(prompt).not.toContain("sub-agents");
@@ -566,9 +566,9 @@ test("createSession: codex + planGateEnabled → enters planning, inline codex p
   expect(store.get(s.id)?.planPhase).toBe("planning");
   const prompt = codexPrompt(calls.start.argv);
   expect(prompt).toContain("<plan-gate-directive>");
-  expect(prompt).toContain("pre-execution PLAN GATE");
+  expect(prompt).toContain("pre-execution plan gate");
   // codex variant: hardened stop clause present, AskUserQuestion tool reference absent.
-  expect(prompt).toContain("Do NOT write or modify ANY code this turn");
+  expect(prompt).toContain("Do not write or modify any code this turn");
   expect(prompt).not.toContain("AskUserQuestion");
   // plan-gate suppresses the autopilot directive (mutually exclusive).
   expect(prompt).not.toContain("<autopilot-directive>");
@@ -627,7 +627,7 @@ test("createSession: codex plan-gate + build-queue + autopilot → build queue s
   expect(prompt).toContain("<build-queue>");
   expect(prompt).toContain("<plan-gate-directive>");
   // Gated → stop-and-wait, NOT the auto-execute phrasing.
-  expect(prompt).toContain("STOP and wait");
+  expect(prompt).toContain("stop and wait");
   expect(prompt).not.toContain("immediately begin executing the steps in order without waiting");
 });
 
@@ -1172,15 +1172,15 @@ test("spawnSettingsOverlay pins remoteControlAtStartup + disables claude.ai conn
   const connectorEnv = { ENABLE_CLAUDEAI_MCP_SERVERS: "false" };
   try {
     // #2002 adds a `hooks.PreToolUse` entry by default; this test is about the pinned keys, and
-    // the guard has its own coverage below.
+    // the guard has its own coverage below. `mergeAllowed` drops the #4578 merge denials (own tests).
     config.toolGuard = false;
     config.remoteControlAtStartup = false;
-    expect(JSON.parse(spawnSettingsOverlay())).toEqual({
+    expect(JSON.parse(spawnSettingsOverlay({ mergeAllowed: true }))).toEqual({
       remoteControlAtStartup: false,
       env: connectorEnv,
     });
     config.remoteControlAtStartup = true;
-    expect(JSON.parse(spawnSettingsOverlay())).toEqual({
+    expect(JSON.parse(spawnSettingsOverlay({ mergeAllowed: true }))).toEqual({
       remoteControlAtStartup: true,
       env: connectorEnv,
     });
@@ -1792,7 +1792,7 @@ test("createSession: passes --model and persists it when a model is chosen", asy
     "--session-id",
     s.claudeSessionId,
     "--settings",
-    spawnSettingsOverlay(),
+    spawnSettingsOverlay({ compactContext: true }),
     ...mcpArgs(s.id),
     "--append-system-prompt",
     composeSystemPrompt(false, { previewHint: true }), // engineering-posture + branch-rename notice
@@ -3573,7 +3573,7 @@ test("resume respawns claude --resume in the worktree and re-points the agent", 
     "--resume",
     "abc-123",
     "--settings",
-    spawnSettingsOverlay(),
+    spawnSettingsOverlay({ compactContext: true }),
     ...mcpArgs(s.id),
     "--append-system-prompt",
     resumeDirectives(),
@@ -3614,7 +3614,7 @@ test("resume omits --model when the session had none", async () => {
     "--resume",
     "abc-123",
     "--settings",
-    spawnSettingsOverlay(),
+    spawnSettingsOverlay({ compactContext: true }),
     ...mcpArgs(s.id),
     "--append-system-prompt",
     resumeDirectives(),
@@ -3660,7 +3660,7 @@ test("resume re-passes the full directive set, operator-language included, in on
       "--resume",
       "abc-123",
       "--settings",
-      spawnSettingsOverlay(),
+      spawnSettingsOverlay({ compactContext: true }),
       ...mcpArgs(s.id),
       "--append-system-prompt",
       resumeDirectives(),
@@ -3851,7 +3851,7 @@ test("resume re-emits the persisted --effort for a Claude session", async () => 
     "--resume",
     "abc-123",
     "--settings",
-    spawnSettingsOverlay(),
+    spawnSettingsOverlay({ compactContext: true }),
     ...mcpArgs(s.id),
     "--append-system-prompt",
     resumeDirectives(),
@@ -5651,6 +5651,31 @@ test("composeSystemPrompt: the self-review treatment drops both ritual clauses, 
   expect(composeSystemPrompt(true, { selfReviewAblated: false })).toBe(control);
 });
 
+// #4581: the boosters bake-in left the self-review experiment alone — its sentences and its arm
+// split stay byte-identical.
+test("self-review: the experiment's sentences and arm assignment are pinned", () => {
+  const autopilotSentence =
+    "Then self-review the diff you produced — read your own changes for bugs, security issues, " +
+    "and quality defects and fix what you find BEFORE opening the PR; keep this to the code you " +
+    "changed, do not expand scope or add unrequested improvements. ";
+  const planGoSentence =
+    "Then self-review the diff you produced — read your own changes for bugs, security issues, " +
+    "and quality defects and fix what you find before opening the PR; keep this to the code you " +
+    "changed, do not expand scope. ";
+  expect(composeSystemPrompt(true)).toContain(autopilotSentence);
+  expect(composeSystemPrompt(true, { selfReviewAblated: true })).not.toContain(autopilotSentence);
+  expect(planGoSteer(false)).toContain(planGoSentence);
+  expect(planGoSteer(false, undefined, undefined, { selfReviewAblated: true })).not.toContain(
+    planGoSentence,
+  );
+  expect(["pin-a", "pin-b", "pin-c", "pin-d"].map((id) => armFor(id, "self-review"))).toEqual([
+    "control",
+    "control",
+    "treatment",
+    "control",
+  ]);
+});
+
 test("create enrolls a fresh claude spawn and assembles the prompt for its arm", async () => {
   const store = new SessionStore(":memory:");
   store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify(["self-review"]));
@@ -5768,89 +5793,6 @@ test("resume keeps the stored arm and never enrolls a session mid-life", async (
   expect(sysPrompt(calls.argv!)).toContain(VERIFY_CLAUSE);
 });
 
-// ── boosters prompt experiment (src/prompt-experiments.ts, src/prompt-deboost.ts) ──────────────
-
-const POSTURE_CAPS = "Delete only what YOUR change orphaned";
-const POSTURE_PLAIN = "Delete only what your change orphaned";
-
-test("composeSystemPromptBlocks: the boosters treatment de-boosts every block but the untrusted boundary, steer provenance and bootstrap", () => {
-  const opts = { planGate: "interactive" as const, bootstrap: "BOOTSTRAP: NEVER skip P1." };
-  const control = composeSystemPromptBlocks(true, opts);
-  const treated = composeSystemPromptBlocks(true, { ...opts, boostersAblated: true });
-  expect(treated.map((b) => b.name)).toEqual(control.map((b) => b.name));
-  const exemptNames = [
-    "untrusted-content-boundary",
-    "steer-provenance-notice",
-    "bootstrap-directive",
-  ];
-  expect(control.map((b) => b.name)).toEqual(expect.arrayContaining(exemptNames));
-  for (const [i, b] of treated.entries()) {
-    const exempt = exemptNames.includes(b.name);
-    expect(b.text).toBe(exempt ? control[i]!.text : deboost(control[i]!.text));
-  }
-  expect(treated.some((b, i) => b.text !== control[i]!.text)).toBe(true);
-  expect(composeSystemPromptBlocks(true, { ...opts, boostersAblated: false })).toEqual(control);
-});
-
-test("create enrolls both experiments independently and assembles the boosters arm", async () => {
-  const store = new SessionStore(":memory:");
-  store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify(["self-review", "boosters"]));
-  const captured: { argv?: string[] } = {};
-  const svc = new SessionService(injectDeps(store, captured) as any);
-  const seen = new Set<string>();
-  for (let i = 0; i < 24 && seen.size < 2; i++) {
-    const s = await svc.create({
-      repoPath: "/repo",
-      baseBranch: "main",
-      prompt: "do the thing",
-      model: null,
-      images: [],
-    });
-    expect(store.getPromptExperimentArm(s.id, "self-review")).toBe(armFor(s.id, "self-review"));
-    const arm = store.getPromptExperimentArm(s.id, "boosters");
-    expect(arm).toBe(armFor(s.id, "boosters"));
-    seen.add(arm!);
-    expect(sysPrompt(captured.argv!)).toContain(arm === "treatment" ? POSTURE_PLAIN : POSTURE_CAPS);
-  }
-  expect([...seen].sort()).toEqual(["control", "treatment"]);
-});
-
-test("resume keeps a boosters treatment arm", async () => {
-  const store = new SessionStore(":memory:");
-  const calls: { argv?: string[] } = {};
-  const svc = new SessionService({
-    transcriptExists: () => true,
-    store,
-    namer: async () => "x",
-    worktree: {
-      create: () => ({}) as any,
-      ensureBaseRef: async () => {},
-      remove: () => {},
-      branchExists: () => false,
-    } as any,
-    herdr: {
-      start: async (_n: string, cwd: string, argv: string[]) => {
-        calls.argv = inlineSpawnFiles(argv);
-        return { terminalId: "term_new", cwd, agentStatus: "working" } as any;
-      },
-      listAsync: async () => [],
-      stop: async () => {},
-      send: () => {},
-    } as any,
-  });
-  const treated = resumable(store);
-  store.enrollPromptExperiment({
-    sessionId: treated.id,
-    experiment: "boosters",
-    arm: "treatment",
-    path: "attended",
-    enrolledAt: 1,
-  });
-  await svc.resume(treated.id);
-  expect(sysPrompt(calls.argv!)).toContain(POSTURE_PLAIN);
-  expect(sysPrompt(calls.argv!)).not.toContain(POSTURE_CAPS);
-});
-
 test("create omits the autopilot directive when the repo has autopilot off", async () => {
   const store = new SessionStore(":memory:");
   const captured: { argv?: string[] } = {};
@@ -5894,7 +5836,7 @@ test("composeSystemPrompt always injects the research-first notice", () => {
     expect(sp).toContain("do a quick web search to confirm the present best approach");
     expect(sp).toContain("Skip this for trivial edits");
     // #3108: framework majors never fall under the well-established exception.
-    expect(sp).toContain("MAJOR version is never a well-established pattern");
+    expect(sp).toContain("major version is never a well-established pattern");
   }
   // Rides unconditionally, like the autopilot-independent posture/branch blocks.
   expect(composeSystemPrompt(true)).toContain("<research-first-notice>");
@@ -6048,7 +5990,7 @@ test("composeSystemPrompt rides the single-PR invariant on code spawns, never on
     expect(sp).toContain("<single-pr-invariant>");
     expect(sp).toContain("</single-pr-invariant>");
     expect(sp).toContain("Part A / Part B");
-    expect(sp).toContain("Never split the work across two PRs");
+    expect(sp).toContain("Shepherd tracks one branch per session");
     // Phrasing must stay CONDITIONAL — it binds "exactly one" to WHEN a PR is opened and must NOT
     // flatly mandate opening one (which would contradict AUTOPILOT_DIRECTIVE's conditional framing).
     expect(sp).toContain("When you open a pull request");
@@ -6056,7 +5998,7 @@ test("composeSystemPrompt rides the single-PR invariant on code spawns, never on
     // #1391: hatch (a) carries the structural epic-recognition contract — the mandatory body
     // marker (fence example) and the explicit non-markers third-party agents reach for.
     expect(sp).toContain("```epic-dag");
-    expect(sp).toContain("MANDATORY");
+    expect(sp).toContain("mandatory");
     expect(sp).toContain("an `[EPIC]` title prefix");
   }
   // Suppressed for a research deliverable.
@@ -6108,7 +6050,7 @@ test("composeSystemPrompt rides the epic-authoring notice only on epicIntent, ne
   // deliberately CONDITIONAL, self-disqualifying no-PR clause.
   expect(withNotice).toContain("```epic-dag");
   expect(withNotice).toContain("`gh issue edit`");
-  expect(withNotice).toContain("IF the ask is to create or promote an epic");
+  expect(withNotice).toContain("If the ask is to create or promote an epic");
   expect(withNotice).toContain("ignore this notice and proceed normally");
   // Default off; suppressed for research even when set.
   expect(composeSystemPrompt()).not.toContain("<epic-authoring-notice>");
@@ -6455,6 +6397,24 @@ describe("merge train sessions may watch CI", () => {
         expect(systemPrompt(argv)).not.toContain(TRAIN_NOTICE);
       }
     }));
+
+  test("task spawn and resume deny agent merges; a train's don't (#4578)", async () => {
+    const prev = config.trimBuiltinTools;
+    config.trimBuiltinTools = true;
+    try {
+      for (const argv of [await spawnArgv(), await resumeArgv()]) {
+        expect(settingsOverlay(argv).permissions.deny).toEqual([
+          ...UNUSED_BUILTIN_TOOLS,
+          ...AGENT_MERGE_DENY,
+        ]);
+      }
+      for (const argv of [await spawnArgv([51]), await resumeArgv([51])]) {
+        expect(settingsOverlay(argv).permissions.deny).toEqual([...UNUSED_BUILTIN_TOOLS]);
+      }
+    } finally {
+      config.trimBuiltinTools = prev;
+    }
+  });
 
   test("the train notice takes the wait notice's place", () => {
     const blocks = composeSystemPromptBlocks(false, { mergeTrain: true });
@@ -6804,7 +6764,7 @@ test("buildQueueDirective (Codex) keeps the HTTP prose — the stated provider g
     agentProvider: "codex",
   });
   // The ordered contract + server auto-completion of earlier steps.
-  expect(d).toContain("IN ORDER");
+  expect(d).toContain("in order");
   expect(d).toMatch(/automatically completes any earlier steps/);
   // Immediacy: update as you go, not batched.
   expect(d).toContain("never batch the updates at the end");
@@ -6812,7 +6772,7 @@ test("buildQueueDirective (Codex) keeps the HTTP prose — the stated provider g
   expect(d).toMatch(/reminder to reconcile/);
   // Primary instruction: agent owns short stable ids and resends them.
   expect(d).toMatch(/short, stable `id`/);
-  expect(d).toMatch(/ALWAYS resend a step with the SAME `id`/);
+  expect(d).toMatch(/always resend a step with the same `id`/);
   expect(d).toContain('"id":"s1"');
   expect(d).toMatch(/stored verbatim and never regenerated/);
   expect(d).toMatch(/Fallback only if you didn't/);
@@ -7250,7 +7210,7 @@ test("create with buildQueueEnabled=true + autopilot on: directive contains auto
   const sp = sysPrompt(captured.argv!);
   expect(sp).toContain("auto-approved");
   expect(sp).toContain("immediately begin");
-  expect(sp).not.toContain("STOP and wait");
+  expect(sp).not.toContain("stop and wait");
 });
 
 test("create with buildQueueEnabled=true + autopilot off: directive contains stop-and-wait phrasing", async () => {
@@ -7267,7 +7227,7 @@ test("create with buildQueueEnabled=true + autopilot off: directive contains sto
     images: [],
   });
   const sp = sysPrompt(captured.argv!);
-  expect(sp).toContain("STOP and wait");
+  expect(sp).toContain("stop and wait");
   expect(sp).not.toContain("immediately begin");
 });
 
@@ -7951,7 +7911,7 @@ test("auto spawn (trim on): plugin/bundled/personal skills off, repo skills kept
     expect(skillDirs()).toEqual([join("/wt/repo-task", ".claude", "skills")]);
     const sp = sysPrompt(argv);
     expect(sp).toContain("<context-trim-notice>");
-    expect(sp).toContain("The Skill tool IS available");
+    expect(sp).toContain("The Skill tool is available");
   } finally {
     config.trimAutoContext = prev;
   }
@@ -8011,7 +7971,7 @@ test("interactive spawn (trim on): untouched — no flag, no enabledPlugins, no 
       "--session-id",
       argv[argv.indexOf("--session-id") + 1]!,
       "--settings",
-      spawnSettingsOverlay(),
+      spawnSettingsOverlay({ compactContext: true }),
       ...mcpArgs(created.id),
       "--append-system-prompt",
       composeSystemPrompt(false, { previewHint: true }),
@@ -8047,7 +8007,9 @@ test("auto spawn with trimAutoContext off: identical to the untrimmed shape", as
     });
     const argv = captured.argv!;
     expect(argv).not.toContain("--disable-slash-commands");
-    expect(argv[argv.indexOf("--settings") + 1]).toBe(spawnSettingsOverlay());
+    expect(argv[argv.indexOf("--settings") + 1]).toBe(
+      spawnSettingsOverlay({ compactContext: true }),
+    );
     expect(sysPrompt(argv)).not.toContain("<context-trim-notice>");
     expect(pluginIdReads()).toBe(0);
     expect(skillReads()).toBe(0); // opt-out short-circuits before any enumeration
@@ -8565,11 +8527,31 @@ test("spawnSettingsOverlay: built-in tool trim denies UNUSED_BUILTIN_TOOLS; off 
   const prev = config.trimBuiltinTools;
   try {
     config.trimBuiltinTools = true;
-    expect(JSON.parse(spawnSettingsOverlay()).permissions).toEqual({
+    expect(JSON.parse(spawnSettingsOverlay({ mergeAllowed: true })).permissions).toEqual({
       deny: [...UNUSED_BUILTIN_TOOLS],
     });
     config.trimBuiltinTools = false;
-    expect(JSON.parse(spawnSettingsOverlay())).not.toHaveProperty("permissions");
+    expect(JSON.parse(spawnSettingsOverlay({ mergeAllowed: true }))).not.toHaveProperty(
+      "permissions",
+    );
+  } finally {
+    config.trimBuiltinTools = prev;
+  }
+});
+
+test("spawnSettingsOverlay: denies agent merges by default, trim on or off; mergeAllowed lifts it (#4578)", () => {
+  const prev = config.trimBuiltinTools;
+  try {
+    config.trimBuiltinTools = true;
+    expect(JSON.parse(spawnSettingsOverlay()).permissions).toEqual({
+      deny: [...UNUSED_BUILTIN_TOOLS, ...AGENT_MERGE_DENY],
+    });
+    config.trimBuiltinTools = false;
+    expect(JSON.parse(spawnSettingsOverlay()).permissions).toEqual({
+      deny: [...AGENT_MERGE_DENY],
+    });
+    const deny = JSON.parse(spawnSettingsOverlay({ mergeAllowed: true })).permissions?.deny ?? [];
+    for (const rule of AGENT_MERGE_DENY) expect(deny).not.toContain(rule);
   } finally {
     config.trimBuiltinTools = prev;
   }
@@ -8580,13 +8562,16 @@ test("spawnSettingsOverlay: built-in tool trim appends to the Operator Assistant
   const base = { defaultMode: "default", allow: ["mcp__x"], ask: [], deny: ["Edit", "Write"] };
   try {
     config.trimBuiltinTools = true;
-    expect(JSON.parse(spawnSettingsOverlay({ permissions: base })).permissions).toEqual({
+    // The Operator Assistant's overlay passes `mergeAllowed` (#4578): its own list, unchanged.
+    const oa = () =>
+      JSON.parse(spawnSettingsOverlay({ permissions: base, mergeAllowed: true })).permissions;
+    expect(oa()).toEqual({
       ...base,
       deny: ["Edit", "Write", ...UNUSED_BUILTIN_TOOLS],
     });
     expect(base.deny).toEqual(["Edit", "Write"]); // caller's object untouched
     config.trimBuiltinTools = false;
-    expect(JSON.parse(spawnSettingsOverlay({ permissions: base })).permissions).toEqual(base);
+    expect(oa()).toEqual(base);
   } finally {
     config.trimBuiltinTools = prev;
   }
@@ -8610,7 +8595,10 @@ test("spawnSettingsOverlay: builtinToolsNeeded leaves those tools off the deny l
     config.trimBuiltinTools = true;
     const deny = JSON.parse(spawnSettingsOverlay({ builtinToolsNeeded: ["Artifact"] })).permissions
       .deny;
-    expect(deny).toEqual(UNUSED_BUILTIN_TOOLS.filter((t) => t !== "Artifact"));
+    expect(deny).toEqual([
+      ...UNUSED_BUILTIN_TOOLS.filter((t) => t !== "Artifact"),
+      ...AGENT_MERGE_DENY,
+    ]);
   } finally {
     config.trimBuiltinTools = prev;
   }
@@ -8726,7 +8714,10 @@ test("enableArtifact persists the opt-in and resumes the same session with Artif
     const argv = spawns[0]!.argv;
     expect(argv[argv.indexOf("--resume") + 1]).toBe("abc-123");
     const deny = settingsOverlay(argv).permissions.deny;
-    expect(deny).toEqual(UNUSED_BUILTIN_TOOLS.filter((t) => t !== "Artifact"));
+    expect(deny).toEqual([
+      ...UNUSED_BUILTIN_TOOLS.filter((t) => t !== "Artifact"),
+      ...AGENT_MERGE_DENY,
+    ]);
 
     // Every later resume keeps it.
     await svc.resume(s.id, { force: true });
@@ -8774,7 +8765,10 @@ test("built-in tool trim rides an attended create and its resume (#3778)", async
       model: null,
       images: [],
     });
-    expect(settingsOverlay(captured.argv!).permissions.deny).toEqual([...UNUSED_BUILTIN_TOOLS]);
+    expect(settingsOverlay(captured.argv!).permissions.deny).toEqual([
+      ...UNUSED_BUILTIN_TOOLS,
+      ...AGENT_MERGE_DENY,
+    ]);
 
     const calls: { argv?: string[] } = {};
     const svc = new SessionService({
@@ -8799,7 +8793,10 @@ test("built-in tool trim rides an attended create and its resume (#3778)", async
     });
     const s = resumable(store, {});
     await svc.resume(s.id);
-    expect(settingsOverlay(calls.argv!).permissions.deny).toEqual([...UNUSED_BUILTIN_TOOLS]);
+    expect(settingsOverlay(calls.argv!).permissions.deny).toEqual([
+      ...UNUSED_BUILTIN_TOOLS,
+      ...AGENT_MERGE_DENY,
+    ]);
   } finally {
     config.trimBuiltinTools = prev;
   }
@@ -9981,7 +9978,7 @@ test("resume of a non-auto session stays untrimmed even with trim on", async () 
       "--resume",
       "abc-123",
       "--settings",
-      spawnSettingsOverlay(),
+      spawnSettingsOverlay({ compactContext: true }),
       ...mcpArgs(s.id),
       "--append-system-prompt",
       resumeDirectives(),
@@ -10055,7 +10052,7 @@ test("epicAuthoringDirective (Claude) submits via the tool, not a hand-written J
     agentProvider: "claude",
   });
   expect(d).toContain("epic_draft");
-  expect(d).toContain("NEVER run `gh issue create`");
+  expect(d).toContain("don't run `gh issue create`");
   // The review renders parent.body as a document whose table of contents comes from `##` headings.
   expect(d).toContain("open each part with a `##` heading");
   // The draft contract now lives in the tool's parameter schema.
@@ -10071,7 +10068,7 @@ test("epicAuthoringDirective (Codex) keeps the tokenless draft curl — the stat
     agentProvider: "codex",
   });
   expect(d).toContain("http://127.0.0.1:7330/api/sessions/sess-42/epic-draft");
-  expect(d).toContain("NEVER run `gh issue create`");
+  expect(d).toContain("don't run `gh issue create`");
   expect(d).toContain('"blockedBy"');
   expect(d).not.toMatch(/Authorization|Bearer/i);
 });
@@ -10183,15 +10180,15 @@ test("composeSystemPrompt: a non-landingRepair call with the same opts still car
 test("landingRepairDirective: repair-and-push substance, no PR", () => {
   const sp = composeSystemPrompt(false, { landingRepair: true });
   // Anchor on the durable substance from the task brief, not incidental wording.
-  expect(sp).toContain("epic LANDING pull request");
+  expect(sp).toContain("epic landing pull request");
   // PR-neutral: an Up Next PR fix (POST /api/up-next/pr-fix) runs as the same kind.
   expect(sp).toContain("repairing an existing pull request");
   expect(sp).toContain("scratch branch cut from the pull request's head branch");
   // Goal-neutral: the task prompt (CI repair or conflict rework) owns goal + push command.
-  expect(sp).toContain("EXACT push command from the task prompt");
+  expect(sp).toContain("exact push command from the task prompt");
   expect(sp).not.toContain("drive the epic integration branch's CI green");
-  expect(sp).toContain("A plain `git push` will NOT work");
-  expect(sp).toContain("Do NOT open a pull request");
+  expect(sp).toContain("A plain `git push` will not work");
+  expect(sp).toContain("Do not open a pull request");
   expect(sp).toContain("gh pr create");
   // #2872: a check on the landing PR's own metadata is fixed with `gh pr edit`, not a push.
   expect(sp).toContain("`gh pr edit`");

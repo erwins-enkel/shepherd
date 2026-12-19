@@ -65,6 +65,19 @@ export function autopilotExplanation(): TooltipExplanation {
   };
 }
 
+/** Repo settings › Start › Stop gate check (#4583). */
+export function checkCommandExplanation(): TooltipExplanation {
+  return {
+    title: m.tooltip_checkcommand_title(),
+    summary: m.tooltip_checkcommand_summary(),
+    sections: [
+      { label: m.tooltip_checkcommand_when(), text: m.tooltip_checkcommand_when_body() },
+      { label: m.tooltip_checkcommand_empty(), text: m.tooltip_checkcommand_empty_body() },
+      { label: m.tooltip_checkcommand_cost(), text: m.tooltip_checkcommand_cost_body() },
+    ],
+  };
+}
+
 export function coldResumeExplanation(params: {
   context: string;
   units: string;
@@ -559,6 +572,20 @@ export function agentSecretsExplanation(): TooltipExplanation {
       { label: m.tooltip_agent_secrets_where(), text: m.tooltip_agent_secrets_where_body() },
       { label: m.tooltip_agent_secrets_advice(), text: m.tooltip_agent_secrets_advice_body() },
       { label: m.tooltip_agent_secrets_when(), text: m.tooltip_agent_secrets_when_body() },
+    ],
+  };
+}
+
+/** Settings › Session's move-to-standard nudge (#4586): what the move changes, costs, and how to undo it. */
+export function trustedReposMoveExplanation(): TooltipExplanation {
+  return {
+    title: m.tooltip_trusted_repos_title(),
+    summary: m.tooltip_trusted_repos_summary(),
+    sections: [
+      { label: m.tooltip_trusted_repos_changes(), text: m.tooltip_trusted_repos_changes_body() },
+      { label: m.tooltip_trusted_repos_costs(), text: m.tooltip_trusted_repos_costs_body() },
+      { label: m.tooltip_trusted_repos_running(), text: m.tooltip_trusted_repos_running_body() },
+      { label: m.tooltip_trusted_repos_revert(), text: m.tooltip_trusted_repos_revert_body() },
     ],
   };
 }

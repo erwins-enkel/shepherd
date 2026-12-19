@@ -53,6 +53,7 @@ import { localHealthIdentity } from "./local-health";
 import { clampBlock } from "./prompt-fit";
 import { isHerdrProtocolMismatch } from "./herdr-runtime";
 import type { PushRelayPrefs, RepoConfig, SessionStore, StoredPushSub } from "./store";
+import { defaultProtectedPaths } from "./protected-paths";
 import {
   parseReviewFeedbackBots,
   parseReviewFeedbackMode,
@@ -441,6 +442,7 @@ import { locateSessionFile } from "./file-locate";
 import { readHostFile, resolveHostFile, type HostLookup } from "./host-file";
 import { loadSteers, saveSteers } from "./steers";
 import { AMENDMENT_MAX_CHARS, amendmentSteerText } from "./task-amendments";
+import { LASTING_MAX_CHARS, LASTING_MAX_ITEMS, renderLastingContext } from "./lasting-constraints";
 import { loadIcons, setIcon } from "./project-icons";
 import {
   SETTINGS_RELAY_HEADER,
@@ -751,6 +753,7 @@ import {
   type RepoSandboxSetting,
   SandboxAutoRefused,
 } from "./sandbox";
+import { sandboxBackendWorks } from "./sandbox-default";
 import {
   validateHookEvent,
   type HookEvent,
@@ -838,6 +841,8 @@ async function serveStatic(req: Request, pathname: string): Promise<Response> {
 }
 
 export interface AppDeps {
+  /** Test seam: does this host's bwrap self-test pass (#4586)? Default the real cached probe. */
+  sandboxBackendWorks?: () => boolean;
   codexReset?: import("./codex-reset").CodexResetCoordinator;
   codexCapacity?: () => Promise<boolean>;
   codexAccountId?: () => string | null;
@@ -933,6 +938,8 @@ export interface AppDeps {
     PostgresService,
     "applySettings" | "request" | "reset" | "sessionStatus" | "settings" | "promote"
   >;
+  /** Stop gate (#4583): the Stop hook's `begin`/`report`; absent → the hook fails open. */
+  stopGate?: Pick<import("./stop-gate").StopGateService, "begin" | "report">;
   /** Host-wide heavy-check slot (#3181); absent → `/api/heavy-slot` reports it switched off. */
   heavySlot?: HeavySlotSource &
     Partial<
@@ -1403,7 +1410,11 @@ export interface AppDeps {
     "pendingAll" | "sendNow" | "dismiss" | "markAddressed"
   >;
   /** Full-auto merge train snapshot; absent in tests that don't exercise it. */
-  autoMerge?: { snapshot(): Promise<import("./automerge").AutoMergeStatus[]> };
+  autoMerge?: {
+    snapshot(): Promise<import("./automerge").AutoMergeStatus[]>;
+    /** Re-pump the session's repo train (#4587: after a protected-path sign-off). */
+    onStatus?(id: string): Promise<void>;
+  };
   /** Injectable `gh` CLI runner for the POST /api/projects remote step. Absent in
    *  production (createProject falls back to the real `gh` runner); tests inject a
    *  fake so the route's partial-success mapping can be exercised WITHOUT creating
@@ -4171,6 +4182,7 @@ const REPO_CFG_BOOL_FIELDS = [
   "pinned",
   "reviewFeedbackResolve",
   "postgresBypassRls",
+  "protectedPathsEnabled",
 ] as const;
 
 type RepoCfgBody = {
@@ -4214,6 +4226,9 @@ type RepoCfgBody = {
   repoMode?: unknown;
   previewStartScript?: unknown;
   previewStartCommand?: unknown;
+  checkCommand?: unknown;
+  protectedPathsEnabled?: unknown;
+  protectedPaths?: unknown;
   previewOpenMode?: unknown;
   defaultTaskInstanceId?: unknown;
   reviewFeedbackMode?: unknown;
@@ -4253,6 +4268,8 @@ type RepoCfgScalars = {
   repoMode?: "forge" | "lightweight";
   previewStartScript?: string | null;
   previewStartCommand?: string | null;
+  checkCommand?: string | null;
+  protectedPaths?: string[] | null;
   previewOpenMode?: "ask" | "inline" | "tab";
   defaultTaskInstanceId?: string | null;
   reviewFeedbackMode?: ReviewFeedbackMode;
@@ -4289,6 +4306,42 @@ function parseRepoSkillAllowlist(v: unknown): unknown {
   return r.ok ? r.value : { error: r.error };
 }
 
+/** Longest stop-gate check command (#4583) a repo may store. */
+const CHECK_COMMAND_MAX = 2000;
+
+/** The stop-gate `checkCommand` (#4583): trimmed, empty → null (falls back to scripts/check.sh). */
+function parseCheckCommand(v: unknown): string | null | { error: string } {
+  const out = parseNullableString(v);
+  if (typeof out === "string" && (out.length > CHECK_COMMAND_MAX || out.includes("\0")))
+    return { error: `checkCommand must be at most ${CHECK_COMMAND_MAX} characters` };
+  return out;
+}
+
+/** #4587: the protected-path list's bounds. */
+const PROTECTED_PATHS_MAX = 100;
+const PROTECTED_PATH_MAX_LEN = 200;
+
+/** One protected-path glob, or why it's refused. Mirrored by the UI's `checkProtectedPath`. */
+function protectedPathError(p: string): string | null {
+  if (p.length === 0 || p.length > PROTECTED_PATH_MAX_LEN)
+    return `each protectedPaths entry must be 1–${PROTECTED_PATH_MAX_LEN} characters`;
+  if (p.startsWith("/") || /[\0\n\r\\]/.test(p) || p.split("/").includes(".."))
+    return "protectedPaths entries are repo-relative globs (no leading /, no .., no backslash)";
+  return null;
+}
+
+/** #4587: the protected-path globs — null resets to the default list; entries trimmed, deduped. */
+function parseProtectedPaths(v: unknown): string[] | null | { error: string } {
+  if (v === null) return null;
+  if (!Array.isArray(v) || !v.every((x) => typeof x === "string"))
+    return { error: "protectedPaths must be an array of strings or null" };
+  const out = [...new Set(v.map((x: string) => x.trim()))];
+  if (out.length > PROTECTED_PATHS_MAX)
+    return { error: `protectedPaths takes at most ${PROTECTED_PATHS_MAX} entries` };
+  const bad = out.map(protectedPathError).find((e) => e !== null);
+  return bad ? { error: bad } : out;
+}
+
 function parseNullableString(v: unknown): string | null | { error: string } {
   if (v === null) return null;
   if (typeof v !== "string") return { error: "field must be a string or null" };
@@ -4321,6 +4374,8 @@ const REPO_CFG_SCALAR_PARSERS: readonly [keyof RepoCfgScalars, (v: unknown) => u
   ["repoMode", parseRepoMode],
   ["previewStartScript", parseNullableString],
   ["previewStartCommand", parseNullableString],
+  ["checkCommand", parseCheckCommand],
+  ["protectedPaths", parseProtectedPaths],
   ["previewOpenMode", parsePreviewOpenMode],
   [
     "defaultTaskInstanceId",
@@ -4395,6 +4450,9 @@ async function parseRepoConfigPatch(req: Request): Promise<
       repoMode?: "forge" | "lightweight";
       previewStartScript?: string | null;
       previewStartCommand?: string | null;
+      checkCommand?: string | null;
+      protectedPathsEnabled?: boolean;
+      protectedPaths?: string[] | null;
       previewOpenMode?: "ask" | "inline" | "tab";
       defaultTaskInstanceId?: string | null;
       reviewFeedbackMode?: ReviewFeedbackMode;
@@ -4440,6 +4498,8 @@ async function parseRepoConfigPatch(req: Request): Promise<
     repoMode,
     previewStartScript,
     previewStartCommand,
+    checkCommand,
+    protectedPaths,
     previewOpenMode,
     defaultTaskInstanceId,
     reviewFeedbackMode,
@@ -4455,7 +4515,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     return json(
       {
         error:
-          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
+          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
       },
       400,
     );
@@ -4502,6 +4562,9 @@ async function parseRepoConfigPatch(req: Request): Promise<
     repoMode,
     previewStartScript,
     previewStartCommand,
+    checkCommand,
+    protectedPathsEnabled: body.protectedPathsEnabled as boolean | undefined,
+    protectedPaths,
     previewOpenMode,
     defaultTaskInstanceId,
     reviewFeedbackMode,
@@ -5102,15 +5165,70 @@ async function handlePostgresRepos({ req, parts, deps, token }: Ctx): Promise<Re
   return json({ repos });
 }
 
+/** Explicit-`trusted` repos the move-to-standard nudge offers (#4586): under the repo root, in the
+ *  token's grant, not dismissed. Repos with drain or auto-merge on (local flags) come first, then
+ *  by name. One batch DB read: no per-repo repo-file git reads on the loop. */
+function trustedSandboxRepos(deps: AppDeps, token: Ctx["token"]) {
+  const names = new Map(
+    listRepos(config.repoRoot)
+      .filter((r) => tokenRepoAllowed(token, r.path))
+      .map((r) => [r.realPath, r.name]),
+  );
+  const dismissed = deps.store.sandboxNudgeDismissed();
+  return deps.store
+    .trustedSandboxRepos()
+    .flatMap((r) => {
+      const name = names.get(r.repoPath);
+      return name === undefined || dismissed.has(r.repoPath) ? [] : [{ ...r, name }];
+    })
+    .sort(
+      (a, b) =>
+        Number(b.autoDrainEnabled || b.autoMergeEnabled) -
+          Number(a.autoDrainEnabled || a.autoMergeEnabled) || a.name.localeCompare(b.name),
+    );
+}
+
+/** GET /api/sandbox/trusted-repos + POST /api/sandbox/trusted-repos/dismiss (#4586): the
+ *  Settings › Session nudge to move unconfined repos to `standard`. Only offered where this
+ *  host's bwrap self-test passes; the move itself is a plain repo-config PUT. */
+async function handleSandboxTrustedRepos({
+  req,
+  parts,
+  deps,
+  token,
+}: Ctx): Promise<Response | null> {
+  if (!(parts[0] === "api" && parts[1] === "sandbox" && parts[2] === "trusted-repos")) return null;
+  if (!parts[3] && req.method === "GET") {
+    const available = (deps.sandboxBackendWorks ?? sandboxBackendWorks)();
+    return json({ available, repos: available ? trustedSandboxRepos(deps, token) : [] });
+  }
+  if (parts[3] !== "dismiss" || parts[4] || req.method !== "POST") return null;
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const repoPath = body.repoPath;
+  if (
+    typeof repoPath !== "string" ||
+    !trustedSandboxRepos(deps, token).some((r) => r.repoPath === repoPath)
+  )
+    return json({ error: "repoPath must be a listed trusted repo" }, 400);
+  deps.store.dismissSandboxNudge(repoPath);
+  return json({ ok: true });
+}
+
 /** #3221: derived, read-only — the repo is on GitHub and no workflow runs on a PR head, so its
- *  PRs carry no checks. The automation pane warns next to `mergeWithoutCi`. */
-function withNoPrCi<T extends object>(
+ *  PRs carry no checks. The automation pane warns next to `mergeWithoutCi`. Also #4587's derived
+ *  `protectedPathsDefault`: the list the protected-path hold uses while none is stored. */
+function withNoPrCi<T extends Pick<RepoConfig, "checkCommand">>(
   deps: AppDeps,
   dir: string,
   view: T,
-): T & { noPrCi: boolean } {
+): T & { noPrCi: boolean; protectedPathsDefault: string[] } {
   const forge = deps.resolveForge?.(dir) ?? null;
-  return { ...view, noPrCi: !!forge && repoHasNoCiCached(forge.kind, dir) };
+  return {
+    ...view,
+    noPrCi: !!forge && repoHasNoCiCached(forge.kind, dir),
+    protectedPathsDefault: defaultProtectedPaths(view.checkCommand),
+  };
 }
 
 /**
@@ -7722,7 +7840,9 @@ async function handleSessionReply({
   // for that resume-first delivery for any provider. The boundary also injects the epic-authoring
   // notice once per session when the message signals epic intent (#1405). Internal steers keep
   // calling service.reply() directly, so they never trip that path.
-  const { text, resume } = body as { text: string; resume?: unknown };
+  const { text, resume, lasting } = body as { text: string; resume?: unknown; lasting?: unknown };
+  const refused = lasting === true ? lastingRefusal(deps, parts[2], text, agentIngress) : null;
+  if (refused) return refused;
   try {
     const delivered =
       resume === true
@@ -7738,8 +7858,95 @@ async function handleSessionReply({
   // operator only. A skip-auth caller (the agent ingress, the Operator Assistant's in-process
   // session_steer) may steer but never release: plan_release and queue_approve are gated apart.
   if (!agentIngress) deps.service.releasePlanOnOperatorReply(parts[2]);
+  // #4590: a lasting steer is stored only once it was delivered. False only when a concurrent
+  // lasting steer took the last slot after the check above.
+  const stored = lasting === true ? !!deps.store.addLastingConstraint(parts[2], text.trim()) : null;
   // Delivered is not "may build": say whether the plan gate still holds it, and why (#4311).
-  return json({ ok: true, hold: sessionExecutionHold(deps, parts[2]) });
+  return json({
+    ok: true,
+    hold: sessionExecutionHold(deps, parts[2]),
+    ...(stored === null ? {} : { lasting: stored }),
+  });
+}
+
+/** Why a steer marked lasting (#4590) must not go out, checked BEFORE delivery so a refusal never
+ *  leaves a delivered-but-unstored steer: operator only, bounded text, bounded count. */
+function lastingRefusal(
+  deps: AppDeps,
+  id: string,
+  text: string,
+  agentIngress: boolean | undefined,
+): Response | null {
+  if (agentIngress)
+    return json(
+      { error: "only the operator can mark a steer lasting", code: "lasting_operator_only" },
+      403,
+    );
+  if (text.trim().length > LASTING_MAX_CHARS)
+    return json(
+      {
+        error: `a lasting steer is at most ${LASTING_MAX_CHARS} characters`,
+        code: "lasting_too_long",
+      },
+      400,
+    );
+  if (deps.store.listLastingConstraints(id).length >= LASTING_MAX_ITEMS)
+    return json(
+      {
+        error: `this session already keeps ${LASTING_MAX_ITEMS} lasting steers`,
+        code: "lasting_full",
+      },
+      409,
+    );
+  return null;
+}
+
+// ── lasting steer constraints (issue #4590) ─────────────────────────────────
+//   GET    /api/sessions/:id/lasting-constraints        → {constraints}
+//   DELETE /api/sessions/:id/lasting-constraints/:cid   → {ok}
+// Operator-only: both are absent from AGENT_LEAF_ROUTES. The compact hook reads the rendered
+// block from `lasting-context` instead (handleLastingContext).
+async function handleSessionLastingConstraints({
+  req,
+  parts,
+  deps,
+}: Ctx): Promise<Response | null> {
+  if (!(
+    parts[0] === "api" &&
+    parts[1] === "sessions" &&
+    parts[2] &&
+    parts[3] === "lasting-constraints"
+  ))
+    return null;
+  if (parts[5]) return null;
+  const id = parts[2];
+  if (req.method === "GET" && !parts[4]) {
+    if (!deps.store.get(id)) return json({ error: "not found" }, 404);
+    return json({ constraints: deps.store.listLastingConstraints(id) });
+  }
+  if (req.method === "DELETE" && parts[4]) {
+    if (!deps.store.removeLastingConstraint(id, parts[4])) return json({ error: "not found" }, 404);
+    return json({ ok: true });
+  }
+  return null;
+}
+
+// GET /api/sessions/:id/lasting-context — the `SessionStart(compact)` command hook's read
+// (scripts/compact-context.mjs, #4590): the session's lasting constraints rendered as the context
+// Claude gets back after a compaction, or null when it keeps none (then the hook adds nothing).
+async function handleLastingContext({ req, parts, deps }: Ctx): Promise<Response | null> {
+  if (!(
+    parts[0] === "api" &&
+    parts[1] === "sessions" &&
+    parts[2] &&
+    parts[3] === "lasting-context"
+  ))
+    return null;
+  if (parts[4] || req.method !== "GET") return null;
+  if (!deps.store.get(parts[2])) return json({ error: "not found" }, 404);
+  return json({
+    additionalContext: renderLastingContext(deps.store.listLastingConstraints(parts[2])),
+  });
 }
 
 /** The plan gate's hold on one session right now (#4311) — read after any release above. */
@@ -8777,6 +8984,11 @@ function boundedString(v: unknown, max: number): string | null {
   return typeof v === "string" && v.length > 0 && v.length <= max ? v : null;
 }
 
+/** The runner's optional `waitMs` (#4583): an integer in 0–600000, anything else → 0. */
+function heavyWaitMs(v: unknown): number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 600_000 ? v : 0;
+}
+
 type HeavySlotDeps = Pick<
   import("./heavy-slot").HeavySlotService,
   "acquire" | "acquireOperator" | "started" | "finish"
@@ -8795,7 +9007,7 @@ const HEAVY_SLOT_OPS: Record<
     const out =
       id === OPERATOR_HOLDER
         ? await slot.acquireOperator(command, cwd)
-        : await slot.acquire(id, command, cwd, body.canWait === true);
+        : await slot.acquire(id, command, cwd, body.canWait === true, heavyWaitMs(body.waitMs));
     return out ? json(out) : json({ error: "not found" }, 404);
   },
   async started(slot, id, body) {
@@ -8851,6 +9063,31 @@ function runHeavySlotOp(
   const op = typeof body.op === "string" && Object.hasOwn(HEAVY_SLOT_OPS, body.op) ? body.op : null;
   if (!op) return json({ error: "op must be acquire, started, bind or finished" }, 400);
   return HEAVY_SLOT_OPS[op]!(slot, id, body);
+}
+
+// POST /api/sessions/:id/stop-gate — the Stop hook (scripts/stop-gate.mjs, #4583). `op: "begin"`
+// asks whether to run the repo's check now; `op: "report"` hands back the result of a run `begin`
+// started. Reached through the agent ingress (allowlisted, per-session key); no service → 503,
+// which the hook treats as fail-open (Stop allowed).
+async function handleSessionStopGate({ req, parts, deps }: Ctx): Promise<Response | null> {
+  if (!(req.method === "POST" && parts[2] && parts[3] === "stop-gate" && !parts[4])) return null;
+  if (!deps.stopGate) return json({ error: "stop gate unavailable" }, 503);
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const id = parts[2];
+  if (body.op === "begin") {
+    const out = await deps.stopGate.begin(id);
+    return out ? json(out) : json({ error: "not found" }, 404);
+  }
+  if (body.op === "report") {
+    const outcome = boundedString(body.outcome, 200);
+    const tail = typeof body.tail === "string" ? body.tail.slice(-20_000) : "";
+    if (typeof body.passed !== "boolean" || !outcome)
+      return json({ error: "report needs a boolean passed and an outcome" }, 400);
+    const out = deps.stopGate.report(id, { passed: body.passed, outcome, tail });
+    return out ? json(out) : json({ error: "no run pending" }, 409);
+  }
+  return json({ error: "op must be begin or report" }, 400);
 }
 
 async function handleResearchReportIssue({ req, parts, deps, agentIngress }: Ctx) {
@@ -11042,6 +11279,8 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handleSessionFileLocate,
     handleSessionDelete,
     handleSessionReply,
+    handleSessionLastingConstraints,
+    handleLastingContext,
     handleSessionAmendmentCreate,
     handleSessionAmendmentRetract,
     handleSessionInterrupt,
@@ -11069,6 +11308,7 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handleSessionRename,
     handleResearchReportIssue,
     handleSessionHeavySlot,
+    handleSessionStopGate,
     handleSessionResume,
     handleSessionArtifact,
     handleSessionReady,
@@ -16869,6 +17109,34 @@ async function handleSessionsAckManualSteps({ req, parts, deps }: Ctx): Promise<
   return json({ ok: true });
 }
 
+// POST /api/sessions/:id/signoff-protected-paths {headSha} (#4587): the operator signs off the
+// protected-path changes of the PR's CURRENT head — any other head is refused (409) so a sign-off
+// never covers a push the operator didn't see; a later head re-holds. Operator-only (not an agent
+// ingress leaf). Kicks the train so the PR lands on this pump.
+async function handleSessionsSignoffProtectedPaths({
+  req,
+  parts,
+  deps,
+}: Ctx): Promise<Response | null> {
+  if (!(parts[0] === "api" && parts[1] === "sessions" && parts[3] === "signoff-protected-paths"))
+    return null;
+  const id = parts[2];
+  if (!id || parts[4] || req.method !== "POST") return null;
+  if (!deps.store.get(id)) return json({ error: "session not found" }, 404);
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const headSha = boundedString(body.headSha, 64);
+  if (!headSha) return json({ error: "headSha must be a non-empty string" }, 400);
+  const git = deps.prCache?.snapshot()[id];
+  if (git?.state !== "open" || git.headSha !== headSha)
+    return json({ error: "headSha is not the PR's current head" }, 409);
+  deps.store.signOffProtectedPaths(id, headSha);
+  void deps.autoMerge
+    ?.onStatus?.(id)
+    .catch((err) => console.warn(`[automerge] pump after sign-off failed for ${id}:`, err));
+  return json({ ok: true });
+}
+
 // Validate + resolve everything needed to perform a land merge. Returns { error: Response } on any
 // failure (wrong body, missing row, wrong state, no forge, no branch, prStatus throw, not ready),
 // or the resolved targets on success. Extracted to keep handleEpicsCompletedLand below the
@@ -17129,6 +17397,7 @@ const ROUTE_HANDLERS = [
   handleEpicsHistory,
   handleEpicsCompletedAckMigrations,
   handleSessionsAckManualSteps,
+  handleSessionsSignoffProtectedPaths,
   handleManualSteps,
   handleEpicsCompletedLand,
   handleEpicsCompletedResolveConflicts,
@@ -17150,6 +17419,7 @@ const ROUTE_HANDLERS = [
   handleAgentExtensions,
   handleRepoRunDefaults,
   handlePostgresRepos,
+  handleSandboxTrustedRepos,
   handleRepoBootstrap,
   handleSchedules,
   handleRepoBrowserOpen,
@@ -17372,7 +17642,11 @@ export function makeApp(deps: AppDeps, opts: { skipAuth?: boolean } = {}) {
  *     every route here except `browser` it needs the ingress key header (#3337), which a skill
  *     sends with curl's `-H @"$SHEPHERD_INGRESS_HEADER_FILE"` (#3370).
  *   - `heavy-slot`: the heavy-check runner (scripts/heavy-slot.mjs, #3181) asks for the host-wide
- *     slot before a test/build starts and reports its exit — on its own session's jobs only. */
+ *     slot before a test/build starts and reports its exit — on its own session's jobs only.
+ *   - `stop-gate`: the Stop hook (scripts/stop-gate.mjs, #4583) asks whether to run the repo's check
+ *     and reports the result.
+ *   - `lasting-context`: the `SessionStart(compact)` hook (scripts/compact-context.mjs, #4590) reads
+ *     the session's lasting steers back after a compaction. */
 const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
   ["hooks", ["POST"]],
   ["assistant-view", ["POST"]],
@@ -17381,6 +17655,8 @@ const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
   ["epic-draft", ["PUT", "GET"]],
   ["rename", ["POST"]],
   ["heavy-slot", ["POST"]],
+  ["stop-gate", ["POST"]],
+  ["lasting-context", ["GET"]],
   ["browser", ["GET"]],
 ]);
 

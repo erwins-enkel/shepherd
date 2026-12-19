@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { captureRevision, isStale } from "../src/heavy-slot-revision";
+import { captureRevision, isCleanRevision, isStale, readHead } from "../src/heavy-slot-revision";
 
 let dir: string;
 const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, stdio: "pipe" });
@@ -54,6 +54,31 @@ describe("captureRevision / isStale", () => {
       const r = await captureRevision(plain, plain);
       expect(r.head).toBeNull();
       expect(isStale(r, r)).toBe(true);
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("isCleanRevision / readHead", () => {
+  test("clean only without tracked edits or untracked files", async () => {
+    expect(isCleanRevision(await captureRevision(dir, dir))).toBe(true);
+    writeFileSync(join(dir, "a.txt"), "b\n");
+    expect(isCleanRevision(await captureRevision(dir, dir))).toBe(false);
+    writeFileSync(join(dir, "a.txt"), "a\n");
+    writeFileSync(join(dir, "new.txt"), "x");
+    expect(isCleanRevision(await captureRevision(dir, dir))).toBe(false);
+  });
+
+  test("an unknown head is never clean", () => {
+    expect(isCleanRevision({ head: null, treeHash: createHash("sha1").digest("hex") })).toBe(false);
+  });
+
+  test("readHead returns HEAD and throws outside a repository", async () => {
+    expect(await readHead(dir, dir)).toBe(git("rev-parse", "HEAD").toString().trim());
+    const plain = mkdtempSync(join(tmpdir(), "slot-rev-plain-"));
+    try {
+      await expect(readHead(plain, plain)).rejects.toThrow();
     } finally {
       rmSync(plain, { recursive: true, force: true });
     }

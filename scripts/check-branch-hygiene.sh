@@ -12,7 +12,8 @@ set -euo pipefail
 BASE="${BASE_REF:-origin/main}"
 
 # Make sure we actually have the base ref to diff against (CI shallow clones).
-git fetch --quiet origin main 2>/dev/null || true
+# scripts/check.sh sets SHEPHERD_CHECK_NO_FETCH: it runs offline and writes only the worktree.
+[ -n "${SHEPHERD_CHECK_NO_FETCH:-}" ] || git fetch --quiet origin main 2>/dev/null || true
 
 merges="$(git rev-list --merges "${BASE}..HEAD" 2>/dev/null || true)"
 if [ -n "$merges" ]; then

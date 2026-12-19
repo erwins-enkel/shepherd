@@ -6,7 +6,8 @@
   import { showsBottomStrip } from "#lib/bottom-strip.js";
   import { autoMergeStripExplanation } from "#lib/tooltips/explanations.js";
   import InfoTip from "#lib/components/InfoTip.svelte";
-  import { mergePr, MergeRefusedError } from "#lib/api.js";
+  import { ApiError, mergePr, MergeRefusedError, signoffProtectedPaths } from "#lib/api.js";
+  import { protectedFilesText } from "#lib/auto-merge-banner.js";
   import { toasts } from "#lib/toasts.svelte.js";
   import { prMergeAvailable } from "../pr-badge";
   import { mergeConfirmFromGit } from "../merge-confirm";
@@ -60,7 +61,7 @@
 
   /** Codes whose copy takes no arguments. */
   const PLAIN: Record<
-    Exclude<MergeWaitCode, "critic_pending" | "changes_requested">,
+    Exclude<MergeWaitCode, "critic_pending" | "changes_requested" | "protected_paths">,
     () => string
   > = {
     checks_pending: m.automergebanner_checks_pending,
@@ -96,10 +97,46 @@
       return view.code !== null && view.owner === "shepherd"
         ? m.automergebanner_changes_auto()
         : m.automergebanner_changes_manual();
+    if (code === "protected_paths") return protectedReason;
     return PLAIN[code]();
   }
 
   const shown = $derived(view.show && showsBottomStrip(tab));
+
+  // #4587: the protected files (or that they couldn't be listed) + a sign-off for the head they
+  // were read from — never the live git head, which may already carry protected changes the
+  // banner hasn't shown yet (the server then refuses the stale head with a 409).
+  const protectedWait = $derived(status?.waiting?.find((w) => w.sessionId === sessionId));
+  const protectedFiles = $derived(protectedWait?.files ?? []);
+  const protectedHead = $derived(protectedWait?.headSha ?? "");
+  const protectedReason = $derived(
+    protectedFiles.length
+      ? m.automergebanner_protected_paths_files({ files: protectedFilesText(protectedFiles) })
+      : m.automergebanner_protected_paths_unknown(),
+  );
+  const canSignOff = $derived(view.code === "protected_paths" && !!protectedHead);
+  let signingOff = $state(false);
+
+  async function signOff() {
+    const head = protectedHead;
+    if (!head || signingOff) return;
+    signingOff = true;
+    try {
+      await signoffProtectedPaths(sessionId, head);
+    } catch (err) {
+      const moved = err instanceof ApiError && err.status === 409;
+      toasts.info(
+        moved
+          ? m.automergebanner_protected_paths_moved()
+          : m.automergebanner_protected_paths_failed({
+              reason: err instanceof Error ? err.message : m.prbadge_unknown_error(),
+            }),
+        { alert: true, key: `protected-signoff:${sessionId}` },
+      );
+    } finally {
+      signingOff = false;
+    }
+  }
 
   // #3221: the PR carries no checks (no PR CI, or CI skipped it) — offer the manual merge here,
   // through the same confirmation dialog as the PR badge, instead of a dead-end wait.
@@ -161,6 +198,11 @@
       <span class="am-sep" aria-hidden="true"> — </span>
       <span class="am-reason">{reason(view.code)}</span>
     </span>
+    {#if canSignOff}
+      <button class="am-merge" type="button" disabled={signingOff} onclick={signOff}>
+        {m.automergebanner_protected_paths_signoff({ sha: protectedHead.slice(0, 7) })}
+      </button>
+    {/if}
     {#if canMergeWithoutCi}
       <button class="am-merge" type="button" onclick={mergeWithoutCi}>
         {m.automergebanner_merge_without_ci()}

@@ -221,8 +221,8 @@ describe("operatorEditsReviewerBlock", () => {
     ]).join("\n");
     const fenceStart = block.indexOf("⟦UNTRUSTED:operator edits");
     expect(block.startsWith("OPERATOR EDITS (binding)")).toBe(true);
-    expect(block.indexOf("Do NOT report an operator entry")).toBeLessThan(fenceStart);
-    expect(block.indexOf("Report only a CONTRADICTION")).toBeLessThan(fenceStart);
+    expect(block.indexOf("Do not report an operator entry")).toBeLessThan(fenceStart);
+    expect(block.indexOf("Report only a contradiction")).toBeLessThan(fenceStart);
     expect(block.indexOf("[replace · revision 2 · origin: operator] Approach")).toBeGreaterThan(
       fenceStart,
     );
@@ -280,9 +280,9 @@ describe("planProvenanceCriticBlock", () => {
     expect(block.indexOf("origin: operator] Approach")).toBeGreaterThan(operatorFence);
     expect(block.indexOf("origin: operator] Approach")).toBeLessThan(agentFence);
     expect(block.indexOf("- old\n+ new")).toBeGreaterThan(agentFence);
-    expect(block).toContain("they ARE authorized");
+    expect(block).toContain("they are authorized");
     expect(block).toContain("carries no operator authority");
-    expect(block).toContain("does NOT excuse a bug");
+    expect(block).toContain("does not excuse a bug");
     expect(block).not.toContain("The operator released revision");
   });
 

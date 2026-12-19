@@ -950,3 +950,38 @@ describe("ChatView: show an artifact's publish (#3877)", () => {
     expect(callRow("artifact v1")?.classList.contains("tr-hit")).toBe(false);
   });
 });
+
+describe("ChatView lasting toggle (#4590)", () => {
+  const input = () => page.getByRole("textbox", { name: m.session_chat_input_label() });
+  const toggle = () => page.getByRole("button", { name: m.chat_lasting_toggle(), exact: true });
+
+  it("is absent unless the session offers it", async () => {
+    render(ChatView, props({ status: "done" }));
+    await expect.element(input()).toBeVisible();
+    expect(document.querySelector(".lasting-toggle")).toBeNull();
+  });
+
+  it("marks the next send lasting, then turns itself off", async () => {
+    const onsend = vi.fn(() => true);
+    render(ChatView, props({ status: "done", onsend, lastingAvailable: true }));
+    await toggle().click();
+    await expect.element(toggle()).toHaveAttribute("aria-pressed", "true");
+    await input().fill("never touch src/a.ts");
+    await userEvent.keyboard("{Enter}");
+    expect(onsend).toHaveBeenCalledWith("never touch src/a.ts", { lasting: true });
+    await expect.element(toggle()).toHaveAttribute("aria-pressed", "false");
+    await input().fill("plain");
+    await userEvent.keyboard("{Enter}");
+    expect(onsend).toHaveBeenLastCalledWith("plain");
+  });
+
+  it("stays on when the lasting send fails", async () => {
+    const onsend = vi.fn(() => Promise.resolve(false));
+    render(ChatView, props({ status: "done", onsend, lastingAvailable: true }));
+    await toggle().click();
+    await input().fill("too long, say");
+    await userEvent.keyboard("{Enter}");
+    expect(onsend).toHaveBeenCalledWith("too long, say", { lasting: true });
+    await expect.element(toggle()).toHaveAttribute("aria-pressed", "true");
+  });
+});

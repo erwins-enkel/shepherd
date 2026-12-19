@@ -156,7 +156,7 @@ export function topRisks(rows: HardenRow[]): { id: HardenPointId; risk: string }
     .map((r) => ({ id: r.id, risk: riskOf(r.id) }));
 }
 
-const cellText = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+const cellText = (s: string) => s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\n/g, " ");
 
 /** Markdown table over all rows. */
 export function renderHardenTable(rows: HardenRow[]): string {

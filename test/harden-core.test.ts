@@ -136,6 +136,11 @@ test("table lists every point with status and fixer", () => {
   expect(t).toContain("| n.a. |");
 });
 
+test("table escapes backslashes, pipes and newlines in evidence", () => {
+  const rows = hardenRows(facts()).map((r, i) => (i === 0 ? { ...r, evidence: "a\\|b\nc" } : r));
+  expect(renderHardenTable(rows)).toContain("| a\\\\\\|b c |");
+});
+
 describe("hardenDirective", () => {
   const rows = hardenRows(facts());
   const d = hardenDirective({ repoName: "acme/app", checkCommand: null, rows });

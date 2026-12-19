@@ -4214,6 +4214,7 @@ type RepoCfgBody = {
   repoMode?: unknown;
   previewStartScript?: unknown;
   previewStartCommand?: unknown;
+  checkCommand?: unknown;
   previewOpenMode?: unknown;
   defaultTaskInstanceId?: unknown;
   reviewFeedbackMode?: unknown;
@@ -4253,6 +4254,7 @@ type RepoCfgScalars = {
   repoMode?: "forge" | "lightweight";
   previewStartScript?: string | null;
   previewStartCommand?: string | null;
+  checkCommand?: string | null;
   previewOpenMode?: "ask" | "inline" | "tab";
   defaultTaskInstanceId?: string | null;
   reviewFeedbackMode?: ReviewFeedbackMode;
@@ -4289,6 +4291,17 @@ function parseRepoSkillAllowlist(v: unknown): unknown {
   return r.ok ? r.value : { error: r.error };
 }
 
+/** Longest stop-gate check command (#4583) a repo may store. */
+const CHECK_COMMAND_MAX = 2000;
+
+/** The stop-gate `checkCommand` (#4583): trimmed, empty → null (falls back to scripts/check.sh). */
+function parseCheckCommand(v: unknown): string | null | { error: string } {
+  const out = parseNullableString(v);
+  if (typeof out === "string" && (out.length > CHECK_COMMAND_MAX || out.includes("\0")))
+    return { error: `checkCommand must be at most ${CHECK_COMMAND_MAX} characters` };
+  return out;
+}
+
 function parseNullableString(v: unknown): string | null | { error: string } {
   if (v === null) return null;
   if (typeof v !== "string") return { error: "field must be a string or null" };
@@ -4321,6 +4334,7 @@ const REPO_CFG_SCALAR_PARSERS: readonly [keyof RepoCfgScalars, (v: unknown) => u
   ["repoMode", parseRepoMode],
   ["previewStartScript", parseNullableString],
   ["previewStartCommand", parseNullableString],
+  ["checkCommand", parseCheckCommand],
   ["previewOpenMode", parsePreviewOpenMode],
   [
     "defaultTaskInstanceId",
@@ -4395,6 +4409,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
       repoMode?: "forge" | "lightweight";
       previewStartScript?: string | null;
       previewStartCommand?: string | null;
+      checkCommand?: string | null;
       previewOpenMode?: "ask" | "inline" | "tab";
       defaultTaskInstanceId?: string | null;
       reviewFeedbackMode?: ReviewFeedbackMode;
@@ -4440,6 +4455,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     repoMode,
     previewStartScript,
     previewStartCommand,
+    checkCommand,
     previewOpenMode,
     defaultTaskInstanceId,
     reviewFeedbackMode,
@@ -4455,7 +4471,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     return json(
       {
         error:
-          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
+          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, checkCommand, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
       },
       400,
     );
@@ -4502,6 +4518,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     repoMode,
     previewStartScript,
     previewStartCommand,
+    checkCommand,
     previewOpenMode,
     defaultTaskInstanceId,
     reviewFeedbackMode,

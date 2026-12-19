@@ -92,7 +92,8 @@
   import RemoteConnectionNote from "./RemoteConnectionNote.svelte";
   import { remoteActionMessage } from "#lib/remote-sessions.js";
   import { rowHold, epicStartTarget } from "#lib/hold-row.js";
-  import { holdAwaitsOperator } from "#lib/hold.js";
+  import { holdAwaitsOperator, holdIsOperatorRequest } from "#lib/hold.js";
+  import { answerGhPermissionRequest } from "#lib/gh-grant.js";
   import { checksCleared } from "#lib/checks-cleared.js";
   import {
     REVEAL_PX,
@@ -231,6 +232,10 @@
   // working-while-blocked session gets the full working treatment. Behavioral
   // reads (canResume) stay on the raw status.
   const dStatus = $derived(displayStatus(session, workingBlocked, backgroundBusy));
+  // An agent waiting on a Login Request / gh permission request sits inside a long-polling tool
+  // call, so herdr reports it running — but it is the operator's turn. The row's LOOK (pip, rule,
+  // fuse, wash, caret, menu line) reads blocked; behavioral gates (Stop, stepper) keep dStatus.
+  const shownStatus = $derived(hold && holdIsOperatorRequest(hold) ? "blocked" : dStatus);
 
   // The agent has stopped and awaits a DIRECT operator action → a subordinate red
   // card wash (--wash-attention). See holdAwaitsOperator for the (deliberately
@@ -245,7 +250,7 @@
   //  - !readyToMerge: a green ✓ (actionable-complete) card never takes a red wash
   //    under it (Four-Light Rule).
   const awaitsOperator = $derived(
-    !session.readyToMerge && dStatus !== "running" && !!hold && holdAwaitsOperator(hold),
+    !session.readyToMerge && shownStatus !== "running" && !!hold && holdAwaitsOperator(hold),
   );
 
   // repo the unit works in — the last path segment of its repoPath (e.g. "community-map")
@@ -457,6 +462,7 @@
     clearTimeout(goArmTimer);
     clearTimeout(retryArmTimer);
     clearTimeout(epicArmTimer);
+    clearTimeout(grantArmTimer);
     if (openRow === close) openRow = null;
   });
 
@@ -508,7 +514,36 @@
     epicArmed = false;
   }
 
+  // Grant arms too (#4119): it widens the session's GitHub token, and the row doesn't show the
+  // files the push touches. Deny is harmless and sends on one click.
+  let grantArmed = $state(false);
+  let grantArmTimer: ReturnType<typeof setTimeout> | undefined;
+  function disarmGrant() {
+    clearTimeout(grantArmTimer);
+    grantArmed = false;
+  }
+
   let ctaBusy = $state(false);
+
+  function onGrantCta() {
+    if (!grantArmed) {
+      grantArmed = true;
+      clearTimeout(grantArmTimer);
+      grantArmTimer = setTimeout(disarmGrant, 3000);
+      return;
+    }
+    disarmGrant();
+    void answerGh("granted");
+  }
+
+  async function answerGh(outcome: "granted" | "denied") {
+    if (ctaBusy) return;
+    ctaBusy = true;
+    // Never throws; the request (and the CTA) clears when the WS update arrives.
+    const r = await answerGhPermissionRequest(session.id, outcome);
+    ctaBusy = false;
+    if (!r.ok) toasts.info(r.error, { alert: true, key: `hold-cta:gh:${session.id}` });
+  }
 
   // Armed "Go?" / "Retry CI?" swaps in for the plain label; kept in the script so the .u-hold
   // template stays under the Svelte-template complexity bar (the block lives in holdSubline).
@@ -517,11 +552,13 @@
       ? m.hold_cta_go_arm()
       : holdRow.action?.kind === "retry-ci" && retryArmed
         ? m.hold_cta_retry_ci_arm()
-        : holdRow.action?.kind === "epic-start" && epicArmed
-          ? hold?.params?.leadEpic != null
-            ? m.hold_cta_epic_resume_arm()
-            : m.hold_cta_epic_start_arm()
-          : (holdRow.action?.label ?? ""),
+        : holdRow.action?.kind === "gh-grant" && grantArmed
+          ? m.hold_cta_gh_grant_arm()
+          : holdRow.action?.kind === "epic-start" && epicArmed
+            ? hold?.params?.leadEpic != null
+              ? m.hold_cta_epic_resume_arm()
+              : m.hold_cta_epic_start_arm()
+            : (holdRow.action?.label ?? ""),
   );
 
   function onHoldCta(e: MouseEvent) {
@@ -546,7 +583,8 @@
       }
       disarmRetry();
       void doRetryCi();
-    } else if (a.kind === "epic-start") onEpicCta();
+    } else if (a.kind === "gh-grant") onGrantCta();
+    else if (a.kind === "epic-start") onEpicCta();
     else if (a.kind === "rereview") void doReview();
     else if (a.kind === "resume") void doResume();
     else if (a.kind === "answer") openPlanPanel();
@@ -720,7 +758,7 @@
   });
 
   // live signals (the activity fuse) only make sense while the agent works
-  const live = $derived(dStatus === "running");
+  const live = $derived(shownStatus === "running");
   const merging = $derived(isMerging(session, nowMs) || inMergeQueue(git));
   // A working row has no pip: its moving bottom edge says "working". Ready and merging keep
   // theirs, since those override the status.
@@ -806,6 +844,17 @@
     },
     disabled: false,
   });
+  const ghDenyAction = (): SublineAction => ({
+    cls: "hold-cta--gh-deny",
+    title: m.hold_cta_gh_deny_title(),
+    label: m.gh_request_deny(),
+    run: (e) => {
+      e.stopPropagation();
+      disarmGrant();
+      void answerGh("denied");
+    },
+    disabled: ctaBusy,
+  });
   const holdActions = (): SublineAction[] => {
     const a = holdRow.action;
     if (!a) return [];
@@ -816,7 +865,8 @@
       run: onHoldCta,
       disabled: ctaBusy,
     };
-    return a.kind === "browser" ? [primary, popoutAction()] : [primary];
+    if (a.kind === "browser") return [primary, popoutAction()];
+    return a.kind === "gh-grant" ? [primary, ghDenyAction()] : [primary];
   };
   // The withheld-Go line's two actions: plain Retry Go, or Go at planning effort (#3434). Both
   // release the plan gate, so each arms on its first click exactly like the row's Go CTA. A
@@ -1071,7 +1121,7 @@
   // activity, and another machine's name.
   const menuState = $derived(
     sessionMenuState({
-      status: dStatus,
+      status: shownStatus,
       readyToMerge: session.readyToMerge,
       idleSince: activity?.lastActivityTs || session.updatedAt,
       nowMs,
@@ -1360,7 +1410,7 @@
     class:decommissioning
     class:link-lost={session.connection?.state === "disconnected"}
     data-unit-id={session.id}
-    style="--rule:{session.readyToMerge ? 'var(--color-green)' : STATUS_COLOR[dStatus]}"
+    style="--rule:{session.readyToMerge ? 'var(--color-green)' : STATUS_COLOR[shownStatus]}"
   >
     <!-- no native title here (was repoPath): the TimePopover carries the repo
          path as its first line, and a native tooltip would double up with it -->
@@ -1396,7 +1446,7 @@
     {/if}
     <div class="pip-col">
       {#if !edgeOnly}
-        <StatusPip status={dStatus} ready={session.readyToMerge} {merging} tip />
+        <StatusPip status={shownStatus} ready={session.readyToMerge} {merging} tip />
       {/if}
     </div>
 
@@ -1457,7 +1507,7 @@
       {/if}
       <div class="u-sub" id="u-sub-{session.id}">
         {session.prompt}
-        {#if dStatus === "running"}
+        {#if shownStatus === "running"}
           <span class="car" aria-hidden="true">▏</span>
         {/if}
       </div>

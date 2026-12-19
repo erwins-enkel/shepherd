@@ -136,3 +136,10 @@ const HOLD_AWAITS_OPERATOR: Record<HoldCode, boolean> = {
 export function holdAwaitsOperator(hold: HoldReason): boolean {
   return HOLD_AWAITS_OPERATOR[hold.code];
 }
+
+/** The agent waits on the operator INSIDE a long-polling tool call (Login Request #2882, gh
+ *  permission request #4119): herdr still reports it running, yet it is the operator's turn. The
+ *  Herd row shows these as blocked so they don't read as working. */
+export function holdIsOperatorRequest(hold: HoldReason): boolean {
+  return hold.code === "login-request" || hold.code === "gh-permission-request";
+}

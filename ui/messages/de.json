@@ -9936,5 +9936,10 @@
   "taskid_copy_scratchpad": "Scratchpad-Pfad kopieren",
   "taskid_path_copied": "Pfad kopiert",
   "feat_taskid_copy_paths_title": "Worktree- oder Scratchpad-Pfad einer Task kopieren",
-  "feat_taskid_copy_paths_body": "Das Task-ID-Menü jeder Karte bietet jetzt „Worktree-Pfad kopieren“ und „Scratchpad-Pfad kopieren“. Beides legt nur den absoluten Pfad in die Zwischenablage — bereit für Terminal, Editor oder einen anderen Agenten."
+  "feat_taskid_copy_paths_body": "Das Task-ID-Menü jeder Karte bietet jetzt „Worktree-Pfad kopieren“ und „Scratchpad-Pfad kopieren“. Beides legt nur den absoluten Pfad in die Zwischenablage — bereit für Terminal, Editor oder einen anderen Agenten.",
+  "hold_cta_gh_grant_title": "Dem GitHub-Token dieser Session die angefragte Berechtigung erteilen — zum Bestätigen zweimal klicken. Öffne die Session, um zu sehen, welche Dateien der Push berührt.",
+  "hold_cta_gh_grant_arm": "Erteilen?",
+  "hold_cta_gh_deny_title": "Die Anfrage ablehnen, ohne das GitHub-Token zu erweitern",
+  "feat_herd_request_waiting_title": "Sessions, die auf eine Berechtigung oder Anmeldung warten, fallen in der Liste auf",
+  "feat_herd_request_waiting_body": "Eine Session, die auf die GitHub-Berechtigung workflows oder auf eine Anmeldung im Shared Browser wartet, sieht nicht mehr aus, als würde sie arbeiten. Ihre Zeile zeigt die rote Wartet-auf-dich-Tönung und den Punkt. Anfragen für die workflows-Berechtigung lassen sich direkt in der Zeile erteilen oder ablehnen."
 }

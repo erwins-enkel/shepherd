@@ -9936,5 +9936,10 @@
   "taskid_copy_scratchpad": "Copy scratchpad path",
   "taskid_path_copied": "Path copied",
   "feat_taskid_copy_paths_title": "Copy a task's worktree or scratchpad path",
-  "feat_taskid_copy_paths_body": "The task ID menu on each card now has Copy worktree path and Copy scratchpad path. Each puts just that absolute path on the clipboard, ready for a terminal, editor or another agent."
+  "feat_taskid_copy_paths_body": "The task ID menu on each card now has Copy worktree path and Copy scratchpad path. Each puts just that absolute path on the clipboard, ready for a terminal, editor or another agent.",
+  "hold_cta_gh_grant_title": "Grant this session's GitHub token the requested permission — click twice to confirm. Open the session to see which files the push touches.",
+  "hold_cta_gh_grant_arm": "Grant?",
+  "hold_cta_gh_deny_title": "Deny the request without widening the GitHub token",
+  "feat_herd_request_waiting_title": "Sessions waiting on a grant or login stand out in the list",
+  "feat_herd_request_waiting_body": "A session waiting for the GitHub workflows permission or for a Shared Browser login no longer looks like it's working. Its row shows the red waiting-on-you wash and pip. Workflow-permission requests can be granted or denied right from the row."
 }

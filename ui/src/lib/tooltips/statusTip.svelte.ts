@@ -6,7 +6,7 @@ import { anchorPopover } from "#lib/floating-anchor.js";
 import type { Placement } from "@floating-ui/dom";
 
 export interface StatusTipParams {
-  /** Short label, or structured explanation with title + sections (see CLAUDE.md). */
+  /** Short label, or structured explanation with title + sections (see .claude/rules/ui-design-system.md). */
   text: TooltipContent;
   /** Set false for actionable controls whose delegated click handler must run. */
   stopClickPropagation?: boolean;

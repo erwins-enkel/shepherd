@@ -32,9 +32,8 @@ Write these, under their own headings:
 
 - **Don't restate what Shepherd injects at spawn.** Every Shepherd-driven agent
   already receives an engineering posture, a research-first notice, a branch-rename
-  notice, a preview-hint notice, and the curated `<shepherd-house-rules>` learnings
-  block. Do not reproduce generic posture/process prose — it adds tokens and says
-  nothing new.
+  notice and a preview-hint notice. Do not reproduce generic posture/process prose —
+  it adds tokens and says nothing new.
 - **Don't write the heading `# House rules for AI agents`** or reproduce a tooling
   posture / "adopt these guardrails" list. That artifact is owned by Shepherd's
   Readiness analyzer (it generates that snippet for the operator to adopt). Stay off

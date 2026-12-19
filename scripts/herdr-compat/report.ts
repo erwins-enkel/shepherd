@@ -87,8 +87,8 @@ export function renderReport(input: ReportInput): string {
     "2. Regenerate the vendored protocol against the candidate binary:",
     "   `HERDR_BIN=<candidate> bun run gen:herdr-schema && bun run gen:herdr-types`",
     "   (then `bun run gen:herdr-fixtures` against a live candidate server).",
-    "3. Walk the bump-PR checklist in `.claude/rules/herdr-version-bump.md` and extend its",
-    "   bump-history table with what this version taught us.",
+    "3. Walk the bump-PR checklist in `.claude/rules/herdr-version-bump.md` and extend",
+    "   `docs/herdr-compat/bump-history.md` with what this version taught us.",
     "",
   );
 

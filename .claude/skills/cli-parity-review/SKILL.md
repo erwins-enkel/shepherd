@@ -86,6 +86,12 @@ All new issues keep the three human review checkboxes unchecked. The review does
 implementation. Existing queued issues may receive evidence; their existing approval is not
 revoked. New scope must remain explicitly subject to review.
 
+### Model-bump checklist
+
+When a reviewed release changes a provider's default or recommended model, the finding carries:
+
+- [ ] Run `/doctor prompt-audit` on `CLAUDE.md` and the shipped skills.
+
 ## 4. Save progress and report
 
 After confirmed issue writes/associations, save completed release fingerprints and matrix updates

@@ -1,7 +1,7 @@
 /**
  * Explanatory tooltips need a title, a short summary and labelled sections.
  * Keep one idea per section; use plain strings only for short action/status labels.
- * See CLAUDE.md and the live /design-system examples before adding tooltip copy.
+ * See .claude/rules/ui-design-system.md (rule 6) and the live /design-system examples before adding tooltip copy.
  * All fields are localized plain text, never HTML or Markdown.
  */
 export interface TooltipExplanation {

@@ -421,7 +421,7 @@ import {
   type EgressIncludeStandard,
 } from "./egress-settings";
 import { suggestLockfileHosts } from "./egress-lockfiles";
-import { scratchpadHasFiles } from "./tmp-sweep";
+import { existingScratchpadDir, scratchpadHasFiles } from "./tmp-sweep";
 import {
   listScratchpadMerged,
   resolveScratchpadOrAttachmentFile,
@@ -7389,12 +7389,20 @@ async function scratchpadList(s: Session, rel: string): Promise<Response> {
   return json({ error: "not found" }, 404);
 }
 
+// Host path of the session's scratchpad root, for the task-id menu's "Copy scratchpad path". The
+// dir may not exist yet (agent hasn't written); never created here. 404 without a claude session id.
+async function scratchpadRoot(s: Session): Promise<Response> {
+  if (!s.claudeSessionId) return json({ error: "not found" }, 404);
+  return json({ path: await existingScratchpadDir(s.worktreePath, s.claudeSessionId) });
+}
+
 async function handleSessionScratchpad({ req, parts, url, deps }: Ctx): Promise<Response | null> {
   if (req.method !== "GET" || parts[3] !== "scratchpad") return null;
   const s = deps.store.get(parts[2] ?? "");
   if (!s || s.status === "archived") return json({ error: "not found" }, 404);
   const rel = url.searchParams.get("path") ?? "";
   if (parts[4] === "download") return scratchpadDownload(s, rel);
+  if (parts[4] === "root") return scratchpadRoot(s);
   if (!parts[4]) return scratchpadList(s, rel);
   return null;
 }

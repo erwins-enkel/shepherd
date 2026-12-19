@@ -11,12 +11,17 @@
     anchor,
     opener,
     oncopy,
+    oncopyworktree,
+    oncopyscratchpad,
     onrecommend,
     onclose,
   }: {
     anchor: DOMRect;
     opener?: HTMLElement;
     oncopy: () => void;
+    oncopyworktree: () => void;
+    /** Omitted when the session has no resolvable scratchpad — hides the item. */
+    oncopyscratchpad?: () => void;
     onrecommend: (provider: AgentProvider, model: string) => void;
     onclose: () => void;
   } = $props();
@@ -104,6 +109,14 @@
   <button class="tm-item" type="button" role="menuitem" tabindex="-1" onclick={oncopy}>
     <span class="tm-icon" aria-hidden="true">⧉</span>{m.taskid_copy()}
   </button>
+  <button class="tm-item" type="button" role="menuitem" tabindex="-1" onclick={oncopyworktree}>
+    <span class="tm-icon" aria-hidden="true">⧉</span>{m.taskid_copy_worktree()}
+  </button>
+  {#if oncopyscratchpad}
+    <button class="tm-item" type="button" role="menuitem" tabindex="-1" onclick={oncopyscratchpad}>
+      <span class="tm-icon" aria-hidden="true">⧉</span>{m.taskid_copy_scratchpad()}
+    </button>
+  {/if}
   <button
     class="tm-item"
     type="button"

@@ -277,6 +277,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/sessions/:p/steer-log", `/api/sessions/${PROBE}/steer-log`),
   get("/api/sessions/:p/diff", `/api/sessions/${PROBE}/diff`),
   get("/api/sessions/:p/scratchpad", `/api/sessions/${PROBE}/scratchpad`),
+  get("/api/sessions/:p/scratchpad/root", `/api/sessions/${PROBE}/scratchpad/root`),
   get("/api/sessions/:p/worktree", `/api/sessions/${PROBE}/worktree`),
   get("/api/sessions/:p/usage", `/api/sessions/${PROBE}/usage`),
   get("/api/sessions/:p/leftovers", `/api/sessions/${PROBE}/leftovers`),

@@ -1527,6 +1527,13 @@ export async function getScratchpadListing(id: string, path?: string): Promise<S
   return r.json();
 }
 
+/** Absolute host path of a session's scratchpad root (task-id menu's "Copy scratchpad path"). */
+export async function getSessionScratchpadRoot(id: string): Promise<string> {
+  const r = await fetch(`/api/sessions/${id}/scratchpad/root`);
+  if (!r.ok) throw await failed(r, "scratchpad");
+  return ((await r.json()) as { path: string }).path;
+}
+
 /** Same-origin download URL for one scratchpad file (#1164). Used as a plain `<a href download>`
  *  target — the operator's HttpOnly auth cookie rides the GET automatically. */
 export function scratchpadDownloadUrl(id: string, path: string): string {

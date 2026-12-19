@@ -4852,6 +4852,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BrowseEntry"
+    ScratchpadRoot:
+      type: object
+      additionalProperties: false
+      required:
+        - path
+      properties:
+        path:
+          type: string
+          description: Absolute host path of the scratchpad root.
     ForgeKind:
       anyOf:
         - $ref: "#/components/schemas/ForgeKindKnown"
@@ -16124,6 +16133,31 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Unknown or archived session, or a path that is not a directory under the root.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/scratchpad/root:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getSessionScratchpadRoot
+      description: Absolute host path of the session's scratchpad root. The directory may not exist yet; this never creates it.
+      responses:
+        "200":
+          description: The scratchpad root.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScratchpadRoot"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Unknown or archived session, or one without a Claude session id.
           content:
             application/json:
               schema:

@@ -30,6 +30,7 @@ import {
   spawnSettingsOverlay,
   codexAllowlistArgs,
   UNUSED_BUILTIN_TOOLS,
+  AGENT_MERGE_DENY,
   builtinToolsNeededBy,
   artifactTrimmed,
   buildHooksFragment,
@@ -1172,15 +1173,15 @@ test("spawnSettingsOverlay pins remoteControlAtStartup + disables claude.ai conn
   const connectorEnv = { ENABLE_CLAUDEAI_MCP_SERVERS: "false" };
   try {
     // #2002 adds a `hooks.PreToolUse` entry by default; this test is about the pinned keys, and
-    // the guard has its own coverage below.
+    // the guard has its own coverage below. `mergeAllowed` drops the #4578 merge denials (own tests).
     config.toolGuard = false;
     config.remoteControlAtStartup = false;
-    expect(JSON.parse(spawnSettingsOverlay())).toEqual({
+    expect(JSON.parse(spawnSettingsOverlay({ mergeAllowed: true }))).toEqual({
       remoteControlAtStartup: false,
       env: connectorEnv,
     });
     config.remoteControlAtStartup = true;
-    expect(JSON.parse(spawnSettingsOverlay())).toEqual({
+    expect(JSON.parse(spawnSettingsOverlay({ mergeAllowed: true }))).toEqual({
       remoteControlAtStartup: true,
       env: connectorEnv,
     });
@@ -6456,6 +6457,24 @@ describe("merge train sessions may watch CI", () => {
       }
     }));
 
+  test("task spawn and resume deny agent merges; a train's don't (#4578)", async () => {
+    const prev = config.trimBuiltinTools;
+    config.trimBuiltinTools = true;
+    try {
+      for (const argv of [await spawnArgv(), await resumeArgv()]) {
+        expect(settingsOverlay(argv).permissions.deny).toEqual([
+          ...UNUSED_BUILTIN_TOOLS,
+          ...AGENT_MERGE_DENY,
+        ]);
+      }
+      for (const argv of [await spawnArgv([51]), await resumeArgv([51])]) {
+        expect(settingsOverlay(argv).permissions.deny).toEqual([...UNUSED_BUILTIN_TOOLS]);
+      }
+    } finally {
+      config.trimBuiltinTools = prev;
+    }
+  });
+
   test("the train notice takes the wait notice's place", () => {
     const blocks = composeSystemPromptBlocks(false, { mergeTrain: true });
     const names = blocks.map((b) => b.name);
@@ -8565,11 +8584,31 @@ test("spawnSettingsOverlay: built-in tool trim denies UNUSED_BUILTIN_TOOLS; off 
   const prev = config.trimBuiltinTools;
   try {
     config.trimBuiltinTools = true;
-    expect(JSON.parse(spawnSettingsOverlay()).permissions).toEqual({
+    expect(JSON.parse(spawnSettingsOverlay({ mergeAllowed: true })).permissions).toEqual({
       deny: [...UNUSED_BUILTIN_TOOLS],
     });
     config.trimBuiltinTools = false;
-    expect(JSON.parse(spawnSettingsOverlay())).not.toHaveProperty("permissions");
+    expect(JSON.parse(spawnSettingsOverlay({ mergeAllowed: true }))).not.toHaveProperty(
+      "permissions",
+    );
+  } finally {
+    config.trimBuiltinTools = prev;
+  }
+});
+
+test("spawnSettingsOverlay: denies agent merges by default, trim on or off; mergeAllowed lifts it (#4578)", () => {
+  const prev = config.trimBuiltinTools;
+  try {
+    config.trimBuiltinTools = true;
+    expect(JSON.parse(spawnSettingsOverlay()).permissions).toEqual({
+      deny: [...UNUSED_BUILTIN_TOOLS, ...AGENT_MERGE_DENY],
+    });
+    config.trimBuiltinTools = false;
+    expect(JSON.parse(spawnSettingsOverlay()).permissions).toEqual({
+      deny: [...AGENT_MERGE_DENY],
+    });
+    const deny = JSON.parse(spawnSettingsOverlay({ mergeAllowed: true })).permissions?.deny ?? [];
+    for (const rule of AGENT_MERGE_DENY) expect(deny).not.toContain(rule);
   } finally {
     config.trimBuiltinTools = prev;
   }
@@ -8580,13 +8619,16 @@ test("spawnSettingsOverlay: built-in tool trim appends to the Operator Assistant
   const base = { defaultMode: "default", allow: ["mcp__x"], ask: [], deny: ["Edit", "Write"] };
   try {
     config.trimBuiltinTools = true;
-    expect(JSON.parse(spawnSettingsOverlay({ permissions: base })).permissions).toEqual({
+    // The Operator Assistant's overlay passes `mergeAllowed` (#4578): its own list, unchanged.
+    const oa = () =>
+      JSON.parse(spawnSettingsOverlay({ permissions: base, mergeAllowed: true })).permissions;
+    expect(oa()).toEqual({
       ...base,
       deny: ["Edit", "Write", ...UNUSED_BUILTIN_TOOLS],
     });
     expect(base.deny).toEqual(["Edit", "Write"]); // caller's object untouched
     config.trimBuiltinTools = false;
-    expect(JSON.parse(spawnSettingsOverlay({ permissions: base })).permissions).toEqual(base);
+    expect(oa()).toEqual(base);
   } finally {
     config.trimBuiltinTools = prev;
   }
@@ -8610,7 +8652,10 @@ test("spawnSettingsOverlay: builtinToolsNeeded leaves those tools off the deny l
     config.trimBuiltinTools = true;
     const deny = JSON.parse(spawnSettingsOverlay({ builtinToolsNeeded: ["Artifact"] })).permissions
       .deny;
-    expect(deny).toEqual(UNUSED_BUILTIN_TOOLS.filter((t) => t !== "Artifact"));
+    expect(deny).toEqual([
+      ...UNUSED_BUILTIN_TOOLS.filter((t) => t !== "Artifact"),
+      ...AGENT_MERGE_DENY,
+    ]);
   } finally {
     config.trimBuiltinTools = prev;
   }
@@ -8726,7 +8771,10 @@ test("enableArtifact persists the opt-in and resumes the same session with Artif
     const argv = spawns[0]!.argv;
     expect(argv[argv.indexOf("--resume") + 1]).toBe("abc-123");
     const deny = settingsOverlay(argv).permissions.deny;
-    expect(deny).toEqual(UNUSED_BUILTIN_TOOLS.filter((t) => t !== "Artifact"));
+    expect(deny).toEqual([
+      ...UNUSED_BUILTIN_TOOLS.filter((t) => t !== "Artifact"),
+      ...AGENT_MERGE_DENY,
+    ]);
 
     // Every later resume keeps it.
     await svc.resume(s.id, { force: true });
@@ -8774,7 +8822,10 @@ test("built-in tool trim rides an attended create and its resume (#3778)", async
       model: null,
       images: [],
     });
-    expect(settingsOverlay(captured.argv!).permissions.deny).toEqual([...UNUSED_BUILTIN_TOOLS]);
+    expect(settingsOverlay(captured.argv!).permissions.deny).toEqual([
+      ...UNUSED_BUILTIN_TOOLS,
+      ...AGENT_MERGE_DENY,
+    ]);
 
     const calls: { argv?: string[] } = {};
     const svc = new SessionService({
@@ -8799,7 +8850,10 @@ test("built-in tool trim rides an attended create and its resume (#3778)", async
     });
     const s = resumable(store, {});
     await svc.resume(s.id);
-    expect(settingsOverlay(calls.argv!).permissions.deny).toEqual([...UNUSED_BUILTIN_TOOLS]);
+    expect(settingsOverlay(calls.argv!).permissions.deny).toEqual([
+      ...UNUSED_BUILTIN_TOOLS,
+      ...AGENT_MERGE_DENY,
+    ]);
   } finally {
     config.trimBuiltinTools = prev;
   }

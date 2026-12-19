@@ -930,17 +930,42 @@ export function artifactTrimmed(s: Session): boolean {
   );
 }
 
+/**
+ * Agents never merge — the merge train does (#4578). Denied on every task spawn and resume except a
+ * merge train driver's: `gh pr merge` in any form, a merge-shaped `gh api` call (REST
+ * `pulls/<n>/merge`, GraphQL `mergePullRequest` / `enablePullRequestAutoMerge` — matching is
+ * case-sensitive, hence both spellings), and an approving `gh pr review`. Verified on Claude Code
+ * 2.1.352 with a real spawn: these rules bind under `--dangerously-skip-permissions`, compound
+ * commands (`cd x && gh pr merge 1`) included, while a mention as data (`echo`, heredoc, commit
+ * message) still runs. `gh pr review * -a *` also refuses a review body containing ` -a ` —
+ * accepted, a task agent never reviews.
+ */
+export const AGENT_MERGE_DENY = [
+  "Bash(gh pr merge *)",
+  "Bash(gh api *merge*)",
+  "Bash(gh api *Merge*)",
+  "Bash(gh pr review *--approve*)",
+  "Bash(gh pr review -a*)",
+  "Bash(gh pr review * -a)",
+  "Bash(gh pr review * -a *)",
+] as const;
+
 type OverlayPermissions = { defaultMode: string; allow: string[]; ask: string[]; deny: string[] };
 
 /** The overlay's `permissions` block: the caller's own (the Operator Assistant's) plus, under
  *  `config.trimBuiltinTools`, the {@link UNUSED_BUILTIN_TOOLS} denials minus `keep` (see
- *  {@link builtinToolsNeededBy}). `undefined` → key omitted. */
+ *  {@link builtinToolsNeededBy}), plus {@link AGENT_MERGE_DENY} unless `mergeAllowed`.
+ *  `undefined` → key omitted. */
 function overlayPermissions(
   base: OverlayPermissions | undefined,
   keep: readonly string[] = [],
+  mergeAllowed = false,
 ): Partial<OverlayPermissions> | undefined {
-  if (!config.trimBuiltinTools) return base;
-  const deny = UNUSED_BUILTIN_TOOLS.filter((t) => !keep.includes(t));
+  const deny = [
+    ...(config.trimBuiltinTools ? UNUSED_BUILTIN_TOOLS.filter((t) => !keep.includes(t)) : []),
+    ...(mergeAllowed ? [] : AGENT_MERGE_DENY),
+  ];
+  if (deny.length === 0) return base;
   return { ...base, deny: [...(base?.deny ?? []), ...deny] };
 }
 
@@ -997,7 +1022,11 @@ function overlayPermissions(
  *
  * `config.trimBuiltinTools` (issue #3778, default on) adds {@link UNUSED_BUILTIN_TOOLS} to
  * `permissions.deny` on every overlay — task spawn, resume and the Operator Assistant (appended to
- * its own deny list) — except the ones `builtinToolsNeeded` names. Off → no deny entries added.
+ * its own deny list) — except the ones `builtinToolsNeeded` names. Off → none of those added.
+ *
+ * {@link AGENT_MERGE_DENY} (#4578) joins `permissions.deny` on every overlay unless `mergeAllowed`
+ * — set for a merge train driver and the Operator Assistant, whose permissions stay its own.
+ * Independent of `trimBuiltinTools`.
  *
  * `assistantView` (the Operator Assistant only, #3161 — see buildAssistantViewHookFragment) adds
  * its `UserPromptSubmit` hook to the same `hooks` object. Independent of `hooksIngest`: it is how
@@ -1013,6 +1042,8 @@ export function spawnSettingsOverlay(
     assistantView?: HookTarget;
     /** A merge train session (see {@link isMergeTrainDriver}): the tool guard lets it watch CI. */
     ciWatchAllowed?: boolean;
+    /** Lifts {@link AGENT_MERGE_DENY}: a merge train driver, or the Operator Assistant. */
+    mergeAllowed?: boolean;
     /** Trimmed built-ins the session's task needs back ({@link builtinToolsNeededBy}). */
     builtinToolsNeeded?: readonly string[];
   } = {},
@@ -1044,7 +1075,11 @@ export function spawnSettingsOverlay(
     hooks.PreToolUse = [...(guard.PreToolUse as unknown[]), ...(ingest.PreToolUse as unknown[])];
   }
   if (Object.keys(hooks).length > 0) settings.hooks = hooks;
-  const permissions = overlayPermissions(opts.permissions, opts.builtinToolsNeeded);
+  const permissions = overlayPermissions(
+    opts.permissions,
+    opts.builtinToolsNeeded,
+    opts.mergeAllowed,
+  );
   if (permissions) settings.permissions = permissions;
   // #1159: an api key gets the five-minute prompt cache by default, so a coffee-break idle
   // re-writes the whole context. `promptCacheTtl` (Claude Code >= 2.1.242) lifts only the main
@@ -1582,7 +1617,8 @@ function ciWaitNotice(opts: { mergeTrain?: boolean; landingRepair?: boolean }): 
   return opts.landingRepair ? LANDING_REPAIR_CI_NOTICE : CI_WAIT_NOTICE;
 }
 
-/** Was this session launched as a merge train? Decides the CI watch exemption on spawn and resume. */
+/** Was this session launched as a merge train? Decides the CI watch and merge-deny (#4578)
+ *  exemptions on spawn and resume. */
 function isMergeTrainDriver(s: { mergeTrainPrs?: number[] | null }): boolean {
   return (s.mergeTrainPrs?.length ?? 0) > 0;
 }
@@ -5721,6 +5757,7 @@ export class SessionService {
             !!input.scheduleId &&
             this.deps.store.getSchedule(input.scheduleId)?.usageLimit?.pauseAtStop === true,
           ciWatchAllowed: isMergeTrainDriver(input),
+          mergeAllowed: isMergeTrainDriver(input),
           builtinToolsNeeded: builtinToolsNeededBy(input.prompt),
         },
         caps,
@@ -5876,6 +5913,7 @@ export class SessionService {
             (!!s.scheduleId &&
               this.deps.store.getSchedule(s.scheduleId)?.usageLimit?.pauseAtStop === true),
           ciWatchAllowed: isMergeTrainDriver(s),
+          mergeAllowed: isMergeTrainDriver(s),
           builtinToolsNeeded: sessionBuiltinToolsNeeded(s),
         },
         caps,
@@ -7577,6 +7615,7 @@ export class SessionService {
           s.worktreePath,
         ),
         assistantView: hook,
+        mergeAllowed: true,
       }),
       mcpConfig: agentMcpConfigArg(
         s.id,

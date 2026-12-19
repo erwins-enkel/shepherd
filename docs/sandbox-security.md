@@ -833,6 +833,17 @@ still stand.
   guard rewrites nothing, and with the server unreachable the command runs
   unmanaged. Codex sessions reach the same runner through PATH shims
   (`scripts/slot-shim.mjs`) instead of a hook.
+- **Agents never merge; the merge train does (#4578).** Every Claude task
+  spawn and resume overlay adds `AGENT_MERGE_DENY` (`src/service.ts`) to
+  `permissions.deny`: `gh pr merge` in any form, merge-shaped `gh api` calls
+  (REST `pulls/<n>/merge`, GraphQL `mergePullRequest` /
+  `enablePullRequestAutoMerge`), and `gh pr review --approve` / `-a`. Verified
+  with a real spawn on Claude Code 2.1.352: `permissions.deny` binds under
+  `--dangerously-skip-permissions`, including compound commands
+  (`cd x && gh pr merge 1`). A mention as data (an `echo`, a heredoc, a commit
+  message) still runs. Merge train driver sessions and the Operator Assistant
+  are exempt. Re-verify on Claude Code upgrades; the tool guard is the fallback
+  if a future CLI stops honoring deny rules in bypass mode.
 - **Autonomous task agents** run `--dangerously-skip-permissions`, but behind
   **both** the filesystem and the egress membrane. `standard` auto-spawns are
   refused outright (`src/sandbox.ts` `autoHoldReason`).

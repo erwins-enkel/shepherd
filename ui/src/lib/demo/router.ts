@@ -734,6 +734,28 @@ function handleRepoMutation(method: string, path: string, body: unknown): Respon
   if (method === "POST" && path === "/api/adopt-gitignore") {
     return json({ status: "already" });
   }
+  // Protected-path proposals (#4599): a canned classifier answer — nothing is spawned.
+  if (method === "POST" && path === "/api/protected-path-proposals") {
+    return json({
+      status: "ok",
+      scanned: 30,
+      proposals: [
+        {
+          path: "infra/deploy.sh",
+          tier: "riskiest",
+          prs: [
+            { number: 412, title: "ci: deploy previews from tags" },
+            { number: 398, title: "fix: deploy script quoting" },
+          ],
+        },
+        {
+          path: "db/migrations/0042_users.sql",
+          tier: "riskiest",
+          prs: [{ number: 405, title: "feat: user handles" }],
+        },
+      ],
+    });
+  }
   return null;
 }
 

@@ -257,6 +257,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/usage/github-actions"),
   get("/api/prompt-budget"),
   get("/api/steering/report"),
+  post("/api/protected-path-proposals", "/api/protected-path-proposals", { repo: REPO, limit: 30 }),
   post("/api/steering/report/run"),
   post("/api/steering/report/seen"),
 

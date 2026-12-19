@@ -14,4 +14,5 @@ export const CODEX_ROLE_OUTPUT_SCHEMAS = {
   critic: schemaPath("critic.json"),
   criticWithPlan: schemaPath("critic-with-plan.json"),
   requirements: schemaPath("requirements.json"),
+  prTiers: schemaPath("pr-tiers.json"),
 } as const;

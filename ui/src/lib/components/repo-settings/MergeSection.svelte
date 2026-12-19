@@ -7,6 +7,7 @@
   import RepoSettingRow from "./RepoSettingRow.svelte";
   import RepoRolesFields from "./RepoRolesFields.svelte";
   import ListField from "./ListField.svelte";
+  import ProtectedPathProposals from "./ProtectedPathProposals.svelte";
   import { checkProtectedPath } from "#lib/list-entries.js";
   import { useSettingLink } from "./setting-link";
   import { mergeModeName } from "./sections";
@@ -204,6 +205,7 @@
           {m.reposettings_protected_paths_reset()}
         </button>
       {/if}
+      <ProtectedPathProposals {repoPath} />
     {/snippet}
   </RepoSettingRow>
 {/if}

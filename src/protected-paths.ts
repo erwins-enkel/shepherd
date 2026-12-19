@@ -17,6 +17,19 @@ export const DEFAULT_PROTECTED_PATHS: readonly string[] = [
   "scripts/eval-fingerprints.json",
 ];
 
+/** #4587: the protected-path list's bounds. */
+export const PROTECTED_PATHS_MAX = 100;
+const PROTECTED_PATH_MAX_LEN = 200;
+
+/** One protected-path glob, or why it's refused. Mirrored by the UI's `checkProtectedPath`. */
+export function protectedPathError(p: string): string | null {
+  if (p.length === 0 || p.length > PROTECTED_PATH_MAX_LEN)
+    return `each protectedPaths entry must be 1–${PROTECTED_PATH_MAX_LEN} characters`;
+  if (p.startsWith("/") || /[\0\n\r\\]/.test(p) || p.split("/").includes(".."))
+    return "protectedPaths entries are repo-relative globs (no leading /, no .., no backslash)";
+  return null;
+}
+
 /** At most this many paths a PR may list before detection counts as unknown (GitHub's REST cap
  *  for a PR's files): a longer list may be truncated, so the hold fails closed. */
 export const CHANGED_PATHS_CAP = 3000;

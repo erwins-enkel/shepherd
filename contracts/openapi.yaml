@@ -1488,6 +1488,54 @@ components:
         images:
           type: array
           items: { type: string }
+    ProtectedPathProposalsRequest:
+      type: object
+      additionalProperties: false
+      required: [repo]
+      properties:
+        repo: { type: string, description: The repo's path. }
+        limit:
+          type: integer
+          minimum: 5
+          maximum: 100
+          default: 30
+          description: How many of the latest merged pull requests to classify.
+    ProtectedPathProposal:
+      type: object
+      additionalProperties: false
+      required: [path, tier, prs]
+      properties:
+        path:
+          { type: string, description: A repo-relative file path, valid as a protectedPaths entry. }
+        tier:
+          type: string
+          enum: [docs, ordinary, riskiest]
+          description: The highest tier of the PRs that touched it (only riskiest paths are proposed).
+        prs:
+          type: array
+          description: The riskiest-tier merged PRs that touched the path.
+          items:
+            type: object
+            additionalProperties: false
+            required: [number, title]
+            properties:
+              number: { type: integer }
+              title: { type: string }
+    ProtectedPathProposals:
+      type: object
+      additionalProperties: false
+      required: [status]
+      description: >-
+        ok: `scanned` merged PRs were classified and `proposals` (at most 50, possibly empty) are the
+        riskiest tier's uncovered files. failed: the helper could not start (`unavailable`) or never
+        answered (`timeout`).
+      properties:
+        status: { type: string, enum: [ok, failed] }
+        scanned: { type: integer }
+        proposals:
+          type: array
+          items: { $ref: "#/components/schemas/ProtectedPathProposal" }
+        cause: { type: string, enum: [unavailable, timeout] }
     RequirementsDerivation:
       type: object
       additionalProperties: true
@@ -12432,6 +12480,55 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: The token is restricted to other repositories (repository_not_allowed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/protected-path-proposals:
+    post:
+      operationId: proposeProtectedPaths
+      description: >-
+        Propose protected paths from the repo's last `limit` merged pull requests (#4599). A
+        transient helper sorts each PR into a risk tier (docs, ordinary, riskiest) from its title and
+        changed paths; the riskiest tier's files that the repo's protected-path list does not cover
+        come back as proposals, each with the PRs it came from. Suggestions only: nothing is written —
+        accepting one is a PUT /api/repo-config of protectedPaths. Malformed helper output is `ok` with
+        no proposals. One run per repo at a time; the helper may take up to 180 seconds.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProtectedPathProposalsRequest"
+      responses:
+        "200":
+          description: The proposals, or why the classifier gave none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProtectedPathProposals"
+        "400":
+          description: Invalid repo or limit (see error text).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The token is restricted to other repositories (repository_not_allowed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The repo's forge cannot list merged pull requests, or a run for it is already going.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: Listing the merged pull requests failed.
           content:
             application/json:
               schema:

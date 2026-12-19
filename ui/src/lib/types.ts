@@ -5008,3 +5008,18 @@ export interface HeavySlotLastResult {
   treeHash: string;
   stale: boolean;
 }
+
+/** A protected-path proposal from merged-PR history (#4599): a file of the riskiest tier the repo's
+ *  list doesn't cover yet, with the merged PRs it came from. Mirrors the server's
+ *  ProtectedPathProposal (src/protected-path-proposals-core.ts). */
+export interface ProtectedPathProposal {
+  path: string;
+  tier: "docs" | "ordinary" | "riskiest";
+  prs: { number: number; title: string }[];
+}
+
+/** POST /api/protected-path-proposals (#4599). Malformed classifier output is `ok` with no
+ *  proposals; `failed` means the classifier could not start or never answered. */
+export type ProtectedPathProposals =
+  | { status: "ok"; scanned: number; proposals: ProtectedPathProposal[] }
+  | { status: "failed"; cause: "unavailable" | "timeout" };

@@ -3729,12 +3729,26 @@ export interface GreenfieldReport {
 
 // ── Readiness → Forge settings (#3106); mirrors src/readiness-forge-core.ts ──
 export type ForgeCheckId =
-  "merge_methods" | "auto_merge" | "delete_branch_on_merge" | "required_checks" | "auto_label";
+  | "merge_methods"
+  | "auto_merge"
+  | "delete_branch_on_merge"
+  | "required_checks"
+  | "auto_label"
+  | "required_check_jobs"
+  | "required_check_app"
+  | "required_check_unconditional"
+  | "bypass_empty"
+  | "dismiss_stale_reviews"
+  | "deploy_environment"
+  | "risky_triggers";
+/** settings = what the drain needs (Apply where possible); hardening = hint-only (#4595). */
+export type ForgeCheckGroup = "settings" | "hardening";
 /** ok = matches; fix = Apply offered; hint = mismatch without Apply; unknown = host withheld it. */
 export type ForgeCheckState = "ok" | "fix" | "hint" | "unknown";
 export type ForgeCheckReason = "no_admin" | "no_push" | "no_ci" | "plan";
 export interface ForgeCheck {
   id: ForgeCheckId;
+  group: ForgeCheckGroup;
   state: ForgeCheckState;
   /** Enabled merge methods, a boolean, or required check contexts; null when unknown. */
   current: string[] | boolean | null;

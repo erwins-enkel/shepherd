@@ -566,12 +566,36 @@ export interface RepoForgeSettings {
   /** Required status-check contexts on the default branch (rulesets ∪ classic protection);
    *  null when unreadable. */
   requiredChecks: string[] | null;
+  /** Required checks with the GitHub App each is pinned to (null = any source); null when
+   *  unreadable. */
+  requiredCheckSources: RequiredCheckSource[] | null;
+  /** Who may bypass the default branch's rules: ruleset bypass actors, classic `enforce_admins`
+   *  when admins aren't enforced, classic PR-review bypass allowances. Display identifiers;
+   *  null when any part is unreadable (bypass lists need admin). */
+  bypassActors: string[] | null;
+  /** An active rule dismisses stale approvals on push; null when unreadable. */
+  dismissStaleReviews: boolean | null;
+  /** Deployment environments and their branch policy; null when unreadable. */
+  environments: ForgeEnvironment[] | null;
   /** The asked-for label exists in the repo. */
   labelExists: boolean;
   canAdminister: boolean;
   canPush: boolean;
   /** The repo's plan lacks rulesets and auto-merge (private repo on GitHub Free). */
   planLimited: boolean;
+}
+
+export interface RequiredCheckSource {
+  context: string;
+  /** GitHub App the check is pinned to; null when any source may report it. */
+  appId: number | null;
+}
+
+export interface ForgeEnvironment {
+  name: string;
+  /** `all`: any branch may deploy; `protected`: protected branches only; else the custom
+   *  branch/tag policies. */
+  branchPolicy: "all" | "protected" | { name: string; type: "branch" | "tag" }[];
 }
 
 /** Repo settings {@link GitForge.patchRepoSettings} may change. */

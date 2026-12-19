@@ -82,7 +82,8 @@ export function installTmpfsReason(path) {
  * Injected (not denied) when the agent is about to open a pull request. This is the deterministic
  * backstop for the `shepherd-pull-requests` skill: a skill only loads if the model reaches for it,
  * whereas this fires on the exact call that matters, so the two invariants that used to sit in the
- * standing prompt still bind even when the skill is never opened.
+ * standing prompt still bind even when the skill is never opened. It also names the four PR-body
+ * sections a reviewer needs (#4589); the skill holds their template.
  */
 export const PR_CREATE_CONTEXT =
   "Shepherd: this session tracks exactly ONE pull request — open this one and no second one, even " +
@@ -95,7 +96,9 @@ export const PR_CREATE_CONTEXT =
   "un-acked non-`POST-MERGE` step blocks the PR's auto-merge, so a spurious one strands a ready " +
   "PR; use `gh pr edit --body` if you only notice one later. Push only a branch freshly rebased " +
   "onto `origin/<base>` (the branch this PR targets) — a stale base re-runs CI and review later. " +
-  "The `shepherd-pull-requests` skill has the full rules.";
+  "The PR body MUST carry four sections: `## Testing` (each command you ran, with its output), " +
+  "`## Decisions`, `## Risk` and `## Revert` (how to undo it). The `shepherd-pull-requests` " +
+  "skill has the template and the full rules.";
 
 /**
  * Injected on every `git push`. Main moves under a running session, so a branch pushed without a

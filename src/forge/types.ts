@@ -977,11 +977,9 @@ export interface GitForge {
    *  responses to earlier review rounds. Optional: only hosts with a comments API
    *  implement it (GitHub); others omit it and no author notes are surfaced. */
   listPrComments?(prNumber: number): Promise<PrComment[]>;
-  /** The changed file paths of a PR (`gh pr view <n> --json files`). Used by the epic-landing
-   *  migration-awareness check (#645) to detect migration files carried by the landing PR.
-   *  Optional: only hosts with a PR-files API (GitHub) implement it; others omit it and the
-   *  migration check degrades to off (no chip). Best-effort; the caller wraps the call so a
-   *  failure never breaks the landing. */
+  /** The changed file paths of a PR, a rename's old path included. Used by the epic-landing
+   *  migration-awareness check (#645) and the protected-path hold (#4587, which fails closed
+   *  without it). GitHub, Gitea and the local forge implement it. */
   prChangedPaths?(prNumber: number): Promise<string[]>;
   /** Number-keyed PR metadata for the standalone critic: body + base branch + fork flag +
    *  live state, via `gh pr view <number>`. Number-keyed so a recurring/fork head branch
@@ -1165,4 +1163,17 @@ export interface RollupEntry {
   state?: string | null;
   targetUrl?: string | null;
   createdAt?: string | null;
+}
+
+/** The paths a PR-files listing (GitHub / Gitea shape) touches: each file's path plus a rename's
+ *  previous path, deduped in order. */
+export function changedFilePaths(
+  files: readonly { filename?: string | null; previous_filename?: string | null }[],
+): string[] {
+  const out = new Set<string>();
+  for (const f of files) {
+    if (f.filename) out.add(f.filename);
+    if (f.previous_filename) out.add(f.previous_filename);
+  }
+  return [...out];
 }

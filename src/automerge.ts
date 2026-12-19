@@ -28,6 +28,7 @@ import {
 import { isFullAuto } from "./full-auto";
 import { stewardDefers } from "./forge/claude-ship";
 import { detectMigrationPaths } from "./epic-migrations";
+import { effectiveProtectedPaths, protectedMatches } from "./protected-paths";
 import {
   EPIC_STACK_COMPOSE_TTL_MS,
   bottomMostUnmergedPr,
@@ -42,7 +43,8 @@ export interface AutoMergeStatus {
   repoPath: string;
   enabled: boolean;
   /** "merging" | "rebasing" | "merge_error" | "rebase_cap" | "stack_untested", or a hold code
-   *  ("stacked", "migrations", "manual_steps") while acting/paused; null when idle. */
+   *  ("stacked", "migrations", "protected_paths", "manual_steps") while acting/paused; null when
+   *  idle. */
   state: string | null;
   /** A desig for the operator banner, when relevant. */
   detail: string | null;
@@ -58,7 +60,13 @@ export interface AutoMergeStatus {
 export interface AutoMergeWait {
   sessionId: string;
   code: MergeWaitCode;
+  /** `protected_paths` only (#4587): the protected files the PR touches, at most
+   *  {@link WAIT_FILES_MAX}; [] = its changed files could not be listed. */
+  files?: string[];
 }
+
+/** Most protected files named per wait entry (#4587). */
+const WAIT_FILES_MAX = 50;
 
 /** Steer text — agent-facing, English, NOT i18n (typed into the PTY like OPEN_PR_STEER).
  *  Names the session's real base branch so a non-`main` base rebases against the right ref. */
@@ -93,6 +101,7 @@ export interface AutoMergeDeps {
     | "list"
     | "getRepoConfig"
     | "getReview"
+    | "protectedPathsSignoff"
     | "setAutoMergeState"
     | "setAutopilotState"
     | "isEpicIntegratedChild"
@@ -158,10 +167,11 @@ export class AutoMergeService {
    *  PR from then on instead of re-probing every pump. Keyed by head so a new push re-tests: a PR
    *  can leave a stack. In-memory only; a restart simply re-learns on the next attempt. */
   private stackedHold = new Map<string, string>();
-  /** Incremental-epic children's migration probe, keyed by session and the head SHA it was read
-   *  on: a new push re-probes. Only successful reads are cached (a failed read holds this pump and
-   *  retries on the next). Pruned to live sessions on every buildState. In-memory only. */
-  private migrationsCache = new Map<string, { head: string; migrations: boolean }>();
+  /** Each open PR's changed paths, keyed by session and the head SHA they were read on: a new push
+   *  re-reads. Serves both the incremental-epic migrations probe and the protected-path hold
+   *  (#4587) from one forge read. Only successful reads are cached (a failed read holds this pump
+   *  and retries on the next). Pruned to live sessions on every buildState. In-memory only. */
+  private changedPathsCache = new Map<string, { head: string; paths: string[] }>();
   /** #3197: incremental-epic stack layers whose live-stack confirmation refused at merge time,
    *  per repo, with when. TIME-BOXED (EPIC_STACK_COMPOSE_TTL_MS) rather than head-keyed like
    *  {@link stackedHold}: the layer below can land without this layer's head moving, so a
@@ -347,7 +357,13 @@ export class AutoMergeService {
     git: GitState | null,
     cfg: Pick<
       RepoConfig,
-      "mergeWithoutCi" | "criticEnabled" | "claudeReviewSkipsCritic" | "claudeShipStewardDefer"
+      | "mergeWithoutCi"
+      | "criticEnabled"
+      | "claudeReviewSkipsCritic"
+      | "claudeShipStewardDefer"
+      | "protectedPathsEnabled"
+      | "protectedPaths"
+      | "checkCommand"
     >,
     reconcile: boolean,
   ): Promise<MergeSessionView> {
@@ -387,6 +403,7 @@ export class AutoMergeService {
         this.stackedHold.get(s.id) === (pr.headSha ?? "") ||
         (pr.state === "open" && (await this.incrementalStackHeld(s))),
       migrations: await this.touchesMigrations(s, pr.state, pr.number, pr.headSha),
+      ...(await this.protectedFields(s, pr, cfg)),
       manualSteps: s.manualSteps,
       manualStepsAckedAt: s.manualStepsAckedAt,
     };
@@ -483,6 +500,27 @@ export class AutoMergeService {
       .some((o) => o.id !== s.id && o.repoPath === s.repoPath && o.baseBranch === s.branch);
   }
 
+  /** The open PR's changed paths on `headSha`, cached per head; null when the forge cannot list
+   *  PR files or the read throws (callers fail closed). */
+  private async changedPaths(
+    s: Session,
+    prNumber: number,
+    headSha: string | null,
+  ): Promise<string[] | null> {
+    const hit = this.changedPathsCache.get(s.id);
+    if (hit && headSha !== null && hit.head === headSha) return hit.paths;
+    const forge = this.deps.resolveForge(s.repoPath);
+    if (!forge?.prChangedPaths) return null;
+    try {
+      const paths = await forge.prChangedPaths(prNumber);
+      if (headSha !== null) this.changedPathsCache.set(s.id, { head: headSha, paths });
+      return paths;
+    } catch (err) {
+      console.warn(`[automerge] pr#${prNumber} changed-paths read failed; holding ${s.id}:`, err);
+      return null;
+    }
+  }
+
   /** Does this incremental-epic child's open PR touch migration paths? Fails CLOSED (true) when
    *  the forge cannot list PR files or the read throws, so a human merges. Sessions that are not
    *  incremental-epic children (or have no open PR) never probe — zero extra forge calls. */
@@ -493,18 +531,29 @@ export class AutoMergeService {
     headSha: string | null,
   ): Promise<boolean> {
     if (s.incrementalEpicParent == null || state !== "open" || !prNumber) return false;
-    const hit = this.migrationsCache.get(s.id);
-    if (hit && headSha !== null && hit.head === headSha) return hit.migrations;
-    const forge = this.deps.resolveForge(s.repoPath);
-    if (!forge?.prChangedPaths) return true;
-    try {
-      const migrations = detectMigrationPaths(await forge.prChangedPaths(prNumber)).length > 0;
-      if (headSha !== null) this.migrationsCache.set(s.id, { head: headSha, migrations });
-      return migrations;
-    } catch (err) {
-      console.warn(`[automerge] pr#${prNumber} changed-paths read failed; holding ${s.id}:`, err);
-      return true;
-    }
+    const paths = await this.changedPaths(s, prNumber, headSha);
+    return paths === null || detectMigrationPaths(paths).length > 0;
+  }
+
+  /** #4587: the protected-path view fields. Probes only an open PR in a repo with the hold on
+   *  (the store always materializes `protectedPathsEnabled`, default true); unknown changed paths
+   *  hold (fail closed). */
+  private async protectedFields(
+    s: Session,
+    pr: { state: string; number: number | null; headSha: string | null },
+    cfg: Pick<RepoConfig, "protectedPathsEnabled" | "protectedPaths" | "checkCommand">,
+  ): Promise<
+    Pick<MergeSessionView, "protectedFiles" | "protectedUnknown" | "protectedSignoffHead">
+  > {
+    if (cfg.protectedPathsEnabled !== true || pr.state !== "open" || !pr.number)
+      return { protectedFiles: [], protectedUnknown: false, protectedSignoffHead: null };
+    const paths = await this.changedPaths(s, pr.number, pr.headSha);
+    const files = protectedMatches(paths, effectiveProtectedPaths(cfg));
+    return {
+      protectedFiles: files ?? [],
+      protectedUnknown: files === null,
+      protectedSignoffHead: this.deps.store.protectedPathsSignoff(s.id),
+    };
   }
 
   /** Whether a CI repo's open PR has sat at `checks:"none"` on its current head for
@@ -523,11 +572,12 @@ export class AutoMergeService {
     return pr.mergeStateStatus === "clean" && this.now() - seen.since >= CHECKS_ABSENT_MS;
   }
 
-  /** Drop migration-probe entries for sessions no longer live, so the cache stays bounded. */
-  private pruneMigrationsCache(live: Session[]): void {
-    if (this.migrationsCache.size === 0) return;
+  /** Drop changed-path entries for sessions no longer live, so the cache stays bounded. */
+  private pruneChangedPathsCache(live: Session[]): void {
+    if (this.changedPathsCache.size === 0) return;
     const ids = new Set(live.filter((s) => s.status !== "archived").map((s) => s.id));
-    for (const id of this.migrationsCache.keys()) if (!ids.has(id)) this.migrationsCache.delete(id);
+    for (const id of this.changedPathsCache.keys())
+      if (!ids.has(id)) this.changedPathsCache.delete(id);
   }
 
   private pruneChecksNoneSince(live: Session[]): void {
@@ -549,7 +599,7 @@ export class AutoMergeService {
     const cfg = this.deps.store.getRepoConfig(repoPath);
     const snapshot = this.deps.prCache.snapshot();
     const all = this.deps.store.list();
-    this.pruneMigrationsCache(all);
+    this.pruneChangedPathsCache(all);
     this.pruneChecksNoneSince(all);
     if (reconcile) this.pruneEnqueued(all);
     const sessions: MergeSessionView[] = await Promise.all(
@@ -576,9 +626,13 @@ export class AutoMergeService {
     };
     this.waiting.set(
       repoPath,
-      sessions.flatMap((v) => {
+      sessions.flatMap((v): AutoMergeWait[] => {
         const code = mergeWaitReason(v, state);
-        return code ? [{ sessionId: v.id, code }] : [];
+        if (!code) return [];
+        if (code !== "protected_paths") return [{ sessionId: v.id, code }];
+        return [
+          { sessionId: v.id, code, files: (v.protectedFiles ?? []).slice(0, WAIT_FILES_MAX) },
+        ];
       }),
     );
     return state;

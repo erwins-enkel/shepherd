@@ -5080,7 +5080,7 @@ const appDeps: AppDeps = {
     tick: () => drain.tick(),
     pushedLandingGate: (repoPath, parent) => drain.pushedLandingGate(repoPath, parent),
   } satisfies Required<NonNullable<AppDeps["drain"]>>,
-  autoMerge: { snapshot: () => autoMerge.snapshot() },
+  autoMerge: { snapshot: () => autoMerge.snapshot(), onStatus: (id) => autoMerge.onStatus(id) },
   reviewFeedback,
   heavySlot,
   stopGate,

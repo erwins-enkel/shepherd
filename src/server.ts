@@ -53,6 +53,7 @@ import { localHealthIdentity } from "./local-health";
 import { clampBlock } from "./prompt-fit";
 import { isHerdrProtocolMismatch } from "./herdr-runtime";
 import type { PushRelayPrefs, RepoConfig, SessionStore, StoredPushSub } from "./store";
+import { defaultProtectedPaths } from "./protected-paths";
 import {
   parseReviewFeedbackBots,
   parseReviewFeedbackMode,
@@ -1408,7 +1409,11 @@ export interface AppDeps {
     "pendingAll" | "sendNow" | "dismiss" | "markAddressed"
   >;
   /** Full-auto merge train snapshot; absent in tests that don't exercise it. */
-  autoMerge?: { snapshot(): Promise<import("./automerge").AutoMergeStatus[]> };
+  autoMerge?: {
+    snapshot(): Promise<import("./automerge").AutoMergeStatus[]>;
+    /** Re-pump the session's repo train (#4587: after a protected-path sign-off). */
+    onStatus?(id: string): Promise<void>;
+  };
   /** Injectable `gh` CLI runner for the POST /api/projects remote step. Absent in
    *  production (createProject falls back to the real `gh` runner); tests inject a
    *  fake so the route's partial-success mapping can be exercised WITHOUT creating
@@ -4176,6 +4181,7 @@ const REPO_CFG_BOOL_FIELDS = [
   "pinned",
   "reviewFeedbackResolve",
   "postgresBypassRls",
+  "protectedPathsEnabled",
 ] as const;
 
 type RepoCfgBody = {
@@ -4220,6 +4226,8 @@ type RepoCfgBody = {
   previewStartScript?: unknown;
   previewStartCommand?: unknown;
   checkCommand?: unknown;
+  protectedPathsEnabled?: unknown;
+  protectedPaths?: unknown;
   previewOpenMode?: unknown;
   defaultTaskInstanceId?: unknown;
   reviewFeedbackMode?: unknown;
@@ -4260,6 +4268,7 @@ type RepoCfgScalars = {
   previewStartScript?: string | null;
   previewStartCommand?: string | null;
   checkCommand?: string | null;
+  protectedPaths?: string[] | null;
   previewOpenMode?: "ask" | "inline" | "tab";
   defaultTaskInstanceId?: string | null;
   reviewFeedbackMode?: ReviewFeedbackMode;
@@ -4307,6 +4316,31 @@ function parseCheckCommand(v: unknown): string | null | { error: string } {
   return out;
 }
 
+/** #4587: the protected-path list's bounds. */
+const PROTECTED_PATHS_MAX = 100;
+const PROTECTED_PATH_MAX_LEN = 200;
+
+/** One protected-path glob, or why it's refused. Mirrored by the UI's `checkProtectedPath`. */
+function protectedPathError(p: string): string | null {
+  if (p.length === 0 || p.length > PROTECTED_PATH_MAX_LEN)
+    return `each protectedPaths entry must be 1–${PROTECTED_PATH_MAX_LEN} characters`;
+  if (p.startsWith("/") || /[\0\n\r\\]/.test(p) || p.split("/").includes(".."))
+    return "protectedPaths entries are repo-relative globs (no leading /, no .., no backslash)";
+  return null;
+}
+
+/** #4587: the protected-path globs — null resets to the default list; entries trimmed, deduped. */
+function parseProtectedPaths(v: unknown): string[] | null | { error: string } {
+  if (v === null) return null;
+  if (!Array.isArray(v) || !v.every((x) => typeof x === "string"))
+    return { error: "protectedPaths must be an array of strings or null" };
+  const out = [...new Set(v.map((x: string) => x.trim()))];
+  if (out.length > PROTECTED_PATHS_MAX)
+    return { error: `protectedPaths takes at most ${PROTECTED_PATHS_MAX} entries` };
+  const bad = out.map(protectedPathError).find((e) => e !== null);
+  return bad ? { error: bad } : out;
+}
+
 function parseNullableString(v: unknown): string | null | { error: string } {
   if (v === null) return null;
   if (typeof v !== "string") return { error: "field must be a string or null" };
@@ -4340,6 +4374,7 @@ const REPO_CFG_SCALAR_PARSERS: readonly [keyof RepoCfgScalars, (v: unknown) => u
   ["previewStartScript", parseNullableString],
   ["previewStartCommand", parseNullableString],
   ["checkCommand", parseCheckCommand],
+  ["protectedPaths", parseProtectedPaths],
   ["previewOpenMode", parsePreviewOpenMode],
   [
     "defaultTaskInstanceId",
@@ -4415,6 +4450,8 @@ async function parseRepoConfigPatch(req: Request): Promise<
       previewStartScript?: string | null;
       previewStartCommand?: string | null;
       checkCommand?: string | null;
+      protectedPathsEnabled?: boolean;
+      protectedPaths?: string[] | null;
       previewOpenMode?: "ask" | "inline" | "tab";
       defaultTaskInstanceId?: string | null;
       reviewFeedbackMode?: ReviewFeedbackMode;
@@ -4461,6 +4498,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     previewStartScript,
     previewStartCommand,
     checkCommand,
+    protectedPaths,
     previewOpenMode,
     defaultTaskInstanceId,
     reviewFeedbackMode,
@@ -4476,7 +4514,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     return json(
       {
         error:
-          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, checkCommand, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
+          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
       },
       400,
     );
@@ -4524,6 +4562,8 @@ async function parseRepoConfigPatch(req: Request): Promise<
     previewStartScript,
     previewStartCommand,
     checkCommand,
+    protectedPathsEnabled: body.protectedPathsEnabled as boolean | undefined,
+    protectedPaths,
     previewOpenMode,
     defaultTaskInstanceId,
     reviewFeedbackMode,
@@ -5175,14 +5215,19 @@ async function handleSandboxTrustedRepos({
 }
 
 /** #3221: derived, read-only — the repo is on GitHub and no workflow runs on a PR head, so its
- *  PRs carry no checks. The automation pane warns next to `mergeWithoutCi`. */
-function withNoPrCi<T extends object>(
+ *  PRs carry no checks. The automation pane warns next to `mergeWithoutCi`. Also #4587's derived
+ *  `protectedPathsDefault`: the list the protected-path hold uses while none is stored. */
+function withNoPrCi<T extends Pick<RepoConfig, "checkCommand">>(
   deps: AppDeps,
   dir: string,
   view: T,
-): T & { noPrCi: boolean } {
+): T & { noPrCi: boolean; protectedPathsDefault: string[] } {
   const forge = deps.resolveForge?.(dir) ?? null;
-  return { ...view, noPrCi: !!forge && repoHasNoCiCached(forge.kind, dir) };
+  return {
+    ...view,
+    noPrCi: !!forge && repoHasNoCiCached(forge.kind, dir),
+    protectedPathsDefault: defaultProtectedPaths(view.checkCommand),
+  };
 }
 
 /**
@@ -16972,6 +17017,34 @@ async function handleSessionsAckManualSteps({ req, parts, deps }: Ctx): Promise<
   return json({ ok: true });
 }
 
+// POST /api/sessions/:id/signoff-protected-paths {headSha} (#4587): the operator signs off the
+// protected-path changes of the PR's CURRENT head — any other head is refused (409) so a sign-off
+// never covers a push the operator didn't see; a later head re-holds. Operator-only (not an agent
+// ingress leaf). Kicks the train so the PR lands on this pump.
+async function handleSessionsSignoffProtectedPaths({
+  req,
+  parts,
+  deps,
+}: Ctx): Promise<Response | null> {
+  if (!(parts[0] === "api" && parts[1] === "sessions" && parts[3] === "signoff-protected-paths"))
+    return null;
+  const id = parts[2];
+  if (!id || parts[4] || req.method !== "POST") return null;
+  if (!deps.store.get(id)) return json({ error: "session not found" }, 404);
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const headSha = boundedString(body.headSha, 64);
+  if (!headSha) return json({ error: "headSha must be a non-empty string" }, 400);
+  const git = deps.prCache?.snapshot()[id];
+  if (git?.state !== "open" || git.headSha !== headSha)
+    return json({ error: "headSha is not the PR's current head" }, 409);
+  deps.store.signOffProtectedPaths(id, headSha);
+  void deps.autoMerge
+    ?.onStatus?.(id)
+    .catch((err) => console.warn(`[automerge] pump after sign-off failed for ${id}:`, err));
+  return json({ ok: true });
+}
+
 // Validate + resolve everything needed to perform a land merge. Returns { error: Response } on any
 // failure (wrong body, missing row, wrong state, no forge, no branch, prStatus throw, not ready),
 // or the resolved targets on success. Extracted to keep handleEpicsCompletedLand below the
@@ -17232,6 +17305,7 @@ const ROUTE_HANDLERS = [
   handleEpicsHistory,
   handleEpicsCompletedAckMigrations,
   handleSessionsAckManualSteps,
+  handleSessionsSignoffProtectedPaths,
   handleManualSteps,
   handleEpicsCompletedLand,
   handleEpicsCompletedResolveConflicts,

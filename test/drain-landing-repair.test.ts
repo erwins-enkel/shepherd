@@ -103,6 +103,7 @@ function fakeForge(opts: {
     getIssue: async (): Promise<Issue | null> => null,
     listSubIssues: async (): Promise<SubIssueRef[]> => [],
     listBlockedBy: async () => [],
+    prChangedPaths: async () => ["src/a.ts"], // #4587: no protected path → auto-land proceeds
     latestFailedRunForPr: opts.latestFailedRunForPr ?? (async () => 42),
     rerunWorkflowRun: async (runId: number) => {
       rerunCalls.push(runId);

@@ -325,8 +325,9 @@ export async function squashMergeLocal(
 /** Local-only forge (#807, lightweight repo mode): drives a repo with local git
  *  only — no remote, no `gh`. Completion squash-merges the branch into its base
  *  locally. Deliberately implements only the GitForge methods that make sense
- *  without a host; every optional method is OMITTED so forge-only features
- *  (drain claims, epics, standalone critic, fork UI, deploy) self-disable. */
+ *  without a host; optional methods are OMITTED so forge-only features
+ *  (drain claims, epics, standalone critic, fork UI, deploy) self-disable — except
+ *  `prChangedPaths`, which the protected-path merge hold (#4587) needs. */
 export class LocalForge implements GitForge {
   readonly kind = "local" as const;
   readonly slug = null;
@@ -441,6 +442,25 @@ export class LocalForge implements GitForge {
       deployConfigured: false,
       mergeMethod: this.mergeMethod,
     };
+  }
+
+  /** #4587: the files the pseudo-PR changes against its base. `--no-renames` reports a rename as
+   *  delete + add, so a moved protected file still shows its old path. */
+  async prChangedPaths(prNumber: number): Promise<string[]> {
+    const row = this.store.getLocalPrByNumber(prNumber);
+    if (!row) throw new Error(`no local PR with number ${prNumber}`);
+    const out = await gitOrThrow(
+      row.repoPath,
+      [
+        "diff",
+        "--name-only",
+        "--no-renames",
+        "-z",
+        `refs/heads/${row.base}...refs/heads/${row.branch}`,
+      ],
+      GIT_TIMEOUT_MS,
+    );
+    return out.split("\0").filter((p) => p.length > 0);
   }
 
   /** Only `expectedHeadSha` of the `MergeInput` matters: a local squash-merge has no host to

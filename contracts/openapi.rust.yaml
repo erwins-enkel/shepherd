@@ -2018,6 +2018,11 @@ components:
           type: string
         code:
           $ref: "#/components/schemas/MergeWaitCode"
+        files:
+          type: array
+          items:
+            type: string
+          description: "`protected_paths` only (#4587): the protected files the PR touches (at most 50); empty when its changed files could not be listed."
     MergeWaitCode:
       type: string
     LimitWindow:
@@ -5780,6 +5785,12 @@ components:
           type: integer
           nullable: true
           description: When the operator acknowledged `migrationPaths`; null until then.
+        protectedPaths:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: "#4587: protected files that hold the landing PR's auto-land (land it by hand); an empty array means its changed files could not be listed. Null when not held."
         landingRebasePauseReason:
           type: string
           nullable: true
@@ -11084,6 +11095,11 @@ components:
         noPrCi:
           type: boolean
           description: "Derived, read-only (responses only): the repo is on GitHub and none of its workflows runs on pull requests, so its PRs carry no checks."
+        protectedPathsDefault:
+          type: array
+          items:
+            type: string
+          description: "Derived, read-only (responses only, #4587): the protected-path list in force while `protectedPaths` is null — the default globs plus the stop-gate check command's script when it names a repo file."
         epicStacksEnabled:
           type: boolean
         labelDrainAlongsideEpics:
@@ -11182,6 +11198,18 @@ components:
           nullable: true
           maxLength: 2000
           description: "Stop gate (#4583): the check an unattended (autopilot) Claude session must pass before it may stop. Trimmed; empty or null clears it, and the gate then falls back to the worktree's scripts/check.sh when present. Machine-local, never written to the repo config file."
+        protectedPathsEnabled:
+          type: boolean
+          description: "Protected-path merge hold (#4587): the merge train holds a PR that touches a protected path until the operator signs off its current head, and the epic landing PR is not auto-landed. On by default. Machine-local, never written to the repo config file."
+        protectedPaths:
+          type: array
+          nullable: true
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          description: Protected-path globs (#4587; `**` and `*`, repo-relative). Null = the default list (`protectedPathsDefault`). Entries are trimmed and deduped; no leading `/`, `..` or backslash.
         defaultTaskInstanceId:
           type: string
           nullable: true
@@ -11495,6 +11523,18 @@ components:
           nullable: true
           maxLength: 2000
           description: "Stop gate (#4583): the check an unattended (autopilot) Claude session must pass before it may stop. Trimmed; empty or null clears it, and the gate then falls back to the worktree's scripts/check.sh when present. Machine-local, never written to the repo config file."
+        protectedPathsEnabled:
+          type: boolean
+          description: "Protected-path merge hold (#4587): the merge train holds a PR that touches a protected path until the operator signs off its current head, and the epic landing PR is not auto-landed. On by default. Machine-local, never written to the repo config file."
+        protectedPaths:
+          type: array
+          nullable: true
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          description: Protected-path globs (#4587; `**` and `*`, repo-relative). Null = the default list (`protectedPathsDefault`). Entries are trimmed and deduped; no leading `/`, `..` or backslash.
         defaultTaskInstanceId:
           type: string
           nullable: true
@@ -12894,6 +12934,18 @@ components:
           nullable: true
           maxLength: 2000
           description: "Stop gate (#4583): the check an unattended (autopilot) Claude session must pass before it may stop. Trimmed; empty or null clears it, and the gate then falls back to the worktree's scripts/check.sh when present. Machine-local, never written to the repo config file."
+        protectedPathsEnabled:
+          type: boolean
+          description: "Protected-path merge hold (#4587): the merge train holds a PR that touches a protected path until the operator signs off its current head, and the epic landing PR is not auto-landed. On by default. Machine-local, never written to the repo config file."
+        protectedPaths:
+          type: array
+          nullable: true
+          maxItems: 100
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+          description: Protected-path globs (#4587; `**` and `*`, repo-relative). Null = the default list (`protectedPathsDefault`). Entries are trimmed and deduped; no leading `/`, `..` or backslash.
         defaultTaskInstanceId:
           type: string
           nullable: true
@@ -17681,6 +17733,57 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/signoff-protected-paths:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: signoffProtectedPaths
+      description: "#4587: sign off the protected-path changes of the session PR's current head, clearing the merge train's `protected_paths` hold for that head only. Operator-only."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - headSha
+              properties:
+                headSha:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "400":
+          description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The head is not the PR's current head (or there is no open PR).
           content:
             application/json:
               schema:

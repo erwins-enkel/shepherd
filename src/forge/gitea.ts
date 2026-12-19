@@ -20,7 +20,7 @@ import type {
   WorkflowJob,
   WorkflowRun,
 } from "./types";
-import { EmptyDiffError, issueStateField, issueUpdatedAtField } from "./types";
+import { EmptyDiffError, changedFilePaths, issueStateField, issueUpdatedAtField } from "./types";
 import { bodyWithIssueLink } from "./issue-link";
 
 interface GiteaPr {
@@ -63,6 +63,11 @@ function isGiteaNoChanges(text: string): boolean {
     text.includes("has no changes")
   );
 }
+
+/** #4587: PR-files page size and page cap (3000 files, GitHub's cap too). */
+const GITEA_FILES_PAGE = 50;
+const GITEA_FILES_MAX_PAGES = 60;
+type GiteaChangedFile = { filename?: string | null; previous_filename?: string | null };
 
 /** Gitea/Forgejo forge driven through the /api/v1 REST API (API-compatible). */
 export class GiteaForge implements GitForge {
@@ -536,6 +541,21 @@ export class GiteaForge implements GitForge {
       body: o.body,
     })) as { number: number; html_url: string };
     return { number: issue.number, url: issue.html_url };
+  }
+
+  /** #4587: the PR's changed files (a rename's old path too), paged. Throws past
+   *  {@link GITEA_FILES_MAX_PAGES} pages so the protected-path hold fails closed. */
+  async prChangedPaths(prNumber: number): Promise<string[]> {
+    const files: GiteaChangedFile[] = [];
+    for (let page = 1; page <= GITEA_FILES_MAX_PAGES; page++) {
+      const batch = (await this.req(
+        "GET",
+        `/api/v1/repos/${this.slug}/pulls/${prNumber}/files?page=${page}&limit=${GITEA_FILES_PAGE}`,
+      )) as GiteaChangedFile[] | null;
+      files.push(...(batch ?? []));
+      if ((batch?.length ?? 0) < GITEA_FILES_PAGE) return changedFilePaths(files);
+    }
+    throw new Error(`pr#${prNumber} lists more than ${GITEA_FILES_MAX_PAGES} pages of files`);
   }
 
   async merge(prNumber: number, o: MergeInput): Promise<void> {

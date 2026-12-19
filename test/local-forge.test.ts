@@ -532,3 +532,25 @@ test("parseWorktrees: absent annotations default to false", () => {
   expect(wts).toHaveLength(1);
   expect(wts[0]).toMatchObject({ locked: false, bare: false, prunable: false, detached: false });
 });
+
+test("prChangedPaths lists the pseudo-PR's files, a rename's old path included (#4587)", async () => {
+  const repo = mkRepo();
+  try {
+    git(repo, "checkout", "-q", "-b", "feature/p");
+    git(repo, "mv", "a.txt", "moved.txt");
+    writeFileSync(join(repo, "new.txt"), "n\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "move");
+    git(repo, "checkout", "-q", "main");
+    const forge = new LocalForge(repo, new SessionStore(":memory:"));
+    const opened = await forge.openPr({ head: "feature/p", base: "main", title: "t", body: "b" });
+    expect((await forge.prChangedPaths(opened.number!)).sort()).toEqual([
+      "a.txt",
+      "moved.txt",
+      "new.txt",
+    ]);
+    await expect(forge.prChangedPaths(999)).rejects.toThrow();
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

@@ -1526,6 +1526,149 @@ test("migrations: a new head re-probes", async () => {
   expect(paths.mock.calls.length).toBe(2);
 });
 
+// ── #4587: protected-path hold — every train PR, cleared by a sign-off on the current head ────
+
+interface ProtOpts {
+  prChangedPaths?: ((n: number) => Promise<string[]>) | null;
+  cfg?: Record<string, unknown>;
+  signoff?: () => string | null;
+  head?: () => string;
+  session?: any;
+}
+
+function protDeps(o: ProtOpts = {}) {
+  const session = baseSession(o.session ?? {});
+  const merge = mock<(pr: number, o: any) => Promise<void>>(async () => {});
+  const emitStatus = mock(() => {});
+  const forge: any = {
+    kind: "github",
+    mergeMethod: "squash",
+    merge,
+    closeIssue: mock(async () => {}),
+    defaultBranch: async () => "main",
+  };
+  if (o.prChangedPaths !== null)
+    forge.prChangedPaths =
+      o.prChangedPaths ?? (async () => [".github/workflows/ci.yml", "src/a.ts"]);
+  const base = deps();
+  const d = deps({
+    store: {
+      ...base.store,
+      get: () => session as any,
+      list: () => [session as any],
+      getRepoConfig: () =>
+        ({
+          autoMergeEnabled: true,
+          criticEnabled: false,
+          autopilotEnabled: true,
+          protectedPathsEnabled: true,
+          protectedPaths: null,
+          checkCommand: null,
+          ...o.cfg,
+        }) as any,
+      protectedPathsSignoff: o.signoff ?? (() => null),
+    } as any,
+    resolveForge: () => forge,
+    emitStatus,
+    prCache: {
+      snapshot: () => ({
+        s1: {
+          state: "open",
+          checks: "success",
+          mergeable: true,
+          number: 7,
+          headSha: o.head?.() ?? "h1",
+        },
+      }),
+    } as any,
+  });
+  return { d, merge, emitStatus };
+}
+
+test("protected_paths: a PR touching .github/** holds, names the file, never merges", async () => {
+  const { d, merge, emitStatus } = protDeps();
+  await new AutoMergeService(d).pump("/r");
+  expect(merge.mock.calls.length).toBe(0);
+  const last = (emitStatus as any).mock.calls.at(-1)[0];
+  expect(last).toMatchObject({ state: "protected_paths", detail: "TASK-01", sessionId: "s1" });
+  expect(last.waiting).toEqual([
+    { sessionId: "s1", code: "protected_paths", files: [".github/workflows/ci.yml"] },
+  ]);
+});
+
+test("protected_paths: no protected file → merges; hold off → merges without probing", async () => {
+  const clean = protDeps({ prChangedPaths: async () => ["src/a.ts"] });
+  await new AutoMergeService(clean.d).pump("/r");
+  expect(clean.merge.mock.calls.length).toBe(1);
+  const paths = mock(async () => [".github/ci.yml"]);
+  const off = protDeps({ prChangedPaths: paths, cfg: { protectedPathsEnabled: false } });
+  await new AutoMergeService(off.d).pump("/r");
+  expect(off.merge.mock.calls.length).toBe(1);
+  expect(paths.mock.calls.length).toBe(0);
+});
+
+test("protected_paths: a custom list is honored (default globs no longer apply)", async () => {
+  const { d, merge, emitStatus } = protDeps({
+    prChangedPaths: async () => [".github/ci.yml", "infra/main.tf"],
+    cfg: { protectedPaths: ["infra/**"] },
+  });
+  await new AutoMergeService(d).pump("/r");
+  expect(merge.mock.calls.length).toBe(0);
+  expect((emitStatus as any).mock.calls.at(-1)[0].waiting[0].files).toEqual(["infra/main.tf"]);
+});
+
+test("protected_paths: sign-off for the current head merges, bound to that head", async () => {
+  const { d, merge } = protDeps({ signoff: () => "h1" });
+  await new AutoMergeService(d).pump("/r");
+  expect(merge.mock.calls.length).toBe(1);
+  expect(merge.mock.calls[0]![1]).toMatchObject({ expectedHeadSha: "h1" });
+});
+
+test("protected_paths: a new head still touching protected paths is held again", async () => {
+  const { d, merge, emitStatus } = protDeps({ signoff: () => "h1", head: () => "h2" });
+  await new AutoMergeService(d).pump("/r");
+  expect(merge.mock.calls.length).toBe(0);
+  expect(statesOf(emitStatus)).toContain("protected_paths");
+});
+
+test("protected_paths: a failed read holds (files []), spends no merge budget, retries next pump", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  let fail = true;
+  const paths = mock(async () => {
+    if (fail) throw new Error("gh down");
+    return ["src/a.ts"];
+  });
+  const { d, merge, emitStatus } = protDeps({ prChangedPaths: paths });
+  const svc = new AutoMergeService(d);
+  for (let i = 0; i < 5; i++) await svc.pump("/r");
+  expect(merge.mock.calls.length).toBe(0);
+  expect((emitStatus as any).mock.calls.at(-1)[0].waiting).toEqual([
+    { sessionId: "s1", code: "protected_paths", files: [] },
+  ]);
+  expect(statesOf(emitStatus)).not.toContain("merge_error");
+  fail = false;
+  await svc.pump("/r");
+  warn.mockRestore();
+  expect(paths.mock.calls.length).toBe(6); // failures were never cached
+  expect(merge.mock.calls.length).toBe(1); // no backoff: lands on the first clean read
+});
+
+test("protected_paths: forge without prChangedPaths → held (fail closed)", async () => {
+  const { d, merge, emitStatus } = protDeps({ prChangedPaths: null });
+  await new AutoMergeService(d).pump("/r");
+  expect(merge.mock.calls.length).toBe(0);
+  expect(statesOf(emitStatus)).toContain("protected_paths");
+});
+
+test("protected_paths: one read per head, shared with the migrations probe", async () => {
+  const paths = mock(async () => ["src/a.ts"]);
+  const { d } = protDeps({ prChangedPaths: paths, session: { incrementalEpicParent: 100 } });
+  const svc = new AutoMergeService(d);
+  await svc.snapshot();
+  await svc.snapshot();
+  expect(paths.mock.calls.length).toBe(1);
+});
+
 // ── #3197: an incremental epic's stack (trunk = main) is landed bottom-up by the train ─────────
 
 interface LayerOpts {

@@ -27,7 +27,7 @@ export const MIGRATION_GLOBS: readonly string[] = [
 
 /** Compile one glob to an anchored RegExp. Supports the only two wildcards we use:
  *  `**` (any chars incl. `/`) and `*` (any chars except `/`). Every other char is literal. */
-function globToRegExp(glob: string): RegExp {
+export function globToRegExp(glob: string): RegExp {
   let re = "";
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i]!;

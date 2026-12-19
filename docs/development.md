@@ -42,6 +42,34 @@ bun run build         # production SPA build
 Prettier + ESLint run on commit via husky + lint-staged. After UI changes, rebuild `ui/build` and
 restart the core (it serves the SPA statically).
 
+### Fast check (`scripts/check.sh`)
+
+`scripts/check.sh` is the one fast entry point for the lint, type and build checks. Humans
+run it, and an unattended session's stop gate falls back to it when the repo sets no check
+command. It runs no tests: run the affected test files explicitly.
+
+- **Delta by default:** it checks every file the working tree changes since its merge base
+  with `origin/main`, committed or not, plus untracked files. Prettier and ESLint see only
+  those files. A docs-only delta skips the type/build lanes. A `src/`, `test/`, `deploy/`,
+  `ci/`, `examples/` or `native/` change runs root `tsc`, a `ui/` change runs the UI lane and an
+  `extension/` change runs the extension lane. A shared file (lockfile, tsconfig, `scripts/`, …)
+  or an unknown path runs all three. A root change that breaks a `ui/` import of root code is
+  left to CI.
+- **`--all`:** checks the whole repo, like the hook without `origin/main`.
+- **Output:** success prints one line. On failure it exits 1, and stderr ends with
+  `✗ check failed: <lane> › <step>` followed by the last 60 lines of that step's output. Full
+  logs are in `.test-logs/check-*.log`.
+- **Membrane-safe:** it fetches nothing and writes only the worktree and `TMPDIR`, so it runs in
+  a standard-tier membrane. That is why it leaves out the pre-push hook's fallow audit
+  (`bunx fallow@2.100.0` downloads the tool) and sets `SHEPHERD_CHECK_NO_FETCH=1` so the gate
+  scripts skip `git fetch`.
+
+**Relation to the pre-push hook.** `check.sh` runs `bun scripts/pre-push.ts --check`, so the
+hook's lane list (`buildLanes`) stays the only step list. The hook still runs every code lane on
+any code change, then fallow. **CI keeps its own steps** and doesn't call `check.sh`: it checks
+the whole repo in parallel jobs, with per-step annotations, cache restore, fallow and the full
+test suites, which one opaque script would hide.
+
 ### Silent swallows (`shepherd/no-silent-catch`)
 
 Server code (`src/`, non-test) fails closed. The lint rule rejects an empty or comment-only

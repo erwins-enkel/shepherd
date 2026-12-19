@@ -47,8 +47,9 @@ function git(args) {
   return { ok: r.status === 0, out: (r.stdout ?? "").trim() };
 }
 
-// Make sure we actually have the base to diff against (CI shallow-clones).
-git(["fetch", "--quiet", "origin", "main"]);
+// Make sure we actually have the base to diff against (CI shallow-clones). scripts/check.sh
+// sets SHEPHERD_CHECK_NO_FETCH: it runs offline and writes only the worktree.
+if (!process.env.SHEPHERD_CHECK_NO_FETCH) git(["fetch", "--quiet", "origin", "main"]);
 
 // Fail CLOSED if the base can't be resolved — a missing ref must not yield an
 // empty added-file list and a silent pass.

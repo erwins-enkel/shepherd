@@ -1,12 +1,15 @@
 import { test, expect } from "bun:test";
 import {
+  affectedCodeLanes,
   buildLanes,
   computeConcurrency,
+  formatFailure,
   isEslintFile,
   isSafePath,
   plannedLaneCount,
   routeEslintFiles,
   runLanes,
+  tailLines,
   withFileArgs,
   type LaneHandle,
   type LaneSpec,
@@ -143,6 +146,61 @@ test("buildLanes: code changes keep type checks, i18n checks and builds", () => 
       "build",
     ]);
   }
+});
+
+// ── Check mode (scripts/check.sh) ────────────────────────────────────────────
+
+const lanesOf = (l: { tsc: boolean; ui: boolean; ext: boolean }): string[] =>
+  (["tsc", "ui", "ext"] as const).filter((k) => l[k]);
+
+test("affectedCodeLanes: maps each package to its own lane, fails open on globals", () => {
+  const cases: [string[], string[]][] = [
+    [["docs/a.md", "README.md"], []],
+    [["ui/src/lib/x.ts"], ["ui"]],
+    [["src/server.ts"], ["tsc"]],
+    [["test/a.test.ts", "deploy/x.ts"], ["tsc"]],
+    [["native/scripts/gen-strings.ts"], ["tsc"]],
+    [["extension/src/a.ts"], ["ext"]],
+    [["cli/src/main.rs"], []],
+    [["site/src/index.astro", "docs-site/x.md"], []],
+    [
+      ["ui/src/a.svelte", "src/b.ts"],
+      ["tsc", "ui"],
+    ],
+    [["package.json"], ["tsc", "ui", "ext"]],
+    [["scripts/pre-push.ts"], ["tsc", "ui", "ext"]],
+    [["ui/tsconfig.json"], ["tsc", "ui", "ext"]],
+    [["shared/artifact-url.ts"], ["tsc", "ui", "ext"]],
+    [[], ["tsc", "ui", "ext"]],
+  ];
+  for (const [files, want] of cases) expect(lanesOf(affectedCodeLanes(files))).toEqual(want);
+});
+
+test("buildLanes: codeLanes selects code lanes individually", () => {
+  const lanes = buildLanes("/repo", {
+    delta: true,
+    changed: ["ui/src/a.ts"],
+    codeChecks: true,
+    codeLanes: { tsc: false, ui: true, ext: false },
+  });
+  expect(lanes.map((l) => l.name)).toEqual(["gates", "prettier", "eslint", "ui"]);
+});
+
+test("tailLines: keeps the last n lines, ignoring a trailing newline", () => {
+  expect(tailLines("a\nb\nc\n", 2)).toBe("b\nc");
+  expect(tailLines("a\nb", 10)).toBe("a\nb");
+});
+
+test("formatFailure: names the failing step, then ends with its output tail", () => {
+  const fail = formatFailure(
+    { name: "tsc", status: "FAIL", durationMs: 1000, failedStep: "root typecheck" },
+    "error TS2322",
+  );
+  expect(fail.startsWith("✗ check failed: tsc › root typecheck\n")).toBe(true);
+  expect(fail.endsWith("error TS2322\n")).toBe(true);
+  const timeout = formatFailure({ name: "ui", status: "TIMEOUT", durationMs: 2500 }, "tail");
+  expect(timeout.startsWith("✗ check timed out: ui after 2.5s\n")).toBe(true);
+  expect(timeout.endsWith("tail\n")).toBe(true);
 });
 
 // ── Scheduler lifecycle (injected fakes — no real processes) ─────────────────

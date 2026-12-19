@@ -20,3 +20,9 @@ export function formatOutputs(r: Classification): string;
 
 /** Every path HEAD changes since its merge base with `base` (deletes included, no renames). */
 export function changedPaths(base: string): string[];
+
+/** A path that changes how any package builds, lints or tests (lockfiles, configs, scripts/, …). */
+export function isGlobal(file: string): boolean;
+
+/** docs/** or a top-level .md — the only paths that never need code checks. */
+export function isDocs(file: string): boolean;

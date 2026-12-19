@@ -13,13 +13,24 @@
  * • local Bun below package.json engines.bun aborts the push (#2916).
  *
  * `.husky/pre-push` scrubs git's local-env-vars before executing this script.
+ *
+ * `--check [--all]` is `scripts/check.sh` (#4582): the same lanes, scoped per package, quiet,
+ * offline (no fallow, no `git fetch`). See `checkMain` and docs/development.md.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { availableParallelism, cpus } from "node:os";
 import { join } from "node:path";
 import { checkCurrentBun } from "./check-bun-version";
-import { changedPaths, classify } from "./ci-changes.mjs";
+import { changedPaths, classify, isDocs, isGlobal } from "./ci-changes.mjs";
 
 // ── Pure helpers (unit-tested in test/pre-push.test.ts) ──────────────────────
 
@@ -225,10 +236,16 @@ function killAllProcessGroups(): void {
   }
 }
 
-function makeStarter(logDir: string, stamp: string): (lane: LaneSpec) => LaneHandle {
+function makeStarter(
+  logDir: string,
+  stamp: string,
+  prefix = "prepush",
+): (lane: LaneSpec) => LaneHandle {
   return (lane) => {
-    const logPath = join(logDir, `prepush-${lane.name}-${stamp}.log`);
+    const logPath = join(logDir, `${prefix}-${lane.name}-${stamp}.log`);
     const log = createWriteStream(logPath);
+    // Resolve only once the log is flushed, so a caller reading its tail sees all of it.
+    const closeLog = () => new Promise<void>((resolve) => log.end(resolve));
     let killed = false;
     let current: ReturnType<typeof spawn> | null = null;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
@@ -236,7 +253,7 @@ function makeStarter(logDir: string, stamp: string): (lane: LaneSpec) => LaneHan
     const done: Promise<StepResult> = (async () => {
       for (const step of lane.steps) {
         if (killed) {
-          log.end();
+          await closeLog();
           return { ok: false, logPath };
         }
         log.write(`\n▶ ${lane.name}: ${step.label}\n   $ ${step.cmd} ${step.args.join(" ")}\n`);
@@ -268,11 +285,11 @@ function makeStarter(logDir: string, stamp: string): (lane: LaneSpec) => LaneHan
         });
         current = null;
         if (code !== 0) {
-          log.end();
+          await closeLog();
           return { ok: false, logPath, failedStep: step.label };
         }
       }
-      log.end();
+      await closeLog();
       return { ok: true, logPath };
     })();
 
@@ -343,6 +360,71 @@ function needsCodeChecks(delta: boolean): boolean {
   }
 }
 
+// ── Check mode: affected packages + failure report (pure) ────────────────────
+
+/** Which code lanes (tsc/ui/ext) a check run includes. */
+export interface CodeLanes {
+  tsc: boolean;
+  ui: boolean;
+  ext: boolean;
+}
+
+function allCodeLanes(on: boolean): CodeLanes {
+  return { tsc: on, ui: on, ext: on };
+}
+
+/** Paths root `tsc --noEmit` checks (root tsconfig excludes only ui/extension/site/docs-site). */
+const ROOT_TSC_PREFIXES = ["src/", "test/", "deploy/", "ci/", "examples/", "native/"];
+/** Areas with no lane here: no root-tsc TypeScript, and their own CI checks. */
+const NO_LANE_PREFIXES = ["cli/", "site/", "docs-site/"];
+
+const underAny = (f: string, prefixes: string[]) => prefixes.some((p) => f.startsWith(p));
+
+/** A code path this lane map doesn't know: fail open and run every code lane. */
+function isUnmappedCode(f: string): boolean {
+  if (isDocs(f) || f.startsWith("ui/") || f.startsWith("extension/")) return false;
+  return !underAny(f, ROOT_TSC_PREFIXES) && !underAny(f, NO_LANE_PREFIXES);
+}
+
+/**
+ * The code lanes `scripts/check.sh` runs for a change set (#4582). Docs-only (by CI's own
+ * `classify`) → none. An empty list, a global file (lockfile, tsconfig, scripts/, …) or a path
+ * outside the known areas → all (fail open). Otherwise each package maps to its own lane.
+ * Residual: a root `src/` change that breaks a `ui/` import of root code needs CI to catch it.
+ */
+export function affectedCodeLanes(files: string[]): CodeLanes {
+  if (!classify(files, { event: "pull_request" }).test) return allCodeLanes(false);
+  if (files.length === 0 || files.some((f) => isGlobal(f) || isUnmappedCode(f))) {
+    return allCodeLanes(true);
+  }
+  return {
+    tsc: files.some((f) => underAny(f, ROOT_TSC_PREFIXES)),
+    ui: files.some((f) => f.startsWith("ui/")),
+    ext: files.some((f) => f.startsWith("extension/")),
+  };
+}
+
+/** The last `n` lines of `text` (a trailing newline doesn't count as an empty line). */
+export function tailLines(text: string, n: number): string {
+  const lines = text.replace(/\n+$/, "").split("\n");
+  return lines.slice(-n).join("\n");
+}
+
+/** Lines of lane-log output `scripts/check.sh` puts on stderr for a failed lane. */
+const FAILURE_TAIL_LINES = 60;
+
+/**
+ * The stderr block for one failed or timed-out lane: the failing step's name, then the
+ * tail of its log. A lane stops at its first failing step, so the tail is that step's output.
+ */
+export function formatFailure(o: LaneOutcome, tail: string): string {
+  const head =
+    o.status === "TIMEOUT"
+      ? `✗ check timed out: ${o.name} after ${(o.durationMs / 1000).toFixed(1)}s`
+      : `✗ check failed: ${o.name} › ${o.failedStep ?? "(unknown step)"}`;
+  return `${head}\n--- last ${FAILURE_TAIL_LINES} lines ---\n${tail}\n`;
+}
+
 // ── Lane assembly + main ──────────────────────────────────────────────────────
 
 /**
@@ -369,12 +451,15 @@ export function buildLanes(
     delta: boolean;
     changed: string[];
     codeChecks: boolean;
+    /** Per-lane selection (check mode); when set it replaces `codeChecks` for tsc/ui/ext. */
+    codeLanes?: CodeLanes;
     laneTimeoutOverride?: number;
   },
 ): LaneSpec[] {
   const ui = join(repoRoot, "ui");
   const ext = join(repoRoot, "extension");
   const t = (def: number) => opts.laneTimeoutOverride ?? def;
+  const code = opts.codeLanes ?? allCodeLanes(opts.codeChecks);
 
   const lanes: LaneSpec[] = [];
 
@@ -553,14 +638,16 @@ export function buildLanes(
     });
   }
 
-  // Code checks are dropped on a docs-only delta (`needsCodeChecks`).
-  if (opts.codeChecks) {
+  // Code checks are dropped on a docs-only delta (`needsCodeChecks`), or per lane in check mode.
+  if (code.tsc) {
     lanes.push({
       name: "tsc",
       timeoutMs: t(300_000),
       steps: [{ label: "root typecheck", cmd: "bun", args: ["run", "typecheck"], cwd: repoRoot }],
     });
+  }
 
+  if (code.ui) {
     // ui — serial WITHIN the lane: check/build each run paraglide+svelte-kit
     // codegen, which races on .svelte-kit/ + src/lib/paraglide/ if run concurrently.
     lanes.push({
@@ -580,7 +667,7 @@ export function buildLanes(
     });
   }
 
-  if (opts.codeChecks) {
+  if (code.ext) {
     lanes.push({
       name: "ext",
       timeoutMs: t(300_000),
@@ -607,19 +694,25 @@ function pruneLogs(logDir: string, keep = 20): void {
   }
 }
 
-async function main(): Promise<void> {
-  // When the push is killed externally (the agent-timeout this PR targets), reap the
-  // detached lane process groups so they don't orphan and keep running. 130 = "killed
-  // by signal" exit convention; git aborts the push on any non-zero hook exit.
+/**
+ * When the run is killed externally (an agent timeout, the stop gate's hook timeout), reap
+ * the detached lane process groups so they don't orphan and keep running. 130 = "killed
+ * by signal" exit convention; git aborts the push on any non-zero hook exit.
+ */
+function installSignalTrap(label: string): void {
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
     process.on(sig, () => {
       console.error(
-        `\n✗ pre-push: received ${sig} — killing ${liveProcessGroups.size} live lane group(s)`,
+        `\n✗ ${label}: received ${sig} — killing ${liveProcessGroups.size} live lane group(s)`,
       );
       killAllProcessGroups();
       process.exit(130);
     });
   }
+}
+
+async function main(): Promise<void> {
+  installSignalTrap("pre-push");
 
   const repoRoot = process.cwd();
 
@@ -718,9 +811,121 @@ async function main(): Promise<void> {
   );
 }
 
+// ── Check mode (`scripts/check.sh` → `pre-push.ts --check`, #4582) ─────────────
+
+/** NUL-separated git path output as a list; null when git fails. */
+function gitPaths(args: string[]): string[] | null {
+  const r = git([...args, "-z"]);
+  return r.ok ? r.out.split("\0").filter(Boolean) : null;
+}
+
+/**
+ * The check delta: everything the WORKING TREE changes vs the origin/main merge base,
+ * committed or not, plus untracked files (the stop gate runs before the agent commits).
+ * `all` (deletes included, no renames) feeds `affectedCodeLanes`; `lint` keeps paths that
+ * still exist. null → no base or a git failure: the caller falls back to full-repo mode.
+ */
+function checkDelta(repoRoot: string): { lint: string[]; all: string[] } | null {
+  if (!hasOriginMain()) return null;
+  const base = git(["merge-base", "origin/main", "HEAD"]);
+  if (!base.ok || !base.out) return null;
+  const untracked = gitPaths(["ls-files", "--others", "--exclude-standard"]);
+  const all = gitPaths(["diff", "--name-only", "--no-renames", base.out]);
+  const kept = gitPaths(["diff", "--name-only", "--no-renames", "--diff-filter=ACM", base.out]);
+  if (!untracked || !all || !kept) return null;
+  const lint = [...new Set([...kept, ...untracked])].filter(
+    (f) => isSafePath(f) && existsSync(join(repoRoot, f)),
+  );
+  return { lint, all: [...new Set([...all, ...untracked])] };
+}
+
+/** Lanes for a check run plus a short scope label for the success line. */
+function checkLanes(repoRoot: string, full: boolean): { lanes: LaneSpec[]; scope: string } {
+  const laneTimeoutOverride = Number(process.env.SHEPHERD_PREPUSH_LANE_TIMEOUT_MS) || undefined;
+  const delta = full ? null : checkDelta(repoRoot);
+  if (!delta) {
+    const lanes = buildLanes(repoRoot, {
+      delta: false,
+      changed: [],
+      codeChecks: true,
+      laneTimeoutOverride,
+    });
+    return { lanes, scope: full ? "full repo" : "full repo (no origin/main)" };
+  }
+  const lanes = buildLanes(repoRoot, {
+    delta: true,
+    changed: delta.lint,
+    codeChecks: true,
+    codeLanes: affectedCodeLanes(delta.all),
+    laneTimeoutOverride,
+  });
+  return { lanes, scope: `${delta.all.length} changed files` };
+}
+
+function readTail(logPath: string | undefined): string {
+  if (!logPath) return "(no log)";
+  try {
+    return tailLines(readFileSync(logPath, "utf8"), FAILURE_TAIL_LINES);
+  } catch {
+    return `(log unreadable: ${logPath})`;
+  }
+}
+
+/**
+ * `scripts/check.sh [--all]`: the same lanes as the hook, quiet. Success → one stdout line.
+ * Failure → per failed lane, the step name and its log tail on stderr; exit 1. No fallow
+ * (a `bunx` download) and no `git fetch`, so it runs offline inside the membrane.
+ */
+async function checkMain(args: string[]): Promise<void> {
+  const unknown = args.filter((a) => a !== "--all");
+  if (unknown.length) {
+    console.error(`usage: scripts/check.sh [--all]  (unknown argument: ${unknown.join(" ")})`);
+    process.exit(2);
+  }
+  installSignalTrap("check");
+  const repoRoot = process.cwd();
+  const bunCheck = checkCurrentBun(repoRoot);
+  if (!bunCheck.ok && !["1", "true"].includes(process.env.SHEPHERD_SKIP_BUN_VERSION_CHECK ?? "")) {
+    const o: LaneOutcome = {
+      name: "setup",
+      status: "FAIL",
+      durationMs: 0,
+      failedStep: "bun version",
+    };
+    process.stderr.write(formatFailure(o, bunCheck.message));
+    process.exit(1);
+  }
+  // Read by the gate scripts that would otherwise `git fetch` (network + git-store writes).
+  process.env.SHEPHERD_CHECK_NO_FETCH = "1";
+
+  const { lanes, scope } = checkLanes(repoRoot, args.includes("--all"));
+  const logDir = join(repoRoot, ".test-logs");
+  mkdirSync(logDir, { recursive: true });
+  pruneLogs(logDir);
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const cores = (availableParallelism?.() ?? cpus().length) || 4;
+  const laneOverride = Number(process.env.SHEPHERD_PREPUSH_LANES) || undefined;
+  const { laneCap } = computeConcurrency(cores, lanes.length, laneOverride);
+
+  const t0 = Date.now();
+  const { outcomes } = await runLanes(lanes, {
+    laneCap,
+    start: makeStarter(logDir, stamp, "check"),
+  });
+  const failed = outcomes.filter((o) => o.status !== "PASS");
+  if (failed.length) {
+    for (const o of failed) process.stderr.write(formatFailure(o, readTail(o.logPath)));
+    process.exit(1);
+  }
+  const secs = ((Date.now() - t0) / 1000).toFixed(1);
+  console.log(`✓ check passed: ${lanes.map((l) => l.name).join(", ")} · ${scope} · ${secs}s`);
+}
+
 if (import.meta.main) {
-  main().catch((e) => {
-    console.error("✗ pre-push orchestrator crashed:", e);
+  const argv = process.argv.slice(2);
+  const check = argv[0] === "--check";
+  (check ? checkMain(argv.slice(1)) : main()).catch((e) => {
+    console.error(`✗ ${check ? "check" : "pre-push"} orchestrator crashed:`, e);
     process.exit(1);
   });
 }

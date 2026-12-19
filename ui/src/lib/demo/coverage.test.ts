@@ -282,6 +282,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/sessions/:p/worktree", `/api/sessions/${PROBE}/worktree`),
   get("/api/sessions/:p/usage", `/api/sessions/${PROBE}/usage`),
   get("/api/sessions/:p/leftovers", `/api/sessions/${PROBE}/leftovers`),
+  get("/api/sessions/:p/lasting-constraints", `/api/sessions/${PROBE}/lasting-constraints`),
   get("/api/sessions/:p/queue", `/api/sessions/${PROBE}/queue`),
   get("/api/sessions/:p/plan", `/api/sessions/${PROBE}/plan`),
 
@@ -403,6 +404,8 @@ const DELIBERATE_TAIL: Readonly<Record<string, readonly string[]>> = {
   "session reads with no seeded subject": [
     "/api/sessions/:p/amendments",
     "/api/sessions/:p/amendments/:p",
+    // Removing a lasting steer (#4590): the demo seeds none, so no remove button shows.
+    "/api/sessions/:p/lasting-constraints/:p",
     "/api/sessions/:p/diff/annotations",
     "/api/sessions/:p/epic-draft",
     "/api/sessions/:p/git/reviewers",

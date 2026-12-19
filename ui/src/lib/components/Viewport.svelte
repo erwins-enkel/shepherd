@@ -76,6 +76,8 @@
   import ChatView from "#lib/components/chat/ChatView.svelte";
   import PendingRequestCards from "#lib/components/chat/PendingRequestCards.svelte";
   import SubagentFanout from "#lib/components/SubagentFanout.svelte";
+  import LastingConstraints from "#lib/components/LastingConstraints.svelte";
+  import { lastingConstraints } from "#lib/lasting-constraints.svelte.js";
   import FilesTab from "./viewport/FilesTab.svelte";
   import AutomationPanel from "./viewport/AutomationPanel.svelte";
   import { enterKey } from "#lib/controlKeys.js";
@@ -737,13 +739,26 @@
   /** The Chat's composer: always the reply route, which delivers server-side. The terminal socket
    *  closes as soon as the operator switches session, and a message typed into it just before
    *  could die with it. The route also resumes an exited Codex pane before delivering. */
-  function chatSend(text: string): Promise<boolean> {
+  function chatSend(text: string, opts?: { lasting?: boolean }): Promise<boolean> {
     bumpOperatorInput();
     const id = session.id;
-    return replySession(id, text).then(
-      ({ hold }) => (reportSteerHold(id, hold), true),
-      () => false,
+    const reply = opts?.lasting
+      ? replySession(id, text, { lasting: true })
+      : replySession(id, text);
+    return reply.then(
+      ({ hold }) => {
+        reportSteerHold(id, hold);
+        if (opts?.lasting) void lastingConstraints.load(id);
+        return true;
+      },
+      (error: unknown) => (reportLastingRefusal(error), false),
     );
+  }
+  /** A lasting steer refused before delivery (#4590) says why; the generic send failure stays. */
+  function reportLastingRefusal(error: unknown) {
+    if (!(error instanceof ApiError)) return;
+    if (error.code === "lasting_too_long") toasts.info(m.chat_lasting_too_long());
+    else if (error.code === "lasting_full") toasts.info(m.chat_lasting_full());
   }
   /** Interrupt the agent's turn: the lone Escape the touch Esc sends. */
   export function sendInterrupt(): boolean {
@@ -3733,6 +3748,7 @@
     {#if chatOpened && !assistant && !session.terminal}
       <div class="panel-wrap chat-wrap" style:display={tab === "chat" ? undefined : "none"}>
         <SubagentFanout sessionId={session.id} {subagents} />
+        <LastingConstraints sessionId={session.id} />
         {#key session.id}
           <ChatView
             bind:this={chatView}
@@ -3750,6 +3766,7 @@
             repoPath={session.repoPath}
             agentProvider={effectiveAgentProvider}
             onsend={chatSend}
+            lastingAvailable={effectiveAgentProvider === "claude"}
             onkeys={sendKeys}
             oninterrupt={sendInterrupt}
             onterminal={showTerminal}

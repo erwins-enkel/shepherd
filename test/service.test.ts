@@ -131,7 +131,7 @@ test("createSession: names, makes worktree, starts herdr, persists", async () =>
     "--session-id",
     s.claudeSessionId,
     "--settings",
-    spawnSettingsOverlay(),
+    spawnSettingsOverlay({ compactContext: true }),
     ...mcpArgs(s.id),
     "--append-system-prompt",
     composeSystemPrompt(false, { previewHint: true }), // engineering-posture + branch-rename notice
@@ -1792,7 +1792,7 @@ test("createSession: passes --model and persists it when a model is chosen", asy
     "--session-id",
     s.claudeSessionId,
     "--settings",
-    spawnSettingsOverlay(),
+    spawnSettingsOverlay({ compactContext: true }),
     ...mcpArgs(s.id),
     "--append-system-prompt",
     composeSystemPrompt(false, { previewHint: true }), // engineering-posture + branch-rename notice
@@ -3573,7 +3573,7 @@ test("resume respawns claude --resume in the worktree and re-points the agent", 
     "--resume",
     "abc-123",
     "--settings",
-    spawnSettingsOverlay(),
+    spawnSettingsOverlay({ compactContext: true }),
     ...mcpArgs(s.id),
     "--append-system-prompt",
     resumeDirectives(),
@@ -3614,7 +3614,7 @@ test("resume omits --model when the session had none", async () => {
     "--resume",
     "abc-123",
     "--settings",
-    spawnSettingsOverlay(),
+    spawnSettingsOverlay({ compactContext: true }),
     ...mcpArgs(s.id),
     "--append-system-prompt",
     resumeDirectives(),
@@ -3660,7 +3660,7 @@ test("resume re-passes the full directive set, operator-language included, in on
       "--resume",
       "abc-123",
       "--settings",
-      spawnSettingsOverlay(),
+      spawnSettingsOverlay({ compactContext: true }),
       ...mcpArgs(s.id),
       "--append-system-prompt",
       resumeDirectives(),
@@ -3851,7 +3851,7 @@ test("resume re-emits the persisted --effort for a Claude session", async () => 
     "--resume",
     "abc-123",
     "--settings",
-    spawnSettingsOverlay(),
+    spawnSettingsOverlay({ compactContext: true }),
     ...mcpArgs(s.id),
     "--append-system-prompt",
     resumeDirectives(),
@@ -7971,7 +7971,7 @@ test("interactive spawn (trim on): untouched — no flag, no enabledPlugins, no 
       "--session-id",
       argv[argv.indexOf("--session-id") + 1]!,
       "--settings",
-      spawnSettingsOverlay(),
+      spawnSettingsOverlay({ compactContext: true }),
       ...mcpArgs(created.id),
       "--append-system-prompt",
       composeSystemPrompt(false, { previewHint: true }),
@@ -8007,7 +8007,9 @@ test("auto spawn with trimAutoContext off: identical to the untrimmed shape", as
     });
     const argv = captured.argv!;
     expect(argv).not.toContain("--disable-slash-commands");
-    expect(argv[argv.indexOf("--settings") + 1]).toBe(spawnSettingsOverlay());
+    expect(argv[argv.indexOf("--settings") + 1]).toBe(
+      spawnSettingsOverlay({ compactContext: true }),
+    );
     expect(sysPrompt(argv)).not.toContain("<context-trim-notice>");
     expect(pluginIdReads()).toBe(0);
     expect(skillReads()).toBe(0); // opt-out short-circuits before any enumeration
@@ -9976,7 +9978,7 @@ test("resume of a non-auto session stays untrimmed even with trim on", async () 
       "--resume",
       "abc-123",
       "--settings",
-      spawnSettingsOverlay(),
+      spawnSettingsOverlay({ compactContext: true }),
       ...mcpArgs(s.id),
       "--append-system-prompt",
       resumeDirectives(),

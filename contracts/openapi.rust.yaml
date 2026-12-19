@@ -3936,6 +3936,9 @@ components:
         resume:
           type: boolean
           description: Resume a stopped session that has a conversation first, then deliver. A live agent is steered without a resume.
+        lasting:
+          type: boolean
+          description: Keep this steer as a lasting constraint (#4590), re-injected into a Claude session after a compaction. Operator only (403 `lasting_operator_only` otherwise); at most 800 characters (400 `lasting_too_long`) and 10 per session (409 `lasting_full`), all checked before delivery. Stored only once delivered.
     SessionReplyResult:
       type: object
       additionalProperties: false
@@ -3951,6 +3954,9 @@ components:
           allOf:
             - $ref: "#/components/schemas/ExecutionHold"
           nullable: true
+        lasting:
+          type: boolean
+          description: Sent only for a `lasting` steer. Whether it was stored; false only when a concurrent lasting steer took the last slot after the pre-delivery check.
     ExecutionHold:
       type: object
       additionalProperties: false
@@ -5144,6 +5150,35 @@ components:
         retractedAt:
           type: integer
           nullable: true
+    LastingConstraint:
+      type: object
+      additionalProperties: true
+      required:
+        - id
+        - sessionId
+        - text
+        - createdAt
+      description: Copied from LastingConstraint in src/lasting-constraints.ts. The steer text as delivered, trimmed.
+      properties:
+        id:
+          type: string
+        sessionId:
+          type: string
+        text:
+          type: string
+        createdAt:
+          type: integer
+    LastingConstraintList:
+      type: object
+      additionalProperties: false
+      required:
+        - constraints
+      properties:
+        constraints:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: "#/components/schemas/LastingConstraint"
     AmendmentCreated:
       type: object
       additionalProperties: true
@@ -14979,13 +15014,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/SessionReplyResult"
         "400":
-          description: "The body was not {text: string}."
+          description: "The body was not {text: string}, or a lasting steer was over 800 characters (code lasting_too_long)."
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: A lasting steer from an agent caller (code lasting_operator_only). Not delivered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "404":
           description: Unknown id, or the session has no live agent pane and was not resumed.
           content:
@@ -14993,7 +15034,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: Reply pasted but Enter was withheld. Error code is reply_pasted_not_submitted.
+          description: Reply pasted but Enter was withheld (code reply_pasted_not_submitted), or a lasting steer on a session that already keeps 10 (code lasting_full, not delivered).
           content:
             application/json:
               schema:
@@ -16142,6 +16183,61 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Unknown id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/lasting-constraints:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: listLastingConstraints
+      description: The session's lasting steers (#4590), re-injected into a Claude session after a compaction.
+      responses:
+        "200":
+          description: The list, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LastingConstraintList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Unknown id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/sessions/{id}/lasting-constraints/{constraintId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: constraintId
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: removeLastingConstraint
+      description: Remove one lasting steer; later compactions no longer re-inject it.
+      responses:
+        "200":
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No such constraint on this session.
           content:
             application/json:
               schema:

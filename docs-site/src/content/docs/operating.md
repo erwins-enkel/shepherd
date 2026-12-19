@@ -1010,6 +1010,25 @@ Device → Session opens on**; the choice is saved per device.
 The Chat reads the transcript only while it is on screen: every 2 s while the agent works, every
 8 s at rest. A herd card never reads it.
 
+### Lasting steers
+
+A compaction (`/compact`, or Claude compacting on its own) summarizes the conversation, and a
+constraint you gave by steer can get lost in that summary. To keep one in force, turn on
+**Lasting** in a Claude session's Chat composer before you send it. Shepherd delivers the steer as
+usual and also keeps it. After every compaction the agent gets its lasting steers back as context.
+Startup, resume and a session with no lasting steers are unchanged.
+
+- **Limits:** a session keeps up to 10 lasting steers of up to 800 characters each. A longer steer,
+  or an 11th, is refused before it's sent, and Lasting stays on so you can shorten it or remove one.
+- **Review and remove:** the session's lasting steers are listed above the Chat. **×** removes one,
+  and later compactions no longer bring it back.
+- **Only you** can mark a steer lasting. An agent steering a session can't.
+- Claude sessions only: a Codex session doesn't get them back after its own compaction. The steer
+  chips and the Terminal's compose bar have no Lasting toggle.
+- The hook that hands them back is a `SessionStart` command hook (matcher `compact`) in the
+  session's `--settings`. It reaches Shepherd over the agent ingress with the session's key, as the
+  stop gate does, so it works in every sandbox tier.
+
 ## Steering report
 
 **Usage → Steering** shows how well your prompts steered your agents. Click **Run now** to read

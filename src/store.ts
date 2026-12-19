@@ -84,6 +84,7 @@ import type {
   PromptExperimentPath,
 } from "./prompt-experiments";
 import type { TaskAmendment } from "./task-amendments";
+import { LASTING_MAX_ITEMS, type LastingConstraint } from "./lasting-constraints";
 import type {
   CapRow,
   CapStore,
@@ -2355,6 +2356,15 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       createdAt INTEGER NOT NULL,
       PRIMARY KEY (sessionId, revision))`);
     this.initProviderHandoffs();
+    // Lasting steer constraints (#4590): re-injected after a Claude compaction. Hard delete.
+    this.db.run(`CREATE TABLE IF NOT EXISTS lasting_constraints (
+      id TEXT PRIMARY KEY,
+      sessionId TEXT NOT NULL,
+      text TEXT NOT NULL,
+      createdAt INTEGER NOT NULL)`);
+    this.db.run(
+      `CREATE INDEX IF NOT EXISTS idx_lasting_constraints_session ON lasting_constraints (sessionId, createdAt)`,
+    );
     // Operator task amendments (#2225). APPEND-ONLY BY DESIGN: no method anywhere updates `text`,
     // so an authorization record can never be rewritten after the fact. `retractedAt` is the soft
     // delete — a retracted row stops reaching every prompt but stays in the operator's record.
@@ -6930,6 +6940,47 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     return amendments.length;
   }
 
+  // ── lasting steer constraints (issue #4590) ────────────────────────────────
+
+  /** A session's lasting constraints, oldest first (rowid breaks same-millisecond ties). */
+  listLastingConstraints(sessionId: string): LastingConstraint[] {
+    return this.db
+      .query(
+        `SELECT id, sessionId, text, createdAt FROM lasting_constraints
+         WHERE sessionId = ? ORDER BY createdAt ASC, rowid ASC`,
+      )
+      .all(sessionId) as LastingConstraint[];
+  }
+
+  /** Store one lasting constraint, or null when the session already holds
+   *  {@link LASTING_MAX_ITEMS} (count and insert in one transaction, so the cap holds). */
+  addLastingConstraint(
+    sessionId: string,
+    text: string,
+    now: number = Date.now(),
+  ): LastingConstraint | null {
+    return this.db.transaction((): LastingConstraint | null => {
+      const { n } = this.db
+        .query(`SELECT COUNT(*) AS n FROM lasting_constraints WHERE sessionId = ?`)
+        .get(sessionId) as { n: number };
+      if (n >= LASTING_MAX_ITEMS) return null;
+      const row: LastingConstraint = { id: randomUUID(), sessionId, text, createdAt: now };
+      this.db.run(
+        `INSERT INTO lasting_constraints (id, sessionId, text, createdAt) VALUES (?,?,?,?)`,
+        [row.id, row.sessionId, row.text, row.createdAt],
+      );
+      return row;
+    })();
+  }
+
+  /** Remove one lasting constraint; scoped to its session. False when it is not there. */
+  removeLastingConstraint(sessionId: string, id: string): boolean {
+    return (
+      this.db.run(`DELETE FROM lasting_constraints WHERE id = ? AND sessionId = ?`, [id, sessionId])
+        .changes > 0
+    );
+  }
+
   // ── spawn-prompt budget (issue #1999) ──────────────────────────────────────
 
   /** Record what one spawn's assembled system prompt cost, block by block. Upsert by sessionId:
@@ -8803,6 +8854,10 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       );
       this.db.run(
         `DELETE FROM task_amendments WHERE sessionId IN (SELECT id FROM sessions WHERE ${victims})`,
+        params,
+      );
+      this.db.run(
+        `DELETE FROM lasting_constraints WHERE sessionId IN (SELECT id FROM sessions WHERE ${victims})`,
         params,
       );
       this.db.run(

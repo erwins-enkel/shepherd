@@ -149,6 +149,7 @@ import { readCodexExtensions, skillNameFrom, type CodexExtensions } from "./comm
 import { buildToolGuardFragment, toolGuardMembranePaths } from "./tool-guard-hook";
 import { isMergeTrainDriver } from "./stop-gate";
 import { buildStopGateFragment, stopGateMembranePaths, stopGateWanted } from "./stop-gate-hook";
+import { buildCompactContextFragment, compactContextMembranePaths } from "./compact-context-hook";
 import {
   AGENT_SKILL_NAMES,
   AGENT_SKILLS_DIR,
@@ -1032,6 +1033,10 @@ function overlayPermissions(
  * `stopGate` (#4583) adds the stop gate's `Stop` command hook (buildStopGateFragment), concatenated
  * after the ingest's http `Stop` entry when both ride. Absent → no such hook.
  *
+ * `compactContext` (#4590) adds the `SessionStart(compact)` command hook that re-injects the
+ * session's lasting steers after a compaction (buildCompactContextFragment), concatenated after the
+ * ingest's http `SessionStart` entry when both ride. Absent → no such hook.
+ *
  * `assistantView` (the Operator Assistant only, #3161 — see buildAssistantViewHookFragment) adds
  * its `UserPromptSubmit` hook to the same `hooks` object. Independent of `hooksIngest`: it is how
  * the operator's view reaches the model, not telemetry. Absent → no such key.
@@ -1052,6 +1057,8 @@ export function spawnSettingsOverlay(
     builtinToolsNeeded?: readonly string[];
     /** The stop gate's `Stop` command hook (#4583; see stopGateWanted). */
     stopGate?: boolean;
+    /** The lasting-steer `SessionStart(compact)` command hook (#4590). */
+    compactContext?: boolean;
   } = {},
 ): string {
   const settings: Record<string, unknown> = {
@@ -1089,8 +1096,9 @@ export function spawnSettingsOverlay(
 /**
  * The overlay's merged `hooks` object. The guard owns `PreToolUse(Bash)`; the ingest hooks own the
  * lifecycle events plus `PreToolUse(AskUserQuestion)` (#3165); the assistant's view hook owns
- * `UserPromptSubmit`; the stop gate (#4583) adds a `Stop` command hook. Merged key-wise, with the
- * shared keys — `PreToolUse`, and `Stop` when the gate rides — concatenated so no entry overwrites
+ * `UserPromptSubmit`; the stop gate (#4583) adds a `Stop` command hook and the compact-context hook
+ * (#4590) a `SessionStart(compact)` one. Merged key-wise, with the shared keys — `PreToolUse`, and
+ * `Stop` / `SessionStart` when their command hook rides — concatenated so no entry overwrites
  * another.
  */
 function overlayHooks(opts: {
@@ -1098,6 +1106,7 @@ function overlayHooks(opts: {
   hooks?: HookTarget;
   assistantView?: HookTarget;
   stopGate?: boolean;
+  compactContext?: boolean;
 }): Record<string, unknown> {
   const guard = buildToolGuardFragment({ ciWatchAllowed: opts.ciWatchAllowed });
   const ingest = config.hooksIngest && opts.hooks ? buildHooksFragment(opts.hooks) : {};
@@ -1109,13 +1118,18 @@ function overlayHooks(opts: {
   if (guard.PreToolUse && ingest.PreToolUse) {
     hooks.PreToolUse = [...(guard.PreToolUse as unknown[]), ...(ingest.PreToolUse as unknown[])];
   }
-  if (opts.stopGate) {
-    hooks.Stop = [
-      ...((ingest.Stop as unknown[] | undefined) ?? []),
-      ...buildStopGateFragment().Stop,
-    ];
-  }
+  if (opts.stopGate) hooks.Stop = afterIngest(ingest.Stop, buildStopGateFragment().Stop);
+  if (opts.compactContext)
+    hooks.SessionStart = afterIngest(
+      ingest.SessionStart,
+      buildCompactContextFragment().SessionStart,
+    );
   return hooks;
+}
+
+/** A command hook's entries appended after the ingest's http entries for the same event. */
+function afterIngest(ingestEntries: unknown, entries: unknown[]): unknown[] {
+  return [...((ingestEntries as unknown[] | undefined) ?? []), ...entries];
 }
 
 /**
@@ -4263,6 +4277,8 @@ export class SessionService {
       settings: spawnSettingsOverlay({
         ...overlay,
         hooks: { sessionId, baseUrl, token: config.token, ingressKey },
+        // #4590: every task spawn and resume re-injects its lasting steers after a compaction.
+        compactContext: true,
       }),
       ...(tools
         ? {
@@ -4716,6 +4732,7 @@ export class SessionService {
             ...new Set([
               ...toolGuardMembranePaths(),
               ...stopGateMembranePaths(),
+              ...compactContextMembranePaths(),
               ...agentSkillsMembranePaths(),
             ]),
           ],

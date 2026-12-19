@@ -45,6 +45,15 @@ test("repository policy: method and full leaf must match, including normalized s
     kind: "session",
     id: "abc",
   });
+  // #4590: lasting steers are scoped to their session's repository.
+  expect(policy("GET", "/api/sessions/abc/lasting-constraints")).toEqual({
+    kind: "session",
+    id: "abc",
+  });
+  expect(policy("DELETE", "/api/sessions/abc/lasting-constraints/c1")).toEqual({
+    kind: "session",
+    id: "abc",
+  });
   // #3514: the plan read and the operator's plan edits are scoped to their session's repository.
   expect(policy("GET", "/api/sessions/abc/plan")).toEqual({ kind: "session", id: "abc" });
   expect(policy("POST", "/api/sessions/abc/plan-edits")).toEqual({ kind: "session", id: "abc" });

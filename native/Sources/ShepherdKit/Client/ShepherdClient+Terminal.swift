@@ -33,6 +33,8 @@ extension ShepherdClient {
       case .ok: return
       case .badRequest(let bad): throw ShepherdError.badRequest(try bad.body.json.error)
       case .unauthorized: throw ShepherdError.unauthenticated
+      // Only a lasting steer from an agent caller (#4590), which this client never sends.
+      case .forbidden: throw ShepherdError.forbidden
       case .notFound: throw ShepherdError.notFound
       case .conflict(let conflict): throw ShepherdError.fromConflict(try conflict.body.json)
       case .unsupportedMediaType:

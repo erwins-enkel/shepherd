@@ -115,6 +115,7 @@ import type {
   EpicAutoFixState,
   Recap,
   TaskAmendment,
+  LastingConstraint,
   ReviewFeedbackPending,
   ReviewFeedbackSendRefusal,
   CompletedEpic,
@@ -1861,16 +1862,22 @@ export async function getGithubActionsBilling(): Promise<GithubActionsBilling> {
 
 /** Steer a session. Resolves once the text was delivered, with the plan gate's `hold` on the
  *  session (#4311): null when nothing keeps it from executing, or when an older server sent none.
- *  `resume` asks the server to resume a stopped session that has a conversation first. */
+ *  `resume` asks the server to resume a stopped session that has a conversation first. `lasting`
+ *  keeps the steer as a lasting constraint (#4590); refusals throw an {@link ApiError} with code
+ *  `lasting_too_long` or `lasting_full`. */
 export async function replySession(
   id: string,
   text: string,
-  opts?: { resume?: boolean; owner?: PlanOwner },
+  opts?: { resume?: boolean; owner?: PlanOwner; lasting?: boolean },
 ): Promise<{ hold: ExecutionHold | null }> {
   const r = await planRequest(opts?.owner, `/api/sessions/${id}/reply`, {
     method: "POST",
     headers: JSON_HEADERS,
-    body: JSON.stringify(opts?.resume ? { text, resume: true } : { text }),
+    body: JSON.stringify({
+      text,
+      ...(opts?.resume ? { resume: true } : {}),
+      ...(opts?.lasting ? { lasting: true } : {}),
+    }),
   });
   if (!r.ok) throw await failed(r, "reply");
   const body = (await r.json().catch(() => null)) as { hold?: ExecutionHold | null } | null;
@@ -3269,6 +3276,22 @@ export async function retractAmendment(
   });
   if (!r.ok) throw await failed(r, "retract amendment");
   return r.json() as Promise<{ amendment: TaskAmendment }>;
+}
+
+/** A session's lasting steers (#4590), oldest first. */
+export async function getLastingConstraints(id: string): Promise<LastingConstraint[]> {
+  const r = await fetch(`/api/sessions/${id}/lasting-constraints`);
+  if (!r.ok) throw await failed(r, "lasting constraints");
+  return ((await r.json()) as { constraints: LastingConstraint[] }).constraints;
+}
+
+/** Remove one lasting steer (#4590); later compactions no longer re-inject it. */
+export async function removeLastingConstraint(id: string, constraintId: string): Promise<void> {
+  const r = await fetch(
+    `/api/sessions/${id}/lasting-constraints/${encodeURIComponent(constraintId)}`,
+    { method: "DELETE" },
+  );
+  if (!r.ok) throw await failed(r, "remove lasting constraint");
 }
 
 /** Every session's pending PR review feedback (#4126); sessions with nothing pending are absent.

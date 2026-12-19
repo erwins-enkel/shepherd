@@ -442,6 +442,7 @@ import { locateSessionFile } from "./file-locate";
 import { readHostFile, resolveHostFile, type HostLookup } from "./host-file";
 import { loadSteers, saveSteers } from "./steers";
 import { AMENDMENT_MAX_CHARS, amendmentSteerText } from "./task-amendments";
+import { LASTING_MAX_CHARS, LASTING_MAX_ITEMS, renderLastingContext } from "./lasting-constraints";
 import { loadIcons, setIcon } from "./project-icons";
 import {
   SETTINGS_RELAY_HEADER,
@@ -7839,7 +7840,9 @@ async function handleSessionReply({
   // for that resume-first delivery for any provider. The boundary also injects the epic-authoring
   // notice once per session when the message signals epic intent (#1405). Internal steers keep
   // calling service.reply() directly, so they never trip that path.
-  const { text, resume } = body as { text: string; resume?: unknown };
+  const { text, resume, lasting } = body as { text: string; resume?: unknown; lasting?: unknown };
+  const refused = lasting === true ? lastingRefusal(deps, parts[2], text, agentIngress) : null;
+  if (refused) return refused;
   try {
     const delivered =
       resume === true
@@ -7855,8 +7858,95 @@ async function handleSessionReply({
   // operator only. A skip-auth caller (the agent ingress, the Operator Assistant's in-process
   // session_steer) may steer but never release: plan_release and queue_approve are gated apart.
   if (!agentIngress) deps.service.releasePlanOnOperatorReply(parts[2]);
+  // #4590: a lasting steer is stored only once it was delivered. False only when a concurrent
+  // lasting steer took the last slot after the check above.
+  const stored = lasting === true ? !!deps.store.addLastingConstraint(parts[2], text.trim()) : null;
   // Delivered is not "may build": say whether the plan gate still holds it, and why (#4311).
-  return json({ ok: true, hold: sessionExecutionHold(deps, parts[2]) });
+  return json({
+    ok: true,
+    hold: sessionExecutionHold(deps, parts[2]),
+    ...(stored === null ? {} : { lasting: stored }),
+  });
+}
+
+/** Why a steer marked lasting (#4590) must not go out, checked BEFORE delivery so a refusal never
+ *  leaves a delivered-but-unstored steer: operator only, bounded text, bounded count. */
+function lastingRefusal(
+  deps: AppDeps,
+  id: string,
+  text: string,
+  agentIngress: boolean | undefined,
+): Response | null {
+  if (agentIngress)
+    return json(
+      { error: "only the operator can mark a steer lasting", code: "lasting_operator_only" },
+      403,
+    );
+  if (text.trim().length > LASTING_MAX_CHARS)
+    return json(
+      {
+        error: `a lasting steer is at most ${LASTING_MAX_CHARS} characters`,
+        code: "lasting_too_long",
+      },
+      400,
+    );
+  if (deps.store.listLastingConstraints(id).length >= LASTING_MAX_ITEMS)
+    return json(
+      {
+        error: `this session already keeps ${LASTING_MAX_ITEMS} lasting steers`,
+        code: "lasting_full",
+      },
+      409,
+    );
+  return null;
+}
+
+// ── lasting steer constraints (issue #4590) ─────────────────────────────────
+//   GET    /api/sessions/:id/lasting-constraints        → {constraints}
+//   DELETE /api/sessions/:id/lasting-constraints/:cid   → {ok}
+// Operator-only: both are absent from AGENT_LEAF_ROUTES. The compact hook reads the rendered
+// block from `lasting-context` instead (handleLastingContext).
+async function handleSessionLastingConstraints({
+  req,
+  parts,
+  deps,
+}: Ctx): Promise<Response | null> {
+  if (!(
+    parts[0] === "api" &&
+    parts[1] === "sessions" &&
+    parts[2] &&
+    parts[3] === "lasting-constraints"
+  ))
+    return null;
+  if (parts[5]) return null;
+  const id = parts[2];
+  if (req.method === "GET" && !parts[4]) {
+    if (!deps.store.get(id)) return json({ error: "not found" }, 404);
+    return json({ constraints: deps.store.listLastingConstraints(id) });
+  }
+  if (req.method === "DELETE" && parts[4]) {
+    if (!deps.store.removeLastingConstraint(id, parts[4])) return json({ error: "not found" }, 404);
+    return json({ ok: true });
+  }
+  return null;
+}
+
+// GET /api/sessions/:id/lasting-context — the `SessionStart(compact)` command hook's read
+// (scripts/compact-context.mjs, #4590): the session's lasting constraints rendered as the context
+// Claude gets back after a compaction, or null when it keeps none (then the hook adds nothing).
+async function handleLastingContext({ req, parts, deps }: Ctx): Promise<Response | null> {
+  if (!(
+    parts[0] === "api" &&
+    parts[1] === "sessions" &&
+    parts[2] &&
+    parts[3] === "lasting-context"
+  ))
+    return null;
+  if (parts[4] || req.method !== "GET") return null;
+  if (!deps.store.get(parts[2])) return json({ error: "not found" }, 404);
+  return json({
+    additionalContext: renderLastingContext(deps.store.listLastingConstraints(parts[2])),
+  });
 }
 
 /** The plan gate's hold on one session right now (#4311) — read after any release above. */
@@ -11189,6 +11279,8 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handleSessionFileLocate,
     handleSessionDelete,
     handleSessionReply,
+    handleSessionLastingConstraints,
+    handleLastingContext,
     handleSessionAmendmentCreate,
     handleSessionAmendmentRetract,
     handleSessionInterrupt,
@@ -17552,7 +17644,9 @@ export function makeApp(deps: AppDeps, opts: { skipAuth?: boolean } = {}) {
  *   - `heavy-slot`: the heavy-check runner (scripts/heavy-slot.mjs, #3181) asks for the host-wide
  *     slot before a test/build starts and reports its exit — on its own session's jobs only.
  *   - `stop-gate`: the Stop hook (scripts/stop-gate.mjs, #4583) asks whether to run the repo's check
- *     and reports the result. */
+ *     and reports the result.
+ *   - `lasting-context`: the `SessionStart(compact)` hook (scripts/compact-context.mjs, #4590) reads
+ *     the session's lasting steers back after a compaction. */
 const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
   ["hooks", ["POST"]],
   ["assistant-view", ["POST"]],
@@ -17562,6 +17656,7 @@ const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
   ["rename", ["POST"]],
   ["heavy-slot", ["POST"]],
   ["stop-gate", ["POST"]],
+  ["lasting-context", ["GET"]],
   ["browser", ["GET"]],
 ]);
 

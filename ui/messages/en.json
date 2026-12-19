@@ -9998,5 +9998,14 @@
   "reposettings_protected_paths_err_duplicate": "Already in the list.",
   "reposettings_protected_paths_err_full": "At most 100 protected paths.",
   "feat_protected_paths_title": "Protected paths wait for your sign-off",
-  "feat_protected_paths_body": "Full-auto PRs that change CI workflows, agent config, the stop-gate check or acceptance tests no longer merge on their own: the merge train holds them until you sign off the current head, and epic landing PRs touching them are left for you to land. Edit the list under repo settings → Merge."
+  "feat_protected_paths_body": "Full-auto PRs that change CI workflows, agent config, the stop-gate check or acceptance tests no longer merge on their own: the merge train holds them until you sign off the current head, and epic landing PRs touching them are left for you to land. Edit the list under repo settings → Merge.",
+  "chat_lasting_toggle": "Lasting",
+  "chat_lasting_title": "Keep this steer: after a compaction the agent gets it back",
+  "chat_lasting_too_long": "A lasting steer is at most 800 characters. Shorten it or send it without Lasting.",
+  "chat_lasting_full": "This session already keeps 10 lasting steers. Remove one first.",
+  "lasting_constraints_title": "Lasting steers",
+  "lasting_constraints_remove_aria": "Remove this lasting steer",
+  "lasting_constraints_remove_failed": "Couldn't remove the lasting steer.",
+  "feat_lasting_steers_title": "Lasting steers survive compaction",
+  "feat_lasting_steers_body": "Turn on Lasting in a Claude session's Chat composer before you send a steer. Shepherd keeps it and hands it back to the agent after every compaction. Lasting steers are listed above the Chat, where you can remove them."
 }

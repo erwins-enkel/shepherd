@@ -434,6 +434,10 @@ function handleSessionDetailGet(path: string, url: URL): Response | null {
   if (/^\/api\/sessions\/[^/]+\/leftovers$/.test(path)) {
     return json(demoState.leftovers());
   }
+  // Lasting steers (#4590): no demo session keeps any, so the Chat shows no list.
+  if (/^\/api\/sessions\/[^/]+\/lasting-constraints$/.test(path)) {
+    return json({ constraints: [] });
+  }
   return handlePlanGet(path);
 }
 

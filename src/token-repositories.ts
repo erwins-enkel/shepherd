@@ -76,6 +76,7 @@ const SESSION_READS = new Set([
   "queue",
   "git",
   "git/reviewers",
+  "lasting-constraints",
 ]);
 const SESSION_POSTS = new Set([
   "reply",
@@ -155,7 +156,7 @@ function sessionRoutePolicy(method: string, id: string, leaf: string): Repositor
     (method === "PUT" && leaf === "queue") ||
     (method === "POST" && /^queue\/steps\/[^/]+$/.test(leaf)) ||
     (method === "GET" && /^question-answers\/[^/]+$/.test(leaf)) ||
-    (method === "DELETE" && (leaf === "" || /^amendments\/[^/]+$/.test(leaf)))
+    (method === "DELETE" && (leaf === "" || /^(amendments|lasting-constraints)\/[^/]+$/.test(leaf)))
   )
     return { kind: "session", id };
   return null;

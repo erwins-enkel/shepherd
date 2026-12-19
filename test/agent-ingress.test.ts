@@ -51,6 +51,8 @@ test("isAgentIngressRoute: ALLOWS exactly the agent→server routes", () => {
   // Heavy-check runner (#3181): acquire/started/finished on the session's own jobs.
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/heavy-slot`))).toBe(true);
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/stop-gate`))).toBe(true);
+  // The compact hook's read (#4590).
+  expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/lasting-context`))).toBe(true);
   // Browser Attach (ADR 0001): a GET WebSocket upgrade, token-gated in serveAgentIngress.
   expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/browser`))).toBe(true);
 });
@@ -110,6 +112,12 @@ test("isAgentIngressRoute: DENIES everything else (containment property)", () =>
   // The heavy-check route is POST-only, exact-path; the operator's host-wide view is no agent route.
   expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/heavy-slot`))).toBe(false);
   expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/stop-gate`))).toBe(false);
+  // Lasting steers (#4590): the hook reads; listing and removing stay the operator's.
+  expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/lasting-context`))).toBe(false);
+  expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/lasting-constraints`))).toBe(false);
+  expect(isAgentIngressRoute("DELETE", parts(`/api/sessions/${ID}/lasting-constraints/x`))).toBe(
+    false,
+  );
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/heavy-slot/x`))).toBe(false);
   expect(isAgentIngressRoute("GET", parts(`/api/heavy-slot`))).toBe(false);
   expect(isAgentIngressRoute("POST", parts(`/api/heavy-slot/jobs/j1/release`))).toBe(false);

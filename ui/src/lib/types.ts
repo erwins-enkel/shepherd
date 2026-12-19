@@ -1373,6 +1373,15 @@ export interface TaskAmendment {
   retractedAt: number | null;
 }
 
+/** A steer the operator marked lasting (#4590): re-injected into a Claude session after a
+ *  compaction. Mirrors LastingConstraint in src/lasting-constraints.ts. */
+export interface LastingConstraint {
+  id: string;
+  sessionId: string;
+  text: string;
+  createdAt: number;
+}
+
 /** One piece of PR review feedback ingested for a session (#4126): a review body (`review`), an
  *  inline review comment (`rc`) or a PR conversation comment (`ic`), from someone with write access
  *  or an allowlisted review bot. Mirrors the server's `ReviewFeedbackItem`. `body` is untrusted

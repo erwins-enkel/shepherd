@@ -9998,5 +9998,14 @@
   "reposettings_protected_paths_err_duplicate": "Steht schon in der Liste.",
   "reposettings_protected_paths_err_full": "Höchstens 100 geschützte Pfade.",
   "feat_protected_paths_title": "Geschützte Pfade warten auf deine Freigabe",
-  "feat_protected_paths_body": "Full-Auto-PRs, die CI-Workflows, Agent-Konfiguration, die Stop-Prüfung oder Abnahmetests ändern, mergen nicht mehr von selbst: Der Merge-Zug hält sie an, bis du den aktuellen Stand freigibst, und solche Epic-Lande-PRs bleiben dir zum Landen. Die Liste bearbeitest du unter Repo-Einstellungen → Merge."
+  "feat_protected_paths_body": "Full-Auto-PRs, die CI-Workflows, Agent-Konfiguration, die Stop-Prüfung oder Abnahmetests ändern, mergen nicht mehr von selbst: Der Merge-Zug hält sie an, bis du den aktuellen Stand freigibst, und solche Epic-Lande-PRs bleiben dir zum Landen. Die Liste bearbeitest du unter Repo-Einstellungen → Merge.",
+  "chat_lasting_toggle": "Dauerhaft",
+  "chat_lasting_title": "Diesen Steer behalten: nach einer Komprimierung bekommt der Agent ihn zurück",
+  "chat_lasting_too_long": "Ein dauerhafter Steer hat höchstens 800 Zeichen. Kürze ihn oder sende ihn ohne Dauerhaft.",
+  "chat_lasting_full": "Diese Session hat schon 10 dauerhafte Steers. Entferne zuerst einen.",
+  "lasting_constraints_title": "Dauerhafte Steers",
+  "lasting_constraints_remove_aria": "Diesen dauerhaften Steer entfernen",
+  "lasting_constraints_remove_failed": "Der dauerhafte Steer konnte nicht entfernt werden.",
+  "feat_lasting_steers_title": "Dauerhafte Steers überstehen die Komprimierung",
+  "feat_lasting_steers_body": "Schalte im Chat-Eingabefeld einer Claude-Session Dauerhaft ein, bevor du einen Steer sendest. Shepherd behält ihn und gibt ihn dem Agenten nach jeder Komprimierung zurück. Dauerhafte Steers stehen über dem Chat, dort kannst du sie entfernen."
 }

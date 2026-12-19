@@ -98,6 +98,7 @@
     host,
     agentProvider = "claude",
     onsend,
+    lastingAvailable = false,
     onkeys,
     oninterrupt,
     onterminal,
@@ -139,7 +140,10 @@
     agentProvider?: "claude" | "codex";
     /** Submit a message at the agent's prompt; false (now or once settled) when it could not be
      *  sent. */
-    onsend: (text: string) => boolean | Promise<boolean>;
+    onsend: (text: string, opts?: { lasting?: boolean }) => boolean | Promise<boolean>;
+    /** Offer the composer's "lasting" toggle (#4590): the steer is kept and re-injected after a
+     *  compaction. Session variant only (Claude sessions). */
+    lastingAvailable?: boolean;
     /** Type raw keys into the terminal (a blocked prompt's answer); false when not sent. */
     onkeys?: (seq: string) => boolean;
     /** Interrupt the agent's turn (Escape). */
@@ -170,6 +174,8 @@
   let draft = $state(untrack(() => drafts.get(sessionId) ?? ""));
   let sending = $state(false);
   let sendFailed = $state(false);
+  // The composer's lasting toggle (#4590): on for the next send only, off once one goes out.
+  let lasting = $state(false);
   $effect(() => {
     if (draft) drafts.set(sessionId, draft);
     else drafts.delete(sessionId);
@@ -673,6 +679,20 @@
     return true;
   }
 
+  /** A session send, marked lasting when the toggle is on (#4590). The toggle stays on while a
+   *  send that might fail settles, so a refused lasting steer can be retried as one. */
+  function sendSession(text: string): boolean | Promise<boolean> {
+    if (!(lasting && lastingAvailable)) return onsend(text);
+    const sent = onsend(text, { lasting: true });
+    if (sent instanceof Promise)
+      sent.then(
+        (ok) => ok && (lasting = false),
+        () => {},
+      );
+    else if (sent) lasting = false;
+    return sent;
+  }
+
   async function submit() {
     if (!canSend) return;
     slashOpen = false;
@@ -695,7 +715,7 @@
       }
       if (!track(text, delivered, match)) return;
     } else {
-      const sent = onsend(text);
+      const sent = sendSession(text);
       if (!track(text, sent, match)) return;
       // A send that fails later gives its words back, even once the operator switched away.
       if (sent instanceof Promise) {
@@ -1030,6 +1050,17 @@
         }}
         onblur={() => (slashOpen = false)}
         {onkeydown}></textarea>
+      {#if variant === "session" && lastingAvailable}
+        <button
+          type="button"
+          class="gbtn lasting-toggle"
+          aria-pressed={lasting}
+          title={m.chat_lasting_title()}
+          onclick={() => (lasting = !lasting)}
+        >
+          {m.chat_lasting_toggle()}
+        </button>
+      {/if}
       <AttachButton disabled={composerLocked} onfiles={attach} />
       {#if working}
         <button type="button" class="gbtn" onclick={oninterrupt}>{m.assistant_chat_stop()}</button>
@@ -1349,6 +1380,10 @@
     border-color: var(--color-amber);
     color: var(--color-amber);
     box-shadow: inset 0 0 18px -10px var(--color-amber);
+  }
+  .ac .lasting-toggle[aria-pressed="true"] {
+    border-color: var(--color-amber);
+    color: var(--color-amber);
   }
   @media (pointer: coarse) {
     .ac :global(.gbtn) {

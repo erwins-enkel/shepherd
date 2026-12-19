@@ -353,11 +353,28 @@ mode switches on, but classifier decisions are unobserved.
 >   for these sessions. `spawnSettingsOverlay()` pins `permissions.defaultMode: "auto"`, so it
 >   doesn't depend on the operator's own settings. Keep `AGENT_MERGE_DENY`, since deny rules
 >   still bind.
-> - **Steer allow rules:** per session, add exact allow rules for the session's own branch:
->   `Bash(git push --force-with-lease origin <branch>)` and
->   `Bash(git push --force-with-lease=<branch>:* origin <branch>)`. Change the rebase steers
->   (`src/autopilot.ts`, `src/automerge.ts`, `src/base-drift.ts`, `CI_FIX_STEER`) to ask for the
->   push "as its own command, not chained", because a chained push skips the rule.
+> - **Push allow rules:** per session, add exact allow rules for `<target>`. `<target>` is the
+>   branch the session is told to publish to: its own branch, the PR head (`src/up-next-prs.ts`),
+>   or the epic integration branch for a conflict-rework / landing-repair session
+>   (`src/drain.ts`). Shepherd knows it at spawn. Cover every push form Shepherd's prompts
+>   prescribe:
+>   - `Bash(git push --force-with-lease origin <target>)`
+>   - `Bash(git push --force-with-lease=<target>:* origin <target>)`
+>   - `Bash(git push --force-with-lease origin HEAD:<target>)` (`up-next-prs.ts`)
+>   - `Bash(git push --force-with-lease=<target>:* origin HEAD:<target>)` (the conflict-rework
+>     prompts in `drain.ts`)
+>   - The conflict-rework prompt also prescribes `git reset --hard <lease-sha>`, so add
+>     `Bash(git reset --hard *)` for those sessions. It is local and scoped to the worktree, but
+>     the spike didn't test it.
+>     Every prompt that prescribes a force push must ask for it "as its own command, not chained",
+>     because a chained push skips the rule. These are the `src/autopilot.ts` steers
+>     (`rebaseSteer`, `conflictRebaseSteer`, `CI_FIX_STEER`), the `src/automerge.ts` and
+>     `src/base-drift.ts` steers, the `AUTOPILOT_DIRECTIVE_TAIL` and plan-approved directive in
+>     `src/service.ts`, the conflict-rework prompts in `src/drain.ts`, and the publish line in
+>     `src/up-next-prs.ts`. Add a test that fails when a prompt prescribes a `--force-with-lease`
+>     form that no allow rule matches. Until that test lands, keep conflict-rework / landing-repair
+>     sessions out of the opt-in: they read tool results, which is the context where 3b saw the
+>     push blocked.
 > - **Threshold prompts:** add an HTTP `PermissionRequest` hook to `buildHooksFragment()`. The
 >   ingest route answers `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"…"}}}`
 >   immediately, so no TUI prompt can wedge the session. It also opens an Action Request with

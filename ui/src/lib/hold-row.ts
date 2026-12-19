@@ -4,7 +4,7 @@ import { planGateChip, type PlanGateChip } from "#lib/components/plan-gate-badge
 import { planQuestionsUnanswered } from "#lib/tab-signal.svelte.js";
 import type { HoldReason, PlanGate, Session } from "#lib/types.js";
 
-/** The fourteen mutually-exclusive presentations a plan-gate row can take. One classifier
+/** The fifteen mutually-exclusive presentations a plan-gate row can take. One classifier
  *  decides the state; LINE and ACTION are total maps over it, so the subline can never
  *  contradict the button beside it. */
 export type RowState =
@@ -21,10 +21,20 @@ export type RowState =
   | "server-answer"
   | "ci-retry"
   | "login"
+  | "gh-grant"
   | "epic-start";
 
 export interface HoldAction {
-  kind: "go" | "rereview" | "resume" | "answer" | "reply" | "retry-ci" | "browser" | "epic-start";
+  kind:
+    | "go"
+    | "rereview"
+    | "resume"
+    | "answer"
+    | "reply"
+    | "retry-ci"
+    | "browser"
+    | "epic-start"
+    | "gh-grant";
   label: string;
   title: string;
 }
@@ -86,6 +96,7 @@ export function rowState(
   const atCap = chip.kind === "changes" && chip.round >= chip.cap;
 
   if (isLoginRequest(serverHold)) return "login"; // R0 — any phase → Open browser CTA (#2882)
+  if (serverHold?.code === "gh-permission-request") return "gh-grant"; // R0b — any phase (#4119)
   if (session.planPhase !== "planning") return nonPlanningState(serverHold); // R1, R1a–R1c
   if (
     session.status === "blocked" ||
@@ -137,6 +148,7 @@ const LINE: Record<RowState, (ctx: Ctx) => string | null> = {
   "server-answer": serverLine,
   "ci-retry": serverLine,
   login: serverLine,
+  "gh-grant": serverLine,
   "epic-start": serverLine,
   reviewing: ({ gate }) => {
     const n = gate?.findings?.length ?? 0;
@@ -190,6 +202,12 @@ const openBrowser = (): HoldAction => ({
   title: m.hold_cta_open_browser_title(),
 });
 
+const ghGrant = (): HoldAction => ({
+  kind: "gh-grant",
+  label: m.gh_request_grant(),
+  title: m.hold_cta_gh_grant_title(),
+});
+
 const epicStart = ({ serverHold }: Ctx): HoldAction | null => {
   const epic = serverHold ? epicStartTarget(serverHold) : null;
   if (epic == null) return null;
@@ -220,6 +238,7 @@ const ACTION: Record<RowState, (ctx: Ctx) => HoldAction | null> = {
   "server-answer": reply,
   "ci-retry": retryCi,
   login: openBrowser,
+  "gh-grant": ghGrant,
   "epic-start": epicStart,
 };
 

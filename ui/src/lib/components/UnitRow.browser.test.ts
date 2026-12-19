@@ -30,6 +30,7 @@ vi.mock("#lib/api.js", async (importOriginal) => {
     setReadyToMerge: vi.fn(async () => {}),
     updateEpic: vi.fn(async () => ({}) as never),
     interruptSession: vi.fn(async () => {}),
+    resolveGhPermissionRequest: vi.fn(async () => {}),
   };
 });
 
@@ -43,6 +44,7 @@ const {
   interruptSession,
   updateEpic,
   setReadyToMerge,
+  resolveGhPermissionRequest,
 } = await import("#lib/api.js");
 const { toasts } = await import("#lib/toasts.svelte.js");
 const { buildQueues } = await import("#lib/buildQueues.svelte.js");
@@ -2959,5 +2961,88 @@ describe("UnitRow mirrored session (#2762)", () => {
       minute: "2-digit",
     });
     await expect.element(page.getByText(m.remote_disconnected_line({ time }))).toBeInTheDocument();
+  });
+});
+
+describe("UnitRow in-tool-call operator requests (#4119)", () => {
+  const unitEl = (id: string) => document.querySelector(`[data-unit-id="${id}"]`) as HTMLElement;
+  const renderRunning = (id: string, hold: HoldReason) =>
+    render(UnitRow, {
+      session: session({ id, name: `${id} row`, status: "running" }),
+      selected: false,
+      nowMs: Date.now(),
+      onselect: () => {},
+      hold,
+    });
+
+  const cta = (id: string, label: string) =>
+    [...unitEl(id).querySelectorAll<HTMLButtonElement>(".hold-cta")].find(
+      (b) => b.textContent?.trim() === label,
+    );
+
+  beforeEach(() => {
+    vi.mocked(resolveGhPermissionRequest).mockReset().mockResolvedValue(undefined);
+  });
+
+  it("a running row awaiting a workflow grant reads blocked: wash + red ! pip, no fuse", () => {
+    renderRunning("gh-wait", {
+      code: "gh-permission-request",
+      params: { permission: "workflows" },
+    });
+    const row = unitEl("gh-wait");
+    expect(row.classList.contains("awaits-operator")).toBe(true);
+    expect(row.querySelector(".pip-col .pip.badge"), "red ! alarm pip").not.toBeNull();
+    expect(row.querySelector(".u-fuse"), "no working fuse").toBeNull();
+  });
+
+  it("a running row awaiting a login reads blocked too, keeping Open browser", async () => {
+    renderRunning("login-wait", { code: "login-request", params: { host: "a.example" } });
+    const row = unitEl("login-wait");
+    expect(row.classList.contains("awaits-operator")).toBe(true);
+    expect(row.querySelector(".pip-col .pip.badge")).not.toBeNull();
+    await expect
+      .element(page.getByRole("button", { name: m.hold_cta_open_browser() }))
+      .toBeInTheDocument();
+  });
+
+  it("Grant arms on the first click and answers granted on the second", async () => {
+    renderRunning("gh-grant", {
+      code: "gh-permission-request",
+      params: { permission: "workflows" },
+    });
+    cta("gh-grant", m.gh_request_grant())!.click();
+    await vi.waitFor(() => expect(cta("gh-grant", m.hold_cta_gh_grant_arm())).toBeDefined());
+    expect(resolveGhPermissionRequest).not.toHaveBeenCalled();
+    cta("gh-grant", m.hold_cta_gh_grant_arm())!.click();
+    await vi.waitFor(() =>
+      expect(resolveGhPermissionRequest).toHaveBeenCalledWith("gh-grant", "granted"),
+    );
+  });
+
+  it("Deny answers denied on one click", async () => {
+    renderRunning("gh-deny", {
+      code: "gh-permission-request",
+      params: { permission: "workflows" },
+    });
+    cta("gh-deny", m.gh_request_deny())!.click();
+    await vi.waitFor(() =>
+      expect(resolveGhPermissionRequest).toHaveBeenCalledWith("gh-deny", "denied"),
+    );
+  });
+
+  it("the waiting agent stays stoppable from the row menu", async () => {
+    renderRunning("gh-stop", {
+      code: "gh-permission-request",
+      params: { permission: "workflows" },
+    });
+    page
+      .getByRole("button", { name: m.unit_open_aria({ name: "gh-stop row" }) })
+      .element()
+      .dispatchEvent(
+        new MouseEvent("contextmenu", { button: 2, clientX: 40, clientY: 40, bubbles: true }),
+      );
+    await expect
+      .element(page.getByRole("menuitem", { name: m.cardmenu_stop() }))
+      .toBeInTheDocument();
   });
 });

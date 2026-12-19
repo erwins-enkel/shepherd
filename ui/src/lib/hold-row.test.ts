@@ -350,6 +350,15 @@ const CASES: Array<{ state: RowState; args: Args }> = [
     ],
   },
   {
+    state: "gh-grant",
+    args: [
+      sess({ planPhase: "executing", status: "running" }),
+      undefined,
+      false,
+      hold("gh-permission-request", { permission: "workflows" }),
+    ],
+  },
+  {
     state: "epic-start",
     args: [
       sess({ planPhase: "executing", status: "idle" }),
@@ -396,6 +405,19 @@ describe("login request (#2882)", () => {
   });
 });
 
+describe("gh permission request (#4119)", () => {
+  it("any phase: gh-permission-request hold -> gh-grant state, server line + Grant CTA", () => {
+    const sh = hold("gh-permission-request", { permission: "workflows" });
+    for (const s of [sess({ planPhase: "executing" }), sess({ planPhase: "planning" })]) {
+      expect(rowState(s, undefined, false, sh)).toBe("gh-grant");
+      const r = rowHold(s, undefined, false, sh);
+      expect(r.line).toBe(holdLine(sh));
+      expect(r.action?.kind).toBe("gh-grant");
+      expect(r.action?.label).toBe(m.gh_request_grant());
+    }
+  });
+});
+
 describe("properties", () => {
   it("P1 exhaustive maps: every RowState resolves a defined line/action", () => {
     const allStates: RowState[] = [
@@ -412,6 +434,7 @@ describe("properties", () => {
       "server-answer",
       "ci-retry",
       "login",
+      "gh-grant",
       "epic-start",
     ];
     expect(new Set(CASES.map((c) => c.state))).toEqual(new Set(allStates));

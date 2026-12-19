@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { holdAwaitsOperator, holdLine } from "./hold";
+import { holdAwaitsOperator, holdIsOperatorRequest, holdLine } from "./hold";
 import { m } from "#lib/paraglide/messages.js";
 import type { HoldCode } from "./types";
 
@@ -101,5 +101,14 @@ describe("holdLine automerge-held (#3832)", () => {
     expect(holdLine({ code: "automerge-held", params: { waitCode: "checks_pending" } })).toBe(
       m.hold_automerge_held_generic(),
     );
+  });
+});
+
+describe("holdIsOperatorRequest", () => {
+  it("is true only for the in-tool-call operator requests", () => {
+    expect(holdIsOperatorRequest({ code: "login-request" })).toBe(true);
+    expect(holdIsOperatorRequest({ code: "gh-permission-request" })).toBe(true);
+    for (const code of ["blocked-menu", "ci-red", "plan-rework"] as const)
+      expect(holdIsOperatorRequest({ code }), code).toBe(false);
   });
 });

@@ -34,6 +34,7 @@
   import TimelineLens from "#lib/components/usage/TimelineLens.svelte";
   import DeliveryLens from "#lib/components/usage/DeliveryLens.svelte";
   import SteeringLens from "#lib/components/usage/SteeringLens.svelte";
+  import StuckLens from "#lib/components/usage/StuckLens.svelte";
 
   import ModelsLens from "#lib/components/usage/ModelsLens.svelte";
 
@@ -59,6 +60,7 @@
     | "timeline"
     | "delivery"
     | "steering"
+    | "stuck"
     | "models"
     | "limits"
     | "github";
@@ -342,6 +344,16 @@
       <button
         type="button"
         class="seg-btn"
+        class:seg-active={tab === "stuck"}
+        aria-pressed={tab === "stuck"}
+        use:coachTarget={"stuck-report"}
+        onclick={() => (tab = "stuck")}
+      >
+        {m.usage_stuck_tab()}
+      </button>
+      <button
+        type="button"
+        class="seg-btn"
         class:seg-active={tab === "models"}
         aria-pressed={tab === "models"}
         onclick={() => (tab = "models")}
@@ -455,6 +467,9 @@
       {:else if tab === "steering"}
         <!-- Self-loading: fetches the latest report on open, then follows the WS event. -->
         <SteeringLens />
+      {:else if tab === "stuck"}
+        <!-- Self-loading, like Steering: fetches on open, then follows the WS event. -->
+        <StuckLens />
       {:else if tab === "models" && breakdown}
         <ModelsLens models={breakdown.models} />
       {:else if tab === "limits" && limits}

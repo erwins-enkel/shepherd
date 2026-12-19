@@ -215,6 +215,7 @@ import { tailLines } from "./blocked";
 import { recommendPrompt, RECOMMEND_LABEL } from "./prompt-recommend";
 import { shapeTask, SHAPE_LABEL } from "./task-shape";
 import { STEERING_LABEL, SteeringReportService } from "./steering";
+import { STUCK_REPORT_LABEL, StuckReportService } from "./stuck-report";
 import { latestSteeringFindings, steeringHeadline } from "./steering-core";
 import { shouldHold } from "./usage-hold";
 import { promptHintViaJudge } from "./prompt-coach";
@@ -993,6 +994,28 @@ const steeringReports = new SteeringReportService({
         cooldownKey: "steering_report",
       })
       .catch((err) => console.warn("[push] steering_report notify failed:", err)),
+});
+
+// Stuck report (#4600): where sessions still need the operator, over the last
+// SHEPHERD_STUCK_REPORT_DAYS. Reuses the recap role environment for the steer-grouping helper and
+// the steering report's usage-hold rule for the periodic run.
+const stuckReports = new StuckReportService({
+  store,
+  herdr,
+  env: () => roleEnv(config.recapCli, config.recapModel, config.recapEffort),
+  intervalDays: () => config.stuckReportIntervalDays,
+  operatorLanguage: () => config.operatorLanguage,
+  emit: (event) => events.emit("stuck:report", event),
+  usageHeld: () => {
+    const lim = usageLimits.limits(Date.now());
+    return shouldHold({
+      enabled: config.usageHoldEnabled,
+      holdPct: config.usageHoldPct,
+      session5hPct: lim.session5h?.pct ?? 0,
+      weekPct: lim.week?.pct ?? 0,
+      force: false,
+    });
+  },
 });
 
 // Lazy holder for the restricted agent-ingress listener's ephemeral port. The listener is started
@@ -3871,6 +3894,7 @@ deferredStarts.push(() => {
   void reapTransientByLabel(herdr, RECOMMEND_LABEL, new Set(), "[recommend]");
   void reapTransientByLabel(herdr, SHAPE_LABEL, new Set(), "[shape]");
   void reapTransientByLabel(herdr, STEERING_LABEL, new Set(), "[steering]");
+  void reapTransientByLabel(herdr, STUCK_REPORT_LABEL, new Set(), "[stuck-report]");
   void reapTransientByLabel(herdr, REQUIREMENTS_LABEL, new Set(), "[requirements]");
   void reapTransientByLabel(herdr, PROTECT_PROPOSE_LABEL, new Set(), "[protect-paths]");
   // Retired helpers (#3139): close any tab a pre-retirement lifetime left behind.
@@ -4065,6 +4089,17 @@ setTimeout(
     setInterval(steeringWeeklyTick, 60 * 60 * 1000);
   },
   10 * 60 * 1000,
+);
+
+// Periodic stuck report (#4600): the same hourly due-check, first one 15 min after boot so it never
+// lands with the steering tick. Due-ness is read from the stored reports.
+const stuckReportTick = timerTask("stuck-report-weekly", () => stuckReports.tickWeekly());
+setTimeout(
+  () => {
+    stuckReportTick();
+    setInterval(stuckReportTick, 60 * 60 * 1000);
+  },
+  15 * 60 * 1000,
 );
 
 // Base-moved notice (#2589): steer idle agents whose base branch gained commits they lack. The
@@ -5019,6 +5054,7 @@ const appDeps: AppDeps = {
   recapCache: { snapshot: () => recapService.snapshot() },
   recap: { regenerate: (s) => recapService.regenerate(s) },
   steering: steeringReports,
+  stuck: stuckReports,
   upNext: {
     snapshot: () => upNext.snapshot(),
     refresh: () => upNext.refresh(),

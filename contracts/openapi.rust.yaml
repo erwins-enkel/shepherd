@@ -3571,6 +3571,209 @@ components:
           type: string
         status:
           $ref: "#/components/schemas/SteeringReportStatus"
+    StuckReportStatus:
+      type: string
+    StuckSource:
+      type: string
+    StuckExample:
+      type: object
+      additionalProperties: true
+      description: A session a category happened in. desig is null once the session is gone.
+      required:
+        - sessionId
+        - desig
+      properties:
+        sessionId:
+          type: string
+        desig:
+          type: string
+          nullable: true
+    StuckCategory:
+      type: object
+      additionalProperties: true
+      description: One ranked category. key is action_request, permission, question, plan, quota, dialog, stall, steer:<n>, steer:other or steer:uncategorized; clients localize every fixed key. label/automation are the grouping helper's (operator language) for steer:<n>, null otherwise. Wait fields cover the rows whose end was observed; null when none was.
+      required:
+        - key
+        - source
+        - label
+        - automation
+        - count
+        - sessions
+        - waitMeasured
+        - waitTotalMs
+        - waitMedianMs
+        - examples
+      properties:
+        key:
+          type: string
+        source:
+          $ref: "#/components/schemas/StuckSource"
+        label:
+          type: string
+          nullable: true
+        automation:
+          type: string
+          nullable: true
+        count:
+          type: integer
+          minimum: 0
+        sessions:
+          type: integer
+          minimum: 0
+        waitMeasured:
+          type: integer
+          minimum: 0
+        waitTotalMs:
+          type: number
+          nullable: true
+          minimum: 0
+        waitMedianMs:
+          type: number
+          nullable: true
+          minimum: 0
+        examples:
+          type: array
+          maxItems: 3
+          description: Up to 3 distinct sessions, newest first.
+          items:
+            $ref: "#/components/schemas/StuckExample"
+    StuckTotals:
+      type: object
+      additionalProperties: true
+      required:
+        - touches
+        - waitTotalMs
+      properties:
+        touches:
+          type: integer
+          minimum: 0
+        waitTotalMs:
+          type: number
+          minimum: 0
+    StuckSteers:
+      type: object
+      additionalProperties: true
+      required:
+        - total
+        - categorized
+        - capped
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        categorized:
+          type: boolean
+          description: False when the helper did not group them (failed, or no steers).
+        capped:
+          type: boolean
+          description: More steers than the helper is shown; the oldest went to steer:other.
+    StuckReportBody:
+      type: object
+      additionalProperties: true
+      required:
+        - categories
+        - byWait
+        - totals
+        - steers
+        - rowsCapped
+      properties:
+        categories:
+          type: array
+          description: By count, then measured wait, then key.
+          items:
+            $ref: "#/components/schemas/StuckCategory"
+        byWait:
+          type: array
+          description: Keys of the categories with a measured wait, longest total first.
+          items:
+            type: string
+        totals:
+          $ref: "#/components/schemas/StuckTotals"
+        steers:
+          $ref: "#/components/schemas/StuckSteers"
+        rowsCapped:
+          type: boolean
+          description: The row read hit its limit; the oldest signals in the window were not counted.
+    StuckReport:
+      type: object
+      additionalProperties: true
+      description: A stored stuck report. body is null for failed.
+      required:
+        - id
+        - createdAt
+        - windowStart
+        - windowEnd
+        - trigger
+        - status
+        - error
+        - steerError
+        - model
+        - body
+      properties:
+        id:
+          type: string
+        createdAt:
+          type: integer
+        windowStart:
+          type: integer
+        windowEnd:
+          type: integer
+        trigger:
+          $ref: "#/components/schemas/SteeringReportTrigger"
+        status:
+          $ref: "#/components/schemas/StuckReportStatus"
+        error:
+          type: string
+          nullable: true
+          description: Why a failed run failed; null otherwise.
+        steerError:
+          type: string
+          nullable: true
+          description: Why the steers were not grouped; null when they were or no helper ran.
+        model:
+          type: string
+          nullable: true
+        body:
+          allOf:
+            - $ref: "#/components/schemas/StuckReportBody"
+          nullable: true
+    StuckReportSnapshot:
+      type: object
+      additionalProperties: true
+      required:
+        - running
+        - report
+      properties:
+        running:
+          type: boolean
+        report:
+          allOf:
+            - $ref: "#/components/schemas/StuckReport"
+          nullable: true
+    StuckRunResult:
+      type: object
+      additionalProperties: true
+      description: POST /api/stuck/report/run. `error` is set on the 409 (a run is in flight).
+      required:
+        - running
+      properties:
+        running:
+          type: boolean
+        error:
+          type: string
+    StuckReportEvent:
+      type: object
+      additionalProperties: false
+      description: "{running: true} when a run starts; {running: false, id, status} when it finished. A status signal only: the report body is never on the frame; clients re-GET /api/stuck/report."
+      required:
+        - running
+      properties:
+        running:
+          type: boolean
+        id:
+          type: string
+        status:
+          $ref: "#/components/schemas/StuckReportStatus"
     SessionAttentionUuid:
       type: string
       minLength: 36
@@ -13416,6 +13619,11 @@ components:
       oneOf:
         - $ref: "#/components/schemas/SteeringRunResult"
         - $ref: "#/components/schemas/Error"
+    RunStuckReportError:
+      description: "Rust-only: every error body runStuckReport can answer (statuses 401, 409, 503)."
+      oneOf:
+        - $ref: "#/components/schemas/StuckRunResult"
+        - $ref: "#/components/schemas/Error"
     GetPullRequestReviewersError:
       description: "Rust-only: every error body getPullRequestReviewers can answer (statuses 400, 401, 404, 409, 502)."
       oneOf:
@@ -15066,6 +15274,54 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/stuck/report:
+    get:
+      operationId: getStuckReport
+      description: The latest stored stuck report (#4600) — where sessions still needed the operator — and whether a run is in flight. Operator only.
+      responses:
+        "200":
+          description: Latest report, or null when none was ever generated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StuckReportSnapshot"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          description: The stuck report service is not wired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/stuck/report/run:
+    post:
+      operationId: runStuckReport
+      description: Start a manual stuck report run. Accepted, not completed — the report arrives as a stuck:report frame. Single-flight.
+      responses:
+        "202":
+          description: Run started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StuckRunResult"
+        "401":
+          description: Missing or invalid credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunStuckReportError"
+        "409":
+          description: A run is already in flight.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunStuckReportError"
+        "503":
+          description: The stuck report service is not wired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunStuckReportError"
   /api/agent-reports:
     get:
       operationId: listAgentReports
@@ -22071,6 +22327,10 @@ x-shepherd-events:
     description: A steering report run started ({running:true}) or finished ({running:false, id, status}); the report itself is GET-only. Not in the EventName enum; natively it decodes as ServerEvent.unknown.
     schema:
       $ref: "#/components/schemas/SteeringReportEvent"
+  stuck:report:
+    description: A stuck report run started ({running:true}) or finished ({running:false, id, status}); the report itself is GET-only. Not in the EventName enum; natively it decodes as ServerEvent.unknown.
+    schema:
+      $ref: "#/components/schemas/StuckReportEvent"
   terminal:owners:
     description: Full current PTY owners by session id. Sent on events connect, ownership changes and active presence reports. An absent id has no owner; unknown metadata still denotes a connected owner. Clients discard freshness when disconnected.
     schema:

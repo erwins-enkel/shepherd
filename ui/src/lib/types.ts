@@ -3164,6 +3164,59 @@ export interface SteeringReport {
   tables: SteeringTables | null;
 }
 
+// ── stuck report (#4600) — mirrors src/stuck-report-core.ts ─────────────────────────────────────
+
+/** A session a stuck category happened in; `desig` is null once the session is gone. */
+export interface StuckExample {
+  sessionId: string;
+  desig: string | null;
+}
+
+/** One ranked category. Fixed keys (`action_request`, `permission`, `question`, `plan`, `quota`,
+ *  `dialog`, `stall`, `steer:other`, `steer:uncategorized`) are localized client-side; a `steer:<n>`
+ *  key carries the helper's `label` and `automation` (operator language, data). */
+export interface StuckCategory {
+  key: string;
+  source: "action_request" | "block" | "stall" | "steer";
+  label: string | null;
+  automation: string | null;
+  count: number;
+  sessions: number;
+  waitMeasured: number;
+  waitTotalMs: number | null;
+  waitMedianMs: number | null;
+  examples: StuckExample[];
+}
+
+export interface StuckReportBody {
+  categories: StuckCategory[];
+  byWait: string[];
+  totals: { touches: number; waitTotalMs: number };
+  steers: { total: number; categorized: boolean; capped: boolean };
+  rowsCapped: boolean;
+}
+
+/** A stored stuck report (`GET /api/stuck/report`). `body` is null for `failed`. */
+export interface StuckReport {
+  id: string;
+  createdAt: number;
+  windowStart: number;
+  windowEnd: number;
+  trigger: "manual" | "weekly";
+  status: "ok" | "empty" | "failed";
+  error: string | null;
+  /** `unavailable` | `oversized` | `timeout` | `unparseable` | `spawn-failed: <msg>`; null when the
+   *  steers were grouped or no helper ran. */
+  steerError: string | null;
+  model: string | null;
+  body: StuckReportBody | null;
+}
+
+export interface StuckReportSnapshot {
+  running: boolean;
+  report: StuckReport | null;
+}
+
 /** One weekly report reduced to the trend's numbers (#4176); metrics are null when the report had
  *  no typed, prompt-labelled session. */
 export interface SteeringTrendPoint {
@@ -4293,6 +4346,11 @@ export type WsEvent =
   | {
       event: "steering:report";
       data: { running: true } | { running: false; id: string; status: SteeringReport["status"] };
+    }
+  /** #4600: a stuck-report run started or finished; a status signal only (body is GET-only). */
+  | {
+      event: "stuck:report";
+      data: { running: true } | { running: false; id: string; status: StuckReport["status"] };
     }
   | { event: "session:amendments"; data: { id: string; amendments: TaskAmendment[] } }
   /** #4126: the session's FULL pending review-feedback list, so `[]` is a genuine all-clear. */

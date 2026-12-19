@@ -1829,7 +1829,9 @@ export type SignalKind =
   | "target_repo_unregistered"
   | "update_call"
   /** An agent reported a harness/environment problem via the `report_problem` MCP tool. */
-  | "agent_report";
+  | "agent_report"
+  /** An Operator Assistant Action Request opened (#4600); `resolvedAt` marks when it settled. */
+  | "action_request";
 
 export interface Signal {
   id: string;

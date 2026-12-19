@@ -260,6 +260,8 @@ const INVENTORY: readonly Entry[] = [
   post("/api/protected-path-proposals", "/api/protected-path-proposals", { repo: REPO, limit: 30 }),
   post("/api/steering/report/run"),
   post("/api/steering/report/seen"),
+  get("/api/stuck/report"),
+  post("/api/stuck/report/run"),
 
   // ambient reads (#2295)
   get("/api/plugins/manage/installed"),

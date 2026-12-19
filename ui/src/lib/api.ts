@@ -39,6 +39,7 @@ import type {
   UsageRange,
   PromptBudgetRecord,
   SteeringReportSnapshot,
+  StuckReportSnapshot,
   GithubRateLimit,
   GithubActionsBilling,
   GitState,
@@ -1813,6 +1814,21 @@ export async function runSteeringReport(): Promise<{ running: true }> {
 export async function markSteeringReportSeen(): Promise<void> {
   const r = await fetch("/api/steering/report/seen", { method: "POST" });
   if (!r.ok) throw await failed(r, "steering report seen");
+}
+
+/** The latest stored stuck report and whether a run is in flight (#4600). */
+export async function getStuckReport(): Promise<StuckReportSnapshot> {
+  const r = await fetch("/api/stuck/report");
+  if (!r.ok) throw await failed(r, "stuck report");
+  return r.json();
+}
+
+/** Start a stuck-report run. A 409 means one is already in flight, which resolves like a start;
+ *  the result lands via the `stuck:report` WS event. */
+export async function runStuckReport(): Promise<{ running: true }> {
+  const r = await fetch("/api/stuck/report/run", { method: "POST" });
+  if (r.ok || r.status === 409) return { running: true };
+  throw await failed(r, "stuck report run");
 }
 
 export async function getUsageTimeline(range: UsageRange): Promise<UsageTimeline> {

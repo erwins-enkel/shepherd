@@ -8777,6 +8777,11 @@ function boundedString(v: unknown, max: number): string | null {
   return typeof v === "string" && v.length > 0 && v.length <= max ? v : null;
 }
 
+/** The runner's optional `waitMs` (#4583): an integer in 0–600000, anything else → 0. */
+function heavyWaitMs(v: unknown): number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 600_000 ? v : 0;
+}
+
 type HeavySlotDeps = Pick<
   import("./heavy-slot").HeavySlotService,
   "acquire" | "acquireOperator" | "started" | "finish"
@@ -8795,7 +8800,7 @@ const HEAVY_SLOT_OPS: Record<
     const out =
       id === OPERATOR_HOLDER
         ? await slot.acquireOperator(command, cwd)
-        : await slot.acquire(id, command, cwd, body.canWait === true);
+        : await slot.acquire(id, command, cwd, body.canWait === true, heavyWaitMs(body.waitMs));
     return out ? json(out) : json({ error: "not found" }, 404);
   },
   async started(slot, id, body) {

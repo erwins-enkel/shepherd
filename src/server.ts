@@ -750,10 +750,12 @@ import {
   PROFILE_RANK,
   SANDBOX_PROFILES,
   isRepoSandboxSetting,
+  resolveProfile,
   type RepoSandboxSetting,
   SandboxAutoRefused,
 } from "./sandbox";
-import { sandboxBackendWorks } from "./sandbox-default";
+import { cachedDefaultSandboxProfile, sandboxBackendWorks } from "./sandbox-default";
+import { scanRepoAgentConfig } from "./repo-agent-config";
 import {
   validateHookEvent,
   type HookEvent,
@@ -15500,6 +15502,24 @@ async function handleReadinessGreenfield({ req, parts, url, deps }: Ctx): Promis
   }
 }
 
+// Readiness → repo-defined agent config (#4596). GET /api/readiness/agent-config?repo= lists the
+// hooks, allow rules, sandbox overrides and MCP servers the repo configures for agents, plus the
+// tier its sessions run under. Read-only scan; nothing in the files is executed.
+async function handleReadinessAgentConfig({
+  req,
+  parts,
+  url,
+  deps,
+}: Ctx): Promise<Response | null> {
+  if (req.method !== "GET" || parts[0] !== "api" || parts[1] !== "readiness") return null;
+  if (parts[2] !== "agent-config" || parts[3]) return null;
+  const dir = safeRepoDir(url.searchParams.get("repo") ?? "", config.repoRoot);
+  if (!dir) return json({ error: "invalid repo" }, 400);
+  const setting = deps.store.getRepoConfig(dir).sandboxProfile;
+  const tier = resolveProfile(undefined, setting, cachedDefaultSandboxProfile);
+  return json({ tier, files: await scanRepoAgentConfig(dir) });
+}
+
 // Readiness → Forge settings (#3106). GET /api/readiness/forge?repo= lists the host-setting checks;
 // POST /api/readiness/forge/apply?repo= {check} fixes one through the forge API and re-checks.
 async function handleReadinessForge({ req, parts, url, deps }: Ctx): Promise<Response | null> {
@@ -17523,6 +17543,7 @@ const ROUTE_HANDLERS = [
   handleReadiness,
   handleReadinessGreenfield,
   handleReadinessForge,
+  handleReadinessAgentConfig,
   handleReadinessDrift,
   handleAdoptGitignore,
   handleBacklog,

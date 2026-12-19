@@ -8,6 +8,7 @@
   import { SvelteSet } from "svelte/reactivity";
   import { adoptList, haveList, scoreBand, buildAdoptPrompt } from "./readiness-view";
   import ReadinessForgeSection from "./ReadinessForgeSection.svelte";
+  import ReadinessAgentConfigSection from "./ReadinessAgentConfigSection.svelte";
   import ReadinessDriftSection from "./ReadinessDriftSection.svelte";
   import ReadinessGreenfieldSection from "./ReadinessGreenfieldSection.svelte";
   import { repoBootstrap } from "#lib/repo-bootstrap.svelte.js";
@@ -392,15 +393,17 @@
 
       <ReadinessDriftSection {repoPath} />
       <ReadinessForgeSection {repoPath} />
+      <ReadinessAgentConfigSection {repoPath} />
     </div>
   {/if}
 
-  <!-- Framework majors (#3113) and Forge settings (#3106) need only repoPath, so they also show
+  <!-- Framework majors (#3113), Forge settings (#3106) and repo agent config (#4596) need only repoPath, so they also show
        when the scorecard is not applicable or failed to load. -->
   {#if !loading && (loadError || !report || !report.applicable)}
     <div class="forge-wrap">
       <ReadinessDriftSection {repoPath} />
       <ReadinessForgeSection {repoPath} />
+      <ReadinessAgentConfigSection {repoPath} />
     </div>
   {/if}
 

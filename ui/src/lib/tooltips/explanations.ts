@@ -1581,3 +1581,18 @@ export function artifactTrimExplanation(): TooltipExplanation {
     ],
   };
 }
+
+/** Repo-defined agent config (#4596): where the repo's hooks and MCP servers run, why the trusted
+ *  tier matters, and what to do about it. */
+export function repoAgentConfigExplanation(): TooltipExplanation {
+  return {
+    title: m.repoagentcfg_heading(),
+    summary: m.repoagentcfg_tip_summary(),
+    sections: [
+      { label: m.repoagentcfg_tip_runs_label(), text: m.repoagentcfg_tip_runs() },
+      { label: m.repoagentcfg_tip_trusted_label(), text: m.repoagentcfg_tip_trusted() },
+      { label: m.repoagentcfg_tip_action_label(), text: m.repoagentcfg_tip_action() },
+    ],
+    footer: [m.repoagentcfg_tip_footer()],
+  };
+}

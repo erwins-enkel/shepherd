@@ -33,12 +33,14 @@ reaches GitHub only through the operator-approved epic draft (Stage 5).
 | 0. Orient              | Pin path (greenfield/existing), tracker (GitHub/local), and intent source | `references/intake.md`             |
 | 1. Brief               | ~10-line brief grounded in the real scaffold, not guesses                 | `references/intake.md`             |
 | 2. Agent instructions  | Check the repo's `CLAUDE.md` against the contract                         | `references/claude-md-contract.md` |
+| 2b. Verify skill       | Check `.claude/skills/verify/SKILL.md`; else draft it from the template   | `references/verify-skill.md`       |
 | 3. Decompose (draft)   | Tracer-bullet vertical slices + dependency edges                          | `references/intake.md`             |
 | 4. Approve (hard gate) | Below — present the tree, settle open questions                           | this file                          |
 | 5. Submit              | Below — `epic_draft`, the operator approves, the server creates issues    | this file                          |
 | 6. Point to first task | Below — name the DAG roots and the first slice                            | this file                          |
 
-**Read `references/claude-md-contract.md` before Stage 2.**
+**Read `references/claude-md-contract.md` before Stage 2 and `references/verify-skill.md`
+before Stage 2b.**
 
 ## Hard rules for every issue you draft
 
@@ -66,7 +68,7 @@ reaches GitHub only through the operator-approved epic draft (Stage 5).
 
 ### 4. Approve (hard gate)
 
-Present the brief, the CLAUDE.md finding (Stage 2) and the entire epic tree, and
+Present the brief, the CLAUDE.md and verify-skill findings (Stages 2–2b) and the entire epic tree, and
 settle anything unresolved with `AskUserQuestion` — one focused question at a time.
 If the operator amends, revise and re-present. The draft review in Shepherd's UI
 (Stage 5) is the formal approval; this stage makes sure what you submit is already
@@ -121,6 +123,8 @@ project) — don't draft tooling slices yourself.
   the parent's `epic-dag` fence (`#<dependent> <- #<blocker>`) with real numbers.
   Siblings that share a `touches` anchor (same catalog, registry, schema) get an edge.
 - **No versions in acceptance criteria** — the server rejects the draft.
+- **Verify skill:** drafted from `references/verify-skill.md` into a child slice that writes
+  `.claude/skills/verify/SKILL.md` — never written in this session.
 - **CLAUDE.md exclusions:** no restating injected constants, no tooling
   install list, no pointers to skills the repo doesn't ship.
 

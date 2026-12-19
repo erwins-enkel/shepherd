@@ -1,7 +1,12 @@
 import { bindPlanForms, PlanDecisionStore, type PlanReviewSnapshot } from "./plan-decision-store";
 import type { HandoffRecord } from "./provider-handoff";
 import { Database, type SQLQueryBindings } from "bun:sqlite";
-import { effectiveRepoConfig, readRepoConfigFile, REPO_RULE_DEFAULTS } from "./repo-config-file";
+import {
+  effectiveRepoConfig,
+  peekRepoConfigFile,
+  readRepoConfigFile,
+  REPO_RULE_DEFAULTS,
+} from "./repo-config-file";
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -1737,7 +1742,8 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
     autoLabel: r.autoLabel,
     priorityLabels: parseStringListJson(r.priorityLabels),
     usageCeilingPct: r.usageCeilingPct,
-    sandboxProfile: isRepoSandboxSetting(r.sandboxProfile) ? r.sandboxProfile : "trusted",
+    // #4586: an unparseable value follows the global default, like an absent row (#2100).
+    sandboxProfile: isRepoSandboxSetting(r.sandboxProfile) ? r.sandboxProfile : "inherit",
     agentProvider: normalizeRepoAgentProviderSetting(r.agentProvider) ?? "inherit",
     defaultModel: normalizeRepoDefaultModelSetting(r.defaultModel) ?? "inherit",
     defaultEffort: normalizeRepoDefaultEffortSetting(r.defaultEffort) ?? "inherit",
@@ -3395,6 +3401,49 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       repoPath: string;
     }[];
     return new Set(rows.map((r) => r.repoPath));
+  }
+
+  /** Repos whose stored sandbox profile is explicitly `trusted` (#4586), with their drain and
+   *  auto-merge flags. Those flags only order and tag the nudge, so a repo file's rules come from
+   *  the last cached read (drain and the merge train keep theirs warm) and never from Git here;
+   *  a repo whose file was never read shows its local flags. One batch DB read. */
+  trustedSandboxRepos(): {
+    repoPath: string;
+    autoDrainEnabled: boolean;
+    autoMergeEnabled: boolean;
+  }[] {
+    const rows = this.db
+      .query(
+        `SELECT repoPath, autoDrainEnabled, autoMergeEnabled, repoMode FROM repo_config
+         WHERE sandboxProfile = 'trusted'`,
+      )
+      .all() as {
+      repoPath: string;
+      autoDrainEnabled: number;
+      autoMergeEnabled: number;
+      repoMode: string;
+    }[];
+    return rows.map((r) => {
+      const file = r.repoMode === "lightweight" ? null : peekRepoConfigFile(r.repoPath);
+      // A file with rules is the whole rule set: an absent key there means its default (off).
+      const flags = file ? { ...REPO_RULE_DEFAULTS, ...file.rules } : r;
+      return {
+        repoPath: r.repoPath,
+        autoDrainEnabled: !!flags.autoDrainEnabled,
+        autoMergeEnabled: !!flags.autoMergeEnabled,
+      };
+    });
+  }
+
+  /** Repos the operator dismissed from the move-to-standard nudge (#4586). */
+  sandboxNudgeDismissed(): Set<string> {
+    const list = parseStringListJson(this.getSetting("sandboxNudgeDismissed"));
+    return new Set(list);
+  }
+
+  dismissSandboxNudge(repoPath: string): void {
+    const next = this.sandboxNudgeDismissed().add(repoPath);
+    this.setSetting("sandboxNudgeDismissed", JSON.stringify([...next]));
   }
 
   /** repoPath → mode for repos with on-demand Postgres switched on (#4232, `auto` #4238) — one
@@ -9042,7 +9091,14 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("usageCeilingPct", `usageCeilingPct INTEGER NOT NULL DEFAULT 80`);
     add("draftMode", `draftMode INTEGER NOT NULL DEFAULT 0`);
     add("signoffAuthority", `signoffAuthority TEXT NOT NULL DEFAULT 'human'`);
-    add("sandboxProfile", `sandboxProfile TEXT NOT NULL DEFAULT 'trusted'`);
+    // #4586: a row written without a profile follows the global default. Rows that predate the
+    // column keep the unconfined tier they ran with, so the upgrade flips no existing repo.
+    if (!cols.some((c) => c.name === "sandboxProfile")) {
+      this.db.run(
+        `ALTER TABLE repo_config ADD COLUMN sandboxProfile TEXT NOT NULL DEFAULT 'inherit'`,
+      );
+      this.db.run(`UPDATE repo_config SET sandboxProfile = 'trusted'`);
+    }
     // #3441: per-repo coding CLI; 'inherit' follows the global defaultAgentProvider.
     add("agentProvider", `agentProvider TEXT NOT NULL DEFAULT 'inherit'`);
     add("defaultModel", `defaultModel TEXT NOT NULL DEFAULT 'inherit'`);

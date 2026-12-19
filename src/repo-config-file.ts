@@ -248,6 +248,12 @@ export function readRepoConfigAtCommit(dir: string, commit: string): RepoConfigF
   }
 }
 
+/** The last repo file read for `dir`, stale or not, without touching Git; `undefined` when it was
+ *  never read (or was invalidated). For callers on the server loop that only need a hint (#4586). */
+export function peekRepoConfigFile(dir: string): RepoConfigFile | null | undefined {
+  return files.get(dir)?.value;
+}
+
 /** Pin the selected ref first: a missing/bad remote file must not resurrect a stale local file. */
 export function readRepoConfigFile(dir: string): RepoConfigFile | null {
   const hit = files.get(dir);

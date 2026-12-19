@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { config } from "./config";
 import {
+  cachedBackend,
   detectBackend,
   effectiveDefaultProfile,
   safeRealpath,
@@ -25,4 +26,11 @@ function probeBackend(): SandboxBackend {
  */
 export function defaultSandboxProfile(detect: () => SandboxBackend = probeBackend): SandboxProfile {
   return effectiveDefaultProfile(config.sandboxDefaultProfileOverride, detect);
+}
+
+/** The host can sandbox: the cached bwrap verdict says the self-test passed (#4586). Read-only — it
+ *  never runs the sync self-test on the server loop; a host not yet probed (right after boot,
+ *  before the first spawn or diagnostics tick) reads false, and a failed verdict reads false. */
+export function sandboxBackendWorks(): boolean {
+  return cachedBackend() === "bwrap";
 }

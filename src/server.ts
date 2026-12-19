@@ -751,6 +751,7 @@ import {
   type RepoSandboxSetting,
   SandboxAutoRefused,
 } from "./sandbox";
+import { sandboxBackendWorks } from "./sandbox-default";
 import {
   validateHookEvent,
   type HookEvent,
@@ -838,6 +839,8 @@ async function serveStatic(req: Request, pathname: string): Promise<Response> {
 }
 
 export interface AppDeps {
+  /** Test seam: does this host's bwrap self-test pass (#4586)? Default the real cached probe. */
+  sandboxBackendWorks?: () => boolean;
   codexReset?: import("./codex-reset").CodexResetCoordinator;
   codexCapacity?: () => Promise<boolean>;
   codexAccountId?: () => string | null;
@@ -5119,6 +5122,56 @@ async function handlePostgresRepos({ req, parts, deps, token }: Ctx): Promise<Re
     })
     .sort((a, b) => a.name.localeCompare(b.name));
   return json({ repos });
+}
+
+/** Explicit-`trusted` repos the move-to-standard nudge offers (#4586): under the repo root, in the
+ *  token's grant, not dismissed. Repos with drain or auto-merge on (local flags) come first, then
+ *  by name. One batch DB read: no per-repo repo-file git reads on the loop. */
+function trustedSandboxRepos(deps: AppDeps, token: Ctx["token"]) {
+  const names = new Map(
+    listRepos(config.repoRoot)
+      .filter((r) => tokenRepoAllowed(token, r.path))
+      .map((r) => [r.realPath, r.name]),
+  );
+  const dismissed = deps.store.sandboxNudgeDismissed();
+  return deps.store
+    .trustedSandboxRepos()
+    .flatMap((r) => {
+      const name = names.get(r.repoPath);
+      return name === undefined || dismissed.has(r.repoPath) ? [] : [{ ...r, name }];
+    })
+    .sort(
+      (a, b) =>
+        Number(b.autoDrainEnabled || b.autoMergeEnabled) -
+          Number(a.autoDrainEnabled || a.autoMergeEnabled) || a.name.localeCompare(b.name),
+    );
+}
+
+/** GET /api/sandbox/trusted-repos + POST /api/sandbox/trusted-repos/dismiss (#4586): the
+ *  Settings › Session nudge to move unconfined repos to `standard`. Only offered where this
+ *  host's bwrap self-test passes; the move itself is a plain repo-config PUT. */
+async function handleSandboxTrustedRepos({
+  req,
+  parts,
+  deps,
+  token,
+}: Ctx): Promise<Response | null> {
+  if (!(parts[0] === "api" && parts[1] === "sandbox" && parts[2] === "trusted-repos")) return null;
+  if (!parts[3] && req.method === "GET") {
+    const available = (deps.sandboxBackendWorks ?? sandboxBackendWorks)();
+    return json({ available, repos: available ? trustedSandboxRepos(deps, token) : [] });
+  }
+  if (parts[3] !== "dismiss" || parts[4] || req.method !== "POST") return null;
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const repoPath = body.repoPath;
+  if (
+    typeof repoPath !== "string" ||
+    !trustedSandboxRepos(deps, token).some((r) => r.repoPath === repoPath)
+  )
+    return json({ error: "repoPath must be a listed trusted repo" }, 400);
+  deps.store.dismissSandboxNudge(repoPath);
+  return json({ ok: true });
 }
 
 /** #3221: derived, read-only — the repo is on GitHub and no workflow runs on a PR head, so its
@@ -17200,6 +17253,7 @@ const ROUTE_HANDLERS = [
   handleAgentExtensions,
   handleRepoRunDefaults,
   handlePostgresRepos,
+  handleSandboxTrustedRepos,
   handleRepoBootstrap,
   handleSchedules,
   handleRepoBrowserOpen,

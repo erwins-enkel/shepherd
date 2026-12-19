@@ -11,7 +11,11 @@ whose self-test fails keeps `standard` and runs degraded) and `autonomous`
 (membrane + per-spawn network-egress firewall; the confined choice for `auto=true`
 drain/autopilot). A repo set to **Default** (`inherit`) follows
 `SHEPHERD_SANDBOX_DEFAULT_PROFILE` when set, else that built-in default; repos with
-sessions from before #2100 were pinned to `trusted` once on upgrade.
+sessions from before #2100 were pinned to `trusted` once on upgrade. A `repo_config` row
+written without a profile, or holding an unparseable one, also reads `inherit` (#4586).
+Where the bwrap self-test passes, Settings › Session lists the repos explicitly on
+`trusted` (drain/auto-merge first) with a one-click move to `standard` for future spawns
+and a persistent per-repo dismiss (`GET /api/sandbox/trusted-repos`).
 The egress firewall (slirp4netns + nftables + dnsmasq, shipped in **PR #601**,
 closed **#551** — `src/egress.ts`) confines outbound traffic to
 `api.anthropic.com` + `statsig.anthropic.com` + `*.claudeusercontent.com`

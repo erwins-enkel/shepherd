@@ -161,6 +161,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/agent-extensions"),
   get("/api/repo-run-defaults"),
   get("/api/postgres/repos"),
+  get("/api/sandbox/trusted-repos"),
   get("/api/schedules", `/api/schedules?repo=${r}`),
   get("/api/commands", `/api/commands?repo=${r}`),
   get("/api/todo", `/api/todo?repo=${r}`),
@@ -340,6 +341,9 @@ const DELIBERATE_TAIL: Readonly<Record<string, readonly string[]>> = {
     // The demo's slot is always off, so no popover exists to release from.
     "/api/heavy-slot/release",
   ],
+
+  // The trusted-repos nudge reads `available: false` in the demo, so no row offers Dismiss (#4586).
+  "sandbox nudge dismiss": ["/api/sandbox/trusted-repos/dismiss"],
 
   // Speed controls require a locally installed Codex and are absent from demo payloads.
   "local Codex speed": ["/api/settings/codex-speed", "/api/sessions/:p/codex-speed"],

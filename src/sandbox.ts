@@ -250,6 +250,12 @@ export function resetBackendCache(): void {
   _backendCache = undefined;
 }
 
+/** The cached backend verdict without probing: `undefined` until something has run the self-test
+ *  (a spawn, or the diagnostics tick a few seconds after boot). Never runs a command (#4586). */
+export function cachedBackend(): SandboxBackend | undefined {
+  return _backendCache?.backend;
+}
+
 /** bwrap is installed but its last self-test failed — sandboxing was expected, not available. */
 export function backendSelfTestFailed(): boolean {
   return _backendCache?.installed === true && _backendCache.backend === null;

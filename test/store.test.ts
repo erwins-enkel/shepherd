@@ -1642,7 +1642,7 @@ test("repo config: sandboxProfile round-trips through set/get", () => {
   expect(store.getRepoConfig("/r").sandboxProfile).toBe("standard");
 });
 
-test("repo config: a garbage stored sandboxProfile falls back to trusted", () => {
+test("repo config: a garbage stored sandboxProfile falls back to inherit (#4586)", () => {
   const dir = mkdtempSync(join(tmpdir(), "shepherd-store-sandbox-"));
   const dbPath = join(dir, "test.db");
   try {
@@ -1653,14 +1653,14 @@ test("repo config: a garbage stored sandboxProfile falls back to trusted", () =>
     const raw = new Database(dbPath);
     raw.run(`UPDATE repo_config SET sandboxProfile = 'bogus' WHERE repoPath = '/r'`);
     raw.close();
-    // a fresh store reads the legacy/garbage value and the guard maps it to trusted
-    expect(new SessionStore(dbPath).getRepoConfig("/r").sandboxProfile).toBe("trusted");
+    // a fresh store reads the garbage value and the guard maps it to inherit
+    expect(new SessionStore(dbPath).getRepoConfig("/r").sandboxProfile).toBe("inherit");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("repo_config migration: an old row without sandboxProfile gains the trusted default", () => {
+test("repo_config migration: an old row without sandboxProfile is pinned trusted; later rows default to inherit (#4586)", () => {
   const dir = mkdtempSync(join(tmpdir(), "shepherd-store-migrate-"));
   const dbPath = join(dir, "test.db");
   try {
@@ -1671,9 +1671,49 @@ test("repo_config migration: an old row without sandboxProfile gains the trusted
       updatedAt INTEGER NOT NULL)`);
     raw.run(`INSERT INTO repo_config (repoPath, criticEnabled, updatedAt) VALUES ('/old', 1, 1)`);
     raw.close();
-    // opening through the store runs migrateRepoConfigColumns, adding the column with its default
+    // opening through the store adds the column and pins the pre-existing row to trusted
     const store = new SessionStore(dbPath);
     expect(store.getRepoConfig("/old").sandboxProfile).toBe("trusted");
+    const after = new Database(dbPath);
+    after.run(`INSERT INTO repo_config (repoPath, updatedAt) VALUES ('/new', 2)`);
+    after.close();
+    expect(new SessionStore(dbPath).getRepoConfig("/new").sandboxProfile).toBe("inherit");
+    expect(new SessionStore(dbPath).getRepoConfig("/old").sandboxProfile).toBe("trusted");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#4586: a fresh row without sandboxProfile reads inherit; explicit trusted survives a reopen", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shepherd-store-sandbox-default-"));
+  const dbPath = join(dir, "test.db");
+  try {
+    const store = new SessionStore(dbPath);
+    store.setRepoConfig("/explicit", {
+      ...store.getRepoConfig("/explicit"),
+      sandboxProfile: "trusted",
+    });
+    const raw = new Database(dbPath);
+    raw.run(`INSERT INTO repo_config (repoPath, updatedAt) VALUES ('/bare', 1)`);
+    raw.close();
+    const reopened = new SessionStore(dbPath);
+    expect(reopened.getRepoConfig("/bare").sandboxProfile).toBe("inherit");
+    expect(reopened.getRepoConfig("/explicit").sandboxProfile).toBe("trusted");
+    expect(reopened.trustedSandboxRepos().map((r) => r.repoPath)).toEqual(["/explicit"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("#4586: sandbox nudge dismissals persist across a reopen", () => {
+  const dir = mkdtempSync(join(tmpdir(), "shepherd-store-sandbox-nudge-"));
+  const dbPath = join(dir, "test.db");
+  try {
+    const store = new SessionStore(dbPath);
+    store.dismissSandboxNudge("/a");
+    store.dismissSandboxNudge("/a");
+    store.dismissSandboxNudge("/b");
+    expect([...new SessionStore(dbPath).sandboxNudgeDismissed()]).toEqual(["/a", "/b"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

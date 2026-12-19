@@ -594,6 +594,26 @@ test("resume + trusted → resumes normally, passthrough argv", async () => {
   expect(out!.sandboxApplied).toBe("trusted");
 });
 
+test("#4586: moving a trusted repo to standard changes the next spawn, not its running sessions", async () => {
+  const store = new SessionStore(":memory:");
+  store.setRepoConfig("/repo", { ...defaultRepoConfig(), sandboxProfile: "trusted" });
+  const record: { argv?: string[] } = {};
+  const service = makeService({ store, record, detectBackend: () => "bwrap" });
+  const running = await service.create(baseInput());
+  expect(running.sandboxApplied).toBe("trusted");
+
+  store.setRepoConfig("/repo", { ...store.getRepoConfig("/repo"), sandboxProfile: "standard" });
+  expect(store.get(running.id)?.sandboxApplied).toBe("trusted"); // the move touches no session
+
+  const resumed = await service.resume(running.id, { force: true });
+  expect(resumed!.sandboxApplied).toBe("trusted");
+  expect(record.argv?.[0]).toBe("claude"); // still unwrapped
+
+  const next = await service.create(baseInput());
+  expect(next.sandboxApplied).toBe("standard");
+  expect(record.argv?.[0]).toBe("bwrap");
+});
+
 test("resume preserves a per-spawn override stricter than the repo default (no silent unconfine)", async () => {
   const store = new SessionStore(":memory:");
   // Repo default is trusted (unset), but the session was SPAWNED with sandboxApplied=standard

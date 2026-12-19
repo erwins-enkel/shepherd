@@ -5122,3 +5122,27 @@ test("research reports use GraphQL file metadata and include known PRs beyond th
   expect(query).toContain("nodes{path changeType}");
   expect(query).not.toMatch(/\b(?:body|patch|text)\b/);
 });
+
+test("GithubForge.prChangedPaths: REST pages slurped, a rename's old path included (#4587)", async () => {
+  const pages = [
+    [
+      { filename: "src/a.ts" },
+      { filename: "ci.yml", previous_filename: ".github/workflows/ci.yml" },
+    ],
+    [{ filename: "src/a.ts" }, { filename: "docs/x.md" }],
+  ];
+  const { run, calls } = fakeRunner({ "api --paginate": JSON.stringify(pages) });
+  const forge = new GithubForge("o/r", {}, run);
+  expect(await forge.prChangedPaths(7)).toEqual([
+    "src/a.ts",
+    "ci.yml",
+    ".github/workflows/ci.yml",
+    "docs/x.md",
+  ]);
+  expect(calls[0]).toEqual([
+    "api",
+    "--paginate",
+    "--slurp",
+    "repos/o/r/pulls/7/files?per_page=100",
+  ]);
+});

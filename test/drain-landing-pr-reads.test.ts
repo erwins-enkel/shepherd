@@ -152,6 +152,7 @@ function makeHarness(
     getIssue: async (): Promise<Issue | null> => null,
     listSubIssues: async (): Promise<SubIssueRef[]> => [],
     listBlockedBy: async () => [],
+    prChangedPaths: async () => ["src/a.ts"], // #4587: no protected path → auto-land proceeds
     latestFailedRunForPr: async () => (opts.failedRun === undefined ? 42 : opts.failedRun),
     rerunWorkflowRun: async (runId: number) => {
       reruns.push(runId);

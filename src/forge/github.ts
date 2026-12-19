@@ -66,6 +66,7 @@ import type { GithubCacheEntry, GithubReadCache, IssueRelations } from "../githu
 import { bodyWithIssueLink } from "./issue-link";
 import { parseGithubSlug } from "./remote";
 import {
+  changedFilePaths,
   CRITIC_REVIEW_MARKER,
   EmptyDiffError,
   issueStateField,
@@ -4455,22 +4456,20 @@ export class GithubForge implements GitForge {
     }));
   }
 
+  /** REST, paged (#4587): `gh pr view --json files` stops at 100 files. A rename reports its old
+   *  path too — moving a protected file away is a change to it. Up to GitHub's 3000-file cap. */
   async prChangedPaths(prNumber: number): Promise<string[]> {
     const out = await this.run([
-      "pr",
-      "view",
-      String(prNumber),
-      "--repo",
-      this.slug,
-      "--json",
-      "files",
-      "--jq",
-      ".files[].path",
+      "api",
+      "--paginate",
+      "--slurp",
+      `repos/${this.slug}/pulls/${prNumber}/files?per_page=100`,
     ]);
-    return out
-      .split("\n")
-      .map((p) => p.trim())
-      .filter((p) => p.length > 0);
+    const pages = JSON.parse(out || "[]") as {
+      filename?: string | null;
+      previous_filename?: string | null;
+    }[][];
+    return changedFilePaths(pages.flat());
   }
 
   async prReviewMeta(prNumber: number): Promise<PrReviewMeta | null> {

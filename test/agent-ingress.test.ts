@@ -113,6 +113,10 @@ test("isAgentIngressRoute: DENIES everything else (containment property)", () =>
   expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/heavy-slot/x`))).toBe(false);
   expect(isAgentIngressRoute("GET", parts(`/api/heavy-slot`))).toBe(false);
   expect(isAgentIngressRoute("POST", parts(`/api/heavy-slot/jobs/j1/release`))).toBe(false);
+  // #4587: an agent never signs off its own protected-path changes.
+  expect(isAgentIngressRoute("POST", parts(`/api/sessions/${ID}/signoff-protected-paths`))).toBe(
+    false,
+  );
   // Wrong methods on the allowed paths.
   expect(isAgentIngressRoute("GET", parts(`/api/sessions/${ID}/hooks`))).toBe(false);
   expect(isAgentIngressRoute("PUT", parts(`/api/sessions/${ID}/hooks`))).toBe(false);

@@ -1402,3 +1402,22 @@ test("GiteaForge.listClaimedIssues discovers claims even without PR reference ca
   expect((await forge.listClaimedIssues()).map((i) => i.number)).toEqual([133]);
   expect((forge as GitForge).issuePullRequestReferences).toBeUndefined();
 });
+
+test("GiteaForge.prChangedPaths: pages until a short page, includes a rename's old path (#4587)", async () => {
+  const full = Array.from({ length: 50 }, (_, i) => ({ filename: `src/f${i}.ts` }));
+  const { fn, calls } = fakeFetch({
+    "GET /api/v1/repos/team/proj/pulls/7/files?page=1&limit=50": { json: full },
+    "GET /api/v1/repos/team/proj/pulls/7/files?page=2&limit=50": {
+      json: [{ filename: "ci.yml", previous_filename: ".github/workflows/ci.yml" }],
+    },
+  });
+  const paths = await new GiteaForge("team/proj", CFG, fn).prChangedPaths(7);
+  expect(paths).toHaveLength(52);
+  expect(paths.slice(-2)).toEqual(["ci.yml", ".github/workflows/ci.yml"]);
+  expect(calls).toHaveLength(2);
+});
+
+test("GiteaForge.prChangedPaths: a failing page throws (callers fail closed)", async () => {
+  const { fn } = fakeFetch({});
+  await expect(new GiteaForge("team/proj", CFG, fn).prChangedPaths(7)).rejects.toThrow();
+});

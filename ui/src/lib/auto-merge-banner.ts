@@ -42,6 +42,7 @@ const OPERATOR_CODES: ReadonlySet<MergeWaitCode> = new Set([
   "manual_steps",
   "stacked",
   "migrations",
+  "protected_paths",
   "signoff",
   "protection_blocked",
   "approval_pending",
@@ -49,6 +50,14 @@ const OPERATOR_CODES: ReadonlySet<MergeWaitCode> = new Set([
   "no_ci",
   "checks_absent",
 ]);
+
+/** Up to {@link PROTECTED_FILES_SHOWN} protected files, comma-joined, plus "+N" for the rest. */
+const PROTECTED_FILES_SHOWN = 5;
+export function protectedFilesText(files: readonly string[]): string {
+  const shown = files.slice(0, PROTECTED_FILES_SHOWN).join(", ");
+  const rest = files.length - PROTECTED_FILES_SHOWN;
+  return rest > 0 ? `${shown} +${rest}` : shown;
+}
 
 /** Who owns the next move for `code`. Critic findings are Shepherd's only when auto-address
  *  steers them to the agent; otherwise they wait for the operator. */

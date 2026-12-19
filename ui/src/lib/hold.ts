@@ -12,6 +12,7 @@ const AUTOMERGE_REASON: Partial<Record<MergeWaitCode, () => string>> = {
   merge_backoff: m.automergebanner_merge_backoff,
   stacked: m.automergebanner_stacked,
   migrations: m.automergebanner_migrations,
+  protected_paths: m.automergebanner_protected_paths,
   signoff: m.automergebanner_signoff,
   steward_behind: m.automergebanner_steward_behind,
 };

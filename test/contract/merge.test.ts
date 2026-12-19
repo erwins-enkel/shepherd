@@ -210,6 +210,32 @@ test("build queue GET is non-null, writes validate, approval is a separate actio
   );
 });
 
+test("protected-path sign-off binds the PR's current head (#4587)", async () => {
+  const p = "/api/sessions/{id}/signoff-protected-paths";
+  s.stubs.prCache.rows[id] = {
+    state: "open",
+    checks: "success",
+    number: 7,
+    headSha: "abc123",
+    deployConfigured: false,
+  };
+  try {
+    await request("POST", p, 400, {});
+    await request("POST", p, 409, { headSha: "stale" });
+    await request(
+      "POST",
+      p,
+      404,
+      { headSha: "abc123" },
+      "/api/sessions/missing/signoff-protected-paths",
+    );
+    await request("POST", p, 200, { headSha: "abc123" });
+    expect(s.deps.store.protectedPathsSignoff(id)).toBe("abc123");
+  } finally {
+    delete s.stubs.prCache.rows[id];
+  }
+});
+
 test("clear-merged sends only the explicitly reviewed ids", async () => {
   const saved = s.deps.service.archiveMany;
   const savedLeftovers = s.deps.service.leftovers;

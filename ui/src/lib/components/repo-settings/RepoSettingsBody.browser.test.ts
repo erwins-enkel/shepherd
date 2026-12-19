@@ -1135,3 +1135,84 @@ describe("RepoSettingsBody — Postgres at every spawn", () => {
     await expect.element(rlsBox()).toBeChecked();
   });
 });
+
+describe("RepoSettingsBody — protected paths (#4587)", () => {
+  const REPO = "/tmp/repo";
+  const DEFAULTS = [".github/**", ".claude/**"];
+  const input = () =>
+    page.getByRole("textbox", { name: m.reposettings_protected_paths_list_name() });
+  const reset = () => page.getByRole("button", { name: m.reposettings_protected_paths_reset() });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    repoConfig.protectedPathsEnabled = {};
+    repoConfig.protectedPaths = {};
+    repoConfig.protectedPathsDefault = {};
+  });
+
+  const realFetch = globalThis.fetch;
+  function stubFetch() {
+    const puts: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        if (String(url).startsWith("/api/repo-config") && init?.method === "PUT") {
+          const patch = JSON.parse(String(init.body)) as Record<string, unknown>;
+          puts.push(patch);
+          return Response.json({ protectedPathsDefault: DEFAULTS, ...patch });
+        }
+        return realFetch(url, init);
+      }),
+    );
+    return puts;
+  }
+
+  it("shows the default list while none is stored; adding stores the full list", async () => {
+    const puts = stubFetch();
+    repoConfig.protectedPathsDefault = { [REPO]: DEFAULTS };
+    await mount("merge");
+    await expect.element(page.getByText(".github/**", { exact: true })).toBeVisible();
+    expect(reset().query()).toBeNull();
+    const el = input().element() as HTMLInputElement;
+    el.value = " infra/** ";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    (
+      page
+        .getByRole("button", { name: m.reposettings_protected_paths_add(), exact: true })
+        .element() as HTMLButtonElement
+    ).click();
+    await vi.waitFor(() => expect(puts).toEqual([{ protectedPaths: [...DEFAULTS, "infra/**"] }]));
+    await expect.element(reset()).toBeVisible();
+  });
+
+  it("reset writes null; turning the hold off hides the list", async () => {
+    const puts = stubFetch();
+    repoConfig.protectedPaths = { [REPO]: ["infra/**"] };
+    repoConfig.protectedPathsDefault = { [REPO]: DEFAULTS };
+    await mount("merge");
+    (reset().element() as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(puts).toEqual([{ protectedPaths: null }]));
+    repoConfig.protectedPathsEnabled = { [REPO]: false };
+    await expect.poll(() => input().query()).toBeNull();
+  });
+
+  it("refuses an absolute path inline", async () => {
+    const puts = stubFetch();
+    repoConfig.protectedPathsDefault = { [REPO]: DEFAULTS };
+    await mount("merge");
+    const el = input().element() as HTMLInputElement;
+    el.value = "/etc/**";
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    await tick();
+    (
+      page
+        .getByRole("button", { name: m.reposettings_protected_paths_add(), exact: true })
+        .element() as HTMLButtonElement
+    ).click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(m.reposettings_protected_paths_err_invalid());
+    expect(puts).toEqual([]);
+  });
+});

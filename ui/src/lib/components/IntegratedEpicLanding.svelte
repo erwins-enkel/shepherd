@@ -5,6 +5,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import { deriveIntegratedEpicStatus } from "#lib/integrated-epic-status.js";
+  import { protectedFilesText } from "#lib/auto-merge-banner.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
   import {
     landingCiRepairExplanation,
@@ -47,7 +48,21 @@
   const total = $derived(epic.children.length);
   const included = $derived(epic.children.filter((c) => c.integrated).length);
   const pendingAck = $derived(epic.migrationPaths.length > 0 && epic.migrationsAckedAt == null);
+  // #4587: protected files hold the auto-land; [] = its changed files couldn't be listed.
+  const protectedHold = $derived(
+    epic.landingState === "open" && epic.protectedPaths != null
+      ? epic.protectedPaths.length
+        ? m.integrated_epics_protected_paths({ files: protectedFilesText(epic.protectedPaths) })
+        : m.integrated_epics_protected_paths_unknown()
+      : null,
+  );
   const ackInstead = $derived(epic.landingState !== "open" && pendingAck);
+  const warnings = $derived(
+    [
+      protectedHold,
+      ackInstead ? m.epic_migrations_pending({ count: epic.migrationPaths.length }) : null,
+    ].filter((w) => w !== null),
+  );
   const fieldRemoval = $derived(
     status.situation === "nothing-to-land" || status.situation === "landed",
   );
@@ -459,9 +474,7 @@
     {#if repairFailed}<p class="repair-failed" role="alert">
         {m.integrated_epics_repair_ci_failed()}
       </p>{/if}
-    {#if ackInstead}<p class="migration-warn">
-        {m.epic_migrations_pending({ count: epic.migrationPaths.length })}
-      </p>{/if}
+    {#each warnings as warning (warning)}<p class="migration-warn">{warning}</p>{/each}
     {#if fieldRemoval && !ackInstead}<p class="remove-hint">
         {m.integrated_epics_dismiss_hint()}
       </p>{/if}

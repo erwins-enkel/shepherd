@@ -271,6 +271,18 @@ export function repoSettingsSearchEntries(showTaskMachine = false): RepoSettings
     },
     {
       section: "merge",
+      field: "protectedPathsEnabled",
+      name: m.reposettings_protected_paths_name(),
+      description: m.reposettings_protected_paths_desc(),
+    },
+    {
+      section: "merge",
+      field: "protectedPaths",
+      name: m.reposettings_protected_paths_list_name(),
+      description: m.reposettings_protected_paths_default(),
+    },
+    {
+      section: "merge",
       field: "claudeShipStewardDefer",
       name: m.automation_claude_ship_steward_defer_name(),
       description: m.automation_claude_ship_steward_defer_desc(),

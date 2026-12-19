@@ -155,6 +155,9 @@ export interface EpicCompletedRow {
   landingRebasePauseReason: "cap" | "conflict" | "driver" | null;
   migrationPaths: string[];
   migrationsAckedAt: number | null;
+  /** #4587: the protected files that hold the landing PR's auto-land ([] = its changed files
+   *  could not be listed); null = not held. */
+  protectedPaths: string[] | null;
   landingRepairCount: number;
   landingRepairHead: string | null;
   landingRepairSessionId: string | null;
@@ -809,6 +812,12 @@ export interface RepoConfig {
   /** Stop gate (#4583): the check an unattended session must pass before it may stop. Null → the
    *  worktree's `scripts/check.sh` when present, else no gate. Machine-local, never replicated. */
   checkCommand?: string | null;
+  /** #4587: hold train merges / landing-PR auto-land of PRs touching protected paths until the
+   *  operator signs off. Default ON (the store always materializes it; absent only in hand-built
+   *  configs). Machine-local, never replicated (a PR can't drop its own guard). */
+  protectedPathsEnabled?: boolean;
+  /** #4587: the protected-path globs; null/absent = the default list (src/protected-paths.ts). */
+  protectedPaths?: string[] | null;
   /** What clicking a live Preview chip does by default for this repo. */
   previewOpenMode: "ask" | "inline" | "tab";
   /** Preferred remote for New Task on this Shepherd. */
@@ -1413,6 +1422,8 @@ type RepoCfgRow = {
   previewStartScript: string | null;
   previewStartCommand: string | null;
   checkCommand: string | null;
+  protectedPathsEnabled: number | null;
+  protectedPaths: string | null;
   previewOpenMode: string;
   defaultTaskInstanceId: string | null;
   pluginAllowlist: string | null;
@@ -1713,6 +1724,8 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
       previewStartScript: null,
       previewStartCommand: null,
       checkCommand: null,
+      protectedPathsEnabled: true,
+      protectedPaths: null,
       previewOpenMode: "ask",
       defaultTaskInstanceId: null,
       pluginAllowlist: null,
@@ -1769,6 +1782,8 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
     previewStartScript: r.previewStartScript ?? null,
     previewStartCommand: r.previewStartCommand ?? null,
     checkCommand: r.checkCommand ?? null,
+    protectedPathsEnabled: r.protectedPathsEnabled !== 0,
+    protectedPaths: parseNullableStringListJson(r.protectedPaths),
     previewOpenMode: normalizePreviewOpenMode(r.previewOpenMode),
     defaultTaskInstanceId: r.defaultTaskInstanceId,
     pluginAllowlist: parseNullableStringListJson(r.pluginAllowlist),
@@ -1825,6 +1840,8 @@ function repoConfigParams(repoPath: string, cfg: RepoConfig): SQLQueryBindings[]
     cfg.previewStartScript ?? null,
     cfg.previewStartCommand ?? null,
     cfg.checkCommand ?? null,
+    Number(cfg.protectedPathsEnabled !== false),
+    nullableStringListJson(cfg.protectedPaths),
     cfg.previewOpenMode,
     cfg.defaultTaskInstanceId ?? null,
     nullableStringListJson(cfg.pluginAllowlist),
@@ -3287,7 +3304,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         `SELECT criticEnabled, criticAllPrs, criticSmellLensEnabled, claudeReviewSkipsCritic, autoAddressEnabled, autopilotEnabled, planGateEnabled,
                 autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, signoffAuthority,
                 maxAuto, autoLabel, priorityLabels, usageCeilingPct, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, repoMode,
-                manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, previewOpenMode, defaultTaskInstanceId,
+                manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId,
                 pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls
          FROM repo_config WHERE repoPath = ?`,
       )
@@ -3305,8 +3322,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          (repoPath, criticEnabled, criticAllPrs, criticSmellLensEnabled, claudeReviewSkipsCritic, autoAddressEnabled, autopilotEnabled, planGateEnabled,
           autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, signoffAuthority,
           maxAuto, autoLabel, priorityLabels, usageCeilingPct, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, repoMode,
-          manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, previewOpenMode, defaultTaskInstanceId, pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, updatedAt)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, updatedAt)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(repoPath) DO UPDATE SET criticEnabled = excluded.criticEnabled,
          criticAllPrs = excluded.criticAllPrs,
          criticSmellLensEnabled = excluded.criticSmellLensEnabled,
@@ -3346,6 +3363,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          previewStartScript = excluded.previewStartScript,
          previewStartCommand = excluded.previewStartCommand,
          checkCommand = excluded.checkCommand,
+         protectedPathsEnabled = excluded.protectedPathsEnabled,
+         protectedPaths = excluded.protectedPaths,
          previewOpenMode = excluded.previewOpenMode,
          defaultTaskInstanceId = excluded.defaultTaskInstanceId,
          pluginAllowlist = excluded.pluginAllowlist,
@@ -4647,20 +4666,28 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
                 migrationPathsJson, migrationsAckedAt, landingRepairCount, landingRepairHead,
                 landingRepairSessionId, landingRerunHead, landingRerunCount, landingRerunUnavailable,
                 landingConflictReworkCount, landingConflictSince, landingConflictEscalatedAt,
-                outcome, succeededAt, acknowledgedAt
+                outcome, succeededAt, acknowledgedAt, protectedPathsJson
          FROM epic_completed WHERE ${where}`;
     type Raw = Omit<
       EpicCompletedRow,
-      "landingRebasePauseReason" | "landingRerunUnavailable" | "migrationPaths"
+      "landingRebasePauseReason" | "landingRerunUnavailable" | "migrationPaths" | "protectedPaths"
     > & {
       landingRebasePauseReason: string | null;
       migrationPathsJson: string | null;
+      protectedPathsJson: string | null;
       landingRerunUnavailable: number;
     };
     const rows = this.db.query(sql).all(...params) as Raw[];
     return rows.map(
-      ({ migrationPathsJson, landingRebasePauseReason, landingRerunUnavailable, ...rest }) => ({
+      ({
+        migrationPathsJson,
+        protectedPathsJson,
+        landingRebasePauseReason,
+        landingRerunUnavailable,
+        ...rest
+      }) => ({
         ...rest,
+        protectedPaths: parseNullableStringListJson(protectedPathsJson),
         landingRebasePauseReason: landingRebasePauseReason as "cap" | "conflict" | "driver" | null,
         landingRerunUnavailable: landingRerunUnavailable === 1,
         migrationPaths: parseFindings(migrationPathsJson),
@@ -4882,6 +4909,22 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       `UPDATE epic_completed SET migrationPathsJson = ? WHERE repoPath = ? AND parentIssueNumber = ?`,
       [JSON.stringify(paths), repoPath, parentIssueNumber],
     );
+  }
+
+  /** #4587: record what holds a landing PR's auto-land — the protected files it touches ([] =
+   *  unlistable) — or null to clear it. Returns whether the stored value changed. */
+  setEpicProtectedPaths(
+    repoPath: string,
+    parentIssueNumber: number,
+    files: string[] | null,
+  ): boolean {
+    const json = files === null ? null : JSON.stringify(files);
+    const res = this.db.run(
+      `UPDATE epic_completed SET protectedPathsJson = ?
+         WHERE repoPath = ? AND parentIssueNumber = ? AND protectedPathsJson IS NOT ?`,
+      [json, repoPath, parentIssueNumber, json],
+    );
+    return res.changes > 0;
   }
 
   /** Acknowledge a completed epic's landing-PR migrations (#645): stamp `migrationsAckedAt` AND
@@ -7807,6 +7850,24 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     return row?.artifactsHideMark ?? null;
   }
 
+  /** #4587: the PR head the operator signed this session's protected-path changes off for, or
+   *  null. Only that exact head clears the merge train's `protected_paths` hold. */
+  protectedPathsSignoff(id: string): string | null {
+    const row = this.db
+      .query(`SELECT protectedPathsSignoffHead FROM sessions WHERE id = ?`)
+      .get(id) as { protectedPathsSignoffHead: string | null } | null;
+    return row?.protectedPathsSignoffHead ?? null;
+  }
+
+  /** #4587: sign off the protected-path changes of `headSha` (replaces any earlier head). */
+  signOffProtectedPaths(id: string, headSha: string): void {
+    this.db.run(`UPDATE sessions SET protectedPathsSignoffHead = ?, updatedAt = ? WHERE id = ?`, [
+      headSha,
+      Date.now(),
+      id,
+    ]);
+  }
+
   /** Acknowledge a session's manual operator steps (#1060): stamp `manualStepsAckedAt`, clearing
    *  the auto-merge gate. Ack = "operator owns these" (acknowledged-will-do, mirrors
    *  {@link ackEpicMigrations}) — NOT an assertion the steps are done. Idempotent: `COALESCE`
@@ -8921,6 +8982,9 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("artifactsJson", `artifactsJson TEXT`);
     // #3877: the newest artifact-row hide stamp issued, written only via setSessionArtifacts.
     add("artifactsHideMark", `artifactsHideMark INTEGER`);
+    // #4587: the PR head the operator signed protected-path changes off for; written only via
+    // signOffProtectedPaths.
+    add("protectedPathsSignoffHead", `protectedPathsSignoffHead TEXT`);
     add("scheduleBudgetJson", `scheduleBudgetJson TEXT`);
     add("scheduleBudgetEnded", `scheduleBudgetEnded INTEGER NOT NULL DEFAULT 0`);
     add("usagePauseOptOut", `usagePauseOptOut INTEGER NOT NULL DEFAULT 0`);
@@ -9139,6 +9203,9 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("previewStartCommand", `previewStartCommand TEXT`);
     // #4583: stop-gate check command; NULL = scripts/check.sh fallback.
     add("checkCommand", `checkCommand TEXT`);
+    // #4587: protected-path merge hold; default ON, list NULL = default globs.
+    add("protectedPathsEnabled", `protectedPathsEnabled INTEGER NOT NULL DEFAULT 1`);
+    add("protectedPaths", `protectedPaths TEXT`);
     add("defaultTaskInstanceId", "defaultTaskInstanceId TEXT");
     add("previewOpenMode", `previewOpenMode TEXT NOT NULL DEFAULT 'ask'`);
     // #3780: plugin / personal-skill allowlists; JSON string array, NULL = untouched.
@@ -9319,6 +9386,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // yet acknowledged.
     add("migrationPathsJson", `migrationPathsJson TEXT`);
     add("migrationsAckedAt", `migrationsAckedAt INTEGER`);
+    // #4587: protected files holding the landing PR's auto-land (JSON array); NULL = not held.
+    add("protectedPathsJson", `protectedPathsJson TEXT`);
     // Landing-repair session counters: lifetime dispatch count + the epic-branch head SHA
     // recorded at the last repair dispatch. Mirrors landingRebaseCount / landingPrUrl's
     // nullable-TEXT handling.

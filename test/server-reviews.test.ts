@@ -7,6 +7,7 @@ import { REVIEW_FEEDBACK_PRESET_BOTS } from "../src/review-feedback-core";
 import { EventHub } from "../src/events";
 import type { ReviewVerdict } from "../src/types";
 import { config } from "../src/config";
+import { defaultProtectedPaths } from "../src/protected-paths";
 
 let tmpRoot: string;
 let repoDir: string;
@@ -143,6 +144,8 @@ const LOCAL_CONFIG_METADATA = {
     previewStartScript: "rechner",
     previewStartCommand: "rechner",
     checkCommand: "rechner",
+    protectedPathsEnabled: "rechner",
+    protectedPaths: "rechner",
     previewOpenMode: "rechner",
     defaultTaskInstanceId: "rechner",
     pluginAllowlist: "rechner",
@@ -206,6 +209,9 @@ test("GET /api/repo-config defaults to critic on + auto-address off", async () =
     previewStartScript: null,
     previewStartCommand: null,
     checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
+    protectedPathsDefault: defaultProtectedPaths(null),
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -362,6 +368,9 @@ test("PUT /api/repo-config sets criticEnabled=false, GET reflects it", async () 
     previewStartScript: null,
     previewStartCommand: null,
     checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
+    protectedPathsDefault: defaultProtectedPaths(null),
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -422,6 +431,9 @@ test("PUT /api/repo-config sets criticEnabled=false, GET reflects it", async () 
     previewStartScript: null,
     previewStartCommand: null,
     checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
+    protectedPathsDefault: defaultProtectedPaths(null),
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -492,6 +504,9 @@ test("PUT /api/repo-config toggles autoAddressEnabled independently of criticEna
     previewStartScript: null,
     previewStartCommand: null,
     checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
+    protectedPathsDefault: defaultProtectedPaths(null),
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,

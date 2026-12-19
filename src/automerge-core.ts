@@ -28,8 +28,16 @@ export const CHECKS_ABSENT_MS = 10 * 60_000;
 
 /** Why the merge train is holding — surfaced on automerge:status. */
 export interface MergeHoldReason {
-  code: "disabled" | "rebase_cap" | "idle" | "manual_steps" | "stacked" | "migrations";
-  /** A desig (rebase_cap / manual_steps / stacked / migrations) for the operator banner. */
+  code:
+    | "disabled"
+    | "rebase_cap"
+    | "idle"
+    | "manual_steps"
+    | "stacked"
+    | "migrations"
+    | "protected_paths";
+  /** A desig (rebase_cap / manual_steps / stacked / migrations / protected_paths) for the
+   *  operator banner. */
   detail?: string;
   /** The affected session's id, so the push deep-link selects it (rebase_cap / manual_steps /
    *  stacked / migrations). */
@@ -119,6 +127,15 @@ export interface MergeSessionView {
    *  `migrations` hold. Unlike `stacked` it does NOT stop the rebase path: the PR is still kept
    *  current with its base (a plain rebase is correct for it), it is just never merged. */
   migrations: boolean;
+  /** #4587: the protected files this PR touches on its CURRENT head ([] = none, or the repo's
+   *  hold is off). Absent = []. */
+  protectedFiles?: string[];
+  /** #4587: the changed-path list could not be read (or may be truncated) — fail closed, held
+   *  like a match. Absent = false. */
+  protectedUnknown?: boolean;
+  /** #4587: the head the operator signed the protected-path changes off for; null = none. Only
+   *  that exact head clears the hold. Absent = null. */
+  protectedSignoffHead?: string | null;
   /** Manual operator steps detected in the PR body (#1059); [] when none. A non-`POST-MERGE`
    *  step that is still un-acked (`manualStepsAckedAt == null`) holds auto-merge (#1060). */
   manualSteps: ManualStep[];
@@ -190,7 +207,7 @@ function readyExceptManualSteps(
  *    `code_review_pending`/`code_review_failed` (#4147: Claude Code Review stands in for the
  *    critic; it finishes, or Steward / the review-comment steer answers it with a push).
  *  - Needs the operator: `critic_error`, `rebase_cap`, `merge_backoff`, `manual_steps`,
- *    `stacked`, `migrations`, `signoff`, `checks_absent` (a CI repo's PR has had no checks for
+ *    `stacked`, `migrations`, `protected_paths`, `signoff`, `checks_absent` (a CI repo's PR has had no checks for
  *    10 minutes while mergeable — CI evidently skips it, #3221), `protection_blocked` (branch protection holds a green PR — typically a
  *    required human approval, which Shepherd never gives), `approval_pending` (the Claude
  *    Approvals check waits on a human, #4145), `steward_behind` (behind its base while PR Steward
@@ -217,6 +234,7 @@ export type MergeWaitCode =
   | "stacked"
   | "manual_steps"
   | "migrations"
+  | "protected_paths"
   | "no_ci"
   | "checks_absent"
   | "queued";
@@ -235,6 +253,7 @@ export const OPERATOR_HOLD_WAIT_CODES: ReadonlySet<MergeWaitCode> = new Set<Merg
   "merge_backoff",
   "stacked",
   "migrations",
+  "protected_paths",
   "signoff",
   "steward_behind",
 ]);
@@ -388,6 +407,7 @@ export function mergeWaitReason(
   if (gate) return gate;
   if (s.stacked) return "stacked";
   if (s.migrations) return "migrations";
+  if (protectedHeld(s)) return "protected_paths";
   if (hasBlockingManualSteps(s)) return "manual_steps";
   return null;
 }
@@ -404,8 +424,24 @@ function readyToMerge(
     readyExceptManualSteps(s, criticEnabled, draftMode, authority) &&
     !hasBlockingManualSteps(s) &&
     !s.stacked && // #2059 — the train never lands a stack; see MergeSessionView.stacked
-    !s.migrations // incremental epic child touching migrations; see MergeSessionView.migrations
+    !s.migrations && // incremental epic child touching migrations; see MergeSessionView.migrations
+    !protectedHeld(s) // #4587: touches protected paths, not signed off for this head
   );
+}
+
+/** #4587: the PR touches protected paths (or that could not be determined) and the operator has
+ *  not signed off on exactly its current head. Like `migrations` it never stops the rebase path —
+ *  the PR is kept current, just never merged — and is never a merge attempt, so it spends none of
+ *  the session's merge-error budget. */
+function protectedHeld(
+  s: Pick<
+    MergeSessionView,
+    "protectedFiles" | "protectedUnknown" | "protectedSignoffHead" | "headSha"
+  >,
+): boolean {
+  const touches = s.protectedUnknown === true || (s.protectedFiles?.length ?? 0) > 0;
+  if (!touches) return false;
+  return s.headSha === null || (s.protectedSignoffHead ?? null) !== s.headSha;
 }
 
 /** ELIGIBILITY — does this PR WARRANT a rebase, ignoring whether now is a good moment?
@@ -588,6 +624,20 @@ export function computeMerge(state: MergeRepoState): MergeDecision {
     return {
       kind: "hold",
       reason: { code: "migrations", detail: heldMigrations.desig, sessionId: heldMigrations.id },
+    };
+  }
+
+  // #4587: an otherwise-ready PR touching protected paths without a sign-off on this head.
+  // Terminal until the operator signs off, so scanned before the manual-steps hold too.
+  const heldProtected = state.sessions.find(
+    (s) =>
+      readyExceptManualSteps(s, state.criticEnabled, state.draftMode, state.signoffAuthority) &&
+      protectedHeld(s),
+  );
+  if (heldProtected) {
+    return {
+      kind: "hold",
+      reason: { code: "protected_paths", detail: heldProtected.desig, sessionId: heldProtected.id },
     };
   }
 

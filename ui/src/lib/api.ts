@@ -3793,6 +3793,8 @@ export type RepoConfigPatch = Partial<
     | "previewStartScript"
     | "previewStartCommand"
     | "checkCommand"
+    | "protectedPathsEnabled"
+    | "protectedPaths"
     | "previewOpenMode"
     | "defaultTaskInstanceId"
     | "reviewFeedbackMode"
@@ -4542,6 +4544,19 @@ export async function ackManualSteps(sessionId: string): Promise<{ ok: boolean }
     `/api/sessions/${encodeURIComponent(sessionId)}/ack-manual-steps`,
     {},
     "acknowledge manual steps",
+  );
+}
+
+/** Sign off the protected-path changes of the session PR's current head (#4587). The server
+ *  answers 409 when `headSha` is no longer the PR's head. */
+export async function signoffProtectedPaths(
+  sessionId: string,
+  headSha: string,
+): Promise<{ ok: boolean }> {
+  return postJson(
+    `/api/sessions/${encodeURIComponent(sessionId)}/signoff-protected-paths`,
+    { headSha },
+    "sign off protected paths",
   );
 }
 

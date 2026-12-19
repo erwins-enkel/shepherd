@@ -401,6 +401,8 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     previewStartScript: null,
     previewStartCommand: null,
     checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -450,6 +452,8 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     previewStartScript: null,
     previewStartCommand: null,
     checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "tab",
   });
   expect(store.getRepoConfig("/repo/a")).toEqual({
@@ -493,6 +497,8 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     previewStartScript: null,
     previewStartCommand: null,
     checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "tab",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -542,6 +548,8 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     previewStartScript: null,
     previewStartCommand: null,
     checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "ask",
   });
   expect(store.getRepoConfig("/repo/a")).toEqual({
@@ -585,6 +593,8 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     previewStartScript: null,
     previewStartCommand: null,
     checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "ask",
     defaultTaskInstanceId: null,
     pluginAllowlist: null,
@@ -595,6 +605,54 @@ test("repo_config: defaults to critic on + auto-address off, persists toggles", 
     postgresMode: "off",
     postgresBypassRls: false,
   });
+});
+
+test("repo_config: protected-path hold defaults on with the default list, round-trips (#4587)", () => {
+  const store = new SessionStore(":memory:");
+  const cfg = store.getRepoConfig("/repo/prot");
+  expect(cfg.protectedPathsEnabled).toBe(true);
+  expect(cfg.protectedPaths).toBeNull();
+  store.setRepoConfig("/repo/prot", {
+    ...cfg,
+    protectedPathsEnabled: false,
+    protectedPaths: ["infra/**"],
+  });
+  expect(store.getRepoConfig("/repo/prot")).toMatchObject({
+    protectedPathsEnabled: false,
+    protectedPaths: ["infra/**"],
+  });
+  store.setRepoConfig("/repo/prot", { ...store.getRepoConfig("/repo/prot"), protectedPaths: null });
+  expect(store.getRepoConfig("/repo/prot").protectedPaths).toBeNull();
+});
+
+test("sessions: protected-path sign-off is per head and replaces the earlier one (#4587)", () => {
+  const store = mk();
+  const s = store.create(base);
+  expect(store.protectedPathsSignoff(s.id)).toBeNull();
+  store.signOffProtectedPaths(s.id, "h1");
+  expect(store.protectedPathsSignoff(s.id)).toBe("h1");
+  store.signOffProtectedPaths(s.id, "h2");
+  expect(store.protectedPathsSignoff(s.id)).toBe("h2");
+});
+
+test("epic_completed: protected paths set/clear, reports change only (#4587)", () => {
+  const store = mk();
+  store.recordEpicCompleted({
+    repoPath: "/r",
+    parentIssueNumber: 1,
+    parentTitle: "E",
+    completedAt: 1,
+    childrenJson: "[]",
+  });
+  expect(store.listEpicCompleted("/r")[0]?.protectedPaths).toBeNull();
+  expect(store.setEpicProtectedPaths("/r", 1, [".github/ci.yml"])).toBe(true);
+  expect(store.setEpicProtectedPaths("/r", 1, [".github/ci.yml"])).toBe(false);
+  expect(store.listEpicCompleted("/r")[0]?.protectedPaths).toEqual([".github/ci.yml"]);
+  expect(store.setEpicProtectedPaths("/r", 1, [])).toBe(true);
+  expect(store.listEpicCompleted("/r")[0]?.protectedPaths).toEqual([]);
+  expect(store.setEpicProtectedPaths("/r", 1, null)).toBe(true);
+  expect(store.setEpicProtectedPaths("/r", 1, null)).toBe(false);
+  expect(store.listEpicCompleted("/r")[0]?.protectedPaths).toBeNull();
 });
 
 test("repo_config: preWarmEpicLandingCi defaults off, round-trips through set/getRepoConfig (#1664)", () => {
@@ -875,6 +933,8 @@ test("repo_config: drain fields default off/cap-1/default-label/ceiling-80, pers
     previewStartScript: null,
     previewStartCommand: null,
     checkCommand: null,
+    protectedPathsEnabled: true,
+    protectedPaths: null,
     previewOpenMode: "ask",
   });
   expect(store.getRepoConfig("/repo/d")).toMatchObject({

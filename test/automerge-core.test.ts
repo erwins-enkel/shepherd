@@ -681,6 +681,80 @@ test("mergeWaitReason: migrations on an otherwise-ready PR; red gate first", () 
   expect(mergeWaitReason(behind, state([behind]))).toBe("behind");
 });
 
+// ── #4587: protected-path hold — any train PR, cleared only by a sign-off on the current head ──
+
+const prot = (o: Partial<MergeSessionView> = {}) =>
+  sess({ protectedFiles: [".github/ci.yml"], ...o });
+const heldProt = {
+  kind: "hold",
+  reason: { code: "protected_paths", detail: "TASK-01", sessionId: "s1" },
+} as const;
+
+test("protected_paths: a PR touching a protected path holds instead of merging", () => {
+  expect(computeMerge(state([prot()]))).toEqual(heldProt);
+  const s = prot();
+  expect(mergeWaitReason(s, state([s]))).toBe("protected_paths");
+});
+
+test("protected_paths: sign-off on the current head clears it", () => {
+  expect(computeMerge(state([prot({ protectedSignoffHead: "h1" })]))).toEqual({
+    kind: "merge",
+    sessionId: "s1",
+    prNumber: 7,
+    headSha: "h1",
+  });
+  const s = prot({ protectedSignoffHead: "h1" });
+  expect(mergeWaitReason(s, state([s]))).toBeNull();
+});
+
+test("protected_paths: a sign-off on an older head does not carry to a new one", () => {
+  expect(computeMerge(state([prot({ headSha: "h2", protectedSignoffHead: "h1" })]))).toEqual(
+    heldProt,
+  );
+  // a new head that no longer touches protected paths merges without a sign-off
+  expect(computeMerge(state([sess({ headSha: "h2", protectedSignoffHead: "h1" })]))).toEqual({
+    kind: "merge",
+    sessionId: "s1",
+    prNumber: 7,
+    headSha: "h2",
+  });
+});
+
+test("protected_paths: unknown detection holds (fail closed); null head never clears", () => {
+  expect(computeMerge(state([sess({ protectedUnknown: true })]))).toEqual(heldProt);
+  expect(
+    computeMerge(state([sess({ protectedUnknown: true, protectedSignoffHead: "h1" })])),
+  ).toEqual(expect.objectContaining({ kind: "merge" }));
+  const nullHead = prot({ headSha: null, protectedSignoffHead: null });
+  expect(computeMerge(state([nullHead])).kind).not.toBe("merge");
+});
+
+test("protected_paths: still rebased when behind; red gate reported first", () => {
+  expect(computeMerge(state([prot({ behind: true })]))).toEqual({
+    kind: "rebase",
+    sessionId: "s1",
+    headSha: "h1",
+    conflict: false,
+  });
+  const red = prot({ checks: "pending" });
+  expect(mergeWaitReason(red, state([red]))).toBe("checks_pending");
+});
+
+test("protected_paths: migrations outranks it; it outranks manual steps; sibling still merges", () => {
+  const step = { id: "ms1", text: "set env", postMerge: false };
+  expect(computeMerge(state([prot({ migrations: true })]))).toEqual({
+    kind: "hold",
+    reason: { code: "migrations", detail: "TASK-01", sessionId: "s1" },
+  });
+  expect(computeMerge(state([prot({ manualSteps: [step] })]))).toEqual(heldProt);
+  expect(computeMerge(state([prot(), sess({ id: "s2", desig: "TASK-02", number: 8 })]))).toEqual({
+    kind: "merge",
+    sessionId: "s2",
+    prNumber: 8,
+    headSha: "h1",
+  });
+});
+
 // ── Stale verdict under conflict: a verdict on an older head counts as no verdict ────────────
 // A conflicting PR gets no CI, so the critic can never re-review it; a verdict on a superseded
 // head would otherwise block the train's rebase forever.

@@ -235,6 +235,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/readiness", `/api/readiness?repo=${r}`),
   get("/api/readiness/forge", `/api/readiness/forge?repo=${r}`),
   get("/api/readiness/agent-config", `/api/readiness/agent-config?repo=${r}`),
+  get("/api/readiness/harden", `/api/readiness/harden?repo=${r}`),
   get("/api/readiness/drift", `/api/readiness/drift?repo=${r}`),
   get("/api/readiness/greenfield", `/api/readiness/greenfield?repo=${r}`),
   get("/api/repo-web", `/api/repo-web?repo=${r}`),

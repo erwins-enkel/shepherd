@@ -48,3 +48,8 @@ export function buildAdoptPrompt(
     .concat(sections.flatMap((s) => (s && s.body.trim() ? [s.intro, s.body] : [])))
     .join("\n\n");
 }
+
+/** How the seeded composer starts (#4597): `attended` = plan gate + autopilot off, autostart on. */
+export interface AdoptPreset {
+  attended: true;
+}

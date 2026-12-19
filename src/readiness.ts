@@ -1619,7 +1619,7 @@ const HARNESS_TOOLING_LABEL: Record<HarnessGuardrailId, string> = {
 };
 
 /** Plain-text "back-and-forth this removes" per harness guardrail (verbatim artifact). */
-const HARNESS_CHURN_PLAIN: Record<HarnessGuardrailId, string> = {
+export const HARNESS_CHURN_PLAIN: Record<HarnessGuardrailId, string> = {
   check_entrypoint:
     "without it Shepherd's stop gate has nothing to run, and an unattended agent stops with red lint or types that you find in CI or review.",
   protected_paths:
@@ -1674,6 +1674,15 @@ function runGuardrails<Ctx, Id extends GuardrailId>(
       const evidence = g.detect(ctx);
       return { id: g.id, present: evidence.length > 0, weight: g.weight, evidence };
     });
+}
+
+/** The harness guardrails alone (#4597): same detectors as the scorecard, but for any repo — the
+ *  profile path skips them when no manifest matches. */
+export async function harnessChecks(
+  dir: string,
+  cfg?: ReadinessRepoConfig | null,
+): Promise<GuardrailCheck[]> {
+  return runGuardrails(HARNESS_GUARDRAILS, await scanHarness(dir, cfg ?? {}));
 }
 
 /** Runs one profile against `dir`, or null when the repo isn't that ecosystem. */

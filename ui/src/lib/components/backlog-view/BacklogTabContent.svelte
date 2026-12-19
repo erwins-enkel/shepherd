@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AdoptPreset } from "../readiness-view";
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
   import type {
     DrainStatus,
@@ -60,7 +61,7 @@
     onaskassistant?: (question: string) => void;
     onpr: (repoPath: string, pr: PullRequest) => void;
     onlaunchtrain: (repoPath: string, prs: PullRequest[]) => void;
-    onadopt: (repoPath: string, prompt: string) => void;
+    onadopt: (repoPath: string, prompt: string, preset?: AdoptPreset) => void;
     epics?: Record<string, Epic>;
     inTrainPrs?: Set<string>;
     target?: BacklogTarget | null;
@@ -139,7 +140,7 @@
     {/key}
   </div>
 {:else}
-  <ReadinessPanel repoPath={selectedPath} onadopt={(rp, p) => onadopt(rp, p)} />
+  <ReadinessPanel repoPath={selectedPath} onadopt={(rp, p, preset) => onadopt(rp, p, preset)} />
 {/if}
 
 <style>

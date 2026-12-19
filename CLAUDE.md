@@ -25,7 +25,8 @@ considering the release complete. See [the TestFlight release checklist](native/
 **Locally, run only affected tests with explicit file paths or test filters.** Select tests
 for the changed behavior, its callers and regressions; when server + UI are affected, select
 tests in both packages. Leave full suites (including browser suites) and `clippy --all-targets`
-to GitHub CI unless the user explicitly requests a full local run. For documentation-only
+to GitHub CI unless the user explicitly requests a full local run. To check a behavior change by
+running the app, follow `.claude/skills/verify/SKILL.md`. For documentation-only
 changes, relevant static checks suffice. Report which tests ran and which checks remain in CI.
 
 | Package      | Targeted local test command (replace placeholders)                         |

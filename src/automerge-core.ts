@@ -433,7 +433,7 @@ function readyToMerge(
  *  not signed off on exactly its current head. Like `migrations` it never stops the rebase path —
  *  the PR is kept current, just never merged — and is never a merge attempt, so it spends none of
  *  the session's merge-error budget. */
-export function protectedHeld(
+function protectedHeld(
   s: Pick<
     MergeSessionView,
     "protectedFiles" | "protectedUnknown" | "protectedSignoffHead" | "headSha"

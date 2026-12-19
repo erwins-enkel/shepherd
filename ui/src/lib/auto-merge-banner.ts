@@ -52,7 +52,7 @@ const OPERATOR_CODES: ReadonlySet<MergeWaitCode> = new Set([
 ]);
 
 /** Up to {@link PROTECTED_FILES_SHOWN} protected files, comma-joined, plus "+N" for the rest. */
-export const PROTECTED_FILES_SHOWN = 5;
+const PROTECTED_FILES_SHOWN = 5;
 export function protectedFilesText(files: readonly string[]): string {
   const shown = files.slice(0, PROTECTED_FILES_SHOWN).join(", ");
   const rest = files.length - PROTECTED_FILES_SHOWN;

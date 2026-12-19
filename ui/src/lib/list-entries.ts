@@ -109,7 +109,7 @@ export function checkReviewBot(
 }
 
 /** The server keeps at most this many protected-path globs (#4587). */
-export const PROTECTED_PATHS_MAX = 100;
+const PROTECTED_PATHS_MAX = 100;
 const PROTECTED_PATH_MAX_LEN = 200;
 
 /** A protected-path glob (protectedPaths, #4587): src/server.ts → parseProtectedPaths — trimmed,

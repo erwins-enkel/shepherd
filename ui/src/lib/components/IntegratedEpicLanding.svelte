@@ -57,6 +57,12 @@
       : null,
   );
   const ackInstead = $derived(epic.landingState !== "open" && pendingAck);
+  const warnings = $derived(
+    [
+      protectedHold,
+      ackInstead ? m.epic_migrations_pending({ count: epic.migrationPaths.length }) : null,
+    ].filter((w) => w !== null),
+  );
   const fieldRemoval = $derived(
     status.situation === "nothing-to-land" || status.situation === "landed",
   );
@@ -468,10 +474,7 @@
     {#if repairFailed}<p class="repair-failed" role="alert">
         {m.integrated_epics_repair_ci_failed()}
       </p>{/if}
-    {#if protectedHold}<p class="migration-warn">{protectedHold}</p>{/if}
-    {#if ackInstead}<p class="migration-warn">
-        {m.epic_migrations_pending({ count: epic.migrationPaths.length })}
-      </p>{/if}
+    {#each warnings as warning (warning)}<p class="migration-warn">{warning}</p>{/each}
     {#if fieldRemoval && !ackInstead}<p class="remove-hint">
         {m.integrated_epics_dismiss_hint()}
       </p>{/if}

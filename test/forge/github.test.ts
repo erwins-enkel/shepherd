@@ -5240,3 +5240,33 @@ test("GithubForge.prChangedPaths: REST pages slurped, a rename's old path includ
     "repos/o/r/pulls/7/files?per_page=100",
   ]);
 });
+
+test("GithubForge.listMergedPrs: one gh pr list call, paths deduped, junk rows dropped (#4599)", async () => {
+  const rows = [
+    {
+      number: 9,
+      title: "ci: bump",
+      files: [{ path: ".github/ci.yml" }, { path: ".github/ci.yml" }],
+    },
+    { number: 8, title: null, files: null },
+    { title: "no number", files: [{ path: "x" }] },
+  ];
+  const { run, calls } = fakeRunner({ "pr list": JSON.stringify(rows) });
+  const forge = new GithubForge("o/r", {}, run);
+  expect(await forge.listMergedPrs(30)).toEqual([
+    { number: 9, title: "ci: bump", paths: [".github/ci.yml"] },
+    { number: 8, title: "", paths: [] },
+  ]);
+  expect(calls[0]).toEqual([
+    "pr",
+    "list",
+    "--repo",
+    "o/r",
+    "--state",
+    "merged",
+    "--limit",
+    "30",
+    "--json",
+    "number,title,files",
+  ]);
+});

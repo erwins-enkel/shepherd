@@ -1,0 +1,6 @@
+{
+  "tiers": [
+    { "number": 12, "tier": "riskiest" },
+    { "number": 11, "tier": "docs" }
+  ]
+}

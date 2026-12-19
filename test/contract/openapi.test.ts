@@ -990,6 +990,72 @@ describe("sessions", () => {
     expect(denied.status).toBe(403);
   });
 
+  // #4599: protected-path proposals from merged-PR history — ok / failed as data; a bad limit is
+  // 400, a forge that can't list merged PRs 409.
+  test("POST /api/protected-path-proposals proposes (200), refuses bad input (400) and forgeless repos (409)", async () => {
+    const path = "/api/protected-path-proposals";
+    const propose = async (body: Record<string, unknown>, status: number) => {
+      const res = await fetch(`${s.baseUrl}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...bearer(token) },
+        body: JSON.stringify(body),
+      });
+      const answer = await validateResponse("POST", path, res);
+      expect(res.status).toBe(status);
+      return answer as Record<string, unknown>;
+    };
+    const savedForge = s.stubs.resolveForge.forge;
+    try {
+      s.stubs.resolveForge.forge = null;
+      await propose({ repo: s.validRepo }, 409);
+
+      s.stubs.resolveForge.forge = {
+        slug: "acme/app",
+        listMergedPrs: async () => [{ number: 3, title: "ci", paths: ["infra/deploy.sh"] }],
+      };
+      s.deps.classifyMergedPrs = async () => ({ status: "ok", tiers: new Map([[3, "riskiest"]]) });
+      const body = { repo: s.validRepo, limit: 30 };
+      validateRequest("POST", path, body);
+      expect(await propose(body, 200)).toEqual({
+        status: "ok",
+        scanned: 1,
+        proposals: [
+          { path: "infra/deploy.sh", tier: "riskiest", prs: [{ number: 3, title: "ci" }] },
+        ],
+      });
+      s.deps.classifyMergedPrs = async () => ({ status: "failed", cause: "timeout" });
+      expect(await propose({ repo: s.validRepo }, 200)).toEqual({
+        status: "failed",
+        cause: "timeout",
+      });
+      await propose({ repo: s.validRepo, limit: 500 }, 400);
+      s.stubs.resolveForge.forge = {
+        slug: "acme/app",
+        listMergedPrs: async () => {
+          throw new Error("graphql budget");
+        },
+      };
+      await propose({ repo: s.validRepo }, 502);
+    } finally {
+      s.stubs.resolveForge.forge = savedForge;
+      delete s.deps.classifyMergedPrs;
+    }
+
+    const { id, token: restricted } = await mintToken(s, cookie, "no repos for proposals");
+    await fetch(`${s.baseUrl}/api/access-tokens/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ repoPaths: [] }),
+    });
+    const denied = await fetch(`${s.baseUrl}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...bearer(restricted) },
+      body: JSON.stringify({ repo: s.validRepo }),
+    });
+    await validateResponse("POST", path, denied);
+    expect(denied.status).toBe(403);
+  });
+
   test("GET /api/sessions and /api/sessions/{id}", async () => {
     const created = await createSession("listed");
     const list = await fetch(`${s.baseUrl}/api/sessions`, { headers: bearer(token) });

@@ -53,7 +53,19 @@ import { localHealthIdentity } from "./local-health";
 import { clampBlock } from "./prompt-fit";
 import { isHerdrProtocolMismatch } from "./herdr-runtime";
 import type { PushRelayPrefs, RepoConfig, SessionStore, StoredPushSub } from "./store";
-import { defaultProtectedPaths } from "./protected-paths";
+import {
+  defaultProtectedPaths,
+  effectiveProtectedPaths,
+  PROTECTED_PATHS_MAX,
+  protectedPathError,
+} from "./protected-paths";
+import {
+  PROPOSAL_LIMIT_DEFAULT,
+  PROPOSAL_LIMIT_MAX,
+  PROPOSAL_LIMIT_MIN,
+  buildProposals,
+} from "./protected-path-proposals-core";
+import type { TierClassification } from "./protected-path-proposals";
 import {
   parseReviewFeedbackBots,
   parseReviewFeedbackMode,
@@ -544,6 +556,7 @@ import type {
   GitState,
   Issue,
   LinkedPr,
+  MergedPr,
   MergeMethod,
   PrStatus,
   PullRequest,
@@ -1471,6 +1484,9 @@ export interface AppDeps {
    *  deriveRequirementsViaAgent in index.ts; absent in tests that don't exercise it → `failed`
    *  (`unavailable`). `signal` aborts when the client goes away. */
   deriveTaskRequirements?: (task: TaskText, signal: AbortSignal) => Promise<AnsweredDerivation>;
+  /** Sort merged PRs into risk tiers with a transient helper (#4599); never throws. Wired to
+   *  classifyMergedPrsViaAgent in index.ts; absent → `failed` (`unavailable`). */
+  classifyMergedPrs?: (prs: MergedPr[], signal: AbortSignal) => Promise<TierClassification>;
 }
 
 /** Wire DTO for GET /api/sessions/:id/usage (mirrored by ui/src/lib/types.ts SessionUsage —
@@ -4329,19 +4345,6 @@ function parseCheckCommand(v: unknown): string | null | { error: string } {
   return out;
 }
 
-/** #4587: the protected-path list's bounds. */
-const PROTECTED_PATHS_MAX = 100;
-const PROTECTED_PATH_MAX_LEN = 200;
-
-/** One protected-path glob, or why it's refused. Mirrored by the UI's `checkProtectedPath`. */
-function protectedPathError(p: string): string | null {
-  if (p.length === 0 || p.length > PROTECTED_PATH_MAX_LEN)
-    return `each protectedPaths entry must be 1–${PROTECTED_PATH_MAX_LEN} characters`;
-  if (p.startsWith("/") || /[\0\n\r\\]/.test(p) || p.split("/").includes(".."))
-    return "protectedPaths entries are repo-relative globs (no leading /, no .., no backslash)";
-  return null;
-}
-
 /** #4587: the protected-path globs — null resets to the default list; entries trimmed, deduped. */
 function parseProtectedPaths(v: unknown): string[] | null | { error: string } {
   if (v === null) return null;
@@ -6592,6 +6595,87 @@ async function handleRequirementsDerive(ctx: Ctx): Promise<Response | null> {
   if (!placementActive(remoteInstances(deps).list())) return json(skipped);
   if (!deps.deriveTaskRequirements) return json({ status: "failed", cause: "unavailable" });
   return json(await deps.deriveTaskRequirements(task, req.signal));
+}
+
+// ── POST /api/protected-path-proposals {repo, limit?} — seed the protected list (#4599) ──
+//
+// Lists the repo's last `limit` merged PRs, has a transient helper sort them into risk tiers and
+// answers the riskiest tier's files the repo's list doesn't already cover. Suggestions only:
+// nothing is written — the operator accepts each path through the repo-config PUT. Malformed
+// helper output is no proposals (`ok`), not an error; a helper that can't start or never answers
+// is `failed`. One run per repo at a time.
+const proposalRunsInFlight = new Set<string>();
+
+function parseProposalLimit(v: unknown): number | null {
+  if (v === undefined || v === null) return PROPOSAL_LIMIT_DEFAULT;
+  if (typeof v !== "number" || !Number.isInteger(v)) return null;
+  return v >= PROPOSAL_LIMIT_MIN && v <= PROPOSAL_LIMIT_MAX ? v : null;
+}
+
+/** The proposals request's repo dir and PR count, or the 400 refusing it. */
+function proposalTarget(body: Record<string, unknown>): { dir: string; limit: number } | Response {
+  const dir = safeRepoDir(typeof body.repo === "string" ? body.repo : "", config.repoRoot);
+  if (!dir) return json({ error: "invalid repo" }, 400);
+  const limit = parseProposalLimit(body.limit);
+  if (limit === null) {
+    return json(
+      { error: `limit must be an integer ${PROPOSAL_LIMIT_MIN}–${PROPOSAL_LIMIT_MAX}` },
+      400,
+    );
+  }
+  return { dir, limit };
+}
+
+/** List, classify, propose — the run itself, once the request is validated and claimed. */
+async function runProposals(
+  deps: AppDeps,
+  forge: Required<Pick<GitForge, "listMergedPrs">>,
+  dir: string,
+  limit: number,
+  signal: AbortSignal,
+): Promise<Response> {
+  let prs: MergedPr[];
+  try {
+    prs = await forge.listMergedPrs(limit);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return json({ error: `could not list merged pull requests: ${why}` }, 502);
+  }
+  if (prs.length === 0) return json({ status: "ok", scanned: 0, proposals: [] });
+  if (!deps.classifyMergedPrs) return json({ status: "failed", cause: "unavailable" });
+  const result = await deps.classifyMergedPrs(prs, signal);
+  if (result.status === "failed") return json(result);
+  const globs = effectiveProtectedPaths(repoConfigSvc(deps).read(dir));
+  return json({
+    status: "ok",
+    scanned: prs.length,
+    proposals: buildProposals(prs, result.tiers, globs),
+  });
+}
+
+async function handleProtectedPathProposals(ctx: Ctx): Promise<Response | null> {
+  const { req, parts, deps, token } = ctx;
+  if (parts[0] !== "api" || parts[1] !== "protected-path-proposals" || parts[2]) return null;
+  if (req.method !== "POST") return null;
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const target = proposalTarget(body);
+  if (target instanceof Response) return target;
+  const { dir, limit } = target;
+  const repoErr = repositoryInputError(token, { repoPath: dir });
+  if (repoErr) return repoErr;
+  const forge = deps.resolveForge?.(dir) ?? null;
+  const listMergedPrs = forge?.listMergedPrs?.bind(forge);
+  if (!listMergedPrs) {
+    return json({ error: "this repo's forge cannot list merged pull requests" }, 409);
+  }
+  if (proposalRunsInFlight.has(dir)) return json({ error: "proposals already running" }, 409);
+  proposalRunsInFlight.add(dir);
+  try {
+    return await runProposals(deps, { listMergedPrs }, dir, limit, req.signal);
+  } finally {
+    proposalRunsInFlight.delete(dir);
+  }
 }
 
 // ── cancel an in-flight spawn: POST /api/spawns/:spawnId/cancel ──
@@ -17630,6 +17714,7 @@ const ROUTE_HANDLERS = [
   handleRemoteEpics,
   handlePlacementPreview,
   handleRequirementsDerive,
+  handleProtectedPathProposals,
   handleRetry,
   handleHalt,
   handleFsDirs,
@@ -18141,9 +18226,14 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // Research publication resolves a credential, creates the issue and verifies it in GitHub.
   if (/^\/api\/sessions\/[^/]+\/(?:mcp|research-report-issue\/?)$/.test(url.pathname)) return 60;
   if (/^\/api\/sessions\/[^/]+\/epic-draft\/approve$/.test(url.pathname)) return 255;
-  // Shaping and recommendations poll a transient agent for up to 180s.
-  // Allow time for setup and, for mirrored recommendations, the machine relay.
-  if (/^\/api\/(?:shape|sessions\/[^/]+\/recommend-prompt)$/.test(url.pathname)) return 255;
+  // Shaping, recommendations and protected-path proposals (#4599) poll a transient agent for up
+  // to 180s. Allow time for setup and, for mirrored recommendations, the machine relay.
+  if (
+    /^\/api\/(?:shape|protected-path-proposals|sessions\/[^/]+\/recommend-prompt)$/.test(
+      url.pathname,
+    )
+  )
+    return 255;
   // The requirements helper (#2773) answers within its own 30 s deadline; on the 10s default Bun
   // would cut a derivation that is still running.
   if (url.pathname === "/api/requirements/derive") return 60;

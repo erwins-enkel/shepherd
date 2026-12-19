@@ -14,6 +14,7 @@ import { DOC_AGENT_LABEL } from "../src/doc-agent";
 import { MAINTAIN_AGENT_LABEL } from "../src/maintain";
 import { PLUGIN_AGENT_LABEL } from "../src/plugin-agents";
 import { STEERING_LABEL } from "../src/steering";
+import { PROTECT_PROPOSE_LABEL } from "../src/protected-path-proposals";
 import type { HerdrPane, HerdrTab } from "../src/herdr";
 import { SessionStore } from "../src/store";
 
@@ -853,6 +854,7 @@ describe("isShepherdHelperLabel", () => {
     ["shape a1b2c3d4", "New Task shaping round"],
     // #4175: steering report labeller — no session, random suffix
     [`${STEERING_LABEL}a1b2c3d4`, "steering report labeller"],
+    [`${PROTECT_PROPOSE_LABEL}a1b2c3d4`, "protected-path proposals"],
     // #2773: New Task requirements reader — no session yet either
     ["requirements a1b2c3d4", "New Task requirements reader"],
     // #2157: maintain-loop diagnosis — same class; unregistered, a restart mid-diagnosis left an

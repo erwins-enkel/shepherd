@@ -859,6 +859,13 @@ The default list is `.github/**`, `.claude/**`, `scripts/check.sh`, `**/*accept*
 runs. Edit the list, reset it to the default or turn the hold off under repo settings → **Merge**.
 Both settings belong to this machine and are not written to `.shepherd/config.json`.
 
+On a GitHub repo, **Propose paths** under the list suggests entries from the repo's history. A
+short-lived classifier agent, run on your subscription, sorts the last merged PRs (30 by default,
+5–100) into docs, ordinary and riskiest. Shepherd then lists each file of a riskiest PR that the
+list doesn't cover yet, with the PRs it came from. **Accept** adds the path to the list. **Reject**,
+or leaving a suggestion alone, changes nothing. If the classifier's answer can't be read, you get no
+suggestions instead of an error.
+
 ## Review feedback from people and bots
 
 Shepherd forwards review feedback on a session's PR to its task agent, so a person's

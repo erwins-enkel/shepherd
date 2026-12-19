@@ -80,6 +80,13 @@ export function issueUpdatedAtField(raw: string | null | undefined): Pick<Issue,
   return Number.isFinite(ts) ? { updatedAt: ts } : {};
 }
 
+/** A merged PR as {@link GitForge.listMergedPrs} returns it (#4599). */
+export interface MergedPr {
+  number: number;
+  title: string;
+  paths: string[];
+}
+
 /** An open PR linked to an issue (via `closingIssuesReferences`), reduced to the PR's
  *  number + author login. Carried per closed-issue number by {@link GitForge.listOpenPrLinkedIssues};
  *  drives the epic-summary "in progress · by {author}" signal (#1616). Author is "" when the
@@ -1005,6 +1012,9 @@ export interface GitForge {
    *  migration-awareness check (#645) and the protected-path hold (#4587, which fails closed
    *  without it). GitHub, Gitea and the local forge implement it. */
   prChangedPaths?(prNumber: number): Promise<string[]>;
+  /** The last `limit` merged PRs, newest first, each with its changed paths (up to 100 per PR).
+   *  Seeds protected-path proposals (#4599). Optional: GitHub implements it; others omit it. */
+  listMergedPrs?(limit: number): Promise<MergedPr[]>;
   /** Number-keyed PR metadata for the standalone critic: body + base branch + fork flag +
    *  live state, via `gh pr view <number>`. Number-keyed so a recurring/fork head branch
    *  name can't resolve a different PR (unlike branch-keyed prStatus). Optional: only hosts

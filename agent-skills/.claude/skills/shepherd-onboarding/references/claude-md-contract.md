@@ -51,6 +51,8 @@ above. Adopt it as-is; don't rewrite it into posture prose.
   skill" is fine when `X` lives in `.claude/skills/` of this repo, and wrong for
   anything else — a personal or plugin skill won't be there. Slash commands are not
   typed by an unattended agent either way: point at the skill by name, not as `/foo`.
+  Shepherd's own shipped skills (`shepherd-preview`, `shared-browser`, …) are the exception:
+  every Claude session Shepherd starts loads them, so pointing at them is fine.
 
 ## Long, conditional guidance belongs in path-scoped rules
 

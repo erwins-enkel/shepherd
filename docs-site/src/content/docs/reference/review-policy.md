@@ -36,6 +36,14 @@ Both critics read it: the session critic that reviews a Shepherd task's own PR, 
 critic that reviews every open PR in a repository with **Review all PRs** on. The policy belongs to
 the *repository*, not to who opened the pull request.
 
+The plan reviewer reads it too. When the plan gate reviews a task's plan before any code is written,
+the policy rides along, read from the commit the plan reviewer's copy of the code is based on (the
+task branch's merge-base with its base branch). Shepherd first checks that this commit is really on
+the base branch as fetched from the remote; if it cannot confirm that, for example offline, the plan
+reviewer runs without the policy. The plan reviewer applies it to the plan: an
+approach that would ship a defect the policy calls blocking is a finding. Rules that only make sense
+for a diff, such as citing changed lines or the nit cap, do not apply to a plan.
+
 ## It is read from the base commit
 
 The critic reads the policy from the **base commit of the pull request** — the merge target — not

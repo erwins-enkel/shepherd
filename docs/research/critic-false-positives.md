@@ -8,10 +8,11 @@ and reviews. It makes no product change.
 **Verdict: the critic's false-positive rate is low. It does not cross the verifier threshold.** In
 a random sample of 120 blocking findings, 3 were false positives: **2.5% [0.9, 7.2]**. All three
 were scope objections to changes the operator had approved in-session, where the critic could not
-see the approval. None was a misreading of code: **0/119 [0.0, 3.1]**. The pre-registered threshold
-for building a verifier is a 95% lower bound of at least 10%. The measured upper bound is 7.2%. A
-verifier would not catch the failure mode found here anyway; see
-[Recommendation](#recommendation).
+see the approval. None in the sample was a misreading of code: **0/119 [0.0, 3.1]**. Code-level
+errors do exist, but they are rare: about 5 of the 14 sound agent declines in def. 1, roughly 0.3%
+of findings. The pre-registered threshold for building a verifier is a 95% lower bound of at least
+10%. The measured upper bound is 7.2%. A verifier would catch the rare code-level errors, but not
+the more common missing-context failures; see [Recommendation](#recommendation).
 
 ## Window and population
 
@@ -62,12 +63,13 @@ findings, verdicts on a head that moved) are excluded by construction. All 1137
 | --- | -------------------------------------------------------- | ------------------------ | ------------------- |
 | 1   | Agent declined, decline stood, merged without change     | 22 / 1430                | 1.5% [1.0, 2.3]     |
 | 1s  | … and the decline was sound on the code                  | 14 / 1430                | 1.0% [0.6, 1.6]     |
-| 2   | Re-reported after it was already fixed                   | 2 / 1430                 | 0.1% [0.0, 0.5]     |
+| 2   | Re-reported after it was already fixed                   | 0 / 1430                 | 0.0% [0.0, 0.3]     |
+| 2b  | Repeated over a justification posted just before the run | 2 / 1430                 | 0.1% [0.0, 0.5]     |
 | 3   | Operator merged over the critic's last objection (proxy) | 44 / 1430 (37 / 900 PRs) | 3.1% [2.3, 4.1]     |
 | 4   | **Adjudicated sample (headline)**                        | **3 / 119**              | **2.5% [0.9, 7.2]** |
 | 4c  | … sample, code-level errors only                         | 0 / 119                  | 0.0% [0.0, 3.1]     |
 
-Union of the signal-based definitions 1–3 (upper bound, counting overlaps twice): 68 / 1430 =
+Union of the signal-based definitions 1, 2b and 3 (upper bound, counting overlaps twice): 68 / 1430 =
 4.8% [3.8, 6.0].
 
 ### 1. Declined and upheld
@@ -88,10 +90,18 @@ The critic asked that a `localhost` HUD map previews to `127.0.0.1`. The agent k
 citing the operator's sign-off on the same-site trade-off. The PR merged with the mapping
 unchanged. This one counts toward the 7 unverifiable cases, not the 14 sound ones.
 
-The sound declines in private repos fall into a few kinds. The critic judged the PR against an
-older task than the one it closed. It demanded removing a section that the repo's bootstrap
-directive requires verbatim. It assumed an API response shape that the real tool doesn't return.
-It asked for a rebase onto a branch that had already been closed.
+The sound declines, all in private repos, split into two groups:
+
+- **Code-level errors, about 5 of the 14** (about 0.3% of all findings). The critic assumed an
+  API response shape that the real tool doesn't return. It misjudged a framework's path
+  resolution, which the agent disproved with a test. It asked to drop a config entry or flag that
+  the tooling actually needs.
+- **Missing context, the rest.** The critic judged the PR against an older task than the one it
+  closed. It demanded removing a section that the repo's bootstrap directive requires verbatim. It
+  asked for a rebase onto a branch that had already been closed. It didn't see an operator
+  approval that was on record.
+
+The split between the two groups is my reading of the adjudication notes; it is approximate.
 
 ### 2. Re-reported after fix (the #2175 stale-head pattern)
 
@@ -101,9 +111,9 @@ on 36 PRs, all adjudicated against the head the later review saw:
 
 - 32 were legitimate repeats: the problem was still present.
 - 16 were different issues, usually a new defect introduced by the fix.
-- 2 were confirmed false positives, 4.0% [1.1, 13.5] of candidates.
+- 2 were false positives of a different kind (row 2b), 4.0% [1.1, 13.5] of candidates.
 
-Neither of the two is the stale-head code pattern of #2175. In both, the critic ignored a
+Neither of the two is the stale-head code pattern of #2175, so def. 2 itself is 0. In both, the critic ignored a
 justification posted seconds before its run: an author note recording the owner's decision in one
 case, and a PR-body edit adding a "departure from the plan" section in the other. **The classic
 pattern, a finding re-raised on code already fixed, did not occur: 0 / 50 [0.0, 7.1].** That fits
@@ -176,13 +186,16 @@ signals, 4.8%, is below it.
 
 ## Recommendation
 
-- **Don't build a general verifier pass.** The critic's code-level claims held up in every
-  adjudicated case, so a verifier would mostly re-confirm correct findings.
-- **The false positives that exist come from missing context, not from misread code.** The
-  critic flags scope departures without seeing the operator's in-session approval, or an author
+- **Don't build a general verifier pass.** The critic's code-level claims held up in every case of
+  the def. 4 sample. Def. 1 does show code-level errors, about 5 of its 14 sound declines (an
+  assumed API response shape, a framework behaviour the agent disproved with a test), but at
+  roughly 0.3% of findings a verifier would mostly re-confirm correct findings.
+- **Most false positives come from missing context, not from misread code.** All sample FPs and
+  the larger part of the def. 1 declines are of this kind. The critic flags scope departures without seeing the operator's in-session approval, or an author
   note or PR-body edit that lands seconds before its run. A cheaper fix is to give the critic
   durable access to those approvals: plan revisions and amendments, author notes up to spawn time,
-  and the current PR body. A second model reading the same code would not see them either. This
+  and the current PR body. A second model reading the same code would not see them either, so a verifier would not catch
+  this kind. This
   would be a separate issue; this PR doesn't build it.
 - **Persist operator dismissals** in an append-only form (today only the deletable `reviews` row
   holds them), so the next measurement can use the dismissal signal directly.

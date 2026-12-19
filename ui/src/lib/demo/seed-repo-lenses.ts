@@ -295,6 +295,18 @@ const STOREFRONT_CLAUDE_MD = `# acme/storefront
 - One feature per branch, cut from \`origin/main\`, rebased — never merged.
 `;
 
+const STOREFRONT_PRESCRIPTION = `- Conventional-commit lint (commitlint) — without it you correct commit message format by hand.
+    $ bun add -d @commitlint/cli @commitlint/config-conventional
+- A dead-code/complexity audit (fallow/knip) — without it dead exports and unused deps accrete and you spot them by eye.
+    $ bun add -d fallow`;
+
+const API_PRESCRIPTION = `- A CI workflow — without CI, nothing independently re-checks what the agent self-reported.
+- A pre-push hook that mirrors CI (husky/lefthook) — without it the agent pushes red and waits on a human CI round-trip to learn what broke.
+    $ bun add -d husky
+    $ bunx husky init
+- lint-staged on staged files — without it the whole tree is re-checked or skipped; staged-only keeps the hook fast.
+    $ bun add -d lint-staged`;
+
 const ISSUE_TEMPLATE = `## Problem
 
 What is broken or missing today, and who feels it.
@@ -361,6 +373,7 @@ export function buildReadiness(): Record<string, ReadinessReport> {
       hasAgentInstructions: true,
       hasIssueTemplates: false,
       claudeMd: STOREFRONT_CLAUDE_MD,
+      prescription: STOREFRONT_PRESCRIPTION,
       issueTemplate: ISSUE_TEMPLATE,
     },
     [API]: {
@@ -385,6 +398,7 @@ export function buildReadiness(): Record<string, ReadinessReport> {
       hasAgentInstructions: false,
       hasIssueTemplates: false,
       claudeMd: `# acme/api\n\n## Verify\n\n\`bun run test\`. There is no CI yet — run it locally before pushing.\n`,
+      prescription: API_PRESCRIPTION,
       issueTemplate: ISSUE_TEMPLATE,
     },
   };

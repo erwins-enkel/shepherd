@@ -121,8 +121,8 @@ project) — don't draft tooling slices yourself.
   the parent's `epic-dag` fence (`#<dependent> <- #<blocker>`) with real numbers.
   Siblings that share a `touches` anchor (same catalog, registry, schema) get an edge.
 - **No versions in acceptance criteria** — the server rejects the draft.
-- **CLAUDE.md exclusions:** no restating injected constants, no
-  `# House rules for AI agents` heading, no pointers to skills the repo doesn't ship.
+- **CLAUDE.md exclusions:** no restating injected constants, no tooling
+  install list, no pointers to skills the repo doesn't ship.
 
 ## Principles
 

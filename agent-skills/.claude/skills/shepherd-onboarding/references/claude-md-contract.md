@@ -28,17 +28,23 @@ Write these, under their own headings:
   slice. An existing repo with its own Postgres setup keeps that setup; mention
   on-demand Postgres to the operator as an option.
 
+## The Readiness snippet
+
+Shepherd's Readiness tab generates a `CLAUDE.md` snippet that already meets this
+contract: only what the code can't show, every rule with a one-line reason, and the
+repo's exact check command (`checkCommand`, else `scripts/check.sh`) when it has one.
+It has no top-level heading and no tooling list, so it can sit beside the sections
+above. Adopt it as-is; don't rewrite it into posture prose.
+
 ## What it must NOT contain
 
 - **Don't restate what Shepherd injects at spawn.** Every Shepherd-driven agent
   already receives an engineering posture, a research-first notice, a branch-rename
   notice and a preview-hint notice. Do not reproduce generic posture/process prose —
   it adds tokens and says nothing new.
-- **Don't write the heading `# House rules for AI agents`** or reproduce a tooling
-  posture / "adopt these guardrails" list. That artifact is owned by Shepherd's
-  Readiness analyzer (it generates that snippet for the operator to adopt). Stay off
-  that heading so the two never collide; add at most a one-line pointer:
-  `> Tooling guardrails (lint/types/tests/CI): see Shepherd's Readiness tab.`
+- **Don't reproduce a tooling posture or a to-install list** ("adopt these
+  guardrails", install commands). Missing tooling gets installed, not described:
+  Shepherd's Readiness tab lists it for the operator, outside `CLAUDE.md`.
 - **Only reference skills the repo itself ships.** Unattended drain sessions keep the
   Skill tool and the repo's own `.claude/skills/`, but run with Claude Code's built-in
   skills, the operator's personal ones, and every plugin **disabled**. So "use the X

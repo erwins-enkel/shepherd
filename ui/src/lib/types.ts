@@ -3682,8 +3682,12 @@ export interface ReadinessReport {
   hasAgentInstructions: boolean;
   /** Whether the repo already ships issue templates (prescription says merge, not create). */
   hasIssueTemplates: boolean;
-  /** Generated house-rules snippet — verbatim artifact, exempt from i18n. */
+  /** Generated CLAUDE.md snippet (rules the code can't show + the check command) — verbatim
+   *  artifact, exempt from i18n. */
   claudeMd: string;
+  /** To-install list for the missing guardrails (#4592) — verbatim artifact, exempt from i18n;
+   *  "" when nothing is missing. */
+  prescription: string;
   /** The prescribed intent-shaped issue template (#2158) — same sections as a shaped task brief.
    *  Verbatim artifact, exempt from i18n; "" on the not-applicable path. */
   issueTemplate: string;

@@ -145,19 +145,18 @@ test("git_hooks detects a cargo-husky dev-dependency", async () => {
 test("generated Rust CLAUDE.md is Rust-correct and free of JS tooling text", async () => {
   write("Cargo.toml", '[package]\nname = "bare"\n');
   const r = await analyzeReadiness(dir);
-  expect(r.claudeMd).toContain("# House rules for AI agents (Rust)");
   // Rust prescriptions for the missing guardrails
-  expect(r.claudeMd).toContain("rustup component add clippy");
-  expect(r.claudeMd).toContain("rustup component add rustfmt");
-  expect(r.claudeMd).toContain("cargo install cargo-machete");
-  expect(r.claudeMd).toContain('package-ecosystem: "cargo"');
-  expect(r.claudeMd).toContain("core.hooksPath");
+  expect(r.prescription).toContain("rustup component add clippy");
+  expect(r.prescription).toContain("rustup component add rustfmt");
+  expect(r.prescription).toContain("cargo install cargo-machete");
+  expect(r.prescription).toContain('package-ecosystem: "cargo"');
+  expect(r.prescription).toContain("core.hooksPath");
   // No JS leakage — the crux of the four-maps-profile-driven fix
-  expect(r.claudeMd).not.toContain(".prettierignore");
-  expect(r.claudeMd.toLowerCase()).not.toContain("prettier");
-  expect(r.claudeMd).not.toContain("lint-staged");
-  expect(r.claudeMd).not.toContain("eslint");
-  expect(r.claudeMd).not.toContain("tsc");
+  expect(r.prescription).not.toContain(".prettierignore");
+  expect(r.prescription.toLowerCase()).not.toContain("prettier");
+  expect(r.prescription).not.toContain("lint-staged");
+  expect(r.prescription).not.toContain("eslint");
+  expect(r.prescription).not.toContain("tsc");
   // The posture section is profile-independent (issue #2015), so the cut must hold here too —
   // a regression would otherwise reach Rust repos unnoticed.
   expect(r.claudeMd).toContain("Fail closed");
@@ -242,7 +241,7 @@ test("lax: clippy without -D warnings or [lints] → absent, prescribed", async 
   write(".githooks/pre-push", "cargo clippy --all-targets\n");
   const r = await analyzeReadiness(dir);
   expect(strictCheck(r)).toMatchObject({ present: false, evidence: [] });
-  expect(r.claudeMd).toContain("Strict clippy (-D warnings or a [lints] table)");
+  expect(r.prescription).toContain("Strict clippy (-D warnings or a [lints] table)");
 });
 
 test.each([
@@ -263,5 +262,5 @@ test("dependency_vuln_scan: cargo deny check licenses alone is not a vuln scan",
   write(".github/workflows/ci.yml", "steps:\n  - run: cargo deny check licenses bans\n");
   const r = await analyzeReadiness(dir);
   expect(present("dependency_vuln_scan", r)).toBe(false);
-  expect(r.claudeMd).toContain("osv-scanner");
+  expect(r.prescription).toContain("osv-scanner");
 });

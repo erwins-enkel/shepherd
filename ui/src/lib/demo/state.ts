@@ -587,6 +587,7 @@ export const demoState = {
       hasAgentInstructions: false,
       hasIssueTemplates: false,
       claudeMd: "",
+      prescription: "",
       issueTemplate: "",
     },
 

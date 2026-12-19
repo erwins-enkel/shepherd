@@ -146,12 +146,11 @@ const FOREIGN = /\b(?:npm|bun|bunx|husky|cargo|clippy|rustfmt|prettier|eslint|vi
 
 test("the prescription names only Swift tooling", async () => {
   write("Package.swift");
-  const { claudeMd } = await analyzeReadiness(dir);
-  expect(claudeMd).toContain("House rules for AI agents (Swift)");
-  expect(claudeMd).toContain("swift format lint --strict");
-  expect(claudeMd).toContain('package-ecosystem: "swift"');
-  expect(claudeMd).toContain("periphery scan");
-  expect(claudeMd).not.toMatch(FOREIGN);
+  const { prescription } = await analyzeReadiness(dir);
+  expect(prescription).toContain("swift format lint --strict");
+  expect(prescription).toContain('package-ecosystem: "swift"');
+  expect(prescription).toContain("periphery scan");
+  expect(prescription).not.toMatch(FOREIGN);
 });
 
 test("the bootstrap checklist covers every Swift guardrail", () => {
@@ -200,7 +199,7 @@ test("lax: a non-strict linter → absent, prescribed", async () => {
     present: false,
     evidence: [],
   });
-  expect(r.claudeMd).toContain("Set `strict: true` in `.swiftlint.yml`");
+  expect(r.prescription).toContain("Set `strict: true` in `.swiftlint.yml`");
 });
 
 test("dependency_vuln_scan: osv-scanner in CI → present; absent otherwise", async () => {

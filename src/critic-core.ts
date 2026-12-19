@@ -103,7 +103,7 @@ function clip(s: string, max: number): string {
 /** Candidate paths for a repo's version-controlled review policy, in precedence order — the first
  *  that exists on the base commit wins. `REVIEW.md` is the discoverable default (the playbook's own
  *  name); `.shepherd/review.md` is for repos that would rather not spend a root-level file. */
-const REVIEW_POLICY_FILES = ["REVIEW.md", ".shepherd/review.md"] as const;
+export const REVIEW_POLICY_FILES = ["REVIEW.md", ".shepherd/review.md"] as const;
 
 /** Hard cap on the policy text embedded in the prompt. A policy is a page of standing rules, not a
  *  document — this is generous for that and still leaves the diff, the plan and the issue body room

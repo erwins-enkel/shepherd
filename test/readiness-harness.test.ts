@@ -1,0 +1,215 @@
+// #4594: the file-level harness guardrails, scored beside every ecosystem profile.
+import { test, expect, beforeEach, afterEach } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import {
+  analyzeReadiness,
+  type GuardrailId,
+  type ReadinessRepoConfig,
+  type ReadinessReport,
+} from "../src/readiness";
+import { commitAll, git, NO_HOLD, PRESCRIBED_DENY, writeIn } from "./readiness-harness-fixture";
+
+const HARNESS: GuardrailId[] = [
+  "check_entrypoint",
+  "protected_paths",
+  "verify_skill",
+  "review_md",
+  "secret_read_deny",
+];
+
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "shepherd-readiness-harness-"));
+  writeIn(dir, "package.json", "{}");
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+const write = (rel: string, body = "") => writeIn(dir, rel, body);
+
+function check(r: ReadinessReport, id: GuardrailId) {
+  const c = r.checks.find((x) => x.id === id);
+  if (!c) throw new Error(`${id} not scored`);
+  return c;
+}
+
+async function present(id: GuardrailId, cfg?: ReadinessRepoConfig): Promise<boolean> {
+  return check(await analyzeReadiness(dir, cfg), id).present;
+}
+
+test.each([
+  ["js-ts", "package.json", "{}"],
+  ["rust", "Cargo.toml", '[package]\nname = "x"\n'],
+  ["swift", "Package.swift", "// swift-tools-version:5.9\n"],
+  ["python", "pyproject.toml", '[project]\nname = "x"\n'],
+] as const)("%s scores all five harness guardrails", async (ecosystem, manifest, body) => {
+  rmSync(join(dir, "package.json"));
+  write(manifest, body);
+  const r = await analyzeReadiness(dir, NO_HOLD);
+  expect(r.ecosystem).toBe(ecosystem);
+  for (const id of HARNESS) expect(check(r, id).present).toBe(false);
+  for (const label of [
+    "One fast check entrypoint",
+    "protected-path merge hold",
+    "A project verify skill",
+    "A committed review policy",
+    "A secret-read deny",
+  ])
+    expect(r.prescription).toContain(label);
+});
+
+// ── check_entrypoint ───────────────────────────────────────────────────────────
+
+test("check_entrypoint: the repo's checkCommand passes", async () => {
+  const r = await analyzeReadiness(dir, { checkCommand: "make check" });
+  expect(check(r, "check_entrypoint").evidence).toEqual(["checkCommand `make check`"]);
+});
+
+test("check_entrypoint: scripts/check.sh passes", async () => {
+  write("scripts/check.sh", "#!/bin/sh\n");
+  expect(check(await analyzeReadiness(dir), "check_entrypoint").evidence).toEqual([
+    "scripts/check.sh",
+  ]);
+});
+
+test("check_entrypoint: neither fails and is prescribed", async () => {
+  const r = await analyzeReadiness(dir);
+  expect(check(r, "check_entrypoint").present).toBe(false);
+  expect(r.prescription).toContain("One fast check entrypoint");
+});
+
+// ── protected_paths ────────────────────────────────────────────────────────────
+
+test("protected_paths: no config means the default hold (on, default list)", async () => {
+  const r = await analyzeReadiness(dir);
+  expect(check(r, "protected_paths").present).toBe(true);
+  expect(r.prescription).not.toContain("protected-path merge hold");
+});
+
+test("protected_paths: a custom list or the stored default (null) passes", async () => {
+  expect(
+    await present("protected_paths", { protectedPathsEnabled: true, protectedPaths: ["infra/**"] }),
+  ).toBe(true);
+  expect(
+    await present("protected_paths", { protectedPathsEnabled: true, protectedPaths: null }),
+  ).toBe(true);
+});
+
+test("protected_paths: hold off or an empty list fails and is prescribed as an operator step", async () => {
+  expect(
+    await present("protected_paths", { protectedPathsEnabled: true, protectedPaths: [] }),
+  ).toBe(false);
+  const r = await analyzeReadiness(dir, NO_HOLD);
+  expect(check(r, "protected_paths").present).toBe(false);
+  expect(r.prescription).toContain("Operator step");
+});
+
+// ── verify_skill ───────────────────────────────────────────────────────────────
+
+test("verify_skill: .claude/skills/verify/SKILL.md passes", async () => {
+  write(".claude/skills/verify/SKILL.md", "x");
+  expect(check(await analyzeReadiness(dir), "verify_skill").evidence).toEqual([
+    ".claude/skills/verify/SKILL.md",
+  ]);
+});
+
+test("verify_skill: an equivalent project skill (verify-app) passes", async () => {
+  write(".claude/skills/verify-app/SKILL.md", "x");
+  expect(await present("verify_skill")).toBe(true);
+});
+
+test("verify_skill: a verify dir without SKILL.md or an unrelated skill fails", async () => {
+  write(".claude/skills/verify/README.md", "x");
+  write(".claude/skills/deploy/SKILL.md", "x");
+  const r = await analyzeReadiness(dir);
+  expect(check(r, "verify_skill").present).toBe(false);
+  expect(r.prescription).toContain("verify-skill.md");
+});
+
+// ── review_md ──────────────────────────────────────────────────────────────────
+
+test("review_md: REVIEW.md committed on HEAD passes (no remote)", async () => {
+  write("REVIEW.md", "# rules\n");
+  commitAll(dir);
+  expect(check(await analyzeReadiness(dir), "review_md").evidence).toEqual(["REVIEW.md (HEAD)"]);
+});
+
+test("review_md: a committed .shepherd/review.md passes", async () => {
+  write(".shepherd/review.md", "# rules\n");
+  commitAll(dir);
+  expect(await present("review_md")).toBe(true);
+});
+
+test("review_md: only in the working tree, whitespace-only, or no git repo fails", async () => {
+  write("REVIEW.md", "# rules\n");
+  expect(await present("review_md")).toBe(false); // not a git repo
+  write("REVIEW.md", "  \n");
+  write(".shepherd/review.md", "\n");
+  commitAll(dir, "blank policy");
+  write("REVIEW.md", "# rules again\n"); // uncommitted
+  const r = await analyzeReadiness(dir);
+  expect(check(r, "review_md").present).toBe(false);
+  expect(r.prescription).toContain("A committed review policy");
+});
+
+test("review_md: only the remote default branch counts, not a local unpushed commit", async () => {
+  const origin = join(dir, "..", `${dir.split("/").pop()}-origin`);
+  try {
+    git(dir, "init", "-q", "-b", "main");
+    commitAll(dir);
+    git(dir, "clone", "-q", "--bare", dir, origin);
+    git(dir, "remote", "add", "origin", origin);
+    git(dir, "fetch", "-q", "origin");
+    git(dir, "remote", "set-head", "origin", "main");
+    write("REVIEW.md", "# rules\n");
+    commitAll(dir, "local only");
+    expect(await present("review_md")).toBe(false);
+    git(dir, "push", "-q", "origin", "main");
+    git(dir, "fetch", "-q", "origin");
+    expect(check(await analyzeReadiness(dir), "review_md").evidence).toEqual([
+      "REVIEW.md (origin/main)",
+    ]);
+  } finally {
+    rmSync(origin, { recursive: true, force: true });
+  }
+});
+
+// ── secret_read_deny ───────────────────────────────────────────────────────────
+
+const settings = (deny: unknown, key = "deny") =>
+  write(".claude/settings.json", JSON.stringify({ permissions: { [key]: deny } }));
+
+test("secret_read_deny: the prescribed deny list passes its own detector", async () => {
+  settings(PRESCRIBED_DENY);
+  const r = await analyzeReadiness(dir);
+  expect(check(r, "secret_read_deny").evidence.sort()).toEqual([...PRESCRIBED_DENY].sort());
+  expect(r.prescription).not.toContain("secret-read deny");
+});
+
+test("secret_read_deny: any-depth globs pass", async () => {
+  settings(["Read(**/.env*)", "Read(./**/*.pem)", "Bash(rm:*)"]);
+  expect(await present("secret_read_deny")).toBe(true);
+});
+
+test.each([
+  ["only .env", ["Read(./.env)", "Read(./secrets/**)"]],
+  ["env without secrets", ["Read(./.env)", "Read(./.env.*)"]],
+  ["secrets without env", ["Read(./secrets/**)", "Read(**/*.key)"]],
+  ["a home-dir rule", ["Read(~/.env*)", "Read(~/secrets/**)"]],
+  ["non-Read tools", ["Edit(./.env*)", "Write(./secrets/**)"]],
+] as const)("secret_read_deny: %s fails", async (_n, deny) => {
+  settings(deny);
+  expect(await present("secret_read_deny")).toBe(false);
+});
+
+test("secret_read_deny: allow instead of deny, malformed JSON or no file fails", async () => {
+  expect(await present("secret_read_deny")).toBe(false);
+  settings(PRESCRIBED_DENY, "allow");
+  expect(await present("secret_read_deny")).toBe(false);
+  write(".claude/settings.json", "{ not json");
+  const r = await analyzeReadiness(dir);
+  expect(check(r, "secret_read_deny").present).toBe(false);
+  expect(r.prescription).toContain('"Read(./.env)", "Read(./.env.*)", "Read(./secrets/**)"');
+});

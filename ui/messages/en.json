@@ -10064,5 +10064,17 @@
   "repoagentcfg_tip_footer": "Shepherd only reads these files. Nothing in them runs during the scan.",
   "feat_repo_agent_config_title": "See what a repo configures for its agents",
   "feat_repo_agent_config_body": "When you clone or fork a repo, Shepherd lists the hooks, allow rules, sandbox overrides and MCP servers the repo defines for agents before its first session, and warns when they would run unsandboxed. Readiness shows the same list on every scan.",
-  "repoagentcfg_scan_error": "Couldn't read the repo's agent config."
+  "repoagentcfg_scan_error": "Couldn't read the repo's agent config.",
+  "readiness_g_check_entrypoint_title": "Check entrypoint",
+  "readiness_g_check_entrypoint_removes": "Without one fast check command (scripts/check.sh or the repo's stop-gate check), the stop gate has nothing to run, and an unattended agent stops with red lint or types that you find in CI or review.",
+  "readiness_g_protected_paths_title": "Protected-path hold",
+  "readiness_g_protected_paths_removes": "Without it, the merge train can land an agent's change to CI, agent config or the check script without you seeing it. Operator step: turn it on in the repo settings with a non-empty list.",
+  "readiness_g_verify_skill_title": "Verify skill",
+  "readiness_g_verify_skill_removes": "Without a project verify skill, an unattended agent never runs the project to check its change, and you find the broken flow by hand. Start from Shepherd's verify-skill template.",
+  "readiness_g_review_md_title": "Review policy (REVIEW.md)",
+  "readiness_g_review_md_removes": "Without a REVIEW.md on the default branch, the critic reviews against generic taste, and you repeat the same review comments on every PR.",
+  "readiness_g_secret_read_deny_title": "Secret-read deny",
+  "readiness_g_secret_read_deny_removes": "Without a deny rule in .claude/settings.json, an agent can read .env or key files into its context, and from there into logs, prompts or a commit.",
+  "feat_readiness_harness_guardrails_title": "Readiness checks the agent harness",
+  "feat_readiness_harness_guardrails_body": "The Readiness tab now also scores five harness guardrails: a check entrypoint for the stop gate, the protected-path hold, a project verify skill, a REVIEW.md on the default branch and a deny rule for reading secrets. Each missing one comes with a fix."
 }

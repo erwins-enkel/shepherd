@@ -15483,7 +15483,7 @@ async function handleReadiness({ req, parts, url, deps }: Ctx): Promise<Response
     return null;
   const dir = safeRepoDir(url.searchParams.get("repo") ?? "", config.repoRoot);
   if (!dir) return json({ error: "invalid repo" }, 400);
-  return json(await analyzeReadiness(dir, deps.store.getRepoConfig(dir).checkCommand));
+  return json(await analyzeReadiness(dir, deps.store.getRepoConfig(dir)));
 }
 
 // Readiness → greenfield profile (#3107). GET /api/readiness/greenfield?repo= re-scans now (tab open)

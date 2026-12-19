@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { analyzeReadiness, RUST_GUARDRAILS, type GuardrailId } from "../src/readiness";
+import { NO_HOLD } from "./readiness-harness-fixture";
 
 let dir: string;
 
@@ -68,11 +69,12 @@ test("a Cargo.toml one directory down is detected (mixed-stack root)", async () 
 
 test("the Rust guardrail set omits type_checker and lint_staged", async () => {
   write("Cargo.toml", '[package]\nname = "x"\n');
-  const r = await analyzeReadiness(dir);
+  const r = await analyzeReadiness(dir, NO_HOLD);
   expect(ids(r)).not.toContain("type_checker");
   expect(ids(r)).not.toContain("lint_staged");
   // lint_strictness is conditional on a linter, which a bare crate lacks.
-  expect(r.checks.length).toBe(RUST_GUARDRAILS.filter((g) => !g.applies).length);
+  // + the 5 shared harness guardrails (#4594).
+  expect(r.checks.length).toBe(RUST_GUARDRAILS.filter((g) => !g.applies).length + 5);
 });
 
 test("pitwall-shaped crate (pre-push CI mirror) scores its guardrails correctly", async () => {
@@ -175,7 +177,7 @@ test("a mixed repo with both Cargo.toml and package.json resolves to js-ts (no r
 
 test("the target repo is never executed — a bare crate still yields a scorecard", async () => {
   write("Cargo.toml", '[package]\nname = "x"\n');
-  const r = await analyzeReadiness(dir);
+  const r = await analyzeReadiness(dir, NO_HOLD);
   expect(r.applicable).toBe(true);
   expect(r.checks.every((c) => !c.present)).toBe(true);
   expect(r.score).toBe(0);

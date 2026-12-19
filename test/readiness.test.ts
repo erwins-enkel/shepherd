@@ -14,6 +14,7 @@ import {
   type GuardrailId,
   type ReadinessReport,
 } from "../src/readiness";
+import { equipHarness, NO_HOLD } from "./readiness-harness-fixture";
 
 let dir: string;
 
@@ -34,6 +35,8 @@ function pkg(obj: Record<string, unknown>) {
 
 /** Guardrails scored on every JS/TS repo — conditional ones (`applies`) drop out of a bare repo. */
 const UNCONDITIONAL = GUARDRAILS.filter((g) => !g.applies);
+/** The shared harness guardrails (#4594) scored beside every profile. */
+const HARNESS_COUNT = 5;
 
 function present(id: GuardrailId, report: { checks: { id: GuardrailId; present: boolean }[] }) {
   return report.checks.find((c) => c.id === id)?.present ?? false;
@@ -98,10 +101,10 @@ test("node_modules and hidden directories never make a repo applicable", async (
 
 test("a bare package.json scores low — every guardrail absent", async () => {
   pkg({ name: "bare" });
-  const r = await analyzeReadiness(dir);
+  const r = await analyzeReadiness(dir, NO_HOLD);
   expect(r.applicable).toBe(true);
   expect(r.ecosystem).toBe("js-ts");
-  expect(r.checks.length).toBe(UNCONDITIONAL.length);
+  expect(r.checks.length).toBe(UNCONDITIONAL.length + HARNESS_COUNT);
   expect(r.checks.every((c) => !c.present)).toBe(true);
   expect(r.score).toBe(0);
   expect(r.hasAgentInstructions).toBe(false);
@@ -141,6 +144,7 @@ test("a fully-equipped repo (Shepherd-shaped) scores 100 with all guardrails pre
   write(".github/workflows/osv-scanner.yml", "uses: google/osv-scanner-action/x.yml@v2");
   write("CLAUDE.md", "# rules");
   write(".github/ISSUE_TEMPLATE/task.md", "## Problem");
+  equipHarness(dir);
 
   const r = await analyzeReadiness(dir);
   expect(r.score).toBe(100);
@@ -244,8 +248,9 @@ test("score is the weighted fraction of present guardrails, derived from the che
   // Only the highest-leverage guardrail (pre_push_ci) present.
   pkg({ name: "one", devDependencies: { husky: "^9" } });
   write(".husky/pre-push", "x");
-  const r = await analyzeReadiness(dir);
-  const total = UNCONDITIONAL.reduce((s, g) => s + g.weight, 0);
+  const r = await analyzeReadiness(dir, NO_HOLD);
+  const total = r.checks.reduce((s, c) => s + c.weight, 0);
+  expect(r.checks.length).toBe(UNCONDITIONAL.length + HARNESS_COUNT);
   const presentWeight = r.checks.filter((c) => c.present).reduce((s, c) => s + c.weight, 0);
   expect(r.score).toBe(Math.round((100 * presentWeight) / total));
   expect(present("pre_push_ci", r)).toBe(true);
@@ -569,7 +574,7 @@ test("#4592: the CLAUDE.md snippet has no house-rules heading and no tooling lis
 test("#4592: every rule in the snippet carries a reason", async () => {
   pkg({ name: "bare" });
   for (const checkCommand of [null, "bun run check"]) {
-    const md = (await analyzeReadiness(dir, checkCommand)).claudeMd;
+    const md = (await analyzeReadiness(dir, { checkCommand })).claudeMd;
     const rules = md.split(/^- /m).slice(1);
     expect(rules.length).toBe(checkCommand ? 4 : 3);
     for (const rule of rules) expect(rule).toContain("*Why:*");
@@ -585,7 +590,7 @@ test("#4592: the snippet names the repo's exact check command, and none without 
   write("scripts/check.sh", "#!/bin/sh\n");
   expect((await analyzeReadiness(dir)).claudeMd).toContain("Run `bash scripts/check.sh` and fix");
   // The repo's checkCommand wins over the script, as in the stop gate.
-  const set = (await analyzeReadiness(dir, "bun run check:all")).claudeMd;
+  const set = (await analyzeReadiness(dir, { checkCommand: "bun run check:all" })).claudeMd;
   expect(set).toContain("## Before you stop");
   expect(set).toContain("Run `bun run check:all` and fix");
   expect(set).not.toContain("scripts/check.sh");

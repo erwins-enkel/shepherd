@@ -3660,7 +3660,12 @@ export type GuardrailId =
   | "agent_instructions"
   | "issue_templates"
   | "env_schema"
-  | "swallowed_errors";
+  | "swallowed_errors"
+  | "check_entrypoint"
+  | "protected_paths"
+  | "verify_skill"
+  | "review_md"
+  | "secret_read_deny";
 export interface GuardrailCheck {
   id: GuardrailId;
   present: boolean;

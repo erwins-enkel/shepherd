@@ -9,8 +9,10 @@ import {
   PYTHON_VERIFY_STEPS,
   scanEcosystem,
   type GuardrailId,
+  type ProfileGuardrailId,
 } from "../src/readiness";
 import { hasProjectManifest } from "../src/bootstrap";
+import { equipHarness } from "./readiness-harness-fixture";
 
 let dir: string;
 
@@ -136,12 +138,13 @@ test("the Python guardrail set is the house-stack set", () => {
       "dependency_vuln_scan",
       "issue_templates",
       "dead_code_audit",
-    ].sort() as GuardrailId[],
+    ].sort() as ProfileGuardrailId[],
   );
 });
 
 test("a full python scaffold scores every guardrail present", async () => {
   pythonScaffold();
+  equipHarness(dir);
   const r = await analyzeReadiness(dir);
   expect(r.ecosystem).toBe("python");
   expect(r.checks.filter((c) => !c.present).map((c) => c.id)).toEqual([]);

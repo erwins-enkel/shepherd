@@ -17,9 +17,9 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(tmpRoot, { recursive: true, force: true }));
 
-function deps(checkCommand: string | null = null): AppDeps {
+function deps(checkCommand: string | null = null, extra: Record<string, unknown> = {}): AppDeps {
   return {
-    store: { getRepoConfig: () => ({ checkCommand }) } as unknown as SessionStore,
+    store: { getRepoConfig: () => ({ checkCommand, ...extra }) } as unknown as SessionStore,
     service: {} as SessionService,
     events: { emit: () => {} } as unknown as EventHub,
     usageLimits: { limits: () => ({}) } as never,
@@ -53,6 +53,19 @@ test("GET /api/readiness names the repo's checkCommand in the snippet (#4592)", 
   const res = await makeApp(deps("bun run check")).fetch(req(repoDir));
   expect(res.status).toBe(200);
   expect((await res.json()).claudeMd).toContain("Run `bun run check` and fix");
+});
+
+test("GET /api/readiness forwards the repo's protected-path hold (#4594)", async () => {
+  writeFileSync(join(repoDir, "package.json"), JSON.stringify({ name: "r" }));
+  const protectedPaths = async (extra: Record<string, unknown>) =>
+    (
+      (await (await makeApp(deps(null, extra)).fetch(req(repoDir))).json()).checks as {
+        id: string;
+        present: boolean;
+      }[]
+    ).find((c) => c.id === "protected_paths")?.present;
+  expect(await protectedPaths({ protectedPathsEnabled: true, protectedPaths: null })).toBe(true);
+  expect(await protectedPaths({ protectedPathsEnabled: false })).toBe(false);
 });
 
 test("GET /api/readiness scans a Rust crate and returns a rust scorecard", async () => {

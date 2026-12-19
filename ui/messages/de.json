@@ -10064,5 +10064,17 @@
   "repoagentcfg_tip_footer": "Shepherd liest diese Dateien nur. Beim Scan wird nichts daraus ausgeführt.",
   "feat_repo_agent_config_title": "Sieh, was ein Repo für seine Agenten konfiguriert",
   "feat_repo_agent_config_body": "Wenn du ein Repo klonst oder forkst, listet Shepherd vor der ersten Session die Hooks, Allow-Regeln, Sandbox-Overrides und MCP-Server auf, die das Repo für Agenten definiert, und warnt, wenn sie ohne Sandbox laufen würden. Readiness zeigt dieselbe Liste bei jedem Scan.",
-  "repoagentcfg_scan_error": "Die Agenten-Konfiguration des Repos konnte nicht gelesen werden."
+  "repoagentcfg_scan_error": "Die Agenten-Konfiguration des Repos konnte nicht gelesen werden.",
+  "readiness_g_check_entrypoint_title": "Check-Einstiegspunkt",
+  "readiness_g_check_entrypoint_removes": "Ohne einen schnellen Check-Befehl (scripts/check.sh oder den Stop-Gate-Check des Repos) hat das Stop-Gate nichts auszuführen, und ein unbeaufsichtigter Agent hört mit rotem Lint oder roten Typen auf, die du erst in CI oder im Review findest.",
+  "readiness_g_protected_paths_title": "Sperre für geschützte Pfade",
+  "readiness_g_protected_paths_removes": "Ohne sie kann der Merge-Train die Änderung eines Agenten an CI, Agent-Konfiguration oder Check-Skript mergen, ohne dass du sie siehst. Schritt für dich: in den Repo-Einstellungen mit nicht leerer Liste einschalten.",
+  "readiness_g_verify_skill_title": "Verify-Skill",
+  "readiness_g_verify_skill_removes": "Ohne einen Verify-Skill im Projekt startet ein unbeaufsichtigter Agent das Projekt nie, um seine Änderung zu prüfen, und du findest den kaputten Ablauf von Hand. Beginne mit Shepherds Verify-Skill-Vorlage.",
+  "readiness_g_review_md_title": "Review-Richtlinie (REVIEW.md)",
+  "readiness_g_review_md_removes": "Ohne eine REVIEW.md auf dem Default-Branch prüft der Kritiker nach allgemeinem Geschmack, und du wiederholst in jedem PR dieselben Review-Kommentare.",
+  "readiness_g_secret_read_deny_title": "Leseverbot für Secrets",
+  "readiness_g_secret_read_deny_removes": "Ohne eine Deny-Regel in .claude/settings.json kann ein Agent .env- oder Schlüsseldateien in seinen Kontext lesen und von dort in Logs, Prompts oder einen Commit tragen.",
+  "feat_readiness_harness_guardrails_title": "Readiness prüft das Agent-Harness",
+  "feat_readiness_harness_guardrails_body": "Der Readiness-Tab bewertet jetzt auch fünf Harness-Guardrails: einen Check-Einstiegspunkt für das Stop-Gate, die Sperre für geschützte Pfade, einen Verify-Skill im Projekt, eine REVIEW.md auf dem Default-Branch und eine Deny-Regel gegen das Lesen von Secrets. Zu jedem fehlenden gibt es eine Anleitung."
 }

@@ -293,6 +293,7 @@ const repoLensGetRoutes: Record<string, GetHandler> = {
     json(demoState.runJobs(repoParam(url), Number(url.searchParams.get("runId") ?? "0"))),
   "/api/readiness": (url) => json(demoState.readiness(repoParam(url))),
   "/api/readiness/forge": () => json(demoState.forgeReadiness()),
+  "/api/readiness/agent-config": () => json(demoState.repoAgentConfig()),
   "/api/readiness/drift": () => json(demoState.frameworkDrift()),
   "/api/readiness/greenfield": () => json(demoState.greenfieldReadiness()),
   "/api/repo-web": (url) => json(demoState.repoWeb(repoParam(url))),

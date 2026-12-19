@@ -9,6 +9,7 @@ export const loadSettings = lazy(() => import("#lib/components/Settings.svelte")
 export const loadUsage = lazy(() => import("#lib/components/Usage.svelte"));
 export const loadCloneRepo = lazy(() => import("#lib/components/CloneRepo.svelte"));
 export const loadForkRepo = lazy(() => import("#lib/components/ForkRepo.svelte"));
+export const loadRepoAddReview = lazy(() => import("#lib/components/RepoAddReview.svelte"));
 export const loadNewProject = lazy(() => import("#lib/components/NewProject.svelte"));
 export const loadBroadcastDialog = lazy(() => import("#lib/components/BroadcastDialog.svelte"));
 export const loadRetryDialog = lazy(() => import("#lib/components/RetryDialog.svelte"));

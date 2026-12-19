@@ -3759,6 +3759,46 @@ export type ForgeReadiness =
   | { supported: false }
   | { supported: true; defaultBranch: string; autoLabel: string; checks: ForgeCheck[] };
 
+// ── Readiness → repo-defined agent config (#4596); mirrors src/repo-agent-config.ts ──
+export type AgentConfigPath = ".claude/settings.json" | ".claude/settings.local.json" | ".mcp.json";
+export type AgentConfigUnparseableReason =
+  "too_large" | "invalid_json" | "not_object" | "not_regular" | "unreadable";
+export interface AgentHook {
+  event: string;
+  matcher: string | null;
+  type: string;
+  detail: string;
+}
+export interface AgentMcpServer {
+  name: string;
+  transport: string;
+  detail: string;
+}
+export interface AgentMcpSettings {
+  enableAll: boolean | null;
+  enabled: string[];
+  disabled: string[];
+}
+export type AgentConfigFile =
+  | {
+      path: AgentConfigPath;
+      status: "ok";
+      hooks: AgentHook[];
+      allow: string[];
+      sandbox: string[];
+      mcpServers: AgentMcpServer[];
+      mcpSettings: AgentMcpSettings | null;
+      malformed: string[];
+      truncated: boolean;
+    }
+  | { path: AgentConfigPath; status: "unparseable"; reason: AgentConfigUnparseableReason };
+export interface RepoAgentConfig {
+  /** The sandbox tier this repo's sessions run under. */
+  tier: SandboxProfile;
+  /** Files that define something or can't be parsed; empty = nothing repo-defined. */
+  files: AgentConfigFile[];
+}
+
 // ── Readiness → Framework majors (#3113); mirrors src/readiness-drift-core.ts ──
 export type DriftState = "ok" | "behind" | "held" | "unknown";
 export type DriftHold = "alias" | "dependabot";

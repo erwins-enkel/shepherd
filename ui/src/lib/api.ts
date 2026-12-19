@@ -84,6 +84,7 @@ import type {
   ReadinessReport,
   ForgeCheckId,
   ForgeReadiness,
+  RepoAgentConfig,
   FrameworkDrift,
   UpgradeStoryResult,
   GreenfieldReport,
@@ -3634,6 +3635,15 @@ export async function getGreenfieldReadiness(repoPath: string): Promise<Greenfie
   return getJson(
     `/api/readiness/greenfield?repo=${encodeURIComponent(repoPath)}`,
     "readiness-greenfield",
+  );
+}
+
+/** Readiness → repo-defined agent config (#4596): hooks, allow rules, sandbox overrides and MCP
+ *  servers the repo configures for agents, plus the tier its sessions run under. */
+export async function getRepoAgentConfig(repoPath: string): Promise<RepoAgentConfig> {
+  return getJson(
+    `/api/readiness/agent-config?repo=${encodeURIComponent(repoPath)}`,
+    "readiness-agent-config",
   );
 }
 

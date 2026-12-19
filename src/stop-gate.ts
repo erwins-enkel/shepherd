@@ -17,11 +17,11 @@ import type { Session } from "./types";
  */
 
 /** Consecutive failed tries after which the gate stops blocking for the session's life. */
-export const STOP_GATE_MAX_FAILURES = 3;
+const STOP_GATE_MAX_FAILURES = 3;
 /** Tail the gate keeps and shows the agent (the script caps it too). */
 export const STOP_GATE_TAIL_MAX = 4000;
 /** The fallback check when the repo sets no `checkCommand`. */
-export const CHECK_SCRIPT = "scripts/check.sh";
+const CHECK_SCRIPT = "scripts/check.sh";
 const CHECK_SCRIPT_COMMAND = `bash ${CHECK_SCRIPT}`;
 
 type GateSession = Pick<

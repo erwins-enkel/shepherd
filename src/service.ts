@@ -1067,27 +1067,7 @@ export function spawnSettingsOverlay(
   if (opts.disableSkills && opts.disableSkills.length > 0) {
     settings.skillOverrides = Object.fromEntries(opts.disableSkills.map((name) => [name, "off"]));
   }
-  // The guard owns `PreToolUse(Bash)`; the ingest hooks own the lifecycle events plus
-  // `PreToolUse(AskUserQuestion)` (#3165); the assistant's view hook owns `UserPromptSubmit`.
-  // Merged key-wise, with the one shared key — `PreToolUse` — concatenated so neither matcher
-  // entry overwrites the other.
-  const guard = buildToolGuardFragment({ ciWatchAllowed: opts.ciWatchAllowed });
-  const ingest = config.hooksIngest && opts.hooks ? buildHooksFragment(opts.hooks) : {};
-  const hooks: Record<string, unknown> = {
-    ...guard,
-    ...ingest,
-    ...(opts.assistantView ? buildAssistantViewHookFragment(opts.assistantView) : {}),
-  };
-  if (guard.PreToolUse && ingest.PreToolUse) {
-    hooks.PreToolUse = [...(guard.PreToolUse as unknown[]), ...(ingest.PreToolUse as unknown[])];
-  }
-  // #4583: the stop gate's command hook rides beside the ingest's http `Stop` entry.
-  if (opts.stopGate) {
-    hooks.Stop = [
-      ...((ingest.Stop as unknown[] | undefined) ?? []),
-      ...buildStopGateFragment().Stop,
-    ];
-  }
+  const hooks = overlayHooks(opts);
   if (Object.keys(hooks).length > 0) settings.hooks = hooks;
   const permissions = overlayPermissions(
     opts.permissions,
@@ -1105,6 +1085,38 @@ export function spawnSettingsOverlay(
   // returns {} so the JSON is byte-for-byte identical to before (see spawn-auth).
   Object.assign(settings, apiKeySettingsFragment());
   return JSON.stringify(settings);
+}
+
+/**
+ * The overlay's merged `hooks` object. The guard owns `PreToolUse(Bash)`; the ingest hooks own the
+ * lifecycle events plus `PreToolUse(AskUserQuestion)` (#3165); the assistant's view hook owns
+ * `UserPromptSubmit`; the stop gate (#4583) adds a `Stop` command hook. Merged key-wise, with the
+ * shared keys — `PreToolUse`, and `Stop` when the gate rides — concatenated so no entry overwrites
+ * another.
+ */
+function overlayHooks(opts: {
+  ciWatchAllowed?: boolean;
+  hooks?: HookTarget;
+  assistantView?: HookTarget;
+  stopGate?: boolean;
+}): Record<string, unknown> {
+  const guard = buildToolGuardFragment({ ciWatchAllowed: opts.ciWatchAllowed });
+  const ingest = config.hooksIngest && opts.hooks ? buildHooksFragment(opts.hooks) : {};
+  const hooks: Record<string, unknown> = {
+    ...guard,
+    ...ingest,
+    ...(opts.assistantView ? buildAssistantViewHookFragment(opts.assistantView) : {}),
+  };
+  if (guard.PreToolUse && ingest.PreToolUse) {
+    hooks.PreToolUse = [...(guard.PreToolUse as unknown[]), ...(ingest.PreToolUse as unknown[])];
+  }
+  if (opts.stopGate) {
+    hooks.Stop = [
+      ...((ingest.Stop as unknown[] | undefined) ?? []),
+      ...buildStopGateFragment().Stop,
+    ];
+  }
+  return hooks;
 }
 
 /**

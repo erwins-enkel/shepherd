@@ -21,11 +21,13 @@ import { parseRaw, steerStartsWith, userText, type RawLine } from "./usage-phase
 export const REWORK_MARKER = "The plan reviewer raised these points on";
 /** The line `planReviewPrompt` puts directly above the plan text. */
 const PLAN_HEADER = "PLAN (.shepherd-plan.md):\n";
+/** The re-review block's opening, before and after the #4581 de-boost. */
+const RE_REVIEW_MARKERS = ["\nThis is a RE-REVIEW", "\nThis is a re-review"];
 /** Blocks `planReviewPrompt` emits after the plan, across prompt versions. Each appears at most once
  *  in that tail, so its LAST occurrence is the real one even when the plan quotes the header, and
  *  the earliest of those ends the plan. */
 const PLAN_END_MARKERS = [
-  "This is a RE-REVIEW",
+  ...RE_REVIEW_MARKERS.map((m) => m.slice(1)),
   "OPERATOR EDITS",
   "LOCATION REFERENCES —",
   "FINDINGS ROUTING —",
@@ -325,7 +327,7 @@ export function reviewerPromptPlan(lines: string[]): string | null {
 /** The numbered prior findings of a RE-REVIEW prompt (the previous verdict's steered findings). */
 export function reviewerPriorFindings(lines: string[]): string[] | null {
   const prompt = reviewerPrompt(lines);
-  const start = prompt?.lastIndexOf("\nThis is a RE-REVIEW") ?? -1;
+  const start = Math.max(...RE_REVIEW_MARKERS.map((m) => prompt?.lastIndexOf(m) ?? -1));
   if (!prompt || start < 0) return null;
   const out: string[] = [];
   for (const line of prompt

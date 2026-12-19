@@ -135,7 +135,7 @@ before the removal. Stored `prompt_experiment_arms` rows for `boosters` stay in 
 `self-review` experiment is unaffected.
 
 Follow-up: drain-archived epic children never get `mergedAt`. That also undercounts the delivery
-metrics, which read `listMergedDeliveryFacts`. Tracked separately.
+metrics, which read `listMergedDeliveryFacts`. Tracked in #4606.
 
 ## Method (reproducible)
 

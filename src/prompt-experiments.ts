@@ -18,13 +18,12 @@ import { createHash } from "node:crypto";
 
 /** Every experiment Shepherd knows. `self-review`: drop the self-review sentence from the
  *  autopilot directive and the plan-Go steer, and the "never declare work done before verifying"
- *  clause from the engineering posture. `boosters`: de-boost the spawn directives and the session's
- *  critic and plan-reviewer prompts (ALL-CAPS emphasis lowered, a few rules gain their reason —
- *  src/prompt-deboost.ts); the untrusted-content boundary and steer-provenance notice stay as
- *  written. `superpowers-off-attended`: switch the operator's superpowers plugin (its SessionStart
+ *  clause from the engineering posture. `superpowers-off-attended`: switch the operator's superpowers plugin (its SessionStart
  *  "you MUST invoke a skill" booster and its skills) off in an attended Claude spawn; see
- *  docs/research/attended-plugin-context-2026-12-09.md. */
-export const PROMPT_EXPERIMENTS = ["self-review", "boosters", "superpowers-off-attended"] as const;
+ *  docs/research/attended-plugin-context-2026-12-09.md. `boosters` (ALL-CAPS emphasis lowered) was
+ *  retired and its treatment wording baked in (docs/research/boosters-merged-dip.md); its stored
+ *  arms stay in the DB. */
+export const PROMPT_EXPERIMENTS = ["self-review", "superpowers-off-attended"] as const;
 
 export type PromptExperimentId = (typeof PROMPT_EXPERIMENTS)[number];
 

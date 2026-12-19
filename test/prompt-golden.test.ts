@@ -20,8 +20,6 @@ import {
 } from "../src/service";
 import type { TaskAmendment } from "../src/task-amendments";
 
-const TREATMENT = true;
-
 /** The self-review sentence stays out of the bake-in (#4581): it keeps its "BEFORE", which the
  *  treatment lowered. The only difference the golden allows. */
 const SELF_REVIEW_LIVE =
@@ -95,7 +93,7 @@ function systemScenarios(): [boolean, ComposeSystemPromptOptions][] {
 test("spawn directive blocks match the golden wording", () => {
   const byBlock: Record<string, Set<string>> = {};
   for (const [autopilot, opts] of systemScenarios()) {
-    for (const b of composeSystemPromptBlocks(autopilot, { ...opts, boostersAblated: TREATMENT }))
+    for (const b of composeSystemPromptBlocks(autopilot, opts))
       (byBlock[b.name] ??= new Set()).add(normalize(b.text));
   }
   const golden = Object.fromEntries(
@@ -119,7 +117,7 @@ const EPIC = { base: "epic/7-thing", baseSha: "abc1234" };
 function criticScenarios(): Record<string, string> {
   const render = (...args: Parameters<typeof reviewPrompt>): string => {
     const [a, b, c, d, e, f, opts] = args;
-    return normalize(reviewPrompt(a, b, c, d, e, f, { ...opts, boostersAblated: TREATMENT }));
+    return normalize(reviewPrompt(a, b, c, d, e, f, opts));
   };
   const full = {
     plan: "the plan",
@@ -199,9 +197,7 @@ test("critic prompt matches the golden wording", () => {
 function planReviewScenarios(): Record<string, string> {
   const render = (...args: Parameters<typeof planReviewPrompt>): string => {
     const [a, b, c, d, e, f, g, opts] = args;
-    return normalize(
-      planReviewPrompt(a, b, c, d, e, f, g, { ...opts, boostersAblated: TREATMENT }),
-    );
+    return normalize(planReviewPrompt(a, b, c, d, e, f, g, opts));
   };
   const full = {
     round: 2,

@@ -839,7 +839,7 @@ test("the critic prompt still orders the markdown file FIRST and the JSON LAST",
   // The premise `verdictFile: VERDICT_FILE` rests on. If this ordering ever changes, the loop's
   // terminator has to be revisited.
   const prompt = CRITIC_SPEC.buildPrompt(CRITIC_SPEC.fixtures[0]!, parseArgs(CRITIC_SPEC, []));
-  expect(prompt).toContain(`Write \`${VERDICT_BODY_FILE}\` FIRST and \`${VERDICT_FILE}\` LAST`);
+  expect(prompt).toContain(`Write \`${VERDICT_BODY_FILE}\` first and \`${VERDICT_FILE}\` last`);
 });
 
 test("both prompt-driven evals cover their contract in both directions", () => {
@@ -1270,17 +1270,17 @@ test("CASES actually meets the coverage invariant it states", () => {
   // #2154 repo-policy block — reachable only via opts.reviewPolicy.
   covers("critic", "REVIEW.md");
   // epicBlock's three mutually exclusive headers.
-  covers("critic", "carries NO content your fork point does not already have");
-  covers("critic", "Sibling children have ALREADY MERGED");
-  covers("critic", "the delta could NOT be enumerated here");
+  covers("critic", "carries no content your fork point does not already have");
+  covers("critic", "Sibling children have already merged");
+  covers("critic", "the delta could not be enumerated here");
   // planBlocks' provenance branches — the approved heading rides session-full, these do not.
-  covers("critic", "NO plan reviewer approved this text");
+  covers("critic", "No plan reviewer approved this text");
   covers("critic", "CURRENT PLAN FILE");
   covers("critic", "NOTE: this current plan file was too large");
   // Late-round demotion: the enforced ROUND wording + each prompt's baseline line.
-  covers("critic", "Shepherd records NEW points in this round as non-blocking");
+  covers("critic", "Shepherd records new points in this round as non-blocking");
   covers("critic", "shows what changed since then");
-  covers("plan-gate", "Shepherd records NEW points in this round as non-blocking");
+  covers("plan-gate", "Shepherd records new points in this round as non-blocking");
   covers("plan-gate", "The plan as the previous review judged it is in");
 });
 

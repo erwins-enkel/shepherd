@@ -109,7 +109,7 @@ test("codex research directive drops the 'sub-agents' phrasing; claude keeps it"
   const codex = composeSystemPrompt(false, { research: true, agentProvider: "codex" });
   const claude = composeSystemPrompt(false, { research: true, agentProvider: "claude" });
   expect(codex).toContain("<research-directive>");
-  expect(codex).toContain("attended RESEARCH task");
+  expect(codex).toContain("attended research task");
   expect(codex).not.toContain("sub-agents");
   expect(claude).toContain("sub-agents");
 });
@@ -120,7 +120,7 @@ test("codex interactive plan-gate hardens the stop clause and omits AskUserQuest
     agentProvider: "codex",
   });
   expect(codex).toContain("<plan-gate-directive>");
-  expect(codex).toContain("Do NOT write or modify ANY code this turn");
+  expect(codex).toContain("Do not write or modify any code this turn");
   expect(codex).not.toContain("AskUserQuestion");
   expect(codex).toContain("Once all concrete questions are answered");
   expect(codex).toContain("do not ask for a generic final confirmation");
@@ -138,10 +138,10 @@ test("codex auto plan-gate also gets the hardened stop clause (unattended path, 
   const codex = composeSystemPrompt(false, { planGate: "auto", agentProvider: "codex" });
   expect(codex).toContain("<plan-gate-directive>");
   expect(codex).toContain("running unattended");
-  expect(codex).toContain("Do NOT write or modify ANY code this turn");
+  expect(codex).toContain("Do not write or modify any code this turn");
   // Claude's auto variant keeps the original phrasing — no extra stop clause.
   expect(composeSystemPrompt(false, { planGate: "auto", agentProvider: "claude" })).not.toContain(
-    "Do NOT write or modify ANY code this turn",
+    "Do not write or modify any code this turn",
   );
 });
 
@@ -188,7 +188,7 @@ test("import-time PLAN_GATE_DIRECTIVE constants render as 'en' regardless of env
   for (const d of [PLAN_GATE_DIRECTIVE_INTERACTIVE, PLAN_GATE_DIRECTIVE_AUTO]) {
     expect(d).not.toContain("operator-language");
     // visualBlockLanguageLine("de")'s distinctive marker — must never appear in the "en"-rendered constant.
-    expect(d).not.toContain("write ONLY these natural-language fields");
+    expect(d).not.toContain("write only these natural-language fields");
   }
 });
 
@@ -263,7 +263,7 @@ test("both plan-gate directives tell the planner to reference code by path + sym
   // The reviewer is barred from raising location findings, so a planner still emitting line
   // numbers produces noise that cannot be acted on. Both directives must carry the rule.
   for (const d of [PLAN_GATE_DIRECTIVE_INTERACTIVE, PLAN_GATE_DIRECTIVE_AUTO]) {
-    expect(d).toContain("FILE PATH + SYMBOL");
+    expect(d).toContain("file path + symbol");
     expect(d).toContain("never by line number");
     // The stripping claim must stay QUALIFIED: stripPlanLineRefs only removes refs bound to an
     // extension-bearing path, so `Makefile:88` and `foo.ts (line 411)` survive (pinned in
@@ -311,12 +311,12 @@ test("tmpfs-worktree-notice tells claude to carry the constraint into sub-agent 
   // Load-bearing: a dispatched sub-agent receives Claude Code's scratchpad block but NONE of this
   // composed prompt, so without this clause the notice misses the likeliest actor entirely.
   const claude = composeSystemPrompt(false, NO_GUARD);
-  expect(claude).toContain("Sub-agents do NOT inherit this instruction");
+  expect(claude).toContain("Sub-agents do not inherit this instruction");
   expect(claude).toContain("restate this constraint in that sub-agent's prompt");
 
   // Codex spawns don't dispatch sub-agents, so the clause would be noise there.
   const codex = composeSystemPrompt(false, { agentProvider: "codex" });
-  expect(codex).not.toContain("Sub-agents do NOT inherit");
+  expect(codex).not.toContain("Sub-agents do not inherit");
 });
 
 test("tmpfs-worktree-notice explains the inode failure mode, not just the prohibition", () => {

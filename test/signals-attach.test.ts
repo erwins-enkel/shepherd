@@ -161,3 +161,104 @@ test("an idle session's key is not retained once its episode has aged out", () =
   events.emit("session:block", { id: s.id, block: menu(["new episode"]) });
   expect(store.listSignals("/r").length).toBe(3);
 });
+
+// ── operator wait + block category (#4600) ──────────────────────────────────
+
+function stuckRows(store: SessionStore) {
+  return store.listStuckSignals(0, 100);
+}
+
+test("a block row records its category as detail; a stall none", () => {
+  const { store, s, events } = mk();
+  events.emit("session:block", {
+    id: s.id,
+    block: menu(["Bash command", "Do you want to proceed?", "❯ 1. Yes"]),
+  });
+  events.emit("session:block", { id: s.id, block: { shape: "stall", options: [], tail: ["q"] } });
+  const rows = stuckRows(store);
+  expect(rows.find((r) => r.kind === "block")!.detail).toBe("permission");
+  expect(rows.find((r) => r.kind === "stall")!.detail).toBeNull();
+});
+
+test("a clear stamps resolvedAt; a flap back inside the episode moves it to the last clear", () => {
+  let t = 1_000;
+  const { store, s, events } = mk({ now: () => t, debounceMs: 60_000 });
+  events.emit("session:block", { id: s.id, block: menu(["a question"]) });
+  t += 10_000;
+  events.emit("session:block", { id: s.id, block: null });
+  expect(stuckRows(store)[0]!.resolvedAt).toBe(11_000);
+  // A spinner flap: a clear with no block event since the last clear changes nothing.
+  t += 2_000;
+  events.emit("session:block", { id: s.id, block: null });
+  expect(stuckRows(store)[0]!.resolvedAt).toBe(11_000);
+  // Back on screen inside the window (same episode), then cleared again.
+  t += 3_000;
+  events.emit("session:block", { id: s.id, block: menu(["a question", "(repainted)"]) });
+  t += 5_000;
+  events.emit("session:block", { id: s.id, block: null });
+  const rows = stuckRows(store);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]!.resolvedAt).toBe(21_000);
+});
+
+test("a clear of another session does not resolve this one; no clear leaves it unmeasured", () => {
+  const { store, s, events } = mk({ now: () => 1_000 });
+  const other = addSession(store, "other");
+  events.emit("session:block", { id: s.id, block: menu(["mine"]) });
+  events.emit("session:block", { id: other.id, block: null });
+  expect(stuckRows(store)[0]!.resolvedAt).toBeNull();
+});
+
+test("a resolved episode whose window passed is pruned: a later clear stamps nothing", () => {
+  let t = 1_000;
+  const { store, s, events } = mk({ now: () => t, debounceMs: 60_000 });
+  events.emit("session:block", { id: s.id, block: menu(["q"]) });
+  t += 1_000;
+  events.emit("session:block", { id: s.id, block: null });
+  t += 120_000;
+  events.emit("session:block", { id: s.id, block: null });
+  expect(stuckRows(store)[0]!.resolvedAt).toBe(2_000);
+});
+
+test("archiving a session forgets its open episode", () => {
+  let t = 1_000;
+  const { store, s, events } = mk({ now: () => t });
+  events.emit("session:block", { id: s.id, block: menu(["q"]) });
+  events.emit("session:archived", { id: s.id });
+  t += 1_000;
+  events.emit("session:block", { id: s.id, block: null });
+  expect(stuckRows(store)[0]!.resolvedAt).toBeNull();
+});
+
+test("an Action Request records a row on open and resolves it when it settles", () => {
+  let t = 1_000;
+  const { store, s, events } = mk({ now: () => t });
+  const request = { id: "q1", tool: "merge_pr", args: {}, target: "x", createdAt: t };
+  events.emit("session:action-request", { id: s.id, request });
+  // Re-announced (bootstrap) — same request, no second row.
+  events.emit("session:action-request", { id: s.id, request });
+  t += 30_000;
+  events.emit("session:action-request", { id: s.id, request: null });
+  const rows = stuckRows(store);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({
+    kind: "action_request",
+    sessionId: s.id,
+    payload: "merge_pr",
+    resolvedAt: 31_000,
+  });
+});
+
+test("a different Action Request settles the open one and opens its own row", () => {
+  let t = 1_000;
+  const { store, events } = mk({ now: () => t });
+  const req = (id: string) => ({ id, tool: "t", args: {}, target: "x", createdAt: t });
+  events.emit("session:action-request", { id: "assistant-1", request: req("a") });
+  t += 5_000;
+  events.emit("session:action-request", { id: "assistant-1", request: req("b") });
+  const rows = stuckRows(store).sort((x, y) => x.ts - y.ts || x.id.localeCompare(y.id));
+  expect(rows).toHaveLength(2);
+  // Not a store session: host-scoped, no session link.
+  expect(rows.every((r) => r.sessionId === null)).toBe(true);
+  expect(rows.filter((r) => r.resolvedAt === 6_000)).toHaveLength(1);
+});

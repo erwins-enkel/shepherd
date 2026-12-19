@@ -1073,6 +1073,33 @@ leaves out. The round weighs it against your latest report's findings. With the 
 before the problem, pointing you at Shape. That hint costs one decision-model call per settled
 prompt against the model's daily ceiling; without the decision model, nothing is asked.
 
+## Stuck report
+
+**Usage → Needs you** ranks every way your sessions still needed you, so the next automation can
+take over the biggest share. Click **Run now**, or wait for the weekly report. It reads the last
+7 days across all repos (`SHEPHERD_STUCK_REPORT_DAYS` changes both the cadence and the window).
+
+- **Categories**: Assistant Action Requests, permission prompts, agent questions, plan approvals,
+  review or rework limits, other dialogs, stalls, and the steers you typed. Your steers are grouped
+  by topic. Shepherd's own steers and notices (CI results, egress blocks, autopilot nudges) are left
+  out.
+- **Count**: one per episode. A dialog that stays on screen counts once, however often it
+  repaints.
+- **Wait**: how long a session waited until the dialog cleared or the Action Request was answered.
+  It is measured only when Shepherd saw the wait end, so a restart leaves some waits unmeasured
+  (the table says "n of m measured"). Steers have no wait.
+- **Ranking**: by count, then by measured wait. The table can also sort by wait. Each row links up
+  to 3 example sessions.
+- **Automate next**: the top 3 categories each name an automation candidate. For a fixed category
+  it is a fixed suggestion, such as allow rules for repeated permission prompts. For a steer group
+  the helper writes it.
+
+A transient helper agent on the recap role's model only groups your steers and suggests an
+automation per group. Shepherd counts everything itself. If the helper fails, the report still
+appears, with your steers as one ungrouped category. With no steers of your own in the window, no
+helper runs. While **Hold new tasks during high usage** is holding, the weekly run waits. Reports
+are kept on the server (the newest 52).
+
 ## Operator Assistant
 
 The **Operator Assistant** is an interactive Claude or Codex session that Shepherd runs for you and grounds

@@ -253,9 +253,11 @@ function incidents(
   rows: { kind: DeliveryIncidentRow["kind"]; occurrences: number; sessions: number }[],
 ): DeliveryIncidentRow[] {
   // An update_call is an audit record of a self-update (#3623), not an incident; an agent_report
-  // is an agent's problem report, shown per session in the HUD only.
+  // is an agent's problem report, shown per session in the HUD only; an action_request is an
+  // Action Request waiting on the operator (#4600), counted by the stuck report instead.
+  const skip = new Set(["update_call", "agent_report", "action_request"]);
   return rows
-    .filter((r) => r.kind !== "update_call" && r.kind !== "agent_report")
+    .filter((r) => !skip.has(r.kind))
     .map((r) => ({ kind: r.kind, occurrences: r.occurrences, sessions: r.sessions }));
 }
 

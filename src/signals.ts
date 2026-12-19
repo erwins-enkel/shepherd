@@ -2,6 +2,8 @@ import type { EventHub } from "./events";
 import type { SessionStore } from "./store";
 import type { BlockReason } from "./blocked";
 import type { SignalKind } from "./types";
+import { ACTION_REQUEST_EVENT } from "./action-request";
+import { blockCategory } from "./stuck-report-core";
 
 /** Sentinel repoPath for host-global (non-repo) signals. */
 export const HOST_SIGNAL_REPO = "__host__";
@@ -20,10 +22,12 @@ export const HOST_SIGNAL_REPO = "__host__";
 const EPISODE_DEBOUNCE_MS = 60_000;
 
 /**
- * Capture `block` and `stall` signals off the `session:block` event.
+ * Capture `block` and `stall` signals off the `session:block` event, and `action_request` signals
+ * off the Action Request event (#4600). A block row carries its category as `detail`; a cleared
+ * block or settled request stamps `resolvedAt` (see {@link OperatorWaits}).
  * Reply signals are captured in SessionService.reply; critic signals in ReviewService.
  * A `stall`-shaped block becomes a "stall" signal; every other shape a "block" signal.
- * Cleared blocks (block: null) and unknown sessions are ignored.
+ * A cleared block (block: null) writes no row; blocks of unknown sessions are ignored.
  *
  * DEDUPED PER EPISODE (#2242): repeated block events for the same session+kind collapse into one
  * signal row. The dedup lives HERE and not in the poller on purpose — `session:block` also drives
@@ -41,17 +45,22 @@ const EPISODE_DEBOUNCE_MS = 60_000;
  */
 export function attachSignalCapture(
   events: Pick<EventHub, "subscribe">,
-  store: Pick<SessionStore, "get" | "addSignal">,
+  store: Pick<SessionStore, "get" | "addSignal" | "resolveSignal">,
   opts?: { now?: () => number; debounceMs?: number },
 ): () => void {
   const now = opts?.now ?? (() => Date.now());
   const debounceMs = opts?.debounceMs ?? EPISODE_DEBOUNCE_MS;
   /** session+kind → when that key was last OBSERVED (not last written). */
   const lastSeenAt = new Map<string, number>();
+  const waits = new OperatorWaits(store, debounceMs);
   return events.subscribe((event, data) => {
+    if (event === ACTION_REQUEST_EVENT) {
+      return waits.actionRequest(data as ActionRequestFrame, now());
+    }
+    if (event === "session:archived") return waits.forget((data as { id: string }).id);
     if (event !== "session:block") return;
     const { id, block } = data as { id: string; block: BlockReason | null };
-    if (!block) return;
+    if (!block) return waits.clear(id, now());
     const s = store.get(id);
     if (!s) return;
     const kind: SignalKind = block.shape === "stall" ? "stall" : "block";
@@ -63,12 +72,93 @@ export function attachSignalCapture(
     const key = `${s.id}\u0000${kind}`;
     const seen = lastSeenAt.has(key);
     lastSeenAt.set(key, t); // slide the window on every event, written or not
+    waits.touch(key, t);
     if (seen) return; // still inside the episode → a repaint, not a new incident
-    store.addSignal({
+    const payload = block.tail.join("\n");
+    const sig = store.addSignal({
       repoPath: s.repoPath,
       sessionId: s.id,
       kind,
-      payload: block.tail.join("\n"),
+      payload,
+      detail: kind === "block" ? blockCategory(block, payload) : null,
     });
+    waits.open(key, s.id, sig.id, t);
   });
+}
+
+interface ActionRequestFrame {
+  id: string;
+  request: { id: string; tool: string } | null;
+}
+
+/**
+ * How long each episode kept the operator waiting (#4600): the open block/stall episodes and Action
+ * Requests, so their end can be stamped as the signal's `resolvedAt`.
+ *
+ * A block episode ends at a `block: null` clear. A clear that flaps back inside the episode is
+ * simply overwritten by the next one, so the stamp is the LAST clear. An episode stays here until
+ * it has been resolved and then quiet for the debounce window, or its session is archived; one
+ * whose clear is never seen (a restart) keeps `resolvedAt` NULL — not measurable, never guessed.
+ */
+class OperatorWaits {
+  /** session+kind → the open episode's signal row. */
+  private readonly episodes = new Map<
+    string,
+    { sessionId: string; signalId: string; resolved: boolean; lastAt: number }
+  >();
+  /** session → its open Action Request's request id and signal row. */
+  private readonly requests = new Map<string, { requestId: string; signalId: string }>();
+
+  constructor(
+    private readonly store: Pick<SessionStore, "get" | "addSignal" | "resolveSignal">,
+    private readonly debounceMs: number,
+  ) {}
+
+  open(key: string, sessionId: string, signalId: string, t: number): void {
+    this.episodes.set(key, { sessionId, signalId, resolved: false, lastAt: t });
+  }
+
+  /** A block event inside the episode: it is waiting (again), so the next clear ends it. */
+  touch(key: string, t: number): void {
+    const e = this.episodes.get(key);
+    if (!e) return;
+    e.lastAt = t;
+    e.resolved = false;
+  }
+
+  /** A clear with no block event since the last one (a spinner flap) changes nothing. */
+  clear(sessionId: string, t: number): void {
+    for (const [key, e] of this.episodes) {
+      if (e.resolved && t - e.lastAt >= this.debounceMs) {
+        this.episodes.delete(key); // past the window: no flap can extend it any more
+      } else if (e.sessionId === sessionId && !e.resolved) {
+        this.store.resolveSignal(e.signalId, t);
+        e.resolved = true;
+        e.lastAt = t;
+      }
+    }
+  }
+
+  forget(sessionId: string): void {
+    for (const [key, e] of this.episodes) if (e.sessionId === sessionId) this.episodes.delete(key);
+    this.requests.delete(sessionId);
+  }
+
+  actionRequest({ id, request }: ActionRequestFrame, t: number): void {
+    const open = this.requests.get(id);
+    if (open && open.requestId === request?.id) return; // re-announced, same request
+    if (open) {
+      this.store.resolveSignal(open.signalId, t);
+      this.requests.delete(id);
+    }
+    if (!request) return;
+    const s = this.store.get(id);
+    const sig = this.store.addSignal({
+      repoPath: s?.repoPath ?? HOST_SIGNAL_REPO,
+      sessionId: s ? s.id : null,
+      kind: "action_request",
+      payload: request.tool,
+    });
+    this.requests.set(id, { requestId: request.id, signalId: sig.id });
+  }
 }

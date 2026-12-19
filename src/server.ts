@@ -504,6 +504,7 @@ import {
 import { sessionActivity } from "./activity";
 import { steerLog } from "./steer-log";
 import type { SteeringReportService } from "./steering";
+import type { StuckReportService } from "./stuck-report";
 import {
   restartCiRun,
   runIdFromJobUrl,
@@ -1276,6 +1277,9 @@ export interface AppDeps {
   /** Steering report (#4175/#4176): latest stored report + trend/unread, single-flight manual run,
    *  mark-seen. Absent in tests that skip it; the routes then answer 503. */
   steering?: Pick<SteeringReportService, "snapshot" | "start" | "markSeen">;
+  /** Stuck report (#4600): latest stored report + single-flight manual run. Absent in tests that
+   *  skip it; the routes then answer 503. */
+  stuck?: Pick<StuckReportService, "snapshot" | "start">;
   /** Live hold-reason snapshot keyed by session id; absent in tests that skip it. */
   holds?: { snapshot(): Record<string, import("./types").HoldReason> };
   /** Up Next (#1169) cross-repo ranked queue of un-started work. `snapshot` is the cached
@@ -3311,6 +3315,21 @@ function handleSteeringReport({ req, parts, deps }: Ctx): Response | null {
     return json({ unread: false });
   }
   if (!deps.steering.start("manual")) return json({ error: "already running", running: true }, 409);
+  return json({ running: true }, 202);
+}
+
+// Stuck report (#4600), operator-only (full scope; not in the token read/repo allowlists):
+//   GET  /api/stuck/report      → 200 {running, report|null}
+//   POST /api/stuck/report/run  → 202 {running:true}; 409 while a run is in flight
+// A `stuck:report` frame signals start/finish ({running, id, status}); the body is GET-only. 503 when
+// the service is unwired.
+function handleStuckReport({ req, parts, deps }: Ctx): Response | null {
+  if (parts[0] !== "api" || parts[1] !== "stuck" || parts[2] !== "report" || parts[4]) return null;
+  const run = parts[3] === "run";
+  if (!(run ? req.method === "POST" : parts[3] === undefined && req.method === "GET")) return null;
+  if (!deps.stuck) return json({ error: "stuck report unavailable" }, 503);
+  if (!run) return json(deps.stuck.snapshot());
+  if (!deps.stuck.start("manual")) return json({ error: "already running", running: true }, 409);
   return json({ running: true }, 202);
 }
 
@@ -17604,6 +17623,7 @@ const ROUTE_HANDLERS = [
   handleAgentReports,
   handleRecaps,
   handleSteeringReport,
+  handleStuckReport,
   handleAmendments,
   handleReviewFeedbackPending,
   handleUpNextPrs,

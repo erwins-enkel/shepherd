@@ -15,6 +15,7 @@ import { WorktreeMissingBaseError } from "../../src/worktree";
 import { GhPermissionRequestService, type GhGrantResult } from "../../src/gh-grant";
 import { CiRestartHolds } from "../../src/ci-restart-hold";
 import { steeringTrend, type SteeringReport } from "../../src/steering-core";
+import type { StuckReport } from "../../src/stuck-report-core";
 import { StatusPoller } from "../../src/poller";
 import type { PendingAsk } from "../../src/ask-user-question";
 import type { PositionedPaneHistory } from "../../src/herdr";
@@ -1904,6 +1905,83 @@ describe("steering report", () => {
     const seen = frames.filter((f) => f.event === "steering:report");
     expect(seen.map((f) => f.data)).toEqual(emits);
     for (const f of seen) validateEvent("steering:report", f.data);
+  });
+});
+
+describe("stuck report", () => {
+  const wire = (report: StuckReport | null) => {
+    let running = false;
+    s.deps.stuck = {
+      snapshot: () => ({ running, report }),
+      start: () => (running ? false : (running = true)),
+    };
+  };
+  afterAll(() => {
+    delete s.deps.stuck;
+  });
+
+  test("GET /api/stuck/report: none, ok and failed reports; 503 when unwired", async () => {
+    const get = () => fetch(`${s.baseUrl}/api/stuck/report`, { headers: bearer(token) });
+    for (const report of [null, fx.stuckReport, fx.stuckFailedReport]) {
+      wire(report);
+      const res = await get();
+      expect(res.status).toBe(200);
+      expect(await validateResponse("GET", "/api/stuck/report", res)).toEqual({
+        running: false,
+        report,
+      });
+    }
+    delete s.deps.stuck;
+    const unwired = await get();
+    expect(unwired.status).toBe(503);
+    await validateResponse("GET", "/api/stuck/report", unwired);
+  });
+
+  test("POST /api/stuck/report/run: 202, then 409 while running; 503 when unwired", async () => {
+    const run = () =>
+      fetch(`${s.baseUrl}/api/stuck/report/run`, { method: "POST", headers: bearer(token) });
+    wire(null);
+    const started = await run();
+    expect(started.status).toBe(202);
+    expect(await validateResponse("POST", "/api/stuck/report/run", started)).toEqual({
+      running: true,
+    });
+    const busy = await run();
+    expect(busy.status).toBe(409);
+    expect(await validateResponse("POST", "/api/stuck/report/run", busy)).toEqual({
+      error: "already running",
+      running: true,
+    });
+    delete s.deps.stuck;
+    const unwired = await run();
+    expect(unwired.status).toBe(503);
+    await validateResponse("POST", "/api/stuck/report/run", unwired);
+  });
+
+  test("a read-scope token is refused (operator-only)", async () => {
+    const minted = await fetch(`${s.baseUrl}/api/access-tokens`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ name: "stuck read", expiresInDays: null, scope: "read" }),
+    });
+    const { token: read } = (await minted.json()) as { token: string };
+    wire(null);
+    const res = await fetch(`${s.baseUrl}/api/stuck/report`, { headers: bearer(read) });
+    expect(res.status).toBe(403);
+  });
+
+  test("stuck:report start and finish frames match the contract", async () => {
+    const emits = [
+      { running: true },
+      { running: false, id: fx.stuckReport.id, status: fx.stuckReport.status },
+      { running: false, id: fx.stuckFailedReport.id, status: fx.stuckFailedReport.status },
+    ];
+    const frames = await collectEvents(s, token, async () => {
+      for (const data of emits) s.deps.events.emit("stuck:report", data);
+    });
+    const seen = frames.filter((f) => f.event === "stuck:report");
+    expect(seen.map((f) => f.data)).toEqual(emits);
+    for (const f of seen) validateEvent("stuck:report", f.data);
   });
 });
 

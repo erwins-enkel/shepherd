@@ -29,6 +29,7 @@
   let loadError = $state(false);
   let copied = $state(false);
   let copiedTemplate = $state(false);
+  let copiedPrescription = $state(false);
 
   // Reload whenever the selected repo changes; ignore a stale response that lands
   // after the user has moved on (matches ActionsPanel's guarded-load pattern).
@@ -170,6 +171,17 @@
     }
   }
 
+  async function copyPrescription() {
+    if (!report) return;
+    try {
+      await navigator.clipboard.writeText(report.prescription);
+      copiedPrescription = true;
+      setTimeout(() => (copiedPrescription = false), 1500);
+    } catch {
+      // clipboard blocked — the list stays selectable in the block below.
+    }
+  }
+
   async function copyTemplate() {
     if (!report) return;
     try {
@@ -191,7 +203,11 @@
     const template = report.hasIssueTemplates
       ? undefined
       : { intro: m.readiness_adopt_template_intro(), body: report.issueTemplate };
-    onadopt(repoPath, buildAdoptPrompt(intro, report.claudeMd, template));
+    const prescription = {
+      intro: m.readiness_adopt_prescription_intro(),
+      body: report.prescription,
+    };
+    onadopt(repoPath, buildAdoptPrompt(intro, report.claudeMd, [prescription, template]));
   }
 
   // Independent of `report`: this only needs `repoPath`, so it stays actionable
@@ -321,7 +337,7 @@
         </div>
       {/if}
 
-      <!-- generated house-rules snippet (verbatim artifact) + actions -->
+      <!-- generated CLAUDE.md snippet (verbatim artifact) + actions -->
       <div class="section">
         <div class="section-head claudemd-head">
           <span>{m.readiness_claudemd_heading()}</span>
@@ -340,8 +356,25 @@
         <pre class="claudemd">{report.claudeMd}</pre>
       </div>
 
+      <!-- to-install list (#4592): the missing tooling with install steps. Kept out of the
+           snippet above — tooling is installed, not described in CLAUDE.md. Verbatim artifact. -->
+      {#if report.prescription.trim()}
+        <div class="section">
+          <div class="section-head claudemd-head">
+            <span>{m.readiness_prescription_heading()}</span>
+            <div class="cta-row">
+              <button class="cta" type="button" onclick={copyPrescription}>
+                {copiedPrescription ? m.readiness_copied() : m.readiness_copy()}
+              </button>
+            </div>
+          </div>
+          <div class="merge-note">{m.readiness_prescription_note()}</div>
+          <pre class="claudemd">{report.prescription}</pre>
+        </div>
+      {/if}
+
       <!-- prescribed issue template (#2158): the same intent shape a shaped New Task carries, so a
-           drained issue arrives pre-structured. Verbatim artifact, like the house rules above. -->
+           drained issue arrives pre-structured. Verbatim artifact, like the snippet above. -->
       <div class="section">
         <div class="section-head claudemd-head">
           <span>{m.readiness_template_heading()}</span>

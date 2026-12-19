@@ -117,8 +117,8 @@ test.each([
   write(m, body);
   const r = await analyzeReadiness(dir);
   expect(r.ecosystem).not.toBe("python");
-  expect(r.claudeMd).not.toContain("pytest");
-  expect(r.claudeMd).not.toContain("uv ");
+  expect(r.prescription).not.toContain("pytest");
+  expect(r.prescription).not.toContain("uv ");
 });
 
 test("the Python guardrail set is the house-stack set", () => {
@@ -146,6 +146,7 @@ test("a full python scaffold scores every guardrail present", async () => {
   expect(r.ecosystem).toBe("python");
   expect(r.checks.filter((c) => !c.present).map((c) => c.id)).toEqual([]);
   expect(r.score).toBe(100);
+  expect(r.prescription).toBe(""); // #4592: nothing to install → no list
   expect((await check("pre_push_ci"))?.evidence).toEqual(["prek/pre-commit (pre-push)"]);
   expect((await check("type_checker"))?.evidence).toContain("ty check");
   expect((await check("linter"))?.evidence).toContain("ruff check");
@@ -186,8 +187,7 @@ test("only .python-version is a toolchain pin", async () => {
 
 test("a bare pyproject prescribes the uv house stack", async () => {
   write("pyproject.toml", "[project]\nname = 'x'\n");
-  const md = (await analyzeReadiness(dir)).claudeMd;
-  expect(md).toContain("# House rules for AI agents (Python)");
+  const md = (await analyzeReadiness(dir)).prescription;
   for (const step of ["uv add --dev ruff", "uv add --dev ty", "uv add --dev pytest"])
     expect(md).toContain(`$ ${step}`);
   expect(md).toContain("$ uv add --dev vulture");

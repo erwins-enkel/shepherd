@@ -15476,12 +15476,12 @@ async function handleShapeBrief({ req, parts }: Ctx): Promise<Response | null> {
 
 // AI-readiness scorecard for one repo (Backlog "Readiness" mode). Deterministic
 // guardrail scan only — never executes the target repo's code.
-async function handleReadiness({ req, parts, url }: Ctx): Promise<Response | null> {
+async function handleReadiness({ req, parts, url, deps }: Ctx): Promise<Response | null> {
   if (req.method !== "GET" || parts[0] !== "api" || parts[1] !== "readiness" || parts[2])
     return null;
   const dir = safeRepoDir(url.searchParams.get("repo") ?? "", config.repoRoot);
   if (!dir) return json({ error: "invalid repo" }, 400);
-  return json(await analyzeReadiness(dir));
+  return json(await analyzeReadiness(dir, deps.store.getRepoConfig(dir).checkCommand));
 }
 
 // Readiness → greenfield profile (#3107). GET /api/readiness/greenfield?repo= re-scans now (tab open)

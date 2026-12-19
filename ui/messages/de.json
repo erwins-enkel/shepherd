@@ -941,6 +941,9 @@
   "readiness_adopt_gitignore_no_access": "Kein Push-Zugriff – die Sitzungsartefakte sind bereits lokal per git exclude ausgeblendet.",
   "readiness_adopt_gitignore_no_forge": "Keine Git-Forge konfiguriert – die Sitzungsartefakte sind bereits lokal per git exclude ausgeblendet.",
   "readiness_adopt_gitignore_error": ".gitignore konnte nicht aktualisiert werden. Erneut versuchen.",
+  "readiness_harden_button": "Für unbeaufsichtigte Läufe härten",
+  "readiness_harden_note": "Startet eine beaufsichtigte Session, die zeigt, was für unbeaufsichtigte Läufe fehlt, eine Frage nach der anderen stellt, die riskantesten Lücken zuerst schließt und das Stop-Gate in einem frischen Klon beweist, bevor sie einen PR öffnet.",
+  "readiness_harden_error": "Die Härtungs-Session konnte nicht vorbereitet werden. Erneut versuchen.",
   "feat_adopt_gitignore_title": ".shepherd-* in .gitignore aufnehmen",
   "feat_adopt_gitignore_body": "Der Reife-Tab kann jetzt mit einem Klick einen PR öffnen, der Shepherds Sitzungsartefakte (.shepherd-*) zur .gitignore eines Repos hinzufügt – für Repos, in die du pushen kannst. Wo das nicht geht, bleiben sie lokal per git exclude ausgeblendet, sodass sie deine Diffs in keinem Fall überfrachten.",
   "feat_pr_kind_badges_title": "Code- vs. Bot-PRs in Repos",
@@ -10076,5 +10079,7 @@
   "readiness_g_secret_read_deny_title": "Leseverbot für Secrets",
   "readiness_g_secret_read_deny_removes": "Ohne eine Deny-Regel in .claude/settings.json kann ein Agent .env- oder Schlüsseldateien in seinen Kontext lesen und von dort in Logs, Prompts oder einen Commit tragen.",
   "feat_readiness_harness_guardrails_title": "Readiness prüft das Agent-Harness",
-  "feat_readiness_harness_guardrails_body": "Der Readiness-Tab bewertet jetzt auch fünf Harness-Guardrails: einen Check-Einstiegspunkt für das Stop-Gate, die Sperre für geschützte Pfade, einen Verify-Skill im Projekt, eine REVIEW.md auf dem Default-Branch und eine Deny-Regel gegen das Lesen von Secrets. Zu jedem fehlenden gibt es eine Anleitung."
+  "feat_readiness_harness_guardrails_body": "Der Readiness-Tab bewertet jetzt auch fünf Harness-Guardrails: einen Check-Einstiegspunkt für das Stop-Gate, die Sperre für geschützte Pfade, einen Verify-Skill im Projekt, eine REVIEW.md auf dem Default-Branch und eine Deny-Regel gegen das Lesen von Secrets. Zu jedem fehlenden gibt es eine Anleitung.",
+  "feat_readiness_harden_session_title": "Ein Repo für unbeaufsichtigte Läufe härten",
+  "feat_readiness_harden_session_body": "Readiness hat einen Button „Für unbeaufsichtigte Läufe härten“. Er startet eine beaufsichtigte Session, die auflistet, was das Repo für unbeaufsichtigte Läufe hat und was fehlt (Sandbox-Stufe, Egress, Check-Einstiegspunkt, Stop-Gate, geschützte Pfade, REVIEW.md, Verify-Skill, Forge-Regeln), samt den drei größten Risiken. Sie behebt das Riskanteste zuerst, beweist das Stop-Gate in einem frischen Klon und listet im PR die Schritte, die nur du erledigen kannst."
 }

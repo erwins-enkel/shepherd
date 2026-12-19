@@ -388,6 +388,7 @@ import {
 } from "./schedules-core";
 import { hasLocalWork } from "./schedule-noop";
 import { analyzeReadiness } from "./readiness";
+import { hardenPrompt } from "./harden";
 import { applyForgeCheck, ForgeCheckNotApplicableError, forgeReadiness } from "./readiness-forge";
 import type { GreenfieldService } from "./greenfield";
 import { isForgeCheckId } from "./readiness-forge-core";
@@ -15520,6 +15521,28 @@ async function handleReadinessAgentConfig({
   return json({ tier, files: await scanRepoAgentConfig(dir) });
 }
 
+// Readiness → "Harden for unattended" (#4597). GET /api/readiness/harden?repo= composes the
+// hardening directive (table over the eight points + top risks) from the Readiness detectors.
+async function handleReadinessHarden({ req, parts, url, deps }: Ctx): Promise<Response | null> {
+  if (req.method !== "GET" || parts[0] !== "api" || parts[1] !== "readiness") return null;
+  if (parts[2] !== "harden" || parts[3]) return null;
+  const dir = safeRepoDir(url.searchParams.get("repo") ?? "", config.repoRoot);
+  if (!dir) return json({ error: "invalid repo" }, 400);
+  const forge = deps.resolveForge?.(dir) ?? null;
+  try {
+    const prompt = await hardenPrompt(
+      dir,
+      deps.store.getRepoConfig(dir),
+      forge,
+      cachedDefaultSandboxProfile,
+    );
+    return json({ prompt });
+  } catch (e) {
+    console.error("[harden] compose failed:", e);
+    return json({ error: "harden_failed" }, 500);
+  }
+}
+
 // Readiness → Forge settings (#3106). GET /api/readiness/forge?repo= lists the host-setting checks;
 // POST /api/readiness/forge/apply?repo= {check} fixes one through the forge API and re-checks.
 async function handleReadinessForge({ req, parts, url, deps }: Ctx): Promise<Response | null> {
@@ -17544,6 +17567,7 @@ const ROUTE_HANDLERS = [
   handleReadinessGreenfield,
   handleReadinessForge,
   handleReadinessAgentConfig,
+  handleReadinessHarden,
   handleReadinessDrift,
   handleAdoptGitignore,
   handleBacklog,

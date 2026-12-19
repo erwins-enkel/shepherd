@@ -294,6 +294,7 @@ const repoLensGetRoutes: Record<string, GetHandler> = {
   "/api/readiness": (url) => json(demoState.readiness(repoParam(url))),
   "/api/readiness/forge": () => json(demoState.forgeReadiness()),
   "/api/readiness/agent-config": () => json(demoState.repoAgentConfig()),
+  "/api/readiness/harden": () => json(demoState.hardenPrompt()),
   "/api/readiness/drift": () => json(demoState.frameworkDrift()),
   "/api/readiness/greenfield": () => json(demoState.greenfieldReadiness()),
   "/api/repo-web": (url) => json(demoState.repoWeb(repoParam(url))),

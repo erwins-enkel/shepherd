@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AdoptPreset } from "../readiness-view";
   import DrainNoticeDialog from "../repo-switcher/DrainNoticeDialog.svelte";
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
   import type { ClearMergedProbes } from "#lib/components/clear-merged-scope.js";
@@ -392,7 +393,7 @@
     onquick: (repoPath: string, issue: Issue, action: Steer) => void;
     oninject: (repoPath: string, issue: Issue, steer: Steer) => void;
     onpr: (repoPath: string, pr: PullRequest) => void;
-    onadopt: (repoPath: string, prompt: string) => void;
+    onadopt: (repoPath: string, prompt: string, preset?: AdoptPreset) => void;
     /** The Issues overview's "Draft epic" (#2638): New Task set to epic authoring. */
     ondraftepic: (repoPath: string) => void;
     /** The Backlog's bootstrap checklist (#3112): New Task set to the repo's next bootstrap step. */

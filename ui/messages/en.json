@@ -941,6 +941,9 @@
   "readiness_adopt_gitignore_no_access": "No push access; session artifacts are already hidden locally via git exclude.",
   "readiness_adopt_gitignore_no_forge": "No git forge configured; session artifacts are already hidden locally via git exclude.",
   "readiness_adopt_gitignore_error": "Couldn't update .gitignore. Try again.",
+  "readiness_harden_button": "Harden for unattended",
+  "readiness_harden_note": "Starts an attended session that shows what's missing for unattended runs, asks one question at a time, fixes the riskiest gaps first and proves the stop gate in a fresh clone before opening a PR.",
+  "readiness_harden_error": "Couldn't prepare the hardening session. Try again.",
   "feat_adopt_gitignore_title": "Commit .shepherd-* to .gitignore",
   "feat_adopt_gitignore_body": "The Readiness tab can now open a PR adding Shepherd's session artifacts (.shepherd-*) to a repo's .gitignore in one click, for repos you can push to. Where you can't, they stay hidden locally via git exclude, so they never clutter your diffs either way.",
   "feat_pr_kind_badges_title": "Code vs. bot PRs in Repos",
@@ -10076,5 +10079,7 @@
   "readiness_g_secret_read_deny_title": "Secret-read deny",
   "readiness_g_secret_read_deny_removes": "Without a deny rule in .claude/settings.json, an agent can read .env or key files into its context, and from there into logs, prompts or a commit.",
   "feat_readiness_harness_guardrails_title": "Readiness checks the agent harness",
-  "feat_readiness_harness_guardrails_body": "The Readiness tab now also scores five harness guardrails: a check entrypoint for the stop gate, the protected-path hold, a project verify skill, a REVIEW.md on the default branch and a deny rule for reading secrets. Each missing one comes with a fix."
+  "feat_readiness_harness_guardrails_body": "The Readiness tab now also scores five harness guardrails: a check entrypoint for the stop gate, the protected-path hold, a project verify skill, a REVIEW.md on the default branch and a deny rule for reading secrets. Each missing one comes with a fix.",
+  "feat_readiness_harden_session_title": "Harden a repo for unattended runs",
+  "feat_readiness_harden_session_body": "Readiness has a \"Harden for unattended\" button. It starts an attended session that lists what the repo has and lacks for unattended runs (sandbox tier, egress, check entrypoint, stop gate, protected paths, REVIEW.md, verify skill, forge rules) with the top 3 risks, fixes the riskiest first, proves the stop gate in a fresh clone and lists the steps only you can do in its PR."
 }

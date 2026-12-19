@@ -545,6 +545,12 @@ export const demoState = {
    *  (#4596). The demo repos define none. */
   repoAgentConfig: (): RepoAgentConfig => ({ tier: "standard", files: [] }),
 
+  /** GET /api/readiness/harden?repo= — the "Harden for unattended" directive (#4597), shortened. */
+  hardenPrompt: (): { prompt: string } => ({
+    prompt:
+      "<harden-directive>\nDemo: the hardening directive (table over the eight points + top 3 risks) is composed by the server.\n</harden-directive>",
+  }),
+
   /** GET /api/readiness/drift?repo= — the Readiness tab's Framework majors section (#3113). Every
    *  package is on the current line and no story can be filed: the demo has no forge to write to. */
   frameworkDrift: (): FrameworkDrift => ({

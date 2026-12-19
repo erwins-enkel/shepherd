@@ -3647,6 +3647,11 @@ export async function getRepoAgentConfig(repoPath: string): Promise<RepoAgentCon
   );
 }
 
+/** Readiness → "Harden for unattended" (#4597): the hardening directive for an attended session. */
+export async function getHardenPrompt(repoPath: string): Promise<{ prompt: string }> {
+  return getJson(`/api/readiness/harden?repo=${encodeURIComponent(repoPath)}`, "readiness-harden");
+}
+
 /** Readiness → Forge settings checks (#3106); `{supported:false}` off GitHub. */
 export async function getForgeReadiness(repoPath: string): Promise<ForgeReadiness> {
   return getJson(`/api/readiness/forge?repo=${encodeURIComponent(repoPath)}`, "readiness-forge");

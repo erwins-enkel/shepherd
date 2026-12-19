@@ -1,12 +1,18 @@
 <script lang="ts">
   import { firstSafeHttpUrl } from "#lib/url.js";
-  import { getReadiness, adoptGitignore } from "#lib/api.js";
+  import { getReadiness, adoptGitignore, getHardenPrompt } from "#lib/api.js";
   import type { GuardrailId, ReadinessReport } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { toasts } from "#lib/toasts.svelte.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import { SvelteSet } from "svelte/reactivity";
-  import { adoptList, haveList, scoreBand, buildAdoptPrompt } from "./readiness-view";
+  import {
+    adoptList,
+    haveList,
+    scoreBand,
+    buildAdoptPrompt,
+    type AdoptPreset,
+  } from "./readiness-view";
   import ReadinessForgeSection from "./ReadinessForgeSection.svelte";
   import ReadinessAgentConfigSection from "./ReadinessAgentConfigSection.svelte";
   import ReadinessDriftSection from "./ReadinessDriftSection.svelte";
@@ -18,8 +24,9 @@
     onadopt,
   }: {
     repoPath: string;
-    /** Seed a New Task with the install prescription (verbatim snippet rides along). */
-    onadopt: (repoPath: string, prompt: string) => void;
+    /** Seed a New Task with the install prescription (verbatim snippet rides along); the
+     *  `attended` preset (#4597) starts it right away with plan gate + autopilot off. */
+    onadopt: (repoPath: string, prompt: string, preset?: AdoptPreset) => void;
   } = $props();
 
   // Large response that is only ever reassigned → raw, no deep proxy.
@@ -189,6 +196,24 @@
   // switches (no {#key} in BacklogView), so a per-repo set keeps an in-flight
   // adopt for one repo from disabling the button on any other repo you switch to.
   const adoptingRepos = new SvelteSet<string>();
+
+  // #4597: the server composes the hardening directive from the Readiness detectors; the session
+  // starts attended. Per-repo in-flight guard, same reason as adoptingRepos above.
+  const hardeningRepos = new SvelteSet<string>();
+
+  async function hardenClick() {
+    const rp = repoPath;
+    if (hardeningRepos.has(rp)) return;
+    hardeningRepos.add(rp);
+    try {
+      const { prompt } = await getHardenPrompt(rp);
+      if (rp === repoPath) onadopt(rp, prompt, { attended: true });
+    } catch {
+      toasts.info(m.readiness_harden_error(), { alert: true, key: "readiness-harden-fail" });
+    } finally {
+      hardeningRepos.delete(rp);
+    }
+  }
 
   async function adoptGitignoreClick() {
     const rp = repoPath;
@@ -382,6 +407,18 @@
   <!-- Always-visible (whenever not loading): depends only on repoPath, so it stays
        actionable across the applicable, not-applicable and load-error states. -->
   {#if !loading}
+    <div class="adopt-gitignore">
+      <button
+        class="cta primary"
+        type="button"
+        disabled={hardeningRepos.has(repoPath)}
+        onclick={hardenClick}
+        use:coachTarget={"readiness-harden-session"}
+      >
+        {m.readiness_harden_button()}
+      </button>
+      <div class="adopt-gitignore-note">{m.readiness_harden_note()}</div>
+    </div>
     <div class="adopt-gitignore">
       <button
         class="cta"

@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-for (const file of ["readiness.ts", "repo-agent-config.ts"]) {
+for (const file of ["readiness.ts", "repo-agent-config.ts", "harden.ts"]) {
   const source = await readFile(join(import.meta.dir, "../src", file), "utf8");
 
   describe(file, () => {

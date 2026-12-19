@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AdoptPreset } from "./readiness-view";
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
   import { provideAutomationLeaveGuard } from "./repo-settings/repo-config-editor.svelte.js";
   import { untrack } from "svelte";
@@ -93,7 +94,7 @@
     /** Open a review task seeded with a PR (PRs tab → New Task). */
     onpr: (repoPath: string, pr: PullRequest) => void;
     /** Seed a New Task with the AI-readiness install prescription (Readiness tab). */
-    onadopt: (repoPath: string, prompt: string) => void;
+    onadopt: (repoPath: string, prompt: string, preset?: AdoptPreset) => void;
     /** Launch a merge train from a hand-picked PR multi-selection (PRs tab). */
     onlaunchtrain: (repoPath: string, prs: PullRequest[]) => void;
     /** When true, renders at natural height for parent-page scrolling (mobile list);

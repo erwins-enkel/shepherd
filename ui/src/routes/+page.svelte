@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
+  import type { AdoptPreset } from "#lib/components/readiness-view.js";
   import { scopedClearIds, type ClearMergedProbes } from "#lib/components/clear-merged-scope.js";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { onMount, tick, untrack } from "svelte";
@@ -1481,10 +1482,16 @@
 
   // Readiness tab → seed a New Task with the AI-readiness install prescription
   // (the generated CLAUDE.md rides along in the prompt). Mirrors onpr's seeding.
-  function onadopt(repoPath: string, prompt: string) {
+  // #4597: the attended preset ("Harden for unattended") starts it at once, plan gate + autopilot off.
+  function onadopt(repoPath: string, prompt: string, preset?: AdoptPreset) {
     composeRepoPath = repoPath;
     composeIssue = null;
     composePrompt = prompt;
+    if (preset?.attended) {
+      composePlanGate = false;
+      composeAutopilot = false;
+      composeAutostart = true;
+    }
     showNew = true;
     showBacklog = false;
   }

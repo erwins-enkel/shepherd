@@ -21,6 +21,8 @@ const base = (extra: Record<string, unknown> = {}) => ({
   anchor: opener.getBoundingClientRect(),
   opener,
   oncopy: vi.fn(),
+  oncopyworktree: vi.fn(),
+  oncopyscratchpad: vi.fn(),
   onrecommend: vi.fn(),
   onclose: vi.fn(),
   ...extra,
@@ -44,6 +46,24 @@ describe("TaskIdMenu", () => {
     render(TaskIdMenu, { props: base({ oncopy }) });
     await page.getByRole("menuitem", { name: m.taskid_copy() }).click();
     expect(oncopy).toHaveBeenCalledTimes(1);
+  });
+
+  it("path items fire their callbacks", async () => {
+    const oncopyworktree = vi.fn();
+    const oncopyscratchpad = vi.fn();
+    render(TaskIdMenu, { props: base({ oncopyworktree, oncopyscratchpad }) });
+    await page.getByRole("menuitem", { name: m.taskid_copy_worktree() }).click();
+    expect(oncopyworktree).toHaveBeenCalledTimes(1);
+    await page.getByRole("menuitem", { name: m.taskid_copy_scratchpad() }).click();
+    expect(oncopyscratchpad).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the scratchpad item without oncopyscratchpad", async () => {
+    render(TaskIdMenu, { props: base({ oncopyscratchpad: undefined }) });
+    await expect
+      .element(page.getByRole("menuitem", { name: m.taskid_copy_worktree() }))
+      .toBeInTheDocument();
+    expect(page.getByRole("menuitem", { name: m.taskid_copy_scratchpad() }).elements()).toEqual([]);
   });
 
   it("a pointerdown on the opener does NOT dismiss (so the button can toggle-close)", async () => {

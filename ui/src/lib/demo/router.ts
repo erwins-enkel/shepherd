@@ -415,6 +415,11 @@ function handleSessionDetailGet(path: string, url: URL): Response | null {
     const root = demoState.scratchpadRoot(seg(path, 3));
     return json(reqPath ? { path: reqPath, parent: "", entries: [] } : root);
   }
+  // Task-id menu's "Copy scratchpad path": a plausible host path, never the tail's `{}`
+  // (the caller reads `.path` and would copy "undefined").
+  if (/^\/api\/sessions\/[^/]+\/scratchpad\/root$/.test(path)) {
+    return json({ path: `/tmp/claude-1000/demo/${seg(path, 3)}/scratchpad` });
+  }
   if (/^\/api\/sessions\/[^/]+\/worktree$/.test(path)) {
     // Demo has no seeded worktree tree; return a valid (empty) listing so the Files-tab
     // Worktree view renders its empty state instead of crashing on a shapeless {} body.

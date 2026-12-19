@@ -2367,7 +2367,7 @@
   "diagnostics_hint_codex_optional": "Codex CLI is optional because Claude Code is available. Install it if you want both agent runtimes.",
   "diagnostics_hint_codex_model_chatgpt_incompatible": "A configured Codex model isn't supported by your ChatGPT-account Codex login and is being replaced with the account default. Pick a supported model, or sign in to Codex with an API key.",
   "diagnostics_hint_claude_model_cli_outdated": "A configured Claude model ({model}) needs Claude Code {required}, but {running} is installed — spawns asking for it fail with a 400 or run with the context capped at 200k tokens. Update Claude Code, or pick a model this version supports.",
-  "taskid_button_title": "Actions for {desig} — copy ID or get a prompt recommendation",
+  "taskid_button_title": "Actions for {desig} — copy ID or paths, or get a prompt recommendation",
   "taskid_menu_label": "Task ID actions",
   "taskid_copy": "Copy ID",
   "taskid_copied": "ID copied",
@@ -9931,5 +9931,10 @@
   "plan_delivery_recorded": "Action recorded.",
   "plan_delivery_update_failed": "Could not update this delivery. Check the current plan and thread.",
   "feat_plan_review_questions_title": "Answer a plan review question",
-  "feat_plan_review_questions_body": "When a review needs a decision, answer it in the plan panel. If the planner needs the answer in its terminal, copy the prepared message into the thread shown."
+  "feat_plan_review_questions_body": "When a review needs a decision, answer it in the plan panel. If the planner needs the answer in its terminal, copy the prepared message into the thread shown.",
+  "taskid_copy_worktree": "Copy worktree path",
+  "taskid_copy_scratchpad": "Copy scratchpad path",
+  "taskid_path_copied": "Path copied",
+  "feat_taskid_copy_paths_title": "Copy a task's worktree or scratchpad path",
+  "feat_taskid_copy_paths_body": "The task ID menu on each card now has Copy worktree path and Copy scratchpad path. Each puts just that absolute path on the clipboard, ready for a terminal, editor or another agent."
 }

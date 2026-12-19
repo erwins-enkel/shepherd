@@ -158,6 +158,27 @@ describe("detail: reads", () => {
     expect(bad.status).toBe(404);
   });
 
+  test("GET /scratchpad/root answers the host path; blank claudeSessionId or unknown id is 404", async () => {
+    const res = await get(`/api/sessions/${ok}/scratchpad/root`);
+    const body = (await validateResponse("GET", "/api/sessions/{id}/scratchpad/root", res)) as {
+      path: string;
+    };
+    expect(res.status).toBe(200);
+    expect(body.path.endsWith("/claude-ok/scratchpad")).toBe(true);
+    const prior = s.deps.store.get(broken)!.claudeSessionId;
+    s.deps.store.update(broken, { claudeSessionId: "" });
+    try {
+      const blank = await get(`/api/sessions/${broken}/scratchpad/root`);
+      await validateResponse("GET", "/api/sessions/{id}/scratchpad/root", blank);
+      expect(blank.status).toBe(404);
+    } finally {
+      s.deps.store.update(broken, { claudeSessionId: prior });
+    }
+    const missing = await get(`/api/sessions/nope/scratchpad/root`);
+    await validateResponse("GET", "/api/sessions/{id}/scratchpad/root", missing);
+    expect(missing.status).toBe(404);
+  });
+
   test("GET /worktree lists a real directory and descends into it", async () => {
     const root = await get(`/api/sessions/${ok}/worktree`);
     const body = (await validateResponse("GET", "/api/sessions/{id}/worktree", root)) as {

@@ -4,6 +4,7 @@
   import TaskIdMenu from "./TaskIdMenu.svelte";
   import RecommendDialog from "./RecommendDialog.svelte";
   import { qualifiedDesig } from "#lib/remote-sessions.js";
+  import { getSessionScratchpadRoot } from "#lib/api.js";
 
   // The task designation rendered as a button. Clicking it opens a small menu:
   // copy the id, or run a next-prompt recommendation (Opus / GPT-5.5) that analyzes
@@ -22,8 +23,17 @@
   let btnEl = $state<HTMLButtonElement>();
   let menu = $state<{ anchor: DOMRect } | null>(null);
   let recommend = $state<{ provider: AgentProvider; model: string } | null>(null);
-  let copied = $state(false);
+  let copied = $state<string | null>(null);
   const designation = $derived(qualifiedDesig(session));
+  // Only the local server can resolve a scratchpad, and only a Claude agent writes one.
+  const canCopyScratchpad = $derived(
+    !!session.claudeSessionId && (session.agentProvider ?? "claude") === "claude" && !session.host,
+  );
+
+  function flash(msg: string) {
+    copied = msg;
+    setTimeout(() => (copied = null), 1500);
+  }
 
   function toggleMenu(e: MouseEvent) {
     e.stopPropagation();
@@ -54,10 +64,37 @@
         });
     try {
       await navigator.clipboard.writeText(text);
-      copied = true;
-      setTimeout(() => (copied = false), 1500);
+      flash(m.taskid_copied());
     } catch {
       // clipboard blocked (insecure context / denied) — fail quietly.
+    }
+  }
+
+  async function copyWorktree() {
+    menu = null;
+    try {
+      await navigator.clipboard.writeText(session.worktreePath);
+      flash(m.taskid_path_copied());
+    } catch {
+      // clipboard blocked — fail quietly, like Copy ID.
+    }
+  }
+
+  async function copyScratchpad() {
+    menu = null;
+    const path = getSessionScratchpadRoot(session.id);
+    try {
+      // Safari drops the click's user activation across an await, so hand the clipboard a
+      // pending item instead of awaiting the fetch first; writeText is the fallback.
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
+        const blob = path.then((p) => new Blob([p], { type: "text/plain" }));
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      } else {
+        await navigator.clipboard.writeText(await path);
+      }
+      flash(m.taskid_path_copied());
+    } catch {
+      // fetch failed or clipboard blocked — fail quietly, like Copy ID.
     }
   }
 
@@ -83,7 +120,7 @@
   {designation}
 </button>
 {#if copied}
-  <span class="sr-only" role="status" aria-live="polite">{m.taskid_copied()}</span>
+  <span class="sr-only" role="status" aria-live="polite">{copied}</span>
 {/if}
 
 {#if menu}
@@ -91,6 +128,8 @@
     anchor={menu.anchor}
     opener={btnEl}
     oncopy={copyId}
+    oncopyworktree={copyWorktree}
+    oncopyscratchpad={canCopyScratchpad ? copyScratchpad : undefined}
     onrecommend={startRecommend}
     onclose={() => (menu = null)}
   />

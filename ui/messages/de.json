@@ -2367,7 +2367,7 @@
   "diagnostics_hint_codex_optional": "Codex CLI ist optional, weil Claude Code verfügbar ist. Installiere es, wenn beide Agent-Runtimes funktionieren sollen.",
   "diagnostics_hint_codex_model_chatgpt_incompatible": "Ein konfiguriertes Codex-Modell wird von deinem ChatGPT-Account-Login für Codex nicht unterstützt und durch den Account-Standard ersetzt. Wähle ein unterstütztes Modell oder melde dich bei Codex mit einem API-Key an.",
   "diagnostics_hint_claude_model_cli_outdated": "Ein konfiguriertes Claude-Modell ({model}) benötigt Claude Code {required}, installiert ist aber {running} — Spawns dafür scheitern mit einem 400er oder laufen mit auf 200k Tokens begrenztem Kontext. Aktualisiere Claude Code oder wähle ein Modell, das diese Version unterstützt.",
-  "taskid_button_title": "Aktionen für {desig} — ID kopieren oder Promptempfehlung holen",
+  "taskid_button_title": "Aktionen für {desig} — ID oder Pfade kopieren oder Promptempfehlung holen",
   "taskid_menu_label": "Task-ID-Aktionen",
   "taskid_copy": "ID kopieren",
   "taskid_copied": "ID kopiert",
@@ -9931,5 +9931,10 @@
   "plan_delivery_recorded": "Aktion erfasst.",
   "plan_delivery_update_failed": "Die Zustellung konnte nicht aktualisiert werden. Prüfe den aktuellen Plan und Thread.",
   "feat_plan_review_questions_title": "Eine Frage zur Planprüfung beantworten",
-  "feat_plan_review_questions_body": "Wenn die Planprüfung eine Entscheidung braucht, antworte im Planpanel. Braucht der Planer die Antwort im Terminal, kopiere die vorbereitete Nachricht in den angezeigten Thread."
+  "feat_plan_review_questions_body": "Wenn die Planprüfung eine Entscheidung braucht, antworte im Planpanel. Braucht der Planer die Antwort im Terminal, kopiere die vorbereitete Nachricht in den angezeigten Thread.",
+  "taskid_copy_worktree": "Worktree-Pfad kopieren",
+  "taskid_copy_scratchpad": "Scratchpad-Pfad kopieren",
+  "taskid_path_copied": "Pfad kopiert",
+  "feat_taskid_copy_paths_title": "Worktree- oder Scratchpad-Pfad einer Task kopieren",
+  "feat_taskid_copy_paths_body": "Das Task-ID-Menü jeder Karte bietet jetzt „Worktree-Pfad kopieren“ und „Scratchpad-Pfad kopieren“. Beides legt nur den absoluten Pfad in die Zwischenablage — bereit für Terminal, Editor oder einen anderen Agenten."
 }

@@ -17,12 +17,19 @@ import {
   rebaseSteer,
   REBASE_CAP_MESSAGE,
   NUDGE_STALL_MESSAGE,
+  QUEUE_CONTINUE_STEER,
 } from "../src/autopilot";
 import { DRAFT_PR_NOTE } from "../src/service";
 
 // The open-PR steer for sess()'s default base branch ("main"), no draft note.
 const OPEN_PR_STEER_MAIN = openPrSteer(false, "main");
-import type { AutopilotVerdict, Session, ReviewVerdict } from "../src/types";
+import type {
+  AutopilotVerdict,
+  Session,
+  ReviewVerdict,
+  BuildQueue,
+  BuildStepStatus,
+} from "../src/types";
 import { classifyBlocked, type BlockReason } from "../src/blocked";
 import type { GitState } from "../src/forge/types";
 import { OWNERSHIP_TTL_MS } from "../src/automerge-core";
@@ -146,6 +153,8 @@ function harness(opts: {
   ciRestartHeld?: (id: string) => boolean;
   /** Repo claudeShipStewardDefer (#4146), read live; default false. */
   stewardDefer?: boolean;
+  /** The session's build queue (store.getBuildQueue); default: empty + unapproved. */
+  buildQueue?: BuildQueue;
 }) {
   let cur = opts.session;
   let prOpen = opts.openPr ?? false;
@@ -175,6 +184,8 @@ function harness(opts: {
           repoMode: opts.repoMode ?? "forge",
           claudeShipStewardDefer: opts.stewardDefer ?? false,
         }) as any,
+      getBuildQueue: (id: string) =>
+        opts.buildQueue ?? { sessionId: id, steps: [], approved: false },
       setAutopilotState: (
         _id: string,
         patch: {
@@ -607,6 +618,83 @@ test("unknown verdict → pause (bias to surface)", async () => {
   const h = harness({ session: sess(), verdict: { kind: "unknown", summary: "" } });
   await h.svc.onBlock("s1", block());
   expect(h.state().autopilotPaused).toBe(true);
+});
+
+// ── approved build queue in flight (#4563) ───────────────────────────────────
+
+function queue(approved: boolean, ...statuses: BuildStepStatus[]): BuildQueue {
+  return {
+    sessionId: "s1",
+    approved,
+    steps: statuses.map((status, position) => ({
+      id: `q${position}`,
+      title: `step ${position}`,
+      detail: "",
+      status,
+      position,
+    })),
+  };
+}
+
+const STATUS_ONLY: AutopilotVerdict = { kind: "unknown", summary: "step 1 done, step 2 active" };
+
+for (const inFlight of ["pending", "active"] as const) {
+  test(`unknown + approved queue with a ${inFlight} step, no PR → queue-continue nudge`, async () => {
+    const h = harness({
+      session: sess(),
+      verdict: STATUS_ONLY,
+      buildQueue: queue(true, "done", inFlight),
+    });
+    await h.svc.onBlock("s1", block());
+    expect(h.events).toContainEqual({ steer: QUEUE_CONTINUE_STEER });
+    expect(h.state().autopilotPaused).toBe(false);
+    expect(h.state().autopilotStepCount).toBe(1);
+  });
+}
+
+test("unknown + approved queue with every step done/skipped → pause", async () => {
+  const h = harness({
+    session: sess(),
+    verdict: STATUS_ONLY,
+    buildQueue: queue(true, "done", "skipped"),
+  });
+  await h.svc.onBlock("s1", block());
+  expect(h.events.some((e) => "steer" in e)).toBe(false);
+  expect(h.state().autopilotPaused).toBe(true);
+});
+
+test("unknown + unapproved queue with pending steps → pause", async () => {
+  const h = harness({
+    session: sess(),
+    verdict: STATUS_ONLY,
+    buildQueue: queue(false, "pending", "pending"),
+  });
+  await h.svc.onBlock("s1", block());
+  expect(h.events.some((e) => "steer" in e)).toBe(false);
+  expect(h.state().autopilotPaused).toBe(true);
+});
+
+test("question + approved queue in flight → still pauses", async () => {
+  const h = harness({
+    session: sess(),
+    verdict: { kind: "question", summary: "Which auth provider?" },
+    buildQueue: queue(true, "active", "pending"),
+  });
+  await h.svc.onBlock("s1", block());
+  expect(h.events.some((e) => "steer" in e)).toBe(false);
+  expect(h.state().autopilotQuestion).toBe("Which auth provider?");
+});
+
+test("fruitless queue-continue nudges still hand back", async () => {
+  const h = harness({
+    session: sess(),
+    verdict: STATUS_ONLY,
+    buildQueue: queue(true, "active", "pending"),
+    toolUseSince: () => false,
+  });
+  for (let i = 0; i < 3; i++) await h.svc.onBlock("s1", block());
+  expect(h.events.filter((e) => "steer" in e)).toHaveLength(2);
+  expect(h.state().autopilotQuestion).toBe(NUDGE_STALL_MESSAGE);
 });
 
 test("menu shape never classifies or steers (always surfaces as-is)", async () => {

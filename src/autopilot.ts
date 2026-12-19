@@ -32,6 +32,15 @@ export const PROCEED_STEER = [
   "requirements decision that only the user can make.",
 ].join("\n");
 
+/** Continue steer for a progress-only stop while an approved build queue still has work (#4563):
+ *  the agent ended its turn to report a step, not to ask anything. */
+export const QUEUE_CONTINUE_STEER = [
+  "You're in autopilot and your build queue is already approved. Don't stop between steps to",
+  "report progress or ask for a go-ahead — keep the step statuses current (`active` / `done`)",
+  "and continue with the next step, all the way to an open pull request. Only stop to ask if",
+  "you hit a genuine product or requirements decision that only the user can make.",
+].join("\n");
+
 /**
  * Label prefix for the transient stop-classifier spawn (`autopilot <id>`).
  *
@@ -222,7 +231,7 @@ export interface AutopilotDeps {
   hasConversation?: (s: Session) => boolean;
   store: Pick<
     SessionStore,
-    "get" | "list" | "getRepoConfig" | "setAutopilotState" | "setAutoMergeState"
+    "get" | "list" | "getRepoConfig" | "setAutopilotState" | "setAutoMergeState" | "getBuildQueue"
   >;
   /** Classify why an agent stopped (src/autopilot-llm.classifyStop, pre-bound to herdr+model). */
   classify: (
@@ -674,10 +683,29 @@ export class AutopilotService {
         await this.verifyAndComplete(s, v.summary || COMPLETE_MESSAGE);
         return;
       default: // "question" | "unknown" → bias to surface
-        // Past the PR only full-auto gets here, and "can't tell" is mostly a status report.
-        if (v.kind === "unknown" && this.prOpen(s.id)) return;
-        this.pause(s, v.summary || SURFACE_MESSAGE);
+        await this.surface(s, v);
     }
+  }
+
+  /** "question" / "unknown" verdicts: hand back, except where "can't tell" is a status report. */
+  private async surface(s: Session, v: AutopilotVerdict): Promise<void> {
+    if (v.kind === "unknown") {
+      // Past the PR only full-auto gets here, and "can't tell" is mostly a status report.
+      if (this.prOpen(s.id)) return;
+      // Pre-PR with an approved queue still in flight, it is a mid-queue status report (#4563).
+      if (this.queueInFlight(s.id)) {
+        console.log(`[autopilot] queue-continue ${s.desig}`);
+        await this.nudge(s, QUEUE_CONTINUE_STEER);
+        return;
+      }
+    }
+    this.pause(s, v.summary || SURFACE_MESSAGE);
+  }
+
+  /** The session's build queue is approved and still has a pending or active step. */
+  private queueInFlight(id: string): boolean {
+    const q = this.deps.store.getBuildQueue(id);
+    return q.approved && q.steps.some((st) => st.status === "pending" || st.status === "active");
   }
 
   private prOpen(id: string): boolean {

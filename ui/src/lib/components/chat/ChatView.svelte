@@ -1054,11 +1054,31 @@
         <button
           type="button"
           class="gbtn lasting-toggle"
+          class:icon={mobile}
           aria-pressed={lasting}
+          aria-label={m.chat_lasting_toggle()}
           title={m.chat_lasting_title()}
           onclick={() => (lasting = !lasting)}
         >
-          {m.chat_lasting_toggle()}
+          {#if mobile}
+            <!-- A phone's composer row has no room for the word: the pin, the paperclip's size. -->
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 17v5" />
+              <path
+                d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"
+              />
+            </svg>
+          {:else}
+            {m.chat_lasting_toggle()}
+          {/if}
         </button>
       {/if}
       <AttachButton disabled={composerLocked} onfiles={attach} />
@@ -1380,6 +1400,16 @@
     border-color: var(--color-amber);
     color: var(--color-amber);
     box-shadow: inset 0 0 18px -10px var(--color-amber);
+  }
+  .ac .lasting-toggle.icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 6px;
+  }
+  .ac .lasting-toggle.icon svg {
+    width: 14px;
+    height: 14px;
   }
   .ac .lasting-toggle[aria-pressed="true"] {
     border-color: var(--color-amber);

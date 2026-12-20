@@ -217,6 +217,7 @@
     needsResultRefresh,
     RESULT_REFRESH_MS,
     slotEnabled,
+    slotWaitingIds,
   } from "#lib/components/heavy-slot/heavy-slot.js";
   import type DrainNoticeDialog from "#lib/components/repo-switcher/DrainNoticeDialog.svelte";
   import type { ClaimTarget } from "#lib/components/repo-switcher/drain-notice.js";
@@ -2472,6 +2473,8 @@
   const shownDoneSessions = $derived(byOrigin(scopedDoneSessions, originFilter));
   // What the origin bar counts: the rows the current lens + machine pick list, before the origin
   // filter — the same lens Herd applies (an active status filter short-circuits all/ready).
+  // Sessions waiting for a check slot, here or on a machine: the Ready lens drops them.
+  const slotWaiting = $derived(slotWaitingIds(store.heavySlot, machines.list));
   const herdOriginCounts = $derived.by(() => {
     if (herdFilter === "done") return originCounts(scopedDoneSessions);
     const lens = statusFilter != null ? "all" : herdFilter;
@@ -2484,8 +2487,9 @@
       store.git,
       nowMs,
       store.backgroundBusy,
+      slotWaiting,
     );
-    const remote = shownMirrored(herdScopedRemoteSessions, lens, inReview, nowMs);
+    const remote = shownMirrored(herdScopedRemoteSessions, lens, inReview, nowMs, slotWaiting);
     return originCounts([...byMachine(local, machineFilter), ...byMachine(remote, machineFilter)]);
   });
   // The currently-selected done session (resolved against the filtered lazy done list).
@@ -2586,6 +2590,7 @@
       store.backgroundBusy,
       mirrored,
       herdRepoLayout ? collapsedRepoKeys : null,
+      slotWaiting,
     );
   }
 

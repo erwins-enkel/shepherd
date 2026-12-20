@@ -44,6 +44,7 @@ export interface ReadyNotifierDeps {
   backgroundBusy: () => Record<string, boolean>; // poller.backgroundBusySnapshot()
   gitSnapshot: () => Record<string, GitState>; // prPoller.snapshot()
   reviewingIds: () => string[]; // critic UNION plan-gate ids
+  slotWaiting?: (id: string) => boolean; // heavySlot.waiting(id); default: none waits
   notify: (input: NotifyInput) => Promise<boolean>; // push.notify
   reducedMode: () => boolean; // () => config.reducedPushMode
   now?: () => number; // default Date.now
@@ -57,6 +58,7 @@ export interface ReadyNotifierDeps {
     workingBlocked: Record<string, boolean>,
     backgroundBusy: Record<string, boolean>,
     now: number,
+    slotWaiting?: (id: string) => boolean,
   ) => boolean; // default isReadyForNotify
 }
 
@@ -76,6 +78,7 @@ export class ReadyNotifier {
   private readonly now: () => number;
   private readonly intervalMs: number;
   private readonly isReady: NonNullable<ReadyNotifierDeps["isReady"]>;
+  private readonly slotWaiting: (id: string) => boolean;
 
   private dwell = new Map<string, DwellEntry>();
   private firstSeen = new Map<string, number>();
@@ -88,6 +91,7 @@ export class ReadyNotifier {
     this.now = deps.now ?? Date.now;
     this.intervalMs = deps.intervalMs ?? 1000;
     this.isReady = deps.isReady ?? isReadyForNotify;
+    this.slotWaiting = deps.slotWaiting ?? (() => false);
   }
 
   start(): void {
@@ -171,7 +175,7 @@ export class ReadyNotifier {
   ): void {
     this.armed = true;
     for (const s of sessions) {
-      if (this.isReady(s, git[s.id], isReviewing, flags.wb, flags.bg, now)) {
+      if (this.isReady(s, git[s.id], isReviewing, flags.wb, flags.bg, now, this.slotWaiting)) {
         this.dwell.set(s.id, { since: now, notified: true });
       }
     }
@@ -185,7 +189,15 @@ export class ReadyNotifier {
     flags: DisplayFlags,
     now: number,
   ): Promise<void> {
-    const ready = this.isReady(s, git[s.id], isReviewing, flags.wb, flags.bg, now);
+    const ready = this.isReady(
+      s,
+      git[s.id],
+      isReviewing,
+      flags.wb,
+      flags.bg,
+      now,
+      this.slotWaiting,
+    );
     const entry = this.dwell.get(s.id);
     if (!ready) {
       if (entry) this.dwell.delete(s.id); // resets dwell + notified

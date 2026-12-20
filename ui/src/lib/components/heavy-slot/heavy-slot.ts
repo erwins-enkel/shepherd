@@ -308,6 +308,25 @@ export function holderState(
   return h.state ?? "running";
 }
 
+/** Sessions waiting for a check slot, here or on a live connected machine: queued, or offered a
+ *  slot they have not taken up yet (the server's `HeavySlotService.waiting()`). Shepherd steers
+ *  each one when its turn comes, so none of them is the operator's turn. */
+export function slotWaitingIds(
+  own: HeavySlotSnapshot | null | undefined,
+  machines: readonly Pick<RemoteInstance, "instanceId" | "heavySlot">[],
+): Set<string> {
+  const ids = new Set<string>();
+  const live = machines.flatMap((x) =>
+    x.heavySlot && !x.heavySlot.stale ? [x.heavySlot.snapshot] : [],
+  );
+  for (const s of [own, ...live]) {
+    if (!slotEnabled(s)) continue;
+    for (const w of s.waiters) ids.add(w.sessionId);
+    for (const h of s.holders) if (holderState(h) === "offered") ids.add(h.sessionId);
+  }
+  return ids;
+}
+
 /** Waiters in queue order. */
 export function orderedWaiters(s: HeavySlotSnapshot): HeavySlotSnapshot["waiters"] {
   return [...s.waiters].sort((a, b) => a.position - b.position);

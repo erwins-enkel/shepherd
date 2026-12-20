@@ -79,6 +79,13 @@ describe("isReadyForNotify", () => {
     ).toBe(false);
   });
 
+  test("idle session waiting for the check slot → NOT ready (Shepherd steers it)", () => {
+    const s = makeSession({ status: "idle" });
+    const waiting = (id: string) => id === s.id;
+    expect(isReadyForNotify(s, undefined, noReview, noBlocked, noBg, NOW, waiting)).toBe(false);
+    expect(isReadyForNotify(s, undefined, noReview, noBlocked, noBg, NOW, () => false)).toBe(true);
+  });
+
   test("plain idle session, no git → READY", () => {
     const s = makeSession({ status: "idle" });
     expect(isReadyForNotify(s, undefined, noReview, noBlocked, noBg, NOW)).toBe(true);

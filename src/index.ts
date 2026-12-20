@@ -2162,7 +2162,7 @@ const push = new PushService(
   () => presence.isActive(),
   apnsSender,
 );
-attachPush(events, store, push);
+// attachPush(): wired below, once the heavy-check slot exists (its done push skips slot waiters).
 // Connected machines' sessions: their frames bypass `events`, so they get their own bridge (#3058).
 attachMirrorPush(remoteSessions, push);
 attachBadgePush(events, store, push);
@@ -2902,6 +2902,8 @@ const heavySlot = new HeavySlotService({
 });
 writeHeavyListFile(storedHeavySlotSettings(store.getSetting(HEAVY_SLOT_SETTING)));
 void heavySlot.start();
+// "Finished" push on the done edge; a session waiting for the slot keeps working (#3551).
+attachPush(events, store, push, (id) => heavySlot.waiting(id));
 // #4583: the stop gate's per-session decision state (the hook runs the check in the membrane).
 const stopGate = new StopGateService({ store });
 
@@ -2913,6 +2915,7 @@ const readyNotifier = new ReadyNotifier({
   backgroundBusy: () => poller.backgroundBusySnapshot(),
   gitSnapshot: () => prPoller.snapshot(),
   reviewingIds: () => [...reviewService.reviewingIds(), ...planGate.reviewingIds()],
+  slotWaiting: (id) => heavySlot.waiting(id),
   notify: (input) => push.notify(input),
   reducedMode: () => config.reducedPushMode,
 });
@@ -3086,7 +3089,7 @@ const turnEndBackstop = new TurnEndBackstopService({
   },
   // Same helper attachPush() uses on the real edge, so the recovered push is the one the operator
   // missed (same kind/tag/cooldown key) rather than a second, separate notification.
-  notifyDone: (id) => notifySessionDone(push, store, id),
+  notifyDone: (id) => notifySessionDone(push, store, id, (sid) => heavySlot.waiting(sid)),
   isBackgroundBusy: (id) => poller.isBackgroundBusy(id),
 });
 // Fast path for the plan gate's first review: herdr's `done` edge no longer arrives in practice (every

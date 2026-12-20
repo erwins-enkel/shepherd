@@ -179,6 +179,24 @@ test("railOrder under the ready filter only walks rows the rail shows", () => {
   expect(railOrder(list, {}, inReview, 0)).toEqual(["running1", "idle1", "blocked1", "reviewed1"]);
 });
 
+test("railOrder under the ready filter skips a session waiting for the check slot", () => {
+  const list = [session("slot1", false, "idle"), session("idle1", false, "idle")];
+  const args = [
+    noReview,
+    noRework,
+    0,
+    "ready",
+    {},
+    {},
+    new Set<string>(),
+    new Set<string>(),
+  ] as const;
+  const order = (waiting: ReadonlySet<string>) =>
+    railOrderRaw(list, {}, ...args, new Set(), {}, [], null, waiting);
+  expect(order(new Set(["slot1"]))).toEqual(["idle1"]);
+  expect(order(new Set())).toEqual(["slot1", "idle1"]);
+});
+
 test("railOrder of an empty herd is empty", () => {
   expect(railOrder([], {})).toEqual([]);
 });

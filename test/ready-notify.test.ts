@@ -27,6 +27,8 @@ function makeHarness(opts?: {
   assistants?: string[];
   /** Ids listed as clean-terminal rows. */
   terminals?: string[];
+  /** Ids waiting for the heavy-check slot. */
+  slotWaiting?: string[];
 }): Harness {
   let t = 1_000_000;
   let reduced = true;
@@ -36,6 +38,7 @@ function makeHarness(opts?: {
   const notifyCalls: NotifyInput[] = [];
   const assistants = new Set(opts?.assistants ?? []);
   const terminals = new Set(opts?.terminals ?? []);
+  const slotWaiting = new Set(opts?.slotWaiting ?? []);
 
   const deps: ReadyNotifierDeps = {
     listSessions: () =>
@@ -54,7 +57,8 @@ function makeHarness(opts?: {
     },
     reducedMode: () => reduced,
     now: () => t,
-    isReady: (s) => readyIds.has(s.id),
+    slotWaiting: (id) => slotWaiting.has(id),
+    isReady: (s, _g, _r, _wb, _bg, _now, waiting) => readyIds.has(s.id) && !waiting?.(s.id),
   };
 
   return {
@@ -95,6 +99,17 @@ describe("ReadyNotifier", () => {
     // Even after dwell + warm-up elapse it must stay silent (seeded notified).
     h.advance(READY_WARMUP_MS + READY_DWELL_MS + 1000);
     await h.notifier.tick();
+    await h.notifier.tick();
+    expect(readyCalls(h).length).toBe(0);
+  });
+
+  it("never fires for a session waiting for the check slot", async () => {
+    const h = makeHarness({ sessions: ["a"], ready: [], slotWaiting: ["a"] });
+    await h.notifier.tick(); // arm
+    h.advance(READY_WARMUP_MS + 1);
+    h.set("a");
+    await h.notifier.tick();
+    h.advance(READY_DWELL_MS + 1);
     await h.notifier.tick();
     expect(readyCalls(h).length).toBe(0);
   });

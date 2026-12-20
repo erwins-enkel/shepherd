@@ -27,6 +27,7 @@ import {
   hasMachineLanes,
   activeLanes,
   laneTotals,
+  slotWaitingIds,
 } from "./heavy-slot";
 
 const GIB = 1024 ** 3;
@@ -444,5 +445,37 @@ describe("holderState", () => {
     expect(holderState({ ...holder, state: "lingering" })).toBe("lingering");
     expect(holderState({ ...holder, state: "offered" })).toBe("offered");
     expect(holderState(holder)).toBe("running");
+  });
+});
+
+describe("slotWaitingIds", () => {
+  const holder = (sessionId: string, state?: "offered" | "running" | "lingering") => ({
+    sessionId,
+    command: "bun test",
+    startedAt: 0,
+    rssBytes: null,
+    ...(state ? { state } : {}),
+  });
+  it("collects queued and offered sessions, not running or lingering holders", () => {
+    const s = snap({
+      capacity: 4,
+      holders: [
+        holder("off", "offered"),
+        holder("run", "running"),
+        holder("lin", "lingering"),
+        holder("old"),
+      ],
+      waiters: [{ sessionId: "q", position: 1, reason: "pressure" }],
+    });
+    expect([...slotWaitingIds(s, [])].sort()).toEqual(["off", "q"]);
+  });
+  it("is empty while the slot is off or unknown", () => {
+    expect(slotWaitingIds(snap({ enabled: false, waiters: busy(1).waiters }), []).size).toBe(0);
+    expect(slotWaitingIds(null, []).size).toBe(0);
+  });
+  it("adds each live machine's waiters and skips a stale machine's", () => {
+    const live = machine("a", 1, { snapshot: busy(1), readAt: 5, stale: false });
+    const stale = machine("b", 2, { snapshot: busy(2), readAt: 5, stale: true });
+    expect([...slotWaitingIds(null, [live, stale])]).toEqual(["w0"]);
   });
 });

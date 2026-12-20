@@ -4,7 +4,7 @@ import "../../app.css";
 import { statusTip } from "./statusTip.svelte";
 import type { TooltipExplanation } from "./content";
 import StatusTipHarness from "./StatusTipHarness.test.svelte";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 let cleanup: (() => void) | undefined;
 afterEach(() => cleanup?.());
@@ -154,6 +154,56 @@ describe("statusTip list-row options", () => {
     await expect
       .poll(() => panel.getBoundingClientRect().left)
       .toBeGreaterThanOrEqual(node.getBoundingClientRect().right);
+  });
+});
+
+// A mouse-clicked <select> matches :focus-visible in Chromium; that focus must not bypass
+// the hover delay (New Task's sandbox select opened its tip instantly on click).
+describe("statusTip on a focusable select", () => {
+  function mountSelect() {
+    const before = document.createElement("button");
+    before.textContent = "Before";
+    const node = document.createElement("select");
+    node.setAttribute("aria-label", "Sandbox");
+    node.innerHTML = "<option>Default</option><option>Trusted</option>";
+    document.body.append(before, node);
+    const action = statusTip(node, {
+      text: "Details",
+      pinOnClick: false,
+      stopClickPropagation: false,
+    });
+    cleanup = () => {
+      action?.destroy?.();
+      before.remove();
+      node.remove();
+    };
+    return { before, node };
+  }
+  const openTip = () => document.querySelector(".status-tip:popover-open");
+
+  it("a mouse click never opens the tip, not even after the hover delay", async () => {
+    mountSelect();
+    await page.getByRole("combobox", { name: "Sandbox" }).click();
+    expect(openTip()).toBeNull();
+    await new Promise((r) => setTimeout(r, 650));
+    expect(openTip()).toBeNull();
+    await userEvent.keyboard("{Escape}"); // close the native picker
+  });
+
+  it("a hover opens only after the rest delay", async () => {
+    mountSelect();
+    await page.getByRole("combobox", { name: "Sandbox" }).hover();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(openTip()).toBeNull();
+    await expect.poll(openTip).not.toBeNull();
+  });
+
+  it("keyboard focus opens at once", async () => {
+    const { before } = mountSelect();
+    before.focus();
+    await userEvent.tab();
+    expect(document.activeElement?.tagName).toBe("SELECT");
+    expect(openTip()).not.toBeNull();
   });
 });
 

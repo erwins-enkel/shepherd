@@ -65,9 +65,11 @@ export const HOVER_OPEN_DELAY_MS = 500;
  * overlay, and reveals a styled, **non-interactive** `role="tooltip"` popover:
  *  - hover (fine pointer) opens a transient tooltip once the pointer has rested
  *    `HOVER_OPEN_DELAY_MS` on the trigger (a pass-through sweep across a crowded
- *    row fires nothing); focus and click open at once. A genuine pointer click
- *    **pins** it so it survives `pointerleave` (a real affordance, not a fleeting
- *    hover) — dismissed by outside-click / Esc / scroll.
+ *    row fires nothing); keyboard focus and click open at once. Focus caused by a
+ *    mouse press never opens it, and on a `pinOnClick: false` `<select>` the press
+ *    also cancels a pending hover open (the native picker is opening). A genuine pointer click **pins** it so it survives
+ *    `pointerleave` (a real affordance, not a fleeting hover) — dismissed by
+ *    outside-click / Esc / scroll.
  *  - every open path is idempotent and `click` never toggles, so a touch tap's
  *    `focus`→`click` sequence can't flash it shut.
  * Click propagation is stopped by default so read-only chips never select their
@@ -117,6 +119,9 @@ export const statusTip: Action<HTMLElement, StatusTipParams | null | undefined> 
   let navigates = false;
   let previewCancelsDefault = false;
   let lastPointerType = "";
+  // Set by a mouse/pen press until the end of its task, so the focus that press causes is
+  // known to be pointer-driven (Chromium marks a clicked <select> :focus-visible).
+  let pointerFocusPending = false;
   let open = false;
   let pinned = false;
   let stopAnchor: (() => void) | null = null;
@@ -257,13 +262,20 @@ export const statusTip: Action<HTMLElement, StatusTipParams | null | undefined> 
     // Programmatic focus (for example a dialog moving focus to its first control) must not
     // leave an explanation open when the pointer is elsewhere. Keep keyboard focus access via
     // the browser's focus-visible modality signal.
-    if (node.matches(":focus-visible")) show();
+    // A mouse press counts as hover, not keyboard focus: it must not skip the hover delay.
+    if (!pointerFocusPending && node.matches(":focus-visible")) show();
   }
   function onBlur() {
     hide();
   }
   function onPointerDown(e: PointerEvent) {
     lastPointerType = e.pointerType;
+    if (e.pointerType === "touch") return;
+    pointerFocusPending = true;
+    setTimeout(() => (pointerFocusPending = false), 0);
+    // A select's press opens its native picker: drop a pending hover open so the tip never
+    // lands on it. Other triggers keep the timer, so resting after a click still explains.
+    if (!pinOnClick && node instanceof HTMLSelectElement) cancelOpen();
   }
   function onClick(e: MouseEvent) {
     if (navigates) {

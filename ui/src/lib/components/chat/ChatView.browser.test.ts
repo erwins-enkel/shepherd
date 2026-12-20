@@ -984,4 +984,21 @@ describe("ChatView lasting toggle (#4590)", () => {
     expect(onsend).toHaveBeenCalledWith("too long, say", { lasting: true });
     await expect.element(toggle()).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("is a paperclip-sized pin on a phone, still named Lasting", async () => {
+    const onsend = vi.fn(() => true);
+    render(ChatView, props({ status: "done", onsend, lastingAvailable: true, mobile: true }));
+    await expect.element(toggle()).toBeVisible();
+    const btn = document.querySelector<HTMLElement>(".lasting-toggle")!;
+    expect(btn.querySelector("svg")).not.toBeNull();
+    expect(btn.textContent?.trim()).toBe("");
+    const clip = document.querySelector<HTMLElement>(".ac-attach")!;
+    expect(btn.getBoundingClientRect().width).toBeLessThanOrEqual(
+      clip.getBoundingClientRect().width + 2,
+    );
+    await toggle().click();
+    await input().fill("keep the API stable");
+    await page.getByRole("button", { name: m.assistant_chat_send() }).click();
+    expect(onsend).toHaveBeenCalledWith("keep the API stable", { lasting: true });
+  });
 });

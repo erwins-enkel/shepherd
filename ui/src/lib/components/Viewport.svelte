@@ -119,6 +119,8 @@
   import PrActionRow from "#lib/components/viewport/PrActionRow.svelte";
   import { prActionRowVisible } from "#lib/components/viewport/pr-action-row.js";
   import ArtifactRow from "#lib/components/viewport/ArtifactRow.svelte";
+  import LinkedIssueRow from "#lib/components/viewport/LinkedIssueRow.svelte";
+  import { firstSafeHttpUrl } from "#lib/url.js";
   import { publishToolIds, rowArtifacts } from "#lib/components/viewport/artifact-row.js";
   import { hideSessionArtifacts } from "#lib/artifacts-hide.js";
   import ViewportTermBanners from "./viewport/ViewportTermBanners.svelte";
@@ -402,6 +404,23 @@
       (tab === "term" || tab === "chat") &&
       !prActionRowVisible(git) &&
       artifacts.length > 0,
+  );
+  // The session's backlog issue: Issue ↗ sits in the merge row, else the artifact row, else a slim
+  // row of its own in that slot — never in the header's git rail.
+  const issueHref = $derived(
+    git?.issueUrl && session.issueNumber != null ? firstSafeHttpUrl(git.issueUrl) : null,
+  );
+  const issueRowShown = $derived(
+    !assistant &&
+      (tab === "term" || tab === "chat") &&
+      !prActionRowVisible(git) &&
+      !artifactRowShown &&
+      !!issueHref,
+  );
+  const issueTitle = $derived(
+    session.launchMetadata?.issue?.number === session.issueNumber
+      ? (session.launchMetadata?.issue?.title ?? null)
+      : null,
   );
   // The Chat's "in the bar" chips: every recorded publish of the artifacts the rows show (#3877).
   const artifactToolIds = $derived(publishToolIds(session.artifacts));
@@ -3548,7 +3567,6 @@
           repoPath={session.repoPath}
           planPhase={session.planPhase}
           {drain}
-          issueNumber={session.issueNumber}
           baseBranch={session.baseBranch}
           epicParent={session.epicParent ?? null}
           rowOwnsPr={prRowShown}
@@ -3908,6 +3926,15 @@
       {touch}
       onshowinchat={showArtifactInChat}
       onhide={() => void hideSessionArtifacts(session.id)}
+      {issueHref}
+      issueNumber={session.issueNumber}
+    />
+  {:else if issueRowShown && issueHref && session.issueNumber != null}
+    <LinkedIssueRow
+      href={issueHref}
+      number={session.issueNumber}
+      title={issueTitle}
+      touch={touch || mobile}
     />
   {/if}
 

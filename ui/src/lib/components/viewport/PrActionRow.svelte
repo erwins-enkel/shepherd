@@ -278,6 +278,11 @@
   const issueHref = $derived(
     git?.issueUrl && session.issueNumber != null ? firstSafeHttpUrl(git.issueUrl) : null,
   );
+  // Desktop shows Issue ↗ beside PR ↗ / Logs ↗; the phone keeps it in ⋯ for width.
+  const menuIssueHref = $derived(mobile ? issueHref : null);
+  const issueLinkLabel = $derived(
+    !mobile && issueHref ? m.gitrail_issue_label({ number: session.issueNumber ?? 0 }) : null,
+  );
   const showSummary = $derived(!!onsummary && recaps.map[session.id]?.state === "ready");
   const menuReview = $derived(mobile && canReview);
   const prHref = $derived(firstSafeHttpUrl(git?.url));
@@ -341,7 +346,7 @@
       showRequestReview ||
       !!draftLabel ||
       !!menuPrHref ||
-      !!issueHref ||
+      !!menuIssueHref ||
       hasFindings ||
       showSummary ||
       menuReview ||
@@ -484,6 +489,13 @@
         </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
       {/if}
+      {#if issueLinkLabel}
+        <!-- eslint-disable svelte/no-navigation-without-resolve -- external git-host URL, not an app route -->
+        <a class="gbtn" href={issueHref} target="_blank" rel="noopener" aria-label={issueLinkLabel}>
+          {m.gitrail_open_issue()}
+        </a>
+        <!-- eslint-enable svelte/no-navigation-without-resolve -->
+      {/if}
       {#if logsLink}
         <!-- eslint-disable svelte/no-navigation-without-resolve -- external git-host URL, not an app route -->
         <a
@@ -574,7 +586,7 @@
       {showRequestReview}
       {draftLabel}
       prHref={menuPrHref}
-      {issueHref}
+      issueHref={menuIssueHref}
       showFindings={hasFindings}
       {showSummary}
       reviewLabel={menuReview ? reviewLabel : null}

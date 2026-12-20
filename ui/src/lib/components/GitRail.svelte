@@ -20,7 +20,6 @@
     mobile = false,
     planPhase = null,
     drain = null,
-    issueNumber = null,
     baseBranch = "",
     epicParent = null,
     rowOwnsPr = false,
@@ -33,9 +32,6 @@
     planPhase?: Session["planPhase"];
     /** Live drain status for this session's repo (the epic-stopped rail mark). */
     drain?: DrainStatus | null;
-    /** Backlog issue this session was spawned for; drives the leftmost open-issue link.
-        null = no linked issue. */
-    issueNumber?: number | null;
     /** The session's base branch (e.g. "main"); an `epic/<n>-…` base marks an epic child. */
     baseBranch?: string;
     /** The epic this session is a child of (`Session.epicParent`); null for a non-epic session. */
@@ -241,7 +237,6 @@
     <span class="rail" class:mobile use:edgeFades={mobile}>
       <RailStatusActions
         {git}
-        {issueNumber}
         {local}
         {busy}
         bind:armed
@@ -431,10 +426,9 @@
   .rail.mobile :global(.status-chip) {
     font-size: var(--fs-base);
   }
-  /* Tappable status-chips — the Issue link (<a>) and the PR-menu trigger (<button>) — ARE
+  /* Tappable status-chips (the PR-menu trigger <button>) ARE
      tap targets, so promote them to the 44px touch floor like their .gbtn / button.verdict-chip
      siblings. Fixes the sub-44px a11y violation; the span. readouts below stay short. */
-  .rail.mobile :global(a.status-chip),
   .rail.mobile :global(button.status-chip) {
     min-height: var(--mobile-actionbar-hit);
     padding: 6px 9px;

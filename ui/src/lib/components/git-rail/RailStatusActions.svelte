@@ -11,7 +11,6 @@
 
   let {
     git,
-    issueNumber,
     local,
     busy,
     armed = $bindable(),
@@ -30,7 +29,6 @@
     hasContent = $bindable(false),
   }: {
     git: GitState;
-    issueNumber: number | null;
     local: boolean;
     busy: boolean;
     armed: "redeploy" | "review-plan" | null;
@@ -166,13 +164,12 @@
   );
   // tappable controls (<a>/<button>) — each maps 1:1 to a control. Merge, Ready and the critic
   // trigger live in the merge row above the steer bar (#3540), not here:
-  const issueChip = $derived(!rowOwnsPr && !!git.issueUrl && issueNumber != null);
   const prMenuBtn = $derived(!rowOwnsPr && git.state === "open" && !local && !!git.url);
   const redeployBtn = $derived(git.state === "merged" && git.deployConfigured);
   const verdictBtn = $derived(
     !rowOwnsPr && (chip.kind === "verdict" || (chip.kind === "reviewing" && chip.hasFindings)),
   );
-  const hasActions = $derived(issueChip || prMenuBtn || redeployBtn || verdictBtn || canReviewPlan);
+  const hasActions = $derived(prMenuBtn || redeployBtn || verdictBtn || canReviewPlan);
   $effect(() => {
     hasContent = hasPassive || hasActions;
   });
@@ -229,25 +226,9 @@
   {/if}
 {/snippet}
 
-<!-- Trailing actions zone: 44px tap targets (Issue link, PR menu, Redeploy, verdict, …).
+<!-- Trailing actions zone: 44px tap targets (PR menu, Redeploy, verdict, …).
      Each {#if} guard mirrors a `hasActions` term. -->
 {#snippet actionsZone()}
-  {#if !rowOwnsPr && git.issueUrl && issueNumber != null}
-    <!-- guard inline (not the `issueChip` derived) so TS narrows `issueNumber` to non-null;
-         `issueChip` mirrors this exact condition for the `hasActions` union above. -->
-    <!-- eslint-disable svelte/no-navigation-without-resolve -- external git-host URL, not an app route -->
-    <a
-      class="status-chip"
-      href={firstSafeHttpUrl(git.issueUrl) ?? undefined}
-      target="_blank"
-      rel="noopener"
-      title={m.gitrail_issue_label({ number: issueNumber })}
-      aria-label={m.gitrail_issue_label({ number: issueNumber })}
-    >
-      <span class="dot" aria-hidden="true"></span>{m.gitrail_open_issue()}
-    </a>
-    <!-- eslint-enable svelte/no-navigation-without-resolve -->
-  {/if}
   {#if prMenuBtn}
     <button
       bind:this={prButton}
@@ -376,12 +357,10 @@
     margin: 0;
     line-height: inherit;
   }
-  a.status-chip,
   button.status-chip {
     cursor: pointer;
     transition: background 0.12s;
   }
-  a.status-chip:hover,
   button.status-chip:hover,
   button.status-chip.open {
     background: var(--color-hover);

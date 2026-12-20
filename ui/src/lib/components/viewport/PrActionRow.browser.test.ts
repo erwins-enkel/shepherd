@@ -826,7 +826,37 @@ describe("PrActionRow — ⋯ menu", () => {
     } as Recap;
   }
 
-  it("offers Ready, Issue and Summary when each applies", async () => {
+  it("desktop: Issue ↗ sits beside PR ↗, not in the menu", async () => {
+    const h = host();
+    const screen = await render(PrActionRow, {
+      target: h,
+      props: {
+        session: session({ issueNumber: 855 }),
+        git: { ...readyGit, issueUrl: "https://github.com/acme/shepherd/issues/855" },
+        status: "idle",
+      },
+    });
+    await expect
+      .element(screen.getByRole("link", { name: m.gitrail_issue_label({ number: 855 }) }))
+      .toHaveAttribute("href", "https://github.com/acme/shepherd/issues/855");
+    await screen.getByRole("button", { name: m.prrow_more_aria() }).click();
+    await expect
+      .element(page.getByRole("menuitemcheckbox", { name: m.prrow_menu_mark_ready() }))
+      .toBeVisible();
+    expect(page.getByRole("menuitem", { name: m.gitrail_open_issue() }).elements()).toHaveLength(0);
+  });
+
+  it("no linked issue: no Issue ↗", async () => {
+    const h = host();
+    await render(PrActionRow, {
+      target: h,
+      props: { session: session(), git: readyGit, status: "idle" },
+    });
+    await vi.waitFor(() => expect(h.querySelector("section.pr-row")).not.toBeNull());
+    expect(h.textContent).not.toContain(m.gitrail_open_issue());
+  });
+
+  it("phone: offers Ready, Issue and Summary in the menu when each applies", async () => {
     recaps.map = { "sess-A": recap() };
     const onsummary = vi.fn();
     const h = host();
@@ -836,9 +866,13 @@ describe("PrActionRow — ⋯ menu", () => {
         session: session({ issueNumber: 855 }),
         git: { ...readyGit, issueUrl: "https://github.com/acme/shepherd/issues/855" },
         status: "idle",
+        mobile: true,
         onsummary,
       },
     });
+    expect(
+      screen.getByRole("link", { name: m.gitrail_issue_label({ number: 855 }) }).elements(),
+    ).toHaveLength(0);
     await screen.getByRole("button", { name: m.prrow_more_aria() }).click();
     await expect
       .element(page.getByRole("menuitemcheckbox", { name: m.prrow_menu_mark_ready() }))

@@ -322,3 +322,23 @@ describe("ArtifactRow", () => {
     expect(document.querySelector('[role="menu"]')).toBeNull();
   });
 });
+
+describe("ArtifactRow — linked issue", () => {
+  const ISSUE = "https://github.com/acme/shepherd/issues/855";
+  it("carries the Issue ↗ link when the session has a linked issue", async () => {
+    const h = host();
+    const screen = await render(ArtifactRow, {
+      target: h,
+      props: { sessionId: "s1", artifacts: [artifact()], issueHref: ISSUE, issueNumber: 855 },
+    });
+    const link = screen.getByRole("link", { name: m.gitrail_issue_label({ number: 855 }) });
+    await expect.element(link).toHaveAttribute("href", ISSUE);
+    await expect.element(link).toHaveTextContent(m.gitrail_open_issue());
+  });
+
+  it("no linked issue: no issue link", async () => {
+    const h = host();
+    await render(ArtifactRow, { target: h, props: { sessionId: "s1", artifacts: [artifact()] } });
+    expect(row(h).textContent).not.toContain(m.gitrail_open_issue());
+  });
+});

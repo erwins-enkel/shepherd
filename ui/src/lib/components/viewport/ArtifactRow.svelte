@@ -21,6 +21,8 @@
     touch = false,
     onshowinchat,
     onhide,
+    issueHref = null,
+    issueNumber = null,
   }: {
     /** The session the row shows; a copy still pending when it changes confirms nothing. */
     sessionId: string;
@@ -34,6 +36,10 @@
     onshowinchat?: (toolUseId: string | null) => void;
     /** Hide the row for this session; absent leaves the item out of the menu. */
     onhide?: () => void;
+    /** The linked issue's safe URL: the row then carries its Issue ↗ link (the merge row's slot
+     *  is taken, so the link has no other home). Null without a linked issue. */
+    issueHref?: string | null;
+    issueNumber?: number | null;
   } = $props();
 
   const artifact = $derived(artifacts[0]!);
@@ -151,6 +157,19 @@
   <div class="art-actions">
     <!-- the phone leads its action row with the menu trigger, as the merge row does with ⋯ -->
     {#if mobile}{@render menuTrigger()}{/if}
+    {#if issueHref && issueNumber != null}
+      <!-- eslint-disable svelte/no-navigation-without-resolve -- external git-host URL, not an app route -->
+      <a
+        class="gbtn"
+        href={issueHref}
+        target="_blank"
+        rel="noopener"
+        aria-label={m.gitrail_issue_label({ number: issueNumber })}
+      >
+        {m.gitrail_open_issue()}
+      </a>
+      <!-- eslint-enable svelte/no-navigation-without-resolve -->
+    {/if}
     <button class="gbtn" type="button" aria-live="polite" onclick={copyLink}>
       {copied ? m.artifactrow_copied() : m.artifactrow_copy()}
     </button>

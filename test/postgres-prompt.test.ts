@@ -292,6 +292,23 @@ test("app contract: Shepherd injects DATABASE_URL in a session (or postgres_requ
   expect(POSTGRES_APP_CONTRACT).toContain("`postgres_request`");
 });
 
+test("per-run DB teardown: FORCE, plain DROP on 42501, retry on 55006 (contract + notices)", () => {
+  const texts = [
+    POSTGRES_APP_CONTRACT,
+    postgresSessionNotice("worktree"),
+    postgresSessionNotice("shared-checkout"),
+    postgresSessionNotice("injected", true),
+    postgresSessionNotice("injected", false),
+  ];
+  for (const text of texts) {
+    expect(text).toContain("`DROP DATABASE IF EXISTS <name> WITH (FORCE)`");
+    expect(text).toContain("42501");
+    expect(text).toContain("plain `DROP DATABASE IF EXISTS <name>`");
+    expect(text).toContain("55006");
+  }
+  expect(postgresSessionNotice("no-tool")).not.toContain("42501");
+});
+
 test("composer: the injected notice rides for Codex too, never plain", () => {
   const names = (opts: Parameters<typeof composeSystemPromptBlocks>[1]) =>
     composeSystemPromptBlocks(false, opts).map((b) => b.name);

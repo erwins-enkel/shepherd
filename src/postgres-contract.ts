@@ -13,6 +13,15 @@
  * directive carries no version string the House Stack did not resolve.
  */
 
+/** How a harness drops a database it created. An autovacuum worker has no role, so a non-superuser
+ *  without `pg_signal_backend` can't terminate it through `WITH (FORCE)` (42501); a plain DROP stops
+ *  autovacuum itself and waits for the rest. Portable: a CI superuser takes the FORCE path. */
+const DROP_RECIPE =
+  "use `DROP DATABASE IF EXISTS <name> WITH (FORCE)`; when that fails with SQLSTATE " +
+  "42501 (`permission denied to terminate process`: an autovacuum worker is in it), retry as a " +
+  "plain `DROP DATABASE IF EXISTS <name>`, which stops autovacuum itself; on 55006 (still in " +
+  "use) start over, at most 3 attempts, then rethrow.";
+
 /** The project's `## Database` section, written VERBATIM into its CLAUDE.md by bootstrap. */
 export const POSTGRES_APP_CONTRACT = [
   "- The app reads its Postgres connection from `DATABASE_URL` (libpq's `PGHOST`, `PGPORT`, " +
@@ -27,6 +36,7 @@ export const POSTGRES_APP_CONTRACT = [
     "placeholder. A variable already set in the process environment wins over `.env`: keep the " +
     "env loader's default and never enable an override.",
   "- Tests use the same `DATABASE_URL`; an agent session's database is its own and disposable.",
+  `- To drop a database a test harness created (per-run, race tests), ${DROP_RECIPE}`,
 ].join("\n");
 
 /** Where a session with the tool runs: its own worktree, or (isolation fallback) the shared
@@ -51,7 +61,8 @@ const MIGRATION_ROLES =
   "Your role may also CREATE DATABASE (for example a test harness's per-run database): only your " +
   "role and the roles it created can connect to such a database, and it is dropped when this " +
   "session is archived. Don't name one like `s_<hex>` or `r_…_base`; a harness that needs an " +
-  "admin connection can use `DATABASE_URL` for it.";
+  "admin connection can use `DATABASE_URL` for it. To drop one, " +
+  DROP_RECIPE;
 
 /** #4240: the reset + status tools, for sessions that have the Postgres tools. */
 const RESET_STATUS =

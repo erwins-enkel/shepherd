@@ -12,12 +12,24 @@ const gates: Gate[] = [
     body: "Every autonomous plan faces an adversarial read-only reviewer before any code is written.",
   },
   {
+    name: "Stop gate",
+    body: "An autopilot Claude agent can't end its turn until the repo's check passes; failures go straight back to it.",
+  },
+  {
     name: "Critic",
     body: "Every PR's full diff is reviewed on every push, alongside CI; findings can flow back to the author automatically.",
   },
   {
+    name: "Protected paths",
+    body: "PRs that touch CI workflows, agent config, the check script or acceptance tests wait for your sign-off on the exact commit.",
+  },
+  {
     name: "Merge train",
     body: "Nothing lands while behind its base — a stale PR is sent back to its agent to rebase, and CI and the critic re-run first.",
+  },
+  {
+    name: "Agents never merge",
+    body: "Claude task agents are denied merging and approving. A PR lands through the merge train once its gates pass, or by your hand.",
   },
   {
     name: "Manual operator steps",

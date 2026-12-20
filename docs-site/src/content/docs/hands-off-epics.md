@@ -151,6 +151,10 @@ in-flight work running and resumes on its own — and only a few are **terminal*
   the drain do this on its own, turn on **Release orphaned epic claims** in Repo settings → Epics:
   after 30 minutes with no session or PR, it releases the claim. It is off by default, because a
   person may hold the label by hand.
+- **A landing PR that touches a protected path** — the epic's landing PR changes a CI workflow,
+  agent configuration, the stop-gate check or an acceptance test. Shepherd doesn't land it on its
+  own; the landing row names the files, and you land it with **Land** once you've checked them (see
+  [Protected paths](/operating/#protected-paths)).
 - **A stack that lost a middle layer**, if you run with
   [stacked epic children](/reference/stacked-epic-children/) on — the layers above it can't land
   until you abandon or merge them.

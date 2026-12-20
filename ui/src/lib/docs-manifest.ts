@@ -196,6 +196,12 @@ export const DOCS_PAGES: readonly DocsPage[] = [
       "a native mac app, a terminal cli, production errors and red ci that turn into fix prs, and a fast judge behind shepherd's decisions. shepherd for mac the shepherd cli sentry auto-fix ci watch the judge shepherd in your omarchy bar also new upgrading",
   },
   {
+    title: "What's new in 2.11",
+    path: "/releases/2-11/",
+    keywords:
+      "agents pass your check before they stop, guardrail files wait for your sign-off, agents never merge, and any repo can be hardened for unattended runs — the highlights of shepherd 2.11, plus what landed since 2.6. agents pass your check before they stop protected paths wait for you agents never merge harden any repo for unattended runs also new also since 2.6 upgrading",
+  },
+  {
     title: "What's new since 2.0",
     path: "/releases/2-5/",
     keywords:

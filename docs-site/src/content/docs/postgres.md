@@ -121,6 +121,11 @@ ask how the app reaches its database:
   leave it that way and don't turn on an override.
 - **Tests use the same `DATABASE_URL`.** Each session's database is its own and
   is thrown away on archive.
+- **A harness drops the databases it creates with a fallback.** It runs
+  `DROP DATABASE IF EXISTS <name> WITH (FORCE)`. On SQLSTATE `42501`, it retries
+  as a plain `DROP DATABASE IF EXISTS <name>`. On `55006` (still in use), it
+  starts over, up to 3 attempts. This works unchanged in CI, where the
+  superuser takes the first path (see below).
 
 A **bootstrap** session writes this contract into the new project's `CLAUDE.md`
 under `## Database`, and its P3 session adds the section when it is missing. Both
@@ -160,6 +165,14 @@ built to this contract keeps working unchanged.
   the session's role and roles it created can connect to such a database. Don't
   give one a name Shepherd uses for its own databases (`s_<hex>`,
   `r_<repo>_base`).
+
+  `DROP DATABASE … WITH (FORCE)` alone fails now and then with `permission
+  denied to terminate process`. An autovacuum worker in the database runs
+  without a role, and Postgres only lets superusers and members of
+  `pg_signal_backend` stop it that way. Sessions don't get `pg_signal_backend`:
+  it would let them end other repos' connections on the shared server. A plain
+  `DROP DATABASE` stops autovacuum by itself, so retry with it when FORCE fails
+  with `42501`, as the contract above says.
 
 ## Update the template
 

@@ -41,6 +41,8 @@ export type CommandCtx = {
   onBroadcast: () => void;
   onSettings: () => void;
   onUsage: () => void;
+  /** Opens the experimental Herd flow view (needs at least one session, like Backlog). */
+  onHerdFlow: () => void;
   /** Opens Settings on the Schedules section (every repo's scheduled prompts, #3475). */
   onSchedules: () => void;
   onRetry: () => void;
@@ -77,6 +79,7 @@ export const COMMAND_IDS: readonly string[] = [
   "broadcast",
   "settings",
   "usage",
+  "herd-flow",
   "schedules",
   "retry",
   "diagnose-epic",
@@ -125,6 +128,15 @@ export function buildCommands(ctx: CommandCtx): Command[] {
         label: () => m.commandbar_cmd_usage(),
         keywords: () => m.commandbar_cmd_usage_kw(),
         run: ctx.onUsage,
+      },
+    },
+    {
+      available: ctx.hasSessions,
+      cmd: {
+        id: "herd-flow",
+        label: () => m.commandbar_cmd_herd_flow(),
+        keywords: () => m.commandbar_cmd_herd_flow_kw(),
+        run: ctx.onHerdFlow,
       },
     },
     {

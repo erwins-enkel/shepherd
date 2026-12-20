@@ -24,6 +24,7 @@
   let {
     onnew,
     onbacklog,
+    onflow = undefined,
     mobile = false,
     desktopOnly = false,
     lens = false,
@@ -39,6 +40,8 @@
   }: {
     onnew: () => void;
     onbacklog?: () => void;
+    /** Opens the experimental Herd flow view. Desktop only: the phone's way in is a Menu row. */
+    onflow?: () => void;
     mobile?: boolean;
     desktopOnly?: boolean;
     /** Turns on this bar's upper rank: the herd lens segments (D10, docs/design/mobile-herd),
@@ -105,6 +108,18 @@
   </button>
 {/snippet}
 
+{#snippet flowBtn()}
+  <button
+    class="btn flow tip"
+    type="button"
+    onclick={onflow}
+    data-tip={m.actionbar_flow_tip()}
+    use:coachTarget={"herd-flow"}
+  >
+    <span>{m.actionbar_flow()}</span> <span class="exp">{m.herdflow_experimental()}</span>
+  </button>
+{/snippet}
+
 {#if !(desktopOnly && mobile)}
   <div class="actions" class:mobile>
     <div class="rank">
@@ -122,6 +137,7 @@
       {:else}
         {@render newTaskBtn()}
         {#if onbacklog}{@render backlogBtn()}{/if}
+        {#if onflow}{@render flowBtn()}{/if}
       {/if}
     </div>
     {#if !mobile}
@@ -213,6 +229,11 @@
   }
   .btn:hover {
     background: var(--color-hover);
+  }
+  .exp {
+    font-size: var(--fs-micro);
+    letter-spacing: 0.08em;
+    color: var(--color-warn);
   }
   .btn:focus-visible {
     outline: none;

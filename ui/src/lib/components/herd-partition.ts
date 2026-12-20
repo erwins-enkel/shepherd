@@ -68,6 +68,10 @@ type Stage =
   | "awaitingMerge"
   | "active";
 
+/** The lifecycle stage `stageOf` classifies a session into (exported under a name that can't be
+ *  confused with stage.ts's pipeline `Stage`). */
+export type LifecycleStage = Stage;
+
 /** The herd rail's list filter: everything, only sessions awaiting the operator, or the
  *  Done lens (archived/finished sessions). "done" is NOT a live-list filter — the page swaps
  *  in a dedicated panel and shownSessions falls through to the live set for it. */
@@ -221,8 +225,9 @@ function handoffStage(g: GitState): Stage {
 }
 
 /** Classify ONE session into its lifecycle stage (first-match precedence). Pure + flat so
- *  partitionSessions stays a trivial loop. */
-function stageOf(
+ *  partitionSessions stays a trivial loop. Exported for the Herd flow view (herd-flow.ts), which
+ *  maps these stages onto its columns rather than classifying again. */
+export function stageOf(
   s: Session,
   g: GitState | undefined,
   isReviewing: (id: string) => boolean,

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { tick } from "svelte";
 import { render } from "vitest-browser-svelte";
+import { page } from "vitest/browser";
 import "../../../app.css";
 import HerdFlowOverlay from "./HerdFlowOverlay.svelte";
 import { herdFlowPrefs } from "#lib/herd-flow-prefs.svelte.js";
@@ -192,5 +193,93 @@ describe("HerdFlowOverlay", () => {
     expect(ready.getAttribute("aria-pressed")).toBe("true");
     expect(card("r")).not.toBeNull();
     expect(card("b")).toBeNull();
+  });
+});
+
+// ── phone: a sideways swipe over the list pages between stations ───────────────
+describe("HerdFlowOverlay phone swipe", () => {
+  // Synthetic touches: the attachment reads only clientX/clientY from `touches`. Each lands
+  // `gap` ms after the last (500 by default, so back-to-back dispatches never read as a flick).
+  let clock = 0;
+  function fakeTouch(type: string, x: number, y: number, gap = 500): Event {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "touches", {
+      value: type === "touchend" ? [] : [{ clientX: x, clientY: y }],
+      configurable: true,
+    });
+    Object.defineProperty(e, "timeStamp", { value: (clock += gap), configurable: true });
+    return e;
+  }
+  function swipe(el: Element, from: [number, number], to: [number, number]) {
+    el.dispatchEvent(fakeTouch("touchstart", ...from));
+    el.dispatchEvent(fakeTouch("touchmove", ...to));
+    el.dispatchEvent(fakeTouch("touchend", ...to));
+  }
+  const list = () => document.querySelector<HTMLElement>(".phone .list")!;
+  const active = () => document.querySelector('.chip[aria-pressed="true"]')?.textContent ?? "";
+  const chip = (name: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>(".chip")].find((c) =>
+      c.textContent?.includes(name),
+    )!;
+
+  beforeEach(async () => {
+    await page.viewport(390, 844);
+    mount({ mobile: true });
+  });
+
+  it("leftward goes to the next station, rightward to the previous", async () => {
+    expect(active()).toContain(m.herdflow_stage_building());
+    swipe(list(), [300, 300], [100, 300]);
+    await expect.poll(active).toContain(m.herdflow_stage_ci());
+    swipe(list(), [100, 300], [300, 300]);
+    await expect.poll(active).toContain(m.herdflow_stage_building());
+    expect(card("b")).not.toBeNull();
+  });
+
+  it("follows the finger and springs back on release", async () => {
+    list().dispatchEvent(fakeTouch("touchstart", 300, 300));
+    list().dispatchEvent(fakeTouch("touchmove", 250, 300));
+    await expect.poll(() => list().style.transform).toBe("translateX(-50px)");
+    list().dispatchEvent(fakeTouch("touchend", 250, 300));
+    await expect.poll(() => list().style.transform).toBe("");
+    expect(active()).toContain(m.herdflow_stage_building());
+  });
+
+  it("short and vertical drags keep the station; a quick flick commits", async () => {
+    swipe(list(), [300, 300], [260, 300]);
+    swipe(list(), [200, 100], [210, 500]);
+    await tick();
+    expect(active()).toContain(m.herdflow_stage_building());
+    list().dispatchEvent(fakeTouch("touchstart", 300, 300));
+    list().dispatchEvent(fakeTouch("touchmove", 290, 300, 10));
+    list().dispatchEvent(fakeTouch("touchmove", 250, 300, 20));
+    list().dispatchEvent(fakeTouch("touchend", 250, 300, 10));
+    await expect.poll(active).toContain(m.herdflow_stage_ci());
+  });
+
+  it("the ends rubber-band without paging", async () => {
+    chip(m.herdflow_stage_planning()).click();
+    await tick();
+    list().dispatchEvent(fakeTouch("touchstart", 100, 300));
+    list().dispatchEvent(fakeTouch("touchmove", 200, 300));
+    await expect.poll(() => list().style.transform).toBe("translateX(35px)");
+    list().dispatchEvent(fakeTouch("touchend", 200, 300));
+    await tick();
+    expect(active()).toContain(m.herdflow_stage_planning());
+    chip(m.herdflow_stage_shipped()).click();
+    await tick();
+    swipe(list(), [300, 300], [50, 300]);
+    await tick();
+    expect(active()).toContain(m.herdflow_stage_shipped());
+  });
+
+  it("a cancelled touch never pages; the chip row is not a swipe surface", async () => {
+    list().dispatchEvent(fakeTouch("touchstart", 300, 300));
+    list().dispatchEvent(fakeTouch("touchmove", 50, 300));
+    list().dispatchEvent(fakeTouch("touchcancel", 50, 300));
+    swipe(document.querySelector(".chips")!, [300, 30], [50, 30]);
+    await tick();
+    expect(active()).toContain(m.herdflow_stage_building());
+    expect(list().style.transform).toBe("");
   });
 });

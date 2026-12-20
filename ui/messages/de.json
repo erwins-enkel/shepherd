@@ -10261,5 +10261,5 @@
   "herdflow_stage_tabs": "Phasen",
   "herdflow_shipped_archived": "Archiviert: öffnet unter Fertig",
   "feat_herd_flow_title": "Herd flow (experimentell)",
-  "feat_herd_flow_body": "Flow, neben Repos, zeigt, wo jede offene Session auf dem Weg zum Ausliefern steht: Planung, Umsetzung, CI, Review, Bereit, Merge läuft und Ausgeliefert (letzte 24 h). Wechsle zwischen Board und Verlauf, ordne Bahnen nach Repo oder Epic und schalte Braucht mich ein, um zu sehen, wer am Zug ist. Nur lesend: Die Phasen stammen aus dem, was Shepherd ohnehin weiß."
+  "feat_herd_flow_body": "Flow, neben Repos, zeigt, wo jede offene Session auf dem Weg zum Ausliefern steht: Planung, Umsetzung, CI, Review, Bereit, Merge läuft und Ausgeliefert (letzte 24 h). Wechsle zwischen Board und Verlauf, ordne Bahnen nach Repo oder Epic und schalte Braucht mich ein, um zu sehen, wer am Zug ist. Auf dem Telefon wischst du seitwärts zwischen den Phasen. Nur lesend: Die Phasen stammen aus dem, was Shepherd ohnehin weiß."
 }

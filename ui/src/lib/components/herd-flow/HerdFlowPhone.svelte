@@ -1,10 +1,11 @@
 <script lang="ts">
   // Phone layout: a scrollable row of stage chips with counts; the chosen station's cards listed
-  // below, grouped by lane.
+  // below, grouped by lane. A sideways swipe over the list pages to the neighbouring station.
   import { m } from "#lib/paraglide/messages.js";
   import type { FlowCard, FlowColumn, FlowLane, FlowLaneMode } from "#lib/components/herd-flow.js";
   import { STAGE_HUE, laneName, stageLabel } from "./labels";
   import HerdFlowCard from "./HerdFlowCard.svelte";
+  import { swipePaging } from "../swipe-paging";
 
   let {
     lanes,
@@ -38,6 +39,30 @@
           columns.find((c) => c !== "shelved") ??
           columns[0]),
   );
+  const index = $derived(columns.indexOf(active));
+
+  let chipsEl = $state<HTMLElement>();
+  let listEl = $state<HTMLElement>();
+  let listX = $state(0); // rubber-banded swipe offset (px, signed)
+
+  // Pick a station: bring its chip into view and start its list at the top.
+  function pick(c: FlowColumn) {
+    picked = c;
+    chipsEl?.querySelector(`[data-col="${c}"]`)?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+    });
+    if (listEl) listEl.scrollTop = 0;
+  }
+
+  const listSwipe = swipePaging({
+    canPrev: () => index > 0,
+    canNext: () => index < columns.length - 1,
+    onprev: () => pick(columns[index - 1]),
+    onnext: () => pick(columns[index + 1]),
+    onoffset: (px) => (listX = px),
+  });
+
   const groups = $derived(
     lanes
       .map((lane) => ({ lane, cards: inColumn(lane.cards, active) }))
@@ -46,22 +71,29 @@
 </script>
 
 <div class="phone">
-  <div class="chips" role="group" aria-label={m.herdflow_stage_tabs()}>
+  <div class="chips" bind:this={chipsEl} role="group" aria-label={m.herdflow_stage_tabs()}>
     {#each columns as c (c)}
       <button
         type="button"
         class="chip"
+        data-col={c}
         class:shelved={c === "shelved"}
         style:--hue={STAGE_HUE[c]}
         aria-pressed={c === active}
-        onclick={() => (picked = c)}
+        onclick={() => pick(c)}
       >
         <span>{stageLabel(c)}</span>
         <span class="n">{counts.get(c) ?? 0}</span>
       </button>
     {/each}
   </div>
-  <div class="list">
+  <div
+    class="list"
+    class:swiping={listX !== 0}
+    bind:this={listEl}
+    style:transform={listX ? `translateX(${listX}px)` : undefined}
+    {@attach listSwipe}
+  >
     {#each groups as g (g.lane.key)}
       <section class="group">
         {#if laneMode !== "none"}
@@ -83,6 +115,7 @@
     flex-direction: column;
     min-height: 0;
     flex: 1;
+    overflow-x: hidden;
   }
   .chips {
     display: flex;
@@ -139,6 +172,11 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+    transition: transform 0.18s ease-out;
+  }
+  /* mid-swipe: follows the finger 1:1 */
+  .list.swiping {
+    transition: none;
   }
   .group {
     display: flex;

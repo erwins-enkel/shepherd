@@ -3188,6 +3188,108 @@ describe("Viewport — merge row above the steer bar", () => {
     expect(container.querySelector("section.artifact-row")).toBeNull();
     expect(container.querySelector("section.pr-row")).toBeNull();
   });
+
+  // The linked issue's Issue ↗ left the header's git rail for this bottom slot.
+  const ISSUE = "https://github.com/acme/shepherd/issues/855";
+  const issueOnly: GitState = {
+    kind: "github",
+    state: "none",
+    checks: "none",
+    deployConfigured: false,
+    issueUrl: ISSUE,
+  };
+  const issueLink = () => page.getByRole("link", { name: m.gitrail_issue_label({ number: 855 }) });
+
+  it("a linked issue without a PR: the issue row, and no git toggle", async () => {
+    gitStateFn.mockResolvedValue(issueOnly);
+    const { container } = await render(Viewport, {
+      session: session({
+        id: "ir-desk",
+        issueNumber: 855,
+        launchMetadata: {
+          sourceKind: "user",
+          prompt: "p",
+          issue: { number: 855, title: "Move the issue link", url: ISSUE },
+          attachments: [],
+          branch: { baseBranch: "main", workBranch: null, sharedCheckout: false },
+          uiState: null,
+          resolvedLaunch: {
+            research: false,
+            epicAuthoring: false,
+            planGateOptIn: false,
+            autopilotOptIn: false,
+            storedModel: null,
+            effort: null,
+            sandboxApplied: "standard",
+            sandboxDegraded: false,
+            egressApplied: false,
+            egressDegraded: false,
+          },
+          submittedChoices: {},
+          agent: { provider: "claude", model: null, effort: null },
+        } as unknown as NonNullable<Session["launchMetadata"]>,
+      }),
+      git: issueOnly,
+      previewPort: null,
+      openPreviewTick: 0,
+    });
+    const row = await vi.waitFor(() => {
+      const r = container.querySelector("section.issue-row");
+      expect(r, "issue row mounted").not.toBeNull();
+      return r!;
+    });
+    expect(row.textContent).toContain("Move the issue link");
+    await expect.element(issueLink()).toHaveAttribute("href", ISSUE);
+    expect(follows(row, container.querySelector(".steer-row")!), "above the steer row").toBe(true);
+    await vi.waitFor(() => expect(container.querySelector(".vp-git-strip")).not.toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(container.querySelector(".git-toggle"), "rail empty: no toggle").toBeNull();
+  });
+
+  it("a linked issue with an open PR: the merge row carries Issue ↗, no issue row", async () => {
+    const git = { ...openGit, issueUrl: ISSUE };
+    const { container } = await render(Viewport, {
+      session: session({ id: "ir-pr", issueNumber: 855 }),
+      git,
+      previewPort: null,
+      openPreviewTick: 0,
+    });
+    const row = await vi.waitFor(() => {
+      const r = container.querySelector("section.pr-row");
+      expect(r).not.toBeNull();
+      return r!;
+    });
+    expect(row.querySelector(`a[href="${ISSUE}"]`)).not.toBeNull();
+    expect(container.querySelector("section.issue-row")).toBeNull();
+  });
+
+  it("a linked issue and an artifact without a PR: the artifact row carries Issue ↗", async () => {
+    const { container } = await render(Viewport, {
+      session: session({ id: "ir-art", issueNumber: 855, artifacts }),
+      git: issueOnly,
+      previewPort: null,
+      openPreviewTick: 0,
+    });
+    const row = await vi.waitFor(() => {
+      const r = container.querySelector("section.artifact-row");
+      expect(r).not.toBeNull();
+      return r!;
+    });
+    expect(row.querySelector(`a[href="${ISSUE}"]`)).not.toBeNull();
+    expect(container.querySelector("section.issue-row")).toBeNull();
+  });
+
+  it("the issue row stays off the Files tab", async () => {
+    const { container } = await render(Viewport, {
+      session: session({ id: "ir-files", issueNumber: 855 }),
+      git: issueOnly,
+      previewPort: null,
+      openPreviewTick: 0,
+    });
+    await vi.waitFor(() => expect(container.querySelector("section.issue-row")).not.toBeNull());
+    await page.getByRole("tab", { name: m.viewport_files_tab(), exact: true }).click();
+    await vi.waitFor(() => expect(container.querySelector("section.issue-row")).toBeNull());
+  });
 });
 
 // ── Phone: the Chat keeps the height ─────────────────────────────────────────

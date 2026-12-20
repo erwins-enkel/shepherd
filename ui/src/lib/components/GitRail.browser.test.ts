@@ -225,8 +225,8 @@ const baseProps = {
 };
 
 describe("GitRail — shortened issue & PR labels", () => {
-  // The PR control now discloses an action menu, so only the explicit menu item
-  // keeps the external-link arrow. The issue control remains a direct link.
+  // The PR control discloses an action menu, so only the explicit menu item keeps the
+  // external-link arrow. The issue link moved to the bottom row.
   it("PR menu trigger: short visible text, no ↗, full ref in title + accessible name", async () => {
     gitStateFn.mockResolvedValue(openPrState);
     await page.viewport(600, 900);
@@ -246,22 +246,34 @@ describe("GitRail — shortened issue & PR labels", () => {
     expect(rail.textContent).not.toContain("#12345");
   });
 
-  it("issue link: short visible text, ↗ kept, full ref in title + accessible name", async () => {
+  it("never renders the linked-issue link (it lives in the bottom row)", async () => {
     gitStateFn.mockResolvedValue({
       ...openPrState,
       issueUrl: "https://github.com/acme/shepherd/issues/855",
     });
     await page.viewport(600, 900);
     const h = host(600);
-    const screen = await render(GitRail, {
-      target: h,
-      props: { ...baseProps, mobile: false, issueNumber: 855 },
+    const screen = await render(GitRail, { target: h, props: { ...baseProps, mobile: false } });
+    await expect.element(screen.getByTitle("PR #12345")).toBeVisible();
+    expect(h.textContent).not.toContain(m.gitrail_open_issue());
+    expect(h.querySelector('a[href*="/issues/"]')).toBeNull();
+  });
+
+  it("no PR, only a linked issue: the rail has nothing to show", async () => {
+    gitStateFn.mockResolvedValue({
+      ...openPrState,
+      state: "none",
+      url: undefined,
+      number: undefined,
+      issueUrl: "https://github.com/acme/shepherd/issues/855",
     });
-    await expect.element(screen.getByRole("link", { name: "Issue #855" })).toBeVisible();
-    await expect.element(screen.getByTitle("Issue #855")).toBeVisible();
+    await page.viewport(600, 900);
+    const h = host(600);
+    await render(GitRail, { target: h, props: { ...baseProps, mobile: true } });
+    await vi.waitFor(() => expect(h.querySelector(".rail")).not.toBeNull());
     const rail = h.querySelector<HTMLElement>(".rail")!;
-    expect(rail.textContent).toContain("Issue ↗");
-    expect(rail.textContent).not.toContain("#855");
+    expect(rail.children).toHaveLength(0);
+    expect(getComputedStyle(rail).display).toBe("none");
   });
 });
 
@@ -587,7 +599,7 @@ describe("GitRail — controls stay within the cell", () => {
       const h = host(600);
       const screen = await render(GitRail, {
         target: h,
-        props: { ...baseProps, mobile: false, issueNumber: 855 },
+        props: { ...baseProps, mobile: false },
       });
       await expect.element(screen.getByTitle("PR #12345")).toBeVisible();
       await vi.waitFor(() =>
@@ -608,7 +620,6 @@ describe("GitRail — controls stay within the cell", () => {
       ])
         expect(labels, `${gone} left the strip`).not.toContain(gone);
       expect(h.textContent, "CI readout stays").toContain(m.gitrail_ci_passing());
-      await expect.element(screen.getByRole("link", { name: "Issue #855" })).toBeVisible();
       assertControlsWithin(h);
     } finally {
       reviews.drop(baseProps.sessionId);
@@ -1377,7 +1388,7 @@ describe("GitRail — rowOwnsPr (merge row on screen)", () => {
     const h = host(600);
     await render(GitRail, {
       target: h,
-      props: { ...baseProps, issueNumber: 1, mobile: true, rowOwnsPr: true },
+      props: { ...baseProps, mobile: true, rowOwnsPr: true },
     });
     await vi.waitFor(() => expect(h.querySelector(".rail")).not.toBeNull());
     const rail = h.querySelector<HTMLElement>(".rail")!;

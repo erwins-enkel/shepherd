@@ -366,3 +366,21 @@ describe("MarkdownBody host-path links (#3997)", () => {
     expect(resolveLocalPath).not.toHaveBeenCalled();
   });
 });
+
+describe("MarkdownBody issue refs", () => {
+  it("links #N refs to the item's forge, but only with an issue URL", async () => {
+    const source = "Follow-up to #441, see `#9`.";
+    const { container } = await render(MarkdownBody, {
+      source,
+      issueUrl: "https://github.com/acme/app/issues/454",
+    });
+    await expect
+      .poll(() => container.querySelector("a")?.getAttribute("href"))
+      .toBe("https://github.com/acme/app/issues/441");
+    expect(container.querySelector("code a")).toBeNull();
+
+    const plain = await render(MarkdownBody, { source });
+    await expect.poll(() => plain.container.querySelector("code")).not.toBeNull();
+    expect(plain.container.querySelector("a")).toBeNull();
+  });
+});

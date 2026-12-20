@@ -238,7 +238,7 @@
     {/if}
     <UpNextPrFacts {pr} sessions={launchContext?.store.sessions} />
     <h3 class="unpr-h">{m.upnext_pr_description()}</h3>
-    <UpNextPreviewBody {loader} unavailable={m.upnext_pr_body_unavailable()} />
+    <UpNextPreviewBody {loader} unavailable={m.upnext_pr_body_unavailable()} issueUrl={pr.url} />
   {/if}
 </UpNextPreviewFrame>
 

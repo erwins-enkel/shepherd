@@ -36,7 +36,6 @@ struct IOSEpicSettingsSheet: View {
             ScrollView {
                 IOSEpicSettingsContent(values: $values, start: starting,
                     running: epic.run.status.rawValue == "running", busy: control.busy, writable: control.writable,
-                    fableAvailable: ComposeRunConfig.defaults(from: control.owner.store?.settings).fableAvailable,
                     mythosAvailable: ComposeRunConfig.defaults(from: control.owner.store?.settings).mythosAvailable,
                     machines: IOSEpicPolicy.machineOptions(available: control.machines, stored: epic.run.machine,
                         known: epic.children.compactMap { $0.elsewhere?.host }),
@@ -66,7 +65,6 @@ struct IOSEpicSettingsContent: View {
     let running: Bool
     var busy = false
     var writable = true
-    var fableAvailable = true
     var mythosAvailable = false
     var machines: [IOSEpicPolicy.MachineOption] = []
     var error: String?
@@ -89,7 +87,6 @@ struct IOSEpicSettingsContent: View {
                 if let provider = values.provider {
                     menu("epic_model_label", value: (values.model == "default" ? L.t("newtask_model_default") : ModelGuidance.optionLabel(provider: provider, model: values.model)).components(separatedBy: " · ")[0], selection: $values.model) {
                         ForEach(["default"] + ComposeRunConfig.pickerModels(provider, current: values.model,
-                                                                             fableAvailable: fableAvailable,
                                                                              mythosAvailable: mythosAvailable),
                                 id: \.self) { value in
                             Text(verbatim: value == "default" ? L.t("newtask_model_default") : ModelGuidance.optionLabel(provider: provider, model: value)).tag(value)
@@ -119,8 +116,8 @@ struct IOSEpicSettingsContent: View {
             IOSEpicActionButton(title: L.t(start ? "native_ios_epic_start" : "common_save"), icon: start ? "play" : "checkmark", action: save)
             if busy { ProgressView(L.t("common_loading")) }
         }.padding(16).foregroundStyle(SessionListStyle.ink).disabled(busy || !writable)
-            .onChange(of: values.provider) { _, _ in values.normalize(fableAvailable: fableAvailable, mythosAvailable: mythosAvailable) }
-            .onChange(of: values.model) { _, _ in values.normalize(fableAvailable: fableAvailable, mythosAvailable: mythosAvailable) }
+            .onChange(of: values.provider) { _, _ in values.normalize(mythosAvailable: mythosAvailable) }
+            .onChange(of: values.model) { _, _ in values.normalize(mythosAvailable: mythosAvailable) }
     }
     private func menu<Value: Hashable, Content: View>(_ key: StaticString, value: String,
         selection: Binding<Value>, @ViewBuilder content: () -> Content) -> some View {

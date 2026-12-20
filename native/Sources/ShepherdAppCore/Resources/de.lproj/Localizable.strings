@@ -2113,7 +2113,6 @@
 "native_settings_field_docagenteffort" = "Dokumentation Aufwand";
 "native_settings_field_docagentmodel" = "Dokumentation Modell";
 "native_settings_field_extracreditsdrainceiling" = "Zusatzguthaben-Limit für Drain";
-"native_settings_field_fableavailable" = "Fable verfügbar";
 "native_settings_field_judgedailyusd" = "Tägliches USD-Limit für Judge";
 "native_settings_field_judgeenabled" = "Judge aktivieren";
 "native_settings_field_namercli" = "namer CLI";
@@ -2131,7 +2130,6 @@
 "native_settings_field_reducedpushmode" = "Reduzierte Benachrichtigungen";
 "native_settings_field_remotecontrolatstartup" = "Fernsteuerung beim Start";
 "native_settings_field_sessionhousekeepingenabled" = "Sitzungsbereinigung";
-"native_settings_field_tuidisablemouse" = "TUI-Mauserfassung deaktivieren";
 "native_settings_field_tuifullscreen" = "Vollbild-TUI";
 "native_settings_field_upnextreadiness" = "Als Nächstes nach Agent-Tauglichkeit ordnen";
 "native_settings_field_upnextskipclipicker" = "CLI-Auswahl für Als Nächstes überspringen";

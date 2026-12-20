@@ -13,7 +13,6 @@
     y={starter.picker.y}
     title={m.upnext_picker_title()}
     confirmLabel={m.upnext_picker_confirm()}
-    fableAvailable={starter.fableAvailable}
     initialProvider={starter.suggestedProvider}
     usageLimits={starter.usageLimits}
     nowMs={starter.nowMs}

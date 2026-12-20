@@ -44,7 +44,6 @@ function open(over: Record<string, unknown> = {}) {
   const onselect = vi.fn();
   render(ExperimentPicker, {
     picker: { mode: "replace", id: "s1", x: 10, y: 10, project: "acme/app", ...over },
-    fableAvailable: true,
     initialProvider: "claude",
     onselect,
   });

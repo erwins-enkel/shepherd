@@ -10,7 +10,6 @@ struct ModelPicker: View {
 
     var options: [String] {
         ["default"] + ComposeRunConfig.pickerModels(model.provider, current: model.model,
-                                                    fableAvailable: model.runDefaults.fableAvailable,
                                                     mythosAvailable: model.runDefaults.mythosAvailable)
     }
 

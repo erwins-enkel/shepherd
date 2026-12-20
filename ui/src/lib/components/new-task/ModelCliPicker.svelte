@@ -28,14 +28,13 @@
   // Small anchored, non-blocking popover for picking an agent provider + model — used to
   // start a comparison VARIANT, continue a session with another CLI, or spawn a COMPARISON run. Per the design
   // system's popover rule it gets NO scrim/blur: it dismisses on outside-click, Esc or scroll.
-  // Only configured/available choices are offered (fable hidden when unavailable), mirroring
+  // Only configured/available choices are offered (Mythos hidden unless the account has it), mirroring
   // NewTaskRunSettings' availability logic so a spawn never fails opaquely.
   let {
     x,
     y,
     title,
     confirmLabel,
-    fableAvailable,
     initialProvider,
     initialModel = "default",
     initialEffort = "default",
@@ -52,7 +51,6 @@
     y: number;
     title: string;
     confirmLabel: string;
-    fableAvailable: boolean;
     initialProvider: AgentProvider;
     /** Seed model alias ("default" = provider default). Reset if not available for the provider. */
     initialModel?: string;
@@ -90,7 +88,7 @@
   );
 
   // pickerModels drops retired pins (5.1) unless one is the current value, so a saved 5.1 choice
-  // stays selected; modelAvailableForProvider then applies the Fable/Mythos availability gates.
+  // stays selected; modelAvailableForProvider then applies the Mythos availability gate.
   const provModels = $derived(pickerModels(agentProvider, model));
   const provEfforts = $derived(providerEfforts(agentProvider, model));
   const claudeGauges = $derived(gaugeList(usageLimits));
@@ -100,7 +98,7 @@
   // Keep the model valid for the selected provider (seed or a provider switch may invalidate it):
   // Claude falls back to "default" (provider default), Codex to its existing fallback, independently of catalog order.
   $effect(() => {
-    if (!modelAvailableForProvider(agentProvider, model, fableAvailable))
+    if (!modelAvailableForProvider(agentProvider, model))
       model = agentProvider === "codex" ? "gpt-6.1-sol" : "default";
   });
 
@@ -251,7 +249,7 @@
     <select id="mcp-model" bind:value={model}>
       <option value="default">{m.newtask_model_default()}</option>
       {#each provModels as mdl (mdl)}
-        {#if modelAvailableForProvider(agentProvider, mdl, fableAvailable)}
+        {#if modelAvailableForProvider(agentProvider, mdl)}
           <option value={mdl}>{modelOptionLabel(agentProvider, mdl)}</option>
         {/if}
       {/each}

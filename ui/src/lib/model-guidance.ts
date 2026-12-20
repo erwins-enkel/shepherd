@@ -1,5 +1,4 @@
 import { configuredModelLabel } from "#lib/model-label.js";
-import { isFableModel } from "#lib/provider-models.js";
 import { m } from "#lib/paraglide/messages.js";
 import { isCodexFamilyModel, type AgentProvider } from "#lib/types.js";
 
@@ -252,10 +251,6 @@ export function modelGuidance(
     detail: base.detail,
     contextNote: contextNote(context),
   };
-}
-
-export function modelGuidanceAlias(model: string, fableAvailable: boolean): string {
-  return isFableModel(model) && !fableAvailable ? "opus[1m]" : model;
 }
 
 /** Picker option row: label · fit · cost. Uses the CONFIGURED label (an option is a

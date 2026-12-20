@@ -36369,23 +36369,6 @@
         }
       }
     },
-    "native_settings_field_fableavailable": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fable verfügbar"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fable available"
-          }
-        }
-      }
-    },
     "native_settings_field_judgedailyusd": {
       "extractionState": "manual",
       "localizations": {
@@ -36671,23 +36654,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Session housekeeping"
-          }
-        }
-      }
-    },
-    "native_settings_field_tuidisablemouse": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "TUI-Mauserfassung deaktivieren"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Disable TUI mouse capture"
           }
         }
       }

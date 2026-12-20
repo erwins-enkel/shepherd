@@ -26,7 +26,6 @@ import {
   drainSpawnModel,
   modelForProviderOrDefault,
   resolveProviderDefaultModelSetting,
-  spawnModelForAvailability,
   type CodexAuthMode,
 } from "./default-model";
 import type { DiagnosticsService } from "./diagnostics";
@@ -489,7 +488,7 @@ function schedulesBlock(deps: DiagDeps, repoPath: string, fence: Fence, now = Da
  * does from the same primitives: a running or paused epic's own CLI (with its model and effort) →
  * the repo's coding CLI → the global default, read live; then the repo's default model / effort
  * when that CLI can run them, else the engine's own. model / effort null = no flag (the CLI's own
- * default). Last, the spawn-time clamps: a Codex model a ChatGPT login rejects, Fable unavailable.
+ * default). Last, the spawn-time clamp: a Codex model a ChatGPT login rejects.
  */
 function nextDrainStartBlock(cfg: RepoConfig, run: EpicRun | null, diag: OperatorDiagDeps) {
   const epicCli =
@@ -523,7 +522,7 @@ function nextDrainStartBlock(cfg: RepoConfig, run: EpicRun | null, diag: Operato
   return {
     agentProvider,
     agentProviderFrom,
-    model: spawnModelForAvailability(authed, config.fableAvailable),
+    model: authed,
     effort,
   };
 }

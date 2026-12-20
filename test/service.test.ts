@@ -10455,7 +10455,7 @@ test("create NON-research under autonomous: stays autonomous (no downgrade)", as
 });
 
 // ── renderer env wired through membrane --setenv (sandboxed profile) ────────────────────────────
-// prepareSpawn computes rendererEnv from config.tuiFullscreen/tuiDisableMouse and passes it into
+// prepareSpawn computes rendererEnv from config.tuiFullscreen and passes it into
 // membrane.extraEnv, which buildMembraneFlags emits as --setenv pairs. bwrap --clearenv wipes the
 // outer env shim, so ONLY these --setenv entries survive into the claude process.
 
@@ -10477,10 +10477,8 @@ function hasSetenvPair(argv: string[], key: string, value: string): boolean {
 
 test("renderer env: tuiFullscreen=true => --setenv CLAUDE_CODE_NO_FLICKER 1 + DISABLE_MOUSE, no DISABLE_ALTERNATE_SCREEN", async () => {
   const prevFullscreen = config.tuiFullscreen;
-  const prevMouse = config.tuiDisableMouse;
   try {
     config.tuiFullscreen = true;
-    config.tuiDisableMouse = false;
     const store = new SessionStore(":memory:");
     store.setRepoConfig("/repo", { ...store.getRepoConfig("/repo"), sandboxProfile: "standard" });
     const captured: { argv?: string[] } = {};
@@ -10499,16 +10497,13 @@ test("renderer env: tuiFullscreen=true => --setenv CLAUDE_CODE_NO_FLICKER 1 + DI
     expect(findSetenvTriple(argv, "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN").found).toBe(false);
   } finally {
     config.tuiFullscreen = prevFullscreen;
-    config.tuiDisableMouse = prevMouse;
   }
 });
 
-test("renderer env: both false (default) => --setenv CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN 1, no NO_FLICKER/DISABLE_MOUSE", async () => {
+test("renderer env: tuiFullscreen=false (default) => --setenv CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN 1, no NO_FLICKER/DISABLE_MOUSE", async () => {
   const prevFullscreen = config.tuiFullscreen;
-  const prevMouse = config.tuiDisableMouse;
   try {
     config.tuiFullscreen = false;
-    config.tuiDisableMouse = false;
     const store = new SessionStore(":memory:");
     store.setRepoConfig("/repo", { ...store.getRepoConfig("/repo"), sandboxProfile: "standard" });
     const captured: { argv?: string[] } = {};
@@ -10527,34 +10522,6 @@ test("renderer env: both false (default) => --setenv CLAUDE_CODE_DISABLE_ALTERNA
     expect(findSetenvTriple(argv, "CLAUDE_CODE_DISABLE_MOUSE").found).toBe(false);
   } finally {
     config.tuiFullscreen = prevFullscreen;
-    config.tuiDisableMouse = prevMouse;
-  }
-});
-
-test("renderer env: tuiDisableMouse=true (fullscreen false) => DISABLE_ALTERNATE_SCREEN + DISABLE_MOUSE", async () => {
-  const prevFullscreen = config.tuiFullscreen;
-  const prevMouse = config.tuiDisableMouse;
-  try {
-    config.tuiFullscreen = false;
-    config.tuiDisableMouse = true;
-    const store = new SessionStore(":memory:");
-    store.setRepoConfig("/repo", { ...store.getRepoConfig("/repo"), sandboxProfile: "standard" });
-    const captured: { argv?: string[] } = {};
-    const svc = new SessionService(sandboxResearchDeps(store, captured) as any);
-    await svc.create({
-      repoPath: "/repo",
-      baseBranch: "main",
-      prompt: "go",
-      model: null,
-      images: [],
-    });
-    const argv = captured.argv!;
-    expect(argv[0]).toBe("bwrap");
-    expect(hasSetenvPair(argv, "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "1")).toBe(true);
-    expect(hasSetenvPair(argv, "CLAUDE_CODE_DISABLE_MOUSE", "1")).toBe(true);
-  } finally {
-    config.tuiFullscreen = prevFullscreen;
-    config.tuiDisableMouse = prevMouse;
   }
 });
 
@@ -11189,11 +11156,8 @@ test("browserCdpUrl: switches http→ws and https→wss", () => {
   );
 });
 
-// Regression guard: when fable is globally unavailable (config.fableAvailable = false),
-// a spawn requesting model:"fable" must use --model opus[1m] in argv while keeping the
-// stored session.model === "fable" (intent preserved; cost accounting reads the runtime
-// usage output, not the stored model). Fails against pre-change code (argv shows fable).
-function makeFableGuardService(
+// Model-flag spawn harness: captures the argv a create() spawns with.
+function makeModelSpawnService(
   calls: { argv?: string[] },
   extra: Partial<ConstructorParameters<typeof SessionService>[0]> = {},
 ) {
@@ -11233,66 +11197,30 @@ function makeFableGuardService(
   };
 }
 
-test("createSession: fable unavailable → argv uses opus[1m], stored model stays fable", async () => {
-  const prev = config.fableAvailable;
-  try {
-    config.fableAvailable = false;
-    const calls: { argv?: string[] } = {};
-    const { store, service } = makeFableGuardService(calls);
+test("createSession: fable → argv uses fable directly", async () => {
+  const calls: { argv?: string[] } = {};
+  const { service } = makeModelSpawnService(calls);
 
-    const s = await service.create({
-      repoPath: "/repo",
-      baseBranch: "main",
-      prompt: "long horizon",
-      model: "fable",
-      images: [],
-    });
+  const s = await service.create({
+    repoPath: "/repo",
+    baseBranch: "main",
+    prompt: "long horizon",
+    model: "fable",
+    images: [],
+  });
 
-    // Stored model MUST remain "fable" (intent preserved)
-    expect(s.model).toBe("fable");
-    expect(store.get(s.id)?.model).toBe("fable");
-
-    // Spawn argv MUST use opus[1m], exactly once
-    const argv: string[] = calls.argv!;
-    const modelFlagIdxs = argv.flatMap((a, i) => (a === "--model" ? [i] : []));
-    expect(modelFlagIdxs).toHaveLength(1);
-    expect(argv[modelFlagIdxs[0]! + 1]).toBe("opus[1m]");
-    expect(argv.includes("fable")).toBe(false);
-  } finally {
-    config.fableAvailable = prev;
-  }
-});
-
-test("createSession: fable available → argv uses fable directly", async () => {
-  const prev = config.fableAvailable;
-  try {
-    config.fableAvailable = true;
-    const calls: { argv?: string[] } = {};
-    const { service } = makeFableGuardService(calls);
-
-    const s = await service.create({
-      repoPath: "/repo",
-      baseBranch: "main",
-      prompt: "long horizon",
-      model: "fable",
-      images: [],
-    });
-
-    expect(s.model).toBe("fable");
-    const argv: string[] = calls.argv!;
-    const modelFlagIdxs = argv.flatMap((a, i) => (a === "--model" ? [i] : []));
-    expect(modelFlagIdxs).toHaveLength(1);
-    expect(argv[modelFlagIdxs[0]! + 1]).toBe("fable");
-  } finally {
-    config.fableAvailable = prev;
-  }
+  expect(s.model).toBe("fable");
+  const argv: string[] = calls.argv!;
+  const modelFlagIdxs = argv.flatMap((a, i) => (a === "--model" ? [i] : []));
+  expect(modelFlagIdxs).toHaveLength(1);
+  expect(argv[modelFlagIdxs[0]! + 1]).toBe("fable");
 });
 
 // Account-gated Mythos: a spawn the logged-in Claude account cannot run is REFUSED with a typed
-// error before any naming/worktree work — never rerouted the way an unavailable Fable is.
+// error before any naming/worktree work.
 test("createSession: Mythos unavailable → ModelUnavailableError, nothing spawned", async () => {
   const calls: { argv?: string[] } = {};
-  const { store, service } = makeFableGuardService(calls, { mythosAvailable: () => false });
+  const { store, service } = makeModelSpawnService(calls, { mythosAvailable: () => false });
   await expect(
     service.create({
       repoPath: "/repo",
@@ -11308,7 +11236,7 @@ test("createSession: Mythos unavailable → ModelUnavailableError, nothing spawn
 
 test("createSession: Mythos available → argv carries --model claude-mythos-5-1", async () => {
   const calls: { argv?: string[] } = {};
-  const { service } = makeFableGuardService(calls, { mythosAvailable: () => true });
+  const { service } = makeModelSpawnService(calls, { mythosAvailable: () => true });
   const s = await service.create({
     repoPath: "/repo",
     baseBranch: "main",
@@ -11323,7 +11251,7 @@ test("createSession: Mythos available → argv carries --model claude-mythos-5-1
 
 test("createSession: Mythos 5.2 refused when the account only has Mythos 5.1", async () => {
   const calls: { argv?: string[] } = {};
-  const { service } = makeFableGuardService(calls, {
+  const { service } = makeModelSpawnService(calls, {
     mythosAvailable: (model?: string) => model === "claude-mythos-5-1",
   });
   await expect(
@@ -11340,7 +11268,7 @@ test("createSession: Mythos 5.2 refused when the account only has Mythos 5.1", a
 
 test("createSession: an active usage downgrade replacing Mythos is not refused", async () => {
   const calls: { argv?: string[] } = {};
-  const { service } = makeFableGuardService(calls, {
+  const { service } = makeModelSpawnService(calls, {
     mythosAvailable: () => false,
     usageDowngrade: () => "sonnet",
   });

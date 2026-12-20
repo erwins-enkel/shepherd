@@ -1914,85 +1914,31 @@ describe("NewTask account-gated Mythos", () => {
   });
 });
 
-describe("NewTask fableAvailable prop", () => {
+describe("NewTask Fable options", () => {
   const modelSelect = () => document.querySelector<HTMLSelectElement>("#nt-model")!;
 
-  it("hides the fable option and does not preselect it when fableAvailable=false", async () => {
-    render(NewTask, { props: base({ fableAvailable: false }) });
-
-    // fable option must not be present in the select
-    const options = Array.from(modelSelect().options).map((o) => o.value);
-    expect(options).not.toContain("fable");
-
-    // selected value must not be "fable"
-    expect(modelSelect().value).not.toBe("fable");
-  });
-
-  it("hides the PINNED Fable option too when fableAvailable=false", async () => {
-    render(NewTask, { props: base({ fableAvailable: false }) });
+  it("offers fable and the pinned Fable option", async () => {
+    render(NewTask, { props: base() });
 
     const options = Array.from(modelSelect().options).map((o) => o.value);
-    expect(options).not.toContain("claude-fable-5-2");
-    // Non-Fable pinned entries are unaffected by the flag.
-    expect(options).toContain("claude-opus-5");
-  });
-
-  it("offers the pinned Fable option when fableAvailable=true", async () => {
-    render(NewTask, { props: base({ fableAvailable: true }) });
-
-    const options = Array.from(modelSelect().options).map((o) => o.value);
+    expect(options).toContain("fable");
     expect(options).toContain("claude-fable-5-2");
     // 5.2 replaced the 5.1 pin in the picker.
     expect(options).not.toContain("claude-fable-5-1");
   });
 
   it("keeps a saved retired Fable 5.1 pin selected instead of dropping it", async () => {
-    render(NewTask, { props: base({ initialModel: "claude-fable-5-1", fableAvailable: true }) });
+    render(NewTask, { props: base({ initialModel: "claude-fable-5-1" }) });
 
     expect(modelSelect().value).toBe("claude-fable-5-1");
     const options = Array.from(modelSelect().options).map((o) => o.value);
     expect(options).toContain("claude-fable-5-1");
   });
 
-  it("falls back from a pinned Fable initialModel to default when fableAvailable=false", async () => {
-    render(NewTask, {
-      props: base({ initialModel: "claude-fable-5-1", fableAvailable: false }),
-    });
+  it("keeps initialModel=fable selected", async () => {
+    render(NewTask, { props: base({ initialModel: "fable" }) });
 
-    expect(modelSelect().value).toBe("default");
-  });
-
-  it("shows the fable option when fableAvailable=true (default)", async () => {
-    render(NewTask, { props: base({ fableAvailable: true }) });
-
-    const options = Array.from(modelSelect().options).map((o) => o.value);
-    expect(options).toContain("fable");
-  });
-
-  it("shows the fable option when fableAvailable is omitted (defaults to true)", async () => {
-    render(NewTask, { props: base() });
-
-    const options = Array.from(modelSelect().options).map((o) => o.value);
-    expect(options).toContain("fable");
-  });
-
-  it("falls back from fable to default when initialModel=fable and fableAvailable=false", async () => {
-    render(NewTask, { props: base({ initialModel: "fable", fableAvailable: false }) });
-
-    expect(modelSelect().value).toBe("default");
-  });
-
-  it("shows the unavailability hint when fableAvailable=false", async () => {
-    render(NewTask, { props: base({ fableAvailable: false }) });
-
-    const hint = document.querySelector(".field .field-note");
-    expect(hint?.textContent).toContain(m.newtask_fable_unavailable());
-  });
-
-  it("does not show the unavailability hint when fableAvailable=true", async () => {
-    render(NewTask, { props: base({ fableAvailable: true }) });
-
-    expect(document.querySelector(".field .field-note")).toBeNull();
+    expect(modelSelect().value).toBe("fable");
   });
 });
 

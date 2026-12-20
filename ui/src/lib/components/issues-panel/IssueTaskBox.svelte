@@ -80,7 +80,6 @@
           defaults?.codexModel,
         ),
         provider,
-        defaults?.fableAvailable ?? true,
       );
     return modelOptions.includes(v) ? v : "default";
   });

@@ -57,7 +57,6 @@ const BASE: RepoConfig = {
 };
 
 const GLOBALS = {
-  fableAvailable: true,
   defaultAgentProvider: "claude",
   defaultModel: "opus",
   defaultCodexModel: "default",

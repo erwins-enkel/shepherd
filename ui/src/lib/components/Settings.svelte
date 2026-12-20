@@ -6,7 +6,6 @@
     putDefaultModel,
     putDefaultCodexModel,
     putDefaultAgentProvider,
-    putFableAvailable,
     putReducedPushMode,
   } from "#lib/api.js";
   import type {
@@ -226,9 +225,6 @@
   let defaultAgentProviderBusy = $state(false);
   // The Decision model panel owns its status; it reports the mobile section list's line back.
   let decisionModelSummary = $state("");
-  // Fable availability — shared by Coding CLI guidance and the Session toggle.
-  let fableAvailable = $state(true);
-  let fableAvailableBusy = $state(false);
   // Reduced-notifications mode — surfaced in the Notifications panel.
   let reducedPushMode = $state(false);
   let reducedPushBusy = $state(false);
@@ -305,23 +301,6 @@
     }
   }
 
-  async function toggleFableAvailable() {
-    if (fableAvailableBusy) return;
-    fableAvailableBusy = true;
-    const next = !fableAvailable;
-    try {
-      const r = await putFableAvailable(next);
-      fableAvailable = r.fableAvailable;
-    } catch {
-      toasts.info(m.settings_fable_available_save_failed(), {
-        key: "fable-available",
-        alert: true,
-      });
-    } finally {
-      fableAvailableBusy = false;
-    }
-  }
-
   async function toggleReducedPush() {
     if (reducedPushBusy) return;
     reducedPushBusy = true;
@@ -348,7 +327,6 @@
       defaultCodexModelSaved = defaultCodexModel;
       defaultAgentProvider = s.defaultAgentProvider ?? "claude";
       defaultAgentProviderSaved = s.defaultAgentProvider ?? "claude";
-      fableAvailable = s.fableAvailable;
       reducedPushMode = s.reducedPushMode;
       repoRoot = s.repoRoot;
       repoRootDisplay = s.repoRootDisplay;
@@ -544,7 +522,6 @@
           {defaultAgentProviderBusy}
           {defaultModelBusy}
           {defaultCodexModelBusy}
-          {fableAvailable}
           onProviderChange={saveDefaultAgentProvider}
           onClaudeModelChange={saveDefaultModel}
           onCodexModelChange={saveDefaultCodexModel}
@@ -579,9 +556,6 @@
           focusCredits={active === "session" && focusCredits}
           {payload}
           {query}
-          {fableAvailable}
-          {fableAvailableBusy}
-          onToggleFable={toggleFableAvailable}
         />
       </div>
 

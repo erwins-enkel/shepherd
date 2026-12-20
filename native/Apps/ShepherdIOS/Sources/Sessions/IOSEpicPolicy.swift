@@ -152,10 +152,10 @@ struct IOSEpicSettings {
         if machine != original.machine { patch.machine = try? .init(unvalidatedValue: machine) }
         return patch
     }
-    mutating func normalize(fableAvailable: Bool, mythosAvailable: Bool) {
+    mutating func normalize(mythosAvailable: Bool) {
         guard let provider else { model = "default"; effort = "default"; return }
         if model != "default", !ComposeRunConfig.providerModels(provider).contains(model)
-            || !ComposeRunConfig.available(model, provider: provider, fableAvailable: fableAvailable,
+            || !ComposeRunConfig.available(model, provider: provider,
                                            mythosAvailable: mythosAvailable) { model = "default" }
         if effort != "default", !ComposeRunConfig.providerEfforts(provider, model: model).contains(effort) { effort = "default" }
     }

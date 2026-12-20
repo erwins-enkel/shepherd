@@ -508,10 +508,6 @@ export const putUsageDowngradePct = (pct: number): Promise<{ usageDowngradePct: 
 export const putUsageDowngradeModel = (model: string): Promise<{ usageDowngradeModel: string }> =>
   patchSettings({ usageDowngradeModel: model });
 
-// Toggle whether Fable is globally available; when false, Fable-targeted tasks run on Opus (1M).
-export const putFableAvailable = (value: boolean): Promise<{ fableAvailable: boolean }> =>
-  patchSettings<{ fableAvailable: boolean }>({ fableAvailable: value });
-
 // Arm/disarm the judge (#2369). Inert without a configured credential; takes effect on the next
 // stop classification, and turning it off puts the classifier back on the agent spawn.
 export const putJudgeEnabled = (enabled: boolean): Promise<{ judgeEnabled: boolean }> =>
@@ -548,10 +544,6 @@ export const putReducedPushMode = (enabled: boolean): Promise<{ reducedPushMode:
 // Opt the main session into Claude Code's fullscreen renderer (applies to new/resumed sessions).
 export const putTuiFullscreen = (value: boolean): Promise<{ tuiFullscreen: boolean }> =>
   patchSettings<{ tuiFullscreen: boolean }>({ tuiFullscreen: value });
-
-// Disable Claude Code mouse capture for the main session.
-export const putTuiDisableMouse = (value: boolean): Promise<{ tuiDisableMouse: boolean }> =>
-  patchSettings<{ tuiDisableMouse: boolean }>({ tuiDisableMouse: value });
 
 // Toggle whether Up Next quick-start skips the "Choose coding CLI" picker and launches
 // directly with the operator's default coding CLI.

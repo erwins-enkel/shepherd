@@ -933,7 +933,7 @@
   // drawer via the persisted seen-set, so it fires exactly once per upgrade).
   // fableArrivalEligible is set synchronously in onMount if the feature entry is
   // unseen; the actual showFableArrival flip is deferred to loadSettings().then()
-  // so we can gate on s.fableAvailable — fails closed: no settings ⇒ no hero.
+  // — fails closed: no settings ⇒ no hero.
   let showFableArrival = $state(false);
   let fableArrivalEligible = false;
   // First-run onboarding: a one-screen environment checklist shown only on a
@@ -1057,12 +1057,10 @@
     effort: settings?.defaultEffort,
     claudeEffort: settings?.defaultClaudeEffort,
     codexEffort: settings?.defaultCodexEffort,
-    fableAvailable: settings?.fableAvailable ?? true,
   });
   const upNextLaunch = $derived({
     store,
     defaultAgentProvider: settings?.defaultAgentProvider ?? "claude",
-    fableAvailable: settings?.fableAvailable ?? true,
     upnextSkipCliPicker: settings?.upnextSkipCliPicker ?? false,
     upnextQuickStarts: settings?.upnextQuickStarts ?? {},
     usageHoldEnabled,
@@ -1235,7 +1233,6 @@
         const arrival = resolveFableArrival(
           fableArrivalEligible,
           featureDiscovery.isSeen(FABLE_FEATURE_ID),
-          s.fableAvailable,
         );
         fableArrivalEligible = arrival.eligible;
         if (arrival.show) showFableArrival = true;
@@ -3726,7 +3723,6 @@
   // the matching API call. Variants/comparison spawns appear live via session:new; the original
   // joins the group live via session:experiment.
   let picker = $state<ExperimentPickerState | null>(null);
-  const pickerFableAvailable = $derived(settings?.fableAvailable ?? true);
   const pickerProvider = $derived<AgentProvider>(settings?.defaultAgentProvider ?? "claude");
   function onvariant(id: string, anchor: { x: number; y: number }) {
     picker = { mode: "variant", id, x: anchor.x, y: anchor.y };
@@ -5209,12 +5205,7 @@
 
 <FeedbackDialog />
 
-<ExperimentPicker
-  bind:picker
-  fableAvailable={pickerFableAvailable}
-  initialProvider={pickerProvider}
-  onselect={selectUnit}
-/>
+<ExperimentPicker bind:picker initialProvider={pickerProvider} onselect={selectUnit} />
 
 {#if showRepos}
   <!-- D14 (docs/design/mobile-herd): REPOS in the bottom navigation opens this. It carries both

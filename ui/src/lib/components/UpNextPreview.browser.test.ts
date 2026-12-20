@@ -188,7 +188,6 @@ describe("UpNextPreview — issue steers", () => {
   const ctx = (): UpNextLaunchContext => ({
     store: { diagnostics: null, usageLimits: null } as UpNextLaunchContext["store"],
     defaultAgentProvider: "claude",
-    fableAvailable: true,
     upnextSkipCliPicker: true,
     usageHoldEnabled: false,
     usageHoldPct: 80,

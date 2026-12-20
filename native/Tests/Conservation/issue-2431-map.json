@@ -8285,7 +8285,8 @@
       "reason": "Mac view/adapter/host/live scenario retained in ShepherdTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
       "assertionChanges": [
         "current-module: Account-gated Mythos now leads the curated Claude list and is hidden by default, so the Fable-off picker drops three leading entries; add the Mythos-available picker assertion; preserve all previous assertions.",
-        "current-module: Mythos 5.2 and Fable 5.2 join the curated Claude list and the 5.1 pins are retired from the picker, so the Fable-off picker drops five leading entries and the Mythos-available picker offers claude-mythos-5-2; preserve all previous assertions."
+        "current-module: Mythos 5.2 and Fable 5.2 join the curated Claude list and the 5.1 pins are retired from the picker, so the Fable-off picker drops five leading entries and the Mythos-available picker offers claude-mythos-5-2; preserve all previous assertions.",
+        "fixture: Fable availability setting removed (Fable always available): picker now always lists fable and claude-fable-5-2 after the Mythos entries; Mythos-gated and effort/codex assertions retained."
       ]
     },
     {
@@ -8294,7 +8295,9 @@
         "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ModelGuidanceCoreTests.swift\",\"CoreSeamTests.ModelGuidanceTests\",\"preselectionPortsThePromoCutoffAndFableAvailability()\"]"
       ],
       "reason": "Shared scenario moved to ShepherdAppCoreTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
-      "assertionChanges": []
+      "assertionChanges": [
+        "fixture: Fable availability setting removed (Fable always available): drop the availability argument and the Fable-off fallback assertion; promo cutoff and explicit-Fable passthrough assertions retained."
+      ]
     },
     {
       "oldID": "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/ModelGuidanceTests.swift\",\"ModelGuidanceTests\",\"unavailableFableAndCommandConstraintsNormalizeInTheModel() throws\"]",
@@ -8302,7 +8305,9 @@
         "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ModelGuidanceCoreTests.swift\",\"CoreSeamTests.ModelGuidanceTests\",\"unavailableFableAndCommandConstraintsNormalizeInTheModel() throws\"]"
       ],
       "reason": "Shared scenario moved to ShepherdAppCoreTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
-      "assertionChanges": []
+      "assertionChanges": [
+        "fixture: Fable availability setting removed (Fable always available): drop the Fable-off normalization assertion; command-constraint normalization assertions retained."
+      ]
     },
     {
       "oldID": "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/ModelGuidanceTests.swift\",\"ModelGuidanceTests\",\"unavailableInitialFablePrecedesConfiguredClaudeDefault(_ initial: String) throws\"]",
@@ -8310,7 +8315,9 @@
         "[\"ShepherdAppCoreTests\",\"native/Tests/ShepherdAppCoreTests/ModelGuidanceCoreTests.swift\",\"CoreSeamTests.ModelGuidanceTests\",\"unavailableInitialFablePrecedesConfiguredClaudeDefault(_ initial: String) throws\"]"
       ],
       "reason": "Shared scenario moved to ShepherdAppCoreTests; enclosing serialized seam suite added, original actor/suite/Test traits retained.",
-      "assertionChanges": []
+      "assertionChanges": [
+        "fixture: Fable availability setting removed (Fable always available): drop the Fable-off initial-model assertions; initial-Fable-wins and configured-default assertions retained."
+      ]
     },
     {
       "oldID": "[\"ShepherdTests\",\"native/Apps/ShepherdMac/Tests/NewSessionSlotTests.swift\",\"NewSessionSlotTests\",\"anEmptyImageListIsNotSent()\"]",

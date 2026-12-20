@@ -428,8 +428,6 @@ components:
           type: boolean
         usageDowngradeEnabled:
           type: boolean
-        fableAvailable:
-          type: boolean
         mythosAvailable:
           type: boolean
           description: Read-only. Whether the logged-in Claude account has any Claude Mythos model Shepherd knows (claude-mythos-5-2, claude-mythos-5-1). Each spawn and model-setting save still checks the exact Mythos id and answers 422 model_unavailable for one the account lacks.
@@ -453,8 +451,6 @@ components:
         upNextReadiness:
           type: boolean
         tuiFullscreen:
-          type: boolean
-        tuiDisableMouse:
           type: boolean
         prReviewCyclesCap:
           type: number
@@ -8218,8 +8214,6 @@ components:
           type: boolean
         usageDowngradeEnabled:
           type: boolean
-        fableAvailable:
-          type: boolean
         judgeEnabled:
           type: boolean
         issueFilter:
@@ -8248,8 +8242,6 @@ components:
             id: { type: string }
             enabled: { type: boolean }
         tuiFullscreen:
-          type: boolean
-        tuiDisableMouse:
           type: boolean
         prReviewCyclesCap:
           type: number
@@ -8350,8 +8342,6 @@ components:
           type: boolean
         usageDowngradeEnabled:
           type: boolean
-        fableAvailable:
-          type: boolean
         judgeEnabled:
           type: boolean
         issueFilter:
@@ -8372,8 +8362,6 @@ components:
         upNextReadiness:
           type: boolean
         tuiFullscreen:
-          type: boolean
-        tuiDisableMouse:
           type: boolean
         prReviewCyclesCap:
           type: number

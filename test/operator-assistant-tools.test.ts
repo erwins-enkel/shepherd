@@ -643,7 +643,6 @@ async function withGlobalDefaults(over: Partial<typeof config>, fn: () => Promis
     "defaultEffort",
     "defaultClaudeEffort",
     "defaultCodexEffort",
-    "fableAvailable",
   ] as const;
   const saved = Object.fromEntries(keys.map((k) => [k, config[k]]));
   Object.assign(config, {
@@ -653,7 +652,6 @@ async function withGlobalDefaults(over: Partial<typeof config>, fn: () => Promis
     defaultEffort: "high",
     defaultClaudeEffort: "inherit",
     defaultCodexEffort: "xhigh",
-    fableAvailable: true,
     ...over,
   });
   try {
@@ -736,12 +734,6 @@ test("repo_automation's next drain start applies the spawn-time model clamps (#3
       agentProviderFrom: "global",
       model: null,
     });
-  });
-  // Fable without access runs Opus with 1M context.
-  await withGlobalDefaults({ defaultModel: "fable", fableAvailable: false }, async () => {
-    const { deps } = setup();
-    const out = data(await applyRepoAutomation(deps, { repo: "beta" }));
-    expect(out.repos[0].nextDrainStart.model).toBe("opus[1m]");
   });
 });
 

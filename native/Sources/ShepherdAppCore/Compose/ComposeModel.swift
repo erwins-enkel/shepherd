@@ -186,11 +186,7 @@ public final class ComposeModel {
         self.repoBranches = repoBranches
         fetchIssues = loadIssues; fetchCommands = loadCommands; fetchEpics = loadEpics
         provider = initialProvider ?? runDefaults.provider
-        let safeInitial = initialModel.map {
-            ComposeRunConfig.isFable($0) && !runDefaults.fableAvailable ? "default" : $0
-        }
-        model = safeInitial ?? ComposeRunConfig.preselectModel(runDefaults.model(for: provider), provider: provider,
-                                                               fableAvailable: runDefaults.fableAvailable)
+        model = initialModel ?? ComposeRunConfig.preselectModel(runDefaults.model(for: provider), provider: provider)
         effort = initialEffort ?? ComposeRunConfig.preselectEffort(runDefaults.effort)
         executionEffort = ComposeRunConfig.preselectEffort(runDefaults.executionEffort)
         normalizeRunConfig()

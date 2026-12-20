@@ -108,13 +108,12 @@ extension CoreSeamTests {
 
     @Test func preselectionPortsThePromoCutoffAndFableAvailability() {
         let cutoff = ISO8601DateFormatter().date(from: "2026-06-22T23:59:59+02:00")!
-        #expect(ComposeRunConfig.preselectModel(nil, provider: .claude, fableAvailable: true, now: cutoff) == "fable")
-        #expect(ComposeRunConfig.preselectModel("auto", provider: .claude, fableAvailable: true,
+        #expect(ComposeRunConfig.preselectModel(nil, provider: .claude, now: cutoff) == "fable")
+        #expect(ComposeRunConfig.preselectModel("auto", provider: .claude,
                                                now: cutoff.addingTimeInterval(1)) == "default")
-        #expect(ComposeRunConfig.preselectModel("auto", provider: .codex, fableAvailable: true, now: cutoff) == "default")
+        #expect(ComposeRunConfig.preselectModel("auto", provider: .codex, now: cutoff) == "default")
         for model in ["fable", "claude-fable-5-1"] {
-            #expect(ComposeRunConfig.preselectModel(model, provider: .claude, fableAvailable: false) == "default")
-            #expect(ComposeRunConfig.preselectModel(model, provider: .claude, fableAvailable: true) == model)
+            #expect(ComposeRunConfig.preselectModel(model, provider: .claude) == model)
         }
         for effort in [nil, "", "default", "inherit"] {
             #expect(ComposeRunConfig.preselectEffort(effort) == "default")
@@ -123,11 +122,9 @@ extension CoreSeamTests {
     }
 
     @Test func mythosIsOfferedOnlyWhenTheAccountHasIt() {
-        #expect(!ComposeRunConfig.available("claude-mythos-5-1", provider: .claude, fableAvailable: true,
-                                            mythosAvailable: false))
-        #expect(ComposeRunConfig.available("claude-mythos-5-1", provider: .claude, fableAvailable: true,
-                                           mythosAvailable: true))
-        #expect(ComposeRunConfig.available("opus", provider: .claude, fableAvailable: true, mythosAvailable: false))
+        #expect(!ComposeRunConfig.available("claude-mythos-5-1", provider: .claude, mythosAvailable: false))
+        #expect(ComposeRunConfig.available("claude-mythos-5-1", provider: .claude, mythosAvailable: true))
+        #expect(ComposeRunConfig.available("opus", provider: .claude, mythosAvailable: false))
         #expect(!ComposeRunConfig.defaults(from: nil).mythosAvailable)
         let model = seededComposer(.init(claudeModel: "claude-mythos-5-1"))
         defer { model.teardown() }
@@ -135,17 +132,12 @@ extension CoreSeamTests {
     }
 
     @Test func retiredPinsLeaveThePickerButStayValid() {
-        let offered = ComposeRunConfig.pickerModels(.claude, current: "default", fableAvailable: true, mythosAvailable: true)
+        let offered = ComposeRunConfig.pickerModels(.claude, current: "default", mythosAvailable: true)
         #expect(Array(offered.prefix(3)) == ["claude-mythos-5-2", "fable", "claude-fable-5-2"])
         #expect(!offered.contains("claude-fable-5-1") && !offered.contains("claude-mythos-5-1"))
-        let saved = ComposeRunConfig.pickerModels(.claude, current: "claude-fable-5-1", fableAvailable: true,
-                                                  mythosAvailable: true)
+        let saved = ComposeRunConfig.pickerModels(.claude, current: "claude-fable-5-1", mythosAvailable: true)
         #expect(saved.contains("claude-fable-5-1") && !saved.contains("claude-mythos-5-1"))
-        #expect(ComposeRunConfig.available("claude-fable-5-1", provider: .claude, fableAvailable: true,
-                                           mythosAvailable: false))
-        // A saved retired pin is still availability-gated: Fable off hides it even as the current value.
-        #expect(!ComposeRunConfig.pickerModels(.claude, current: "claude-fable-5-1", fableAvailable: false,
-                                               mythosAvailable: true).contains("claude-fable-5-1"))
+        #expect(ComposeRunConfig.available("claude-fable-5-1", provider: .claude, mythosAvailable: false))
     }
 
     private func seededComposer(_ defaults: ComposeRunConfig.Defaults, initial: String? = nil) -> ComposeModel {
@@ -194,15 +186,10 @@ extension CoreSeamTests {
 
     @Test(arguments: ["fable", "claude-fable-5-1"])
     func unavailableInitialFablePrecedesConfiguredClaudeDefault(_ initial: String) throws {
-        let model = seededComposer(.init(claudeModel: "opus", fableAvailable: false), initial: initial)
-        defer { model.teardown() }
-        model.repoPath = "/repo"; model.prompt = "Do work"
-        #expect(model.model == "default")
-        #expect(try #require(model.createRequest(baseBranch: "main")).model == nil)
         let available = seededComposer(.init(claudeModel: "opus"), initial: initial)
         defer { available.teardown() }
         #expect(available.model == initial)
-        let absent = seededComposer(.init(claudeModel: "opus", fableAvailable: false))
+        let absent = seededComposer(.init(claudeModel: "opus"))
         defer { absent.teardown() }
         #expect(absent.model == "opus")
     }
@@ -283,9 +270,6 @@ extension CoreSeamTests {
         defer { m.teardown() }
         m.repoPath = "/repo"; m.prompt = "Do work"
         m.runDefaults = .init(claudeModel: "fable", codexModel: "gpt-6-astra")
-        m.model = "claude-fable-5-1"
-        m.runDefaults.fableAvailable = false
-        #expect(m.model == "default")
         m.pickCommand(.init(name: "ship", description: "Ship", scope: .init(known: .project), providers: [.codex]))
         m.provider = .claude
         let request = try #require(m.createRequest(baseBranch: "main"))

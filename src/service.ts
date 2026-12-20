@@ -203,7 +203,6 @@ import {
   modelForProviderOrDefault,
   drainSpawnModel,
   resolveProviderDefaultModelSetting,
-  spawnModelForAvailability,
   type CodexAuthMode,
 } from "./default-model";
 import { readCodexAuthMode } from "./codex-auth";
@@ -3277,21 +3276,15 @@ function reconcileRelaunchModel(
   return model;
 }
 
-/** Renderer env for the MAIN session spawn. Default: pin the classic renderer. The
- *  tuiFullscreen opt-in (research preview) switches to NO_FLICKER. tuiFullscreen also implies
- *  DISABLE_MOUSE (every main session is reachable in the web terminal, where fullscreen
- *  mouse-capture escapes (modes 1000/1002/1003) would be injected into the keystroke stream);
- *  tuiDisableMouse sets it independently (e.g. in classic mode). Applied via both the membrane
+/** Renderer env for the MAIN session spawn. Default: pin the classic renderer (no mouse capture).
+ *  The tuiFullscreen opt-in (research preview) switches to NO_FLICKER plus DISABLE_MOUSE (every
+ *  main session is reachable in the web terminal, where fullscreen mouse-capture escapes (modes
+ *  1000/1002/1003) would be injected into the keystroke stream). Applied via both the membrane
  *  --setenv (sandboxed) and the herdr.start env shim (trusted). */
-function mainSessionRendererEnv(
-  tuiFullscreen: boolean,
-  tuiDisableMouse: boolean,
-): Record<string, string> {
-  const env: Record<string, string> = tuiFullscreen
-    ? { CLAUDE_CODE_NO_FLICKER: "1" }
+function mainSessionRendererEnv(tuiFullscreen: boolean): Record<string, string> {
+  return tuiFullscreen
+    ? { CLAUDE_CODE_NO_FLICKER: "1", CLAUDE_CODE_DISABLE_MOUSE: "1" }
     : { CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: "1" };
-  if (tuiFullscreen || tuiDisableMouse) env.CLAUDE_CODE_DISABLE_MOUSE = "1";
-  return env;
 }
 
 /**
@@ -4715,7 +4708,7 @@ export class SessionService {
     // Renderer env for the MAIN session ONLY (satellites call herdr.start directly and keep the
     // classic pin). Applied via BOTH the membrane --setenv (sandboxed; the outer env shim is wiped
     // by bwrap --clearenv) AND spawnEnv (trusted). See mainSessionRendererEnv for details.
-    const rendererEnv = mainSessionRendererEnv(config.tuiFullscreen, config.tuiDisableMouse);
+    const rendererEnv = mainSessionRendererEnv(config.tuiFullscreen);
 
     // Build the membrane only when it'll actually wrap (a sandboxed profile WITH a backend).
     // wrapArgv ignores the membrane for trusted / no-backend (passthrough), so skipping the
@@ -5342,8 +5335,7 @@ export class SessionService {
    *  build-queue directive (baking the exact queue endpoint for `sessionId`) when buildQueueEnabled;
    *  the preview-hint notice when the session is `isolated`; and the context-trim flag + overlay +
    *  notice when `trim` says so (auto spawns, issue #499 — see trimDecision). */
-  /** Push the task `--model` flag onto `argv`, substituting opus[1m] when fable is
-   *  globally unavailable. Argv-only — never rewrites the stored session model. */
+  /** Push the task `--model` flag onto `argv`. Argv-only — never rewrites the stored session model. */
   private pushModelFlag(argv: string[], model: string | null): void {
     const spawnModel = this.spawnModel(model);
     if (spawnModel) argv.push("--model", spawnModel);
@@ -5352,7 +5344,7 @@ export class SessionService {
   /** The model a Claude spawn actually runs for a configured `model` — see pushModelFlag. */
   private spawnModel(model: string | null): string | null {
     // Usage-aware downgrade wins over the configured model once live usage crosses the threshold;
-    // the thunk already returns an availability-resolved alias, so it replaces `model` outright.
+    // the thunk returns the downgrade alias, so it replaces `model` outright.
     // Scope: every spawn that flows through pushModelFlag — Claude main sessions + the role agents
     // (which downgrade via roleEnv). Codex main sessions build argv in buildCodexSpawnArgv/
     // buildCodexResumeArgv and never reach here, so they are NOT downgraded. Below threshold /
@@ -5360,15 +5352,12 @@ export class SessionService {
     const downgrade = this.deps.usageDowngrade?.() ?? null;
     const requested = downgrade ?? model;
     this.assertModelAvailable(requested);
-    const spawnModel = spawnModelForAvailability(requested, config.fableAvailable);
     if (downgrade && downgrade !== model) {
       console.info(
-        `model: usage downgrade active — spawning on ${spawnModel} instead of ${model ?? "provider default"}`,
+        `model: usage downgrade active — spawning on ${requested} instead of ${model ?? "provider default"}`,
       );
-    } else if (spawnModel !== requested) {
-      console.info(`model: fable unavailable — spawning on ${spawnModel} instead of ${requested}`);
     }
-    return spawnModel;
+    return requested;
   }
 
   /** Refuse a model the logged-in Claude account is not entitled to (Mythos) with a typed error. */
@@ -7614,8 +7603,6 @@ export class SessionService {
       } catch {
         blocked.claude = "model_unsupported";
       }
-      if (spawnModelForAvailability(model, config.fableAvailable) !== model)
-        blocked.claude = "model_unsupported";
     }
     return resolveAssistantRuntime(config.assistantRuntime, blocked);
   }

@@ -1511,7 +1511,6 @@ export class DiagnosticsService {
         model,
         config.defaultAgentProvider,
         globalModelSetting,
-        config.fableAvailable,
         "default",
         "unknown",
       ),

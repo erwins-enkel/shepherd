@@ -165,10 +165,8 @@ function settings(over: Partial<SettingsPayload> = {}): SettingsPayload {
     usageDowngradeEnabled: false,
     usageDowngradePct: 80,
     usageDowngradeModel: "haiku",
-    fableAvailable: true,
     mythosAvailable: false,
     tuiFullscreen: false,
-    tuiDisableMouse: false,
     reducedPushMode: false,
     docAgentEnabled: false,
     judgeEnabled: false,
@@ -694,21 +692,6 @@ describe("Settings default coding environment", () => {
           ),
         ).toBe(true),
       );
-    });
-
-    it("hides Fable while it is unavailable but keeps a stored one selectable", async () => {
-      mockGetSettings.mockResolvedValue(
-        settings({
-          fableAvailable: false,
-          upnextQuickStarts: { claude: { enabled: true, model: "fable", effort: null } },
-        }),
-      );
-      await mountCodingAgents();
-
-      const values = (engine: string) =>
-        [...(qsModel(engine).element() as HTMLSelectElement).options].map((o) => o.value);
-      expect(values(claude())).toContain("fable");
-      expect(values(claude())).not.toContain("claude-fable-5-2");
     });
   });
 

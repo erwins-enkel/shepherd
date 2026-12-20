@@ -474,7 +474,6 @@
 
   // Bumped by "Discard & new task" to remount the composer blank.
   let newTaskGeneration = $state(0);
-  const newTaskFableAvailable = $derived(settings?.fableAvailable ?? true);
   // Hoisted out of the template (branch-free markup): the global default-effort seed.
   const newTaskDefaultEffort = $derived(settings?.defaultEffort);
   const newTaskDefaultClaudeEffort = $derived(settings?.defaultClaudeEffort);
@@ -501,7 +500,6 @@
     effort: newTaskDefaultEffort,
     claudeEffort: newTaskDefaultClaudeEffort,
     codexEffort: newTaskDefaultCodexEffort,
-    fableAvailable: newTaskFableAvailable,
   });
   // An epic child's session in the Repos dialog (#2622): the live session + its PR state.
   // Read inside the dialog's deriveds, so it tracks the store's reactive fields.
@@ -687,7 +685,6 @@
             defaultClaudeEffort={newTaskDefaultClaudeEffort}
             defaultCodexEffort={newTaskDefaultCodexEffort}
             defaultExecutionEffort={newTaskDefaultExecutionEffort}
-            fableAvailable={newTaskFableAvailable}
             {holdLikely}
             onclose={onnewclose}
             onclone={onnewclone}

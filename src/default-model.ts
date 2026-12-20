@@ -72,29 +72,6 @@ export function drainSpawnModel(setting: string): string | null {
   return setting;
 }
 
-/**
- * Whether a model value selects the Fable family — the floating alias `fable` or
- * any pinned Fable model id (`claude-fable-5-1`). The fable-availability guard
- * keys off the FAMILY, not the literal alias: a pinned id is just as unspawnable
- * as the alias when Fable is globally unavailable.
- */
-export function isFableModel(model: string | null | undefined): boolean {
-  return model === "fable" || (typeof model === "string" && model.startsWith("claude-fable-"));
-}
-
-/**
- * Spawn-time fallback: when fable is globally unavailable, any Fable request
- * (alias or pinned id) runs Opus with 1M context instead. Capability-faithful
- * substitute (fable is for the longest-horizon work; plain opus caps at 200K).
- * Pure — callers do the logging.
- */
-export function spawnModelForAvailability(
-  model: string | null,
-  fableAvailable: boolean,
-): string | null {
-  return isFableModel(model) && !fableAvailable ? "opus[1m]" : model;
-}
-
 /** True when `model` is a valid explicit model alias for `provider`.
  *
  * Codex accepts safe future-looking aliases so Shepherd can work with a newer installed CLI before
@@ -121,18 +98,6 @@ export function modelForProviderOrDefault(
   provider: AgentProvider,
 ): string | null {
   return modelCompatibleWithProvider(model, provider) ? model : null;
-}
-
-/**
- * Normalize a fableAvailable setting value (env string, store string, or boolean)
- * to a boolean, or null if unrecognized. Accepts: true/"true"/"1" → true;
- * false/"false"/"0" → false; anything else → null.
- */
-export function normalizeFableAvailable(value: unknown): boolean | null {
-  if (typeof value === "boolean") return value;
-  if (value === "true" || value === "1") return true;
-  if (value === "false" || value === "0") return false;
-  return null;
 }
 
 /**
@@ -258,14 +223,12 @@ export function normalizeRoleModelToken(value: unknown): string | null {
  *     the alias, clamped to null if it doesn't belong to the chosen provider (stale pairing guard).
  *   - effort → `normalizeEffort(roleEffort)`: "default"/invalid → null (no --effort flag, the role's
  *     natural default), a tier passes through unchanged. Effort is orthogonal to the cli/model pair.
- * fable → opus[1m] substitution (spawnModelForAvailability) applies when fable is unavailable.
  */
 export function resolveRoleEnvironment(
   roleCli: string | null | undefined,
   roleModel: string | null | undefined,
   globalProvider: AgentProvider,
   globalModelSetting: string,
-  fableAvailable: boolean,
   roleEffort: string | null | undefined,
   codexAuthMode: CodexAuthMode = "unknown",
 ): RoleEnvironment {
@@ -273,7 +236,7 @@ export function resolveRoleEnvironment(
   const cli = normalizeRoleCli(roleCli);
   if (cli === null || cli === "inherit") {
     // Clamp the global default too — a codex global default can itself be chatgpt-incompatible.
-    const model = spawnModelForAvailability(drainSpawnModel(globalModelSetting), fableAvailable);
+    const model = drainSpawnModel(globalModelSetting);
     return {
       provider: globalProvider,
       model: codexModelFamily(model)
@@ -286,9 +249,8 @@ export function resolveRoleEnvironment(
   if (token === "default") return { provider: cli, model: null, effort };
   // Clamp: the stored model must belong to the chosen provider, else fall back to its default.
   if (!modelCompatibleWithProvider(token, cli)) return { provider: cli, model: null, effort };
-  const model = spawnModelForAvailability(token, fableAvailable);
   // Auth-aware clamp: a codex model rejected by a ChatGPT-account login falls back to its default.
-  return { provider: cli, model: clampCodexModelForAuth(model, cli, codexAuthMode), effort };
+  return { provider: cli, model: clampCodexModelForAuth(token, cli, codexAuthMode), effort };
 }
 
 /** Args for {@link resolveRoleEnvWithAuth} — the per-role setting triple plus the global fallback. */
@@ -297,7 +259,6 @@ export interface RoleEnvArgs {
   roleModel: string | null | undefined;
   globalProvider: AgentProvider;
   globalModelSetting: string;
-  fableAvailable: boolean;
   roleEffort: string | null | undefined;
 }
 
@@ -313,7 +274,6 @@ export function resolveRoleEnvWithAuth(
     args.roleModel,
     args.globalProvider,
     args.globalModelSetting,
-    args.fableAvailable,
     args.roleEffort,
     readAuth(),
   );

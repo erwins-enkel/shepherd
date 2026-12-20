@@ -53,7 +53,6 @@ let savedOperatorLanguage: typeof config.operatorLanguage;
 let savedAuthApiKeyHelperPath: string | null;
 let savedHome: string | undefined;
 let savedTuiFullscreen: boolean;
-let savedTuiDisableMouse: boolean;
 let savedUsageDowngrade: {
   enabled: boolean;
   pct: number;
@@ -91,7 +90,6 @@ beforeEach(() => {
   savedOperatorLanguage = config.operatorLanguage;
   savedAuthApiKeyHelperPath = config.authApiKeyHelperPath;
   savedTuiFullscreen = config.tuiFullscreen;
-  savedTuiDisableMouse = config.tuiDisableMouse;
   savedUsageDowngrade = {
     enabled: config.usageDowngradeEnabled,
     pct: config.usageDowngradePct,
@@ -130,7 +128,6 @@ afterEach(() => {
   config.operatorLanguage = savedOperatorLanguage;
   config.authApiKeyHelperPath = savedAuthApiKeyHelperPath;
   config.tuiFullscreen = savedTuiFullscreen;
-  config.tuiDisableMouse = savedTuiDisableMouse;
   config.usageDowngradeEnabled = savedUsageDowngrade.enabled;
   config.usageDowngradePct = savedUsageDowngrade.pct;
   config.usageDowngradeModel = savedUsageDowngrade.model;
@@ -1371,38 +1368,17 @@ test("PUT /api/settings rejects a non-boolean tuiFullscreen", async () => {
   expect(res.status).toBe(400);
 });
 
-// ── tuiDisableMouse ───────────────────────────────────────────────────────────
+// ── removed settings ─────────────────────────────────────────────────────────
 
-test("GET /api/settings includes tuiDisableMouse (default false)", async () => {
-  config.tuiDisableMouse = false;
+test("PUT /api/settings rejects the removed fableAvailable / tuiDisableMouse keys", async () => {
   const { app } = harness();
-  const res = await app.fetch(new Request("http://x/api/settings"));
-  expect(res.status).toBe(200);
-  const body = await res.json();
-  expect(body.tuiDisableMouse).toBe(false);
-});
-
-test('PUT /api/settings toggles tuiDisableMouse, persists ("1"/"0"), leaves repoRoot intact', async () => {
-  config.repoRoot = tmp;
-  config.tuiDisableMouse = false;
-  const { app, store } = harness();
-  const res = await put(app, { tuiDisableMouse: true });
-  expect(res.status).toBe(200);
-  expect((await res.json()).tuiDisableMouse).toBe(true);
-  expect(config.tuiDisableMouse).toBe(true); // live
-  expect(store.getSetting("tuiDisableMouse")).toBe("1"); // persisted as "1"/"0"
-  expect(config.repoRoot).toBe(tmp); // a tuiDisableMouse patch must not touch the repo root
-  // reflected by GET, and toggling back persists "0"
+  for (const body of [{ fableAvailable: false }, { tuiDisableMouse: true }]) {
+    const res = await put(app, body);
+    expect(res.status).toBe(400);
+  }
   const got = await (await app.fetch(new Request("http://x/api/settings"))).json();
-  expect(got.tuiDisableMouse).toBe(true);
-  await put(app, { tuiDisableMouse: false });
-  expect(store.getSetting("tuiDisableMouse")).toBe("0");
-});
-
-test("PUT /api/settings rejects a non-boolean tuiDisableMouse", async () => {
-  const { app } = harness();
-  const res = await put(app, { tuiDisableMouse: "yes" });
-  expect(res.status).toBe(400);
+  expect(got).not.toHaveProperty("fableAvailable");
+  expect(got).not.toHaveProperty("tuiDisableMouse");
 });
 
 // ── operatorLanguage ─────────────────────────────────────────────────────────

@@ -64,7 +64,7 @@ private struct IOSContinueWithFields: View {
             }.frame(minHeight: 44).accessibilityIdentifier("continue.provider")
             Picker(L.t("newtask_model_label"), selection: $actions.model) {
                 ForEach(["default"] + ComposeRunConfig.pickerModels(actions.provider, current: actions.model,
-                    fableAvailable: defaults.fableAvailable, mythosAvailable: defaults.mythosAvailable), id: \.self) { model in
+                    mythosAvailable: defaults.mythosAvailable), id: \.self) { model in
                     Text(verbatim: ModelGuidance.optionLabel(provider: actions.provider, model: model)).tag(model)
                 }
             }.frame(minHeight: 44).accessibilityIdentifier("continue.model")

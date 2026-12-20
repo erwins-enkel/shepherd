@@ -12,7 +12,7 @@ afterEach(() => {
 describe("account-gated Mythos", () => {
   it("is hidden and unavailable until the logged-in account has it", () => {
     expect(pickerModels("claude")).not.toContain(MYTHOS);
-    expect(modelAvailableForProvider("claude", MYTHOS, true)).toBe(false);
+    expect(modelAvailableForProvider("claude", MYTHOS)).toBe(false);
     // Every other Claude model is untouched by the gate.
     expect(pickerModels("claude")).toContain("claude-fable-5-2");
   });
@@ -20,7 +20,7 @@ describe("account-gated Mythos", () => {
   it("is listed first and available when the account has it", () => {
     accountModels.mythosAvailable = true;
     expect(pickerModels("claude")[0]).toBe(MYTHOS);
-    expect(modelAvailableForProvider("claude", MYTHOS, true)).toBe(true);
+    expect(modelAvailableForProvider("claude", MYTHOS)).toBe(true);
   });
 
   it("keeps a saved Mythos value visible so the select never goes blank", () => {
@@ -45,7 +45,7 @@ describe("retired 5.1 pins", () => {
     accountModels.mythosAvailable = true;
     for (const model of RETIRED) {
       expect(pickerModels("claude", model)).toContain(model);
-      expect(modelAvailableForProvider("claude", model, true)).toBe(true);
+      expect(modelAvailableForProvider("claude", model)).toBe(true);
     }
     // Only the current one comes back, not its retired sibling.
     expect(pickerModels("claude", "claude-fable-5-1")).not.toContain("claude-mythos-5-1");
@@ -61,7 +61,7 @@ describe("Codex models", () => {
     ]);
     for (const model of ["gpt-6.1-sol", "gpt-6-astra", "gpt-5.6-sol"]) {
       expect(pickerModels("codex", model)).toContain(model);
-      expect(modelAvailableForProvider("codex", model, false)).toBe(true);
+      expect(modelAvailableForProvider("codex", model)).toBe(true);
     }
   });
 });

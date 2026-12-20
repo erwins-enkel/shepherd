@@ -205,9 +205,7 @@ function sessionRows(ctx: SessionRowsCtx): string[][] {
     [m.settings_usage_downgrade_enabled_label(), m.settings_usage_downgrade_hint()],
     [m.settings_usage_downgrade_pct_label(), m.settings_usage_downgrade_pct_hint()],
     [m.settings_usage_downgrade_model_label(), m.settings_usage_downgrade_model_hint()],
-    [m.settings_fable_available_label(), m.settings_fable_available_hint()],
     [m.settings_tui_fullscreen_label(), m.settings_tui_fullscreen_hint()],
-    [m.settings_tui_disable_mouse_label(), m.settings_tui_disable_mouse_hint()],
     ...promptExperimentSearchRows(),
   ];
 }

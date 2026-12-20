@@ -15,9 +15,6 @@ import {
   normalizeRoleCli,
   normalizeRoleModelToken,
   drainSpawnModel,
-  spawnModelForAvailability,
-  isFableModel,
-  normalizeFableAvailable,
   modelCompatibleWithProvider,
   modelForProviderOrDefault,
   resolveProviderDefaultModelSetting,
@@ -72,9 +69,9 @@ describe("normalizeDefaultCodexModelSetting", () => {
       expect(CODEX_MODELS.slice(0, 3)).toEqual(["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.2-astra"]);
       expect(normalizeDefaultCodexModelSetting(model)).toBe(model);
       expect(normalizeRepoDefaultModelSetting(model)).toBe(model);
-      expect(
-        resolveRoleEnvironment("codex", model, "codex", "gpt-5.6-sol", true, "ultra"),
-      ).toMatchObject({ provider: "codex", model, effort: "ultra" });
+      expect(resolveRoleEnvironment("codex", model, "codex", "gpt-5.6-sol", "ultra")).toMatchObject(
+        { provider: "codex", model, effort: "ultra" },
+      );
     },
   );
 
@@ -296,24 +293,20 @@ describe("resolveRoleEnvironment", () => {
   // cli "inherit" follows the global provider + model; with the shipped "auto" global model this is
   // the provider default (null = no --model) — i.e. today's critic/planner/doc-agent behavior.
   test("cli 'inherit' + global 'auto' → global provider, null model", () => {
-    expect(resolveRoleEnvironment("inherit", "default", "claude", "auto", true, "default")).toEqual(
-      {
-        provider: "claude",
-        model: null,
-        effort: null,
-      },
-    );
+    expect(resolveRoleEnvironment("inherit", "default", "claude", "auto", "default")).toEqual({
+      provider: "claude",
+      model: null,
+      effort: null,
+    });
   });
 
   test("cli 'inherit' follows the global provider AND model", () => {
-    expect(resolveRoleEnvironment("inherit", "default", "claude", "opus", true, "default")).toEqual(
-      {
-        provider: "claude",
-        model: "opus",
-        effort: null,
-      },
-    );
-    expect(resolveRoleEnvironment("inherit", "default", "codex", "auto", true, "default")).toEqual({
+    expect(resolveRoleEnvironment("inherit", "default", "claude", "opus", "default")).toEqual({
+      provider: "claude",
+      model: "opus",
+      effort: null,
+    });
+    expect(resolveRoleEnvironment("inherit", "default", "codex", "auto", "default")).toEqual({
       provider: "codex",
       model: null,
       effort: null,
@@ -321,12 +314,12 @@ describe("resolveRoleEnvironment", () => {
   });
 
   test("explicit cli + model wins over the global default", () => {
-    expect(resolveRoleEnvironment("claude", "haiku", "claude", "opus", true, "default")).toEqual({
+    expect(resolveRoleEnvironment("claude", "haiku", "claude", "opus", "default")).toEqual({
       provider: "claude",
       model: "haiku",
       effort: null,
     });
-    expect(resolveRoleEnvironment("codex", "gpt-5.5", "claude", "opus", true, "default")).toEqual({
+    expect(resolveRoleEnvironment("codex", "gpt-5.5", "claude", "opus", "default")).toEqual({
       provider: "codex",
       model: "gpt-5.5",
       effort: null,
@@ -334,7 +327,7 @@ describe("resolveRoleEnvironment", () => {
   });
 
   test("explicit cli + 'default' model → null (provider default)", () => {
-    expect(resolveRoleEnvironment("codex", "default", "claude", "opus", true, "default")).toEqual({
+    expect(resolveRoleEnvironment("codex", "default", "claude", "opus", "default")).toEqual({
       provider: "codex",
       model: null,
       effort: null,
@@ -343,7 +336,7 @@ describe("resolveRoleEnvironment", () => {
 
   test("clamp: a model not in the chosen provider's list → null (provider default)", () => {
     // opus is a Claude alias, not a Codex one → clamped away when cli is codex.
-    expect(resolveRoleEnvironment("codex", "opus", "claude", "auto", true, "default")).toEqual({
+    expect(resolveRoleEnvironment("codex", "opus", "claude", "auto", "default")).toEqual({
       provider: "codex",
       model: null,
       effort: null,
@@ -351,35 +344,14 @@ describe("resolveRoleEnvironment", () => {
   });
 
   test("unset / invalid cli defers to the global", () => {
-    expect(resolveRoleEnvironment(null, "haiku", "claude", "sonnet", true, "default")).toEqual({
+    expect(resolveRoleEnvironment(null, "haiku", "claude", "sonnet", "default")).toEqual({
       provider: "claude",
       model: "sonnet",
       effort: null,
     });
-    expect(resolveRoleEnvironment("gpt", "haiku", "claude", "sonnet", true, "default")).toEqual({
+    expect(resolveRoleEnvironment("gpt", "haiku", "claude", "sonnet", "default")).toEqual({
       provider: "claude",
       model: "sonnet",
-      effort: null,
-    });
-  });
-
-  test("fable substitution applies at the role layer when unavailable", () => {
-    expect(resolveRoleEnvironment("claude", "fable", "claude", "auto", false, "default")).toEqual({
-      provider: "claude",
-      model: "opus[1m]",
-      effort: null,
-    });
-    expect(resolveRoleEnvironment("claude", "fable", "claude", "auto", true, "default")).toEqual({
-      provider: "claude",
-      model: "fable",
-      effort: null,
-    });
-    // inherited fable from the global default also substitutes
-    expect(
-      resolveRoleEnvironment("inherit", "default", "claude", "fable", false, "default"),
-    ).toEqual({
-      provider: "claude",
-      model: "opus[1m]",
       effort: null,
     });
   });
@@ -388,7 +360,7 @@ describe("resolveRoleEnvironment", () => {
   // the "inherit" branch (cli inherit/unrecognized → global provider+model) and the explicit
   // branch (cli is a concrete provider) — the effort resolution is orthogonal to the cli branch.
   test("roleEffort resolves to the tier on the inherit branch", () => {
-    expect(resolveRoleEnvironment("inherit", "default", "claude", "auto", true, "high")).toEqual({
+    expect(resolveRoleEnvironment("inherit", "default", "claude", "auto", "high")).toEqual({
       provider: "claude",
       model: null,
       effort: "high",
@@ -396,7 +368,7 @@ describe("resolveRoleEnvironment", () => {
   });
 
   test("roleEffort resolves to the tier on the explicit branch", () => {
-    expect(resolveRoleEnvironment("claude", "haiku", "claude", "opus", true, "xhigh")).toEqual({
+    expect(resolveRoleEnvironment("claude", "haiku", "claude", "opus", "xhigh")).toEqual({
       provider: "claude",
       model: "haiku",
       effort: "xhigh",
@@ -405,82 +377,22 @@ describe("resolveRoleEnvironment", () => {
 
   test('roleEffort "default" → null effort on both branches', () => {
     expect(
-      resolveRoleEnvironment("inherit", "default", "claude", "auto", true, "default").effort,
+      resolveRoleEnvironment("inherit", "default", "claude", "auto", "default").effort,
     ).toBeNull();
     expect(
-      resolveRoleEnvironment("claude", "haiku", "claude", "opus", true, "default").effort,
+      resolveRoleEnvironment("claude", "haiku", "claude", "opus", "default").effort,
     ).toBeNull();
   });
 
   test("roleEffort junk/unset → null effort on both branches", () => {
     expect(
-      resolveRoleEnvironment("inherit", "default", "claude", "auto", true, "bogus").effort,
+      resolveRoleEnvironment("inherit", "default", "claude", "auto", "bogus").effort,
     ).toBeNull();
     expect(
-      resolveRoleEnvironment("claude", "haiku", "claude", "opus", true, undefined).effort,
+      resolveRoleEnvironment("claude", "haiku", "claude", "opus", undefined).effort,
     ).toBeNull();
-    expect(
-      resolveRoleEnvironment("claude", "haiku", "claude", "opus", true, null).effort,
-    ).toBeNull();
+    expect(resolveRoleEnvironment("claude", "haiku", "claude", "opus", null).effort).toBeNull();
   });
-});
-
-describe("spawnModelForAvailability", () => {
-  test("fable unavailable → opus[1m]", () => {
-    expect(spawnModelForAvailability("fable", false)).toBe("opus[1m]");
-  });
-
-  test("fable available → fable", () => {
-    expect(spawnModelForAvailability("fable", true)).toBe("fable");
-  });
-
-  test("non-fable model unaffected when unavailable", () => {
-    expect(spawnModelForAvailability("opus", false)).toBe("opus");
-  });
-
-  test("null model unaffected when unavailable", () => {
-    expect(spawnModelForAvailability(null, false)).toBeNull();
-  });
-
-  test("opus[1m] unaffected when fable unavailable", () => {
-    expect(spawnModelForAvailability("opus[1m]", false)).toBe("opus[1m]");
-  });
-
-  test("a PINNED fable id reroutes exactly like the alias", () => {
-    // The guard keys off the family: a deliberately pinned Fable is just as
-    // unspawnable as the alias while Fable is globally unavailable.
-    expect(spawnModelForAvailability("claude-fable-5-1", false)).toBe("opus[1m]");
-    expect(spawnModelForAvailability("claude-fable-5-1", true)).toBe("claude-fable-5-1");
-    expect(spawnModelForAvailability("claude-fable-5-2", false)).toBe("opus[1m]");
-    expect(spawnModelForAvailability("claude-fable-5-2", true)).toBe("claude-fable-5-2");
-  });
-});
-
-describe("isFableModel", () => {
-  test("matches the floating alias and pinned Fable ids", () => {
-    expect(isFableModel("fable")).toBe(true);
-    expect(isFableModel("claude-fable-5-1")).toBe(true);
-    expect(isFableModel("claude-fable-5-2")).toBe(true);
-  });
-
-  test("does not match other tiers, null or undefined", () => {
-    expect(isFableModel("opus")).toBe(false);
-    expect(isFableModel("claude-opus-5")).toBe(false);
-    expect(isFableModel(null)).toBe(false);
-    expect(isFableModel(undefined)).toBe(false);
-  });
-});
-
-describe("normalizeFableAvailable", () => {
-  test("true → true", () => expect(normalizeFableAvailable(true)).toBe(true));
-  test('"true" → true', () => expect(normalizeFableAvailable("true")).toBe(true));
-  test('"1" → true', () => expect(normalizeFableAvailable("1")).toBe(true));
-  test("false → false", () => expect(normalizeFableAvailable(false)).toBe(false));
-  test('"false" → false', () => expect(normalizeFableAvailable("false")).toBe(false));
-  test('"0" → false', () => expect(normalizeFableAvailable("0")).toBe(false));
-  test('"nonsense" → null', () => expect(normalizeFableAvailable("nonsense")).toBeNull());
-  test("undefined → null", () => expect(normalizeFableAvailable(undefined)).toBeNull());
-  test("42 → null", () => expect(normalizeFableAvailable(42)).toBeNull());
 });
 
 describe("clampCodexModelForAuth", () => {
@@ -514,21 +426,21 @@ describe("resolveRoleEnvironment codexAuthMode clamp", () => {
 
   test("explicit codex role + blocklisted model under chatgpt → model null", () => {
     expect(
-      resolveRoleEnvironment("codex", blocked, "claude", "opus", true, "default", "chatgpt"),
+      resolveRoleEnvironment("codex", blocked, "claude", "opus", "default", "chatgpt"),
     ).toEqual({ provider: "codex", model: null, effort: null });
   });
   test("same config under apikey → model unchanged", () => {
-    expect(
-      resolveRoleEnvironment("codex", blocked, "claude", "opus", true, "default", "apikey"),
-    ).toEqual({ provider: "codex", model: blocked, effort: null });
+    expect(resolveRoleEnvironment("codex", blocked, "claude", "opus", "default", "apikey")).toEqual(
+      { provider: "codex", model: blocked, effort: null },
+    );
   });
   test("inherit/global branch also clamps a codex global default", () => {
     expect(
-      resolveRoleEnvironment("inherit", "default", "codex", blocked, true, "default", "chatgpt"),
+      resolveRoleEnvironment("inherit", "default", "codex", blocked, "default", "chatgpt"),
     ).toEqual({ provider: "codex", model: null, effort: null });
   });
   test("omitted authMode defaults to unknown → no clamp (backward-compatible)", () => {
-    expect(resolveRoleEnvironment("codex", blocked, "claude", "opus", true, "default")).toEqual({
+    expect(resolveRoleEnvironment("codex", blocked, "claude", "opus", "default")).toEqual({
       provider: "codex",
       model: blocked,
       effort: null,
@@ -562,7 +474,6 @@ describe("resolveRoleEnvWithAuth (real reader→resolver seam)", () => {
           roleModel: blocked,
           globalProvider: "claude",
           globalModelSetting: "opus",
-          fableAvailable: true,
           roleEffort: "low",
         },
         () => readCodexAuthMode(dir),
@@ -578,7 +489,6 @@ describe("resolveRoleEnvWithAuth (real reader→resolver seam)", () => {
           roleModel: blocked,
           globalProvider: "claude",
           globalModelSetting: "opus",
-          fableAvailable: true,
           roleEffort: "low",
         },
         () => "apikey",
@@ -590,7 +500,7 @@ describe("resolveRoleEnvWithAuth (real reader→resolver seam)", () => {
 test("Codex role environments preserve explicit and inherited ultra", () => {
   for (const cli of ["codex", "inherit"]) {
     expect(
-      resolveRoleEnvironment(cli, "gpt-6-astra", "codex", "gpt-5.6-sol", true, "ultra"),
+      resolveRoleEnvironment(cli, "gpt-6-astra", "codex", "gpt-5.6-sol", "ultra"),
     ).toMatchObject({ provider: "codex", effort: "ultra" });
   }
 });
@@ -601,6 +511,6 @@ test.each(["sol", "astra", "terra", "luna"])(
     const model = `codex-latest-${family}`;
     expect(normalizeDefaultCodexModelSetting(model)).toBe(model);
     expect(normalizeRepoDefaultModelSetting(model)).toBe(model);
-    expect(resolveRoleEnvironment("inherit", null, "codex", model, true, null).model).toBeNull();
+    expect(resolveRoleEnvironment("inherit", null, "codex", model, null).model).toBeNull();
   },
 );

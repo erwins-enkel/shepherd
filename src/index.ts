@@ -304,11 +304,9 @@ import {
   modelForProviderOrDefault,
   resolvePersistedDefaultCodexModel,
   normalizeDefaultModelSetting,
-  normalizeFableAvailable,
   normalizeRoleCli,
   normalizeRoleModelToken,
   resolveRoleEnvWithAuth,
-  spawnModelForAvailability,
   CHATGPT_INCOMPATIBLE_CODEX_MODELS,
   type RoleEnvironment,
 } from "./default-model";
@@ -622,18 +620,10 @@ if (savedProvider !== null) {
 // would silently become the operator's permanent default. "" (the cleared marker, since the
 // settings store has no delete) normalizes to null, i.e. no failover.
 config.providerFailoverFrom = normalizeAgentProvider(store.getSetting(PROVIDER_FAILOVER_FROM_KEY));
-// a UI-set fableAvailable flag (persisted) overrides the env seed; absent or unrecognised → keep default.
-const savedFa = store.getSetting("fableAvailable");
-if (savedFa !== null) {
-  const v = normalizeFableAvailable(savedFa);
-  if (v !== null) config.fableAvailable = v;
-}
 // a UI-chosen fullscreen-renderer opt-in (persisted) overrides the env default; absent → keep
 // the config default (off). Stored as "1"/"0".
 const savedTuiFs = store.getSetting("tuiFullscreen");
 if (savedTuiFs !== null) config.tuiFullscreen = savedTuiFs === "1";
-const savedTuiMouse = store.getSetting("tuiDisableMouse");
-if (savedTuiMouse !== null) config.tuiDisableMouse = savedTuiMouse === "1";
 // Judge (#2369): a UI-set enable flag and daily ceiling (persisted) override the env seed. The env
 // var seeds a FRESH DB only, matching every other persisted role knob — so flipping the toggle off
 // in Settings stays off across restarts even with SHEPHERD_JUDGE=1 still exported.
@@ -1092,10 +1082,7 @@ function usageDowngradeModel(): string | null {
     })
   )
     return null;
-  return spawnModelForAvailability(
-    drainSpawnModel(config.usageDowngradeModel),
-    config.fableAvailable,
-  );
+  return drainSpawnModel(config.usageDowngradeModel);
 }
 
 // Resolve a per-role spawn ENVIRONMENT (CLI + model) from its persisted cli/model pair, then fold
@@ -1112,7 +1099,6 @@ function roleEnv(cli: string, model: string, effort: string): RoleEnvironment {
       roleModel: model,
       globalProvider: config.defaultAgentProvider,
       globalModelSetting,
-      fableAvailable: config.fableAvailable,
       roleEffort: effort,
     },
     readCodexAuthMode,

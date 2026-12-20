@@ -112,10 +112,10 @@ public enum RepoSettingsForm {
         modelFits(stored, provider: provider) ? stored : inherit
     }
 
-    public static func modelOptions(shown: String, provider: AgentProvider, fableAvailable: Bool,
+    public static func modelOptions(shown: String, provider: AgentProvider,
                                     mythosAvailable: Bool) -> [String] {
         [inherit, "auto", "default"] + ComposeRunConfig.pickerModels(
-            provider, current: shown, fableAvailable: fableAvailable, mythosAvailable: mythosAvailable)
+            provider, current: shown, mythosAvailable: mythosAvailable)
     }
 
     public static func shownEffort(_ stored: String, provider: AgentProvider) -> String {

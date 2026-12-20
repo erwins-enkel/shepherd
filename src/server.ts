@@ -736,7 +736,6 @@ import {
   normalizeDefaultCodexModelSetting,
   clampCodexModelForAuth,
   normalizeDefaultModelSetting,
-  normalizeFableAvailable,
   normalizeRepoDefaultModelSetting,
   drainSpawnModel,
   resolveProviderDefaultModelSetting,
@@ -13402,13 +13401,10 @@ async function handleSettings({ req, parts, deps }: Ctx): Promise<Response | nul
       usageDowngradeEnabled: config.usageDowngradeEnabled,
       usageDowngradePct: config.usageDowngradePct,
       usageDowngradeModel: config.usageDowngradeModel,
-      // global fable availability flag; false = fable spawns reroute to opus[1m].
-      fableAvailable: config.fableAvailable,
       // read-only: the logged-in Claude account can spawn Claude Mythos (pickers hide it otherwise).
       mythosAvailable: mythosAvailable(deps),
-      // TUI renderer opt-in (research preview) + mouse-capture disable; apply to new/resumed sessions.
+      // TUI renderer opt-in (research preview); applies to new/resumed sessions.
       tuiFullscreen: config.tuiFullscreen,
-      tuiDisableMouse: config.tuiDisableMouse,
       // doc-agent soak flags (read-only; env-driven; no PUT patch).
       docAgentEnabled: config.docAgentEnabled,
       docAgentAct: config.docAgentAct,
@@ -13508,14 +13504,12 @@ const SETTING_PATCHES: [
   ["usageDowngradeEnabled", putUsageDowngradeEnabled],
   ["usageDowngradePct", putUsageDowngradePct],
   ["usageDowngradeModel", putUsageDowngradeModel],
-  ["fableAvailable", putFableAvailable],
   ["judgeEnabled", putJudgeEnabled],
   ["judgeDailyUsd", putJudgeDailyUsd],
   ["blockJudgeMode", putBlockJudgeMode],
   ["upNextReadiness", putUpNextReadiness],
   ["promptExperiments", putPromptExperiment],
   ["tuiFullscreen", putTuiFullscreen],
-  ["tuiDisableMouse", putTuiDisableMouse],
   ["machinePlatformOrder", putMachinePlatformOrder],
   ["houseStack", putHouseStack],
   ["issueFilter", putIssueFilter],
@@ -14103,14 +14097,6 @@ function putUsageDowngradeModel(value: unknown, deps: Ctx["deps"]): Response {
   return json({ usageDowngradeModel: config.usageDowngradeModel });
 }
 
-function putFableAvailable(value: unknown, deps: Ctx["deps"]): Response {
-  const v = normalizeFableAvailable(value);
-  if (v === null) return json({ error: "fableAvailable must be a boolean" }, 400);
-  config.fableAvailable = v; // live: next spawn picks it up
-  deps.store.setSetting("fableAvailable", String(v)); // persist across restarts
-  return json({ fableAvailable: config.fableAvailable });
-}
-
 function putTuiFullscreen(value: unknown, deps: Ctx["deps"]): Response {
   if (typeof value !== "boolean") {
     return json({ error: "tuiFullscreen must be a boolean" }, 400);
@@ -14118,15 +14104,6 @@ function putTuiFullscreen(value: unknown, deps: Ctx["deps"]): Response {
   config.tuiFullscreen = value; // live: next spawn/resume picks it up (renderer is fixed at process start)
   deps.store.setSetting("tuiFullscreen", value ? "1" : "0"); // persist
   return json({ tuiFullscreen: config.tuiFullscreen });
-}
-
-function putTuiDisableMouse(value: unknown, deps: Ctx["deps"]): Response {
-  if (typeof value !== "boolean") {
-    return json({ error: "tuiDisableMouse must be a boolean" }, 400);
-  }
-  config.tuiDisableMouse = value; // live: next spawn/resume picks it up
-  deps.store.setSetting("tuiDisableMouse", value ? "1" : "0"); // persist
-  return json({ tuiDisableMouse: config.tuiDisableMouse });
 }
 
 function putRepoRoot(value: unknown, deps: Ctx["deps"]): Response {

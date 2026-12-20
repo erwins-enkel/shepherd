@@ -59,6 +59,25 @@ Deps for root, `ui/` and `extension/` install themselves — the `ensure-deps.sh
 cover `docs-site/` or `site/`: run `bun install` there by hand before building or checking
 either.
 
+## Before you stop
+
+- Run `bash scripts/check.sh` and fix every failure before you stop. _Why:_ it is this repo's
+  gate; in unattended sessions Shepherd's stop gate runs the same command and blocks the stop
+  while it is red.
+
+## What the guardrails can't catch
+
+- **Fail closed.** Render error/unreachable paths as explicit failures; never let a swallowed
+  error, empty result, or zero count masquerade as success. A swallowed-error lint rule catches
+  only empty `catch {}` / `.catch(() => {})`; every other swallow is on you. _Why:_ a failure
+  that reads as success raises no alarm until something breaks.
+- **Single source of truth.** Derive counts, totals, and dimensions from the data (array length,
+  column count) — never hardcode a magic number. _Why:_ a hardcoded number drifts silently when
+  the data changes, and no check fails.
+- **Keep names and comments honest.** When you change a function's behavior, update its name,
+  doc comment, and inline comments to match. _Why:_ the next agent trusts a stale comment over
+  the code and builds on the wrong behavior.
+
 ## Always work in a worktree
 
 The main checkout stays on a clean `main`: never edit, commit, build or test there. Every task

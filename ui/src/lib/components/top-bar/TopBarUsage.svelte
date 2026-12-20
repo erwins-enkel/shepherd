@@ -28,6 +28,7 @@
     heldCount,
     hotter,
     compact,
+    fold = false,
     open,
     onToggle,
     gaugeWrap = $bindable(null),
@@ -50,6 +51,9 @@
     hotter: Gauge | null;
     /** Measured overflow: the held segment shrinks to the hourglass and count. */
     compact: boolean;
+    /** Measured fold tier: the touch trigger drops its window/model label (5H, FABLE) and keeps
+     *  provider tag, bar and percentage; the aria-label still names the window. */
+    fold?: boolean;
     open: boolean;
     onToggle: () => void;
     gaugeWrap: HTMLElement | null;
@@ -116,7 +120,7 @@
          only signal, or a per-model bar when Fable is the only signal); tap for the
          full breakdown. The collapsed button carries an alert state while extra
          credits are being spent. -->
-    <div class="gauge-wrap" bind:this={gaugeWrap}>
+    <div class={["gauge-wrap", { fold }]} bind:this={gaugeWrap}>
       {#if activeCompactUsageView.mode === "limits" && activeHotGauge}
         <button
           class="gauge gauge-btn"
@@ -165,7 +169,7 @@
           {@render heldSegment(!compact)}
           {#if compactUsageRotating}<span class="g-provider micro">{activeProviderShort}</span>{/if}
           {#if activeCompactUsageView.mode === "credit"}
-            <span class="g-label micro">CR</span>
+            <span class="g-label g-cr micro">CR</span>
             <span class="g-bar">
               <span class="g-fill" style="transform:scaleX({creditFill});background:{creditColor}"
               ></span>
@@ -394,6 +398,11 @@
   /* Touch: a single collapsed gauge rendered as a tappable button. */
   .gauge-wrap {
     position: relative;
+  }
+  /* Fold tier: the window/model name goes, the bar and % stay. The credit gauge's CR is its only
+     identifier, so it stays. */
+  .gauge-wrap.fold .g-label:not(.g-cr) {
+    display: none;
   }
   .gauge-btn {
     background: transparent;

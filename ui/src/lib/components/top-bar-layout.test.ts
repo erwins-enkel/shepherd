@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { badgeCount, usageTextWidthKey, type ChromeState } from "./top-bar-layout";
+import { badgeCount, fitLevel, usageTextWidthKey, type ChromeState } from "./top-bar-layout";
 import type { CompactUsageView, Gauge } from "./usage-gauges";
 
 // NOTE: compaction is no longer count-based for ANY mode — it's measurement-driven at
@@ -125,5 +125,36 @@ describe("usageTextWidthKey — the measure effect's usage-text width signal", (
     expect(usageTextWidthKey(tokens(950), "", NOW)).not.toBe(
       usageTextWidthKey(tokens(null), "", NOW),
     );
+  });
+});
+
+describe("fitLevel — compaction ladder over cached widths", () => {
+  it("measures full first when nothing is cached", () => {
+    expect(fitLevel([], 800)).toEqual({ measure: 0 });
+    expect(fitLevel([0, 0, 0], 800)).toEqual({ measure: 0 });
+  });
+  it("keeps full labels when the full width fits", () => {
+    expect(fitLevel([800], 800)).toEqual({ level: 0 });
+  });
+  it("allows 1px of sub-pixel slack", () => {
+    expect(fitLevel([801], 800)).toEqual({ level: 0 });
+    expect(fitLevel([802], 800)).toEqual({ measure: 1 });
+  });
+  it("asks for the next level's width once the previous overflows", () => {
+    expect(fitLevel([900], 800)).toEqual({ measure: 1 });
+    expect(fitLevel([900, 850], 800)).toEqual({ measure: 2 });
+  });
+  it("picks the first fitting level", () => {
+    expect(fitLevel([900, 790], 800)).toEqual({ level: 1 });
+    expect(fitLevel([900, 850, 780], 800)).toEqual({ level: 2 });
+  });
+  it("falls to squeeze when every measured level overflows, without measuring it", () => {
+    expect(fitLevel([900, 850, 820], 800)).toEqual({ level: 3 });
+  });
+  it("a resize wider re-decides from the cache alone", () => {
+    const widths = [900, 850, 820];
+    expect(fitLevel(widths, 800)).toEqual({ level: 3 });
+    expect(fitLevel(widths, 860)).toEqual({ level: 1 });
+    expect(fitLevel(widths, 1000)).toEqual({ level: 0 });
   });
 });

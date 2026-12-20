@@ -6,8 +6,8 @@
 // MEASUREMENT in TopBar.svelte (measureFull + decideFromCache), which this pure layer
 // can't do (it has no pixel widths). Mobile WRAPS instead, via the component's `mobile`
 // flag. This module therefore only derives the layout mode and the content-change signals
-// the measure-effect tracks (badge count, usage-text width key). A second measured tier folds the
-// attention badges into the gear menu when even the icon-only bar overflows (narrow fold).
+// the measure-effect tracks (badge count, usage-text width key), plus `fitLevel`, the pure
+// decision over the measured widths of each compaction level (see `FitLevel`).
 
 import { m } from "#lib/paraglide/messages.js";
 import { formatTokenLabel } from "#lib/format.js";
@@ -26,6 +26,28 @@ export interface ChromeState {
   /** held tasks; >0 renders the held badge (added async via the held:changed WS event,
    *  so it MUST be a counted input or the measure effect won't re-fire on its arrival) */
   held: number;
+}
+
+/** Compaction ladder for the non-mobile bar, one step per measured overflow:
+ *  0 full labels · 1 icon-only (labels + tallies collapse) · 2 fold (attention badges into the
+ *  gear, tighter gaps, usage window label dropped) · 3 squeeze (inline usage trigger hidden). */
+export type FitLevel = 0 | 1 | 2 | 3;
+const MAX_FIT_LEVEL: FitLevel = 3;
+
+/** Pick the least-compact level whose cached content width fits `clientWidth`, given the
+ *  cached `widths[level]` (0 = not measured yet). Returns `{ measure: n }` when level `n` must be
+ *  rendered and measured before deciding. 1px slack absorbs sub-pixel layout rounding. The last
+ *  level is the floor: it is chosen when every earlier one overflows, measured or not. */
+export function fitLevel(
+  widths: readonly number[],
+  clientWidth: number,
+): { level: FitLevel } | { measure: FitLevel } {
+  for (let n = 0; n < MAX_FIT_LEVEL; n++) {
+    const w = widths[n] ?? 0;
+    if (w === 0) return { measure: n as FitLevel };
+    if (w <= clientWidth + 1) return { level: n as FitLevel };
+  }
+  return { level: MAX_FIT_LEVEL };
 }
 
 /** Derive the layout mode from the bar's mobile/touch flags. */

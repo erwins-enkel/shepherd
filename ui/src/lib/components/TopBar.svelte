@@ -113,6 +113,7 @@
     pluginItems = [],
     onpluginitem,
     oncommandbar,
+    onherdflow,
     onmanageplugins,
     settingsChordAllowed = () => true,
     assistant = null,
@@ -196,6 +197,9 @@
     onpluginitem?: (id: string) => void;
     /** Opens the command bar (search-pill click). */
     oncommandbar?: () => void;
+    /** Opens the experimental Herd flow view — a Menu-sheet row on the phone (the desktop's way
+     *  in is the ActionBar's Flow button). Absent while there are no sessions. */
+    onherdflow?: () => void;
     /** Opens Settings → Plugins (the gear menu's "manage" affordance). */
     onmanageplugins?: () => void;
     /** Page-level gate for the Cmd/Ctrl+, chord (e.g. "no overlay open"). */
@@ -1233,6 +1237,7 @@
     {clickHalt}
     {chooseSettings}
     {chooseUsage}
+    {onherdflow}
     {ondiagnose}
     {onupdate}
     {onherdrupdate}

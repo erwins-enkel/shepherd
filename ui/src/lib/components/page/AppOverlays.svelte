@@ -38,6 +38,7 @@
   import type NewTaskComponent from "#lib/components/NewTask.svelte";
   import type { Command } from "#lib/command-registry.js";
   import type { HerdFilter } from "#lib/components/herd-partition.js";
+  import type { FlowCtx } from "#lib/components/herd-flow.js";
   import DecomLeftovers from "#lib/components/page/DecomLeftovers.svelte";
   // Eager on purpose: Cmd/Ctrl+K opens it while xterm owns focus, and it takes focus on mount — a
   // lazy mount would leave keystrokes typed during the chunk fetch going into the agent's PTY.
@@ -60,6 +61,7 @@
     loadClearMergedDialog,
     loadMergeTrainConfirmDialog,
     loadBacklogOverlay,
+    loadHerdFlowOverlay,
     loadUpdateModal,
     loadHerdrUpdateModal,
     loadCodexUpdateModal,
@@ -207,6 +209,13 @@
     onclearmergedclose,
     onclearmergedconfirm,
     showBacklog,
+    showHerdFlow,
+    herdFlowCtx,
+    herdFlowArchived,
+    onherdflowclose,
+    onherdflowopen,
+    onherdflowopendone,
+    onherdflowloadshipped,
     backlog,
     epicTarget,
     inTrainPrs,
@@ -386,6 +395,15 @@
     onclearmergedclose: () => void;
     onclearmergedconfirm: (ids: string[], scope: ReadonlySet<string> | null) => void;
     showBacklog: boolean;
+    /** The experimental Herd flow view (herd-flow/HerdFlowOverlay.svelte). */
+    showHerdFlow: boolean;
+    herdFlowCtx: FlowCtx;
+    /** Recently archived sessions (the Done list); the view picks the shipped ones. */
+    herdFlowArchived: Session[];
+    onherdflowclose: () => void;
+    onherdflowopen: (id: string) => void;
+    onherdflowopendone: (id: string) => void;
+    onherdflowloadshipped: () => void;
     backlog: BacklogPayload | null;
     epicTarget: BacklogTarget | null;
     inTrainPrs: Set<string>;
@@ -918,6 +936,23 @@
         target={epicTarget}
         drain={store.drain}
         taskDefaults={backlogTaskDefaults}
+      />
+    {/snippet}
+  </LazyMount>
+{/if}
+
+{#if showHerdFlow}
+  <LazyMount load={loadHerdFlowOverlay} onerror={onherdflowclose}>
+    {#snippet children(HerdFlowOverlay)}
+      <HerdFlowOverlay
+        sessions={store.sessions}
+        archived={herdFlowArchived}
+        ctx={herdFlowCtx}
+        {mobile}
+        onopen={onherdflowopen}
+        onopendone={onherdflowopendone}
+        onloadshipped={onherdflowloadshipped}
+        onclose={onherdflowclose}
       />
     {/snippet}
   </LazyMount>

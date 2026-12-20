@@ -23,6 +23,9 @@ export const loadMergeTrainConfirmDialog = lazy(
   () => import("#lib/components/MergeTrainConfirmDialog.svelte"),
 );
 export const loadBacklogOverlay = lazy(() => import("#lib/components/BacklogOverlay.svelte"));
+export const loadHerdFlowOverlay = lazy(
+  () => import("#lib/components/herd-flow/HerdFlowOverlay.svelte"),
+);
 export const loadUpdateModal = lazy(() => import("#lib/components/UpdateModal.svelte"));
 export const loadHerdrUpdateModal = lazy(() => import("#lib/components/HerdrUpdateModal.svelte"));
 export { loadCodexUpdateModal } from "./codex-update-loader.js";

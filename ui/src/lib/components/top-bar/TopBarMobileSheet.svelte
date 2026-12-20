@@ -68,6 +68,7 @@
     clickHalt,
     chooseSettings,
     chooseUsage,
+    onherdflow = undefined,
     ondiagnose,
     onupdate,
     onherdrupdate,
@@ -112,6 +113,8 @@
     clickHalt: () => void;
     chooseSettings: () => void;
     chooseUsage: () => void;
+    /** Opens the experimental Herd flow view; absent while there are no sessions. */
+    onherdflow?: () => void;
     ondiagnose: (() => void) | undefined;
     onupdate: (() => void) | undefined;
     onherdrupdate: (() => void) | undefined;
@@ -344,6 +347,15 @@
 
     <!-- Workspace rows -->
     <div class="grp">
+      {#if onherdflow}
+        <GearRow
+          mobile
+          glyph="⇶"
+          label={m.herdflow_title()}
+          meta={m.herdflow_experimental()}
+          onclick={closeAnd(onherdflow)}
+        />
+      {/if}
       <GearRow mobile glyph="⚙" label={m.settings_title()} onclick={chooseSettings} />
       <!-- Hosted documentation site — distinct from the GitHub repo link below. -->
       <GearRow

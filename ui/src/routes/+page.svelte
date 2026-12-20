@@ -179,6 +179,7 @@
     type HerdStatus,
     type HerdStatusCtx,
   } from "#lib/components/herd-status.js";
+  import type { FlowCtx } from "#lib/components/herd-flow.js";
   import { herdLayout } from "#lib/herd-layout.svelte.js";
   import { buildCommands } from "#lib/command-registry.js";
   import {
@@ -1907,6 +1908,33 @@
   // are sessions (the same gate as the `r` shortcut). Resolved here, not inline in both tags, to
   // keep the template under its complexity cap.
   const openBacklog = $derived(store.sessions.length > 0 ? () => (showBacklog = true) : undefined);
+  // The experimental Herd flow view (herd-flow/HerdFlowOverlay.svelte): same gate as the backlog.
+  let showHerdFlow = $state(false);
+  const openHerdFlow = $derived(
+    store.sessions.length > 0 ? () => (showHerdFlow = true) : undefined,
+  );
+  const herdFlowCtx = $derived<FlowCtx>({
+    ...herdStatusCtx(),
+    verdicts: reviews.map,
+    epics: store.epics,
+  });
+  function openFromHerdFlow(id: string) {
+    showHerdFlow = false;
+    jumpToSession(id);
+  }
+  // A shipped card that is already archived opens in the Done lens, selected. The flow ignores the
+  // origin and repo filters, so drop the origin filter and a repo filter that would hide the row —
+  // else the Done lens re-selects its first row instead.
+  function openDoneFromHerdFlow(id: string) {
+    showHerdFlow = false;
+    statusFilter = null;
+    originFilter = null;
+    const repoPath = doneSessions.sessions.find((s) => s.id === id)?.repoPath;
+    if (repoPath && repoScope.size > 0 && !repoScope.has(repoPath)) repoFilter.clear();
+    herdFilter = "done";
+    doneSelectedId = id;
+    if (mobile.current) mobileScreen = "detail";
+  }
   // Phone-only repo surface (D14, docs/design/mobile-herd): the repo filter + the way into the
   // backlog, one tap from REPOS in the bottom navigation. Replaces the top-edge repo rail, which
   // is now desktop/tablet chrome only.
@@ -2727,6 +2755,7 @@
       showUsage ||
       showHostPanel ||
       showBacklog ||
+      showHerdFlow ||
       showRepos ||
       showBroadcast ||
       showRetry ||
@@ -3096,6 +3125,7 @@
         showSettings = true;
       },
       onUsage: () => (showUsage = true),
+      onHerdFlow: () => (showHerdFlow = true),
       onSchedules: openSchedulesSettings,
       onRetry: () => (showRetry = true),
       onNextNeedsYou: () => selectNextNeedsYou(),
@@ -4336,6 +4366,7 @@
         pluginItems={pluginGearItems}
         onpluginitem={handlePluginGearItem}
         oncommandbar={() => (showCommandBar = true)}
+        onherdflow={openHerdFlow}
         onmanageplugins={() => {
           settingsTab = "plugins";
           settingsDeepLink = true;
@@ -4908,6 +4939,7 @@
   <ActionBar
     onnew={() => (showNew = true)}
     onbacklog={openBacklog}
+    onflow={openHerdFlow}
     mobile={mobile.current}
     desktopOnly
   />
@@ -5175,6 +5207,13 @@
   onclearmergedclose={() => (clearMergedIds = null)}
   onclearmergedconfirm={confirmClearMerged}
   {showBacklog}
+  {showHerdFlow}
+  {herdFlowCtx}
+  herdFlowArchived={doneSessions.sessions}
+  onherdflowclose={() => (showHerdFlow = false)}
+  onherdflowopen={openFromHerdFlow}
+  onherdflowopendone={openDoneFromHerdFlow}
+  onherdflowloadshipped={() => void doneSessions.load()}
   {backlog}
   {epicTarget}
   {inTrainPrs}

@@ -322,3 +322,12 @@ export function epicChildSessionMatcher(
     (!!c.elsewhere?.sessionId &&
       listedThere.has(sentKey(c.elsewhere.host.instanceId, c.elsewhere.sessionId)));
 }
+
+/** The epic key (`${repoPath}#${parentIssueNumber}`) a local session belongs to, or undefined, over
+ *  every loaded local epic. Unlike `groupSessionsByEpic` it keeps shelved and merged (integrated)
+ *  children with their epic: the Herd flow view lanes a session by its epic whatever its stage. */
+export function localEpicKeyOf(epics: Record<string, Epic>): (s: Session) => string | undefined {
+  const index = childIndex(epics, Object.keys(epics));
+  return (s) =>
+    s.host || s.issueNumber == null ? undefined : index.get(`${s.repoPath}#${s.issueNumber}`);
+}

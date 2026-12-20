@@ -8,6 +8,7 @@ function ctx(overrides: Partial<CommandCtx> = {}): CommandCtx {
     onBroadcast: vi.fn(),
     onSettings: vi.fn(),
     onUsage: vi.fn(),
+    onHerdFlow: vi.fn(),
     onSchedules: vi.fn(),
     onRetry: vi.fn(),
     onNextNeedsYou: vi.fn(),
@@ -33,6 +34,7 @@ describe("buildCommands — availability", () => {
       "broadcast",
       "settings",
       "usage",
+      "herd-flow",
       "schedules",
       "retry",
       "diagnose-epic",
@@ -59,8 +61,9 @@ describe("buildCommands — availability", () => {
     expect(onToggleShelve).toHaveBeenCalledOnce();
   });
 
-  it("hides Broadcast when there are no sessions", () => {
+  it("hides Broadcast and Herd flow when there are no sessions", () => {
     expect(ids(ctx({ hasSessions: false }))).not.toContain("broadcast");
+    expect(ids(ctx({ hasSessions: false }))).not.toContain("herd-flow");
   });
 
   it("hides Retry unless retryReady (mirrors SteerBar's chip gate)", () => {
@@ -142,6 +145,7 @@ describe("buildCommands — run() wiring", () => {
     byId["broadcast"].run();
     byId["settings"].run();
     byId["usage"].run();
+    byId["herd-flow"].run();
     byId["schedules"].run();
     byId["retry"].run();
     byId["diagnose-epic"].run();
@@ -151,6 +155,7 @@ describe("buildCommands — run() wiring", () => {
     expect(c.onBroadcast).toHaveBeenCalledOnce();
     expect(c.onSettings).toHaveBeenCalledOnce();
     expect(c.onUsage).toHaveBeenCalledOnce();
+    expect(c.onHerdFlow).toHaveBeenCalledOnce();
     expect(c.onSchedules).toHaveBeenCalledOnce();
     expect(c.onRetry).toHaveBeenCalledOnce();
     expect(c.onDiagnoseEpic).toHaveBeenCalledOnce();

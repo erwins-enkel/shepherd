@@ -34,7 +34,8 @@ of that work, so you can spend your attention on decisions.
 - **Move several tasks forward at once.** Give each agent its own workspace and keep each task's
   progress, changes and pull request connected.
 - **Review before you ship.** Plan review, an independent code critic and a merge train help
-  catch weak plans, unresolved findings and stale branches before they land.
+  catch weak plans, unresolved findings and stale branches before they land. Claude agents must pass
+  the repo's check before they stop, and changes to guardrail files wait for your sign-off.
 - **Keep your workflow.** Work with real interactive Claude Code sessions, your existing commands,
   skills and plugins. Codex CLI support is available in alpha.
 - **Stay in control.** Run Shepherd on your own server with your own agent login. Check progress
@@ -49,7 +50,9 @@ preview or send more direction while the agent works.
 When you're ready for more automation, queue work and let agents pick it up within your configured
 limits. Plan gates challenge the approach before implementation; the Critic reviews the result;
 and the merge train checks that a pull request is current, conflict-free and CI-green before it
-lands. You choose which automation to enable for each repo.
+lands. Claude agents never merge their own work: the merge train or you do, and a pull request that touches
+protected paths such as CI workflows or agent configuration waits for your sign-off. You choose
+which automation to enable for each repo.
 
 <p align="center">
   <video

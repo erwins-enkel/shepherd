@@ -1,5 +1,5 @@
 ---
-// Eighteen-card feature grid — the capabilities you operate. The discipline GATES
+// Twenty-one-card feature grid — the capabilities you operate. The discipline GATES
 // (plan gate, critic, merge train, hygiene) live in their own
 // Guardrails section below, so they are not duplicated here. Copy is faithful
 // to the README and the feature-announcement catalog
@@ -19,7 +19,7 @@ const features: Feature[] = [
   },
   {
     title: "Native iPhone and Mac apps",
-    body: "Run the herd from native SwiftUI apps, not web views. On iPhone: a live terminal, steers, plan gates, answers to agent questions in a native sheet, and push notifications, paired with a QR code. On the Mac: the whole operator loop, with an optional local server.",
+    body: "Run the herd from native SwiftUI apps, not web views. On iPhone: a live terminal, the session chat and steers, plan gates, answers to agent questions in a native sheet, epics and their holds, PR progress and merge, and push notifications, paired with a QR code. On the Mac: the whole operator loop, with an optional local server.",
   },
   {
     title: "Operator Assistant",
@@ -51,19 +51,31 @@ const features: Feature[] = [
   },
   {
     title: "Readiness",
-    body: "Scores a JS/TS repo's guardrails — typecheck, lint, tests, CI, house rules — before you point agents at it, turning gaps into an install task.",
+    body: "Scores a JS/TS, Rust, Swift, or Python repo before you point agents at it — typecheck, lint, tests, CI, branch rules, and the agent harness: a check entrypoint, protected paths, REVIEW.md, a secret-read deny rule. Gaps become an install task, or one Harden for unattended session.",
   },
   {
     title: "Autopilot",
-    body: "Hand a task the whole loop: the agent plans, implements, opens a PR, addresses the critic's findings, and merges when it's ready — or completes research and issue-creation tasks that never produce a PR. Opt in per task, where you trust it.",
+    body: "Hand a task the whole loop: the agent plans, implements, opens a PR and addresses the critic's findings, then the merge train merges it once its gates pass — or completes research and issue-creation tasks that never produce a PR. Opt in per task, where you trust it.",
   },
   {
     title: "Epics & sub-issues",
-    body: "Run an epic as many coordinated branches, backed by native GitHub sub-issues and grouped by epic. The landing PR auto-lands once every piece is green.",
+    body: "Run an epic as many coordinated branches, backed by native GitHub sub-issues and grouped by epic. The landing PR auto-lands once every piece is green, unless it touches a protected path.",
   },
   {
     title: "Visual plans & recaps",
     body: "Plan-gate plans render as a scannable document — file trees, diagrams, data models — not a wall of text. When a session finishes, its recap does the same: a tree of what changed, the annotated diff, toned callouts, and Mermaid diagrams.",
+  },
+  {
+    title: "Sandbox and egress firewall",
+    body: "On Linux, Standard and Autonomous sessions run inside a bubblewrap membrane. Autonomous adds an exact-host egress allowlist, with blocked hosts one click from the list. Agents get per-repo secrets and, with a GitHub App, tokens scoped to their session's repo.",
+  },
+  {
+    title: "On-demand Postgres",
+    body: "Turn it on per repo and every session gets its own database, cloned from a shared Postgres 18, with fresh databases for each test run. The server starts when an agent needs it and stops when idle.",
+  },
+  {
+    title: "Repo rules that travel",
+    body: "Keep a repo's Shepherd settings in .shepherd/config.json inside the repo, so every machine running Shepherd on it applies the same rules.",
   },
   {
     title: "Dev-server preview",

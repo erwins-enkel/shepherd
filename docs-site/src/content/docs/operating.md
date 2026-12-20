@@ -1054,7 +1054,8 @@ is dragged, and each session's stage comes from the same rules the herd list use
 | Shipped  | its PR merged, and it is not idle, or went idle or was archived as merged in the last 24h |
 
 - **Board** shows a card per session; **Continuity** puts every session as a dot on one rail per
-  lane, with a tick at the lane's centre of mass. On a phone, stage chips pick the column.
+  lane, with a tick at the lane's centre of mass. On a phone, stage chips pick the column, or
+  swipe sideways over the cards to move to the next or previous stage.
 - **Swimlanes** group by repo or epic, or not at all. Click a lane header on the board to fold it
   to one dot per session.
 - **Needs me** dims every card that is not your turn: a blocked session, a green PR waiting for

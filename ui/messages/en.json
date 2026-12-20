@@ -10261,5 +10261,5 @@
   "herdflow_stage_tabs": "Stages",
   "herdflow_shipped_archived": "Archived: opens in Done",
   "feat_herd_flow_title": "Herd flow (experimental)",
-  "feat_herd_flow_body": "Flow, next to Repos, shows where every open session is on its way to shipping: Planning, Building, CI, Review, Ready, Merging and Shipped (last 24h). Switch between a Board and a Continuity view, lane by repo or epic, and turn on Needs me to see whose turn it is. Read-only: stages come from what Shepherd already knows."
+  "feat_herd_flow_body": "Flow, next to Repos, shows where every open session is on its way to shipping: Planning, Building, CI, Review, Ready, Merging and Shipped (last 24h). Switch between a Board and a Continuity view, lane by repo or epic, and turn on Needs me to see whose turn it is. On a phone, swipe sideways to move between stages. Read-only: stages come from what Shepherd already knows."
 }

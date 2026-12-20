@@ -96,7 +96,9 @@ const NOT_YOUR_TURN: ReadonlySet<Stage> = new Set([
  *  rail order, so keyboard navigation can never land on a row the rail isn't showing. Goes
  *  through `displayStatus` (a working-while-blocked session is actually mid-turn, so it is
  *  NOT awaiting the operator), and so is a background-busy one (resting but its claude still
- *  runs a non-server background shell, e.g. a `git push` in its pre-push gates). `git`/`now` drive the stage check for the not-your-turn
+ *  runs a non-server background shell, e.g. a `git push` in its pre-push gates). A session in
+ *  `slotWaiting` (queued or offered a heavy-check slot, see `slotWaitingIds`) is dropped too:
+ *  Shepherd steers it when its turn comes. `git`/`now` drive the stage check for the not-your-turn
  *  exclusion; both default empty/now so legacy 4-arg callers keep today's behavior (no git
  *  → no CI checks, no handoff, `mergingSince: null` → no session resolves to an excluded
  *  stage). */
@@ -108,6 +110,7 @@ export function shownSessions(
   git: Record<string, GitState> = {},
   now: number = Date.now(),
   backgroundBusy: Record<string, boolean> = {},
+  slotWaiting: ReadonlySet<string> = new Set(),
 ): Session[] {
   if (filter === "ready")
     return sessions.filter(
@@ -115,6 +118,7 @@ export function shownSessions(
         s.terminal === true ||
         (displayStatus(s, workingBlocked, backgroundBusy) !== "running" &&
           !inReview(s.id) &&
+          !slotWaiting.has(s.id) &&
           !NOT_YOUR_TURN.has(stageOf(s, git[s.id], inReview, () => false, now))),
     );
   // Owed + Up Next are panel-only lenses (a dedicated panel, no session list).
@@ -136,8 +140,9 @@ export function shownMirrored(
   filter: HerdFilter,
   inReview: (id: string) => boolean,
   now: number = Date.now(),
+  slotWaiting: ReadonlySet<string> = new Set(),
 ): Session[] {
-  return shownSessions(mirrored, filter, inReview, {}, mirroredGit(mirrored), now);
+  return shownSessions(mirrored, filter, inReview, {}, mirroredGit(mirrored), now, {}, slotWaiting);
 }
 
 /** The lifecycle partition's input with mirrored sessions joined in (#3055): the local `rest`

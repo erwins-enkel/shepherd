@@ -71,6 +71,8 @@ export function railOrder(
   /** Repo layout (#4228): the collapsed repo section keys; null = the Stage layout. In the Repo
    *  layout `collapsedStageKeys` is ignored — no stage heading renders there. */
   collapsedRepoKeys: ReadonlySet<string> | null = null,
+  /** Sessions waiting for a check slot (`slotWaitingIds`): the Ready lens drops them. */
+  slotWaiting: ReadonlySet<string> = new Set(),
 ): string[] {
   const shown = shownSessions(
     sessions,
@@ -80,6 +82,7 @@ export function railOrder(
     git,
     now,
     backgroundBusy,
+    slotWaiting,
   );
   const experimentGrouped = groupSessionsByExperiment(shown);
   const grouped = groupSessionsByEpic(
@@ -90,7 +93,7 @@ export function railOrder(
     isReviewing,
     isReworkRunning,
     now,
-    shownMirrored(mirrored, filter, isReviewing, now),
+    shownMirrored(mirrored, filter, isReviewing, now, slotWaiting),
   );
   const groupIds = grouped.groups.flatMap((g) =>
     collapsedKeys.has(g.key) ? [] : g.sessions.map((s) => s.id),

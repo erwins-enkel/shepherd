@@ -727,7 +727,8 @@ memory and swap until the host stalled.
   marked **Unreachable · as of** the time it was read. **Release** works only on
   this Shepherd's own slot.
 - **Settings → Machines** shows each connected machine's slot.
-- Autopilot leaves a waiting session alone.
+- Autopilot leaves a waiting session alone. It isn't your turn either: a waiting
+  session stays out of **Ready** and sends no finished or ready push.
 
 **Defaults and switches.** With no configuration the slot count comes from the
 hardware: one slot per 6 cores _and_ 32 GiB of RAM, never fewer than one, so a

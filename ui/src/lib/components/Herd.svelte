@@ -77,6 +77,7 @@
   import { EMPTY_REPO_FILTER } from "./queue-strip";
   import { byMachine, type MachineFilter } from "#lib/remote-sessions.js";
   import { machines } from "#lib/machines.svelte.js";
+  import { slotWaitingIds } from "#lib/components/heavy-slot/heavy-slot.js";
 
   let {
     sessions,
@@ -405,15 +406,28 @@
   // local all/ready filter ENTIRELY — a "ready" remnant would drop running sessions
   // and empty the list under statusFilter="running" (sessions already arrive filtered).
   // Before the machine filter: the machine bar counts what each machine shows under the lens.
+  // Sessions waiting for a check slot (here or on a machine): Shepherd steers them, not your turn.
+  const slotWaiting = $derived(slotWaitingIds(heavySlot, machines.list));
   const localLens = $derived(
     statusFilter != null
       ? sessions
-      : shownSessions(sessions, filter, inReview, workingBlocked, git, nowMs, backgroundBusy),
+      : shownSessions(
+          sessions,
+          filter,
+          inReview,
+          workingBlocked,
+          git,
+          nowMs,
+          backgroundBusy,
+          slotWaiting,
+        ),
   );
   // Mirrored sessions (#3055) take the same lens with the PR state their machine reports; they
   // arrive status-filtered from the page like the local ones.
   const remoteLens = $derived(
-    statusFilter != null ? remoteSessions : shownMirrored(remoteSessions, filter, inReview, nowMs),
+    statusFilter != null
+      ? remoteSessions
+      : shownMirrored(remoteSessions, filter, inReview, nowMs, slotWaiting),
   );
   const shown = $derived(byMachine(localLens, machineFilter));
   const remoteShown = $derived(byMachine(remoteLens, machineFilter));

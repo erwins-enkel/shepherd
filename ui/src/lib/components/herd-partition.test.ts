@@ -564,6 +564,23 @@ test('"ready" filter always keeps a clean terminal, whatever status it reports',
   expect(shownMirrored(list, "ready", () => false).map((s) => s.id)).toEqual(["t-run", "t-idle"]);
 });
 
+test('"ready" filter drops a session waiting for the check slot', () => {
+  const list = [
+    session("slot", false, "idle"), // queued for the check slot → Shepherd steers it, dropped
+    session("t-slot", false, "idle"), // a clean terminal is always kept
+    session("idl", false, "idle"), // plain idle → kept
+  ];
+  list[1] = { ...list[1], terminal: true };
+  const waiting = new Set(["slot", "t-slot"]);
+  const shown = shownSessions(list, "ready", () => false, {}, {}, Date.now(), {}, waiting);
+  expect(shown.map((s) => s.id)).toEqual(["t-slot", "idl"]);
+  expect(shownSessions(list, "all", () => false, {}, {}, Date.now(), {}, waiting)).toHaveLength(3);
+  const remote = [mirrored("slot"), mirrored("idl")];
+  expect(shownMirrored(remote, "ready", () => false, Date.now(), waiting).map((s) => s.id)).toEqual(
+    ["idl"],
+  );
+});
+
 test('"ready" filter drops a working-while-blocked session like a running one', () => {
   const list = [
     session("run"), // running → dropped

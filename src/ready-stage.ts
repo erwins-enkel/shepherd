@@ -101,7 +101,9 @@ const NOT_NOTIFY: ReadonlySet<Stage> = new Set([
 ]);
 
 /** Ready-for-notify predicate. Equivalent to the UI's shownSessions(filter="ready") filter:
- *  displayStatus !== "running" && !isReviewing(s.id) && stage ∉ NOT_NOTIFY.
+ *  displayStatus !== "running" && !isReviewing(s.id) && !slotWaiting(s.id) && stage ∉ NOT_NOTIFY.
+ *  slotWaiting = queued or offered a heavy-check slot (HeavySlotService.waiting): Shepherd steers
+ *  the session when its turn comes, so it is not the operator's turn.
  *  displayStatus folds in both workingBlocked and backgroundBusy (see displayStatus).
  *  Intentional delta vs the UI's NOT_YOUR_TURN: also excludes `merged`. */
 export function isReadyForNotify(
@@ -111,9 +113,11 @@ export function isReadyForNotify(
   workingBlocked: Record<string, boolean>,
   backgroundBusy: Record<string, boolean>,
   now: number,
+  slotWaiting: (id: string) => boolean = () => false,
 ): boolean {
   if (displayStatus(s, workingBlocked, backgroundBusy) === "running") return false;
   if (isReviewing(s.id)) return false;
+  if (slotWaiting(s.id)) return false;
   const stage = stageOf(s, git, isReviewing, now);
   return !NOT_NOTIFY.has(stage);
 }

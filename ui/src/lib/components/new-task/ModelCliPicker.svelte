@@ -28,7 +28,7 @@
   // Small anchored, non-blocking popover for picking an agent provider + model — used to
   // start a comparison VARIANT, continue a session with another CLI, or spawn a COMPARISON run. Per the design
   // system's popover rule it gets NO scrim/blur: it dismisses on outside-click, Esc or scroll.
-  // Only configured/available choices are offered (fable hidden when unavailable), mirroring
+  // Only configured/available choices are offered (Mythos hidden unless the account has it), mirroring
   // NewTaskRunSettings' availability logic so a spawn never fails opaquely.
   let {
     x,

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { renderMarkdown } from "#lib/sanitize-html.js";
   import { linkifySessionDesignations } from "#lib/markdownSessionLinks.js";
+  import { issueRefBase, linkifyIssueRefs } from "#lib/issueRefLinks.js";
   import {
     decorateHostPaths,
     fileTargetOf,
@@ -23,6 +24,7 @@
     breaks = false,
     resolveLocalPath,
     onOpenFile,
+    issueUrl,
   }: {
     source: string;
     sessionDesigs?: ReadonlyMap<string, string>;
@@ -36,6 +38,9 @@
     resolveLocalPath?: (path: string) => Promise<FileTarget | null>;
     /** Open a resolved host-path link in the Files tab. */
     onOpenFile?: (target: FileTarget) => void;
+    /** The forge URL of the issue/PR this body belongs to: links `#123` / `owner/repo#123` refs
+     *  to that forge's issue pages. */
+    issueUrl?: string;
   } = $props();
 
   const COPY_ICON =
@@ -145,6 +150,7 @@
     const mode = theme.resolved;
     const lineBreaks = breaks;
     const resolve = onOpenFile ? resolveLocalPath : undefined;
+    const refBase = issueRefBase(issueUrl);
     failed = false;
     if (!body.trim()) return;
     let alive = true;
@@ -156,6 +162,7 @@
         const root = document.createElement("div");
         root.innerHTML = html;
         if (linkSessions && live.size > 0) linkifySessionDesignations(root, live);
+        if (refBase) linkifyIssueRefs(root, refBase);
         if (withCopy) addCopyButtons(root);
         decorateHostPaths(root);
         // Plain first, colors once Shiki is ready. Unchanged plain HTML keeps what is shown

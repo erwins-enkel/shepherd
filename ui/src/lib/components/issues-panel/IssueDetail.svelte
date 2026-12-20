@@ -290,6 +290,7 @@
 
       <MarkdownBody
         source={selection.kind === "child" ? selection.child.body : selection.issue.body}
+        issueUrl={head.url}
       />
     </div>
   </div>

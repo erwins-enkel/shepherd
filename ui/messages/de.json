@@ -7840,6 +7840,8 @@
   "planpanel_checked_head": "Geprüft",
   "feat_plan_checked_title": "Sehen, was der Prüfer geprüft hat",
   "feat_plan_checked_body": "Das Prüfer-Urteil zu einem Plan führt jetzt auf, was verifiziert wurde, mit einem Häkchen pro Eintrag, neben Befunden und Hinweisen.",
+  "feat_issue_ref_links_title": "Issue-Verweise sind Links",
+  "feat_issue_ref_links_body": "Eine Issue- oder Pull-Request-Beschreibung verlinkt #123 und owner/repo#123 jetzt auf das Issue auf GitHub, in der Up-Next-Vorschau und im Backlog-Detail.",
   "planpanel_doc_label": "Plan · .shepherd-plan.md",
   "planpanel_meta_by": "Geschrieben von {agent}",
   "planpanel_meta_asof": "Stand {ago}",

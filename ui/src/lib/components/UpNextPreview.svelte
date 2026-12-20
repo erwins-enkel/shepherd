@@ -245,7 +245,7 @@
         </div>
       {/if}
     </div>
-    <UpNextPreviewBody {loader} unavailable={m.issuepeek_unavailable()} />
+    <UpNextPreviewBody {loader} unavailable={m.issuepeek_unavailable()} issueUrl={item.url} />
   {/if}
 </UpNextPreviewFrame>
 

@@ -401,10 +401,6 @@
   // its own wrapping layout (the `mobile` flag), never these.
   const compactBadges = $derived(mode !== "mobile" && level >= 1);
   const foldBadges = $derived(compactBadges && level >= 2);
-  // Squeeze tier: even the fold-tier bar overflowed, so the inline usage trigger goes and the
-  // gear's usage block opens the usage panel instead (openPanelFromGear). Not while tasks are
-  // held: the trigger carries the held segment, their only top-bar affordance.
-  const squeezeUsage = $derived(compactBadges && level >= 3 && (heldCount ?? 0) === 0);
 
   // Shelved sessions are out of play: they never count toward the attention tallies.
   const idle = $derived(tally.idle);
@@ -765,15 +761,21 @@
     }
   }
 
-  // The panel's trigger: the inline usage gauge where the bar shows one, else the held badge
-  // (the phone bar, or a desktop bar with no usage data). Mirrors TopBarUsage's own branches.
-  // Squeezed, the bar shows neither (nothing is held then) and the gear menu is the way in.
-  const usageTriggerShown = $derived(
-    !mobile &&
-      !squeezeUsage &&
-      !(subscriptionOnly && !codexUsage) &&
-      activeCompactUsageView !== null,
+  // Whether the bar has an inline usage gauge to show at all. Mirrors TopBarUsage's own branches.
+  const usageTriggerAvailable = $derived(
+    !mobile && !(subscriptionOnly && !codexUsage) && activeCompactUsageView !== null,
   );
+  // Squeeze tier: even the fold-tier bar overflowed, so the inline usage trigger goes and the
+  // gear's usage block opens the usage panel instead (openPanelFromGear). Only when there IS a
+  // trigger to hide (no usage data → the gear keeps opening the usage view), and not while tasks
+  // are held: the trigger carries the held segment, their only top-bar affordance.
+  const squeezeUsage = $derived(
+    compactBadges && level >= 3 && usageTriggerAvailable && (heldCount ?? 0) === 0,
+  );
+  // The panel's trigger: the inline usage gauge where the bar shows one, else the held badge
+  // (the phone bar, or a desktop bar with no usage data). Squeezed, the bar shows neither
+  // (nothing is held then) and the gear menu is the way in.
+  const usageTriggerShown = $derived(usageTriggerAvailable && !squeezeUsage);
   // Close when its trigger is gone: the held badge disappears once nothing is held, and a panel
   // left open would have nothing to return focus to. Squeezed, the gear opened it and stays.
   $effect(() => {

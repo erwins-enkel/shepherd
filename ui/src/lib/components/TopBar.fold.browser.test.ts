@@ -175,6 +175,20 @@ describe("TopBar — coarse-pointer unfolded fold keeps every control in the bar
     expect(onusage).not.toHaveBeenCalled();
   });
 
+  it("no usage data: even fully compacted, the gear's usage block still opens the usage view", async () => {
+    // Narrow enough that the fold render overflows (level 3) — with no inline trigger to hide,
+    // squeeze must not reroute the gear row to the panel, which would close at once.
+    await page.viewport(560, 820);
+    const onusage = vi.fn();
+    const hud = renderFold(560, { limits: null, onusage });
+    await vi.waitFor(() => expect(hud.classList.contains("fold")).toBe(true), { timeout: 2000 });
+    for (let i = 0; i < 5; i++) await new Promise<void>((r) => requestAnimationFrame(() => r()));
+
+    await page.getByRole("button", { name: m.topbar_menu_aria() }).click();
+    document.querySelector<HTMLElement>(".gear-menu .gm-open")!.click();
+    expect(onusage).toHaveBeenCalledOnce();
+  });
+
   it("held tasks keep the usage trigger even at the narrowest fold", async () => {
     await page.viewport(769, 820);
     const hud = renderFold(769, { heldCount: 2 });

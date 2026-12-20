@@ -50,7 +50,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { openFeedback } from "#lib/feedback-dialog.svelte.js";
   import type { FeedbackKind } from "#lib/feedback-link.js";
-  import { modeOf, badgeCount, usageTextWidthKey } from "./top-bar-layout";
+  import { modeOf, badgeCount, fitLevel, usageTextWidthKey, type FitLevel } from "./top-bar-layout";
   import { isSettingsChord } from "./herd-keynav";
   import TopBarTallies from "./top-bar/TopBarTallies.svelte";
   import HeavySlotChip from "./heavy-slot/HeavySlotChip.svelte";
@@ -286,90 +286,59 @@
   // when the bar would ACTUALLY overflow its container, measured at runtime. (Mobile
   // WRAPS to a second row instead — handled by the `mobile` flag, never measured.)
   let hudEl = $state<HTMLElement | null>(null);
-  let measuredCompact = $state(false);
-  // Second tier: when even the icon-only bar overflows (a narrow unfolded fold), the
-  // attention badges (updates / What's-New / diagnostics) fold into the gear menu.
-  let measuredFold = $state(false);
-  // Cached TRUE full-label content width (scrollWidth at the full render). The
-  // full-label content is RESIZE-INVARIANT — nothing inside the bar wraps or reflows
-  // on container width at desktop, so the content's intrinsic width doesn't change
-  // when only .hud's clientWidth does. We therefore measure it ONCE per content change
-  // and cache it, then a pure resize just compares the cached width against the new
-  // clientWidth — no reset-to-full, so no per-frame flicker during a window drag.
-  // 0 = unknown/stale (must re-measure). Non-reactive: changing it must not re-run effects.
-  let fullWidth = 0;
-  // Same cache for the COMPACT (icon-only, unfolded) width — drives the fold tier.
-  let compactWidth = 0;
-  let measureScheduled = false;
-  let compactScheduled = false;
+  // The compaction level the bar renders at — a ladder, one step per measured overflow
+  // (FitLevel in top-bar-layout.ts): 0 full · 1 icon-only · 2 fold (attention badges into the
+  // gear menu, tighter gaps, usage window label dropped) · 3 squeeze (inline usage trigger
+  // hidden; the gear's usage block opens the usage panel instead). A narrow unfolded fold with a
+  // busy bar reaches 2 or 3.
+  let level = $state<FitLevel>(0);
+  // Cached content width (scrollWidth) of each level's render; 0/missing = unknown. That content
+  // is RESIZE-INVARIANT — nothing inside the bar wraps or reflows on container width — so each
+  // level is measured ONCE per content change and a pure resize just re-decides from the cache
+  // against the new clientWidth (fitLevel) — no reset-to-full, so no per-frame flicker during a
+  // window drag. Non-reactive: changing it must not re-run effects.
+  let widths: number[] = [];
+  // Bumped by every measurement start and reset: a queued frame from an older generation drops
+  // out, so a content change mid-ladder restarts it cleanly.
+  let measureGen = 0;
+  let measurePending = false;
 
-  // Re-measure the true full-label width: render full (so scrollWidth IS the full-label
-  // width), then in the next frame read + cache it and decide compaction. Used on a
-  // CONTENT change (badge/mode/gauge), where the cached width is stale. The brief
-  // full-render frame only happens on content changes now, not on every resize tick.
-  function measureFull() {
-    if (measureScheduled) return;
-    measureScheduled = true;
-    measuredCompact = false; // render full so scrollWidth is the full-label width
-    measuredFold = false;
-    compactWidth = 0;
+  // Render level `n` so scrollWidth IS its content width, then next frame cache it and decide —
+  // which may step to the next level's measurement. The brief render of a less-compact level only
+  // happens on content changes (and the first walk down the ladder), not on resize ticks.
+  function measureFrom(n: FitLevel) {
+    const gen = ++measureGen;
+    measurePending = true;
+    level = n;
     requestAnimationFrame(() => {
-      if (!hudEl || mode === "mobile") {
-        measureScheduled = false;
-        resetMeasure();
-        return;
-      }
-      fullWidth = hudEl.scrollWidth;
-      // 1px slack absorbs sub-pixel layout rounding, so a flush-fitting full-label bar
-      // (scrollWidth a hair over clientWidth) isn't needlessly compacted.
-      measuredCompact = fullWidth > hudEl.clientWidth + 1;
-      measureScheduled = false;
-      if (measuredCompact) measureCompact();
+      if (gen !== measureGen) return;
+      measurePending = false;
+      if (!hudEl || mode === "mobile") return resetMeasure();
+      widths[n] = hudEl.scrollWidth;
+      decide(hudEl);
     });
   }
 
-  // Fold tier: with the compact (icon-only, unfolded) bar rendered, read + cache its
-  // width next frame and fold iff even that overflows.
-  function measureCompact() {
-    if (compactScheduled) return;
-    compactScheduled = true;
-    measuredFold = false; // render unfolded so scrollWidth is the compact width
-    requestAnimationFrame(() => {
-      compactScheduled = false;
-      // A pending full measurement supersedes this one (it re-runs measureCompact).
-      if (measureScheduled) return;
-      if (!hudEl || mode === "mobile") {
-        resetMeasure();
-        return;
-      }
-      if (!measuredCompact) return;
-      compactWidth = hudEl.scrollWidth;
-      measuredFold = compactWidth > hudEl.clientWidth + 1;
-    });
+  function decide(el: HTMLElement) {
+    const fit = fitLevel(widths, el.clientWidth);
+    if ("measure" in fit) measureFrom(fit.measure);
+    else level = fit.level;
   }
 
-  // Mobile wraps instead: clear both tiers and the caches so re-entry re-measures fresh.
+  // Mobile wraps instead: drop the level, the caches and any queued frame so re-entry
+  // re-measures fresh.
   function resetMeasure() {
-    measuredCompact = false;
-    measuredFold = false;
-    fullWidth = 0;
-    compactWidth = 0;
+    measureGen++;
+    measurePending = false;
+    level = 0;
+    widths = [];
   }
 
-  // Resize path: decide compaction from the CACHED full width vs the current
-  // clientWidth — NO reset-to-full, so a continuous window drag doesn't flash
-  // full→compact every frame. If the cache is stale (0), fall back to a one-shot
-  // full measurement.
+  // Resize path: re-decide from the CACHED widths. A measurement in flight decides itself
+  // against the clientWidth of its own frame, so it is left alone.
   function decideFromCache() {
-    if (mode === "mobile" || !hudEl) {
-      resetMeasure();
-      return;
-    }
-    if (fullWidth === 0) return measureFull();
-    measuredCompact = fullWidth > hudEl.clientWidth + 1;
-    if (!measuredCompact) measuredFold = false;
-    else if (compactWidth > 0) measuredFold = compactWidth > hudEl.clientWidth + 1;
-    else measureCompact();
+    if (mode === "mobile" || !hudEl) return resetMeasure();
+    if (!measurePending) decide(hudEl);
   }
 
   // Re-measure when what's-in-the-bar (badge count), the layout mode, or the gauges
@@ -410,9 +379,8 @@
       resetMeasure();
       return;
     }
-    fullWidth = 0; // content changed → cached widths are stale
-    compactWidth = 0;
-    measureFull();
+    widths = []; // content changed → cached widths are stale
+    measureFrom(0);
   });
   // Re-decide when the bar's own box size changes (window resize). This takes the
   // CACHED-width path (decideFromCache) — no reset-to-full — so it does NOT flash the
@@ -431,8 +399,12 @@
   // intentionally no labels-collapsed-but-tallies-full intermediate (this is the
   // deliberate loss of #322's two-step ladder, kept consistent with desktop). Mobile uses
   // its own wrapping layout (the `mobile` flag), never these.
-  const compactBadges = $derived(mode !== "mobile" && measuredCompact);
-  const foldBadges = $derived(compactBadges && measuredFold);
+  const compactBadges = $derived(mode !== "mobile" && level >= 1);
+  const foldBadges = $derived(compactBadges && level >= 2);
+  // Squeeze tier: even the fold-tier bar overflowed, so the inline usage trigger goes and the
+  // gear's usage block opens the usage panel instead (openPanelFromGear). Not while tasks are
+  // held: the trigger carries the held segment, their only top-bar affordance.
+  const squeezeUsage = $derived(compactBadges && level >= 3 && (heldCount ?? 0) === 0);
 
   // Shelved sessions are out of play: they never count toward the attention tallies.
   const idle = $derived(tally.idle);
@@ -795,13 +767,17 @@
 
   // The panel's trigger: the inline usage gauge where the bar shows one, else the held badge
   // (the phone bar, or a desktop bar with no usage data). Mirrors TopBarUsage's own branches.
+  // Squeezed, the bar shows neither (nothing is held then) and the gear menu is the way in.
   const usageTriggerShown = $derived(
-    !mobile && !(subscriptionOnly && !codexUsage) && activeCompactUsageView !== null,
+    !mobile &&
+      !squeezeUsage &&
+      !(subscriptionOnly && !codexUsage) &&
+      activeCompactUsageView !== null,
   );
   // Close when its trigger is gone: the held badge disappears once nothing is held, and a panel
-  // left open would have nothing to return focus to.
+  // left open would have nothing to return focus to. Squeezed, the gear opened it and stays.
   $effect(() => {
-    if (popoverOpen && !usageTriggerShown && (heldCount ?? 0) === 0) closePanel();
+    if (popoverOpen && !usageTriggerShown && !squeezeUsage && (heldCount ?? 0) === 0) closePanel();
   });
   // Refresh held list when the WS count changes while the panel is open.
   $effect(() => {
@@ -889,6 +865,14 @@
     menuOpen = false;
     disarmHalt();
     onsettings?.();
+  }
+  // Squeezed bar: the gear menu's usage block opens the usage panel (failover, waiting column)
+  // that the hidden inline trigger would have. Opened on the next task, after the tap's click has
+  // bubbled to dismissOnOutside, as openHeldFromSheet does.
+  function openPanelFromGear() {
+    menuOpen = false;
+    disarmHalt();
+    setTimeout(openPanel);
   }
   function chooseUsage() {
     menuOpen = false;
@@ -1003,7 +987,13 @@
   />
 {/snippet}
 
-<div class="hud bracket" class:mobile class:touch={touch && !mobile} bind:this={hudEl}>
+<div
+  class="hud bracket"
+  class:mobile
+  class:touch={touch && !mobile}
+  class:fold={foldBadges}
+  bind:this={hudEl}
+>
   {#if mobile}
     <!-- Phone (variant E, docs/design/mobile-herd): a read-only status line. The gear,
          Assist and New moved to the thumb zone (ActionBar Menu tab, MobileFabs), and the
@@ -1070,26 +1060,27 @@
           onToggle={togglePanel}
         />
       {/if}
-      <TopBarUsage
-        {subscriptionOnly}
-        {touch}
-        {codexUsage}
-        {credits}
-        {activeCompactUsageView}
-        {compactUsageRotating}
-        {overspend}
-        {creditFill}
-        {creditColor}
-        {creditAmount}
-        {nowMs}
-        {periodLabel}
-        heldCount={heldCount ?? 0}
-        {hotter}
-        compact={compactBadges}
-        open={popoverOpen}
-        onToggle={togglePanel}
-        bind:gaugeWrap
-      />
+      {#if !squeezeUsage}<TopBarUsage
+          {subscriptionOnly}
+          {touch}
+          {codexUsage}
+          {credits}
+          {activeCompactUsageView}
+          {compactUsageRotating}
+          {overspend}
+          {creditFill}
+          {creditColor}
+          {creditAmount}
+          {nowMs}
+          {periodLabel}
+          heldCount={heldCount ?? 0}
+          {hotter}
+          compact={compactBadges}
+          fold={foldBadges}
+          open={popoverOpen}
+          onToggle={togglePanel}
+          bind:gaugeWrap
+        />{/if}
       <div class="conn tip" class:offline data-tip={connText} aria-label={connText}>
         <span class="dot" class:on={live}>{live ? "●" : "○"}</span>
         {#if offline}<span class="conn-label">
@@ -1155,7 +1146,7 @@
         {clickHalt}
         closeMenu={() => closeMenu()}
         {chooseSettings}
-        {chooseUsage}
+        chooseUsage={squeezeUsage ? openPanelFromGear : chooseUsage}
         {onMenuKey}
         {onFeedback}
         {pluginItems}
@@ -1372,6 +1363,15 @@
      short screen. Horizontal padding is unchanged. */
   .hud.touch {
     padding-block: 5px;
+  }
+  /* Fold tier (measured: even the icon-only bar overflowed, typically an unfolded fold): every
+     control already carries its own padding or a 44px touch box, so the 22px / 16px air between
+     them is the cheapest width to give back before anything is hidden. */
+  .hud.fold {
+    gap: 12px;
+  }
+  .hud.fold .rightside {
+    gap: 10px;
   }
   /* Phone: the bar is just the status line (TopBarStatusLine owns its own geometry and
      hairline), full-bleed into the shell's base edge padding (--mobile-shell-pad, shared

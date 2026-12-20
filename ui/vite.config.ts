@@ -126,6 +126,7 @@ export default defineConfig({
           exclude: [
             "src/lib/components/BacklogView.browser.test.ts",
             "src/lib/components/touch-targets.browser.test.ts",
+            "src/lib/components/TopBar.fold.browser.test.ts",
           ],
           // CI memory headroom (#1261 OOM, exit 137): on a many-core self-hosted
           // runner vitest defaults maxWorkers to nproc, so the browser project
@@ -168,6 +169,8 @@ export default defineConfig({
             "src/lib/components/BacklogView.browser.test.ts",
             // Needs the real coarse-pointer media query to resolve (docs/design/mobile-herd).
             "src/lib/components/touch-targets.browser.test.ts",
+            // The unfolded fold's top bar: the 44px touch floors decide whether it fits.
+            "src/lib/components/TopBar.fold.browser.test.ts",
           ],
           // Keep native touch capabilities in a separate context: disabling CDP touch
           // emulation does not restore Chromium's desktop pointer/hover media queries.

@@ -1,13 +1,20 @@
 <script lang="ts">
   import { firstSafeHttpUrl } from "#lib/url.js";
-  import { getReadiness, adoptGitignore } from "#lib/api.js";
+  import { getReadiness, adoptGitignore, getHardenPrompt } from "#lib/api.js";
   import type { GuardrailId, ReadinessReport } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { toasts } from "#lib/toasts.svelte.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import { SvelteSet } from "svelte/reactivity";
-  import { adoptList, haveList, scoreBand, buildAdoptPrompt } from "./readiness-view";
+  import {
+    adoptList,
+    haveList,
+    scoreBand,
+    buildAdoptPrompt,
+    type AdoptPreset,
+  } from "./readiness-view";
   import ReadinessForgeSection from "./ReadinessForgeSection.svelte";
+  import ReadinessAgentConfigSection from "./ReadinessAgentConfigSection.svelte";
   import ReadinessDriftSection from "./ReadinessDriftSection.svelte";
   import ReadinessGreenfieldSection from "./ReadinessGreenfieldSection.svelte";
   import { repoBootstrap } from "#lib/repo-bootstrap.svelte.js";
@@ -17,8 +24,9 @@
     onadopt,
   }: {
     repoPath: string;
-    /** Seed a New Task with the install prescription (verbatim snippet rides along). */
-    onadopt: (repoPath: string, prompt: string) => void;
+    /** Seed a New Task with the install prescription (verbatim snippet rides along); the
+     *  `attended` preset (#4597) starts it right away with plan gate + autopilot off. */
+    onadopt: (repoPath: string, prompt: string, preset?: AdoptPreset) => void;
   } = $props();
 
   // Large response that is only ever reassigned → raw, no deep proxy.
@@ -29,6 +37,7 @@
   let loadError = $state(false);
   let copied = $state(false);
   let copiedTemplate = $state(false);
+  let copiedPrescription = $state(false);
 
   // Reload whenever the selected repo changes; ignore a stale response that lands
   // after the user has moved on (matches ActionsPanel's guarded-load pattern).
@@ -61,89 +70,61 @@
   let have = $derived(report ? haveList(report) : []);
   let band = $derived(report ? scoreBand(report.score) : "low");
 
-  // id → translated chrome. Explicit switches (not dynamic m[`…${id}`]) so the
+  // id → translated chrome. Explicit exhaustive maps (not dynamic m[`…${id}`]) so the
   // strings stay statically analysable for the i18n parity gate and svelte-check.
-  function guardrailTitle(id: GuardrailId): string {
-    switch (id) {
-      case "pre_push_ci":
-        return m.readiness_g_pre_push_ci_title();
-      case "git_hooks":
-        return m.readiness_g_git_hooks_title();
-      case "type_checker":
-        return m.readiness_g_type_checker_title();
-      case "ts_strict":
-        return m.readiness_g_ts_strict_title();
-      case "linter":
-        return m.readiness_g_linter_title();
-      case "lint_strictness":
-        return m.readiness_g_lint_strictness_title();
-      case "formatter":
-        return m.readiness_g_formatter_title();
-      case "test_runner":
-        return m.readiness_g_test_runner_title();
-      case "agent_instructions":
-        return m.readiness_g_agent_instructions_title();
-      case "ci":
-        return m.readiness_g_ci_title();
-      case "dependency_automation":
-        return m.readiness_g_dependency_automation_title();
-      case "dependency_vuln_scan":
-        return m.readiness_g_dependency_vuln_scan_title();
-      case "lint_staged":
-        return m.readiness_g_lint_staged_title();
-      case "commit_lint":
-        return m.readiness_g_commit_lint_title();
-      case "dead_code_audit":
-        return m.readiness_g_dead_code_audit_title();
-      case "issue_templates":
-        return m.readiness_g_issue_templates_title();
-      case "env_schema":
-        return m.readiness_g_env_schema_title();
-      case "swallowed_errors":
-        return m.readiness_g_swallowed_errors_title();
-    }
-  }
+  const GUARDRAIL_TITLE: Record<GuardrailId, () => string> = {
+    pre_push_ci: m.readiness_g_pre_push_ci_title,
+    git_hooks: m.readiness_g_git_hooks_title,
+    type_checker: m.readiness_g_type_checker_title,
+    ts_strict: m.readiness_g_ts_strict_title,
+    linter: m.readiness_g_linter_title,
+    lint_strictness: m.readiness_g_lint_strictness_title,
+    formatter: m.readiness_g_formatter_title,
+    test_runner: m.readiness_g_test_runner_title,
+    agent_instructions: m.readiness_g_agent_instructions_title,
+    ci: m.readiness_g_ci_title,
+    dependency_automation: m.readiness_g_dependency_automation_title,
+    dependency_vuln_scan: m.readiness_g_dependency_vuln_scan_title,
+    lint_staged: m.readiness_g_lint_staged_title,
+    commit_lint: m.readiness_g_commit_lint_title,
+    dead_code_audit: m.readiness_g_dead_code_audit_title,
+    issue_templates: m.readiness_g_issue_templates_title,
+    env_schema: m.readiness_g_env_schema_title,
+    swallowed_errors: m.readiness_g_swallowed_errors_title,
+    check_entrypoint: m.readiness_g_check_entrypoint_title,
+    protected_paths: m.readiness_g_protected_paths_title,
+    verify_skill: m.readiness_g_verify_skill_title,
+    review_md: m.readiness_g_review_md_title,
+    secret_read_deny: m.readiness_g_secret_read_deny_title,
+  };
+  const guardrailTitle = (id: GuardrailId): string => GUARDRAIL_TITLE[id]();
 
-  function guardrailRemoves(id: GuardrailId): string {
-    switch (id) {
-      case "pre_push_ci":
-        return m.readiness_g_pre_push_ci_removes();
-      case "git_hooks":
-        return m.readiness_g_git_hooks_removes();
-      case "type_checker":
-        return m.readiness_g_type_checker_removes();
-      case "ts_strict":
-        return m.readiness_g_ts_strict_removes();
-      case "linter":
-        return m.readiness_g_linter_removes();
-      case "lint_strictness":
-        return m.readiness_g_lint_strictness_removes();
-      case "formatter":
-        return m.readiness_g_formatter_removes();
-      case "test_runner":
-        return m.readiness_g_test_runner_removes();
-      case "agent_instructions":
-        return m.readiness_g_agent_instructions_removes();
-      case "ci":
-        return m.readiness_g_ci_removes();
-      case "dependency_automation":
-        return m.readiness_g_dependency_automation_removes();
-      case "dependency_vuln_scan":
-        return m.readiness_g_dependency_vuln_scan_removes();
-      case "lint_staged":
-        return m.readiness_g_lint_staged_removes();
-      case "commit_lint":
-        return m.readiness_g_commit_lint_removes();
-      case "dead_code_audit":
-        return m.readiness_g_dead_code_audit_removes();
-      case "issue_templates":
-        return m.readiness_g_issue_templates_removes();
-      case "env_schema":
-        return m.readiness_g_env_schema_removes();
-      case "swallowed_errors":
-        return m.readiness_g_swallowed_errors_removes();
-    }
-  }
+  const GUARDRAIL_REMOVES: Record<GuardrailId, () => string> = {
+    pre_push_ci: m.readiness_g_pre_push_ci_removes,
+    git_hooks: m.readiness_g_git_hooks_removes,
+    type_checker: m.readiness_g_type_checker_removes,
+    ts_strict: m.readiness_g_ts_strict_removes,
+    linter: m.readiness_g_linter_removes,
+    lint_strictness: m.readiness_g_lint_strictness_removes,
+    formatter: m.readiness_g_formatter_removes,
+    test_runner: m.readiness_g_test_runner_removes,
+    agent_instructions: m.readiness_g_agent_instructions_removes,
+    ci: m.readiness_g_ci_removes,
+    dependency_automation: m.readiness_g_dependency_automation_removes,
+    dependency_vuln_scan: m.readiness_g_dependency_vuln_scan_removes,
+    lint_staged: m.readiness_g_lint_staged_removes,
+    commit_lint: m.readiness_g_commit_lint_removes,
+    dead_code_audit: m.readiness_g_dead_code_audit_removes,
+    issue_templates: m.readiness_g_issue_templates_removes,
+    env_schema: m.readiness_g_env_schema_removes,
+    swallowed_errors: m.readiness_g_swallowed_errors_removes,
+    check_entrypoint: m.readiness_g_check_entrypoint_removes,
+    protected_paths: m.readiness_g_protected_paths_removes,
+    verify_skill: m.readiness_g_verify_skill_removes,
+    review_md: m.readiness_g_review_md_removes,
+    secret_read_deny: m.readiness_g_secret_read_deny_removes,
+  };
+  const guardrailRemoves = (id: GuardrailId): string => GUARDRAIL_REMOVES[id]();
 
   function bandLabel(b: typeof band): string {
     switch (b) {
@@ -170,6 +151,17 @@
     }
   }
 
+  async function copyPrescription() {
+    if (!report) return;
+    try {
+      await navigator.clipboard.writeText(report.prescription);
+      copiedPrescription = true;
+      setTimeout(() => (copiedPrescription = false), 1500);
+    } catch {
+      // clipboard blocked — the list stays selectable in the block below.
+    }
+  }
+
   async function copyTemplate() {
     if (!report) return;
     try {
@@ -191,7 +183,11 @@
     const template = report.hasIssueTemplates
       ? undefined
       : { intro: m.readiness_adopt_template_intro(), body: report.issueTemplate };
-    onadopt(repoPath, buildAdoptPrompt(intro, report.claudeMd, template));
+    const prescription = {
+      intro: m.readiness_adopt_prescription_intro(),
+      body: report.prescription,
+    };
+    onadopt(repoPath, buildAdoptPrompt(intro, report.claudeMd, [prescription, template]));
   }
 
   // Independent of `report`: this only needs `repoPath`, so it stays actionable
@@ -200,6 +196,24 @@
   // switches (no {#key} in BacklogView), so a per-repo set keeps an in-flight
   // adopt for one repo from disabling the button on any other repo you switch to.
   const adoptingRepos = new SvelteSet<string>();
+
+  // #4597: the server composes the hardening directive from the Readiness detectors; the session
+  // starts attended. Per-repo in-flight guard, same reason as adoptingRepos above.
+  const hardeningRepos = new SvelteSet<string>();
+
+  async function hardenClick() {
+    const rp = repoPath;
+    if (hardeningRepos.has(rp)) return;
+    hardeningRepos.add(rp);
+    try {
+      const { prompt } = await getHardenPrompt(rp);
+      if (rp === repoPath) onadopt(rp, prompt, { attended: true });
+    } catch {
+      toasts.info(m.readiness_harden_error(), { alert: true, key: "readiness-harden-fail" });
+    } finally {
+      hardeningRepos.delete(rp);
+    }
+  }
 
   async function adoptGitignoreClick() {
     const rp = repoPath;
@@ -321,7 +335,7 @@
         </div>
       {/if}
 
-      <!-- generated house-rules snippet (verbatim artifact) + actions -->
+      <!-- generated CLAUDE.md snippet (verbatim artifact) + actions -->
       <div class="section">
         <div class="section-head claudemd-head">
           <span>{m.readiness_claudemd_heading()}</span>
@@ -340,8 +354,25 @@
         <pre class="claudemd">{report.claudeMd}</pre>
       </div>
 
+      <!-- to-install list (#4592): the missing tooling with install steps. Kept out of the
+           snippet above — tooling is installed, not described in CLAUDE.md. Verbatim artifact. -->
+      {#if report.prescription.trim()}
+        <div class="section">
+          <div class="section-head claudemd-head">
+            <span>{m.readiness_prescription_heading()}</span>
+            <div class="cta-row">
+              <button class="cta" type="button" onclick={copyPrescription}>
+                {copiedPrescription ? m.readiness_copied() : m.readiness_copy()}
+              </button>
+            </div>
+          </div>
+          <div class="merge-note">{m.readiness_prescription_note()}</div>
+          <pre class="claudemd">{report.prescription}</pre>
+        </div>
+      {/if}
+
       <!-- prescribed issue template (#2158): the same intent shape a shaped New Task carries, so a
-           drained issue arrives pre-structured. Verbatim artifact, like the house rules above. -->
+           drained issue arrives pre-structured. Verbatim artifact, like the snippet above. -->
       <div class="section">
         <div class="section-head claudemd-head">
           <span>{m.readiness_template_heading()}</span>
@@ -359,21 +390,35 @@
 
       <ReadinessDriftSection {repoPath} />
       <ReadinessForgeSection {repoPath} />
+      <ReadinessAgentConfigSection {repoPath} />
     </div>
   {/if}
 
-  <!-- Framework majors (#3113) and Forge settings (#3106) need only repoPath, so they also show
+  <!-- Framework majors (#3113), Forge settings (#3106) and repo agent config (#4596) need only repoPath, so they also show
        when the scorecard is not applicable or failed to load. -->
   {#if !loading && (loadError || !report || !report.applicable)}
     <div class="forge-wrap">
       <ReadinessDriftSection {repoPath} />
       <ReadinessForgeSection {repoPath} />
+      <ReadinessAgentConfigSection {repoPath} />
     </div>
   {/if}
 
   <!-- Always-visible (whenever not loading): depends only on repoPath, so it stays
        actionable across the applicable, not-applicable and load-error states. -->
   {#if !loading}
+    <div class="adopt-gitignore">
+      <button
+        class="cta primary"
+        type="button"
+        disabled={hardeningRepos.has(repoPath)}
+        onclick={hardenClick}
+        use:coachTarget={"readiness-harden-session"}
+      >
+        {m.readiness_harden_button()}
+      </button>
+      <div class="adopt-gitignore-note">{m.readiness_harden_note()}</div>
+    </div>
     <div class="adopt-gitignore">
       <button
         class="cta"

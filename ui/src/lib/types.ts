@@ -1477,6 +1477,32 @@ export type SandboxProfile = "trusted" | "standard" | "autonomous";
 /** A repo's stored sandbox setting: a profile, or "inherit" = the global default (#2100). */
 export type RepoSandboxSetting = SandboxProfile | "inherit";
 
+/** An autonomous-tier dry run (#4598); mirrors `ProbeView` in src/autonomy-probe.ts. */
+export interface AutonomyProbeStep {
+  command: string;
+  exitCode: number | null;
+  summary: string;
+}
+export interface AutonomyProbe {
+  sessionId: string;
+  startedAt: number;
+  reportedAt: number | null;
+  status: "running" | "reported" | "abandoned";
+  sandboxApplied: SandboxProfile | null;
+  egressApplied: boolean;
+  report: {
+    install: AutonomyProbeStep;
+    check: AutonomyProbeStep;
+    missingEnv: { test: string; vars: string[]; evidence: string }[];
+  } | null;
+  facts: { commitsAhead: number | null; dirtyPaths: string[] | null } | null;
+  published: {
+    branchOnRemote: boolean | null;
+    pr: { number: number; url: string } | null;
+  } | null;
+  blocked: { host: string; allowed: boolean }[];
+}
+
 /** One host the Autonomous egress firewall blocked for a repo (#3922); mirrors src/types.ts. */
 export interface EgressBlock {
   host: string;
@@ -3138,6 +3164,59 @@ export interface SteeringReport {
   tables: SteeringTables | null;
 }
 
+// ── stuck report (#4600) — mirrors src/stuck-report-core.ts ─────────────────────────────────────
+
+/** A session a stuck category happened in; `desig` is null once the session is gone. */
+export interface StuckExample {
+  sessionId: string;
+  desig: string | null;
+}
+
+/** One ranked category. Fixed keys (`action_request`, `permission`, `question`, `plan`, `quota`,
+ *  `dialog`, `stall`, `steer:other`, `steer:uncategorized`) are localized client-side; a `steer:<n>`
+ *  key carries the helper's `label` and `automation` (operator language, data). */
+export interface StuckCategory {
+  key: string;
+  source: "action_request" | "block" | "stall" | "steer";
+  label: string | null;
+  automation: string | null;
+  count: number;
+  sessions: number;
+  waitMeasured: number;
+  waitTotalMs: number | null;
+  waitMedianMs: number | null;
+  examples: StuckExample[];
+}
+
+export interface StuckReportBody {
+  categories: StuckCategory[];
+  byWait: string[];
+  totals: { touches: number; waitTotalMs: number };
+  steers: { total: number; categorized: boolean; capped: boolean };
+  rowsCapped: boolean;
+}
+
+/** A stored stuck report (`GET /api/stuck/report`). `body` is null for `failed`. */
+export interface StuckReport {
+  id: string;
+  createdAt: number;
+  windowStart: number;
+  windowEnd: number;
+  trigger: "manual" | "weekly";
+  status: "ok" | "empty" | "failed";
+  error: string | null;
+  /** `unavailable` | `oversized` | `timeout` | `unparseable` | `spawn-failed: <msg>`; null when the
+   *  steers were grouped or no helper ran. */
+  steerError: string | null;
+  model: string | null;
+  body: StuckReportBody | null;
+}
+
+export interface StuckReportSnapshot {
+  running: boolean;
+  report: StuckReport | null;
+}
+
 /** One weekly report reduced to the trend's numbers (#4176); metrics are null when the report had
  *  no typed, prompt-labelled session. */
 export interface SteeringTrendPoint {
@@ -3660,7 +3739,12 @@ export type GuardrailId =
   | "agent_instructions"
   | "issue_templates"
   | "env_schema"
-  | "swallowed_errors";
+  | "swallowed_errors"
+  | "check_entrypoint"
+  | "protected_paths"
+  | "verify_skill"
+  | "review_md"
+  | "secret_read_deny";
 export interface GuardrailCheck {
   id: GuardrailId;
   present: boolean;
@@ -3682,8 +3766,12 @@ export interface ReadinessReport {
   hasAgentInstructions: boolean;
   /** Whether the repo already ships issue templates (prescription says merge, not create). */
   hasIssueTemplates: boolean;
-  /** Generated house-rules snippet — verbatim artifact, exempt from i18n. */
+  /** Generated CLAUDE.md snippet (rules the code can't show + the check command) — verbatim
+   *  artifact, exempt from i18n. */
   claudeMd: string;
+  /** To-install list for the missing guardrails (#4592) — verbatim artifact, exempt from i18n;
+   *  "" when nothing is missing. */
+  prescription: string;
   /** The prescribed intent-shaped issue template (#2158) — same sections as a shaped task brief.
    *  Verbatim artifact, exempt from i18n; "" on the not-applicable path. */
   issueTemplate: string;
@@ -3725,12 +3813,26 @@ export interface GreenfieldReport {
 
 // ── Readiness → Forge settings (#3106); mirrors src/readiness-forge-core.ts ──
 export type ForgeCheckId =
-  "merge_methods" | "auto_merge" | "delete_branch_on_merge" | "required_checks" | "auto_label";
+  | "merge_methods"
+  | "auto_merge"
+  | "delete_branch_on_merge"
+  | "required_checks"
+  | "auto_label"
+  | "required_check_jobs"
+  | "required_check_app"
+  | "required_check_unconditional"
+  | "bypass_empty"
+  | "dismiss_stale_reviews"
+  | "deploy_environment"
+  | "risky_triggers";
+/** settings = what the drain needs (Apply where possible); hardening = hint-only (#4595). */
+export type ForgeCheckGroup = "settings" | "hardening";
 /** ok = matches; fix = Apply offered; hint = mismatch without Apply; unknown = host withheld it. */
 export type ForgeCheckState = "ok" | "fix" | "hint" | "unknown";
 export type ForgeCheckReason = "no_admin" | "no_push" | "no_ci" | "plan";
 export interface ForgeCheck {
   id: ForgeCheckId;
+  group: ForgeCheckGroup;
   state: ForgeCheckState;
   /** Enabled merge methods, a boolean, or required check contexts; null when unknown. */
   current: string[] | boolean | null;
@@ -3740,6 +3842,46 @@ export interface ForgeCheck {
 export type ForgeReadiness =
   | { supported: false }
   | { supported: true; defaultBranch: string; autoLabel: string; checks: ForgeCheck[] };
+
+// ── Readiness → repo-defined agent config (#4596); mirrors src/repo-agent-config.ts ──
+export type AgentConfigPath = ".claude/settings.json" | ".claude/settings.local.json" | ".mcp.json";
+export type AgentConfigUnparseableReason =
+  "too_large" | "invalid_json" | "not_object" | "not_regular" | "unreadable";
+export interface AgentHook {
+  event: string;
+  matcher: string | null;
+  type: string;
+  detail: string;
+}
+export interface AgentMcpServer {
+  name: string;
+  transport: string;
+  detail: string;
+}
+export interface AgentMcpSettings {
+  enableAll: boolean | null;
+  enabled: string[];
+  disabled: string[];
+}
+export type AgentConfigFile =
+  | {
+      path: AgentConfigPath;
+      status: "ok";
+      hooks: AgentHook[];
+      allow: string[];
+      sandbox: string[];
+      mcpServers: AgentMcpServer[];
+      mcpSettings: AgentMcpSettings | null;
+      malformed: string[];
+      truncated: boolean;
+    }
+  | { path: AgentConfigPath; status: "unparseable"; reason: AgentConfigUnparseableReason };
+export interface RepoAgentConfig {
+  /** The sandbox tier this repo's sessions run under. */
+  tier: SandboxProfile;
+  /** Files that define something or can't be parsed; empty = nothing repo-defined. */
+  files: AgentConfigFile[];
+}
 
 // ── Readiness → Framework majors (#3113); mirrors src/readiness-drift-core.ts ──
 export type DriftState = "ok" | "behind" | "held" | "unknown";
@@ -4204,6 +4346,11 @@ export type WsEvent =
   | {
       event: "steering:report";
       data: { running: true } | { running: false; id: string; status: SteeringReport["status"] };
+    }
+  /** #4600: a stuck-report run started or finished; a status signal only (body is GET-only). */
+  | {
+      event: "stuck:report";
+      data: { running: true } | { running: false; id: string; status: StuckReport["status"] };
     }
   | { event: "session:amendments"; data: { id: string; amendments: TaskAmendment[] } }
   /** #4126: the session's FULL pending review-feedback list, so `[]` is a genuine all-clear. */
@@ -4919,3 +5066,18 @@ export interface HeavySlotLastResult {
   treeHash: string;
   stale: boolean;
 }
+
+/** A protected-path proposal from merged-PR history (#4599): a file of the riskiest tier the repo's
+ *  list doesn't cover yet, with the merged PRs it came from. Mirrors the server's
+ *  ProtectedPathProposal (src/protected-path-proposals-core.ts). */
+export interface ProtectedPathProposal {
+  path: string;
+  tier: "docs" | "ordinary" | "riskiest";
+  prs: { number: number; title: string }[];
+}
+
+/** POST /api/protected-path-proposals (#4599). Malformed classifier output is `ok` with no
+ *  proposals; `failed` means the classifier could not start or never answered. */
+export type ProtectedPathProposals =
+  | { status: "ok"; scanned: number; proposals: ProtectedPathProposal[] }
+  | { status: "failed"; cause: "unavailable" | "timeout" };

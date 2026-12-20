@@ -53,7 +53,19 @@ import { localHealthIdentity } from "./local-health";
 import { clampBlock } from "./prompt-fit";
 import { isHerdrProtocolMismatch } from "./herdr-runtime";
 import type { PushRelayPrefs, RepoConfig, SessionStore, StoredPushSub } from "./store";
-import { defaultProtectedPaths } from "./protected-paths";
+import {
+  defaultProtectedPaths,
+  effectiveProtectedPaths,
+  PROTECTED_PATHS_MAX,
+  protectedPathError,
+} from "./protected-paths";
+import {
+  PROPOSAL_LIMIT_DEFAULT,
+  PROPOSAL_LIMIT_MAX,
+  PROPOSAL_LIMIT_MIN,
+  buildProposals,
+} from "./protected-path-proposals-core";
+import type { TierClassification } from "./protected-path-proposals";
 import {
   parseReviewFeedbackBots,
   parseReviewFeedbackMode,
@@ -70,6 +82,7 @@ import {
   PREVIEW_SETUP_STEER,
   readEnabledPluginIds,
   readSkillNames,
+  ProbeRunningError,
   ReplyPastedNotSubmittedError,
   RestoreError,
   TerminalExistsError,
@@ -388,6 +401,7 @@ import {
 } from "./schedules-core";
 import { hasLocalWork } from "./schedule-noop";
 import { analyzeReadiness } from "./readiness";
+import { hardenPrompt } from "./harden";
 import { applyForgeCheck, ForgeCheckNotApplicableError, forgeReadiness } from "./readiness-forge";
 import type { GreenfieldService } from "./greenfield";
 import { isForgeCheckId } from "./readiness-forge-core";
@@ -490,6 +504,7 @@ import {
 import { sessionActivity } from "./activity";
 import { steerLog } from "./steer-log";
 import type { SteeringReportService } from "./steering";
+import type { StuckReportService } from "./stuck-report";
 import {
   restartCiRun,
   runIdFromJobUrl,
@@ -542,6 +557,7 @@ import type {
   GitState,
   Issue,
   LinkedPr,
+  MergedPr,
   MergeMethod,
   PrStatus,
   PullRequest,
@@ -683,6 +699,14 @@ import { countDefinedWorkflows, type CountsService, type RepoCounts } from "./ba
 import { invalidateIssuePeek, peekIssue } from "./issue-peek";
 import { createIssueWithLabels, issueForgeGap } from "./issue-create";
 import { publishResearchReportIssue } from "./research-report-issue";
+import {
+  parseProbeReport,
+  probeView,
+  type ProbePublished,
+  type ProbeView,
+  type StoredProbeReport,
+} from "./autonomy-probe";
+import { branchOnRemote, probeGitFacts } from "./autonomy-probe-git";
 import type { ResolveForge } from "./forge/resolve";
 import { redactSecretText } from "./redact";
 import { SNAPSHOT_TTL_MS, type OpenPrSnapshotService } from "./open-pr-snapshot";
@@ -750,10 +774,12 @@ import {
   PROFILE_RANK,
   SANDBOX_PROFILES,
   isRepoSandboxSetting,
+  resolveProfile,
   type RepoSandboxSetting,
   SandboxAutoRefused,
 } from "./sandbox";
-import { sandboxBackendWorks } from "./sandbox-default";
+import { cachedDefaultSandboxProfile, sandboxBackendWorks } from "./sandbox-default";
+import { scanRepoAgentConfig } from "./repo-agent-config";
 import {
   validateHookEvent,
   type HookEvent,
@@ -1251,6 +1277,9 @@ export interface AppDeps {
   /** Steering report (#4175/#4176): latest stored report + trend/unread, single-flight manual run,
    *  mark-seen. Absent in tests that skip it; the routes then answer 503. */
   steering?: Pick<SteeringReportService, "snapshot" | "start" | "markSeen">;
+  /** Stuck report (#4600): latest stored report + single-flight manual run. Absent in tests that
+   *  skip it; the routes then answer 503. */
+  stuck?: Pick<StuckReportService, "snapshot" | "start">;
   /** Live hold-reason snapshot keyed by session id; absent in tests that skip it. */
   holds?: { snapshot(): Record<string, import("./types").HoldReason> };
   /** Up Next (#1169) cross-repo ranked queue of un-started work. `snapshot` is the cached
@@ -1459,6 +1488,9 @@ export interface AppDeps {
    *  deriveRequirementsViaAgent in index.ts; absent in tests that don't exercise it → `failed`
    *  (`unavailable`). `signal` aborts when the client goes away. */
   deriveTaskRequirements?: (task: TaskText, signal: AbortSignal) => Promise<AnsweredDerivation>;
+  /** Sort merged PRs into risk tiers with a transient helper (#4599); never throws. Wired to
+   *  classifyMergedPrsViaAgent in index.ts; absent → `failed` (`unavailable`). */
+  classifyMergedPrs?: (prs: MergedPr[], signal: AbortSignal) => Promise<TierClassification>;
 }
 
 /** Wire DTO for GET /api/sessions/:id/usage (mirrored by ui/src/lib/types.ts SessionUsage —
@@ -3286,6 +3318,21 @@ function handleSteeringReport({ req, parts, deps }: Ctx): Response | null {
   return json({ running: true }, 202);
 }
 
+// Stuck report (#4600), operator-only (full scope; not in the token read/repo allowlists):
+//   GET  /api/stuck/report      → 200 {running, report|null}
+//   POST /api/stuck/report/run  → 202 {running:true}; 409 while a run is in flight
+// A `stuck:report` frame signals start/finish ({running, id, status}); the body is GET-only. 503 when
+// the service is unwired.
+function handleStuckReport({ req, parts, deps }: Ctx): Response | null {
+  if (parts[0] !== "api" || parts[1] !== "stuck" || parts[2] !== "report" || parts[4]) return null;
+  const run = parts[3] === "run";
+  if (!(run ? req.method === "POST" : parts[3] === undefined && req.method === "GET")) return null;
+  if (!deps.stuck) return json({ error: "stuck report unavailable" }, 503);
+  if (!run) return json(deps.stuck.snapshot());
+  if (!deps.stuck.start("manual")) return json({ error: "already running", running: true }, 409);
+  return json({ running: true }, 202);
+}
+
 // GET /api/amendments — bootstrap snapshot of operator task amendments keyed by session id
 // (issue #2225), the parallel of /api/recaps. Read straight from the store rather than through a
 // cache: amendments are few, small, and written by hand.
@@ -4315,19 +4362,6 @@ function parseCheckCommand(v: unknown): string | null | { error: string } {
   if (typeof out === "string" && (out.length > CHECK_COMMAND_MAX || out.includes("\0")))
     return { error: `checkCommand must be at most ${CHECK_COMMAND_MAX} characters` };
   return out;
-}
-
-/** #4587: the protected-path list's bounds. */
-const PROTECTED_PATHS_MAX = 100;
-const PROTECTED_PATH_MAX_LEN = 200;
-
-/** One protected-path glob, or why it's refused. Mirrored by the UI's `checkProtectedPath`. */
-function protectedPathError(p: string): string | null {
-  if (p.length === 0 || p.length > PROTECTED_PATH_MAX_LEN)
-    return `each protectedPaths entry must be 1–${PROTECTED_PATH_MAX_LEN} characters`;
-  if (p.startsWith("/") || /[\0\n\r\\]/.test(p) || p.split("/").includes(".."))
-    return "protectedPaths entries are repo-relative globs (no leading /, no .., no backslash)";
-  return null;
 }
 
 /** #4587: the protected-path globs — null resets to the default list; entries trimmed, deduped. */
@@ -5719,6 +5753,56 @@ async function handleRepoEgressBlocks({ req, parts, url, deps }: Ctx): Promise<R
   return json({ hosts });
 }
 
+// /api/repo-autonomy-probe?repo=<path> (#4598) — the autonomous-tier dry run. POST starts a probe
+// session (one per repo at a time); GET reads the latest one as the Settings report renders it.
+// Neither ever writes the repo's config: a blocked host reaches `egressExtraHosts` only through
+// the operator's click on the report (the ordinary repo-config write).
+async function handleRepoAutonomyProbe({ req, parts, url, deps }: Ctx): Promise<Response | null> {
+  if (!(parts[0] === "api" && parts[1] === "repo-autonomy-probe" && !parts[2])) return null;
+  if (req.method !== "GET" && req.method !== "POST") return null;
+  const dir = safeRepoDir(url.searchParams.get("repo") ?? "", config.repoRoot);
+  if (!dir) return json({ error: "invalid repo" }, 400);
+  if (req.method === "GET") return json({ probe: await autonomyProbeView(deps, dir) });
+  let session: Session;
+  try {
+    session = await deps.service.startAutonomyProbe(dir);
+  } catch (e) {
+    if (e instanceof ProbeRunningError)
+      return json({ error: e.message, code: "probe-running", sessionId: e.sessionId }, 409);
+    return createErrorResponse(e);
+  }
+  deps.events.emit("session:new", session);
+  return json({ sessionId: session.id }, 202);
+}
+
+/** Whether the probe published anything: its branch on the remote, or a PR the poller found. */
+async function probePublished(deps: AppDeps, s: Session): Promise<ProbePublished> {
+  const pr = deps.prCache?.get(s.id);
+  return {
+    branchOnRemote: await branchOnRemote(s.repoPath, s.branch),
+    pr:
+      pr && pr.state !== "none" && pr.number !== undefined
+        ? { number: pr.number, url: pr.url ?? "" }
+        : null,
+  };
+}
+
+async function autonomyProbeView(deps: AppDeps, dir: string): Promise<ProbeView | null> {
+  const row = deps.store.latestAutonomyProbe(dir);
+  if (!row) return null;
+  const s = deps.store.get(row.sessionId) ?? null;
+  // Re-asked on every read once the probe stopped running: a push can land after the report.
+  const running = row.reportJson === null && s !== null && s.status !== "archived";
+  const published = s && !running ? await probePublished(deps, s) : null;
+  return probeView(
+    row,
+    s,
+    deps.store.listEgressBlocksForSession(row.sessionId),
+    repoEgressAllowlist(deps.store, dir),
+    published,
+  );
+}
+
 // GET /api/repo-egress-suggestions?repo=<path> (#3927) — the registry hosts the repo's tracked
 // lockfiles name, minus those its effective allowlist covers (host AND port) and those the blocked
 // list already offers. Allowlist entries (`host`, or `host:port` off 443); the UI's trust tiers
@@ -6530,6 +6614,87 @@ async function handleRequirementsDerive(ctx: Ctx): Promise<Response | null> {
   if (!placementActive(remoteInstances(deps).list())) return json(skipped);
   if (!deps.deriveTaskRequirements) return json({ status: "failed", cause: "unavailable" });
   return json(await deps.deriveTaskRequirements(task, req.signal));
+}
+
+// ── POST /api/protected-path-proposals {repo, limit?} — seed the protected list (#4599) ──
+//
+// Lists the repo's last `limit` merged PRs, has a transient helper sort them into risk tiers and
+// answers the riskiest tier's files the repo's list doesn't already cover. Suggestions only:
+// nothing is written — the operator accepts each path through the repo-config PUT. Malformed
+// helper output is no proposals (`ok`), not an error; a helper that can't start or never answers
+// is `failed`. One run per repo at a time.
+const proposalRunsInFlight = new Set<string>();
+
+function parseProposalLimit(v: unknown): number | null {
+  if (v === undefined || v === null) return PROPOSAL_LIMIT_DEFAULT;
+  if (typeof v !== "number" || !Number.isInteger(v)) return null;
+  return v >= PROPOSAL_LIMIT_MIN && v <= PROPOSAL_LIMIT_MAX ? v : null;
+}
+
+/** The proposals request's repo dir and PR count, or the 400 refusing it. */
+function proposalTarget(body: Record<string, unknown>): { dir: string; limit: number } | Response {
+  const dir = safeRepoDir(typeof body.repo === "string" ? body.repo : "", config.repoRoot);
+  if (!dir) return json({ error: "invalid repo" }, 400);
+  const limit = parseProposalLimit(body.limit);
+  if (limit === null) {
+    return json(
+      { error: `limit must be an integer ${PROPOSAL_LIMIT_MIN}–${PROPOSAL_LIMIT_MAX}` },
+      400,
+    );
+  }
+  return { dir, limit };
+}
+
+/** List, classify, propose — the run itself, once the request is validated and claimed. */
+async function runProposals(
+  deps: AppDeps,
+  forge: Required<Pick<GitForge, "listMergedPrs">>,
+  dir: string,
+  limit: number,
+  signal: AbortSignal,
+): Promise<Response> {
+  let prs: MergedPr[];
+  try {
+    prs = await forge.listMergedPrs(limit);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return json({ error: `could not list merged pull requests: ${why}` }, 502);
+  }
+  if (prs.length === 0) return json({ status: "ok", scanned: 0, proposals: [] });
+  if (!deps.classifyMergedPrs) return json({ status: "failed", cause: "unavailable" });
+  const result = await deps.classifyMergedPrs(prs, signal);
+  if (result.status === "failed") return json(result);
+  const globs = effectiveProtectedPaths(repoConfigSvc(deps).read(dir));
+  return json({
+    status: "ok",
+    scanned: prs.length,
+    proposals: buildProposals(prs, result.tiers, globs),
+  });
+}
+
+async function handleProtectedPathProposals(ctx: Ctx): Promise<Response | null> {
+  const { req, parts, deps, token } = ctx;
+  if (parts[0] !== "api" || parts[1] !== "protected-path-proposals" || parts[2]) return null;
+  if (req.method !== "POST") return null;
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const target = proposalTarget(body);
+  if (target instanceof Response) return target;
+  const { dir, limit } = target;
+  const repoErr = repositoryInputError(token, { repoPath: dir });
+  if (repoErr) return repoErr;
+  const forge = deps.resolveForge?.(dir) ?? null;
+  const listMergedPrs = forge?.listMergedPrs?.bind(forge);
+  if (!listMergedPrs) {
+    return json({ error: "this repo's forge cannot list merged pull requests" }, 409);
+  }
+  if (proposalRunsInFlight.has(dir)) return json({ error: "proposals already running" }, 409);
+  proposalRunsInFlight.add(dir);
+  try {
+    return await runProposals(deps, { listMergedPrs }, dir, limit, req.signal);
+  } finally {
+    proposalRunsInFlight.delete(dir);
+  }
 }
 
 // ── cancel an in-flight spawn: POST /api/spawns/:spawnId/cancel ──
@@ -9122,6 +9287,39 @@ async function handleResearchReportIssue({ req, parts, deps, agentIngress }: Ctx
   return json(outcome.body, outcome.status);
 }
 
+// POST /api/sessions/:id/probe-report (agent ingress, #4598) — a dry-run probe's report. The server
+// adds what it observed itself (git facts, published check, blocked hosts) and stores it. Never
+// touches repo config.
+async function handleProbeReport({ req, parts, deps, agentIngress }: Ctx) {
+  const [, , id, leaf, extra] = parts;
+  if (req.method !== "POST" || leaf !== "probe-report" || !id || extra) return null;
+  if (!agentIngress || !SESSION_ID_RE.test(id)) return json({ error: "not found" }, 404);
+  if (!ingressKeyAllowed(deps, id, leaf, req)) return json({ error: "unauthorized" }, 401);
+  const s = deps.store.get(id);
+  if (!s?.probe) return json({ error: "not found" }, 404);
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const text = await readCappedText(req, 100_000);
+  if (text === null) return json({ error: "payload too large" }, 413);
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return json({ error: "invalid json" }, 400);
+  }
+  const report = parseProbeReport(body);
+  if (!report) return json({ error: "invalid report shape" }, 400);
+  await deps.egress?.flush(id);
+  const stored: StoredProbeReport = {
+    report,
+    facts: await probeGitFacts(s.repoPath, s.worktreePath, s.baseCommit ?? null),
+    published: await probePublished(deps, s),
+    blocked: deps.store.listEgressBlocksForSession(id),
+  };
+  deps.store.setAutonomyProbeReport(id, JSON.stringify(stored));
+  return json({ ok: true });
+}
+
 // POST /api/sessions/:id/rename — rename a session (display name + git branch).
 // An open PR makes it display-only: the branch stays put so the PR survives.
 async function handleSessionRename({ req, parts, deps }: Ctx): Promise<Response | null> {
@@ -11307,6 +11505,7 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handlePreviewReach,
     handleSessionRename,
     handleResearchReportIssue,
+    handleProbeReport,
     handleSessionHeavySlot,
     handleSessionStopGate,
     handleSessionResume,
@@ -15476,12 +15675,12 @@ async function handleShapeBrief({ req, parts }: Ctx): Promise<Response | null> {
 
 // AI-readiness scorecard for one repo (Backlog "Readiness" mode). Deterministic
 // guardrail scan only — never executes the target repo's code.
-async function handleReadiness({ req, parts, url }: Ctx): Promise<Response | null> {
+async function handleReadiness({ req, parts, url, deps }: Ctx): Promise<Response | null> {
   if (req.method !== "GET" || parts[0] !== "api" || parts[1] !== "readiness" || parts[2])
     return null;
   const dir = safeRepoDir(url.searchParams.get("repo") ?? "", config.repoRoot);
   if (!dir) return json({ error: "invalid repo" }, 400);
-  return json(await analyzeReadiness(dir));
+  return json(await analyzeReadiness(dir, deps.store.getRepoConfig(dir)));
 }
 
 // Readiness → greenfield profile (#3107). GET /api/readiness/greenfield?repo= re-scans now (tab open)
@@ -15497,6 +15696,46 @@ async function handleReadinessGreenfield({ req, parts, url, deps }: Ctx): Promis
   } catch (e) {
     console.error("[greenfield] scan failed:", e);
     return json({ error: "scan_failed" }, 500);
+  }
+}
+
+// Readiness → repo-defined agent config (#4596). GET /api/readiness/agent-config?repo= lists the
+// hooks, allow rules, sandbox overrides and MCP servers the repo configures for agents, plus the
+// tier its sessions run under. Read-only scan; nothing in the files is executed.
+async function handleReadinessAgentConfig({
+  req,
+  parts,
+  url,
+  deps,
+}: Ctx): Promise<Response | null> {
+  if (req.method !== "GET" || parts[0] !== "api" || parts[1] !== "readiness") return null;
+  if (parts[2] !== "agent-config" || parts[3]) return null;
+  const dir = safeRepoDir(url.searchParams.get("repo") ?? "", config.repoRoot);
+  if (!dir) return json({ error: "invalid repo" }, 400);
+  const setting = deps.store.getRepoConfig(dir).sandboxProfile;
+  const tier = resolveProfile(undefined, setting, cachedDefaultSandboxProfile);
+  return json({ tier, files: await scanRepoAgentConfig(dir) });
+}
+
+// Readiness → "Harden for unattended" (#4597). GET /api/readiness/harden?repo= composes the
+// hardening directive (table over the eight points + top risks) from the Readiness detectors.
+async function handleReadinessHarden({ req, parts, url, deps }: Ctx): Promise<Response | null> {
+  if (req.method !== "GET" || parts[0] !== "api" || parts[1] !== "readiness") return null;
+  if (parts[2] !== "harden" || parts[3]) return null;
+  const dir = safeRepoDir(url.searchParams.get("repo") ?? "", config.repoRoot);
+  if (!dir) return json({ error: "invalid repo" }, 400);
+  const forge = deps.resolveForge?.(dir) ?? null;
+  try {
+    const prompt = await hardenPrompt(
+      dir,
+      deps.store.getRepoConfig(dir),
+      forge,
+      cachedDefaultSandboxProfile,
+    );
+    return json({ prompt });
+  } catch (e) {
+    console.error("[harden] compose failed:", e);
+    return json({ error: "harden_failed" }, 500);
   }
 }
 
@@ -17384,6 +17623,7 @@ const ROUTE_HANDLERS = [
   handleAgentReports,
   handleRecaps,
   handleSteeringReport,
+  handleStuckReport,
   handleAmendments,
   handleReviewFeedbackPending,
   handleUpNextPrs,
@@ -17427,6 +17667,7 @@ const ROUTE_HANDLERS = [
   handleRepoRolesAutoMerge,
   handleRepoCollaborators,
   handleRepoEgressBlocks,
+  handleRepoAutonomyProbe,
   handleRepoEgressSuggestions,
   handleDocAgent,
   handleDocAgentRuns,
@@ -17493,6 +17734,7 @@ const ROUTE_HANDLERS = [
   handleRemoteEpics,
   handlePlacementPreview,
   handleRequirementsDerive,
+  handleProtectedPathProposals,
   handleRetry,
   handleHalt,
   handleFsDirs,
@@ -17523,6 +17765,8 @@ const ROUTE_HANDLERS = [
   handleReadiness,
   handleReadinessGreenfield,
   handleReadinessForge,
+  handleReadinessAgentConfig,
+  handleReadinessHarden,
   handleReadinessDrift,
   handleAdoptGitignore,
   handleBacklog,
@@ -17645,6 +17889,7 @@ export function makeApp(deps: AppDeps, opts: { skipAuth?: boolean } = {}) {
  *     slot before a test/build starts and reports its exit — on its own session's jobs only.
  *   - `stop-gate`: the Stop hook (scripts/stop-gate.mjs, #4583) asks whether to run the repo's check
  *     and reports the result.
+ *   - `probe-report`: a dry-run probe (#4598) posts its report; 404 for every other session.
  *   - `lasting-context`: the `SessionStart(compact)` hook (scripts/compact-context.mjs, #4590) reads
  *     the session's lasting steers back after a compaction. */
 const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
@@ -17656,6 +17901,7 @@ const AGENT_LEAF_ROUTES = new Map<string, readonly string[]>([
   ["rename", ["POST"]],
   ["heavy-slot", ["POST"]],
   ["stop-gate", ["POST"]],
+  ["probe-report", ["POST"]],
   ["lasting-context", ["GET"]],
   ["browser", ["GET"]],
 ]);
@@ -18000,9 +18246,14 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // Research publication resolves a credential, creates the issue and verifies it in GitHub.
   if (/^\/api\/sessions\/[^/]+\/(?:mcp|research-report-issue\/?)$/.test(url.pathname)) return 60;
   if (/^\/api\/sessions\/[^/]+\/epic-draft\/approve$/.test(url.pathname)) return 255;
-  // Shaping and recommendations poll a transient agent for up to 180s.
-  // Allow time for setup and, for mirrored recommendations, the machine relay.
-  if (/^\/api\/(?:shape|sessions\/[^/]+\/recommend-prompt)$/.test(url.pathname)) return 255;
+  // Shaping, recommendations and protected-path proposals (#4599) poll a transient agent for up
+  // to 180s. Allow time for setup and, for mirrored recommendations, the machine relay.
+  if (
+    /^\/api\/(?:shape|protected-path-proposals|sessions\/[^/]+\/recommend-prompt)$/.test(
+      url.pathname,
+    )
+  )
+    return 255;
   // The requirements helper (#2773) answers within its own 30 s deadline; on the 10s default Bun
   // would cut a derivation that is still running.
   if (url.pathname === "/api/requirements/derive") return 60;

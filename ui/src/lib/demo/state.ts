@@ -62,6 +62,7 @@ import type {
   WorkflowJob,
   ReadinessReport,
   ForgeReadiness,
+  RepoAgentConfig,
   FrameworkDrift,
   GreenfieldReport,
   RepoRoles,
@@ -513,12 +514,41 @@ export const demoState = {
     defaultBranch: "main",
     autoLabel: "shepherd:auto",
     checks: [
-      { id: "merge_methods", state: "ok", current: ["squash"], target: ["squash"] },
-      { id: "auto_merge", state: "ok", current: true, target: true },
-      { id: "delete_branch_on_merge", state: "ok", current: true, target: true },
-      { id: "required_checks", state: "ok", current: ["ci"], target: ["ci"] },
-      { id: "auto_label", state: "ok", current: true, target: true },
+      {
+        id: "merge_methods",
+        group: "settings",
+        state: "ok",
+        current: ["squash"],
+        target: ["squash"],
+      },
+      { id: "auto_merge", group: "settings", state: "ok", current: true, target: true },
+      { id: "delete_branch_on_merge", group: "settings", state: "ok", current: true, target: true },
+      { id: "required_checks", group: "settings", state: "ok", current: ["ci"], target: ["ci"] },
+      { id: "auto_label", group: "settings", state: "ok", current: true, target: true },
+      { id: "required_check_jobs", group: "hardening", state: "ok", current: [], target: [] },
+      { id: "required_check_app", group: "hardening", state: "ok", current: [], target: [] },
+      {
+        id: "required_check_unconditional",
+        group: "hardening",
+        state: "ok",
+        current: [],
+        target: [],
+      },
+      { id: "bypass_empty", group: "hardening", state: "ok", current: [], target: [] },
+      { id: "dismiss_stale_reviews", group: "hardening", state: "ok", current: true, target: true },
+      { id: "deploy_environment", group: "hardening", state: "ok", current: [], target: [] },
+      { id: "risky_triggers", group: "hardening", state: "ok", current: [], target: [] },
     ],
+  }),
+
+  /** GET /api/readiness/agent-config?repo= — the Readiness tab's repo agent config section
+   *  (#4596). The demo repos define none. */
+  repoAgentConfig: (): RepoAgentConfig => ({ tier: "standard", files: [] }),
+
+  /** GET /api/readiness/harden?repo= — the "Harden for unattended" directive (#4597), shortened. */
+  hardenPrompt: (): { prompt: string } => ({
+    prompt:
+      "<harden-directive>\nDemo: the hardening directive (table over the eight points + top 3 risks) is composed by the server.\n</harden-directive>",
   }),
 
   /** GET /api/readiness/drift?repo= — the Readiness tab's Framework majors section (#3113). Every
@@ -587,6 +617,7 @@ export const demoState = {
       hasAgentInstructions: false,
       hasIssueTemplates: false,
       claudeMd: "",
+      prescription: "",
       issueTemplate: "",
     },
 

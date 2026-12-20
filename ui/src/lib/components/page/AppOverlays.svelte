@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AdoptPreset } from "../readiness-view";
   import DrainNoticeDialog from "../repo-switcher/DrainNoticeDialog.svelte";
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
   import type { ClearMergedProbes } from "#lib/components/clear-merged-scope.js";
@@ -49,6 +50,7 @@
     loadUsage,
     loadCloneRepo,
     loadForkRepo,
+    loadRepoAddReview,
     loadNewProject,
     loadBroadcastDialog,
     loadRetryDialog,
@@ -391,7 +393,7 @@
     onquick: (repoPath: string, issue: Issue, action: Steer) => void;
     oninject: (repoPath: string, issue: Issue, steer: Steer) => void;
     onpr: (repoPath: string, pr: PullRequest) => void;
-    onadopt: (repoPath: string, prompt: string) => void;
+    onadopt: (repoPath: string, prompt: string, preset?: AdoptPreset) => void;
     /** The Issues overview's "Draft epic" (#2638): New Task set to epic authoring. */
     ondraftepic: (repoPath: string) => void;
     /** The Backlog's bootstrap checklist (#3112): New Task set to the repo's next bootstrap step. */
@@ -455,6 +457,20 @@
   );
   setContext(SCHEDULE_USAGE, () => store.usageLimits);
   setContext(SCHEDULE_DIAGNOSTICS, () => store.diagnostics);
+
+  // #4596: a finished clone/fork waits here while RepoAddReview shows what the repo configures for
+  // agents; the launching dialog unmounts meanwhile and its `ondone` runs on Continue.
+  type AddedRepo = { path: string };
+  let pendingAdd = $state<{ entry: AddedRepo; done: (entry: AddedRepo) => void } | null>(null);
+  function continueAdd() {
+    const p = pendingAdd;
+    pendingAdd = null;
+    p?.done(p.entry);
+  }
+  // Hoisted out of the template (branch-free markup).
+  const cloneOpen = $derived(showClone && !pendingAdd);
+  const forkOpen = $derived(showFork && !pendingAdd);
+  const pendingAddPath = $derived(pendingAdd?.entry.path ?? "");
 
   // Bumped by "Discard & new task" to remount the composer blank.
   let newTaskGeneration = $state(0);
@@ -733,29 +749,39 @@
   </LazyMount>
 {/if}
 
-{#if showClone}
+{#if cloneOpen}
   <!-- Close whichever dialog launched Clone (NewTask or Settings) is already done
        before we get here; ondone reopens NewTask preselected on the fresh repo. -->
   <LazyMount load={loadCloneRepo} onerror={oncloneclose}>
     {#snippet children(CloneRepo)}
       <CloneRepo
         onclose={oncloneclose}
-        ondone={onclonedone}
+        ondone={(entry) => (pendingAdd = { entry, done: onclonedone })}
         repoRootDisplay={settings?.repoRootDisplay}
       />
     {/snippet}
   </LazyMount>
 {/if}
 
-{#if showFork}
+{#if forkOpen}
   <!-- Same flow as CloneRepo: ondone reopens NewTask preselected on the forked repo. -->
   <LazyMount load={loadForkRepo} onerror={onforkclose}>
     {#snippet children(ForkRepo)}
       <ForkRepo
         onclose={onforkclose}
-        ondone={onforkdone}
+        ondone={(entry) => (pendingAdd = { entry, done: onforkdone })}
         repoRootDisplay={settings?.repoRootDisplay}
       />
+    {/snippet}
+  </LazyMount>
+{/if}
+
+{#if pendingAdd}
+  <!-- Repo-defined agent config (#4596), before the fresh repo's first session. A failed chunk
+       load continues rather than stranding the add. -->
+  <LazyMount load={loadRepoAddReview} onerror={continueAdd}>
+    {#snippet children(RepoAddReview)}
+      <RepoAddReview repoPath={pendingAddPath} oncontinue={continueAdd} />
     {/snippet}
   </LazyMount>
 {/if}

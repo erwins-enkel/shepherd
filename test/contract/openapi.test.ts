@@ -15,6 +15,7 @@ import { WorktreeMissingBaseError } from "../../src/worktree";
 import { GhPermissionRequestService, type GhGrantResult } from "../../src/gh-grant";
 import { CiRestartHolds } from "../../src/ci-restart-hold";
 import { steeringTrend, type SteeringReport } from "../../src/steering-core";
+import type { StuckReport } from "../../src/stuck-report-core";
 import { StatusPoller } from "../../src/poller";
 import type { PendingAsk } from "../../src/ask-user-question";
 import type { PositionedPaneHistory } from "../../src/herdr";
@@ -990,6 +991,72 @@ describe("sessions", () => {
     expect(denied.status).toBe(403);
   });
 
+  // #4599: protected-path proposals from merged-PR history — ok / failed as data; a bad limit is
+  // 400, a forge that can't list merged PRs 409.
+  test("POST /api/protected-path-proposals proposes (200), refuses bad input (400) and forgeless repos (409)", async () => {
+    const path = "/api/protected-path-proposals";
+    const propose = async (body: Record<string, unknown>, status: number) => {
+      const res = await fetch(`${s.baseUrl}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...bearer(token) },
+        body: JSON.stringify(body),
+      });
+      const answer = await validateResponse("POST", path, res);
+      expect(res.status).toBe(status);
+      return answer as Record<string, unknown>;
+    };
+    const savedForge = s.stubs.resolveForge.forge;
+    try {
+      s.stubs.resolveForge.forge = null;
+      await propose({ repo: s.validRepo }, 409);
+
+      s.stubs.resolveForge.forge = {
+        slug: "acme/app",
+        listMergedPrs: async () => [{ number: 3, title: "ci", paths: ["infra/deploy.sh"] }],
+      };
+      s.deps.classifyMergedPrs = async () => ({ status: "ok", tiers: new Map([[3, "riskiest"]]) });
+      const body = { repo: s.validRepo, limit: 30 };
+      validateRequest("POST", path, body);
+      expect(await propose(body, 200)).toEqual({
+        status: "ok",
+        scanned: 1,
+        proposals: [
+          { path: "infra/deploy.sh", tier: "riskiest", prs: [{ number: 3, title: "ci" }] },
+        ],
+      });
+      s.deps.classifyMergedPrs = async () => ({ status: "failed", cause: "timeout" });
+      expect(await propose({ repo: s.validRepo }, 200)).toEqual({
+        status: "failed",
+        cause: "timeout",
+      });
+      await propose({ repo: s.validRepo, limit: 500 }, 400);
+      s.stubs.resolveForge.forge = {
+        slug: "acme/app",
+        listMergedPrs: async () => {
+          throw new Error("graphql budget");
+        },
+      };
+      await propose({ repo: s.validRepo }, 502);
+    } finally {
+      s.stubs.resolveForge.forge = savedForge;
+      delete s.deps.classifyMergedPrs;
+    }
+
+    const { id, token: restricted } = await mintToken(s, cookie, "no repos for proposals");
+    await fetch(`${s.baseUrl}/api/access-tokens/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ repoPaths: [] }),
+    });
+    const denied = await fetch(`${s.baseUrl}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...bearer(restricted) },
+      body: JSON.stringify({ repo: s.validRepo }),
+    });
+    await validateResponse("POST", path, denied);
+    expect(denied.status).toBe(403);
+  });
+
   test("GET /api/sessions and /api/sessions/{id}", async () => {
     const created = await createSession("listed");
     const list = await fetch(`${s.baseUrl}/api/sessions`, { headers: bearer(token) });
@@ -1838,6 +1905,83 @@ describe("steering report", () => {
     const seen = frames.filter((f) => f.event === "steering:report");
     expect(seen.map((f) => f.data)).toEqual(emits);
     for (const f of seen) validateEvent("steering:report", f.data);
+  });
+});
+
+describe("stuck report", () => {
+  const wire = (report: StuckReport | null) => {
+    let running = false;
+    s.deps.stuck = {
+      snapshot: () => ({ running, report }),
+      start: () => (running ? false : (running = true)),
+    };
+  };
+  afterAll(() => {
+    delete s.deps.stuck;
+  });
+
+  test("GET /api/stuck/report: none, ok and failed reports; 503 when unwired", async () => {
+    const get = () => fetch(`${s.baseUrl}/api/stuck/report`, { headers: bearer(token) });
+    for (const report of [null, fx.stuckReport, fx.stuckFailedReport]) {
+      wire(report);
+      const res = await get();
+      expect(res.status).toBe(200);
+      expect(await validateResponse("GET", "/api/stuck/report", res)).toEqual({
+        running: false,
+        report,
+      });
+    }
+    delete s.deps.stuck;
+    const unwired = await get();
+    expect(unwired.status).toBe(503);
+    await validateResponse("GET", "/api/stuck/report", unwired);
+  });
+
+  test("POST /api/stuck/report/run: 202, then 409 while running; 503 when unwired", async () => {
+    const run = () =>
+      fetch(`${s.baseUrl}/api/stuck/report/run`, { method: "POST", headers: bearer(token) });
+    wire(null);
+    const started = await run();
+    expect(started.status).toBe(202);
+    expect(await validateResponse("POST", "/api/stuck/report/run", started)).toEqual({
+      running: true,
+    });
+    const busy = await run();
+    expect(busy.status).toBe(409);
+    expect(await validateResponse("POST", "/api/stuck/report/run", busy)).toEqual({
+      error: "already running",
+      running: true,
+    });
+    delete s.deps.stuck;
+    const unwired = await run();
+    expect(unwired.status).toBe(503);
+    await validateResponse("POST", "/api/stuck/report/run", unwired);
+  });
+
+  test("a read-scope token is refused (operator-only)", async () => {
+    const minted = await fetch(`${s.baseUrl}/api/access-tokens`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ name: "stuck read", expiresInDays: null, scope: "read" }),
+    });
+    const { token: read } = (await minted.json()) as { token: string };
+    wire(null);
+    const res = await fetch(`${s.baseUrl}/api/stuck/report`, { headers: bearer(read) });
+    expect(res.status).toBe(403);
+  });
+
+  test("stuck:report start and finish frames match the contract", async () => {
+    const emits = [
+      { running: true },
+      { running: false, id: fx.stuckReport.id, status: fx.stuckReport.status },
+      { running: false, id: fx.stuckFailedReport.id, status: fx.stuckFailedReport.status },
+    ];
+    const frames = await collectEvents(s, token, async () => {
+      for (const data of emits) s.deps.events.emit("stuck:report", data);
+    });
+    const seen = frames.filter((f) => f.event === "stuck:report");
+    expect(seen.map((f) => f.data)).toEqual(emits);
+    for (const f of seen) validateEvent("stuck:report", f.data);
   });
 });
 

@@ -95,3 +95,43 @@ describe("#2002 spawn wiring", () => {
     resetAgentSkillsCache();
   });
 });
+
+describe("#4593 verify-skill template", () => {
+  // Trimmed drain spawns drop Claude Code's built-in /verify, so onboarding drafts a repo-owned one.
+  const onboarding = join(SKILLS_ROOT, "shepherd-onboarding");
+  const template = readFileSync(join(onboarding, "references", "verify-skill.md"), "utf8");
+
+  it("covers the four points: fresh clone/no screen/test data, changed part, should fail, evidence", () => {
+    for (const phrase of [
+      "fresh clone",
+      "no screen",
+      "test data only",
+      "part that changed",
+      "should fail",
+      "screenshot",
+    ])
+      expect(`${phrase}: ${template.toLowerCase().includes(phrase)}`).toBe(`${phrase}: true`);
+  });
+
+  it("points at the preview and shared-browser skills instead of restating them", () => {
+    for (const ref of ["`shepherd-preview`", "`shared-browser`", "`.shepherd-preview`"])
+      expect(`${ref}: ${template.includes(ref)}`).toBe(`${ref}: true`);
+    expect(template).not.toContain("SHEPHERD_BROWSER_CONFIG");
+    expect(template).not.toContain("self_status");
+  });
+
+  it("is wired into the onboarding skill as a stage", () => {
+    const skill = read("shepherd-onboarding");
+    expect(skill).toContain("references/verify-skill.md");
+    expect(skill).toContain(".claude/skills/verify/SKILL.md");
+  });
+
+  it("is dogfooded: this repo ships its own verify skill", () => {
+    const own = readFileSync(
+      join(AGENT_SKILLS_DIR, "..", ".claude", "skills", "verify", "SKILL.md"),
+      "utf8",
+    );
+    expect(skillNameFrom(own, "verify")).toBe("verify");
+    expect((/^description:\s*(.+)$/m.exec(own)?.[1] ?? "").length).toBeGreaterThan(40);
+  });
+});

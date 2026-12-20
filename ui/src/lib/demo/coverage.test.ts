@@ -234,6 +234,8 @@ const INVENTORY: readonly Entry[] = [
   get("/api/actions/run-jobs", `/api/actions/run-jobs?repo=${r}&runId=77061`),
   get("/api/readiness", `/api/readiness?repo=${r}`),
   get("/api/readiness/forge", `/api/readiness/forge?repo=${r}`),
+  get("/api/readiness/agent-config", `/api/readiness/agent-config?repo=${r}`),
+  get("/api/readiness/harden", `/api/readiness/harden?repo=${r}`),
   get("/api/readiness/drift", `/api/readiness/drift?repo=${r}`),
   get("/api/readiness/greenfield", `/api/readiness/greenfield?repo=${r}`),
   get("/api/repo-web", `/api/repo-web?repo=${r}`),
@@ -241,6 +243,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/repo-collaborators", `/api/repo-collaborators?repo=${r}`),
   get("/api/repo-egress-blocks", `/api/repo-egress-blocks?repo=${r}`),
   get("/api/repo-egress-suggestions", `/api/repo-egress-suggestions?repo=${r}`),
+  get("/api/repo-autonomy-probe", `/api/repo-autonomy-probe?repo=${r}`),
   get("/api/repo-secrets", `/api/repo-secrets?repo=${r}`),
   get("/api/drain/queue", `/api/drain/queue?repo=${r}`),
   get("/api/doc-agent/runs", `/api/doc-agent/runs?repo=${r}`),
@@ -254,8 +257,11 @@ const INVENTORY: readonly Entry[] = [
   get("/api/usage/github-actions"),
   get("/api/prompt-budget"),
   get("/api/steering/report"),
+  post("/api/protected-path-proposals", "/api/protected-path-proposals", { repo: REPO, limit: 30 }),
   post("/api/steering/report/run"),
   post("/api/steering/report/seen"),
+  get("/api/stuck/report"),
+  post("/api/stuck/report/run"),
 
   // ambient reads (#2295)
   get("/api/plugins/manage/installed"),

@@ -1,6 +1,7 @@
 import type { AutoMergeStatus } from "../../src/automerge";
 import type { BlockReason } from "../../src/blocked";
 import type { SteeringReport } from "../../src/steering-core";
+import type { StuckReport } from "../../src/stuck-report-core";
 import type { ReviewFeedbackRow } from "../../src/store";
 import type { SubagentEntry } from "../../src/hooks-ingest";
 import type { SessionArtifact } from "../../src/session-artifacts";
@@ -427,4 +428,63 @@ export const steeringFailedReport: SteeringReport = {
   sessions: [],
   labels: null,
   tables: null,
+};
+
+/** A finished stuck report (#4600) with every nullable field populated, and a failed one. */
+export const stuckReport: StuckReport = {
+  id: "stuck_1",
+  createdAt: 1_700_000_000_000,
+  windowStart: 1_699_395_200_000,
+  windowEnd: 1_700_000_000_000,
+  trigger: "weekly",
+  status: "ok",
+  error: null,
+  steerError: "timeout",
+  model: "sonnet",
+  body: {
+    categories: [
+      {
+        key: "permission",
+        source: "block",
+        label: null,
+        automation: null,
+        count: 5,
+        sessions: 3,
+        waitMeasured: 2,
+        waitTotalMs: 360_000,
+        waitMedianMs: 180_000,
+        examples: [
+          { sessionId: "s1", desig: "TASK-1" },
+          { sessionId: "gone", desig: null },
+        ],
+      },
+      {
+        key: "steer:0",
+        source: "steer",
+        label: "Nudges to continue",
+        automation: "Turn on autopilot for this repo",
+        count: 4,
+        sessions: 2,
+        waitMeasured: 0,
+        waitTotalMs: null,
+        waitMedianMs: null,
+        examples: [{ sessionId: "s2", desig: "TASK-2" }],
+      },
+    ],
+    byWait: ["permission"],
+    totals: { touches: 9, waitTotalMs: 360_000 },
+    steers: { total: 4, categorized: true, capped: false },
+    rowsCapped: false,
+  },
+};
+
+export const stuckFailedReport: StuckReport = {
+  ...stuckReport,
+  id: "stuck_failed",
+  trigger: "manual",
+  status: "failed",
+  error: "disk I/O error",
+  steerError: null,
+  model: null,
+  body: null,
 };

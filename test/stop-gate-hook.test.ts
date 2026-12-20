@@ -68,7 +68,7 @@ describe("stop gate overlay", () => {
     }
   });
 
-  test("stopGateWanted: checkCommand or scripts/check.sh; never plain, assistant or merge train", async () => {
+  test("stopGateWanted: checkCommand or scripts/check.sh; never plain, probe, assistant or merge train", async () => {
     const withScript = join(dir, "with-script");
     mkdirSync(join(withScript, "scripts"), { recursive: true });
     writeFileSync(join(withScript, "scripts", "check.sh"), "exit 0\n");
@@ -78,6 +78,7 @@ describe("stop gate overlay", () => {
     expect(await stopGateWanted({}, null, withScript)).toBe(true);
     expect(await stopGateWanted({}, null, bare)).toBe(false);
     expect(await stopGateWanted({ plain: true }, "make check", bare)).toBe(false);
+    expect(await stopGateWanted({ probe: true }, "make check", bare)).toBe(false);
     expect(await stopGateWanted({ operatorAssistant: true }, "make check", bare)).toBe(false);
     expect(await stopGateWanted({ mergeTrainPrs: [4] }, "make check", bare)).toBe(false);
   });

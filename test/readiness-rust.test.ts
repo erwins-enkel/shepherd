@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { analyzeReadiness, RUST_GUARDRAILS, type GuardrailId } from "../src/readiness";
+import { NO_HOLD } from "./readiness-harness-fixture";
 
 let dir: string;
 
@@ -68,11 +69,12 @@ test("a Cargo.toml one directory down is detected (mixed-stack root)", async () 
 
 test("the Rust guardrail set omits type_checker and lint_staged", async () => {
   write("Cargo.toml", '[package]\nname = "x"\n');
-  const r = await analyzeReadiness(dir);
+  const r = await analyzeReadiness(dir, NO_HOLD);
   expect(ids(r)).not.toContain("type_checker");
   expect(ids(r)).not.toContain("lint_staged");
   // lint_strictness is conditional on a linter, which a bare crate lacks.
-  expect(r.checks.length).toBe(RUST_GUARDRAILS.filter((g) => !g.applies).length);
+  // + the 5 shared harness guardrails (#4594).
+  expect(r.checks.length).toBe(RUST_GUARDRAILS.filter((g) => !g.applies).length + 5);
 });
 
 test("pitwall-shaped crate (pre-push CI mirror) scores its guardrails correctly", async () => {
@@ -145,19 +147,18 @@ test("git_hooks detects a cargo-husky dev-dependency", async () => {
 test("generated Rust CLAUDE.md is Rust-correct and free of JS tooling text", async () => {
   write("Cargo.toml", '[package]\nname = "bare"\n');
   const r = await analyzeReadiness(dir);
-  expect(r.claudeMd).toContain("# House rules for AI agents (Rust)");
   // Rust prescriptions for the missing guardrails
-  expect(r.claudeMd).toContain("rustup component add clippy");
-  expect(r.claudeMd).toContain("rustup component add rustfmt");
-  expect(r.claudeMd).toContain("cargo install cargo-machete");
-  expect(r.claudeMd).toContain('package-ecosystem: "cargo"');
-  expect(r.claudeMd).toContain("core.hooksPath");
+  expect(r.prescription).toContain("rustup component add clippy");
+  expect(r.prescription).toContain("rustup component add rustfmt");
+  expect(r.prescription).toContain("cargo install cargo-machete");
+  expect(r.prescription).toContain('package-ecosystem: "cargo"');
+  expect(r.prescription).toContain("core.hooksPath");
   // No JS leakage — the crux of the four-maps-profile-driven fix
-  expect(r.claudeMd).not.toContain(".prettierignore");
-  expect(r.claudeMd.toLowerCase()).not.toContain("prettier");
-  expect(r.claudeMd).not.toContain("lint-staged");
-  expect(r.claudeMd).not.toContain("eslint");
-  expect(r.claudeMd).not.toContain("tsc");
+  expect(r.prescription).not.toContain(".prettierignore");
+  expect(r.prescription.toLowerCase()).not.toContain("prettier");
+  expect(r.prescription).not.toContain("lint-staged");
+  expect(r.prescription).not.toContain("eslint");
+  expect(r.prescription).not.toContain("tsc");
   // The posture section is profile-independent (issue #2015), so the cut must hold here too —
   // a regression would otherwise reach Rust repos unnoticed.
   expect(r.claudeMd).toContain("Fail closed");
@@ -176,7 +177,7 @@ test("a mixed repo with both Cargo.toml and package.json resolves to js-ts (no r
 
 test("the target repo is never executed — a bare crate still yields a scorecard", async () => {
   write("Cargo.toml", '[package]\nname = "x"\n');
-  const r = await analyzeReadiness(dir);
+  const r = await analyzeReadiness(dir, NO_HOLD);
   expect(r.applicable).toBe(true);
   expect(r.checks.every((c) => !c.present)).toBe(true);
   expect(r.score).toBe(0);
@@ -242,7 +243,7 @@ test("lax: clippy without -D warnings or [lints] → absent, prescribed", async 
   write(".githooks/pre-push", "cargo clippy --all-targets\n");
   const r = await analyzeReadiness(dir);
   expect(strictCheck(r)).toMatchObject({ present: false, evidence: [] });
-  expect(r.claudeMd).toContain("Strict clippy (-D warnings or a [lints] table)");
+  expect(r.prescription).toContain("Strict clippy (-D warnings or a [lints] table)");
 });
 
 test.each([
@@ -263,5 +264,5 @@ test("dependency_vuln_scan: cargo deny check licenses alone is not a vuln scan",
   write(".github/workflows/ci.yml", "steps:\n  - run: cargo deny check licenses bans\n");
   const r = await analyzeReadiness(dir);
   expect(present("dependency_vuln_scan", r)).toBe(false);
-  expect(r.claudeMd).toContain("osv-scanner");
+  expect(r.prescription).toContain("osv-scanner");
 });

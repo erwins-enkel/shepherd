@@ -14,6 +14,7 @@ import {
   type GuardrailId,
   type ReadinessReport,
 } from "../src/readiness";
+import { equipHarness, NO_HOLD } from "./readiness-harness-fixture";
 
 let dir: string;
 
@@ -34,6 +35,8 @@ function pkg(obj: Record<string, unknown>) {
 
 /** Guardrails scored on every JS/TS repo — conditional ones (`applies`) drop out of a bare repo. */
 const UNCONDITIONAL = GUARDRAILS.filter((g) => !g.applies);
+/** The shared harness guardrails (#4594) scored beside every profile. */
+const HARNESS_COUNT = 5;
 
 function present(id: GuardrailId, report: { checks: { id: GuardrailId; present: boolean }[] }) {
   return report.checks.find((c) => c.id === id)?.present ?? false;
@@ -98,10 +101,10 @@ test("node_modules and hidden directories never make a repo applicable", async (
 
 test("a bare package.json scores low — every guardrail absent", async () => {
   pkg({ name: "bare" });
-  const r = await analyzeReadiness(dir);
+  const r = await analyzeReadiness(dir, NO_HOLD);
   expect(r.applicable).toBe(true);
   expect(r.ecosystem).toBe("js-ts");
-  expect(r.checks.length).toBe(UNCONDITIONAL.length);
+  expect(r.checks.length).toBe(UNCONDITIONAL.length + HARNESS_COUNT);
   expect(r.checks.every((c) => !c.present)).toBe(true);
   expect(r.score).toBe(0);
   expect(r.hasAgentInstructions).toBe(false);
@@ -141,6 +144,7 @@ test("a fully-equipped repo (Shepherd-shaped) scores 100 with all guardrails pre
   write(".github/workflows/osv-scanner.yml", "uses: google/osv-scanner-action/x.yml@v2");
   write("CLAUDE.md", "# rules");
   write(".github/ISSUE_TEMPLATE/task.md", "## Problem");
+  equipHarness(dir);
 
   const r = await analyzeReadiness(dir);
   expect(r.score).toBe(100);
@@ -183,11 +187,11 @@ test("detects dependency automation from a Renovate config", async () => {
   expect(ev).toContain("renovate config");
 });
 
-test("absent dependency automation is prescribed in the generated CLAUDE.md", async () => {
+test("absent dependency automation is prescribed in the to-install list", async () => {
   pkg({ name: "no-bot" });
   const r = await analyzeReadiness(dir);
   expect(present("dependency_automation", r)).toBe(false);
-  expect(r.claudeMd).toContain("Dependency automation");
+  expect(r.prescription).toContain("Dependency automation");
 });
 
 test("dependency_vuln_scan: absent on a bare repo, prescribed as an osv-scanner CI workflow", async () => {
@@ -196,8 +200,8 @@ test("dependency_vuln_scan: absent on a bare repo, prescribed as an osv-scanner 
   const c = r.checks.find((x) => x.id === "dependency_vuln_scan");
   expect(c?.present).toBe(false);
   expect(c?.weight).toBe(4);
-  expect(r.claudeMd).toContain("osv-scanner");
-  expect(r.claudeMd).toContain(".github/workflows/osv-scanner.yml");
+  expect(r.prescription).toContain("osv-scanner");
+  expect(r.prescription).toContain(".github/workflows/osv-scanner.yml");
   expect(INSTALL_STEPS.dependency_vuln_scan(PM_VERBS.bun)).toEqual([]);
 });
 
@@ -244,21 +248,22 @@ test("score is the weighted fraction of present guardrails, derived from the che
   // Only the highest-leverage guardrail (pre_push_ci) present.
   pkg({ name: "one", devDependencies: { husky: "^9" } });
   write(".husky/pre-push", "x");
-  const r = await analyzeReadiness(dir);
-  const total = UNCONDITIONAL.reduce((s, g) => s + g.weight, 0);
+  const r = await analyzeReadiness(dir, NO_HOLD);
+  const total = r.checks.reduce((s, c) => s + c.weight, 0);
+  expect(r.checks.length).toBe(UNCONDITIONAL.length + HARNESS_COUNT);
   const presentWeight = r.checks.filter((c) => c.present).reduce((s, c) => s + c.weight, 0);
   expect(r.score).toBe(Math.round((100 * presentWeight) / total));
   expect(present("pre_push_ci", r)).toBe(true);
   expect(present("git_hooks", r)).toBe(true); // .husky/ implies a hook manager
 });
 
-test("generated CLAUDE.md is non-empty, keeps the quiet-failure posture, and names missing tooling", async () => {
+test("generated CLAUDE.md keeps the quiet-failure posture; the to-install list names missing tooling", async () => {
   pkg({ name: "needs-coaching", devDependencies: { typescript: "^6" } });
   write("tsconfig.json", "{}");
   const r = await analyzeReadiness(dir);
   expect(r.claudeMd).toContain("Fail closed");
   // a missing high-leverage guardrail should be called out in the prescription
-  expect(r.claudeMd.toLowerCase()).toContain("prettier");
+  expect(r.prescription.toLowerCase()).toContain("prettier");
 });
 
 // Issue #2015: the artifact is written into a TARGET repo and re-read every turn, so it must not
@@ -280,7 +285,7 @@ test("generated CLAUDE.md carries no posture bullet the system prompt or the gua
     expect(md).toContain(kept);
 });
 
-test("CLAUDE.md always tells the repo to add .shepherd-* to .prettierignore, even when prettier is already present", async () => {
+test("the to-install list always tells the repo to add .shepherd-* to .prettierignore, even when prettier is already present", async () => {
   // Prettier present → the formatter guardrail is satisfied and emits no adopt-step,
   // but the artifact note must still render (this is the higher-impact case: an
   // existing prettier would otherwise reformat Shepherd's scratch files).
@@ -292,9 +297,9 @@ test("CLAUDE.md always tells the repo to add .shepherd-* to .prettierignore, eve
   write(".prettierrc", "{}");
   const r = await analyzeReadiness(dir);
   expect(present("formatter", r)).toBe(true);
-  expect(r.claudeMd).toContain(".shepherd-*");
-  expect(r.claudeMd).toContain(".prettierignore");
-  expect(r.claudeMd).toContain("echo '.shepherd-*' >> .prettierignore");
+  expect(r.prescription).toContain(".shepherd-*");
+  expect(r.prescription).toContain(".prettierignore");
+  expect(r.prescription).toContain("echo '.shepherd-*' >> .prettierignore");
 });
 
 test("adopt-list (absent guardrails sorted by leverage) leads with pre-push CI mirror", async () => {
@@ -311,24 +316,24 @@ test("prescription lists PM-correct install commands for missing guardrails (bun
   pkg({ name: "bare" });
   write("bun.lock", "");
   const r = await analyzeReadiness(dir);
-  expect(r.claudeMd).toContain("$ bun add -d eslint @eslint/js");
-  expect(r.claudeMd).toContain("$ bun add -d prettier");
-  expect(r.claudeMd).toContain("$ bunx husky init");
+  expect(r.prescription).toContain("$ bun add -d eslint @eslint/js");
+  expect(r.prescription).toContain("$ bun add -d prettier");
+  expect(r.prescription).toContain("$ bunx husky init");
 });
 
 test("prescription uses the npm verbs when the repo is npm", async () => {
   pkg({ name: "bare" });
   write("package-lock.json", "{}");
   const r = await analyzeReadiness(dir);
-  expect(r.claudeMd).toContain("$ npm i -D eslint @eslint/js");
-  expect(r.claudeMd).not.toContain("bun add");
+  expect(r.prescription).toContain("$ npm i -D eslint @eslint/js");
+  expect(r.prescription).not.toContain("bun add");
 });
 
 test("a bare bun repo emits exactly the installable-guardrail commands, all bun", async () => {
   pkg({ name: "bare" });
   write("bun.lock", "");
   const r = await analyzeReadiness(dir);
-  const cmdLines = r.claudeMd
+  const cmdLines = r.prescription
     .split("\n")
     .map((l) => l.trim())
     .filter((l) => l.startsWith("$ "));
@@ -346,28 +351,28 @@ test("dependabot note prescribes the bun ecosystem for a bun repo", async () => 
   pkg({ name: "bare" });
   write("bun.lock", "");
   const r = await analyzeReadiness(dir);
-  expect(r.claudeMd).toContain('package-ecosystem: "bun"');
-  expect(r.claudeMd).not.toContain('package-ecosystem: "npm"');
+  expect(r.prescription).toContain('package-ecosystem: "bun"');
+  expect(r.prescription).not.toContain('package-ecosystem: "npm"');
   // Text lockfile already present — no migration hint.
-  expect(r.claudeMd).not.toContain("--save-text-lockfile");
+  expect(r.prescription).not.toContain("--save-text-lockfile");
 });
 
 test("dependabot note prescribes the npm ecosystem for npm and pnpm repos", async () => {
   pkg({ name: "bare" });
   write("package-lock.json", "{}");
-  expect((await analyzeReadiness(dir)).claudeMd).toContain('package-ecosystem: "npm"');
-  expect((await analyzeReadiness(dir)).claudeMd).not.toContain('package-ecosystem: "bun"');
+  expect((await analyzeReadiness(dir)).prescription).toContain('package-ecosystem: "npm"');
+  expect((await analyzeReadiness(dir)).prescription).not.toContain('package-ecosystem: "bun"');
   rmSync(join(dir, "package-lock.json"));
   write("pnpm-lock.yaml", "");
-  expect((await analyzeReadiness(dir)).claudeMd).toContain('package-ecosystem: "npm"');
+  expect((await analyzeReadiness(dir)).prescription).toContain('package-ecosystem: "npm"');
 });
 
 test("dependabot note adds the text-lockfile migration hint for bun.lockb-only repos", async () => {
   pkg({ name: "bare" });
   write("bun.lockb", "");
   const r = await analyzeReadiness(dir);
-  expect(r.claudeMd).toContain('package-ecosystem: "bun"');
-  expect(r.claudeMd).toContain("bun install --save-text-lockfile");
+  expect(r.prescription).toContain('package-ecosystem: "bun"');
+  expect(r.prescription).toContain("bun install --save-text-lockfile");
 });
 
 test("no dependabot note when dependency automation is already present", async () => {
@@ -376,14 +381,14 @@ test("no dependabot note when dependency automation is already present", async (
   write(".github/dependabot.yml", "version: 2");
   const r = await analyzeReadiness(dir);
   expect(present("dependency_automation", r)).toBe(true);
-  expect(r.claudeMd).not.toContain("package-ecosystem");
+  expect(r.prescription).not.toContain("package-ecosystem");
 });
 
 test("a present guardrail emits no install command for itself", async () => {
   pkg({ name: "x", devDependencies: { eslint: "^9" }, scripts: { lint: "eslint ." } });
   write("package-lock.json", "{}");
   const r = await analyzeReadiness(dir);
-  expect(r.claudeMd).not.toContain("$ npm i -D eslint @eslint/js");
+  expect(r.prescription).not.toContain("$ npm i -D eslint @eslint/js");
 });
 
 // ── intent-shaped issue templates (#2158) ────────────────────────────────────
@@ -435,7 +440,7 @@ test("the prescribed template is the intent shape, and rides the generated house
     expect(r.issueTemplate).toContain(`## ${heading}`);
   }
   // Absent guardrail → the adopt list tells the agent where to put it.
-  expect(r.claudeMd).toContain(".github/ISSUE_TEMPLATE/task.md");
+  expect(r.prescription).toContain(".github/ISSUE_TEMPLATE/task.md");
 });
 
 test("the artifact ships whether or not the repo has templates; only the prescription differs", async () => {
@@ -447,7 +452,7 @@ test("the artifact ships whether or not the repo has templates; only the prescri
   expect(r.hasIssueTemplates).toBe(true);
   expect(r.issueTemplate).toContain("## Problem");
   // Guardrail satisfied ⇒ the adopt list no longer names the file to create.
-  expect(r.claudeMd).not.toContain(".github/ISSUE_TEMPLATE/task.md");
+  expect(r.prescription).not.toContain(".github/ISSUE_TEMPLATE/task.md");
 });
 
 test("a not-applicable repo reports no template rather than a stray artifact", async () => {
@@ -463,7 +468,7 @@ test("env_schema is omitted (not scored) when the repo has no env surface", asyn
   pkg({ name: "lib" });
   const r = await analyzeReadiness(dir);
   expect(r.checks.map((c) => c.id)).not.toContain("env_schema");
-  expect(r.claudeMd).not.toContain("varlock");
+  expect(r.prescription).not.toContain("varlock");
 });
 
 test("an .env.example makes env_schema apply, absent, and prescribed", async () => {
@@ -473,9 +478,9 @@ test("an .env.example makes env_schema apply, absent, and prescribed", async () 
   const r = await analyzeReadiness(dir);
   const check = r.checks.find((c) => c.id === "env_schema");
   expect(check).toEqual({ id: "env_schema", present: false, weight: 3, evidence: [] });
-  expect(r.claudeMd).toContain("$ bun add -d varlock");
-  expect(r.claudeMd).toContain("$ bunx varlock init --agent");
-  expect(r.claudeMd).toContain("varlock audit");
+  expect(r.prescription).toContain("$ bun add -d varlock");
+  expect(r.prescription).toContain("$ bunx varlock init --agent");
+  expect(r.prescription).toContain("varlock audit");
 });
 
 test("env_schema is present from a committed .env.schema", async () => {
@@ -551,6 +556,46 @@ test("#3109: the generated CLAUDE.md still carries the shared blind-spots sectio
   expect((await analyzeReadiness(dir)).claudeMd).toContain(GUARDRAIL_BLIND_SPOTS);
 });
 
+// #4592: the snippet is contract-conformant — what the code can't show, each rule with its reason,
+// the exact check command; the to-install list lives in `prescription`, never in the snippet.
+test("#4592: the CLAUDE.md snippet has no house-rules heading and no tooling list", async () => {
+  pkg({ name: "bare" });
+  const r = await analyzeReadiness(dir);
+  expect(r.claudeMd).not.toContain("House rules for AI agents");
+  expect(r.claudeMd).not.toMatch(/^# /m);
+  expect(r.claudeMd).not.toMatch(/^\s*\$ /m);
+  for (const tool of ["prettier", "eslint", "osv-scanner", "husky", "Adopt these guardrails"])
+    expect(r.claudeMd).not.toContain(tool);
+  // …the list still reaches the operator, through the prescription.
+  expect(r.prescription).toContain("$ npx husky init");
+  expect(r.prescription).toContain("osv-scanner");
+});
+
+test("#4592: every rule in the snippet carries a reason", async () => {
+  pkg({ name: "bare" });
+  for (const checkCommand of [null, "bun run check"]) {
+    const md = (await analyzeReadiness(dir, { checkCommand })).claudeMd;
+    const rules = md.split(/^- /m).slice(1);
+    expect(rules.length).toBe(checkCommand ? 4 : 3);
+    for (const rule of rules) expect(rule).toContain("*Why:*");
+  }
+});
+
+test("#4592: the snippet names the repo's exact check command, and none without one", async () => {
+  pkg({ name: "bare" });
+  const none = (await analyzeReadiness(dir)).claudeMd;
+  expect(none).not.toContain("## Before you stop");
+  expect(none).not.toContain("stop gate");
+
+  write("scripts/check.sh", "#!/bin/sh\n");
+  expect((await analyzeReadiness(dir)).claudeMd).toContain("Run `bash scripts/check.sh` and fix");
+  // The repo's checkCommand wins over the script, as in the stop gate.
+  const set = (await analyzeReadiness(dir, { checkCommand: "bun run check:all" })).claudeMd;
+  expect(set).toContain("## Before you stop");
+  expect(set).toContain("Run `bun run check:all` and fix");
+  expect(set).not.toContain("scripts/check.sh");
+});
+
 // ── #4080: ts_strict — tsconfig strictness ──────────────────────────────────────
 
 function tsStrict(report: ReadinessReport) {
@@ -582,24 +627,26 @@ test("#4080: strict: false → absent, prescription names the reason and the fix
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
   expect(present("type_checker", r)).toBe(true);
-  expect(r.claudeMd).toContain("`tsconfig.json`: strict: false.");
-  expect(r.claudeMd).toContain('Set `"strict": true` in `compilerOptions`');
+  expect(r.prescription).toContain("`tsconfig.json`: strict: false.");
+  expect(r.prescription).toContain('Set `"strict": true` in `compilerOptions`');
 });
 
 test("#4092: strict unset → absent; the reason holds for TS 5 and TS 6+", async () => {
   tsRepo('{ "compilerOptions": { "target": "ESNext" } }');
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("strict not set explicitly (off by default before TypeScript 6)");
-  expect(r.claudeMd).not.toContain("TypeScript default: off");
+  expect(r.prescription).toContain(
+    "strict not set explicitly (off by default before TypeScript 6)",
+  );
+  expect(r.prescription).not.toContain("TypeScript default: off");
 });
 
 test("#4080: typescript dep without a tsconfig → applies, absent", async () => {
   pkg({ name: "ts", devDependencies: { typescript: "^6" } });
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("No tsconfig.json at the repository root");
-  expect(r.claudeMd).toContain("solution-style root");
+  expect(r.prescription).toContain("No tsconfig.json at the repository root");
+  expect(r.prescription).toContain("solution-style root");
 });
 
 test("#4080: a pure-JS repo is not scored on ts_strict", async () => {
@@ -638,7 +685,7 @@ test("#4092: a package base that isn't installed → strictness unknown, never a
   tsRepo('{ "extends": "@tsconfig/strictest/tsconfig.json" }');
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain(
+  expect(r.prescription).toContain(
     "extends `@tsconfig/strictest/tsconfig.json`: package not found in node_modules",
   );
 });
@@ -652,7 +699,7 @@ test("#4080: a missing generated base (.svelte-kit) is unknown", async () => {
   tsRepo('{ "extends": "./.svelte-kit/tsconfig.json" }');
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("extends `./.svelte-kit/tsconfig.json`: not found");
+  expect(r.prescription).toContain("extends `./.svelte-kit/tsconfig.json`: not found");
 });
 
 test("#4080: array extends — the later base wins", async () => {
@@ -669,7 +716,7 @@ test("#4080: an extends cycle is unknown, not a hang", async () => {
   write("a.json", '{ "extends": "./tsconfig.json", "compilerOptions": {} }');
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("extends cycle");
+  expect(r.prescription).toContain("extends cycle");
 });
 
 test("#4080: a base outside the repo is never read", async () => {
@@ -679,7 +726,7 @@ test("#4080: a base outside the repo is never read", async () => {
     tsRepo(JSON.stringify({ extends: `../${basename(outside)}/strict.json` }));
     const r = await analyzeReadiness(dir);
     expect(tsStrict(r)?.present).toBe(false);
-    expect(r.claudeMd).toContain("outside the repository");
+    expect(r.prescription).toContain("outside the repository");
   } finally {
     rmSync(outside, { recursive: true, force: true });
   }
@@ -691,21 +738,21 @@ test("#4080: the extends chain is bounded", async () => {
   write("b12.json", '{ "compilerOptions": { "strict": true } }');
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("extends chain exceeds 8 configs");
+  expect(r.prescription).toContain("extends chain exceeds 8 configs");
 });
 
 test("#4080: an oversized tsconfig is unknown", async () => {
   tsRepo(`{ "compilerOptions": { "strict": true } }${" ".repeat(256 * 1024)}`);
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("`tsconfig.json`: larger than 256 KiB.");
+  expect(r.prescription).toContain("`tsconfig.json`: larger than 256 KiB.");
 });
 
 test("#4080: unparseable tsconfig is unknown", async () => {
   tsRepo("{ not json");
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("`tsconfig.json`: unparseable JSONC.");
+  expect(r.prescription).toContain("`tsconfig.json`: unparseable JSONC.");
 });
 
 test("#4080: multi-root — one loose package tsconfig fails the check", async () => {
@@ -715,7 +762,7 @@ test("#4080: multi-root — one loose package tsconfig fails the check", async (
   write("ext/tsconfig.json", "{}");
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("`ext/tsconfig.json`: strict not set");
+  expect(r.prescription).toContain("`ext/tsconfig.json`: strict not set");
   write("ext/tsconfig.json", '{ "compilerOptions": { "strict": true } }');
   expect(tsStrict(await analyzeReadiness(dir))?.evidence).toEqual([
     "ext/tsconfig.json strict",
@@ -744,15 +791,15 @@ test("#4080: a loose referenced project fails and is named, not the solution roo
   write("tsconfig.node.json", "{}");
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("`tsconfig.node.json`: strict not set");
-  expect(r.claudeMd).not.toContain("`tsconfig.json`:");
+  expect(r.prescription).toContain("`tsconfig.node.json`: strict not set");
+  expect(r.prescription).not.toContain("`tsconfig.json`:");
 });
 
 test("#4080: a missing reference is unknown; a directory reference means its tsconfig.json", async () => {
   tsRepo('{ "files": [], "references": [{ "path": "./packages/core" }] }');
   let r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("`packages/core/tsconfig.json`: not found.");
+  expect(r.prescription).toContain("`packages/core/tsconfig.json`: not found.");
   write("packages/core/tsconfig.json", '{ "compilerOptions": { "strict": true } }');
   r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.evidence).toEqual(["packages/core/tsconfig.json strict"]);
@@ -766,8 +813,8 @@ test("#4080: an Nx-style root (include: [], files absent or empty) compiles noth
     expect(tsStrict(r)?.evidence).toEqual(["tsconfig.lib.json strict"]);
     write("tsconfig.lib.json", "{}");
     const loose = await analyzeReadiness(dir);
-    expect(loose.claudeMd).toContain("`tsconfig.lib.json`: strict not set");
-    expect(loose.claudeMd).not.toContain("`tsconfig.json`:");
+    expect(loose.prescription).toContain("`tsconfig.lib.json`: strict not set");
+    expect(loose.prescription).not.toContain("`tsconfig.json`:");
   }
 });
 
@@ -779,7 +826,7 @@ test("#4080: a referenced solution-style config is unknown, naming its reference
   );
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain(
+  expect(r.prescription).toContain(
     "`packages/tsconfig.json`: solution-style config; its references (`packages/a/tsconfig.json`) are not followed.",
   );
 });
@@ -788,7 +835,7 @@ test("#4080: an absolute reference is never read", async () => {
   tsRepo('{ "files": [], "references": [{ "path": "/etc/tsconfig.json" }] }');
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toMatch(/`\/etc\/tsconfig\.json`: (not found|outside the repository)\./);
+  expect(r.prescription).toMatch(/`\/etc\/tsconfig\.json`: (not found|outside the repository)\./);
 });
 
 test("#4080: a root with references that also compiles files must be strict itself", async () => {
@@ -796,7 +843,7 @@ test("#4080: a root with references that also compiles files must be strict itse
   write("tsconfig.node.json", '{ "compilerOptions": { "strict": true } }');
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("`tsconfig.json`: strict not set");
+  expect(r.prescription).toContain("`tsconfig.json`: strict not set");
 });
 
 // ── #4092: ts_strict follow-ups ─────────────────────────────────────────────────
@@ -813,7 +860,7 @@ test("#4092: a package root also referenced from the root tsconfig is reported o
   write("ui/tsconfig.json", "{}");
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(count(r.claudeMd, "`ui/tsconfig.json`:")).toBe(1);
+  expect(count(r.prescription, "`ui/tsconfig.json`:")).toBe(1);
 });
 
 test("#4092: a solution-style package root referenced from the root is judged by its own references", async () => {
@@ -824,7 +871,7 @@ test("#4092: a solution-style package root referenced from the root is judged by
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(true);
   expect(tsStrict(r)?.evidence).toEqual(["ui/tsconfig.app.json strict"]);
-  expect(r.claudeMd).not.toContain("solution-style config");
+  expect(r.prescription).not.toContain("solution-style config");
 });
 
 test("#4092: a relative base is tried as written first (.jsonc, extensionless)", async () => {
@@ -886,7 +933,9 @@ test("#4092: package exports — an exact string key is honored, conditions are 
   );
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("extends `base-pkg/tsconfig.json`: package `exports` not resolved");
+  expect(r.prescription).toContain(
+    "extends `base-pkg/tsconfig.json`: package `exports` not resolved",
+  );
 });
 
 test("#4092: typesVersions in a package base is unknown", async () => {
@@ -912,7 +961,7 @@ test("#4092: a package base symlinked outside the repo is never read", async () 
     symlinkSync(outside, join(dir, "node_modules/base-pkg"));
     const r = await analyzeReadiness(dir);
     expect(tsStrict(r)?.present).toBe(false);
-    expect(r.claudeMd).toContain("extends `base-pkg`: outside the repository");
+    expect(r.prescription).toContain("extends `base-pkg`: outside the repository");
   } finally {
     rmSync(outside, { recursive: true, force: true });
   }
@@ -923,7 +972,7 @@ test("#4092: a malformed package specifier is unknown", async () => {
   write("x.json", STRICT);
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("extends `base-pkg/../../x` (invalid package specifier)");
+  expect(r.prescription).toContain("extends `base-pkg/../../x` (invalid package specifier)");
 });
 
 test("#4092: a package base's package.json read is charged to the chain budget", async () => {
@@ -936,7 +985,7 @@ test("#4092: a package base's package.json read is charged to the chain budget",
   tsRepo(JSON.stringify({ extends: Array(50).fill("base-pkg") }));
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("extends `base-pkg`: extends chain exceeds 8 configs");
+  expect(r.prescription).toContain("extends `base-pkg`: extends chain exceeds 8 configs");
 });
 
 test("#4092: an extends entry that fails to resolve still spends the chain budget", async () => {
@@ -946,7 +995,7 @@ test("#4092: an extends entry that fails to resolve still spends the chain budge
   tsRepo(JSON.stringify({ extends: [...Array(7).fill("missing-pkg"), "./strict.json"] }));
   const r = await analyzeReadiness(dir);
   expect(tsStrict(r)?.present).toBe(false);
-  expect(r.claudeMd).toContain("extends `./strict.json`: extends chain exceeds 8 configs");
+  expect(r.prescription).toContain("extends `./strict.json`: extends chain exceeds 8 configs");
 });
 
 test("#4092: a strict child overrides a loose package base", async () => {
@@ -1003,10 +1052,10 @@ test("only the empty-catch group → applies, absent, prescribed with the snippe
   write("eslint.config.mjs", `export default [{ rules: { "no-empty": "error" } }];\n`);
   const r = await analyzeReadiness(dir);
   expect(check(r)).toEqual({ id: SWALLOW, present: false, weight: 3, evidence: [] });
-  expect(r.claudeMd).toContain("Swallowed-error lint rules");
-  expect(r.claudeMd).toContain("verify");
-  expect(r.claudeMd).toContain("CallExpression[callee.property.name='catch']");
-  expect(r.claudeMd).toContain("best-effort");
+  expect(r.prescription).toContain("Swallowed-error lint rules");
+  expect(r.prescription).toContain("verify");
+  expect(r.prescription).toContain("CallExpression[callee.property.name='catch']");
+  expect(r.prescription).toContain("best-effort");
   expect(INSTALL_STEPS[SWALLOW](PM_VERBS.bun)).toEqual([]);
 });
 
@@ -1096,9 +1145,9 @@ test("lax: a linter with stock rules → applies, absent, prescribed with both h
   );
   const r = await analyzeReadiness(dir);
   expect(strictCheck(r)).toEqual({ id: LINT_STRICT, present: false, weight: 5, evidence: [] });
-  expect(r.claudeMd).toContain("Strict lint: warnings fail the gate + house-specific rules");
-  expect(r.claudeMd).toContain("--max-warnings 0");
-  expect(r.claudeMd).toContain("no-restricted-syntax");
+  expect(r.prescription).toContain("Strict lint: warnings fail the gate + house-specific rules");
+  expect(r.prescription).toContain("--max-warnings 0");
+  expect(r.prescription).toContain("no-restricted-syntax");
 });
 
 test("house rules alone (a warn severity, no --max-warnings 0) is not strict", async () => {

@@ -75,6 +75,7 @@ import type {
 } from "./types";
 import type { VisualBlock } from "./visual-blocks";
 import type { SteeringReport } from "./steering-core";
+import type { StuckReport, StuckSignalRow } from "./stuck-report-core";
 import type { ManualStep } from "./manual-steps";
 import type { SessionArtifact } from "./session-artifacts";
 import type { PromptBlockMeasure } from "./prompt-budget";
@@ -700,6 +701,15 @@ const DESIG_PREFIX = "TASK-";
  *  owning process crashed or wedged. A still-running create is never reclaimable. */
 export const TERMINAL_CLAIM_TTL_MS = 30_000;
 
+/** An autonomous-tier dry run (#4598): its probe session and, once reported, the stored report. */
+export interface AutonomyProbeRow {
+  sessionId: string;
+  repoPath: string;
+  startedAt: number;
+  reportJson: string | null;
+  reportedAt: number | null;
+}
+
 /** A stop-gate pass (#4584): the HEAD and tree state the check passed on, and the command run. */
 export interface CheckPass {
   head: string;
@@ -1039,7 +1049,8 @@ const COLS = `id, desig, name, prompt, repoPath, baseBranch, branch, worktreePat
 const READ_COLS = `${COLS}, runtimeModel, runtimeEffort, codexSpeedObservedJson, codexStandardBlocked, contextTokens, coldResumeAt, resumeCostUnits, settledAt,
   claudeAiConnectors, ingressStamp, shelved, artifactEnabled, usagePauseJson, ghGrantsJson, artifactsJson, scheduleId, goalCondition, goalState,
   (SELECT name FROM schedules WHERE schedules.id = sessions.scheduleId) AS scheduleName,
-  (bootstrapStackJson IS NOT NULL OR bootstrapPhase IS NOT NULL) AS bootstrap`;
+  (bootstrapStackJson IS NOT NULL OR bootstrapPhase IS NOT NULL) AS bootstrap,
+  EXISTS(SELECT 1 FROM autonomy_probes p WHERE p.sessionId = sessions.id) AS probe`;
 
 function codexSpeedLaunchJson(launch: Session["codexSpeedLaunch"]): string | null {
   return launch ? JSON.stringify(launch) : null;
@@ -1163,6 +1174,7 @@ type SessionRow = {
   landingRepair: number;
   plain: number;
   bootstrap: number;
+  probe: number;
   terminal: number;
   terminalTabId: string | null;
   terminalPaneId: string | null;
@@ -1972,6 +1984,32 @@ interface SteeringReportRow {
   report: string | null;
 }
 
+/** Stuck reports kept: a year of weekly runs (#4600). */
+const STUCK_REPORTS_KEPT = 52;
+
+type StuckReportRow = Omit<StuckReport, "body"> & { report: string | null };
+
+function hydrateStuckReport(row: StuckReportRow): StuckReport {
+  let body: StuckReport["body"] = null;
+  try {
+    body = row.report ? (JSON.parse(row.report) as StuckReport["body"]) : null;
+  } catch {
+    // best-effort: a corrupt body still yields the scalar columns
+  }
+  return {
+    id: row.id,
+    createdAt: row.createdAt,
+    windowStart: row.windowStart,
+    windowEnd: row.windowEnd,
+    trigger: row.trigger,
+    status: row.status,
+    error: row.error,
+    steerError: row.steerError,
+    model: row.model,
+    body,
+  };
+}
+
 function hydrateSteeringReport(row: SteeringReportRow): SteeringReport {
   let body: Partial<Pick<SteeringReport, "sample" | "sessions" | "labels" | "tables">> = {};
   try {
@@ -2086,6 +2124,14 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       model TEXT, effort TEXT, status TEXT NOT NULL, lastState TEXT NOT NULL,
       auto INTEGER NOT NULL DEFAULT 0, issueNumber INTEGER,
       createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, archivedAt INTEGER)`);
+    // Autonomous-tier dry runs (#4598): one row per probe session (before any
+    // session read: READ_COLS derives `probe` from it). Machine-local, never replicated.
+    this.db.run(`CREATE TABLE IF NOT EXISTS autonomy_probes (
+      sessionId TEXT PRIMARY KEY, repoPath TEXT NOT NULL, startedAt INTEGER NOT NULL,
+      reportJson TEXT, reportedAt INTEGER)`);
+    this.db.run(
+      `CREATE INDEX IF NOT EXISTS autonomy_probes_repo ON autonomy_probes(repoPath, startedAt)`,
+    );
     this.migrateSessionColumns();
     this.normalizeCleanTerminalStatus();
     this.db.run(`CREATE TABLE IF NOT EXISTS session_git_cache (
@@ -2479,6 +2525,10 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // #2863: the PR head a steer (`reply` signal) was sent on, so the loop check can tell "same
     // failure, same head" from "new head, new failure". NULL when no PR was cached.
     this.addMissingColumns("signals", { headSha: "TEXT" });
+    // #4600 stuck report: `detail` is a block's category (permission, question, …) and `resolvedAt`
+    // when the operator wait ended (the block cleared, the Action Request settled). NULL when not
+    // recorded — older rows, other kinds, or an episode whose end was never observed.
+    this.addMissingColumns("signals", { detail: "TEXT", resolvedAt: "INTEGER" });
     // Maintain loop (#2157). Readings are UPSERTED per band key — one row per band, bounded by the
     // band count, so they need no retention sweep. They deliberately do NOT live in `signals`: the
     // `incident_spike` band counts `signals` BY KIND, so a breach written there would feed the very
@@ -2514,6 +2564,12 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       id TEXT PRIMARY KEY, createdAt INTEGER NOT NULL, windowStart INTEGER NOT NULL,
       windowEnd INTEGER NOT NULL, trigger TEXT NOT NULL, status TEXT NOT NULL, error TEXT,
       model TEXT, report TEXT)`);
+    // Stuck reports (#4600): same shape as steering_reports; `report` is the JSON body. Bounded by
+    // insertStuckReport, which keeps the newest STUCK_REPORTS_KEPT rows.
+    this.db.run(`CREATE TABLE IF NOT EXISTS stuck_reports (
+      id TEXT PRIMARY KEY, createdAt INTEGER NOT NULL, windowStart INTEGER NOT NULL,
+      windowEnd INTEGER NOT NULL, trigger TEXT NOT NULL, status TEXT NOT NULL, error TEXT,
+      steerError TEXT, model TEXT, report TEXT)`);
     // PK is composite (sessionId, id): step ids are scoped to a session so an agent may own a
     // short stable id (e.g. "s1") that survives a re-PUT, without colliding with the same id in
     // another session. Every build_queue_steps query is already session-scoped.
@@ -5028,6 +5084,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       landingRepair: Boolean(input.landingRepair),
       plain: Boolean(input.plain),
       bootstrap: isBootstrapInput(input),
+      probe: Boolean(input.probe),
       terminal: Boolean(input.terminal),
       terminalTabId: strOrNull(input.terminalTabId),
       terminalPaneId: strOrNull(input.terminalPaneId),
@@ -5145,6 +5202,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       );
       this.setResearchStart(s.id, researchStartedAt, researchStartHead);
       this.setBootstrap(s.id, input);
+      this.recordProbe(s, now);
       return this.setSchedule(s, scheduleRun);
     })();
   }
@@ -8451,6 +8509,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     payload: string;
     /** The PR head a steer was sent on (#2863); omitted/null when unknown. */
     headSha?: string | null;
+    /** A block's category (#4600); omitted/null for every other kind. */
+    detail?: string | null;
   }): Signal {
     const sig: Signal = {
       id: randomUUID(),
@@ -8461,10 +8521,43 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       ts: Date.now(),
     };
     this.db.run(
-      `INSERT INTO signals (id, repoPath, sessionId, kind, payload, ts, headSha) VALUES (?,?,?,?,?,?,?)`,
-      [sig.id, sig.repoPath, sig.sessionId, sig.kind, sig.payload, sig.ts, input.headSha ?? null],
+      `INSERT INTO signals (id, repoPath, sessionId, kind, payload, ts, headSha, detail)
+       VALUES (?,?,?,?,?,?,?,?)`,
+      [
+        sig.id,
+        sig.repoPath,
+        sig.sessionId,
+        sig.kind,
+        sig.payload,
+        sig.ts,
+        input.headSha ?? null,
+        input.detail ?? null,
+      ],
     );
     return sig;
+  }
+
+  /** Stamp when a signal's operator wait ended (#4600). A later call overwrites: an episode that
+   *  flaps back within its window ends at its last clear. */
+  resolveSignal(id: string, ts: number): void {
+    this.db.run(`UPDATE signals SET resolvedAt = ? WHERE id = ?`, [ts, id]);
+  }
+
+  /** The stuck report's rows since `sinceTs` (#4600), newest first, at most `limit`. Payloads are
+   *  cut in SQL so a pasted wall of text never reaches the loop: a block keeps its END (the dialog
+   *  chrome is at the bottom of the tail), a steer its start. */
+  listStuckSignals(sinceTs: number, limit: number): StuckSignalRow[] {
+    return this.db
+      .query<StuckSignalRow, [number, number]>(
+        `SELECT id, sessionId, kind,
+           CASE WHEN kind = 'reply' THEN substr(payload, 1, 600) ELSE substr(payload, -2000) END
+             AS payload,
+           ts, detail, resolvedAt
+         FROM signals
+         WHERE ts >= ? AND kind IN ('block', 'stall', 'action_request', 'reply')
+         ORDER BY ts DESC, rowid DESC LIMIT ?`,
+      )
+      .all(sinceTs, limit);
   }
 
   listSignals(repoPath: string, opts?: { sinceTs?: number; limit?: number }): Signal[] {
@@ -8589,6 +8682,56 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     return [...byHost.values()].slice(0, limit);
   }
 
+  /** The hosts the egress firewall blocked for ONE session (#4598's dry-run report). */
+  listEgressBlocksForSession(sessionId: string): string[] {
+    return (
+      this.db
+        .query<{ host: string }, [string]>(
+          `SELECT DISTINCT payload AS host FROM signals
+           WHERE sessionId = ? AND kind = 'egress_drop' ORDER BY host`,
+        )
+        .all(sessionId) as { host: string }[]
+    ).map((r) => r.host);
+  }
+
+  // ── autonomous-tier dry runs (#4598) ─────────────────────────────────────────
+
+  /** A probe session's `autonomy_probes` row, written in its create transaction. */
+  private recordProbe(s: Session, now: number): void {
+    if (s.probe) this.insertAutonomyProbe(s.id, s.repoPath, now);
+  }
+
+  insertAutonomyProbe(sessionId: string, repoPath: string, startedAt = Date.now()): void {
+    this.db.run(`INSERT INTO autonomy_probes (sessionId, repoPath, startedAt) VALUES (?, ?, ?)`, [
+      sessionId,
+      repoPath,
+      startedAt,
+    ]);
+  }
+
+  /** Store (or overwrite) a probe's report. Returns false for a session that is not a probe. */
+  setAutonomyProbeReport(sessionId: string, reportJson: string, at = Date.now()): boolean {
+    return (
+      this.db.run(`UPDATE autonomy_probes SET reportJson = ?, reportedAt = ? WHERE sessionId = ?`, [
+        reportJson,
+        at,
+        sessionId,
+      ]).changes > 0
+    );
+  }
+
+  /** The repo's most recent probe, or null. */
+  latestAutonomyProbe(repoPath: string): AutonomyProbeRow | null {
+    return (
+      (this.db
+        .query(
+          `SELECT sessionId, repoPath, startedAt, reportJson, reportedAt FROM autonomy_probes
+           WHERE repoPath = ? ORDER BY startedAt DESC, rowid DESC LIMIT 1`,
+        )
+        .get(repoPath) as AutonomyProbeRow | null) ?? null
+    );
+  }
+
   pruneSignals(beforeTs: number): number {
     const n = (
       this.db.query(`SELECT COUNT(*) AS c FROM signals WHERE ts < ?`).get(beforeTs) as { c: number }
@@ -8709,6 +8852,43 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       )
       .all(trigger ?? null, limit) as SteeringReportRow[];
     return rows.map(hydrateSteeringReport);
+  }
+
+  /** Persist a stuck report, then drop all but the newest {@link STUCK_REPORTS_KEPT}. */
+  insertStuckReport(r: StuckReport): void {
+    this.db.run(
+      `INSERT OR REPLACE INTO stuck_reports
+         (id, createdAt, windowStart, windowEnd, trigger, status, error, steerError, model, report)
+       VALUES (?,?,?,?,?,?,?,?,?,?)`,
+      [
+        r.id,
+        r.createdAt,
+        r.windowStart,
+        r.windowEnd,
+        r.trigger,
+        r.status,
+        r.error,
+        r.steerError,
+        r.model,
+        r.body ? JSON.stringify(r.body) : null,
+      ],
+    );
+    this.db.run(
+      `DELETE FROM stuck_reports WHERE id NOT IN
+         (SELECT id FROM stuck_reports ORDER BY createdAt DESC, rowid DESC LIMIT ?)`,
+      [STUCK_REPORTS_KEPT],
+    );
+  }
+
+  /** The newest stuck report (of `trigger`, when given), or null when there is none. */
+  latestStuckReport(trigger?: StuckReport["trigger"]): StuckReport | null {
+    const row = this.db
+      .query(
+        `SELECT * FROM stuck_reports WHERE (?1 IS NULL OR trigger = ?1)
+         ORDER BY createdAt DESC, rowid DESC LIMIT 1`,
+      )
+      .get(trigger ?? null) as StuckReportRow | null;
+    return row ? hydrateStuckReport(row) : null;
   }
 
   insertMaintainRun(run: MaintainRun): void {
@@ -10127,6 +10307,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       landingRepair: !!r.landingRepair,
       plain: !!r.plain,
       bootstrap: !!r.bootstrap,
+      probe: !!r.probe,
       terminal: !!r.terminal,
       terminalTabId: strOrNull(r.terminalTabId),
       terminalPaneId: strOrNull(r.terminalPaneId),

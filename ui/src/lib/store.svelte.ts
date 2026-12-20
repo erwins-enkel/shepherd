@@ -54,6 +54,7 @@ import { schedules } from "./schedules.svelte";
 import { reviews, planGates, spawnNotices, agentReports, repoConfig } from "./reviews.svelte";
 import { recaps } from "./recaps.svelte";
 import { steeringReport } from "./steering-report.svelte";
+import { stuckReport } from "./stuck-report.svelte";
 import { amendments } from "./amendments.svelte";
 import { reviewFeedback } from "./review-feedback.svelte";
 import { upNext } from "./up-next.svelte";
@@ -1273,6 +1274,9 @@ export class HerdStore {
         return true;
       case "steering:report":
         steeringReport.apply(ev.data);
+        return true;
+      case "stuck:report":
+        stuckReport.apply(ev.data);
         return true;
       case "plugin-update:status":
         this.pluginUpdates = ev.data;

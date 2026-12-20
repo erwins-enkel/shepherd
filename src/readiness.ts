@@ -26,8 +26,16 @@ import { basename, dirname, join } from "node:path";
 import { INTENT_ISSUE_TEMPLATE } from "./intent-shape";
 import { SHEPHERD_IGNORE_GLOB } from "./shepherd-exclude";
 import { mergeTsconfigs, tsconfigStrictness, type TsConfigStrictness } from "./readiness-tsconfig";
+import { resolveCheckCommand } from "./stop-gate";
+import { REVIEW_POLICY_FILES } from "./critic-core";
+import { effectiveProtectedPaths } from "./protected-paths";
+import { globToRegExp } from "./epic-migrations";
+import { resolveDefaultBranch } from "./pull";
+import { execGit } from "./safe-git";
+import type { RepoConfig } from "./store";
 
-export type GuardrailId =
+/** The guardrails each ecosystem profile detects from its own scan. */
+export type ProfileGuardrailId =
   | "formatter"
   | "linter"
   | "lint_strictness"
@@ -46,6 +54,12 @@ export type GuardrailId =
   | "issue_templates"
   | "env_schema"
   | "swallowed_errors";
+
+/** File/config-level harness guardrails (#4594): stack-independent, scored beside every profile. */
+export type HarnessGuardrailId =
+  "check_entrypoint" | "protected_paths" | "verify_skill" | "review_md" | "secret_read_deny";
+
+export type GuardrailId = ProfileGuardrailId | HarnessGuardrailId;
 
 export type PackageManager = "bun" | "pnpm" | "yarn" | "npm";
 
@@ -76,8 +90,13 @@ export interface ReadinessReport {
    *  adopt task leaves the repo's templates alone and {@link ReadinessReport.issueTemplate} is
    *  reference-only (the panel says so); absent ⇒ the prescription tells the agent to create it. */
   hasIssueTemplates: boolean;
-  /** Generated, stack-tailored house-rules snippet. Verbatim artifact — exempt from i18n. */
+  /** Generated CLAUDE.md snippet: only the rules the code can't show (each with its reason) and
+   *  the repo's exact check command when it has one. Verbatim artifact — exempt from i18n. */
   claudeMd: string;
+  /** The to-install list for the missing guardrails, leverage-ranked, with install steps — shown
+   *  in the Readiness tab, never part of {@link ReadinessReport.claudeMd}. Verbatim artifact, exempt
+   *  from i18n; `""` when there is nothing to install and on the not-applicable path. */
+  prescription: string;
   /** The prescribed intent-shaped issue template (issue #2158) — the same sections a shaped New
    *  Task brief carries, so a DRAINED backlog issue arrives pre-structured. Verbatim artifact,
    *  exempt from i18n; `""` on the not-applicable path. */
@@ -92,8 +111,8 @@ interface FileScan {
 }
 
 /** A guardrail detector over an ecosystem-specific scan context `Ctx`. */
-interface GuardrailDef<Ctx> {
-  id: GuardrailId;
+interface GuardrailDef<Ctx, Id extends GuardrailId = ProfileGuardrailId> {
+  id: Id;
   weight: number;
   detect: (s: Ctx) => string[];
   /** Conditional guardrail: when this returns false the check is omitted entirely (not scored,
@@ -115,12 +134,11 @@ interface EcosystemProfile<Ctx extends FileScan> {
   /** Gathers every file probe up front (async), so the detectors run sync over in-memory data. */
   buildContext: (dir: string, roots: string[]) => Promise<Ctx>;
   guardrails: GuardrailDef<Ctx>[];
-  stackLabel: (ctx: Ctx) => string;
-  toolingLabel: (id: GuardrailId) => string;
-  churnPlain: (id: GuardrailId) => string;
-  installSteps: (ctx: Ctx, id: GuardrailId) => string[];
-  prescriptionNote: (ctx: Ctx, id: GuardrailId) => string[];
-  /** Extra section appended after the adopt-list (JS: the .prettierignore note; Rust: none). */
+  toolingLabel: (id: ProfileGuardrailId) => string;
+  churnPlain: (id: ProfileGuardrailId) => string;
+  installSteps: (ctx: Ctx, id: ProfileGuardrailId) => string[];
+  prescriptionNote: (ctx: Ctx, id: ProfileGuardrailId) => string[];
+  /** Extra section appended after the to-install list (JS: the .prettierignore note; Rust: none). */
   trailingNote: (ctx: Ctx) => string;
   /** Toolchain pins the repo commits (JS: packageManager/engines; Rust: rust-toolchain; Swift: .swift-version) — read by
    *  the greenfield profile (#3107), not scored here. */
@@ -698,8 +716,6 @@ const jsProfile: EcosystemProfile<RepoScan> = {
   detectRoots: findPackageRoots,
   buildContext: buildJsContext,
   guardrails: GUARDRAILS,
-  stackLabel: (s) =>
-    s.deps.has("typescript") || s.has("tsconfig.json") ? "TypeScript" : "JavaScript",
   toolingLabel: (id) => TOOLING_LABEL[id],
   churnPlain: (id) => CHURN_PLAIN[id],
   installSteps: (s, id) => INSTALL_STEPS[id](PM_VERBS[s.pm]),
@@ -720,7 +736,7 @@ artifacts. \`.gitignore\` alone is not reliable here.
 
 /** The Rust guardrail subset — rustc is the always-present type-checker and Rust has no lint-staged norm. */
 type RustGuardrailId = Exclude<
-  GuardrailId,
+  ProfileGuardrailId,
   "type_checker" | "ts_strict" | "lint_staged" | "env_schema" | "swallowed_errors"
 >;
 
@@ -931,7 +947,6 @@ const rustProfile: EcosystemProfile<RustScan> = {
   detectRoots: findCargoRoots,
   buildContext: buildRustContext,
   guardrails: RUST_GUARDRAILS,
-  stackLabel: () => "Rust",
   toolingLabel: (id) => RUST_TOOLING_LABEL[id as RustGuardrailId],
   churnPlain: (id) => RUST_CHURN_PLAIN[id as RustGuardrailId],
   installSteps: (_s, id) => RUST_INSTALL_STEPS[id as RustGuardrailId](),
@@ -946,7 +961,7 @@ const rustProfile: EcosystemProfile<RustScan> = {
 
 /** The Swift guardrail subset — swiftc is the always-present type-checker and Swift has no lint-staged norm. */
 type SwiftGuardrailId = Exclude<
-  GuardrailId,
+  ProfileGuardrailId,
   "type_checker" | "ts_strict" | "lint_staged" | "env_schema" | "swallowed_errors"
 >;
 
@@ -1106,7 +1121,6 @@ const swiftProfile: EcosystemProfile<SwiftScan> = {
   detectRoots: findSwiftRoots,
   buildContext: buildSwiftContext,
   guardrails: SWIFT_GUARDRAILS,
-  stackLabel: () => "Swift",
   toolingLabel: (id) => SWIFT_TOOLING_LABEL[id as SwiftGuardrailId],
   churnPlain: (id) => SWIFT_CHURN_PLAIN[id as SwiftGuardrailId],
   installSteps: (_s, id) => SWIFT_INSTALL_STEPS[id as SwiftGuardrailId](),
@@ -1121,7 +1135,7 @@ const swiftProfile: EcosystemProfile<SwiftScan> = {
 
 /** The Python guardrail subset: the house stack's tools (uv, ruff, ty, pytest, vulture, prek). */
 type PythonGuardrailId = Exclude<
-  GuardrailId,
+  ProfileGuardrailId,
   | "ts_strict"
   | "lint_staged"
   | "env_schema"
@@ -1292,7 +1306,6 @@ const pythonProfile: EcosystemProfile<PythonScan> = {
   detectRoots: findPyprojectRoots,
   buildContext: buildPythonContext,
   guardrails: PYTHON_GUARDRAILS,
-  stackLabel: () => "Python",
   toolingLabel: (id) => PYTHON_TOOLING_LABEL[id as PythonGuardrailId],
   churnPlain: (id) => PYTHON_CHURN_PLAIN[id as PythonGuardrailId],
   installSteps: (_s, id) => PYTHON_INSTALL_STEPS[id as PythonGuardrailId](),
@@ -1422,8 +1435,239 @@ async function probeSurface(dir: string, manifestRoots: string[]): Promise<Probe
   return { roots, ls, hasIn, has, glob };
 }
 
+// ══ Harness guardrails (#4594) ══════════════════════════════════════════════════
+// File/config-level guardrails that are the same for every stack: the stop-gate entrypoint, the
+// protected-path hold, a repo verify skill, a committed review policy and a secret-read deny.
+// Partly Shepherd repo config, not files — so they run as one shared list beside each profile's.
+
+/** The repo-config fields the harness guardrails read; absent fields mean the store defaults. */
+export type ReadinessRepoConfig = Partial<
+  Pick<RepoConfig, "checkCommand" | "protectedPathsEnabled" | "protectedPaths">
+>;
+
+/** What the harness guardrails read, gathered async once per analysis. */
+interface HarnessScan {
+  checkCommand: string | null;
+  /** `scripts/check.sh` exists — the stop gate's fallback (`resolveCheckCommand`). */
+  checkScript: boolean;
+  /** Protected-path globs in force; [] when the hold is off. */
+  protectedPaths: string[];
+  /** `.claude/skills/<dir>` entries that hold a SKILL.md. */
+  skillDirs: string[];
+  /** The committed review policy on the default branch, e.g. `REVIEW.md (origin/main)`, or null. */
+  reviewPolicy: string | null;
+  /** `permissions.deny` of the project `.claude/settings.json`; null when missing or unparseable. */
+  settingsDeny: string[] | null;
+}
+
+const HARNESS_IDS: ReadonlySet<GuardrailId> = new Set<HarnessGuardrailId>([
+  "check_entrypoint",
+  "protected_paths",
+  "verify_skill",
+  "review_md",
+  "secret_read_deny",
+]);
+
+function isHarnessGuardrail(id: GuardrailId): id is HarnessGuardrailId {
+  return HARNESS_IDS.has(id);
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    return false; // missing or unreadable — absent
+  }
+}
+
+/** Skill dirs under `.claude/skills` that hold a SKILL.md. */
+async function skillDirsWithSkill(dir: string): Promise<string[]> {
+  const root = join(dir, ".claude", "skills");
+  const names = await listDir(root);
+  const hits = await Promise.all(names.map((n) => pathExists(join(root, n, "SKILL.md"))));
+  return names.filter((_, i) => hits[i]);
+}
+
+/** The first non-empty review policy committed on the default branch (the critic reads the base
+ *  commit, never the working tree). `origin/<default>` when resolvable, else `HEAD`. Never throws. */
+async function committedReviewPolicy(dir: string): Promise<string | null> {
+  const branch = await resolveDefaultBranch(dir, {});
+  const ref = branch ? `origin/${branch}` : "HEAD";
+  for (const file of REVIEW_POLICY_FILES) {
+    try {
+      const { stdout } = await execGit(["show", `${ref}:${file}`], {
+        cwd: dir,
+        timeout: 5000,
+        maxBuffer: 4 * 1024 * 1024,
+        encoding: "utf8",
+      });
+      if (stdout.trim()) return `${file} (${ref})`;
+    } catch {
+      // best-effort: absent on that ref, or not a git repo — try the next candidate
+    }
+  }
+  return null;
+}
+
+/** `permissions.deny` strings of the project settings, or null when missing/unparseable. */
+async function settingsDenyRules(dir: string): Promise<string[] | null> {
+  const text = await readRegular(join(dir, ".claude", "settings.json"), READ_CAP);
+  if (text === null) return null;
+  try {
+    const deny = (JSON.parse(text) as { permissions?: { deny?: unknown } })?.permissions?.deny;
+    return Array.isArray(deny) ? deny.filter((r): r is string => typeof r === "string") : [];
+  } catch {
+    return null; // unparseable settings deny nothing
+  }
+}
+
+async function scanHarness(dir: string, cfg: ReadinessRepoConfig): Promise<HarnessScan> {
+  const [checkScript, skillDirs, reviewPolicy, settingsDeny] = await Promise.all([
+    pathExists(join(dir, "scripts", "check.sh")),
+    skillDirsWithSkill(dir),
+    committedReviewPolicy(dir),
+    settingsDenyRules(dir),
+  ]);
+  const holdOn = cfg.protectedPathsEnabled !== false;
+  return {
+    checkCommand: cfg.checkCommand ?? null,
+    checkScript,
+    protectedPaths: holdOn
+      ? effectiveProtectedPaths({
+          checkCommand: cfg.checkCommand ?? null,
+          protectedPaths: cfg.protectedPaths ?? null,
+        })
+      : [],
+    skillDirs,
+    reviewPolicy,
+    settingsDeny,
+  };
+}
+
+/** Env files a secret-read deny must cover: the base file and a variant. */
+const ENV_PROBES = [".env", ".env.local"];
+/** Typical secret files; a deny must cover at least one. */
+const SECRET_PROBES = ["secrets/api-key", "server.pem", "server.key", "id_rsa", "credentials.json"];
+
+/** The path glob of a `Read(...)` rule, relative to the repo; null for other tools or `~/`. */
+function readRuleGlob(rule: string): string | null {
+  const m = /^Read\((.+)\)$/.exec(rule.trim());
+  if (!m?.[1] || m[1].startsWith("~")) return null;
+  return m[1].replace(/^(?:\.\/|\/\/?)/, "");
+}
+
+/** Whether a `Read(...)` glob covers `path`. A slash-free glob matches at any depth (gitignore). */
+function globCovers(glob: string, path: string): boolean {
+  const target = glob.includes("/") ? path : basename(path);
+  return globToRegExp(glob).test(target);
+}
+
+/** The deny rules covering any of `probes`. */
+function rulesCovering(rules: string[], probes: string[], all: boolean): string[] {
+  const globs = rules.flatMap((r) => {
+    const g = readRuleGlob(r);
+    return g ? [[r, g] as const] : [];
+  });
+  const hit = (p: string) => globs.filter(([, g]) => globCovers(g, p)).map(([r]) => r);
+  const perProbe = probes.map(hit);
+  if (all ? perProbe.some((h) => !h.length) : !perProbe.some((h) => h.length)) return [];
+  return [...new Set(perProbe.flat())];
+}
+
+const detectSecretReadDeny = (s: HarnessScan): string[] => {
+  if (!s.settingsDeny) return [];
+  const env = rulesCovering(s.settingsDeny, ENV_PROBES, true);
+  const secrets = rulesCovering(s.settingsDeny, SECRET_PROBES, false);
+  return env.length && secrets.length ? [...new Set([...env, ...secrets])] : [];
+};
+
+/** Harness guardrails, shared by every profile so their weights match everywhere. */
+const HARNESS_GUARDRAILS: GuardrailDef<HarnessScan, HarnessGuardrailId>[] = [
+  {
+    id: "check_entrypoint",
+    weight: 8,
+    detect: (s) =>
+      s.checkCommand
+        ? [`checkCommand \`${s.checkCommand}\``]
+        : s.checkScript
+          ? ["scripts/check.sh"]
+          : [],
+  },
+  { id: "secret_read_deny", weight: 6, detect: detectSecretReadDeny },
+  {
+    id: "verify_skill",
+    weight: 6,
+    detect: (s) =>
+      s.skillDirs.filter((d) => /verif/i.test(d)).map((d) => `.claude/skills/${d}/SKILL.md`),
+  },
+  {
+    id: "protected_paths",
+    weight: 5,
+    detect: (s) => (s.protectedPaths.length ? [`hold on (${s.protectedPaths.length} paths)`] : []),
+  },
+  { id: "review_md", weight: 4, detect: (s) => (s.reviewPolicy ? [s.reviewPolicy] : []) },
+];
+
+/** Short name per harness guardrail, used in the generated prescription (verbatim artifact). */
+const HARNESS_TOOLING_LABEL: Record<HarnessGuardrailId, string> = {
+  check_entrypoint: "One fast check entrypoint (`scripts/check.sh` or the repo's stop-gate check)",
+  protected_paths: "The protected-path merge hold (operator step)",
+  verify_skill: "A project verify skill (`.claude/skills/verify/SKILL.md`)",
+  review_md: "A committed review policy (`REVIEW.md`)",
+  secret_read_deny: "A secret-read deny in `.claude/settings.json`",
+};
+
+/** Plain-text "back-and-forth this removes" per harness guardrail (verbatim artifact). */
+export const HARNESS_CHURN_PLAIN: Record<HarnessGuardrailId, string> = {
+  check_entrypoint:
+    "without it Shepherd's stop gate has nothing to run, and an unattended agent stops with red lint or types that you find in CI or review.",
+  protected_paths:
+    "without it the merge train can land an agent's change to CI, agent config or the check script without you seeing it.",
+  verify_skill:
+    "without it an unattended agent never runs the project to check its change, and you find the broken flow by hand.",
+  review_md:
+    "without it the critic reviews against generic taste, and you repeat the same review comments on every PR.",
+  secret_read_deny:
+    "without it an agent can read `.env` or key files into its context, and from there into logs, prompts or a commit.",
+};
+
+const VERIFY_SKILL_TEMPLATE_URL =
+  "https://github.com/erwins-enkel/shepherd/blob/main/agent-skills/.claude/skills/shepherd-onboarding/references/verify-skill.md";
+
+/** Prose guidance per harness guardrail (no install steps — all file or setting changes). */
+const HARNESS_NOTE: Record<HarnessGuardrailId, string[]> = {
+  check_entrypoint: [
+    "Create an executable `scripts/check.sh` that runs the fast lint + type-check (+ affected tests) quietly and exits non-zero on failure; Shepherd's stop gate runs it before an unattended agent may stop.",
+    'Or set the command in Shepherd → repo settings → "Stop gate check".',
+  ],
+  protected_paths: [
+    "Operator step — an agent can't change this: turn on \"Hold PRs touching protected paths\" in Shepherd's repo settings and keep its list non-empty (the default covers `.github/**`, `.claude/**`, `scripts/check.sh` and acceptance tests).",
+  ],
+  verify_skill: [
+    `Create \`.claude/skills/verify/SKILL.md\` from Shepherd's verify-skill template: ${VERIFY_SKILL_TEMPLATE_URL}`,
+    "It must work from a fresh clone, with no screen, on test data only; unattended sessions run without Claude Code's built-in /verify.",
+  ],
+  review_md: [
+    "Commit a `REVIEW.md` (or `.shepherd/review.md`) with the repo's standing review rules to the default branch; Shepherd's critic and plan reviewer apply it. Only the default-branch copy counts, so a PR can't rewrite the rules it is judged by.",
+  ],
+  secret_read_deny: [
+    "Add to `.claude/settings.json` (merge with any existing deny list, and add the repo's own secret paths):",
+    '  "permissions": { "deny": ["Read(./.env)", "Read(./.env.*)", "Read(./secrets/**)"] }',
+  ],
+};
+
+/** One adopt-list entry for a harness guardrail, shaped like {@link adoptLine}'s. */
+function harnessAdoptLine(id: HarnessGuardrailId): string {
+  const notes = HARNESS_NOTE[id].map((l) => `    ${l}`).join("\n");
+  return `- ${HARNESS_TOOLING_LABEL[id]} — ${HARNESS_CHURN_PLAIN[id]}\n${notes}`;
+}
+
 /** Runs a guardrail list against a scan context; conditional guardrails that don't apply drop out. */
-function runGuardrails<Ctx>(guardrails: GuardrailDef<Ctx>[], ctx: Ctx): GuardrailCheck[] {
+function runGuardrails<Ctx, Id extends GuardrailId>(
+  guardrails: GuardrailDef<Ctx, Id>[],
+  ctx: Ctx,
+): GuardrailCheck[] {
   return guardrails
     .filter((g) => g.applies?.(ctx) ?? true)
     .map((g) => {
@@ -1432,16 +1676,30 @@ function runGuardrails<Ctx>(guardrails: GuardrailDef<Ctx>[], ctx: Ctx): Guardrai
     });
 }
 
+/** The harness guardrails alone (#4597): same detectors as the scorecard, but for any repo — the
+ *  profile path skips them when no manifest matches. */
+export async function harnessChecks(
+  dir: string,
+  cfg?: ReadinessRepoConfig | null,
+): Promise<GuardrailCheck[]> {
+  return runGuardrails(HARNESS_GUARDRAILS, await scanHarness(dir, cfg ?? {}));
+}
+
 /** Runs one profile against `dir`, or null when the repo isn't that ecosystem. */
 async function runProfile<Ctx extends FileScan>(
   profile: EcosystemProfile<Ctx>,
   dir: string,
   deep: boolean,
+  checkCommand: string | null,
+  harness: () => Promise<HarnessScan>,
 ): Promise<ReadinessReport | null> {
   const roots = await profile.detectRoots(dir, deep);
   if (roots.length === 0) return null;
   const ctx = await profile.buildContext(dir, roots);
-  const checks = runGuardrails(profile.guardrails, ctx);
+  const checks = [
+    ...runGuardrails(profile.guardrails, ctx),
+    ...runGuardrails(HARNESS_GUARDRAILS, await harness()),
+  ];
 
   // Score derived from the checks array — never a hardcoded denominator.
   const total = checks.reduce((s, c) => s + c.weight, 0);
@@ -1457,7 +1715,8 @@ async function runProfile<Ctx extends FileScan>(
     checks,
     hasAgentInstructions: present("agent_instructions"),
     hasIssueTemplates: present("issue_templates"),
-    claudeMd: generateClaudeMd(profile, ctx, checks),
+    claudeMd: generateClaudeMd(checkCommand),
+    prescription: generatePrescription(profile, ctx, checks),
     issueTemplate: INTENT_ISSUE_TEMPLATE,
   };
 }
@@ -1493,9 +1752,17 @@ async function firstProfile<T>(
  * and every currently-applicable repo is unchanged) and produces its scorecard, or a
  * not-applicable report when the repo matches no supported ecosystem.
  */
-export async function analyzeReadiness(dir: string): Promise<ReadinessReport> {
+export async function analyzeReadiness(
+  dir: string,
+  cfg?: ReadinessRepoConfig | null,
+): Promise<ReadinessReport> {
+  // Same source as the stop gate: the repo's `checkCommand`, else `scripts/check.sh` when present.
+  const check = await resolveCheckCommand(cfg?.checkCommand, dir);
+  // Harness facts are gathered once, and only when a profile matches (git spawns are not free).
+  let harness: Promise<HarnessScan> | null = null;
+  const lazyHarness = () => (harness ??= scanHarness(dir, cfg ?? {}));
   return (
-    (await firstProfile(dir, runProfile)) ?? {
+    (await firstProfile(dir, (p, d, deep) => runProfile(p, d, deep, check, lazyHarness))) ?? {
       applicable: false,
       ecosystem: null,
       score: 0,
@@ -1503,6 +1770,7 @@ export async function analyzeReadiness(dir: string): Promise<ReadinessReport> {
       hasAgentInstructions: false,
       hasIssueTemplates: false,
       claudeMd: "",
+      prescription: "",
       issueTemplate: "",
     }
   );
@@ -1558,19 +1826,21 @@ export async function scanEcosystem(dir: string): Promise<EcosystemScan> {
 export const GUARDRAIL_BLIND_SPOTS = `## What the guardrails can't catch
 
 - **Fail closed.** Render error/unreachable paths as explicit failures; never let a
-  swallowed error, empty result, or zero count masquerade as success. Where a
-  swallowed-error lint rule is adopted (see the adopt-list), it catches empty
-  \`catch {}\` / \`.catch(() => {})\`; every other swallow is still on you.
+  swallowed error, empty result, or zero count masquerade as success. A swallowed-error
+  lint rule catches only empty \`catch {}\` / \`.catch(() => {})\`; every other swallow is
+  on you. *Why:* a failure that reads as success raises no alarm until something breaks.
 - **Single source of truth.** Derive counts, totals, and dimensions from the data
-  (array length, column count) — never hardcode a magic number that silently drifts.
+  (array length, column count) — never hardcode a magic number. *Why:* a hardcoded number
+  drifts silently when the data changes, and no check fails.
 - **Keep names and comments honest.** When you change a function's behavior, update
-  its name, doc comment, and inline comments to match — no stale comment left behind.`;
+  its name, doc comment, and inline comments to match. *Why:* the next agent trusts a
+  stale comment over the code and builds on the wrong behavior.`;
 
 /** One adopt-list entry: label, churn line, then the indented notes and `$ ` install steps. */
 function adoptLine<Ctx extends FileScan>(
   profile: EcosystemProfile<Ctx>,
   ctx: Ctx,
-  id: GuardrailId,
+  id: ProfileGuardrailId,
 ): string {
   const head = `- ${profile.toolingLabel(id)} — ${profile.churnPlain(id)}`;
   const lines = [
@@ -1585,8 +1855,8 @@ const emptyScan = { dir: "", has: () => false, glob: () => [] };
 
 /**
  * The complete guardrail adopt-list for a NEW project of `ecosystem` (#3109): every guardrail of
- * the profile, in leverage order, rendered exactly as {@link generateClaudeMd} prescribes a missing
- * one — so the bootstrap directive and the Readiness artifact share one set of install steps.
+ * the profile, in leverage order, rendered exactly as {@link generatePrescription} prescribes a
+ * missing one — so the bootstrap directive and the Readiness artifact share one set of install steps.
  */
 export function bootstrapGuardrailChecklist(ecosystem: Ecosystem, pm: PackageManager): string {
   if (ecosystem === "python") {
@@ -1620,56 +1890,51 @@ export function bootstrapGuardrailChecklist(ecosystem: Ecosystem, pm: PackageMan
 }
 
 /**
- * A repo-tailored house-rules snippet: the few failure modes tooling can't catch, plus a
- * prescription of the missing tooling.
+ * The generated CLAUDE.md snippet (#4592): only what the code can't show, every rule with a
+ * one-line reason, plus the repo's exact check command when it has one. No top-level heading and
+ * no tooling list — missing tooling is installed, not described ({@link generatePrescription}).
  *
- * The posture section is deliberately short (issue #2015). It used to carry seven bullets —
- * simplicity first, surgical changes, verify before claiming done and no dead code among them —
- * which either restate the engineering posture every Shepherd spawn already receives in its system
- * prompt, or state general judgement a capable model follows unprompted. This file is written into
- * a *target* repo, where it is re-read on every turn of every session, so prose that says nothing
- * new is pure cost. What survives is what fails QUIETLY: a swallowed error reading as success, a
- * hardcoded count drifting, a doc comment left stale by a behavior change — none of which a gate
- * fires on. Anything a gate CAN catch belongs in the prescription below as tooling, not here as
- * prose. Keep it that way when editing.
- *
- * Fully profile-driven: the stack label,
- * all four adopt-line maps (tooling label, churn prose, install steps, prescription
- * note) and the trailing section come from the selected profile, so nothing JS-specific
- * (e.g. a "prettier + lint-staged" churn line) can leak into another stack's artifact.
+ * The posture section is deliberately short (issue #2015): a target repo re-reads this file on
+ * every turn of every session, so prose that restates the spawn prompt's engineering posture or
+ * general judgement is pure cost. What survives is what fails QUIETLY — a swallowed error reading
+ * as success, a hardcoded count drifting, a stale doc comment — none of which a gate fires on.
  * Returned verbatim — it's a generated artifact for the *target* repo, exempt from i18n.
  */
-function generateClaudeMd<Ctx extends FileScan>(
+function generateClaudeMd(checkCommand: string | null): string {
+  const check = checkCommand
+    ? `## Before you stop
+
+- Run \`${checkCommand}\` and fix every failure before you stop. *Why:* it is this repo's
+  gate; in unattended sessions Shepherd's stop gate runs the same command and blocks the stop
+  while it is red.
+
+`
+    : "";
+  return `${check}${GUARDRAIL_BLIND_SPOTS}\n`;
+}
+
+/**
+ * The to-install list: every missing guardrail, leverage-ranked, as {@link adoptLine} renders it,
+ * plus the profile's trailing note. Fully profile-driven, so nothing JS-specific (e.g. a "prettier
+ * + lint-staged" churn line) leaks into another stack's list. `""` when there is nothing to
+ * install. Verbatim artifact, exempt from i18n.
+ */
+function generatePrescription<Ctx extends FileScan>(
   profile: EcosystemProfile<Ctx>,
   ctx: Ctx,
   checks: GuardrailCheck[],
 ): string {
-  const stack = profile.stackLabel(ctx);
   const missing = checks.filter((c) => !c.present).sort((a, b) => b.weight - a.weight);
-
-  const adoptLines = missing.length
-    ? missing.map((c) => adoptLine(profile, ctx, c.id)).join("\n")
-    : "- None — your deterministic guardrails already cover the baseline.";
-
-  return `# House rules for AI agents (${stack})
-
-Generated by Shepherd's AI-readiness analyzer. The goal: let an agent ship here
-with minimal human back-and-forth by having deterministic guardrails do the
-coaching — the gate fails, the agent self-corrects, a human is never pulled in to
-re-explain a mechanical defect.
-
-${GUARDRAIL_BLIND_SPOTS}
-
-## Adopt these guardrails (highest leverage first)
-
-${adoptLines}
-${profile.trailingNote(ctx)}`;
+  const lines = missing
+    .map((c) => (isHarnessGuardrail(c.id) ? harnessAdoptLine(c.id) : adoptLine(profile, ctx, c.id)))
+    .join("\n");
+  return `${lines}\n${profile.trailingNote(ctx)}`.trim();
 }
 
 // ── JS/TS prescription tables (exported: consumed by the js-ts profile + tests) ──────
 
 /** Short tool name per guardrail, used in the generated prescription (verbatim artifact). */
-const TOOLING_LABEL: Record<GuardrailId, string> = {
+const TOOLING_LABEL: Record<ProfileGuardrailId, string> = {
   pre_push_ci: "A pre-push hook that mirrors CI (husky/lefthook)",
   git_hooks: "A git-hook manager (husky/lefthook/pre-commit)",
   type_checker: "A type-checker (tsc/mypy) in the hook",
@@ -1695,7 +1960,7 @@ const VULN_SCAN_CHURN =
   "without it an agent can add or keep a dependency with a known vulnerability or a known-malicious package, and you hear about it from an alert after merge.";
 
 /** Plain-text "back-and-forth this removes" per guardrail (verbatim artifact). */
-const CHURN_PLAIN: Record<GuardrailId, string> = {
+const CHURN_PLAIN: Record<ProfileGuardrailId, string> = {
   pre_push_ci:
     "without it the agent pushes red and waits on a human CI round-trip to learn what broke.",
   git_hooks: "without a hook manager, none of the checks below run automatically before a push.",
@@ -1775,7 +2040,7 @@ const LINT_STRICTNESS_NOTE = [
  * updates bun.lock on a bun repo (pnpm/yarn ARE served by the npm ecosystem —
  * only bun has a dedicated one).
  */
-const PRESCRIPTION_NOTE: Partial<Record<GuardrailId, (s: RepoScan) => string[]>> = {
+const PRESCRIPTION_NOTE: Partial<Record<ProfileGuardrailId, (s: RepoScan) => string[]>> = {
   dependency_automation: (s) => {
     if (s.pm === "bun") {
       const lines = [
@@ -1818,7 +2083,10 @@ const PRESCRIPTION_NOTE: Partial<Record<GuardrailId, (s: RepoScan) => string[]>>
  * prescription keeps only its prose line. Exhaustive Record so a new guardrail is
  * forced to declare its steps (matches TOOLING_LABEL / CHURN_PLAIN).
  */
-export const INSTALL_STEPS: Record<GuardrailId, (v: { add: string; exec: string }) => string[]> = {
+export const INSTALL_STEPS: Record<
+  ProfileGuardrailId,
+  (v: { add: string; exec: string }) => string[]
+> = {
   pre_push_ci: (v) => [`${v.add} husky`, `${v.exec} husky init`],
   git_hooks: (v) => [`${v.add} husky`, `${v.exec} husky init`],
   type_checker: (v) => [`${v.add} typescript`, `${v.exec} tsc --init`],

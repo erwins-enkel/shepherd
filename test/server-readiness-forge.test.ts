@@ -28,6 +28,10 @@ const BAD: RepoForgeSettings = {
   autoMergeAllowed: false,
   deleteBranchOnMerge: false,
   requiredChecks: [],
+  requiredCheckSources: [],
+  bypassActors: [],
+  dismissStaleReviews: true,
+  environments: [],
   labelExists: false,
   canAdminister: true,
   canPush: true,
@@ -91,14 +95,16 @@ const url = (path: string) =>
 const apply = (check: unknown) =>
   new Request(url("/apply"), { method: "POST", body: JSON.stringify({ check }) });
 
-test("GET lists the five checks with current/target", async () => {
+test("GET lists the settings and hardening checks with current/target", async () => {
   const { forge } = fakeForge(BAD);
   const res = await makeApp(deps(forge)).fetch(new Request(url("")));
   expect(res.status).toBe(200);
   const body = await res.json();
   expect(body.supported).toBe(true);
   expect(body.autoLabel).toBe("shepherd:auto");
-  expect(body.checks.map((c: { state: string }) => c.state)).toEqual(Array(5).fill("fix"));
+  expect(body.checks.map((c: { group: string; state: string }) => `${c.group}:${c.state}`)).toEqual(
+    [...Array(5).fill("settings:fix"), ...Array(7).fill("hardening:ok")],
+  );
   expect(body.checks[3]).toMatchObject({ id: "required_checks", target: ["lint"] });
 });
 
@@ -137,6 +143,13 @@ test("apply each fix calls the API and returns re-checked state", async () => {
 test("apply on a non-fix check → 409, no write", async () => {
   const { forge, writes } = fakeForge({ ...BAD, canAdminister: false });
   const res = await makeApp(deps(forge)).fetch(apply("auto_merge"));
+  expect(res.status).toBe(409);
+  expect(writes()).toEqual([]);
+});
+
+test("apply on a hardening check → 409, no write (hint-only)", async () => {
+  const { forge, writes } = fakeForge({ ...BAD, bypassActors: ["RepositoryRole#5"] });
+  const res = await makeApp(deps(forge)).fetch(apply("bypass_empty"));
   expect(res.status).toBe(409);
   expect(writes()).toEqual([]);
 });

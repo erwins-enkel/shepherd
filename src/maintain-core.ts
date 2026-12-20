@@ -80,6 +80,8 @@ const INCIDENT_KINDS_EXCLUDED: ReadonlySet<SignalKind> = new Set<SignalKind>([
   "update_call",
   // Agent problem reports surface per session in the HUD only, by operator decision.
   "agent_report",
+  // An Action Request waiting on the operator (#4600): operation, not a fault.
+  "action_request",
 ]);
 
 /** How long a band is suppressed after a run COMPLETES, whatever its outcome or tier. */

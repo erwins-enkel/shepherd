@@ -6,6 +6,7 @@ import {
   type ExecutionHold,
 } from "./types";
 import type {
+  AutonomyProbe,
   EgressBlock,
   EgressSuggestion,
   RepoSecret,
@@ -38,6 +39,7 @@ import type {
   UsageRange,
   PromptBudgetRecord,
   SteeringReportSnapshot,
+  StuckReportSnapshot,
   GithubRateLimit,
   GithubActionsBilling,
   GitState,
@@ -84,6 +86,7 @@ import type {
   ReadinessReport,
   ForgeCheckId,
   ForgeReadiness,
+  RepoAgentConfig,
   FrameworkDrift,
   UpgradeStoryResult,
   GreenfieldReport,
@@ -143,6 +146,7 @@ import type {
   RemoteEpic,
   PlacementPreview,
   RequirementsDerivation,
+  ProtectedPathProposals,
   PlacementRefusal,
   IncomingMirror,
   RemoteInstance,
@@ -1810,6 +1814,21 @@ export async function runSteeringReport(): Promise<{ running: true }> {
 export async function markSteeringReportSeen(): Promise<void> {
   const r = await fetch("/api/steering/report/seen", { method: "POST" });
   if (!r.ok) throw await failed(r, "steering report seen");
+}
+
+/** The latest stored stuck report and whether a run is in flight (#4600). */
+export async function getStuckReport(): Promise<StuckReportSnapshot> {
+  const r = await fetch("/api/stuck/report");
+  if (!r.ok) throw await failed(r, "stuck report");
+  return r.json();
+}
+
+/** Start a stuck-report run. A 409 means one is already in flight, which resolves like a start;
+ *  the result lands via the `stuck:report` WS event. */
+export async function runStuckReport(): Promise<{ running: true }> {
+  const r = await fetch("/api/stuck/report/run", { method: "POST" });
+  if (r.ok || r.status === 409) return { running: true };
+  throw await failed(r, "stuck report run");
 }
 
 export async function getUsageTimeline(range: UsageRange): Promise<UsageTimeline> {
@@ -3637,6 +3656,20 @@ export async function getGreenfieldReadiness(repoPath: string): Promise<Greenfie
   );
 }
 
+/** Readiness → repo-defined agent config (#4596): hooks, allow rules, sandbox overrides and MCP
+ *  servers the repo configures for agents, plus the tier its sessions run under. */
+export async function getRepoAgentConfig(repoPath: string): Promise<RepoAgentConfig> {
+  return getJson(
+    `/api/readiness/agent-config?repo=${encodeURIComponent(repoPath)}`,
+    "readiness-agent-config",
+  );
+}
+
+/** Readiness → "Harden for unattended" (#4597): the hardening directive for an attended session. */
+export async function getHardenPrompt(repoPath: string): Promise<{ prompt: string }> {
+  return getJson(`/api/readiness/harden?repo=${encodeURIComponent(repoPath)}`, "readiness-harden");
+}
+
 /** Readiness → Forge settings checks (#3106); `{supported:false}` off GitHub. */
 export async function getForgeReadiness(repoPath: string): Promise<ForgeReadiness> {
   return getJson(`/api/readiness/forge?repo=${encodeURIComponent(repoPath)}`, "readiness-forge");
@@ -4051,6 +4084,32 @@ export async function getRepoEgressBlocks(repoPath: string): Promise<{ hosts: Eg
     `/api/repo-egress-blocks?repo=${encodeURIComponent(repoPath)}`,
     "repo-egress-blocks",
   );
+}
+
+/** The repo's latest autonomous-tier dry run (#4598), or null before any. */
+export async function getAutonomyProbe(repoPath: string): Promise<AutonomyProbe | null> {
+  const r = await getJson<{ probe: AutonomyProbe | null }>(
+    `/api/repo-autonomy-probe?repo=${encodeURIComponent(repoPath)}`,
+    "repo-autonomy-probe",
+  );
+  return r.probe;
+}
+
+/** Start an autonomous-tier dry run (#4598). A running one rejects with code `probe-running`. */
+export async function startAutonomyProbe(repoPath: string): Promise<{ sessionId: string }> {
+  const r = await fetch(`/api/repo-autonomy-probe?repo=${encodeURIComponent(repoPath)}`, {
+    method: "POST",
+  });
+  if (!r.ok) {
+    flagIfUnauthorized(r.status);
+    const body = (await r.json().catch(() => null)) as { error?: string; code?: string } | null;
+    throw new ApiError(
+      r.status,
+      body?.error ?? `repo-autonomy-probe failed: ${r.status}`,
+      body?.code,
+    );
+  }
+  return r.json();
 }
 
 /** Registry hosts the repo's tracked lockfiles name, minus allowed and blocked-listed ones (#3927). */
@@ -4581,6 +4640,16 @@ export async function signoffProtectedPaths(
     { headSha },
     "sign off protected paths",
   );
+}
+
+/** Propose protected paths from the repo's last `limit` merged PRs (#4599). Suggestions only —
+ *  accepting one is a repo-config write. 409 when the forge can't list merged PRs or a run is
+ *  already going. */
+export async function proposeProtectedPaths(
+  repo: string,
+  limit: number,
+): Promise<ProtectedPathProposals> {
+  return postJson("/api/protected-path-proposals", { repo, limit }, "propose protected paths");
 }
 
 /** Durable post-merge steps (#1061): records still owing manual steps after merge (Owed lens). */

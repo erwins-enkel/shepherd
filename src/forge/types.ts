@@ -80,6 +80,13 @@ export function issueUpdatedAtField(raw: string | null | undefined): Pick<Issue,
   return Number.isFinite(ts) ? { updatedAt: ts } : {};
 }
 
+/** A merged PR as {@link GitForge.listMergedPrs} returns it (#4599). */
+export interface MergedPr {
+  number: number;
+  title: string;
+  paths: string[];
+}
+
 /** An open PR linked to an issue (via `closingIssuesReferences`), reduced to the PR's
  *  number + author login. Carried per closed-issue number by {@link GitForge.listOpenPrLinkedIssues};
  *  drives the epic-summary "in progress · by {author}" signal (#1616). Author is "" when the
@@ -566,12 +573,36 @@ export interface RepoForgeSettings {
   /** Required status-check contexts on the default branch (rulesets ∪ classic protection);
    *  null when unreadable. */
   requiredChecks: string[] | null;
+  /** Required checks with the GitHub App each is pinned to (null = any source); null when
+   *  unreadable. */
+  requiredCheckSources: RequiredCheckSource[] | null;
+  /** Who may bypass the default branch's rules: ruleset bypass actors, classic `enforce_admins`
+   *  when admins aren't enforced, classic PR-review bypass allowances. Display identifiers;
+   *  null when any part is unreadable (bypass lists need admin). */
+  bypassActors: string[] | null;
+  /** An active rule dismisses stale approvals on push; null when unreadable. */
+  dismissStaleReviews: boolean | null;
+  /** Deployment environments and their branch policy; null when unreadable. */
+  environments: ForgeEnvironment[] | null;
   /** The asked-for label exists in the repo. */
   labelExists: boolean;
   canAdminister: boolean;
   canPush: boolean;
   /** The repo's plan lacks rulesets and auto-merge (private repo on GitHub Free). */
   planLimited: boolean;
+}
+
+export interface RequiredCheckSource {
+  context: string;
+  /** GitHub App the check is pinned to; null when any source may report it. */
+  appId: number | null;
+}
+
+export interface ForgeEnvironment {
+  name: string;
+  /** `all`: any branch may deploy; `protected`: protected branches only; else the custom
+   *  branch/tag policies. */
+  branchPolicy: "all" | "protected" | { name: string; type: "branch" | "tag" }[];
 }
 
 /** Repo settings {@link GitForge.patchRepoSettings} may change. */
@@ -981,6 +1012,9 @@ export interface GitForge {
    *  migration-awareness check (#645) and the protected-path hold (#4587, which fails closed
    *  without it). GitHub, Gitea and the local forge implement it. */
   prChangedPaths?(prNumber: number): Promise<string[]>;
+  /** The last `limit` merged PRs, newest first, each with its changed paths (up to 100 per PR).
+   *  Seeds protected-path proposals (#4599). Optional: GitHub implements it; others omit it. */
+  listMergedPrs?(limit: number): Promise<MergedPr[]>;
   /** Number-keyed PR metadata for the standalone critic: body + base branch + fork flag +
    *  live state, via `gh pr view <number>`. Number-keyed so a recurring/fork head branch
    *  name can't resolve a different PR (unlike branch-keyed prStatus). Optional: only hosts

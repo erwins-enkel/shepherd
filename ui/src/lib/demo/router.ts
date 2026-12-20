@@ -293,6 +293,8 @@ const repoLensGetRoutes: Record<string, GetHandler> = {
     json(demoState.runJobs(repoParam(url), Number(url.searchParams.get("runId") ?? "0"))),
   "/api/readiness": (url) => json(demoState.readiness(repoParam(url))),
   "/api/readiness/forge": () => json(demoState.forgeReadiness()),
+  "/api/readiness/agent-config": () => json(demoState.repoAgentConfig()),
+  "/api/readiness/harden": () => json(demoState.hardenPrompt()),
   "/api/readiness/drift": () => json(demoState.frameworkDrift()),
   "/api/readiness/greenfield": () => json(demoState.greenfieldReadiness()),
   "/api/repo-web": (url) => json(demoState.repoWeb(repoParam(url))),
@@ -302,6 +304,8 @@ const repoLensGetRoutes: Record<string, GetHandler> = {
   "/api/repo-egress-blocks": () => json({ hosts: [] }),
   // …and no repo checkout to read lockfiles from (#3927).
   "/api/repo-egress-suggestions": () => json({ hosts: [] }),
+  // …and spawns no agents, so no repo has an autonomous-tier dry run (#4598).
+  "/api/repo-autonomy-probe": () => json({ probe: null }),
   // The demo spawns no agents, so no repo holds agent secrets (#4122). Saving one lands on the
   // permissive tail; the list stays empty.
   "/api/repo-secrets": () => json({ secrets: [] }),
@@ -331,6 +335,7 @@ const usageGetRoutes: Record<string, GetHandler> = {
   "/api/prompt-budget": () => json(demoState.promptBudgets()),
   // Steering report (#4175): the demo has no archived history to retro, so no report exists.
   "/api/steering/report": () => json({ running: false, report: null, trend: [], unread: false }),
+  "/api/stuck/report": () => json({ running: false, report: null }),
 };
 
 // ── ambient reads (#2295) ────────────────────────────────────────────────────
@@ -730,6 +735,28 @@ function handleRepoMutation(method: string, path: string, body: unknown): Respon
   if (method === "POST" && path === "/api/adopt-gitignore") {
     return json({ status: "already" });
   }
+  // Protected-path proposals (#4599): a canned classifier answer — nothing is spawned.
+  if (method === "POST" && path === "/api/protected-path-proposals") {
+    return json({
+      status: "ok",
+      scanned: 30,
+      proposals: [
+        {
+          path: "infra/deploy.sh",
+          tier: "riskiest",
+          prs: [
+            { number: 412, title: "ci: deploy previews from tags" },
+            { number: 398, title: "fix: deploy script quoting" },
+          ],
+        },
+        {
+          path: "db/migrations/0042_users.sql",
+          tier: "riskiest",
+          prs: [{ number: 405, title: "feat: user handles" }],
+        },
+      ],
+    });
+  }
   return null;
 }
 
@@ -742,11 +769,12 @@ function handleRepoBootstrapMutation(method: string, path: string): Response | n
   return write ? json(DEMO_BOOTSTRAP) : null;
 }
 
-/** The demo spawns no helper, so a steering run answers the server's own "unavailable" refusal
+/** The demo spawns no helper, so a steering (or stuck) run answers the server's own "unavailable" refusal
  *  (the lens shows its retry hint) rather than the success stub, which would spin forever. */
 function handleSteeringMutation(method: string, path: string): Response | null {
   if (method !== "POST") return null;
   if (path === "/api/steering/report/seen") return json({ unread: false });
+  if (path === "/api/stuck/report/run") return json({ error: "stuck report unavailable" }, 503);
   if (path !== "/api/steering/report/run") return null;
   return json({ error: "steering report unavailable" }, 503);
 }

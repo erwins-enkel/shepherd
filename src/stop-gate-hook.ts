@@ -49,10 +49,16 @@ export function stopGateMembranePaths(): string[] {
  * at Stop time, so an autopilot toggle applies without a respawn.
  */
 export async function stopGateWanted(
-  s: { plain?: boolean; operatorAssistant?: boolean; mergeTrainPrs?: number[] | null },
+  s: {
+    plain?: boolean;
+    probe?: boolean;
+    operatorAssistant?: boolean;
+    mergeTrainPrs?: number[] | null;
+  },
   checkCommand: string | null | undefined,
   worktreePath: string,
 ): Promise<boolean> {
-  if (s.plain || !stopGateSpawnable(s)) return false;
+  // A dry-run probe (#4598) reports check failures; the gate would push it to fix them.
+  if (s.plain || s.probe || !stopGateSpawnable(s)) return false;
   return (await resolveCheckCommand(checkCommand, worktreePath)) !== null;
 }

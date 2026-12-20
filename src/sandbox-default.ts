@@ -34,3 +34,13 @@ export function defaultSandboxProfile(detect: () => SandboxBackend = probeBacken
 export function sandboxBackendWorks(): boolean {
   return cachedBackend() === "bwrap";
 }
+
+/** The global default profile WITHOUT probing (#4596): reads the cached bwrap verdict only, so a
+ *  route on the server loop never runs the sync self-test. An unprobed host reads `trusted`
+ *  (errs toward warning); a failed self-test reads `standard`, as at spawn. */
+export function cachedDefaultSandboxProfile(): SandboxProfile {
+  return effectiveDefaultProfile(
+    config.sandboxDefaultProfileOverride,
+    () => cachedBackend() ?? null,
+  );
+}

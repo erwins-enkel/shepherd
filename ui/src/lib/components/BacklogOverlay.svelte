@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { AdoptPreset } from "./readiness-view";
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
   import type {
     BacklogPayload,
@@ -64,7 +65,7 @@
      *  assistant with the question typed in (not sent). */
     onaskassistant?: (question: string) => void;
     onpr: (repoPath: string, pr: PullRequest) => void;
-    onadopt: (repoPath: string, prompt: string) => void;
+    onadopt: (repoPath: string, prompt: string, preset?: AdoptPreset) => void;
     onlaunchtrain: (repoPath: string, prs: PullRequest[]) => void;
     onclose: () => void;
     /** "+ Add repo" menu actions, forwarded to BacklogView's repos panel. */

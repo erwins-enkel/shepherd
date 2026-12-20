@@ -7,7 +7,7 @@
   import { useRepoConfig, useSettingsLayer } from "./repo-config-editor.svelte.js";
   const repoConfig = useRepoConfig();
   const layer = useSettingsLayer();
-  import { ApiError, getSettings, openRepoBrowser } from "#lib/api.js";
+  import { ApiError, getSettings, openRepoBrowser, startAutonomyProbe } from "#lib/api.js";
   import { toasts } from "#lib/toasts.svelte.js";
   import {
     browserAllowedHostsExplanation,
@@ -35,6 +35,7 @@
   import EgressBlockedHosts from "./EgressBlockedHosts.svelte";
   import EgressSuggestedHosts from "./EgressSuggestedHosts.svelte";
   import AgentSecrets from "./AgentSecrets.svelte";
+  import AutonomyProbeReport from "./AutonomyProbeReport.svelte";
   import { drainSandboxHeld } from "./drain-hold";
   import "../automation-settings/automation-fields.css";
 
@@ -156,6 +157,49 @@
     }
   }
 
+  // Autonomous-tier dry run (#4598): an explicit pick of Autonomous on a repo that isn't already
+  // Autonomous first offers a probe run in that tier; skipping it is allowed.
+  let offerDryRun = $state(false);
+  let probeStarting = $state(false);
+  let probeReload = $state(0);
+
+  function onSandboxChange(select: HTMLSelectElement) {
+    const value = select.value as RepoSandboxSetting;
+    if (value === "autonomous" && !autonomous) {
+      select.value = repoConfig.sandboxProfileFor(repoPath);
+      offerDryRun = true;
+      return;
+    }
+    offerDryRun = false;
+    void repoConfig.setSandboxProfile(repoPath, value);
+  }
+
+  function switchToAutonomous() {
+    offerDryRun = false;
+    void repoConfig.setSandboxProfile(repoPath, "autonomous");
+  }
+
+  async function dryRunFirst() {
+    if (probeStarting) return;
+    probeStarting = true;
+    try {
+      await startAutonomyProbe(repoPath);
+      offerDryRun = false;
+      probeReload++;
+    } catch (e) {
+      const running = e instanceof ApiError && e.code === "probe-running";
+      if (running) {
+        offerDryRun = false;
+        probeReload++;
+      }
+      toasts.info(running ? m.autonomy_probe_already_running() : m.autonomy_probe_start_failed(), {
+        alert: !running,
+      });
+    } finally {
+      probeStarting = false;
+    }
+  }
+
   /** Flip the connector switch; a flip that restarts sessions says how many, now and later. */
   async function toggleClaudeAiConnectors() {
     const restart = await repoConfig.toggleClaudeAiConnectors(repoPath);
@@ -219,11 +263,7 @@
       class="afield-num afield-select"
       aria-label={m.automation_sandbox_profile_label()}
       value={repoConfig.sandboxProfileFor(repoPath)}
-      onchange={(e) =>
-        repoConfig.setSandboxProfile(
-          repoPath,
-          (e.currentTarget as HTMLSelectElement).value as RepoSandboxSetting,
-        )}
+      onchange={(e) => onSandboxChange(e.currentTarget as HTMLSelectElement)}
     >
       <option value="inherit">{sandboxInheritLabel}</option>
       {#each PROFILES as profile (profile)}
@@ -232,6 +272,35 @@
     </select>
   {/snippet}
 </RepoSettingRow>
+{#if offerDryRun}
+  <div class="dry-offer" role="group" aria-label={m.autonomy_probe_offer_label()}>
+    <p class="dry-offer-text">{m.autonomy_probe_offer()}</p>
+    <div class="dry-offer-actions">
+      <button class="bs-btn primary" type="button" disabled={probeStarting} onclick={dryRunFirst}>
+        {m.autonomy_probe_dry_run_first()}
+      </button>
+      <button class="bs-btn" type="button" disabled={probeStarting} onclick={switchToAutonomous}>
+        {m.autonomy_probe_skip()}
+      </button>
+      <button
+        class="bs-btn"
+        type="button"
+        disabled={probeStarting}
+        onclick={() => (offerDryRun = false)}
+      >
+        {m.common_cancel()}
+      </button>
+    </div>
+  </div>
+{/if}
+<AutonomyProbeReport
+  {repoPath}
+  reload={probeReload}
+  starting={probeStarting}
+  canSwitch={!autonomous}
+  onrunagain={dryRunFirst}
+  onswitch={switchToAutonomous}
+/>
 {#if showEgress}
   <RepoSettingRow
     field="egressIncludeStandard"
@@ -407,5 +476,24 @@
   }
   .browser-open {
     margin-top: 6px;
+  }
+  .dry-offer {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 4px 0 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--color-line);
+    border-radius: 2px;
+    font-size: var(--fs-meta);
+  }
+  .dry-offer-text {
+    margin: 0;
+    color: var(--color-ink-bright);
+  }
+  .dry-offer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 </style>

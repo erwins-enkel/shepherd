@@ -1241,6 +1241,14 @@ export const config = {
     0,
     parseEnvNumber(process.env.SHEPHERD_JUDGE_DAILY_USD, "SHEPHERD_JUDGE_DAILY_USD", 1),
   ),
+  // Stuck report (#4600): days per period — the cadence of the periodic run AND the window each run
+  // reads. Capped well inside the 60-day signal retention.
+  stuckReportIntervalDays: clampCap(
+    parseEnvNumber(process.env.SHEPHERD_STUCK_REPORT_DAYS, "SHEPHERD_STUCK_REPORT_DAYS", 7),
+    1,
+    30,
+    7,
+  ),
   // How many days of judge spend rows the daily sweep keeps.
   judgeSpendRetentionDays: clampCap(
     parseEnvNumber(

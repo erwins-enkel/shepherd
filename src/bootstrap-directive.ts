@@ -201,7 +201,6 @@ export function bootstrapDirective(args: {
       "AND dark screenshot next to the matching reference screen from `docs/design`. Add this " +
       "section verbatim:",
     indent(GUARDRAIL_BLIND_SPOTS),
-    "  Never use the heading `# House rules for AI agents` (Shepherd's Readiness owns it).",
     "",
     "## Done",
     "- The PR is green in CI and leaves the Readiness greenfield must-haves satisfiable: pinned " +

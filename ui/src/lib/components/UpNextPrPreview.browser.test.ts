@@ -89,7 +89,6 @@ const steer = (id: string, label: string): Steer => ({
 const ctx = (over: Partial<UpNextLaunchContext> = {}): UpNextLaunchContext => ({
   store: { diagnostics: null, usageLimits: null, sessions: [] } as UpNextLaunchContext["store"],
   defaultAgentProvider: "claude",
-  fableAvailable: true,
   upnextSkipCliPicker: true,
   usageHoldEnabled: false,
   usageHoldPct: 80,

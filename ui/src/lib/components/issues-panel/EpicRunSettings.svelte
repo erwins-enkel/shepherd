@@ -65,7 +65,7 @@
       return;
     }
     const agentProvider = value as AgentProvider;
-    const model = modelAvailableForProvider(agentProvider, epicModel, true) ? epic.run.model : null;
+    const model = modelAvailableForProvider(agentProvider, epicModel) ? epic.run.model : null;
     const effort = effortAvailableForProvider(agentProvider, epicEffort, model)
       ? epic.run.effort
       : null;

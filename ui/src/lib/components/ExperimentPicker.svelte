@@ -27,12 +27,10 @@
 
   let {
     picker = $bindable(),
-    fableAvailable,
     initialProvider,
     onselect,
   }: {
     picker: ExperimentPickerState | null;
-    fableAvailable: boolean;
     initialProvider: AgentProvider;
     onselect: (id: string) => void;
   } = $props();
@@ -175,7 +173,6 @@
     y={picker.y}
     title={view.title}
     confirmLabel={view.confirm}
-    {fableAvailable}
     initialProvider={view.provider}
     initialModel={view.initialModel}
     initialEffort={view.initialEffort}

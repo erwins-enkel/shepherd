@@ -162,7 +162,6 @@ seeds a fresh DB and an absent or invalid value falls back to the default shown.
 | `SHEPHERD_DEFAULT_MODEL`          | `auto`        | Default Claude model. `auto` means "no stored preference": the New Task picker falls back to its client-side promo suggestion and drain spawns emit no `--model` at all. Any explicit alias applies to both the picker and drain/autopilot auto-spawns                                                                                         |
 | `SHEPHERD_DEFAULT_CODEX_MODEL`    | `gpt-5.6-sol` | Default model for Codex sessions, kept separate because the alias spaces do not overlap. `default` emits no `--model` flag and lets Codex choose                                                                                                                                                                                               |
 | `SHEPHERD_DEFAULT_EFFORT`         | `default`     | Default reasoning effort. `default` emits no effort flag; the tiers are `low`, `medium`, `high`, `xhigh`, `max`, `ultra`. There is no `auto` tier — unlike the model setting, effort has no promo fallback to defer to                                                                                                                         |
-| `SHEPHERD_FABLE_AVAILABLE`        | `true`        | Kill switch for Fable. When off, a spawn asking for `--model fable` is transparently rerouted to `opus[1m]` at argv-assembly time **without** rewriting the stored session model, so cost accounting and replay still record the operator's actual intent. Turn it off while Fable is unavailable to your account rather than editing sessions |
 
 Each engine also has its **own default effort**, set in **Settings → Coding CLI → Default per
 engine** next to that engine's model. It has no environment variable: a fresh DB starts both
@@ -368,8 +367,7 @@ spawned/resumed sessions only and is also configurable from the Settings panel
 
 | Variable                     | Default   | Purpose                                                                                                                                                                    |
 | ---------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SHEPHERD_TUI_FULLSCREEN`    | `0` (off) | Set `1` to opt the main agent session into Claude Code's fullscreen renderer (research preview). Implies `SHEPHERD_TUI_DISABLE_MOUSE`.                                     |
-| `SHEPHERD_TUI_DISABLE_MOUSE` | `0` (off) | Set `1` to disable Claude Code mouse capture for the main agent session, so fullscreen mouse-capture escape sequences don't leak into the web terminal's keystroke stream. |
+| `SHEPHERD_TUI_FULLSCREEN`    | `0` (off) | Set `1` to opt the main agent session into Claude Code's fullscreen renderer (research preview). Also disables mouse capture so escape sequences don't leak into the web terminal. |
 
 ## Prompt experiments (A/B)
 

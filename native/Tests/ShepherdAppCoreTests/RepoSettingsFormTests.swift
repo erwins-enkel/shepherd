@@ -107,7 +107,7 @@ struct RepoSettingsFormTests {
         #expect(RepoSettingsForm.shownModel("gpt-6.1-sol", provider: .codex) == "gpt-6.1-sol")
         #expect(RepoSettingsForm.shownEffort("ultra", provider: .codex) == "ultra")
         let claudeModels = RepoSettingsForm.modelOptions(shown: "inherit", provider: .claude,
-                                                         fableAvailable: true, mythosAvailable: false)
+                                                         mythosAvailable: false)
         #expect(Array(claudeModels.prefix(3)) == ["inherit", "auto", "default"])
         #expect(claudeModels.contains("opus") && !claudeModels.contains("gpt-6.1-sol"))
         #expect(!RepoSettingsForm.effortOptions(provider: .claude).contains("ultra"))

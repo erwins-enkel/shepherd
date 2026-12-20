@@ -159,7 +159,7 @@ describe("RepoMenuStatus", () => {
     await repoConfig.ensure(repo);
     const reads = mockApi({ noPrCi: true, sandboxProfile: "standard", autoDrainEnabled: true });
     const drain = heldDrain();
-    const globals = { defaultAgentProvider: "claude", fableAvailable: true } as Settings;
+    const globals = { defaultAgentProvider: "claude" } as Settings;
     provide(globals, drain);
     render(RepoSettingsWindow, {
       repoPath: repo,
@@ -182,7 +182,7 @@ describe("RepoMenuStatus", () => {
       agentProvider: "codex",
     });
     const drain = heldDrain();
-    const globals = { defaultAgentProvider: "claude", fableAvailable: true } as Settings;
+    const globals = { defaultAgentProvider: "claude" } as Settings;
     provide(globals, drain);
     render(RepoSettingsWindow, {
       repoPath: repo,

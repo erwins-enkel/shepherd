@@ -78,7 +78,6 @@ const ctx = (over: Partial<UpNextLaunchContext> = {}): UpNextLaunchContext => ({
     usageLimits: limits(30),
   } as UpNextLaunchContext["store"],
   defaultAgentProvider: "claude",
-  fableAvailable: true,
   upnextSkipCliPicker: false,
   upnextQuickStarts: {
     claude: { enabled: true, model: "opus", effort: "high" },

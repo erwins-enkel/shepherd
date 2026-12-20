@@ -349,7 +349,7 @@ describe("AppOverlays — NewTask provider capacity default", () => {
     const props = baseProps();
     props.showNew = true;
     props.holdLikely = true;
-    props.settings = { defaultAgentProvider: "claude", fableAvailable: true } as Props["settings"];
+    props.settings = { defaultAgentProvider: "claude" } as Props["settings"];
     props.store = {
       diagnostics: diagnostics({ claude: "ok", codex: "ok" }),
     } as unknown as HerdStore;
@@ -365,7 +365,7 @@ describe("AppOverlays — NewTask provider capacity default", () => {
     const props = baseProps();
     props.showNew = true;
     props.holdLikely = true;
-    props.settings = { defaultAgentProvider: "claude", fableAvailable: true } as Props["settings"];
+    props.settings = { defaultAgentProvider: "claude" } as Props["settings"];
     props.store = {
       diagnostics: diagnostics({ claude: "ok", codex: "optional" }),
     } as unknown as HerdStore;

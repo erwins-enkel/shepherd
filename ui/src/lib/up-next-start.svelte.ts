@@ -27,7 +27,6 @@ export type UpNextLaunchContext = {
   /** `sessions` names the session working on a PR in the PR preview. */
   store: Pick<HerdStore, "diagnostics" | "usageLimits"> & Partial<Pick<HerdStore, "sessions">>;
   defaultAgentProvider: AgentProvider;
-  fableAvailable: boolean;
   upnextSkipCliPicker: boolean;
   /** Per-CLI quick-start presets (#3507); absent → no quick-start chips. */
   upnextQuickStarts?: UpNextQuickStarts;
@@ -75,9 +74,6 @@ export class UpNextStarter {
   // cheap enough not to need memoizing.
   get usageLimits() {
     return this.#ctx()?.store.usageLimits ?? null;
-  }
-  get fableAvailable() {
-    return this.#ctx()?.fableAvailable ?? true;
   }
   get nowMs() {
     return this.#ctx()?.nowMs ?? clock.current;

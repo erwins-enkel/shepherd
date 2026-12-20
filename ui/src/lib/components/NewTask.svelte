@@ -57,7 +57,6 @@
   import { steerAppliesToRepo, steerRepoNames } from "#lib/steer-scope.js";
   import { settingsSource } from "#lib/settings-source.svelte.js";
   import { matchRepoForLinks } from "#lib/github-link.js";
-  import { isFableModel } from "#lib/provider-models.js";
   import RepoSelect from "./RepoSelect.svelte";
   import PromptSources from "./PromptSources.svelte";
   import SlashCommandMenu from "./SlashCommandMenu.svelte";
@@ -186,7 +185,6 @@
     initialBootstrap = false,
     usageLimits = null,
     holdLikely = false,
-    fableAvailable = true,
     spawnProgress = null,
     restoreDraft = false,
     ondiscarddraft,
@@ -265,7 +263,6 @@
     initialBootstrap?: boolean;
     usageLimits?: UsageLimits | null;
     holdLikely?: boolean;
-    fableAvailable?: boolean;
     /** Live phase of the spawn this dialog is waiting on, from the `spawn:progress` WS event.
      *  Passed in rather than read off the store so this component stays store-free. */
     spawnProgress?: SpawnProgress | null;
@@ -338,20 +335,15 @@
   // Model/effort preselect + reseed + validity correction all live HERE (run-config.ts),
   // never in the conditionally-mounted settings component — a mobile session that never
   // opens the engine sheet still submits normalized values.
-  // reads initialModel/fableAvailable once to compute the picker's seed; intentionally
-  // non-reactive — a one-shot value, not tracked
-  // svelte-ignore state_referenced_locally
-  const safeInitial = isFableModel(initialModel) && !fableAvailable ? "default" : initialModel;
   // seeds the model picker once; the reseed $effect below re-derives it from the
   // repo/global default until the user picks one (modelTouched)
   // svelte-ignore state_referenced_locally
   let model = $state(
     draft?.model ??
-      safeInitial ??
+      initialModel ??
       preselectModel(
         agentProvider === "codex" ? (defaultCodexModel ?? "gpt-5.6-sol") : defaultModel,
         agentProvider,
-        fableAvailable,
       ),
   );
   let modelTouched = $state(draft?.modelTouched ?? false);
@@ -1345,7 +1337,6 @@
       hasInitialEffort: initialEffort != null,
       effectiveModelSetting,
       effectiveEffortSetting,
-      fableAvailable,
     });
     if (seeded.model !== undefined && seeded.model !== model) model = seeded.model;
     if (seeded.effort !== undefined && seeded.effort !== effort) effort = seeded.effort;
@@ -1358,7 +1349,6 @@
       provider: agentProvider,
       model,
       effort,
-      fableAvailable,
       constraint: activeProviderConstraint,
       claudeModelSetting: modelSettingFor("claude"),
       codexModelSetting: modelSettingFor("codex"),
@@ -1392,7 +1382,7 @@
     providerTouched = true;
     effort = preselectEffort(effortSettingFor(p, repoEffortOverride));
     executionEffort = preselectEffort(effectiveExecutionEffortSetting);
-    model = modelForManualProviderChange(p, modelSettingFor(p), fableAvailable);
+    model = modelForManualProviderChange(p, modelSettingFor(p));
   }
 
   // (re)load the slash-command list when the target repo changes.
@@ -3701,7 +3691,6 @@
     {guardRepo}
     {usageLimits}
     {holdLikely}
-    {fableAvailable}
     providerConstraint={activeProviderConstraint}
     {research}
     onProviderChange={providerChanged}

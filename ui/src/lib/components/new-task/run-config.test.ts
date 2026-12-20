@@ -22,7 +22,6 @@ function reseedInput(over: Partial<ReseedInput> = {}): ReseedInput {
     hasInitialEffort: false,
     effectiveModelSetting: "opus",
     effectiveEffortSetting: "default",
-    fableAvailable: true,
     ...over,
   };
 }
@@ -32,7 +31,6 @@ function normalizeInput(over: Partial<NormalizeInput> = {}): NormalizeInput {
     provider: "claude",
     model: "opus",
     effort: "default",
-    fableAvailable: true,
     constraint: null,
     claudeModelSetting: "opus",
     codexModelSetting: "gpt-5.5",
@@ -48,15 +46,11 @@ const codexOnly: ProviderTokenConstraint = {
 };
 
 describe("preselect", () => {
-  it("explicit settings win; fable falls back when unavailable", () => {
-    expect(preselectModel("opus", "claude", true)).toBe("opus");
-    expect(preselectModel("fable", "claude", false)).toBe("default");
-    expect(preselectModel("auto", "codex", true)).toBe("default");
-  });
-
-  it("a PINNED Fable setting falls back too when Fable is unavailable", () => {
-    expect(preselectModel("claude-fable-5-1", "claude", false)).toBe("default");
-    expect(preselectModel("claude-fable-5-1", "claude", true)).toBe("claude-fable-5-1");
+  it("explicit settings win", () => {
+    expect(preselectModel("opus", "claude")).toBe("opus");
+    expect(preselectModel("fable", "claude")).toBe("fable");
+    expect(preselectModel("claude-fable-5-1", "claude")).toBe("claude-fable-5-1");
+    expect(preselectModel("auto", "codex")).toBe("default");
   });
 
   it("effort maps default/inherit/absent to the no-flag value", () => {
@@ -87,12 +81,6 @@ describe("reseedRunConfig (untouched-reseed rule)", () => {
     const out = reseedRunConfig(reseedInput({ hasInitialModel: true }));
     expect(out.model).toBeUndefined();
   });
-
-  it("fable-unavailable falls back to default in the reseed path", () => {
-    expect(
-      reseedRunConfig(reseedInput({ effectiveModelSetting: "fable", fableAvailable: false })).model,
-    ).toBe("default");
-  });
 });
 
 describe("normalizeRunConfig (validity correction, touched or not)", () => {
@@ -114,29 +102,10 @@ describe("normalizeRunConfig (validity correction, touched or not)", () => {
     expect(normalizeRunConfig(normalizeInput()).model).toBe("opus");
   });
 
-  it("fable snaps to default when fableAvailable flips false", () => {
-    const out = normalizeRunConfig(
-      normalizeInput({ model: "fable", fableAvailable: false, claudeModelSetting: "auto" }),
-    );
-    expect(out.model).toBe("default");
-  });
-
-  it("a pinned Fable id snaps to default when fableAvailable flips false", () => {
-    const out = normalizeRunConfig(
-      normalizeInput({
-        model: "claude-fable-5-1",
-        fableAvailable: false,
-        claudeModelSetting: "auto",
-      }),
-    );
-    expect(out.model).toBe("default");
-  });
-
   it("a retired 5.1 pin stays selected — the pickers stop offering it, but a saved one still runs", () => {
     const out = normalizeRunConfig(
       normalizeInput({
         model: "claude-fable-5-1",
-        fableAvailable: true,
         claudeModelSetting: "auto",
       }),
     );
@@ -157,13 +126,9 @@ describe("normalizeRunConfig (validity correction, touched or not)", () => {
 
 describe("modelForManualProviderChange (today's unconditional reset, preserved)", () => {
   it("resets to the new provider's default regardless of touched state", () => {
-    expect(modelForManualProviderChange("codex", "gpt-5.5", true)).toBe("gpt-5.5");
-    expect(modelForManualProviderChange("claude", "opus", true)).toBe("opus");
-  });
-
-  it("falls back to 'default' when the setting resolves to an unavailable model", () => {
-    expect(modelForManualProviderChange("claude", "fable", false)).toBe("default");
-    expect(modelForManualProviderChange("claude", "claude-fable-5-1", false)).toBe("default");
+    expect(modelForManualProviderChange("codex", "gpt-5.5")).toBe("gpt-5.5");
+    expect(modelForManualProviderChange("claude", "opus")).toBe("opus");
+    expect(modelForManualProviderChange("claude", "fable")).toBe("fable");
   });
 });
 

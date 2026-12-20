@@ -49,7 +49,7 @@
   function models(provider: AgentProvider): string[] {
     const current = runtime?.[provider].model;
     const values = pickerModels(provider, current, false).filter((model) =>
-      modelAvailableForProvider(provider, model, payload?.fableAvailable ?? true),
+      modelAvailableForProvider(provider, model),
     );
     return current && !values.includes(current) ? [current, ...values] : [...values];
   }

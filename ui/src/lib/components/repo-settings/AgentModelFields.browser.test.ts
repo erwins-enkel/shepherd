@@ -25,7 +25,6 @@ it("saves ultra as a shared repository effort preference on a Codex repo", async
   try {
     render(AgentModelFields, {
       repoPath: "/repo/ultra",
-      fableAvailable: false,
       globals: globals("codex"),
     });
     await page
@@ -55,7 +54,6 @@ describe("AgentModelFields coding CLI (#3441)", () => {
     try {
       render(AgentModelFields, {
         repoPath: "/repo/cli-pick",
-        fableAvailable: false,
         globals: globals("claude"),
       });
       await expect.element(cliSelect()).toHaveValue("inherit");
@@ -78,7 +76,6 @@ describe("AgentModelFields coding CLI (#3441)", () => {
     pin("/repo/cli-codex", "codex", "gpt-5.4");
     render(AgentModelFields, {
       repoPath: "/repo/cli-codex",
-      fableAvailable: false,
       globals: globals("claude"),
     });
     await expect.element(modelSelect()).toHaveValue("gpt-5.4");
@@ -95,7 +92,6 @@ describe("AgentModelFields coding CLI (#3441)", () => {
     pin("/repo/cli-unfit", "inherit", "opus");
     render(AgentModelFields, {
       repoPath: "/repo/cli-unfit",
-      fableAvailable: false,
       globals: globals("codex"),
     });
     await expect.element(modelSelect()).toHaveValue("inherit");
@@ -107,7 +103,6 @@ describe("AgentModelFields coding CLI (#3441)", () => {
     pin("/repo/cli-claude", "claude");
     render(AgentModelFields, {
       repoPath: "/repo/cli-claude",
-      fableAvailable: false,
       globals: globals("codex"),
     });
     await expect.element(cliSelect()).toHaveValue("claude");
@@ -120,7 +115,7 @@ describe("AgentModelFields next start (#3443)", () => {
   const line = () => document.querySelector<HTMLElement>("[data-next-start]");
 
   it("waits for the global settings before naming the next start", async () => {
-    render(AgentModelFields, { repoPath: "/repo/next-none", fableAvailable: false, globals: null });
+    render(AgentModelFields, { repoPath: "/repo/next-none", globals: null });
     await expect
       .element(page.getByRole("combobox", { name: m.automation_coding_cli_label() }))
       .toBeVisible();
@@ -135,7 +130,6 @@ describe("AgentModelFields next start (#3443)", () => {
     };
     render(AgentModelFields, {
       repoPath: "/repo/next",
-      fableAvailable: false,
       globals: globals("claude"),
     });
     await expect.element(page.getByText(m.reposettings_next_start_label())).toBeVisible();

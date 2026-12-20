@@ -13,11 +13,10 @@
     putUsageDowngradePct,
     putUsageDowngradeModel,
     putTuiFullscreen,
-    putTuiDisableMouse,
     logout,
   } from "#lib/api.js";
   import type { Settings } from "#lib/types.js";
-  import { modelGuidanceAlias, modelOptionLabel } from "#lib/model-guidance.js";
+  import { modelOptionLabel } from "#lib/model-guidance.js";
   import { pickerModels } from "#lib/provider-models.js";
   import ModelGuidance from "#lib/components/ModelGuidance.svelte";
   import RestartShepherdDialog from "#lib/components/RestartShepherdDialog.svelte";
@@ -32,22 +31,15 @@
 
   // The Session section rebuilt to the 5a/5b aligned-row pattern. Owns all
   // session-scoped state, seeded once from the parent's single getSettings()
-  // payload — EXCEPT fableAvailable, which is shared with the Coding CLI
-  // section's guidance and therefore lives in Settings.svelte.
+  // payload.
   let {
     payload,
     focusCredits = false,
     query = "",
-    fableAvailable,
-    fableAvailableBusy,
-    onToggleFable,
   }: {
     payload: Settings | null;
     focusCredits?: boolean;
     query?: string;
-    fableAvailable: boolean;
-    fableAvailableBusy: boolean;
-    onToggleFable: () => void;
   } = $props();
 
   let remoteControl = $state(false); // Claude Code Remote Control auto-start in sessions
@@ -87,8 +79,6 @@
   let usageDowngradeModelBusy = $state(false);
   let tuiFullscreen = $state(false);
   let tuiFullscreenBusy = $state(false);
-  let tuiDisableMouse = $state(false);
-  let tuiDisableMouseBusy = $state(false);
 
   // Seed once from the parent's single getSettings() payload; server-seed
   // fallbacks keep controls sensible against an older backend.
@@ -122,7 +112,6 @@
       usageDowngradeModel = s.usageDowngradeModel ?? "haiku";
       usageDowngradeModelSaved = usageDowngradeModel;
       tuiFullscreen = s.tuiFullscreen;
-      tuiDisableMouse = s.tuiDisableMouse;
     });
   });
 
@@ -347,22 +336,6 @@
       });
     } finally {
       tuiFullscreenBusy = false;
-    }
-  }
-
-  async function toggleTuiDisableMouse() {
-    if (tuiDisableMouseBusy) return;
-    tuiDisableMouseBusy = true;
-    try {
-      const r = await putTuiDisableMouse(!tuiDisableMouse);
-      tuiDisableMouse = r.tuiDisableMouse;
-    } catch {
-      toasts.info(m.settings_tui_disable_mouse_save_failed(), {
-        key: "tui-disable-mouse",
-        alert: true,
-      });
-    } finally {
-      tuiDisableMouseBusy = false;
     }
   }
 </script>
@@ -606,29 +579,7 @@
     </span>
   {/snippet}
   {#snippet below()}
-    <ModelGuidance
-      metaChips
-      provider="claude"
-      model={modelGuidanceAlias(usageDowngradeModel, fableAvailable)}
-      context="downgrade"
-    />
-  {/snippet}
-</SettingRow>
-
-<SettingRow
-  title={m.settings_fable_available_label()}
-  description={m.settings_fable_available_hint()}
-  {query}
-  inlineOnMobile
-  onrowclick={onToggleFable}
->
-  {#snippet control()}
-    <SettingToggle
-      checked={fableAvailable}
-      disabled={fableAvailableBusy}
-      label={m.settings_fable_available_label()}
-      onchange={onToggleFable}
-    />
+    <ModelGuidance metaChips provider="claude" model={usageDowngradeModel} context="downgrade" />
   {/snippet}
 </SettingRow>
 
@@ -645,23 +596,6 @@
       disabled={tuiFullscreenBusy}
       label={m.settings_tui_fullscreen_label()}
       onchange={toggleTuiFullscreen}
-    />
-  {/snippet}
-</SettingRow>
-
-<SettingRow
-  title={m.settings_tui_disable_mouse_label()}
-  description={m.settings_tui_disable_mouse_hint()}
-  {query}
-  inlineOnMobile
-  onrowclick={toggleTuiDisableMouse}
->
-  {#snippet control()}
-    <SettingToggle
-      checked={tuiDisableMouse}
-      disabled={tuiDisableMouseBusy}
-      label={m.settings_tui_disable_mouse_label()}
-      onchange={toggleTuiDisableMouse}
     />
   {/snippet}
 </SettingRow>

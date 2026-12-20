@@ -63,8 +63,6 @@
 
   let loaded = $state<Settings | null>(null);
   const globals = $derived(given === undefined ? loaded : given);
-  // Fail open while unknown: this is guidance only, and the spawn path still enforces availability.
-  const fableAvailable = $derived(globals?.fableAvailable ?? true);
   let openingBrowser = $state(false);
 
   onMount(() => {
@@ -242,7 +240,7 @@
   </RepoSettingRow>
 {/if}
 
-<AgentModelFields {repoPath} {fableAvailable} {globals} />
+<AgentModelFields {repoPath} {globals} />
 
 <!-- Sandbox confinement: "inherit" follows the global default (#2100: standard where bwrap works,
      else trusted); auto/drain sessions need autonomous or trusted. -->

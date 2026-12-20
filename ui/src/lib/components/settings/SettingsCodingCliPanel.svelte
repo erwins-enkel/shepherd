@@ -17,7 +17,7 @@
   } from "#lib/api.js";
   import { verifyFailureMessage } from "#lib/verify-key.js";
   import { configuredModelLabel } from "#lib/model-label.js";
-  import { modelGuidanceAlias, modelOptionLabel } from "#lib/model-guidance.js";
+  import { modelOptionLabel } from "#lib/model-guidance.js";
   import { modelAvailableForProvider, pickerModels } from "#lib/provider-models.js";
   import {
     effortLabel,
@@ -69,7 +69,6 @@
     defaultAgentProviderBusy,
     defaultModelBusy,
     defaultCodexModelBusy,
-    fableAvailable,
     onProviderChange,
     onClaudeModelChange,
     onCodexModelChange,
@@ -82,7 +81,6 @@
     defaultAgentProviderBusy: boolean;
     defaultModelBusy: boolean;
     defaultCodexModelBusy: boolean;
-    fableAvailable: boolean;
     onProviderChange: () => void | Promise<void>;
     onClaudeModelChange: () => void | Promise<void>;
     onCodexModelChange: () => void | Promise<void>;
@@ -236,7 +234,7 @@
   const is1mModel = $derived(defaultModel.endsWith("[1m]"));
   // Each engine card's model, as the guidance and effort tiers read it.
   const engineModel = $derived<Record<AgentProvider, string>>({
-    claude: modelGuidanceAlias(defaultModel, fableAvailable),
+    claude: defaultModel,
     codex: defaultCodexModel,
   });
 
@@ -254,7 +252,7 @@
     const token = provider === "codex" ? defaultCodexModel : defaultModel;
     return token === "auto" || token === "default"
       ? m.settings_role_model_effective_provider_default()
-      : configuredModelLabel(modelGuidanceAlias(token, fableAvailable));
+      : configuredModelLabel(token);
   }
   /** The effort an engine starts with: its own default unless it follows the global one. */
   function startsWithEffortLabel(provider: AgentProvider): string {
@@ -297,7 +295,7 @@
       model = "default";
       modelLbl = m.settings_role_model_effective_provider_default();
     } else {
-      model = modelGuidanceAlias(token, fableAvailable);
+      model = token;
       // Configured label: this line states what the role WILL use, so it must match
       // the picker above it ("Opus (latest)"), not the record label a session card shows.
       modelLbl = configuredModelLabel(model);
@@ -333,7 +331,7 @@
   function quickStartModels(provider: AgentProvider): readonly string[] {
     const current = quickStart[provider].model;
     const offered = pickerModels(provider, current).filter((mdl) =>
-      modelAvailableForProvider(provider, mdl, fableAvailable),
+      modelAvailableForProvider(provider, mdl),
     );
     return current !== "default" && !offered.includes(current) ? [current, ...offered] : offered;
   }

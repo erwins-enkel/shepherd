@@ -52,7 +52,7 @@ struct ComposeEngineSheet: View {
                     .accessibilityIdentifier("compose.engine.repoDefault")
             }
             Picker(L.t("newtask_model_label"), selection: $model.model) {
-                ForEach(["default"] + ComposeRunConfig.pickerModels(model.provider, current: model.model, fableAvailable: model.runDefaults.fableAvailable, mythosAvailable: model.runDefaults.mythosAvailable), id: \.self) { value in
+                ForEach(["default"] + ComposeRunConfig.pickerModels(model.provider, current: model.model, mythosAvailable: model.runDefaults.mythosAvailable), id: \.self) { value in
                     Text(verbatim: ModelGuidance.optionLabel(provider: model.provider, model: value)).tag(value)
                 }
             }.accessibilityIdentifier("compose.model")

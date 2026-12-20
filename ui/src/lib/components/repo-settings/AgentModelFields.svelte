@@ -5,7 +5,7 @@
   const layer = useSettingsLayer();
   import { AGENT_PROVIDERS, EFFORTS } from "#lib/types.js";
   import type { AgentProvider, RepoAgentProviderSetting, Settings } from "#lib/types.js";
-  import { modelGuidanceAlias, modelOptionLabel } from "#lib/model-guidance.js";
+  import { modelOptionLabel } from "#lib/model-guidance.js";
   import { configuredModelLabel } from "#lib/model-label.js";
   import { pickerModels } from "#lib/provider-models.js";
   import { effortLabel, providerEfforts } from "#lib/effort-guidance.js";
@@ -24,11 +24,9 @@
   // line naming what a new task starts with and where each part comes from.
   let {
     repoPath,
-    fableAvailable,
     globals = null,
   }: {
     repoPath: string;
-    fableAvailable: boolean;
     /** The global settings an "inherit" follows; null while they load (no Next start line). */
     globals?: Settings | null;
   } = $props();
@@ -51,7 +49,7 @@
   const defaultModel = $derived(
     layer === "repo" || repoModelFitsProvider(storedModel, cli) ? storedModel : "inherit",
   );
-  const guidanceModel = $derived(modelGuidanceAlias(defaultModel, fableAvailable));
+  const guidanceModel = $derived(defaultModel);
   const storedEffort = $derived(repoConfig.defaultEffortFor(repoPath));
   const defaultEffort = $derived(
     layer === "repo" || repoEffortFitsProvider(storedEffort, cli) ? storedEffort : "inherit",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { modelGuidance, modelGuidanceAlias, modelOptionLabel } from "./model-guidance";
+import { modelGuidance, modelOptionLabel } from "./model-guidance";
 import { configuredModelLabel, modelLabel, runtimeModelLabel } from "./model-label";
-import { isFableModel, modelAvailableForProvider } from "./provider-models";
+import { modelAvailableForProvider } from "./provider-models";
 
 describe("modelGuidance", () => {
   it.each([
@@ -11,8 +11,8 @@ describe("modelGuidance", () => {
   ])(
     "offers %s with its own guidance and cost markers",
     (model, costTier, tag, costMark, label) => {
-      expect(modelAvailableForProvider("codex", model, false)).toBe(true);
-      expect(modelAvailableForProvider("claude", model, true)).toBe(false);
+      expect(modelAvailableForProvider("codex", model)).toBe(true);
+      expect(modelAvailableForProvider("claude", model)).toBe(false);
       const guidance = modelGuidance("codex", model);
       expect(guidance).toMatchObject({ costTier, tag, costMark });
       expect(guidance.detail).not.toBe(modelGuidance("codex", "unknown").detail);
@@ -22,7 +22,7 @@ describe("modelGuidance", () => {
     },
   );
   it("offers GPT-6.1 Sol with its own guidance and lower cost tier than Astra", () => {
-    expect(modelAvailableForProvider("codex", "gpt-6.1-sol", false)).toBe(true);
+    expect(modelAvailableForProvider("codex", "gpt-6.1-sol")).toBe(true);
     const guidance = modelGuidance("codex", "gpt-6.1-sol");
     expect(guidance.costTier).toBe("high");
     expect(guidance.tag).toBe("strong");
@@ -32,7 +32,7 @@ describe("modelGuidance", () => {
     expect(runtimeModelLabel("gpt-6.1-sol")).toBe("GPT-6.1 Sol");
   });
   it("offers GPT-6.1 Terra with its own guidance and lower cost tier than Sol", () => {
-    expect(modelAvailableForProvider("codex", "gpt-6.1-terra", false)).toBe(true);
+    expect(modelAvailableForProvider("codex", "gpt-6.1-terra")).toBe(true);
     const guidance = modelGuidance("codex", "gpt-6.1-terra");
     expect(guidance.costTier).toBe("standard");
     expect(guidance.tag).toBe("balanced");
@@ -183,34 +183,13 @@ describe("modelGuidance", () => {
       "Opus 5 (1M context) · long context · $$$$",
     );
   });
-
-  it("resolves unavailable Fable to Opus 1M for guidance", () => {
-    expect(modelGuidanceAlias("fable", false)).toBe("opus[1m]");
-    expect(modelGuidanceAlias("fable", true)).toBe("fable");
-    expect(modelGuidanceAlias("default", false)).toBe("default");
-    // The guard keys off the FAMILY, so the pinned id follows the alias.
-    expect(modelGuidanceAlias("claude-fable-5-1", false)).toBe("opus[1m]");
-    expect(modelGuidanceAlias("claude-fable-5-1", true)).toBe("claude-fable-5-1");
-  });
 });
 
-describe("Fable availability guard", () => {
-  it("recognises the alias and every pinned Fable id as the Fable family", () => {
-    expect(isFableModel("fable")).toBe(true);
-    expect(isFableModel("claude-fable-5-1")).toBe(true);
-    expect(isFableModel("opus")).toBe(false);
-    expect(isFableModel("claude-opus-5")).toBe(false);
-    expect(isFableModel(undefined)).toBe(false);
-  });
-
-  it("hides both Fable rows when Fable is globally unavailable", () => {
-    for (const value of ["fable", "claude-fable-5-1"]) {
-      expect(modelAvailableForProvider("claude", value, false)).toBe(false);
-      expect(modelAvailableForProvider("claude", value, true)).toBe(true);
+describe("Fable models", () => {
+  it("offers both Fable rows and the provider default", () => {
+    for (const value of ["fable", "claude-fable-5-1", "default"]) {
+      expect(modelAvailableForProvider("claude", value)).toBe(true);
     }
-    // Non-Fable Claude entries and the provider default are untouched by the flag.
-    expect(modelAvailableForProvider("claude", "claude-opus-5", false)).toBe(true);
-    expect(modelAvailableForProvider("claude", "default", false)).toBe(true);
   });
 });
 

@@ -589,14 +589,10 @@ export interface Settings {
   usageDowngradePct: number;
   /** Model spawns downgrade to when usage is high — a default-model setting ("auto"|"default"|<alias>). */
   usageDowngradeModel: string;
-  /** Whether Fable is globally available; when false, Fable selections run on Opus (1M context). */
-  fableAvailable: boolean;
   /** Read-only: whether the logged-in Claude account can spawn Claude Mythos. */
   mythosAvailable: boolean;
   /** Opt the main session into Claude Code's fullscreen renderer (research preview). */
   tuiFullscreen: boolean;
-  /** Disable Claude Code mouse capture for the main session. */
-  tuiDisableMouse: boolean;
   /** Global reduced-notifications mode: when on, only the ready-after-5s push (+ usage/credit alerts) is sent. */
   reducedPushMode: boolean;
   /** Whether the PR-gated doc agent feature is enabled. */
@@ -725,7 +721,6 @@ export interface TaskRunDefaults {
   /** Per-engine default effort ("inherit" follows `effort`). */
   claudeEffort?: string;
   codexEffort?: string;
-  fableAvailable?: boolean;
 }
 
 /** One `gh` transport that ran and failed while listing issues, as reported by

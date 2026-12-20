@@ -54,7 +54,6 @@
     guardRepo,
     usageLimits = null,
     holdLikely,
-    fableAvailable,
     providerConstraint = null,
     research,
     onProviderChange,
@@ -102,7 +101,6 @@
     guardRepo: GuardRepoConfig | null;
     usageLimits?: UsageLimits | null;
     holdLikely: boolean;
-    fableAvailable: boolean;
     providerConstraint?: ProviderTokenConstraint | null;
     research: boolean;
     onProviderChange: (provider: AgentProvider) => void;
@@ -125,7 +123,7 @@
   } = $props();
 
   // pickerModels drops retired pins (5.1) unless one is the current value, so a saved 5.1 choice
-  // stays selected; modelAvailableForProvider then applies the Fable/Mythos availability gates.
+  // stays selected; modelAvailableForProvider then applies the Mythos availability gate.
   const provModels = $derived(pickerModels(agentProvider, model));
   const provEfforts = $derived(providerEfforts(agentProvider, model));
   let alphaExpanded = $state(false);
@@ -212,7 +210,7 @@
         >
           <option value="default">{m.newtask_model_default()}</option>
           {#each provModels as mdl (mdl)}
-            {#if modelAvailableForProvider(agentProvider, mdl, fableAvailable)}
+            {#if modelAvailableForProvider(agentProvider, mdl)}
               <option value={mdl}>{modelOptionLabel(agentProvider, mdl)}</option>
             {/if}
           {/each}
@@ -222,9 +220,6 @@
         {/if}
       </div>
       <ModelGuidance provider={agentProvider} {model} context="task" compact />
-      {#if agentProvider === "claude" && !fableAvailable}
-        <p class="field-note">{m.newtask_fable_unavailable()}</p>
-      {/if}
     </div>
 
     <div class="pair">

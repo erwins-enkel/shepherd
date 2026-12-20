@@ -43,7 +43,7 @@ struct SettingsRepoFields: View {
         picker("automation_coding_cli_label", id: "agentProvider", value: config.agentProvider ?? RepoSettingsForm.inherit,
                options: RepoSettingsForm.providerOptions, label: Self.providerName) { .init(agentProvider: $0) }
         picker("automation_default_model_label", id: "defaultModel", value: model,
-               options: RepoSettingsForm.modelOptions(shown: model, provider: cli, fableAvailable: defaults.fableAvailable,
+               options: RepoSettingsForm.modelOptions(shown: model, provider: cli,
                                           mythosAvailable: defaults.mythosAvailable),
                label: { Self.modelName($0, provider: cli) }) { .init(defaultModel: $0) }
         picker("automation_default_effort_label", id: "defaultEffort", value: effort,

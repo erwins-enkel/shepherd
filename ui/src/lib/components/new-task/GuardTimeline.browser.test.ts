@@ -168,7 +168,6 @@ describe("RunSettingsGroups — guard timeline placement", () => {
       repoPath: "/tmp/repo",
       guardRepo: REPO,
       holdLikely: false,
-      fableAvailable: false,
       research: false,
       onProviderChange: vi.fn(),
       onModelChange: vi.fn(),

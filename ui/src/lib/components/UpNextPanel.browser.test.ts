@@ -186,7 +186,6 @@ function launchContext(opts?: {
       usageLimits: opts?.usageLimits ?? limits(10, 20),
     },
     defaultAgentProvider: opts?.defaultAgentProvider ?? ("claude" as AgentProvider),
-    fableAvailable: true,
     upnextSkipCliPicker: opts?.skipCliPicker ?? false,
     usageHoldEnabled: opts?.usageHoldEnabled ?? false,
     usageHoldPct: opts?.usageHoldPct ?? 80,

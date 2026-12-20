@@ -5,24 +5,17 @@ import {
   type ProviderTokenConstraint,
 } from "#lib/types.js";
 import { promoDefaultModel } from "#lib/fable-promo.js";
-import { isFableModel, modelAvailableForProvider } from "#lib/provider-models.js";
+import { modelAvailableForProvider } from "#lib/provider-models.js";
 import { effortAvailableForProvider } from "#lib/effort-guidance.js";
 
 /** Picker preselect for a model SETTING ("auto" | "default" | <alias>): explicit setting wins,
- *  else the fresh-client promo (Claude) / "default" (Codex); any Fable entry (alias or pinned id)
- *  falls back when unavailable. */
-export function preselectModel(
-  configured: string | undefined,
-  provider: AgentProvider,
-  fableAvailable: boolean,
-): string {
-  const pick =
-    configured && configured !== "auto"
-      ? configured
-      : provider === "claude"
-        ? promoDefaultModel()
-        : "default";
-  return isFableModel(pick) && !fableAvailable ? "default" : pick;
+ *  else the fresh-client promo (Claude) / "default" (Codex). */
+export function preselectModel(configured: string | undefined, provider: AgentProvider): string {
+  return configured && configured !== "auto"
+    ? configured
+    : provider === "claude"
+      ? promoDefaultModel()
+      : "default";
 }
 
 /** Effective model SETTING for a provider: the repo override (when valid for that provider) wins,
@@ -82,7 +75,6 @@ export interface ReseedInput {
   /** Repo override (unless "inherit") → global default, resolved by the caller. */
   effectiveModelSetting: string;
   effectiveEffortSetting: string;
-  fableAvailable: boolean;
 }
 
 /** The untouched-reseed rule: while a picker is neither pinned by an explicit initial prop
@@ -91,7 +83,7 @@ export interface ReseedInput {
 export function reseedRunConfig(i: ReseedInput): { model?: string; effort?: string } {
   const out: { model?: string; effort?: string } = {};
   if (!i.hasInitialModel && !i.modelTouched)
-    out.model = preselectModel(i.effectiveModelSetting, i.provider, i.fableAvailable);
+    out.model = preselectModel(i.effectiveModelSetting, i.provider);
   if (!i.hasInitialEffort && !i.effortTouched)
     out.effort = preselectEffort(i.effectiveEffortSetting);
   return out;
@@ -101,7 +93,6 @@ export interface NormalizeInput {
   provider: AgentProvider;
   model: string;
   effort: string;
-  fableAvailable: boolean;
   /** Active slash-command provider constraint, if any. */
   constraint: ProviderTokenConstraint | null;
   /** Model SETTING per provider so the corrected provider's default is derivable. */
@@ -122,10 +113,10 @@ export function normalizeRunConfig(i: NormalizeInput): {
     provider = i.constraint.providers[0] ?? "claude";
   }
   let model = i.model;
-  if (!modelAvailableForProvider(provider, model, i.fableAvailable)) {
+  if (!modelAvailableForProvider(provider, model)) {
     const setting = provider === "codex" ? i.codexModelSetting : i.claudeModelSetting;
-    const fallback = preselectModel(setting, provider, i.fableAvailable);
-    model = modelAvailableForProvider(provider, fallback, i.fableAvailable) ? fallback : "default";
+    const fallback = preselectModel(setting, provider);
+    model = modelAvailableForProvider(provider, fallback) ? fallback : "default";
   }
   let effort = i.effort;
   if (!effortAvailableForProvider(provider, effort, model)) effort = "default";
@@ -137,8 +128,7 @@ export function normalizeRunConfig(i: NormalizeInput): {
 export function modelForManualProviderChange(
   provider: AgentProvider,
   effectiveModelSetting: string,
-  fableAvailable: boolean,
 ): string {
-  const fallback = preselectModel(effectiveModelSetting, provider, fableAvailable);
-  return modelAvailableForProvider(provider, fallback, fableAvailable) ? fallback : "default";
+  const fallback = preselectModel(effectiveModelSetting, provider);
+  return modelAvailableForProvider(provider, fallback) ? fallback : "default";
 }

@@ -66,7 +66,10 @@ next reload with a full flush; a reapply never overwrites the config of a
 session that respawned meanwhile.
 Global **standard allowed hosts** (`egressStandardHosts` setting, `src/egress-settings.ts`) join a
 repo's allowlist when its `egressIncludeStandard` resolves on (`inherit` follows
-`egressStandardDefault`, off by default); a wildcard there widens every repo that includes it. A change
+`egressStandardDefault`, off by default), always together with the package registries
+(`shared/egress-trusted-hosts.ts` → `STANDARD_REGISTRY_HOSTS`: npm, PyPI, crates.io, Go, NuGet,
+Node/Rust dist). Container registries (ghcr.io, Docker Hub) are rated trusted in the UI but never
+included by default; a wildcard there widens every repo that includes it. A change
 to the list, the default or a repo's pick live-applies the same way. **Muted hosts**
 (`egressMutedHosts`, seeded with telemetry hosts) stay blocked: muting only drops the reporting
 (signal, toast, agent note, Blocked hosts row), never opens anything.

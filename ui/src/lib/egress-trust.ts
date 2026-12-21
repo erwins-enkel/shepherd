@@ -6,7 +6,11 @@
 //  - normal: everything else. A plain confirm.
 // Risky domains match their subdomains too (any host under them may be anyone's); trusted hosts
 // match exactly so a lookalike never rides along. Takes allowlist entries (`[*.]host[:port]`, #3923):
-// the port is ignored, and a wildcard entry is risky because it opens every subdomain.
+// the port is ignored, and a wildcard entry is risky because it opens every subdomain. The trusted
+// list lives in shared/egress-trusted-hosts.ts; only its STANDARD_REGISTRY_HOSTS subset (package
+// registries, not ghcr.io/Docker Hub) rides with the server's standard egress set.
+
+import { TRUSTED_EGRESS_HOSTS } from "../../../shared/egress-trusted-hosts";
 
 export type EgressRiskReason =
   "ip" | "idn" | "paste" | "tunnel" | "oast" | "hosting" | "chatbot" | "subdomain" | "wildcard";
@@ -14,24 +18,7 @@ export type EgressRiskReason =
 export type EgressTrust =
   { tier: "trusted" } | { tier: "risky"; reason: EgressRiskReason } | { tier: "normal" };
 
-const TRUSTED = new Set([
-  "registry.npmjs.org",
-  "registry.yarnpkg.com",
-  "pypi.org",
-  "files.pythonhosted.org",
-  "crates.io",
-  "static.crates.io",
-  "index.crates.io",
-  "proxy.golang.org",
-  "sum.golang.org",
-  "api.nuget.org",
-  "nodejs.org",
-  "static.rust-lang.org",
-  "ghcr.io",
-  "registry-1.docker.io",
-  "auth.docker.io",
-  "production.cloudflare.docker.com",
-]);
+const TRUSTED = new Set(TRUSTED_EGRESS_HOSTS);
 
 const RISKY: Record<Exclude<EgressRiskReason, "ip" | "idn" | "wildcard">, readonly string[]> = {
   paste: [

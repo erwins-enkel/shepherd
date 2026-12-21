@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import { STANDARD_REGISTRY_HOSTS } from "../shared/egress-trusted-hosts";
 import {
   EGRESS_MUTED_DEFAULTS,
   EGRESS_MUTED_HOSTS_SETTING,
@@ -46,18 +47,34 @@ test("stored lists are normalized; bad entries drop; bad JSON falls back", () =>
 });
 
 test("standardHostsFor resolves inherit/on/off against the default", () => {
-  const hosts = ["registry.npmjs.org"];
+  const hosts = ["cdn.playwright.dev"];
+  const included = [...STANDARD_REGISTRY_HOSTS, "cdn.playwright.dev"];
   for (const [mode, def, want] of [
     ["inherit", false, []],
-    ["inherit", true, hosts],
-    [undefined, true, hosts],
-    ["on", false, hosts],
+    ["inherit", true, included],
+    [undefined, true, included],
+    ["on", false, included],
     ["off", true, []],
   ] as const) {
     expect(standardHostsFor(mode, { standardDefault: def, standardHosts: hosts })).toEqual([
       ...want,
     ]);
   }
+});
+
+test("standardHostsFor always brings the trusted registries, deduped against the curated list", () => {
+  const empty = standardHostsFor("on", { standardDefault: false, standardHosts: [] });
+  expect(empty).toEqual([...STANDARD_REGISTRY_HOSTS]);
+  expect(empty).toContain("pypi.org");
+  expect(empty).toContain("files.pythonhosted.org");
+  for (const h of ["ghcr.io", "registry-1.docker.io", "auth.docker.io"])
+    expect(empty).not.toContain(h);
+  const dup = standardHostsFor("on", {
+    standardDefault: false,
+    standardHosts: ["pypi.org", "x.dev"],
+  });
+  expect(dup.filter((h) => h === "pypi.org")).toHaveLength(1);
+  expect(dup).toEqual([...STANDARD_REGISTRY_HOSTS, "x.dev"]);
 });
 
 test("muted entries take no port", () => {

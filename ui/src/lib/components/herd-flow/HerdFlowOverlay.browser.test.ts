@@ -131,6 +131,19 @@ describe("HerdFlowOverlay", () => {
     expect(card("x")).toBeNull();
   });
 
+  it("a lane header counts only the sessions shown", async () => {
+    mount();
+    // alpha: building b, shipped x, shelved s (hidden)
+    const alpha = () => document.querySelector("button.lane-head .count")?.textContent;
+    expect(alpha()).toBe(m.herdflow_lane_count({ count: 2 }));
+    button(m.herdflow_hide_shipped()).click();
+    await tick();
+    expect(alpha()).toBe(m.herdflow_lane_count({ count: 1 }));
+    button(m.herdflow_show_shelved({ count: 1 })).click();
+    await tick();
+    expect(alpha()).toBe(m.herdflow_lane_count({ count: 2 }));
+  });
+
   it("scores non-shelved sessions only", () => {
     mount();
     // building 1, ready 4, shipped 6 → mean 11/3 over 6

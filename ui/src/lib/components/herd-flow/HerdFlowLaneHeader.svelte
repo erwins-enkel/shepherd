@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A swimlane's name and readout: session count, how many need the operator, a mini stacked
+  // A swimlane's name and readout: how many of its sessions are shown, how many need the operator, a mini stacked
   // bar and how far the lane has come. Rendered as the lane's collapse toggle on the board and as
   // a static label in the Continuity rows.
   import { m } from "#lib/paraglide/messages.js";
@@ -34,7 +34,7 @@
       {m.herdflow_lane_all()}
     {/if}
   </span>
-  <span class="count mono">{m.herdflow_lane_count({ count: lane.summary.total })}</span>
+  <span class="count mono">{m.herdflow_lane_count({ count: lane.shown })}</span>
   {#if lane.summary.needYou > 0}
     <span class="need">{m.herdflow_lane_need_you({ count: lane.summary.needYou })}</span>
   {/if}

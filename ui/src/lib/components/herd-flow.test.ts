@@ -486,7 +486,7 @@ describe("lanes", () => {
       [],
       ctx({ epics }),
     );
-    const lanes = flowLanes(cards, "repo", epics);
+    const lanes = flowLanes(cards, "repo", epics, FLOW_STAGES);
     expect(lanes.map((l) => [l.kind, l.name])).toEqual([
       ["repo", "alpha"],
       ["repo", "zeta"],
@@ -507,7 +507,7 @@ describe("lanes", () => {
       [shipped],
       ctx({ epics }),
     );
-    const lanes = flowLanes(cards, "epic", epics);
+    const lanes = flowLanes(cards, "epic", epics, FLOW_STAGES);
     expect(lanes.map((l) => [l.kind, l.epic, l.cards.map((c) => c.session.id)])).toEqual([
       ["epic", 40, ["a", "s"]],
       ["noEpic", null, ["x"]],
@@ -517,9 +517,24 @@ describe("lanes", () => {
 
   test("none → one lane with every card", () => {
     const cards = flowCards([session("1"), session("2")], [], ctx());
-    const lanes = flowLanes(cards, "none", {});
+    const lanes = flowLanes(cards, "none", {}, FLOW_STAGES);
     expect(lanes).toHaveLength(1);
     expect(lanes[0].kind).toBe("all");
     expect(lanes[0].cards).toHaveLength(2);
+  });
+
+  test("shown counts only cards in a shown column; the summary keeps every card", () => {
+    const shipped = session("s", {
+      status: "archived",
+      archivedAt: NOW - HOUR,
+      archiveReason: "merged",
+    });
+    const cards = flowCards([session("b"), session("h", { shelved: true })], [shipped], ctx());
+    const noShipped = FLOW_STAGES.filter((s) => s !== "shipped");
+    const [hidden] = flowLanes(cards, "none", {}, noShipped);
+    expect(hidden.shown).toBe(1);
+    expect(hidden.summary.total).toBe(2);
+    expect(flowLanes(cards, "none", {}, ["shelved", ...noShipped])[0].shown).toBe(2);
+    expect(flowLanes(cards, "none", {}, ["shelved", ...FLOW_STAGES])[0].shown).toBe(3);
   });
 });

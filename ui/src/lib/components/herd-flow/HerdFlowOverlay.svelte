@@ -63,15 +63,13 @@
   const cards = $derived(flowCards(sessions, archived, ctx));
   const summary = $derived(flowSummary(cards));
   const shelvedCount = $derived(cards.filter((c) => c.column === "shelved").length);
-  const whole = $derived(flowLanes(cards, "none", ctx.epics)[0]);
   const stations = $derived(FLOW_STAGES.filter((s) => !(prefs.hideShipped && s === "shipped")));
   const columns = $derived<FlowColumn[]>(prefs.showShelved ? ["shelved", ...stations] : stations);
-  // Lanes keep every card (their readouts ignore the toggles, like the header); a lane with no
-  // card in a shown column is left out.
+  const whole = $derived(flowLanes(cards, "none", ctx.epics, columns)[0]);
+  // Lanes keep every card: their bar and score ignore the toggles, like the header; only their
+  // session count follows the shown columns. A lane with no card in a shown column is left out.
   const lanes = $derived(
-    flowLanes(cards, prefs.lanes, ctx.epics).filter((l) =>
-      l.cards.some((c) => columns.includes(c.column)),
-    ),
+    flowLanes(cards, prefs.lanes, ctx.epics, columns).filter((l) => l.shown > 0),
   );
   const collapsed = new SvelteSet<string>();
 

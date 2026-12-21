@@ -1571,6 +1571,30 @@ describe("gh_request_permission", () => {
     expect(deps.ghPermissionRequests.get(h.sessionId)).toBeNull();
   });
 
+  test("a grant made between polls is delivered by the re-call, never also steered", async () => {
+    const h = harness({ sandboxApplied: "standard" });
+    const steers: string[] = [];
+    const deps = {
+      ...withRequests(h),
+      ghPermissionRequests: new GhPermissionRequestService({
+        events: new EventHub(),
+        steer: async (_id, text) => (steers.push(text), true),
+        steerDelayMs: 30,
+      }),
+    };
+    const first = toolPayload(await call(deps, h.sessionId, "gh_request_permission", ARGS));
+    expect(first.payload.status).toBe("pending");
+    // The operator grants while no call waits: GhGrantService persists, then resolves.
+    h.store.setGhGrants(h.sessionId, [
+      { permission: "workflows", grantedAt: 1, grantedBy: "operator" },
+    ]);
+    deps.ghPermissionRequests.resolve(h.sessionId, "granted");
+    const { payload } = toolPayload(await call(deps, h.sessionId, "gh_request_permission", ARGS));
+    expect(payload.status).toBe("granted");
+    await Bun.sleep(60);
+    expect(steers).toEqual([]);
+  });
+
   test("bad permission or missing reason is an isError result", async () => {
     const h = harness({ sandboxApplied: "standard" });
     const deps = withRequests(h);

@@ -227,6 +227,10 @@ update workflow … without workflows permission`. A workflow edit on a branch
     widened set for that session alone. A later 422 on refresh (the permission
     was removed from the installation) falls back to the default set, never
     further.
+  - **Telling the agent**: a waiting `gh_request_permission` call returns the
+    answer. If none was waiting (the agent stopped polling), Shepherd steers the
+    Grant or Deny into the session after about 10 s, unless the agent's own next
+    call picked it up first. Archive never steers.
   - **Scope**: widened tokens are cached per session, never per repo. Other
     sessions on the same repo, and every aux role (plan gate, critic, doc and
     plugin agents), keep the default token.
@@ -237,6 +241,8 @@ update workflow … without workflows permission`. A workflow edit on a branch
     token stops working at once. If that call fails, or the server restarted
     since the mint (the token cache lives in memory), the widened token stays
     valid until it expires, within 1 h.
+    A revoke also steers the session, telling the agent not to push changes
+    that need the permission.
   - **Audit**: `gh_grant_log` records each grant, revoke, archive and
     GitHub-side revoke outcome, with the actor (`operator`, or `token:<name>`
     for an access token) and the agent's reason.

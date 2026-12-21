@@ -11,6 +11,9 @@ import {
   GH_PERMISSION_REQUEST_EVENT,
   GhGrantService,
   GhPermissionRequestService,
+  ghDenySteer,
+  ghGrantSteer,
+  ghRevokeSteer,
 } from "../src/gh-grant";
 import { SessionStore } from "../src/store";
 
@@ -33,6 +36,7 @@ function setup(
     release?: () => Promise<ReleaseSessionResult>;
     running?: boolean;
     appMode?: boolean;
+    steer?: (id: string, text: string) => Promise<boolean>;
   } = {},
 ) {
   const store = new SessionStore(":memory:");
@@ -67,6 +71,7 @@ function setup(
     source,
     refresher,
     appModeConfigured: () => opts.appMode ?? true,
+    steer: opts.steer,
     now: () => 100,
   });
   const s = store.create(base);
@@ -102,6 +107,97 @@ describe("GhPermissionRequestService", () => {
     const r = requests.request("s1", "workflows", "x", []);
     if (r.status !== "open") throw new Error("open");
     expect(await requests.wait("s1", r.request.id, 5)).toBe("pending");
+  });
+});
+
+describe("GhPermissionRequestService steers", () => {
+  const DELAY = 10;
+  const harness = (steer?: (id: string, text: string) => Promise<boolean>) => {
+    const events = new EventHub();
+    const steers: [string, string][] = [];
+    const requests = new GhPermissionRequestService({
+      events,
+      steer:
+        steer ??
+        (async (id, text) => {
+          steers.push([id, text]);
+          return true;
+        }),
+      steerDelayMs: DELAY,
+    });
+    const open = (id = "s1") => {
+      const r = requests.request(id, "workflows", "edit ci.yml", []);
+      if (r.status !== "open") throw new Error("open");
+      return r.request;
+    };
+    return { events, steers, requests, open };
+  };
+  const pastWindow = () => Bun.sleep(DELAY * 4);
+
+  test("an undelivered grant is steered once after the window", async () => {
+    const h = harness();
+    h.open();
+    h.requests.resolve("s1", "granted");
+    expect(h.steers).toEqual([]);
+    await pastWindow();
+    expect(h.steers).toEqual([["s1", ghGrantSteer("workflows")]]);
+  });
+
+  test("a grant a waiting call received is not steered", async () => {
+    const h = harness();
+    const req = h.open();
+    const waiting = h.requests.wait("s1", req.id, 1000);
+    h.requests.resolve("s1", "granted");
+    expect(await waiting).toBe("granted");
+    await pastWindow();
+    expect(h.steers).toEqual([]);
+  });
+
+  test("an undelivered deny is steered; the next call still reads denied", async () => {
+    const h = harness();
+    h.open();
+    h.requests.resolve("s1", "denied");
+    await pastWindow();
+    expect(h.steers).toEqual([["s1", ghDenySteer("workflows")]]);
+    expect(h.requests.request("s1", "workflows", "x", [])).toEqual({ status: "denied" });
+  });
+
+  test("a deny consumed by a re-call inside the window is not steered", async () => {
+    const h = harness();
+    h.open();
+    h.requests.resolve("s1", "denied");
+    expect(h.requests.request("s1", "workflows", "x", [])).toEqual({ status: "denied" });
+    await pastWindow();
+    expect(h.steers).toEqual([]);
+  });
+
+  test("acknowledge drops a matching held outcome only", async () => {
+    const h = harness();
+    h.open();
+    h.requests.resolve("s1", "granted");
+    h.requests.acknowledge("s1", "workflows");
+    h.open("s2");
+    h.requests.resolve("s2", "granted");
+    h.requests.acknowledge("s2", "other" as never);
+    await pastWindow();
+    expect(h.steers).toEqual([["s2", ghGrantSteer("workflows")]]);
+  });
+
+  test("archive with an open request never steers", async () => {
+    const h = harness();
+    h.open();
+    h.events.emit("session:archived", { id: "s1" });
+    await pastWindow();
+    expect(h.steers).toEqual([]);
+  });
+
+  test("a failing or non-landing steer never throws", async () => {
+    for (const steer of [async () => false, () => Promise.reject(new Error("pane gone"))]) {
+      const h = harness(steer);
+      h.open();
+      expect(h.requests.resolve("s1", "granted")).toBe(true);
+      await pastWindow();
+    }
   });
 });
 
@@ -185,6 +281,49 @@ describe("GhGrantService", () => {
     expect(await h.svc.revoke(h.s.id, "workflows", "operator")).toMatchObject({
       code: "not-granted",
     });
+  });
+
+  test("revoke steers the session; a refused revoke does not", async () => {
+    const steers: [string, string][] = [];
+    const h = setup({ steer: async (id, text) => (steers.push([id, text]), true) });
+    h.store.setGhGrants(h.s.id, [{ permission: "workflows", grantedAt: 1, grantedBy: "operator" }]);
+    expect(await h.svc.revoke(h.s.id, "workflows", "operator")).toEqual({ ok: true });
+    expect(steers).toEqual([[h.s.id, ghRevokeSteer("workflows")]]);
+    expect(await h.svc.revoke(h.s.id, "workflows", "operator")).toMatchObject({ ok: false });
+    expect(steers).toHaveLength(1);
+  });
+
+  test("revoke inside the window drops the held grant steer", async () => {
+    const steers: string[] = [];
+    const store = new SessionStore(":memory:");
+    const events = new EventHub();
+    const steer = async (_id: string, text: string) => (steers.push(text), true);
+    const requests = new GhPermissionRequestService({ events, steer, steerDelayMs: 10 });
+    const s = store.create(base);
+    const source = Object.assign(async () => ({ token: "ghs_w", expiresAt: 1e15 }), {
+      releaseSession: async (): Promise<ReleaseSessionResult> => ({ ok: true, revoked: 1 }),
+      botUserId: async () => null,
+    }) as AgentGhAppTokenSource;
+    const svc = new GhGrantService({
+      store,
+      events,
+      requests,
+      source,
+      refresher: { isRunning: () => true, refreshNow: async () => {} },
+      appModeConfigured: () => true,
+      steer,
+    });
+    requests.request(s.id, "workflows", "x", []);
+    expect(await svc.grant(s.id, "workflows", "operator")).toEqual({ ok: true });
+    expect(await svc.revoke(s.id, "workflows", "operator")).toEqual({ ok: true });
+    await Bun.sleep(40);
+    expect(steers).toEqual([ghRevokeSteer("workflows")]);
+  });
+
+  test("revoke succeeds when the steer fails", async () => {
+    const h = setup({ steer: () => Promise.reject(new Error("pane gone")) });
+    h.store.setGhGrants(h.s.id, [{ permission: "workflows", grantedAt: 1, grantedBy: "operator" }]);
+    expect(await h.svc.revoke(h.s.id, "workflows", "operator")).toEqual({ ok: true });
   });
 
   test("revoke: a failed GitHub revoke is audited, the grant still removed", async () => {

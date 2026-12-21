@@ -132,7 +132,7 @@ export interface AgentControlDeps {
   /** The `ci_download` broker (src/ci-download.ts); absent ⇒ the tool answers "unavailable". */
   ciDownloads?: Pick<CiDownloads, "request">;
   /** gh permission requests (#4119); absent ⇒ `gh_request_permission` answers "unavailable". */
-  ghPermissionRequests?: Pick<GhPermissionRequestService, "request" | "wait">;
+  ghPermissionRequests?: Pick<GhPermissionRequestService, "request" | "wait" | "acknowledge">;
   /** One `gh_request_permission` call's wait window (ms); default `GH_PERMISSION_WAIT_MS`. */
   ghPermissionWaitMs?: number;
   /** Is GitHub App mode configured? default `agentGhAppConfigured(process.env)`. */
@@ -751,7 +751,8 @@ function ghPermissionArgs(
 }
 
 /** Ask the operator for an opt-in gh permission and wait (one bounded window) for the answer. A
- *  permission already granted answers `granted` at once, without a request. */
+ *  permission already granted answers `granted` at once, without a request (and acknowledges a
+ *  held grant, so its steer is skipped). */
 async function applyGhRequestPermission(
   deps: AgentControlDeps,
   sessionId: string,
@@ -763,8 +764,11 @@ async function applyGhRequestPermission(
     return { ok: false, status: 503, error: "gh permission requests unavailable" };
   const parsed = ghPermissionArgs(args);
   if (typeof parsed === "string") return { ok: false, status: 400, error: parsed };
-  if (session.ghGrants?.some((g) => g.permission === parsed.permission))
+  if (session.ghGrants?.some((g) => g.permission === parsed.permission)) {
+    // This answer delivers a grant made while no call waited, so no steer repeats it.
+    deps.ghPermissionRequests.acknowledge(sessionId, parsed.permission);
     return { ok: true, data: { status: "granted", next: GH_PERMISSION_GRANTED_NEXT } };
+  }
   const state = deps.ghPermissionRequests.request(
     sessionId,
     parsed.permission,

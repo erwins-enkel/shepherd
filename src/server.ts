@@ -1055,7 +1055,7 @@ export interface AppDeps {
   /** gh permission requests (#4119); absent → `gh_request_permission` answers "unavailable". */
   ghPermissionRequests?: Pick<
     import("./gh-grant").GhPermissionRequestService,
-    "request" | "wait" | "resolve" | "snapshot" | "get"
+    "request" | "wait" | "acknowledge" | "resolve" | "snapshot" | "get"
   >;
   /** Opt-in gh grants (#4119); absent → the grant/revoke routes answer 503. */
   ghGrants?: Pick<import("./gh-grant").GhGrantService, "grant" | "revoke">;

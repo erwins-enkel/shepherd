@@ -1132,7 +1132,12 @@ const loginRequests = new LoginRequestService({ events });
 const ghHostsRefresher = new GhHostsRefresher({
   grants: (id) => store.get(id)?.ghGrants?.map((g) => g.permission) ?? [],
 });
-const ghPermissionRequests = new GhPermissionRequestService({ events });
+// `service` is declared below; the steers only run on an operator answer, long after init.
+const ghPermissionRequests = new GhPermissionRequestService({
+  events,
+  steer: (id: string, text: string): Promise<boolean> =>
+    service.reply(id, text, { automatic: true }),
+});
 // #4260: membrane spawns bind a synced mirror of the OAuth credential instead of the host file,
 // whose inode host Claude replaces on every refresh. Boot resumes syncing mirrors live sandboxes
 // still bind; every wrapped spawn creates/syncs its claudeDir's mirror before bwrap starts.
@@ -1149,6 +1154,8 @@ const ghGrants = new GhGrantService({
   source: agentGhAppTokenFromEnv,
   refresher: ghHostsRefresher,
   appModeConfigured: () => agentGhAppConfigured(),
+  steer: (id: string, text: string): Promise<boolean> =>
+    service.reply(id, text, { automatic: true }),
 });
 // Action Requests (audit F08): the assistant's `ask` actions, held until the operator approves.
 const actionRequests = new ActionRequestService({ events });

@@ -14,6 +14,9 @@
  * Requests live in memory on purpose, like Login Requests (src/login-request.ts): one open request
  * per session, gone on restart (which fails the agent's in-flight tool call, so it re-asks). The
  * agent's wait is a bounded long-poll — Claude Code's HTTP MCP transport aborts a call at 60s.
+ *
+ * An answer no waiting call received (the agent stopped polling) is steered into the session after
+ * a short grace window, unless the agent's own next call picks it up first; a revoke always steers.
  */
 import { randomUUID } from "node:crypto";
 import {
@@ -43,6 +46,32 @@ export const GH_PERMISSION_REQUEST_EVENT = "session:gh-permission-request";
 /** Event carrying a session's active grants after every grant / revoke / archive. */
 export const GH_GRANTS_EVENT = "session:gh-grants";
 
+/** Steer for a grant the agent's waiting call didn't receive. */
+export const ghGrantSteer = (permission: GhOptInPermission): string =>
+  `The operator granted the \`${permission}\` permission for the rest of this session. Push again: your gh/git credentials already carry it.`;
+/** Steer for a denial the agent's waiting call didn't receive. */
+export const ghDenySteer = (permission: GhOptInPermission): string =>
+  `The operator declined the \`${permission}\` permission. Do not ask again or work around it: report that the change needs a manual push, and stop.`;
+/** Steer for a revoked grant. */
+export const ghRevokeSteer = (permission: GhOptInPermission): string =>
+  `The operator revoked the \`${permission}\` permission for this session. Don't push changes that need it; if one is still needed, report that it needs a manual push.`;
+
+/** Deliver text into a session's live pane (SessionService.reply); false = didn't land. */
+export type GhSteer = (sessionId: string, text: string) => Promise<boolean>;
+
+/** How long an undelivered answer waits for the agent's own next call before it is steered. */
+const UNDELIVERED_STEER_DELAY_MS = 10_000;
+
+/** Send a gh-grant steer; a failure is logged, never thrown. */
+function sendSteer(steer: GhSteer, sessionId: string, text: string): Promise<void> {
+  return steer(sessionId, text).then(
+    (landed) => {
+      if (!landed) console.warn(`[gh-grant] ${sessionId}: steer did not land (pane not live)`);
+    },
+    (err: unknown) => console.warn(`[gh-grant] ${sessionId}: steer failed:`, err),
+  );
+}
+
 interface Entry {
   request: GhPermissionRequest;
   waiters: Set<(outcome: GhPermissionOutcome) => void>;
@@ -61,10 +90,20 @@ export class GhPermissionRequestService {
   >();
   readonly #events: Pick<EventHub, "emit">;
   readonly #now: () => number;
+  readonly #steer: GhSteer | undefined;
+  readonly #steerDelayMs: number;
 
-  constructor(deps: { events: Pick<EventHub, "emit" | "subscribe">; now?: () => number }) {
+  constructor(deps: {
+    events: Pick<EventHub, "emit" | "subscribe">;
+    now?: () => number;
+    /** Steers an answer still undelivered after `steerDelayMs`; absent = no steers. */
+    steer?: GhSteer;
+    steerDelayMs?: number;
+  }) {
     this.#events = deps.events;
     this.#now = deps.now ?? Date.now;
+    this.#steer = deps.steer;
+    this.#steerDelayMs = deps.steerDelayMs ?? UNDELIVERED_STEER_DELAY_MS;
     deps.events.subscribe((event, data) => {
       if (event !== "session:archived") return;
       const id = (data as { id: string }).id;
@@ -138,6 +177,13 @@ export class GhPermissionRequestService {
     });
   }
 
+  /** Drop `permission`'s held outcome so no steer repeats it: the agent learned it another way
+   *  (its call hit the already-granted shortcut), or a revoke superseded it. */
+  acknowledge(sessionId: string, permission: GhOptInPermission): void {
+    if (this.#undelivered.get(sessionId)?.permission === permission)
+      this.#undelivered.delete(sessionId);
+  }
+
   /** Resolve the session's open request. False when it has none. */
   resolve(sessionId: string, outcome: GhPermissionOutcome): boolean {
     const entry = this.#entries.get(sessionId);
@@ -148,10 +194,28 @@ export class GhPermissionRequestService {
 
   #settle(sessionId: string, entry: Entry, outcome: GhPermissionOutcome, announce: boolean): void {
     this.#entries.delete(sessionId);
-    if (announce && entry.waiters.size === 0)
-      this.#undelivered.set(sessionId, { permission: entry.request.permission, outcome });
+    if (announce && entry.waiters.size === 0) {
+      const held = { permission: entry.request.permission, outcome };
+      this.#undelivered.set(sessionId, held);
+      this.#steerIfStillHeld(sessionId, held);
+    }
     for (const w of [...entry.waiters]) w(outcome);
     if (announce) this.#events.emit(GH_PERMISSION_REQUEST_EVENT, { id: sessionId, request: null });
+  }
+
+  /** After the grace window, steer `held` if it is still the session's undelivered outcome (not
+   *  consumed by a call, acknowledged, replaced, or dropped on archive). */
+  #steerIfStillHeld(
+    sessionId: string,
+    held: { permission: GhOptInPermission; outcome: GhPermissionOutcome },
+  ): void {
+    const steer = this.#steer;
+    if (!steer) return;
+    setTimeout(() => {
+      if (this.#undelivered.get(sessionId) !== held) return;
+      const build = held.outcome === "granted" ? ghGrantSteer : ghDenySteer;
+      void sendSteer(steer, sessionId, build(held.permission));
+    }, this.#steerDelayMs);
   }
 }
 
@@ -175,12 +239,14 @@ export type GhGrantResult =
 export interface GhGrantServiceDeps {
   store: Pick<SessionStore, "get" | "setGhGrants" | "logGhGrant">;
   events?: Pick<EventHub, "emit">;
-  requests: Pick<GhPermissionRequestService, "get" | "resolve">;
+  requests: Pick<GhPermissionRequestService, "get" | "resolve" | "acknowledge">;
   /** The App token source the spawn path and the refresher share (its minter + caches). */
   source: AgentGhAppTokenSource;
   refresher: Pick<GhHostsRefresher, "isRunning" | "refreshNow">;
   /** Is GitHub App mode configured? */
   appModeConfigured: () => boolean;
+  /** Tells the agent about a revoke; absent = no steer. */
+  steer?: GhSteer;
   now?: () => number;
 }
 
@@ -325,6 +391,9 @@ export class GhGrantService {
       await this.#release(sessionId, permission);
       await this.deps.refresher.refreshNow(sessionId);
     }
+    // A grant steer still held for this permission would now be wrong: drop it.
+    this.deps.requests.acknowledge(sessionId, permission);
+    if (this.deps.steer) void sendSteer(this.deps.steer, sessionId, ghRevokeSteer(permission));
     return { ok: true };
   }
 

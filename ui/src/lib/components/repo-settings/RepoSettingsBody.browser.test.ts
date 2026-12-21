@@ -10,6 +10,7 @@ import { m } from "#lib/paraglide/messages.js";
 import { repoConfig } from "#lib/reviews.svelte.js";
 import { toasts } from "#lib/toasts.svelte.js";
 import type { DrainStatus } from "#lib/types.js";
+import { STANDARD_REGISTRY_HOSTS } from "../../../../../shared/egress-trusted-hosts";
 
 afterEach(() => {
   infoTips.set(false);
@@ -556,15 +557,40 @@ describe("RepoSettingsBody — extra allowed hosts (#3446)", () => {
     };
     await mount("agent");
     const select = page.getByRole("combobox", { name: m.automation_egress_standard_label() });
+    // registry.npmjs.org is a trusted registry already, so only cdn.playwright.dev adds to the count.
     const inherit = m.automation_egress_standard_inherit({
-      value: m.automation_egress_standard_on_count({ count: 2 }),
+      value: m.automation_egress_standard_on_count({ count: STANDARD_REGISTRY_HOSTS.length + 1 }),
     });
     await expect.element(select).toBeVisible();
     expect((select.element() as HTMLSelectElement).selectedOptions[0]?.textContent).toBe(inherit);
+    await expect
+      .element(
+        page.getByText(
+          m.automation_egress_standard_desc({
+            count: STANDARD_REGISTRY_HOSTS.length,
+            hosts: "cdn.playwright.dev",
+          }),
+        ),
+      )
+      .toBeVisible();
     const el = select.element() as HTMLSelectElement;
     el.value = "off";
     el.dispatchEvent(new Event("change", { bubbles: true }));
     await vi.waitFor(() => expect(puts).toEqual([{ egressIncludeStandard: "off" }]));
+  });
+
+  it("Include standard hosts names the registries alone when no curated hosts are set", async () => {
+    stubFetch();
+    repoConfig.sandboxProfile = { [REPO]: "autonomous" };
+    repoConfig.egressStandard = { [REPO]: { defaultOn: false, hosts: [] } };
+    await mount("agent");
+    await expect
+      .element(
+        page.getByText(
+          m.automation_egress_standard_registries_only({ count: STANDARD_REGISTRY_HOSTS.length }),
+        ),
+      )
+      .toBeVisible();
   });
 
   it("adds a normalized host and persists the full list", async () => {

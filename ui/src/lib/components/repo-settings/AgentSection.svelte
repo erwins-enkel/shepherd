@@ -20,6 +20,7 @@
     sharedBrowserExplanation,
   } from "#lib/tooltips/explanations.js";
   import { classifyEgressHost } from "#lib/egress-trust.js";
+  import { STANDARD_REGISTRY_HOSTS } from "../../../../../shared/egress-trusted-hosts";
   import { checkBrowserHost, checkEgressHost } from "#lib/list-entries.js";
   import type {
     DrainStatus,
@@ -101,10 +102,24 @@
   const showEgress = $derived(autonomous || blockedCount > 0);
 
   // "Inherit" names what it resolves to; each choice that includes the set names its size.
+  // The set always brings the standard package registries (as the server's standardHostsFor does);
+  // the description names only the curated hosts on top of them.
   const standard = $derived(repoConfig.egressStandardFor(repoPath));
+  const curatedExtra = $derived(
+    (standard?.hosts ?? []).filter((h) => !STANDARD_REGISTRY_HOSTS.includes(h)),
+  );
+  const standardCount = $derived(STANDARD_REGISTRY_HOSTS.length + curatedExtra.length);
+  const standardDesc = $derived(
+    curatedExtra.length
+      ? m.automation_egress_standard_desc({
+          count: STANDARD_REGISTRY_HOSTS.length,
+          hosts: curatedExtra.join(", "),
+        })
+      : m.automation_egress_standard_registries_only({ count: STANDARD_REGISTRY_HOSTS.length }),
+  );
   const standardLabel = (on: boolean) =>
     on
-      ? m.automation_egress_standard_on_count({ count: standard?.hosts.length ?? 0 })
+      ? m.automation_egress_standard_on_count({ count: standardCount })
       : m.automation_egress_standard_off();
   const standardInheritLabel = $derived(
     standard
@@ -304,7 +319,7 @@
     field="egressIncludeStandard"
     name={m.automation_egress_standard_label()}
     explanation={egressIncludeStandardExplanation()}
-    desc={standard?.hosts.length ? standard.hosts.join(", ") : m.automation_egress_standard_none()}
+    desc={standardDesc}
     indent
   >
     {#snippet control()}

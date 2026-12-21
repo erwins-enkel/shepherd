@@ -241,6 +241,16 @@ test("GET /api/repo-egress-blocks hides hosts the included standard set covers",
   expect(await hosts()).toEqual([]);
 });
 
+test("GET /api/repo-egress-blocks: the standard set brings the trusted registries, even when empty", async () => {
+  drop("pypi.org", "s1");
+  const hosts = async () =>
+    ((await (await get(repoDir)).json()) as { hosts: EgressBlock[] }).hosts.map((h) => h.host);
+  store.setRepoConfig(repoDir, { ...store.getRepoConfig(repoDir), egressIncludeStandard: "off" });
+  expect(await hosts()).toEqual(["pypi.org"]);
+  store.setRepoConfig(repoDir, { ...store.getRepoConfig(repoDir), egressIncludeStandard: "on" });
+  expect(await hosts()).toEqual([]);
+});
+
 test("PUT /api/repo-config live-applies a changed egressIncludeStandard; rejects bad values", async () => {
   store.setSetting("egressStandardHosts", JSON.stringify(["cdn.playwright.dev"]));
   const reapplied: string[] = [];

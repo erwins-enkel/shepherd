@@ -1,9 +1,11 @@
 /**
  * Global egress settings: the standard allowed hosts repos opt into, and the muted hosts the
  * firewall still blocks but never reports. Single source for the setting keys, the seeded mute
- * defaults and how a repo's `egressIncludeStandard` resolves.
+ * defaults and how a repo's `egressIncludeStandard` resolves. The standard set a repo gets is the
+ * package registries (STANDARD_REGISTRY_HOSTS) plus the operator's curated list.
  */
 
+import { STANDARD_REGISTRY_HOSTS } from "../shared/egress-trusted-hosts";
 import { hostMatchesAllowlist, normalizeEgressEntry } from "./egress";
 
 export const EGRESS_STANDARD_HOSTS_SETTING = "egressStandardHosts";
@@ -82,12 +84,14 @@ function includesStandard(
   return mode === "on" || ((mode ?? "inherit") === "inherit" && globals.standardDefault);
 }
 
-/** The standard hosts a repo with `mode` adds to its egress allowlist. */
+/** The standard hosts a repo with `mode` adds to its egress allowlist: the trusted package
+ *  registries plus the curated standard hosts (deduped), or none when it doesn't include the set. */
 export function standardHostsFor(
   mode: EgressIncludeStandard | undefined,
   globals: Pick<EgressGlobals, "standardDefault" | "standardHosts">,
 ): string[] {
-  return includesStandard(mode, globals) ? globals.standardHosts : [];
+  if (!includesStandard(mode, globals)) return [];
+  return [...new Set([...STANDARD_REGISTRY_HOSTS, ...globals.standardHosts])];
 }
 
 /** Whether a blocked `host` is muted (still blocked, never reported). */

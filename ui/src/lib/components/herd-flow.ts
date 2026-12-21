@@ -381,6 +381,9 @@ export type FlowLane = {
   /** The epic's repo name (epic lanes only). */
   repo: string | null;
   cards: FlowCard[];
+  /** Cards in a shown column: the lane header's session count. */
+  shown: number;
+  /** Every card in the lane, shown or not. */
   summary: FlowSummary;
 };
 
@@ -388,6 +391,7 @@ function lane(
   key: string,
   kind: FlowLane["kind"],
   cards: FlowCard[],
+  columns: readonly FlowColumn[],
   extra: Partial<Pick<FlowLane, "name" | "epic" | "repo">> = {},
 ): FlowLane {
   return {
@@ -397,11 +401,12 @@ function lane(
     epic: extra.epic ?? null,
     repo: extra.repo ?? null,
     cards,
+    shown: cards.filter((c) => columns.includes(c.column)).length,
     summary: flowSummary(cards),
   };
 }
 
-function repoLanes(cards: readonly FlowCard[]): FlowLane[] {
+function repoLanes(cards: readonly FlowCard[], columns: readonly FlowColumn[]): FlowLane[] {
   const byId = new Map(cards.map((c) => [c.session.id, c]));
   return groupByRepo(
     cards.map((c) => c.session),
@@ -411,12 +416,17 @@ function repoLanes(cards: readonly FlowCard[]): FlowLane[] {
       g.key,
       "repo",
       g.sessions.map((s) => byId.get(s.id)!),
+      columns,
       { name: g.name },
     ),
   );
 }
 
-function epicLanes(cards: readonly FlowCard[], epics: Record<string, Epic>): FlowLane[] {
+function epicLanes(
+  cards: readonly FlowCard[],
+  epics: Record<string, Epic>,
+  columns: readonly FlowColumn[],
+): FlowLane[] {
   const keyOf = localEpicKeyOf(epics);
   const members = new Map<string, FlowCard[]>();
   const rest: FlowCard[] = [];
@@ -433,25 +443,27 @@ function epicLanes(cards: readonly FlowCard[], epics: Record<string, Epic>): Flo
         a.epic.parentIssueNumber - b.epic.parentIssueNumber,
     )
     .map(({ key, epic, list }) =>
-      lane(key, "epic", list, {
+      lane(key, "epic", list, columns, {
         name: epic.parentTitle,
         epic: epic.parentIssueNumber,
         repo: basename(epic.repoPath),
       }),
     );
-  return rest.length ? [...lanes, lane("no-epic", "noEpic", rest)] : lanes;
+  return rest.length ? [...lanes, lane("no-epic", "noEpic", rest, columns)] : lanes;
 }
 
 /** The swimlanes: one per repo (alphabetical), one per epic (repo, then parent number) with a
- *  trailing "No epic" lane, or a single lane holding everything. */
+ *  trailing "No epic" lane, or a single lane holding everything. `columns` are the shown columns,
+ *  which each lane's `shown` count follows. */
 export function flowLanes(
   cards: readonly FlowCard[],
   mode: FlowLaneMode,
   epics: Record<string, Epic>,
+  columns: readonly FlowColumn[],
 ): FlowLane[] {
-  if (mode === "repo") return repoLanes(cards);
-  if (mode === "epic") return epicLanes(cards, epics);
-  return [lane("all", "all", [...cards])];
+  if (mode === "repo") return repoLanes(cards, columns);
+  if (mode === "epic") return epicLanes(cards, epics, columns);
+  return [lane("all", "all", [...cards], columns)];
 }
 
 /** The oldest clock among a column's cards, or null when none has one. */

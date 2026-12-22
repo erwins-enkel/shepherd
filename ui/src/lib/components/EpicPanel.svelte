@@ -232,9 +232,9 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    flex-shrink: 0;
+    min-width: 0;
     font-size: var(--fs-meta);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   /* "holds slot i/m" (#2620): neutral, like the run area's role badges — the state chip

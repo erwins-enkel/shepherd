@@ -130,6 +130,7 @@
 
 {#snippet node(c: EpicChild)}
   {const tone = $derived(toneOf(c.number))}
+  {const label = $derived(epicToneLabel(c, epic.children, sessionInfo))}
   <button
     class={["node", `tone-${tone}`, { working: working(c) }]}
     type="button"
@@ -142,9 +143,7 @@
     <span class="node-line">
       <EpicToneGlyph {tone} />
       <span class="num">#{c.number}</span>
-      <span class="state" style:color={EPIC_TONE_INK[tone]}>
-        {epicToneLabel(c, epic.children, sessionInfo)}
-      </span>
+      <span class="state" title={label} style:color={EPIC_TONE_INK[tone]}>{label}</span>
     </span>
     <span class="node-title">{c.title}</span>
   </button>

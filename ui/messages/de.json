@@ -10564,7 +10564,7 @@
   "feat_stats_import_body": "Reichen deine Backups weiter zurück als deine Tagesstatistik, bietet Shepherd jetzt an, die fehlenden Tage zu ergänzen: unter Einstellungen → Arbeitsbereich und im Hinweis zu Shepherd Wrapped. Du siehst zuerst eine Vorschau, gibst umbenannte Repos an, und gespeichert wird erst beim Import.",
   "epic_state_needs_you": "braucht dich",
   "epic_state_waits_on": "wartet auf {deps}",
-  "epic_run_next_upcoming": "startet, sobald {deps} zusammengeführt ist",
+  "epic_run_next_upcoming": "startet nach {deps}",
   "epicflow_legend_in_progress": "in Arbeit",
   "epicflow_legend_stuck": "brauchen dich",
   "epicflow_legend_next": "als Nächstes dran",

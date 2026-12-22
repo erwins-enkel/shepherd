@@ -133,7 +133,8 @@
   .entry {
     display: flex;
     align-items: baseline;
-    gap: 5px;
+    flex-wrap: wrap;
+    gap: 0 5px;
     min-width: 0;
     padding: 0;
     background: transparent;
@@ -161,8 +162,9 @@
     font-size: var(--fs-meta);
   }
 
+  /* The basis keeps the title readable: a chip that would squeeze it takes its own line. */
   .item-title {
-    flex: 1;
+    flex: 1 1 8em;
     min-width: 0;
     overflow: hidden;
     color: var(--color-ink);
@@ -171,8 +173,10 @@
     white-space: nowrap;
   }
 
+  /* A blocked sibling names every open blocker, so the text may wrap. */
   .chip {
-    flex: none;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-size: var(--fs-micro);
   }
   .note,

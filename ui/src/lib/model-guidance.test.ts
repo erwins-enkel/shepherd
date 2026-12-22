@@ -103,6 +103,18 @@ describe("modelGuidance", () => {
     );
   });
 
+  it("gives the 5.6 pins the tier and fit of their floating alias, with their own copy", () => {
+    for (const family of ["opus", "sonnet"]) {
+      for (const suffix of ["", "[1m]"]) {
+        const pinned = modelGuidance("claude", `claude-${family}-5-6${suffix}`);
+        const floating = modelGuidance("claude", `${family}${suffix}`);
+        expect(pinned.costTier).toBe(floating.costTier);
+        expect(pinned.tag).toBe(floating.tag);
+        expect(pinned.detail).toContain("5.6");
+      }
+    }
+  });
+
   it("gives pinned Sonnet 5.5 the same tier and fit as the floating Sonnet aliases", () => {
     expect(modelGuidance("claude", "claude-sonnet-5-5").costTier).toBe(
       modelGuidance("claude", "sonnet").costTier,
@@ -205,11 +217,19 @@ describe("record vs configured labels", () => {
     expect(configuredModelLabel("fable")).toBe("Fable (latest)");
     expect(modelLabel("opus[1m]")).toBe("Opus (1M context)");
     expect(configuredModelLabel("opus[1m]")).toBe("Opus (latest, 1M context)");
+    expect(modelLabel("sonnet")).toBe("sonnet");
+    expect(configuredModelLabel("sonnet")).toBe("Sonnet (latest)");
+    expect(modelLabel("sonnet[1m]")).toBe("Sonnet (1M context)");
+    expect(configuredModelLabel("sonnet[1m]")).toBe("Sonnet (latest, 1M context)");
   });
 
   it("labels pinned models identically on both surfaces", () => {
     // A pinned name means the same model forever, so there is no tense to disambiguate.
     for (const alias of [
+      "claude-opus-5-6",
+      "claude-opus-5-6[1m]",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5-6[1m]",
       "claude-opus-5-5",
       "claude-opus-5-5[1m]",
       "claude-opus-5",
@@ -222,6 +242,10 @@ describe("record vs configured labels", () => {
     ]) {
       expect(configuredModelLabel(alias)).toBe(modelLabel(alias));
     }
+    expect(modelLabel("claude-opus-5-6")).toBe("Opus 5.6");
+    expect(modelLabel("claude-opus-5-6[1m]")).toBe("Opus 5.6 (1M context)");
+    expect(modelLabel("claude-sonnet-5-6")).toBe("Sonnet 5.6");
+    expect(modelLabel("claude-sonnet-5-6[1m]")).toBe("Sonnet 5.6 (1M context)");
     expect(modelLabel("claude-sonnet-5-5")).toBe("Sonnet 5.5");
     expect(modelLabel("claude-sonnet-5-5[1m]")).toBe("Sonnet 5.5 (1M context)");
     expect(modelLabel("claude-opus-5-5")).toBe("Opus 5.5");
@@ -234,9 +258,7 @@ describe("record vs configured labels", () => {
   });
 
   it("leaves every other alias untouched on both surfaces", () => {
-    for (const alias of ["sonnet", "sonnet[1m]", "haiku"]) {
-      expect(configuredModelLabel(alias)).toBe(modelLabel(alias));
-    }
+    expect(configuredModelLabel("haiku")).toBe(modelLabel("haiku"));
   });
 });
 

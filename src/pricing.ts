@@ -6,7 +6,7 @@
 // its weight must exceed Opus's, matching the cost copy.
 //
 // Row ORDER is match order, not price order: weightsFor returns the FIRST hit, so a narrower row
-// must precede any broader one that would swallow it (see the Opus 5.5 row below).
+// must precede any broader one that would swallow it (see the Opus 5.5 / 5.6 row below).
 
 interface ModelWeights {
   input: number;
@@ -29,7 +29,7 @@ const SONNET_WEIGHTS: ModelWeights = {
 
 const TABLE: { match: RegExp; w: ModelWeights }[] = [
   {
-    // Opus 5.5 — $4/$20 per Mtok, with cache reads at 5% of input ($0.20) rather than the
+    // Opus 5.5 and 5.6 — $4/$20 per Mtok, with cache reads at 5% of input ($0.20) rather than the
     // 10% the earlier Opus generation charges; cache WRITES keep the usual 1.25x / 2x ratios.
     // Must precede the generic /opus/i row below, which would otherwise swallow it at $5/$25.
     //
@@ -39,8 +39,8 @@ const TABLE: { match: RegExp; w: ModelWeights }[] = [
     // `us.anthropic.claude-opus-5-5`, `claude-opus-5-5@20260922`. An anchored match would drop
     // every one of them onto the generic row, silently overpricing real usage by 25%. The negative
     // lookahead is what keeps a hypothetical `claude-opus-5-50` out; no other Opus generation
-    // contains the `opus-5-5` substring.
-    match: /opus-5-5(?![0-9])/i,
+    // contains the `opus-5-5` / `opus-5-6` substring.
+    match: /opus-5-[56](?![0-9])/i,
     w: { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 },
   },
   {
@@ -54,11 +54,11 @@ const TABLE: { match: RegExp; w: ModelWeights }[] = [
     w: { input: 5, output: 25, cacheRead: 0.5, cacheWrite5m: 6.25, cacheWrite1h: 10 },
   },
   {
-    // Sonnet 5.5 — $2/$10 per Mtok like Sonnet 5, but cache reads at $0.10 (5% of input) rather
-    // than $0.20; writes keep 1.25x / 2x. Must precede the Sonnet 5 row below, whose lookahead
-    // would otherwise swallow `sonnet-5-5`. Unanchored for the same wire-id reason as the Opus 5.5
+    // Sonnet 5.5 and 5.6 — $2/$10 per Mtok like Sonnet 5, but cache reads at $0.10 (5% of input)
+    // rather than $0.20; writes keep 1.25x / 2x. Must precede the Sonnet 5 row below, whose lookahead
+    // would otherwise swallow both. Unanchored for the same wire-id reason as the Opus 5.5
     // row; the lookahead keeps a hypothetical `claude-sonnet-5-50` out.
-    match: /sonnet-5-5(?![0-9])/i,
+    match: /sonnet-5-[56](?![0-9])/i,
     w: { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 },
   },
   {
@@ -66,9 +66,9 @@ const TABLE: { match: RegExp; w: ModelWeights }[] = [
     // writes at 1.25x / 2x. Must precede the generic /sonnet/i row, which keeps Sonnet 4.x
     // records on $3/$15.
     //
-    // Unanchored for the same wire-id reason as the Opus 5.5 row (`claude-sonnet-5-5-20260926`,
-    // `us.anthropic.claude-sonnet-5-5`); the lookahead keeps `claude-sonnet-50` out. A future
-    // `claude-sonnet-5-6` lands here too — give it its own row if its price differs.
+    // Unanchored for the same wire-id reason as the Opus 5.5 row (`claude-sonnet-5-20260601`,
+    // `us.anthropic.claude-sonnet-5`); the lookahead keeps `claude-sonnet-50` out. A future
+    // `claude-sonnet-5-7` lands here too — give it its own row if its price differs.
     match: /sonnet-5(?![0-9])/i,
     w: { input: 2, output: 10, cacheRead: 0.2, cacheWrite5m: 2.5, cacheWrite1h: 4 },
   },

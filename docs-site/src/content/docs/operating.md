@@ -304,9 +304,15 @@ can't be read: Shepherd would rather say nothing than guess at a version it neve
 Like the install row above it, this one has no **Fix** button — updating your Claude Code is your
 call. On a mise-managed host that's `mise upgrade claude`; otherwise `claude update`. Currently
 these models carry a floor: `claude-opus-5-5` (and its `[1m]` variant) at 2.1.280,
-`claude-sonnet-5-5` (and its `[1m]` variant) at 2.1.284, and `claude-fable-5-2` and
-`claude-mythos-5-2` at 2.1.321. Sonnet 5.5 is the softer case: an older CLI doesn't reject it but
-runs it as an unrecognized model, with auto-compact capping the context at 200k tokens.
+`claude-sonnet-5-5` (and its `[1m]` variant) at 2.1.284, `claude-fable-5-2` and
+`claude-mythos-5-2` at 2.1.321, and `claude-opus-5-6` and `claude-sonnet-5-6` (and their `[1m]`
+variants) at 2.1.354. Sonnet 5.5 is a softer case: an older CLI doesn't reject it but runs it as an
+unrecognized model, with auto-compact capping the context at 200k tokens. Claude Code 2.1.353 also
+runs the 5.6 models as unrecognized instead of rejecting them.
+
+The **(latest)** entries in the model pickers have no floor, because your Claude Code decides what
+they mean: from 2.1.354 on, Opus (latest) runs Opus 5.6 and Sonnet (latest) runs Sonnet 5.6, while
+2.1.353 still picks 5.5 for both. Update Claude Code to move them forward.
 
 Claude Mythos (`claude-mythos-5-2`, and the older `claude-mythos-5-1`) is a different kind of
 limit: not every Claude account can use it. Shepherd reads which models your logged-in account has

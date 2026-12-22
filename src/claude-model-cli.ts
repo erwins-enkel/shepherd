@@ -11,8 +11,9 @@
  * Shepherd cannot fix that for the operator (upgrading someone's CLI is not a thing it does behind
  * a button), but it CAN say so before every spawn dies — see the `claude_model_cli` DIAGNOSE row.
  *
- * Not every stale model fails that hard: some (Sonnet 5.5) run anyway with a 200k-token window
- * the CLI assumes for a model its catalog doesn't describe. Either way the fix is a CLI upgrade.
+ * Not every stale model fails that hard: some (Sonnet 5.5, the 5.6 pins) run anyway as an
+ * unrecognized model, for which the CLI can assume a 200k-token window. Either way the fix is a
+ * CLI upgrade.
  *
  * Deliberately a SPARSE table of empirically-confirmed floors, the same shape as
  * `CHATGPT_INCOMPATIBLE_CODEX_MODELS`: an unlisted model has no floor and is never blocked. New
@@ -39,6 +40,12 @@ export const CLAUDE_MODEL_MIN_CLI: Readonly<Record<string, string>> = {
   // and 2.1.321 carries both (and resolves the floating `fable` alias to claude-fable-5-2).
   "claude-fable-5-2": "2.1.321",
   "claude-mythos-5-2": "2.1.321",
+  // Probed on both sides: 2.1.353 runs the 5.6 pins only as an `unrecognized_model`; 2.1.354 carries
+  // them (and resolves the floating `opus` / `sonnet` aliases to 5.6, where 2.1.353 picks 5.5).
+  "claude-opus-5-6": "2.1.354",
+  "claude-opus-5-6[1m]": "2.1.354",
+  "claude-sonnet-5-6": "2.1.354",
+  "claude-sonnet-5-6[1m]": "2.1.354",
 };
 
 /** The version floor for `model`, or null when it has none (unknown, floating alias, or a model

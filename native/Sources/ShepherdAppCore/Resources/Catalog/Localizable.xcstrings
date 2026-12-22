@@ -21611,6 +21611,40 @@
         }
       }
     },
+    "model_configured_sonnet_1m_latest": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonnet (neuestes, 1 Mio. Kontext)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonnet (latest, 1M context)"
+          }
+        }
+      }
+    },
+    "model_configured_sonnet_latest": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonnet (neuestes)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonnet (latest)"
+          }
+        }
+      }
+    },
     "model_cost_high": {
       "extractionState": "manual",
       "localizations": {
@@ -21900,19 +21934,53 @@
         }
       }
     },
+    "model_guidance_claude_opus_5_6": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixiert genau Opus 5.6, damit ein künftiges Opus-Release dieses Modell nicht still ändert. Benötigt Claude Code 2.1.354 oder neuer."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pins Opus 5.6 exactly, so a future Opus release can't quietly change this model. Needs Claude Code 2.1.354 or newer."
+          }
+        }
+      }
+    },
+    "model_guidance_claude_opus_5_6_1m": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opus 5.6 fixiert, mit 1 Mio. Kontext. Für Läufe mit großem Kontext reservieren. Benötigt Claude Code 2.1.354 oder neuer."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opus 5.6 pinned, with 1M context. Reserve it for large-context runs. Needs Claude Code 2.1.354 or newer."
+          }
+        }
+      }
+    },
     "model_guidance_claude_sonnet": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausgewogener Standard für alltägliches Coding, Reviews und Recaps."
+            "value": "Immer das neueste Sonnet. Ausgewogener Standard für alltägliches Coding, Reviews und Recaps."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Balanced default for everyday coding, reviews, and recaps."
+            "value": "Always the latest Sonnet. Balanced default for everyday coding, reviews, and recaps."
           }
         }
       }
@@ -21923,13 +21991,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sonnet-Verhalten mit 1 Mio. Kontext. Für große Kontextläufe reservieren."
+            "value": "Neuestes Sonnet mit 1 Mio. Kontext. Für große Kontextläufe reservieren."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sonnet behavior with 1M context. Reserve it for large-context runs."
+            "value": "Latest Sonnet with 1M context. Reserve it for large-context runs."
           }
         }
       }
@@ -21964,6 +22032,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sonnet 5.5 pinned, with 1M context. Reserve it for large-context runs. Needs Claude Code 2.1.284 or newer."
+          }
+        }
+      }
+    },
+    "model_guidance_claude_sonnet_5_6": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixiert genau Sonnet 5.6, damit ein künftiges Sonnet-Release dieses Modell nicht still ändert. Benötigt Claude Code 2.1.354 oder neuer."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pins Sonnet 5.6 exactly, so a future Sonnet release can't quietly change this model. Needs Claude Code 2.1.354 or newer."
+          }
+        }
+      }
+    },
+    "model_guidance_claude_sonnet_5_6_1m": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonnet 5.6 fixiert, mit 1 Mio. Kontext. Für Läufe mit großem Kontext reservieren. Benötigt Claude Code 2.1.354 oder neuer."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonnet 5.6 pinned, with 1M context. Reserve it for large-context runs. Needs Claude Code 2.1.354 or newer."
           }
         }
       }
@@ -22512,6 +22614,40 @@
         }
       }
     },
+    "model_label_opus_5_6": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opus 5.6"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opus 5.6"
+          }
+        }
+      }
+    },
+    "model_label_opus_5_6_1m": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opus 5.6 (1 Mio. Kontext)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opus 5.6 (1M context)"
+          }
+        }
+      }
+    },
     "model_label_sonnet_1m": {
       "extractionState": "manual",
       "localizations": {
@@ -22559,6 +22695,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sonnet 5.5 (1M context)"
+          }
+        }
+      }
+    },
+    "model_label_sonnet_5_6": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonnet 5.6"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonnet 5.6"
+          }
+        }
+      }
+    },
+    "model_label_sonnet_5_6_1m": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonnet 5.6 (1 Mio. Kontext)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonnet 5.6 (1M context)"
           }
         }
       }

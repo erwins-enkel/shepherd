@@ -617,7 +617,7 @@ export interface RelaunchOverrides {
  *    - FLOATING aliases ("fable"/"opus"/"sonnet"/"haiku") resolve to whatever the
  *      installed CLI calls the latest model of that tier — which is why they are
  *      NOT labelled with a version anywhere (see model-label.ts's tense split).
- *    - PINNED full model names ("claude-opus-5-5", "claude-fable-5-2") lock the exact
+ *    - PINNED full model names ("claude-opus-5-6", "claude-fable-5-2") lock the exact
  *      version, so a future Opus or Fable release can't silently change a task's
  *      model. The short form `opus-5` is NOT a valid CLI value (it errors) — only
  *      the full name is.
@@ -625,7 +625,8 @@ export interface RelaunchOverrides {
  *  `opus[1m]`). `claude-opus-5-5[1m]` carries it by the same construction, NOT by
  *  measurement — re-probe it once a CLI at the floor below is installed. The Sonnet 5.5
  *  `[1m]` variant is likewise unprobed: the CLI catalog lists `claude-sonnet-5-5[1m]` but,
- *  unlike Opus 5.x, does not flag Sonnet 5.5 as `supports_1m_suffix`.
+ *  unlike Opus 5.x, does not flag Sonnet 5.5 as `supports_1m_suffix`. The 5.6 pins and their
+ *  `[1m]` variants were spawned on Claude Code 2.1.354: all four run, with a 1M window.
  *
  *  A pinned name is only spawnable on a CLI whose catalog carries it: Claude Code
  *  rejects an unknown one with a hard 400 naming the version it needs. That floor
@@ -648,12 +649,16 @@ const CLAUDE_MODELS = [
   "claude-fable-5-1",
   "opus",
   "opus[1m]",
+  "claude-opus-5-6",
+  "claude-opus-5-6[1m]",
   "claude-opus-5-5",
   "claude-opus-5-5[1m]",
   "claude-opus-5",
   "claude-opus-5[1m]",
   "sonnet",
   "sonnet[1m]",
+  "claude-sonnet-5-6",
+  "claude-sonnet-5-6[1m]",
   "claude-sonnet-5-5",
   "claude-sonnet-5-5[1m]",
   "haiku",

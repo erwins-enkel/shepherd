@@ -84,7 +84,41 @@ function baseGuidance(
   return codexGuidance(model);
 }
 
+/** Guidance for the floating Claude aliases; a pinned full model name falls through to
+ *  {@link pinnedClaudeGuidance}. */
 function claudeGuidance(model: string): {
+  costTier: CostTier;
+  tag: ModelTag;
+  detail: string;
+} {
+  switch (model) {
+    case "fable":
+      return { costTier: "premium", tag: "max", detail: m.model_guidance_claude_fable() };
+    case "opus":
+      return { costTier: "high", tag: "strong", detail: m.model_guidance_claude_opus() };
+    case "opus[1m]":
+      return {
+        costTier: "premium",
+        tag: "longContext",
+        detail: m.model_guidance_claude_opus_1m(),
+      };
+    case "sonnet":
+      return { costTier: "standard", tag: "balanced", detail: m.model_guidance_claude_sonnet() };
+    case "sonnet[1m]":
+      return {
+        costTier: "high",
+        tag: "longContext",
+        detail: m.model_guidance_claude_sonnet_1m(),
+      };
+    case "haiku":
+      return { costTier: "low", tag: "budget", detail: m.model_guidance_claude_haiku() };
+    default:
+      return pinnedClaudeGuidance(model);
+  }
+}
+
+/** Guidance for the pinned full Claude model names. */
+function pinnedClaudeGuidance(model: string): {
   costTier: CostTier;
   tag: ModelTag;
   detail: string;
@@ -96,8 +130,6 @@ function claudeGuidance(model: string): {
       return { costTier: "premium", tag: "max", detail: m.model_guidance_claude_mythos_5_2() };
     case "claude-mythos-5-1":
       return { costTier: "premium", tag: "max", detail: m.model_guidance_claude_mythos_5_1() };
-    case "fable":
-      return { costTier: "premium", tag: "max", detail: m.model_guidance_claude_fable() };
     // Pinned Fable 5.2 mirrors the tier/fit of the floating alias it pins — same model,
     // same price; only the version-drift guarantee differs. Fable 5.1 is a retired pin that a
     // saved value can still show, so it keeps its own row.
@@ -105,17 +137,17 @@ function claudeGuidance(model: string): {
       return { costTier: "premium", tag: "max", detail: m.model_guidance_claude_fable_5_2() };
     case "claude-fable-5-1":
       return { costTier: "premium", tag: "max", detail: m.model_guidance_claude_fable_5_1() };
-    case "opus":
-      return { costTier: "high", tag: "strong", detail: m.model_guidance_claude_opus() };
-    case "opus[1m]":
+    // Opus 5.6 and 5.5 list below Opus 5 ($4/$20 vs $5/$25) but stay in the same tier band — the
+    // warning these tiers drive is about the unattended-default cost case, and both are still
+    // Opus-priced against sonnet.
+    case "claude-opus-5-6":
+      return { costTier: "high", tag: "strong", detail: m.model_guidance_claude_opus_5_6() };
+    case "claude-opus-5-6[1m]":
       return {
         costTier: "premium",
         tag: "longContext",
-        detail: m.model_guidance_claude_opus_1m(),
+        detail: m.model_guidance_claude_opus_5_6_1m(),
       };
-    // Opus 5.5 lists below Opus 5 ($4/$20 vs $5/$25) but stays in the same tier band — the
-    // warning these tiers drive is about the unattended-default cost case, and 5.5 is still
-    // Opus-priced against sonnet.
     case "claude-opus-5-5":
       return { costTier: "high", tag: "strong", detail: m.model_guidance_claude_opus_5_5() };
     case "claude-opus-5-5[1m]":
@@ -134,16 +166,20 @@ function claudeGuidance(model: string): {
         tag: "longContext",
         detail: m.model_guidance_claude_opus_5_1m(),
       };
-    case "sonnet":
-      return { costTier: "standard", tag: "balanced", detail: m.model_guidance_claude_sonnet() };
-    case "sonnet[1m]":
+    // Pinned Sonnet 5.6 and 5.5 keep the tier/fit of the floating alias — same price band; only
+    // the version-drift guarantee and the CLI floor differ.
+    case "claude-sonnet-5-6":
+      return {
+        costTier: "standard",
+        tag: "balanced",
+        detail: m.model_guidance_claude_sonnet_5_6(),
+      };
+    case "claude-sonnet-5-6[1m]":
       return {
         costTier: "high",
         tag: "longContext",
-        detail: m.model_guidance_claude_sonnet_1m(),
+        detail: m.model_guidance_claude_sonnet_5_6_1m(),
       };
-    // Pinned Sonnet 5.5 keeps the tier/fit of the floating alias — same price band; only the
-    // version-drift guarantee and the CLI floor differ.
     case "claude-sonnet-5-5":
       return {
         costTier: "standard",
@@ -156,8 +192,6 @@ function claudeGuidance(model: string): {
         tag: "longContext",
         detail: m.model_guidance_claude_sonnet_5_5_1m(),
       };
-    case "haiku":
-      return { costTier: "low", tag: "budget", detail: m.model_guidance_claude_haiku() };
     default:
       return { costTier: "standard", tag: "balanced", detail: m.model_guidance_unknown() };
   }

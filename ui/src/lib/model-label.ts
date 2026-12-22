@@ -36,10 +36,18 @@ export function modelLabel(alias: string): string {
       return m.model_label_opus_1m();
     case "sonnet[1m]":
       return m.model_label_sonnet_1m();
+    case "claude-sonnet-5-6":
+      return m.model_label_sonnet_5_6();
+    case "claude-sonnet-5-6[1m]":
+      return m.model_label_sonnet_5_6_1m();
     case "claude-sonnet-5-5":
       return m.model_label_sonnet_5_5();
     case "claude-sonnet-5-5[1m]":
       return m.model_label_sonnet_5_5_1m();
+    case "claude-opus-5-6":
+      return m.model_label_opus_5_6();
+    case "claude-opus-5-6[1m]":
+      return m.model_label_opus_5_6_1m();
     case "claude-opus-5-5":
       return m.model_label_opus_5_5();
     case "claude-opus-5-5[1m]":
@@ -108,6 +116,10 @@ export function configuredModelLabel(alias: string): string {
       return m.model_configured_opus_latest();
     case "opus[1m]":
       return m.model_configured_opus_1m_latest();
+    case "sonnet":
+      return m.model_configured_sonnet_latest();
+    case "sonnet[1m]":
+      return m.model_configured_sonnet_1m_latest();
     default:
       return modelLabel(alias);
   }

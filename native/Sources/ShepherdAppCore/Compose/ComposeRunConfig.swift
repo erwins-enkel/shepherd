@@ -67,9 +67,9 @@ public enum ComposeRunConfig {
     }
 
     static let claudeModels = ["claude-mythos-5-2", "claude-mythos-5-1", "fable", "claude-fable-5-2", "claude-fable-5-1",
-                               "opus", "opus[1m]", "claude-opus-5-5",
+                               "opus", "opus[1m]", "claude-opus-5-6", "claude-opus-5-6[1m]", "claude-opus-5-5",
                                "claude-opus-5-5[1m]", "claude-opus-5", "claude-opus-5[1m]", "sonnet",
-                               "sonnet[1m]", "claude-sonnet-5-5", "claude-sonnet-5-5[1m]", "haiku"]
+                               "sonnet[1m]", "claude-sonnet-5-6", "claude-sonnet-5-6[1m]", "claude-sonnet-5-5", "claude-sonnet-5-5[1m]", "haiku"]
     /// Pins a newer pin replaced (5.1 → 5.2): still valid values, so a saved one keeps running, but
     /// the pickers only list one as the current value. Mirrors ui RETIRED_PICKER_MODELS.
     static let retiredPickerModels: Set<String> = ["claude-mythos-5-1", "claude-fable-5-1"]

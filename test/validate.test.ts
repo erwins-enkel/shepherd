@@ -427,7 +427,16 @@ test("1M-context and pinned model aliases accepted and passed through verbatim",
   // claude-opus-5 names) were added to MODELS the validator rejected them as
   // "unknown model". The token must pass through unchanged so it reaches --model
   // intact — bracket suffix and full-model-name hyphens alike.
-  for (const alias of ["opus[1m]", "sonnet[1m]", "claude-opus-5", "claude-opus-5[1m]"]) {
+  for (const alias of [
+    "opus[1m]",
+    "sonnet[1m]",
+    "claude-opus-5",
+    "claude-opus-5[1m]",
+    "claude-opus-5-6",
+    "claude-opus-5-6[1m]",
+    "claude-sonnet-5-6",
+    "claude-sonnet-5-6[1m]",
+  ]) {
     const r = validateCreate(
       { repoPath: validRepo, baseBranch: "main", prompt: "go", model: alias },
       root,

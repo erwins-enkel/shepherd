@@ -4634,7 +4634,7 @@ export interface HeldResult {
  *  The "[1m]" suffix enables Claude Code's 1M-context window and passes straight
  *  through to --model; each 1M variant sits next to its 200K base.
  *  Floating aliases ("opus") track the latest model of their tier; pinned full
- *  names ("claude-opus-5-5") lock an exact version. Mirrors src/types.ts
+ *  names ("claude-opus-5-6") lock an exact version. Mirrors src/types.ts
  *  CLAUDE_MODELS — keep both lists identical (see the note there).
  *  The `claude-mythos-*` ids are account-gated: pickers list Claude models through
  *  `pickerModels` (provider-models.ts), which hides them unless the account has Mythos.
@@ -4647,12 +4647,16 @@ const CLAUDE_MODELS = [
   "claude-fable-5-1",
   "opus",
   "opus[1m]",
+  "claude-opus-5-6",
+  "claude-opus-5-6[1m]",
   "claude-opus-5-5",
   "claude-opus-5-5[1m]",
   "claude-opus-5",
   "claude-opus-5[1m]",
   "sonnet",
   "sonnet[1m]",
+  "claude-sonnet-5-6",
+  "claude-sonnet-5-6[1m]",
   "claude-sonnet-5-5",
   "claude-sonnet-5-5[1m]",
   "haiku",
@@ -4725,11 +4729,14 @@ export const PREMIUM_MODELS: readonly string[] = [
   "claude-fable-5-1",
   "opus",
   "opus[1m]",
+  "claude-opus-5-6",
+  "claude-opus-5-6[1m]",
   "claude-opus-5-5",
   "claude-opus-5-5[1m]",
   "claude-opus-5",
   "claude-opus-5[1m]",
   "sonnet[1m]",
+  "claude-sonnet-5-6[1m]",
   "claude-sonnet-5-5[1m]",
 ];
 

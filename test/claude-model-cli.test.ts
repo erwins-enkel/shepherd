@@ -9,6 +9,10 @@ describe("minCliFor", () => {
     expect(minCliFor("claude-sonnet-5-5[1m]")).toBe("2.1.284");
     expect(minCliFor("claude-fable-5-2")).toBe("2.1.321");
     expect(minCliFor("claude-mythos-5-2")).toBe("2.1.321");
+    for (const model of ["claude-opus-5-6", "claude-sonnet-5-6"]) {
+      expect(minCliFor(model)).toBe("2.1.354");
+      expect(minCliFor(`${model}[1m]`)).toBe("2.1.354");
+    }
   });
 
   it("returns null for models with no floor — floating aliases, older pins, junk", () => {
@@ -84,6 +88,13 @@ describe("modelNeedingNewerCli", () => {
     for (const model of ["claude-fable-5-2", "claude-mythos-5-2"]) {
       expect(modelNeedingNewerCli([model], "2.1.319")).toEqual({ model, required: "2.1.321" });
       expect(modelNeedingNewerCli([model], "2.1.321")).toBeNull();
+    }
+  });
+
+  it("flags the 5.6 pins on 2.1.353, not on 2.1.354", () => {
+    for (const model of ["claude-opus-5-6", "claude-sonnet-5-6[1m]"]) {
+      expect(modelNeedingNewerCli([model], "2.1.353")).toEqual({ model, required: "2.1.354" });
+      expect(modelNeedingNewerCli([model], "2.1.354")).toBeNull();
     }
   });
 });

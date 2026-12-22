@@ -280,6 +280,21 @@ test("Sonnet 5.x — the row leaves Sonnet 4.x and the floating alias on $3/$15"
   expect(allClasses("claude-sonnet-50")).toBe(sonnet4);
 });
 
+test("Opus 5.6 and Sonnet 5.6 price like their 5.5 predecessors, dated and prefixed ids included", () => {
+  for (const family of ["opus", "sonnet"]) {
+    const base = allClasses(`claude-${family}-5-5`);
+    for (const id of [
+      `claude-${family}-5-6`,
+      `claude-${family}-5-6[1m]`,
+      `claude-${family}-5-6-20261221`,
+      `us.anthropic.claude-${family}-5-6`,
+    ])
+      expect(allClasses(id)).toBe(base);
+    // The lookahead keeps a longer numeric suffix off this row.
+    expect(allClasses(`claude-${family}-5-60`)).toBe(allClasses(`claude-${family}-5`));
+  }
+});
+
 // ── coldResumeUnits (#2042) ─────────────────────────────────────────────────
 // The estimate behind the HUD's cold-resume marker. Its accuracy is what makes showing a NUMBER
 // defensible rather than a bare warning icon, so the arithmetic is pinned exactly.

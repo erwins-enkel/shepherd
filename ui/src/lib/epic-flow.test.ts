@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import type { EpicChild } from "#lib/types.js";
 import {
   firstParallelStage,
-  flowTone,
   layoutEpicFlow,
   FLOW_COL_WIDTH,
   FLOW_GAP_X,
@@ -162,15 +161,5 @@ describe("firstParallelStage", () => {
       child(4, [1], "ready"),
     ];
     expect(firstParallelStage(layoutEpicFlow(children))).toBe(2);
-  });
-});
-
-describe("flowTone", () => {
-  it("maps the five child states onto the four legend groups", () => {
-    expect(flowTone("ready")).toBe("ready");
-    expect(flowTone("running")).toBe("active");
-    expect(flowTone("in-review")).toBe("active");
-    expect(flowTone("blocked")).toBe("waiting");
-    expect(flowTone("merged")).toBe("merged");
   });
 });

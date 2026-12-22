@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  chipFor,
   epicHoldLine,
   epicRole,
   epicRunState,
@@ -13,7 +12,6 @@ import {
   runOrder,
   slotHeldBy,
   waitingForSlot,
-  stateLabel,
   supersedeImpact,
   usageOverride,
   epicBaseActions,
@@ -47,24 +45,11 @@ function drain(over: Partial<DrainStatus>): DrainStatus {
 const READY = [{ state: "ready" }, { state: "ready" }] as const;
 
 describe("epic-panel helpers", () => {
-  it("chipFor maps state → tone", () => {
-    expect(chipFor("merged").tone).toBe("done");
-    expect(chipFor("ready").tone).toBe("ready");
-    expect(chipFor("blocked").tone).toBe("muted");
-    expect(chipFor("in-review").tone).toBe("review");
-    expect(chipFor("running").tone).toBe("running");
-  });
   it("progress counts merged/total", () => {
     expect(progress([{ state: "merged" }, { state: "ready" }] as never)).toEqual({
       merged: 1,
       total: 2,
     });
-  });
-  it("stateLabel returns a non-empty string for all 5 states", () => {
-    const states = ["merged", "in-review", "running", "ready", "blocked"] as const;
-    for (const s of states) {
-      expect(stateLabel(s)).toBeTruthy();
-    }
   });
 });
 
@@ -503,6 +488,26 @@ describe("epicRunSteps", () => {
     expect(steps.freedBy?.issueNumber).toBe(11);
     // #22 (only #21) and #23 (#21 + merged #24) start in parallel; #25 still waits on #22.
     expect(steps.parallel).toBe(2);
+  });
+
+  it("nothing startable: names the child whose blocker is in flight, and what follows it", () => {
+    const epic = {
+      ...epicB(),
+      children: [
+        child(21, "merged"),
+        child(22, "running", [21]),
+        child(23, "blocked", [21, 24]),
+        child(24, "blocked", [22]),
+      ],
+    };
+    const d = capDrain({ runSummary: summary({ next: [], after: [] }) });
+    expect(epicRunSteps(epic, B, d)).toMatchObject({
+      next: null,
+      upcoming: { issue: 24, waitsOn: [22] },
+      after: [23],
+      parallel: 1,
+    });
+    expect(epicRunSteps(epicB(), B, capDrain())).toMatchObject({ next: 21, upcoming: null });
   });
 
   it("next note follows pause, approval and free slots", () => {

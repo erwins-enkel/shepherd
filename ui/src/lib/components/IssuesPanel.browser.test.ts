@@ -1652,8 +1652,8 @@ describe("IssuesPanel epic badge", () => {
 
     await expect.poll(() => epicCount(10)).toBe("1/3");
     const segs = option("e:10")!.querySelectorAll(".seg");
-    expect([...segs].map((el) => el.className.match(/seg-(\w+)/)?.[1])).toEqual([
-      "done",
+    expect([...segs].map((el) => el.getAttribute("data-tone"))).toEqual([
+      "merged",
       "running",
       "running",
     ]);
@@ -1668,7 +1668,7 @@ describe("IssuesPanel epic badge", () => {
 
     // Only the first epic auto-expands (and fetches); the second shows its summary.
     await expect.poll(() => epicCount(21)).toBe("2/4");
-    expect(option("e:21")!.querySelectorAll(".seg-done")).toHaveLength(2);
+    expect(option("e:21")!.querySelectorAll('.seg[data-tone="merged"]')).toHaveLength(2);
   });
 
   it("prefers the live epic's authoritative count over a stale markdown summary", async () => {

@@ -63,7 +63,7 @@ describe("epic steps done-word contrast", () => {
         siblings: [merged],
         titleFor: () => null,
       });
-      expectQuietLegible(document.querySelector<HTMLElement>(".chip.tone-done")!);
+      expectQuietLegible(document.querySelector<HTMLElement>(".chip")!);
     });
   }
 });

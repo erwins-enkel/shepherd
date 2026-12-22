@@ -1,4 +1,4 @@
-import type { EpicChild, EpicChildState } from "#lib/types.js";
+import type { EpicChild } from "#lib/types.js";
 
 // Stage layout of an epic's dependency DAG (#2621) for the epic detail's flow graph. Pure: the
 // component only turns the result into markup.
@@ -192,19 +192,4 @@ export function firstParallelStage(layout: EpicFlowLayout): number | null {
     (s) => s.nodes.filter((n) => n.child.state !== "merged").length >= 2,
   );
   return stage?.index ?? null;
-}
-
-/** The flow graph's four legend groups; an open PR still counts as work in flight. */
-export type FlowTone = "ready" | "active" | "waiting" | "merged";
-
-const TONES: Record<EpicChildState, FlowTone> = {
-  ready: "ready",
-  running: "active",
-  "in-review": "active",
-  blocked: "waiting",
-  merged: "merged",
-};
-
-export function flowTone(state: EpicChildState): FlowTone {
-  return TONES[state];
 }

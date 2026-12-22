@@ -8,6 +8,7 @@
     Session,
     SessionStatus,
   } from "#lib/types.js";
+  import type { EpicSessionLookup } from "#lib/epic-tone.js";
   import { m } from "#lib/paraglide/messages.js";
   import { modelOptionLabel } from "#lib/model-guidance.js";
   import { effortLabel } from "#lib/effort-guidance.js";
@@ -28,6 +29,7 @@
     epic,
     drain = null,
     live = null,
+    sessionInfo = undefined,
     titleFor,
     onstartanyway = undefined,
     onselectepic = undefined,
@@ -40,6 +42,8 @@
     drain?: DrainStatus | null;
     /** The child's session and PR state from the store; null when unknown. */
     live?: { session: Session; git?: GitState } | null;
+    /** A session from the store, by id — for the siblings' status in the steps. */
+    sessionInfo?: EpicSessionLookup;
     titleFor: (issue: number) => string | null;
     /** Open the New Task dialog for this child outside the epic's order. */
     onstartanyway?: () => void;
@@ -112,7 +116,7 @@
   data-child-run
 >
   {#if view === "standing"}
-    <EpicChildSteps {child} siblings={epic.children} {titleFor} {onselectchild} />
+    <EpicChildSteps {child} siblings={epic.children} {titleFor} {onselectchild} {sessionInfo} />
     <p class="via">
       {via}
       {#if onselectepic}

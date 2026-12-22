@@ -1,7 +1,12 @@
 <script lang="ts">
   import type { EpicChild } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
-  import { chipFor, stateLabel } from "../epic-panel";
+  import {
+    EPIC_TONE_INK,
+    epicTone,
+    epicToneLabel,
+    type EpicSessionLookup,
+  } from "#lib/epic-tone.js";
   import { childUnlocks } from "../epic-child";
 
   // "Stand im Epic" steps of a not-started epic child (#2622): Needs first (its blockedBy) →
@@ -12,11 +17,14 @@
     siblings,
     titleFor,
     onselectchild = undefined,
+    sessionInfo = undefined,
   }: {
     child: EpicChild;
     siblings: readonly EpicChild[];
     titleFor: (issue: number) => string | null;
     onselectchild?: (child: number) => void;
+    /** A session from the store, by id — a sibling whose session stopped reads "needs you". */
+    sessionInfo?: EpicSessionLookup;
   } = $props();
 
   const needs = $derived(
@@ -29,19 +37,25 @@
   const unlockEntries = $derived(siblings.filter((s) => unlocks.unlocks.includes(s.number)));
 </script>
 
+{#snippet chip(sibling: EpicChild)}
+  <span class="chip" style:color={EPIC_TONE_INK[epicTone(sibling, siblings, sessionInfo)]}>
+    {epicToneLabel(sibling, siblings, sessionInfo)}
+  </span>
+{/snippet}
+
 {#snippet entry(number: number, title: string | null, sibling: EpicChild | null)}
   {#if sibling && onselectchild}
     <button class="entry" type="button" onclick={() => onselectchild(number)}>
       <span class="num">#{number}</span>
       <span class="item-title">{title ?? ""}</span>
-      <span class="chip tone-{chipFor(sibling.state).tone}">{stateLabel(sibling.state)}</span>
+      {@render chip(sibling)}
     </button>
   {:else}
     <span class="entry">
       <span class="num">#{number}</span>
       <span class="item-title">{title ?? ""}</span>
       {#if sibling}
-        <span class="chip tone-{chipFor(sibling.state).tone}">{stateLabel(sibling.state)}</span>
+        {@render chip(sibling)}
       {/if}
     </span>
   {/if}
@@ -159,20 +173,8 @@
 
   .chip {
     flex: none;
-    color: var(--color-faint);
     font-size: var(--fs-micro);
   }
-  .chip.tone-done {
-    color: var(--color-muted);
-  }
-  .chip.tone-running,
-  .chip.tone-review {
-    color: var(--status-running);
-  }
-  .chip.tone-ready {
-    color: var(--color-green);
-  }
-
   .note,
   .quiet {
     color: var(--color-faint);

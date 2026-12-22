@@ -3,10 +3,12 @@
 // kind builds one of these; ContextMenu.svelte renders it and owns the behaviour (keyboard,
 // dismissal, the two-click confirm), so the menus share one look and one feel.
 
-/** A state's tone — picks the context line's dot colour from the status tokens. `ready` and
- *  `muted` are the epic child list's dots (`chipFor`). */
+import type { EpicTone } from "#lib/epic-tone.js";
+
+/** A state's tone — picks the context line's dot colour from the status tokens. The
+ *  epic child tones are `epicTone`'s. */
 export type CtxTone =
-  "idle" | "running" | "review" | "done" | "warn" | "blocked" | "ready" | "muted";
+  "idle" | "running" | "review" | "done" | "warn" | "blocked" | "ready" | EpicTone;
 
 /** The non-clickable context line: identifier, kind chip, state with its dot, title. */
 export type CtxHead = {

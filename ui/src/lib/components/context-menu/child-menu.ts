@@ -2,7 +2,7 @@ import type { EpicChild, GitState, Session } from "#lib/types.js";
 import { m } from "#lib/paraglide/messages.js";
 import { basename } from "#lib/basename.js";
 import { firstSafeHttpUrl } from "#lib/url.js";
-import { chipFor, stateLabel } from "../epic-panel";
+import { epicTone, epicToneLabel } from "#lib/epic-tone.js";
 import { stripEpicPrefix } from "../issues-panel";
 import { childJumpSession, childPrUrl, openBlockers } from "../epic-child";
 import type { CtxHead, CtxItem, CtxModel } from "./model";
@@ -170,8 +170,8 @@ function childHead(input: ChildMenuInput, blocker: number | null): CtxHead {
       label:
         child.state === "blocked" && blocker != null
           ? m.ctxmenu_state_waiting({ number: blocker })
-          : stateLabel(child.state),
-      tone: chipFor(child.state).tone,
+          : epicToneLabel(child, input.siblings, input.sessionInfo),
+      tone: epicTone(child, input.siblings, input.sessionInfo),
     },
     title: stripEpicPrefix(child.title, parent),
   };

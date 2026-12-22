@@ -1,4 +1,7 @@
 import type { EpicChild, Issue, Session } from "#lib/types.js";
+import { childSessionId, openBlockers } from "#lib/epic-tone.js";
+
+export { childSessionId, openBlockers };
 
 // Pure derivations for the epic-child detail (#2622): which run area it shows, what it waits
 // on, what it frees, and the Issue handed to the New Task dialog for a manual start.
@@ -13,12 +16,6 @@ export function childView(child: Pick<EpicChild, "state">): ChildView {
   return "standing";
 }
 
-/** The session working the child: here, or its mirrored session on the machine the drain sent it
- *  to once that machine confirmed the start; null otherwise. */
-export function childSessionId(child: Pick<EpicChild, "sessionId" | "elsewhere">): string | null {
-  return child.sessionId ?? child.elsewhere?.sessionId ?? null;
-}
-
 /** The session a running / in-review child's task-ID chip jumps to: its own or its mirrored one,
  *  as the store knows it. Null for any other state, an unconfirmed start, or a session the store
  *  doesn't hold (archived / not loaded) — there is nothing to open then. */
@@ -29,15 +26,6 @@ export function childJumpSession(
   if (childView(child) !== "session") return null;
   const id = childSessionId(child);
   return (id && lookup?.(id)?.session) || null;
-}
-
-/** The child's blockers that aren't merged yet. A blocker outside the epic (not a sibling)
- *  counts as open — the record carries no state for it. */
-export function openBlockers(
-  child: Pick<EpicChild, "blockedBy">,
-  siblings: readonly Pick<EpicChild, "number" | "state">[],
-): number[] {
-  return child.blockedBy.filter((b) => siblings.find((s) => s.number === b)?.state !== "merged");
 }
 
 /** Open siblings that wait on `child`, and how many of them become startable once it lands

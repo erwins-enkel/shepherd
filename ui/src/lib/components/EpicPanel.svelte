@@ -4,7 +4,9 @@
   import type { DrainRunSummary, Epic, GitState, Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { importEpic } from "#lib/api.js";
-  import { chipFor, progress, slotHeldBy, stateLabel } from "./epic-panel";
+  import { progress, slotHeldBy } from "./epic-panel";
+  import { EPIC_TONE_INK, epicTone, epicToneLabel } from "#lib/epic-tone.js";
+  import EpicToneGlyph from "./issues-panel/EpicToneGlyph.svelte";
   import { childDuration } from "#lib/epic-timing-detail.js";
   import { toasts } from "#lib/toasts.svelte.js";
   import EpicHandsOffIntro from "./EpicHandsOffIntro.svelte";
@@ -89,7 +91,7 @@
 
   <ul class="epic-children">
     {#each epic.children as c (c.number)}
-      {const chip = $derived(chipFor(c.state))}
+      {const tone = $derived(epicTone(c, epic.children, sessionInfo))}
       {const slot = $derived(slotHeldBy(runSummary, c.number))}
       {const jump = $derived(childJumpSession(c, sessionInfo))}
       <li class="epic-child">
@@ -104,7 +106,10 @@
         </a>
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
         <span class="title">{c.title}</span>
-        <span class="chip chip-{chip.tone}">{stateLabel(c.state)}</span>
+        <span class="chip" data-tone={tone} style:color={EPIC_TONE_INK[tone]}>
+          <EpicToneGlyph {tone} />
+          <span class="chip-text">{epicToneLabel(c, epic.children, sessionInfo)}</span>
+        </span>
         {#if c.elsewhere}<MachineBadge host={c.elsewhere.host} />{/if}
         {#if c.remoteSettle}
           <!-- #3016: integrated, but its session on that machine is not settled there yet -->
@@ -131,11 +136,7 @@
               : (d?.text ?? "")}
           </span>
         {/if}
-        {#if c.state === "blocked" && c.blockedBy.length > 0}
-          <span class="deps">
-            {m.epic_blocked_on({ deps: c.blockedBy.map((n) => `#${n}`).join(", ") })}
-          </span>
-        {:else if c.state === "ready" && sandboxHeld}
+        {#if c.state === "ready" && sandboxHeld}
           <span class="deps held">{m.epic_child_waits_sandbox()}</span>
         {/if}
       </li>
@@ -226,48 +227,14 @@
     text-overflow: ellipsis;
   }
 
-  /* ── state chips ─────────────────────────────────────────────────────────
-     Token mapping (all per app.css — NO literals):
-       done     = --status-done    (=--color-slate) : merged/finished-parked, per house rule —
-                  tint only; the word is --color-muted (slate text is 3.0:1)
-       ready    = --color-green                     : genuinely actionable-complete
-       running  = --status-running (=--color-amber) : in-progress
-       review   = --color-blue                      : in-review (no --status-review token exists)
-       muted    = --color-muted                     : blocked (quiet/deprioritised)
-  ──────────────────────────────────────────────────────────────────────── */
+  /* ── state chips ── glyph and word in the tone's ink (epic-tone.ts). ── */
   .chip {
-    font-size: var(--fs-micro);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    padding: 1px 5px;
-    border-radius: 2px;
-    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     flex-shrink: 0;
-  }
-
-  .chip-done {
-    color: var(--color-muted);
-    background: color-mix(in oklab, var(--status-done) 12%, transparent);
-  }
-
-  .chip-ready {
-    color: var(--color-green);
-    background: color-mix(in oklab, var(--color-green) 12%, transparent);
-  }
-
-  .chip-running {
-    color: var(--status-running);
-    background: color-mix(in oklab, var(--status-running) 15%, transparent);
-  }
-
-  .chip-review {
-    color: var(--color-blue);
-    background: color-mix(in oklab, var(--color-blue) 12%, transparent);
-  }
-
-  .chip-muted {
-    color: var(--color-muted);
-    background: color-mix(in oklab, var(--color-muted) 10%, transparent);
+    font-size: var(--fs-meta);
+    white-space: nowrap;
   }
 
   /* "holds slot i/m" (#2620): neutral, like the run area's role badges — the state chip

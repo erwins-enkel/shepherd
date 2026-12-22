@@ -1,17 +1,25 @@
 <script lang="ts">
   import { fromAction } from "svelte/attachments";
-  import type { Epic, EpicChild, Session } from "#lib/types.js";
+  import type { Epic, EpicChild } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import {
     firstParallelStage,
-    flowTone,
     layoutEpicFlow,
     FLOW_COL_WIDTH,
     FLOW_GAP_X,
+    type FlowEdge,
     type FlowStage,
-    type FlowTone,
   } from "#lib/epic-flow.js";
-  import { progress, stateLabel } from "../epic-panel";
+  import {
+    EPIC_TONES,
+    EPIC_TONE_HUE,
+    EPIC_TONE_INK,
+    epicTone,
+    epicToneLabel,
+    type EpicSessionLookup,
+    type EpicTone,
+  } from "#lib/epic-tone.js";
+  import EpicToneGlyph from "./EpicToneGlyph.svelte";
   import GlossaryText from "../GlossaryText.svelte";
   import { issueMenuTrigger } from "../issue-menu-trigger";
 
@@ -30,8 +38,9 @@
     onselect?: (child: number) => void;
     /** Right-click / long-press on a card: open the child's menu (#3891), the card as opener. */
     onmenu?: (child: number, x: number, y: number, node: HTMLElement) => void;
-    /** A session from the store, by id; null when unknown. Drives the working pulse. */
-    sessionInfo?: (id: string) => { session: Session } | null;
+    /** A session from the store, by id; null when unknown. Drives the working pulse and the
+     *  "needs you" tone. */
+    sessionInfo?: EpicSessionLookup;
   } = $props();
 
   /** Narrower than this, the columns stack as a list. */
@@ -43,7 +52,18 @@
 
   let width = $state(0);
 
-  const count = $derived(progress(epic.children));
+  const tones = $derived(
+    new Map(epic.children.map((c) => [c.number, epicTone(c, epic.children, sessionInfo)])),
+  );
+  const toneOf = (n: number): EpicTone => tones.get(n) ?? "waiting";
+  const groups = $derived(
+    EPIC_TONES.map((tone) => ({
+      tone,
+      count: epic.children.filter((c) => toneOf(c.number) === tone).length,
+    })),
+  );
+  // "0 ready" stays listed: it says why nothing in a running epic is green.
+  const legend = $derived(groups.filter((g) => g.count > 0 || g.tone === "ready"));
   const stageCount = $derived(layoutEpicFlow(epic.children).stages.length);
   const colWidth = $derived(
     width > 0 && stageCount > 0 && stageCount <= FIT_STAGES
@@ -57,12 +77,15 @@
   const hintStage = $derived(noDeps ? null : firstParallelStage(layout));
   const listed = $derived([...epic.children].sort((a, b) => a.order - b.order));
 
-  const LEGEND: { tone: FlowTone; label: () => string }[] = [
-    { tone: "ready", label: m.epicflow_legend_ready },
-    { tone: "active", label: m.epicflow_legend_active },
-    { tone: "waiting", label: m.epicflow_legend_waiting },
-    { tone: "merged", label: m.epicflow_legend_merged },
-  ];
+  const LEGEND: Record<EpicTone, () => string> = {
+    merged: m.epicflow_legend_merged,
+    running: m.epicflow_legend_in_progress,
+    review: m.epic_state_in_review,
+    stuck: m.epicflow_legend_stuck,
+    ready: m.epicflow_legend_ready,
+    next: m.epicflow_legend_next,
+    waiting: m.epic_state_blocked,
+  };
 
   function stageLabel(s: FlowStage): string {
     if (s.parallel) return m.epicflow_stage_parallel({ stage: s.index });
@@ -71,9 +94,33 @@
 
   /** In flight and its agent mid-turn — not parked waiting for the operator or a review. */
   function working(c: EpicChild): boolean {
-    if (flowTone(c.state) !== "active" || c.sessionId == null) return false;
+    const tone = toneOf(c.number);
+    if ((tone !== "running" && tone !== "review") || c.sessionId == null) return false;
     return sessionInfo?.(c.sessionId)?.session.status === "running";
   }
+
+  const inFlight = (t: EpicTone) => t === "running" || t === "review" || t === "stuck";
+
+  /** An edge's hue: where the epic moves next stands out, finished and far-off links recede. */
+  function edgeStyle(e: FlowEdge): { stroke: string; strong: boolean } {
+    const from = toneOf(e.from);
+    const to = toneOf(e.to);
+    if (to === "ready") return { stroke: EPIC_TONE_HUE.ready, strong: true };
+    if (inFlight(from)) return { stroke: EPIC_TONE_HUE[from], strong: true };
+    if (from === "merged" && (to === "merged" || inFlight(to)))
+      return {
+        stroke: `color-mix(in srgb, ${EPIC_TONE_HUE[to]} 50%, var(--color-panel))`,
+        strong: false,
+      };
+    return { stroke: "var(--color-line-bright)", strong: false };
+  }
+
+  /** The strong edges last, so they are painted over the quiet ones. */
+  const edges = $derived(
+    layout.edges
+      .map((e) => ({ ...e, ...edgeStyle(e) }))
+      .sort((a, b) => Number(a.strong) - Number(b.strong)),
+  );
 
   function edgePath(e: { x1: number; y1: number; x2: number; y2: number }): string {
     const mid = (e.x1 + e.x2) / 2;
@@ -82,18 +129,22 @@
 </script>
 
 {#snippet node(c: EpicChild)}
+  {const tone = $derived(toneOf(c.number))}
   <button
-    class={["node", `tone-${flowTone(c.state)}`, { working: working(c) }]}
+    class={["node", `tone-${tone}`, { working: working(c) }]}
     type="button"
+    style:--hue={EPIC_TONE_HUE[tone]}
     onclick={() => onselect?.(c.number)}
     {@attach fromAction(issueMenuTrigger, () => ({
       onopen: (x, y, node) => onmenu?.(c.number, x, y, node),
     }))}
   >
     <span class="node-line">
-      <span class="dot" aria-hidden="true"></span>
+      <EpicToneGlyph {tone} />
       <span class="num">#{c.number}</span>
-      <span class="state">{stateLabel(c.state)}</span>
+      <span class="state" style:color={EPIC_TONE_INK[tone]}>
+        {epicToneLabel(c, epic.children, sessionInfo)}
+      </span>
     </span>
     <span class="node-title">{c.title}</span>
   </button>
@@ -104,14 +155,23 @@
     <!-- Measured here: the head always renders and spans the content box (padding excluded). -->
     <div class="flow-head" bind:clientWidth={width}>
       <span class="caption">{m.epicflow_title()}</span>
-      <span class="count">{m.epicflow_merged({ merged: count.merged, total: count.total })}</span>
       <ul class="legend" aria-label={m.epicflow_legend()}>
-        {#each LEGEND as item (item.tone)}
-          <li class="tone-{item.tone}">
-            <span class="dot" aria-hidden="true"></span>{item.label()}
+        {#each legend as g (g.tone)}
+          <li class={{ none: g.count === 0 }} data-tone={g.tone}>
+            <EpicToneGlyph tone={g.tone} />
+            <span><b>{g.count}</b> {LEGEND[g.tone]()}</span>
           </li>
         {/each}
       </ul>
+    </div>
+    <div class="share" aria-hidden="true">
+      {#each groups.filter((g) => g.count > 0) as g (g.tone)}
+        <span
+          class={{ hollow: g.tone === "next" }}
+          style:--hue={EPIC_TONE_HUE[g.tone]}
+          style:flex-grow={g.count}
+        ></span>
+      {/each}
     </div>
 
     {#if noDeps}
@@ -148,8 +208,8 @@
             height={layout.height}
             style:top="{LABEL_HEIGHT}px"
           >
-            {#each layout.edges as e (`${e.from}-${e.to}`)}
-              <path d={edgePath(e)} />
+            {#each edges as e (`${e.from}-${e.to}`)}
+              <path class={{ strong: e.strong }} style:stroke={e.stroke} d={edgePath(e)} />
             {/each}
           </svg>
           {#each layout.stages as s (s.index)}
@@ -200,9 +260,9 @@
 
   .flow-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 6px 12px;
+    gap: 6px 16px;
   }
 
   .caption {
@@ -212,20 +272,15 @@
     text-transform: uppercase;
   }
 
-  .count {
-    color: var(--color-muted);
-    font-size: var(--fs-micro);
-  }
-
   .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 10px;
-    margin: 0 0 0 auto;
+    gap: 4px 14px;
+    margin: 0;
     padding: 0;
     list-style: none;
-    color: var(--color-faint);
-    font-size: var(--fs-micro);
+    color: var(--color-muted);
+    font-size: var(--fs-meta);
   }
   .legend li {
     display: inline-flex;
@@ -233,27 +288,29 @@
     gap: 4px;
   }
 
-  /* ── status dot / ring ──────────────────────────────────────────────────
-     Semantic accents (ui-design-system rule 4): green = ready to start, amber = in flight
-     (running or in review), slate = merged; waiting is a hollow muted ring. */
-  .dot {
-    flex-shrink: 0;
-    width: 7px;
-    height: 7px;
-    border: 1px solid transparent;
-    border-radius: 50%;
+  .legend b {
+    color: var(--color-ink-bright);
+    font-weight: 600;
   }
-  .tone-ready .dot {
-    background: var(--color-green);
+  .legend .none,
+  .legend .none b {
+    color: var(--color-muted);
+    font-weight: 400;
   }
-  .tone-active .dot {
-    background: var(--status-running);
+
+  /* The epic's makeup at a glance: one segment per tone, as wide as its share. */
+  .share {
+    display: flex;
+    gap: 2px;
+    height: 6px;
   }
-  .tone-waiting .dot {
-    border-color: var(--color-muted);
+  .share span {
+    flex: 1 1 0;
+    background: var(--hue);
   }
-  .tone-merged .dot {
-    background: var(--status-done);
+  .share span.hollow {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--hue);
   }
 
   /* ── diagram ─────────────────────────────────────────────────────────── */
@@ -274,8 +331,10 @@
   }
   .edges path {
     fill: none;
-    stroke: var(--color-line-bright);
     stroke-width: 1;
+  }
+  .edges path.strong {
+    stroke-width: 1.5;
   }
 
   .stage-label {
@@ -315,18 +374,28 @@
     text-align: left;
     cursor: pointer;
   }
-  .node.tone-ready {
-    border-left-color: var(--color-green);
+  .node.tone-ready,
+  .node.tone-running,
+  .node.tone-review,
+  .node.tone-stuck {
+    background: color-mix(in srgb, var(--hue) 12%, var(--color-inset));
+    border-color: var(--hue);
+    border-left-width: 4px;
+    padding-left: 5px;
+    color: var(--color-ink-bright);
   }
-  .node.tone-active {
-    border-left-color: var(--status-running);
+  .node.tone-next {
+    border: 1px dashed var(--hue);
+    padding-left: 8px;
   }
   .node.tone-merged {
+    border-color: color-mix(in srgb, var(--hue) 45%, var(--color-inset));
+    border-left-color: var(--hue);
     color: var(--color-muted);
   }
-  /* Agent at work: the left edge glows and the dot breathes, slow enough to stay in the
+  /* Agent at work: the left edge glows and the glyph breathes, slow enough to stay in the
      background. The glow is decoration (reduced motion leaves it standing at its resting
-     opacity); the dot is functional status motion like the other working dots (app.css). */
+     opacity); the glyph is functional status motion like the other working dots (app.css). */
   .node.working {
     position: relative;
     isolation: isolate;
@@ -338,14 +407,14 @@
     z-index: -1;
     background: linear-gradient(
       90deg,
-      color-mix(in srgb, var(--status-running) 22%, transparent),
+      color-mix(in srgb, var(--hue) 22%, transparent),
       transparent 55%
     );
     opacity: 0.6;
     pointer-events: none;
     animation: dot-pulse 3.2s ease-in-out infinite;
   }
-  .node.working .dot {
+  .node.working :global(.tone-glyph) {
     animation: dot-pulse 3.2s ease-in-out infinite !important;
   }
   .node:hover {
@@ -368,11 +437,8 @@
   }
   .state {
     overflow: hidden;
-    color: var(--color-faint);
     font-size: var(--fs-micro);
-    letter-spacing: 0.08em;
     text-overflow: ellipsis;
-    text-transform: uppercase;
     white-space: nowrap;
   }
   .node-title {

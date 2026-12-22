@@ -65,7 +65,6 @@ describe("EpicFlowGraph", () => {
     const third = group(m.epicflow_stage_parallel({ stage: 3 }));
     expect(third.getByRole("button").all()).toHaveLength(4);
     await expect.element(page.getByText(/stage 3/)).toBeInTheDocument();
-    await expect.element(page.getByText(m.epicflow_merged({ merged: 1, total: 7 }))).toBeVisible();
     expect(document.querySelectorAll(".edges path")).toHaveLength(6);
   });
 
@@ -73,21 +72,42 @@ describe("EpicFlowGraph", () => {
     const onselect = vi.fn();
     render(EpicFlowGraph, { epic: epic(EXAMPLE), onselect });
 
-    await page.getByRole("button", { name: /#155/ }).click();
+    await page.getByRole("button", { name: /^#155/ }).click();
     expect(onselect).toHaveBeenCalledWith(155);
   });
 
-  it("shows the four legend groups", async () => {
+  it("counts each status in the legend: 0 ready stays, other empty ones are left out", async () => {
     render(EpicFlowGraph, { epic: epic(EXAMPLE) });
     const legend = page.getByRole("list", { name: m.epicflow_legend() });
     for (const label of [
-      m.epicflow_legend_ready(),
-      m.epicflow_legend_active(),
-      m.epicflow_legend_waiting(),
-      m.epicflow_legend_merged(),
+      `1 ${m.epicflow_legend_merged()}`,
+      `1 ${m.epicflow_legend_in_progress()}`,
+      `0 ${m.epicflow_legend_ready()}`,
+      `4 ${m.epicflow_legend_next()}`,
+      `1 ${m.epic_state_blocked()}`,
     ]) {
       await expect.element(legend.getByText(label, { exact: true })).toBeVisible();
     }
+    expect(legend.getByRole("listitem").all()).toHaveLength(5);
+  });
+
+  it("names the open blockers and tells done, running, next and blocked apart", async () => {
+    render(EpicFlowGraph, { epic: epic(EXAMPLE) });
+    const hue = (n: number) =>
+      getComputedStyle(
+        page
+          .getByRole("button", { name: new RegExp(`^#${n}`) })
+          .element()
+          .querySelector(".state")!,
+      ).color;
+    const named = (n: number, on: number) =>
+      page.getByRole("button", {
+        name: `#${n} ${m.epic_state_waits_on({ deps: `#${on}` })} Task ${n}`,
+      });
+
+    await expect.element(named(155, 153)).toHaveClass("tone-next");
+    await expect.element(named(156, 155)).toHaveClass("tone-waiting");
+    expect(new Set([hue(152), hue(153), hue(156)]).size).toBe(3);
   });
 
   it("without dependency edges renders a list with a hint instead of stages", async () => {

@@ -1223,7 +1223,6 @@
   "epic_mode_auto": "Auto",
   "epic_mode_attended": "Attended",
   "epic_approve_next": "Approve next",
-  "epic_blocked_on": "blocked on {deps}",
   "epic_warnings": "{count} warning(s)",
   "epic_warn_no_deps": "No dependencies declared — all {count} children will run in parallel. Add blocked-by links or an `epic-dag` block to enforce a build order.",
   "epic_hold_blocked": "Held — {desig} needs you; new starts paused.",
@@ -10256,7 +10255,7 @@
   "herdflow_stage_building": "Building",
   "herdflow_stage_ci": "CI",
   "herdflow_stage_review": "Review",
-  "herdflow_stage_ready": "Ready",
+  "herdflow_stage_ready": "Ready to merge",
   "herdflow_stage_merging": "Merging",
   "herdflow_stage_shipped": "Shipped",
   "herdflow_stage_shelved": "Shelved",
@@ -10562,5 +10561,13 @@
   "statsimport_metric_task_reviews": "Reviews per task",
   "statsimport_metric_delivery_facts": "Merges and CI",
   "feat_stats_import_title": "Recover older daily stats",
-  "feat_stats_import_body": "If your backups reach further back than your daily stats, Shepherd now offers to add the missing days: under Settings → Workspace, and in the Shepherd Wrapped prompt. You see a preview first, say which repos were renamed, and nothing is saved until you import."
+  "feat_stats_import_body": "If your backups reach further back than your daily stats, Shepherd now offers to add the missing days: under Settings → Workspace, and in the Shepherd Wrapped prompt. You see a preview first, say which repos were renamed, and nothing is saved until you import.",
+  "epic_state_needs_you": "needs you",
+  "epic_state_waits_on": "waits on {deps}",
+  "epic_run_next_upcoming": "starts once {deps} is merged",
+  "epicflow_legend_in_progress": "in progress",
+  "epicflow_legend_stuck": "need you",
+  "epicflow_legend_next": "next up",
+  "feat_epic_status_colors_title": "Epics: every task's status at a glance",
+  "feat_epic_status_colors_body": "An epic's tasks now show their status by color and symbol, the same in the list, the flow and the task list: ready, running, in review, needs you, next up, blocked and merged. A blocked task names the tasks it still waits on, and the legend counts each group. The colors match the Herd flow, where merging and shipped are now dimmed greens and “Ready” is called “Ready to merge”."
 }

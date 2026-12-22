@@ -47,16 +47,17 @@ export function stageHint(c: FlowColumn): string {
   }
 }
 
-/** Each station's hue (tokens only): Planning slate, Building data-1, CI data-3, Review data-2,
- *  Ready amber, Merging green, Shipped a darker green, Shelved faint. */
+/** Each station's hue (tokens only): Planning slate, Building data-1, CI data-3, Review violet,
+ *  Ready amber, Merging and Shipped dimmed greens, Shelved faint. Review, Merging and Shipped are
+ *  the shared --status-* tokens an epic's children use too (epic-tone.ts). */
 export const STAGE_HUE: Record<FlowColumn, string> = {
   planning: "var(--color-slate)",
   building: "var(--color-data-1)",
   ci: "var(--color-data-3)",
-  review: "var(--color-data-2)",
+  review: "var(--status-review)",
   ready: "var(--color-amber)",
-  merging: "var(--color-green)",
-  shipped: "color-mix(in srgb, var(--color-green) 55%, var(--color-panel))",
+  merging: "var(--status-merging)",
+  shipped: "var(--status-merged)",
   shelved: "var(--color-faint)",
 };
 

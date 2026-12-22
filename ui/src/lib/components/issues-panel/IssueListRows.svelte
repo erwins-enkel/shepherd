@@ -14,26 +14,15 @@
   import { dataSlot } from "#lib/data-slot.js";
   import { getLocale } from "#lib/i18n.js";
   import { clock } from "#lib/now.svelte.js";
-  import {
-    chipFor,
-    epicRole,
-    queuePosition,
-    runOrder,
-    slotHeldBy,
-    stateLabel,
-    waitingForSlot,
-  } from "../epic-panel";
+  import { epicRole, queuePosition, runOrder, slotHeldBy, waitingForSlot } from "../epic-panel";
   import {
     ACTIVE_LABEL,
     activate,
     epicRunLayout,
     lastChange,
-    stripEpicPrefix,
     type IssueListRow,
   } from "../issues-panel";
-  import MachineBadge from "../MachineBadge.svelte";
-  import { childJumpSession } from "../epic-child";
-  import SessionJumpChip from "./SessionJumpChip.svelte";
+  import EpicChildRowBody from "./EpicChildRowBody.svelte";
   import { issueMenuTrigger } from "../issue-menu-trigger";
   import EpicHeaderRow from "./EpicHeaderRow.svelte";
 
@@ -165,6 +154,7 @@
       {mobile}
       {onopensession}
       {onopenautomation}
+      {sessionInfo}
       onmenu={(x, y, node) => onepicmenu?.(row.issue, x, y, node)}
       expanded={row.expanded}
       selected={row.key === selectedKey}
@@ -175,9 +165,6 @@
   {:else if row.kind === "loading"}
     <div class="child-row loading" role="presentation">{m.common_loading()}</div>
   {:else if row.kind === "child"}
-    {const tone = $derived(chipFor(row.child.state).tone)}
-    {const slot = $derived(slotHeldBy(runSummary, row.child.number))}
-    {const jump = $derived(childJumpSession(row.child, sessionInfo))}
     <div
       class={["child-row", { selected: row.key === selectedKey }]}
       id={`issue-opt-${row.key}`}
@@ -190,31 +177,15 @@
         onopen: (x, y, node) => onchildmenu?.(row.parent, row.child.number, x, y, node),
       }))}
     >
-      <span
-        class="dot dot-{tone}"
-        role="img"
-        aria-label={stateLabel(row.child.state)}
-        title={stateLabel(row.child.state)}
-      ></span>
-      <span class="child-body">
-        <span class="child-line">
-          <span class="num">#{row.child.number}</span>
-          <span class="title">{stripEpicPrefix(row.child.title, row.parent)}</span>
-          {#if row.child.elsewhere}<MachineBadge host={row.child.elsewhere.host} />{/if}
-          <!-- The task ID jumps into the session. tabindex -1: the list container owns focus;
-               the keyboard path is the detail's open button. On a phone a tap opens that detail,
-               so the ID stays plain text there rather than a tiny tap target. -->
-          {#if jump && onopensession && !mobile}
-            {const id = $derived(jump.id)}
-            <SessionJumpChip session={jump} tabindex={-1} onopen={() => onopensession(id)} />
-          {:else if jump}
-            <span class="desig">{jump.desig}</span>
-          {/if}
-        </span>
-        {#if slot}
-          <span class="status">{m.epic_slot_held({ index: slot.index, max: slot.max })}</span>
-        {/if}
-      </span>
+      <EpicChildRowBody
+        child={row.child}
+        parent={row.parent}
+        siblings={epicFor(row.parent)?.children ?? []}
+        slot={slotHeldBy(runSummary, row.child.number)}
+        {mobile}
+        {sessionInfo}
+        {onopensession}
+      />
     </div>
   {:else}
     {const issue = $derived(row.issue)}
@@ -312,69 +283,14 @@
     border-radius: 50%;
     background: var(--color-muted);
   }
-  /* Beside the first text line of a child row (which may wrap below it). */
-  .child-row > .dot {
-    margin-top: 0.45em;
-  }
-  .dot-done {
-    background: var(--status-done);
-  }
-  .dot-review {
-    background: var(--color-blue);
-  }
   .dot-running {
     background: var(--status-running);
   }
-  .dot-ready {
-    background: var(--color-green);
-  }
-  .dot-muted {
-    background: var(--color-faint);
-  }
-
-  .num {
-    font-family: var(--font-mono);
-    flex: none;
-    color: var(--color-muted);
-    font-size: var(--fs-micro);
-  }
-
   /* Titles wrap in full — the list column is narrow and a cut title can't be told apart from
      its neighbour; long unbroken names (branches, paths) break instead of overflowing. */
   .title {
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-
-  .child-body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-  }
-  .child-line {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    min-width: 0;
-  }
-  .child-line .title {
-    flex: 1;
-  }
-
-  .desig {
-    font-family: var(--font-mono);
-    color: var(--color-faint);
-    font-size: var(--fs-micro);
-    white-space: nowrap;
-  }
-
-  /* "hält Platz i/m" (#2620) under the title: neutral — the dot beside the number carries the
-     state color. */
-  .status {
-    color: var(--color-faint);
-    font-size: var(--fs-micro);
   }
 
   .section-heading {
@@ -497,7 +413,7 @@
     font-size: var(--fs-micro);
     overflow-wrap: anywhere;
   }
-  /* Running marker in the meta line: the child rows' dot, set inline. */
+  /* Running marker in the meta line: a dot, set inline. */
   .meta .dot {
     display: inline-block;
     margin-right: 5px;

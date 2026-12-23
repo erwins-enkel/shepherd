@@ -54,7 +54,7 @@
   const view = $derived(settingsView(plugin.ui));
   const header = $derived(removed ? undefined : view?.header);
   const status = $derived(header?.status);
-  const repository = $derived(plugin.repository ? firstSafeHttpUrl(plugin.repository) : null);
+  const linked = $derived(firstSafeHttpUrl(plugin.repository) !== null);
 
   let switching = $state(false);
 
@@ -137,12 +137,12 @@
   <details>
     <summary>{m.plugins_details()}</summary>
     <div class="dbody">
-      {#if repository || folder}
+      {#if linked || folder}
         <div class="line">
-          {#if repository}
+          {#if linked}
             <a
               class="plugin-repo-link"
-              href={repository}
+              href={firstSafeHttpUrl(plugin.repository) ?? undefined}
               target="_blank"
               rel="external noreferrer noopener"
             >
@@ -178,6 +178,7 @@
   class="page"
   id={`settings-plugin-page-${plugin.id}`}
   aria-label={plugin.name}
+  tabindex="-1"
   hidden={!active}
 >
   {#if active}{@render head()}{@render notes()}{/if}
@@ -193,6 +194,10 @@
 </section>
 
 <style>
+  /* Focused by script when opened from the overview; not a control, so no ring. */
+  .page:focus {
+    outline: none;
+  }
   .page:not([hidden]) {
     display: flex;
     flex-direction: column;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { MediaQuery } from "svelte/reactivity";
-  import { tick, type Snippet } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import type {
     SettingsChildNav,
     SettingsSectionId,
@@ -81,9 +81,13 @@
   const entryKey = (e: Entry) => `${e.section.id}/${e.child?.id ?? ""}`;
   const showList = $derived(mobile.current && mobileList);
 
-  // However the page changed (rail, overview row, back), show it where it was left.
+  // However the page changed (rail, overview row, back), show it where it was left. Only on a
+  // change: on open, a deep link may already have scrolled its target into view.
+  let shownKey = untrack(() => pageKey);
   $effect(() => {
     const key = pageKey;
+    if (key === shownKey) return;
+    shownKey = key;
     if (paneEl) paneEl.scrollTop = scrollPos[key] ?? 0;
   });
 

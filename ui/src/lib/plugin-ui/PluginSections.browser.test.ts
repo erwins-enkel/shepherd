@@ -79,6 +79,15 @@ describe("sections", () => {
     expect(document.activeElement).toBe(tab(container, "TWO"));
   });
 
+  it("a single section is a headed block, not a lone tab", async () => {
+    const { container } = await render(PluginUIRoot, {
+      pluginId: "p",
+      node: root(section("only", [])),
+    });
+    expect(container.querySelector("[role=tab]")).toBeNull();
+    expect(container.querySelector("h4")?.textContent).toBe("ONLY");
+  });
+
   it("a nested section renders as a headed block, not a tab", async () => {
     const node = root({ type: "stack", children: [section("deep", [])] });
     const { container } = await render(PluginUIRoot, { pluginId: "p", node });

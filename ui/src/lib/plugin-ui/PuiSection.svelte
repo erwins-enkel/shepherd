@@ -1,6 +1,6 @@
 <script lang="ts">
-  // `section` node anywhere but directly under the root, where PluginSections renders tabs:
-  // a headed block. The label is verbatim plugin DATA (never i18n).
+  // `section` node that isn't a tab (PluginSections renders two or more directly under the root
+  // as tabs): a headed block. The label is verbatim plugin DATA (never i18n).
   import type { PluginUINode } from "#lib/types.js";
   // Same intentional recursion as PuiStack.
   // fallow-ignore-next-line circular-dependency

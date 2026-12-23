@@ -2,7 +2,7 @@
   import type { SettingsNavState } from "#lib/settings-search.js";
 
   // A plugin's state mark. Shape carries it as well as color: filled = on, ring = off,
-  // square = something is wrong. Decorative on its own, so pair it with the state in words.
+  // triangle = timed out, square = errored. Decorative on its own, so pair it with the state in words.
   let { state }: { state: SettingsNavState | null } = $props();
 </script>
 
@@ -25,6 +25,7 @@
   .warn {
     background: var(--status-warn);
     border-radius: 0;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
   }
   .error {
     background: var(--color-red);

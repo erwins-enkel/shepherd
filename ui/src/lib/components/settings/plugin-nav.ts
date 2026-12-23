@@ -37,7 +37,13 @@ function nodeLabels(node: PluginUINode): string[] {
 }
 
 function searchRows(name: string, view: PluginUIView | null): string[][] {
-  const labels = view ? nodeLabels(view.root) : [];
+  const action = view?.header?.action;
+  const labels = view
+    ? [
+        ...(action ? nodeLabels({ type: "action-button", props: action }) : []),
+        ...nodeLabels(view.root),
+      ]
+    : [];
   return [[name], ...labels.map((l) => [l])];
 }
 

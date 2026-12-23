@@ -1,6 +1,6 @@
 <script lang="ts">
   import { firstSafeHttpUrl } from "#lib/url.js";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { m } from "#lib/paraglide/messages.js";
   import HighlightText from "./HighlightText.svelte";
   import {
@@ -328,6 +328,14 @@
     restartOpen = true;
   }
 
+  /** The overview row that had focus goes away with the overview, so hand focus to the page:
+   *  outside the dialog, Escape would no longer close it. */
+  async function openPage(id: string) {
+    onopen?.(id);
+    await tick();
+    document.getElementById(`settings-plugin-page-${id}`)?.focus({ preventScroll: true });
+  }
+
   async function runInstall(u: string) {
     installing = true;
     installError = null;
@@ -469,7 +477,7 @@
       update={cardUpdate(info.id)}
       checked={cardChecked(info.id)}
       {query}
-      onopen={() => onopen?.(info.id)}
+      onopen={() => openPage(info.id)}
       onupdate={() => runUpdate(info.id)}
     />
   {/each}

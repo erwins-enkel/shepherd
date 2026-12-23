@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
+import { tick } from "svelte";
 import "../../app.css";
 import type { Settings as SettingsPayload, DiagnosticCheck } from "#lib/types.js";
 import { m } from "#lib/paraglide/messages.js";
@@ -1064,6 +1065,30 @@ describe("Settings plugin pages", () => {
     expect(input.getBoundingClientRect().top).toBeGreaterThanOrEqual(
       header.getBoundingClientRect().bottom,
     );
+  });
+
+  it("opening a plugin from the overview keeps focus in the dialog, so Escape closes it", async () => {
+    await page.viewport(1280, 900);
+    const onclose = vi.fn();
+    render(Settings, { initialTab: "plugins", plugins: two, onclose, onsaved: noop });
+    await page.getByRole("button", { name: /Beta/ }).click();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(document.getElementById("settings-plugin-page-beta")),
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(onclose).toHaveBeenCalledOnce();
+  });
+
+  it("a deep link that scrolls inside its section keeps that position", async () => {
+    await page.viewport(1280, 500);
+    render(Settings, {
+      initialTab: "session",
+      focusCredits: true,
+      onclose: noop,
+      onsaved: noop,
+    });
+    await tick();
+    expect(document.querySelector(".pbody")!.scrollTop).toBeGreaterThan(0);
   });
 
   it("search finds a plugin by the label of one of its fields", async () => {

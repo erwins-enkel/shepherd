@@ -2039,7 +2039,12 @@ test("postgres (#4232): defaults, patch merges + persists + re-applies, bad inpu
       reset: async () => ({ status: "starting" }),
       sessionStatus: async () => ({ server: "off", database: "none" }),
       promote: async () => ({ template: "t" }),
-      settings: () => ({ enabled: false, port: 54318, idleMinutes: 15, image: "postgres:18" }),
+      settings: () => ({
+        enabled: false,
+        port: 54318,
+        idleMinutes: 15,
+        image: "pgvector/pgvector:pg18-trixie",
+      }),
     },
   });
   const get = async () => await (await app.fetch(new Request("http://x/api/settings"))).json();
@@ -2047,11 +2052,16 @@ test("postgres (#4232): defaults, patch merges + persists + re-applies, bad inpu
     enabled: false,
     port: 54318,
     idleMinutes: 15,
-    image: "postgres:18",
+    image: "pgvector/pgvector:pg18-trixie",
   });
   const ok = await patch(app, { postgres: { enabled: true, idleMinutes: 5 } });
   expect(ok.status).toBe(200);
-  const want = { enabled: true, port: 54318, idleMinutes: 5, image: "postgres:18" };
+  const want = {
+    enabled: true,
+    port: 54318,
+    idleMinutes: 5,
+    image: "pgvector/pgvector:pg18-trixie",
+  };
   expect(await ok.json()).toEqual({ postgres: want });
   expect(JSON.parse(store.getSetting("postgres")!)).toEqual(want);
   expect(applied).toBe(1);

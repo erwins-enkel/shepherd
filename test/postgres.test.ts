@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { PostgresService, PostgresError, type DockerRun } from "../src/postgres";
 import {
   ADMIN_PGOPTIONS,
+  DEFAULT_POSTGRES_SETTINGS,
+  TRUST_PGVECTOR_SH,
   GUARD_SQL,
   GUARD_SWEEP_DBS_SQL,
   POSTGRES_SETTING,
@@ -19,6 +21,7 @@ import {
 } from "../src/postgres-core";
 import { SessionStore } from "../src/store";
 
+const IMAGE = DEFAULT_POSTGRES_SETTINGS.image;
 const S1 = "11111111-1111-4111-8111-111111111111";
 const S2 = "22222222-2222-4222-8222-222222222222";
 
@@ -32,6 +35,8 @@ class FakeDocker {
   imagePresent = true;
   dockerDown = false;
   failRun = false;
+  failPull = false;
+  failTrust = false;
   failAdopt = false;
   failRoleOnce = false;
   failPromote = false;
@@ -57,6 +62,7 @@ class FakeDocker {
       return "sha256:x\n";
     }
     if (cmd === "pull") {
+      if (this.failPull) throw new Error("pull failed");
       this.imagePresent = true;
       return "";
     }
@@ -67,7 +73,7 @@ class FakeDocker {
       this.exists = this.running = false;
       return "";
     }
-    if (cmd === "exec" && args[sub === "-i" ? 4 : 1] !== this.name)
+    if (cmd === "exec" && args[sub === "-i" ? 4 : sub === "-u" ? 3 : 1] !== this.name)
       throw new Error(`exec on unknown container: ${args.join(" ")}`);
     if (cmd === "exec" && sub === "-i") {
       const d = args[args.indexOf("-d") + 1]!;
@@ -76,6 +82,7 @@ class FakeDocker {
     }
     if (cmd === "exec") {
       if (!this.running || !this.ready) throw new Error("not ready");
+      if (this.failTrust && args.includes(TRUST_PGVECTOR_SH)) throw new Error("read-only");
       return "";
     }
     throw new Error(`unexpected docker ${args.join(" ")}`);
@@ -197,7 +204,7 @@ describe("ensureRunning", () => {
         "shepherd-postgres-18:/var/lib/postgresql",
       ]),
     );
-    expect(run.at(-1)).toBe("postgres:18");
+    expect(run.at(-1)).toBe(IMAGE);
     const envFile = run[run.indexOf("--env-file") + 1]!;
     expect(statSync(envFile).mode & 0o777).toBe(0o600);
     expect(statSync(join(dir, "pg")).mode & 0o777).toBe(0o700);
@@ -249,14 +256,14 @@ describe("ensureRunning", () => {
   });
 
   it("starts a stopped container instead of recreating it", async () => {
-    Object.assign(docker, { exists: true, running: false, image: "postgres:18", port: "54318" });
+    Object.assign(docker, { exists: true, running: false, image: IMAGE, port: "54318" });
     await svc().ensureRunning();
     expect(docker.count("start")).toBe(1);
     expect(docker.count("run")).toBe(0);
   });
 
   it("recreates on settings drift, keeping the volume", async () => {
-    Object.assign(docker, { exists: true, running: true, image: "postgres:18", port: "5999" });
+    Object.assign(docker, { exists: true, running: true, image: IMAGE, port: "5999" });
     await svc().ensureRunning();
     expect(docker.calls.find((c) => c.args[0] === "rm")!.args).toEqual([
       "rm",
@@ -264,6 +271,35 @@ describe("ensureRunning", () => {
       "shepherd-postgres-18",
     ]);
     expect(docker.count("run")).toBe(1);
+  });
+
+  it("pulls a changed image before removing the old container", async () => {
+    Object.assign(docker, { exists: true, running: true, image: "postgres:18", port: "54318" });
+    docker.imagePresent = false;
+    docker.failPull = true;
+    await expect(svc().ensureRunning()).rejects.toMatchObject({ code: "start-failed" });
+    expect(docker.count("rm")).toBe(0);
+    expect(docker.running).toBe(true);
+    docker.failPull = false;
+    await svc().ensureRunning();
+    const cmds = docker.calls.map((c) => c.args[0]);
+    expect(cmds.indexOf("rm")).toBeGreaterThan(cmds.lastIndexOf("pull"));
+    expect(docker.image).toBe(IMAGE);
+  });
+
+  it("marks pgvector trusted on create and restart; a failure doesn't fail the start", async () => {
+    const trusts = () => docker.calls.filter((c) => c.args.includes(TRUST_PGVECTOR_SH));
+    await svc().ensureRunning();
+    expect(trusts().map((c) => c.args)).toEqual([
+      ["exec", "-u", "root", docker.name, "sh", "-c", TRUST_PGVECTOR_SH],
+    ]);
+    docker.running = false;
+    await svc().ensureRunning();
+    expect(trusts()).toHaveLength(2);
+    docker.failTrust = true;
+    const logs: string[] = [];
+    await svc({ log: (m) => logs.push(m) }).ensureRunning();
+    expect(logs).toContain("marking pgvector trusted failed: read-only");
   });
 
   it("is disabled-aware and reports docker/start failures", async () => {

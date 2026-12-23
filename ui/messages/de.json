@@ -9588,7 +9588,7 @@
   "postgres_settings_idle": "Leerlauf-Minuten",
   "postgres_settings_idle_hint": "Den Server nach so vielen Minuten ohne Client-Verbindungen stoppen.",
   "postgres_settings_image": "Image",
-  "postgres_settings_image_hint": "Docker-Image, auf eine Major-Version festgelegt. Wird bei der ersten Nutzung geladen; eine Änderung erstellt den Container bei der nächsten Nutzung neu.",
+  "postgres_settings_image_hint": "Docker-Image, auf eine Major-Version festgelegt. Der Standard enthält pgvector. Wird bei der ersten Nutzung geladen; eine Änderung erstellt den Container bei der nächsten Nutzung neu.",
   "postgres_settings_save_failed": "Die Postgres-Einstellungen konnten nicht gespeichert werden.",
   "diagnostics_label_postgres": "Postgres bei Bedarf",
   "diagnostics_hint_postgres_docker": "Docker ist nicht erreichbar, daher bekommen Agenten keine Datenbank. Prüfe, ob Docker für diesen Benutzer läuft.",
@@ -10382,5 +10382,7 @@
   "plugins_page_removed": "Dieses Plugin wurde deinstalliert. Es läuft weiter, bis du Shepherd neu startest.",
   "plugins_page_no_settings": "Dieses Plugin hat hier keine Einstellungen.",
   "feat_plugin_pages_title": "Eine Seite für jedes Plugin",
-  "feat_plugin_pages_body": "Die Einstellungen führen jedes Plugin unter Plugins mit Namen auf, so ist jedes nur einen Klick entfernt. Die Suche in den Einstellungen findet ein Plugin auch über die Namen seiner Felder. CI Watch, Security Watch und Sentry sind jetzt gleich aufgebaut: ein Schalter, der sofort gilt, daneben die letzte Prüfung, dazu Tabs für Repositories, Abgelehntes und Einstellungen. Sie folgen der Sprache der App."
+  "feat_plugin_pages_body": "Die Einstellungen führen jedes Plugin unter Plugins mit Namen auf, so ist jedes nur einen Klick entfernt. Die Suche in den Einstellungen findet ein Plugin auch über die Namen seiner Felder. CI Watch, Security Watch und Sentry sind jetzt gleich aufgebaut: ein Schalter, der sofort gilt, daneben die letzte Prüfung, dazu Tabs für Repositories, Abgelehntes und Einstellungen. Sie folgen der Sprache der App.",
+  "feat_postgres_pgvector_title": "pgvector in Shepherds Postgres",
+  "feat_postgres_pgvector_body": "Shepherds Postgres auf Anfrage enthält jetzt pgvector. Migrationen mit CREATE EXTENSION vector laufen damit in jeder Session. Nutzt du das Standard-Image, wechselt Shepherd bei der nächsten Datenbankanfrage auf das neue: Deine Daten bleiben erhalten, offene Verbindungen brechen einmal ab. Ein eigenes Image bleibt, wie es ist."
 }

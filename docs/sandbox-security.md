@@ -342,7 +342,8 @@ repo-scoped tokens get 403, and values are never returned.
 
 ## On-demand Postgres (#4232)
 
-Shepherd runs one shared `postgres:18` container (`src/postgres.ts`) for repos with
+Shepherd runs one shared Postgres 18 container (`pgvector/pgvector:pg18-trixie` by default,
+`src/postgres.ts`) for repos with
 `postgresMode: on-request` or `auto`. Agents never touch Docker: the `postgres_request` MCP
 tool (or, for `auto`, the spawn itself) asks the server, which applies a fixed image, label and
 port template — no agent-controlled mounts, privileges or images.
@@ -429,6 +430,14 @@ database, or hands one to an already-adopted role, exposes it to other
 database owned by a role that a session-created role in turn created is never
 reclaimed. Reaching it needs the session to grant `CREATEROLE` to its own
 role.
+
+**pgvector is marked trusted.** Upstream ships `vector.control` without `trusted`, so only a
+superuser could install it. At every start Shepherd appends `trusted = true` to that one file
+(`TRUST_PGVECTOR_SH`, as root in the container; a no-op when the image has no pgvector). Any
+session can then `CREATE EXTENSION vector` or update it in a database it owns, and Postgres runs
+the extension's own script as the bootstrap superuser. That is accepted: the script comes from the
+image, not from the session, but a flaw in it (the CVE-2022-2625 class) would be reachable from
+every session. All other extensions keep their upstream trust setting.
 
 **App roles (`CREATEROLE`).** Session roles hold `CREATEROLE` so migrations can
 create roles (e.g. a non-owner RLS role). Postgres 16+ limits that to roles the

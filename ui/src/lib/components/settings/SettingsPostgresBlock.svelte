@@ -117,7 +117,7 @@
       description={m.postgres_settings_image_hint()}
       {query}
     >
-      {#snippet control()}<input
+      {#snippet below()}<input
           class="set-num image"
           type="text"
           spellcheck="false"
@@ -153,6 +153,7 @@
     overflow-wrap: anywhere;
   }
   .image {
-    width: 12em;
+    width: 24em;
+    max-width: 100%;
   }
 </style>

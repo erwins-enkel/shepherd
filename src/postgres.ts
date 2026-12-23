@@ -1,4 +1,4 @@
-// On-demand Postgres (#4232): one Shepherd-managed `postgres:18` container shared by every repo,
+// On-demand Postgres (#4232): one Shepherd-managed Postgres 18 container shared by every repo,
 // started when a session asks for a database and stopped once nobody is connected. Each session
 // gets its own clone of its repo's template DB plus a login role (see src/postgres-core.ts).
 //
@@ -28,6 +28,7 @@ import {
   POSTGRES_LABEL_MANAGED,
   POSTGRES_LABEL_PORT,
   POSTGRES_SETTING,
+  TRUST_PGVECTOR_SH,
   adoptScript,
   baseScript,
   cloneScript,
@@ -280,11 +281,13 @@ export class PostgresService {
     );
   }
 
+  private async pullIfMissing(image: string): Promise<void> {
+    if (await this.imagePresent(image)) return;
+    this.log(`pulling ${image}`);
+    await this.docker(["pull", "--quiet", image], { timeoutMs: PULL_MS });
+  }
+
   private async create(s: PostgresSettings): Promise<void> {
-    if (!(await this.imagePresent(s.image))) {
-      this.log(`pulling ${s.image}`);
-      await this.docker(["pull", "--quiet", s.image], { timeoutMs: PULL_MS });
-    }
     const { envFile } = await this.loadSecrets();
     await this.docker(
       [
@@ -349,18 +352,22 @@ export class PostgresService {
     let c = await this.inspect().catch((e: unknown) => {
       throw new PostgresError("docker", `Docker unreachable: ${(e as Error).message}`);
     });
-    if (c && this.drifted(c, s)) {
-      this.log("settings changed; recreating the container (data volume kept)");
-      await this.docker(["rm", "-f", this.container], { timeoutMs: STOP_MS });
-      c = null;
-    }
     try {
+      const drifted = c !== null && this.drifted(c, s);
+      // Before the old container goes: a failed pull must not take a working server down.
+      if (!c || drifted) await this.pullIfMissing(s.image);
+      if (drifted) {
+        this.log("settings changed; recreating the container (data volume kept)");
+        await this.docker(["rm", "-f", this.container], { timeoutMs: STOP_MS });
+        c = null;
+      }
       if (!c) await this.create(s);
       else if (!c.running) await this.docker(["start", this.container], { timeoutMs: RUN_MS });
     } catch (e) {
       throw new PostgresError("start-failed", `Could not start Postgres: ${(e as Error).message}`);
     }
     await this.waitReady();
+    await this.trustPgvector();
     await this.admin(() => this.psql(HARDEN_SQL));
     if (!this.guardSwept) {
       await this.admin(() => this.sweepGuards());
@@ -369,6 +376,14 @@ export class PostgresService {
     this.lastBusyAt = this.now();
     this.armIdle();
     await this.drainDropping();
+  }
+
+  /** Let session roles install pgvector (`TRUST_PGVECTOR_SH`). Never fails the start: without it the
+   *  server still works, and Postgres refuses `CREATE EXTENSION vector` with its own error. */
+  private async trustPgvector(): Promise<void> {
+    await this.docker(["exec", "-u", "root", this.container, "sh", "-c", TRUST_PGVECTOR_SH], {
+      timeoutMs: PROBE_MS,
+    }).catch((e: unknown) => this.log(`marking pgvector trusted failed: ${(e as Error).message}`));
   }
 
   /** Once per process: the login guard (`GUARD_SQL`, now `ENABLE ALWAYS`) in every connectable

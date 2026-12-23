@@ -9588,7 +9588,7 @@
   "postgres_settings_idle": "Idle minutes",
   "postgres_settings_idle_hint": "Stop the server after this many minutes without client connections.",
   "postgres_settings_image": "Image",
-  "postgres_settings_image_hint": "Docker image, pinned to one major version. Pulled on first use; a change recreates the container on next use.",
+  "postgres_settings_image_hint": "Docker image, pinned to one major version. The default includes pgvector. Pulled on first use; a change recreates the container on next use.",
   "postgres_settings_save_failed": "Could not save the Postgres settings.",
   "diagnostics_label_postgres": "On-demand Postgres",
   "diagnostics_hint_postgres_docker": "Docker is not reachable, so agents cannot get a database. Check that Docker runs for this user.",
@@ -10382,5 +10382,7 @@
   "plugins_page_removed": "This plugin was uninstalled. It keeps running until you restart Shepherd.",
   "plugins_page_no_settings": "This plugin has no settings here.",
   "feat_plugin_pages_title": "A page for every plugin",
-  "feat_plugin_pages_body": "Settings lists each plugin by name under Plugins, so any of them is one click away, and the settings search finds a plugin by the name of its fields. CI Watch, Security Watch and Sentry now share one layout: an on/off switch that applies at once, the last check beside it, and tabs for repositories, rejected findings and settings. They follow the app's language."
+  "feat_plugin_pages_body": "Settings lists each plugin by name under Plugins, so any of them is one click away, and the settings search finds a plugin by the name of its fields. CI Watch, Security Watch and Sentry now share one layout: an on/off switch that applies at once, the last check beside it, and tabs for repositories, rejected findings and settings. They follow the app's language.",
+  "feat_postgres_pgvector_title": "pgvector in Shepherd's Postgres",
+  "feat_postgres_pgvector_body": "Shepherd's on-demand Postgres now includes pgvector, so migrations with CREATE EXTENSION vector run in every session. If you use the standard image, Shepherd switches to the new one at the next database request: your data is kept, open connections drop once. A custom image stays as it is."
 }

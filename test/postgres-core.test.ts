@@ -34,6 +34,7 @@ import {
   sessionPassword,
   shouldIdleStop,
   storedPostgresSettings,
+  upgradeStockImage,
 } from "../src/postgres-core";
 
 const SID = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -534,8 +535,18 @@ describe("settings", () => {
       enabled: false,
       port: 54318,
       idleMinutes: 15,
-      image: "postgres:18",
+      image: "pgvector/pgvector:pg18-trixie",
     });
+  });
+
+  it("upgradeStockImage moves only the old default image, keeping the other fields", () => {
+    const old = { enabled: true, port: 6000, idleMinutes: 5, image: "postgres:18" };
+    expect(JSON.parse(upgradeStockImage(JSON.stringify(old))!)).toEqual({
+      ...old,
+      image: DEFAULT_POSTGRES_SETTINGS.image,
+    });
+    for (const none of [null, "{nope", JSON.stringify({ ...old, image: "postgres:18.7-trixie" })])
+      expect(upgradeStockImage(none)).toBeNull();
   });
 
   it("validates each field", () => {

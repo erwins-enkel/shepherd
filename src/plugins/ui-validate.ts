@@ -160,13 +160,29 @@ function validInputProps(
   return optionalType(props["label"], "string") && arm.extra(props);
 }
 
+/** Names collected across one view's tree, so cross-tree duplicates can be rejected. */
+interface Seen {
+  fields: Set<string>;
+  sections: Set<string>;
+  nodes: number;
+}
+
+/** `section`: an id unique in the view (the host keys tabs by it) and a visible label. */
+function validSectionProps(props: Record<string, unknown>, sections: Set<string>): boolean {
+  const { id, label, count } = props;
+  if (typeof id !== "string" || !VALID_FIELD_NAME.test(id) || sections.has(id)) return false;
+  sections.add(id);
+  return typeof label === "string" && label.trim().length > 0 && finiteOrAbsent(count);
+}
+
 /** Per-type prop contract, for the node types that have one. Display nodes have none — the
  *  renderer coerces their props defensively. */
-function validNodeProps(type: string, props: Record<string, unknown>, names: Set<string>): boolean {
+function validNodeProps(type: string, props: Record<string, unknown>, seen: Seen): boolean {
   // Interactive node: its route is security-relevant, so it is validated up front (see helper).
   if (type === "action-button") return validActionButtonProps(props);
   if (type === "action-list") return validActionListProps(props);
-  return validInputProps(type, props, names);
+  if (type === "section") return validSectionProps(props, seen.sections);
+  return validInputProps(type, props, seen.fields);
 }
 
 /** Secret fields are WRITE-ONLY (issue #2461): a `secret: true` text-input never carries a
@@ -177,28 +193,25 @@ function stripSecretSeed(type: string, props: Record<string, unknown>): void {
 }
 
 /** Recursively validate one node (re-parsed JSON) against the structural caps.
- *  `counter` accumulates the total node count across the whole tree; `names` accumulates
- *  every input field name so a cross-tree duplicate can be rejected. */
-function validateNode(
-  node: unknown,
-  depth: number,
-  counter: { n: number },
-  names: Set<string>,
-): boolean {
+ *  `seen` accumulates the node count and the names used across the whole tree. `inForm` is true
+ *  below a `form`: forms can't nest, since a field would then belong to two of them. */
+function validateNode(node: unknown, depth: number, seen: Seen, inForm = false): boolean {
   if (depth > MAX_DEPTH) return false;
   if (!isPlainObject(node)) return false;
-  if (++counter.n > MAX_NODES) return false;
+  if (++seen.nodes > MAX_NODES) return false;
   if (typeof node["type"] !== "string" || node["type"].length === 0) return false;
+  const isForm = node["type"] === "form";
+  if (isForm && inForm) return false;
 
   const props = node["props"];
   if (props !== undefined && (!isPlainObject(props) || !propsWithinBounds(props))) return false;
-  if (!validNodeProps(node["type"], isPlainObject(props) ? props : {}, names)) return false;
+  if (!validNodeProps(node["type"], isPlainObject(props) ? props : {}, seen)) return false;
   if (isPlainObject(props)) stripSecretSeed(node["type"], props);
 
   const children = node["children"];
   if (children === undefined) return true;
   if (!Array.isArray(children) || children.length > MAX_ARRAY) return false;
-  return children.every((child) => validateNode(child, depth + 1, counter, names));
+  return children.every((child) => validateNode(child, depth + 1, seen, inForm || isForm));
 }
 
 /** Guards against a large gear item payload — a gear item is tiny in practice. */
@@ -289,32 +302,81 @@ export function validatePluginGearItem(item: unknown): PluginGearItem | null {
   return result;
 }
 
+const VALID_TONES = new Set<unknown>(["neutral", "ok", "warn", "error", "info"]);
+
+function validHeaderToggle(toggle: unknown): boolean {
+  if (toggle === undefined) return true;
+  if (!isPlainObject(toggle) || typeof toggle["value"] !== "boolean") return false;
+  const param = toggle["param"];
+  return (
+    typeof param === "string" && VALID_FIELD_NAME.test(param) && validPostRoute(toggle["route"])
+  );
+}
+
+function validHeaderStatus(status: unknown): boolean {
+  if (status === undefined) return true;
+  return (
+    isPlainObject(status) &&
+    typeof status["text"] === "string" &&
+    (status["tone"] === undefined || VALID_TONES.has(status["tone"])) &&
+    finiteOrAbsent(status["at"])
+  );
+}
+
+function validHeader(header: unknown): boolean {
+  if (header === undefined) return true;
+  if (!isPlainObject(header) || !optionalType(header["description"], "string")) return false;
+  const action = header["action"];
+  return (
+    validHeaderToggle(header["toggle"]) &&
+    validHeaderStatus(header["status"]) &&
+    (action === undefined || (isPlainObject(action) && validActionButtonProps(action)))
+  );
+}
+
+/** One language of a view, against its own size and node budget. `locales` is checked by the
+ *  caller and not counted here. */
+function validSingleView(view: unknown): view is Record<string, unknown> {
+  if (!isPlainObject(view)) return false;
+  const { locales: _locales, ...own } = view;
+  if (Buffer.byteLength(JSON.stringify(own), "utf8") > MAX_BYTES) return false;
+  if (view["schemaVersion"] !== 1) return false;
+  if (typeof view["slot"] !== "string" || !VALID_SLOTS.has(view["slot"])) return false;
+  if (!validHeader(view["header"])) return false;
+  return validateNode(view["root"], 1, { fields: new Set(), sections: new Set(), nodes: 0 });
+}
+
+const MAX_LOCALES = 4;
+
+function validLocales(locales: unknown): boolean {
+  if (locales === undefined) return true;
+  if (!isPlainObject(locales)) return false;
+  const entries = Object.entries(locales);
+  return (
+    entries.length <= MAX_LOCALES &&
+    entries.every(
+      ([lang, view]) =>
+        /^[a-z]{2}$/.test(lang) && validSingleView(view) && view["locales"] === undefined,
+    )
+  );
+}
+
 /** Validate and normalize a plugin-authored UI view descriptor.
  *  Returns the re-parsed (normalized) PluginUIView on success, or null if invalid.
  *  NEVER throws — invalid publishUI calls are dropped fail-open. */
 export function validatePluginUIView(view: unknown): PluginUIView | null {
-  // 1. Serializability via JSON.stringify: catches cycles/BigInt (they throw).
-  //    Functions/undefined/symbols are silently stripped; the stored view is the
-  //    re-parsed form so those props are dropped, not rejected.
-  let s: string;
+  // Serializability via JSON.stringify: catches cycles/BigInt (they throw).
+  // Functions/undefined/symbols are silently stripped; the stored view is the
+  // re-parsed form so those props are dropped, not rejected.
+  let parsed: unknown;
   try {
     const raw = JSON.stringify(view);
     if (raw === undefined) return null;
-    s = raw;
+    parsed = JSON.parse(raw);
   } catch {
     return null;
   }
-
-  // 2. Byte-size cap: rejects a buggy huge single node.
-  if (Buffer.byteLength(s, "utf8") > MAX_BYTES) return null;
-
-  // 3. Re-parse (normalizes away non-JSON props) then validate shape + tree.
-  const parsed = JSON.parse(s) as unknown;
-  if (!isPlainObject(parsed)) return null;
-  if (parsed["schemaVersion"] !== 1) return null;
-  if (typeof parsed["slot"] !== "string" || !VALID_SLOTS.has(parsed["slot"])) return null;
-
-  return validateNode(parsed["root"], 1, { n: 0 }, new Set())
+  return validSingleView(parsed) && validLocales(parsed["locales"])
     ? (parsed as unknown as PluginUIView)
     : null;
 }

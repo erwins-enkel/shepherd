@@ -4083,6 +4083,12 @@ export interface DocAgentRun {
  *  - `number`       — props: { name: string; label?: string; value?: number; placeholder?: string }
  *                     → posts a number, or null when empty/unparseable
  *
+ *  Structure nodes:
+ *  - `section`      — props: { id: string; label: string; count?: number } + children. Directly
+ *                     under the root stack, sections render as tabs; elsewhere as headed blocks.
+ *  - `form`         — children only. A `submit: true` button inside sends only the form's own
+ *                     fields, and stays disabled until one of them changed. Forms can't nest.
+ *
  *  `action-list` is not an input: a filterable list whose row click POSTs `{ [param]: value }`.
  *  props: { label?: string; param: string; route: { method: "POST"; path: string };
  *           mono?: boolean;
@@ -4093,10 +4099,31 @@ export interface PluginUINode {
   props?: Record<string, unknown>;
   children?: PluginUINode[];
 }
+/** Tone vocabulary shared by the plugin UI nodes. */
+export type PluginUITone = "neutral" | "ok" | "warn" | "error" | "info";
+
+/** What the host renders in the fixed top part of a plugin's settings page. Every part is
+ *  optional; strings are verbatim plugin data. */
+export interface PluginUIHeader {
+  /** What the plugin does, in a sentence or two. */
+  description?: string;
+  /** The plugin's main on/off switch. Flipping it POSTs `{ [param]: <new value> }` at once. */
+  toggle?: { param: string; value: boolean; route: { method: "POST"; path: string } };
+  /** One line on how the plugin is doing. The host formats `at` (epoch ms) for the reader. */
+  status?: { text: string; tone?: PluginUITone; at?: number };
+  /** Props of one `action-button`, rendered beside the status. */
+  action?: Record<string, unknown>;
+}
+
 export interface PluginUIView {
   schemaVersion: 1;
   slot: "settings-panel" | "session-sidebar" | "dashboard-card";
   title?: string;
+  /** Fixed top part of the plugin's page: description, on/off switch, status, one action. */
+  header?: PluginUIHeader;
+  /** Complete translations of this view by two-letter language. The UI picks the operator's
+   *  language and falls back to the outer view. An entry can't carry `locales` itself. */
+  locales?: Record<string, PluginUIView>;
   root: PluginUINode;
 }
 

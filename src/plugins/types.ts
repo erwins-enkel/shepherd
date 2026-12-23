@@ -619,12 +619,29 @@ export interface PluginGearItem {
  *    `/api/plugins/<id>/<route.path>` (no leading `/`, no `..`).
  *  - Input nodes never post on their own: each adds a NAMED field (unique across the view, else
  *    the whole view is rejected) to a `submit: true` button's body; a field wins over `body`.
+ *  - `form` narrows that to its own fields; `section`s directly under the root become tabs.
  *  Per-node props and semantics (graphical, action, input, action-list nodes):
  *  docs/plugins.md#declarative-ui-panel-publishui */
 export interface PluginUINode {
   type: string;
   props?: Record<string, unknown>;
   children?: PluginUINode[];
+}
+
+/** Tone vocabulary shared by the plugin UI nodes. */
+export type PluginUITone = "neutral" | "ok" | "warn" | "error" | "info";
+
+/** What the host renders in the fixed top part of a plugin's settings page. Every part is
+ *  optional; strings are verbatim plugin data. */
+export interface PluginUIHeader {
+  /** What the plugin does, in a sentence or two. */
+  description?: string;
+  /** The plugin's main on/off switch. Flipping it POSTs `{ [param]: <new value> }` at once. */
+  toggle?: { param: string; value: boolean; route: { method: "POST"; path: string } };
+  /** One line on how the plugin is doing. The host formats `at` (epoch ms) for the reader. */
+  status?: { text: string; tone?: PluginUITone; at?: number };
+  /** Props of one `action-button`, rendered beside the status. */
+  action?: Record<string, unknown>;
 }
 
 /** A declarative UI view a plugin pushes via `ctx.publishUI` (issue #1185). Rendered by the
@@ -638,6 +655,11 @@ export interface PluginUIView {
   slot: "settings-panel" | "session-sidebar" | "dashboard-card";
   /** Optional panel heading — verbatim plugin-authored text, NOT an i18n key. */
   title?: string;
+  /** Fixed top part of the plugin's page: description, on/off switch, status, one action. */
+  header?: PluginUIHeader;
+  /** Complete translations of this view by two-letter language. The UI picks the operator's
+   *  language and falls back to the outer view. An entry can't carry `locales` itself. */
+  locales?: Record<string, PluginUIView>;
   root: PluginUINode;
 }
 

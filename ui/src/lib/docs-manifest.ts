@@ -105,7 +105,7 @@ export const DOCS_PAGES: readonly DocsPage[] = [
     title: "Concepts & glossary",
     path: "/reference/glossary/",
     keywords:
-      "the shepherd-specific and industry terms used throughout the app and these docs. shepherd concepts epic epic clock agent time plan gate autopilot task amendment critic merge train rework first-pass rate first-push ci green plan drift maintain loop band inferred lightweight repo weighted units cold cache cold repo reasoning effort satellite pass host capacity herdr runtime hygiene sandbox membrane shared browser handoff login spawn prompt access token token scope operator assistant machine capability requirement waiting task industry terms pr ci lead time inode",
+      "the shepherd-specific and industry terms used throughout the app and these docs. shepherd concepts epic integration branch landing pr agent slot epic clock agent time plan gate autopilot task amendment critic merge train check slot core check rework first-pass rate first-push ci green plan drift maintain loop band inferred lightweight repo weighted units cold cache cold repo reasoning effort satellite pass host capacity herdr runtime hygiene sandbox membrane egress firewall shared browser handoff login spawn prompt access token token scope operator assistant machine lead machine capability requirement waiting task industry terms pr ci lead time inode",
   },
   {
     title: "Project house rules",

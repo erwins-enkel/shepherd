@@ -33,7 +33,7 @@
   {:else}
     <ul class="ism-list" bind:this={listEl} role="listbox" aria-label={m.issuesearch_menu_label()}>
       {#each issues as issue, i (issue.number)}
-        {@const epic = epicParents.has(issue.number)}
+        {const epic = $derived(epicParents.has(issue.number))}
         <li
           class="ism-row"
           class:active={i === activeIndex}

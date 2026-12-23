@@ -165,7 +165,7 @@
   {:else}
     <p class="ow-note">{m.owed_note()}</p>
     {#if frozenCard}
-      {@const frozenIcon = projectIcons.iconFor(frozenCard.repoPath)}
+      {const frozenIcon = $derived(projectIcons.iconFor(frozenCard.repoPath))}
       <section
         class="ow-card ow-card--frozen"
         data-session-id={frozenCard.sessionId}
@@ -205,7 +205,7 @@
     {/if}
     <div class="ow-list">
       {#each shownRecords as rec (rec.sessionId)}
-        {@const repoIcon = projectIcons.iconFor(rec.repoPath)}
+        {const repoIcon = $derived(projectIcons.iconFor(rec.repoPath))}
         <section
           class="ow-card"
           data-session-id={rec.sessionId}

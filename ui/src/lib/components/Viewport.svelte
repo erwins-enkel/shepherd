@@ -2977,7 +2977,7 @@
   <!-- Phone swipe reveal (iOS parity): sits behind the sliding pane (a later, transformed
        sibling paints over it) and names where a release goes. Decorative — the header
        ☰ / › buttons are the accessible equivalents. -->
-  {@const back = swipeX > 0}
+  {const back = $derived(swipeX > 0)}
   <div class="swipe-reveal" class:back class:armed={swipeArmed} aria-hidden="true">
     <div class="sr-cue" style:width="{Math.max(96, Math.abs(swipeX))}px">
       <span class="sr-icon">{back ? "☰" : "›"}</span>

@@ -62,10 +62,10 @@
 
   {#if byMachine}
     {#each lanes as lane (lane.instanceId ?? "own")}
-      {@const c = chipModel(lane.snapshot)}
-      {@const kinds = pipKinds(lane.snapshot)}
-      {@const ram = ramGauge(lane.snapshot)}
-      {@const machine = lane.name ?? m.herd_machine_this()}
+      {const c = $derived(chipModel(lane.snapshot))}
+      {const kinds = $derived(pipKinds(lane.snapshot))}
+      {const ram = $derived(ramGauge(lane.snapshot))}
+      {const machine = $derived(lane.name ?? m.herd_machine_this())}
       <section class="hp-machine" aria-label={machine}>
         <div class="hp-lane">
           <span class="hp-dot" class:hp-own={!lane.color} style:background={lane.color}></span>

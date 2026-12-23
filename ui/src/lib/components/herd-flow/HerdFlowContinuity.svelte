@@ -64,7 +64,7 @@
   </div>
 
   {#each rows as lane (lane.key)}
-    {@const t = tick(lane)}
+    {const t = $derived(tick(lane))}
     <div class="label"><HerdFlowLaneHeader {lane} /></div>
     {#if showShelved}
       <div class="shelf-cell">
@@ -82,7 +82,7 @@
     >
       <span class="line" aria-hidden="true"></span>
       {#each stations as st (st)}
-        {@const here = at(lane, st)}
+        {const here = $derived(at(lane, st))}
         <div class="stop" style:--hue={STAGE_HUE[st]}>
           {#if here.length === 0}
             <span class="pin" aria-hidden="true"></span>

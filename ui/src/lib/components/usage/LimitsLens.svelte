@@ -82,11 +82,11 @@
           {m.topbar_usage_provider_title({ provider: m.agent_provider_claude() })}
         </div>
         {#each gauges as gauge (gauge.label)}
-          {@const pct = Math.min(Math.max(gauge.w.pct, 0), 100)}
-          {@const color = gaugeColor(gauge.w.pct)}
-          {@const proj = findProjection(gauge.label)}
-          {@const projPct = proj ? Math.min(Math.max(proj.projectedPct, 0), 100) : null}
-          {@const willExceed = proj ? proj.projectedPct > 100 : false}
+          {const pct = $derived(Math.min(Math.max(gauge.w.pct, 0), 100))}
+          {const color = $derived(gaugeColor(gauge.w.pct))}
+          {const proj = $derived(findProjection(gauge.label))}
+          {const projPct = $derived(proj ? Math.min(Math.max(proj.projectedPct, 0), 100) : null)}
+          {const willExceed = $derived(proj ? proj.projectedPct > 100 : false)}
 
           <div class="window-block">
             <div class="window-header">

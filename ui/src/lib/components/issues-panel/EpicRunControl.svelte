@@ -531,11 +531,13 @@
   {/if}
 
   {#each mergeWaits as w (w.child)}
-    {@const href = firstSafeHttpUrl(w.url)}
-    {@const text = m.epic_merge_wait({
-      pr: w.pr,
-      issues: w.blocks.map((n) => `#${n}`).join(", "),
-    })}
+    {const href = $derived(firstSafeHttpUrl(w.url))}
+    {const text = $derived(
+      m.epic_merge_wait({
+        pr: w.pr,
+        issues: w.blocks.map((n) => `#${n}`).join(", "),
+      }),
+    )}
     <p class="note alert" data-epic-merge-wait>
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external forge URL -->
       {#if href}<a {href} target="_blank" rel="noopener noreferrer">{text}</a>{:else}{text}{/if}

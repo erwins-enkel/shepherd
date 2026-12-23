@@ -219,7 +219,7 @@
               {/if}
             </div>
             {#if outcome[p.id]}
-              {@const o = outcome[p.id]}
+              {const o = $derived(outcome[p.id])}
               {#if o.kind === "error"}
                 <div class="outcome error" role="alert">{o.msg}</div>
                 {#if o.detail}

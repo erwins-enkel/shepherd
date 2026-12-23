@@ -265,7 +265,7 @@
     aria-keyshortcuts={shortcut}
   >
     {#if selected}
-      {@const identity = repoIdentity(selected)}
+      {const identity = $derived(repoIdentity(selected))}
       <span class="rs-emoji" aria-hidden="true">{projectIcons.iconFor(selected.path) ?? "▣"}</span>
       <b class="rs-name">{identity.name}</b>
       <span class="rs-path dim">{selected.display}</span>
@@ -310,8 +310,8 @@
           {#if !row.pinned && recents.length > 0 && i === recents.length}
             <li class="rs-group-sep" role="presentation"></li>
           {/if}
-          {@const r = row.repo}
-          {@const identity = repoIdentity(r)}
+          {const r = $derived(row.repo)}
+          {const identity = $derived(repoIdentity(r))}
           <!-- onpointerdown preventDefault: the row is focusable (tabindex="-1"), so a
                tap would focus it and blur `.rs-filter` BEFORE `click` reaches pick() —
                on a phone that retracts the soft keyboard and re-inflates the visual
@@ -352,7 +352,7 @@
             <span class="rs-path dim">{r.display}</span>
             {#if identity.owner}<span class="rs-owner">{identity.owner}</span>{/if}
             {#if row.pinned}
-              {@const label = recentAgentsLabel(r.recentAgentCount ?? 0)}
+              {const label = $derived(recentAgentsLabel(r.recentAgentCount ?? 0))}
               <span class="rs-count" title={label} aria-label={label}>
                 {r.recentAgentCount}
               </span>

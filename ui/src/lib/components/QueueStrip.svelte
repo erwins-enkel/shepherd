@@ -25,9 +25,9 @@
     <div class="qs-status" role="status" aria-label={m.automation_automerge_name()}>
       <ul class="qs-rows">
         {#each mergeRows as s (s.repoPath)}
-          {@const label = mergeTrainLabel(s.state)}
-          {@const attention = mergeTrainIsAttention(s.state!)}
-          {@const sessionId = s.sessionId}
+          {const label = $derived(mergeTrainLabel(s.state))}
+          {const attention = $derived(mergeTrainIsAttention(s.state!))}
+          {const sessionId = $derived(s.sessionId)}
           <li>
             {#if sessionId}
               <button

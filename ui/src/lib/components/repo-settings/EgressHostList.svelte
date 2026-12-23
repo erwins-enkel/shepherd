@@ -78,7 +78,7 @@
 
 <ul class="blk-list">
   {#each items as item (item.host)}
-    {@const t = tierOf(item.host)}
+    {const t = $derived(tierOf(item.host))}
     <li class="blk">
       <div class="blk-head">
         <span class="blk-host">{item.host}</span>

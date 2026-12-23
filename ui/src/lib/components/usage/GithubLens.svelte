@@ -132,9 +132,9 @@
     <p class="no-data">{m.github_lens_no_data()}</p>
   {:else}
     {#each rows as row (row.label)}
-      {@const pct = usedPct(row.bucket)}
-      {@const color = gaugeColor(pct)}
-      {@const pill = pillLabel(row)}
+      {const pct = $derived(usedPct(row.bucket))}
+      {const color = $derived(gaugeColor(pct))}
+      {const pill = $derived(pillLabel(row))}
       <div class="window-block">
         <div class="window-header">
           <span class="window-label">{row.label}</span>

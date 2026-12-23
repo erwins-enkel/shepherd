@@ -447,7 +447,7 @@
                 {s.label.trim() || m.steerseditor_label_placeholder()}
               </span>
               {#if openId !== s.id}
-                {@const sc = scopeReadout(s)}
+                {const sc = $derived(scopeReadout(s))}
                 <span class="rpreview">{s.text}</span>
                 <span class="ro">
                   {#if s.inSteerBar}<span class="ro-p">{m.steerseditor_scope_bar()}</span>{/if}

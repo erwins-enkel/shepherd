@@ -108,7 +108,7 @@
 
     <!-- Scrape-point markers (all except the last when liveLast is set) -->
     {#each coords as c, i (i)}
-      {@const isLast = i === coords.length - 1}
+      {const isLast = $derived(i === coords.length - 1)}
       {#if !isLast}
         <circle cx={c.x} cy={c.y} r={R_SCRAPE} fill={color} opacity="0.65" />
       {:else if liveLast}

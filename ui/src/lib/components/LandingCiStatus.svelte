@@ -122,7 +122,7 @@
             ></span>{/if}{repairText}
         </span>
         {#if automation.repair.status === "done" && automation.repair.sessionId}
-          {@const id = automation.repair.sessionId}
+          {const id = $derived(automation.repair.sessionId)}
           <button type="button" class="lcs-link" onclick={() => onopensession(id)}>
             {m.landing_ci_view_session()}
           </button>

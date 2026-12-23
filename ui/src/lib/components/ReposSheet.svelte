@@ -80,7 +80,7 @@
       <span class="rs-sheet-count">{total}</span>
     </button>
     {#each chips as chip (chip.repoPath)}
-      {@const on = repoFilter.has(chip.repoPath)}
+      {const on = $derived(repoFilter.has(chip.repoPath))}
       <button
         type="button"
         class="rs-sheet-row"

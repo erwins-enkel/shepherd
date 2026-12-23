@@ -213,7 +213,7 @@
     </div>
 
     {#if access}
-      {@const a = access}
+      {const a = $derived(access)}
       <CloneAccessTable {repo} access={a} onrecheck={kase === "nogh" ? undefined : check} />
 
       {#if kase === "mismatch"}

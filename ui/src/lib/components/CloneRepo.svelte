@@ -233,7 +233,7 @@
     {#if loadingRepos}
       <p class="status">{m.clonerepo_loading_repos()}</p>
     {:else if available && failure?.listRepo}
-      {@const fr = failure.listRepo}
+      {const fr = $derived(failure.listRepo)}
       <button type="button" class="ca-link" onclick={back}>
         <svg
           viewBox="0 0 24 24"

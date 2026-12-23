@@ -270,8 +270,8 @@
           {/if}
         </div>
       {:else if selection.kind === "child" && epic}
-        {@const parent = selection.parent}
-        {@const child = selection.child}
+        {const parent = $derived(selection.parent)}
+        {const child = $derived(selection.child)}
         <EpicChildRun
           {child}
           {epic}

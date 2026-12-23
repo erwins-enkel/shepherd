@@ -68,7 +68,7 @@
               {line.text}
             </span>
             {#if line.action}
-              {@const code = line.action.code}
+              {const code = $derived(line.action.code)}
               <button
                 class="hc-gbtn"
                 type="button"

@@ -83,12 +83,12 @@
         <div class="ext-note">{m.automation_agent_ext_load_failed()}</div>
       {:else if installed}
         {#each groups as g (g.key)}
-          {@const list = items(g)}
+          {const list = $derived(items(g))}
           <div class="ext-group" role="group" aria-label={g.label}>
             <div class="ext-head">
               <span class="ext-legend">{g.label}</span>
               {#if g.allow !== null && list.length}
-                {@const allow = g.allow}
+                {const allow = $derived(g.allow)}
                 <button
                   type="button"
                   class="bs-btn"

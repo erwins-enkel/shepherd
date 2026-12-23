@@ -79,8 +79,8 @@
     {:else}
       <ul class="holders">
         {#each steps.now as h (h.sessionId || `issue-${h.issueNumber}`)}
-          {@const role = holderRole(h)}
-          {@const title = h.issueNumber == null ? null : titleFor(h.issueNumber)}
+          {const role = $derived(holderRole(h))}
+          {const title = $derived(h.issueNumber == null ? null : titleFor(h.issueNumber))}
           <li class="holder">
             <span class="line">
               <span class="num">{name(h)}</span>

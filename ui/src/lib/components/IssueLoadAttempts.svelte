@@ -71,7 +71,7 @@
       <!-- Keyed by index: the trail is a short, positional record of one fetch, and
            the same transport can legitimately appear twice across future orders. -->
       {#each attempts as a, i (i)}
-        {@const extra = note?.(a) ?? null}
+        {const extra = $derived(note?.(a) ?? null)}
         <li class="attempt" use:statusTip={a.detail ? { text: a.detail, still, wide: true } : null}>
           <span class="attempt-transport">{transportLabel(a)}</span>
           <span class="attempt-arrow" aria-hidden="true">→</span>

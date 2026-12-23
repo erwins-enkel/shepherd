@@ -78,7 +78,7 @@
   {#snippet below()}
     <div class="rs-choice" role="radiogroup" aria-label={m.reposettings_merge_mode_name()}>
       {#each options as opt (opt.id)}
-        {@const id = `${groupName}-${opt.id}`}
+        {const id = $derived(`${groupName}-${opt.id}`)}
         <label class={["rs-choice-opt", { on: mode === opt.id, locked: !!opt.locked }]}>
           <input
             type="radio"

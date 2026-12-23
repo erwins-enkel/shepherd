@@ -45,8 +45,8 @@
     <legend>{m.schedules_engine()}</legend>
     <div class="engines">
       {#each capacityRows as row (row.provider)}
-        {@const week = row.windows.find((w) => w.key === "WK")}
-        {@const fiveh = row.windows.find((w) => w.key === "5H")}
+        {const week = $derived(row.windows.find((w) => w.key === "WK"))}
+        {const fiveh = $derived(row.windows.find((w) => w.key === "5H"))}
         <button
           type="button"
           class="engine"

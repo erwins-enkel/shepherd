@@ -322,14 +322,16 @@
   <div class="flex items-center justify-between gap-2">
     <h1 class="font-semibold">{m.popup_title()}</h1>
     {#if conn !== "none"}
-      {@const tone =
+      {const tone = $derived(
         conn === "linked"
           ? "text-green-700"
           : conn === "not-linked"
             ? "text-red-700"
-            : "text-gray-500"}
-      {@const dot =
-        conn === "linked" ? "bg-green-600" : conn === "not-linked" ? "bg-red-600" : "bg-gray-400"}
+            : "text-gray-500",
+      )}
+      {const dot = $derived(
+        conn === "linked" ? "bg-green-600" : conn === "not-linked" ? "bg-red-600" : "bg-gray-400",
+      )}
       <span class={["flex items-center gap-1 text-xs", tone]}>
         <span class={["h-2 w-2 rounded-full", dot]} aria-hidden="true"></span>
         <span>

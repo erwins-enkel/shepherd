@@ -224,7 +224,7 @@
        .meta-stepper / .meta wrapper at the call site; every child here is a span. -->
   <span id={legendId} bind:this={legendEl} class="legend" role="tooltip" popover="manual">
     {#each STAGE_ORDER as stage, i (stage)}
-      {@const verdictWord = legendVerdict(i)}
+      {const verdictWord = $derived(legendVerdict(i))}
       <span class="lg-row" class:cur={i === info.index}>
         <span
           class="seg sw {segTint(i) ?? ''}"

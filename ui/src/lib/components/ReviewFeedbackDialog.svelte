@@ -138,7 +138,7 @@
   {/if}
   <ul class="rf-list">
     {#each items as item (item.id)}
-      {@const where = feedbackWhere(item)}
+      {const where = $derived(feedbackWhere(item))}
       <li class="rf-item">
         <label class="rf-meta">
           <input

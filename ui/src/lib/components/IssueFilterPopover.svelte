@@ -304,7 +304,7 @@
     {#if hideableLabels.length > 0}
       <div class="label-chips" role="group" aria-labelledby="issue-hide-heading-{popoverId}">
         {#each hideableLabels as label (label)}
-          {@const on = isHiddenLabel(filter, label)}
+          {const on = $derived(isHiddenLabel(filter, label))}
           <button
             type="button"
             class={["label-toggle", "hide-toggle", { on }]}
@@ -360,8 +360,8 @@
       </div>
       <div class="label-chips" role="group" aria-labelledby="issue-label-heading-{popoverId}">
         {#each includeLabels as label (label)}
-          {@const on = selectedLabels.includes(label)}
-          {@const style = !on ? labelChipStyle(labelColors[label] ?? "") : null}
+          {const on = $derived(selectedLabels.includes(label))}
+          {const style = $derived(!on ? labelChipStyle(labelColors[label] ?? "") : null)}
           <button
             type="button"
             class={["label-toggle", { on, hued: style !== null }]}

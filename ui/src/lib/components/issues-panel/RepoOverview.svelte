@@ -282,7 +282,7 @@
       <h3 class="group-head">{m.repooverview_epics()}</h3>
       <ul class="rows">
         {#each cards as { epic, role, position } (epic.parentIssueNumber)}
-          {@const parent = epic.parentIssueNumber}
+          {const parent = $derived(epic.parentIssueNumber)}
           <li>
             <button
               class="orow"
@@ -375,7 +375,7 @@
                       </span>
                     </span>
                     {#if r.sessionId && onopensession}
-                      {@const id = r.sessionId}
+                      {const id = $derived(r.sessionId)}
                       <button class="gbtn" type="button" onclick={() => onopensession(id)}>
                         {m.epic_run_open_session()}
                       </button>
@@ -426,7 +426,7 @@
             <h3 class="group-head">{m.repooverview_labels()}</h3>
             <ul class="labels">
               {#each labels as { label, count } (label)}
-                {@const hue = labelChipStyle(labelColors[label] ?? "")}
+                {const hue = $derived(labelChipStyle(labelColors[label] ?? ""))}
                 <li>
                   <button
                     class="label-row"

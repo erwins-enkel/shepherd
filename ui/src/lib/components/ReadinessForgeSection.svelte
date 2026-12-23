@@ -144,7 +144,7 @@
 </script>
 
 {#snippet row(c: ForgeCheck)}
-  {@const h = hint(c)}
+  {const h = $derived(hint(c))}
   <li class="row">
     <span class="dot {c.state}" aria-hidden="true">{c.state === "ok" ? "●" : "○"}</span>
     <div class="row-body">
@@ -179,8 +179,8 @@
   {:else if !data.supported}
     <div class="note">{m.readiness_forge_unsupported()}</div>
   {:else}
-    {@const settings = data.checks.filter((c) => c.group !== "hardening")}
-    {@const hardening = data.checks.filter((c) => c.group === "hardening")}
+    {const settings = $derived(data.checks.filter((c) => c.group !== "hardening"))}
+    {const hardening = $derived(data.checks.filter((c) => c.group === "hardening"))}
     <ul class="list">
       {#each settings as c (c.id)}
         {@render row(c)}

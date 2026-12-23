@@ -139,8 +139,10 @@
 {/snippet}
 
 {#snippet heldPrompt(task: HeldTask)}
-  {@const expanded = !!expandedPrompts[task.id]}
-  {@const toggleLabel = expanded ? m.topbar_held_show_less() : m.topbar_held_show_full_prompt()}
+  {const expanded = $derived(!!expandedPrompts[task.id])}
+  {const toggleLabel = $derived(
+    expanded ? m.topbar_held_show_less() : m.topbar_held_show_full_prompt(),
+  )}
   <span
     id={`held-prompt-${task.id}`}
     class="held-row-prompt"
@@ -173,8 +175,8 @@
     <div class="held-pop-empty">{m.topbar_held_empty()}</div>
   {:else}
     {#each heldItems as task (task.id)}
-      {@const spawnProvider = selectedProvider(task)}
-      {@const pending = heldPending[task.id]}
+      {const spawnProvider = $derived(selectedProvider(task))}
+      {const pending = $derived(heldPending[task.id])}
       <div class="held-row">
         {@render heldPrompt(task)}
         <div class="held-row-actions">
@@ -235,7 +237,7 @@
           </button>
         </div>
         {#if heldErrors[task.id]}
-          {@const err = heldErrors[task.id]}
+          {const err = $derived(heldErrors[task.id])}
           <p class="held-row-error" role="alert">
             {err.kind === "spawn" ? m.topbar_held_spawn_failed() : m.topbar_held_discard_failed()}
             {#if err.detail}
@@ -263,7 +265,7 @@
           <span class="drain-repo">{basename(d.repoPath)}</span>
           <span class="drain-pause">{pausedText(d)}</span>
           {#if d.epicParent != null}
-            {@const epic = d.epicParent}
+            {const epic = $derived(d.epicParent)}
             <button type="button" class="drain-ignore" onclick={() => ignoreCeiling(d, epic)}>
               {m.drain_usage_ignore({ epic })}
             </button>

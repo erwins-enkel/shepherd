@@ -425,8 +425,8 @@
            count (which the scroller's own resize does not). -->
       <div class="rs-track" bind:this={track}>
         {#each shownChips as chip (chip.repoPath)}
-          {@const active = repoFilter.has(chip.repoPath)}
-          {@const pinned = pinnedRepo === chip.repoPath}
+          {const active = $derived(repoFilter.has(chip.repoPath))}
+          {const pinned = $derived(pinnedRepo === chip.repoPath)}
           <button
             type="button"
             class="rs-chip"
@@ -486,9 +486,9 @@
 {/if}
 
 {#if menu}
-  {@const menuPinned = pinnedRepo === menu.chip.repoPath}
-  {@const menuFiltered = repoFilter.has(menu.chip.repoPath)}
-  {@const menuLocal = isLocalChip(menu.chip)}
+  {const menuPinned = $derived(pinnedRepo === menu.chip.repoPath)}
+  {const menuFiltered = $derived(repoFilter.has(menu.chip.repoPath))}
+  {const menuLocal = $derived(isLocalChip(menu.chip))}
   <div
     bind:this={menuEl}
     class="rs-menu"

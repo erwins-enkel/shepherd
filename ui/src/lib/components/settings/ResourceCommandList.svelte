@@ -41,7 +41,7 @@
 <p class="hint">{m.resources_list_hint()}</p>
 <ul>
   {#each entries as entry (entry.command)}
-    {@const custom = settings.heavyList.custom.some((e) => e.command === entry.command)}
+    {const custom = $derived(settings.heavyList.custom.some((e) => e.command === entry.command))}
     <li>
       <label>
         <input

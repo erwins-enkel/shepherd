@@ -79,8 +79,8 @@
 {/snippet}
 
 {#snippet prRow(pr: UpNextPr)}
-  {@const key = upNextPrKey(pr)}
-  {@const current = upNextUi.previewKey === key}
+  {const key = $derived(upNextPrKey(pr))}
+  {const current = $derived(upNextUi.previewKey === key)}
   <li
     class="un-row un-row-pr"
     class:un-row-selected={selected.has(key)}
@@ -139,11 +139,11 @@
         {@render prRow(pr)}
       {/each}
       {#each shown as it (upNextKey(it))}
-        {@const key = upNextKey(it)}
-        {@const labels = labelsOf(it).filter(
-          (label) => label.toLowerCase() !== groupLabel?.toLowerCase(),
+        {const key = $derived(upNextKey(it))}
+        {const labels = $derived(
+          labelsOf(it).filter((label) => label.toLowerCase() !== groupLabel?.toLowerCase()),
         )}
-        {@const current = upNextUi.previewKey === key}
+        {const current = $derived(upNextUi.previewKey === key)}
         <li class="un-row" class:un-row-selected={selected.has(key)} class:un-row-current={current}>
           {@render tickBox(key, m.upnext_select_aria({ number: it.number, title: it.title }), () =>
             ontick?.(it),

@@ -135,7 +135,7 @@
     onkeydown={filterable ? undefined : onKey}
   >
     {#each shown as row, i (row.value)}
-      {@const on = isOn(row.value)}
+      {const on = $derived(isOn(row.value))}
       <!-- onpointerdown preventDefault keeps focus on the filter, so a tap doesn't retract the
            phone keyboard mid-gesture (as in RepoSelect). The list handles the keyboard. -->
       <li

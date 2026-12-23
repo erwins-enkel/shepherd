@@ -68,7 +68,7 @@
   {/each}
 
   {#each lanes as lane (lane.key)}
-    {@const open = !collapsed.has(lane.key)}
+    {const open = $derived(!collapsed.has(lane.key))}
     {#if laneMode !== "none"}
       <div class="lanehead">
         <HerdFlowLaneHeader {lane} expanded={open} ontoggle={() => ontoggle(lane.key)} />

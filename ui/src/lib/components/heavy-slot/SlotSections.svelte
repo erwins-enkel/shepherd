@@ -93,8 +93,8 @@
 </script>
 
 {#snippet commandToggle(key: string, command: string)}
-  {@const open = expanded.has(key)}
-  {@const text = open ? command : commandLabel(command)}
+  {const open = $derived(expanded.has(key))}
+  {const text = $derived(open ? command : commandLabel(command))}
   <button
     type="button"
     class="hp-cmd"
@@ -132,7 +132,7 @@
   <div class="hp-cells">
     {#each cells as cell, i (i)}
       {#if cell.kind === "held"}
-        {@const h = cell.holder}
+        {const h = $derived(cell.holder)}
         <div class="hp-cell hp-cell-held hp-row">
           <SlotPips kinds={["held"]} />
           <span class="hp-name">{nameOf(h.sessionId)}</span>
@@ -219,7 +219,7 @@
       <p class="hp-dim hp-note">{m.heavyslot_result_stale_hint()}</p>
     {/if}
     {#each results.rows as r (r.sessionId)}
-      {@const view = resultView(r)}
+      {const view = $derived(resultView(r))}
       <div class="hp-row">
         <span class="hp-name">{nameOf(r.sessionId)}</span>
         <span class="hp-dim hp-mono">

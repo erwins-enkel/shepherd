@@ -104,7 +104,7 @@
   <div class="empty micro static">{m.herd_done_empty()}</div>
 {:else}
   {#each doneList as ds (ds.id)}
-    {@const r = recaps.map[ds.id]}
+    {const r = $derived(recaps.map[ds.id])}
     <button
       bind:this={rowEls[ds.id]}
       type="button"

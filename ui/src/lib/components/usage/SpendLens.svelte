@@ -90,11 +90,11 @@
 
   <div class="repo-list">
     {#each sortedRepos as repo (repo.repoPath)}
-      {@const total = repoTotal(repo)}
-      {@const expanded = expandedPaths.has(repo.repoPath)}
-      {@const tasks = topTasks(repo)}
-      {@const remaining = remainingTaskCount(repo)}
-      {@const maxTask = maxTaskTotal(repo)}
+      {const total = $derived(repoTotal(repo))}
+      {const expanded = $derived(expandedPaths.has(repo.repoPath))}
+      {const tasks = $derived(topTasks(repo))}
+      {const remaining = $derived(remainingTaskCount(repo))}
+      {const maxTask = $derived(maxTaskTotal(repo))}
 
       <div class="repo-row-wrap">
         <button
@@ -119,7 +119,7 @@
         {#if expanded}
           <div class="task-list">
             {#each tasks as task (task.sessionId)}
-              {@const tTotal = taskTotal(task)}
+              {const tTotal = $derived(taskTotal(task))}
               <div class="task-row" class:has-cost={breakdown.dollars != null}>
                 <span class="task-label">
                   <span class="task-desig">{task.desig}</span>
@@ -148,8 +148,8 @@
   </div>
 
   {#if breakdown.judge}
-    {@const judge = breakdown.judge}
-    {@const atCeiling = judge.ceilingUsd > 0 && judge.usd >= judge.ceilingUsd}
+    {const judge = $derived(breakdown.judge)}
+    {const atCeiling = $derived(judge.ceilingUsd > 0 && judge.usd >= judge.ceilingUsd)}
     <!-- Deliberately OUTSIDE the repo list and never summed into the totals above: those are
          weighted units at Anthropic list prices measuring subscription work, this is metered money
          billed by a different vendor. See UsageJudgeSpend. -->

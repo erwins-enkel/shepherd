@@ -130,7 +130,7 @@
       {claimed ? m.issuetask_state_claimed() : m.issuetask_state_not_started()}
     </span>
     {#if session && onopensession}
-      {@const id = session.id}
+      {const id = $derived(session.id)}
       <button class="open-session gbtn" type="button" onclick={() => onopensession(id)}>
         {m.epic_run_open_session()}
       </button>

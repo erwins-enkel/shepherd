@@ -26,7 +26,7 @@
 {#if ordered.length > 0}
   <span class="issue-labels" class:all>
     {#each all ? ordered : ordered.slice(0, 2) as label, index (label)}
-      {@const style = chipStyle(label)}
+      {const style = $derived(chipStyle(label))}
       <span
         class="issue-label-chip"
         class:issue-label-second={index === 1 && !all}

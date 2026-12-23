@@ -171,7 +171,7 @@
      it claim the right margin itself; in the cluster the wrapper owns the margin. Only
      one branch renders, so there's a single instance + a single coach anchor. -->
 {#snippet ffButton(solo: boolean)}
-  {@const branch = selected?.defaultBranch}
+  {const branch = $derived(selected?.defaultBranch)}
   <span class="ff-sep" class:ff-btn-solo={solo} aria-hidden="true"></span>
   <button
     class="gbtn ff-btn"

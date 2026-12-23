@@ -389,7 +389,7 @@
     <!-- Created cell shared by every row type; guards a missing/non-finite createdMs (stat
          failure / older payload) so it never renders "NaNs". -->
     {#snippet createdCell(e: ScratchEntry)}
-      {@const c = hasCreated(e) ? e.createdMs : null}
+      {const c = $derived(hasCreated(e) ? e.createdMs : null)}
       {#if c !== null}
         <span class="created" title={new Date(c).toLocaleString()}>{relativeAge(c, now)}</span>
       {:else}

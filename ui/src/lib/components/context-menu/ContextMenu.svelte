@@ -379,8 +379,8 @@
 {/snippet}
 
 {#snippet entry(item: CtxItem)}
-  {@const isArmed = armed === item.key}
-  {@const lines = item.lines ?? []}
+  {const isArmed = $derived(armed === item.key)}
+  {const lines = $derived(item.lines ?? [])}
   <button
     class="cm-item"
     class:armed={isArmed}

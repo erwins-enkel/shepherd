@@ -165,7 +165,7 @@
 </script>
 
 {#if view && action}
-  {@const detail = detailText(action)}
+  {const detail = $derived(detailText(action))}
   <section class="bsc" aria-label={m.bootstrap_checklist_title()}>
     <div class="bsc-head">
       <span class="bsc-title">{m.bootstrap_checklist_title()}</span>

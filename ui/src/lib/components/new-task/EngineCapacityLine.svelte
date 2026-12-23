@@ -97,7 +97,7 @@
           <div class="cap-pop-provider" class:stale={row.stale}>
             {#if row.available}
               {#each row.windows as win (win.key)}
-                {@const reset = resetLabel(win.resetAt)}
+                {const reset = $derived(resetLabel(win.resetAt))}
                 <div class="cap-pop-row">
                   <span class="cap-code">{code(row.provider, win.key)}</span>
                   <span class="cap-bar">

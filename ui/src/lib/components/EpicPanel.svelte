@@ -88,9 +88,9 @@
 
   <ul class="epic-children">
     {#each epic.children as c (c.number)}
-      {@const chip = chipFor(c.state)}
-      {@const slot = slotHeldBy(runSummary, c.number)}
-      {@const jump = childJumpSession(c, sessionInfo)}
+      {const chip = $derived(chipFor(c.state))}
+      {const slot = $derived(slotHeldBy(runSummary, c.number))}
+      {const jump = $derived(childJumpSession(c, sessionInfo))}
       <li class="epic-child">
         <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL -->
         <a
@@ -116,14 +116,14 @@
           />
         {/if}
         {#if jump && onopensession}
-          {@const id = jump.id}
+          {const id = $derived(jump.id)}
           <SessionJumpChip session={jump} onopen={() => onopensession(id)} />
         {/if}
         {#if slot}
           <span class="slot">{m.epic_slot_held({ index: slot.index, max: slot.max })}</span>
         {/if}
         {#if timed}
-          {@const d = childDuration(c, epic, nowMs)}
+          {const d = $derived(childDuration(c, epic, nowMs))}
           <span class="dur dur-{d?.tone ?? 'none'}">
             {#if d?.clock}<span class="dur-clock">{d.clock}</span>{/if}{d?.clock && d.text
               ? ` · ${d.text}`

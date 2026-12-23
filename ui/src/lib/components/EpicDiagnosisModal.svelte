@@ -147,7 +147,7 @@
 
         <ul class="findings">
           {#each result.findings as f (f.id + JSON.stringify(f.params ?? {}))}
-            {@const r = renderFinding(f)}
+            {const r = $derived(renderFinding(f))}
             {#if r}
               <li class="finding sev-{f.severity}">
                 <div class="finding-head">

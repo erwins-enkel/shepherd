@@ -115,7 +115,7 @@
         <!-- Keyed by position: the server doesn't dedupe host lists, so a list set through the API
                can hold a repeat. Removing one removes every copy. -->
         {#each items as item, i (i)}
-          {@const w = warn?.(item)}
+          {const w = $derived(warn?.(item))}
           <li class={["item", { warned: !!w }]}>
             {#if w}
               <button

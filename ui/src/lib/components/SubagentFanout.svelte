@@ -70,7 +70,7 @@
     </button>
     <ul id={listId} aria-live="polite" hidden={subagentsCollapse.collapsed}>
       {#each rows as e (e.agentId)}
-        {@const live = e.endedAt == null}
+        {const live = $derived(e.endedAt == null)}
         <li>
           <span class="dot" class:live aria-hidden="true"></span>
           {#if e.description}

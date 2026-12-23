@@ -134,7 +134,7 @@
 {/each}
 
 {#if openFor}
-  {@const permission = openFor}
+  {const permission = $derived(openFor)}
   <!-- Small anchored, non-blocking popover (no scrim per the design-system rule). -->
   <div
     bind:this={popEl}

@@ -194,7 +194,7 @@
     {#if labels.length > 0}
       <div class="unf-chips">
         {#each labels as label (label)}
-          {@const on = isHiddenLabel(filter, label)}
+          {const on = $derived(isHiddenLabel(filter, label))}
           <button
             type="button"
             class={["label-toggle", { on }]}

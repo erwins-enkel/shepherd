@@ -911,7 +911,7 @@
       {/if}
       {#each rows as e, i (e.key)}
         <!-- The operator and Shepherd are set apart from the agent's column, their time by their name. -->
-        {@const aside = e.kind === "user" || e.kind === "steer"}
+        {const aside = $derived(e.kind === "user" || e.kind === "steer")}
         {#each slots.before[i] as p, j (p.at)}
           {@render sent(p, i + j > 0)}
         {/each}

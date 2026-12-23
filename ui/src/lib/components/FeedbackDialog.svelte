@@ -39,7 +39,7 @@
 </script>
 
 {#if feedbackDialog.kind}
-  {@const k = feedbackDialog.kind}
+  {const k = $derived(feedbackDialog.kind)}
   <div
     class="overlay"
     role="presentation"

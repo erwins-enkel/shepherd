@@ -23,7 +23,7 @@
     <strong class="tooltip-title">{content.title}</strong>
     <span class="tooltip-summary">{content.summary}</span>
     {#if content.timeline}
-      {@const strip = content.timeline}
+      {const strip = $derived(content.timeline)}
       <span class="tooltip-timeline">
         <span class="tl-edges"><span>{strip.start}</span><span>{strip.end}</span></span>
         <span class="tl-strip" aria-hidden="true">

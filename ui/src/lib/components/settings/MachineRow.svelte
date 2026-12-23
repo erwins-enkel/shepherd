@@ -285,7 +285,7 @@
     {/if}
   </div>
   {#if codexStatus}
-    {@const update = codexStatus}
+    {const update = $derived(codexStatus)}
     <LazyMount
       load={loadCodexUpdateModal}
       onerror={() => {

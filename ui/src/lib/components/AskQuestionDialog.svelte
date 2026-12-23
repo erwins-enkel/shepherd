@@ -163,7 +163,7 @@
         {/each}
       </nav>
       {#if current && block}
-        {@const s = current.session}
+        {const s = $derived(current.session)}
         <div class="detail">
           <div class="ctx">
             <div class="crumb">
@@ -206,7 +206,7 @@
             </aside>
           {/if}
           {#key `${askEntryKey(current)}:${current.ask.questions.map((q, i) => q.id ?? i).join(",")}`}
-            {@const key = askEntryKey(current)}
+            {const key = $derived(askEntryKey(current))}
             <QuestionFormBlock
               {block}
               {onanswer}

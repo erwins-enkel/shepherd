@@ -281,7 +281,7 @@
         <div class="rs-label">{m.reposelect_recent_heading()}</div>
         <div class="rs-tiles">
           {#each groups.recents as project (project.path)}
-            {@const name = repoOwnerName(project).name}
+            {const name = $derived(repoOwnerName(project).name)}
             <button
               class="rs-tile"
               class:sel={project.path === selectedPath}

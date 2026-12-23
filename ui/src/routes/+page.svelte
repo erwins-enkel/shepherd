@@ -4251,7 +4251,7 @@
     onclose={() => closeAssistant()}
   >
     {#snippet panel(entry, switcher)}
-      {@const repo = entry.repo}
+      {const repo = $derived(entry.repo)}
       <OperatorAssistantPanel
         bind:this={assistantPanelRef}
         {repo}

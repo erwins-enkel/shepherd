@@ -78,9 +78,9 @@
       <div class="empty-hint">{m.todopanel_empty()}</div>
     {:else}
       {#each content.split("\n") as line, i (i + ":" + line)}
-        {@const match = ITEM_RE.exec(line)}
+        {const match = $derived(ITEM_RE.exec(line))}
         {#if match}
-          {@const done = match[2] !== " "}
+          {const done = $derived(match[2] !== " ")}
           <div class="item-row">
             <input
               type="checkbox"

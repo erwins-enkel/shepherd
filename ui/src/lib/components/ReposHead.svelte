@@ -45,7 +45,7 @@
       <div class="rh-recent">
         <span class="rh-label">{m.repos_head_recent()}</span>
         {#each recents as project (project.path)}
-          {@const name = repoOwnerName(project).name}
+          {const name = $derived(repoOwnerName(project).name)}
           <button
             class="rh-chip"
             type="button"

@@ -157,7 +157,7 @@
   {#if checks.length === 0}
     <div class="all-ok micro">{m.diagnostics_all_ok()}</div>
   {:else}
-    {@const allOk = checks.every((c) => isClear(c.state))}
+    {const allOk = $derived(checks.every((c) => isClear(c.state)))}
     <DiagnoseAcceptedSummary {checks} />
     {#each checks as check (check.id)}
       <div class="rc">
@@ -238,12 +238,12 @@
 {/if}
 
 {#if confirming}
-  {@const cmd = confirming.remediation}
+  {const cmd = $derived(confirming.remediation)}
   <!-- Code fix (claude folder-trust): no shell command — it runs a server-side config
        seed, so the modal uses code-fix chrome (title/run label) and renders the
        `fixActionKey` sentence as PROSE, never the command-styled <code> block. -->
-  {@const codeFix = !confirming.remediation && confirming.fixActionKey}
-  {@const title = codeFix ? codeFixTitle(confirming) : m.diagnostics_fix_confirm_title()}
+  {const codeFix = $derived(!confirming.remediation && confirming.fixActionKey)}
+  {const title = $derived(codeFix ? codeFixTitle(confirming) : m.diagnostics_fix_confirm_title())}
   <!-- Blocking confirm: scoped .overlay supplies position/scrim; the global .overlay
        rule (app.css) layers the blur so the diagnose tab recedes behind it. -->
   <div

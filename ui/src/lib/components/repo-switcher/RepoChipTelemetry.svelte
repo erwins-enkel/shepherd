@@ -77,7 +77,7 @@
   {#if d}
     <span class="rs-inflight">{m.drain_inflight({ count: d.inFlight, max: d.max })}</span>
     {#if queueOpenable(d)}
-      {@const repo = basename(d.repoPath)}
+      {const repo = $derived(basename(d.repoPath))}
       <button
         type="button"
         class="rs-queued rs-queued-btn"
@@ -94,7 +94,7 @@
   {/if}
 
   {#if d && claimReason}
-    {@const claimNotice = { ...d, reason: claimReason, detail: null, epicParent: null }}
+    {const claimNotice = $derived({ ...d, reason: claimReason, detail: null, epicParent: null })}
     <button
       type="button"
       class="rs-pause"
@@ -109,7 +109,7 @@
       {pausedText(d)}
     </button>
     {#if d.reason === "usage" && d.epicParent != null}
-      {@const epic = d.epicParent}
+      {const epic = $derived(d.epicParent)}
       <button type="button" class="rs-text-btn" onclick={() => setIgnoreCeiling(d, epic, true)}>
         {m.drain_usage_ignore({ epic })}
       </button>
@@ -119,7 +119,7 @@
     <span class="rs-pause">{configFetchText(d)}</span>
   {/if}
   {#if d?.usageCeilingIgnored && d.epicParent != null}
-    {@const epic = d.epicParent}
+    {const epic = $derived(d.epicParent)}
     <span class="rs-ceiling-off">{m.drain_usage_ignored({ epic })}</span>
     <button type="button" class="rs-text-btn" onclick={() => setIgnoreCeiling(d, epic, false)}>
       {m.drain_usage_respect()}
@@ -128,7 +128,7 @@
 </div>
 
 {#if d && expandedRepo === d.repoPath}
-  {@const repo = basename(d.repoPath)}
+  {const repo = $derived(basename(d.repoPath))}
   <div class="rs-queue" id={queueId(d.repoPath)}>
     <div class="rs-queue-head">{m.drain_queue_title({ repo })}</div>
     {#if loading}

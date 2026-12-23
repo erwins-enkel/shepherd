@@ -55,9 +55,9 @@
 </script>
 
 {#snippet rows(s: HeavySlotSnapshot, limit: number | null)}
-  {@const waiters = orderedWaiters(s)}
-  {@const visible = limit == null ? waiters : waiters.slice(0, limit)}
-  {@const brake = brakeLine(s)}
+  {const waiters = $derived(orderedWaiters(s))}
+  {const visible = $derived(limit == null ? waiters : waiters.slice(0, limit))}
+  {const brake = $derived(brakeLine(s))}
   {#each s.holders as h, i (i)}
     <li>
       <button
@@ -113,11 +113,11 @@
       <span class="hs-total">■ {totals.held}/{totals.capacity} · ◔ {totals.waiting}</span>
     </div>
     {#each shown as lane (laneKey(lane))}
-      {@const key = laneKey(lane)}
-      {@const c = chipModel(lane.snapshot)}
-      {@const hidden = lane.snapshot.waiters.length - LANE_WAITERS_SHOWN}
-      {@const capped = shown.length > 1 && hidden > 0 && !expanded.has(key)}
-      {@const machine = lane.name ?? m.herd_machine_this()}
+      {const key = $derived(laneKey(lane))}
+      {const c = $derived(chipModel(lane.snapshot))}
+      {const hidden = $derived(lane.snapshot.waiters.length - LANE_WAITERS_SHOWN)}
+      {const capped = $derived(shown.length > 1 && hidden > 0 && !expanded.has(key))}
+      {const machine = $derived(lane.name ?? m.herd_machine_this())}
       <div class="hs-lane" class:hs-stale={lane.stale}>
         <span class="hs-dot" class:hs-own={!lane.color} style:background={lane.color}></span>
         <span class="hs-machine">{machine}</span>
@@ -152,7 +152,7 @@
   <!-- Closes off the desktop Herd panel (the list viewport shortens, no row moves), never the
        page chrome, so a check starting or ending never pushes the main area. A phone folds the
        slot into the TopBar status line + Menu sheet instead. -->
-  {@const c = chipModel(heavySlot)}
+  {const c = $derived(chipModel(heavySlot))}
   <div class="hs-strip hs-footer" role="status" aria-label={m.heavyslot_label()}>
     {@render label(m.heavyslot_label(), c.held, c.capacity, c.waiting)}
     <ul class="hs-rows">

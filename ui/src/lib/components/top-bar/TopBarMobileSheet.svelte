@@ -307,8 +307,8 @@
         />
       {/if}
       {#each trains as t (t.repoPath)}
-        {@const label = mergeTrainLabel(t.state)}
-        {@const sessionId = t.sessionId}
+        {const label = $derived(mergeTrainLabel(t.state))}
+        {const sessionId = $derived(t.sessionId)}
         <GearRow
           mobile
           glyph="↣"

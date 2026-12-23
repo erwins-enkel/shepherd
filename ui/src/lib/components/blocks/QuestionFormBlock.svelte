@@ -217,7 +217,7 @@
       {#if (q.kind === "single" || q.kind === "multi") && q.options}
         <ul class="qf-options">
           {#each q.options as option, i (i)}
-            {@const recommended = RECOMMENDED.test(option)}
+            {const recommended = $derived(RECOMMENDED.test(option))}
             <li class="qf-option">
               <label class="qf-label" class:qf-label-live={interactive} class:qf-rec={recommended}>
                 {#if q.kind === "single"}

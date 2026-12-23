@@ -103,7 +103,7 @@
 
         <div class="cycles" aria-hidden="true">
           {#each s.cycles as cycle, i (cycle.resetAt ?? `open-${i}`)}
-            {@const isCurrent = i === s.cycles.length - 1}
+            {const isCurrent = $derived(i === s.cycles.length - 1)}
             <Sparkline
               points={cycle.points}
               color={isCurrent ? gaugeColor(s.latest) : "var(--color-faint)"}

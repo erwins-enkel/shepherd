@@ -154,7 +154,7 @@
 
 <div class="stack" bind:this={scroller} data-swipe-ignore>
   {#each files as file (file.path)}
-    {@const note = noteKind(file)}
+    {const note = $derived(noteKind(file))}
     <section
       id={sectionId(file.path)}
       data-diff-path={file.path}

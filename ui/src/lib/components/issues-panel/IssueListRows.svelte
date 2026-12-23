@@ -113,7 +113,7 @@
 </script>
 
 {#each rows as row (row.key)}
-  {@const rail = layout.rails.get(row.key)}
+  {const rail = $derived(layout.rails.get(row.key))}
   {#if row.key === layout.runHead}
     <div class="section-heading run-heading" role="presentation">
       <span class="run-title">{m.issuespanel_epics_run_heading()}</span>
@@ -137,7 +137,7 @@
         aria-hidden="true"
       >
         {#if rail.node && row.kind === "epic"}
-          {@const pos = queuePosition(runSummary, row.issue.number)}
+          {const pos = $derived(queuePosition(runSummary, row.issue.number))}
           {#if epicRole(runSummary, row.issue.number) === "leading"}
             <span class="node node-lead">
               <svg width="8" height="8" viewBox="0 0 8 8">
@@ -180,9 +180,9 @@
   {:else if row.kind === "loading"}
     <div class="child-row loading" role="presentation">{m.common_loading()}</div>
   {:else if row.kind === "child"}
-    {@const tone = chipFor(row.child.state).tone}
-    {@const slot = slotHeldBy(runSummary, row.child.number)}
-    {@const jump = childJumpSession(row.child, sessionInfo)}
+    {const tone = $derived(chipFor(row.child.state).tone)}
+    {const slot = $derived(slotHeldBy(runSummary, row.child.number))}
+    {const jump = $derived(childJumpSession(row.child, sessionInfo))}
     <div
       class="child-row"
       class:selected={row.key === selectedKey}
@@ -211,7 +211,7 @@
                the keyboard path is the detail's open button. On a phone a tap opens that detail,
                so the ID stays plain text there rather than a tiny tap target. -->
           {#if jump && onopensession && !mobile}
-            {@const id = jump.id}
+            {const id = $derived(jump.id)}
             <SessionJumpChip session={jump} tabindex={-1} onopen={() => onopensession(id)} />
           {:else if jump}
             <span class="desig">{jump.desig}</span>
@@ -223,12 +223,12 @@
       </span>
     </div>
   {:else}
-    {@const issue = row.issue}
-    {@const labels = metaLabels(issue)}
-    {@const shown = labels.slice(0, MAX_CHIPS)}
-    {@const rest = labels.slice(MAX_CHIPS)}
-    {@const age = metaAge(issue)}
-    {@const waiting = waitingForSlot(runSummary, issue.number)}
+    {const issue = $derived(row.issue)}
+    {const labels = $derived(metaLabels(issue))}
+    {const shown = $derived(labels.slice(0, MAX_CHIPS))}
+    {const rest = $derived(labels.slice(MAX_CHIPS))}
+    {const age = $derived(metaAge(issue))}
+    {const waiting = $derived(waitingForSlot(runSummary, issue.number))}
     {#if row.key === firstSingle && hasEpics}
       <div class="section-heading" role="presentation">{m.issuespanel_singles_heading()}</div>
     {/if}

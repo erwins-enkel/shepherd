@@ -46,15 +46,18 @@ function maximal(locale: "en" | "de" = "en") {
       },
     ]),
   );
-  return buildView({
-    settings: { ...DEFAULT_SETTINGS, locale },
-    status: { lastPollAt: 1, lastError: "boom", lastResult: { ok: 2, baseline: 1 } },
-    repos: cfgs,
-    available: repos,
-    openRepo: repos[0]!.path,
-    filedToday: () => 1,
-    rejected,
-  });
+  return buildView(
+    {
+      settings: DEFAULT_SETTINGS,
+      status: { lastPollAt: 1, lastError: "boom", lastResult: { ok: 2, baseline: 1 } },
+      repos: cfgs,
+      available: repos,
+      openRepo: repos[0]!.path,
+      filedToday: () => 1,
+      rejected,
+    },
+    locale,
+  );
 }
 
 const walk = (n: PluginUINode): PluginUINode[] => [n, ...(n.children ?? []).flatMap(walk)];
@@ -102,9 +105,9 @@ test("input names are unique and name-safe", () => {
 });
 
 test("panel copy follows the locale", () => {
-  expect(JSON.stringify(maximal("en"))).toContain(STRINGS.en.rejected);
+  expect(JSON.stringify(maximal("en"))).toContain(STRINGS.en.rejectedTab);
   const de = JSON.stringify(maximal("de"));
-  expect(de).toContain(STRINGS.de.rejected);
+  expect(de).toContain(STRINGS.de.rejectedTab);
   expect(de).not.toContain(STRINGS.en.saveRepo);
 });
 
@@ -130,12 +133,9 @@ test("applySettingsForm clamps and parses globs", () => {
       enabled: true,
       pollMinutes: 0,
       probeSkipGlobs: " Eval*, nightly ,",
-      locale: "de",
     }),
-  ).toEqual({ enabled: true, pollMinutes: 1, probeSkipGlobs: ["Eval*", "nightly"], locale: "de" });
-  expect(applySettingsForm(DEFAULT_SETTINGS, { pollMinutes: null, locale: "fr" })).toEqual(
-    DEFAULT_SETTINGS,
-  );
+  ).toEqual({ enabled: true, pollMinutes: 1, probeSkipGlobs: ["Eval*", "nightly"] });
+  expect(applySettingsForm(DEFAULT_SETTINGS, { pollMinutes: null })).toEqual(DEFAULT_SETTINGS);
 });
 
 test("applyRepoForm reads only its own repo's fields", () => {
@@ -235,17 +235,41 @@ test("opening a repo renders only its form and marks its row", () => {
   expect(items(find(view.root, "action-list")).find((r) => r.current)?.value).toBe(b.path);
 });
 
-test("add picker keeps its index whether or not a row is open", () => {
+test("add picker keeps its place whether or not a row is open", () => {
   const a = repo("a");
   const b = repo("b");
-  const index = (openRepo: string | null) =>
-    panel({
-      repos: { [a.path]: DEFAULT_REPO },
-      available: [a, b],
-      openRepo,
-    }).root.children!.findIndex((n) => n.props?.name === "addRepos");
-  expect(index(null)).toBeGreaterThan(-1);
-  expect(index(a.path)).toBe(index(null));
+  const place = (openRepo: string | null) => {
+    const { root } = panel({ repos: { [a.path]: DEFAULT_REPO }, available: [a, b], openRepo });
+    const repos = root.children!.find((n) => n.props?.id === "repos")!;
+    return repos.children!.findIndex((n) => walk(n).some((x) => x.props?.name === "addRepos"));
+  };
+  expect(place(null)).toBeGreaterThan(-1);
+  expect(place(a.path)).toBe(place(null));
+});
+
+test("page layout: sections in order, rejected counted, no language or on/off field", () => {
+  const view = maximal();
+  expect(view.root.children!.map((n) => n.props?.id)).toEqual(["repos", "rejected", "settings"]);
+  expect(view.root.children![1]!.props?.count).toBe(rejected.length);
+  expect(inputNames(view.root)).not.toContain("locale");
+  expect(inputNames(view.root)).not.toContain("enabled");
+  expect(inputNames(maximal("de").root)).toEqual(inputNames(view.root));
+});
+
+test("header: switch, poll line and Check now follow the state", () => {
+  const status = { lastPollAt: 5, lastError: null, lastResult: { ok: 2 } };
+  const off = panel({ status }).header!;
+  expect(off.toggle).toMatchObject({ param: "enabled", value: false });
+  expect(off.status?.text).toBe(STRINGS.en.statusOff);
+  expect(off.action).toBeUndefined();
+
+  const settings = { ...DEFAULT_SETTINGS, enabled: true };
+  const on = panel({ settings, status }).header!;
+  expect(on.status).toEqual({ text: "Last check: ok: 2", at: 5 });
+  expect(on.action).toBeDefined();
+  expect(panel({ settings }).header!.status?.text).toBe(STRINGS.en.statusWaiting);
+  const failed = panel({ settings, status: { ...status, lastError: "boom" } }).header!;
+  expect(failed.status).toEqual({ text: "boom", tone: "error", at: 5 });
 });
 
 test("200 long-path repos stay inside the host's limits, with the overflow counted", () => {

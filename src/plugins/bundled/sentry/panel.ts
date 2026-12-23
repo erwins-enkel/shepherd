@@ -1,26 +1,30 @@
-// Settings panel for the Sentry plugin (#2464): connection form, poll status, repo mappings
-// (confirmed + suggested + manual add) and the triage rejected list. EN + DE copy; the server
-// has no operator locale, so the panel carries its own language setting.
+// Settings page of the Sentry plugin (#2464): switch and poll status in the header, repo mappings
+// (confirmed + suggested + manual add), the triage rejected list, and the connection settings.
+// EN + DE copy; the UI picks the language.
 
-import type { PluginRepo, PluginUINode, PluginUIView } from "../../types";
+import type { PluginRepo, PluginUIHeader, PluginUINode, PluginUIView } from "../../types";
+import { form, pollHeader, section, type Locale } from "../shared";
 import { DAILY_CAP } from "./rules";
-import type { Locale, Mapping, PollStatus, Settings, Suggestion } from "./state";
+import type { Mapping, PollStatus, Settings, Suggestion } from "./state";
 import { rejectedPanelNode, type TriageRecord } from "./triage";
 
 /** Row caps keep the view under the host's node budget (256). */
 const MAX_MAPPING_ROWS = 20;
 const MAX_SUGGESTION_ROWS = 10;
-const MAX_REJECTED_ROWS = 15;
 /** Host cap on any props array is 500. */
 const MAX_REPO_OPTIONS = 400;
 
 export const STRINGS = {
   en: {
     title: "Sentry",
+    rejectedTab: "Rejected",
+    statusOff: "Off. Nothing is checked until you switch it on.",
+    statusWaiting: "On. The first check hasn’t finished yet.",
+    repos: "Repositories",
+    settings: "Settings",
+    needsSetup: "Add your organization and token under Settings first.",
     intro:
-      "Polls Sentry for new, escalating or regressed high-priority errors in mapped repos and files a GitHub issue (label “sentry”) after a read-only triage. Off until enabled. Turn Seer off on these projects.",
-    connection: "Connection",
-    enabled: "Enabled",
+      "Files a GitHub issue (label “sentry”) for new, escalating or regressed high-priority errors in mapped repos, after a read-only agent checks them. Turn Seer off for these projects in Sentry.",
     host: "Sentry host",
     org: "Organization slug",
     token: "Internal-integration token",
@@ -28,17 +32,10 @@ export const STRINGS = {
     tokenUnset: "Scopes: org:read project:read event:read event:write",
     pollMinutes: "Poll every (minutes)",
     minTimesSeen: "Minimum events (times_seen >)",
-    language: "Language",
     save: "Save settings",
-    status: "Status",
-    lastPoll: "Last poll",
-    never: "never",
-    result: "Last result",
-    lastError: "Last error",
-    backoff: "Rate-limited until",
-    none: "—",
-    pollNow: "Poll now",
-    mappings: "Repo mappings",
+    lastPoll: "Last check",
+    backoff: "Rate-limited by Sentry until",
+    pollNow: "Check now",
     noMappings: "No repo is mapped to a Sentry project yet.",
     project: "Project",
     filedToday: "Filed today",
@@ -70,10 +67,14 @@ export const STRINGS = {
   },
   de: {
     title: "Sentry",
+    rejectedTab: "Abgelehnt",
+    statusOff: "Aus. Es wird nichts geprüft, bis du es einschaltest.",
+    statusWaiting: "An. Die erste Prüfung ist noch nicht abgeschlossen.",
+    repos: "Repositories",
+    settings: "Einstellungen",
+    needsSetup: "Trage zuerst unter Einstellungen deine Organisation und dein Token ein.",
     intro:
-      "Fragt Sentry nach neuen, eskalierenden oder wiederaufgetretenen Fehlern hoher Priorität in zugeordneten Repos ab und legt nach einer schreibgeschützten Triage ein GitHub-Issue an (Label „sentry“). Aus, bis es aktiviert wird. Seer für diese Projekte abschalten.",
-    connection: "Verbindung",
-    enabled: "Aktiviert",
+      "Legt ein GitHub-Issue an (Label „sentry“) für neue, eskalierende oder wiederaufgetretene Fehler hoher Priorität in zugeordneten Repos, nachdem ein Agent mit reinem Lesezugriff sie geprüft hat. Schalte Seer für diese Projekte in Sentry ab.",
     host: "Sentry-Host",
     org: "Organisations-Slug",
     token: "Token der internen Integration",
@@ -81,17 +82,10 @@ export const STRINGS = {
     tokenUnset: "Scopes: org:read project:read event:read event:write",
     pollMinutes: "Abfrage alle (Minuten)",
     minTimesSeen: "Mindestanzahl Ereignisse (times_seen >)",
-    language: "Sprache",
     save: "Einstellungen speichern",
-    status: "Status",
-    lastPoll: "Letzte Abfrage",
-    never: "nie",
-    result: "Letztes Ergebnis",
-    lastError: "Letzter Fehler",
-    backoff: "Ratenbegrenzt bis",
-    none: "—",
-    pollNow: "Jetzt abfragen",
-    mappings: "Repo-Zuordnungen",
+    lastPoll: "Letzte Prüfung",
+    backoff: "Von Sentry begrenzt bis",
+    pollNow: "Jetzt prüfen",
     noMappings: "Noch kein Repo ist einem Sentry-Projekt zugeordnet.",
     project: "Projekt",
     filedToday: "Heute angelegt",
@@ -155,16 +149,9 @@ const row = (children: PluginUINode[]): PluginUINode => ({
   children,
 });
 
-function when(ms: number, never: string): string {
-  return ms > 0 ? new Date(ms).toISOString() : never;
-}
-
-function connection(p: PanelInput, t: Strings): PluginUINode[] {
+function settingsForm(p: PanelInput, t: Strings): PluginUINode[] {
   const s = p.settings;
   return [
-    heading(t.connection),
-    { type: "callout", props: { text: t.intro, tone: "info" } },
-    { type: "checkbox", props: { name: "enabled", label: t.enabled, value: s.enabled } },
     { type: "text-input", props: { name: "host", label: t.host, value: s.host } },
     { type: "text-input", props: { name: "org", label: t.org, value: s.org } },
     {
@@ -181,42 +168,16 @@ function connection(p: PanelInput, t: Strings): PluginUINode[] {
       type: "number",
       props: { name: "minTimesSeen", label: t.minTimesSeen, value: s.minTimesSeen },
     },
-    {
-      type: "select",
-      props: {
-        name: "locale",
-        label: t.language,
-        value: s.locale,
-        options: [
-          { value: "en", label: "English" },
-          { value: "de", label: "Deutsch" },
-        ],
-      },
-    },
     button(t.save, "settings", { submit: true }),
   ];
 }
 
-function status(p: PanelInput, t: Strings): PluginUINode[] {
-  const st = p.status;
-  const result = Object.entries(st.lastResult)
-    .map(([k, v]) => `${k}: ${v}`)
-    .join(", ");
-  return [
-    heading(t.status),
-    {
-      type: "key-value",
-      props: {
-        pairs: [
-          { key: t.lastPoll, value: when(st.lastPollAt, t.never) },
-          { key: t.result, value: result || t.none },
-          { key: t.lastError, value: st.lastError ?? t.none },
-          { key: t.backoff, value: when(st.backoffUntil, t.none) },
-        ],
-      },
-    },
-    button(t.pollNow, "poll-now"),
-  ];
+/** Setup gaps and rate limits outrank the last poll, which would only name a code for them. */
+function statusOverride(p: PanelInput, t: Strings): PluginUIHeader["status"] {
+  if (!p.settings.org || !p.hasToken) return { text: t.needsSetup, tone: "warn" };
+  if (p.settings.enabled && p.status.backoffUntil > Date.now())
+    return { text: t.backoff, tone: "warn", at: p.status.backoffUntil };
+  return undefined;
 }
 
 /** Picker/heading label: forge `owner/repo`, else the directory name. */
@@ -231,7 +192,7 @@ function repoName(p: PanelInput, path: string): string {
 
 function mappingRows(p: PanelInput, t: Strings): PluginUINode[] {
   const entries = Object.entries(p.mappings).sort(([a], [b]) => a.localeCompare(b));
-  const out: PluginUINode[] = [heading(t.mappings)];
+  const out: PluginUINode[] = [];
   if (entries.length === 0) out.push(text(t.noMappings, { tone: "muted" }));
   for (const [repo, m] of entries.slice(0, MAX_MAPPING_ROWS)) {
     out.push(
@@ -301,21 +262,28 @@ function addRow(p: PanelInput, t: Strings): PluginUINode[] {
   ];
 }
 
-export function buildView(p: PanelInput): PluginUIView {
-  const t = STRINGS[p.settings.locale];
+export function buildView(p: PanelInput, locale: Locale = "en"): PluginUIView {
+  const t = STRINGS[locale];
   return {
     schemaVersion: 1,
     slot: "settings-panel",
     title: t.title,
+    header: pollHeader(p.settings.enabled, p.status, t, statusOverride(p, t)),
     root: {
       type: "stack",
       children: [
-        ...connection(p, t),
-        ...status(p, t),
-        ...mappingRows(p, t),
-        ...suggestionRows(p, t),
-        ...addRow(p, t),
-        rejectedPanelNode(p.rejected.slice(0, MAX_REJECTED_ROWS), p.settings.locale),
+        section("repos", t.repos, [
+          { type: "stack", children: mappingRows(p, t) },
+          { type: "stack", children: suggestionRows(p, t) },
+          form(addRow(p, t)),
+        ]),
+        section(
+          "rejected",
+          t.rejectedTab,
+          [rejectedPanelNode(p.rejected, locale)],
+          p.rejected.length,
+        ),
+        section("settings", t.settings, [form(settingsForm(p, t))]),
       ],
     },
   };

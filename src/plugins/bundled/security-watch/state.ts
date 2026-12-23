@@ -3,7 +3,6 @@
 
 import type { PluginRepoVisibility, PluginState } from "../../types";
 
-export type Locale = "en" | "de";
 export type Severity = "critical" | "high" | "medium" | "low";
 export type Source = "cs" | "dep";
 
@@ -13,11 +12,9 @@ export interface Settings {
   /** Master switch: off by default; every tick is a no-op until it is on. */
   enabled: boolean;
   pollMinutes: number;
-  /** Panel language: the server has no operator locale. */
-  locale: Locale;
 }
 
-export const DEFAULT_SETTINGS: Settings = { enabled: false, pollMinutes: 30, locale: "en" };
+export const DEFAULT_SETTINGS: Settings = { enabled: false, pollMinutes: 30 };
 export const POLL_MINUTES = { min: 5, max: 1440 };
 
 /** Per-repo opt-in. A repo without an entry is not watched. */
@@ -179,7 +176,6 @@ export function readSettings(state: PluginState): Settings {
       POLL_MINUTES.max,
       DEFAULT_SETTINGS.pollMinutes,
     ),
-    locale: s.locale === "de" ? "de" : "en",
   };
 }
 

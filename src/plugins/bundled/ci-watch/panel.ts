@@ -1,12 +1,12 @@
-// Settings panel for the ci-watch plugin (#2543): global settings, poll status, per-repo
-// config (watch, auto-drain, threshold, per-workflow overrides) and the triage rejected list
-// with "file anyway". EN + DE copy; the server has no operator locale, so the panel carries its
-// own language setting.
+// Settings page of the ci-watch plugin (#2543): switch and poll status in the header, per-repo
+// config (watch, auto-drain, threshold, per-workflow overrides), the triage rejected list with
+// "file anyway", and the global settings. EN + DE copy; the UI picks the language.
 
 import type { PluginRepo, PluginUINode, PluginUIView } from "../../types";
+import { form, pollHeader, section, type Locale } from "../shared";
 import type { ClassifyRecord } from "./classify";
 import { DAILY_CAP } from "./rules";
-import type { Locale, PollStatus, RepoConfig, Settings, ThresholdOverride } from "./state";
+import type { PollStatus, RepoConfig, Settings, ThresholdOverride } from "./state";
 
 /** Row caps keep the view under the host's node budget (256). */
 const MAX_REJECTED_ROWS = 15;
@@ -19,21 +19,17 @@ const REASON_MAX = 300;
 export const STRINGS = {
   en: {
     title: "CI Watch",
+    rejectedTab: "Rejected",
+    statusOff: "Off. Nothing is checked until you switch it on.",
+    statusWaiting: "On. The first check hasn’t finished yet.",
     intro:
-      "Watches default-branch CI runs of enabled repos. A job that keeps failing is flake-probed (one rerun), triaged read-only and filed as a GitHub issue (label “ci-failure”). Never merges. Off until enabled.",
+      "Files a GitHub issue (label “ci-failure”) when a job keeps failing on the default branch of a watched repo. Each failure is rerun once to rule out flakiness and checked by a read-only agent first. Never merges.",
     settings: "Settings",
-    enabled: "Enabled",
     pollMinutes: "Poll every (minutes)",
     probeSkipGlobs: "Skip the flake probe for workflows (globs, comma-separated)",
-    language: "Language",
     save: "Save settings",
-    status: "Status",
-    lastPoll: "Last poll",
-    never: "never",
-    result: "Last result",
-    lastError: "Last error",
-    none: "—",
-    pollNow: "Poll now",
+    lastPoll: "Last check",
+    pollNow: "Check now",
     repos: "Repositories",
     noRepos: "No repository is watched yet. Add one below.",
     filedToday: "filed today",
@@ -50,7 +46,6 @@ export const STRINGS = {
     pickRepo: "Pick at least one repository.",
     repo: "Repository",
     addButton: "Add and watch",
-    rejected: "Rejected by triage",
     noRejected: "No rejected CI failures.",
     reason: "Reason",
     run: "Run",
@@ -72,21 +67,17 @@ export const STRINGS = {
   },
   de: {
     title: "CI Watch",
+    rejectedTab: "Abgelehnt",
+    statusOff: "Aus. Es wird nichts geprüft, bis du es einschaltest.",
+    statusWaiting: "An. Die erste Prüfung ist noch nicht abgeschlossen.",
     intro:
-      "Beobachtet CI-Läufe auf dem Default-Branch aktivierter Repos. Ein wiederholt fehlschlagender Job wird auf Flakiness geprüft (ein erneuter Lauf), schreibgeschützt triagiert und als GitHub-Issue angelegt (Label „ci-failure“). Merged nie. Aus, bis es aktiviert wird.",
+      "Legt ein GitHub-Issue an (Label „ci-failure“), wenn ein Job auf dem Default-Branch eines beobachteten Repos wiederholt fehlschlägt. Vorher wird jeder Fehlschlag einmal neu gestartet, um Flakiness auszuschließen, und von einem Agenten mit reinem Lesezugriff geprüft. Merged nie.",
     settings: "Einstellungen",
-    enabled: "Aktiviert",
     pollMinutes: "Abfrage alle (Minuten)",
     probeSkipGlobs: "Flaky-Prüfung für Workflows überspringen (Globs, kommagetrennt)",
-    language: "Sprache",
     save: "Einstellungen speichern",
-    status: "Status",
-    lastPoll: "Letzte Abfrage",
-    never: "nie",
-    result: "Letztes Ergebnis",
-    lastError: "Letzter Fehler",
-    none: "—",
-    pollNow: "Jetzt abfragen",
+    lastPoll: "Letzte Prüfung",
+    pollNow: "Jetzt prüfen",
     repos: "Repositories",
     noRepos: "Noch wird kein Repository beobachtet. Unten eines hinzufügen.",
     filedToday: "heute angelegt",
@@ -103,7 +94,6 @@ export const STRINGS = {
     pickRepo: "Wähle mindestens ein Repository aus.",
     repo: "Repository",
     addButton: "Hinzufügen und beobachten",
-    rejected: "Von der Triage abgelehnt",
     noRejected: "Keine abgelehnten CI-Fehlschläge.",
     reason: "Grund",
     run: "Lauf",
@@ -170,13 +160,8 @@ function truncate(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-const when = (ms: number, never: string) => (ms > 0 ? new Date(ms).toISOString() : never);
-
 function settingsForm(s: Settings, t: Strings): PluginUINode[] {
   return [
-    heading(t.settings),
-    { type: "callout", props: { text: t.intro, tone: "info" } },
-    { type: "checkbox", props: { name: "enabled", label: t.enabled, value: s.enabled } },
     { type: "number", props: { name: "pollMinutes", label: t.pollMinutes, value: s.pollMinutes } },
     {
       type: "text-input",
@@ -186,39 +171,7 @@ function settingsForm(s: Settings, t: Strings): PluginUINode[] {
         value: s.probeSkipGlobs.join(", "),
       },
     },
-    {
-      type: "select",
-      props: {
-        name: "locale",
-        label: t.language,
-        value: s.locale,
-        options: [
-          { value: "en", label: "English" },
-          { value: "de", label: "Deutsch" },
-        ],
-      },
-    },
     button(t.save, "settings", { submit: true }),
-  ];
-}
-
-function status(st: PollStatus, t: Strings): PluginUINode[] {
-  const result = Object.entries(st.lastResult)
-    .map(([k, v]) => `${k}: ${v}`)
-    .join(", ");
-  return [
-    heading(t.status),
-    {
-      type: "key-value",
-      props: {
-        pairs: [
-          { key: t.lastPoll, value: when(st.lastPollAt, t.never) },
-          { key: t.result, value: result || t.none },
-          { key: t.lastError, value: st.lastError ?? t.none },
-        ],
-      },
-    },
-    button(t.pollNow, "poll-now"),
   ];
 }
 
@@ -238,7 +191,7 @@ function repoName(p: PanelInput, path: string): string {
 function repoForm(p: PanelInput, path: string, cfg: RepoConfig, t: Strings): PluginUINode {
   const id = repoFieldId(path);
   return {
-    type: "stack",
+    type: "form",
     children: [
       text(`${repoName(p, path)} · ${p.filedToday(path)}/${DAILY_CAP} ${t.filedToday}`, {
         weight: "bold",
@@ -276,7 +229,6 @@ function repoRows(p: PanelInput, t: Strings): PluginUINode {
   return {
     type: "stack",
     children: [
-      heading(t.repos),
       entries.length === 0
         ? text(t.noRepos, { tone: "muted" })
         : {
@@ -348,7 +300,7 @@ function rejectedRow(r: ClassifyRecord, t: Strings): PluginUINode {
 }
 
 function rejectedRows(records: ClassifyRecord[], t: Strings): PluginUINode[] {
-  const out: PluginUINode[] = [heading(t.rejected)];
+  const out: PluginUINode[] = [];
   if (records.length === 0) out.push(text(t.noRejected, { tone: "muted" }));
   for (const r of records.slice(0, MAX_REJECTED_ROWS)) out.push(rejectedRow(r, t));
   if (records.length > MAX_REJECTED_ROWS)
@@ -356,20 +308,19 @@ function rejectedRows(records: ClassifyRecord[], t: Strings): PluginUINode[] {
   return out;
 }
 
-export function buildView(p: PanelInput): PluginUIView {
-  const t = STRINGS[p.settings.locale];
+export function buildView(p: PanelInput, locale: Locale = "en"): PluginUIView {
+  const t = STRINGS[locale];
   return {
     schemaVersion: 1,
     slot: "settings-panel",
     title: t.title,
+    header: pollHeader(p.settings.enabled, p.status, t),
     root: {
       type: "stack",
       children: [
-        ...settingsForm(p.settings, t),
-        ...status(p.status, t),
-        repoRows(p, t),
-        ...addRow(p, t),
-        ...rejectedRows(p.rejected, t),
+        section("repos", t.repos, [repoRows(p, t), form(addRow(p, t))]),
+        section("rejected", t.rejectedTab, rejectedRows(p.rejected, t), p.rejected.length),
+        section("settings", t.settings, [form(settingsForm(p.settings, t))]),
       ],
     },
   };

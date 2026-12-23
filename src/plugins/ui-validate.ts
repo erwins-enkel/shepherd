@@ -338,8 +338,8 @@ function validHeader(header: unknown): boolean {
  *  caller and not counted here. */
 function validSingleView(view: unknown): view is Record<string, unknown> {
   if (!isPlainObject(view)) return false;
-  const { locales: _locales, ...own } = view;
-  if (Buffer.byteLength(JSON.stringify(own), "utf8") > MAX_BYTES) return false;
+  const own = JSON.stringify({ ...view, locales: undefined });
+  if (Buffer.byteLength(own, "utf8") > MAX_BYTES) return false;
   if (view["schemaVersion"] !== 1) return false;
   if (typeof view["slot"] !== "string" || !VALID_SLOTS.has(view["slot"])) return false;
   if (!validHeader(view["header"])) return false;

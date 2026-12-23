@@ -100,7 +100,7 @@ export interface TriageStage {
 
 const KEY_PREFIX = "triage:";
 const REASON_MAX = 300;
-const PANEL_MAX_ROWS = 50;
+const PANEL_MAX_ROWS = 15;
 /** runReadonly codes that mean "couldn't run now" — retry next poll, don't spend the triage. */
 const DEFER_CODES = new Set(["cap-exceeded", "unavailable"]);
 
@@ -288,7 +288,6 @@ export function createTriageStage(deps: TriageDeps): TriageStage {
 
 export const TRIAGE_STRINGS = {
   en: {
-    heading: "Rejected by triage",
     empty: "No rejected Sentry issues.",
     reason: "Reason",
     fileAnyway: "File anyway",
@@ -299,7 +298,6 @@ export const TRIAGE_STRINGS = {
     fileBusy: "Triage is still working on this one. Try again in a moment.",
   },
   de: {
-    heading: "Von der Triage abgelehnt",
     empty: "Keine abgelehnten Sentry-Issues.",
     reason: "Grund",
     fileAnyway: "Trotzdem anlegen",
@@ -319,14 +317,14 @@ function truncate(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-/** Panel section listing rejected Sentry issues, each with a "file anyway" button. Embed it in
+/** The rejected Sentry issues, each with a "file anyway" button. Embed it in
  *  the Sentry plugin's settings-panel view. */
 export function rejectedPanelNode(
   records: TriageRecord[],
   locale: TriageLocale = "en",
 ): PluginUINode {
   const t = TRIAGE_STRINGS[locale];
-  const children: PluginUINode[] = [{ type: "text", props: { value: t.heading, weight: "bold" } }];
+  const children: PluginUINode[] = [];
   if (records.length === 0) {
     children.push({ type: "text", props: { value: t.empty, tone: "muted" } });
   }
@@ -387,7 +385,7 @@ export function registerTriageRoutes(
   ctx: Pick<PluginContext, "route" | "log">,
   stage: TriageStage,
   onChange?: () => void,
-  locale: () => TriageLocale = () => "en",
+  locale: (req: Request) => TriageLocale = () => "en",
 ): void {
   ctx.route("GET", "triage/rejected", () => Response.json(stage.rejected()));
 
@@ -397,7 +395,7 @@ export function registerTriageRoutes(
     try {
       const res = await stage.fileAnyway(sentryId);
       if (!res.ok) {
-        const text = TRIAGE_STRINGS[locale()][FILE_ANYWAY_TEXT[res.code]];
+        const text = TRIAGE_STRINGS[locale(req)][FILE_ANYWAY_TEXT[res.code]];
         return new Response(text, { status: FILE_ANYWAY_STATUS[res.code] });
       }
       onChange?.();

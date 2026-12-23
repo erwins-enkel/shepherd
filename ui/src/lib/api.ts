@@ -173,6 +173,7 @@ import type {
 } from "./types";
 import type { MergeConfirmPayload } from "#lib/components/merge-confirm.js";
 import { m } from "#lib/paraglide/messages.js";
+import { getLocale } from "#lib/paraglide/runtime.js";
 import { auth } from "#lib/auth.svelte.js";
 import { accountModels } from "#lib/account-models.svelte.js";
 
@@ -2930,9 +2931,11 @@ export async function invokePluginRoute(
   path: string,
   body?: unknown,
 ): Promise<string> {
-  const init: RequestInit = { method };
+  // The app language, not the browser's: the plugin's reply is shown as a toast.
+  const headers: Record<string, string> = { "accept-language": getLocale() };
+  const init: RequestInit = { method, headers };
   if (method === "POST" && body !== undefined) {
-    init.headers = { "content-type": "application/json" };
+    headers["content-type"] = "application/json";
     init.body = JSON.stringify(body);
   }
   const r = await fetch(`/api/plugins/${id}/${path}`, init);

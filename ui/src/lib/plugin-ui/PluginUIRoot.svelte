@@ -6,7 +6,10 @@
   import { setContext } from "svelte";
   import type { PluginUINode } from "#lib/types.js";
   import { PLUGIN_FORM_CONTEXT, PLUGIN_ID_CONTEXT, type PluginFormScope } from "./context";
+  import { formValues } from "./form-scope";
+  import PluginSections from "./PluginSections.svelte";
   import PluginUIRenderer from "./PluginUIRenderer.svelte";
+  import { rootSections } from "./view";
 
   let { pluginId, node }: { pluginId: string; node: PluginUINode } = $props();
   // Capture-once is correct: each plugin card is a keyed {#each} instance, so its pluginId
@@ -15,18 +18,13 @@
   setContext(PLUGIN_ID_CONTEXT, pluginId);
 
   // One form scope per published view (issue #1961): input nodes register their named values
-  // here, and a `submit: true` action-button folds them into its POST body. A plain object,
-  // not $state — nothing renders from it, the button reads snapshot() once at click time.
-  const fields: Record<string, unknown> = {};
-  setContext<PluginFormScope>(PLUGIN_FORM_CONTEXT, {
-    set: (name, value) => {
-      fields[name] = value;
-    },
-    remove: (name) => {
-      delete fields[name];
-    },
-    snapshot: () => ({ ...fields }),
-  });
+  // here, and a `submit: true` action-button folds them into its POST body. A `form` node
+  // replaces it for its own subtree.
+  setContext<PluginFormScope>(PLUGIN_FORM_CONTEXT, formValues());
 </script>
 
-<PluginUIRenderer {node} />
+{#if rootSections(node).length > 0}
+  <PluginSections root={node} />
+{:else}
+  <PluginUIRenderer {node} />
+{/if}

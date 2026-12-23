@@ -11,9 +11,9 @@ import type { PluginRepoVisibility, PluginUINode } from "../src/plugins/types";
 import { validatePluginUIView } from "../src/plugins/ui-validate";
 import { REPO } from "./security-watch-fixture";
 
-function input(visibility: PluginRepoVisibility, locale: "en" | "de" = "en") {
+function input(visibility: PluginRepoVisibility) {
   return {
-    settings: { ...DEFAULT_SETTINGS, locale },
+    settings: DEFAULT_SETTINGS,
     status: { lastPollAt: 0, lastError: null, lastResult: {} },
     repos: { [REPO]: { ...DEFAULT_REPO, enabled: true } },
     available: [{ path: REPO, name: "web", autoLabel: "a", lightweight: false }],
@@ -34,18 +34,20 @@ test("disclosure notice and checkbox render only on non-private repos, in EN and
   for (const locale of ["en", "de"] as const) {
     const t = STRINGS[locale];
     for (const v of ["public", "internal", "unknown"] as const) {
-      const view = JSON.stringify(buildView(input(v, locale)));
+      const view = JSON.stringify(buildView(input(v), locale));
       expect(view).toContain(t.publicNotice);
       expect(view).toContain(t.publicRiskAck);
       expect(view).toContain(`ack.${repoFieldId(REPO)}`);
     }
-    const view = JSON.stringify(buildView(input("private", locale)));
+    const view = JSON.stringify(buildView(input("private"), locale));
     expect(view).not.toContain(t.publicNotice);
     expect(view).not.toContain(`ack.${repoFieldId(REPO)}`);
   }
   expect(STRINGS.en.publicNotice).toContain("critic");
   expect(STRINGS.de.publicNotice).toContain("Critic");
 });
+
+const walk = (n: PluginUINode): PluginUINode[] => [n, ...(n.children ?? []).flatMap(walk)];
 
 function countNodes(n: PluginUINode): number {
   return 1 + (n.children ?? []).reduce((sum, c) => sum + countNodes(c), 0);
@@ -82,15 +84,16 @@ test("a watched repo that needs acceptance says so while collapsed, in EN and DE
   for (const locale of ["en", "de"] as const) {
     const t = STRINGS[locale];
     const meta = (v: PluginRepoVisibility, cfg: Partial<typeof DEFAULT_REPO> = {}) => {
-      const view = buildView({
-        ...input(v, locale),
-        openRepo: null,
-        repos: { [REPO]: { ...DEFAULT_REPO, enabled: true, ...cfg } },
-      });
+      const view = buildView(
+        {
+          ...input(v),
+          openRepo: null,
+          repos: { [REPO]: { ...DEFAULT_REPO, enabled: true, ...cfg } },
+        },
+        locale,
+      );
       expect(JSON.stringify(view)).not.toContain(t.publicNotice);
-      const list = view.root.children
-        ?.flatMap((n) => n.children ?? [])
-        .find((n) => n.type === "action-list");
+      const list = walk(view.root).find((n) => n.type === "action-list");
       return (list?.props?.items as { meta: string }[])[0]!.meta;
     };
     expect(meta("public")).toContain(t.needsAcceptance);
@@ -116,18 +119,20 @@ test("repo lists sort by visible label; the add picker keeps its index when a ro
   };
   const view = (openRepo: string | null) =>
     buildView({ ...input("private"), repos, available, openRepo }).root;
-  const at = (root: PluginUINode) => root.children!.findIndex((n) => n.props?.name === "addRepos");
+  const isPicker = (n: PluginUINode) => n.props?.name === "addRepos";
+  const at = (root: PluginUINode) =>
+    root
+      .children!.find((n) => n.props?.id === "repos")!
+      .children!.findIndex((n) => walk(n).some(isPicker));
   expect(at(view(null))).toBeGreaterThan(-1);
   expect(at(view("/r/a"))).toBe(at(view(null)));
 
-  const picker = view(null).children![at(view(null))]!;
+  const picker = walk(view(null)).find(isPicker)!;
   expect((picker.props?.options as { label: string }[]).map((o) => o.label)).toEqual([
     "acme/d",
     "c",
   ]);
-  const list = view(null)
-    .children!.flatMap((n) => n.children ?? [])
-    .find((n) => n.type === "action-list");
+  const list = walk(view(null)).find((n) => n.type === "action-list");
   expect((list?.props?.items as { label: string }[]).map((i) => i.label)).toEqual([
     "Acme/b",
     "zeta/a",
@@ -150,11 +155,11 @@ test("200 long-path repos stay inside the host's limits", () => {
   expect(JSON.stringify(view)).toContain(`250 ${STRINGS.en.more}`);
 });
 
-test("settings form: values apply, out-of-range clamps, a bad locale is ignored", () => {
-  expect(
-    applySettingsForm(DEFAULT_SETTINGS, { enabled: true, pollMinutes: 1, locale: "de" }),
-  ).toEqual({ enabled: true, pollMinutes: 5, locale: "de" });
-  expect(applySettingsForm(DEFAULT_SETTINGS, { locale: "xx" }).locale).toBe("en");
+test("settings form: values apply, out-of-range clamps", () => {
+  expect(applySettingsForm(DEFAULT_SETTINGS, { enabled: true, pollMinutes: 1 })).toEqual({
+    enabled: true,
+    pollMinutes: 5,
+  });
 });
 
 test("repo form: named fields apply; an absent ack field keeps the stored value", () => {
@@ -214,7 +219,17 @@ test("dismissal notes render in the panel language next to the agent reason", ()
     },
   };
   for (const locale of ["en", "de"] as const) {
-    const json = JSON.stringify(buildView({ ...input("private", locale), rejected: [g] }).root);
+    const json = JSON.stringify(buildView({ ...input("private"), rejected: [g] }, locale).root);
     expect(json).toContain(`${STRINGS[locale].noteCut} AGENT-REASON`);
   }
+});
+
+test("page layout: sections in order, one count for both rejected lists, a known callout tone", () => {
+  const view = buildView(input("public"));
+  expect(view.root.children!.map((n) => n.props?.id)).toEqual(["repos", "rejected", "settings"]);
+  expect(view.root.children![1]!.props?.count).toBe(0);
+  expect(walk(view.root).find((n) => n.type === "callout")?.props?.tone).toBe("warn");
+  const names = walk(view.root).map((n) => n.props?.name);
+  expect(names).not.toContain("locale");
+  expect(names).not.toContain("enabled");
 });

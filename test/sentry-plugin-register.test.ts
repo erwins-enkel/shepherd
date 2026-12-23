@@ -11,7 +11,7 @@ import { PluginRegistry } from "../src/plugins/loader";
 import { applySettingsForm, normalizeHost } from "../src/plugins/bundled/sentry";
 import { STRINGS } from "../src/plugins/bundled/sentry/panel";
 import { DEFAULT_SETTINGS } from "../src/plugins/bundled/sentry/state";
-import type { PluginRepo } from "../src/plugins/types";
+import type { PluginRepo, PluginUINode } from "../src/plugins/types";
 
 const BUNDLED = resolve(import.meta.dir, "../src/plugins/bundled");
 
@@ -47,13 +47,15 @@ async function load() {
   return { reg, store, post, cleanup };
 }
 
+const walk = (n: PluginUINode): PluginUINode[] => [n, ...(n.children ?? []).flatMap(walk)];
+
 test("bundled sentry plugin loads ok, disabled, with a valid settings panel", async () => {
   const { reg, store, cleanup } = await load();
   try {
     const info = reg.list().find((p) => p.id === "sentry")!;
     expect(info.health).toBe("ok");
     expect(info.ui?.slot).toBe("settings-panel");
-    expect(JSON.stringify(info.ui)).toContain("Connection");
+    expect(JSON.stringify(info.ui)).toContain("Sentry host");
     // Nothing persisted as "enabled" — the plugin is inert until the operator turns it on.
     expect(store.getPluginState("sentry", "settings")).toBeNull();
   } finally {
@@ -72,7 +74,6 @@ test("settings route validates, stores the token as a secret, and never publishe
       token: "sntrys_SECRET_TOKEN",
       pollMinutes: 0,
       minTimesSeen: 3,
-      locale: "de",
     });
     expect(res!.status).toBe(200);
     expect(JSON.parse(store.getPluginState("sentry", "settings")!)).toMatchObject({
@@ -81,11 +82,10 @@ test("settings route validates, stores the token as a secret, and never publishe
       org: "acme",
       pollMinutes: 1,
       minTimesSeen: 3,
-      locale: "de",
     });
     const info = reg.list().find((p) => p.id === "sentry")!;
     expect(JSON.stringify(info)).not.toContain("sntrys_SECRET_TOKEN");
-    expect(JSON.stringify(info.ui)).toContain("Verbindung");
+    expect(JSON.stringify(info.ui)).toContain("sentry.example.com");
     expect(
       store
         .listPluginStateKeys("sentry")
@@ -237,7 +237,7 @@ test("add picker: searchable, sorted by visible label, and an empty pick is refu
     filedToday: () => 0,
     rejected: [],
   });
-  const picker = view.root.children!.find((n) => n.props?.name === "mapRepo")!;
+  const picker = walk(view.root).find((n) => n.props?.name === "mapRepo")!;
   expect(picker.props).toMatchObject({ searchable: true, mono: true });
   expect(picker.props?.value).toBeUndefined();
   expect((picker.props?.options as { label: string }[]).map((o) => o.label)).toEqual([
@@ -254,4 +254,64 @@ test("add picker: searchable, sorted by visible label, and an empty pick is refu
   } finally {
     cleanup();
   }
+});
+
+test("the switch alone changes nothing else, and replies follow the caller's language", async () => {
+  const { reg, store, post, cleanup } = await load();
+  try {
+    // A language stored by an earlier version is ignored.
+    store.setPluginState(
+      "sentry",
+      "settings",
+      JSON.stringify({ enabled: false, pollMinutes: 7, org: "acme", locale: "de" }),
+    );
+    expect(await (await post("settings", { enabled: true }))!.text()).toBe("Saved.");
+    expect(JSON.parse(store.getPluginState("sentry", "settings")!)).toMatchObject({
+      enabled: true,
+      pollMinutes: 7,
+      org: "acme",
+    });
+    const de = await reg.handleRoute(
+      "POST",
+      "sentry",
+      "settings",
+      new Request("http://x/", {
+        method: "POST",
+        headers: { "accept-language": "de" },
+        body: "{}",
+      }),
+    );
+    expect(await de!.text()).toBe("Gespeichert.");
+    const ui = reg.list().find((x) => x.id === "sentry")?.ui;
+    expect(ui?.header?.toggle?.value).toBe(true);
+    expect(JSON.stringify(ui?.locales?.de)).toContain("Einstellungen speichern");
+  } finally {
+    cleanup();
+  }
+});
+
+test("page: sections in order; missing setup and rate limits outrank the last poll", async () => {
+  const { buildView } = await import("../src/plugins/bundled/sentry/panel");
+  const poll = { lastPollAt: 5, lastError: "not-configured", strikes: 0, lastResult: {} };
+  const view = (over: object, hasToken = true, backoffUntil = 0) =>
+    buildView({
+      settings: { ...DEFAULT_SETTINGS, org: "acme", enabled: true, ...over },
+      hasToken,
+      status: { ...poll, backoffUntil },
+      mappings: {},
+      suggestions: [],
+      repos: [],
+      filedToday: () => 0,
+      rejected: [],
+    });
+  expect(view({}).root.children!.map((n) => n.props?.id)).toEqual([
+    "repos",
+    "rejected",
+    "settings",
+  ]);
+  expect(view({ org: "" }).header?.status).toEqual({ text: STRINGS.en.needsSetup, tone: "warn" });
+  expect(view({}, false).header?.status?.text).toBe(STRINGS.en.needsSetup);
+  const until = Date.now() + 60_000;
+  expect(view({}, true, until).header?.status).toMatchObject({ tone: "warn", at: until });
+  expect(view({}).header?.status?.text).toBe("not-configured");
 });

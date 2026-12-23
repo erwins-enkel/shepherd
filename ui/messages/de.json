@@ -10374,5 +10374,6 @@
   "gloss_core_check_term": "Kernprüfung",
   "gloss_core_check_def": "Eine Reife-Prüfung, die besonders viele Rückfragen und Korrekturen mit einem Agenten erspart (Gewicht 8 oder mehr), etwa ein Linter oder Test-Runner. Eine neu eingeführte Prüfung zählt erst ab dem nächsten Minor- oder Major-Release als Kernprüfung.",
   "feat_readiness_overview_title": "Reife über alle Repos",
-  "feat_readiness_overview_body": "Repos hat jetzt neben „Alle Repos“ eine Reife-Ansicht. Sie zeigt, welchen Repos Kernprüfungen fehlen; neue Prüfungen zählen erst ab dem nächsten Release. Lege ein Issue für ein Repo, für mehrere auf einmal oder für eine Prüfung überall an."
+  "feat_readiness_overview_body": "Repos hat jetzt neben „Alle Repos“ eine Reife-Ansicht. Sie zeigt, welchen Repos Kernprüfungen fehlen; neue Prüfungen zählen erst ab dem nächsten Release. Lege ein Issue für ein Repo, für mehrere auf einmal oder für eine Prüfung überall an.",
+  "plugin_ui_unsaved": "Nicht gespeicherte Änderungen"
 }

@@ -75,20 +75,23 @@ describe("invokePluginRoute", () => {
     const body = { mode: "specific", account: 2 };
     await invokePluginRoute("cap-plugin", "POST", "switch-primary", body);
     expect(cap.init?.body).toBe(JSON.stringify(body));
-    expect(cap.init?.headers).toEqual({ "content-type": "application/json" });
+    expect(cap.init?.headers).toEqual({
+      "accept-language": "en",
+      "content-type": "application/json",
+    });
   });
 
-  it("call without a body sends neither header nor request body (no-body callers unchanged)", async () => {
+  it("call without a body sends no content-type and no request body", async () => {
     const cap = captureInit();
     await invokePluginRoute("cap-plugin", "POST", "trigger");
     expect(cap.init?.body).toBeUndefined();
-    expect(cap.init?.headers).toBeUndefined();
+    expect(cap.init?.headers).toEqual({ "accept-language": "en" });
   });
 
   it("GET never attaches a body, even if one is mistakenly passed", async () => {
     const cap = captureInit();
     await invokePluginRoute("cap-plugin", "GET", "status", { should: "not-send" });
     expect(cap.init?.body).toBeUndefined();
-    expect(cap.init?.headers).toBeUndefined();
+    expect(cap.init?.headers).toEqual({ "accept-language": "en" });
   });
 });

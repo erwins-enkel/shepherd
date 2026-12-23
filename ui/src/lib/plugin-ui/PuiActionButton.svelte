@@ -56,11 +56,15 @@
   // Actionable only with a plugin id (context present) AND a valid POST route.
   const ready = $derived(!!pluginId && method === "POST" && safePath(path));
 
+  /** Set when this button saves a `form`: then it is live only while there is something to save. */
+  const edits = $derived(submits ? form?.edits : undefined);
+  const clean = $derived(edits !== undefined && !edits.dirty);
+
   let pending = $state(false);
   let confirming = $state(false);
 
   function onclick() {
-    if (!ready || pending) return;
+    if (!ready || pending || clean) return;
     if (confirmText) {
       confirming = true;
       return;
@@ -72,10 +76,14 @@
     confirming = false;
     if (!ready || pending || !pluginId) return;
     pending = true;
+    const sent = requestBody();
+    // Before the POST: the plugin republishes from its route, ahead of the reply.
+    edits?.arm();
     try {
-      const text = await invokePluginRoute(pluginId, "POST", path, requestBody());
+      const text = await invokePluginRoute(pluginId, "POST", path, sent);
       toasts.info(text.length > 0 ? text : m.plugin_action_done());
     } catch (e) {
+      edits?.disarm();
       toasts.info(routeFailureText(e), {
         alert: true,
         key: `plugin-action:${pluginId}:${path}`,
@@ -86,16 +94,21 @@
   }
 </script>
 
-<button
-  type="button"
-  class="gbtn pui-action"
-  style:--accent={accent}
-  disabled={!ready || pending}
-  aria-busy={pending}
-  {onclick}
->
-  {label}
-</button>
+<div class="pui-action-row">
+  <button
+    type="button"
+    class="gbtn pui-action"
+    style:--accent={edits?.dirty ? "var(--color-amber)" : accent}
+    disabled={!ready || pending || clean}
+    aria-busy={pending}
+    {onclick}
+  >
+    {label}
+  </button>
+  {#if edits}
+    <span class="unsaved" role="status">{edits.dirty ? m.plugin_ui_unsaved() : ""}</span>
+  {/if}
+</div>
 
 {#if confirming && confirmText}
   <div
@@ -128,6 +141,17 @@
 <style>
   /* Canonical .gbtn recipe (see /design-system). Tone tints the resting border/text via
      --accent so the button reads with its semantic hue; hover/focus keep the amber affordance. */
+  .pui-action-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    max-width: 100%;
+  }
+  .unsaved {
+    font-size: var(--fs-meta);
+    color: var(--color-muted);
+  }
   .gbtn {
     background: transparent;
     border: 1px solid var(--color-line);
@@ -135,7 +159,7 @@
     color: var(--color-muted);
     font-size: var(--fs-meta);
     letter-spacing: 0.08em;
-    padding: 2px 8px;
+    padding: 5px 10px;
     cursor: pointer;
     transition:
       border-color 0.12s,
@@ -191,5 +215,10 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
+  }
+  @media (pointer: coarse) {
+    .gbtn {
+      min-height: 44px;
+    }
   }
 </style>

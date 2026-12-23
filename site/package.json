@@ -20,5 +20,9 @@
     "@astrojs/check": "^0.9.12",
     "@emnapi/runtime": "1.11.3",
     "typescript": "^6.0.3"
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "domutils": "^4.1.2"
   }
 }

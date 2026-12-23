@@ -87,6 +87,7 @@ def verify(handoff_path, proof_path, run_id, base_url, revoke=False):
         try:
             status_code(expected_url + "/api/access-tokens/" + urllib.parse.quote(token_id, safe=""), token, "DELETE")
         except (OSError, ValueError):
+            # Not fatal here: the 401 probe below decides, and raises Unmet without proof.
             pass
     for attempt in range(3):
         try:
@@ -130,7 +131,6 @@ def run_harness(config_path):
     result = directory / "live.xcresult"
     # Keep all live subprocess diagnostics private; never echo raw app/test output.
     old_term = signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
-    exit_code = 1
     try:
         log_fd = os.open(directory / "private-test.log", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(log_fd, "w") as log:

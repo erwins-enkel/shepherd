@@ -100,6 +100,7 @@ def database_path() -> str:
             if local.get("databasePath"):
                 return local["databasePath"]
     except (OSError, ValueError):
+        # Server down, unreachable or answering non-JSON: use the configured/default path.
         pass
     return os.environ.get("SHEPHERD_DB", os.path.expanduser("~/.shepherd/shepherd.db"))
 

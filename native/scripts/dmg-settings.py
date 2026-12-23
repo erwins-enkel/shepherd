@@ -13,6 +13,7 @@ if icon_name and not icon_name.endswith(".icns"):
     icon_name += ".icns"
 volume_icon = icon_name and os.path.join(application, "Contents", "Resources", icon_name)
 if volume_icon and os.path.isfile(volume_icon):
+    # Not unused: dmgbuild execs this file and reads `icon` as the volume icon setting.
     icon = volume_icon
 else:
     print("warning: Shepherd.app has no compiled .icns icon; using the default volume icon", file=sys.stderr)

@@ -2,6 +2,8 @@
   import type { AutoMergeStatus } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { basename } from "#lib/basename.js";
+  import { mergeTrainStripExplanation } from "#lib/tooltips/explanations.js";
+  import InfoTip from "./InfoTip.svelte";
   import { activeMergeTrain, mergeTrainIsAttention, mergeTrainLabel } from "./queue-strip";
 
   let {
@@ -15,37 +17,42 @@
 </script>
 
 {#if mergeRows.length > 0}
-  <div class="queue-strip" role="status" aria-label={m.automation_automerge_name()}>
-    <span class="qs-label">↣ {m.automation_automerge_name()}</span>
-    <ul class="qs-rows">
-      {#each mergeRows as s (s.repoPath)}
-        {@const label = mergeTrainLabel(s.state)}
-        {@const attention = mergeTrainIsAttention(s.state!)}
-        {@const sessionId = s.sessionId}
-        <li>
-          {#if sessionId}
-            <button
-              type="button"
-              class="qs-row qs-link"
-              class:paused={attention}
-              onclick={() => onselect?.(sessionId)}
-            >
-              <span class="qs-repo">{basename(s.repoPath)}</span>
-              <span class={["qs-mt-state", { "qs-pause": attention }]}>
-                {s.detail ? `${label} (${s.detail})` : label}
+  <div class="queue-strip">
+    <span class="qs-label">
+      ↣ {m.automation_automerge_name()}
+      <InfoTip text={mergeTrainStripExplanation()} label={m.mergetrain_tip_label()} />
+    </span>
+    <div class="qs-status" role="status" aria-label={m.automation_automerge_name()}>
+      <ul class="qs-rows">
+        {#each mergeRows as s (s.repoPath)}
+          {@const label = mergeTrainLabel(s.state)}
+          {@const attention = mergeTrainIsAttention(s.state!)}
+          {@const sessionId = s.sessionId}
+          <li>
+            {#if sessionId}
+              <button
+                type="button"
+                class="qs-row qs-link"
+                class:paused={attention}
+                onclick={() => onselect?.(sessionId)}
+              >
+                <span class="qs-repo">{basename(s.repoPath)}</span>
+                <span class={["qs-mt-state", { "qs-pause": attention }]}>
+                  {s.detail ? `${label} (${s.detail})` : label}
+                </span>
+              </button>
+            {:else}
+              <span class="qs-row" class:paused={attention}>
+                <span class="qs-repo">{basename(s.repoPath)}</span>
+                <span class={["qs-mt-state", { "qs-pause": attention }]}>
+                  {s.detail ? `${label} (${s.detail})` : label}
+                </span>
               </span>
-            </button>
-          {:else}
-            <span class="qs-row" class:paused={attention}>
-              <span class="qs-repo">{basename(s.repoPath)}</span>
-              <span class={["qs-mt-state", { "qs-pause": attention }]}>
-                {s.detail ? `${label} (${s.detail})` : label}
-              </span>
-            </span>
-          {/if}
-        </li>
-      {/each}
-    </ul>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    </div>
   </div>
 {/if}
 
@@ -64,6 +71,9 @@
     align-self: flex-start;
   }
   .qs-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: var(--fs-micro);
     letter-spacing: 0.16em;
     text-transform: uppercase;
@@ -72,6 +82,9 @@
     flex-shrink: 0;
     /* top-aligned with the first stacked row */
     padding-top: 2px;
+  }
+  .qs-status {
+    min-width: 0;
   }
   /* one repo per line — a clean vertical list instead of an inline wrap that
      breaks mid-row at narrow widths */
@@ -83,7 +96,6 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    min-width: 0;
   }
   .qs-row {
     position: relative;

@@ -247,8 +247,12 @@ describe("mergeTrainLabel", () => {
   it("returns empty string for null (idle)", () => {
     expect(mergeTrainLabel(null)).toBe("");
   });
-  it("returns empty string for unknown state", () => {
-    expect(mergeTrainLabel("something-else")).toBe("");
+  it("shows an unknown state's code instead of nothing", () => {
+    expect(mergeTrainLabel("something-else")).toBe("something-else");
+  });
+  it("labels manual_steps and flags it as attention", () => {
+    expect(mergeTrainLabel("manual_steps")).toBe(m.automerge_state_manual_steps());
+    expect(mergeTrainIsAttention("manual_steps")).toBe(true);
   });
   it("merge_error label differs from merging label", () => {
     expect(mergeTrainLabel("merge_error")).not.toBe(mergeTrainLabel("merging"));

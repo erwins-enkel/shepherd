@@ -1650,8 +1650,8 @@ export interface AutoMergeStatus {
   repoPath: string;
   enabled: boolean;
   /** "merging" | "rebasing" | "merge_error" | "rebase_cap" | "stacked" | "stack_untested" |
-   *  "migrations" | "protected_paths" | other
-   *  hold codes while acting/paused; null when idle. */
+   *  "migrations" | "protected_paths" | "manual_steps" while acting/paused; null when idle.
+   *  Mirrors server AutoMergeState; a newer server may send others. */
   state: string | null;
   /** A desig for the operator banner, when relevant. */
   detail: string | null;

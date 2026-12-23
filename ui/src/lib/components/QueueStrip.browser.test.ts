@@ -56,3 +56,27 @@ describe("QueueStrip session jumps", () => {
     expect(document.querySelector("button.qs-row")).toBeNull();
   });
 });
+
+describe("QueueStrip status text", () => {
+  it("renders nothing while the train is idle", () => {
+    render(QueueStrip, {
+      autoMerge: { shop: status({ enabled: false, state: null, detail: null, sessionId: null }) },
+    });
+    expect(document.querySelector(".queue-strip")).toBeNull();
+  });
+
+  it("says why a manual-steps hold waits", async () => {
+    render(QueueStrip, { autoMerge: { shop: status({ state: "manual_steps" }) } });
+    await expect
+      .element(page.getByText(`${m.automerge_state_manual_steps()} (TASK-42)`))
+      .toBeInTheDocument();
+  });
+
+  it("explains the strip in an info tip outside the live region", async () => {
+    render(QueueStrip, { autoMerge: { shop: status() } });
+    const tip = page.getByRole("button", { name: m.mergetrain_tip_label() });
+    expect(tip.element().closest('[role="status"]')).toBeNull();
+    tip.element().focus();
+    await expect.element(page.getByText(m.mergetrain_tip_summary())).toBeVisible();
+  });
+});

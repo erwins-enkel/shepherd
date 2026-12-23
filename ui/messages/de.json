@@ -10274,5 +10274,14 @@
   "herdflow_stage_tabs": "Phasen",
   "herdflow_shipped_archived": "Archiviert: öffnet unter Fertig",
   "feat_herd_flow_title": "Herd flow (experimentell)",
-  "feat_herd_flow_body": "Flow, neben Repos, zeigt, wo jede offene Session auf dem Weg zum Ausliefern steht: Planung, Umsetzung, CI, Review, Bereit, Merge läuft und Ausgeliefert (letzte 24 h). Wechsle zwischen Board und Verlauf, ordne Bahnen nach Repo oder Epic und schalte Braucht mich ein, um zu sehen, wer am Zug ist. Auf dem Telefon wischst du seitwärts zwischen den Phasen. Nur lesend: Die Phasen stammen aus dem, was Shepherd ohnehin weiß."
+  "feat_herd_flow_body": "Flow, neben Repos, zeigt, wo jede offene Session auf dem Weg zum Ausliefern steht: Planung, Umsetzung, CI, Review, Bereit, Merge läuft und Ausgeliefert (letzte 24 h). Wechsle zwischen Board und Verlauf, ordne Bahnen nach Repo oder Epic und schalte Braucht mich ein, um zu sehen, wer am Zug ist. Auf dem Telefon wischst du seitwärts zwischen den Phasen. Nur lesend: Die Phasen stammen aus dem, was Shepherd ohnehin weiß.",
+  "automerge_state_manual_steps": "PR hat manuelle Schritte, bestätige sie",
+  "mergetrain_tip_label": "Was der Voll-Auto-Merge-Streifen zeigt",
+  "mergetrain_tip_summary": "Shepherds Merge-Train merged fertige PRs selbst, wenn im Repo Voll-Auto-Merge an ist. Dieser Streifen zeigt die Repos, in denen er gerade arbeitet oder feststeckt.",
+  "mergetrain_tip_shows": "Wann er erscheint",
+  "mergetrain_tip_shows_body": "Während ein PR gemergt oder rebased wird oder wenn der Train an einem feststeckt. Gibt es nichts zu tun, verschwindet der Streifen.",
+  "mergetrain_tip_red": "Roter Text",
+  "mergetrain_tip_red_body": "Der Train braucht dich. Ein Klick auf die Zeile öffnet die Aufgabe.",
+  "mergetrain_tip_change": "Wo du es änderst",
+  "mergetrain_tip_change_body": "Repo-Einstellungen → Merge."
 }

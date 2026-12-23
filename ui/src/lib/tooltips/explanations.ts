@@ -384,6 +384,19 @@ export function autoMergeStripExplanation(): TooltipExplanation {
   };
 }
 
+/** Top "Full-auto merge" strip — when the merge train shows up there and when it needs you. */
+export function mergeTrainStripExplanation(): TooltipExplanation {
+  return {
+    title: m.automation_automerge_name(),
+    summary: m.mergetrain_tip_summary(),
+    sections: [
+      { label: m.mergetrain_tip_shows(), text: m.mergetrain_tip_shows_body() },
+      { label: m.mergetrain_tip_red(), text: m.mergetrain_tip_red_body() },
+      { label: m.mergetrain_tip_change(), text: m.mergetrain_tip_change_body() },
+    ],
+  };
+}
+
 /** Issues panel rate-limit notice — whether GitHub's API limit can be raised, and what to
  *  do meanwhile. `resumeTime` is the reload time the notice shows, or null when unknown. */
 export function githubRateLimitRaiseExplanation(resumeTime: string | null): TooltipExplanation {

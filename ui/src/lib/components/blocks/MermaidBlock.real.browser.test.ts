@@ -63,7 +63,14 @@ describe("MermaidBlock (real mermaid)", () => {
     await expect
       .poll(() => document.querySelector(".mb-svg svg")?.textContent ?? "", { timeout: 15000 })
       .toMatch(/Alpha[\s\S]*Beta/);
-    // Mermaid's own theme CSS carries no escapes, so the backslash guard keeps it.
-    expect(document.querySelector(".mb-svg svg style")?.textContent ?? "").toContain("fill");
+    // Mermaid 13 themes via custom properties in the root's inline style (no <style> element);
+    // the node painting in our background colour proves the pass kept them.
+    const probe = document.createElement("div");
+    probe.style.color = "var(--color-bg)";
+    document.body.append(probe);
+    const bg = getComputedStyle(probe).color;
+    probe.remove();
+    const node = document.querySelector(".mb-svg svg .node rect");
+    expect(node && getComputedStyle(node).fill).toBe(bg);
   }, 20000);
 });

@@ -94,3 +94,17 @@ test("syncs at most MAX_SYNC per poll, oldest sync first", async () => {
     .reduce((n, [, v]) => n + v, 0);
   expect(sum).toBe(MAX_SYNC);
 });
+
+test("a filing whose alerts moved to another group is not closed as resolved", async () => {
+  const { w, poller } = world();
+  w.setCs([cs(1)]);
+  await poller.poll();
+  expect(w.group().filing?.number).toBe(41);
+  // Regrouping (e.g. per-lockfile dependency groups): alert 1 now lands in another group.
+  w.setCs([cs(1, { ruleId: "js/other" })]);
+  w.verdict = { ...(w.verdict as object), fixable: false };
+  await poller.poll();
+  expect(w.group("js/rule").openAlerts).toHaveLength(0);
+  expect(w.closed).toHaveLength(0);
+  expect(w.group("js/rule").observedResolvedAt).toBeUndefined();
+});

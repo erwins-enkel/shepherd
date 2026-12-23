@@ -1,7 +1,8 @@
 // Bundled security-watch plugin: open code scanning and Dependabot alerts → rules → read-only
 // triage → `security-alert` issues (redacted unless the repo reads as private) + lifecycle sync.
-// Off by default: it loads, but every tick is a no-op until the operator enables it. Never
-// dismisses an alert. Plugin code: reaches core only through `ctx`.
+// Off by default: it loads, but every tick is a no-op until the operator enables it. Dismisses
+// alerts only under a repo's `dismissFalsePositives` opt-in. Plugin code: reaches core only
+// through `ctx`.
 
 import type { PluginContext } from "../../types";
 import { createFiler, type FileOutcome } from "./file";
@@ -59,6 +60,7 @@ const FLAGS = {
   dep: "dependabot",
   np: "includeNonProduction",
   ack: "publicRiskAck",
+  fp: "dismissFalsePositives",
 } as const;
 
 /** Merge one repo's submitted form fields (named by {@link repoFieldId}). */
@@ -114,7 +116,7 @@ export default function register(ctx: PluginContext): void {
   const repos = () => ctx.repos.list();
   const now = () => new Date();
   const file = createFiler({ state, issues: ctx.issues, security, repos, now, log });
-  const triage = createTriage({ state, agents: ctx.agents, file, now, log });
+  const triage = createTriage({ state, agents: ctx.agents, file, security, now, log });
   const poller = createPoller({
     state,
     security,

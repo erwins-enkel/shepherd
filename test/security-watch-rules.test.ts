@@ -3,6 +3,9 @@ import { test, expect } from "bun:test";
 import {
   alertFilter,
   alertHold,
+  alertSections,
+  isDependencyFinding,
+  isDependencyGroup,
   candidatesOf,
   coveredAlerts,
   evaluateGroup,
@@ -117,4 +120,58 @@ test("urgency: worst severity first, then oldest", () => {
   expect(list.sort(compareUrgency)[0]).toEqual(u({ securitySeverity: "critical" }));
   const older = u({ createdAt: 1 });
   expect([u({ createdAt: 2 }), older].sort(compareUrgency)[0]).toEqual(older);
+});
+
+const osv = (number: number, over: Parameters<typeof cs>[1] = {}) =>
+  cs(number, { tool: "osv-scanner", ruleId: `CVE-2026-${number}`, path: "ui/bun.lock", ...over });
+
+test("isDependencyFinding: advisory id on a lockfile only", () => {
+  expect(isDependencyFinding({ ruleId: "CVE-2026-1", path: "bun.lock" })).toBe(true);
+  expect(isDependencyFinding({ ruleId: "RUSTSEC-2026-0001", path: "cli/Cargo.lock" })).toBe(true);
+  expect(isDependencyFinding({ ruleId: "GHSA-aaaa-bbbb-cccc", path: "a/package-lock.json" })).toBe(
+    true,
+  );
+  expect(isDependencyFinding({ ruleId: "CVE-2026-1", path: "src/a.ts" })).toBe(false);
+  expect(isDependencyFinding({ ruleId: "js/rule", path: "bun.lock" })).toBe(false);
+});
+
+test("scanner advisories group per tool + lockfile and carry their advisory id", () => {
+  const groups = groupCodeScanning(REPO, [
+    osv(1),
+    osv(2),
+    osv(3, { path: "bun.lock" }),
+    cs(4, { ruleId: "CVE-2026-4", path: "src/a.ts" }),
+  ]);
+  expect(groups.map((g) => [g.subject, g.location, g.openAlerts.length])).toEqual([
+    ["deps:osv-scanner", "ui/bun.lock", 2],
+    ["deps:osv-scanner", "bun.lock", 1],
+    ["CVE-2026-4", "src/a.ts", 1],
+  ]);
+  expect(groups[0]!.openAlerts.map((a) => a.ref)).toEqual(["CVE-2026-1", "CVE-2026-2"]);
+  expect(isDependencyGroup(groups[0]!)).toBe(true);
+  expect(isDependencyGroup(groups[2]!)).toBe(false);
+  expect(isDependencyGroup({ source: "dep", subject: "npm/lodash" })).toBe(true);
+});
+
+test("dismiss opt-in makes non-production code findings candidates; dependency groups keep the filter", () => {
+  const cfg = { ...DEFAULT_REPO, dismissFalsePositives: true };
+  const code = one(groupCodeScanning(REPO, [cs(1, { classifications: ["test"] })]));
+  expect(candidatesOf(code, DEFAULT_REPO, T0)).toHaveLength(0);
+  expect(candidatesOf(code, cfg, T0).map((a) => a.number)).toEqual([1]);
+  const devDep = one(groupDependabot(REPO, [dep(2, { scope: "development" })]));
+  expect(candidatesOf(devDep, cfg, T0)).toHaveLength(0);
+});
+
+test("alertSections: complete unless the alert lines were cut", () => {
+  const short = one(groupCodeScanning(REPO, [cs(1)]));
+  expect(alertSections(short, short.openAlerts).complete).toBe(true);
+  const long = one(
+    groupCodeScanning(
+      REPO,
+      Array.from({ length: 40 }, (_, i) => cs(i + 1, { message: "x".repeat(990) })),
+    ),
+  );
+  const res = alertSections(long, long.openAlerts);
+  expect(res.complete).toBe(false);
+  expect(res.sections.at(-1)!.content.length).toBeLessThan(40 * 990);
 });

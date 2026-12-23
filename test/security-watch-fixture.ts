@@ -90,6 +90,7 @@ export function world(cfg: Partial<RepoConfig> = {}) {
       PluginAlertList<PluginCodeScanningAlert> | Error,
     dependabot: ok<PluginDependabotAlert>([]) as PluginAlertList<PluginDependabotAlert> | Error,
     verdict: {
+      disposition: "real",
       fixable: true,
       confidence: "high",
       hypothesis: "HYPOTHESIS",
@@ -100,6 +101,9 @@ export function world(cfg: Partial<RepoConfig> = {}) {
     issues: new Map<number, PluginIssue>(),
     closed: [] as { number: number; comment?: string }[],
     triaged: [] as { prompt: string; content: string }[],
+    dismissed: [] as { number: number; reason: string; comment: string }[],
+    /** Result or error of the next dismiss calls. */
+    dismissResult: "dismissed" as "dismissed" | "requested" | Error,
     sessions: [] as PluginSessionSnapshot[],
     createError: null as Error | null,
     setCs(alerts: PluginCodeScanningAlert[], truncated = false) {
@@ -140,6 +144,16 @@ export function world(cfg: Partial<RepoConfig> = {}) {
     listCodeScanningAlerts: () => read(w.codeScanning),
     listDependabotAlerts: () => read(w.dependabot),
     visibility: () => read(w.visibility),
+    dismissCodeScanningAlert: async (
+      _repo: string,
+      number: number,
+      reason: "false positive" | "used in tests",
+      comment: string,
+    ) => {
+      if (w.dismissResult instanceof Error) throw w.dismissResult;
+      w.dismissed.push({ number, reason, comment });
+      return w.dismissResult;
+    },
   };
   const issues = {
     create: async (_repo: string, o: PluginIssueCreateInput) => {
@@ -175,7 +189,7 @@ export function world(cfg: Partial<RepoConfig> = {}) {
     },
   };
   const file = createFiler({ state, issues, security, repos, now, log });
-  const triage = createTriage({ state, agents: agents as never, file, now, log });
+  const triage = createTriage({ state, agents: agents as never, file, security, now, log });
   const poller = createPoller({
     state,
     security,

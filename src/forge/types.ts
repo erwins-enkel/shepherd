@@ -454,6 +454,13 @@ export interface WorkflowRun {
 
 export type ForgeRepoVisibility = "public" | "private" | "internal" | "unknown";
 
+/** Why a code scanning alert is dismissed (GitHub's `dismissed_reason` values we use). */
+export type ForgeAlertDismissReason = "false positive" | "used in tests";
+
+/** `dismissed`: closed now. `requested`: the repo delegates dismissal, so a dismissal request now
+ *  waits for a reviewer and the alert stays open until then. */
+export type ForgeAlertDismissal = "dismissed" | "requested";
+
 /** Why a host can't list a repo's security alerts. Transient failures reject instead. */
 export type ForgeAlertsUnavailable = "disabled" | "no-analysis" | "forbidden" | "not-found";
 
@@ -898,6 +905,14 @@ export interface GitForge {
   listDependabotAlerts?(): Promise<ForgeAlertList<ForgeDependabotAlert>>;
   /** The repo's visibility, read fresh; `unknown` on any failure. Optional: GitHub only. */
   repoVisibility?(): Promise<ForgeRepoVisibility>;
+  /** Dismiss one open code scanning alert with a reason and a comment (truncated to GitHub's 280
+   *  chars). Where the repo delegates dismissal, files a dismissal request instead. Rejects on any
+   *  other failure. Optional: GitHub only. */
+  dismissCodeScanningAlert?(
+    number: number,
+    reason: ForgeAlertDismissReason,
+    comment: string,
+  ): Promise<ForgeAlertDismissal>;
   prStatus(headBranch: string): Promise<PrStatus>;
   prResearchReportCandidates?(
     headBranch: string,

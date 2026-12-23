@@ -97,6 +97,8 @@ import type {
   ForgeConfig,
   ForgeAlertList,
   ForgeAlertsUnavailable,
+  ForgeAlertDismissal,
+  ForgeAlertDismissReason,
   ForgeCodeScanningAlert,
   ForgeDependabotAlert,
   ForgeRepoVisibility,
@@ -672,6 +674,9 @@ function cweTags(tags: string[] | undefined): string[] {
     return m ? [m[1]!.toUpperCase()] : [];
   });
 }
+
+/** GitHub's limit on `dismissed_comment`. */
+const DISMISS_COMMENT_MAX = 280;
 
 interface GhCodeScanningAlert {
   number: number;
@@ -2624,6 +2629,34 @@ export class GithubForge implements GitForge {
       `repos/${this.slug}/dependabot/alerts?state=open&per_page=100`,
       mapDependabotAlert,
     );
+  }
+
+  async dismissCodeScanningAlert(
+    number: number,
+    reason: ForgeAlertDismissReason,
+    comment: string,
+  ): Promise<ForgeAlertDismissal> {
+    const args = [
+      "api",
+      "-X",
+      "PATCH",
+      `repos/${this.slug}/code-scanning/alerts/${number}`,
+      "-f",
+      "state=dismissed",
+      "-f",
+      `dismissed_reason=${reason}`,
+      "-f",
+      `dismissed_comment=${comment.slice(0, DISMISS_COMMENT_MAX)}`,
+    ];
+    try {
+      await this.run(args);
+      return "dismissed";
+    } catch (e) {
+      const text = String((e as { stderr?: unknown })?.stderr ?? e);
+      if (!/delegated alert dismissal/i.test(text)) throw e;
+    }
+    await this.run([...args, "-F", "create_request=true"]);
+    return "requested";
   }
 
   async repoVisibility(): Promise<ForgeRepoVisibility> {

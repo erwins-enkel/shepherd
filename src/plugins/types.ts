@@ -450,6 +450,15 @@ export interface PluginForgeSecurity {
   listDependabotAlerts(repo: string): Promise<PluginAlertList<PluginDependabotAlert>>;
   /** Read fresh on every call; `unknown` on any failure. Treat anything but `private` as public. */
   visibility(repo: string): Promise<PluginRepoVisibility>;
+  /** Dismiss one open code scanning alert. `requested`: the repo delegates dismissal, so a request
+   *  now waits for a reviewer. The comment is masked for secrets and cut to 280 chars. Rejects on
+   *  failure. Additive: guard with `typeof … === "function"`. */
+  dismissCodeScanningAlert(
+    repo: string,
+    number: number,
+    reason: "false positive" | "used in tests",
+    comment: string,
+  ): Promise<"dismissed" | "requested">;
 }
 
 /** Why a `ctx.forge` call was refused — same vocabulary as {@link PluginIssuesErrorCode}. */

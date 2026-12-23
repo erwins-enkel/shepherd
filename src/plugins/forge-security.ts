@@ -1,4 +1,4 @@
-// `ctx.forge.security`: open code scanning and Dependabot alerts for plugins. Resolves the repo's
+// `ctx.forge.security`: open code scanning and Dependabot alerts for plugins, and dismissing one. Resolves the repo's
 // forge per call and masks secret-shaped text. Alert text stays untrusted; the caller fences it.
 
 import type { ForgeAlertList } from "../forge/types";
@@ -31,5 +31,11 @@ export function makePluginForgeSecurity(deps: PluginForgeDeps | undefined): Plug
         }),
       ),
     visibility: async (repo) => forgeFor(deps, repo, "repoVisibility").repoVisibility(),
+    dismissCodeScanningAlert: async (repo, number, reason, comment) =>
+      forgeFor(deps, repo, "dismissCodeScanningAlert").dismissCodeScanningAlert(
+        number,
+        reason,
+        redactSecretText(comment),
+      ),
   };
 }

@@ -182,7 +182,7 @@ permission-scoped / out-of-process) without changing your call sites.
 | `ctx.sessions`                     | Read-only session lookup: `get(id)` / `list()` → a curated `PluginSessionSnapshot`. Resolves the bare ids that `session:*` events carry. Plugins cannot write sessions.                                                                     |
 | `ctx.issues`                       | Create / close / read forge issues: `create(repo, {title, body, labels?, untrusted?})`, `close(repo, n, comment?)`, `get(repo, n)`. Untrusted text is fenced **by core**. Additive.                                                         |
 | `ctx.forge.runs`                   | Default-branch CI runs: `listDefaultBranchRuns(repo, {sinceId?, limit?})`, `getRun(repo, id)`, `failedJobLogs(repo, id, {maxLinesPerStep?})`, `rerunFailed(repo, id)`. Additive.                                                            |
-| `ctx.forge.security`               | Open security alerts on the default branch: `listCodeScanningAlerts(repo)`, `listDependabotAlerts(repo)`, `visibility(repo)`. GitHub only. Additive.                                                                                        |
+| `ctx.forge.security`               | Open security alerts on the default branch: `listCodeScanningAlerts(repo)`, `listDependabotAlerts(repo)`, `visibility(repo)`, `dismissCodeScanningAlert(repo, number, reason, comment)`. GitHub only. Additive.                             |
 | `ctx.judge.choice(opts)`           | Ask the operator's decision model ("JEV") to pick one of N options; returns `{ choice, probabilities }`. Off unless the judge is on; shares its daily ceiling. Additive.                                                                    |
 | `ctx.agents.runReadonly(opts)`     | Run one read-only diagnosis agent over a managed repo and get back its schema-validated JSON result (see below). Capped per plugin. Additive.                                                                                               |
 | `ctx.repos.list()`                 | Read-only list of repos under the repo root: `{ path, name, slug?, autoLabel, lightweight }[]`. `path` is the form `ctx.issues` / `ctx.agents` accept; `slug` is the forge `owner/repo` (absent for lightweight/no-remote repos). Additive. |
@@ -374,6 +374,11 @@ for (const alert of res.alerts) {
   untrusted: pass it as `untrusted` sections, never into a title, body or prompt.
 - **`listDependabotAlerts`** returns `{ number, url, ecosystem, package, manifest, scope, severity,
 ghsaId, cveId, summary, cwes, patchedVersion, createdAt }`.
+- **`dismissCodeScanningAlert(repo, number, reason, comment)`** dismisses one open code scanning
+  alert. `reason` is `"false positive"` or `"used in tests"`; the comment is masked for secrets and
+  cut to 280 characters. Resolves `"dismissed"`, or `"requested"` when the repo uses delegated alert
+  dismissal: a request then waits for a reviewer and the alert stays open. Any other failure
+  rejects. Guard with `typeof ctx.forge?.security?.dismissCodeScanningAlert === "function"`.
 - **Gitea** refuses with `unsupported`. Refusals are the same `PluginForgeError` codes as
   `ctx.forge.runs`.
 

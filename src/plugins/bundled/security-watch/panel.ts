@@ -8,6 +8,7 @@ import { DAILY_CAP } from "./rules";
 import {
   SEVERITIES,
   type Availability,
+  type DismissNote,
   type GroupRecord,
   type Locale,
   type PollStatus,
@@ -27,7 +28,7 @@ export const STRINGS = {
   en: {
     title: "Security Watch",
     intro:
-      "Watches open code scanning and Dependabot alerts of enabled repos. Findings are triaged read-only and filed as GitHub issues (label “security-alert”). Never dismisses an alert and never merges. Off until enabled.",
+      "Watches open code scanning and Dependabot alerts of enabled repos. Findings are triaged read-only and filed as GitHub issues (label “security-alert”). Dismisses alerts only where you opt in, and never merges. Off until enabled.",
     settings: "Settings",
     enabled: "Enabled",
     pollMinutes: "Poll every (minutes)",
@@ -54,6 +55,9 @@ export const STRINGS = {
     dependabot: "Dependabot",
     includeNonProduction:
       "Include test, generated, library and docs findings, and dev dependencies",
+    dismissFalsePositives: "Dismiss false positives",
+    dismissHint:
+      "Dismisses code findings that triage shows, with high confidence, to be false positives or test-only; the triage reason becomes the comment. Also triages findings in test and generated code. Where the repo delegates dismissal, files a dismissal request instead.",
     notRead: "not read",
     visibility: "Visibility",
     publicNotice:
@@ -70,6 +74,14 @@ export const STRINGS = {
     repo: "Repository",
     addButton: "Add and watch",
     rejected: "Rejected by triage",
+    noteDismissed: "Dismissed.",
+    noteRequested: "Dismissal requested; waiting for a reviewer.",
+    noteFailed: "Dismissing failed.",
+    noteCut: "Not dismissed: the alert list was too long to show triage in full.",
+    noteReopened: "Not dismissed: reopened after an earlier dismissal.",
+    noteProduction:
+      "Not dismissed: test-only verdict on code GitHub doesn't classify as test or generated.",
+    noteUnsupported: "Not dismissed: this Shepherd can't dismiss alerts.",
     noRejected: "No rejected findings.",
     reason: "Reason",
     fileAnyway: "File anyway",
@@ -98,7 +110,7 @@ export const STRINGS = {
   de: {
     title: "Security Watch",
     intro:
-      "Beobachtet offene Code-Scanning- und Dependabot-Alerts aktivierter Repos. Funde werden schreibgeschützt triagiert und als GitHub-Issues angelegt (Label „security-alert“). Schließt nie einen Alert und merged nie. Aus, bis es aktiviert wird.",
+      "Beobachtet offene Code-Scanning- und Dependabot-Alerts aktivierter Repos. Funde werden schreibgeschützt triagiert und als GitHub-Issues angelegt (Label „security-alert“). Schließt Alerts nur, wo du es erlaubst, und merged nie. Aus, bis es aktiviert wird.",
     settings: "Einstellungen",
     enabled: "Aktiviert",
     pollMinutes: "Abfrage alle (Minuten)",
@@ -125,6 +137,9 @@ export const STRINGS = {
     dependabot: "Dependabot",
     includeNonProduction:
       "Funde in Tests, generiertem Code, Bibliotheken und Doku sowie Dev-Abhängigkeiten einbeziehen",
+    dismissFalsePositives: "Fehlalarme schließen",
+    dismissHint:
+      "Schließt Code-Funde, die die Triage mit hoher Sicherheit als Fehlalarm oder reinen Testcode belegt; die Begründung wird zum Kommentar. Triagiert auch Funde in Tests und generiertem Code. Delegiert das Repo das Schließen, wird stattdessen eine Anfrage gestellt.",
     notRead: "nicht gelesen",
     visibility: "Sichtbarkeit",
     publicNotice:
@@ -141,6 +156,15 @@ export const STRINGS = {
     repo: "Repository",
     addButton: "Hinzufügen und beobachten",
     rejected: "Von der Triage abgelehnt",
+    noteDismissed: "Geschlossen.",
+    noteRequested: "Schließen beantragt; wartet auf Prüfung.",
+    noteFailed: "Schließen fehlgeschlagen.",
+    noteCut:
+      "Nicht geschlossen: Die Alert-Liste war zu lang, um sie der Triage vollständig zu zeigen.",
+    noteReopened: "Nicht geschlossen: nach einem früheren Schließen wieder geöffnet.",
+    noteProduction:
+      "Nicht geschlossen: Testcode-Urteil für Code, den GitHub nicht als Test oder generiert einstuft.",
+    noteUnsupported: "Nicht geschlossen: Dieses Shepherd kann keine Alerts schließen.",
     noRejected: "Keine abgelehnten Funde.",
     reason: "Grund",
     fileAnyway: "Trotzdem anlegen",
@@ -315,6 +339,8 @@ function repoForm(p: PanelInput, path: string, cfg: RepoConfig, t: Strings): Plu
       checkbox(`cs.${id}`, t.codeScanning, cfg.codeScanning),
       checkbox(`dep.${id}`, t.dependabot, cfg.dependabot),
       checkbox(`np.${id}`, t.includeNonProduction, cfg.includeNonProduction),
+      checkbox(`fp.${id}`, t.dismissFalsePositives, cfg.dismissFalsePositives),
+      text(t.dismissHint, { tone: "muted" }),
       button(t.saveRepo, "repo/save", { submit: true, body: { repo: path } }),
     ],
   };
@@ -394,6 +420,23 @@ function addRow(p: PanelInput, t: Strings): PluginUINode[] {
 
 const groupTitle = (g: GroupRecord) => `${g.subject} · ${g.location}`;
 
+const NOTE_KEY = {
+  dismissed: "noteDismissed",
+  requested: "noteRequested",
+  failed: "noteFailed",
+  cut: "noteCut",
+  reopened: "noteReopened",
+  production: "noteProduction",
+  unsupported: "noteUnsupported",
+} as const satisfies Record<DismissNote, keyof Strings>;
+
+/** The agent's reason, led by the dismissal outcome in the panel's language. */
+function rejectionText(g: GroupRecord, t: Strings): string {
+  const note = g.triage?.dismissNote;
+  const reason = g.triage?.reason ?? "";
+  return note ? `${t[NOTE_KEY[note]]} ${reason}` : reason;
+}
+
 function rejectedRow(g: GroupRecord, t: Strings): PluginUINode {
   return {
     type: "stack",
@@ -403,7 +446,7 @@ function rejectedRow(g: GroupRecord, t: Strings): PluginUINode {
         props: {
           pairs: [
             { key: g.repo, value: groupTitle(g) },
-            { key: t.reason, value: truncate(g.triage?.reason ?? "", REASON_MAX) },
+            { key: t.reason, value: truncate(rejectionText(g, t), REASON_MAX) },
           ],
         },
       },

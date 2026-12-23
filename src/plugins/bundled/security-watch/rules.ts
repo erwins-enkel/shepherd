@@ -24,6 +24,28 @@ export const MAX_TRIAGES_PER_POLL = 3;
 const GRACE_MS = 24 * 60 * 60_000;
 
 const NON_PRODUCTION = new Set(["test", "generated", "library", "documentation"]);
+/** Rule ids that name an advisory: a dependency scanner (osv-scanner, …) reporting via code scanning. */
+const ADVISORY_ID = /^(CVE|GHSA|RUSTSEC|PYSEC|GO|OSV)-/;
+const LOCKFILES = new Set([
+  "bun.lock",
+  "bun.lockb",
+  "package-lock.json",
+  "npm-shrinkwrap.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "Cargo.lock",
+  "go.sum",
+  "go.mod",
+  "uv.lock",
+  "poetry.lock",
+  "Pipfile.lock",
+  "requirements.txt",
+  "Gemfile.lock",
+  "composer.lock",
+  "Package.resolved",
+]);
+/** Subject prefix of a scanner's dependency group: one group per tool + lockfile. */
+const DEPS_PREFIX = "deps:";
 const TEXT_MAX = 1000;
 const SECTION_BUDGET = 24_000;
 
@@ -57,30 +79,47 @@ function addToGroup(
   groups.set(key, group);
 }
 
-/** Code scanning alerts by rule + file. */
+/** A code scanning alert that is really a vulnerable dependency: an advisory id on a lockfile. */
+export function isDependencyFinding(a: Pick<PluginCodeScanningAlert, "ruleId" | "path">): boolean {
+  return ADVISORY_ID.test(a.ruleId) && LOCKFILES.has(a.path.split("/").pop() ?? "");
+}
+
+/** Dependabot groups, and a scanner's advisories on one lockfile. */
+export function isDependencyGroup(g: Pick<GroupRecord, "source" | "subject">): boolean {
+  return g.source === "dep" || g.subject.startsWith(DEPS_PREFIX);
+}
+
+/** The scanner name of a `deps:` group. */
+export function dependencyTool(g: Pick<GroupRecord, "subject">): string {
+  return g.subject.slice(DEPS_PREFIX.length);
+}
+
+/** Code scanning alerts by rule + file; a dependency scanner's advisories by tool + lockfile. */
 export function groupCodeScanning(repo: string, alerts: PluginCodeScanningAlert[]): GroupRead[] {
   const groups = new Map<string, GroupRead>();
   for (const a of alerts) {
+    const dependency = isDependencyFinding(a);
     addToGroup(
       groups,
       {
         repo,
         source: "cs",
-        subject: a.ruleId,
+        subject: dependency ? `${DEPS_PREFIX}${a.tool}` : a.ruleId,
         location: a.path,
         tool: a.tool,
-        description: truncate(a.ruleDescription, TEXT_MAX),
+        description: dependency ? "" : truncate(a.ruleDescription, TEXT_MAX),
       },
       {
         number: a.number,
         url: a.url,
         severity: toSeverity(a.securitySeverity),
         nonProduction: a.classifications.some((c) => NON_PRODUCTION.has(c)),
+        classifications: a.classifications,
         createdAt: a.createdAt,
         patched: null,
         line: a.line,
         text: truncate(a.message, TEXT_MAX),
-        ref: "",
+        ref: dependency ? a.ruleId : "",
         cwes: a.cwes,
       },
     );
@@ -122,11 +161,42 @@ export function groupDependabot(repo: string, alerts: PluginDependabotAlert[]): 
 export type FilterReason = "no-severity" | "below-severity" | "non-production";
 export type HoldReason = "grace" | "no-patch";
 
-/** Operator filter: settings the operator chose. */
-export function alertFilter(a: AlertRecord, cfg: RepoConfig): FilterReason | null {
+/** GitHub classifies the alert as test or generated code: the only alerts `test-only` may close.
+ *  Library and documentation code can still ship. */
+export function testOrGenerated(a: AlertRecord): boolean {
+  return (a.classifications ?? []).some((c) => c === "test" || c === "generated");
+}
+
+/** A code group triage last saw without the dismiss opt-in: turning the opt-in on sends it back
+ *  to triage once. */
+function awaitsDismissReview(g: GroupRecord, cfg: RepoConfig): boolean {
+  const t = g.triage;
+  return (
+    triagesNonProduction(cfg, g) &&
+    t?.outcome === "rejected" &&
+    !t.overridden &&
+    t.dismissConsidered !== true
+  );
+}
+
+/** With the dismiss opt-in, non-production code findings are triaged too: test-only ones are
+ *  dismissed, real ones filed. Dependency groups keep the filter. */
+export function triagesNonProduction(
+  cfg: RepoConfig,
+  g: Pick<GroupRecord, "source" | "subject">,
+): boolean {
+  return cfg.dismissFalsePositives && g.source === "cs" && !isDependencyGroup(g);
+}
+
+/** Operator filter: settings the operator chose. `nonProductionOk`: see {@link triagesNonProduction}. */
+export function alertFilter(
+  a: AlertRecord,
+  cfg: RepoConfig,
+  nonProductionOk = false,
+): FilterReason | null {
   if (!a.severity) return "no-severity";
   if (severityRank(a.severity) < severityRank(cfg.minSeverity)) return "below-severity";
-  if (a.nonProduction && !cfg.includeNonProduction) return "non-production";
+  if (a.nonProduction && !cfg.includeNonProduction && !nonProductionOk) return "non-production";
   return null;
 }
 
@@ -137,17 +207,19 @@ export function alertHold(source: Source, a: AlertRecord, now: number): HoldReas
   return now - a.createdAt < GRACE_MS ? "grace" : null;
 }
 
-type Group = Pick<GroupRecord, "source" | "openAlerts">;
+type Group = Pick<GroupRecord, "source" | "subject" | "openAlerts">;
 
 export function candidatesOf(g: Group, cfg: RepoConfig, now: number): AlertRecord[] {
-  return g.openAlerts.filter((a) => !alertFilter(a, cfg) && !alertHold(g.source, a, now));
+  const npOk = triagesNonProduction(cfg, g);
+  return g.openAlerts.filter((a) => !alertFilter(a, cfg, npOk) && !alertHold(g.source, a, now));
 }
 
 /** The alerts a filing made now accounts for: every open alert except those held back ONLY by a
  *  hold, which must still count as new once the hold lifts. */
 export function coveredAlerts(g: Group, cfg: RepoConfig, now: number): number[] {
+  const npOk = triagesNonProduction(cfg, g);
   return g.openAlerts
-    .filter((a) => alertFilter(a, cfg) || !alertHold(g.source, a, now))
+    .filter((a) => alertFilter(a, cfg, npOk) || !alertHold(g.source, a, now))
     .map((a) => a.number);
 }
 
@@ -176,13 +248,19 @@ export function refileTriggered(g: GroupRecord, candidates: AlertRecord[]): bool
 export function evaluateGroup(
   g: GroupRecord,
   candidates: AlertRecord[],
-  c: { filedToday: number },
+  c: { filedToday: number; cfg?: RepoConfig },
 ): GroupSkip | null {
   if (g.filing?.sync === "open") return "filed";
   const t = g.triage;
   if (t?.outcome === "pending" || (t?.outcome === "accepted" && !t.filing)) return "triage-pending";
   if (!refileTriggered(g, candidates)) return "closed-still-open";
-  if (t && candidates.every((a) => t.alerts.includes(a.number))) return "triaged";
+  const recheck = c.cfg ? awaitsDismissReview(g, c.cfg) : false;
+  // A rejection or a permanently refused filing settles unchanged alerts. An accepted triage whose
+  // issue closed does not: refileTriggered already said why the group files again (e.g. a
+  // dependency group's advisories held back from the last issue).
+  const settles = t?.outcome === "rejected" || t?.filing?.status === "refused";
+  if (t && settles && !recheck && candidates.every((a) => t.alerts.includes(a.number)))
+    return "triaged";
   return c.filedToday >= DAILY_CAP ? "cap" : null;
 }
 
@@ -214,16 +292,20 @@ function alertLine(g: Pick<GroupRecord, "location">, a: AlertRecord): string {
   return `#${a.number} ${a.ref ? `${a.ref} ` : ""}${where}: ${a.text}`;
 }
 
-/** Alert text as untrusted sections for triage and for full issues. */
-export function alertSections(g: GroupRecord, alerts: AlertRecord[]): PluginUntrustedSection[] {
-  const out: PluginUntrustedSection[] = [
+/** Alert text as untrusted sections for triage and for full issues. `complete: false` when the
+ *  alert lines were cut to the budget: a reader then did not see every alert. */
+export function alertSections(
+  g: GroupRecord,
+  alerts: AlertRecord[],
+): { sections: PluginUntrustedSection[]; complete: boolean } {
+  const sections: PluginUntrustedSection[] = [
     { label: "finding", content: `${g.subject} in ${g.location}` },
   ];
-  if (g.description) out.push({ label: "rule description", content: g.description });
+  if (g.description) sections.push({ label: "rule description", content: g.description });
   const lines = alerts.map((a) => alertLine(g, a)).join("\n");
-  out.push({
-    label: g.source === "cs" ? "alert messages" : "advisories",
+  sections.push({
+    label: g.source === "cs" && !isDependencyGroup(g) ? "alert messages" : "advisories",
     content: lines.slice(0, SECTION_BUDGET),
   });
-  return out;
+  return { sections, complete: lines.length <= SECTION_BUDGET };
 }

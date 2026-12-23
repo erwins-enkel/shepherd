@@ -3,8 +3,9 @@
 The bundled **Security Watch** plugin turns open GitHub code scanning and Dependabot alerts on a
 repo's default branch into issues that Shepherd's normal drain can fix: plan gate and critic
 included. It filters the alerts, groups them and runs a read-only triage agent. Then it files an
-issue that asks for a fix. It never dismisses an alert and never merges anything. Autonomy stops
-at the pull request.
+issue that asks for a fix. It dismisses an alert only on a repo where you opt in (see
+[Dismissing false positives](#dismissing-false-positives)) and never merges anything. Autonomy
+stops at the pull request.
 
 Secret scanning is out of scope: the fix for a leaked secret is rotating it, not a pull request.
 
@@ -62,6 +63,8 @@ Under **Add repository**, filter the list, tick one or more repos and click **Ad
 - **Minimum severity** (default high).
 - **Code scanning** and **Dependabot**: which alerts to read.
 - **Include test, generated, library and docs findings, and dev dependencies** (default off).
+- **Dismiss false positives** (default off): see
+  [Dismissing false positives](#dismissing-false-positives).
 - **I accept that findings in this repo can become public**: only on a repo that doesn't read as
   private.
 
@@ -72,7 +75,9 @@ Alerts already open when you add a repo are worked too, worst first, within the 
 ## What gets filed
 
 **Poll**: once per interval, one list per source. Code scanning alerts group by **rule + file**.
-Dependabot alerts group by **package + manifest**.
+Dependabot alerts group by **package + manifest**. A dependency scanner that reports through code
+scanning (osv-scanner, for example: an advisory id such as `CVE-…`, `GHSA-…` or `RUSTSEC-…` on a
+lockfile) groups by **tool + lockfile**, so one issue covers every advisory on that lockfile.
 
 **Filters and holds**: an alert is skipped, and counted in the status, when:
 
@@ -92,8 +97,12 @@ Dependabot alerts group by **package + manifest**.
 - it is among the **3** worst this poll (highest severity, then oldest). The rest wait for the next
   poll.
 
-**Triage**: one read-only agent per group reads the alert text and the repo. Only `fixable` with
-`high` confidence is filed. Everything else appears under **Rejected by triage**.
+**Triage**: one read-only agent per group reads the alert text and the repo. It answers with a
+disposition (`real`, `false-positive`, or `test-only` for test and generated code), whether a
+change in the repo fixes it, and a confidence. A `real`, fixable finding is filed at `high`
+confidence. Dependency groups are also filed at `medium`: triage can't look advisories up, so it
+rarely confirms a patched version, and the fix session checks that. Everything else appears under
+**Rejected by triage**.
 
 **Private repo issue**: the title is `Code scanning: <rule> in <file>` or `Dependabot: <package> in
 <manifest>`. The body links the alerts and names the severity, tool and CWEs. The alert text and
@@ -105,7 +114,10 @@ alert listed in this issue with gh api; keep alert details out of public text`. 
 package, severity, alert text or triage notes. The agent reads the details itself.
 
 Both ask for a fix of the root cause and never a dismissal, ignore comment or weakened scanner
-configuration. For Dependabot, the agent first checks for an open Dependabot pull request and stops
+configuration. A scanner's dependency issue tells the agent to leave out packages an open
+Dependabot pull request covers (and to stop if that is all of them), bump the rest, and say in the
+pull request when no patched release exists. It lists at most 50 advisories; the rest file in a
+later issue once it closes. For Dependabot, the agent first checks for an open Dependabot pull request and stops
 if one covers the package.
 
 ## Rejected by triage
@@ -133,7 +145,38 @@ A group files again only on evidence:
 someone closed it on purpose. Those groups appear under **Closed, alerts still open**, with **File
 again**. Relaxing a filter doesn't re-file alerts that were already open when the issue was filed.
 
-After **2** automatic attempts, a group still files, but without the drain label, so a person decides.
+After **2** automatic attempts, a group still files, but without the drain label, so a person
+decides. Only a filing that repeats alerts of the previous one counts as another attempt. One with
+only new alerts, such as a new advisory on the same lockfile, starts over at the first attempt.
+
+## Dismissing false positives
+
+Turning the opt-in on sends code findings rejected earlier back to triage once. With **Dismiss
+false positives** on, a code finding is dismissed when triage answers, with `high`
+confidence, that it is:
+
+- **`false-positive`**: what the rule describes can't happen in this code. Dismissed as _false
+  positive_.
+- **`test-only`**: the code is reachable only from tests or fixtures. Dismissed as _used in tests_,
+  and only when GitHub classifies every alert in the group as test or generated code.
+
+The triage reason, with its file and line evidence, becomes the dismissal comment. The opt-in also
+sends test and generated code findings to triage, even with **Include test, generated…** off. A
+`real` finding there is filed like any other.
+
+Never dismissed:
+
+- a `real` finding, even one that can't be fixed in the repo;
+- a group whose alert list was too long to show the agent in full;
+- an alert this plugin dismissed before. Reopening a dismissed alert on GitHub keeps it open; it
+  then appears under **Rejected by triage**;
+- dependency alerts.
+
+**Delegated alert dismissal.** Where the repo requires approval to dismiss, the plugin files a
+dismissal request instead and counts `dismissal-requested`. Review them on the alert page or in the
+organization's **Security → Requests** view. A failed dismissal counts `dismiss-error`; the group
+stays under **Rejected by triage**. Dismissing needs a `gh` token that may update alerts (a classic
+token with `repo` can).
 
 ## Status
 

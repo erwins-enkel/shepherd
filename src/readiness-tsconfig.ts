@@ -52,6 +52,12 @@ interface Walk {
   stack: Set<string>;
 }
 
+/** `path` when it only holds path or package-name characters. Reasons end up in instructions to an
+ *  agent (the prescription, issues Shepherd files), so a repo must not get prose into them. */
+export function plainPath(path: string): string {
+  return /^[\w@.~+/-]{1,200}$/.test(path) ? path : "(unusual path)";
+}
+
 /** A config in the chain that can't be read; its message is the reported reason. */
 class Unresolved extends Error {}
 
@@ -233,10 +239,12 @@ async function packageEntry(pkgDir: string, sub: string, w: Walk): Promise<strin
 
 /** The effective options of one `extends` entry, or UNKNOWN ones when it can't be followed. */
 async function baseOptions(spec: string, fromDir: string, w: Walk): Promise<Effective> {
-  if (isAbsolute(spec)) return unknownBase(`extends \`${spec}\` (absolute path, not resolved)`);
+  if (isAbsolute(spec))
+    return unknownBase(`extends \`${plainPath(spec)}\` (absolute path, not resolved)`);
   const relativeSpec = spec.startsWith("./") || spec.startsWith("../");
   const pkg = relativeSpec ? null : parsePackageSpec(spec);
-  if (!relativeSpec && !pkg) return unknownBase(`extends \`${spec}\` (invalid package specifier)`);
+  if (!relativeSpec && !pkg)
+    return unknownBase(`extends \`${plainPath(spec)}\` (invalid package specifier)`);
   try {
     // Charged up front (covers the base config's read): a failed lookup still counts, and once
     // the budget is spent no entry does I/O, however many `extends` lists.
@@ -246,7 +254,7 @@ async function baseOptions(spec: string, fromDir: string, w: Walk): Promise<Effe
       : await relativeBase(spec, fromDir);
     return await effectiveOptions(file, w);
   } catch (e) {
-    if (e instanceof Unresolved) return unknownBase(`extends \`${spec}\`: ${e.message}`);
+    if (e instanceof Unresolved) return unknownBase(`extends \`${plainPath(spec)}\`: ${e.message}`);
     throw e;
   }
 }
@@ -344,7 +352,7 @@ async function evaluateReference(root: string, rel: string): Promise<TsConfigStr
   if (typeof cfg === "string") return unknownAt(rel, cfg);
   const nested = solutionRefs(cfg, rel);
   if (!nested) return evaluate(root, rel);
-  const names = nested.slice(0, 3).map((n) => `\`${n}\``);
+  const names = nested.slice(0, 3).map((n) => `\`${plainPath(n)}\``);
   if (nested.length > 3) names.push("…");
   return unknownAt(
     rel,

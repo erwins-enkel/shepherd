@@ -83,7 +83,11 @@ import type {
   RepoRoles,
   RepoRolesPending,
   RepoRolesResult,
+  GuardrailId,
+  ReadinessFileResult,
+  ReadinessOverview,
   ReadinessReport,
+  RepoReadinessIssues,
   ForgeCheckId,
   ForgeReadiness,
   RepoAgentConfig,
@@ -3638,6 +3642,30 @@ export async function getBacklog(): Promise<BacklogPayload> {
 
 export async function getReadiness(repoPath: string): Promise<ReadinessReport> {
   return getJson(`/api/readiness?repo=${encodeURIComponent(repoPath)}`, "readiness");
+}
+
+/** Readiness overview: every visible repo scored in one response. */
+export async function getReadinessOverview(): Promise<ReadinessOverview> {
+  return getJson("/api/readiness/overview", "readiness-overview");
+}
+
+/** Open readiness issues per repo, read live from each forge. */
+export async function getReadinessIssues(): Promise<{ repos: RepoReadinessIssues[] }> {
+  return getJson("/api/readiness/overview/issues", "readiness-overview-issues");
+}
+
+/** File one issue per repo: for `check` only, or for everything missing. */
+export async function fileReadinessIssues(
+  repos: string[],
+  check: GuardrailId | null,
+): Promise<{ results: ReadinessFileResult[] }> {
+  const r = await fetch("/api/readiness/overview/issues", {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(check ? { repos, check } : { repos }),
+  });
+  if (!r.ok) throw await failed(r, "readiness-overview-file");
+  return r.json();
 }
 
 /** Readiness → greenfield profile (#3107): re-scans the repo's bootstrap checklist. */

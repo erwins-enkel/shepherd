@@ -9,6 +9,7 @@ import type {
   ForgeRun,
   GitForge,
   Issue,
+  OpenIssueListing,
   MergeInput,
   MergeMethod,
   OpenPrInput,
@@ -67,6 +68,8 @@ function isGiteaNoChanges(text: string): boolean {
 /** #4587: PR-files page size and page cap (3000 files, GitHub's cap too). */
 const GITEA_FILES_PAGE = 50;
 const GITEA_FILES_MAX_PAGES = 60;
+/** Page backstop of the complete open-issue listing. */
+const GITEA_ISSUES_MAX_PAGES = 40;
 type GiteaChangedFile = { filename?: string | null; previous_filename?: string | null };
 
 /** Gitea/Forgejo forge driven through the /api/v1 REST API (API-compatible). */
@@ -132,9 +135,25 @@ export class GiteaForge implements GitForge {
     // 200 cap vs the unbounded count source (open_issues_count). A repo with
     // >200 open issues lists a truncated set under a larger count; raise this or
     // paginate if such repos appear.
+    return this.issuePage(1);
+  }
+
+  /** Pages until an EMPTY page: the server may cap a page below the requested limit (50 by
+   *  default), so a short page proves nothing. Issues can shift between pages, hence the Map. */
+  async listOpenIssuesFresh(): Promise<OpenIssueListing> {
+    const byNumber = new Map<number, Issue>();
+    for (let page = 1; page <= GITEA_ISSUES_MAX_PAGES; page++) {
+      const batch = await this.issuePage(page);
+      if (!batch.length) return { issues: [...byNumber.values()], complete: true };
+      for (const issue of batch) byNumber.set(issue.number, issue);
+    }
+    return { issues: [...byNumber.values()], complete: false };
+  }
+
+  private async issuePage(page: number): Promise<Issue[]> {
     const raw = (await this.req(
       "GET",
-      `/api/v1/repos/${this.slug}/issues?state=open&type=issues&limit=200`,
+      `/api/v1/repos/${this.slug}/issues?state=open&type=issues&limit=200${page > 1 ? `&page=${page}` : ""}`,
     )) as Array<{
       number: number;
       title: string;

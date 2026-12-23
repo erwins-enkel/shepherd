@@ -3772,6 +3772,67 @@ export interface ReadinessReport {
   issueTemplate: string;
 }
 
+// ── readiness overview (every visible repo at once) ──────────────────────────
+/** core = counts and weighs >= 8; smaller = counts; new = still in its release of grace. */
+export type CheckTier = "core" | "smaller" | "new";
+export interface OverviewCheck {
+  id: GuardrailId;
+  tier: CheckTier;
+  weight: number;
+  /** Release that introduced it, or "baseline". */
+  since: string;
+  /** New now, core with the next minor/major release. */
+  becomesCoreNext: boolean;
+  /** An operator setting an agent can't change: never filed. */
+  operatorOnly: boolean;
+  /** Scored repos the check applies to, and how many of them miss it. */
+  applicable: number;
+  missing: number;
+}
+export interface ScoredRepo {
+  status: "scored";
+  path: string;
+  name: string;
+  score: number;
+  /** Score without the currently new checks. */
+  before: number;
+  missing: Record<CheckTier, GuardrailId[]>;
+  autoDrain: boolean;
+  autoMerge: boolean;
+  autoLabel: string;
+  /** False without a forge that can take an issue. */
+  canFile: boolean;
+}
+export type OverviewRepo =
+  ScoredRepo | { status: "not_scored" | "failed"; path: string; name: string };
+export interface ReadinessOverview {
+  version: string;
+  newVersions: string[];
+  checks: OverviewCheck[];
+  repos: OverviewRepo[];
+}
+/** An open issue that already asks for `checks`. */
+export interface ReadinessIssue {
+  number: number;
+  url: string;
+  checks: GuardrailId[];
+}
+export interface RepoReadinessIssues {
+  path: string;
+  /** unknown = the listing failed or may be cut off, so a missing issue proves nothing. */
+  state: "ok" | "unknown";
+  issues: ReadinessIssue[];
+}
+export type ReadinessFileFailure =
+  "scan_failed" | "issue_list_failed" | "issue_list_incomplete" | "create_failed";
+export type ReadinessFileResult = { path: string } & (
+  | { status: "filed"; issue: ReadinessIssue; labelled: boolean }
+  | { status: "already_open"; issues: ReadinessIssue[] }
+  | { status: "failed"; reason: ReadinessFileFailure }
+  | { status: "no_forge" }
+  | { status: "nothing_to_file" }
+);
+
 // ── Readiness → greenfield profile (#3107); mirrors src/greenfield-core.ts ──
 export type GreenfieldItemId =
   | "stack_pinned"

@@ -52,6 +52,12 @@ const glossary: readonly GlossaryTerm[] = [
     explanation: integrationBranchExplanation,
   },
   {
+    id: "core-check",
+    kind: "internal",
+    termKey: "gloss_core_check_term",
+    bodyKey: "gloss_core_check_def",
+  },
+  {
     id: "epic",
     kind: "internal",
     termKey: "gloss_epic_term",

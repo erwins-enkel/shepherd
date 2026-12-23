@@ -18,6 +18,9 @@ import type {
   PullRequest,
   WorkflowRun,
   WorkflowJob,
+  GuardrailId,
+  OverviewCheck,
+  ReadinessOverview,
   ReadinessReport,
   RepoRoles,
   DocAgentRun,
@@ -401,6 +404,65 @@ export function buildReadiness(): Record<string, ReadinessReport> {
       prescription: API_PRESCRIPTION,
       issueTemplate: ISSUE_TEMPLATE,
     },
+  };
+}
+
+/** GET /api/readiness/overview — derived from the seeded scorecards, so the overview and a repo's
+ *  Readiness tab can't disagree. No check is new in the demo. */
+export function readinessOverviewOf(
+  repos: {
+    path: string;
+    name: string;
+    config: { autoDrainEnabled: boolean; autoMergeEnabled: boolean; autoLabel: string };
+  }[],
+  reports: Record<string, ReadinessReport>,
+): ReadinessOverview {
+  const tierOf = (weight: number) => (weight >= 8 ? ("core" as const) : ("smaller" as const));
+  const checks = new Map<GuardrailId, OverviewCheck>();
+  const rows = repos.map(({ path, name, config }): ReadinessOverview["repos"][number] => {
+    const report = reports[path];
+    if (!report) return { status: "not_scored", path, name };
+    const missing: Record<"core" | "smaller" | "new", GuardrailId[]> = {
+      core: [],
+      smaller: [],
+      new: [],
+    };
+    for (const { id, weight, present } of report.checks) {
+      const tier = tierOf(weight);
+      const check = checks.get(id) ?? {
+        id,
+        tier,
+        weight,
+        since: "baseline",
+        becomesCoreNext: false,
+        operatorOnly: false,
+        applicable: 0,
+        missing: 0,
+      };
+      checks.set(id, check);
+      check.applicable++;
+      if (present) continue;
+      check.missing++;
+      missing[tier].push(id);
+    }
+    return {
+      status: "scored",
+      path,
+      name,
+      score: report.score,
+      before: report.score,
+      missing,
+      autoDrain: config.autoDrainEnabled,
+      autoMerge: config.autoMergeEnabled,
+      autoLabel: config.autoLabel,
+      canFile: true,
+    };
+  });
+  return {
+    version: "2.12.0",
+    newVersions: [],
+    checks: [...checks.values()].sort((a, b) => b.missing - a.missing || b.weight - a.weight),
+    repos: rows,
   };
 }
 

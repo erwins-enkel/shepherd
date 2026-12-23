@@ -60,7 +60,11 @@ import type {
   PullRequest,
   WorkflowRun,
   WorkflowJob,
+  GuardrailId,
+  ReadinessFileResult,
+  ReadinessOverview,
   ReadinessReport,
+  RepoReadinessIssues,
   ForgeReadiness,
   RepoAgentConfig,
   FrameworkDrift,
@@ -81,6 +85,7 @@ import type {
 import { bus } from "./bus";
 import { buildSeed, mkSession } from "./seed";
 import { DEMO_VIEWER } from "./seed-constants";
+import { readinessOverviewOf } from "./seed-repo-lenses";
 import type { DemoWorld, DemoRepoConfig, DemoBranchList } from "./types-world";
 
 // A canonical, never-mutated seed. Every `reset()` `structuredClone`s from THIS, so
@@ -620,6 +625,50 @@ export const demoState = {
       prescription: "",
       issueTemplate: "",
     },
+
+  /** GET /api/readiness/overview — every seeded repo, scored from its own scorecard. */
+  readinessOverview: (): ReadinessOverview =>
+    readinessOverviewOf(
+      world.backlog.projects.flatMap((p) => {
+        const config = world.repoConfig[p.path];
+        return config ? [{ path: p.path, name: p.display, config }] : [];
+      }),
+      world.readiness,
+    ),
+
+  /** GET /api/readiness/overview/issues — what the visitor filed since the last reset. */
+  openReadinessIssues: (): { repos: RepoReadinessIssues[] } => ({
+    repos: world.backlog.projects.map((p) => ({
+      path: p.path,
+      state: "ok",
+      issues: world.readinessIssues[p.path] ?? [],
+    })),
+  }),
+
+  /** POST /api/readiness/overview/issues — files into the demo world only. */
+  fileReadinessIssues(
+    paths: string[],
+    check: GuardrailId | null,
+  ): { results: ReadinessFileResult[] } {
+    const { repos } = this.readinessOverview();
+    const results = paths.map((path): ReadinessFileResult => {
+      const repo = repos.find((r) => r.path === path);
+      if (repo?.status !== "scored") return { path, status: "nothing_to_file" };
+      const open = world.readinessIssues[path] ?? [];
+      const covered = new Set(open.flatMap((i) => i.checks));
+      const wanted = [...repo.missing.core, ...repo.missing.smaller].filter(
+        (id) => check === null || id === check,
+      );
+      if (!wanted.length) return { path, status: "nothing_to_file" };
+      const checks = wanted.filter((id) => !covered.has(id));
+      if (!checks.length) return { path, status: "already_open", issues: open };
+      const number = 900 + Object.values(world.readinessIssues).flat().length;
+      const issue = { number, url: `https://github.com/${repo.name}/issues/${number}`, checks };
+      world.readinessIssues[path] = [...open, issue];
+      return { path, status: "filed", issue, labelled: true };
+    });
+    return { results };
+  },
 
   /** GET /api/repo-roles?repo= — Settings → Automation's reviewer/merger handoff. */
   repoRoles: (repoPath: string): { roles: RepoRoles; me: string | null } => ({

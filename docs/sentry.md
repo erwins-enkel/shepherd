@@ -92,7 +92,7 @@ the status itself.
   the repo.
 
 Then comes **triage**: one read-only agent per issue decides whether a fix inside the repo
-is plausible. Only `fixable` with `high` confidence is filed. Everything else appears under
+is plausible. Only `fixable` with `high` confidence is filed. Everything else appears on
 the **Rejected** tab, where **File anyway** overrides it. The override bypasses the daily
 cap, but still counts toward it.
 
@@ -155,9 +155,13 @@ header is present, it backs off exponentially, up to 1 hour. It also pauses when
 
 When every mapped repo is at its daily cap, only the [lifecycle sync](#lifecycle-sync) runs.
 
-The status block in the panel shows:
+The line under the plugin's name shows one state at a time, the first that applies:
 
-- the last poll;
-- what happened to each issue in it;
+- **Add your organization and token under Settings first**: the connection isn't set up yet.
+- **Rate-limited by Sentry until** a time: no check runs before then.
+- off, or on with the first check still to finish;
 - the last error;
-- any backoff.
+- the last check and the count for each outcome in it.
+
+**Check now** beside it runs a check immediately. It is there while the plugin is on, and does
+nothing while setup is missing, no repo is mapped or Sentry is rate-limiting.

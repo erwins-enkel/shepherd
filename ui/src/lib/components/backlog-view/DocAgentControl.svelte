@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import type { DocAgentRun } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -127,7 +128,7 @@
     onclick={ontrigger}
     title={m.docagent_button_title()}
     aria-label={m.docagent_button_title()}
-    use:coachTarget={coach ? "doc-agent-trigger" : ""}
+    {@attach fromAction(coachTarget, () => (coach ? "doc-agent-trigger" : ""))}
   >
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
       <rect

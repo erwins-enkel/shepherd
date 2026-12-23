@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import type { DrainRunSummary, Epic, GitState, Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -76,7 +77,7 @@
       <button
         class="gbtn"
         type="button"
-        use:coachTarget={"epic-diagnose"}
+        {@attach fromAction(coachTarget, () => "epic-diagnose")}
         title={m.epic_diag_open_title()}
         onclick={() => (showDiag = true)}
       >

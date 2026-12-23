@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { buildQueues } from "#lib/buildQueues.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
@@ -103,13 +104,15 @@
         : drifted
           ? m.queuebadge_stale_title({ total })
           : m.queuebadge_title({ resolved, total })}
-      use:statusTip={tip
-        ? {
-            text: drifted
-              ? m.queuebadge_stale_title({ total })
-              : m.queuebadge_title({ resolved, total }),
-          }
-        : null}
+      {@attach fromAction(statusTip, () =>
+        tip
+          ? {
+              text: drifted
+                ? m.queuebadge_stale_title({ total })
+                : m.queuebadge_title({ resolved, total }),
+            }
+          : null,
+      )}
     >
       {@render meter()}
     </span>
@@ -122,10 +125,10 @@
       aria-expanded={expanded}
       aria-controls={selected ? contentId : undefined}
       aria-label={`${actionLabel}. ${m.queuebadge_stale_aria({ total })}`}
-      use:coachTarget={"build-queue-progress"}
-      use:statusTip={tip
-        ? { text: m.queuebadge_stale_title({ total }), stopClickPropagation: false }
-        : null}
+      {@attach fromAction(coachTarget, () => "build-queue-progress")}
+      {@attach fromAction(statusTip, () =>
+        tip ? { text: m.queuebadge_stale_title({ total }), stopClickPropagation: false } : null,
+      )}
     >
       {@render meter()}
     </button>
@@ -138,10 +141,10 @@
       aria-expanded={expanded}
       aria-controls={selected ? contentId : undefined}
       aria-label={`${actionLabel}. ${m.queuebadge_aria({ resolved, total })}`}
-      use:coachTarget={"build-queue-progress"}
-      use:statusTip={tip
-        ? { text: m.queuebadge_title({ resolved, total }), stopClickPropagation: false }
-        : null}
+      {@attach fromAction(coachTarget, () => "build-queue-progress")}
+      {@attach fromAction(statusTip, () =>
+        tip ? { text: m.queuebadge_title({ resolved, total }), stopClickPropagation: false } : null,
+      )}
     >
       {@render meter()}
     </button>

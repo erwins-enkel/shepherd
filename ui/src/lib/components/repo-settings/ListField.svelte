@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts" generics="R extends string">
+  import { fromAction } from "svelte/attachments";
   import type { ListEntryCheck } from "#lib/list-entries.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
   import RepoSettingRow from "./RepoSettingRow.svelte";
@@ -122,7 +123,7 @@
                 class="item-warn"
                 type="button"
                 aria-label={w.label}
-                use:statusTip={{ text: w.explanation }}
+                {@attach fromAction(statusTip, () => ({ text: w.explanation }))}
               >
                 ⚠
               </button>

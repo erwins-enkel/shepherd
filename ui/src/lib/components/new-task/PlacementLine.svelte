@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { placementReason, placementRefusalText, placementWaitText } from "#lib/placement.js";
@@ -70,7 +71,10 @@
       type="button"
       class={["nt-placement", { warn: busy }]}
       aria-label={m.placement_runs_on({ machine, reason: placementReason(placement) })}
-      use:statusTip={{ text: placementExplanation(placement, true), wide: true }}
+      {@attach fromAction(statusTip, () => ({
+        text: placementExplanation(placement, true),
+        wide: true,
+      }))}
     >
       {@render route(placement.target.name, qualifier)}
     </button>
@@ -97,12 +101,16 @@
 {/if}
 
 {#if placement && preview?.wait}
+  {const wait = $derived(preview.wait)}
   <button
     type="button"
     class="nt-placement-note nt-strip-note warn"
-    use:statusTip={{ text: placementWaitExplanation(placement, preview.wait), wide: true }}
+    {@attach fromAction(statusTip, () => ({
+      text: placementWaitExplanation(placement, wait),
+      wide: true,
+    }))}
   >
-    {placementWaitText(placement, preview.wait)}
+    {placementWaitText(placement, wait)}
   </button>
 {:else if !placement && preview?.refusal}
   <span class="nt-placement-note nt-strip-note warn" role="status">

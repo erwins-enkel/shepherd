@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount } from "svelte";
   import type { GaugeKey } from "../usage-gauges";
   import type {
@@ -218,7 +219,7 @@
      against the viewport, not the will-change:transform chrome header. The wrapper itself
      is display:contents with no transform/filter/will-change so it establishes no
      containing block of its own. -->
-<div class="gear-sheet-portal" use:portal>
+<div class="gear-sheet-portal" {@attach fromAction(portal)}>
   <div class="menu-scrim scrim" aria-hidden="true" onclick={() => closeMenu()}></div>
   <!-- Rising telemetry sheet (design handoff 3c): 12px top radius (reserved for rising
        sheets), no shadow — the scrim provides the separation. role=dialog + use:dialog
@@ -229,7 +230,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.topbar_sheet_title()}
-    use:dialog={{ onclose: closeMenu }}
+    {@attach fromAction(dialog, () => ({ onclose: closeMenu }))}
     style:transform={dragY > 0 ? `translateY(${dragY}px)` : ""}
     ontransitionend={() => (settling = false)}
     onintroend={() => (introDone = true)}

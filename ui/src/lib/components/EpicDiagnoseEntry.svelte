@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount, untrack } from "svelte";
   import { dialog } from "#lib/a11yDialog.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -80,7 +81,7 @@
       role="dialog"
       aria-modal="true"
       aria-label={m.epic_diag_entry_title()}
-      use:dialog={{ onclose }}
+      {@attach fromAction(dialog, () => ({ onclose }))}
     >
       <div class="chead">
         <span class="micro">{m.epic_diag_entry_title()}</span>

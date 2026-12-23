@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { useRepoConfig, useRepoEditor } from "./repo-config-editor.svelte.js";
   const repoConfig = useRepoConfig();
@@ -27,20 +28,16 @@
     }
     void repoConfig.setRepoMode(repoPath, value);
   }
-
-  // Only the window registers the coach target: coachTargets keys one node per id, and a second
-  // mounted instance's teardown would delete the window's anchor.
-  function coachIf(node: HTMLElement, on: boolean) {
-    if (on) return coachTarget(node, "lightweight-repo");
-  }
 </script>
 
+<!-- Only the window registers the coach target: coachTargets keys one node per id, and a second
+     mounted instance's teardown would delete the window's anchor. -->
 <div
   class="mode"
   role="radiogroup"
   aria-label={m.reposettings_mode_label()}
   data-field="repoMode"
-  use:coachIf={armCoachmarks}
+  {@attach armCoachmarks && fromAction(coachTarget, () => "lightweight-repo")}
 >
   <span class="mode-label">{m.reposettings_mode_label()}</span>
   {#each options as opt (opt.value)}

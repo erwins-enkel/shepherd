@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onDestroy, onMount } from "svelte";
   import { dialog } from "#lib/a11yDialog.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -106,7 +107,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.restart_title()}
-    use:dialog={{ onclose: () => closable && onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => closable && onclose?.() }))}
   >
     <div class="chead">
       <span class="micro">{m.restart_title()}</span>

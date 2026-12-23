@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { SlashCommand } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -69,12 +70,12 @@
           {#if cmd.description}
             <div
               class="sc-desc"
-              use:statusTip={{
+              {@attach fromAction(statusTip, () => ({
                 text: cmd.description,
                 still: true,
                 wide: true,
                 stopClickPropagation: false,
-              }}
+              }))}
             >
               {cmd.description}
             </div>

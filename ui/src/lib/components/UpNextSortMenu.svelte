@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { portal } from "#lib/portal.js";
 
   // Small anchored, non-blocking single-select picker opened by the Up Next sort
@@ -98,7 +99,7 @@
 
 <div
   bind:this={el}
-  use:portal
+  {@attach fromAction(portal)}
   class="un-sortmenu"
   role="listbox"
   tabindex="-1"

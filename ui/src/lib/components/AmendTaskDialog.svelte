@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { LivenessState, Session, TaskAmendment } from "#lib/types.js";
   import { addAmendment, retractAmendment, reviewPr } from "#lib/api.js";
   import { amendments } from "#lib/amendments.svelte.js";
@@ -108,7 +109,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.amend_title({ name: session.name })}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <span class="micro">{m.amend_title({ name: session.name })}</span>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { getReadiness, adoptGitignore, getHardenPrompt } from "#lib/api.js";
   import type { GuardrailId, ReadinessReport } from "#lib/types.js";
@@ -413,7 +414,7 @@
         type="button"
         disabled={hardeningRepos.has(repoPath)}
         onclick={hardenClick}
-        use:coachTarget={"readiness-harden-session"}
+        {@attach fromAction(coachTarget, () => "readiness-harden-session")}
       >
         {m.readiness_harden_button()}
       </button>
@@ -425,7 +426,7 @@
         type="button"
         disabled={adoptingRepos.has(repoPath)}
         onclick={adoptGitignoreClick}
-        use:coachTarget={"adopt-gitignore"}
+        {@attach fromAction(coachTarget, () => "adopt-gitignore")}
       >
         {m.readiness_adopt_gitignore_button()}
       </button>

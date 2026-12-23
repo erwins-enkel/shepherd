@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Terminal, IBufferLine, IBufferCell } from "@xterm/xterm";
   import type { FitAddon } from "@xterm/addon-fit";
   import { canFit, openXterm, repaintXterm, wireTerminalCopy } from "#lib/xterm-setup.js";
@@ -3302,7 +3303,7 @@
               onclick={onTitleTap}
               onkeydown={onTitleKey}
               oncontextmenu={onTriggerContextMenu}
-              use:longPress={{ onTrigger: openMeta }}
+              {@attach fromAction(longPress, () => ({ onTrigger: openMeta }))}
             >
               {#if ctxRepoShown}
                 <span class="ctx-repo">{repoName}</span>
@@ -3344,7 +3345,7 @@
               onclick={onTitleTap}
               onkeydown={onTitleKey}
               oncontextmenu={onTriggerContextMenu}
-              use:longPress={{ onTrigger: openMeta }}
+              {@attach fromAction(longPress, () => ({ onTrigger: openMeta }))}
             >
               {session.desig}
             </span>
@@ -3370,7 +3371,7 @@
             bind:this={vpNameEl}
             onclick={onTitleTap}
             oncontextmenu={onTriggerContextMenu}
-            use:longPress={{ onTrigger: openMeta }}
+            {@attach fromAction(longPress, () => ({ onTrigger: openMeta }))}
           >
             {session.name}
           </span>

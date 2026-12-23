@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session } from "#lib/types.js";
   import type { HerdFilter } from "#lib/components/herd-partition.js";
   import { repos } from "#lib/repos.svelte.js";
@@ -592,7 +593,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.commandbar_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
     {@attach phone.current ? cardSwipe : undefined}
   >
     <div class="chead">
@@ -655,13 +656,13 @@
               // Android fires a native contextmenu on a long-press; the long-press pins instead.
               if (coarse.current) e.preventDefault();
             }}
-            use:longPress={{
+            {@attach fromAction(longPress, () => ({
               onTrigger: () => {
                 swallowTap = true;
                 togglePin(row);
                 return true; // suppress the trailing tap so the row doesn't also open
               },
-            }}
+            }))}
             onkeydown={(e) => {
               // Clicking a tabindex="-1" row focuses it, so keys can land HERE rather than on the
               // input's onKey. armGate now pulls focus back on arm, so the armed row's next key

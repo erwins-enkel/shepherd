@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import type { SubagentEntry } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -53,7 +54,7 @@
 
 {#if roster.length}
   <!-- coachTarget id "subagent-fanout" matches the Task-5 FeatureAnnouncement.targetId -->
-  <section class="fanout" use:coachTarget={"subagent-fanout"}>
+  <section class="fanout" {@attach fromAction(coachTarget, () => "subagent-fanout")}>
     <!-- The header folds the list (global, persisted); title + live count stay visible. -->
     <button
       type="button"

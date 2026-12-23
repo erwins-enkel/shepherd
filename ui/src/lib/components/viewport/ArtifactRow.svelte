@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { untrack } from "svelte";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import { relativeTimeAgo } from "#lib/format.js";
@@ -102,7 +103,7 @@
       type="button"
       aria-haspopup="menu"
       aria-expanded={!!menuAnchor}
-      use:coachTarget={"artifact-menu"}
+      {@attach fromAction(coachTarget, () => "artifact-menu")}
       onclick={toggleMenu}
     >
       {m.artifactrow_all({ n: count })}<span class="art-caret" aria-hidden="true">▴</span>

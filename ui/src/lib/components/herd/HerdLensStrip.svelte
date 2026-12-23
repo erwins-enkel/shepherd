@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { HerdFilter } from "#lib/components/herd-partition.js";
   import type { HerdStatus } from "#lib/components/herd-status.js";
   import { lensGlyph } from "#lib/components/herd/lens-glyphs.js";
@@ -44,7 +45,7 @@
       class={["lens lens-next", { on: statusFilter == null && filter === "next" }]}
       title={m.herd_next_title()}
       aria-pressed={statusFilter == null && filter === "next"}
-      use:coachTarget={"up-next-lens"}
+      {@attach fromAction(coachTarget, () => "up-next-lens")}
       onclick={() => {
         filter = "next";
         onstatusfilter?.(null);
@@ -85,7 +86,7 @@
       class={["lens", { on: statusFilter == null && filter === "done" }]}
       title={m.herd_done_title()}
       aria-pressed={statusFilter == null && filter === "done"}
-      use:coachTarget={"done-lens"}
+      {@attach fromAction(coachTarget, () => "done-lens")}
       onclick={() => {
         filter = "done";
         onstatusfilter?.(null);
@@ -99,7 +100,7 @@
       class={["lens lens-owed", { on: statusFilter == null && filter === "owed" }]}
       title={owedCount > 0 ? m.herd_owed_count({ count: owedCount }) : m.herd_owed_title()}
       aria-pressed={statusFilter == null && filter === "owed"}
-      use:coachTarget={"owed-lens"}
+      {@attach fromAction(coachTarget, () => "owed-lens")}
       onclick={() => {
         filter = "owed";
         onstatusfilter?.(null);

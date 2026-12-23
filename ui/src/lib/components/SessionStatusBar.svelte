@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session, SessionActivity, SessionUsage } from "#lib/types.js";
   import { providerLabel } from "#lib/reviewer-env.js";
   import { sessionEnvironment } from "#lib/session-env.js";
@@ -155,13 +156,13 @@
     <button
       type="button"
       class="ssb-placement"
-      use:statusTip={{
+      {@attach fromAction(statusTip, () => ({
         text: {
           title: m.codex_speed_session_label(),
           summary: speedSummary,
           sections: [{ label: m.codex_speed_at_launch(), text: speedLaunch }],
         },
-      }}
+      }))}
     >
       {speedSummary}
     </button>
@@ -190,7 +191,7 @@
     <button
       type="button"
       class="ssb-placement"
-      use:statusTip={{ text: placementExplanation(placement), wide: true }}
+      {@attach fromAction(statusTip, () => ({ text: placementExplanation(placement), wide: true }))}
     >
       {placementReason(placement)}
     </button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { CompletedEpic } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { deriveIntegratedEpicStatus } from "#lib/integrated-epic-status.js";
@@ -57,7 +58,11 @@
     {#if !closed}
       <div class="band-summary">
         <span>{m.integrated_epics_band_summary()}</span>
-        <button class="help" type="button" use:statusTip={{ text: epicsToLandExplanation() }}>
+        <button
+          class="help"
+          type="button"
+          {@attach fromAction(statusTip, () => ({ text: epicsToLandExplanation() }))}
+        >
           {m.integrated_epics_how()}
         </button>
       </div>

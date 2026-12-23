@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import {
     AGENT_PROVIDERS,
     type AgentProvider,
@@ -176,7 +177,13 @@
 
   {#if machines.list.length > 0}
     <label class="mini-field" data-field="machine">
-      <span class="micro" use:statusTip={{ text: epicMachineExplanation(), placement: "top" }}>
+      <span
+        class="micro"
+        {@attach fromAction(statusTip, () => ({
+          text: epicMachineExplanation(),
+          placement: "top" as const,
+        }))}
+      >
         {m.epic_machine_label()}
       </span>
       <select value={epicMachine} aria-label={m.epic_machine_aria()} onchange={onMachineChange}>

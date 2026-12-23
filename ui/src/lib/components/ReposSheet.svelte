@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { dialog } from "#lib/a11yDialog.js";
   import type { RepoChip } from "#lib/components/queue-strip.js";
@@ -56,7 +57,7 @@
   role="dialog"
   aria-modal="true"
   aria-label={m.repos_sheet_title()}
-  use:dialog={{ onclose }}
+  {@attach fromAction(dialog, () => ({ onclose }))}
 >
   <div class="rs-sheet-grip" aria-hidden="true"></div>
   <div class="rs-sheet-head">

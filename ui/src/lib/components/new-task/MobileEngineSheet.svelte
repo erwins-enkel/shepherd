@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import { dialog } from "#lib/a11yDialog.js";
 
@@ -30,7 +31,13 @@
     if (e.target === e.currentTarget) onclose();
   }}
 ></div>
-<div class="sheet" role="dialog" aria-modal="true" aria-label={label} use:dialog={{ onclose }}>
+<div
+  class="sheet"
+  role="dialog"
+  aria-modal="true"
+  aria-label={label}
+  {@attach fromAction(dialog, () => ({ onclose }))}
+>
   <div class="sheet-head">
     <span class="sheet-title">{title}</span>
   </div>

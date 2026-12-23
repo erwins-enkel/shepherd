@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount, onDestroy, tick, untrack } from "svelte";
   import { flip } from "svelte/animate";
   import { dragHandleZone, dragHandle } from "svelte-dnd-action";
@@ -415,7 +416,11 @@
 
     <div
       class="rows"
-      use:dragHandleZone={{ items: draft, flipDurationMs, dragDisabled: readOnly }}
+      {@attach fromAction(dragHandleZone, () => ({
+        items: draft,
+        flipDurationMs,
+        dragDisabled: readOnly,
+      }))}
       onconsider={onConsider}
       onfinalize={onFinalize}
     >
@@ -428,7 +433,7 @@
           <div class="rhead">
             <span
               class={["grip", { off: readOnly }]}
-              use:dragHandle
+              {@attach fromAction(dragHandle)}
               aria-label={m.steerseditor_reorder_aria()}
               title={m.steerseditor_reorder_aria()}
             >

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { onMount, tick, untrack } from "svelte";
   import { getPrReviewers, requestPrReview, type PrReviewerOptions } from "#lib/api.js";
@@ -201,7 +202,7 @@
 
 <div
   bind:this={el}
-  use:portal
+  {@attach fromAction(portal)}
   class="review-popover"
   role="dialog"
   aria-label={m.prreview_title()}

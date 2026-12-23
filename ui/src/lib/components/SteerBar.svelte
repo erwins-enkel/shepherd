@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { steers } from "#lib/steers.svelte.js";
   import { steerAppliesToRepo } from "#lib/steer-scope.js";
   import { steerRepoNamesFor } from "#lib/settings-source.svelte.js";
@@ -215,7 +216,7 @@
     class={["steer-bar", { "show-labels": showLabels }]}
     role="toolbar"
     aria-label={m.steerbar_toolbar_aria()}
-    use:fitLabels
+    {@attach fromAction(fitLabels)}
   >
     {#if retryReady && retryHaltedCount > 0}
       <button
@@ -299,8 +300,11 @@
       class="chip hints-key"
       aria-label={m.viewport_hints_aria()}
       data-swipe-ignore
-      use:coachTarget={"keyboard-hints"}
-      use:statusTip={{ text: keyboardHintsExplanation(isMac, hints.showEnter), placement: "top" }}
+      {@attach fromAction(coachTarget, () => "keyboard-hints")}
+      {@attach fromAction(statusTip, () => ({
+        text: keyboardHintsExplanation(isMac, hints.showEnter),
+        placement: "top" as const,
+      }))}
     >
       {isMac ? "⌘K" : "Ctrl+K"}
     </button>

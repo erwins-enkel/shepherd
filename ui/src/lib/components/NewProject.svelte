@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import {
     ApiError,
     ProjectFailedError,
@@ -312,7 +313,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.newproject_title()}
-    use:dialog={{ onclose: () => onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => onclose?.() }))}
     onsubmit={submit}
   >
     <div class="chead">

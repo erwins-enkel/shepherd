@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -13,7 +14,7 @@
     role="img"
     aria-label={m.research_badge_label()}
     title={tip ? undefined : m.research_badge_title()}
-    use:statusTip={tip ? { text: m.research_badge_title() } : null}
+    {@attach fromAction(statusTip, () => (tip ? { text: m.research_badge_title() } : null))}
   >
     {m.research_badge_label()}
   </span>

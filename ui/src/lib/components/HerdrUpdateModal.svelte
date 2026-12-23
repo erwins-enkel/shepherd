@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { renderMarkdown } from "#lib/sanitize-html.js";
   import { tick, untrack } from "svelte";
   import type { HerdrUpdateStatus, HerdrUpdateResult } from "#lib/types.js";
@@ -350,7 +351,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={title}
-    use:dialog={{ onclose: () => !busy && onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => !busy && onclose?.() }))}
   >
     <div class="chead">
       <span class="micro">{title}</span>

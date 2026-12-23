@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount } from "svelte";
   import { fade, scale } from "svelte/transition";
   import { dialog } from "#lib/a11yDialog.js";
@@ -69,7 +70,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.fable_arrival_aria()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
     transition:scale={{ duration: enterDur, start: 0.92, opacity: 0 }}
   >
     <button class="close" onclick={() => onclose()} aria-label={m.common_close()}>✕</button>

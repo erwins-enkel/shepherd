@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import QuestionFormBlock from "./blocks/QuestionFormBlock.svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { elapsed } from "#lib/format.js";
@@ -150,7 +151,7 @@
       type="button"
       class="shape-engine"
       aria-label={m.shape_engine_aria({ engine: engineLabel })}
-      use:statusTip={{ text: engineTip, still: true, navigates: true }}
+      {@attach fromAction(statusTip, () => ({ text: engineTip, still: true, navigates: true }))}
       onclick={onshowengine}
     >
       <svg
@@ -244,7 +245,7 @@
         <span
           class={["shape-verdict-style", { prescribing: style === "prescribing" }]}
           tabindex="0"
-          use:statusTip={{ text: verdictTip, still: true }}
+          {@attach fromAction(statusTip, () => ({ text: verdictTip, still: true }))}
         >
           {style === "prescribing" ? m.shape_verdict_prescribing() : m.shape_verdict_describing()}
         </span>

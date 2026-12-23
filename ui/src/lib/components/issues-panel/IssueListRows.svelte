@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type {
     DrainRunSummary,
     DrainStatus,
@@ -185,9 +186,9 @@
       tabindex="-1"
       onclick={() => onselect(row.key)}
       onkeydown={(e) => activate(e, () => onselect(row.key))}
-      use:issueMenuTrigger={{
+      {@attach fromAction(issueMenuTrigger, () => ({
         onopen: (x, y, node) => onchildmenu?.(row.parent, row.child.number, x, y, node),
-      }}
+      }))}
     >
       <span
         class="dot dot-{tone}"
@@ -233,7 +234,9 @@
       tabindex="-1"
       onclick={() => onselect(row.key)}
       onkeydown={(e) => activate(e, () => onselect(row.key))}
-      use:issueMenuTrigger={{ onopen: (x, y, node) => onissuemenu?.(issue, x, y, node) }}
+      {@attach fromAction(issueMenuTrigger, () => ({
+        onopen: (x, y, node) => onissuemenu?.(issue, x, y, node),
+      }))}
     >
       <span class="title issue-title">{issue.title}</span>
       <!-- SEP is a variable on purpose: a literal separator loses its spaces at block/element edges. -->

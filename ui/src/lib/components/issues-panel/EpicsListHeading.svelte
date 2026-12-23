@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { DrainRunSummary } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -20,7 +21,13 @@
 <div class="epics-heading">
   <span class="rule">
     {m.issuespanel_epics_heading()} ·
-    <span class="lead" use:statusTip={{ text: epicLeadExplanation(), placement: "right" }}>
+    <span
+      class="lead"
+      {@attach fromAction(statusTip, () => ({
+        text: epicLeadExplanation(),
+        placement: "right" as const,
+      }))}
+    >
       {m.issuespanel_epics_one_leads()}
     </span>
   </span>
@@ -33,7 +40,10 @@
           used: runSummary.slots.used,
           max: slotCap(repoPath, runSummary.slots.max),
         })}
-        use:statusTip={{ text: agentSlotExplanation(), placement: "bottom" }}
+        {@attach fromAction(statusTip, () => ({
+          text: agentSlotExplanation(),
+          placement: "bottom" as const,
+        }))}
       >
         {runSummary.slots.used}/{slotCap(repoPath, runSummary.slots.max)}
       </span>

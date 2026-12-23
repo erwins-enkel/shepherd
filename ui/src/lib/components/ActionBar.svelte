@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { theme, type ThemePref } from "#lib/theme.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
   import LanguageSwitcher from "#lib/components/LanguageSwitcher.svelte";
@@ -84,7 +85,7 @@
     aria-haspopup="dialog"
     aria-expanded={menuOpen}
     aria-label={m.topbar_menu_aria()}
-    use:coachTarget={"gear-menu"}
+    {@attach fromAction(coachTarget, () => "gear-menu")}
   >
     <span class="menu-glyph" aria-hidden="true">
       ⚙︎{#if menuPip}<span class="menu-pip" data-tier={menuPip}></span>{/if}
@@ -110,7 +111,7 @@
     type="button"
     onclick={onflow}
     data-tip={m.actionbar_flow_tip()}
-    use:coachTarget={"herd-flow"}
+    {@attach fromAction(coachTarget, () => "herd-flow")}
   >
     <span>{m.actionbar_flow()}</span> <span class="exp">{m.herdflow_experimental()}</span>
   </button>

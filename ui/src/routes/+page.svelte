@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
   import type { AdoptPreset } from "#lib/components/readiness-view.js";
   import { scopedClearIds, type ClearMergedProbes } from "#lib/components/clear-merged-scope.js";
@@ -4304,7 +4305,7 @@
       list: mobileActionBarPresent,
     },
   ]}
-  use:pullToCommand={pullOptions}
+  {@attach fromAction(pullToCommand, () => pullOptions)}
 >
   <!-- a11y: a single top-level heading for the app shell, visually hidden via the
        scoped .sr-only rule below (no layout change), gives screen-reader users an

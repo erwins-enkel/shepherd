@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { portal } from "#lib/portal.js";
 
@@ -118,7 +119,7 @@
 
 <div
   bind:this={el}
-  use:portal
+  {@attach fromAction(portal)}
   class={["pg-menu", { editing }]}
   role={editing ? "dialog" : "menu"}
   tabindex="-1"

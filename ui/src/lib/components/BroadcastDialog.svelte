@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { SvelteSet } from "svelte/reactivity";
   import type { Session } from "#lib/types.js";
   import { steers } from "#lib/steers.svelte.js";
@@ -151,7 +152,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.broadcast_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <span class="micro">{m.broadcast_title()}</span>

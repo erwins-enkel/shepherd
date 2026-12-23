@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import type { Snippet } from "svelte";
   import type { CompletedEpic } from "#lib/types.js";
@@ -346,7 +347,11 @@
 
   <section class="next-step" aria-label={m.integrated_epics_next_heading()}>
     <h4>{m.integrated_epics_next_heading()}</h4>
-    <h3 use:coachTarget={epic.landingRebasePauseReason ? "rebase-paused-chip" : ""}>
+    <h3
+      {@attach fromAction(coachTarget, () =>
+        epic.landingRebasePauseReason ? "rebase-paused-chip" : "",
+      )}
+    >
       {copy.heading}
     </h3>
     <p><GlossaryText text={copy.body} /></p>
@@ -378,7 +383,10 @@
           class={["gbtn", { primary: status.situation === "ci-failed" }]}
           type="button"
           disabled={repairStarting}
-          use:statusTip={{ text: landingCiRepairExplanation(), stopClickPropagation: false }}
+          {@attach fromAction(statusTip, () => ({
+            text: landingCiRepairExplanation(),
+            stopClickPropagation: false,
+          }))}
           onclick={handleRepairCi}
         >
           {status.ciVariant === "after-repair"
@@ -417,7 +425,10 @@
         <button
           class="gbtn primary"
           type="button"
-          use:statusTip={{ text: landingConflictReworkExplanation(), stopClickPropagation: false }}
+          {@attach fromAction(statusTip, () => ({
+            text: landingConflictReworkExplanation(),
+            stopClickPropagation: false,
+          }))}
           onclick={() => onresolveconflicts(epic.repoPath, epic.parentIssueNumber)}
         >
           {m.integrated_epics_resolve_conflicts()}

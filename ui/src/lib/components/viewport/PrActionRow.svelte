@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { untrack } from "svelte";
   import { replySession, reviewPr, setPrDraftState, setReadyToMerge } from "#lib/api.js";
   import { checksCleared } from "#lib/checks-cleared.js";
@@ -467,7 +468,7 @@
           type="button"
           aria-haspopup="menu"
           aria-expanded={!!artMenuAnchor}
-          use:coachTarget={"artifact-menu"}
+          {@attach fromAction(coachTarget, () => "artifact-menu")}
           onclick={toggleArtifactMenu}
         >
           <span class="art-glyph" aria-hidden="true"></span>{m.artifactrow_pr_many({
@@ -482,8 +483,8 @@
           target="_blank"
           rel="noopener"
           aria-label={m.prrow_artifact_aria({ title: artifact.title })}
-          use:statusTip={artifactTip}
-          use:coachTarget={"artifact-link-pr-row"}
+          {@attach fromAction(statusTip, () => artifactTip)}
+          {@attach fromAction(coachTarget, () => "artifact-link-pr-row")}
         >
           <span class="art-glyph" aria-hidden="true"></span>{m.prrow_artifact_link()}
         </a>
@@ -526,7 +527,7 @@
           class={["gbtn", { armed }]}
           type="button"
           onclick={() => doReview()}
-          use:coachTarget={"manual-critic-review"}
+          {@attach fromAction(coachTarget, () => "manual-critic-review")}
         >
           {reviewLabel}
         </button>
@@ -539,8 +540,8 @@
           class="pr-passive"
           role="status"
           tabindex="0"
-          use:statusTip={stepTip}
-          use:coachTarget={"pr-merge-row"}
+          {@attach fromAction(statusTip, () => stepTip)}
+          {@attach fromAction(coachTarget, () => "pr-merge-row")}
         >
           {step.reason}
         </span>
@@ -550,8 +551,8 @@
           type="button"
           aria-disabled={step.mode === "locked" || sendState !== "idle" ? "true" : undefined}
           aria-busy={sendState === "sending" || sendState === "resuming" ? "true" : undefined}
-          use:statusTip={sendState === "idle" ? stepTip : null}
-          use:coachTarget={"pr-merge-row"}
+          {@attach fromAction(statusTip, () => (sendState === "idle" ? stepTip : null))}
+          {@attach fromAction(coachTarget, () => "pr-merge-row")}
           onclick={onStep}
         >
           {sendState === "sent"
@@ -566,8 +567,8 @@
           type="button"
           aria-disabled={blockedText ? "true" : undefined}
           aria-busy={kind === "merging" ? "true" : undefined}
-          use:statusTip={mergeTip}
-          use:coachTarget={"pr-merge-row"}
+          {@attach fromAction(statusTip, () => mergeTip)}
+          {@attach fromAction(coachTarget, () => "pr-merge-row")}
           onclick={onMerge}
         >
           {kind === "merging" ? m.prrow_merging() : mergeActionLabel(local, !!epicChild)}

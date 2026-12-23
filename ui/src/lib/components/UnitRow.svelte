@@ -15,6 +15,7 @@
 </script>
 
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type {
     Session,
     GitState,
@@ -1369,12 +1370,17 @@
   {#if sublineView}
     <div class={["u-hold", { "u-stranded": sublineView.stranded }]}>
       {#if "tip" in sublineView && sublineView.tip}
+        {const tip = $derived(sublineView.tip)}
         <!-- An explained line sits above .unit-hit (statusTip raises it), so it must select the
              row itself: `navigates` lets a click through (touch: first tap opens the tip). -->
         <button
           type="button"
           class="u-hold-text u-hold-explained"
-          use:statusTip={{ text: sublineView.tip, placement: "right", navigates: true }}
+          {@attach fromAction(statusTip, () => ({
+            text: tip,
+            placement: "right" as const,
+            navigates: true,
+          }))}
           onclick={(e) => {
             e.stopPropagation();
             onselect(session.id, "card");
@@ -1442,7 +1448,7 @@
       onkeydown={(e) => {
         if (e.key === "Escape" && tipRect) tipHide();
       }}
-      use:longPress={{ onTrigger: openMenuAt }}
+      {@attach fromAction(longPress, () => ({ onTrigger: openMenuAt }))}
     ></button>
     {#if live}
       <span class="u-fuse"><ActivityFuse {fuse} /></span>
@@ -1548,13 +1554,16 @@
       <span class="meta-text">
         <TaskIdButton {session} /><span
           class="meta-environment"
-          use:statusTip={{ text: environment.tooltip }}
+          {@attach fromAction(statusTip, () => ({ text: environment.tooltip }))}
         >
           {environmentSuffix}
         </span>
       </span>
       {#if coldResume}
-        <span class="chip-cold-resume" use:statusTip={{ text: coldResumeTip, wide: true }}>
+        <span
+          class="chip-cold-resume"
+          {@attach fromAction(statusTip, () => ({ text: coldResumeTip, wide: true }))}
+        >
           <span aria-hidden="true">⚠</span>
           {coldResumeChip}
         </span>
@@ -1637,7 +1646,7 @@
     <div
       class={["slider", { dragging }]}
       style="transform:translateX({offset}px)"
-      use:swipeGesture={swipeCb}
+      {@attach fromAction(swipeGesture, () => swipeCb)}
     >
       {@render row()}
     </div>

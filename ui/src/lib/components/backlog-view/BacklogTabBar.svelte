@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { BacklogProject, DocAgentRun } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
@@ -53,13 +54,8 @@
   } = $props();
 
   // coachTarget only on the desktop variant — preserves the pre-split behavior
-  // where only the desktop tab bar carried the backlog coachmark anchors. The
-  // guard returns the real action when an id is given, else a no-op. variant is
-  // fixed per instance (mobile/desktop are separate {#if} branches that mount
-  // distinct instances), so the id never flips at runtime.
-  function coachMaybe(node: HTMLElement, id: string | undefined) {
-    return id ? coachTarget(node, id) : undefined;
-  }
+  // where only the desktop tab bar carried the backlog coachmark anchors.
+  const coached = $derived(variant === "desktop");
 
   // #3305: auto-merge holds the repo's PRs for lack of PR CI — marks the Automation tab, where
   // the hold is explained and lifted.
@@ -124,7 +120,7 @@
     type="button"
     aria-label={noPrCiHold ? m.backlog_tab_automation_no_pr_ci() : undefined}
     onclick={() => onselecttab("automation")}
-    use:coachMaybe={variant === "desktop" ? "backlog-automation" : undefined}
+    {@attach coached && fromAction(coachTarget, () => "backlog-automation")}
   >
     <span class="tab-icon" aria-hidden="true">⚙</span><span>{m.backlog_tab_automation()}</span>
     {#if automationHalts > 0}
@@ -177,7 +173,7 @@
     onclick={onff}
     title={m.backlog_ff_main_title()}
     aria-label={m.backlog_ff_main_title()}
-    use:coachMaybe={variant === "desktop" ? "backlog-ff-main" : undefined}
+    {@attach coached && fromAction(coachTarget, () => "backlog-ff-main")}
   >
     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
       <path d="M1 2.5L5.5 6 1 9.5V2.5Z" fill="currentColor" />

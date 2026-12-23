@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { dialog } from "#lib/a11yDialog.js";
   import { m } from "#lib/paraglide/messages.js";
   import MergeHandoffNotice from "./MergeHandoffNotice.svelte";
@@ -71,7 +72,7 @@
     aria-label={takeover
       ? m.mergeconfirm_title_takeover({ number: ctx.number })
       : m.mergeconfirm_title({ number: ctx.number })}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <span class="micro">{m.mergeconfirm_eyebrow()}</span>
     <h2 class="title">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount, tick } from "svelte";
   import type {
     CodexReleaseNotesResult,
@@ -125,7 +126,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.codexupdate_title()}
-    use:dialog={{ onclose: () => !busy && onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => !busy && onclose?.() }))}
   >
     <div class="chead">
       <span class="micro">{m.codexupdate_title()}</span>

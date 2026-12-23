@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { gitState, setPrDraftState, redeploy } from "#lib/api.js";
   import type { DrainStatus, GitState, Session } from "#lib/types.js";
   import { toasts } from "#lib/toasts.svelte.js";
@@ -234,7 +235,7 @@
 
 {#if git}
   <span class={["git-rail-wrap", { mobile }]}>
-    <span class={["rail", { mobile }]} use:edgeFades={mobile}>
+    <span class={["rail", { mobile }]} {@attach fromAction(edgeFades, () => mobile)}>
       <RailStatusActions
         {git}
         {local}
@@ -292,7 +293,7 @@
        saw missing buttons and couldn't open the PR. Surface the failure + a manual
        retry; the 15s poll also keeps retrying so a transient rate-limit clears itself. -->
   <span class={["git-rail-wrap", { mobile }]}>
-    <span class={["rail", { mobile }]} use:edgeFades={mobile}>
+    <span class={["rail", { mobile }]} {@attach fromAction(edgeFades, () => mobile)}>
       <span class="err" role="alert" title={m.gitrail_status_failed()}>
         {m.gitrail_status_failed()}
       </span>

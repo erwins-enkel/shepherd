@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import {
     getScratchpadListing,
     scratchpadDownloadUrl,
@@ -348,7 +349,7 @@
               : m.files_upload_disabled_title()}
           disabled={listing === null}
           onclick={openFilePicker}
-          use:coachTarget={"scratchpad-upload"}
+          {@attach fromAction(coachTarget, () => "scratchpad-upload")}
         >
           {m.files_upload_button()}
         </button>

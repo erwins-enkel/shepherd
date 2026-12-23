@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -64,8 +65,8 @@
     class="goal-chip goal-{chip.kind}"
     role="img"
     aria-label={ariaLabel}
-    use:statusTip={{ text: tip }}
-    use:coachTarget={coach ? "goal-chip" : ""}
+    {@attach fromAction(statusTip, () => ({ text: tip }))}
+    {@attach fromAction(coachTarget, () => (coach ? "goal-chip" : ""))}
   >
     {label}
   </span>

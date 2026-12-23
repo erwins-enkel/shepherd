@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type {
     ActionRequest,
     AssistantPermissions,
@@ -375,12 +376,12 @@
         <button
           type="button"
           class={["badge oap-mode", { acts: mode === "acts" }]}
-          use:statusTip={{
+          {@attach fromAction(statusTip, () => ({
             text: operatorAssistantExplanation(permissions, true),
             stopClickPropagation: false,
             pinOnClick: false,
-          }}
-          use:coachTarget={"assistant-permissions"}
+          }))}
+          {@attach fromAction(coachTarget, () => "assistant-permissions")}
           onclick={() => onpermissions?.()}
         >
           {MODE_LABEL[mode]()}

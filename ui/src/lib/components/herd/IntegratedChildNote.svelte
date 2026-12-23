@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // #3016: the chip on a session its epic integrated (merged into the epic branch). Local: that it
   // is integrated. On another machine: also how its settle there stands — explained, with what the
   // operator can do, in the structured tooltip.
@@ -20,7 +21,7 @@
 <span
   class="chip-integrated chip-integrated--{tone}"
   data-testid="integrated-note"
-  use:statusTip={{ text: tip, wide: true, pinOnClick: false }}
+  {@attach fromAction(statusTip, () => ({ text: tip, wide: true, pinOnClick: false }))}
 >
   {label}
 </span>

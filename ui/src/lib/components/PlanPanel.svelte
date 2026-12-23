@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { remotePlanContext } from "#lib/remote-plan.svelte.js";
   const remotePlan = remotePlanContext();
   const planGates = remotePlan?.gates ?? localGates;
@@ -499,7 +500,7 @@
 <div
   class="overlay"
   role="presentation"
-  use:portal
+  {@attach fromAction(portal)}
   onclick={(e) => {
     if (e.target === e.currentTarget) onclose();
   }}
@@ -509,7 +510,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.planpanel_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     {@render headerBar()}
 

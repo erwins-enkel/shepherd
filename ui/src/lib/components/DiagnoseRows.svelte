@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { DiagnosticCheck } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { keyedMessages } from "#lib/keyed-messages.js";
@@ -258,7 +259,7 @@
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      use:dialog={{ onclose: () => (confirming = null) }}
+      {@attach fromAction(dialog, () => ({ onclose: () => (confirming = null) }))}
     >
       <span class="micro chead">{title}</span>
       {#if codeFix}

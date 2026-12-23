@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { portal } from "#lib/portal.js";
   import type { AgentProvider } from "#lib/types.js";
@@ -98,7 +99,7 @@
 
 <div
   bind:this={el}
-  use:portal
+  {@attach fromAction(portal)}
   class="taskid-menu"
   role="menu"
   tabindex="-1"

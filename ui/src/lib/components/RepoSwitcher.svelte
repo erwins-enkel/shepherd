@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { tick } from "svelte";
   import type { RepoChip } from "./queue-strip";
@@ -436,7 +437,7 @@
             onpointermove={onPointerMove}
             onpointerup={onPointerEnd}
             onpointercancel={onPointerEnd}
-            use:longPress={{
+            {@attach fromAction(longPress, () => ({
               ms: HOLD_MS,
               onTrigger: (x, y) =>
                 openPinMenu(
@@ -447,7 +448,7 @@
                     scroller ??
                     document.body,
                 ),
-            }}
+            }))}
             onclick={(e) => onChipClick(e, chip)}
           >
             <span class="rs-glyph" aria-hidden="true">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import type { OriginCounts, SessionOrigin } from "#lib/session-origin.js";
@@ -134,7 +135,7 @@
     </button>
   </div>
 {:else}
-  <div class="tallies" use:coachTarget={"tally-filter"}>
+  <div class="tallies" {@attach fromAction(coachTarget, () => "tally-filter")}>
     <!-- the total CLEARS an active status filter; without one it opens the origin popover
          (when offered), else it's a no-op and renders disabled (no hover/click affordance) -->
     <button

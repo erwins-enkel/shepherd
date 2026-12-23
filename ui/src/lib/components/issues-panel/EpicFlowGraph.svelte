@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Epic, EpicChild, Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -85,7 +86,9 @@
     class={["node", `tone-${flowTone(c.state)}`, { working: working(c) }]}
     type="button"
     onclick={() => onselect?.(c.number)}
-    use:issueMenuTrigger={{ onopen: (x, y, node) => onmenu?.(c.number, x, y, node) }}
+    {@attach fromAction(issueMenuTrigger, () => ({
+      onopen: (x, y, node) => onmenu?.(c.number, x, y, node),
+    }))}
   >
     <span class="node-line">
       <span class="dot" aria-hidden="true"></span>

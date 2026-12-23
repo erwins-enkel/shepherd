@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount } from "svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { isMacPlatform } from "#lib/platform.js";
@@ -20,7 +21,7 @@
   class={["search", { compact }]}
   aria-label={m.topbar_search_aria()}
   onclick={oncommandbar}
-  use:coachTarget={"topbar-search"}
+  {@attach fromAction(coachTarget, () => "topbar-search")}
 >
   <svg
     class="search-icon"

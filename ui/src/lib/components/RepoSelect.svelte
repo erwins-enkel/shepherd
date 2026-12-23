@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import { tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -401,7 +402,7 @@
         <button
           type="button"
           class="rs-clone-row"
-          use:coachTarget={"fork-row"}
+          {@attach fromAction(coachTarget, () => "fork-row")}
           onclick={() => {
             open = false;
             filter = "";
@@ -416,7 +417,7 @@
         <button
           type="button"
           class="rs-clone-row"
-          use:coachTarget={"newproject-row"}
+          {@attach fromAction(coachTarget, () => "newproject-row")}
           onclick={() => {
             open = false;
             filter = "";

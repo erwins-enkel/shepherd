@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -38,16 +39,18 @@
     role={pause ? undefined : "img"}
     aria-label={label}
     title={tip || pause ? undefined : title}
-    use:statusTip={pause
-      ? {
-          text:
-            pause.reason === "budget"
-              ? scheduleBudgetExplanation()
-              : schedulePauseExplanation(pause.resumeAt),
-        }
-      : tip
-        ? { text: title }
-        : null}
+    {@attach fromAction(statusTip, () =>
+      pause
+        ? {
+            text:
+              pause.reason === "budget"
+                ? scheduleBudgetExplanation()
+                : schedulePauseExplanation(pause.resumeAt),
+          }
+        : tip
+          ? { text: title }
+          : null,
+    )}
   >
     <span class="full">{label}</span>
     <span class="short">{pause ? label : m.schedule_badge_label()}</span>

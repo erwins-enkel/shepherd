@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   /**
    * The gh transports that ran and failed behind a "couldn't load issues" state.
    *
@@ -72,7 +73,12 @@
            the same transport can legitimately appear twice across future orders. -->
       {#each attempts as a, i (i)}
         {const extra = $derived(note?.(a) ?? null)}
-        <li class="attempt" use:statusTip={a.detail ? { text: a.detail, still, wide: true } : null}>
+        <li
+          class="attempt"
+          {@attach fromAction(statusTip, () =>
+            a.detail ? { text: a.detail, still, wide: true } : null,
+          )}
+        >
           <span class="attempt-transport">{transportLabel(a)}</span>
           <span class="attempt-arrow" aria-hidden="true">→</span>
           <span class="attempt-reason">{reasonLabel(a)}</span>

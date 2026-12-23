@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { PendingAsk, RawAnswer, Session } from "#lib/types.js";
   import { answerAsk } from "#lib/api.js";
   import { askToQuestionForm } from "#lib/askForm.js";
@@ -128,7 +129,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.ask_center_title()}
-    use:dialog={{ onclose: close }}
+    {@attach fromAction(dialog, () => ({ onclose: close }))}
   >
     <div class="chead">
       <span class="micro">{m.ask_center_title()}</span>

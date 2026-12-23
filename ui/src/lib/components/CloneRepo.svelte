@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount } from "svelte";
   import {
     CloneFailedError,
@@ -220,7 +221,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.clonerepo_title()}
-    use:dialog={{ onclose: () => onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => onclose?.() }))}
     onsubmit={submit}
   >
     <div class="chead">

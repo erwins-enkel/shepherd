@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -199,7 +200,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.epicdraft_panel_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <span class="micro">{m.epicdraft_panel_title()}</span>

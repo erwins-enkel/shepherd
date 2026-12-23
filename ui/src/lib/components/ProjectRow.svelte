@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { BacklogProject } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { repoConfig } from "#lib/reviews.svelte.js";
@@ -135,7 +136,7 @@
   tabindex="0"
   onclick={onselect}
   onkeydown={onRowKeydown}
-  use:statusTip={tip}
+  {@attach fromAction(statusTip, () => tip)}
 >
   <div class="row-main">
     <RepoMark path={project.path} name={displayName} favicon={project.faviconUrl} />

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { formatResetIn } from "#lib/format.js";
   import { updateEpic } from "#lib/api.js";
@@ -146,7 +147,7 @@
   <span
     id={`held-prompt-${task.id}`}
     class={["held-row-prompt", { expanded }]}
-    use:measurePrompt={() => task}
+    {@attach fromAction(measurePrompt, () => () => task)}
   >
     {task.input.prompt}
   </span>

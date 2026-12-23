@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { remotePlanContext } from "#lib/remote-plan.svelte.js";
   const remotePlan = remotePlanContext();
   const planGates = remotePlan?.gates ?? localGates;
@@ -243,7 +244,7 @@
       role="img"
       aria-label={fullTitle}
       title={tip ? undefined : fullTitle}
-      use:statusTip={tip ? { text: fullTitle } : null}
+      {@attach fromAction(statusTip, () => (tip ? { text: fullTitle } : null))}
     >
       {@render chipLabel()}
     </span>
@@ -260,7 +261,7 @@
         },
       ]}
       title={fullTitle}
-      use:coachTarget={"spawn-notice-badge"}
+      {@attach fromAction(coachTarget, () => "spawn-notice-badge")}
       aria-haspopup={stalled ? "menu" : undefined}
       aria-expanded={stalled ? menu !== null : undefined}
       onclick={toggle}
@@ -280,7 +281,7 @@
     title={tip ? undefined : (fallbackTitle ?? fallbackLabel)}
     role="img"
     aria-label={fallbackTitle ?? fallbackLabel}
-    use:statusTip={tip ? { text: fallbackTitle ?? fallbackLabel } : null}
+    {@attach fromAction(statusTip, () => (tip ? { text: fallbackTitle ?? fallbackLabel } : null))}
   >
     {fallbackLabel}
   </span>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { UsageLimits } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { formatTokenLabel } from "#lib/format.js";
@@ -89,7 +90,7 @@
     data-gear-row
     aria-haspopup="dialog"
     aria-label={steeringReport.unread ? m.topbar_usage_link_unread() : m.topbar_usage_link()}
-    use:coachTarget={coachId}
+    {@attach fromAction(coachTarget, () => coachId)}
     onclick={onOpenUsage}
   >
     <span class="gm-label">

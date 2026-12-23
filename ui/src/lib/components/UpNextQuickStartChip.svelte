@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { providerLabel } from "#lib/reviewer-env.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -55,7 +56,12 @@
   aria-label={quickStartAria(chip)}
   aria-disabled={blocked ? "true" : undefined}
   disabled={starting}
-  use:statusTip={{ text: tip, wide: true, stopClickPropagation: false, pinOnClick: false }}
+  {@attach fromAction(statusTip, () => ({
+    text: tip,
+    wide: true,
+    stopClickPropagation: false,
+    pinOnClick: false,
+  }))}
   onclick={() => {
     if (!blocked) onstart();
   }}

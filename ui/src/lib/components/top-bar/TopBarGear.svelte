@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount } from "svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { DOCS_URL, MAC_APP_DOWNLOAD_URL } from "#lib/build-info.js";
@@ -145,7 +146,7 @@
     bind:this={gearBtn}
     class={["gear", { mobile, open: menuOpen }]}
     type="button"
-    use:coachTarget={"gear-menu"}
+    {@attach fromAction(coachTarget, () => "gear-menu")}
     onclick={clickGear}
     aria-haspopup="dialog"
     aria-expanded={menuOpen}

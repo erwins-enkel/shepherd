@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { untrack } from "svelte";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import { type DependabotCommand, getUpNextPrBody } from "#lib/api.js";
@@ -159,7 +160,10 @@
             href={firstSafeHttpUrl(pr.url) ?? undefined}
             target="_blank"
             rel="noopener noreferrer"
-            use:statusTip={{ text: actionTip(pr, mergeFailed), navigates: true }}
+            {@attach fromAction(statusTip, () => ({
+              text: actionTip(pr, mergeFailed),
+              navigates: true,
+            }))}
           >
             {actionLabel(action)}
           </a>
@@ -169,11 +173,11 @@
             type="button"
             class={["gbtn primary", { split: hasMenu }]}
             aria-disabled={locked ? "true" : undefined}
-            use:statusTip={{
+            {@attach fromAction(statusTip, () => ({
               text: actionTip(pr, mergeFailed, syncing),
               stopClickPropagation: false,
               pinOnClick: false,
-            }}
+            }))}
             onclick={() => run(pr, action)}
           >
             {requested ? m.prspanel_rebase_requested() : actionLabel(action)}
@@ -214,7 +218,7 @@
           aria-haspopup="menu"
           aria-expanded={dependabotOpen}
           disabled={!!actions.busy || syncing}
-          use:coachTarget={"upnext-dep-commands"}
+          {@attach fromAction(coachTarget, () => "upnext-dep-commands")}
           onclick={() => (dependabotOpen = !dependabotOpen)}
         >
           {m.depcmd_button()} ▾

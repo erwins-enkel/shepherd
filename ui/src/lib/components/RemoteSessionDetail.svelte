@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { RemotePlan } from "#lib/remote-plan.svelte.js";
   import { planGateStalledNow } from "./plan-gate-badge";
   import PlanGateBadge from "./PlanGateBadge.svelte";
@@ -277,7 +278,9 @@
         {m.viewport_back_button()}
       </button>
     {/if}
-    <button type="button" class="desig" use:statusTip={facts}>{qualifiedDesig(session)}</button>
+    <button type="button" class="desig" {@attach fromAction(statusTip, () => facts)}>
+      {qualifiedDesig(session)}
+    </button>
     <span class="name" title={session.name}>{session.name}</span>
     {#if !compact && showBranch}
       <span class="sep">·</span>
@@ -447,7 +450,7 @@
           type="button"
           class="gbtn"
           aria-disabled="true"
-          use:statusTip={{ text: tip, wide: true }}
+          {@attach fromAction(statusTip, () => ({ text: tip, wide: true }))}
         >
           {m.remote_detail_steer()}
         </button>

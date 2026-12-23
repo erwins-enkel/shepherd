@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { AssistantSwitchState } from "#lib/types.js";
   import { onMount, untrack } from "svelte";
   import {
@@ -443,7 +444,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.settings_title()}
-    use:dialog={{ onclose: () => onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => onclose?.() }))}
     {@attach isNarrow ? cardSwipe : undefined}
     style:transform={cardX > 0 ? `translateX(${cardX}px)` : undefined}
   >
@@ -478,7 +479,7 @@
            unmounted when hidden so its one-time credentials leave component memory. -->
       <div
         class="panel"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-workspace"
         aria-label={m.settings_tab_workspace()}
         hidden={active !== "workspace"}
@@ -497,7 +498,7 @@
 
       <div
         class="panel"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-steers"
         aria-label={m.settings_tab_steers()}
         hidden={active !== "steers"}
@@ -507,7 +508,7 @@
 
       <div
         class="panel"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-codingAgents"
         aria-label={m.settings_tab_coding_agents()}
         hidden={active !== "codingAgents"}
@@ -529,7 +530,7 @@
 
       <div
         class="panel"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-plugins"
         aria-label={m.settings_tab_plugins()}
         hidden={active !== "plugins"}
@@ -546,7 +547,7 @@
 
       <div
         class="panel"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-session"
         aria-label={m.settings_tab_session()}
         hidden={active !== "session"}
@@ -560,7 +561,7 @@
 
       <div
         class="panel"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-schedules"
         aria-label={m.settings_tab_schedules()}
         hidden={active !== "schedules"}
@@ -573,7 +574,7 @@
 
       <div
         class="panel"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-decisionModel"
         aria-label={m.settings_tab_decision_model()}
         hidden={active !== "decisionModel"}
@@ -589,7 +590,7 @@
 
       <div
         class="panel"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-assistant"
         aria-label={m.settings_tab_assistant()}
         hidden={active !== "assistant"}
@@ -599,7 +600,7 @@
 
       <div
         class="panel loose"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-notifications"
         aria-label={m.settings_tab_notifications()}
         hidden={active !== "notifications"}
@@ -614,7 +615,7 @@
 
       <div
         class="panel loose"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-device"
         aria-label={m.settings_tab_device()}
         hidden={active !== "device"}
@@ -631,7 +632,7 @@
 
       <div
         class="panel loose"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-access"
         aria-label={m.settings_tab_access()}
         hidden={active !== "access"}
@@ -643,7 +644,7 @@
 
       <div
         class="panel"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-machines"
         aria-label={m.settings_tab_machines()}
         hidden={active !== "machines"}
@@ -656,7 +657,7 @@
 
       <div
         class="panel"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-update"
         aria-label={m.settings_tab_update()}
         hidden={active !== "update"}
@@ -666,7 +667,7 @@
 
       <div
         class="panel"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-resources"
         aria-label={m.resources_title()}
         hidden={active !== "resources"}
@@ -678,7 +679,7 @@
 
       <div
         class="panel loose"
-        use:panelShape={isNarrow}
+        {@attach fromAction(panelShape, () => isNarrow)}
         id="settings-panel-diagnose"
         aria-label={m.settings_tab_diagnose()}
         hidden={active !== "diagnose"}

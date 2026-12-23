@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { HerdFilter } from "#lib/components/herd-partition.js";
   import type { HerdStatus } from "#lib/components/herd-status.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -53,14 +54,14 @@
      --color-amber 8.49:1, inactive --color-muted 5.27:1, both > 4.5:1 AA). -->
 <div
   class={["seg-row", { "seg-row--bottom": placement === "bottom" }]}
-  use:coachTarget={"mobile-seg-ctrl"}
+  {@attach fromAction(coachTarget, () => "mobile-seg-ctrl")}
 >
   <button
     type="button"
     class={["seg-btn", { "seg-active": statusFilter == null && filter === "next" }]}
     title={m.herd_next_title()}
     aria-pressed={statusFilter == null && filter === "next"}
-    use:coachTarget={"up-next-lens"}
+    {@attach fromAction(coachTarget, () => "up-next-lens")}
     onclick={tapNext}
   >
     {m.herd_seg_next()}<ReadyPrBadge />

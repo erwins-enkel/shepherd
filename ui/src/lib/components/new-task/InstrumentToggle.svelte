@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import GlossaryText from "#lib/components/GlossaryText.svelte";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -63,7 +64,10 @@
     {:else if loading}
       <span class="status loading">{m.common_loading()}</span>
     {:else}
-      <span class={["status", { on: checked }]} use:statusTip={{ text: defaultTip, still: true }}>
+      <span
+        class={["status", { on: checked }]}
+        {@attach fromAction(statusTip, () => ({ text: defaultTip, still: true }))}
+      >
         {checked ? m.newtask_toggle_on() : m.newtask_toggle_off()}
       </span>
     {/if}

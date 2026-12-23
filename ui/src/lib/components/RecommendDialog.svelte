@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { dialog } from "#lib/a11yDialog.js";
   import { portal } from "#lib/portal.js";
@@ -84,7 +85,7 @@
 <div
   class="overlay"
   role="presentation"
-  use:portal
+  {@attach fromAction(portal)}
   onclick={(e) => {
     if (e.target === e.currentTarget) onclose();
   }}
@@ -94,7 +95,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.recommend_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <span class="micro">{m.recommend_title()} · {configuredModelLabel(model)}</span>

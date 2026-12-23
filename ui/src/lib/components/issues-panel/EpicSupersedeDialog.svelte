@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount } from "svelte";
   import type { DrainRunSummary, Epic } from "#lib/types.js";
   import { dialog } from "#lib/a11yDialog.js";
@@ -67,7 +68,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.epic_supersede_title({ epic: parent })}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
     data-epic-supersede
   >
     <div class="chead">

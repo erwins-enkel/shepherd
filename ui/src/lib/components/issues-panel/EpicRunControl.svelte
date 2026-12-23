@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type {
     DrainRunSummary,
     DrainStatus,
@@ -390,10 +391,10 @@
         data-epic-landing={landing}
         aria-label={m.epic_landing_aria({ landing: landingText })}
         aria-disabled={landingLocked}
-        use:statusTip={{
+        {@attach fromAction(statusTip, () => ({
           text: epicLandingExplanation(landingLocked),
           stopClickPropagation: false,
-        }}
+        }))}
         onclick={toggleLanding}
       >
         {landingText}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import type { BacklogProject } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -76,7 +77,7 @@
         onclick={onff}
         title={m.backlog_ff_main_title()}
         aria-label={m.backlog_ff_main_title()}
-        use:coachTarget={"backlog-ff-main"}
+        {@attach fromAction(coachTarget, () => "backlog-ff-main")}
       >
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
           <path d="M1 2.5L5.5 6 1 9.5V2.5Z" fill="currentColor" />

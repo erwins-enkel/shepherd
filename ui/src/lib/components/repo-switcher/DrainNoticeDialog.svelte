@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { dialog } from "#lib/a11yDialog.js";
   import { onDestroy } from "svelte";
   import { repoSettingsWindow } from "#lib/repo-settings-window.svelte.js";
@@ -145,7 +146,7 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="drain-notice-title"
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <h2 id="drain-notice-title">{title}</h2>
     <dl>

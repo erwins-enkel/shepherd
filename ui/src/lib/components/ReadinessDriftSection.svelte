@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { getFrameworkDrift, createUpgradeStory } from "#lib/api.js";
   import type { FrameworkDrift } from "#lib/types.js";
@@ -73,7 +74,7 @@
   }
 </script>
 
-<div class="section" use:coachTarget={"readiness-drift"}>
+<div class="section" {@attach fromAction(coachTarget, () => "readiness-drift")}>
   <div class="section-head">{m.readiness_drift_heading()}</div>
   {#if loading}
     <div class="note">{m.common_loading()}</div>

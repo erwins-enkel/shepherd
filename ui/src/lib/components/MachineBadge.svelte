@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { SessionConnection, SessionHost } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { machines } from "#lib/machines.svelte.js";
@@ -28,7 +29,9 @@
   style:--machine-color={color}
   role="img"
   aria-label={m.remote_runs_on({ machine: host.name })}
-  use:statusTip={connection ? { text: remoteSessionExplanation(host, connection, nowMs) } : null}
+  {@attach fromAction(statusTip, () =>
+    connection ? { text: remoteSessionExplanation(host, connection, nowMs) } : null,
+  )}
 >
   {host.name}
 </span>

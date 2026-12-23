@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { on } from "svelte/events";
   import type { BacklogProject, DrainStatus } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -187,11 +188,11 @@
 {#snippet coldPill()}
   <span
     class="rg-cold"
-    use:statusTip={{
+    {@attach fromAction(statusTip, () => ({
       text: coldRepoExplanation(),
       stopClickPropagation: false,
       pinOnClick: false,
-    }}
+    }))}
   >
     {m.repos_grid_cold()}
   </span>

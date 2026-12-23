@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import { anchorPopover } from "#lib/floating-anchor.js";
   import { issueFilterSettings } from "#lib/issue-filter-settings.svelte.js";
@@ -195,7 +196,7 @@
   aria-keyshortcuts={shortcut}
   title={iconOnly ? m.issue_filter_button() : undefined}
   onclick={() => (open = !open)}
-  use:coachTarget={coachTargets ? "issue-filters" : ""}
+  {@attach fromAction(coachTarget, () => (coachTargets ? "issue-filters" : ""))}
 >
   {#if iconOnly}
     <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">

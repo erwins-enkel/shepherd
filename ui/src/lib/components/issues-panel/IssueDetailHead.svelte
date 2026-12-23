@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { m } from "#lib/paraglide/messages.js";
   import { relativeAge } from "#lib/format.js";
@@ -107,7 +108,7 @@
         aria-expanded={menuOpen}
         aria-label={m.issuedetail_more_actions()}
         title={m.issuedetail_more_actions()}
-        use:coachTarget={menuCoach}
+        {@attach fromAction(coachTarget, () => menuCoach)}
         onclick={(e) => onmenu(e.currentTarget)}
       >
         ⋯

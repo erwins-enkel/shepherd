@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import type { EpicAutoBlockers, EpicAutoFixOptionId } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -53,7 +54,7 @@
           class="scope"
           type="button"
           data-scope={c.scope}
-          use:statusTip={{ text: autoFixScopeExplanation() }}
+          {@attach fromAction(statusTip, () => ({ text: autoFixScopeExplanation() }))}
         >
           {c.scopeLabel}
         </button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { HeavySlotSnapshot, RemoteInstance, Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { portal } from "#lib/portal.js";
@@ -108,7 +109,7 @@
 {/snippet}
 
 {#if variant === "sheet"}
-  <div class="hp-portal" use:portal>
+  <div class="hp-portal" {@attach fromAction(portal)}>
     <div class="scrim" aria-hidden="true" onclick={onClose}></div>
     <div
       class={["hp hp-sheet", { swiping: sheetX > 0 }]}
@@ -118,7 +119,7 @@
       aria-label={title}
       tabindex="-1"
       bind:this={el}
-      use:dialog={{ onclose: onClose }}
+      {@attach fromAction(dialog, () => ({ onclose: onClose }))}
       {@attach sheetSwipe}
     >
       {@render body()}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { UpNextItem, UpNextSection } from "#lib/types.js";
   import { upNext } from "#lib/up-next.svelte.js";
   import { upNextKey as keyOf, upNextPrKey, upNextUi } from "#lib/up-next-ui.svelte.js";
@@ -422,7 +423,7 @@
           aria-label={m.upnext_filter_button_aria({ count: ruleCount })}
           title={m.upnext_filter_title()}
           onclick={() => (filterOpen ? closeFilter() : (filterOpen = true))}
-          use:coachTarget={"upnext-filter"}
+          {@attach fromAction(coachTarget, () => "upnext-filter")}
         >
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
             <path d="M1.5 2.5h11L8.25 7.4v3.6l-2.5 1.2V7.4L1.5 2.5Z" stroke="currentColor" />

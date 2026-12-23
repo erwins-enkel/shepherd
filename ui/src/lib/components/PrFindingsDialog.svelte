@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { dialog } from "#lib/a11yDialog.js";
   import { replySession } from "#lib/api.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -75,16 +76,21 @@
 </script>
 
 <!-- Purely visual for AT; a pointer can dismiss on it, a keyboard has Escape and the ✕. -->
-<div class="review-scrim scrim" use:portal aria-hidden="true" onclick={onclose}></div>
+<div
+  class="review-scrim scrim"
+  {@attach fromAction(portal)}
+  aria-hidden="true"
+  onclick={onclose}
+></div>
 <div
   class="review-pop"
   role="dialog"
   aria-modal="true"
   aria-label={m.gitrail_review_title()}
   tabindex="-1"
-  use:portal
-  use:dialog={{ onclose }}
-  use:focusSelf
+  {@attach fromAction(portal)}
+  {@attach fromAction(dialog, () => ({ onclose }))}
+  {@attach fromAction(focusSelf)}
 >
   <div class="review-head">
     {#if chip.kind === "reviewing"}

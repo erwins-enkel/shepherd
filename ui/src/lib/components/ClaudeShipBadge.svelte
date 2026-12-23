@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { GitState } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -36,7 +37,7 @@
     class={[variant === "card" ? "badge cs-badge" : "cs-chip", { waiting }]}
     role="img"
     aria-label={label}
-    use:statusTip={{ text: claudeShipExplanation(signal, deferring) }}
+    {@attach fromAction(statusTip, () => ({ text: claudeShipExplanation(signal, deferring) }))}
   >
     {label}
   </span>

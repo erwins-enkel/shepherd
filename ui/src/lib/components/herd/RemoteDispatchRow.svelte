@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { RemoteDispatch, SessionHost } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { ApiError, cancelRemoteDispatch, redirectRemoteDispatch } from "#lib/api.js";
@@ -80,7 +81,10 @@
         blocked: isBlocked(dispatch),
       },
     ]}
-    use:statusTip={{ text: remoteDispatchExplanation(dispatch), wide: true }}
+    {@attach fromAction(statusTip, () => ({
+      text: remoteDispatchExplanation(dispatch),
+      wide: true,
+    }))}
   >
     {label}
   </span>

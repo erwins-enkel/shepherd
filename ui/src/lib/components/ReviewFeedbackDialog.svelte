@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { SvelteSet } from "svelte/reactivity";
   import { dialog } from "#lib/a11yDialog.js";
   import { dismissReviewFeedback, sendReviewFeedback } from "#lib/api.js";
@@ -108,16 +109,16 @@
 </script>
 
 <!-- Purely visual for AT; a pointer can dismiss on it, a keyboard has Escape and the ✕. -->
-<div class="rf-scrim scrim" use:portal aria-hidden="true" onclick={onclose}></div>
+<div class="rf-scrim scrim" {@attach fromAction(portal)} aria-hidden="true" onclick={onclose}></div>
 <div
   class="rf-pop"
   role="dialog"
   aria-modal="true"
   aria-label={m.reviewfeedback_title()}
   tabindex="-1"
-  use:portal
-  use:dialog={{ onclose }}
-  use:focusSelf
+  {@attach fromAction(portal)}
+  {@attach fromAction(dialog, () => ({ onclose }))}
+  {@attach fromAction(focusSelf)}
 >
   <div class="rf-head">
     <span class="rf-title">{m.reviewfeedback_title()}</span>

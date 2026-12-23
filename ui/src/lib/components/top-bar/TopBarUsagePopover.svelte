@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import { dialog } from "#lib/a11yDialog.js";
   import { portal } from "#lib/portal.js";
@@ -254,7 +255,7 @@
 {/snippet}
 
 {#if sheet}
-  <div class="pop-portal" use:portal>
+  <div class="pop-portal" {@attach fromAction(portal)}>
     <div class="pop-scrim scrim" aria-hidden="true" onclick={onClose}></div>
     <div
       bind:this={el}
@@ -263,7 +264,7 @@
       aria-modal="true"
       aria-labelledby="usage-pop-title"
       tabindex="-1"
-      use:dialog={{ onclose: onClose }}
+      {@attach fromAction(dialog, () => ({ onclose: onClose }))}
     >
       {@render body()}
     </div>
@@ -280,7 +281,7 @@
     role="dialog"
     aria-modal={variant === "desktop"}
     aria-label={m.topbar_gauge_popover_title()}
-    use:optionalDialog
+    {@attach fromAction(optionalDialog)}
   >
     {@render body()}
   </div>

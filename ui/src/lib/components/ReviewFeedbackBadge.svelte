@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { GitState } from "#lib/types.js";
   import { reviewFeedback } from "#lib/review-feedback.svelte.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -44,7 +45,7 @@
       aria-haspopup="dialog"
       aria-expanded={open}
       onclick={onOpen}
-      use:statusTip={{ text: tip, navigates: true }}
+      {@attach fromAction(statusTip, () => ({ text: tip, navigates: true }))}
     >
       {label}
     </button>
@@ -53,7 +54,7 @@
       class={variant === "card" ? "badge rf-badge" : "rf-chip"}
       role="img"
       aria-label={label}
-      use:statusTip={{ text: tip }}
+      {@attach fromAction(statusTip, () => ({ text: tip }))}
     >
       {label}
     </span>

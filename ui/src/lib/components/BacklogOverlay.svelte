@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { AdoptPreset } from "./readiness-view";
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
   import type {
@@ -201,7 +202,7 @@
     aria-modal="true"
     aria-label={m.actionbar_backlog()}
     tabindex="-1"
-    use:dialog={{ onclose: closeOverlay }}
+    {@attach fromAction(dialog, () => ({ onclose: closeOverlay }))}
     onkeydown={onCardKeydown}
     {@attach mobile ? cardSwipe : undefined}
   >

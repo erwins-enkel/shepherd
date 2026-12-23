@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type {
     UsageBreakdown,
     UsageTimeline,
@@ -268,7 +269,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.usage_page_title()}
-    use:dialog={{ onclose: () => onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => onclose?.() }))}
     {@attach phone.current ? cardSwipe : undefined}
   >
     <div class="chead">
@@ -300,7 +301,7 @@
         type="button"
         class={["seg-btn", { "seg-active": tab === "prompt" }]}
         aria-pressed={tab === "prompt"}
-        use:coachTarget={"usage-prompt-tab"}
+        {@attach fromAction(coachTarget, () => "usage-prompt-tab")}
         onclick={() => (tab = "prompt")}
       >
         {m.usage_prompt_tab()}
@@ -317,7 +318,7 @@
         type="button"
         class={["seg-btn", { "seg-active": tab === "delivery" }]}
         aria-pressed={tab === "delivery"}
-        use:coachTarget={"usage-delivery-tab"}
+        {@attach fromAction(coachTarget, () => "usage-delivery-tab")}
         onclick={() => (tab = "delivery")}
       >
         {m.usage_tab_delivery()}
@@ -326,7 +327,7 @@
         type="button"
         class={["seg-btn", { "seg-active": tab === "steering" }]}
         aria-pressed={tab === "steering"}
-        use:coachTarget={"steering-report"}
+        {@attach fromAction(coachTarget, () => "steering-report")}
         onclick={() => (tab = "steering")}
       >
         {m.usage_steering_tab()}{#if steeringReport.unread}<span
@@ -338,7 +339,7 @@
         type="button"
         class={["seg-btn", { "seg-active": tab === "stuck" }]}
         aria-pressed={tab === "stuck"}
-        use:coachTarget={"stuck-report"}
+        {@attach fromAction(coachTarget, () => "stuck-report")}
         onclick={() => (tab = "stuck")}
       >
         {m.usage_stuck_tab()}

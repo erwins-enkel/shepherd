@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { dialog } from "#lib/a11yDialog.js";
   import { m } from "#lib/paraglide/messages.js";
   import { CONFIRM_ARM_MS, isMergeTakeover, type MergeTrainItem } from "./merge-confirm";
@@ -51,7 +52,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.mergetrain_confirm_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <span class="micro">{m.mergetrain_confirm_title()}</span>

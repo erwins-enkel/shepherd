@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { HerdStatus } from "#lib/components/herd-status.js";
   import type { HerdLayout } from "#lib/herd-layout.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -57,7 +58,7 @@
         class="switch"
         role="group"
         aria-label={m.herd_group_aria()}
-        use:coachTarget={"herd-repo-layout"}
+        {@attach fromAction(coachTarget, () => "herd-repo-layout")}
       >
         <span class="label" aria-hidden="true">{m.herd_group_label()}</span>
         <button

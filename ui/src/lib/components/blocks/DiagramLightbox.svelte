@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // Near-fullscreen inspector for a rendered diagram SVG. Opens fit-to-screen
   // (scaled UP for small diagrams so they fill the table, fit-to-width with
   // scroll for large ones), then zoom + drag-to-pan to read fine labels.
@@ -108,7 +109,7 @@
 <div
   class="scrim lb"
   role="presentation"
-  use:portal
+  {@attach fromAction(portal)}
   onclick={(e) => {
     if (e.target === e.currentTarget) onclose();
   }}
@@ -118,7 +119,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={title || m.diagram_lightbox_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <header class="lb-head">
       <span class="lb-title" title={title || m.diagram_lightbox_title()}>

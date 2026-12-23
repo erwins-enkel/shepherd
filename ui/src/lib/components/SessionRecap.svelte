@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { renderMarkdown } from "#lib/sanitize-html.js";
   import { untrack } from "svelte";
   import type { Session } from "#lib/types.js";
@@ -165,7 +166,7 @@
 <!-- fallow-ignore-next-line complexity -->
 {#if recap && recap.state !== "empty" && (!headless || expanded)}
   <!-- coachTarget id "session-recap" matches FeatureAnnouncement.targetId -->
-  <div class="recap-card panel" use:coachTarget={"session-recap"}>
+  <div class="recap-card panel" {@attach fromAction(coachTarget, () => "session-recap")}>
     {@render inner()}
   </div>
 {/if}

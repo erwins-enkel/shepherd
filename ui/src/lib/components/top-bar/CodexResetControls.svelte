@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { redeemCodexReset, setCodexResetAutomation } from "#lib/api.js";
   import type { CodexResetStatus } from "#lib/types.js";
@@ -95,7 +96,7 @@
     <button
       class="gbtn"
       type="button"
-      use:statusTip={{ text: explanation }}
+      {@attach fromAction(statusTip, () => ({ text: explanation }))}
       aria-label={m.topbar_codex_reset_title()}
     >
       ?

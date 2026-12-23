@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { tick } from "svelte";
   import type { DrainStatus, Epic, EpicAutoFixOptionId } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -139,15 +140,20 @@
     {#if mobile}
       <!-- eslint-disable-next-line svelte/no-static-element-interactions -- the scrim's only job
            is outside-tap dismissal; Escape and ✕ cover the keyboard path. -->
-      <div class="scrim fix-scrim" use:portal onclick={() => close(true)} aria-hidden="true"></div>
+      <div
+        class="scrim fix-scrim"
+        {@attach fromAction(portal)}
+        onclick={() => close(true)}
+        aria-hidden="true"
+      ></div>
       <div
         id={`${id}-fix`}
         class="fix-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        use:portal
-        use:dialog={{ onclose: () => close(true) }}
+        {@attach fromAction(portal)}
+        {@attach fromAction(dialog, () => ({ onclose: () => close(true) }))}
       >
         <div class="grip" aria-hidden="true"></div>
         {@render head()}
@@ -178,7 +184,7 @@
         role="dialog"
         aria-labelledby={`${id}-title`}
         popover="manual"
-        use:portal
+        {@attach fromAction(portal)}
       >
         {@render head()}
         <EpicAutoFixChooser

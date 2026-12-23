@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { useRepoConfig } from "./repo-config-editor.svelte.js";
   const repoConfig = useRepoConfig();
@@ -89,7 +90,7 @@
           <button
             class="badge risky"
             type="button"
-            use:statusTip={{ text: egressRiskExplanation(t.reason) }}
+            {@attach fromAction(statusTip, () => ({ text: egressRiskExplanation(t.reason) }))}
           >
             ⚠ {m.egress_blocked_tier_risky({ reason: egressRiskLabel(t.reason) })}
           </button>

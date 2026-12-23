@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { dialog } from "#lib/a11yDialog.js";
   import { searchEmoji, isSingleEmoji } from "#lib/emoji.js";
@@ -81,7 +82,12 @@
   }
 </script>
 
-<div class="ep" role="dialog" aria-label={m.reposelect_set_icon()} use:dialog={{ onclose }}>
+<div
+  class="ep"
+  role="dialog"
+  aria-label={m.reposelect_set_icon()}
+  {@attach fromAction(dialog, () => ({ onclose }))}
+>
   <input
     bind:this={searchInput}
     bind:value={query}

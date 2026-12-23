@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { flushSync, onMount, tick, untrack } from "svelte";
   import { usesPromptFile } from "../../../../shared/prompt-delivery";
@@ -2540,8 +2541,8 @@
     role="dialog"
     aria-modal="true"
     aria-label={heading}
-    use:dialog={{ onclose: dismiss }}
-    use:pullToCommand={pullOptions}
+    {@attach fromAction(dialog, () => ({ onclose: dismiss }))}
+    {@attach fromAction(pullToCommand, () => pullOptions)}
     onsubmit={submit}
     onkeydown={onFormKeydown}
     ondragover={(e) => {
@@ -2557,7 +2558,9 @@
       <select
         class={cls}
         aria-label={m.newtask_runon_label()}
-        use:statusTip={tip ? { text: runOnExplanation(), wide: true, ...modeTip } : null}
+        {@attach fromAction(statusTip, () =>
+          tip ? { text: runOnExplanation(), wide: true, ...modeTip } : null,
+        )}
         value={pickedId ?? ""}
         onchange={(e) => (runOnId = e.currentTarget.value || null)}
       >
@@ -2718,7 +2721,7 @@
         <div class="left">
           {#if !mobile}
             <!-- Context chips row: repo (existing RepoSelect, chip-styled) from branch. -->
-            <div class="ctx-row" use:coachTarget={"nt-repo"}>
+            <div class="ctx-row" {@attach fromAction(coachTarget, () => "nt-repo")}>
               <div class="repo-chip">
                 <RepoSelect
                   bind:this={repoSelect}
@@ -2967,7 +2970,7 @@
                   <button
                     type="button"
                     class={["tool-btn", { shaping: shapeStatus === "running" }]}
-                    use:coachTarget={"nt-shape"}
+                    {@attach fromAction(coachTarget, () => "nt-shape")}
                     aria-label={m.newtask_shape_aria()}
                     aria-busy={shapeStatus === "running"}
                     title={m.newtask_shape_hint()}
@@ -3003,7 +3006,7 @@
                   <button
                     type="button"
                     class="tool-btn"
-                    use:coachTarget={"nt-epic-next"}
+                    {@attach fromAction(coachTarget, () => "nt-epic-next")}
                     aria-label={m.newtask_epic_next_aria()}
                     title={m.newtask_epic_next_hint()}
                     onclick={() => appendPromptText(epicNextPrompt)}
@@ -3139,7 +3142,10 @@
           {:else if showCoachHint}
             <p class="coach-hint" role="status">
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-              <span tabindex="0" use:statusTip={{ text: coachTip, still: true }}>
+              <span
+                tabindex="0"
+                {@attach fromAction(statusTip, () => ({ text: coachTip, still: true }))}
+              >
                 {m.newtask_coach_hint()}
               </span>
             </p>
@@ -3744,7 +3750,7 @@
       type="button"
       class={["seg-btn", { "seg-active": mode === "research" }]}
       aria-pressed={mode === "research"}
-      use:statusTip={{ text: researchModeExplanation(), ...modeTip }}
+      {@attach fromAction(statusTip, () => ({ text: researchModeExplanation(), ...modeTip }))}
       aria-keyshortcuts={shortcutAttr("mode-research")}
       onclick={() => setMode("research")}
     >
@@ -3759,7 +3765,7 @@
       type="button"
       class={["seg-btn", { "seg-active": mode === "epic" }]}
       aria-pressed={mode === "epic"}
-      use:statusTip={{ text: epicModeExplanation(), ...modeTip }}
+      {@attach fromAction(statusTip, () => ({ text: epicModeExplanation(), ...modeTip }))}
       aria-keyshortcuts={shortcutAttr("mode-epic")}
       onclick={() => setMode("epic")}
     >
@@ -3774,7 +3780,7 @@
       type="button"
       class={["seg-btn", { "seg-active": mode === "plain" }]}
       aria-pressed={mode === "plain"}
-      use:statusTip={{ text: plainModeExplanation(), ...modeTip }}
+      {@attach fromAction(statusTip, () => ({ text: plainModeExplanation(), ...modeTip }))}
       aria-keyshortcuts={shortcutAttr("mode-plain")}
       onclick={() => setMode("plain")}
     >
@@ -3789,7 +3795,7 @@
         type="button"
         class={["seg-btn", { "seg-active": mode === "bootstrap" }]}
         aria-pressed={mode === "bootstrap"}
-        use:statusTip={{ text: bootstrapModeExplanation(), ...modeTip }}
+        {@attach fromAction(statusTip, () => ({ text: bootstrapModeExplanation(), ...modeTip }))}
         aria-keyshortcuts={shortcutAttr("mode-bootstrap")}
         onclick={() => setMode("bootstrap")}
       >

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { FeedbackKind } from "#lib/feedback-link.js";
   import { buildIssueUrl } from "#lib/feedback-link.js";
   import { feedbackDialog, closeFeedback } from "#lib/feedback-dialog.svelte.js";
@@ -52,7 +53,7 @@
       role="dialog"
       aria-modal="true"
       aria-label={headingFor[k]()}
-      use:dialog={{ onclose: closeFeedback }}
+      {@attach fromAction(dialog, () => ({ onclose: closeFeedback }))}
     >
       <div class="chead">
         <span class="micro">{headingFor[k]()}</span>

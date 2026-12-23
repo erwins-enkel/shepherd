@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Leftover } from "#lib/types.js";
   import type { TooltipExplanation } from "#lib/tooltips/content.js";
   import { type MirroredSession, remoteActionMessage } from "#lib/remote-sessions.js";
@@ -127,7 +128,7 @@
       type="button"
       class="stop"
       aria-disabled="true"
-      use:statusTip={{ text: tip, wide: true }}
+      {@attach fromAction(statusTip, () => ({ text: tip, wide: true }))}
     >
       {m.remote_detail_stop()}
     </button>
@@ -136,7 +137,7 @@
       class="decom icon-btn"
       aria-disabled="true"
       aria-label={m.remote_detail_archive()}
-      use:statusTip={{ text: tip, wide: true }}
+      {@attach fromAction(statusTip, () => ({ text: tip, wide: true }))}
     >
       {@render cross()}
     </button>

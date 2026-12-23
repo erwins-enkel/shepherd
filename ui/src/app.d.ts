@@ -24,4 +24,13 @@ declare global {
   }
 }
 
+// svelte-dnd-action types its events on the `use:` directive only; the drag zones attach it with
+// `fromAction`, so the handlers need declaring here.
+declare module "svelte/elements" {
+  interface HTMLAttributes<T> {
+    onconsider?(this: T, event: CustomEvent<import("svelte-dnd-action").DndEvent>): void;
+    onfinalize?(this: T, event: CustomEvent<import("svelte-dnd-action").DndEvent>): void;
+  }
+}
+
 export {};

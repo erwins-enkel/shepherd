@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { displayStatus } from "#lib/display-status.js";
@@ -62,12 +63,12 @@
   aria-label={aria}
   aria-keyshortcuts={ariaShortcut}
   {onclick}
-  use:statusTip={{
+  {@attach fromAction(statusTip, () => ({
     text: operatorAssistantExplanation(null, false, shortcut),
     stopClickPropagation: false,
     pinOnClick: false,
-  }}
-  use:coachTarget={"topbar-assist"}
+  }))}
+  {@attach fromAction(coachTarget, () => "topbar-assist")}
 >
   <AssistantGlyph size={mobile ? "var(--fs-xl)" : "var(--fs-lg)"} />
   {#if !compact}<span class="assist-label">{m.topbar_assist()}</span>{/if}

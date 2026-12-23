@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { getUpNextBody } from "#lib/api.js";
   import { m } from "#lib/paraglide/messages.js";
   import type { Steer } from "#lib/types.js";
@@ -210,11 +211,11 @@
         {#if chips.length > 0}
           <div
             class="unp-fit unp-chips"
-            use:fit={{
+            {@attach fromAction(fit, () => ({
               selector: ".unp-chip",
               items: chips,
               onfit: (n) => (chipFit = n),
-            }}
+            }))}
           >
             <span class={["unp-fit-label", { clipped: chipFit === 0 }]}>
               {m.upnext_quickstart_label()}
@@ -251,7 +252,11 @@
   {#if item && key && issueSteers.length > 0}
     <div
       class="unp-fit unp-steers"
-      use:fit={{ selector: ".unp-steer", items: issueSteers, onfit: (n) => (steerFit = n) }}
+      {@attach fromAction(fit, () => ({
+        selector: ".unp-steer",
+        items: issueSteers,
+        onfit: (n) => (steerFit = n),
+      }))}
     >
       <span class={["unp-fit-label", { clipped: steerFit === 0 }]}>
         {m.upnext_preview_steers_label()}
@@ -262,12 +267,12 @@
           class={["gbtn unp-steer", { clipped: i >= steerFit }]}
           aria-label={m.issuespanel_action_aria({ label: s.label })}
           disabled={starter.starting}
-          use:statusTip={{
+          {@attach fromAction(statusTip, () => ({
             text: steerTip(s, item.number),
             wide: true,
             stopClickPropagation: false,
             pinOnClick: false,
-          }}
+          }))}
           onclick={() => startWith(s)}
         >
           <span class={["unp-steer-icon", { glyph: !s.emoji }]} aria-hidden="true">

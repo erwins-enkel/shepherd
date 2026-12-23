@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { getGreenfieldReadiness } from "#lib/api.js";
   import type { GreenfieldItem, GreenfieldReport } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -72,7 +73,7 @@
   </ul>
 {/snippet}
 
-<div class="section" use:coachTarget={"readiness-greenfield"}>
+<div class="section" {@attach fromAction(coachTarget, () => "readiness-greenfield")}>
   <div class="head">
     <span class="section-head">{m.readiness_gf_heading()}</span>
     {#if report}

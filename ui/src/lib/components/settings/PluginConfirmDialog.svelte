@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { dialog } from "#lib/a11yDialog.js";
 
@@ -36,7 +37,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={title}
-    use:dialog={{ onclose: oncancel }}
+    {@attach fromAction(dialog, () => ({ onclose: oncancel }))}
   >
     <div class="chead">
       <span class="micro">{title}</span>

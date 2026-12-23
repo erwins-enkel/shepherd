@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // After a clone/fork (#4596): before the repo's first session, show what it configures for
   // agents. A repo that defines nothing continues straight on; a failed scan shows an error but
   // never blocks the add. Closing the dialog continues too — the repo is already added.
@@ -49,7 +50,7 @@
       role="dialog"
       aria-modal="true"
       aria-label={m.repoagentcfg_review_title()}
-      use:dialog={{ onclose: finish }}
+      {@attach fromAction(dialog, () => ({ onclose: finish }))}
     >
       <div class="chead">
         <span class="micro">{m.repoagentcfg_review_title()}</span>

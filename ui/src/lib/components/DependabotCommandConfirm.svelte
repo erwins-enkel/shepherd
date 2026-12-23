@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { dialog } from "#lib/a11yDialog.js";
   import type { DependabotCommand } from "#lib/api.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -30,7 +31,13 @@
     if (event.target === event.currentTarget) onclose();
   }}
 >
-  <div class="card" role="dialog" aria-modal="true" aria-label={title} use:dialog={{ onclose }}>
+  <div
+    class="card"
+    role="dialog"
+    aria-modal="true"
+    aria-label={title}
+    {@attach fromAction(dialog, () => ({ onclose }))}
+  >
     <h2>{title}</h2>
     <p>{dependabotConfirmBody(number, command, dependency)}</p>
     <div class="actions">

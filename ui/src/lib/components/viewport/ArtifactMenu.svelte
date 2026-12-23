@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { relativeTimeAgo } from "#lib/format.js";
   import { getLocale } from "#lib/i18n.js";
   import { clock } from "#lib/now.svelte.js";
@@ -156,7 +157,7 @@
 
 <div
   bind:this={el}
-  use:portal
+  {@attach fromAction(portal)}
   class={["am-menu", { touch, single: mode === "single" }]}
   role="menu"
   tabindex="-1"

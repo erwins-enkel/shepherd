@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // Design-system reference (issue #352). A live, single-page catalog of the
   // token layer (app.css) + the canonical component recipes the rest of the UI
   // follows, each with a when-to-use note and copy-paste markup. Its purpose is
@@ -1636,13 +1637,20 @@ const overview: TooltipExplanation = {
     <div class="demo-row">
       <button
         class="gbtn"
-        use:statusTip={{ text: coldResumeExplanation({ context: "147k", units: "1.2" }) }}
+        {@attach fromAction(statusTip, () => ({
+          text: coldResumeExplanation({ context: "147k", units: "1.2" }),
+        }))}
       >
         ⚠ Cold cache · ~1.2 units
       </button>
       <GlossaryText text="[[plan-gate|Plan gate]] · [[autopilot|Autopilot]]" />
-      <button class="gbtn" use:statusTip={{ text: rowsExplanation }}>◷ Waiting on CI</button>
-      <button class="gbtn" use:statusTip={{ text: overviewExplanation, panel: true }}>
+      <button class="gbtn" {@attach fromAction(statusTip, () => ({ text: rowsExplanation }))}>
+        ◷ Waiting on CI
+      </button>
+      <button
+        class="gbtn"
+        {@attach fromAction(statusTip, () => ({ text: overviewExplanation, panel: true }))}
+      >
         EPIC 1/5
       </button>
     </div>

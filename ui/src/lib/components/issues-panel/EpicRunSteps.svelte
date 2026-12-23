@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
   import { agentSlotExplanation } from "#lib/tooltips/explanations.js";
@@ -66,7 +67,13 @@
 <ol class="steps">
   <li class="step step-now">
     <span class="now-head">
-      <span class="step-head" use:statusTip={{ text: agentSlotExplanation(), placement: "bottom" }}>
+      <span
+        class="step-head"
+        {@attach fromAction(statusTip, () => ({
+          text: agentSlotExplanation(),
+          placement: "bottom" as const,
+        }))}
+      >
         {m.epic_run_step_now({
           used: steps.slots.used,
           max: slotCap(repoPath, steps.slots.max),

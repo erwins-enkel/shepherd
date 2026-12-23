@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { getForgeReadiness, applyForgeCheck } from "#lib/api.js";
   import type { ForgeCheck, ForgeCheckId, ForgeReadiness } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -170,7 +171,7 @@
   </li>
 {/snippet}
 
-<div class="section" use:coachTarget={"readiness-forge"}>
+<div class="section" {@attach fromAction(coachTarget, () => "readiness-forge")}>
   <div class="section-head">{m.readiness_forge_heading()}</div>
   {#if loading}
     <div class="note">{m.common_loading()}</div>

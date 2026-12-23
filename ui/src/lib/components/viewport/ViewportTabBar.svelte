@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { coachTarget, coachTargets } from "#lib/actions/coachTarget.svelte.js";
   import { featureDiscovery } from "#lib/featureDiscovery.svelte.js";
@@ -93,7 +94,7 @@
         id={tabId("chat")}
         aria-selected={tab === "chat"}
         aria-controls={vpBodyId}
-        use:coachTarget={"chat-tab"}
+        {@attach fromAction(coachTarget, () => "chat-tab")}
         onclick={() => (tab = "chat")}
       >
         {m.viewport_chat_tab()}
@@ -131,7 +132,7 @@
       id={tabId("files")}
       aria-selected={tab === "files"}
       aria-controls={vpBodyId}
-      use:coachTarget={"files-tab"}
+      {@attach fromAction(coachTarget, () => "files-tab")}
       onclick={() => (tab = "files")}
     >
       {m.viewport_files_tab()}
@@ -148,9 +149,9 @@
         aria-label={autoReviewing
           ? m.viewport_automation_tab_reviewing_aria({ count: autoCount, total: AUTOMATION_TOTAL })
           : m.viewport_automation_tab_aria({ count: autoCount, total: AUTOMATION_TOTAL })}
-        use:coachTarget={"automation-tab"}
-        use:coachTarget={"critic"}
-        use:coachTarget={"auto-address"}
+        {@attach fromAction(coachTarget, () => "automation-tab")}
+        {@attach fromAction(coachTarget, () => "critic")}
+        {@attach fromAction(coachTarget, () => "auto-address")}
         onclick={() => (tab = "automation")}
       >
         {m.viewport_automation_tab()}

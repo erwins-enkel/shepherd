@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // Interactive `action-button` node (issue #1209): a clickable control that POSTs a
   // plugin-authored JSON body to one of THIS plugin's own routes. The owning plugin id comes
   // from context (PluginUIRoot), never from node props — that is what scopes the request to
@@ -109,7 +110,7 @@
       role="dialog"
       aria-modal="true"
       aria-label={m.plugin_action_confirm_title()}
-      use:dialog={{ onclose: () => (confirming = false) }}
+      {@attach fromAction(dialog, () => ({ onclose: () => (confirming = false) }))}
     >
       <p class="desc">{confirmText}</p>
       <div class="actions">

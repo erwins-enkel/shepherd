@@ -45,17 +45,18 @@ If a private repo later goes public, issues already filed there become visible w
 
 ## 1. Enable it
 
-Under **Settings**:
+Open **Settings → Plugins → Security Watch** and turn on the switch at the top of the page. It applies at
+once. While it is off, every tick does nothing.
 
-- **Enabled**: the master switch. While it is off, every tick does nothing.
+The **Settings** tab holds:
+
 - **Poll every**: default 30 minutes (5–1440).
-- **Language**: the panel's language (English or German).
 
 Click **Save settings**.
 
 ## 2. Watch repositories
 
-Under **Add repository**, filter the list, tick one or more repos and click **Add and watch**. Added repos appear in a list showing each one's state, including **needs acceptance** when a watched repo files nothing until you accept the notice below. Select a row to open its form:
+On the **Repositories** tab, under **Add repository**, filter the list, tick one or more repos and click **Add and watch**. Added repos appear in a list showing each one's state, including **needs acceptance** when a watched repo files nothing until you accept the notice below. Select a row to open its form:
 
 - **Watch this repo**: untick it to stop watching without losing the settings.
 - **Auto-drain filed issues** (default off): filed issues get only the `security-alert` label, so you
@@ -102,7 +103,7 @@ disposition (`real`, `false-positive`, or `test-only` for test and generated cod
 change in the repo fixes it, and a confidence. A `real`, fixable finding is filed at `high`
 confidence. Dependency groups are also filed at `medium`: triage can't look advisories up, so it
 rarely confirms a patched version, and the fix session checks that. Everything else appears under
-**Rejected by triage**.
+the **Rejected** tab.
 
 **Private repo issue**: the title is `Code scanning: <rule> in <file>` or `Dependabot: <package> in
 <manifest>`. The body links the alerts and names the severity, tool and CWEs. The alert text and
@@ -169,19 +170,19 @@ Never dismissed:
 - a `real` finding, even one that can't be fixed in the repo;
 - a group whose alert list was too long to show the agent in full;
 - an alert this plugin dismissed before. Reopening a dismissed alert on GitHub keeps it open; it
-  then appears under **Rejected by triage**;
+  then appears on the **Rejected** tab;
 - dependency alerts.
 
 **Delegated alert dismissal.** Where the repo requires approval to dismiss, the plugin files a
 dismissal request instead and counts `dismissal-requested`. Review them on the alert page or in the
 organization's **Security → Requests** view. A failed dismissal counts `dismiss-error`; the group
-stays under **Rejected by triage**. Dismissing needs a `gh` token that may update alerts (a classic
+stays on the **Rejected** tab. Dismissing needs a `gh` token that may update alerts (a classic
 token with `repo` can).
 
 ## Status
 
-The status block in the panel shows the last poll, the count for each outcome in it and the last
-error. Each repo also shows its visibility and whether each source could be read: `ok`, `truncated`,
-`disabled`, `no-analysis`, `forbidden`, `not-found` or `error`.
+The line under the plugin's name shows the last check and the count for each outcome in it, or the
+last error. **Check now** beside it runs a check immediately. It is there while the plugin is on.
 
-**Poll now** runs a poll immediately. It still requires **Enabled**.
+An open repo also shows its visibility and whether each source could be read: `ok`, `truncated`,
+`disabled`, `no-analysis`, `forbidden`, `not-found` or `error`.

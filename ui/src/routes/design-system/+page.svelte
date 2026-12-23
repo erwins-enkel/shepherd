@@ -29,6 +29,7 @@
   // widgets compute SVG geometry from props — a static copy would drift. Import the
   // real components via PluginUIRenderer so the showcase exercises the actual dispatch path.
   import PluginUIRenderer from "#lib/plugin-ui/PluginUIRenderer.svelte";
+  import PluginUIRoot from "#lib/plugin-ui/PluginUIRoot.svelte";
   import IntegratedEpicRow from "#lib/components/IntegratedEpicRow.svelte";
   import type { CompletedEpic } from "#lib/types.js";
   import type { PluginUINode } from "#lib/types.js";
@@ -523,6 +524,36 @@ const model: CtxModel = {
       mono: true,
       options: listRepos,
     },
+  } satisfies PluginUINode;
+  const sectionsNode = {
+    type: "stack",
+    children: [
+      {
+        type: "section",
+        props: { id: "repos", label: "Repositories", count: 3 },
+        children: [{ type: "text", props: { value: "acme/api, acme/web, acme/docs" } }],
+      },
+      {
+        type: "section",
+        props: { id: "settings", label: "Settings" },
+        children: [
+          {
+            type: "form",
+            children: [
+              { type: "number", props: { name: "poll", label: "Check every (minutes)", value: 5 } },
+              {
+                type: "action-button",
+                props: {
+                  label: "Save settings",
+                  submit: true,
+                  route: { method: "POST", path: "settings" },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
   } satisfies PluginUINode;
   const actionListNode = {
     type: "action-list",
@@ -1604,6 +1635,21 @@ const overview: TooltipExplanation = {
       <PluginUIRenderer node={actionListNode} />
     </div>
     <pre><code>{listDescriptor}</code></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Plugin UI · sections and form</h2>
+    <p class="when">
+      <strong>When:</strong> a plugin page has parts the operator visits for different reasons. Two
+      or more <code>section</code> nodes directly under the root become tabs. A <code>form</code>
+      groups inputs with the one button that saves them; the button wakes up on the first edit.
+      <strong>When not:</strong> a plugin's on/off switch belongs in <code>header.toggle</code>,
+      which applies at once.
+    </p>
+    <div class="demo">
+      <PluginUIRoot pluginId="demo" node={sectionsNode} />
+    </div>
+    <pre><code>{JSON.stringify(sectionsNode.children[1], null, 2)}</code></pre>
   </section>
 
   <section class="panel">

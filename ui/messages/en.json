@@ -10380,5 +10380,7 @@
   "plugins_off": "Off",
   "plugins_details": "Details",
   "plugins_page_removed": "This plugin was uninstalled. It keeps running until you restart Shepherd.",
-  "plugins_page_no_settings": "This plugin has no settings here."
+  "plugins_page_no_settings": "This plugin has no settings here.",
+  "feat_plugin_pages_title": "A page for every plugin",
+  "feat_plugin_pages_body": "Settings lists each plugin by name under Plugins, so any of them is one click away, and the settings search finds a plugin by the name of its fields. CI Watch, Security Watch and Sentry now share one layout: an on/off switch that applies at once, the last check beside it, and tabs for repositories, rejected findings and settings. They follow the app's language."
 }

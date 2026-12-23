@@ -36,7 +36,7 @@ and documented. Specific plugin **implementations** stay private under
 - **Bundled plugins** ship inside Shepherd (`src/plugins/bundled/`) and load after the
   plugins dir, so an installed plugin with the same `id` wins. They keep their settings in
   `ctx.state` (their folder is the source tree, so `ctx.config` is `{}` and `ctx.setConfig`
-  rejects) and can't be uninstalled. Today: [Sentry](sentry.md), [CI Watch](ci-watch.md) and [Security Watch](security-watch.md), each off until enabled in its panel.
+  rejects) and can't be uninstalled. Today: [Sentry](sentry.md), [CI Watch](ci-watch.md) and [Security Watch](security-watch.md), each off until switched on at the top of its page.
 - A **missing or empty** plugins dir is a clean no-op: no hooks and `/api/plugins/<id>/*`
   returns 404 — a fresh clone behaves exactly as a stock Shepherd. The Settings → Plugins
   tab still renders (so you can install the first plugin), just with an empty list.
@@ -538,17 +538,22 @@ core services do:
 
 ## Status panel
 
-Loaded plugins appear under **Settings → Plugins** (hidden entirely when none are loaded):
-one row per plugin with its name, version, a **health badge** (`ok` / `errored` /
-`timed-out`, derived by core and unspoofable — a plugin cannot report its own health), the
-last error, and the expandable JSON from your last `ctx.publishStatus(...)`.
+**Settings → Plugins** opens an overview with one row per loaded plugin. Each plugin also has its
+own page, one click away: the settings rail lists every plugin while Plugins is open, and the
+settings search finds a plugin by its name or by the label of a section, field or button it
+publishes.
+
+A page shows the plugin's name, version and **health** (`ok` / `errored` / `timed-out`, derived by
+core and unspoofable — a plugin cannot report its own health), the last error, then the view you
+publish. **Details** at the bottom holds the repository link, Uninstall and the JSON from your last
+`ctx.publishStatus(...)`.
 
 `publishStatus` emits a `plugin:status` event over the existing `/events` WebSocket, so the
 panel updates live.
 
 ## Declarative UI panel (`publishUI`)
 
-`ctx.publishUI(view)` pushes a **declarative UI descriptor** to the plugin's card in
+`ctx.publishUI(view)` pushes a **declarative UI descriptor** to the plugin's page in
 Settings → Plugins. The view must conform to `PluginUIView`:
 
 ```ts
@@ -573,6 +578,70 @@ if (typeof ctx.publishUI === "function") {
   are silently dropped; the prior view is kept.
 - Each node is `{ type, props?, children? }`. `type` must be a key of the host's node registry;
   an unknown type renders a placeholder tile. `props` must be JSON-serializable.
+
+### Page layout: `header`, sections and forms
+
+All of this is optional: a view without it renders as before. It needs Shepherd 2.12 or later. An
+older host ignores `header` and `locales`, and shows a placeholder tile for `section` and `form`.
+
+```ts
+ctx.publishUI({
+  schemaVersion: 1,
+  slot: "settings-panel",
+  header: {
+    description: "Files an issue when a nightly build breaks.",
+    toggle: { param: "enabled", value: cfg.enabled, route: { method: "POST", path: "settings" } },
+    status: { text: "Last check", at: lastCheckMs },
+    action: { label: "Check now", route: { method: "POST", path: "check" } },
+  },
+  root: {
+    type: "stack",
+    children: [
+      { type: "section", props: { id: "repos", label: "Repositories" }, children: [/* … */] },
+      {
+        type: "section",
+        props: { id: "settings", label: "Settings" },
+        children: [
+          {
+            type: "form",
+            children: [
+              {
+                type: "number",
+                props: { name: "minutes", label: "Check every (minutes)", value: 5 },
+              },
+              {
+                type: "action-button",
+                props: {
+                  label: "Save settings",
+                  submit: true,
+                  route: { method: "POST", path: "settings" },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+});
+```
+
+- **`header`** stays visible at the top of the page. Every field is optional. `toggle` is the
+  plugin's main switch: a flip POSTs `{ [param]: <new value> }` at once, without a Save button, so
+  the route must accept that body alone. Publish the new state before you answer; the switch shows
+  the published value. The host formats `status.at` (epoch ms). `status.tone` takes the tones below.
+  `action` takes the props of one [`action-button`](#action-button).
+- **`section`** nodes become tabs when they are **direct children of `root`** and there are at least
+  two. Anywhere else a section is a plain titled group. `id` (letters, digits, `_`, `.`, `-`) and
+  `label` are required and `id` must be unique; `count` shows a number beside the label.
+- **`form`** groups inputs with the button that saves them. A `submit: true` button in a form sends
+  **only that form's fields**, stays disabled until one of them changes, and shows "Unsaved
+  changes". Outside a form a submitting button sends every field that isn't in a form, as before.
+  Forms can't be nested.
+- **`locales`** holds complete translations of the view: `locales: { de: { … } }`. The UI shows the
+  operator's language and falls back to the outer view. The size and node limits apply to each
+  language on its own. Route calls from the panel carry the same language in `accept-language`, so
+  a reply can match it.
 
 ### Graphical nodes
 
@@ -600,7 +669,7 @@ or `info`.
 - `body` is opaque JSON, sent **verbatim**.
 - `confirm`, when set, puts the POST behind a confirmation dialog showing that text.
 - `label` and `confirm` are verbatim plugin data.
-- `submit: true` also sends the view's input fields — see below.
+- `submit: true` also sends the input fields of its form, or of the view — see below.
 
 ### Editable settings — input nodes + a submitting button
 
@@ -820,8 +889,8 @@ if (typeof ctx.publishGearItem === "function") {
 
 ### Three action kinds
 
-**`panel`** — opens Settings → Plugins, scrolled to this plugin's card. Works even if the
-plugin publishes no `publishUI` view, since the card always renders.
+**`panel`** — opens Settings → Plugins, on this plugin's page. Works even if the
+plugin publishes no `publishUI` view, since every loaded plugin has a page.
 
 ```ts
 action: {
@@ -910,8 +979,8 @@ POST /api/plugins/spawn-labeler/reset   → { ok: true, cleared: true }
 ```
 
 **A non-trivial `publishStatus` payload.** Instead of a bare counter it publishes the config
-in effect plus live totals, the per-repo breakdown, and the last spawn — all rendered in the
-Settings → Plugins panel:
+in effect plus live totals, the per-repo breakdown, and the last spawn — all shown under
+**Details** on its page:
 
 ```jsonc
 {

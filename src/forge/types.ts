@@ -20,6 +20,12 @@ export interface EpicStructure {
   blockedBy: Map<number, number[]>;
 }
 
+/** Open issues plus whether the forge returned all of them. */
+export interface OpenIssueListing {
+  issues: Issue[];
+  complete: boolean;
+}
+
 export interface IssuePullRequestReference {
   number: number;
   url: string;
@@ -841,6 +847,10 @@ export interface GitForge {
    *  readonly property is used here for consistency with the other capability flags. */
   readonly isLightweight?: boolean;
   listIssues(): Promise<Issue[]>;
+  /** Open issues read live, past every cache, saying whether the listing is known to be whole.
+   *  For callers that act on an issue's ABSENCE; {@link listIssues} truncates silently. Absent ⇒
+   *  completeness can't be told, so treat the listing as incomplete. */
+  listOpenIssuesFresh?(): Promise<OpenIssueListing>;
   /** Active-label issues, paginated independently of the general backlog's display cap. */
   listClaimedIssues?(): Promise<Issue[]>;
   /** Open PRs for the backlog PRs tab (newest first), capped server-side. */

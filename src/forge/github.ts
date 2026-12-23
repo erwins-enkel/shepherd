@@ -107,6 +107,7 @@ import type {
   ForgeRunJob,
   GitForge,
   Issue,
+  OpenIssueListing,
   IssueComment,
   IssuePullRequestReference,
   LinkedPr,
@@ -1672,8 +1673,11 @@ export class GithubForge implements GitForge {
     };
   }
 
-  private async listIssuesRest(): Promise<Issue[]> {
+  /** `complete` only when a short page ended the listing: pages also carry pull requests, so the
+   *  page cap can cut it off long before {@link REST_LIST_CAP} issues. */
+  private async listIssuesRest(): Promise<OpenIssueListing> {
     const issues: Issue[] = [];
+    let ended = false;
     for (let page = 1; page <= REST_PAGE_CAP && issues.length < REST_LIST_CAP; page++) {
       const out = await this.run(
         this.restGetArgs(`repos/${this.slug}/issues`, [
@@ -1688,9 +1692,12 @@ export class GithubForge implements GitForge {
         issues.push(this.mapRestIssue(row));
         if (issues.length >= REST_LIST_CAP) break;
       }
-      if (rows.length < REST_PAGE_SIZE) break;
+      if (rows.length < REST_PAGE_SIZE) {
+        ended = true;
+        break;
+      }
     }
-    return issues;
+    return { issues, complete: ended && issues.length < REST_LIST_CAP };
   }
 
   /** The repo's open PRs over REST, shared by every GraphQL-backoff fallback (#2834): cached
@@ -1815,7 +1822,10 @@ export class GithubForge implements GitForge {
 
   /** Size nested GraphQL connections from existing counts (#2845). Counts are advisory:
    *  a full result grows to the next tier, up to the existing 200-item list cap. */
-  private async listOpenCli<T>(kind: "pr" | "issue", fields: string): Promise<T[]> {
+  private async listOpenCli<T>(
+    kind: "pr" | "issue",
+    fields: string,
+  ): Promise<{ rows: T[]; complete: boolean }> {
     const fp = this.readCache?.get("fingerprint", this.slug)?.value;
     const counts = this.readCache?.get("counts", this.slug)?.value;
     const count =
@@ -1839,14 +1849,15 @@ export class GithubForge implements GitForge {
         String(limit),
       ]);
       const rows = JSON.parse(out || "[]") as T[];
-      if (rows.length < limit || tier === limits.length - 1) return rows;
+      if (rows.length < limit || tier === limits.length - 1)
+        return { rows, complete: rows.length < limit };
       tier++;
     }
   }
 
   /** `gh issue list` — the GraphQL-bucket transport for {@link listIssues}. */
-  private async listIssuesCli(): Promise<Issue[]> {
-    const raw = await this.listOpenCli<{
+  private async listIssuesCli(): Promise<OpenIssueListing> {
+    const { rows, complete } = await this.listOpenCli<{
       number: number;
       title: string;
       body?: string;
@@ -1857,7 +1868,7 @@ export class GithubForge implements GitForge {
       assignees?: Array<{ login: string }>;
       author?: { login?: string } | null;
     }>("issue", "number,title,body,url,labels,createdAt,updatedAt,assignees,author");
-    return raw.map((i) => {
+    const issues = rows.map((i) => {
       const ts = Date.parse(i.createdAt ?? "");
       const labelColors = labelColorsFrom(i.labels ?? []);
       return {
@@ -1873,6 +1884,7 @@ export class GithubForge implements GitForge {
         author: i.author?.login,
       };
     });
+    return { issues, complete };
   }
 
   /** A cold repo (#2837): serve cached reads as-is and start no refresh. */
@@ -1909,6 +1921,10 @@ export class GithubForge implements GitForge {
     return copyIssues(await this.loadIssues(fpKey));
   }
 
+  listOpenIssuesFresh(): Promise<OpenIssueListing> {
+    return this.fetchIssues();
+  }
+
   private loadIssues(fpKey: string | null): Promise<Issue[]> {
     const fail = this.issuesFailure;
     if (fail && this.now() < fail.until) return Promise.reject(fail.err);
@@ -1917,7 +1933,7 @@ export class GithubForge implements GitForge {
       const revision = this.readCache?.revision(this.slug);
       const p = this.fetchIssues()
         .then(
-          (issues) => {
+          ({ issues }) => {
             if (gen === this.issuesGen && revision === this.readCache?.revision(this.slug)) {
               this.issuesCache = { at: this.now(), value: issues, contentKey: fpKey };
               this.readCache?.put("issues", this.slug, fpKey, issues);
@@ -2024,7 +2040,7 @@ export class GithubForge implements GitForge {
    * attempted; a transport skipped for the double backoff is recorded as a
    * `rate_limit` whose detail says so.
    */
-  private async fetchIssues(): Promise<Issue[]> {
+  private async fetchIssues(): Promise<OpenIssueListing> {
     const order: GhTransport[] = graphRateLimit.blocked() ? ["rest", "cli"] : ["cli", "rest"];
     const attempts: GhFetchAttempt[] = [];
     let preferredErr: unknown;
@@ -3158,7 +3174,7 @@ export class GithubForge implements GitForge {
       GhPr & { author?: { login?: string } | null; labels?: Array<{ name?: string }> }
     >;
     try {
-      prs = await this.listOpenCli("pr", OPEN_PR_FIELDS);
+      prs = (await this.listOpenCli<(typeof prs)[number]>("pr", OPEN_PR_FIELDS)).rows;
     } catch (err) {
       if (isRateLimitError(err)) return this.listOpenPrSnapshotRest(deployConfigured);
       throw err;

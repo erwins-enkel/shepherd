@@ -225,7 +225,8 @@ describe("mobile repo detail — swipe right back to the list", () => {
         readiness: m.backlog_tab_readiness,
         automation: m.backlog_tab_automation,
       }[tab]();
-      if (tab !== "issues") await page.getByText(label, { exact: true }).click();
+      if (tab !== "issues")
+        await page.getByRole("dialog").getByText(label, { exact: true }).click();
       drag(detail, [10, 300], [300, 300]);
       await expect.poll(overlay).toBeNull();
     },

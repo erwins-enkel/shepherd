@@ -1998,6 +1998,7 @@ export function buildSeed(): DemoWorld {
     workflowHistory: buildWorkflowHistory(),
     runJobs: buildRunJobs(),
     readiness: buildReadiness(),
+    readinessIssues: {},
     repoRoles: buildRepoRoles(),
     repoCollaborators: buildRepoCollaborators(),
     docAgentRuns: buildDocAgentRuns(),

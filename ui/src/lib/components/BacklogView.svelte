@@ -23,6 +23,11 @@
   import { triggerDocAgent, getDocAgentRuns } from "#lib/api.js";
   import ProjectBacklogList from "./ProjectBacklogList.svelte";
   import ReposHead from "./ReposHead.svelte";
+  import ReadinessOverview from "./ReadinessOverview.svelte";
+  import ReadinessOverviewPhone from "./ReadinessOverviewPhone.svelte";
+  import ReposViewSwitch from "./ReposViewSwitch.svelte";
+  import { ReadinessOverviewState } from "#lib/readiness-overview.svelte.js";
+  import { groupCounts, type ReposView } from "./readiness-overview-view";
   import ReposGrid from "./ReposGrid.svelte";
   import ReposSwitcher from "./ReposSwitcher.svelte";
   import AddRepoButton from "./AddRepoButton.svelte";
@@ -211,6 +216,32 @@
   // repo. Shared across tabs so switching Issues ↔ PRs keeps the chosen project.
   let selectedPath = $state<string | null>(null);
 
+  // ── Readiness overview: the other thing to look at while no repo is open ──────
+  let reposView = $state<ReposView>("repos");
+  const readiness = new ReadinessOverviewState();
+  const behindCount = $derived(
+    readiness.overview && !readiness.loadError ? groupCounts(readiness.scored).behind : null,
+  );
+  // The scores feed the switch's count, so they load with the repo list; the open issues are a
+  // forge read per repo and wait for the view itself.
+  $effect(() => {
+    if (selectedPath !== null || !payload?.projects.length) return;
+    const showing = reposView === "readiness";
+    untrack(() => {
+      void readiness.ensure();
+      if (showing) void readiness.ensureIssues();
+    });
+  });
+  // The repo opened from the overview, so the desktop header can offer the way back.
+  let overviewPath = $state<string | null>(null);
+  function openFromOverview(path: string) {
+    if (!canLeaveAutomation()) return;
+    filterSeededPath = null;
+    selectedPath = path;
+    overviewPath = path;
+    activeTab = "readiness";
+  }
+
   // Repo-list scope (chips + search live in the list — ProjectBacklogList on mobile,
   // the ReposSwitcher popover on desktop). State is owned here so both lists and the
   // selection effects share it. On desktop the scope only narrows the popover's list;
@@ -349,6 +380,7 @@
     if (!untrack(canLeaveAutomation)) return;
     filterSeededPath = null;
     selectedPath = target.repoPath;
+    overviewPath = null;
     activeTab = "issues";
   });
 
@@ -375,6 +407,7 @@
     query = "";
     filterSeededPath = null;
     selectedPath = path;
+    overviewPath = null;
     activeTab = "issues";
   });
 
@@ -414,6 +447,7 @@
     if ((path !== selectedPath || (tab && tab !== activeTab)) && !canLeaveAutomation()) return;
     filterSeededPath = null;
     selectedPath = path;
+    overviewPath = null;
     if (tab) activeTab = tab;
   }
 
@@ -451,10 +485,12 @@
   }
 
   // On mobile, a set selectedPath means the detail overlay is open.
-  // Clearing it goes back to the project list.
+  // Clearing it goes back to the project list, or to the Readiness overview it was opened from
+  // (on desktop too, through the header's back button).
   function dismissDetail() {
     if (!canLeaveAutomation()) return;
     selectedPath = null;
+    overviewPath = null;
   }
 
   // Phone: a rightward swipe over the detail goes back to the list (see swipeBack), on every
@@ -462,6 +498,10 @@
   let detailX = $state(0); // rubber-banded display offset (px, ≥ 0)
   const detailSwipe = swipeBack({ onback: dismissDetail, onoffset: (px) => (detailX = px) });
 </script>
+
+{#snippet viewSwitch()}
+  <ReposViewSwitch view={reposView} behind={behindCount} {mobile} onview={(v) => (reposView = v)} />
+{/snippet}
 
 <div class={["backlog-view", { mobile, flow }]} bind:this={rootEl}>
   {#if !mobile}
@@ -476,6 +516,8 @@
         branch={selected?.defaultBranch ?? null}
         {fromFilter}
         onclose={closeView}
+        views={selectedPath === null ? viewSwitch : undefined}
+        onback={selectedPath !== null && selectedPath === overviewPath ? dismissDetail : undefined}
       >
         <ReposSwitcher
           bind:this={switcher}
@@ -524,25 +566,30 @@
          place on a phone where flipping it actually changes what's on screen,
          since list and detail are never co-visible. -->
     <div class="mobile-master">
-      <ProjectBacklogList
-        groups={listGroups}
-        {hiddenCount}
-        {showHidden}
-        {selectedPath}
-        {hasIssues}
-        {hasPRs}
-        {query}
-        ontoggleissues={() => (hasIssues = !hasIssues)}
-        ontoggleprs={() => (hasPRs = !hasPRs)}
-        ontogglehidden={() => (showHidden = !showHidden)}
-        onsearch={(q) => (query = q)}
-        onselect={handleSelect}
-        onhide={handleHide}
-        onpin={handlePin}
-        {onaddclone}
-        {onaddfork}
-        {onaddnewproject}
-      />
+      {@render viewSwitch()}
+      {#if reposView === "readiness"}
+        <ReadinessOverviewPhone ov={readiness} onopen={openFromOverview} />
+      {:else}
+        <ProjectBacklogList
+          groups={listGroups}
+          {hiddenCount}
+          {showHidden}
+          {selectedPath}
+          {hasIssues}
+          {hasPRs}
+          {query}
+          ontoggleissues={() => (hasIssues = !hasIssues)}
+          ontoggleprs={() => (hasPRs = !hasPRs)}
+          ontogglehidden={() => (showHidden = !showHidden)}
+          onsearch={(q) => (query = q)}
+          onselect={handleSelect}
+          onhide={handleHide}
+          onpin={handlePin}
+          {onaddclone}
+          {onaddfork}
+          {onaddnewproject}
+        />
+      {/if}
     </div>
     {#if selectedPath !== null}
       <div
@@ -606,6 +653,8 @@
         </div>
       </div>
     {/if}
+  {:else if selectedPath === null && reposView === "readiness"}
+    <ReadinessOverview ov={readiness} onopen={openFromOverview} />
   {:else if selectedPath === null}
     <!-- desktop, nothing selected: the repo grid, full width, instead of list + reading view -->
     <ReposGrid

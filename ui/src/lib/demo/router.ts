@@ -15,6 +15,7 @@ import { demoState } from "./state";
 import type {
   AgentProvider,
   CreateInput,
+  GuardrailId,
   IssueRef,
   SandboxProfile,
   UsageRange,
@@ -292,6 +293,8 @@ const repoLensGetRoutes: Record<string, GetHandler> = {
   "/api/actions/run-jobs": (url) =>
     json(demoState.runJobs(repoParam(url), Number(url.searchParams.get("runId") ?? "0"))),
   "/api/readiness": (url) => json(demoState.readiness(repoParam(url))),
+  "/api/readiness/overview": () => json(demoState.readinessOverview()),
+  "/api/readiness/overview/issues": () => json(demoState.openReadinessIssues()),
   "/api/readiness/forge": () => json(demoState.forgeReadiness()),
   "/api/readiness/agent-config": () => json(demoState.repoAgentConfig()),
   "/api/readiness/harden": () => json(demoState.hardenPrompt()),
@@ -734,6 +737,14 @@ function handleRepoMutation(method: string, path: string, body: unknown): Respon
   }
   if (method === "POST" && path === "/api/adopt-gitignore") {
     return json({ status: "already" });
+  }
+  if (method === "POST" && path === "/api/readiness/overview/issues") {
+    return json(
+      demoState.fileReadinessIssues(
+        field<string[]>(body, "repos") ?? [],
+        field<GuardrailId>(body, "check") ?? null,
+      ),
+    );
   }
   // Protected-path proposals (#4599): a canned classifier answer — nothing is spawned.
   if (method === "POST" && path === "/api/protected-path-proposals") {

@@ -400,7 +400,15 @@ import {
   type Schedule,
 } from "./schedules-core";
 import { hasLocalWork } from "./schedule-noop";
-import { analyzeReadiness } from "./readiness";
+import { analyzeReadiness, isGuardrailId } from "./readiness";
+import { isOperatorOnly } from "./readiness-overview-core";
+import {
+  fileReadinessIssues,
+  openReadinessIssues,
+  readinessOverview,
+  type OverviewDeps,
+  type OverviewRepoInput,
+} from "./readiness-overview";
 import { hardenPrompt } from "./harden";
 import { applyForgeCheck, ForgeCheckNotApplicableError, forgeReadiness } from "./readiness-forge";
 import type { GreenfieldService } from "./greenfield";
@@ -15446,6 +15454,33 @@ export interface BacklogPayloadInputs {
   countsAt?: (repoDir: string) => number | null;
 }
 
+/** The repos the operator sees as one each: clones and worktrees of a forge repo collapsed, repos
+ *  without a forge kept. Shared by the backlog payload and the Readiness overview. */
+function dedupeRepos<T extends { path: string }>(
+  repos: T[],
+  resolveForge: (repoDir: string) => GitForge | null,
+  lastUsed: Record<string, number>,
+): (T & { forge: GitForge | null })[] {
+  const resolved = repos.map((r) => ({ ...r, forge: resolveForge(r.path) }));
+
+  // Forge-backed repos (incl. lightweight repos, which resolve to a LocalForge):
+  // collapse worktrees/clones of the same repo so each appears once (see helper).
+  const forgeRepos = dedupeReposByForge(
+    resolved.filter((r): r is typeof r & { forge: GitForge } => r.forge !== null),
+    lastUsed,
+  );
+
+  // Forge-less repos (no detectable remote, still in forge mode) are kept too, so
+  // their per-repo settings stay reachable in the Backlog drill-down without
+  // launching a task. They carry no slug to collapse by, so dedupe by path
+  // (listRepos paths are already unique — the Map is belt-and-suspenders).
+  const localRepos = [
+    ...new Map(resolved.filter((r) => r.forge === null).map((r) => [r.path, r])).values(),
+  ];
+
+  return [...forgeRepos, ...localRepos];
+}
+
 /**
  * Build the backlog overview payload: every repo under `repoRoot`, deduped by
  * forge slug (forge-backed) or path (forge-less), with open issue/PR counts, a
@@ -15473,24 +15508,7 @@ export async function buildBacklogPayload(inputs: BacklogPayloadInputs): Promise
   // Pins live in the same realpath key space — same reconcile.
   const pinnedSet = reconcileRealPathsToRaw(inputs.pinnedRepoPaths(), repos);
 
-  const resolved = repos.map((r) => ({ ...r, forge: inputs.resolveForge(r.path) }));
-
-  // Forge-backed repos (incl. lightweight repos, which resolve to a LocalForge):
-  // collapse worktrees/clones of the same repo so each appears once (see helper).
-  const forgeRepos = dedupeReposByForge(
-    resolved.filter((r): r is typeof r & { forge: GitForge } => r.forge !== null),
-    lastUsed,
-  );
-
-  // Forge-less repos (no detectable remote, still in forge mode) are kept too, so
-  // their per-repo settings stay reachable in the Backlog drill-down without
-  // launching a task. They carry no slug to collapse by, so dedupe by path
-  // (listRepos paths are already unique — the Map is belt-and-suspenders).
-  const localRepos = [
-    ...new Map(resolved.filter((r) => r.forge === null).map((r) => [r.path, r])).values(),
-  ];
-
-  const uniqueRepos = [...forgeRepos, ...localRepos];
+  const uniqueRepos = dedupeRepos(repos, inputs.resolveForge, lastUsed);
 
   // Fetch counts + local default branch for the deduped repos in parallel. The branch
   // read is local git only (origin/HEAD, no forge call); any failure degrades to null.
@@ -15782,6 +15800,65 @@ async function forgeRoute(op: "read" | "apply", fn: () => Promise<unknown>): Pro
     console.error(`[readiness-forge] ${op} failed:`, e);
     return json({ error: `${op}_failed` }, 502);
   }
+}
+
+/** Most repos one filing request may name. */
+const MAX_READINESS_REPOS = 200;
+
+// Readiness overview. GET /api/readiness/overview scores every visible repo; GET …/overview/issues
+// reads which readiness issues are open; POST …/overview/issues {repos, check?} files one per repo.
+async function handleReadinessOverview({ req, parts, deps }: Ctx): Promise<Response | null> {
+  if (parts[0] !== "api" || parts[1] !== "readiness" || parts[2] !== "overview" || parts[4])
+    return null;
+  if (parts[3] && parts[3] !== "issues") return null;
+  if (req.method === "POST" && parts[3]) return fileReadinessRoute(req, deps);
+  if (req.method !== "GET") return null;
+  try {
+    const repos = overviewRepos(deps);
+    return parts[3]
+      ? json({ repos: await openReadinessIssues(repos, overviewDeps(deps)) })
+      : json(await readinessOverview(repos, overviewDeps(deps)));
+  } catch (e) {
+    console.error("[readiness-overview] read failed:", e);
+    return json({ error: "read_failed" }, 500);
+  }
+}
+
+/** The All-repos set: hidden repos left out, clones of one forge repo collapsed. */
+function overviewRepos(deps: Ctx["deps"]): OverviewRepoInput[] {
+  const repos = listRepos(config.repoRoot);
+  const hidden = reconcileRealPathsToRaw(deps.store.hiddenRepoPaths(), repos);
+  const resolveForge = (p: string) => deps.resolveForge?.(p) ?? null;
+  return dedupeRepos(repos, resolveForge, deps.store.lastUsedByRepo())
+    .filter((r) => !hidden.has(r.path))
+    .map((r) => ({ path: r.path, name: r.name, dir: r.realPath }));
+}
+
+function overviewDeps(deps: Ctx["deps"]): OverviewDeps {
+  return {
+    version: SHEPHERD_VERSION,
+    repoConfig: (dir) => deps.store.getRepoConfig(dir),
+    resolveForge: (dir) => deps.resolveForge?.(dir) ?? null,
+  };
+}
+
+async function fileReadinessRoute(req: Request, deps: Ctx["deps"]): Promise<Response> {
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const body = (await readJsonBody(req)) as { repos?: unknown; check?: unknown } | null;
+  const check = body?.check ?? null;
+  if (check !== null && (!isGuardrailId(check) || isOperatorOnly(check)))
+    return json({ error: "invalid check" }, 400);
+  const paths: unknown[] = Array.isArray(body?.repos) ? [...new Set(body.repos)] : [];
+  if (!paths.length || paths.length > MAX_READINESS_REPOS)
+    return json({ error: `repos must name 1-${MAX_READINESS_REPOS} repos` }, 400);
+  const repos: OverviewRepoInput[] = [];
+  for (const path of paths) {
+    const dir = typeof path === "string" ? safeRepoDir(path, config.repoRoot) : null;
+    if (!dir) return json({ error: "invalid repo" }, 400);
+    repos.push({ path: path as string, name: basename(dir), dir });
+  }
+  return json({ results: await fileReadinessIssues(repos, check, overviewDeps(deps)) });
 }
 
 // POST /api/adopt-gitignore?repo= — open a PR adding the managed .shepherd-* ignore
@@ -17745,6 +17822,7 @@ const ROUTE_HANDLERS = [
   handleReadinessAgentConfig,
   handleReadinessHarden,
   handleReadinessDrift,
+  handleReadinessOverview,
   handleAdoptGitignore,
   handleBacklog,
   handleTodo,
@@ -18208,11 +18286,15 @@ export function pickTerminalBridgeKind(opts: {
  *    failure described for epic approve above. */
 const MERGE_ROUTE_TIMEOUT_SEC = Math.ceil(MERGE_ASYNC_MAX_WAIT_MS / 1000) + 60;
 
+/** The Playwright download relay streams ~100 MB+ browser zips; an upstream stall past 10s must
+ *  not sever an otherwise-healthy download. */
+const slowGetTimeoutSec = (url: URL): number | null =>
+  /^\/api\/sessions\/[^/]+\/playwright\//.test(url.pathname) ? 120 : null;
+
 export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => {
-  // The Playwright download relay streams ~100 MB+ browser zips; an upstream stall past 10s must
-  // not sever an otherwise-healthy download.
-  if (req.method === "GET" && /^\/api\/sessions\/[^/]+\/playwright\//.test(url.pathname))
-    return 120;
+  // Lists open issues of every repo, or lists + files + labels for up to MAX_READINESS_REPOS.
+  if (url.pathname === "/api/readiness/overview/issues") return 255;
+  if (req.method === "GET") return slowGetTimeoutSec(url);
   if (req.method !== "POST") return null;
   if (url.pathname === "/api/usage/refresh") return 60;
   // answer-ask (#3165) types up to ~4 questions × ~8 keys at ASK_KEY_GAP_MS each (plus a queued

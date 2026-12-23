@@ -18,6 +18,8 @@
     fromFilter = false,
     onclose,
     children = undefined,
+    views = undefined,
+    onback = undefined,
   }: {
     /** Recent repos other than the open one — each a chip with its open-issue count. */
     recents?: BacklogProject[];
@@ -33,12 +35,23 @@
     onclose: () => void;
     /** The switcher. Omitted → the plain "Repos" title instead. */
     children?: Snippet;
+    /** The "All repos | Readiness" switch, while no repo is open. */
+    views?: Snippet;
+    /** The open repo was picked in the Readiness overview: go back there. */
+    onback?: () => void;
   } = $props();
 </script>
 
 <div class="rh">
   {#if children}
+    {#if onback}
+      <button class="gbtn back" type="button" onclick={onback}>
+        <span aria-hidden="true">‹</span>
+        {m.repos_back_to_overview()}
+      </button>
+    {/if}
     {@render children()}
+    {@render views?.()}
     {#if fromFilter}
       <span class="rh-badge">{m.repos_head_from_filter()}</span>
     {/if}
@@ -207,6 +220,11 @@
   .gbtn:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+  .back {
+    flex-shrink: 0;
+    min-height: 30px;
+    white-space: nowrap;
   }
   /* Sets Fast-forward apart from the recents chips — it acts on the repo, not a switch. */
   .ff-sep {

@@ -878,6 +878,24 @@ describe("repo-scoped lens GETs never fall back to {} (#2295)", () => {
     expect(body.score).toBe(Math.round((present / total) * 100));
   });
 
+  it("the readiness overview matches the scorecards and remembers a filed issue", async () => {
+    const { body } = await get("/api/readiness/overview");
+    const mine = (r: { path: string }) => r.path === REPO;
+    const row = body.repos.find(mine);
+    const card = (await get(`/api/readiness?repo=${repo}`)).body;
+    const gaps = card.checks.filter((c: { present: boolean }) => !c.present).length;
+    expect(row.score).toBe(card.score);
+    expect(row.missing.core.length + row.missing.smaller.length).toBe(gaps);
+    const url = new URL("http://x/api/readiness/overview/issues");
+    const file = async () =>
+      (await (await handleApi("POST", url, { repos: [REPO] })).json()).results[0];
+    const filed = await file();
+    expect(filed.status).toBe("filed");
+    expect((await file()).status).toBe("already_open");
+    const open = (await get("/api/readiness/overview/issues")).body.repos;
+    expect(open.find(mine).issues).toEqual([filed.issue]);
+  });
+
   it("GET /api/readiness leaves real gaps so the adopt column is never empty", async () => {
     const { body } = await get(`/api/readiness?repo=${repo}`);
     expect(body.checks.some((c: { present: boolean }) => !c.present)).toBe(true);

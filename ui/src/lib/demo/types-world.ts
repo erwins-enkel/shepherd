@@ -42,6 +42,7 @@ import type {
   PullRequest,
   WorkflowRun,
   WorkflowJob,
+  ReadinessIssue,
   ReadinessReport,
   RepoRoles,
   DocAgentRun,
@@ -157,6 +158,8 @@ export interface DemoWorld {
   runJobs: Record<string, Record<number, WorkflowJob[]>>;
   /** GET /api/readiness?repo= — the Backlog Readiness tab's guardrail scorecard. */
   readiness: Record<string, ReadinessReport>;
+  /** Readiness issues the visitor filed, by repo path. */
+  readinessIssues: Record<string, ReadinessIssue[]>;
   /** GET /api/repo-roles?repo= — Settings → Automation's reviewer/merger handoff. */
   repoRoles: Record<string, RepoRoles>;
   /** GET /api/repo-collaborators?repo= — the logins the roles pickers offer. */

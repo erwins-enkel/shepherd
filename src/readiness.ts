@@ -25,7 +25,12 @@ import { constants, open, readdir, stat, type FileHandle } from "node:fs/promise
 import { basename, dirname, join } from "node:path";
 import { INTENT_ISSUE_TEMPLATE } from "./intent-shape";
 import { SHEPHERD_IGNORE_GLOB } from "./shepherd-exclude";
-import { mergeTsconfigs, tsconfigStrictness, type TsConfigStrictness } from "./readiness-tsconfig";
+import {
+  mergeTsconfigs,
+  plainPath,
+  tsconfigStrictness,
+  type TsConfigStrictness,
+} from "./readiness-tsconfig";
 import { resolveCheckCommand } from "./stop-gate";
 import { REVIEW_POLICY_FILES } from "./critic-core";
 import { effectiveProtectedPaths } from "./protected-paths";
@@ -60,6 +65,9 @@ export type HarnessGuardrailId =
   "check_entrypoint" | "protected_paths" | "verify_skill" | "review_md" | "secret_read_deny";
 
 export type GuardrailId = ProfileGuardrailId | HarnessGuardrailId;
+
+/** The release a guardrail first shipped in; `baseline` = before 2.9.0, long-standing. */
+export type GuardrailSince = "baseline" | `${number}.${number}.${number}`;
 
 export type PackageManager = "bun" | "pnpm" | "yarn" | "npm";
 
@@ -114,6 +122,9 @@ interface FileScan {
 interface GuardrailDef<Ctx, Id extends GuardrailId = ProfileGuardrailId> {
   id: Id;
   weight: number;
+  /** Release that introduced it — the NEXT version (`bun run next-version`) for a new guardrail.
+   *  It counts as new until the next minor/major after that (`readiness-overview-core.ts`). */
+  since: GuardrailSince;
   detect: (s: Ctx) => string[];
   /** Conditional guardrail: when this returns false the check is omitted entirely (not scored,
    *  not prescribed). Absent ⇒ always applies. */
@@ -380,6 +391,7 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
     // The CI-mirror that lets the agent self-correct before a human ever sees it.
     id: "pre_push_ci",
     weight: 10,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has(".husky/pre-push")) ev.push(".husky/pre-push");
@@ -390,6 +402,7 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
   {
     id: "git_hooks",
     weight: 9,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has(".husky")) ev.push(".husky/");
@@ -403,6 +416,7 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
   {
     id: "type_checker",
     weight: 9,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has("tsconfig.json")) ev.push("tsconfig.json");
@@ -417,6 +431,7 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
     // through. Only TS repos are scored; passes only when EVERY evaluated tsconfig is strict.
     id: "ts_strict",
     weight: 6,
+    since: "2.9.0",
     applies: (s) => s.has("tsconfig.json") || dep(s, "typescript"),
     detect: (s) => {
       if (!s.tsconfigs.length || s.tsconfigs.some((c) => c.strict !== "strict")) return [];
@@ -429,18 +444,21 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
   {
     id: "linter",
     weight: 8,
+    since: "baseline",
     detect: detectLinter,
   },
   {
     // #4153: a linter whose warnings scroll past and that carries no house rules coaches little.
     id: "lint_strictness",
     weight: 5,
+    since: "2.9.0",
     applies: (s) => detectLinter(s).length > 0,
     detect: detectLintStrictness,
   },
   {
     id: "formatter",
     weight: 8,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.glob(".", (n) => n.startsWith(".prettierrc")).length) ev.push("prettier config");
@@ -452,6 +470,7 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
   {
     id: "test_runner",
     weight: 8,
+    since: "baseline",
     detect: (s) => {
       const t = s.scripts.test ?? "";
       // The npm-init placeholder ("no test specified") is not a real test runner.
@@ -461,27 +480,32 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
   {
     id: "agent_instructions",
     weight: 8,
+    since: "baseline",
     detect: detectAgentInstructions,
   },
   {
     id: "ci",
     weight: 6,
+    since: "baseline",
     detect: detectCi,
   },
   {
     id: "dependency_automation",
     weight: 5,
+    since: "baseline",
     detect: detectDependencyAutomation,
   },
   {
     // CI, not the hook: osv-scanner needs api.osv.dev, which the autonomous egress allowlist blocks.
     id: "dependency_vuln_scan",
     weight: 4,
+    since: "2.10.0",
     detect: (s) => detectVulnScan(s, (re) => re.test(s.commandText), JS_AUDIT),
   },
   {
     id: "lint_staged",
     weight: 5,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (dep(s, "lint-staged")) ev.push("lint-staged");
@@ -492,6 +516,7 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
   {
     id: "commit_lint",
     weight: 4,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.glob(".", (n) => n.startsWith("commitlint.config")).length)
@@ -504,11 +529,13 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
   {
     id: "issue_templates",
     weight: 4,
+    since: "baseline",
     detect: detectIssueTemplates,
   },
   {
     id: "dead_code_audit",
     weight: 3,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.glob(".", (n) => n.startsWith(".fallowrc")).length) ev.push("fallow config");
@@ -520,6 +547,7 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
     // Only ESLint repos — the evidence is the config text, and the prescription is an ESLint snippet.
     id: "swallowed_errors",
     weight: 3,
+    since: "2.9.0",
     applies: (s) => detectLinter(s).length > 0 && ESLINT_CONFIG_FILES.some((f) => s.has(f)),
     detect: detectSwallowedErrors,
   },
@@ -527,6 +555,7 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
     // Only repos with an env surface — a library with no env config is not penalized.
     id: "env_schema",
     weight: 3,
+    since: "baseline",
     applies: (s) => ENV_SURFACE_FILES.some((f) => s.has(f)) || dep(s, "varlock"),
     detect: (s) => {
       const ev: string[] = [];
@@ -837,6 +866,7 @@ export const RUST_GUARDRAILS: GuardrailDef<RustScan>[] = [
   {
     id: "pre_push_ci",
     weight: 10,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has(".githooks/pre-push")) ev.push(".githooks/pre-push");
@@ -849,6 +879,7 @@ export const RUST_GUARDRAILS: GuardrailDef<RustScan>[] = [
   {
     id: "git_hooks",
     weight: 9,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has(".githooks")) ev.push(".githooks/");
@@ -862,12 +893,14 @@ export const RUST_GUARDRAILS: GuardrailDef<RustScan>[] = [
   {
     id: "linter",
     weight: 8,
+    since: "baseline",
     detect: detectRustLinter,
   },
   {
     // #4153: warnings must fail clippy, via `-D warnings` (RUSTFLAGS counts) or declared lint levels.
     id: "lint_strictness",
     weight: 5,
+    since: "2.9.0",
     applies: (s) => detectRustLinter(s).length > 0,
     detect: (s) => {
       const ev: string[] = [];
@@ -879,6 +912,7 @@ export const RUST_GUARDRAILS: GuardrailDef<RustScan>[] = [
   {
     id: "formatter",
     weight: 8,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has("rustfmt.toml") || s.has(".rustfmt.toml")) ev.push("rustfmt config");
@@ -889,6 +923,7 @@ export const RUST_GUARDRAILS: GuardrailDef<RustScan>[] = [
   {
     id: "test_runner",
     weight: 8,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.corpus(/cargo (?:test|nextest)/)) ev.push("cargo test");
@@ -899,26 +934,31 @@ export const RUST_GUARDRAILS: GuardrailDef<RustScan>[] = [
   {
     id: "agent_instructions",
     weight: 8,
+    since: "baseline",
     detect: detectAgentInstructions,
   },
   {
     id: "ci",
     weight: 6,
+    since: "baseline",
     detect: detectCi,
   },
   {
     id: "dependency_automation",
     weight: 5,
+    since: "baseline",
     detect: detectDependencyAutomation,
   },
   {
     id: "dependency_vuln_scan",
     weight: 4,
+    since: "2.10.0",
     detect: (s) => detectVulnScan(s, s.corpus, RUST_AUDIT),
   },
   {
     id: "commit_lint",
     weight: 4,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has("cog.toml")) ev.push("cog.toml");
@@ -930,11 +970,13 @@ export const RUST_GUARDRAILS: GuardrailDef<RustScan>[] = [
   {
     id: "issue_templates",
     weight: 4,
+    since: "baseline",
     detect: detectIssueTemplates,
   },
   {
     id: "dead_code_audit",
     weight: 3,
+    since: "baseline",
     // cargo-machete / cargo udeps only — cargo-deny is a license/advisory checker, not an unused-code audit.
     // `\+\S+` allows a toolchain selector, so `cargo +nightly udeps` (udeps is nightly-only) still matches.
     detect: (s) =>
@@ -1009,6 +1051,7 @@ export const SWIFT_GUARDRAILS: GuardrailDef<SwiftScan>[] = [
   {
     id: "pre_push_ci",
     weight: 10,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has(".githooks/pre-push")) ev.push(".githooks/pre-push");
@@ -1021,6 +1064,7 @@ export const SWIFT_GUARDRAILS: GuardrailDef<SwiftScan>[] = [
   {
     id: "git_hooks",
     weight: 9,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has(".githooks")) ev.push(".githooks/");
@@ -1033,12 +1077,14 @@ export const SWIFT_GUARDRAILS: GuardrailDef<SwiftScan>[] = [
   {
     id: "linter",
     weight: 8,
+    since: "baseline",
     detect: detectSwiftLinter,
   },
   {
     // #4153: warnings must fail the lint run — SwiftLint `strict: true`/`--strict`, or swift-format's `--strict`.
     id: "lint_strictness",
     weight: 5,
+    since: "2.9.0",
     applies: (s) => detectSwiftLinter(s).length > 0,
     detect: (s) => {
       const ev: string[] = [];
@@ -1052,6 +1098,7 @@ export const SWIFT_GUARDRAILS: GuardrailDef<SwiftScan>[] = [
   {
     id: "formatter",
     weight: 8,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has(".swift-format")) ev.push("swift-format config");
@@ -1063,6 +1110,7 @@ export const SWIFT_GUARDRAILS: GuardrailDef<SwiftScan>[] = [
   {
     id: "test_runner",
     weight: 8,
+    since: "baseline",
     detect: (s) => {
       if (s.corpus(/swift test|xcodebuild\b[^\n]{0,500}\btest\b/)) return ["swift test"];
       return s.has("Tests") ? ["Tests/"] : [];
@@ -1071,26 +1119,31 @@ export const SWIFT_GUARDRAILS: GuardrailDef<SwiftScan>[] = [
   {
     id: "agent_instructions",
     weight: 8,
+    since: "baseline",
     detect: detectAgentInstructions,
   },
   {
     id: "ci",
     weight: 6,
+    since: "baseline",
     detect: detectCi,
   },
   {
     id: "dependency_automation",
     weight: 5,
+    since: "baseline",
     detect: detectDependencyAutomation,
   },
   {
     id: "dependency_vuln_scan",
     weight: 4,
+    since: "2.10.0",
     detect: (s) => detectVulnScan(s, s.corpus),
   },
   {
     id: "commit_lint",
     weight: 4,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has("cog.toml")) ev.push("cog.toml");
@@ -1102,11 +1155,13 @@ export const SWIFT_GUARDRAILS: GuardrailDef<SwiftScan>[] = [
   {
     id: "issue_templates",
     weight: 4,
+    since: "baseline",
     detect: detectIssueTemplates,
   },
   {
     id: "dead_code_audit",
     weight: 3,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has(".periphery.yml")) ev.push("periphery config");
@@ -1199,6 +1254,7 @@ export const PYTHON_GUARDRAILS: GuardrailDef<PythonScan>[] = [
   {
     id: "pre_push_ci",
     weight: 10,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has(".githooks/pre-push")) ev.push(".githooks/pre-push");
@@ -1213,6 +1269,7 @@ export const PYTHON_GUARDRAILS: GuardrailDef<PythonScan>[] = [
   {
     id: "git_hooks",
     weight: 9,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.has(".githooks")) ev.push(".githooks/");
@@ -1225,6 +1282,7 @@ export const PYTHON_GUARDRAILS: GuardrailDef<PythonScan>[] = [
   {
     id: "type_checker",
     weight: 9,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.corpus(/\bty check\b/)) ev.push("ty check");
@@ -1242,6 +1300,7 @@ export const PYTHON_GUARDRAILS: GuardrailDef<PythonScan>[] = [
   {
     id: "linter",
     weight: 8,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.corpus(/\bruff check\b|\bid:\s*ruff(?:-check)?\s*$/m)) ev.push("ruff check");
@@ -1253,6 +1312,7 @@ export const PYTHON_GUARDRAILS: GuardrailDef<PythonScan>[] = [
   {
     id: "formatter",
     weight: 8,
+    since: "baseline",
     detect: (s) => {
       const ev: string[] = [];
       if (s.corpus(/\bruff[ -]format\b/)) ev.push("ruff format");
@@ -1263,6 +1323,7 @@ export const PYTHON_GUARDRAILS: GuardrailDef<PythonScan>[] = [
   {
     id: "test_runner",
     weight: 8,
+    since: "baseline",
     detect: (s) => {
       if (s.corpus(/\bpytest\b/)) return ["pytest"];
       return s.has("tests") ? ["tests/"] : [];
@@ -1271,31 +1332,37 @@ export const PYTHON_GUARDRAILS: GuardrailDef<PythonScan>[] = [
   {
     id: "agent_instructions",
     weight: 8,
+    since: "baseline",
     detect: detectAgentInstructions,
   },
   {
     id: "ci",
     weight: 6,
+    since: "baseline",
     detect: detectCi,
   },
   {
     id: "dependency_automation",
     weight: 5,
+    since: "baseline",
     detect: detectDependencyAutomation,
   },
   {
     id: "dependency_vuln_scan",
     weight: 4,
+    since: "2.10.0",
     detect: (s) => detectVulnScan(s, s.corpus, [[/pip-audit/, "pip-audit"]]),
   },
   {
     id: "issue_templates",
     weight: 4,
+    since: "baseline",
     detect: detectIssueTemplates,
   },
   {
     id: "dead_code_audit",
     weight: 3,
+    since: "baseline",
     // Only a vulture that runs counts — a `[tool.vulture]` table alone audits nothing.
     detect: (s) => (s.corpus(/\bvulture\b/) ? ["vulture"] : []),
   },
@@ -1583,10 +1650,11 @@ const detectSecretReadDeny = (s: HarnessScan): string[] => {
 };
 
 /** Harness guardrails, shared by every profile so their weights match everywhere. */
-const HARNESS_GUARDRAILS: GuardrailDef<HarnessScan, HarnessGuardrailId>[] = [
+export const HARNESS_GUARDRAILS: GuardrailDef<HarnessScan, HarnessGuardrailId>[] = [
   {
     id: "check_entrypoint",
     weight: 8,
+    since: "2.11.0",
     detect: (s) =>
       s.checkCommand
         ? [`checkCommand \`${s.checkCommand}\``]
@@ -1594,19 +1662,26 @@ const HARNESS_GUARDRAILS: GuardrailDef<HarnessScan, HarnessGuardrailId>[] = [
           ? ["scripts/check.sh"]
           : [],
   },
-  { id: "secret_read_deny", weight: 6, detect: detectSecretReadDeny },
+  { id: "secret_read_deny", weight: 6, since: "2.11.0", detect: detectSecretReadDeny },
   {
     id: "verify_skill",
     weight: 6,
+    since: "2.11.0",
     detect: (s) =>
       s.skillDirs.filter((d) => /verif/i.test(d)).map((d) => `.claude/skills/${d}/SKILL.md`),
   },
   {
     id: "protected_paths",
     weight: 5,
+    since: "2.11.0",
     detect: (s) => (s.protectedPaths.length ? [`hold on (${s.protectedPaths.length} paths)`] : []),
   },
-  { id: "review_md", weight: 4, detect: (s) => (s.reviewPolicy ? [s.reviewPolicy] : []) },
+  {
+    id: "review_md",
+    weight: 4,
+    since: "2.11.0",
+    detect: (s) => (s.reviewPolicy ? [s.reviewPolicy] : []),
+  },
 ];
 
 /** Short name per harness guardrail, used in the generated prescription (verbatim artifact). */
@@ -1663,6 +1738,13 @@ function harnessAdoptLine(id: HarnessGuardrailId): string {
   return `- ${HARNESS_TOOLING_LABEL[id]} — ${HARNESS_CHURN_PLAIN[id]}\n${notes}`;
 }
 
+/** Weighted percentage (0–100) of the present checks — never a hardcoded denominator. */
+export function scoreOf(checks: Pick<GuardrailCheck, "present" | "weight">[]): number {
+  const total = checks.reduce((s, c) => s + c.weight, 0);
+  const got = checks.reduce((s, c) => s + (c.present ? c.weight : 0), 0);
+  return total === 0 ? 0 : Math.round((100 * got) / total);
+}
+
 /** Runs a guardrail list against a scan context; conditional guardrails that don't apply drop out. */
 function runGuardrails<Ctx, Id extends GuardrailId>(
   guardrails: GuardrailDef<Ctx, Id>[],
@@ -1685,6 +1767,28 @@ export async function harnessChecks(
   return runGuardrails(HARNESS_GUARDRAILS, await scanHarness(dir, cfg ?? {}));
 }
 
+/** Every guardrail id any profile or the harness list defines. */
+export function isGuardrailId(id: unknown): id is GuardrailId {
+  return [
+    ...GUARDRAILS,
+    ...RUST_GUARDRAILS,
+    ...SWIFT_GUARDRAILS,
+    ...PYTHON_GUARDRAILS,
+    ...HARNESS_GUARDRAILS,
+  ].some((g) => g.id === id);
+}
+
+/** One repo's scorecard plus what the cross-repo overview needs on top of it. */
+export interface ReadinessScan {
+  report: ReadinessReport;
+  /** The release each of the repo's guardrails was introduced in. */
+  since: ReadonlyMap<GuardrailId, GuardrailSince>;
+  /** The to-install list narrowed to `ids` (those present are left out). */
+  prescribe: (ids: ReadonlySet<GuardrailId>) => string;
+  /** Short English name of a guardrail for this stack (verbatim artifact). */
+  label: (id: GuardrailId) => string;
+}
+
 /** Runs one profile against `dir`, or null when the repo isn't that ecosystem. */
 async function runProfile<Ctx extends FileScan>(
   profile: EcosystemProfile<Ctx>,
@@ -1692,7 +1796,7 @@ async function runProfile<Ctx extends FileScan>(
   deep: boolean,
   checkCommand: string | null,
   harness: () => Promise<HarnessScan>,
-): Promise<ReadinessReport | null> {
+): Promise<ReadinessScan | null> {
   const roots = await profile.detectRoots(dir, deep);
   if (roots.length === 0) return null;
   const ctx = await profile.buildContext(dir, roots);
@@ -1701,23 +1805,24 @@ async function runProfile<Ctx extends FileScan>(
     ...runGuardrails(HARNESS_GUARDRAILS, await harness()),
   ];
 
-  // Score derived from the checks array — never a hardcoded denominator.
-  const total = checks.reduce((s, c) => s + c.weight, 0);
-  const got = checks.reduce((s, c) => s + (c.present ? c.weight : 0), 0);
-  const score = total === 0 ? 0 : Math.round((100 * got) / total);
-
   const present = (id: GuardrailId) => checks.find((c) => c.id === id)?.present ?? false;
 
+  const defs = [...profile.guardrails, ...HARNESS_GUARDRAILS];
   return {
-    applicable: true,
-    ecosystem: profile.id,
-    score,
-    checks,
-    hasAgentInstructions: present("agent_instructions"),
-    hasIssueTemplates: present("issue_templates"),
-    claudeMd: generateClaudeMd(checkCommand),
-    prescription: generatePrescription(profile, ctx, checks),
-    issueTemplate: INTENT_ISSUE_TEMPLATE,
+    since: new Map(defs.map((g) => [g.id, g.since])),
+    prescribe: (ids) => generatePrescription(profile, ctx, checks, ids),
+    label: (id) => (isHarnessGuardrail(id) ? HARNESS_TOOLING_LABEL[id] : profile.toolingLabel(id)),
+    report: {
+      applicable: true,
+      ecosystem: profile.id,
+      score: scoreOf(checks),
+      checks,
+      hasAgentInstructions: present("agent_instructions"),
+      hasIssueTemplates: present("issue_templates"),
+      claudeMd: generateClaudeMd(checkCommand),
+      prescription: generatePrescription(profile, ctx, checks),
+      issueTemplate: INTENT_ISSUE_TEMPLATE,
+    },
   };
 }
 
@@ -1756,6 +1861,14 @@ export async function analyzeReadiness(
   dir: string,
   cfg?: ReadinessRepoConfig | null,
 ): Promise<ReadinessReport> {
+  return (await scanReadiness(dir, cfg)).report;
+}
+
+/** {@link analyzeReadiness} plus per-guardrail metadata and a prescription for chosen checks. */
+export async function scanReadiness(
+  dir: string,
+  cfg?: ReadinessRepoConfig | null,
+): Promise<ReadinessScan> {
   // Same source as the stop gate: the repo's `checkCommand`, else `scripts/check.sh` when present.
   const check = await resolveCheckCommand(cfg?.checkCommand, dir);
   // Harness facts are gathered once, and only when a profile matches (git spawns are not free).
@@ -1763,25 +1876,30 @@ export async function analyzeReadiness(
   const lazyHarness = () => (harness ??= scanHarness(dir, cfg ?? {}));
   return (
     (await firstProfile(dir, (p, d, deep) => runProfile(p, d, deep, check, lazyHarness))) ?? {
-      applicable: false,
-      ecosystem: null,
-      score: 0,
-      checks: [],
-      hasAgentInstructions: false,
-      hasIssueTemplates: false,
-      claudeMd: "",
-      prescription: "",
-      issueTemplate: "",
+      since: new Map(),
+      prescribe: () => "",
+      label: (id) => id,
+      report: {
+        applicable: false,
+        ecosystem: null,
+        score: 0,
+        checks: [],
+        hasAgentInstructions: false,
+        hasIssueTemplates: false,
+        claudeMd: "",
+        prescription: "",
+        issueTemplate: "",
+      },
     }
   );
 }
 
 /** The stack-agnostic guardrails (repo/forge configuration), scored without any manifest. */
-const AGNOSTIC_GUARDRAILS: GuardrailDef<FileScan>[] = [
-  { id: "agent_instructions", weight: 8, detect: detectAgentInstructions },
-  { id: "ci", weight: 6, detect: detectCi },
-  { id: "dependency_automation", weight: 5, detect: detectDependencyAutomation },
-  { id: "issue_templates", weight: 4, detect: detectIssueTemplates },
+export const AGNOSTIC_GUARDRAILS: GuardrailDef<FileScan>[] = [
+  { id: "agent_instructions", weight: 8, since: "baseline", detect: detectAgentInstructions },
+  { id: "ci", weight: 6, since: "baseline", detect: detectCi },
+  { id: "dependency_automation", weight: 5, since: "baseline", detect: detectDependencyAutomation },
+  { id: "issue_templates", weight: 4, since: "baseline", detect: detectIssueTemplates },
 ];
 
 /** What the greenfield profile (#3107) reads from the ecosystem scan. */
@@ -1917,18 +2035,23 @@ function generateClaudeMd(checkCommand: string | null): string {
  * The to-install list: every missing guardrail, leverage-ranked, as {@link adoptLine} renders it,
  * plus the profile's trailing note. Fully profile-driven, so nothing JS-specific (e.g. a "prettier
  * + lint-staged" churn line) leaks into another stack's list. `""` when there is nothing to
- * install. Verbatim artifact, exempt from i18n.
+ * install. `only` narrows it to those guardrails. Verbatim artifact, exempt from i18n.
  */
 function generatePrescription<Ctx extends FileScan>(
   profile: EcosystemProfile<Ctx>,
   ctx: Ctx,
   checks: GuardrailCheck[],
+  only?: ReadonlySet<GuardrailId>,
 ): string {
-  const missing = checks.filter((c) => !c.present).sort((a, b) => b.weight - a.weight);
+  const missing = checks
+    .filter((c) => !c.present && (only?.has(c.id) ?? true))
+    .sort((a, b) => b.weight - a.weight);
   const lines = missing
     .map((c) => (isHarnessGuardrail(c.id) ? harnessAdoptLine(c.id) : adoptLine(profile, ctx, c.id)))
     .join("\n");
-  return `${lines}\n${profile.trailingNote(ctx)}`.trim();
+  // The trailing note is about the formatter, so a narrowed list carries it only with that check.
+  const note = !only || missing.some((c) => c.id === "formatter") ? profile.trailingNote(ctx) : "";
+  return `${lines}\n${note}`.trim();
 }
 
 // ── JS/TS prescription tables (exported: consumed by the js-ts profile + tests) ──────
@@ -2065,7 +2188,9 @@ const PRESCRIPTION_NOTE: Partial<Record<ProfileGuardrailId, (s: RepoScan) => str
         `No tsconfig.json at the repository root — create one with \`"strict": true\` in \`compilerOptions\` (in a workspace monorepo, a solution-style root with \`"files": []\` and \`references\` to each package's tsconfig.json, which are then each checked) and ${next}`,
       ];
     return [
-      ...s.tsconfigs.filter((c) => c.strict !== "strict").map((c) => `\`${c.path}\`: ${c.reason}.`),
+      ...s.tsconfigs
+        .filter((c) => c.strict !== "strict")
+        .map((c) => `\`${plainPath(c.path)}\`: ${c.reason}.`),
       `Set \`"strict": true\` in \`compilerOptions\` of each config listed and ${next}`,
     ];
   },

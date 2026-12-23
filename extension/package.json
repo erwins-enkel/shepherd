@@ -19,6 +19,9 @@
     "lint": "eslint --cache --cache-strategy content --cache-location .cache/eslint --no-error-on-unmatched-pattern src",
     "test": "vitest run"
   },
+  "overrides": {
+    "node-html-parser": "^9.0.22"
+  },
   "devDependencies": {
     "@crxjs/vite-plugin": "^3.0.0",
     "@eslint/js": "^10.0.1",

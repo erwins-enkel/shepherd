@@ -1,5 +1,6 @@
 /**
- * Real-dnsmasq check of the egress allowlist's name matching (#3923).
+ * Real-dnsmasq check of the egress allowlist's name matching (#3923) and of its upstream queries
+ * not sharing one source port (#4655).
  *
  * dnsmasq has no "this name only" match: `--server=/d/` covers `d` and every subdomain.
  * buildEgressConfig makes an entry exact by adding a local-only `--server=/*.d/` blocker, which
@@ -29,10 +30,12 @@ function hostCapable(): boolean {
 
 const SKIP = !!process.env.CI || !hostCapable();
 
-/** Fake upstream: answers every A query with 1.2.3.<n>, n derived from the name (see ipFor). */
+/** Fake upstream: answers every A query with 1.2.3.<n>, n derived from the name (see ipFor). Like
+ *  Tailscale's MagicDNS it serves one query at a time per source port; `slow.*` takes 800ms. */
 const FAKE_UPSTREAM = `
 import dgram from "node:dgram";
 const s = dgram.createSocket("udp4");
+const flows = new Map();
 s.on("message", (msg, rinfo) => {
   let i = 12; const labels = [];
   while (msg[i]) { labels.push(msg.subarray(i + 1, i + 1 + msg[i]).toString()); i += msg[i] + 1; }
@@ -40,15 +43,20 @@ s.on("message", (msg, rinfo) => {
   const hdr = Buffer.from(msg.subarray(0, 12)); hdr[2] = 0x81; hdr[3] = 0x80;
   hdr.writeUInt16BE(1, 6); hdr.writeUInt16BE(0, 8); hdr.writeUInt16BE(0, 10);
   const ans = Buffer.from([0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 1, 2, 3, n + 1]);
-  s.send(Buffer.concat([hdr, msg.subarray(12, i + 5), ans]), rinfo.port, rinfo.address);
+  const reply = Buffer.concat([hdr, msg.subarray(12, i + 5), ans]);
+  flows.set(rinfo.port, (flows.get(rinfo.port) ?? Promise.resolve()).then(async () => {
+    if (labels[0] === "slow") await Bun.sleep(800);
+    s.send(reply, rinfo.port, rinfo.address);
+  }));
 });
 s.bind(53, "10.0.2.3");
 `;
 
-/** Query client: prints one JSON line {name, rcode} per name argument. */
+/** Query client: prints one JSON line {name, rcode} per name argument as it is answered. Names are
+ *  queried one after another, or all at once with PARALLEL=1. */
 const QUERY = `
 import dgram from "node:dgram";
-for (const name of process.argv.slice(2)) {
+async function query(name) {
   const q = Buffer.concat([
     Buffer.from([0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]),
     ...name.split(".").map((l) => Buffer.concat([Buffer.from([l.length]), Buffer.from(l)])),
@@ -62,6 +70,9 @@ for (const name of process.argv.slice(2)) {
   });
   console.log(JSON.stringify({ name, rcode }));
 }
+const names = process.argv.slice(2);
+if (process.env.PARALLEL === "1") await Promise.all(names.map(query));
+else for (const name of names) await query(name);
 `;
 
 const RUN = `set -u
@@ -94,8 +105,8 @@ afterAll(() => {
 });
 
 /** Load the generated config for `allowlist` into a fresh netns, query `names`, and report each
- *  name's rcode plus the IPs pinned into every `allowed*` set. */
-function runInNetns(allowlist: string[], names: string[]) {
+ *  name's rcode (in answer order) plus the IPs pinned into every `allowed*` set. */
+function runInNetns(allowlist: string[], names: string[], opts: { parallel?: boolean } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), "egress-dns-match-"));
   dirs.push(tmp);
   const cfg = buildEgressConfig(allowlist, { tmpDir: tmp });
@@ -105,7 +116,13 @@ function runInNetns(allowlist: string[], names: string[]) {
   writeFileSync(join(tmp, "fake.ts"), FAKE_UPSTREAM);
   writeFileSync(join(tmp, "query.ts"), QUERY);
   const r = spawnSync("unshare", ["--user", "--map-root-user", "--net", "bash", "-c", RUN], {
-    env: { ...process.env, TMP: tmp, BUN: process.execPath, NAMES: names.join(" ") },
+    env: {
+      ...process.env,
+      TMP: tmp,
+      BUN: process.execPath,
+      NAMES: names.join(" "),
+      PARALLEL: opts.parallel ? "1" : "0",
+    },
     encoding: "utf8",
     timeout: 30_000,
   });
@@ -213,4 +230,14 @@ test.skipIf(SKIP)("nested wildcard and exact entries keep every covering entry's
     allowed_p22: ips("svc.corp.test", "z.svc.corp.test"),
     allowed_p2222: ips("git.corp.test", "y.git.corp.test"),
   });
+});
+
+test.skipIf(SKIP)("a slow lookup does not hold up the session's other lookups (#4655)", () => {
+  const fast = ["a.test.dev", "b.test.dev", "c.test.dev", "d.test.dev"];
+  const { rcode } = runInNetns(["*.test.dev"], ["slow.test.dev", ...fast], { parallel: true });
+
+  expect(rcode).toEqual(
+    Object.fromEntries([...fast, "slow.test.dev"].map((n) => [n, NOERROR] as const)),
+  );
+  expect(Object.keys(rcode).at(-1)).toBe("slow.test.dev");
 });

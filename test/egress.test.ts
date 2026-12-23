@@ -17,7 +17,8 @@ import {
   detectEgressHostLoopback,
   resetEgressHostLoopbackCache,
   SLIRP_HOST_GATEWAY,
-  DNSMASQ_QUERY_PORT,
+  DNSMASQ_QUERY_PORT_MAX,
+  DNSMASQ_QUERY_PORT_MIN,
   egressRunnerPath,
   egressTmpDir,
   writeEgressConfigFiles,
@@ -592,30 +593,35 @@ describe("buildEgressConfig", () => {
     expect(nftRuleset).toContain("ct state established,related accept");
   });
 
-  // Audit N06: the resolver accept is bound to dnsmasq's fixed query port, so the agent can't
+  // Audit N06: the resolver accept is bound to dnsmasq's query-port range, so the agent can't
   // query the upstream resolver directly and bypass the allowlist.
-  test("nftRuleset only lets dnsmasq's query port reach the resolver", () => {
+  test("nftRuleset only lets dnsmasq's query ports reach the resolver", () => {
     const { nftRuleset } = config();
     expect(nftRuleset).toContain(
-      `ip daddr 10.0.2.3 udp sport ${DNSMASQ_QUERY_PORT} udp dport 53 accept`,
+      `ip daddr 10.0.2.3 udp sport ${DNSMASQ_QUERY_PORT_MIN}-${DNSMASQ_QUERY_PORT_MAX} udp dport 53 accept`,
     );
     expect(nftRuleset).not.toContain("ip daddr 10.0.2.3 udp dport 53 accept");
     expect(nftRuleset).not.toContain("tcp dport 53");
   });
 
-  test("dnsmasq sends upstream queries from the fixed query port", () => {
-    expect(config().dnsmasqArgv).toContain(`--query-port=${DNSMASQ_QUERY_PORT}`);
+  // #4655: one shared source port makes MagicDNS serve the session's lookups one at a time.
+  test("dnsmasq spreads upstream queries over the query-port range", () => {
+    const { dnsmasqArgv } = config();
+    expect(dnsmasqArgv).toContain(`--min-port=${DNSMASQ_QUERY_PORT_MIN}`);
+    expect(dnsmasqArgv).toContain(`--max-port=${DNSMASQ_QUERY_PORT_MAX}`);
+    expect(dnsmasqArgv.some((a) => a.startsWith("--query-port"))).toBe(false);
+    expect(DNSMASQ_QUERY_PORT_MIN).toBeLessThan(DNSMASQ_QUERY_PORT_MAX);
   });
 
-  test("query port is privileged (the cap-dropped agent can't bind it)", () => {
-    expect(DNSMASQ_QUERY_PORT).toBeLessThan(1024);
-    expect(DNSMASQ_QUERY_PORT).toBeGreaterThan(0);
+  test("query ports are privileged (the cap-dropped agent can't bind them)", () => {
+    expect(DNSMASQ_QUERY_PORT_MAX).toBeLessThan(1024);
+    expect(DNSMASQ_QUERY_PORT_MIN).toBeGreaterThan(53);
   });
 
   test("nftRuleset custom resolver IP propagated", () => {
     const { nftRuleset } = config({ resolver: "192.168.100.1" });
     expect(nftRuleset).toContain(
-      `ip daddr 192.168.100.1 udp sport ${DNSMASQ_QUERY_PORT} udp dport 53 accept`,
+      `ip daddr 192.168.100.1 udp sport ${DNSMASQ_QUERY_PORT_MIN}-${DNSMASQ_QUERY_PORT_MAX} udp dport 53 accept`,
     );
   });
 

@@ -1422,6 +1422,167 @@ test("#3221: not clean (e.g. blocked by a required check) never becomes checks_a
   expect(lastCode(emitStatus)).not.toBe("checks_absent");
 });
 
+// ── #4653: a checks_absent PR whose workflow filters provably skip it merges ──────────────
+
+const HEAD = "a".repeat(40);
+const FILTERED_CI = [
+  { path: ".github/workflows/ci.yml", text: "on:\n  pull_request:\n    paths: ['src/**']\n" },
+];
+
+/** absentDeps whose forge reads `paths` (PR files) and `workflows` (the head's workflows). */
+function skippedDeps(
+  clock: { t: number },
+  paths: () => Promise<string[]>,
+  workflows: (sha: string) => Promise<{ path: string; text: string | null }[]> = async () =>
+    FILTERED_CI,
+) {
+  const merge = mock(async () => {});
+  const emitStatus = mock(() => {});
+  const workflowFilesAt = mock(workflows);
+  const d = absentDeps(clock, () => absentPr({ headSha: HEAD }), emitStatus);
+  d.resolveForge = () =>
+    ({
+      kind: "github",
+      mergeMethod: "squash",
+      merge,
+      closeIssue: mock(async () => {}),
+      prChangedPaths: paths,
+      workflowFilesAt,
+    }) as any;
+  return { d, merge, emitStatus, workflowFilesAt };
+}
+
+/** Two pumps CHECKS_ABSENT_MS apart; returns the service's mocks + the pre-grace state. */
+async function pumpPastGrace(
+  paths: () => Promise<string[]>,
+  workflows?: Parameters<typeof skippedDeps>[2],
+) {
+  const clock = { t: 0 };
+  const r = skippedDeps(clock, paths, workflows);
+  const svc = new AutoMergeService(r.d);
+  await svc.pump("/r");
+  const before = lastCode(r.emitStatus);
+  const mergedBefore = r.merge.mock.calls.length;
+  clock.t += CHECKS_ABSENT_MS;
+  await svc.pump("/r");
+  return { ...r, before, mergedBefore };
+}
+
+describe("#4653: filters skip the PR", () => {
+  test("docs-only PR merges once checks_absent is reached, not before; reads the head from the forge", async () => {
+    const r = await pumpPastGrace(async () => ["notes/today.md"]);
+    expect(r.before).toBe("checks_pending");
+    expect(r.mergedBefore).toBe(0);
+    expect(r.merge).toHaveBeenCalledTimes(1);
+    expect(r.workflowFilesAt).toHaveBeenCalledWith(HEAD);
+  });
+
+  test("PR touching a filtered-in path stays checks_absent", async () => {
+    const r = await pumpPastGrace(async () => ["src/a.ts"]);
+    expect(lastCode(r.emitStatus)).toBe("checks_absent");
+    expect(r.merge).not.toHaveBeenCalled();
+  });
+
+  test("changed-paths read failure stays checks_absent (fail closed)", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const r = await pumpPastGrace(async () => {
+        throw new Error("gh down");
+      });
+      expect(lastCode(r.emitStatus)).toBe("checks_absent");
+      expect(r.merge).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("workflow read failure stays checks_absent and is retried next pump", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const clock = { t: 0 };
+      let fail = true;
+      const r = skippedDeps(
+        clock,
+        async () => ["notes/today.md"],
+        async () => {
+          if (fail) throw new Error("graphql rate limit backoff");
+          return FILTERED_CI;
+        },
+      );
+      const svc = new AutoMergeService(r.d);
+      await svc.pump("/r");
+      clock.t += CHECKS_ABSENT_MS;
+      await svc.pump("/r");
+      expect(lastCode(r.emitStatus)).toBe("checks_absent");
+      expect(r.merge).not.toHaveBeenCalled();
+      fail = false;
+      await svc.pump("/r");
+      expect(r.merge).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("forge without workflowFilesAt stays checks_absent", async () => {
+    const clock = { t: 0 };
+    const r = skippedDeps(clock, async () => ["notes/today.md"]);
+    const forge = r.d.resolveForge("/r") as any;
+    delete forge.workflowFilesAt;
+    r.d.resolveForge = () => forge;
+    const svc = new AutoMergeService(r.d);
+    await svc.pump("/r");
+    clock.t += CHECKS_ABSENT_MS;
+    await svc.pump("/r");
+    expect(lastCode(r.emitStatus)).toBe("checks_absent");
+    expect(r.merge).not.toHaveBeenCalled();
+  });
+
+  test("a retarget on the same head re-reads the changed paths and restarts the clock", async () => {
+    const clock = { t: 0 };
+    let base = "main";
+    let changed = ["src/a.ts"];
+    const paths = mock(async () => changed);
+    const r = skippedDeps(clock, paths);
+    r.d.prCache = {
+      snapshot: () => ({ s1: absentPr({ headSha: HEAD, baseRefName: base }) }),
+    } as any;
+    const svc = new AutoMergeService(r.d);
+    await svc.pump("/r");
+    clock.t += CHECKS_ABSENT_MS;
+    await svc.pump("/r");
+    expect(lastCode(r.emitStatus)).toBe("checks_absent");
+    base = "release";
+    changed = ["notes/today.md"];
+    await svc.pump("/r");
+    expect(lastCode(r.emitStatus)).toBe("checks_pending");
+    clock.t += CHECKS_ABSENT_MS;
+    await svc.pump("/r");
+    expect(paths).toHaveBeenCalledTimes(2);
+    expect(r.merge).toHaveBeenCalledTimes(1);
+  });
+
+  test("claudeReviewSkipsCritic with no Code Review check: checks_absent, not critic_pending", async () => {
+    const clock = { t: 0 };
+    const r = skippedDeps(clock, async () => ["notes/today.md"]);
+    r.d.store = {
+      ...r.d.store,
+      getRepoConfig: () =>
+        ({
+          autoMergeEnabled: true,
+          criticEnabled: true,
+          claudeReviewSkipsCritic: true,
+          autopilotEnabled: true,
+        }) as any,
+    } as any;
+    const svc = new AutoMergeService(r.d);
+    await svc.pump("/r");
+    clock.t += CHECKS_ABSENT_MS;
+    await svc.pump("/r");
+    expect(lastCode(r.emitStatus)).toBe("checks_absent");
+    expect(r.merge).not.toHaveBeenCalled();
+  });
+});
+
 // ── Incremental epic child touching migrations: held, never merged by the train ────────────
 
 /** Deps for an incremental-epic child; `prChangedPaths` is the forge's PR-files read (omit the

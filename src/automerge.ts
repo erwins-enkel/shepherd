@@ -1,4 +1,5 @@
 import { isUsagePaused } from "./schedule-pause";
+import { prCiMayRun } from "./workflow-triggers";
 import type { RepoConfig, SessionStore } from "./store";
 import { codeReviewGate } from "./forge/claude-ship";
 import type { GitForge, GitState } from "./forge/types";
@@ -180,9 +181,14 @@ export class AutoMergeService {
    *  {@link stackedHold}: the layer below can land without this layer's head moving, so a
    *  head-keyed hold would never lift. Cleared for the repo on every successful train merge. */
   private stackConfirmHeld = new Map<string, Map<string, number>>();
-  /** #3221: when each session's PR was first seen at `checks:"none"` on its current head. Feeds
-   *  {@link MergeSessionView.checksAbsent}. In-memory only; a restart restarts the clock. */
-  private checksNoneSince = new Map<string, { head: string; since: number }>();
+  /** #3221: when each session's PR was first seen at `checks:"none"` on its current head (and
+   *  base: a retarget restarts it). Feeds {@link MergeSessionView.checksAbsent}; `skipped` caches
+   *  that head's #4653 filter verdict ({@link MergeSessionView.checksSkipped}). In-memory only; a
+   *  restart restarts the clock. */
+  private checksNoneSince = new Map<
+    string,
+    { head: string; base: string; since: number; skipped?: boolean }
+  >();
   /** Per-repo wait reasons from the latest buildState, attached to every emitted status. */
   private waiting = new Map<string, AutoMergeWait[]>();
   private now: () => number;
@@ -390,7 +396,9 @@ export class AutoMergeService {
       ...pr,
       noCiHold: pr.noCi && !cfg.mergeWithoutCi,
       stewardDefers: stewardDefers(cfg, git),
-      checksAbsent: this.checksAbsent(s.id, pr),
+      ...(await this.checksAbsentFields(s, pr, git?.baseRefName ?? s.baseBranch)),
+      criticNeedsCi:
+        cfg.claudeReviewSkipsCritic === true && git?.claudeShip?.codeReview === undefined,
       behind,
       queued: reconcile
         ? await this.reconcileQueued(s, pr, queue)
@@ -560,19 +568,52 @@ export class AutoMergeService {
   }
 
   /** Whether a CI repo's open PR has sat at `checks:"none"` on its current head for
-   *  CHECKS_ABSENT_MS while GitHub calls it `clean` (#3221). Stamps the first sighting. */
-  private checksAbsent(id: string, pr: ReturnType<typeof AutoMergeService.prFields>): boolean {
+   *  CHECKS_ABSENT_MS while GitHub calls it `clean` (#3221), and if so whether its workflow
+   *  filters provably skip it (#4653). Stamps the first sighting. */
+  private async checksAbsentFields(
+    s: Session,
+    pr: ReturnType<typeof AutoMergeService.prFields>,
+    baseBranch: string,
+  ): Promise<Pick<MergeSessionView, "checksAbsent" | "checksSkipped">> {
     if (pr.state !== "open" || pr.checks !== "none" || pr.noCi) {
-      this.checksNoneSince.delete(id);
-      return false;
+      this.checksNoneSince.delete(s.id);
+      return { checksAbsent: false, checksSkipped: false };
     }
     const head = pr.headSha ?? "";
-    let seen = this.checksNoneSince.get(id);
-    if (seen?.head !== head) {
-      seen = { head, since: this.now() };
-      this.checksNoneSince.set(id, seen);
+    let seen = this.checksNoneSince.get(s.id);
+    if (seen?.head !== head || seen.base !== baseBranch) {
+      // A retarget on the same head changes the PR's file list: re-read it.
+      if (seen && seen.base !== baseBranch) this.changedPathsCache.delete(s.id);
+      seen = { head, base: baseBranch, since: this.now() };
+      this.checksNoneSince.set(s.id, seen);
     }
-    return pr.mergeStateStatus === "clean" && this.now() - seen.since >= CHECKS_ABSENT_MS;
+    const absent = pr.mergeStateStatus === "clean" && this.now() - seen.since >= CHECKS_ABSENT_MS;
+    if (!absent) return { checksAbsent: false, checksSkipped: false };
+    seen.skipped ??= await this.checksSkipped(s, pr, baseBranch);
+    return { checksAbsent: true, checksSkipped: seen.skipped ?? false };
+  }
+
+  /** #4653: true when no workflow at the PR head commit — read from the forge, never the local
+   *  object store agents share — can run for this PR's base/head branches and changed files.
+   *  undefined (not cached, retried next pump) when the changed paths or workflows are
+   *  unreadable; false (hold) with no branch, head or forge support. */
+  private async checksSkipped(
+    s: Session,
+    pr: { number: number | null; headSha: string | null },
+    baseBranch: string,
+  ): Promise<boolean | undefined> {
+    const forge = this.deps.resolveForge(s.repoPath);
+    if (!s.branch || !pr.number || !pr.headSha || !forge?.workflowFilesAt) return false;
+    const paths = await this.changedPaths(s, pr.number, pr.headSha);
+    if (paths === null) return undefined;
+    const head = pr.headSha;
+    const ctx = { baseBranch, headBranch: s.branch, paths };
+    try {
+      return !(await prCiMayRun(() => forge.workflowFilesAt!(head), ctx));
+    } catch (err) {
+      console.warn(`[automerge] pr#${pr.number} workflow read failed; holding ${s.id}:`, err);
+      return undefined;
+    }
   }
 
   /** Drop changed-path entries for sessions no longer live, so the cache stays bounded. */

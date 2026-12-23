@@ -93,6 +93,7 @@ import type {
   ChecksState,
   CiStatus,
   EpicStructure,
+  WorkflowFile,
   ForgeConfig,
   ForgeAlertList,
   ForgeAlertsUnavailable,
@@ -4556,6 +4557,35 @@ export class GithubForge implements GitForge {
     return changedFilePaths(pages.flat());
   }
 
+  /** #4653: one GraphQL call reading the tree `<sha>:.github/workflows` with each blob's text. */
+  async workflowFilesAt(sha: string): Promise<WorkflowFile[]> {
+    if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error(`workflowFilesAt: not a commit sha: ${sha}`);
+    if (graphRateLimit.blocked()) throw new Error("graphql rate limit backoff");
+    const [owner = "", name = ""] = this.slug.split("/");
+    const query =
+      "query($owner:String!,$name:String!,$expr:String!){repository(owner:$owner,name:$name){" +
+      "object(expression:$expr){... on Tree{entries{name mode type " +
+      "object{... on Blob{text isBinary isTruncated}}}}}}}";
+    const out = await this.run([
+      "api",
+      "graphql",
+      "-f",
+      `owner=${owner}`,
+      "-f",
+      `name=${name}`,
+      "-f",
+      `expr=${sha}:.github/workflows`,
+      "-f",
+      `query=${withRateLimit(query)}`,
+    ]);
+    const json = JSON.parse(out) as {
+      data?: { repository?: { object?: { entries?: WorkflowTreeEntry[] } | null } | null };
+    };
+    const repo = json.data?.repository;
+    if (!repo) throw new Error("workflowFilesAt: repository missing from response");
+    return (repo.object?.entries ?? []).map(workflowFile);
+  }
+
   /** One GraphQL list call (#4599): `gh pr list --json files` reports up to 100 files per PR —
    *  enough for a suggestion; a bigger PR is judged on what it shows. */
   async listMergedPrs(limit: number): Promise<MergedPr[]> {
@@ -5243,4 +5273,26 @@ function parseFailedLog(out: string): { job: string; step: string; lines: string
     else groups.push({ job, step, lines: [text] });
   }
   return groups;
+}
+
+interface WorkflowTreeEntry {
+  name?: string | null;
+  mode?: number | null;
+  type?: string | null;
+  object?: { text?: string | null; isBinary?: boolean | null; isTruncated?: boolean | null } | null;
+}
+
+/** Regular-file git modes (100644 / 100755); anything else is not read as a workflow. */
+const REGULAR_FILE_MODES: ReadonlySet<number> = new Set([0o100644, 0o100755]);
+
+/** One tree entry as a {@link WorkflowFile}; text only for a regular, complete, non-binary blob. */
+function workflowFile(e: WorkflowTreeEntry): WorkflowFile {
+  const o = e.object;
+  const readable =
+    e.type === "blob" &&
+    REGULAR_FILE_MODES.has(e.mode ?? 0) &&
+    o?.isBinary === false &&
+    o.isTruncated === false &&
+    typeof o.text === "string";
+  return { path: `.github/workflows/${e.name ?? ""}`, text: readable ? o.text! : null };
 }

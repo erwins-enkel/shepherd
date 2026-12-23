@@ -820,9 +820,15 @@ parse counts as CI.
   every PR in the repo and is off by default.
 
 **CI skips this PR.** A CI repo's workflow can skip a PR through a `paths` or `branches` filter. If
-the PR's latest commit has no checks for 10 minutes and GitHub reports it mergeable, the banner
-says CI apparently doesn't run for this PR and offers **Merge without CI**. Pushing a commit that
-triggers CI clears it.
+the PR's latest commit has no checks for 10 minutes and GitHub reports it mergeable, Shepherd
+checks the workflows' filters against the PR's branches and changed files:
+
+- **No workflow can run for it.** The train merges it like a PR with green CI.
+- **A workflow could run, or Shepherd can't tell.** The banner says CI apparently doesn't run
+  for this PR and offers **Merge without CI**. Pushing a commit that triggers CI clears it.
+
+Shepherd can't tell when a filter uses pattern syntax beyond `*`, `**` and a leading `!`, when
+the PR changes 300 files or more, or when it edits a workflow file.
 
 **CI fails before it starts.** GitHub can end a workflow run as failed without creating a single
 job, for example on an internal error while starting it. No check reports it, so the PR looks

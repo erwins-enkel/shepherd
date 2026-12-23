@@ -1,4 +1,4 @@
-// #4270: the login guard and the CREATEDB path, against a REAL postgres:18 — the string tests in
+// #4270: the login guard and the CREATEDB path, against a REAL Postgres 18 (the default image) — the string tests in
 // postgres-core.test.ts can't prove what Postgres does with the generated SQL (event-trigger copy,
 // grantor rows, template permissions). Runs the scripts exactly as PostgresService feeds them
 // (`docker exec -i … psql -f -`) in a throwaway container; skipped without docker or the image.
@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   ADMIN_PGOPTIONS,
+  DEFAULT_POSTGRES_SETTINGS,
+  TRUST_PGVECTOR_SH,
   HARDEN_SQL,
   RECLAIM_SQL,
   REVOKE_PUBLIC_SQL,
@@ -26,7 +28,7 @@ import {
   sessionDb,
 } from "../src/postgres-core";
 
-const IMAGE = "postgres:18";
+const IMAGE = DEFAULT_POSTGRES_SETTINGS.image;
 const CONTAINER = `shepherd-pgtest-${randomBytes(4).toString("hex")}`;
 
 function dockerSync(args: string[], input?: string) {
@@ -167,7 +169,7 @@ let A: Sess;
 let A2: Sess;
 let B: Sess;
 
-describe.skipIf(!AVAILABLE)("login guard on a real postgres:18 (#4270)", () => {
+describe.skipIf(!AVAILABLE)("login guard on a real Postgres 18 (#4270)", () => {
   beforeAll(async () => {
     const run = dockerSync([
       "run",
@@ -184,6 +186,11 @@ describe.skipIf(!AVAILABLE)("login guard on a real postgres:18 (#4270)", () => {
     for (let i = 0; i < 120; i++) {
       if (dockerSync(["exec", CONTAINER, "pg_isready", "-h", "127.0.0.1", "-q"]).ok) break;
       await Bun.sleep(500);
+    }
+    // Every ensure runs it, so twice must be as good as once.
+    for (let i = 0; i < 2; i++) {
+      const trust = dockerSync(["exec", "-u", "root", CONTAINER, "sh", "-c", TRUST_PGVECTOR_SH]);
+      if (!trust.ok) throw new Error(`trusting pgvector failed: ${trust.err}`);
     }
     su(HARDEN_SQL);
     A = provision(REPO_A);
@@ -210,6 +217,37 @@ describe.skipIf(!AVAILABLE)("login guard on a real postgres:18 (#4270)", () => {
       "1",
     );
     expect(as("mvp_app_1", appPw, "mvp_test_1").ok).toBe(true);
+  }, 60_000);
+
+  it("pgvector: sessions install it, also in their own databases; it survives promote", () => {
+    const repo = "/repos/vector";
+    const V = provision(repo);
+    const create = "CREATE EXTENSION vector;";
+    const r = as(
+      V.db,
+      V.pw,
+      V.db,
+      `${create}\nCREATE TABLE e (id int, v vector(3));\nINSERT INTO e VALUES (1, '[1,2,3]'), (2, '[4,5,6]');\n` +
+        "CREATE INDEX ON e USING hnsw (v vector_l2_ops);\nSELECT id FROM e ORDER BY v <-> '[4,5,5]' LIMIT 1;\nCREATE DATABASE vec_test;",
+    );
+    expect(r.err).toBe("");
+    expect(r.out.trim()).toBe("2");
+    expect(as(V.db, V.pw, "vec_test", create).err).toBe("");
+
+    su(baseScript(repo));
+    su(promoteScript(repo, V.id));
+    su(promoteRestoreScript(repo, V.id));
+    const W = provision(repo);
+    expect(as(W.db, W.pw, W.db, "SELECT count(*) FROM e;").out.trim()).toBe("2");
+    expect(as(W.db, W.pw, W.db, `DROP EXTENSION vector CASCADE;\n${create}`).ok).toBe(true);
+
+    // Only pgvector is trusted.
+    const fdw = as(W.db, W.pw, W.db, "CREATE EXTENSION file_fdw;");
+    expect(fdw.ok).toBe(false);
+    expect(fdw.err).toContain("permission denied to create extension");
+    drop(V);
+    drop(W);
+    expect(dbExists("vec_test")).toBe(false);
   }, 60_000);
 
   it("repo RLS-bypass opt-in: the owner skips FORCE RLS; shared roles never keep BYPASSRLS", () => {

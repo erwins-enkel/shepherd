@@ -18,7 +18,12 @@ let settings: PostgresSettings;
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(getPostgresRepos).mockResolvedValue({ repos: [] });
-  settings = { enabled: false, port: 54318, idleMinutes: 15, image: "postgres:18" };
+  settings = {
+    enabled: false,
+    port: 54318,
+    idleMinutes: 15,
+    image: "pgvector/pgvector:pg18-trixie",
+  };
   vi.mocked(getSettings).mockImplementation(
     async () => ({ postgres: structuredClone(settings) }) as Settings,
   );

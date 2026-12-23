@@ -127,7 +127,12 @@ import { BOOTSTRAP_OFF, type BootstrapSessionPhase, type RepoBootstrap } from ".
 import type { GitState, PrFeedbackItem, WorkflowJob } from "./forge/types";
 import type { ResearchIssueReceipt } from "./forge/github";
 import { REVIEW_FEEDBACK_PRESET_BOTS, type ReviewFeedbackMode } from "./review-feedback-core";
-import { isPostgresMode, type PostgresMode } from "./postgres-core";
+import {
+  isPostgresMode,
+  POSTGRES_SETTING,
+  upgradeStockImage,
+  type PostgresMode,
+} from "./postgres-core";
 import type {
   Schedule,
   ScheduleInput,
@@ -2285,6 +2290,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     this.migrateRepoConfigColumns();
     this.migrateFirstRunMarker();
     this.migrateSandboxInherit();
+    this.migratePostgresImage();
     // On-demand Postgres leases (#4232): one per session holding a clone DB on the shared server.
     this.db.run(`CREATE TABLE IF NOT EXISTS postgres_leases (
       sessionId TEXT PRIMARY KEY, repoPath TEXT NOT NULL, db TEXT NOT NULL, role TEXT NOT NULL,
@@ -9505,6 +9511,18 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     this.db.transaction(() => {
       for (const { repoPath } of rows) this.setRepoConfig(repoPath, pinned);
       this.setSetting("sandboxInheritMigrated", "1");
+    })();
+  }
+
+  /** One-shot: installs that stored the old default Postgres image move to the one with pgvector
+   *  (a saved setting always names its image). Run-once on its own marker, so an operator who sets
+   *  `postgres:18` again keeps it. */
+  private migratePostgresImage(): void {
+    if (this.getSetting("postgresPgvectorMigrated")) return;
+    this.db.transaction(() => {
+      const upgraded = upgradeStockImage(this.getSetting(POSTGRES_SETTING));
+      if (upgraded) this.setSetting(POSTGRES_SETTING, upgraded);
+      this.setSetting("postgresPgvectorMigrated", "1");
     })();
   }
 

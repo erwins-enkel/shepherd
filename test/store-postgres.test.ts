@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_POSTGRES_SETTINGS, POSTGRES_SETTING } from "../src/postgres-core";
 import { SessionStore } from "../src/store";
 
 test("postgresMode defaults off, persists, and survives writes that omit it", () => {
@@ -78,4 +79,26 @@ test("postgresBypassRls defaults off, persists, and survives writes that omit it
   delete rest.postgresBypassRls;
   store.setRepoConfig("/r", rest);
   expect(store.postgresBypassRls("/r")).toBe(true);
+});
+
+test("the old default image is upgraded once; custom images and a later revert stay", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pg-image-"));
+  const path = join(dir, "s.db");
+  const old = { enabled: true, port: 6000, idleMinutes: 5, image: "postgres:18" };
+  /** Store `image` as an install from before the migration, reopen, return the setting. */
+  const upgrade = (image: string) => {
+    const before = new SessionStore(path);
+    before.setSetting(POSTGRES_SETTING, JSON.stringify({ ...old, image }));
+    before.setSetting("postgresPgvectorMigrated", "");
+    return JSON.parse(new SessionStore(path).getSetting(POSTGRES_SETTING)!);
+  };
+  try {
+    expect(upgrade("registry.local/pg:18")).toEqual({ ...old, image: "registry.local/pg:18" });
+    expect(upgrade("postgres:18")).toEqual({ ...old, image: DEFAULT_POSTGRES_SETTINGS.image });
+    // The operator goes back on purpose: the next boot leaves it alone.
+    new SessionStore(path).setSetting(POSTGRES_SETTING, JSON.stringify(old));
+    expect(JSON.parse(new SessionStore(path).getSetting(POSTGRES_SETTING)!)).toEqual(old);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

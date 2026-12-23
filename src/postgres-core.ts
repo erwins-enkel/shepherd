@@ -32,12 +32,17 @@ export interface PostgresSettings {
   image: string;
 }
 
+/** The stock Postgres 18 image plus pgvector. `-trixie` pins the OS base: another glibc under the
+ *  same data volume would change collations. */
 export const DEFAULT_POSTGRES_SETTINGS: PostgresSettings = {
   enabled: false,
   port: 54318,
   idleMinutes: 15,
-  image: "postgres:18",
+  image: "pgvector/pgvector:pg18-trixie",
 };
+
+/** The default image before pgvector; same major version and OS base as today's default. */
+const PRE_PGVECTOR_IMAGE = "postgres:18";
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -101,6 +106,24 @@ export function storedPostgresSettings(stored: string | null | undefined): Postg
     return { ...DEFAULT_POSTGRES_SETTINGS };
   }
 }
+
+/** The stored setting moved from the old default image to today's; null when there is nothing to
+ *  move (absent, corrupt or a custom image). */
+export function upgradeStockImage(stored: string | null): string | null {
+  const current = storedPostgresSettings(stored);
+  if (current.image !== PRE_PGVECTOR_IMAGE) return null;
+  return JSON.stringify({ ...current, image: DEFAULT_POSTGRES_SETTINGS.image });
+}
+
+/** `sh -c` script, run as root in the container: mark pgvector `trusted`, so session roles (never
+ *  superusers) can `CREATE EXTENSION vector`. Postgres reads the control file on each CREATE
+ *  EXTENSION, no restart needed. Idempotent; a no-op for an image without pgvector. */
+export const TRUST_PGVECTOR_SH = [
+  "set -e",
+  'f="$(pg_config --sharedir)/extension/vector.control"',
+  '[ -f "$f" ] || exit 0',
+  `grep -q '^trusted' "$f" || echo 'trusted = true' >> "$f"`,
+].join("\n");
 
 /** Container + volume names for one Shepherd instance. Two instances on one host (a second state
  *  dir, docs/machines.md) must never share a cluster: each one's reconcile treats session DBs it

@@ -15,7 +15,8 @@ get it.
 ## Requirements
 
 - **Docker on the Shepherd host**, reachable by the user Shepherd runs as
-  (rootless Docker works). Shepherd pulls `postgres:18` on first use.
+  (rootless Docker works). Shepherd pulls
+  `pgvector/pgvector:pg18-trixie` (Postgres 18 with pgvector) on first use.
 - A **Claude** task session, on any sandbox profile. An **Autonomous** session
   reaches the server through its sandbox's gateway (`10.0.2.2`); its firewall
   opens the Postgres port when the session starts or resumes, so after switching
@@ -28,7 +29,8 @@ get it.
    - **Port** (default `54318`) is published on `127.0.0.1` only.
    - **Idle minutes** (default 15): the server stops after this long with no
      client connections.
-   - **Image** (default `postgres:18`): keep it on one major version.
+   - **Image** (default `pgvector/pgvector:pg18-trixie`): keep it on one major
+     version.
    Changing the port or image recreates the container on the next request; the
    data volume is kept.
 2. **Pick the repos.** Under **Repos with Postgres** in the same block, type a
@@ -135,6 +137,24 @@ on the machine setting and the repo toggle above.
 When Shepherd sets `DATABASE_URL` and the `PG*` variables in the session
 environment (see above), the process environment wins over `.env`, so a project
 built to this contract keeps working unchanged.
+
+## pgvector
+
+The default image includes [pgvector](https://github.com/pgvector/pgvector). Put
+`CREATE EXTENSION IF NOT EXISTS vector` in a migration and it works in every
+session's database, and in databases your tests create. Sessions aren't
+superusers, so Shepherd marks pgvector as a trusted extension in the container.
+Other extensions follow Postgres' own rules: trusted ones such as `pgcrypto`
+work, ones that need a superuser are refused.
+
+- **CI and production** need pgvector too. In CI, give the `db` job's service
+  container a pgvector image.
+- **Installs that used the earlier default, `postgres:18`,** switch to the new
+  image once, at the next database request. The data is kept; open connections
+  drop for a few seconds. A custom image is never changed. It gets pgvector
+  support as soon as it contains the extension.
+- **Going back to `postgres:18`** is possible in the settings and stays that way,
+  but tables with `vector` columns can't be read until you switch back.
 
 ## Lifecycle
 

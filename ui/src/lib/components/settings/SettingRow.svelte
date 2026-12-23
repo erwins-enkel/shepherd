@@ -146,6 +146,7 @@
   @media (max-width: 768px) {
     .srow:not(.inline) {
       flex-direction: column;
+      flex-wrap: nowrap;
       align-items: stretch;
       gap: 8px;
     }

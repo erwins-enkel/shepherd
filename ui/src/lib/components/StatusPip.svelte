@@ -69,9 +69,7 @@
   </span>
 {:else}
   <span
-    class="pip"
-    class:pulse={status === "running"}
-    class:hollow
+    class={["pip", { pulse: status === "running", hollow }]}
     style="--c:{color}"
     role="img"
     aria-label={tip ? tipText : label}

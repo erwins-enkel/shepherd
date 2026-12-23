@@ -16,7 +16,7 @@
   const color = $derived(gaugeColor(entry.pct));
 </script>
 
-<div class="mw-gauge" class:stale={entry.stale}>
+<div class={["mw-gauge", { stale: entry.stale }]}>
   <div class="mw-head">
     <span class="mw-label">{label}</span>
     <span class="mw-pct" style="color:{color}">{entry.pct}%</span>

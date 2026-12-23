@@ -1367,7 +1367,7 @@
 
 {#snippet holdSubline()}
   {#if sublineView}
-    <div class="u-hold" class:u-stranded={sublineView.stranded}>
+    <div class={["u-hold", { "u-stranded": sublineView.stranded }]}>
       {#if "tip" in sublineView && sublineView.tip}
         <!-- An explained line sits above .unit-hit (statusTip raises it), so it must select the
              row itself: `navigates` lets a click through (touch: first tap opens the tip). -->
@@ -1402,13 +1402,17 @@
 
 {#snippet row()}
   <div
-    class="unit"
-    class:sel={selected}
-    class:jump-flash={jumpFlash}
-    class:awaits-operator={awaitsOperator}
-    class:idle={dStatus === "idle" && !session.readyToMerge}
-    class:decommissioning
-    class:link-lost={session.connection?.state === "disconnected"}
+    class={[
+      "unit",
+      {
+        sel: selected,
+        "jump-flash": jumpFlash,
+        "awaits-operator": awaitsOperator,
+        idle: dStatus === "idle" && !session.readyToMerge,
+        decommissioning,
+        "link-lost": session.connection?.state === "disconnected",
+      },
+    ]}
     data-unit-id={session.id}
     style="--rule:{session.readyToMerge ? 'var(--color-green)' : STATUS_COLOR[shownStatus]}"
   >
@@ -1616,8 +1620,7 @@
   >
     <div class="reveal" aria-hidden={offset === 0}>
       <button
-        class="decom"
-        class:armed={decom === "armed" || fullSwipe}
+        class={["decom", { armed: decom === "armed" || fullSwipe }]}
         type="button"
         tabindex={offset === 0 ? -1 : 0}
         onclick={pressDecommission}
@@ -1632,8 +1635,7 @@
       </button>
     </div>
     <div
-      class="slider"
-      class:dragging
+      class={["slider", { dragging }]}
       style="transform:translateX({offset}px)"
       use:swipeGesture={swipeCb}
     >

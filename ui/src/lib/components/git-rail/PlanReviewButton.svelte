@@ -122,8 +122,7 @@
 </script>
 
 <button
-  class="gbtn rail-action"
-  class:armed={armed === "review-plan" && !planReviewBlockedReason}
+  class={["gbtn rail-action", { armed: armed === "review-plan" && !planReviewBlockedReason }]}
   type="button"
   disabled={planReviewing}
   aria-disabled={planReviewBlockedReason ? "true" : undefined}

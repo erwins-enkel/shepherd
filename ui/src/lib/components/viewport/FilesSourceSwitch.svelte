@@ -35,8 +35,7 @@
     {#each sources as s (s.id)}
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={source === s.id}
+        class={["seg-btn", { "seg-active": source === s.id }]}
         aria-pressed={source === s.id}
         onclick={() => onswitch(s.id)}
       >

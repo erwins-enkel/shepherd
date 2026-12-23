@@ -459,7 +459,7 @@
     {#if busy}
       <div class="status" aria-live="polite">{busyMessage}</div>
     {:else if showOutcome && outcome}
-      <div class="status" class:ok={outcome.ok} class:fail={!outcome.ok} aria-live="polite">
+      <div class={["status", { ok: outcome.ok, fail: !outcome.ok }]} aria-live="polite">
         {doneMessage}
       </div>
     {:else if showReady}
@@ -481,8 +481,7 @@
       {#if primaryAction}
         <button
           type="button"
-          class="run"
-          class:downgrade={primaryAction.downgrade}
+          class={["run", { downgrade: primaryAction.downgrade }]}
           onclick={primaryAction.run}
         >
           {primaryAction.label}

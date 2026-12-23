@@ -48,7 +48,7 @@
 <!-- Conditional: the rows keep their amber-alert accents, grouped between the gauge
      and the workspace rows. -->
 {#if diagnosticsOverall !== "ok" || updateAvailable || herdrUpdateAvailable || codexUpdateAvailable || whatsNew}
-  <div class="grp" class:mobile>
+  <div class={["grp", { mobile }]}>
     {#if diagnosticsOverall !== "ok"}
       <GearRow
         {mobile}

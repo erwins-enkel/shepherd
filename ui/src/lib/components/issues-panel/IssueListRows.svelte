@@ -129,13 +129,7 @@
     <!-- The run's rail (decor): a node per epic — ▶ leads, its place when queued, a ring while
          it winds down — and a dashed line on to the next run epic. -->
     <div class="rail-row" role="presentation">
-      <span
-        class="rail"
-        class:from={rail.from}
-        class:to={rail.to}
-        class:bare={!rail.node}
-        aria-hidden="true"
-      >
+      <span class={["rail", { from: rail.from, to: rail.to, bare: !rail.node }]} aria-hidden="true">
         {#if rail.node && row.kind === "epic"}
           {const pos = $derived(queuePosition(runSummary, row.issue.number))}
           {#if epicRole(runSummary, row.issue.number) === "leading"}
@@ -184,8 +178,7 @@
     {const slot = $derived(slotHeldBy(runSummary, row.child.number))}
     {const jump = $derived(childJumpSession(row.child, sessionInfo))}
     <div
-      class="child-row"
-      class:selected={row.key === selectedKey}
+      class={["child-row", { selected: row.key === selectedKey }]}
       id={`issue-opt-${row.key}`}
       role="option"
       aria-selected={row.key === selectedKey}
@@ -233,8 +226,7 @@
       <div class="section-heading" role="presentation">{m.issuespanel_singles_heading()}</div>
     {/if}
     <div
-      class="issue-row single-row"
-      class:selected={row.key === selectedKey}
+      class={["issue-row single-row", { selected: row.key === selectedKey }]}
       id={`issue-opt-${row.key}`}
       role="option"
       aria-selected={row.key === selectedKey}

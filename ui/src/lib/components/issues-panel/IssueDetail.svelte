@@ -207,7 +207,7 @@
     {position}
   />
 
-  <div class="detail-body" class:wide class:has-flow={selection.kind === "epic" && epic}>
+  <div class={["detail-body", { wide, "has-flow": selection.kind === "epic" && epic }]}>
     {#if selection.kind === "single"}
       <div class="aside">
         <IssueTaskBox

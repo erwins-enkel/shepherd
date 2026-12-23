@@ -51,7 +51,7 @@
   {/if}
   <span class="row-label">{label}</span>
   {#if meta}
-    <span class="row-meta" class:faint={metaFaint}>{meta}</span>
+    <span class={["row-meta", { faint: metaFaint }]}>{meta}</span>
   {/if}
 {/snippet}
 

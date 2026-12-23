@@ -154,8 +154,7 @@
          native scroll; keyboard users get fit + zoom, which always frames the
          whole diagram. -->
     <div
-      class="stage"
-      class:dragging
+      class={["stage", { dragging }]}
       role="application"
       aria-label={title || m.diagram_lightbox_title()}
       bind:this={stage}

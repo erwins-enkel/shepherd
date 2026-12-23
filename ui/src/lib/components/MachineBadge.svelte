@@ -24,8 +24,7 @@
 </script>
 
 <span
-  class="machine-badge"
-  class:offline={connection?.state === "disconnected"}
+  class={["machine-badge", { offline: connection?.state === "disconnected" }]}
   style:--machine-color={color}
   role="img"
   aria-label={m.remote_runs_on({ machine: host.name })}

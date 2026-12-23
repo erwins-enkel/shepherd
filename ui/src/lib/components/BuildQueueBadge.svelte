@@ -79,7 +79,7 @@
   <span class="queue-key">{m.queuebadge_meter_label()}</span>
   {#if total <= MAX_CELLS}
     <span class="queue-cells" aria-hidden="true">
-      {#each { length: total }, i (i)}<i class:on={!drifted && i < resolved}></i>{/each}
+      {#each { length: total }, i (i)}<i class={{ on: !drifted && i < resolved }}></i>{/each}
     </span>
   {:else}
     <span class="queue-bar" aria-hidden="true"><i style="width: {drifted ? 0 : pct}%"></i></span>
@@ -93,8 +93,7 @@
   {#if !interactive}
     <!-- D4: coarse pointer — read-only readout; the queue panel opens from the detail screen. -->
     <span
-      class="queue-badge"
-      class:queue-badge--stale={drifted}
+      class={["queue-badge", { "queue-badge--stale": drifted }]}
       role="img"
       aria-label={drifted
         ? m.queuebadge_stale_aria({ total })

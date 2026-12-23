@@ -582,13 +582,11 @@
 
 {#if visible}
   <div
-    class="bqp"
-    class:is-awaiting={actionable}
-    class:phone
+    class={["bqp", { "is-awaiting": actionable, phone }]}
     role="region"
     aria-label={m.buildqueue_panel_title()}
   >
-    <div class="bqp-banner" class:collapsed>
+    <div class={["bqp-banner", { collapsed }]}>
       <button
         type="button"
         class="bqp-head bqp-collapse-toggle"
@@ -639,7 +637,7 @@
       {/if}
     </div>
 
-    <div class="bqp-content" id={contentId} class:collapsed>
+    <div class={["bqp-content", { collapsed }]} id={contentId}>
       {#if steps.length === 0}
         <p class="bqp-empty">{m.buildqueue_empty()}</p>
       {:else if !approved}

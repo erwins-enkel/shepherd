@@ -35,9 +35,7 @@
       {#each issues as issue, i (issue.number)}
         {const epic = $derived(epicParents.has(issue.number))}
         <li
-          class="ism-row"
-          class:active={i === activeIndex}
-          class:epic
+          class={["ism-row", { active: i === activeIndex, epic }]}
           role="option"
           aria-selected={i === activeIndex}
           aria-disabled={epic || undefined}

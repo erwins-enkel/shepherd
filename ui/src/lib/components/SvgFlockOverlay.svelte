@@ -83,8 +83,7 @@
 </script>
 
 <div
-  class="flock {placement}"
-  class:reduced={reducedMotion}
+  class={[["flock ", placement].join(""), { reduced: reducedMotion }]}
   data-flock={placement}
   data-reduced={reducedMotion ? "true" : "false"}
   aria-hidden="true"
@@ -106,8 +105,10 @@
 
     {#each actors as actor (actor.id)}
       <svg
-        class="actor {actor.depth} {actor.type}"
-        class:slate={actor.tone === "slate"}
+        class={[
+          ["actor ", actor.depth, " ", actor.type].join(""),
+          { slate: actor.tone === "slate" },
+        ]}
         data-flock-actor={actor.type}
         data-facing={facing(actor)}
         viewBox="0 0 {VIEWBOX[actor.type].w} {VIEWBOX[actor.type].h}"

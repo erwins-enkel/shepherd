@@ -119,8 +119,7 @@
 <div
   bind:this={el}
   use:portal
-  class="pg-menu"
-  class:editing
+  class={["pg-menu", { editing }]}
   role={editing ? "dialog" : "menu"}
   tabindex="-1"
   aria-label={m.plangate_menu_label()}

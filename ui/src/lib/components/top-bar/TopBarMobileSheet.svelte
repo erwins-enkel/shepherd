@@ -225,8 +225,7 @@
        gives focus-trap + Esc→closeMenu + focus-restore. Children are plain buttons/links,
        NOT role="menuitem" (that role is invalid inside a dialog). -->
   <div
-    class="gear-sheet"
-    class:settling
+    class={["gear-sheet", { settling }]}
     role="dialog"
     aria-modal="true"
     aria-label={m.topbar_sheet_title()}
@@ -388,8 +387,7 @@
           {#each QUICK_THEMES as t (t.pref)}
             <button
               type="button"
-              class="t-opt"
-              class:on={theme.resolved === t.pref}
+              class={["t-opt", { on: theme.resolved === t.pref }]}
               aria-pressed={theme.resolved === t.pref}
               aria-label={m.actionbar_theme_option({ label: t.label() })}
               onclick={() => theme.setPref(t.pref)}
@@ -400,8 +398,7 @@
         </div>
         <button
           type="button"
-          class="contrast-toggle"
-          class:on={theme.contrast}
+          class={["contrast-toggle", { on: theme.contrast }]}
           aria-pressed={theme.contrast}
           aria-label={m.actionbar_contrast_toggle()}
           onclick={() => theme.toggleContrast()}

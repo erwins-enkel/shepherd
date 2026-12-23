@@ -137,7 +137,7 @@
   }
 </script>
 
-<div class="group" class:engine-flash={engineFlash}>
+<div class={["group", { "engine-flash": engineFlash }]}>
   <span class="group-label">
     {m.newtask_group_engine()}{#if shaping}<span class="engine-shaping">
         <span class="live-dot" aria-hidden="true"></span>{m.newtask_engine_shaping()}

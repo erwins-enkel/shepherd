@@ -75,7 +75,7 @@
     <button class="close" onclick={() => onclose()} aria-label={m.common_close()}>✕</button>
 
     <p class="eyebrow">{m.fable_arrival_eyebrow()}</p>
-    <div class="wordmark" class:still={reduceMotion}>
+    <div class={["wordmark", { still: reduceMotion }]}>
       <span class="brand">Fable 5</span>
     </div>
     <h2 class="headline">{m.fable_arrival_title()}</h2>

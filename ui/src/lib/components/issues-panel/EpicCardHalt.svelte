@@ -57,7 +57,7 @@
         </span>
       </p>
     {:else if view}
-      <div class="lines" class:held={view.kind === "halted"} data-epic-card-halt={view.kind}>
+      <div class={["lines", { held: view.kind === "halted" }]} data-epic-card-halt={view.kind}>
         {#each view.lines as line, i (i)}
           <p class="line">
             <span class={["hc-chip", !line.pointer && "hc-own"]} data-scope={line.scope}>

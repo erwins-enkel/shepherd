@@ -148,8 +148,7 @@
 </script>
 
 <div
-  class="time-pop"
-  class:has-pulse={!!explanation}
+  class={["time-pop", { "has-pulse": !!explanation }]}
   role="tooltip"
   style:left="{left}px"
   style:top={placeAbove ? "auto" : `${anchorRect.bottom + 4}px`}

@@ -128,12 +128,11 @@
   });
 </script>
 
-<section class="shape" class:ready={status === "ready"} aria-label={m.shape_heading()}>
+<section class={["shape", { ready: status === "ready" }]} aria-label={m.shape_heading()}>
   <div class="shape-head">
     {#if status !== "error"}
       <svg
-        class="shape-glyph"
-        class:turning={status === "running"}
+        class={["shape-glyph", { turning: status === "running" }]}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -173,7 +172,9 @@
       </span>
     {/if}
     {#if status === "running"}
-      <span class="shape-clock" class:closing={wait === "closing"} aria-hidden="true">{clock}</span>
+      <span class={["shape-clock", { closing: wait === "closing" }]} aria-hidden="true">
+        {clock}
+      </span>
     {/if}
     <button type="button" class="shape-dismiss" onclick={ondismiss}>
       {status === "running" ? m.common_cancel() : m.shape_discard()}
@@ -182,7 +183,7 @@
 
   {#if status === "running"}
     <div class="shape-bar" aria-hidden="true"></div>
-    <p class="shape-status" class:closing={wait === "closing"} role="status">{waitCopy}</p>
+    <p class={["shape-status", { closing: wait === "closing" }]} role="status">{waitCopy}</p>
     {#if wait === "closing"}
       <div class="shape-actions">
         <button type="button" class="gbtn" onclick={onstartplain}>{m.shape_start_plain()}</button>
@@ -241,8 +242,7 @@
       <div class="shape-verdict">
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <span
-          class="shape-verdict-style"
-          class:prescribing={style === "prescribing"}
+          class={["shape-verdict-style", { prescribing: style === "prescribing" }]}
           tabindex="0"
           use:statusTip={{ text: verdictTip, still: true }}
         >

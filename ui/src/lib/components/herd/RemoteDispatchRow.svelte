@@ -72,10 +72,14 @@
 >
   <MachineBadge host={dispatch.host} />
   <span
-    class="dispatch-state"
-    class:canceling={dispatch.state === "canceling"}
-    class:held={dispatch.state === "held"}
-    class:blocked={isBlocked(dispatch)}
+    class={[
+      "dispatch-state",
+      {
+        canceling: dispatch.state === "canceling",
+        held: dispatch.state === "held",
+        blocked: isBlocked(dispatch),
+      },
+    ]}
     use:statusTip={{ text: remoteDispatchExplanation(dispatch), wide: true }}
   >
     {label}

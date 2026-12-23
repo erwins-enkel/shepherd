@@ -583,7 +583,7 @@
       </div>
     </div>
     {#if chipLabel}
-      <span class="state-chip {chipTone}" class:pulse={chip.kind === "reviewing"}>
+      <span class={[["state-chip ", chipTone].join(""), { pulse: chip.kind === "reviewing" }]}>
         <span class="dot" aria-hidden="true"></span>{chipLabel}
       </span>
     {/if}

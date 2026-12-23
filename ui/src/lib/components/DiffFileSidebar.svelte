@@ -40,8 +40,7 @@
       <li>
         <button
           type="button"
-          class="row"
-          class:active={file.path === activePath}
+          class={["row", { active: file.path === activePath }]}
           aria-current={file.path === activePath ? "true" : undefined}
           title={label(file)}
           onclick={() => onselect(file.path)}

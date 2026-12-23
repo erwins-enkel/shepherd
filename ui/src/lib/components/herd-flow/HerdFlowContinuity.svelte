@@ -47,8 +47,7 @@
 </script>
 
 <div
-  class="cont"
-  class:shelf={showShelved}
+  class={["cont", { shelf: showShelved }]}
   style:--stations={stations.length}
   role="region"
   aria-label={m.herdflow_layout_continuity()}

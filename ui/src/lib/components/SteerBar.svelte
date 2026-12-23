@@ -212,8 +212,7 @@
        emoji collapse to emoji-only (label stays in title/aria); the rest keep their
        label and the bar's horizontal scroll remains the final fallback. -->
   <div
-    class="steer-bar"
-    class:show-labels={showLabels}
+    class={["steer-bar", { "show-labels": showLabels }]}
     role="toolbar"
     aria-label={m.steerbar_toolbar_aria()}
     use:fitLabels
@@ -235,8 +234,7 @@
     {#each chips as s (s.id)}
       <button
         type="button"
-        class="chip"
-        class:has-emoji={!!s.emoji}
+        class={["chip", { "has-emoji": !!s.emoji }]}
         title={s.text}
         aria-label={m.steerbar_send_aria({ label: s.label })}
         oncontextmenu={(e) => openMenu(e, s)}

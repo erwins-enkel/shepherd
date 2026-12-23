@@ -50,7 +50,7 @@
       {:else}
         <ul class="tiles">
           {#each tiles as tile, i (i)}
-            <li class="tile" class:warn={tile.tone === "warn"}>
+            <li class={["tile", { warn: tile.tone === "warn" }]}>
               <span class="tile-label"><GlossaryText text={tile.label} /></span>
               <span class="tile-value">{tile.value}</span>
               {#if tile.sub || tile.confidence}
@@ -59,7 +59,7 @@
                   {#if tile.confidence}
                     <span class="meter" aria-hidden="true">
                       {#each [0, 1, 2] as k (k)}
-                        <span class="cell" class:on={k < tile.confidence.rung}></span>
+                        <span class={["cell", { on: k < tile.confidence.rung }]}></span>
                       {/each}
                     </span>
                     <span>{tile.confidence.text}</span>

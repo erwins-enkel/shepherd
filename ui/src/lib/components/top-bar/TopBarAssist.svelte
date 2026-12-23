@@ -57,10 +57,7 @@
 <button
   id="topbar-assist"
   type="button"
-  class="assist"
-  class:compact
-  class:phone={mobile}
-  class:on={open}
+  class={["assist", { compact, phone: mobile, on: open }]}
   aria-pressed={open}
   aria-label={aria}
   aria-keyshortcuts={ariaShortcut}

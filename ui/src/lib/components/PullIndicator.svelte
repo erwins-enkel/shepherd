@@ -18,8 +18,7 @@
 
 {#if distance > 0}
   <div
-    class="pull"
-    class:ready={stage !== "idle"}
+    class={["pull", { ready: stage !== "idle" }]}
     style:transform="translate(-50%, {distance}px)"
     aria-hidden="true"
   >

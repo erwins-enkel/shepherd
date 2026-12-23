@@ -152,8 +152,7 @@
       <div class="seg-row" role="group" aria-label={m.diff_view_label()}>
         <button
           type="button"
-          class="seg-btn"
-          class:seg-active={diffView.pref === "split"}
+          class={["seg-btn", { "seg-active": diffView.pref === "split" }]}
           aria-pressed={diffView.pref === "split"}
           onclick={() => diffView.set("split")}
         >
@@ -161,8 +160,7 @@
         </button>
         <button
           type="button"
-          class="seg-btn"
-          class:seg-active={diffView.pref === "unified"}
+          class={["seg-btn", { "seg-active": diffView.pref === "unified" }]}
           aria-pressed={diffView.pref === "unified"}
           onclick={() => diffView.set("unified")}
         >

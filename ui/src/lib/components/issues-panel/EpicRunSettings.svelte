@@ -125,7 +125,7 @@
 </script>
 
 <div class="run-settings" aria-label={m.epic_provider_settings_label()}>
-  <label class="mini-field" class:halts={halts.cli} data-field="cli">
+  <label class={["mini-field", { halts: halts.cli }]} data-field="cli">
     <span class="micro">{m.epic_provider_label()}</span>
     <select value={epicProvider ?? "inherit"} onchange={onProviderChange}>
       <option value="inherit">{m.epic_provider_inherit()}</option>
@@ -158,7 +158,7 @@
     </label>
   {/if}
 
-  <label class="mini-field" class:halts={halts.sandbox} data-field="sandbox">
+  <label class={["mini-field", { halts: halts.sandbox }]} data-field="sandbox">
     <span class="micro">{m.epic_sandbox_label()}</span>
     <select
       value={repoConfig.sandboxProfileFor(repoPath)}

@@ -256,7 +256,7 @@ input, select, textarea {
 
   const labelChipMarkup = `import { labelChipStyle } from "#lib/label-color.js";
 
-<span class="label-chip" class:hued={style !== null} style={style}>bug</span>
+<span class={["label-chip", { hued: style !== null }]} style={style}>bug</span>
 
 /* dark default; light theme overrides via the ancestor selector */
 .label-chip.hued {
@@ -776,11 +776,11 @@ const overview: TooltipExplanation = {
 /* recessed child surface (input wells, terminals): var(--color-inset) */`;
 
   const segCtrlMarkup = `<div class="seg-row">
-  <button class="seg-btn" class:seg-active={active === "a"} aria-pressed={active === "a"}
+  <button class={["seg-btn", { "seg-active": active === "a" }]} aria-pressed={active === "a"}
     onclick={() => active = "a"}>A</button>
-  <button class="seg-btn" class:seg-active={active === "b"} aria-pressed={active === "b"}
+  <button class={["seg-btn", { "seg-active": active === "b" }]} aria-pressed={active === "b"}
     onclick={() => active = "b"}>B</button>
-  <button class="seg-btn" class:seg-active={active === "c"} aria-pressed={active === "c"}
+  <button class={["seg-btn", { "seg-active": active === "c" }]} aria-pressed={active === "c"}
     onclick={() => active = "c"}>C</button>
 </div>
 
@@ -924,7 +924,7 @@ const overview: TooltipExplanation = {
     </div>
     <div class="ds-toggles">
       <button class="gbtn" onclick={() => theme.cycle()}>Theme: {theme.pref}</button>
-      <button class="gbtn" class:primary={theme.contrast} onclick={() => theme.toggleContrast()}>
+      <button class={["gbtn", { primary: theme.contrast }]} onclick={() => theme.toggleContrast()}>
         Contrast: {theme.contrast ? "high" : "normal"}
       </button>
     </div>

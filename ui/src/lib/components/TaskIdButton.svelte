@@ -108,9 +108,7 @@
   bind:this={btnEl}
   {id}
   type="button"
-  class="desig-btn"
-  class:desig-remote={!!session.host}
-  class:open={!!menu}
+  class={["desig-btn", { "desig-remote": !!session.host, open: !!menu }]}
   title={m.taskid_button_title({ desig: designation })}
   aria-label={m.taskid_button_title({ desig: designation })}
   aria-haspopup="menu"

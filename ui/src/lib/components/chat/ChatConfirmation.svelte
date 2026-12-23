@@ -30,7 +30,7 @@
 
 {#if ask}
   {#key `${sessionId}:${ask.toolUseId}`}
-    <div class="ac-question" class:ac-fixed-question={fixed}>
+    <div class={["ac-question", { "ac-fixed-question": fixed }]}>
       {#if rechecking}<p class="ac-hint">{m.assistant_chat_question_recheck()}</p>{/if}
       <QuestionFormBlock block={askToQuestionForm(ask)} {onanswer} />
     </div>

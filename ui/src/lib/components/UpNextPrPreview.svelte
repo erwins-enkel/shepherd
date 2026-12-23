@@ -167,8 +167,7 @@
         {:else}
           <button
             type="button"
-            class="gbtn primary"
-            class:split={hasMenu}
+            class={["gbtn primary", { split: hasMenu }]}
             aria-disabled={locked ? "true" : undefined}
             use:statusTip={{
               text: actionTip(pr, mergeFailed, syncing),
@@ -182,8 +181,7 @@
           {#if hasMenu}
             <button
               type="button"
-              class="gbtn primary unp-more"
-              class:open={menuOpen}
+              class={["gbtn primary unp-more", { open: menuOpen }]}
               aria-label={methods ? m.mergemethod_more() : m.upnext_preview_more()}
               aria-haspopup="menu"
               aria-expanded={menuOpen}

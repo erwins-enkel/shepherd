@@ -9,13 +9,12 @@
 </script>
 
 {#if toasts.items.length}
-  <div class="toasts" class:above-bar={aboveActionBar} aria-live="polite" aria-atomic="false">
+  <div class={["toasts", { "above-bar": aboveActionBar }]} aria-live="polite" aria-atomic="false">
     {#each toasts.items as t (t.id)}
       <!-- hold()/release() pause timed info auto-dismiss while hovered or focused;
            the store no-ops both for undo toasts, so attaching uniformly is safe. -->
       <div
-        class="toast"
-        class:is-undo={t.tone === "undo"}
+        class={["toast", { "is-undo": t.tone === "undo" }]}
         role={t.alert ? "alert" : "status"}
         style={t.durationMs !== undefined ? `--ms:${t.durationMs}ms` : undefined}
         onpointerenter={() => toasts.hold(t.id)}
@@ -35,7 +34,7 @@
                 <dl>
                   {#each t.detail.sections as s (s.label)}
                     <dt>{s.label}</dt>
-                    <dd class:mono={s.mono}>{s.text}</dd>
+                    <dd class={{ mono: s.mono }}>{s.text}</dd>
                   {/each}
                 </dl>
               </details>
@@ -79,7 +78,7 @@
             <!-- Keyed on armSeq so a keyed refresh recreates the node, restarting
                  the drain animation in sync with the freshly re-armed timer. -->
             {#key t.armSeq}
-              <span class="countdown" class:paused={t.held} aria-hidden="true"></span>
+              <span class={["countdown", { paused: t.held }]} aria-hidden="true"></span>
             {/key}
           {/if}
         {/if}

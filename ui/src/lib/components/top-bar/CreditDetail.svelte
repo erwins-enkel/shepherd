@@ -23,7 +23,7 @@
 </script>
 
 {#if credits}
-  <div class="credit-detail" class:stale={credits.stale}>
+  <div class={["credit-detail", { stale: credits.stale }]}>
     <div class="gp-head">
       <span class="gp-period">{m.topbar_credits_period()}</span>
       <span class="g-pct credit-amount" style="color:{creditColor}">{creditAmount}</span>

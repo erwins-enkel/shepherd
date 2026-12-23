@@ -73,9 +73,7 @@
 </script>
 
 <div
-  class="issue-row epic-row"
-  class:selected
-  class:expanded
+  class={["issue-row epic-row", { selected, expanded }]}
   data-role={role ?? undefined}
   id={optionId}
   role="option"

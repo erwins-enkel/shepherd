@@ -157,8 +157,7 @@
          raises it above the overlay; its click never reaches the row select,
          so no propagation concern. -->
     <button
-      class="row-decom"
-      class:armed={decom === "armed"}
+      class={["row-decom", { armed: decom === "armed" }]}
       type="button"
       onclick={pressDecommission}
       title={decom === "armed"
@@ -203,8 +202,10 @@
           <!-- D4: touch — a read-only marker. The preview opens from the detail screen's
                preview tab, which the card tap already reaches. -->
           <span
-            class="preview-badge preview-badge--readonly"
-            class:preview-badge--degraded={previewServeFailed}
+            class={[
+              "preview-badge preview-badge--readonly",
+              { "preview-badge--degraded": previewServeFailed },
+            ]}
             role="img"
             aria-label={previewServeFailed
               ? m.unitrow_preview_badge_degraded()
@@ -219,9 +220,10 @@
           </span>
         {:else}
           <span
-            class="preview-badge"
-            class:preview-badge--degraded={previewServeFailed}
-            class:preview-badge--busy={previewBusy}
+            class={[
+              "preview-badge",
+              { "preview-badge--degraded": previewServeFailed, "preview-badge--busy": previewBusy },
+            ]}
             role="button"
             tabindex={previewBusy ? -1 : 0}
             aria-busy={previewBusy}

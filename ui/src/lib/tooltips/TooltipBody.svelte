@@ -29,8 +29,7 @@
         <span class="tl-strip" aria-hidden="true">
           {#each strip.segments as seg, i (i)}
             <span
-              class="tl-seg tl-{seg.tone}"
-              class:tl-projected={seg.projected}
+              class={[["tl-seg tl-", seg.tone].join(""), { "tl-projected": seg.projected }]}
               style:left={pct(seg.from)}
               style:width={pct(seg.to - seg.from)}
             ></span>
@@ -52,8 +51,10 @@
           {#each strip.legend as entry, i (i)}
             <span class="tl-key">
               <span
-                class="tl-swatch tl-{entry.tone}"
-                class:tl-projected={entry.projected}
+                class={[
+                  ["tl-swatch tl-", entry.tone].join(""),
+                  { "tl-projected": entry.projected },
+                ]}
                 aria-hidden="true"
               ></span>{entry.label}
             </span>
@@ -63,7 +64,7 @@
     {/if}
     <span class="tooltip-sections">
       {#each content.sections as section, index (index)}
-        <span class="tooltip-section" class:full={section.full}>
+        <span class={["tooltip-section", { full: section.full }]}>
           <strong class="tooltip-label">{section.label}</strong>
           {#if section.text}<span>{section.text}</span>{/if}
           {#if section.rows?.length}
@@ -75,7 +76,7 @@
                   {#if row.meter}
                     <span class="tooltip-meter" aria-hidden="true">
                       {#each cells(row.meter) as on, k (k)}
-                        <span class="tooltip-meter-cell" class:on></span>
+                        <span class={["tooltip-meter-cell", { on }]}></span>
                       {/each}
                     </span>
                   {/if}

@@ -523,8 +523,7 @@
       {/if}
       {#if canReview && !mobile}
         <button
-          class="gbtn"
-          class:armed
+          class={["gbtn", { armed }]}
           type="button"
           onclick={() => doReview()}
           use:coachTarget={"manual-critic-review"}

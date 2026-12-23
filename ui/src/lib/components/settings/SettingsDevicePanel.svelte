@@ -73,8 +73,7 @@
     {#each THEMES as t (t.pref)}
       <button
         type="button"
-        class="t-opt"
-        class:on={theme.pref === t.pref}
+        class={["t-opt", { on: theme.pref === t.pref }]}
         aria-pressed={theme.pref === t.pref}
         aria-label={m.actionbar_theme_option({ label: t.label() })}
         onclick={() => theme.setPref(t.pref)}
@@ -91,8 +90,7 @@
     {#each MOTIONS as mo (mo.pref)}
       <button
         type="button"
-        class="t-opt wide"
-        class:on={theme.motion === mo.pref}
+        class={["t-opt wide", { on: theme.motion === mo.pref }]}
         aria-pressed={theme.motion === mo.pref}
         onclick={() => theme.setMotion(mo.pref)}
       >
@@ -108,8 +106,7 @@
     {#each START_TABS as st (st.pref)}
       <button
         type="button"
-        class="t-opt wide"
-        class:on={sessionStartTab.pref === st.pref}
+        class={["t-opt wide", { on: sessionStartTab.pref === st.pref }]}
         aria-pressed={sessionStartTab.pref === st.pref}
         onclick={() => sessionStartTab.set(st.pref)}
       >
@@ -128,7 +125,7 @@
     aria-checked={theme.contrast}
     onclick={() => theme.toggleContrast()}
   >
-    <span class="track" class:on={theme.contrast}><span class="knob"></span></span>
+    <span class={["track", { on: theme.contrast }]}><span class="knob"></span></span>
     <span class="state">
       {theme.contrast ? m.settings_contrast_on() : m.settings_contrast_off()}
     </span>
@@ -144,7 +141,7 @@
     aria-checked={theme.colorblind}
     onclick={() => theme.toggleColorblind()}
   >
-    <span class="track" class:on={theme.colorblind}><span class="knob"></span></span>
+    <span class={["track", { on: theme.colorblind }]}><span class="knob"></span></span>
     <span class="state">
       {theme.colorblind ? m.settings_colorblind_on() : m.settings_colorblind_off()}
     </span>
@@ -160,7 +157,7 @@
     aria-checked={tabTicker.enabled}
     onclick={() => tabTicker.toggle()}
   >
-    <span class="track" class:on={tabTicker.enabled}><span class="knob"></span></span>
+    <span class={["track", { on: tabTicker.enabled }]}><span class="knob"></span></span>
     <span class="state">
       {tabTicker.enabled ? m.settings_tab_ticker_on() : m.settings_tab_ticker_off()}
     </span>
@@ -176,7 +173,7 @@
     aria-checked={issueRef.shown}
     onclick={() => issueRef.toggle()}
   >
-    <span class="track" class:on={issueRef.shown}><span class="knob"></span></span>
+    <span class={["track", { on: issueRef.shown }]}><span class="knob"></span></span>
     <span class="state">
       {issueRef.shown ? m.settings_card_issue_ref_on() : m.settings_card_issue_ref_off()}
     </span>
@@ -192,7 +189,7 @@
     aria-checked={infoTips.hidden}
     onclick={() => infoTips.toggle()}
   >
-    <span class="track" class:on={infoTips.hidden}><span class="knob"></span></span>
+    <span class={["track", { on: infoTips.hidden }]}><span class="knob"></span></span>
     <span class="state">
       {infoTips.hidden ? m.settings_hide_info_tips_on() : m.settings_hide_info_tips_off()}
     </span>

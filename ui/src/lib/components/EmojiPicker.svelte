@@ -105,9 +105,7 @@
         bind:this={cells[i]}
         id={`ep-cell-${i}`}
         type="button"
-        class="ep-cell"
-        class:on={e.char === value}
-        class:active={i === active}
+        class={["ep-cell", { on: e.char === value, active: i === active }]}
         role="option"
         aria-selected={i === active}
         tabindex={-1}
@@ -121,8 +119,7 @@
   <div class="ep-foot">
     <input
       bind:value={custom}
-      class="ep-custom"
-      class:bad={custom.length > 0 && !customOk}
+      class={["ep-custom", { bad: custom.length > 0 && !customOk }]}
       placeholder={m.emojipicker_custom()}
       aria-label={m.emojipicker_custom()}
       type="text"

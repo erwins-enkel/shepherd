@@ -94,8 +94,7 @@
 
 {#snippet backlogBtn()}
   <button
-    class="btn backlog"
-    class:tip={!mobile}
+    class={["btn backlog", { tip: !mobile }]}
     type="button"
     onclick={onbacklog}
     data-tip={!mobile ? m.actionbar_shortcut_hint({ key: "R" }) : undefined}
@@ -118,7 +117,7 @@
 {/snippet}
 
 {#if !(desktopOnly && mobile)}
-  <div class="actions" class:mobile>
+  <div class={["actions", { mobile }]}>
     <div class="rank">
       {#if showLens}
         <!-- The herd lens. Lives here rather than atop the list (D10) — it is the most-tapped
@@ -169,8 +168,7 @@
           {#each THEMES as t (t.pref)}
             <button
               type="button"
-              class="t-opt"
-              class:on={theme.resolved === t.pref}
+              class={["t-opt", { on: theme.resolved === t.pref }]}
               aria-pressed={theme.resolved === t.pref}
               title={m.actionbar_theme_option({ label: t.label() })}
               aria-label={m.actionbar_theme_option({ label: t.label() })}
@@ -182,8 +180,7 @@
         </div>
         <button
           type="button"
-          class="contrast-toggle"
-          class:on={theme.contrast}
+          class={["contrast-toggle", { on: theme.contrast }]}
           aria-pressed={theme.contrast}
           title={m.actionbar_contrast_toggle()}
           aria-label={m.actionbar_contrast_toggle()}

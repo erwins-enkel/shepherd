@@ -72,10 +72,9 @@
   );
 </script>
 
-<div class={variant === "mobile" ? "overlay-tabs" : "tab-bar"} class:has-overview={showOverview}>
+<div class={[variant === "mobile" ? "overlay-tabs" : "tab-bar", { "has-overview": showOverview }]}>
   <button
-    class="tab-btn"
-    class:active={activeTab === "issues"}
+    class={["tab-btn", { active: activeTab === "issues" }]}
     aria-keyshortcuts={variant === "desktop" ? "1" : undefined}
     type="button"
     onclick={() => onselecttab("issues")}
@@ -85,8 +84,7 @@
       : m.backlog_tab_issues()}
   </button>
   <button
-    class="tab-btn"
-    class:active={activeTab === "prs"}
+    class={["tab-btn", { active: activeTab === "prs" }]}
     aria-keyshortcuts={variant === "desktop" ? "2" : undefined}
     type="button"
     onclick={() => onselecttab("prs")}
@@ -96,10 +94,11 @@
       : m.backlog_tab_prs()}
   </button>
   <button
-    class="tab-btn"
-    class:active={activeTab === "actions"}
+    class={[
+      "tab-btn",
+      { active: activeTab === "actions", failing: actionsState.kind === "failing" },
+    ]}
     aria-keyshortcuts={variant === "desktop" ? "3" : undefined}
-    class:failing={actionsState.kind === "failing"}
     type="button"
     onclick={() => onselecttab("actions")}
   >
@@ -112,8 +111,7 @@
     {/if}
   </button>
   <button
-    class="tab-btn"
-    class:active={activeTab === "readiness"}
+    class={["tab-btn", { active: activeTab === "readiness" }]}
     aria-keyshortcuts={variant === "desktop" ? "4" : undefined}
     type="button"
     onclick={() => onselecttab("readiness")}
@@ -121,8 +119,7 @@
     {m.backlog_tab_readiness()}
   </button>
   <button
-    class="tab-btn"
-    class:active={activeTab === "automation"}
+    class={["tab-btn", { active: activeTab === "automation" }]}
     aria-keyshortcuts={variant === "desktop" ? "5" : undefined}
     type="button"
     aria-label={noPrCiHold ? m.backlog_tab_automation_no_pr_ci() : undefined}
@@ -172,7 +169,7 @@
      one branch renders, so there's a single instance + a single coach anchor. -->
 {#snippet ffButton(solo: boolean)}
   {const branch = $derived(selected?.defaultBranch)}
-  <span class="ff-sep" class:ff-btn-solo={solo} aria-hidden="true"></span>
+  <span class={["ff-sep", { "ff-btn-solo": solo }]} aria-hidden="true"></span>
   <button
     class="gbtn ff-btn"
     type="button"

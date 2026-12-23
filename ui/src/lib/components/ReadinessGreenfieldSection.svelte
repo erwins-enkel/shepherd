@@ -94,7 +94,7 @@
          words, so the meter itself stays out of the accessibility tree. -->
     <ol class="gate" aria-hidden="true">
       {#each groups.must as it (it.id)}
-        <li class:present={it.present}>
+        <li class={{ present: it.present }}>
           <span class="seg"></span>
           <span class="seg-label">{greenfieldShort(it.id)}</span>
         </li>

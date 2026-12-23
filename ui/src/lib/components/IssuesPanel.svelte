@@ -1213,7 +1213,7 @@
   });
 </script>
 
-<div class="issues-panel" class:mobile {@attach escapeKey}>
+<div class={["issues-panel", { mobile }]} {@attach escapeKey}>
   <div class="list-col">
     <div class="issues-list">
       {#if !loading && loadError && expandEpic}
@@ -1340,9 +1340,7 @@
 
   {#if showDetail}
     <div
-      class="detail-col"
-      class:overlay={mobile}
-      class:swiping={detailX > 0}
+      class={["detail-col", { overlay: mobile, swiping: detailX > 0 }]}
       {@attach mobile ? detailSwipe : undefined}
       style:transform={detailX > 0 ? `translateX(${detailX}px)` : undefined}
     >

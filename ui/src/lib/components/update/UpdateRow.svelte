@@ -67,8 +67,7 @@
     {#if due}
       <button type="button" class="who" aria-expanded={open} onclick={() => (open = !open)}>
         <svg
-          class="chev"
-          class:open
+          class={["chev", { open }]}
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"

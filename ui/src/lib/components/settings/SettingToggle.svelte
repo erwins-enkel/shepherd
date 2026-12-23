@@ -29,10 +29,10 @@
   {disabled}
   onclick={onchange}
 >
-  <span class="status" class:on={checked}>
+  <span class={["status", { on: checked }]}>
     {checked ? m.settings_usage_hold_on() : m.settings_usage_hold_off()}
   </span>
-  <span class="track" class:on={checked} aria-hidden="true"><span class="knob"></span></span>
+  <span class={["track", { on: checked }]} aria-hidden="true"><span class="knob"></span></span>
 </button>
 
 <style>

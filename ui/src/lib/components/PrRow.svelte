@@ -142,7 +142,7 @@
   }
 </script>
 
-<div class="pr-row" class:selectable>
+<div class={["pr-row", { selectable }]}>
   {#if selectable}
     <input
       type="checkbox"
@@ -201,8 +201,7 @@
         {#if hasJobs}
           <button
             type="button"
-            class="ci-toggle"
-            class:expanded
+            class={["ci-toggle", { expanded }]}
             onclick={() => (expanded = !expanded)}
             aria-expanded={expanded}
             aria-controls={jobsId}

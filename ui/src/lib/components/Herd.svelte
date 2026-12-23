@@ -1117,7 +1117,7 @@
   />
 {/snippet}
 
-<div class="panel bracket" class:flow>
+<div class={["panel bracket", { flow }]}>
   {#if flow}
     <!-- mobile flow: no visible title row (it drew an empty bordered band under the TopBar);
          the heading stays for screen readers. The lens control is NOT here — it moved
@@ -1164,7 +1164,7 @@
       reveal
     />
   {/if}
-  <div class="units" class:flow>
+  <div class={["units", { flow }]}>
     <!-- on top in every landing state, so an epic waiting on this landing never hides it -->
     {@render integratedEpics()}
     {@render succeededEpics()}

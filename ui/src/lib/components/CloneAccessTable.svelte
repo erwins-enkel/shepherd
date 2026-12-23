@@ -97,10 +97,10 @@
           {m.cloneaccess_gh_signed_in()}
         </span>
       </span>
-      <span class="ca-verdict" class:good={gh.pull} class:bad={!gh.pull}>
+      <span class={["ca-verdict", { good: gh.pull, bad: !gh.pull }]}>
         {#if gh.pull}
           <span>{@render iconCheck()}{m.cloneaccess_gh_read()}</span>
-          <span class:ca-no={!gh.push}>
+          <span class={{ "ca-no": !gh.push }}>
             {#if gh.push}{@render iconCheck()}{:else}{@render iconX()}{/if}{m.cloneaccess_gh_push()}
           </span>
         {:else}

@@ -59,8 +59,7 @@
       {/if}
       <button
         type="button"
-        class="run"
-        class:danger={!isInstall}
+        class={["run", { danger: !isInstall }]}
         onclick={() => onconfirm(confirm)}
       >
         {isInstall ? m.plugins_install_button() : m.plugins_uninstall()}

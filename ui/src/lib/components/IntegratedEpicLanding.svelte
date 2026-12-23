@@ -308,14 +308,16 @@
   }
 </script>
 
-<div class="landing" class:ready={status.tone === "ready"} class:warn={status.tone === "warn"}>
+<div class={["landing", { ready: status.tone === "ready", warn: status.tone === "warn" }]}>
   <section class="path" aria-label={m.integrated_epics_path_heading()}>
     <h4>{m.integrated_epics_path_heading()}</h4>
     <ol class="landing-path">
       {#each steps as step, i (i)}
         <li
-          class:running={step.marker === "running"}
-          class:flowing={steps[i + 1]?.marker === "running"}
+          class={{
+            running: step.marker === "running",
+            flowing: steps[i + 1]?.marker === "running",
+          }}
         >
           <span class="marker {step.marker}" aria-hidden="true">
             {step.marker === "done" ? "✓" : ""}
@@ -373,8 +375,7 @@
       {:else if status.canRepairCi}
         <!-- #2872: primary once nothing automatic is left; secondary while Shepherd still retries. -->
         <button
-          class="gbtn"
-          class:primary={status.situation === "ci-failed"}
+          class={["gbtn", { primary: status.situation === "ci-failed" }]}
           type="button"
           disabled={repairStarting}
           use:statusTip={{ text: landingCiRepairExplanation(), stopClickPropagation: false }}
@@ -400,8 +401,7 @@
         <!-- No agent repair here (rerun in flight, or a non-GitHub forge): checks are the action. -->
         <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL -->
         <a
-          class="gbtn"
-          class:primary={status.situation === "ci-failed"}
+          class={["gbtn", { primary: status.situation === "ci-failed" }]}
           href={checksHref}
           target="_blank"
           rel="noopener noreferrer"
@@ -461,8 +461,7 @@
         </button>
       {:else if fieldRemoval}
         <button
-          class="gbtn"
-          class:primary={status.situation === "landed"}
+          class={["gbtn", { primary: status.situation === "landed" }]}
           type="button"
           onclick={() => ondismiss(epic.repoPath, epic.parentIssueNumber)}
         >

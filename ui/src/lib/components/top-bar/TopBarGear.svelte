@@ -143,9 +143,7 @@
        click), and an anchored tip would overlap the popover's identity header. -->
   <button
     bind:this={gearBtn}
-    class="gear"
-    class:mobile
-    class:open={menuOpen}
+    class={["gear", { mobile, open: menuOpen }]}
     type="button"
     use:coachTarget={"gear-menu"}
     onclick={clickGear}

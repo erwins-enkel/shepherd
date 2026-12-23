@@ -24,14 +24,18 @@
 </script>
 
 {#if ordered.length > 0}
-  <span class="issue-labels" class:all>
+  <span class={["issue-labels", { all }]}>
     {#each all ? ordered : ordered.slice(0, 2) as label, index (label)}
       {const style = $derived(chipStyle(label))}
       <span
-        class="issue-label-chip"
-        class:issue-label-second={index === 1 && !all}
-        class:active={label === ACTIVE_LABEL}
-        class:hued={style !== null}
+        class={[
+          "issue-label-chip",
+          {
+            "issue-label-second": index === 1 && !all,
+            active: label === ACTIVE_LABEL,
+            hued: style !== null,
+          },
+        ]}
         {style}
         title={label === ACTIVE_LABEL ? m.issuespanel_active_label_title() : undefined}
       >

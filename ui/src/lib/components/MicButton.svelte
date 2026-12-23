@@ -73,10 +73,10 @@
   <div class={inline ? "micbtn-anchor inline" : "micbtn-anchor"}>
     <button
       type="button"
-      class={inline ? "micbtn inline" : "micbtn"}
-      class:listening={dict.listening}
-      class:transcribing={dict.transcribing}
-      class:error={dict.voiceError}
+      class={[
+        inline ? "micbtn inline" : "micbtn",
+        { listening: dict.listening, transcribing: dict.transcribing, error: dict.voiceError },
+      ]}
       disabled={dict.transcribing}
       aria-label={dict.transcribing
         ? m.micbtn_transcribing()

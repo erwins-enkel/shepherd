@@ -68,8 +68,7 @@
   {:else if placement}
     <button
       type="button"
-      class="nt-placement"
-      class:warn={busy}
+      class={["nt-placement", { warn: busy }]}
       aria-label={m.placement_runs_on({ machine, reason: placementReason(placement) })}
       use:statusTip={{ text: placementExplanation(placement, true), wide: true }}
     >

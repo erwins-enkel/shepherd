@@ -108,8 +108,7 @@
     <button
       bind:this={rowEls[ds.id]}
       type="button"
-      class="done-row"
-      class:sel={ds.id === doneSelectedId}
+      class={["done-row", { sel: ds.id === doneSelectedId }]}
       data-unit-id={ds.id}
       onclick={() => ondoneselect?.(ds.id)}
       oncontextmenu={(e) => onContextMenu(e, ds)}

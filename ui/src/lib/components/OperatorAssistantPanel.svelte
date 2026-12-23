@@ -267,8 +267,7 @@
 </script>
 
 <aside
-  class="oap"
-  class:phone={mobile}
+  class={["oap", { phone: mobile }]}
   aria-label={repo ? m.operator_assistant_repo_aria({ repo: title }) : m.operator_assistant_title()}
 >
   <header class="oap-head">
@@ -306,8 +305,7 @@
       <!-- New conversation: a glyph at rest; armed, it spells out the question it asks. -->
       <button
         type="button"
-        class="icon-btn oap-btn oap-arm"
-        class:armed={resetArmed}
+        class={["icon-btn oap-btn oap-arm", { armed: resetArmed }]}
         disabled={view !== "live"}
         aria-label={resetArmed ? m.operator_assistant_new_confirm() : m.operator_assistant_new()}
         title={resetArmed ? undefined : m.operator_assistant_new()}
@@ -330,8 +328,7 @@
         <!-- End: a stop square at rest; armed, it asks. Only a repo assistant can be ended. -->
         <button
           type="button"
-          class="icon-btn oap-btn oap-arm"
-          class:armed={endArmed}
+          class={["icon-btn oap-btn oap-arm", { armed: endArmed }]}
           disabled={pending !== null}
           aria-label={endArmed ? m.operator_assistant_end_confirm() : m.operator_assistant_end()}
           title={endArmed ? undefined : m.operator_assistant_end()}
@@ -377,8 +374,7 @@
       {#if mode}
         <button
           type="button"
-          class="badge oap-mode"
-          class:acts={mode === "acts"}
+          class={["badge oap-mode", { acts: mode === "acts" }]}
           use:statusTip={{
             text: operatorAssistantExplanation(permissions, true),
             stopClickPropagation: false,
@@ -410,7 +406,7 @@
   {#if view === "live" && session}
     <!-- Both stay mounted, stacked: the hidden one keeps its scroll, draft and live socket. -->
     <div class="oap-body">
-      <div class="oap-pane" class:off={shown !== "chat"} inert={shown !== "chat"}>
+      <div class={["oap-pane", { off: shown !== "chat" }]} inert={shown !== "chat"}>
         <AssistantChat
           bind:this={chat}
           sessionId={session.id}
@@ -432,7 +428,7 @@
           onterminal={() => show("term")}
         />
       </div>
-      <div class="oap-pane oap-term" class:off={shown !== "term"} inert={shown !== "term"}>
+      <div class={["oap-pane oap-term", { off: shown !== "term" }]} inert={shown !== "term"}>
         <!-- Hidden, it never takes the keyboard and paces its output like an unattended window. -->
         <Viewport
           bind:this={viewport}

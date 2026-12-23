@@ -384,9 +384,7 @@
       {#if dict.micVisible}
         <button
           type="button"
-          class="btn mic"
-          class:listening={dict.listening}
-          class:transcribing={dict.transcribing}
+          class={["btn mic", { listening: dict.listening, transcribing: dict.transcribing }]}
           disabled={dict.transcribing}
           aria-label={dict.transcribing
             ? m.composebar_transcribing()

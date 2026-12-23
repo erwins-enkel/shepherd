@@ -143,9 +143,10 @@
     <span class="sm-head" aria-hidden="true">{m.upnext_quickstart_menu_head()}</span>
     {#each quickStarts as chip (chip.provider)}
       <button
-        class="sm-item sm-quick"
-        class:sm-hold={chip.state === "hold"}
-        class:sm-blocked={chip.state === "blocked"}
+        class={[
+          "sm-item sm-quick",
+          { "sm-hold": chip.state === "hold", "sm-blocked": chip.state === "blocked" },
+        ]}
         type="button"
         role="menuitem"
         tabindex="-1"

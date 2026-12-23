@@ -87,7 +87,7 @@
     oncontextmenu={onContextMenu}
     use:longPress={{ onTrigger: onLongPress }}
   >
-    <span class="chev" class:collapsed aria-hidden="true">▾</span>
+    <span class={["chev", { collapsed }]} aria-hidden="true">▾</span>
     {#if repoIcon}
       <span class="repo-icon" aria-hidden="true">{repoIcon}</span>
     {/if}

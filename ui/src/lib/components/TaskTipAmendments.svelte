@@ -15,7 +15,7 @@
     <span class="dp-k">{m.tasktip_amendments()}</span>
     <span class="dp-v">
       {#each rows as a (a.id)}
-        <span class="dp-amend" class:retracted={a.retractedAt != null}>
+        <span class={["dp-amend", { retracted: a.retractedAt != null }]}>
           {#if a.retractedAt != null}<s>{a.text}</s>{:else}{a.text}{/if}
         </span>
       {/each}

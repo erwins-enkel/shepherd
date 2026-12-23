@@ -33,8 +33,7 @@
 
 {#if signal}
   <span
-    class={variant === "card" ? "badge cs-badge" : "cs-chip"}
-    class:waiting
+    class={[variant === "card" ? "badge cs-badge" : "cs-chip", { waiting }]}
     role="img"
     aria-label={label}
     use:statusTip={{ text: claudeShipExplanation(signal, deferring) }}

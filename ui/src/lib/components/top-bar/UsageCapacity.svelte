@@ -126,7 +126,7 @@
 <!-- `stale` (Claude limits staleness) dims ONLY this block — the Codex section below carries its
      own `codexUsage.stale`, so a stale Claude snapshot must not dim fresh Codex. -->
 {#if hasClaude}
-  <div class="gauge-pop-claude" class:stale>
+  <div class={["gauge-pop-claude", { stale }]}>
     {@render sectionRule(
       m.agent_provider_claude() + (stale ? m.topbar_gauge_stale_suffix() : ""),
       null,
@@ -147,7 +147,7 @@
            ModelWeekGauge untouched: it is shared with the usage dashboard and the gear menu,
            where the long "Weekly window (Fable)" label is still the right one. No limit tick:
            holding reads only the 5-hour and weekly windows. -->
-      <div class="gp-window" class:stale={entry.stale}>
+      <div class={["gp-window", { stale: entry.stale }]}>
         <UsageWindowRow
           label={modelDisplayName(entry.model)}
           pct={entry.pct}
@@ -165,7 +165,7 @@
 {/if}
 
 {#if codexUsage}
-  <div class="token-window" class:stale={codexUsage.stale}>
+  <div class={["token-window", { stale: codexUsage.stale }]}>
     {@render sectionRule(
       m.agent_provider_codex(),
       codexAge === null

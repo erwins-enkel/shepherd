@@ -354,7 +354,7 @@
   <!-- Describes the SELECTED scope. Amber only for `full`, which is the one level that warrants a
        warning; read/submit are a statement of limits, and colouring them as alarms would train the
        operator to ignore the colour. -->
-  <p class="hint" class:warn-note={scope === "full"} aria-live="polite">
+  <p class={["hint", { "warn-note": scope === "full" }]} aria-live="polite">
     {scopeHint(scope)}
     <GlossaryText text={m.settings_access_scope_fixed_note()} />
   </p>
@@ -423,13 +423,13 @@
   {:else}
     <ul class="tokens">
       {#each tokens as t (t.id)}
-        <li class="tok" class:expired={isExpired(t)}>
+        <li class={["tok", { expired: isExpired(t) }]}>
           <div class="tok-main">
             <span class="tok-name">{t.name}</span>
             <span class="tok-id">
               <code class="tok-hint">{TOKEN_PREFIX}…{t.hint}</code>
               <!-- Read-only: a token's scope is fixed at mint, so there is nothing to click. -->
-              <span class="badge scope-badge" class:full={t.scope === "full"}>
+              <span class={["badge scope-badge", { full: t.scope === "full" }]}>
                 {scopeLabel(t.scope)}
               </span>
             </span>

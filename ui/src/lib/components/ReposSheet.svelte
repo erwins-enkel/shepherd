@@ -69,8 +69,7 @@
   <div class="rs-sheet-list">
     <button
       type="button"
-      class="rs-sheet-row"
-      class:rs-sheet-row--on={showingAll}
+      class={["rs-sheet-row", { "rs-sheet-row--on": showingAll }]}
       aria-pressed={showingAll}
       onclick={clearFilter}
     >
@@ -83,8 +82,7 @@
       {const on = $derived(repoFilter.has(chip.repoPath))}
       <button
         type="button"
-        class="rs-sheet-row"
-        class:rs-sheet-row--on={on}
+        class={["rs-sheet-row", { "rs-sheet-row--on": on }]}
         aria-pressed={on}
         onclick={() => pick(chip.repoPath)}
       >

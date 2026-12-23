@@ -587,8 +587,7 @@
   }}
 >
   <div
-    class="card"
-    class:swiping={cardX > 0}
+    class={["card", { swiping: cardX > 0 }]}
     style:transform={cardX > 0 ? `translateX(${cardX}px)` : undefined}
     role="dialog"
     aria-modal="true"
@@ -634,9 +633,13 @@
         {#each g.rows as row (stableKey(row))}
           <li
             id={`cb-opt-${row.oid}`}
-            class="cb-row"
-            class:kbd-active={row.oid === activeIdx}
-            class:armed={row.kind === "command" && row.id === armedId}
+            class={[
+              "cb-row",
+              {
+                "kbd-active": row.oid === activeIdx,
+                armed: row.kind === "command" && row.id === armedId,
+              },
+            ]}
             role="option"
             aria-selected={row.oid === activeIdx}
             aria-keyshortcuts={row.oid < 10 ? `Alt+${HINT_LABELS[row.oid]}` : undefined}
@@ -770,7 +773,7 @@
 
     <!-- Live region so screen readers hear an empty result set; .filled gives it a
          footprint only when shown (mirrors RepoSelect's .rs-empty). -->
-    <div class="cb-empty" class:filled={options.length === 0} role="status" aria-live="polite">
+    <div class={["cb-empty", { filled: options.length === 0 }]} role="status" aria-live="polite">
       {options.length === 0 ? m.commandbar_no_matches() : ""}
     </div>
 

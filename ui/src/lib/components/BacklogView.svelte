@@ -463,7 +463,7 @@
   const detailSwipe = swipeBack({ onback: dismissDetail, onoffset: (px) => (detailX = px) });
 </script>
 
-<div class="backlog-view" class:mobile class:flow bind:this={rootEl}>
+<div class={["backlog-view", { mobile, flow }]} bind:this={rootEl}>
   {#if !mobile}
     <!-- desktop header: the repo switcher + recents + Fast-forward + close, replacing
          the dialog's old "REPOS" title bar and the repo sidebar (mobile keeps both). -->
@@ -546,8 +546,7 @@
     </div>
     {#if selectedPath !== null}
       <div
-        class="mobile-detail-overlay"
-        class:swiping={detailX > 0}
+        class={["mobile-detail-overlay", { swiping: detailX > 0 }]}
         role="dialog"
         aria-modal="true"
         {@attach detailSwipe}

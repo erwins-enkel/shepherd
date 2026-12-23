@@ -36,11 +36,10 @@
   let view = $state<"sessions" | "epics">("sessions");
 </script>
 
-<div class="seg-row" class:touch={touchTarget} role="group" aria-label={m.herd_done_view_label()}>
+<div class={["seg-row", { touch: touchTarget }]} role="group" aria-label={m.herd_done_view_label()}>
   <button
     type="button"
-    class="seg-btn"
-    class:seg-active={view === "sessions"}
+    class={["seg-btn", { "seg-active": view === "sessions" }]}
     aria-pressed={view === "sessions"}
     onclick={() => (view = "sessions")}
   >
@@ -48,8 +47,7 @@
   </button>
   <button
     type="button"
-    class="seg-btn"
-    class:seg-active={view === "epics"}
+    class={["seg-btn", { "seg-active": view === "epics" }]}
     aria-pressed={view === "epics"}
     onclick={() => (view = "epics")}
   >

@@ -466,8 +466,7 @@
           {:else}
             <!-- eslint-disable svelte/no-navigation-without-resolve -- server API download endpoint, not an app route -->
             <a
-              class="row file"
-              class:revealed={revealed === e.path}
+              class={["row file", { revealed: revealed === e.path }]}
               data-path={e.path}
               href={downloadUrl(e.path)}
               download={e.name}

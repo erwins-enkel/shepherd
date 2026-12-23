@@ -53,7 +53,7 @@
   <h4>{m.integrated_epics_path_heading()}</h4>
   <ol class="path">
     {#each steps as step, i (i)}
-      <li class:final={step.final}>
+      <li class={{ final: step.final }}>
         <span class="marker">
           <svg viewBox="0 0 12 12" aria-hidden="true">
             <path

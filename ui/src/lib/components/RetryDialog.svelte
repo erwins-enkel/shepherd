@@ -116,12 +116,12 @@
     </div>
 
     {#if result}
-      <div class="result" class:failed>
+      <div class={["result", { failed }]}>
         <span>{result}</span>
       </div>
     {/if}
 
-    <button class="run" class:armed type="button" disabled={!canFire} onclick={fire}>
+    <button class={["run", { armed }]} type="button" disabled={!canFire} onclick={fire}>
       {#if sending}
         {m.broadcast_sending()}
       {:else if armed}

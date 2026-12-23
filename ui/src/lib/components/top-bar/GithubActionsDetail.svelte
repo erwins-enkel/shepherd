@@ -82,7 +82,7 @@
         <ul class="repos">
           {#each account.topRepos as r, i (r.repo)}
             <li>
-              <span class="repo" class:first={i === 0}>{r.repo}</span>
+              <span class={["repo", { first: i === 0 }]}>{r.repo}</span>
               <span class="amount">{usd(r.grossUsd)}</span>
             </li>
           {/each}

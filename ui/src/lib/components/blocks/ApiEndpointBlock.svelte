@@ -24,7 +24,7 @@
   <div class="ae-header">
     <div class="ae-route">
       <span class="ae-method" style:color={methodColor}>{block.method.toUpperCase()}</span>
-      <code class="ae-path" class:ae-deprecated={block.deprecated}>{block.path}</code>
+      <code class={["ae-path", { "ae-deprecated": block.deprecated }]}>{block.path}</code>
       {#if block.deprecated}
         <span class="ae-dep-label">{m.vblock_apiendpoint_deprecated()}</span>
       {/if}

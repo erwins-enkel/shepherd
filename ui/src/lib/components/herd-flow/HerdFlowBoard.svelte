@@ -59,7 +59,7 @@
   aria-label={m.herdflow_layout_board()}
 >
   {#each heads as h (h.column)}
-    <div class="colhead" class:shelved={h.column === "shelved"} style:--hue={STAGE_HUE[h.column]}>
+    <div class={["colhead", { shelved: h.column === "shelved" }]} style:--hue={STAGE_HUE[h.column]}>
       <span class="cname">{stageLabel(h.column)}</span>
       <span class="ccount mono">{h.count}</span>
       <span class="chint">{stageHint(h.column)}</span>
@@ -75,7 +75,7 @@
       </div>
     {/if}
     {#each columns as c (c)}
-      <div class="cell" class:shelved={c === "shelved"} class:dots={!open}>
+      <div class={["cell", { shelved: c === "shelved", dots: !open }]}>
         {#each inColumn(lane.cards, c) as card (card.session.id)}
           {#if open}
             <HerdFlowCard {card} {laneMode} {now} dim={needsMe && !card.needsMe} {onopen} />

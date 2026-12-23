@@ -23,7 +23,7 @@
 {#if swatch}
   <span class="sw z-{swatch}" aria-hidden="true"></span>
 {:else}
-  <span class="zb" class:zb-mini={mini} aria-hidden="true">
+  <span class={["zb", { "zb-mini": mini }]} aria-hidden="true">
     {#each parts as p (p.k)}<span class="z z-{p.k}" style:flex-grow={p.grow}></span>{/each}
   </span>
 {/if}

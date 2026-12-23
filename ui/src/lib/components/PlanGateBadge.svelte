@@ -232,10 +232,14 @@
   {#if !interactive}
     <!-- D4: coarse pointer — read-only readout; the action lives in the detail screen. -->
     <span
-      class="pg-badge pg-{chip.kind}{pulseClass}"
-      class:pg-stalled={stalled}
-      class:pg-noticed-clamped={notice?.severity === "clamped"}
-      class:pg-noticed-failed={notice?.severity === "failed"}
+      class={[
+        ["pg-badge pg-", chip.kind, pulseClass].join(""),
+        {
+          "pg-stalled": stalled,
+          "pg-noticed-clamped": notice?.severity === "clamped",
+          "pg-noticed-failed": notice?.severity === "failed",
+        },
+      ]}
       role="img"
       aria-label={fullTitle}
       title={tip ? undefined : fullTitle}
@@ -247,10 +251,14 @@
     <button
       bind:this={btnEl}
       type="button"
-      class="pg-badge pg-{chip.kind}{pulseClass}"
-      class:pg-stalled={stalled}
-      class:pg-noticed-clamped={notice?.severity === "clamped"}
-      class:pg-noticed-failed={notice?.severity === "failed"}
+      class={[
+        ["pg-badge pg-", chip.kind, pulseClass].join(""),
+        {
+          "pg-stalled": stalled,
+          "pg-noticed-clamped": notice?.severity === "clamped",
+          "pg-noticed-failed": notice?.severity === "failed",
+        },
+      ]}
       title={fullTitle}
       use:coachTarget={"spawn-notice-badge"}
       aria-haspopup={stalled ? "menu" : undefined}

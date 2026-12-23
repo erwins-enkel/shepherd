@@ -75,9 +75,8 @@
     {#each columns as c (c)}
       <button
         type="button"
-        class="chip"
+        class={["chip", { shelved: c === "shelved" }]}
         data-col={c}
-        class:shelved={c === "shelved"}
         style:--hue={STAGE_HUE[c]}
         aria-pressed={c === active}
         onclick={() => pick(c)}
@@ -88,8 +87,7 @@
     {/each}
   </div>
   <div
-    class="list"
-    class:swiping={listX !== 0}
+    class={["list", { swiping: listX !== 0 }]}
     bind:this={listEl}
     style:transform={listX ? `translateX(${listX}px)` : undefined}
     {@attach listSwipe}
@@ -97,7 +95,7 @@
     {#each groups as g (g.lane.key)}
       <section class="group">
         {#if laneMode !== "none"}
-          <h3 class="gh" class:mono={g.lane.kind === "repo"}>{laneName(g.lane)}</h3>
+          <h3 class={["gh", { mono: g.lane.kind === "repo" }]}>{laneName(g.lane)}</h3>
         {/if}
         {#each g.cards as card (card.session.id)}
           <HerdFlowCard {card} {laneMode} {now} dim={needsMe && !card.needsMe} {onopen} />

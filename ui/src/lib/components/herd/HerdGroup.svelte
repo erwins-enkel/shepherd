@@ -126,7 +126,7 @@
 </script>
 
 {#if headClass}
-  <div class="{headClass} micro" class:collapsible class:touch={touchTarget}>
+  <div class={[[headClass, " micro"].join(""), { collapsible, touch: touchTarget }]}>
     {#if collapsible}
       <button class="group-toggle" type="button" aria-expanded={expanded} onclick={ontoggle}>
         <DisclosureChevron open={expanded} />

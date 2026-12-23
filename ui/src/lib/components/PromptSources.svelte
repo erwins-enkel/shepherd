@@ -427,8 +427,7 @@
     <div class="tabs">
       {#if allowIssues}
         <button
-          class="tab"
-          class:active={tab === "issues"}
+          class={["tab", { active: tab === "issues" }]}
           type="button"
           aria-keyshortcuts={tabShortcut}
           onclick={() => (tab = "issues")}
@@ -437,8 +436,7 @@
         </button>
       {/if}
       <button
-        class="tab"
-        class:active={tab === "commands"}
+        class={["tab", { active: tab === "commands" }]}
         type="button"
         aria-keyshortcuts={tabShortcut}
         onclick={() => (tab = "commands")}

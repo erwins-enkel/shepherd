@@ -32,7 +32,7 @@
       {#each rows as c (c.number)}
         <li>
           <div class="line">
-            <span class="mark" class:excluded={!c.integrated} aria-hidden="true">
+            <span class={["mark", { excluded: !c.integrated }]} aria-hidden="true">
               {c.integrated ? "✓" : "–"}
             </span>
             <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URLs -->

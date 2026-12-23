@@ -517,7 +517,7 @@
   {:else if note && !(sandboxHalt && blockers)}
     <!-- A sandbox halt shows its note only until the model answers (or when it can't): once
          the model reports no cause, a fix just cleared it and the drain is catching up. -->
-    <p class="note" class:alert={runState.tone === "halt"}>{note}</p>
+    <p class={["note", { alert: runState.tone === "halt" }]}>{note}</p>
   {/if}
 
   {#if activeFix}

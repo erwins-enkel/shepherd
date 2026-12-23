@@ -123,11 +123,8 @@
     <div class={["gauge-wrap", { fold }]} bind:this={gaugeWrap}>
       {#if activeCompactUsageView.mode === "limits" && activeHotGauge}
         <button
-          class="gauge gauge-btn"
-          class:stale={activeStale}
-          class:alert={overspend}
+          class={["gauge gauge-btn", { stale: activeStale, alert: overspend, held }]}
           type="button"
-          class:held
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label={withHeld(activeTouchLimitLabel)}
@@ -150,11 +147,8 @@
       {:else if activeCompactUsageView.mode === "credit" || activeCompactUsageView.mode === "tokens"}
         <!-- credits-only or codex token-only: no normal compact limit window, but usage data exists -->
         <button
-          class="gauge gauge-btn"
-          class:stale={activeStale}
-          class:alert={overspend}
+          class={["gauge gauge-btn", { stale: activeStale, alert: overspend, held }]}
           type="button"
-          class:held
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label={withHeld(
@@ -183,10 +177,8 @@
         <!-- per-model-only (e.g. Fable): the sole usage signal — collapse to its bar so the
              popover (with the full per-model breakdown) can be opened. -->
         <button
-          class="gauge gauge-btn"
-          class:stale={activeCompactUsageView.stale}
+          class={["gauge gauge-btn", { stale: activeCompactUsageView.stale, held }]}
           type="button"
-          class:held
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label={withHeld(
@@ -214,8 +206,7 @@
         </button>
       {:else if activeCompactUsageView.mode === "empty"}
         <button
-          class="gauge gauge-btn empty"
-          class:held
+          class={["gauge gauge-btn empty", { held }]}
           type="button"
           aria-haspopup="dialog"
           aria-expanded={open}
@@ -238,8 +229,7 @@
   <div class="gauges-wrap" bind:this={gaugeWrap}>
     <button
       type="button"
-      class="gauges-link gauges-toggle"
-      class:held
+      class={["gauges-link gauges-toggle", { held }]}
       aria-haspopup="dialog"
       aria-expanded={open}
       onclick={onToggle}
@@ -249,7 +239,7 @@
            gauge cluster + each gauge are <span>s (display:flex via class, blockified
            as flex items). Compact rule: percentages inline, swapped to the CR amount
            when capped or credits-only (see showCreditsInline). -->
-      <span class="gauges" class:stale={activeStale}>
+      <span class={["gauges", { stale: activeStale }]}>
         {#if compactUsageRotating}<span class="g-provider micro">{activeProviderShort}</span>{/if}
         {#if activeCompactUsageView.mode === "credit"}
           <CreditGauge {credits} {overspend} {creditFill} {creditColor} {creditAmount} />

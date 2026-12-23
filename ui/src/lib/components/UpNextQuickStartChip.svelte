@@ -50,9 +50,7 @@
 
 <button
   type="button"
-  class="qs-chip unp-chip"
-  class:hold
-  class:blocked
+  class={["qs-chip unp-chip", { hold, blocked }]}
   style:visibility={clipped ? "hidden" : undefined}
   aria-label={quickStartAria(chip)}
   aria-disabled={blocked ? "true" : undefined}

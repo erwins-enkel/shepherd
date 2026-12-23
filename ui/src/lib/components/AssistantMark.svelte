@@ -24,8 +24,7 @@
 </script>
 
 <span
-  class="am"
-  class:repo={repo !== null}
+  class={["am", { repo: repo !== null }]}
   style:--am-size="{size}px"
   style:--am-hue={repo ? repoHue(repo) : null}
   aria-hidden="true"

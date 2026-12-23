@@ -2536,9 +2536,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
   <form
     bind:this={cardEl}
-    class="card bracket"
-    class:dragging
-    class:composing
+    class={["card bracket", { dragging, composing }]}
     role="dialog"
     aria-modal="true"
     aria-label={heading}
@@ -2651,7 +2649,7 @@
             </span>
             <!-- No gate readout in a mode that has no guards — see RunSettingsGroups. -->
             {#if !modeLocked}
-              <span class="es-gate" class:on={planGate}>
+              <span class={["es-gate", { on: planGate }]}>
                 {planGate ? m.newtask_gate_on() : m.newtask_gate_off()}
               </span>
             {/if}
@@ -2709,7 +2707,7 @@
         error = null;
       }}
     />
-    <div class="composer" class:hidden={confirmStep}>
+    <div class={["composer", { hidden: confirmStep }]}>
       <div class="cbody">
         {#if held}
           <!-- Dim only. No blur: this is not a blocking backdrop (pointer-events
@@ -2968,8 +2966,7 @@
                        the clock) rather than merely disabled. -->
                   <button
                     type="button"
-                    class="tool-btn"
-                    class:shaping={shapeStatus === "running"}
+                    class={["tool-btn", { shaping: shapeStatus === "running" }]}
                     use:coachTarget={"nt-shape"}
                     aria-label={m.newtask_shape_aria()}
                     aria-busy={shapeStatus === "running"}
@@ -3205,7 +3202,7 @@
                 {agentProvider === "codex" ? m.agent_provider_codex() : m.agent_provider_claude()}
                 · {modelSummary}{#if !modeLocked}
                   ·
-                  <span class="es-gate" class:on={planGate}>
+                  <span class={["es-gate", { on: planGate }]}>
                     {planGate ? m.newtask_gate_on() : m.newtask_gate_off()}
                   </span>
                 {/if}
@@ -3520,9 +3517,10 @@
           </div>
         {:else}
           <button
-            class="run"
-            class:run-early={startsEarly === "pending"}
-            class:run-anyway={startsEarly === "unclear"}
+            class={[
+              "run",
+              { "run-early": startsEarly === "pending", "run-anyway": startsEarly === "unclear" },
+            ]}
             type="submit"
             aria-keyshortcuts={shortcutAttr("submit")}
             disabled={!readiness.canSubmit}
@@ -3730,8 +3728,7 @@
   <div class="seg-row" role="group" aria-label={m.newtask_group_mode()}>
     <button
       type="button"
-      class="seg-btn"
-      class:seg-active={mode === "code"}
+      class={["seg-btn", { "seg-active": mode === "code" }]}
       aria-pressed={mode === "code"}
       aria-keyshortcuts={shortcutAttr("mode-code")}
       onclick={() => setMode("code")}
@@ -3745,8 +3742,7 @@
     </button>
     <button
       type="button"
-      class="seg-btn"
-      class:seg-active={mode === "research"}
+      class={["seg-btn", { "seg-active": mode === "research" }]}
       aria-pressed={mode === "research"}
       use:statusTip={{ text: researchModeExplanation(), ...modeTip }}
       aria-keyshortcuts={shortcutAttr("mode-research")}
@@ -3761,8 +3757,7 @@
     </button>
     <button
       type="button"
-      class="seg-btn"
-      class:seg-active={mode === "epic"}
+      class={["seg-btn", { "seg-active": mode === "epic" }]}
       aria-pressed={mode === "epic"}
       use:statusTip={{ text: epicModeExplanation(), ...modeTip }}
       aria-keyshortcuts={shortcutAttr("mode-epic")}
@@ -3777,8 +3772,7 @@
     </button>
     <button
       type="button"
-      class="seg-btn"
-      class:seg-active={mode === "plain"}
+      class={["seg-btn", { "seg-active": mode === "plain" }]}
       aria-pressed={mode === "plain"}
       use:statusTip={{ text: plainModeExplanation(), ...modeTip }}
       aria-keyshortcuts={shortcutAttr("mode-plain")}
@@ -3793,8 +3787,7 @@
     </button>
     {#if bootstrapOffered || bootstrap}<button
         type="button"
-        class="seg-btn"
-        class:seg-active={mode === "bootstrap"}
+        class={["seg-btn", { "seg-active": mode === "bootstrap" }]}
         aria-pressed={mode === "bootstrap"}
         use:statusTip={{ text: bootstrapModeExplanation(), ...modeTip }}
         aria-keyshortcuts={shortcutAttr("mode-bootstrap")}

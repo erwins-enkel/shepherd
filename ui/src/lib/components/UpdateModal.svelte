@@ -57,8 +57,7 @@
     <SvgFlockOverlay placement="backdrop" />
   {/if}
   <div
-    class="card bracket"
-    class:fleet
+    class={["card bracket", { fleet }]}
     role="dialog"
     aria-modal="true"
     aria-label={m.updatemodal_available()}

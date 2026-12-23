@@ -62,7 +62,7 @@
   />
 {/each}
 {#if actions.length > 0}
-  <div class="repo-actions" class:touch={touchTarget}>
+  <div class={["repo-actions", { touch: touchTarget }]}>
     <span class="scope">{m.herd_repo_actions_scope()}</span>
     {#each actions as action (action.class)}
       <button type="button" class={action.class} title={action.title} onclick={action.onclick}>

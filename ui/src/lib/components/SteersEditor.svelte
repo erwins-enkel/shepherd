@@ -393,7 +393,7 @@
 <div class="editor" bind:this={rootEl}>
   <p class="hint"><HighlightText text={m.steerseditor_hint()} {query} /></p>
   {#if source}
-    <p class="source-note" class:offline={readOnly} role="status">
+    <p class={["source-note", { offline: readOnly }]} role="status">
       {readOnly
         ? m.steerseditor_source_offline({ name: source.name })
         : m.steerseditor_source_live({ name: source.name })}
@@ -421,29 +421,27 @@
     >
       {#each draft as s (s.id)}
         <div
-          class="srow"
-          class:open={openId === s.id}
+          class={["srow", { open: openId === s.id }]}
           data-steer-id={s.id}
           animate:flip={{ duration: flipDurationMs }}
         >
           <div class="rhead">
             <span
-              class="grip"
-              class:off={readOnly}
+              class={["grip", { off: readOnly }]}
               use:dragHandle
               aria-label={m.steerseditor_reorder_aria()}
               title={m.steerseditor_reorder_aria()}
             >
               ⠿
             </span>
-            <span class="etile" class:unset={!s.emoji}>{s.emoji ?? "+"}</span>
+            <span class={["etile", { unset: !s.emoji }]}>{s.emoji ?? "+"}</span>
             <button
               type="button"
               class="rtitle"
               aria-expanded={openId === s.id}
               onclick={() => toggle(s.id)}
             >
-              <span class="rname" class:empty={!s.label.trim()}>
+              <span class={["rname", { empty: !s.label.trim() }]}>
                 {s.label.trim() || m.steerseditor_label_placeholder()}
               </span>
               {#if openId !== s.id}
@@ -488,7 +486,7 @@
                     title={m.steerseditor_emoji_aria()}
                     onclick={() => (pickerFor = pickerFor === s.id ? null : s.id)}
                   >
-                    <span class="ebig" class:unset={!s.emoji}>{s.emoji ?? "+"}</span>
+                    <span class={["ebig", { unset: !s.emoji }]}>{s.emoji ?? "+"}</span>
                     <span class="ecaret" aria-hidden="true">▾</span>
                   </button>
                   {#if pickerFor === s.id}
@@ -537,14 +535,14 @@
 
               <div class="show-row">
                 <span class="flabel">{m.steerseditor_field_show_in()}</span>
-                <label class="cbx" class:on={s.inSteerBar}>
+                <label class={["cbx", { on: s.inSteerBar }]}>
                   <input type="checkbox" bind:checked={s.inSteerBar} onchange={onToggle} />
                   <span class="box" aria-hidden="true">
                     {#if s.inSteerBar}✓{/if}
                   </span>
                   <span class="cbx-txt">{m.steerseditor_placement_bar()}</span>
                 </label>
-                <label class="cbx" class:on={s.onIssues}>
+                <label class={["cbx", { on: s.onIssues }]}>
                   <input type="checkbox" bind:checked={s.onIssues} onchange={onToggle} />
                   <span class="box" aria-hidden="true">
                     {#if s.onIssues}✓{/if}

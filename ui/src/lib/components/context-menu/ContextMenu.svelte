@@ -340,8 +340,7 @@
 {#snippet menu()}
   <div
     bind:this={el}
-    class="ctx-menu"
-    class:sheet
+    class={["ctx-menu", { sheet }]}
     role="menu"
     tabindex="-1"
     aria-label={label}
@@ -352,7 +351,7 @@
     <div class="cm-head" id={headId} role="presentation">
       <div class="cm-head-line">
         <span class="cm-id">{model.head.id}</span>
-        <span class="cm-kind" class:accent={model.head.accent}>{model.head.kind}</span>
+        <span class={["cm-kind", { accent: model.head.accent }]}>{model.head.kind}</span>
         <span class="cm-state">
           <span class="cm-dot tone-{model.head.state.tone}" aria-hidden="true"></span>
           {model.head.state.label}
@@ -362,7 +361,7 @@
     </div>
     {#each groups as group (group.key)}
       <div class="cm-sep" role="separator"></div>
-      <div class="cm-group" class:danger={group.danger} role="group" aria-label={group.heading}>
+      <div class={["cm-group", { danger: group.danger }]} role="group" aria-label={group.heading}>
         {#if group.heading}
           <div class="cm-heading" aria-hidden="true">{group.heading}</div>
         {/if}
@@ -382,8 +381,7 @@
   {const isArmed = $derived(armed === item.key)}
   {const lines = $derived(item.lines ?? [])}
   <button
-    class="cm-item"
-    class:armed={isArmed}
+    class={["cm-item", { armed: isArmed }]}
     type="button"
     role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
     aria-checked={item.checked}
@@ -398,11 +396,11 @@
     {#if isArmed}
       <span class="cm-note">{m.ctxmenu_confirm_again()}</span>
     {:else if item.note}
-      <span class="cm-note" class:mono={item.noteMono}>{item.note}</span>
+      <span class={["cm-note", { mono: item.noteMono }]}>{item.note}</span>
     {/if}
   </button>
   {#each lines as line (line.key)}
-    <div class="cm-line" class:warn={line.warn} id={lineId(item, line)} role="presentation">
+    <div class={["cm-line", { warn: line.warn }]} id={lineId(item, line)} role="presentation">
       {#if line.warn}<span aria-hidden="true">⚠</span>{/if}
       {line.text}
     </div>

@@ -276,8 +276,7 @@
   {/if}
   <div
     bind:this={el}
-    class="gauge-pop"
-    class:gauge-pop-desk={variant === "desktop"}
+    class={["gauge-pop", { "gauge-pop-desk": variant === "desktop" }]}
     role="dialog"
     aria-modal={variant === "desktop"}
     aria-label={m.topbar_gauge_popover_title()}

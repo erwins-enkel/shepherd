@@ -88,8 +88,7 @@
   }}
 >
   <div
-    class="card"
-    class:scoped={scope.outside.length > 0}
+    class={["card", { scoped: scope.outside.length > 0 }]}
     role="dialog"
     aria-modal="true"
     aria-label={m.clearmerged_title()}
@@ -124,7 +123,7 @@
     {/if}
 
     {#if scope.outside.length > 0}
-      <div class="outside" class:armed>
+      <div class={["outside", { armed }]}>
         <button
           type="button"
           class="disc"

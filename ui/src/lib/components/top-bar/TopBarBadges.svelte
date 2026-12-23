@@ -188,8 +188,7 @@
      --color-line-bright for the ring. Never --color-green (hidden when ok anyway). -->
 {#if diagnosticsOverall !== "ok"}
   <button
-    class="health-pip tip"
-    class:alert={diagnosticsOverall === "error"}
+    class={["health-pip tip", { alert: diagnosticsOverall === "error" }]}
     type="button"
     onclick={() => ondiagnose?.()}
     data-tip={m.diagnostics_pip_label()}

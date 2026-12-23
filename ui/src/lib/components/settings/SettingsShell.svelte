@@ -126,7 +126,7 @@
 {#if banner}{@render banner()}{/if}
 
 <div class="body">
-  <nav class="rail" class:as-list={showList} hidden={mobile.current && !mobileList}>
+  <nav class={["rail", { "as-list": showList }]} hidden={mobile.current && !mobileList}>
     <div class="search">
       <span class="sglyph" aria-hidden="true">⌕</span>
       <input
@@ -152,9 +152,7 @@
           type="button"
           role={mobile.current ? undefined : "tab"}
           id="settings-tab-{s.id}"
-          class="item"
-          class:on={!mobile.current && active === s.id}
-          class:alert={s.alertCount > 0}
+          class={["item", { on: !mobile.current && active === s.id, alert: s.alertCount > 0 }]}
           aria-selected={mobile.current ? undefined : active === s.id}
           aria-controls={mobile.current ? undefined : `settings-panel-${s.id}`}
           tabindex={mobile.current ? undefined : active === s.id ? 0 : -1}
@@ -163,8 +161,7 @@
           onkeydown={(e) => onNavKey(e, i)}
         >
           <span
-            class="glyph"
-            class:red={s.id === "diagnose" && s.alertCount > 0}
+            class={["glyph", { red: s.id === "diagnose" && s.alertCount > 0 }]}
             aria-hidden="true"
           >
             {s.glyph}
@@ -192,7 +189,7 @@
     <div class="rfoot">
       <span class="rver">
         <span class="rver-num">v{version}</span> ·
-        <span class="rlive" class:on={live}>
+        <span class={["rlive", { on: live }]}>
           ● {live ? m.settings_live() : m.settings_offline()}
         </span>
       </span>

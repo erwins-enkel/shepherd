@@ -59,7 +59,7 @@
       <span class="mono">{card.repo}</span>
     {/if}
     {#if age}
-      <span class="age mono" class:stale={age.stale} title={age.title}>{age.age}</span>
+      <span class={["age mono", { stale: age.stale }]} title={age.title}>{age.age}</span>
     {/if}
   </span>
 </button>

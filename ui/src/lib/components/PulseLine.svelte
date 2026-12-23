@@ -120,7 +120,7 @@
     {/if}
     {#if view.note}
       <div class="p-sub">
-        <span class="p-note" class:p-pressure={view.pressure}>{view.note}</span>
+        <span class={["p-note", { "p-pressure": view.pressure }]}>{view.note}</span>
       </div>
     {/if}
   </div>

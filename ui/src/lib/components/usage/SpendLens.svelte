@@ -98,8 +98,7 @@
 
       <div class="repo-row-wrap">
         <button
-          class="repo-row"
-          class:has-cost={breakdown.dollars != null}
+          class={["repo-row", { "has-cost": breakdown.dollars != null }]}
           aria-expanded={expanded}
           onclick={() => toggleRepo(repo.repoPath)}
           type="button"
@@ -120,7 +119,7 @@
           <div class="task-list">
             {#each tasks as task (task.sessionId)}
               {const tTotal = $derived(taskTotal(task))}
-              <div class="task-row" class:has-cost={breakdown.dollars != null}>
+              <div class={["task-row", { "has-cost": breakdown.dollars != null }]}>
                 <span class="task-label">
                   <span class="task-desig">{task.desig}</span>
                   {#if task.name}

@@ -177,8 +177,7 @@
         {#if onbringback}
           <button
             type="button"
-            class="gbtn"
-            class:armed={bringBackArmed}
+            class={["gbtn", { armed: bringBackArmed }]}
             onclick={onBringBackClick}
           >
             {bringBackArmed ? m.donerecap_bringback_confirm() : m.donerecap_bringback()}

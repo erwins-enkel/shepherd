@@ -36,15 +36,14 @@
   }
 </script>
 
-<div class="sc-panel" class:up={placement === "up"} role="presentation">
+<div class={["sc-panel", { up: placement === "up" }]} role="presentation">
   {#if commands.length === 0}
     <div class="sc-empty">{m.slash_menu_empty()}</div>
   {:else}
     <ul class="sc-list" bind:this={listEl} role="listbox" aria-label={m.slash_menu_label()}>
       {#each commands as cmd, i (cmd.id ?? cmd.scope + ":" + cmd.name)}
         <li
-          class="sc-row"
-          class:active={i === activeIndex}
+          class={["sc-row", { active: i === activeIndex }]}
           role="option"
           aria-selected={i === activeIndex}
           tabindex="-1"

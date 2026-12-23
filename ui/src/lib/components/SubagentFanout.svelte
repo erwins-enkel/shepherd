@@ -72,14 +72,14 @@
       {#each rows as e (e.agentId)}
         {const live = $derived(e.endedAt == null)}
         <li>
-          <span class="dot" class:live aria-hidden="true"></span>
+          <span class={["dot", { live }]} aria-hidden="true"></span>
           {#if e.description}
             <span class="name" title={e.description}>{e.description}</span>
             <span class="type secondary">{e.agentType}</span>
           {:else}
             <span class="type">{e.agentType}</span>
           {/if}
-          <span class="status" class:live>
+          <span class={["status", { live }]}>
             {live ? m.subagent_status_live() : m.subagent_status_done()}
           </span>
           <span class="dur">{duration(e)}</span>

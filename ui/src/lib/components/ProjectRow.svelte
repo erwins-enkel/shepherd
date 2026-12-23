@@ -130,9 +130,7 @@
 {/snippet}
 
 <div
-  class="project-row"
-  class:sel={selected}
-  class:dim={hidden}
+  class={["project-row", { sel: selected, dim: hidden }]}
   role="button"
   tabindex="0"
   onclick={onselect}
@@ -157,8 +155,7 @@
       <span class="sep" aria-hidden="true">·</span>
       {#if project.prKinds}
         <span
-          class="count-item count-prs"
-          class:prom={project.prKinds.regular > 0}
+          class={["count-item count-prs", { prom: project.prKinds.regular > 0 }]}
           aria-label={m.backlog_code_prs_count({ count: project.prKinds.regular })}
         >
           {project.prKinds.regular}
@@ -181,8 +178,7 @@
         {/if}
       {:else}
         <span
-          class="count-item count-prs"
-          class:prom={(project.openPRs ?? 0) > 0}
+          class={["count-item count-prs", { prom: (project.openPRs ?? 0) > 0 }]}
           aria-label={prsLabel}
         >
           {project.openPRs ?? "—"}
@@ -192,8 +188,7 @@
     <div class="row-actions">
       {#if !hidden}
         <button
-          class="row-pin"
-          class:on={pinned}
+          class={["row-pin", { on: pinned }]}
           type="button"
           onclick={onPinClick}
           aria-pressed={pinned}

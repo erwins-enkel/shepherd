@@ -69,7 +69,7 @@
     <fieldset class="ways">
       <legend>{m.epic_autofix_legend()}</legend>
       {#each options as o (o.id)}
-        <label class="way" class:selected={o.id === selected} class:disabled={!o.enabled}>
+        <label class={["way", { selected: o.id === selected, disabled: !o.enabled }]}>
           <input
             type="radio"
             {name}
@@ -92,7 +92,7 @@
             {#if o.checks.length}
               <span class="checks">
                 {#each o.checks as chk (chk.text)}
-                  <span class:fail={!chk.ok}>
+                  <span class={{ fail: !chk.ok }}>
                     <span aria-hidden="true">{chk.ok ? "✓" : "✕"}</span>
                     {chk.text}
                   </span>

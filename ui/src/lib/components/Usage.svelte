@@ -263,8 +263,7 @@
   }}
 >
   <div
-    class="card bracket"
-    class:swiping={cardX > 0}
+    class={["card bracket", { swiping: cardX > 0 }]}
     style:transform={cardX > 0 ? `translateX(${cardX}px)` : undefined}
     role="dialog"
     aria-modal="true"
@@ -283,8 +282,7 @@
     <div class="seg-row tab-row">
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={tab === "spend"}
+        class={["seg-btn", { "seg-active": tab === "spend" }]}
         aria-pressed={tab === "spend"}
         onclick={() => (tab = "spend")}
       >
@@ -292,8 +290,7 @@
       </button>
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={tab === "overhead"}
+        class={["seg-btn", { "seg-active": tab === "overhead" }]}
         aria-pressed={tab === "overhead"}
         onclick={() => (tab = "overhead")}
       >
@@ -301,8 +298,7 @@
       </button>
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={tab === "prompt"}
+        class={["seg-btn", { "seg-active": tab === "prompt" }]}
         aria-pressed={tab === "prompt"}
         use:coachTarget={"usage-prompt-tab"}
         onclick={() => (tab = "prompt")}
@@ -311,8 +307,7 @@
       </button>
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={tab === "timeline"}
+        class={["seg-btn", { "seg-active": tab === "timeline" }]}
         aria-pressed={tab === "timeline"}
         onclick={() => (tab = "timeline")}
       >
@@ -320,8 +315,7 @@
       </button>
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={tab === "delivery"}
+        class={["seg-btn", { "seg-active": tab === "delivery" }]}
         aria-pressed={tab === "delivery"}
         use:coachTarget={"usage-delivery-tab"}
         onclick={() => (tab = "delivery")}
@@ -330,8 +324,7 @@
       </button>
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={tab === "steering"}
+        class={["seg-btn", { "seg-active": tab === "steering" }]}
         aria-pressed={tab === "steering"}
         use:coachTarget={"steering-report"}
         onclick={() => (tab = "steering")}
@@ -343,8 +336,7 @@
       </button>
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={tab === "stuck"}
+        class={["seg-btn", { "seg-active": tab === "stuck" }]}
         aria-pressed={tab === "stuck"}
         use:coachTarget={"stuck-report"}
         onclick={() => (tab = "stuck")}
@@ -353,8 +345,7 @@
       </button>
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={tab === "models"}
+        class={["seg-btn", { "seg-active": tab === "models" }]}
         aria-pressed={tab === "models"}
         onclick={() => (tab = "models")}
       >
@@ -362,8 +353,7 @@
       </button>
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={tab === "limits"}
+        class={["seg-btn", { "seg-active": tab === "limits" }]}
         aria-pressed={tab === "limits"}
         onclick={() => (tab = "limits")}
       >
@@ -371,8 +361,7 @@
       </button>
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={tab === "github"}
+        class={["seg-btn", { "seg-active": tab === "github" }]}
         aria-pressed={tab === "github"}
         onclick={() => (tab = "github")}
       >
@@ -385,8 +374,7 @@
       <div class="seg-row range-row" role="group" aria-label={m.usage_range_label()}>
         <button
           type="button"
-          class="seg-btn"
-          class:seg-active={range === "24h"}
+          class={["seg-btn", { "seg-active": range === "24h" }]}
           aria-pressed={range === "24h"}
           onclick={() => (range = "24h")}
         >
@@ -394,8 +382,7 @@
         </button>
         <button
           type="button"
-          class="seg-btn"
-          class:seg-active={range === "7d"}
+          class={["seg-btn", { "seg-active": range === "7d" }]}
           aria-pressed={range === "7d"}
           onclick={() => (range = "7d")}
         >
@@ -403,8 +390,7 @@
         </button>
         <button
           type="button"
-          class="seg-btn"
-          class:seg-active={range === "30d"}
+          class={["seg-btn", { "seg-active": range === "30d" }]}
           aria-pressed={range === "30d"}
           onclick={() => (range = "30d")}
         >
@@ -412,8 +398,7 @@
         </button>
         <button
           type="button"
-          class="seg-btn"
-          class:seg-active={range === "all"}
+          class={["seg-btn", { "seg-active": range === "all" }]}
           aria-pressed={range === "all"}
           onclick={() => (range = "all")}
         >
@@ -423,7 +408,7 @@
     {/if}
 
     {#if codexUsage && tab !== "limits" && tab !== "models"}
-      <div class="provider-strip" class:provider-stale={codexUsage.stale}>
+      <div class={["provider-strip", { "provider-stale": codexUsage.stale }]}>
         <span class="provider-name">{m.agent_provider_codex()}</span>
         <span class="provider-metric">
           <span>{m.topbar_tokens_window({ period: "5H" })}</span>

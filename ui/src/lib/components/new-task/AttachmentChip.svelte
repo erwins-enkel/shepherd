@@ -81,7 +81,7 @@
   });
 </script>
 
-<span class="chip" class:readonly={!onremove}>
+<span class={["chip", { readonly: !onremove }]}>
   {#if previewFile || previewSrc}
     <button
       bind:this={triggerEl}

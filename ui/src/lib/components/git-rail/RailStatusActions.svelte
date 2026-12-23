@@ -233,8 +233,7 @@
     <button
       bind:this={prButton}
       type="button"
-      class="status-chip info"
-      class:open={prMenuOpen}
+      class={["status-chip info", { open: prMenuOpen }]}
       title={prLabel}
       aria-label={m.prbadge_button_title({ label: prLabel })}
       aria-haspopup={reviewPopover ? "dialog" : "menu"}
@@ -246,8 +245,7 @@
   {/if}
   {#if redeployBtn}
     <button
-      class="gbtn rail-action"
-      class:armed={armed === "redeploy"}
+      class={["gbtn rail-action", { armed: armed === "redeploy" }]}
       type="button"
       disabled={busy}
       onclick={() => doRedeploy()}

@@ -109,8 +109,7 @@
     <button type="button" class="stop" onclick={stop}>{m.remote_detail_stop()}</button>
     <button
       type="button"
-      class="decom icon-btn"
-      class:armed
+      class={["decom icon-btn", { armed }]}
       onclick={archive}
       title={armed ? m.viewport_confirm_decommission() : m.remote_detail_archive()}
       aria-label={armed ? m.viewport_confirm_decommission() : m.remote_detail_archive()}

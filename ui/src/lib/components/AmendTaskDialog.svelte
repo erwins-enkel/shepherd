@@ -135,7 +135,7 @@
         <input type="checkbox" bind:checked={steer} disabled={!paneLive} />
         <span>{paneLive ? m.amend_steer_label() : m.amend_steer_offline()}</span>
       </label>
-      <span class="count" class:over={trimmed.length > MAX_CHARS}>
+      <span class={["count", { over: trimmed.length > MAX_CHARS }]}>
         {trimmed.length} / {MAX_CHARS}
       </span>
     </div>
@@ -150,7 +150,7 @@
       </div>
       <div class="list">
         {#each rows as a (a.id)}
-          <div class="item" class:retracted={a.retractedAt != null}>
+          <div class={["item", { retracted: a.retractedAt != null }]}>
             <span class="when">{fmt(a.createdAt)}</span>
             <span class="body">
               {#if a.retractedAt != null}<s>{a.text}</s>{:else}{a.text}{/if}

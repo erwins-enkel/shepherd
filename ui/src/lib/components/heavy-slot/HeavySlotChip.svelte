@@ -142,10 +142,7 @@
   <div class="hs-wrap" bind:this={wrap}>
     <button
       bind:this={btn}
-      class="hs-chip"
-      class:compact
-      class:idle
-      class:braking={model.braking}
+      class={["hs-chip", { compact, idle, braking: model.braking }]}
       type="button"
       aria-haspopup="dialog"
       aria-expanded={open}
@@ -158,8 +155,8 @@
         {#each segments as l, i (l.instanceId ?? "own")}
           {const c = $derived(chipModel(l.snapshot))}
           {#if i > 0}<span class="hs-sep">│</span>{/if}
-          <span class="hs-seg" class:hs-off={l.stale} class:hs-hot={!l.stale && c.braking}>
-            <span class="hs-dot" class:hs-own={!l.color} style:background={l.color}></span>
+          <span class={["hs-seg", { "hs-off": l.stale, "hs-hot": !l.stale && c.braking }]}>
+            <span class={["hs-dot", { "hs-own": !l.color }]} style:background={l.color}></span>
             {#if l.stale}
               {m.heavyslot_offline()}
             {:else}
@@ -177,7 +174,7 @@
       {:else if heavySlot && status}
         {#if !compact}<span class="hs-lbl">{m.heavyslot_label()}</span>{/if}
         {@render pips(heavySlot)}
-        {#if statusText}<span class:hs-ok={status.kind === "free"}>{statusText}</span>{/if}
+        {#if statusText}<span class={{ "hs-ok": status.kind === "free" }}>{statusText}</span>{/if}
         {#if model.waiting > 0}<span class="hs-sep">│</span><span>◔ {model.waiting}</span>{/if}
         {#if !compact && ram}
           <span class="hs-sep">│</span><span class="hs-sep">{m.heavyslot_ram_row()}</span>

@@ -181,13 +181,12 @@
       author={item.author ?? loader.author ?? undefined}
       createdAt={item.createdAt}
     />
-    <div class="unp-actions" class:two-line={chips.length > 0}>
+    <div class={["unp-actions", { "two-line": chips.length > 0 }]}>
       <div class="unp-line">
         <span class="unp-start" bind:this={startGroup}>
           <button
             type="button"
-            class="gbtn primary"
-            class:split={overflow}
+            class={["gbtn primary", { split: overflow }]}
             bind:this={startBtn}
             disabled={starter.starting}
             onclick={(e) => starter.request([item], e.currentTarget)}
@@ -197,8 +196,7 @@
           {#if overflow}
             <button
               type="button"
-              class="gbtn primary unp-more"
-              class:open={menuOpen}
+              class={["gbtn primary unp-more", { open: menuOpen }]}
               aria-label={m.upnext_preview_more()}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
@@ -218,7 +216,7 @@
               onfit: (n) => (chipFit = n),
             }}
           >
-            <span class="unp-fit-label" class:clipped={chipFit === 0}>
+            <span class={["unp-fit-label", { clipped: chipFit === 0 }]}>
               {m.upnext_quickstart_label()}
             </span>
             {#each chips as chip, i (chip.provider)}
@@ -255,14 +253,13 @@
       class="unp-fit unp-steers"
       use:fit={{ selector: ".unp-steer", items: issueSteers, onfit: (n) => (steerFit = n) }}
     >
-      <span class="unp-fit-label" class:clipped={steerFit === 0}>
+      <span class={["unp-fit-label", { clipped: steerFit === 0 }]}>
         {m.upnext_preview_steers_label()}
       </span>
       {#each issueSteers as s, i (s.id)}
         <button
           type="button"
-          class="gbtn unp-steer"
-          class:clipped={i >= steerFit}
+          class={["gbtn unp-steer", { clipped: i >= steerFit }]}
           aria-label={m.issuespanel_action_aria({ label: s.label })}
           disabled={starter.starting}
           use:statusTip={{
@@ -273,7 +270,7 @@
           }}
           onclick={() => startWith(s)}
         >
-          <span class="unp-steer-icon" class:glyph={!s.emoji} aria-hidden="true">
+          <span class={["unp-steer-icon", { glyph: !s.emoji }]} aria-hidden="true">
             {s.emoji || "⇥"}
           </span><span>{s.label}</span>
         </button>

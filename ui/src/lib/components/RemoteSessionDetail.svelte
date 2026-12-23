@@ -271,7 +271,7 @@
 {/snippet}
 
 <section class="remote-detail" aria-label={qualifiedDesig(session)}>
-  <header class="head" class:compact>
+  <header class={["head", { compact }]}>
     {#if onback}
       <button type="button" class="back" aria-label={m.viewport_back_aria()} onclick={onback}>
         {m.viewport_back_button()}
@@ -288,8 +288,7 @@
       {#each tabs as t (t.id)}
         <button
           type="button"
-          class="tab"
-          class:active={tab === t.id}
+          class={["tab", { active: tab === t.id }]}
           role="tab"
           id={tabId(t.id)}
           aria-selected={tab === t.id}

@@ -91,7 +91,7 @@
       <dd class="mono">{ctx.baseBranch ?? m.mergeconfirm_value_unknown()}</dd>
       {#if ctx.mergeMethod}
         <dt>{m.mergeconfirm_field_method()}</dt>
-        <dd class="mono" class:replaced>
+        <dd class={["mono", { replaced }]}>
           {ctx.mergeMethod}{#if replaced}<span class="instead">
               {m.mergeconfirm_method_instead({ method: replaced })}
             </span>{/if}
@@ -115,7 +115,7 @@
       <button bind:this={cancelEl} type="button" class="ghost" onclick={onclose}>
         {m.common_cancel()}
       </button>
-      <button type="button" class="run" class:takeover disabled={!armed} onclick={confirm}>
+      <button type="button" class={["run", { takeover }]} disabled={!armed} onclick={confirm}>
         {takeover
           ? m.mergeconfirm_confirm_takeover()
           : replaced && ctx.mergeMethod

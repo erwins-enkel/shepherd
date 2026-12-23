@@ -64,7 +64,7 @@
 
 {#if cap}
   <div class="capline-wrap" bind:this={root}>
-    <div class="capline" class:stale={cap.stale}>
+    <div class={["capline", { stale: cap.stale }]}>
       <span class="cap-code">{cap.code}</span>
       <span
         class="cap-bar"
@@ -94,7 +94,7 @@
     {#if allOpen}
       <div class="cap-pop" role="dialog" aria-label={m.newtask_capacity_all_aria()}>
         {#each rows as row (row.provider)}
-          <div class="cap-pop-provider" class:stale={row.stale}>
+          <div class={["cap-pop-provider", { stale: row.stale }]}>
             {#if row.available}
               {#each row.windows as win (win.key)}
                 {const reset = $derived(resetLabel(win.resetAt))}

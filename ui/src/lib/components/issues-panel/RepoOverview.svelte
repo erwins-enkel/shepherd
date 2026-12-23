@@ -369,7 +369,7 @@
                         {r.issue.title}
                       </span>
                       <span class="faint">
-                        <span class:desig={r.desig}>
+                        <span class={{ desig: r.desig }}>
                           {r.desig ?? m.repooverview_running_label_only()}
                         </span>{runningSuffix(r)}
                       </span>
@@ -429,8 +429,7 @@
                 {const hue = $derived(labelChipStyle(labelColors[label] ?? ""))}
                 <li>
                   <button
-                    class="label-row"
-                    class:hued={hue !== null}
+                    class={["label-row", { hued: hue !== null }]}
                     style={hue}
                     type="button"
                     aria-label={m.repooverview_label_filter({ label, count })}

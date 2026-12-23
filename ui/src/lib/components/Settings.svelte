@@ -439,8 +439,7 @@
   }}
 >
   <div
-    class="card"
-    class:swiping={cardX > 0}
+    class={["card", { swiping: cardX > 0 }]}
     role="dialog"
     aria-modal="true"
     aria-label={m.settings_title()}

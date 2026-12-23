@@ -149,8 +149,7 @@
     {#if failed}<span class="wf-err">{m.actionspanel_action_failed()}</span>{/if}
     {#if cancelable && canCancel}
       <button
-        class="act-btn"
-        class:armed={armed === "cancel"}
+        class={["act-btn", { armed: armed === "cancel" }]}
         disabled={busy}
         onclick={() => act("cancel")}
         title={m.actionspanel_cancel_title()}
@@ -159,8 +158,7 @@
       </button>
     {:else if rerunnable && canRerun}
       <button
-        class="act-btn"
-        class:armed={armed === "rerun"}
+        class={["act-btn", { armed: armed === "rerun" }]}
         disabled={busy}
         onclick={() => act("rerun")}
         title={m.actionspanel_rerun_title()}
@@ -200,7 +198,7 @@
   {#if run.workflowId}
     <div class="history">
       <button class="hist-toggle" type="button" onclick={toggleHistory} aria-expanded={histOpen}>
-        <span class="hist-caret" class:open={histOpen}>▸</span>
+        <span class={["hist-caret", { open: histOpen }]}>▸</span>
         {m.actionspanel_older_runs()}
       </button>
       {#if histOpen}

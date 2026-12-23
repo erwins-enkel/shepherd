@@ -477,8 +477,7 @@
           {#if view.tone !== "watch"}
             <button
               type="button"
-              class="rb-btn"
-              class:primary={view.tone !== "calm"}
+              class={["rb-btn", { primary: view.tone !== "calm" }]}
               disabled={pending}
               onclick={toggleHold}
               use:coachTarget={"review-hold"}

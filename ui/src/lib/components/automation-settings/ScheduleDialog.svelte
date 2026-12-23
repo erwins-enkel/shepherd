@@ -400,7 +400,7 @@
               ? m.schedules_tab_invalid({ tab: tabLabel(tab) })
               : tabLabel(tab)}
             tabindex={activeTab === tab ? 0 : -1}
-            class:invalid={tabInvalid(tab)}
+            class={{ invalid: tabInvalid(tab) }}
             onclick={() => (activeTab = tab)}
             onkeydown={(e) => tabKey(e, tab)}
           >
@@ -459,7 +459,7 @@
             {#each names as label, i (i)}
               <button
                 type="button"
-                class:chosen={!!(days & (1 << i))}
+                class={{ chosen: !!(days & (1 << i)) }}
                 aria-pressed={!!(days & (1 << i))}
                 onclick={() => toggleDay(i)}
               >

@@ -39,14 +39,14 @@
 </script>
 
 {#snippet mark(bad: boolean)}
-  <span class="g-mark" class:g-bad={bad} aria-hidden="true">{bad ? "✕" : "✓"}</span>
+  <span class={["g-mark", { "g-bad": bad }]} aria-hidden="true">{bad ? "✕" : "✓"}</span>
 {/snippet}
 
 <section>
   <div class="g-head">
     {#if ram}{@render mark(ram.short)}{/if}
     <h3>{m.heavyslot_ram_row()}</h3>
-    <span class="g-val" class:g-bad={ram?.short}>
+    <span class={["g-val", { "g-bad": ram?.short }]}>
       {ram ? m.heavyslot_ram_free({ bytes: formatBytes(ram.freeBytes) }) : "–"}
     </span>
     {#if ram}
@@ -67,7 +67,7 @@
   <div class="g-head">
     {#if psi}{@render mark(psi.over)}{/if}
     <h3>{m.heavyslot_mem_psi()}</h3>
-    <span class="g-val" class:g-bad={psi?.over}>
+    <span class={["g-val", { "g-bad": psi?.over }]}>
       {p.memFullAvg10 == null ? "–" : `${p.memFullAvg10} %`}
     </span>
     {#if psi}

@@ -97,8 +97,7 @@
   {const text = $derived(open ? command : commandLabel(command))}
   <button
     type="button"
-    class="hp-cmd"
-    class:open
+    class={["hp-cmd", { open }]}
     aria-expanded={open}
     aria-label="{open ? m.heavyslot_command_collapse() : m.heavyslot_command_expand()}: {text}"
     title={open ? undefined : command}

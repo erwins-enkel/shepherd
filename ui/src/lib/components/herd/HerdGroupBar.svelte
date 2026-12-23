@@ -33,7 +33,7 @@
 </script>
 
 {#if statusFilter != null || showSwitch}
-  <div class="group-bar" class:touch-target={touch}>
+  <div class={["group-bar", { "touch-target": touch }]}>
     {#if statusFilter != null}
       <!-- aria-label carries status + clear action; the visible "✕" glyph alone would be read
          aloud without conveying what the chip does -->
@@ -62,8 +62,7 @@
         <span class="label" aria-hidden="true">{m.herd_group_label()}</span>
         <button
           type="button"
-          class="seg"
-          class:on={layout === "stage"}
+          class={["seg", { on: layout === "stage" }]}
           aria-pressed={layout === "stage"}
           onclick={() => onlayout("stage")}
         >
@@ -71,8 +70,7 @@
         </button>
         <button
           type="button"
-          class="seg"
-          class:on={layout === "repo"}
+          class={["seg", { on: layout === "repo" }]}
           aria-pressed={layout === "repo"}
           onclick={() => onlayout("repo")}
         >

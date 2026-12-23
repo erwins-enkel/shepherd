@@ -111,10 +111,7 @@
 </script>
 
 <div
-  class="row"
-  class:ready={status.tone === "ready"}
-  class:warn={status.tone === "warn"}
-  class:working
+  class={["row", { ready: status.tone === "ready", warn: status.tone === "warn", working }]}
   role="region"
   aria-label={epic.parentTitle}
 >
@@ -131,13 +128,13 @@
     }}
   >
     <span class="identity">
-      <span class="chev" class:collapsed={!open} aria-hidden="true">▾</span><span class="num">
+      <span class={["chev", { collapsed: !open }]} aria-hidden="true">▾</span><span class="num">
         {m.integrated_epics_identity({ number: epic.parentIssueNumber })}
       </span><span class="repo" title={repoName}>{repoName}</span><span class="ago">
         {m.integrated_epics_finished_ago({ ago: formatAgo(nowMs - epic.completedAt) })}
       </span>
     </span>
-    <span class="epic-title" class:expanded={open}>{epic.parentTitle}</span>
+    <span class={["epic-title", { expanded: open }]}>{epic.parentTitle}</span>
   </button>
   <div class="chips">
     {#if status.canLand}
@@ -155,8 +152,7 @@
     {:else}
       <button
         type="button"
-        class="turn-chip"
-        class:working
+        class={["turn-chip", { working }]}
         aria-expanded={open}
         onclick={() => (open = true)}
       >
@@ -219,7 +215,7 @@
             {#each epic.children as c (c.number)}
               <li class="child">
                 <div class="child-line">
-                  <span class="child-marker" class:excluded={!c.integrated} aria-hidden="true">
+                  <span class={["child-marker", { excluded: !c.integrated }]} aria-hidden="true">
                     {c.integrated ? "✓" : "–"}
                   </span>
                   {#if c.integrated && c.prUrl}

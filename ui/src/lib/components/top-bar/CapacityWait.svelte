@@ -145,8 +145,7 @@
   )}
   <span
     id={`held-prompt-${task.id}`}
-    class="held-row-prompt"
-    class:expanded
+    class={["held-row-prompt", { expanded }]}
     use:measurePrompt={() => task}
   >
     {task.input.prompt}
@@ -250,7 +249,7 @@
   {/if}
 {/snippet}
 
-<div class="wait" class:sheet>
+<div class={["wait", { sheet }]}>
   <div class="wait-rule">
     <span class="wait-name">{m.capacity_wait_title()}</span>
     <span class="rule-line"></span>

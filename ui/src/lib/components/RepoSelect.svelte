@@ -274,7 +274,7 @@
       <span class="placeholder">{m.reposelect_placeholder()}</span>
     {/if}
     {#if keycap}{@render keycap()}{:else}
-      <span class="chevron" class:open>{open ? "▲" : "▼"}</span>
+      <span class={["chevron", { open }]}>{open ? "▲" : "▼"}</span>
     {/if}
   </button>
 
@@ -322,10 +322,10 @@
                nested emoji/sync buttons, which act on click and need no focus. -->
           <li
             id={`rs-opt-${i}`}
-            class="rs-row"
-            class:active={r.path === value}
-            class:kbd-active={i === activeIdx}
-            class:recent={row.pinned}
+            class={[
+              "rs-row",
+              { active: r.path === value, "kbd-active": i === activeIdx, recent: row.pinned },
+            ]}
             role="option"
             aria-selected={i === activeIdx}
             tabindex="-1"
@@ -380,7 +380,7 @@
            listbox so that owns only role=option rows; only the text toggles
            (reliable announce), and the .filled padding keeps the empty state at
            zero visual footprint. -->
-      <div class="rs-empty" class:filled={shown.length === 0} role="status" aria-live="polite">
+      <div class={["rs-empty", { filled: shown.length === 0 }]} role="status" aria-live="polite">
         {shown.length === 0 ? m.reposelect_no_matches() : ""}
       </div>
       {#if onclone}

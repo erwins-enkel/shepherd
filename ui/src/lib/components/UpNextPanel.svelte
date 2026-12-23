@@ -404,7 +404,7 @@
 {#if flowPreview}
   <UpNextReader {launchContext} onback={() => (upNextUi.previewKey = null)} />
 {:else}
-  <section class="upnext" class:flow aria-label={m.upnext_title()} bind:this={panelEl}>
+  <section class={["upnext", { flow }]} aria-label={m.upnext_title()} bind:this={panelEl}>
     <header class="un-head" bind:this={headEl}>
       <div class="un-head-text">
         <span class="un-title-h">{m.upnext_title()}</span>

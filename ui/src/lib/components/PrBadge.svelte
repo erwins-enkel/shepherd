@@ -204,8 +204,10 @@
     <button
       bind:this={btnEl}
       type="button"
-      class="pr-badge pr-{git!.state} as-button"
-      class:open={!!menu || !!reviewPopover}
+      class={[
+        ["pr-badge pr-", git!.state, " as-button"].join(""),
+        { open: !!menu || !!reviewPopover },
+      ]}
       title={m.prbadge_button_title({ label })}
       aria-label={m.prbadge_button_title({ label })}
       aria-haspopup={reviewPopover ? "dialog" : "menu"}

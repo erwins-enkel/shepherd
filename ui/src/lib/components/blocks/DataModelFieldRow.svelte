@@ -15,8 +15,7 @@
 </script>
 
 <tr
-  class="dm-field"
-  class:dm-field-changed={!!field.change}
+  class={["dm-field", { "dm-field-changed": !!field.change }]}
   style:color={field.change ? CHANGE_COLOR[field.change] : undefined}
 >
   <td class="dm-field-name">

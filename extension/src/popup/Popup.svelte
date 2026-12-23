@@ -426,14 +426,14 @@
 
     <fieldset class="flex flex-col gap-1 text-xs text-gray-600">
       <span>{m.popup_attach_label()}</span>
-      <label class="flex items-center gap-2" class:opacity-50={target === "issue"}>
+      <label class={["flex items-center gap-2", { "opacity-50": target === "issue" }]}>
         <input type="checkbox" bind:checked={toggles.screenshot} disabled={target === "issue"} />
         <span>{m.signal_screenshot()}</span>
       </label>
       {#if target === "issue"}
         <span class="text-gray-500">{m.popup_issue_no_screenshot()}</span>
       {/if}
-      <label class="flex items-center gap-2" class:opacity-50={gatherLocked}>
+      <label class={["flex items-center gap-2", { "opacity-50": gatherLocked }]}>
         <input
           type="checkbox"
           checked={toggles.a11y}
@@ -442,7 +442,9 @@
         />
         <span>{m.signal_a11y()}</span>
       </label>
-      <label class="flex items-center gap-2" class:opacity-50={!recorderAvailable || gatherLocked}>
+      <label
+        class={["flex items-center gap-2", { "opacity-50": !recorderAvailable || gatherLocked }]}
+      >
         <input
           type="checkbox"
           checked={toggles.console}
@@ -451,7 +453,9 @@
         />
         <span>{m.signal_console()}</span>
       </label>
-      <label class="flex items-center gap-2" class:opacity-50={!recorderAvailable || gatherLocked}>
+      <label
+        class={["flex items-center gap-2", { "opacity-50": !recorderAvailable || gatherLocked }]}
+      >
         <input
           type="checkbox"
           checked={toggles.network}

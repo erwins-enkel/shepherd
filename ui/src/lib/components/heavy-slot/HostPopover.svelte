@@ -68,7 +68,7 @@
       {const machine = $derived(lane.name ?? m.herd_machine_this())}
       <section class="hp-machine" aria-label={machine}>
         <div class="hp-lane">
-          <span class="hp-dot" class:hp-own={!lane.color} style:background={lane.color}></span>
+          <span class={["hp-dot", { "hp-own": !lane.color }]} style:background={lane.color}></span>
           <span class="hp-lane-name">{machine}</span>
           {#if lane.stale}
             <span class="hp-off">
@@ -79,7 +79,7 @@
               {#if kinds}<SlotPips {kinds} />{:else}■ {c.held}/{c.capacity}{/if}
               <span>◔ {c.waiting}</span>
               {#if ram}
-                <span class:hp-short={ram.short}>
+                <span class={{ "hp-short": ram.short }}>
                   {m.heavyslot_ram_free({ bytes: formatBytes(ram.freeBytes) })}
                 </span>
               {/if}
@@ -111,8 +111,7 @@
   <div class="hp-portal" use:portal>
     <div class="scrim" aria-hidden="true" onclick={onClose}></div>
     <div
-      class="hp hp-sheet"
-      class:swiping={sheetX > 0}
+      class={["hp hp-sheet", { swiping: sheetX > 0 }]}
       style:transform={sheetX > 0 ? `translateX(${sheetX}px)` : undefined}
       role="dialog"
       aria-modal="true"

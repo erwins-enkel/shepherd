@@ -108,13 +108,12 @@
 >
   {#each options as opt (opt.value)}
     <button
-      class="usm-item"
+      class={["usm-item", { active: opt.value === current }]}
       type="button"
       role="option"
       tabindex="-1"
       data-value={opt.value}
       aria-selected={opt.value === current}
-      class:active={opt.value === current}
       onclick={() => onselect(opt.value)}
     >
       <span class="usm-check" aria-hidden="true">{opt.value === current ? "✓" : ""}</span>

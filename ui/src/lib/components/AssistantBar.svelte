@@ -93,9 +93,7 @@
 
 <button
   type="button"
-  class="ab"
-  class:starting={!session}
-  class:compact
+  class={["ab", { starting: !session, compact }]}
   data-compact={compact || undefined}
   aria-expanded="false"
   aria-label={m.assistant_bar_open({ name })}
@@ -106,12 +104,12 @@
     <span class="ab-head">
       <span class="ab-name">{name}</span>
       {#if stateText}
-        <span class="ab-state" class:working={pip === "working"}>{stateText}</span>
+        <span class={["ab-state", { working: pip === "working" }]}>{stateText}</span>
       {:else if scope}
         <span class="ab-scope">{scope}</span>
       {/if}
     </span>
-    {#if !compact}<span class="ab-line" class:fresh={unread > 0}>{line}</span>{/if}
+    {#if !compact}<span class={["ab-line", { fresh: unread > 0 }]}>{line}</span>{/if}
   </span>
   {#if unread > 0}
     <span class="ab-new">{m.assistant_bar_unread({ count: unread })}</span>

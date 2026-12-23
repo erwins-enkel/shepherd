@@ -155,8 +155,7 @@
 {#snippet tokenSettingsLink(primary: boolean)}
   <!-- eslint-disable svelte/no-navigation-without-resolve -- external GitHub settings page -->
   <a
-    class="ca-gbtn"
-    class:primary
+    class={["ca-gbtn", { primary }]}
     href={TOKEN_SETTINGS_URL}
     target="_blank"
     rel="noopener noreferrer"

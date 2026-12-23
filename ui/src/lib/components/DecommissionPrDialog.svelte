@@ -52,7 +52,7 @@
         {m.decommission_pr_keep()}
       </button>
       {#if prMergeAvailable(git)}
-        <button type="button" class="action" class:takeover onclick={() => onselect("merge")}>
+        <button type="button" class={["action", { takeover }]} onclick={() => onselect("merge")}>
           {takeover ? m.decommission_pr_merge_takeover() : m.decommission_pr_merge()}
         </button>
       {/if}

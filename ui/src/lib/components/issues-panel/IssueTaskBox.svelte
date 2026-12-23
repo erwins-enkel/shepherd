@@ -126,7 +126,7 @@
 <section class="task-box" aria-labelledby="task-box-title-{issue.number}">
   <div class="task-head">
     <h3 class="task-title" id="task-box-title-{issue.number}">{m.issuetask_title()}</h3>
-    <span class="task-state" class:claimed>
+    <span class={["task-state", { claimed }]}>
       {claimed ? m.issuetask_state_claimed() : m.issuetask_state_not_started()}
     </span>
     {#if session && onopensession}

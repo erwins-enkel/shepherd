@@ -82,8 +82,7 @@
            waits for. -->
       <button
         type="button"
-        class="unpr-act unpr-act-{action}"
-        class:split={methods}
+        class={[["unpr-act unpr-act-", action].join(""), { split: methods }]}
         aria-disabled={locked ? "true" : undefined}
         use:statusTip={{
           text: actionTip(pr, mergeFailed, syncing),
@@ -97,8 +96,7 @@
       {#if methods}
         <button
           type="button"
-          class="unpr-act unpr-act-{action} unpr-more"
-          class:open={menuOpen}
+          class={[["unpr-act unpr-act-", action, " unpr-more"].join(""), { open: menuOpen }]}
           aria-label={m.mergemethod_more()}
           aria-haspopup="menu"
           aria-expanded={menuOpen}

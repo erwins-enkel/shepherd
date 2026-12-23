@@ -49,8 +49,7 @@
         {const fiveh = $derived(row.windows.find((w) => w.key === "5H"))}
         <button
           type="button"
-          class="engine"
-          class:stale={row.stale}
+          class={["engine", { stale: row.stale }]}
           aria-pressed={effectiveProvider === row.provider}
           onclick={() => onproviderchange(row.provider)}
         >

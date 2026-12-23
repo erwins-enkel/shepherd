@@ -413,9 +413,7 @@
 {#if railVisible}
   <div class="rs" role="group" aria-label={m.repo_switcher_label()}>
     <div
-      class="rs-scroller"
-      class:fade-left={canScrollLeft}
-      class:fade-right={canScrollRight}
+      class={["rs-scroller", { "fade-left": canScrollLeft, "fade-right": canScrollRight }]}
       bind:this={scroller}
       onscroll={recomputeScroll}
       onwheel={onWheel}
@@ -429,9 +427,7 @@
           {const pinned = $derived(pinnedRepo === chip.repoPath)}
           <button
             type="button"
-            class="rs-chip"
-            class:active
-            class:pinned
+            class={["rs-chip", { active, pinned }]}
             data-repo={chip.repoPath}
             aria-pressed={active}
             aria-label={chipAria(chip, active, pinned)}

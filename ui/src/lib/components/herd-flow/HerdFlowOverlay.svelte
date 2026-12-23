@@ -110,16 +110,14 @@
 </script>
 
 <div
-  class="overlay"
-  class:mobile
+  class={["overlay", { mobile }]}
   role="presentation"
   onclick={(e) => {
     if (e.target === e.currentTarget) onclose();
   }}
 >
   <div
-    class="sheet"
-    class:mobile
+    class={["sheet", { mobile }]}
     role="dialog"
     aria-modal="true"
     aria-label={m.herdflow_title()}

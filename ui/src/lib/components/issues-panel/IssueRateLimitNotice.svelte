@@ -91,7 +91,7 @@
       aria-controls="{uid}-raise"
       onclick={() => (open = !open)}
     >
-      <span class="rl-chevron" class:open aria-hidden="true">▸</span>
+      <span class={["rl-chevron", { open }]} aria-hidden="true">▸</span>
       {m.issues_ratelimit_raise_toggle()}
     </button>
     {#if open}

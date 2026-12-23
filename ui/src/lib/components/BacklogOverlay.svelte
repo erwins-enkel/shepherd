@@ -186,19 +186,14 @@
 <svelte:window onkeydown={onWindowKeydown} />
 
 <div
-  class="overlay"
-  class:mobile
+  class={["overlay", { mobile }]}
   role="presentation"
   onclick={(e) => {
     if (e.target === e.currentTarget) closeOverlay();
   }}
 >
   <div
-    class="card"
-    class:mobile
-    class:resized
-    class:resizing={modalResizing}
-    class:swiping={cardX > 0}
+    class={["card", { mobile, resized, resizing: modalResizing, swiping: cardX > 0 }]}
     bind:this={cardEl}
     style={sizeStyle}
     style:transform={cardX > 0 ? `translateX(${cardX}px)` : undefined}
@@ -255,8 +250,7 @@
            fine-pointer desktop; never on the mobile full-screen sheet. role
            mirrors the Herd splitter (no ideal ARIA role for a 2D grip). -->
       <div
-        class="resize-corner"
-        class:dragging={modalResizing}
+        class={["resize-corner", { dragging: modalResizing }]}
         role="separator"
         aria-label={m.repos_resize_modal()}
         title={m.repos_resize_modal()}

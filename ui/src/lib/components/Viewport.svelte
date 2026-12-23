@@ -2978,7 +2978,7 @@
        sibling paints over it) and names where a release goes. Decorative — the header
        ☰ / › buttons are the accessible equivalents. -->
   {const back = $derived(swipeX > 0)}
-  <div class="swipe-reveal" class:back class:armed={swipeArmed} aria-hidden="true">
+  <div class={["swipe-reveal", { back, armed: swipeArmed }]} aria-hidden="true">
     <div class="sr-cue" style:width="{Math.max(96, Math.abs(swipeX))}px">
       <span class="sr-icon">{back ? "☰" : "›"}</span>
       <span class="sr-label">{back ? m.viewport_swipe_back() : m.viewport_swipe_next()}</span>
@@ -2992,10 +2992,7 @@
 {/if}
 
 <div
-  class="viewport"
-  class:auto-owned={autoMergeDim}
-  class:swiping
-  class:phone={mobile}
+  class={["viewport", { "auto-owned": autoMergeDim, swiping, phone: mobile }]}
   bind:this={viewportEl}
   style:transform={swipeX ? `translateX(${swipeX}px)` : undefined}
 >
@@ -3143,8 +3140,7 @@
     <span class="rename-edit" bind:this={renameFieldEl}>
       <input
         bind:this={renameInput}
-        class="rename-input"
-        class:err={renameError}
+        class={["rename-input", { err: renameError }]}
         bind:value={renameDraft}
         placeholder={m.viewport_rename_placeholder()}
         aria-label={m.viewport_rename_aria()}
@@ -3204,11 +3200,10 @@
   {#if !assistant}
     <!-- header -->
     <div
-      class="vp-head"
-      class:mobile={compact}
-      class:phone={mobile}
-      class:renaming
-      class:working={working && !tintColor}
+      class={[
+        "vp-head",
+        { mobile: compact, phone: mobile, renaming, working: working && !tintColor },
+      ]}
       style:background={tintWash ?? undefined}
       bind:clientWidth={headWidth}
     >
@@ -3261,8 +3256,7 @@
            .ctx-trigger's role="button" (which would also make insideTitle() class a tap
            on it as a tap on the title, folding the header). -->
         <span
-          class="ctx-glyph actionable"
-          class:emoji={!!repoIcon}
+          class={["ctx-glyph actionable", { emoji: !!repoIcon }]}
           role="button"
           tabindex="0"
           aria-expanded={ctxRepoShown}
@@ -3286,10 +3280,10 @@
            track hover/focus state to reveal the popover. The interactive trigger
            (.ctx-trigger, role="button") lives inside it. -->
         <span
-          class="desig-wrap ctx"
-          class:editing={renaming}
-          class:meta-open={metaVisible}
-          class:hovering={hoverOpen}
+          class={[
+            "desig-wrap ctx",
+            { editing: renaming, "meta-open": metaVisible, hovering: hoverOpen },
+          ]}
           bind:this={desigWrapEl}
           onpointerenter={onWrapPointerEnter}
           onpointerleave={onWrapPointerLeave}
@@ -3328,10 +3322,10 @@
            reveal the popover. The interactive trigger (.desig, role="button")
            lives inside it. -->
         <span
-          class="desig-wrap"
-          class:editing={renaming}
-          class:meta-open={metaVisible}
-          class:hovering={hoverOpen}
+          class={[
+            "desig-wrap",
+            { editing: renaming, "meta-open": metaVisible, hovering: hoverOpen },
+          ]}
           bind:this={desigWrapEl}
           onpointerenter={onWrapPointerEnter}
           onpointerleave={onWrapPointerLeave}
@@ -3418,10 +3412,10 @@
            (onTitleTap) toggles the same strip. -->
         {#if !railEmpty}
           <button
-            class="git-toggle"
-            class:open={gitOpen}
-            class:attention={prAttention || planAttention}
-            class:clear={prClear}
+            class={[
+              "git-toggle",
+              { open: gitOpen, attention: prAttention || planAttention, clear: prClear },
+            ]}
             type="button"
             aria-expanded={gitOpen}
             onclick={() => (gitOpen = !gitOpen)}
@@ -3560,7 +3554,7 @@
        compact decommission in the header actions. -->
     {#snippet gitStrip()}
       <!-- stays mounted while empty (hidden), so GitRail keeps reporting `railEmpty` -->
-      <div class="vp-git-strip" class:empty={railEmpty}>
+      <div class={["vp-git-strip", { empty: railEmpty }]}>
         <GitRail
           bind:empty={railEmpty}
           sessionId={session.id}
@@ -3597,7 +3591,7 @@
     {:else}
       <!-- desktop: mounted whenever the header is, so `railEmpty` gates the git-toggle; shown
            only while the disclosure is open and the rail has content -->
-      <div class="vp-git-disclosure" class:closed={!gitOpen}>{@render gitStrip()}</div>
+      <div class={["vp-git-disclosure", { closed: !gitOpen }]}>{@render gitStrip()}</div>
     {/if}
 
     <!-- Outside the header fold for the same reason as the queue below: a stopped plan needs the
@@ -3646,10 +3640,7 @@
     style:--review-banner-h={`${reviewBannerH || pulseBannerH || ciBannerH || autoMergeH}px`}
   >
     <div
-      class="term-mount"
-      class:dragging
-      class:reviewing={reviewInFlight}
-      class:auto-owned={autoMergeDim}
+      class={["term-mount", { dragging, reviewing: reviewInFlight, "auto-owned": autoMergeDim }]}
       role="region"
       aria-label={m.viewport_terminal_tab()}
       bind:this={el}
@@ -3869,8 +3860,7 @@
                app refuses to frame via in-HTML CSP — both handled by open-in-new-tab. -->
           <span class="preview-hint">{m.viewport_preview_setup_hint()}</span>
           <button
-            class="preview-stop"
-            class:armed={previewStopArmed}
+            class={["preview-stop", { armed: previewStopArmed }]}
             type="button"
             disabled={isPreviewStopPending}
             title={m.viewport_preview_stop_note()}

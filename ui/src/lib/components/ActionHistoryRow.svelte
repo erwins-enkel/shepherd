@@ -53,7 +53,7 @@
       <span class="hist-num">#{run.runId}</span>
       <span class="hist-age">{age}</span>
       <span class="hist-sha">{shortSha}</span>
-      <span class="hist-caret" class:open>▸</span>
+      <span class={["hist-caret", { open }]}>▸</span>
     </button>
     <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL -->
     <a

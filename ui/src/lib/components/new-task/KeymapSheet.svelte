@@ -45,7 +45,7 @@
       <div class="ks-group">
         <span class="ks-zone">{zoneLabel(group.zone)}</span>
         {#each group.entries as entry (entry.id)}
-          <div class="ks-row" class:dim={!entry.enabled(ctx)}>
+          <div class={["ks-row", { dim: !entry.enabled(ctx) }]}>
             <span class="ks-keys">{keys(entry)}</span>
             <span class="ks-desc">{entry.label()}</span>
           </div>

@@ -531,7 +531,9 @@
         {#if row.kind !== "broken" && row.inst.version}
           <span class="ver micro">v{row.inst.version}</span>
         {/if}
-        <span class="state micro" class:broken={row.kind === "broken"}>{stateLabel(row.kind)}</span>
+        <span class={["state micro", { broken: row.kind === "broken" }]}>
+          {stateLabel(row.kind)}
+        </span>
         {#if upd?.latest}
           {const updId = $derived(row.inst.id)}
           <span class="upd-badge micro">

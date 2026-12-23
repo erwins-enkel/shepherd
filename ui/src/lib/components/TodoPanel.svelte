@@ -89,7 +89,7 @@
               onchange={() => toggle(i)}
               aria-label={m.todopanel_item_aria({ item: match[3] })}
             />
-            <span class="item-label" class:done>{match[3]}</span>
+            <span class={["item-label", { done }]}>{match[3]}</span>
           </div>
         {:else if line.trim() === ""}
           <div class="spacer"></div>

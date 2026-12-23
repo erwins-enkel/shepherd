@@ -218,7 +218,7 @@
     <span class="rg-counts">{counts(project)}</span>
     {#if cold(project)}{@render coldLine(project)}{/if}
     {#if run}
-      <span class="rg-run" class:paused={run.paused}>
+      <span class={["rg-run", { paused: run.paused }]}>
         <span aria-hidden="true">●</span>
         {run.text}
       </span>

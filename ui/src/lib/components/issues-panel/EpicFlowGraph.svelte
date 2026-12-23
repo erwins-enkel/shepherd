@@ -82,8 +82,7 @@
 
 {#snippet node(c: EpicChild)}
   <button
-    class="node tone-{flowTone(c.state)}"
-    class:working={working(c)}
+    class={["node", `tone-${flowTone(c.state)}`, { working: working(c) }]}
     type="button"
     onclick={() => onselect?.(c.number)}
     use:issueMenuTrigger={{ onopen: (x, y, node) => onmenu?.(c.number, x, y, node) }}

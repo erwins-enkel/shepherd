@@ -41,8 +41,7 @@
   <div class="lens-strip" role="group" aria-label={m.herd_lenses_label()}>
     <button
       type="button"
-      class="lens lens-next"
-      class:on={statusFilter == null && filter === "next"}
+      class={["lens lens-next", { on: statusFilter == null && filter === "next" }]}
       title={m.herd_next_title()}
       aria-pressed={statusFilter == null && filter === "next"}
       use:coachTarget={"up-next-lens"}
@@ -57,8 +56,7 @@
     </button>
     <button
       type="button"
-      class="lens"
-      class:on={statusFilter == null && filter === "all"}
+      class={["lens", { on: statusFilter == null && filter === "all" }]}
       title={m.herd_all_title()}
       aria-pressed={statusFilter == null && filter === "all"}
       onclick={() => {
@@ -71,8 +69,7 @@
     </button>
     <button
       type="button"
-      class="lens"
-      class:on={statusFilter == null && filter === "ready"}
+      class={["lens", { on: statusFilter == null && filter === "ready" }]}
       title={m.herd_ready_title()}
       aria-pressed={statusFilter == null && filter === "ready"}
       onclick={() => {
@@ -85,8 +82,7 @@
     </button>
     <button
       type="button"
-      class="lens"
-      class:on={statusFilter == null && filter === "done"}
+      class={["lens", { on: statusFilter == null && filter === "done" }]}
       title={m.herd_done_title()}
       aria-pressed={statusFilter == null && filter === "done"}
       use:coachTarget={"done-lens"}
@@ -100,8 +96,7 @@
     </button>
     <button
       type="button"
-      class="lens lens-owed"
-      class:on={statusFilter == null && filter === "owed"}
+      class={["lens lens-owed", { on: statusFilter == null && filter === "owed" }]}
       title={owedCount > 0 ? m.herd_owed_count({ count: owedCount }) : m.herd_owed_title()}
       aria-pressed={statusFilter == null && filter === "owed"}
       use:coachTarget={"owed-lens"}

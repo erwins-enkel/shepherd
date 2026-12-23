@@ -182,7 +182,7 @@ export interface Session {
   landingRepair: boolean;
   /** True for a PLAIN session: the agent runs as the bare CLI would — worktree, branch and tab are
    *  set up and the session is observed, but no plan gate, autopilot, build queue or PR directive
-   *  rides it. The fourth non-code mode (see `isNonCodeMode`). Optional like `terminal` so the
+   *  rides it; only a short notice naming the mode does. The fourth non-code mode (see `isNonCodeMode`). Optional like `terminal` so the
    *  many hand-built `Session` fixtures need not spell it out — absent and false are equivalent. */
   plain?: boolean;
   /** True for a BOOTSTRAP session (#3109): attended P1+P2 — pinned stack, scaffold and every

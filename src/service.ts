@@ -2698,6 +2698,21 @@ export function operatorLanguageSteerSuffix(
   return block ? `\n\n${block}` : "";
 }
 
+/**
+ * The primary directive of a PLAIN session: names the mode, because the agent has no other way to
+ * learn it (no Shepherd MCP tools, so no `self_status`) and would otherwise offer to build features
+ * itself. A default, not a ban: an explicit ask to build in place wins. Rides both providers.
+ * Agent-facing prompt text, so fixed English.
+ */
+const PLAIN_SESSION_NOTICE =
+  "You are running as a plain Shepherd session: no plan gate, autopilot or build queue applies " +
+  "here. Discussion, design, investigation, operational steps and small edits are fine in place. " +
+  "When the work turns into building a feature or another substantial code change, do not offer to " +
+  "build it here. Offer to start a separate code session with the `shepherd` CLI instead " +
+  "(`shepherd new`; `shepherd new --help` shows the flags), and once the operator agrees, start it " +
+  "with a prompt a fresh agent can act on without your context. If the operator or the task prompt " +
+  "explicitly asks you to build it here, do so.";
+
 /** Wrap `body` in `<name>…</name>` and carry the tag as the block's instrument name (issue #1999),
  *  so a recorded measurement maps straight back to the text it priced. */
 function taggedBlock(name: string, body: string): PromptBlock {
@@ -2711,8 +2726,8 @@ function steerProvenanceBlock(): PromptBlock {
 }
 
 /**
- * The single highest-priority directive block for a spawn: research REPLACES the plan-gate and
- * autopilot directives; a plan gate REPLACES autopilot; otherwise autopilot rides when active.
+ * The single highest-priority directive block for a spawn: research (like every other non-code
+ * mode, plain included) REPLACES the plan-gate and autopilot directives; a plan gate REPLACES autopilot; otherwise autopilot rides when active.
  * Returns the ready-wrapped block, or null when none applies. Extracted from composeSystemPrompt to
  * keep that function under the complexity gate.
  */
@@ -2724,6 +2739,7 @@ function primaryDirectiveBlock(
     epicAuthoring?: string | null;
     bootstrap?: string | null;
     landingRepair?: boolean;
+    plain?: boolean;
     probe?: boolean;
     planGate?: "interactive" | "auto";
     operatorLanguage?: OperatorLanguage;
@@ -2751,6 +2767,7 @@ function primaryDirectiveBlock(
   if (opts.landingRepair) {
     return taggedBlock("landing-repair-directive", landingRepairDirective(agentProvider));
   }
+  if (opts.plain) return taggedBlock("plain-session-notice", PLAIN_SESSION_NOTICE);
   if (opts.planGate) {
     const operatorLanguage: OperatorLanguage = opts.operatorLanguage ?? "en";
     const variant =
@@ -2932,8 +2949,8 @@ export interface ComposeSystemPromptOptions {
   /** Epic-landing-PR repair task kind; absent/false → off. Suppresses the same blocks as
    *  `research`/`epicAuthoring` — its deliverable is a push to the existing landing PR, no new PR. */
   landingRepair?: boolean;
-  /** Plain task kind; absent/false → off. Suppresses the same blocks as the other non-code modes
-   *  and adds no directive of its own — the agent runs as the bare CLI would. */
+  /** Plain task kind; absent/false → off. Suppresses the same blocks as the other non-code modes;
+   *  its only directive is the short `<plain-session-notice>` naming the mode. */
   plain?: boolean;
   /** Autonomous-tier dry-run probe (#4598); absent/false → off. A non-code mode with its own
    *  primary directive (report via `probe-report`, no edits/commits/PR). */
@@ -3028,6 +3045,7 @@ export interface ComposeSystemPromptOptions {
  * rather than driving straight to a PR. `opts.research`, when set, takes precedence over BOTH and
  * appends the research directive INSTEAD — and it also suppresses the build-queue block (a research
  * session authors no queue), so research suppresses plan-gate, autopilot, AND build-queue.
+ * `opts.plain` likewise replaces them, with the `<plain-session-notice>`.
  * `opts.buildQueue`, when set (and not research), appends the build-queue
  * directive — orthogonal to the plan-gate/autopilot choice, so it always rides. `opts.previewHint`,
  * when true, appends the preview-hint notice AFTER the build-queue block (or after the
@@ -8295,6 +8313,7 @@ export class SessionService {
       research: s.research,
       epicAuthoring: s.epicAuthoring,
       landingRepair: s.landingRepair,
+      plain: s.plain,
       // The replacement keeps the pins this session was bootstrapped with (#3109).
       bootstrap: s.bootstrap,
       bootstrapStack: this.deps.store.getBootstrapStack(s.id) ?? undefined,

@@ -31,6 +31,7 @@ const MATRIX: {
     opts: { epicAuthoring: "draft the epic" },
   },
   { label: "landing repair", autopilot: true, opts: { landingRepair: true } },
+  { label: "plain", autopilot: false, opts: { plain: true } },
   {
     label: "plan gate interactive",
     autopilot: true,

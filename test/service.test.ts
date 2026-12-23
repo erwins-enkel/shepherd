@@ -5908,6 +5908,62 @@ test("composeSystemPrompt rides <github-rate-limit-notice> after research-first 
   }
 });
 
+test("<plain-session-notice> rides every plain spawn and no other mode", () => {
+  const names = (autopilot: boolean, opts: Parameters<typeof composeSystemPromptBlocks>[1]) =>
+    composeSystemPromptBlocks(autopilot, opts).map((b) => b.name);
+  for (const agentProvider of ["claude", "codex"] as const) {
+    const notice = composeSystemPromptBlocks(false, { plain: true, agentProvider }).find(
+      (b) => b.name === "plain-session-notice",
+    );
+    expect(notice?.text).toContain("plain Shepherd session");
+    expect(notice?.text).toContain("`shepherd new`");
+    expect(notice?.text).toContain("explicitly asks you to build it here");
+    // It is the primary directive: never beside the plan gate or autopilot.
+    const gated = names(true, { plain: true, agentProvider, planGate: "interactive" });
+    expect(gated).toContain("plain-session-notice");
+    expect(gated).not.toContain("plan-gate-directive");
+    expect(gated).not.toContain("autopilot-directive");
+    for (const opts of [
+      {},
+      { plain: false },
+      { research: true },
+      { epicAuthoring: "draft the epic" },
+      { landingRepair: true },
+      { probe: true },
+      { bootstrap: "bootstrap it" },
+      { planGate: "auto" as const },
+    ])
+      expect(names(true, { ...opts, agentProvider })).not.toContain("plain-session-notice");
+  }
+});
+
+test("a resumed plain session is told its mode again", async () => {
+  const store = new SessionStore(":memory:");
+  const { service, calls } = relaunchHarness(store);
+  await service.resume(resumable(store, { plain: true }).id);
+  expect(sysPrompt(calls.started[0]!.argv)).toContain("<plain-session-notice>");
+});
+
+for (const [from, to, model] of [
+  ["claude", "codex", "gpt-5.5"],
+  ["codex", "claude", "opus"],
+] as const)
+  test(`replaceAgent ${from} → ${to} keeps a plain session plain`, async () => {
+    const store = new SessionStore(":memory:");
+    const { service, calls } = relaunchHarness(store);
+    const orig = originalSession(store, {
+      plain: true,
+      agentProvider: from,
+      model: null,
+      claudeSessionId: from === "claude" ? "claude-old" : "",
+    });
+    await service.replaceAgent(orig.id, { agentProvider: to, model });
+    const sent = calls.delivered.join("\n");
+    expect(sent).toContain("<plain-session-notice>");
+    expect(sent).not.toContain("<autopilot-directive>");
+    expect(calls.started[0]!.argv).not.toContain("--mcp-config");
+  });
+
 test("<operator-files-notice> rides Claude non-plain spawns only (#3997)", () => {
   for (const [autopilot, opts] of [
     [false, {}],
@@ -7141,6 +7197,7 @@ test("create plain in a buildQueueEnabled repo: no --mcp-config at all — bare-
     plain: true,
   });
   expect(captured.argv).not.toContain("--mcp-config");
+  expect(sysPrompt(captured.argv!)).toContain("<plain-session-notice>");
 });
 
 test("resume re-passes --mcp-config so a compacted session keeps its tools (#2003)", async () => {
@@ -12009,6 +12066,7 @@ test("createSession: plain suppresses plan gate, autopilot and build queue even 
   expect(row.planPhase).toBe(null);
   expect(row.autopilotEnabled).toBe(false);
   const prompt = codexPrompt(calls.start.argv);
+  expect(prompt).toContain("<plain-session-notice>");
   expect(prompt).not.toContain("<plan-gate-directive>");
   expect(prompt).not.toContain("<autopilot-directive>");
   expect(prompt).not.toContain("<build-queue>");

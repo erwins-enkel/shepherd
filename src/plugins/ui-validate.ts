@@ -192,6 +192,15 @@ function stripSecretSeed(type: string, props: Record<string, unknown>): void {
   if (type === "text-input" && props["secret"] === true) delete props["value"];
 }
 
+/** A node's `props`: optional, within the structural caps, and valid for its type. */
+function validProps(type: string, props: unknown, seen: Seen): boolean {
+  if (props === undefined) return validNodeProps(type, {}, seen);
+  if (!isPlainObject(props) || !propsWithinBounds(props)) return false;
+  if (!validNodeProps(type, props, seen)) return false;
+  stripSecretSeed(type, props);
+  return true;
+}
+
 /** Recursively validate one node (re-parsed JSON) against the structural caps.
  *  `seen` accumulates the node count and the names used across the whole tree. `inForm` is true
  *  below a `form`: forms can't nest, since a field would then belong to two of them. */
@@ -199,16 +208,12 @@ function validateNode(node: unknown, depth: number, seen: Seen, inForm = false):
   if (depth > MAX_DEPTH) return false;
   if (!isPlainObject(node)) return false;
   if (++seen.nodes > MAX_NODES) return false;
-  if (typeof node["type"] !== "string" || node["type"].length === 0) return false;
-  const isForm = node["type"] === "form";
+  const { type, props, children } = node;
+  if (typeof type !== "string" || type.length === 0) return false;
+  const isForm = type === "form";
   if (isForm && inForm) return false;
+  if (!validProps(type, props, seen)) return false;
 
-  const props = node["props"];
-  if (props !== undefined && (!isPlainObject(props) || !propsWithinBounds(props))) return false;
-  if (!validNodeProps(node["type"], isPlainObject(props) ? props : {}, seen)) return false;
-  if (isPlainObject(props)) stripSecretSeed(node["type"], props);
-
-  const children = node["children"];
   if (children === undefined) return true;
   if (!Array.isArray(children) || children.length > MAX_ARRAY) return false;
   return children.every((child) => validateNode(child, depth + 1, seen, inForm || isForm));

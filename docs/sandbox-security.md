@@ -29,6 +29,10 @@ The only resolver inside an egress-confined membrane is the session's dnsmasq:
 `egressMembraneOverrideFlags` replaces `/etc/resolv.conf` and `nsswitch.conf` and
 puts an empty tmpfs over `/run/systemd/resolve`, so systemd-resolved's own
 sockets are not in the membrane.
+dnsmasq sends its upstream queries from the privileged source ports 512–1023, and nft admits
+only those to the slirp resolver; the cap-dropped agent can't bind them, so it can't query the
+upstream directly. It is a range because Tailscale's MagicDNS serves the queries of one source
+port one at a time: on a single port, one slow lookup stalled the whole session's DNS (#4655).
 No `/run/dbus` path is bound in any membrane.
 When a host is blocked, the agent is told (#3921, `src/egress-watch.ts`
 `egressBlockedNote`): Claude sessions get the note as `additionalContext` on

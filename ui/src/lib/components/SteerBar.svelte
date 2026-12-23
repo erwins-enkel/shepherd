@@ -85,7 +85,7 @@
   }
 
   // Labels toggle: in the cramped mobile bar the emoji chips collapse to icon-only
-  // (fitLabels' `compact`), and it's easy to forget what each glyph does. The
+  // (fitLabels' `data-compact`), and it's easy to forget what each glyph does. The
   // right-anchored "ABC" key forces every chip's text label back on (overriding
   // compaction) so the operator can read the bar, then collapse it again. Persisted
   // per-device so the choice survives reloads. SSR-safe: stays off until mount.
@@ -197,7 +197,7 @@
      siblings) so neither button enters fitLabels' scrollWidth measurement — an
      in-flow auto-margin would make scrollWidth == clientWidth and poison the cached
      full-label width. The slot holds EITHER the ABC labels toggle (when a label is
-     collapsed: bar `compact` or mobile ≤768px) OR the Edit-steers pencil (desktop bar
+     collapsed: bar `data-compact` or mobile ≤768px) OR the Edit-steers pencil (desktop bar
      where everything fits). They're complementary — exactly one shows, never both —
      and dimensionally identical so the reserved slot width is constant on desktop
      (swapping equal-width buttons never changes .steer-bar's clientWidth, so fitLabels
@@ -209,7 +209,7 @@
   {#if mobile || touch}
     <ControlBar include={["cancel"]} scroll={false} onkey={termSend} />
   {/if}
-  <!-- fitLabels toggles `compact` when the full labels overflow: chips that carry an
+  <!-- fitLabels toggles `data-compact` when the full labels overflow: chips that carry an
        emoji collapse to emoji-only (label stays in title/aria); the rest keep their
        label and the bar's horizontal scroll remains the final fallback. -->
   <div
@@ -254,7 +254,7 @@
   </div>
   <!-- Right-anchored labels toggle. Sits at the bar's far right as a flex sibling of
        the scroll area (never scrolls under), shown only when a label is collapsed —
-       when the bar collapses (`compact`) or on mobile (≤768px); hidden on a desktop
+       when the bar collapses (`data-compact`) or on mobile (≤768px); hidden on a desktop
        bar where everything fits. The accessible name leads with the visible "ABC"
        glyph so voice control can address it by what it reads (WCAG 2.5.3
        label-in-name); the title carries the plain description. -->
@@ -277,7 +277,7 @@
   <!-- Edit-steers pencil: fills the same right slot when the ABC toggle is hidden
        (desktop bar where everything fits). Pencil-only glyph; the title/aria-label
        carry "Edit steers" (WCAG: a visible label would be a glyph, so the name lives
-       in the attributes). Follows .lbl-toggle in source so the `.steer-bar.compact ~`
+       in the attributes). Follows .lbl-toggle in source so the `.steer-bar[data-compact] ~`
        general-sibling reveal/hide rules can reach it. Same tap-vs-drag wiring. -->
   <button
     type="button"
@@ -437,18 +437,18 @@
      count (`.bc-label`) collapses too, matching its mobile collapse. The
      `:not(.show-labels)` guard lets the ABC toggle force every label back on
      regardless of available width. */
-  .steer-bar:global(.compact):not(.show-labels) .chip.has-emoji .chip-label,
-  .steer-bar:global(.compact):not(.show-labels) .bc-label {
+  .steer-bar:global([data-compact]):not(.show-labels) .chip.has-emoji .chip-label,
+  .steer-bar:global([data-compact]):not(.show-labels) .bc-label {
     display: none;
   }
-  .steer-bar:global(.compact):not(.show-labels) .chip.has-emoji {
+  .steer-bar:global([data-compact]):not(.show-labels) .chip.has-emoji {
     min-width: 44px;
     padding: 0;
   }
   /* Labels toggle: a flat "ABC" key at the row's far right, outside the scroll area
      (its own flex column), so it never distorts the chip bar's measured width. Hidden
      by default and revealed only when a label is actually collapsed — when the bar
-     collapses (`compact`, rule below) or on mobile (≤768px, media block below); on a
+     collapses (`data-compact`, rule below) or on mobile (≤768px, media block below); on a
      desktop bar where everything fits it has nothing to reveal, so it stays hidden.
      Margins mirror the bar's padding so it lines up vertically. */
   .lbl-toggle {
@@ -462,18 +462,18 @@
     letter-spacing: 0.08em;
     color: var(--color-muted);
   }
-  /* Overflow reveal: fitLabels adds `.compact` to .steer-bar when full labels
-     overflow. 3 classes (.steer-bar+.compact+.lbl-toggle) outrank the base rule's 1,
+  /* Overflow reveal: fitLabels sets `data-compact` on .steer-bar when full labels
+     overflow. .steer-bar+[data-compact]+.lbl-toggle outranks the base rule's 1,
      so this wins whenever compact regardless of source order. Independent of
      .show-labels so the toggle stays visible to collapse back once ABC is pressed. */
-  .steer-bar:global(.compact) ~ .lbl-toggle {
+  .steer-bar:global([data-compact]) ~ .lbl-toggle {
     display: inline-flex;
   }
   /* Edit-steers: fills the right slot on a desktop bar where everything fits (the
      ABC toggle's complement). Same box as .lbl-toggle so the reserved right slot is
      the same width whichever button shows — fitLabels never sees the channel width
      change, so no compaction oscillation. Pencil-only; the title/aria-label carry
-     "Edit steers". Hidden whenever ABC takes the slot: on overflow (.compact) and on
+     "Edit steers". Hidden whenever ABC takes the slot: on overflow (data-compact) and on
      mobile (≤768px). */
   .edit-steers {
     display: inline-flex;
@@ -495,7 +495,7 @@
     font-size: var(--fs-meta);
     color: var(--color-muted);
   }
-  .steer-bar:global(.compact) ~ .edit-steers {
+  .steer-bar:global([data-compact]) ~ .edit-steers {
     display: none;
   }
   .lbl-toggle[aria-pressed="true"] {
@@ -505,12 +505,12 @@
   }
   /* Mobile / short-wide layout (phone portrait+landscape, foldable split-screen). Two
      effects: (1) the retry chip's count (`.bc-label`) collapses to just its ⟳ icon to
-     reclaim space, regardless of `compact`; (2) the ABC toggle is surfaced. ABC's job is
+     reclaim space, regardless of `data-compact`; (2) the ABC toggle is surfaced. ABC's job is
      to add `.show-labels`, restoring whatever is collapsed — the retry count here, plus
-     emoji chip labels once the bar overflows (`compact`). It's revealed unconditionally
+     emoji chip labels once the bar overflows (`data-compact`). It's revealed unconditionally
      (NOT gated on something currently being collapsed) so its slot in the pinned right
      cluster — beside the mic — stays put as steers are added or a retry chip appears /
-     clears, instead of flickering with the overflow threshold or the async `compact`
+     clears, instead of flickering with the overflow threshold or the async `data-compact`
      toggle. With only plain-text chips and no retry chip there's nothing to expand and
      the toggle is inert — a harmless, uncommon edge (emoji steer bars overflow → compact,
      where ABC is meaningful). The reveal is viewport-only (1 class, so it ties the base

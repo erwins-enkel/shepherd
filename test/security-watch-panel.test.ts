@@ -167,6 +167,7 @@ test("repo form: named fields apply; an absent ack field keeps the stored value"
       [`sev.${id}`]: "medium",
       [`cs.${id}`]: false,
       [`np.${id}`]: true,
+      [`fp.${id}`]: true,
     },
     REPO,
   );
@@ -178,6 +179,7 @@ test("repo form: named fields apply; an absent ack field keeps the stored value"
     dependabot: true,
     includeNonProduction: true,
     publicRiskAck: true,
+    dismissFalsePositives: true,
   });
   expect(applyRepoForm(DEFAULT_REPO, { [`sev.${id}`]: "bogus" }, REPO).minSeverity).toBe("high");
 });
@@ -189,4 +191,30 @@ test("fileText covers every outcome", () => {
   expect(fileText({ status: "no-candidates" }, t)).toBe(t.noCandidates);
   expect(fileText({ status: "refused", code: "x" }, t)).toContain("x");
   expect(fileText(null, t)).toBe(t.deferred);
+});
+
+test("dismissal notes render in the panel language next to the agent reason", () => {
+  const g: GroupRecord = {
+    key: "k",
+    repo: REPO,
+    source: "cs",
+    subject: "r",
+    location: "f",
+    tool: "t",
+    description: "",
+    openAlerts: [],
+    triage: {
+      alerts: [1],
+      outcome: "rejected",
+      verdict: null,
+      reason: "AGENT-REASON",
+      dismissNote: "cut",
+      overridden: false,
+      updatedAt: 0,
+    },
+  };
+  for (const locale of ["en", "de"] as const) {
+    const json = JSON.stringify(buildView({ ...input("private", locale), rejected: [g] }).root);
+    expect(json).toContain(`${STRINGS[locale].noteCut} AGENT-REASON`);
+  }
 });

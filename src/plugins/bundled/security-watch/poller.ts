@@ -22,6 +22,7 @@ import {
   groupDependabot,
   MAX_TRIAGES_PER_POLL,
   needsAck,
+  triagesNonProduction,
   urgency,
   type GroupRead,
 } from "./rules";
@@ -80,11 +81,12 @@ function mergeAlerts(prior: AlertRecord[], read: AlertRecord[], truncated: boole
   return [...prior.filter((a) => !fresh.has(a.number)), ...read];
 }
 
-/** Mark a group resolved once its filed alerts are absent from a complete read. */
-function withResolution(g: GroupRecord, now: number): GroupRecord {
+/** Mark a group resolved once its filed alerts are absent from a complete read: from every group
+ *  of that repo + source (`openNow`), since a regrouping can move an alert to another group. */
+function withResolution(g: GroupRecord, now: number, openNow: Set<number>): GroupRecord {
   const f = g.filing;
   if (!f || (g.observedResolvedAt ?? 0) > f.filedAt) return g;
-  if (g.openAlerts.some((a) => f.filedAlerts.includes(a.number))) return g;
+  if (f.filedAlerts.some((n) => openNow.has(n))) return g;
   const next = { ...g, observedResolvedAt: now };
   // The same alerts may reopen: their old triage verdict no longer settles them.
   delete next.triage;
@@ -101,24 +103,26 @@ function foldRead(
   now: number,
 ): void {
   const seen = new Set<string>();
+  const openNow = new Set(groups.flatMap((r) => r.openAlerts.map((a) => a.number)));
   for (const read of groups) {
     seen.add(read.key);
     const prior = readGroup(state, read.key);
     const openAlerts = mergeAlerts(prior?.openAlerts ?? [], read.openAlerts, truncated);
     const next: GroupRecord = { ...prior, ...read, openAlerts };
-    writeGroup(state, truncated ? next : withResolution(next, now));
+    writeGroup(state, truncated ? next : withResolution(next, now, openNow));
   }
   if (truncated) return;
   for (const g of readGroups(state)) {
     if (g.repo !== repo || g.source !== source || seen.has(g.key)) continue;
     if (!g.filing) deleteGroup(state, g.key);
-    else writeGroup(state, withResolution({ ...g, openAlerts: [] }, now));
+    else writeGroup(state, withResolution({ ...g, openAlerts: [] }, now, openNow));
   }
 }
 
 function countSkips(g: GroupRecord, cfg: RepoConfig, now: number, count: Count): void {
+  const npOk = triagesNonProduction(cfg, g);
   for (const a of g.openAlerts) {
-    const reason = alertFilter(a, cfg) ?? alertHold(g.source, a, now);
+    const reason = alertFilter(a, cfg, npOk) ?? alertHold(g.source, a, now);
     if (reason) count(`skip-${reason}`);
   }
 }
@@ -217,7 +221,7 @@ export function createPoller(deps: PollerDeps): Poller {
         count("needs-ack");
         continue;
       }
-      const skip = evaluateGroup(g, candidates, { filedToday: filedToday(state, repo, day) });
+      const skip = evaluateGroup(g, candidates, { filedToday: filedToday(state, repo, day), cfg });
       if (skip) count(skip);
       else out.push(g);
     }

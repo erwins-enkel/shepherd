@@ -32,6 +32,9 @@ export interface RepoConfig {
   includeNonProduction: boolean;
   /** Operator accepted that work on a non-private repo can disclose findings publicly. */
   publicRiskAck: boolean;
+  /** Dismiss code findings triage judged a false positive or test-only with high confidence; also
+   *  triages non-production code findings. */
+  dismissFalsePositives: boolean;
 }
 
 export const DEFAULT_REPO: RepoConfig = {
@@ -42,6 +45,7 @@ export const DEFAULT_REPO: RepoConfig = {
   dependabot: true,
   includeNonProduction: false,
   publicRiskAck: false,
+  dismissFalsePositives: false,
 };
 
 /** One open alert, reduced to what filtering, triage and filing need. Text is untrusted. */
@@ -51,6 +55,9 @@ export interface AlertRecord {
   /** Null: a rule with no security severity (code quality). */
   severity: Severity | null;
   nonProduction: boolean;
+  /** GitHub's code scanning classifications (`test`, `generated`, `library`, `documentation`).
+   *  Dependabot: always empty. Absent on records stored before it existed: read as empty. */
+  classifications?: string[];
   createdAt: number;
   /** Dependabot: first patched version, null when there is none. Code scanning: always null. */
   patched: string | null;
@@ -62,7 +69,13 @@ export interface AlertRecord {
   cwes: string[];
 }
 
+/** `real`: the weakness can occur (fixable or not). `false-positive`: it cannot occur in this code.
+ *  `test-only`: the flagged code is reachable only from tests or fixtures. */
+export type Disposition = "real" | "false-positive" | "test-only";
+
 export interface TriageVerdict {
+  /** Absent on verdicts stored before dispositions existed: read as `real`. */
+  disposition?: Disposition;
   fixable: boolean;
   confidence: "high" | "medium" | "low";
   hypothesis: string;
@@ -76,6 +89,11 @@ export type FilingResult =
   | { status: "duplicate"; number: number; url: string }
   | { status: "refused"; code: string };
 
+/** Why a verdict ended in a dismissal or did not, shown in the panel in the operator's language
+ *  next to the agent's reason. */
+export type DismissNote =
+  "dismissed" | "requested" | "failed" | "cut" | "reopened" | "production" | "unsupported";
+
 /** The current triage of a group's candidates. */
 export interface TriageState {
   /** Candidate numbers this triage looked at. */
@@ -83,6 +101,11 @@ export interface TriageState {
   outcome: "pending" | "accepted" | "rejected";
   verdict: TriageVerdict | null;
   reason: string;
+  /** Set with a dismissal outcome; `reason` then stays the agent's own reason. */
+  dismissNote?: DismissNote;
+  /** This triage ran while the repo's dismiss opt-in was on, so it was already considered for
+   *  dismissal: turning the opt-in on re-triages only groups without it, once. */
+  dismissConsidered?: boolean;
   overridden: boolean;
   retries?: number;
   retryAt?: number;
@@ -177,6 +200,7 @@ function normalizeRepo(raw: Partial<RepoConfig> | undefined): RepoConfig {
     dependabot: r.dependabot !== false,
     includeNonProduction: r.includeNonProduction === true,
     publicRiskAck: r.publicRiskAck === true,
+    dismissFalsePositives: r.dismissFalsePositives === true,
   };
 }
 
@@ -241,6 +265,18 @@ export function readAvailability(state: PluginState, repo: string): Availability
 
 export function writeAvailability(state: PluginState, repo: string, a: Availability): void {
   state.set(`avail:${repo}`, a);
+}
+
+/** Code scanning alert numbers this plugin dismissed (or asked to dismiss) in `repo`. Kept outside
+ *  the group records, which a read can delete or reset, so a reopened alert is never auto-dismissed
+ *  again. Never pruned. */
+export function readDismissed(state: PluginState, repo: string): number[] {
+  return state.get<number[]>(`dismissed:${repo}`) ?? [];
+}
+
+export function addDismissed(state: PluginState, repo: string, number: number): void {
+  const cur = readDismissed(state, repo);
+  if (!cur.includes(number)) state.set(`dismissed:${repo}`, [...cur, number]);
 }
 
 /** UTC calendar day `YYYY-MM-DD`: the daily-cap bucket. */

@@ -163,7 +163,7 @@ export const DOCS_PAGES: readonly DocsPage[] = [
     title: "Security Watch",
     path: "/reference/security-watch/",
     keywords:
-      "turn github code scanning and dependabot alerts into triaged issues shepherd can fix — setup, public repos, redaction. public repos: read this first 1. enable it 2. watch repositories what gets filed rejected by triage lifecycle sync status",
+      "turn github code scanning and dependabot alerts into triaged issues shepherd can fix — setup, public repos, redaction. public repos: read this first 1. enable it 2. watch repositories what gets filed rejected by triage lifecycle sync dismissing false positives status",
   },
   {
     title: "Security",

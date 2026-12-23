@@ -149,4 +149,88 @@ test("a forge error leaves the group unfiled; a core refusal settles it", async 
   });
   await refused.poller.poll();
   expect(refused.w.group().triage?.filing).toEqual({ status: "refused", code: "lightweight" });
+  await refused.poller.poll();
+  expect(refused.w.triaged).toHaveLength(1);
+  expect(refused.w.status().triaged).toBe(1);
+});
+
+test("a filing with only new alerts is a fresh attempt; a repeat counts", async () => {
+  const { w, poller } = world({ autoDrain: true });
+  const close = async () => {
+    w.closeIssue(w.created.length + 40);
+    await poller.poll();
+  };
+  w.setCs([cs(1)]);
+  await poller.poll();
+  await close();
+  w.setCs([cs(1), cs(2)]);
+  await poller.poll(); // repeats #1: attempt 2
+  expect(w.group().filing?.attempts).toBe(2);
+  expect(w.created[1]!.body).toContain("Previous filing");
+  await close();
+  w.setCs([cs(3)]); // only new alerts
+  await poller.poll();
+  expect(w.created).toHaveLength(3);
+  expect(w.group().filing?.attempts).toBe(1);
+  expect(w.created[2]!.labels).toContain("shepherd:auto");
+  expect(w.created[2]!.body).not.toContain("Previous filing");
+});
+
+test("a scanner's dependency group gets the dependency title, facts and task", async () => {
+  const { w, poller } = world();
+  w.setCs([cs(1, { tool: "osv-scanner", ruleId: "CVE-2026-1", path: "ui/bun.lock" })]);
+  await poller.poll();
+  const issue = w.created[0]!;
+  expect(issue.title).toBe("Dependencies: osv-scanner advisories in ui/bun.lock");
+  expect(issue.body).toContain("Lockfile: `ui/bun.lock`");
+  expect(issue.body).toContain("patched version");
+  expect((issue.untrusted ?? []).map((s) => s.content).join()).toContain("CVE-2026-1");
+});
+
+test("a dependency group files at most 50 advisories; the rest file after it closes", async () => {
+  const { w, poller } = world();
+  const osv = (n: number) =>
+    cs(n, { tool: "osv-scanner", ruleId: `CVE-2026-${n}`, path: "bun.lock" });
+  w.setCs(Array.from({ length: 52 }, (_, i) => osv(i + 1)));
+  await poller.poll();
+  const g = w.group("deps:osv-scanner");
+  expect(g.filing?.filedAlerts).toHaveLength(50);
+  expect(g.filing?.coveredAlerts).not.toContain(51);
+  expect(w.created[0]!.body).toContain("2 more alerts in this group are filed in a later issue");
+  // The fix lands for the listed 50 and the issue closes; the two held back file next.
+  w.closeIssue(41);
+  w.setCs([osv(51), osv(52)]);
+  await poller.poll();
+  await poller.poll();
+  expect(w.created).toHaveLength(2);
+  expect(w.group("deps:osv-scanner").filing?.filedAlerts).toEqual([51, 52]);
+});
+
+test("Dependabot task stops when an open Dependabot PR covers the package", async () => {
+  const { w, poller } = world();
+  w.setDep([dep(1)]);
+  await poller.poll();
+  expect(w.created[0]!.body).toContain("say so and stop");
+});
+
+test("held-back advisories re-file a closed dependency issue even while the listed ones stay open", async () => {
+  const { w, poller, triage } = world();
+  const osv = (n: number) =>
+    cs(n, { tool: "osv-scanner", ruleId: `CVE-2026-${n}`, path: "bun.lock" });
+  w.setCs(Array.from({ length: 52 }, (_, i) => osv(i + 1)));
+  await poller.poll();
+  w.closeIssue(41);
+  await poller.poll();
+  await poller.poll();
+  expect(w.created).toHaveLength(2);
+  expect(triage.closedStillOpen()).toHaveLength(0);
+  const second = w.group("deps:osv-scanner").filing!;
+  expect(second.filedAlerts.slice(0, 2)).toEqual([51, 52]);
+  expect(second.filedAlerts).toHaveLength(50);
+  // Alerts 49 and 50 are held back now, but the first filing covered them: no third issue.
+  expect(second.coveredAlerts).toContain(50);
+  w.closeIssue(42);
+  await poller.poll();
+  await poller.poll();
+  expect(w.created).toHaveLength(2);
 });

@@ -200,3 +200,157 @@ test("retries stop when the group's source is unticked: no agent run, no filing"
   await unfiled.triage.advance();
   expect(unfiled.w.created).toHaveLength(1);
 });
+
+const FP = { ...NO, disposition: "false-positive", reason: "cannot occur: a.ts:5" };
+
+test("dependency groups are filed at medium confidence; code findings are not", async () => {
+  const { w, poller } = world();
+  w.verdict = { ...NO, disposition: "real", fixable: true, confidence: "medium" };
+  w.setCs([
+    cs(1, { tool: "osv-scanner", ruleId: "CVE-2026-1", path: "bun.lock" }),
+    cs(2, { tool: "osv-scanner", ruleId: "CVE-2026-2", path: "bun.lock" }),
+    cs(3),
+  ]);
+  await poller.poll();
+  expect(w.created).toHaveLength(1);
+  expect(w.created[0]!.title).toBe("Dependencies: osv-scanner advisories in bun.lock");
+  expect(w.triaged.find((t) => t.content.includes("CVE-2026-1"))!.prompt).toContain(
+    "vulnerable-dependency",
+  );
+});
+
+test("opt-in: a high-confidence false positive is dismissed with the triage reason", async () => {
+  const { w, poller } = world({ dismissFalsePositives: true });
+  w.verdict = FP;
+  w.setCs([cs(1), cs(2)]);
+  await poller.poll();
+  expect(w.dismissed).toEqual([
+    { number: 1, reason: "false positive", comment: "Security Watch triage: cannot occur: a.ts:5" },
+    { number: 2, reason: "false positive", comment: "Security Watch triage: cannot occur: a.ts:5" },
+  ]);
+  expect(w.created).toHaveLength(0);
+  expect(w.status().dismissed).toBe(1);
+  expect(w.state.get(`dismissed:${REPO}`)).toEqual([1, 2]);
+});
+
+test("a delegated repo gets a dismissal request, counted apart", async () => {
+  const { w, poller } = world({ dismissFalsePositives: true });
+  w.verdict = FP;
+  w.dismissResult = "requested";
+  w.setCs([cs(1)]);
+  await poller.poll();
+  expect(w.status()["dismissal-requested"]).toBe(1);
+});
+
+test("never dismissed: opt-in off, medium confidence, or a real finding that can't be fixed here", async () => {
+  const cases = [
+    { cfg: {}, verdict: FP },
+    { cfg: { dismissFalsePositives: true }, verdict: { ...FP, confidence: "medium" } },
+    { cfg: { dismissFalsePositives: true }, verdict: { ...NO, disposition: "real" } },
+  ];
+  for (const c of cases) {
+    const { w, poller, triage } = world(c.cfg);
+    w.verdict = c.verdict;
+    w.setCs([cs(1)]);
+    await poller.poll();
+    expect(w.dismissed).toHaveLength(0);
+    expect(w.created).toHaveLength(0);
+    expect(triage.rejected()).toHaveLength(1);
+  }
+});
+
+test("test-only dismisses only non-production alerts, as used in tests", async () => {
+  const { w, poller } = world({ dismissFalsePositives: true });
+  w.verdict = { ...NO, disposition: "test-only" };
+  w.setCs([cs(1, { classifications: ["test"] })]);
+  await poller.poll();
+  expect(w.triaged[0]!.prompt).toContain('"test-only"');
+  expect(w.dismissed.map((d) => [d.number, d.reason])).toEqual([[1, "used in tests"]]);
+
+  const prod = world({ dismissFalsePositives: true });
+  prod.w.verdict = { ...NO, disposition: "test-only" };
+  prod.w.setCs([cs(2)]);
+  await prod.poller.poll();
+  expect(prod.w.triaged[0]!.prompt).not.toContain('"test-only"');
+  expect(prod.w.dismissed).toHaveLength(0);
+  expect(prod.triage.rejected()[0]!.triage?.dismissNote).toBe("production");
+
+  const lib = world({ dismissFalsePositives: true });
+  lib.w.verdict = { ...NO, disposition: "test-only" };
+  lib.w.setCs([cs(3, { classifications: ["library"] })]);
+  await lib.poller.poll();
+  expect(lib.w.triaged[0]!.prompt).not.toContain('"test-only"');
+  expect(lib.w.dismissed).toHaveLength(0);
+  expect(lib.triage.rejected()[0]!.triage?.dismissNote).toBe("production");
+});
+
+test("a real finding in non-production code is filed under the opt-in", async () => {
+  const { w, poller } = world({ dismissFalsePositives: true });
+  w.verdict = { ...NO, disposition: "real", fixable: true };
+  w.setCs([cs(1, { classifications: ["test"] })]);
+  await poller.poll();
+  expect(w.created).toHaveLength(1);
+  expect(w.dismissed).toHaveLength(0);
+});
+
+test("a cut alert list is never dismissed", async () => {
+  const { w, poller, triage } = world({ dismissFalsePositives: true });
+  w.verdict = FP;
+  w.setCs(Array.from({ length: 40 }, (_, i) => cs(i + 1, { message: "x".repeat(990) })));
+  await poller.poll();
+  expect(w.dismissed).toHaveLength(0);
+  expect(triage.rejected()[0]!.triage?.dismissNote).toBe("cut");
+});
+
+test("a reopened alert is never dismissed a second time", async () => {
+  const { w, poller, triage } = world({ dismissFalsePositives: true });
+  w.verdict = FP;
+  w.setCs([cs(1)]);
+  await poller.poll();
+  expect(w.dismissed).toHaveLength(1);
+  w.setCs([]);
+  await poller.poll();
+  expect(w.groups()).toHaveLength(0);
+  w.setCs([cs(1)]);
+  await poller.poll();
+  expect(w.triaged).toHaveLength(2);
+  expect(w.dismissed).toHaveLength(1);
+  expect(triage.rejected()[0]!.triage?.dismissNote).toBe("reopened");
+});
+
+test("a dismiss failure leaves the group rejected and counts dismiss-error", async () => {
+  const { w, poller, triage } = world({ dismissFalsePositives: true });
+  w.verdict = FP;
+  w.dismissResult = new Error("HTTP 403");
+  w.setCs([cs(1)]);
+  await poller.poll();
+  expect(w.status()["dismiss-error"]).toBe(1);
+  expect(triage.rejected()).toHaveLength(1);
+  expect(w.state.get(`dismissed:${REPO}`)).toBeNull();
+});
+
+test("turning the opt-in on re-triages an earlier rejection once, without looping on errors", async () => {
+  const { w, poller } = world();
+  w.verdict = FP;
+  w.setCs([cs(1)]);
+  await poller.poll();
+  expect(w.triaged).toHaveLength(1);
+  expect(w.dismissed).toHaveLength(0);
+  w.setConfig({ dismissFalsePositives: true });
+  w.dismissResult = new Error("HTTP 403");
+  await poller.poll();
+  expect(w.triaged).toHaveLength(2);
+  expect(w.status()["dismiss-error"]).toBe(1);
+  await poller.poll();
+  expect(w.triaged).toHaveLength(2);
+});
+
+test("turning the opt-in on dismisses an earlier false-positive rejection", async () => {
+  const { w, poller } = world();
+  w.verdict = FP;
+  w.setCs([cs(1)]);
+  await poller.poll();
+  w.setConfig({ dismissFalsePositives: true });
+  await poller.poll();
+  expect(w.dismissed.map((d) => d.number)).toEqual([1]);
+});

@@ -2,7 +2,8 @@
 //  - an issue closed on the forge (by anyone) stops being synced;
 //  - a CLAIMED one (a session was spawned for it, or the drain's claim label is on it) is left
 //    alone: autonomy stops at the PR;
-//  - an unclaimed one whose alerts are all gone from a COMPLETE read is closed with a comment.
+//  - an unclaimed one whose alerts are all gone from a COMPLETE read (from every group of that
+//    repo + source) is closed with a comment.
 // It only READS sessions: it has no way to steer, nudge or re-wake one (house rule).
 
 import type { PluginIssues, PluginLogger, PluginSessions, PluginState } from "../../types";
@@ -51,9 +52,15 @@ function claimed(d: SyncDeps, repo: string, number: number, labels: string[]): b
   );
 }
 
+/** Every filed alert is gone from every group of this repo + source: a regrouping can move an
+ *  alert out of the group that filed it. */
 function allGone(d: SyncDeps, g: Open): boolean {
   if (!d.complete(g.repo, g.source)) return false;
-  return !g.openAlerts.some((a) => g.filing.filedAlerts.includes(a.number));
+  const filed = new Set(g.filing.filedAlerts);
+  return !readGroups(d.state).some(
+    (x) =>
+      x.repo === g.repo && x.source === g.source && x.openAlerts.some((a) => filed.has(a.number)),
+  );
 }
 
 async function syncOne(d: SyncDeps, g: Open): Promise<string> {

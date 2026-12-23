@@ -100,7 +100,8 @@ The toolchain is bound read-only: node's bin dir and the server's own bun
 (`config.bunBin`, #3351) land on the membrane PATH, as does the `claude` launcher's directory, resolved
 on Shepherd's own PATH and preferring the real binary over mise
 command-wrapper links (#3751). Under `autonomous`,
-`bun install` still fails, since no package registry is an egress host.
+`bun install` still fails unless the repo includes the standard allowed hosts (which bring the
+package registries) or allows its registry itself: no registry is an egress host by default.
 **Dry run before switching to Autonomous** (#4598, `src/autonomy-probe.ts`): picking
 Autonomous in Repo settings › Agent offers **Dry run first** (skippable). It starts a Claude
 `probe` session in the autonomous tier (autopilot, plan gate and stop gate off) that installs

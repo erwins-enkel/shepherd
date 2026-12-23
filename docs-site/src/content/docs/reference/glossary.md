@@ -22,6 +22,23 @@ Shepherd spawns a session per ready child, collects their PRs on an integration
 branch, and lands everything as one final PR. (From Agile, where an epic is a
 large body of work split into smaller stories.)
 
+### Integration branch
+
+An epic's dedicated branch, where Shepherd collects its sub-tasks' merged PRs
+until a [landing PR](#landing-pr) brings them into `main`. An epic that lands
+incrementally has none — see [Hands-off epics](/hands-off-epics/).
+
+### Landing PR
+
+An epic's final pull request, bringing its
+[integration branch](#integration-branch) into `main`.
+
+### Agent slot
+
+One of a repo's places for an agent session Shepherd started on its own. The
+repo's cap (`maxAuto`) sets how many there are; a new task only starts once one is
+free.
+
 ### Epic clock
 
 Measures how long an epic has run. It runs only while the epic runs and stands
@@ -101,6 +118,19 @@ for changes.
 
 Shepherd's queue that carries a ready PR through rebase and merge automatically,
 landing it once CI stays green.
+
+### Check slot
+
+This machine's turn for heavy checks: tests, type checks and builds. Shepherd
+runs as many at once as the slot allows (one on most machines) and queues the
+rest. New checks also wait while the machine is short on memory. **Settings →
+Resources** tunes it. See [Heavy checks take turns](/operating/#heavy-checks-take-turns).
+
+### Core check
+
+A readiness check that saves the most back-and-forth with an agent (weight 8 or
+more), such as a linter or a test runner. A newly introduced check only counts as
+core from the next minor or major release on.
 
 ### REWORK
 
@@ -201,8 +231,8 @@ agent CLI as `--effort` (Claude) or `model_reasoning_effort` (Codex).
 
 ### Satellite pass
 
-An automated LLM pass Shepherd spawns alongside the main task agent — critic /
-PR-review, plan-gate, recap, or doc-agent. Its token spend is real
+An automated LLM pass Shepherd spawns alongside the main task agent — classifier,
+critic / PR-review, plan-gate, recap, or doc-agent. Its token spend is real
 overhead attributed back to the task, on top of the agent's own authoring.
 
 ### Host capacity
@@ -229,6 +259,13 @@ programs it needs to run; everything else is hidden or read-only — so a prompt
 from an issue, a pull request or a plan cannot reach the rest of the machine. The
 residuals it deliberately does not close are listed on the
 [Security](/reference/security/) page.
+
+### Egress firewall
+
+The network wall Shepherd puts around an agent on the **Autonomous** sandbox
+profile. The agent runs in its own network namespace (slirp4netns), names resolve
+only for allowed hosts (dnsmasq), and every other outbound connection is rejected
+(nftables). See [Security](/reference/security/).
 
 ### Shared browser
 
@@ -275,7 +312,7 @@ has full reach.
 
 ### Operator Assistant
 
-A Claude session Shepherd runs for you and grounds in its own telemetry, docs and
+A Claude or Codex session Shepherd runs for you and grounds in its own telemetry, docs and
 source. Ask it why the herd stalled, an epic won't drain or an agent died: it
 reads, explains and tells you what to do, and acts only when you ask — how far
 it may go (shell, steering, starting sessions, session control, approvals &
@@ -314,6 +351,13 @@ dialog, where **Automatic** lets Shepherd pick the machine by the task's
 [requirements](#requirement) — and then the whole session runs there, from the
 branch as pushed to origin. A machine without a checkout of the project is marked
 **clones first** and clones it from origin before the task starts.
+
+### Lead machine
+
+The [machine](#machine) selected in repository rules to start new backlog jobs
+and repository-wide PR checks. If a known lead machine is unreachable, these
+starts pause without automatic takeover. Running sessions and local epics
+continue.
 
 ### Capability
 

@@ -17,6 +17,7 @@ import {
   computeMerge,
   mergeWaitReason,
   type MergeDecision,
+  type MergeHoldReason,
   type MergeWaitCode,
   type MergeRepoState,
   type MergeSessionView,
@@ -39,14 +40,21 @@ import {
   stackRetireGate,
 } from "./epic-stack";
 
+/** Every train state a client may see; each needs a label in the UI's mergeTrainLabel. The core's
+ *  internal hold codes `idle` and `disabled` are reported as null. */
+export type AutoMergeState =
+  | "merging"
+  | "rebasing"
+  | "merge_error"
+  | "stack_untested"
+  | Exclude<MergeHoldReason["code"], "idle" | "disabled">;
+
 /** Live per-repo merge-train status pushed to clients. */
 export interface AutoMergeStatus {
   repoPath: string;
   enabled: boolean;
-  /** "merging" | "rebasing" | "merge_error" | "rebase_cap" | "stack_untested", or a hold code
-   *  ("stacked", "migrations", "protected_paths", "manual_steps") while acting/paused; null when
-   *  idle. */
-  state: string | null;
+  /** What the train is doing or held on; null when idle. */
+  state: AutoMergeState | null;
   /** A desig for the operator banner, when relevant. */
   detail: string | null;
   /** The affected session's id, so the push deep-link selects it; null when none. */
@@ -191,6 +199,8 @@ export class AutoMergeService {
   >();
   /** Per-repo wait reasons from the latest buildState, attached to every emitted status. */
   private waiting = new Map<string, AutoMergeWait[]>();
+  /** Per-repo state last emitted, so tick() can clear one left on screen. */
+  private lastState = new Map<string, AutoMergeState | null>();
   private now: () => number;
   private behindTtlMs: number;
 
@@ -684,7 +694,7 @@ export class AutoMergeService {
   private status(
     repoPath: string,
     enabled: boolean,
-    state: string | null,
+    state: AutoMergeState | null,
     detail: string | null,
     sessionId: string | null,
   ): AutoMergeStatus {
@@ -696,6 +706,23 @@ export class AutoMergeService {
       sessionId,
       waiting: this.waiting.get(repoPath) ?? [],
     };
+  }
+
+  /** The status of a hold: `idle` and `disabled` (no active full-auto session) show no state. */
+  private holdStatus(repoPath: string, reason: MergeHoldReason): AutoMergeStatus {
+    if (reason.code === "disabled") return this.status(repoPath, false, null, null, null);
+    return this.status(
+      repoPath,
+      true,
+      reason.code === "idle" ? null : reason.code,
+      reason.detail ?? null,
+      reason.sessionId ?? null,
+    );
+  }
+
+  private emitStatus(status: AutoMergeStatus): void {
+    this.lastState.set(status.repoPath, status.state);
+    this.deps.emitStatus(status);
   }
 
   /** Reset the rebase budget for sessions whose branch is now current and conflict-free. */
@@ -739,16 +766,7 @@ export class AutoMergeService {
       await this.doRebase(repoPath, decision.sessionId, decision.headSha, decision.conflict);
       return "break";
     }
-    const reason = decision.reason.code === "idle" ? null : decision.reason.code;
-    this.deps.emitStatus(
-      this.status(
-        repoPath,
-        true,
-        reason,
-        decision.reason.detail ?? null,
-        decision.reason.sessionId ?? null,
-      ),
-    );
+    this.emitStatus(this.holdStatus(repoPath, decision.reason));
     return "break";
   }
 
@@ -798,7 +816,7 @@ export class AutoMergeService {
       // confirmation so it is re-checked once the layer below lands.
       console.warn(`[automerge] pr#${prNumber} is stacked; holding ${sessionId}:`, err.message);
       this.holdStackConfirm(s);
-      this.deps.emitStatus(this.status(repoPath, true, "stacked", s.desig, s.id));
+      this.emitStatus(this.status(repoPath, true, "stacked", s.desig, s.id));
       return false;
     }
     if (err instanceof StackedMergeRefusedError) {
@@ -807,7 +825,7 @@ export class AutoMergeService {
       // remember the stack and let computeMerge report a named `stacked` hold from now on.
       console.warn(`[automerge] pr#${prNumber} is stacked; holding ${sessionId}:`, err.message);
       this.stackedHold.set(sessionId, headSha ?? "");
-      this.deps.emitStatus(this.status(repoPath, true, "stacked", s.desig, s.id));
+      this.emitStatus(this.status(repoPath, true, "stacked", s.desig, s.id));
       return false;
     }
     if (err instanceof StackUntestedError) {
@@ -815,7 +833,7 @@ export class AutoMergeService {
       // mutation and cured by a restack, so NOT a merge failure; the next pump re-checks (the
       // behind gate normally steers that rebase first — this is the race backstop).
       console.warn(`[automerge] pr#${prNumber} untested against trunk; holding:`, err.message);
-      this.deps.emitStatus(this.status(repoPath, true, "stack_untested", s.desig, s.id));
+      this.emitStatus(this.status(repoPath, true, "stack_untested", s.desig, s.id));
       return false;
     }
     if (err instanceof MergeEnqueuedError) {
@@ -834,7 +852,7 @@ export class AutoMergeService {
     }
     console.warn(`[automerge] merge pr#${prNumber} failed for ${sessionId}:`, err);
     this.recordMergeFailure(sessionId, headSha);
-    this.deps.emitStatus(this.status(repoPath, true, "merge_error", s.desig, s.id));
+    this.emitStatus(this.status(repoPath, true, "merge_error", s.desig, s.id));
     return false;
   }
 
@@ -858,7 +876,7 @@ export class AutoMergeService {
       return false; // no hold: the next pump re-reads
     }
     if (stacked === null) return false;
-    this.deps.emitStatus(this.status(repoPath, true, "merging", s.desig, s.id));
+    this.emitStatus(this.status(repoPath, true, "merging", s.desig, s.id));
     try {
       // `allowStacked` ONLY for the confirmed bottom-most unmerged layer of an incremental epic's
       // stack (#3197): merging it lands exactly one PR. Anything else is refused by the forge — the
@@ -938,7 +956,7 @@ export class AutoMergeService {
     // #4146: PR Steward may have started watching during the capacity wait — never race its push.
     const live = this.deps.prCache.snapshot()[sessionId];
     if (stewardDefers(this.deps.store.getRepoConfig(s.repoPath), live)) return;
-    this.deps.emitStatus(this.status(repoPath, true, "rebasing", s.desig, s.id));
+    this.emitStatus(this.status(repoPath, true, "rebasing", s.desig, s.id));
 
     // CONFLICT PATH ONLY: record the attempt (count + head + the dedup/ownership stamp) BEFORE
     // the resume/reply, so an unresumable pane still marches to rebaseCap and hands back — the
@@ -1011,11 +1029,11 @@ export class AutoMergeService {
     const live = this.fullAutoRepos();
     for (const repoPath of this.deps.repos()) {
       if (live.has(repoPath)) await this.pump(repoPath);
-      else if (this.waiting.get(repoPath)?.length) {
-        // Full-auto was switched off (session override or repo toggle) — neither path pumps, so
-        // clear the last-known wait list once, or the UI would keep claiming the train owns the PR.
+      else if (this.waiting.get(repoPath)?.length || this.lastState.get(repoPath)) {
+        // No full-auto session left (switched off, or the last one archived) — neither path pumps,
+        // so clear the last-known wait list and state once, or the UI would keep showing them.
         this.waiting.set(repoPath, []);
-        this.deps.emitStatus(this.status(repoPath, false, null, null, null));
+        this.emitStatus(this.status(repoPath, false, null, null, null));
       }
     }
   }
@@ -1028,10 +1046,11 @@ export class AutoMergeService {
     for (const repoPath of this.deps.repos()) {
       if (!live.has(repoPath)) continue;
       const d = computeMerge(await this.buildState(repoPath, false));
-      const reason = d.kind === "hold" ? (d.reason.code === "idle" ? null : d.reason.code) : d.kind;
-      const detail = d.kind === "hold" ? (d.reason.detail ?? null) : null;
-      const sessionId = d.kind === "hold" ? (d.reason.sessionId ?? null) : d.sessionId;
-      out.push(this.status(repoPath, true, reason, detail, sessionId));
+      if (d.kind === "hold") out.push(this.holdStatus(repoPath, d.reason));
+      else {
+        const state = d.kind === "merge" ? "merging" : "rebasing";
+        out.push(this.status(repoPath, true, state, null, d.sessionId));
+      }
     }
     return out;
   }

@@ -10274,5 +10274,14 @@
   "herdflow_stage_tabs": "Stages",
   "herdflow_shipped_archived": "Archived: opens in Done",
   "feat_herd_flow_title": "Herd flow (experimental)",
-  "feat_herd_flow_body": "Flow, next to Repos, shows where every open session is on its way to shipping: Planning, Building, CI, Review, Ready, Merging and Shipped (last 24h). Switch between a Board and a Continuity view, lane by repo or epic, and turn on Needs me to see whose turn it is. On a phone, swipe sideways to move between stages. Read-only: stages come from what Shepherd already knows."
+  "feat_herd_flow_body": "Flow, next to Repos, shows where every open session is on its way to shipping: Planning, Building, CI, Review, Ready, Merging and Shipped (last 24h). Switch between a Board and a Continuity view, lane by repo or epic, and turn on Needs me to see whose turn it is. On a phone, swipe sideways to move between stages. Read-only: stages come from what Shepherd already knows.",
+  "automerge_state_manual_steps": "PR has manual steps, acknowledge them",
+  "mergetrain_tip_label": "What the Full-auto merge strip shows",
+  "mergetrain_tip_summary": "Shepherd's merge train lands finished PRs by itself in repos with Full-auto merge on. This strip lists the repos where it is busy or stuck.",
+  "mergetrain_tip_shows": "When it shows",
+  "mergetrain_tip_shows_body": "While a PR is being merged or rebased, or when the train is stuck on one. With nothing to do, the strip disappears.",
+  "mergetrain_tip_red": "Red text",
+  "mergetrain_tip_red_body": "The train needs you. Click the row to open the task.",
+  "mergetrain_tip_change": "Where to change it",
+  "mergetrain_tip_change_body": "Repo settings → Merge."
 }

@@ -391,13 +391,15 @@ export function mergeTrainIsAttention(state: string): boolean {
     state === "rebase_cap" ||
     state === "stacked" ||
     state === "migrations" ||
-    state === "protected_paths"
+    state === "protected_paths" ||
+    state === "manual_steps"
   );
 }
 
 /**
  * Localized label for a merge-train state code.
  * Returns an empty string for null/undefined (idle) — callers should guard before rendering.
+ * A code this client does not know reads as itself, so a row never renders without a reason.
  */
 export function mergeTrainLabel(state: string | null | undefined): string {
   switch (state) {
@@ -417,8 +419,10 @@ export function mergeTrainLabel(state: string | null | undefined): string {
       return m.automerge_state_migrations();
     case "protected_paths":
       return m.automerge_state_protected_paths();
+    case "manual_steps":
+      return m.automerge_state_manual_steps();
     default:
-      return "";
+      return state ?? "";
   }
 }
 

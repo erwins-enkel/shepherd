@@ -2365,3 +2365,73 @@ test("a pause requested during merge keeps the session and its PR cache", async 
   expect((d.dropPrCache as any).mock.calls).toHaveLength(0);
   expect((d.emitArchived as any).mock.calls).toHaveLength(0);
 });
+
+describe("train status never leaks internal codes", () => {
+  /** One mutable session behind a real service, with every emitted status recorded. */
+  function statusRig(sessionOver: any = {}, over: Partial<AutoMergeDeps> = {}) {
+    const session = baseSession(sessionOver);
+    const emitted: any[] = [];
+    const base = deps();
+    const svc = new AutoMergeService({
+      ...base,
+      store: { ...base.store, get: () => session, list: () => [session] } as any,
+      service: {
+        ...base.service,
+        archive: mock(async () => {
+          session.status = "archived";
+          return 1;
+        }),
+      } as any,
+      emitStatus: (s) => emitted.push(s),
+      ...over,
+    });
+    return { svc, session, emitted };
+  }
+  const idle = { enabled: false, state: null, detail: null, sessionId: null, waiting: [] };
+
+  test("a repo whose only full-auto session is shelved reads as idle", async () => {
+    const { svc, emitted } = statusRig({ shelved: true });
+    await svc.tick();
+    expect(emitted).toEqual([{ repoPath: "/r", ...idle }]);
+    expect(await svc.snapshot()).toEqual([{ repoPath: "/r", ...idle }]);
+  });
+
+  test("merging a repo's last full-auto PR ends idle", async () => {
+    const { svc, emitted } = statusRig();
+    await svc.pump("/r");
+    expect(emitted.map((s) => s.state)).toEqual(["merging", null]);
+  });
+
+  test("snapshot() names pending actions like the live events do", async () => {
+    expect((await statusRig().svc.snapshot())[0]).toMatchObject({
+      state: "merging",
+      sessionId: "s1",
+    });
+    const behind = statusRig({}, { worktree: { behindBase: async () => true } as any });
+    expect((await behind.svc.snapshot())[0]).toMatchObject({ state: "rebasing", sessionId: "s1" });
+  });
+
+  test("tick clears a last merge_error once its session is gone", async () => {
+    const { svc, session, emitted } = statusRig(
+      {},
+      {
+        resolveForge: () =>
+          ({
+            kind: "github",
+            mergeMethod: "squash",
+            merge: async () => {
+              throw new Error("500");
+            },
+          }) as any,
+      },
+    );
+    await svc.pump("/r");
+    expect(emitted.at(-1).state).toBe("merge_error");
+    session.status = "archived";
+    await svc.tick();
+    expect(emitted.at(-1)).toEqual({ repoPath: "/r", ...idle });
+    const count = emitted.length;
+    await svc.tick(); // nothing left to clear
+    expect(emitted.length).toBe(count);
+  });
+});

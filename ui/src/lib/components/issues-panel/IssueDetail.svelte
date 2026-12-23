@@ -47,9 +47,6 @@
     viewer = null,
     issueActions,
     taskDefaults = undefined,
-    // Consumed only via `bind:run` on IssueTaskBox below, which fallow's prop-usage analyzer
-    // doesn't see (same false positive as BacklogView's `flow`).
-    // fallow-ignore-next-line unused-component-props
     run = $bindable({}),
     onstart,
     onquick = undefined,

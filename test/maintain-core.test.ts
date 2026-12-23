@@ -550,6 +550,24 @@ describe("parseDeadCodeReport", () => {
     expect(r!.byCategory).toEqual({ some_future_category: 1 });
   });
 
+  it("reads a fallow 3 report, whose diagnostics array is not a finding category", () => {
+    const r = parseDeadCodeReport(
+      JSON.stringify({
+        kind: "dead-code",
+        schema_version: 13,
+        version: "3.59.1",
+        total_issues: 2,
+        unused_types: [
+          { path: "a.ts", actions: [{ type: "remove-export", auto_fixable: true }] },
+          { path: "b.ts", actions: [{ type: "remove-export", auto_fixable: false }] },
+        ],
+        workspace_diagnostics: [{ path: ".claude", kind: "skipped-source-dotdir", message: "m" }],
+        next_steps: [{ id: "x" }],
+      }),
+    );
+    expect(r).toEqual({ autoFixable: 1, total: 2, byCategory: { unused_types: 1 } });
+  });
+
   it("returns null rather than a confident zero for anything that is not a dead-code report", () => {
     // Each of these would otherwise read as "no dead code" — the exact lie that would let the
     // Tier-3 verify gate pass on a fallow that fell over.

@@ -28,9 +28,6 @@
     mobile = false,
     desktopOnly = false,
     lens = false,
-    // Read and written via `bind:filter` on <HerdSegRow> below. Prettier collapses that to the
-    // shorthand, which fallow's prop analysis does not follow — hence the suppression.
-    // fallow-ignore-next-line unused-component-props
     filter = $bindable<HerdFilter>("next"),
     statusFilter = null,
     onstatusfilter,

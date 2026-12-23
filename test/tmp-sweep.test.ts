@@ -28,6 +28,7 @@ import {
   tmpInodeBands,
   TMP_INODE_ERROR_PCT,
   FALLOW_CACHE_PREFIX,
+  fallowSnapshotDir,
   agentTmpDir,
   agentClaudeTmpRoot,
   legacyClaudeTmpRoot,
@@ -1021,6 +1022,28 @@ describe("agent tmp dir geometry (#1875)", () => {
 });
 
 describe("reapFallowCaches", () => {
+  test("reaps stale caches inside fallow 3's per-user snapshot dir, keeping fresh ones", async () => {
+    const root = mkTmp();
+    const now = Date.now();
+    const old = new Date(now - 48 * 3600_000);
+    const stale = join(fallowSnapshotDir(root), `${FALLOW_CACHE_PREFIX}stale`);
+    const fresh = join(fallowSnapshotDir(root), `${FALLOW_CACHE_PREFIX}fresh`);
+    mkdirSync(stale, { recursive: true });
+    mkdirSync(fresh);
+    utimesSync(stale, old, old);
+
+    const res = await reapFallowCaches({
+      now,
+      staleMs: 24 * 3600_000,
+      fsOps: fsp,
+      log: () => {},
+      roots: [root],
+    });
+    expect(res.removed).toBe(1);
+    expect(existsSync(stale)).toBe(false);
+    expect(existsSync(fresh)).toBe(true);
+  });
+
   // #1862: 157 orphaned sidecars were found on one host. The reaper only ever removed sidecars
   // ALONGSIDE a surviving dir, so once the dir went (interrupted run, external cleanup) its
   // sidecars became permanently unreachable — they never match the dir path the pass stats.

@@ -8,7 +8,7 @@
  *
  * Shared checks should stay aligned with CI, with deliberate local differences:
  * • prettier/eslint use the push delta vs origin/main; CI checks the whole repo.
- * • fallow@2.100.0 stays pinned like CI (checked by check-fallow-pin.mjs).
+ * • fallow@3.59.1 stays pinned like CI (checked by check-fallow-pin.mjs).
  * • docs-only deltas skip type/build lanes; CI's static job still type-checks.
  * • local Bun below package.json engines.bun aborts the push (#2916).
  *
@@ -781,7 +781,7 @@ async function main(): Promise<void> {
   }
 
   // fallow runs after every lane passes; BASE_REF selects the PR base (including epic branches). Skipped when
-  // origin/main is unavailable (offline) so a push isn't wedged. Pinned fallow@2.100.0,
+  // origin/main is unavailable (offline) so a push isn't wedged. Pinned fallow@3.59.1,
   // gated against every other pin site by scripts/check-fallow-pin.mjs.
   if (delta) {
     const auditBase = process.env.BASE_REF || "origin/main";
@@ -791,7 +791,7 @@ async function main(): Promise<void> {
     const fallowTimeoutMs = Number(process.env.SHEPHERD_PREPUSH_LANE_TIMEOUT_MS) || 300_000;
     const r = spawnSync(
       "bunx",
-      ["fallow@2.100.0", "audit", "--base", auditBase, "--fail-on-issues"],
+      ["fallow@3.59.1", "audit", "--base", auditBase, "--fail-on-issues"],
       { cwd: repoRoot, stdio: "inherit", timeout: fallowTimeoutMs, killSignal: "SIGKILL" },
     );
     if (r.error && (r.error as NodeJS.ErrnoException).code === "ETIMEDOUT") {

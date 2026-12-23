@@ -24,7 +24,7 @@ jobs:
   # and consistency checks; agents run affected tests explicitly before pushing.
   # Keep shared checks aligned, but do not mirror full suites or the CLI gate locally.
   # Local prettier/eslint use the push delta; CI checks the whole repo. Both pin
-  # fallow@2.100.0 (gated by scripts/check-fallow-pin.mjs). Docs-only deltas skip local
+  # fallow@3.59.1 (gated by scripts/check-fallow-pin.mjs). Docs-only deltas skip local
   # type/build lanes; CI's static job still type-checks.
   #
   # Every lane carries the same release-please guard. Don't run the suite on
@@ -202,7 +202,7 @@ jobs:
         # findings now attribute correctly across line shifts). Every site naming this
         # version is gated by scripts/check-fallow-pin.mjs — bump them together.
         if: github.event_name == 'pull_request'
-        run: bunx fallow@2.100.0 audit --base origin/${{ github.base_ref }} --fail-on-issues
+        run: bunx fallow@3.59.1 audit --base origin/${{ github.base_ref }} --fail-on-issues
 
   # The root suite, sharded across runners. Deliberately `--shard`, not `--parallel`: Bun 1.4's
   # --parallel workers intermittently lose subprocess exit notifications or deadlock

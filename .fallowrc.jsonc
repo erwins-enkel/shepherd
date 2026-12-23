@@ -24,7 +24,16 @@
   // `<script src="./support.js">` head line is replaced by an inline runtime at render time — the
   // file is never resolved, so fallow reports one unresolved import per artboard. Reference
   // material for humans, analysed by nothing.
-  "ignorePatterns": ["src/generated/**", "docs/design/**"],
+  //
+  // The two .claude trees hold skill scripts. fallow never walks hidden directories, but unless
+  // they are ignored explicitly fallow 3 treats every finding's evidence as incomplete and marks
+  // it `auto_fixable: false` — which would pin the `dead_code_drift` band (src/maintain-core.ts)
+  // at a false 0.
+  "ignorePatterns": ["src/generated/**", "docs/design/**", ".claude/**", "agent-skills/.claude/**"],
+
+  // A type used only inside its own file (typically by an exported signature) is not dead.
+  // fallow 3 reports those by default (~900 here); 2.x did not.
+  "ignoreExportsUsedInFile": { "type": true, "interface": true },
 
   "entry": [
     "src/index.ts",
@@ -245,9 +254,9 @@
     // inherited noise. The bar below adopts the metric at a Svelte-appropriate level.
     //
     // ON #756: the line-shift mis-attribution that motivated the old 2.97 pin was
-    // re-tested against 2.100 and does NOT reproduce — fallow attributes inherited
+    // re-tested against 2.100 and did NOT reproduce — fallow attributes inherited
     // <template> findings correctly across line shifts AND complexity increases (the
-    // audit's new-only gate fires only when a template is a finding in HEAD that was not
+    // audit's new-only gate fires when a template is a finding in HEAD that was not
     // one in the base). So these overrides are a deliberate bar + clean adoption, not a
     // #756 workaround. A brand-new oversized template (or one newly crossing the bar)
     // will still trip as "introduced" — that's the gate working; fix or grandfather it.
@@ -308,10 +317,18 @@
       {
         "files": ["ui/src/lib/components/NewTask.svelte"],
         "functions": ["<template>"],
-        "maxCyclomatic": 55,
-        "maxCognitive": 65,
+        "maxCyclomatic": 170,
+        "maxCognitive": 270,
         "maxCrap": 20000,
-        "reason": "Codex provider routing plus the empty-repo repair path keep the task composer above the Tier-1 Svelte template bar; keep capped until NewTask is split further (#855)."
+        "reason": "Re-grandfathered just above fallow 3's score (164/261; 2.x scored the same template under 55/65). Codex provider routing plus the empty-repo repair path keep the task composer above the Tier-1 Svelte template bar; keep capped until NewTask is split further (#855)."
+      },
+      {
+        "files": ["ui/src/lib/components/CommandBar.svelte"],
+        "functions": ["<template>"],
+        "maxCyclomatic": 40,
+        "maxCognitive": 70,
+        "maxCrap": 20000,
+        "reason": "fallow 3 scores this template 37/66, just over the Tier-1 cognitive bar; 2.x scored the same template under it. Keep capped until CommandBar is split (#855)."
       },
       {
         "files": ["ui/src/lib/components/PromptSources.svelte"],
@@ -479,8 +496,13 @@
   // component would be a config-heavy forced abstraction — same parallel-impl
   // class as the forge adapters above. New clone groups anywhere (including in
   // the sheet) still gate. Regenerate after intentional dedup work:
-  //   bunx fallow@2.100.0 dupes --save-baseline .fallow-dupes-baseline.json
+  //   bunx fallow@3.59.1 dupes --save-baseline .fallow-dupes-baseline.json
+  "baselines": {
+    "dupes": ".fallow-dupes-baseline.json"
+  },
+
+  // Styling findings (new in fallow 3) are advisory and add hundreds of lines to every audit.
   "audit": {
-    "dupesBaseline": ".fallow-dupes-baseline.json"
+    "css": false
   }
 }

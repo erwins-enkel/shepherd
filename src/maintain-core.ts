@@ -98,7 +98,7 @@ export const MAX_ACTIONS_PER_SWEEP = 1;
  * `CONTRIBUTING.md` (they carry sync banners of their own). A different version changes what counts
  * as a finding, so a drifted pin would have the band measure one thing while CI gates another.
  */
-export const FALLOW_VERSION = "2.100.0";
+export const FALLOW_VERSION = "3.59.1";
 
 /** A rate band: breach when the measured rate crosses the tier in the band's direction. */
 interface RateBandConfig {

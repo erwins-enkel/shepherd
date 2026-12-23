@@ -970,6 +970,113 @@ describe("Settings responsive navigation", () => {
   });
 });
 
+describe("Settings plugin pages", () => {
+  const plug = (id: string, name: string, label: string) => ({
+    id,
+    name,
+    version: "1.0.0",
+    health: "ok" as const,
+    lastError: null,
+    status: null,
+    bundled: true,
+    ui: {
+      schemaVersion: 1 as const,
+      slot: "settings-panel" as const,
+      root: { type: "text-input", props: { name: "field", label, value: "" } },
+    },
+    gearItem: null,
+  });
+  const two = [plug("beta", "Beta", "Webhook"), plug("alpha", "Alpha", "Threshold")];
+  const tab = (name: string) => page.getByRole("tab", { name, exact: false });
+
+  afterEach(async () => {
+    await page.viewport(1280, 900);
+  });
+
+  it("the rail lists every plugin while Plugins is open, one click from its page", async () => {
+    await page.viewport(1280, 900);
+    render(Settings, { plugins: two, onclose: noop, onsaved: noop });
+    expect(tab("Alpha").query()).toBeNull();
+    await tab(m.settings_tab_plugins()).click();
+    const rail = [...document.querySelectorAll(".item.child .ilabel")].map((n) => n.textContent);
+    expect(rail.map((t) => t?.trim())).toEqual(["Alpha", "Beta"]);
+
+    await tab("Beta").click();
+    await expect.element(tab("Beta")).toHaveAttribute("aria-selected", "true");
+    await expect.element(page.getByLabelText("Webhook")).toBeVisible();
+    expect(document.getElementById("settings-plugin-page-alpha")!.hidden).toBe(true);
+  });
+
+  it("an unsaved edit survives a visit to another plugin", async () => {
+    await page.viewport(1280, 900);
+    render(Settings, {
+      initialTab: "plugins",
+      focusPluginId: "beta",
+      plugins: two,
+      onclose: noop,
+      onsaved: noop,
+    });
+    await page.getByLabelText("Webhook").fill("typed");
+    await tab("Alpha").click();
+    await expect.element(page.getByLabelText("Threshold", { exact: true })).toBeVisible();
+    await tab("Beta").click();
+    await expect.element(page.getByLabelText("Webhook")).toHaveValue("typed");
+  });
+
+  it("arrow keys move through the nested entries and keep focus", async () => {
+    await page.viewport(1280, 900);
+    render(Settings, { initialTab: "plugins", plugins: two, onclose: noop, onsaved: noop });
+    (tab(m.settings_tab_plugins()).element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(tab("Alpha")).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await vi.waitFor(() => expect(document.querySelector(".item.child")).toBeNull());
+    expect(document.activeElement?.getAttribute("role")).toBe("tab");
+    expect(document.activeElement?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("search finds a plugin by the label of one of its fields", async () => {
+    await page.viewport(1280, 900);
+    render(Settings, { plugins: two, onclose: noop, onsaved: noop });
+    await page.getByPlaceholder(m.settings_search_placeholder()).fill("webhook");
+    await expect.element(tab("Beta")).toBeVisible();
+    expect(tab("Alpha").query()).toBeNull();
+  });
+
+  it("phone: a deep link opens the page; back goes to the overview, then the list", async () => {
+    await page.viewport(360, 900);
+    render(Settings, {
+      initialTab: "plugins",
+      initialMobileView: "detail",
+      focusPluginId: "beta",
+      plugins: two,
+      onclose: noop,
+      onsaved: noop,
+    });
+    await expect.element(page.getByLabelText("Webhook")).toBeVisible();
+    const back = page.getByRole("button", { name: m.settings_back_aria() });
+    await back.click();
+    await expect.element(page.getByRole("button", { name: /Alpha/ })).toBeVisible();
+    await back.click();
+    await expect
+      .element(page.getByRole("button", { name: m.settings_tab_device(), exact: false }))
+      .toBeVisible();
+  });
+
+  it("a deep link to a plugin that is not loaded shows the overview", async () => {
+    await page.viewport(1280, 900);
+    render(Settings, {
+      initialTab: "plugins",
+      focusPluginId: "gone",
+      plugins: two,
+      onclose: noop,
+      onsaved: noop,
+    });
+    await expect.element(tab(m.settings_tab_plugins())).toHaveAttribute("aria-selected", "true");
+    expect(document.querySelectorAll(".prow")).toHaveLength(2);
+  });
+});
+
 describe("Settings phone swipe back", () => {
   // Synthetic touches: the attachment reads only clientX/clientY from `touches`. Each one lands
   // 500ms after the last, so back-to-back dispatches never read as a flick.

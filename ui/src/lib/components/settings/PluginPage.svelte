@@ -212,6 +212,10 @@
     flex-direction: column;
     gap: 6px;
   }
+  /* A control scrolled into view (keyboard focus) must not land under the sticky header. */
+  :global(.pbody:has([id^="settings-plugin-page-"] > header)) {
+    scroll-padding-top: 100px;
+  }
   .line {
     display: flex;
     align-items: center;

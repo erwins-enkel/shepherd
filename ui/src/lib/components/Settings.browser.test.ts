@@ -1035,6 +1035,37 @@ describe("Settings plugin pages", () => {
     expect(document.activeElement?.getAttribute("aria-selected")).toBe("true");
   });
 
+  it("a control scrolled into view lands below the sticky page header", async () => {
+    await page.viewport(1280, 500);
+    const long = plug("long", "Long", "Last field");
+    const filler = { type: "text", props: { value: "row" } };
+    const ui = {
+      ...long.ui,
+      root: {
+        type: "stack",
+        children: [
+          ...Array.from({ length: 30 }, () => filler),
+          long.ui.root,
+          ...Array(30).fill(filler),
+        ],
+      },
+    };
+    render(Settings, {
+      initialTab: "plugins",
+      focusPluginId: "long",
+      plugins: [{ ...long, ui }],
+      onclose: noop,
+      onsaved: noop,
+    });
+    const input = page.getByLabelText("Last field").element();
+    input.scrollIntoView({ block: "start" });
+    const header = document.querySelector("#settings-plugin-page-long > header")!;
+    expect(header.getBoundingClientRect().top).toBeGreaterThan(0);
+    expect(input.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      header.getBoundingClientRect().bottom,
+    );
+  });
+
   it("search finds a plugin by the label of one of its fields", async () => {
     await page.viewport(1280, 900);
     render(Settings, { plugins: two, onclose: noop, onsaved: noop });

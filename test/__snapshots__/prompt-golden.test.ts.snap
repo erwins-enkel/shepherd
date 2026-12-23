@@ -299,6 +299,13 @@ Communicate with the operator in German by default: status updates, questions, p
 </operator-language>"
 ,
   ],
+  "plain-session-notice": [
+    
+"<plain-session-notice>
+You are running as a plain Shepherd session: no plan gate, autopilot or build queue applies here. Discussion, design, investigation, operational steps and small edits are fine in place. When the work turns into building a feature or another substantial code change, do not offer to build it here. Offer to start a separate code session with the \`shepherd\` CLI instead (\`shepherd new\`; \`shepherd new --help\` shows the flags), and once the operator agrees, start it with a prompt a fresh agent can act on without your context. If the operator or the task prompt explicitly asks you to build it here, do so.
+</plain-session-notice>"
+,
+  ],
   "plan-gate-directive": [
     
 "<plan-gate-directive>

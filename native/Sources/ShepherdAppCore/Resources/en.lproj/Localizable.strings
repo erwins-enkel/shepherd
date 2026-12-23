@@ -3212,7 +3212,7 @@
 "tooltip_mode_epic_summary" = "Guided shaping of a rough idea into a reviewable epic draft.";
 "tooltip_mode_epic_title" = "Epic mode";
 "tooltip_mode_plain_dropped" = "Dropped";
-"tooltip_mode_plain_dropped_body" = "No plan gate, no build queue, no autopilot, no Shepherd directives in the prompt.";
+"tooltip_mode_plain_dropped_body" = "No plan gate, no build queue, no autopilot. For bigger builds the agent offers a separate code session.";
 "tooltip_mode_plain_kept" = "Kept";
 "tooltip_mode_plain_kept_body" = "Worktree, branch and tab as usual.";
 "tooltip_mode_plain_summary" = "The agent runs as the bare CLI would.";

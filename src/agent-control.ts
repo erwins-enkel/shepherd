@@ -1316,7 +1316,8 @@ export const OPERATOR_ASSISTANT_CAPABILITIES: AgentCapabilities = {
 
 /**
  * The NON-CODE session modes — research, epic-authoring, landing-repair, plain. The first three
- * cap at a non-new-PR deliverable; plain runs the agent as the bare CLI would. Either way the
+ * cap at a non-new-PR deliverable; plain runs the agent as the bare CLI would, plus a
+ * notice naming the mode. Either way the
  * PR-oriented blocks (single-PR invariant, manual steps, epic-intent notice, `<build-queue>`) are
  * suppressed for all four, and `shouldPreApproveBuildQueue` excludes research.
  *

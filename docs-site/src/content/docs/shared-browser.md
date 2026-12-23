@@ -98,8 +98,7 @@ in its own browser tab. Log in, then press **Done**, or
 Chat tabs, so you can answer from either. Only you can answer a Login Request; an agent cannot
 mark its own request done. Autonomous sessions can't make one: log in before
 they start (see [Autonomous sessions](#autonomous-sessions)). **Plain** sessions
-(started with no Shepherd directives) can't either: they get no `shepherd` tools
-at all, so the agent names the URL and asks you to log in through its
+can't either: they get no `shepherd` tools at all, so the agent names the URL and asks you to log in through its
 **Browser** tab instead.
 
 ## Autonomous sessions

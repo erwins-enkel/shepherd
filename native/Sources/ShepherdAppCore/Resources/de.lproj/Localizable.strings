@@ -3212,7 +3212,7 @@
 "tooltip_mode_epic_summary" = "Geführtes Ausarbeiten einer groben Idee zu einem prüfbaren Epic-Entwurf.";
 "tooltip_mode_epic_title" = "Epic-Modus";
 "tooltip_mode_plain_dropped" = "Entfällt";
-"tooltip_mode_plain_dropped_body" = "Kein Plan-Gate, keine Build-Queue, kein Autopilot, keine Shepherd-Direktiven im Prompt.";
+"tooltip_mode_plain_dropped_body" = "Kein Plan-Gate, keine Build-Queue, kein Autopilot. Für größere Umbauten bietet der Agent eine eigene Code-Sitzung an.";
 "tooltip_mode_plain_kept" = "Bleibt";
 "tooltip_mode_plain_kept_body" = "Worktree, Branch und Tab wie gewohnt.";
 "tooltip_mode_plain_summary" = "Der Agent läuft wie im nackten CLI.";

@@ -55238,13 +55238,13 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Plan-Gate, keine Build-Queue, kein Autopilot, keine Shepherd-Direktiven im Prompt."
+            "value": "Kein Plan-Gate, keine Build-Queue, kein Autopilot. Für größere Umbauten bietet der Agent eine eigene Code-Sitzung an."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No plan gate, no build queue, no autopilot, no Shepherd directives in the prompt."
+            "value": "No plan gate, no build queue, no autopilot. For bigger builds the agent offers a separate code session."
           }
         }
       }

@@ -45,8 +45,7 @@
 
 {#snippet sectionBody()}
   <span
-    class="glyph"
-    class:red={section.id === "diagnose" && section.alertCount > 0}
+    class={["glyph", { red: section.id === "diagnose" && section.alertCount > 0 }]}
     aria-hidden="true"
   >
     {section.glyph}

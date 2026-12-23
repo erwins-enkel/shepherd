@@ -152,7 +152,7 @@
           {/if}
           <span class="spacer"></span>
           {#if folder}
-            {@const f = folder}
+            {const f = $derived(folder)}
             <button
               type="button"
               class="del"

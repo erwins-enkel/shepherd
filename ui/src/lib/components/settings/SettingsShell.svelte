@@ -186,7 +186,7 @@
       aria-label={mobile.current ? undefined : m.settings_tabs_aria()}
     >
       {#each entries as e, i (entryKey(e))}
-        {@const on = pageKey === entryKey(e)}
+        {const on = $derived(pageKey === entryKey(e))}
         <SettingsRailItem
           section={e.section}
           child={e.child}

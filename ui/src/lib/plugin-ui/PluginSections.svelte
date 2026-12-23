@@ -50,7 +50,7 @@
       aria-controls="{uid}-panel-{s.id}"
       aria-selected={active === s.id}
       tabindex={active === s.id ? 0 : -1}
-      class:on={active === s.id}
+      class={{ on: active === s.id }}
       bind:this={tabEls[s.id]}
       onclick={() => (picked = s.id)}
       {onkeydown}

@@ -418,15 +418,15 @@
 </script>
 
 {#snippet unloadedRow(row: (typeof unloaded)[number])}
-  {@const upd = row.kind === "broken" ? null : cardUpdate(row.inst.id)}
-  {@const note = row.kind === "broken" ? null : rowNote(row.inst.id)}
+  {const upd = $derived(row.kind === "broken" ? null : cardUpdate(row.inst.id))}
+  {const note = $derived(row.kind === "broken" ? null : rowNote(row.inst.id))}
   <div class="row minimal">
     <span class="dot muted" aria-hidden="true"></span>
     <span class="name">{row.inst.name}</span>
     {#if row.kind !== "broken" && row.inst.version}
       <span class="ver micro">v{row.inst.version}</span>
     {/if}
-    <span class="state micro" class:broken={row.kind === "broken"}>{stateLabel(row.kind)}</span>
+    <span class={["state micro", { broken: row.kind === "broken" }]}>{stateLabel(row.kind)}</span>
     <PluginUpdateControl update={upd} onupdate={() => runUpdate(row.inst.id)} />
     {#if row.kind === "pending"}
       <button

@@ -14,15 +14,20 @@
 
   const values = formValues();
   const edited = new SvelteSet<string>();
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read by fields after a publish, never rendered
-  const armed = new Set<string>();
+  // Fields waiting for the publish after a save. Not reactive: nothing renders from it.
+  let armed: string[] = [];
+  function disarm(name: string): boolean {
+    const was = armed.includes(name);
+    armed = armed.filter((n) => n !== name);
+    return was;
+  }
 
   setContext<PluginFormScope>(PLUGIN_FORM_CONTEXT, {
     ...values,
     remove: (name) => {
       values.remove(name);
       edited.delete(name);
-      armed.delete(name);
+      disarm(name);
     },
     edits: {
       get dirty() {
@@ -36,13 +41,13 @@
         else edited.delete(name);
       },
       arm: () => {
-        for (const name of Object.keys(values.snapshot())) armed.add(name);
+        armed = Object.keys(values.snapshot());
       },
       disarm: (name) => {
-        if (name === undefined) armed.clear();
-        else armed.delete(name);
+        if (name === undefined) armed = [];
+        else disarm(name);
       },
-      settle: (name) => armed.delete(name),
+      settle: disarm,
     },
   });
 </script>

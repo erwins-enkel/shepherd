@@ -63,7 +63,7 @@ export const STRINGS = {
     pickRepo: "Pick a repository.",
     unknownMapping: "No such mapping.",
     detected: "Detection finished.",
-    pollStarted: "Poll started.",
+    pollStarted: "Check started.",
   },
   de: {
     title: "Sentry",
@@ -112,7 +112,7 @@ export const STRINGS = {
     pickRepo: "Wähle ein Repository aus.",
     unknownMapping: "Keine solche Zuordnung.",
     detected: "Erkennung abgeschlossen.",
-    pollStarted: "Abfrage gestartet.",
+    pollStarted: "Prüfung gestartet.",
   },
 } as const satisfies Record<Locale, Record<string, string>>;
 
@@ -170,6 +170,12 @@ function settingsForm(p: PanelInput, t: Strings): PluginUINode[] {
     },
     button(t.save, "settings", { submit: true }),
   ];
+}
+
+/** A poll that stopped at the missing setup checked nothing. Once the setup is there (else
+ *  `statusOverride` speaks), the first check is still to come. */
+function pollState(p: PanelInput): PollStatus {
+  return p.status.lastError === "not-configured" ? { ...p.status, lastPollAt: 0 } : p.status;
 }
 
 /** Setup gaps and rate limits outrank the last poll, which would only name a code for them. */
@@ -268,7 +274,7 @@ export function buildView(p: PanelInput, locale: Locale = "en"): PluginUIView {
     schemaVersion: 1,
     slot: "settings-panel",
     title: t.title,
-    header: pollHeader(p.settings.enabled, p.status, t, statusOverride(p, t)),
+    header: pollHeader(p.settings.enabled, pollState(p), t, statusOverride(p, t)),
     root: {
       type: "stack",
       children: [

@@ -313,5 +313,6 @@ test("page: sections in order; missing setup and rate limits outrank the last po
   expect(view({}, false).header?.status?.text).toBe(STRINGS.en.needsSetup);
   const until = Date.now() + 60_000;
   expect(view({}, true, until).header?.status).toMatchObject({ tone: "warn", at: until });
-  expect(view({}).header?.status?.text).toBe("not-configured");
+  // Set up since that poll: the first real check is still to come, not an error.
+  expect(view({}).header?.status).toEqual({ text: STRINGS.en.statusWaiting });
 });

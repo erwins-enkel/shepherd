@@ -293,6 +293,7 @@ export const TRIAGE_STRINGS = {
     fileAnyway: "File anyway",
     confirm: "File this Sentry issue even though triage rejected it?",
     more: "more not shown",
+    filed: "Filed #{n}.",
     fileUnknown: "This one is no longer tracked, so there is nothing to file.",
     fileNotRejected: "This one is no longer rejected, so there is nothing to file.",
     fileBusy: "Triage is still working on this one. Try again in a moment.",
@@ -303,6 +304,7 @@ export const TRIAGE_STRINGS = {
     fileAnyway: "Trotzdem anlegen",
     confirm: "Dieses Sentry-Issue trotz Ablehnung durch die Triage anlegen?",
     more: "weitere nicht angezeigt",
+    filed: "Angelegt: #{n}.",
     fileUnknown: "Dieser Eintrag wird nicht mehr verfolgt, es gibt nichts anzulegen.",
     fileNotRejected: "Dieser Eintrag ist nicht mehr abgelehnt, es gibt nichts anzulegen.",
     fileBusy: "Die Triage arbeitet noch daran. Versuche es gleich noch einmal.",
@@ -392,14 +394,16 @@ export function registerTriageRoutes(
   ctx.route("POST", FILE_ANYWAY_PATH, async (req) => {
     const sentryId = await readSentryId(req);
     if (!sentryId) return new Response("sentryId required", { status: 400 });
+    const t = TRIAGE_STRINGS[locale(req)];
     try {
       const res = await stage.fileAnyway(sentryId);
       if (!res.ok) {
-        const text = TRIAGE_STRINGS[locale(req)][FILE_ANYWAY_TEXT[res.code]];
-        return new Response(text, { status: FILE_ANYWAY_STATUS[res.code] });
+        return new Response(t[FILE_ANYWAY_TEXT[res.code]], {
+          status: FILE_ANYWAY_STATUS[res.code],
+        });
       }
       onChange?.();
-      return new Response(`Filed #${res.record.issue?.number ?? "?"}`);
+      return new Response(t.filed.replace("{n}", String(res.record.issue?.number ?? "?")));
     } catch (e) {
       ctx.log.warn(`file-anyway ${sentryId} failed: ${(e as Error).message}`);
       return new Response(`Could not file: ${(e as Error).message}`, { status: 500 });

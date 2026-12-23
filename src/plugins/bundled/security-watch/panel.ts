@@ -91,7 +91,7 @@ export const STRINGS = {
     // route responses
     saved: "Saved.",
     invalidRepo: "Unknown or local-only repository.",
-    pollStarted: "Poll started.",
+    pollStarted: "Check started.",
     filed: "Filed #{n}.",
     duplicate: "Already tracked in #{n}.",
     refused: "Not filed: {code}.",
@@ -169,7 +169,7 @@ export const STRINGS = {
     confirmAgain: "Ein neues Issue für diese Alerts anlegen?",
     saved: "Gespeichert.",
     invalidRepo: "Unbekanntes oder rein lokales Repository.",
-    pollStarted: "Abfrage gestartet.",
+    pollStarted: "Prüfung gestartet.",
     filed: "Angelegt: #{n}.",
     duplicate: "Bereits erfasst in #{n}.",
     refused: "Nicht angelegt: {code}.",

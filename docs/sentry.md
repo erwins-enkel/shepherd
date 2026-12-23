@@ -158,7 +158,7 @@ When every mapped repo is at its daily cap, only the [lifecycle sync](#lifecycle
 The line under the plugin's name shows one state at a time, the first that applies:
 
 - **Add your organization and token under Settings first**: the connection isn't set up yet.
-- **Rate-limited by Sentry until** a time: no check runs before then.
+- **Rate-limited by Sentry until** a time (while the plugin is on): no check runs before then.
 - off, or on with the first check still to finish;
 - the last error;
 - the last check and the count for each outcome in it.

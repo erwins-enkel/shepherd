@@ -64,6 +64,14 @@ export interface MergeSessionView {
   /** A CI repo's PR has reported no checks on its current head for {@link CHECKS_ABSENT_MS} while
    *  GitHub calls it `clean` (#3221): held as `checks_absent` rather than `checks_pending`. Absent = false. */
   checksAbsent?: boolean;
+  /** #4653: set only alongside `checksAbsent`, once the workflow `paths`/`branches` filters prove
+   *  no workflow runs for this head (see `prCiMayRun`). Clears the CI gate for its `checks:"none"`.
+   *  Absent = false. */
+  checksSkipped?: boolean;
+  /** #4653: the critic starts only once CI clears (`claudeReviewSkipsCritic` with no Claude Code
+   *  Review check on the head — review.ts `reviewable`), so it never starts for a `checksSkipped`
+   *  head. Absent = false. */
+  criticNeedsCi?: boolean;
   /** The Claude Approvals check on the head (#4145), kept out of `checks`. Pending/failure holds
    *  the merge as `approval_pending`. Absent = no such check. */
   claudeApprovals?: ChecksState;
@@ -208,7 +216,8 @@ function readyExceptManualSteps(
  *    critic; it finishes, or Steward / the review-comment steer answers it with a push).
  *  - Needs the operator: `critic_error`, `rebase_cap`, `merge_backoff`, `manual_steps`,
  *    `stacked`, `migrations`, `protected_paths`, `signoff`, `checks_absent` (a CI repo's PR has had no checks for
- *    10 minutes while mergeable — CI evidently skips it, #3221), `protection_blocked` (branch protection holds a green PR — typically a
+ *    10 minutes while mergeable, yet its workflow filters may run for it — #3221; a PR the filters
+ *    provably skip clears instead, #4653), `protection_blocked` (branch protection holds a green PR — typically a
  *    required human approval, which Shepherd never gives), `approval_pending` (the Claude
  *    Approvals check waits on a human, #4145), `steward_behind` (behind its base while PR Steward
  *    owns it — Shepherd won't rebase it and Steward doesn't, #4146), `no_ci` (a GitHub repo with zero
@@ -280,7 +289,7 @@ function readyGateFailure(
   if (s.behind !== false) return "behind"; // true=stale, null=unknown → not now
   if (draftMode && !signedOff(authority, signoffView(s))) return "signoff"; // backstop: never merge an unsigned draft
   const verdict = verdictGateFailure(s, criticEnabled);
-  if (verdict) return verdict;
+  if (verdict) return criticStuckOnSkippedChecks(s, verdict) ? "checks_absent" : verdict;
   // #3104: a no-CI repo's checks:"none" clears every gate above, but nothing verified the PR —
   // hold it until the operator adds CI or opts in. Last, so more actionable gates read first.
   if (s.noCiHold && s.checks === "none") return "no_ci";
@@ -289,7 +298,7 @@ function readyGateFailure(
 
 /** The forge half of the gate: green CI, host-mergeable, not branch-protection blocked. */
 function forgeGateFailure(s: MergeSessionView): MergeWaitCode | null {
-  const cleared = checksCleared(s.checks, s.noCi);
+  const cleared = prChecksCleared(s);
   const approval = approvalsHolding(s.claudeApprovals) ? "approval_pending" : null;
   if (cleared && s.mergeable === true && s.mergeStateStatus !== "blocked") return approval;
   if (isDefiniteConflict(s)) return "conflict";
@@ -298,6 +307,17 @@ function forgeGateFailure(s: MergeSessionView): MergeWaitCode | null {
   // Green CI yet blocked: branch protection wants something only a human gives (an approval).
   if (s.mergeStateStatus === "blocked") return approval ?? "protection_blocked";
   return "not_mergeable";
+}
+
+/** #4653: a filter-skipped head clears the forge gate, but a critic that waits for cleared CI
+ *  never starts for it — report the operator hold `checks_absent` rather than `critic_pending`. */
+function criticStuckOnSkippedChecks(s: MergeSessionView, verdict: MergeWaitCode): boolean {
+  return verdict === "critic_pending" && s.checksSkipped === true && s.criticNeedsCi === true;
+}
+
+/** {@link checksCleared}, plus #4653: a `checks:"none"` head whose workflow filters provably skip it. */
+function prChecksCleared(s: MergeSessionView): boolean {
+  return checksCleared(s.checks, s.noCi) || (s.checks === "none" && s.checksSkipped === true);
 }
 
 /** The verdict half of the gate. A stale `changes_requested`/`error` (older head) still blocks,
@@ -476,7 +496,7 @@ function rebaseEligible(
   // the train can't land it anyway — so it warrants no rebase either.
   if (s.stacked) return false;
   // Behind waives it too: CI on a stale base is wasted — rebase first, then CI runs once.
-  if (!rebaseUrgent(s) && !checksCleared(s.checks, s.noCi)) return false;
+  if (!rebaseUrgent(s) && !prChecksCleared(s)) return false;
   // draftMode: never rebase an unsigned PR (don't churn CI on a draft awaiting sign-off).
   if (draftMode && !signedOff(authority, signoffView(s))) return false;
   if (!rebaseVerdictAllows(s, criticEnabled)) return false;

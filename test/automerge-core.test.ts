@@ -83,6 +83,47 @@ test("#3221: checksAbsent turns a CI repo's checks:none into checks_absent", () 
   expect(mergeWaitReason(t, state([t]))).toBe("checks_pending");
 });
 
+test("#4653: checksSkipped (filters provably skip the PR) clears checks:none → merge", () => {
+  const s = sess({
+    checks: "none",
+    checksAbsent: true,
+    checksSkipped: true,
+    mergeStateStatus: "clean",
+  });
+  expect(mergeWaitReason(s, state([s]))).toBeNull();
+  expect(computeMerge(state([s]))).toEqual({
+    kind: "merge",
+    sessionId: "s1",
+    prNumber: 7,
+    headSha: "h1",
+  });
+  // A skipped PR that falls behind is rebased like a green one.
+  const b = sess({ checks: "none", checksAbsent: true, checksSkipped: true, behind: true });
+  expect(computeMerge(state([b])).kind).toBe("rebase");
+  // checksSkipped only clears checks:"none" — never red CI.
+  const red = sess({ checks: "failure", checksSkipped: true });
+  expect(mergeWaitReason(red, state([red]))).toBe("checks_failed");
+});
+
+test("#4653: a skipped head whose critic waits for cleared CI holds as checks_absent", () => {
+  const skipped = { checks: "none" as const, checksAbsent: true, checksSkipped: true };
+  const critic = { criticEnabled: true };
+  const stuck = sess({ ...skipped, criticNeedsCi: true });
+  expect(mergeWaitReason(stuck, state([stuck], critic))).toBe("checks_absent");
+  expect(computeMerge(state([stuck], critic)).kind).toBe("hold");
+  // A critic that starts on rest (no criticNeedsCi) is simply still due.
+  const due = sess(skipped);
+  expect(mergeWaitReason(due, state([due], critic))).toBe("critic_pending");
+  // Once a verdict for this head exists, criticNeedsCi no longer matters.
+  const reviewed = sess({
+    ...skipped,
+    criticNeedsCi: true,
+    reviewDecision: "commented",
+    reviewHeadSha: "h1",
+  });
+  expect(computeMerge(state([reviewed], critic)).kind).toBe("merge");
+});
+
 test("#3831: TASK-2966's PR — a CI run that failed before any job waits as checks_failed, not checks_absent", () => {
   // The live view: CI repo, clean, current, clean critic verdict for this head. Raw rollup was
   // empty (checks_absent); the start-failure overlay reads it as red CI instead.

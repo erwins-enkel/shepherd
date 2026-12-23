@@ -1012,6 +1012,10 @@ export interface GitForge {
    *  migration-awareness check (#645) and the protected-path hold (#4587, which fails closed
    *  without it). GitHub, Gitea and the local forge implement it. */
   prChangedPaths?(prNumber: number): Promise<string[]>;
+  /** #4653: the top-level `.github/workflows` entries at commit `sha`, read from the host (never
+   *  the local object store agents share). [] when the commit has no workflows dir. Throws on a
+   *  failed read. Optional: GitHub implements it (path-filter checks are GitHub-only). */
+  workflowFilesAt?(sha: string): Promise<WorkflowFile[]>;
   /** The last `limit` merged PRs, newest first, each with its changed paths (up to 100 per PR).
    *  Seeds protected-path proposals (#4599). Optional: GitHub implements it; others omit it. */
   listMergedPrs?(limit: number): Promise<MergedPr[]>;
@@ -1210,4 +1214,11 @@ export function changedFilePaths(
     if (f.previous_filename) out.add(f.previous_filename);
   }
   return [...out];
+}
+
+/** One `.github/workflows` entry at a commit (#4653). `text` is null when the entry is not a
+ *  regular, fully readable text file (symlink, dir, submodule, binary, truncated). */
+export interface WorkflowFile {
+  path: string;
+  text: string | null;
 }

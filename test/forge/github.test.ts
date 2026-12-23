@@ -5241,6 +5241,50 @@ test("GithubForge.prChangedPaths: REST pages slurped, a rename's old path includ
   ]);
 });
 
+test("GithubForge.workflowFilesAt: one GraphQL tree read; text only for regular complete blobs (#4653)", async () => {
+  const sha = "b".repeat(40);
+  const blob = (text: string, o: object = {}) => ({
+    text,
+    isBinary: false,
+    isTruncated: false,
+    ...o,
+  });
+  const entries = [
+    { name: "ci.yml", mode: 0o100644, type: "blob", object: blob("on: push\n") },
+    { name: "x.yml", mode: 0o100755, type: "blob", object: blob("on: pull_request\n") },
+    { name: "link.yml", mode: 0o120000, type: "blob", object: blob("ci.yml") },
+    { name: "big.yml", mode: 0o100644, type: "blob", object: blob("on:", { isTruncated: true }) },
+    { name: "sub", mode: 0o040000, type: "tree", object: {} },
+  ];
+  const { run, calls } = fakeRunner({
+    "api graphql": JSON.stringify({ data: { repository: { object: { entries } } } }),
+  });
+  const forge = new GithubForge("o/r", {}, run);
+  expect(await forge.workflowFilesAt(sha)).toEqual([
+    { path: ".github/workflows/ci.yml", text: "on: push\n" },
+    { path: ".github/workflows/x.yml", text: "on: pull_request\n" },
+    { path: ".github/workflows/link.yml", text: null },
+    { path: ".github/workflows/big.yml", text: null },
+    { path: ".github/workflows/sub", text: null },
+  ]);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toContain(`expr=${sha}:.github/workflows`);
+  expect(calls[0]).toContain("owner=o");
+});
+
+test("GithubForge.workflowFilesAt: no workflows dir → []; missing repository or bad sha throws (#4653)", async () => {
+  const sha = "c".repeat(40);
+  const none = fakeRunner({
+    "api graphql": JSON.stringify({ data: { repository: { object: null } } }),
+  });
+  expect(await new GithubForge("o/r", {}, none.run).workflowFilesAt(sha)).toEqual([]);
+  const gone = fakeRunner({ "api graphql": JSON.stringify({ data: { repository: null } }) });
+  await expect(new GithubForge("o/r", {}, gone.run).workflowFilesAt(sha)).rejects.toThrow();
+  const bad = fakeRunner({});
+  await expect(new GithubForge("o/r", {}, bad.run).workflowFilesAt("HEAD~1")).rejects.toThrow();
+  expect(bad.calls).toHaveLength(0);
+});
+
 test("GithubForge.listMergedPrs: one gh pr list call, paths deduped, junk rows dropped (#4599)", async () => {
   const rows = [
     {

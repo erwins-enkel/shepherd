@@ -50,7 +50,7 @@
 <!-- eslint-disable-next-line svelte/no-static-element-interactions -- the scrim's only job is
      outside-click dismissal; Escape above covers the keyboard path. -->
 <div class="scrim rs-sheet-scrim" onclick={onclose} aria-hidden="true"></div>
-<!-- `use:dialog` is the house modal contract (a11yDialog.ts): Tab-trap, Escape, and focus
+<!-- `dialog` is the house modal contract (a11yDialog.ts): Tab-trap, Escape, and focus
      restore to whatever opened the sheet — which is what makes `aria-modal` honest here. -->
 <div
   class="rs-sheet"

@@ -31,7 +31,7 @@
 
   function onOpen(e: MouseEvent) {
     e.stopPropagation(); // never also select the row
-    // use:dialog restores focus to what held it at open; a tap doesn't focus on every browser.
+    // `dialog` restores focus to what held it at open; a tap doesn't focus on every browser.
     (e.currentTarget as HTMLElement).focus();
     open = true;
   }

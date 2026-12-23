@@ -113,7 +113,7 @@
   function toggleReview(e?: Event) {
     showReview = !showReview;
     if (showReview) {
-      // use:dialog restores focus to what held it at open; a tap doesn't focus the chip on every
+      // `dialog` restores focus to what held it at open; a tap doesn't focus the chip on every
       // browser, so focus it explicitly.
       (e?.currentTarget as HTMLElement | null)?.focus();
     }

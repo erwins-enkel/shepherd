@@ -525,7 +525,7 @@
         if (row) selectOption(row, e.shiftKey || e.metaKey || e.ctrlKey, e.repeat);
         break;
       }
-      // Escape is handled by use:dialog (focus-trap + onclose).
+      // Escape is handled by `dialog` (focus-trap + onclose).
     }
   }
 

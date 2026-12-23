@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fromAction } from "svelte/attachments";
-  // Test-only harness: drives statusTip through a real `use:` directive, so update() runs
-  // inside Svelte's tracked action effect with a fresh structured params object per run.
+  // Test-only harness: attaches statusTip through `fromAction`, as components do, so update()
+  // runs inside fromAction's tracked render effect with a fresh structured params object per run.
   import { statusTip } from "./statusTip.svelte";
 
   let units = $state("1.2");

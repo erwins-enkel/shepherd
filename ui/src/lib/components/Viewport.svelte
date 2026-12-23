@@ -3361,7 +3361,7 @@
              same identity), so no role/tabindex/keydown by design. Hidden while
              renaming: the input already shows the editable name in the desig slot. -->
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <!-- keep use:longPress here — .vp-name is the most obvious hold target on
+          <!-- keep longPress here — .vp-name is the most obvious hold target on
              touch-desktop; dropping it leaves that press doing nothing. The popover
              still anchors to .desig-wrap (its sibling). Mouse hover on .vp-name opens
              nothing (the pointer handlers are on the wrap) — pre-existing, unchanged. -->

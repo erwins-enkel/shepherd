@@ -1,6 +1,6 @@
 // Shared accessible-dialog behavior for modal cards and drawers.
 //
-// Apply `use:dialog={{ onclose }}` to the modal's card/panel element to get:
+// Apply `{@attach fromAction(dialog, () => ({ onclose }))}` to the modal's card/panel element to get:
 //   • focus-trap   — Tab / Shift+Tab cycle within the dialog's focusable controls
 //   • Escape       — calls onclose (skipped when defaultPrevented, so an inner
 //                    handler — e.g. a slash menu closing on Escape — wins first)

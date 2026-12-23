@@ -140,7 +140,7 @@ describe("AskUserQuestion dialog in the Viewport (#3165)", () => {
 
   it("waits while another dialog is open, keeping the operator's focus, then auto-opens", async () => {
     const setAsk = await mount(null);
-    // Stand-in for New Task: a mounted `use:dialog` card with a focused text field.
+    // Stand-in for New Task: a mounted `dialog` card with a focused text field.
     const other = document.createElement("div");
     const input = document.createElement("textarea");
     other.append(input);

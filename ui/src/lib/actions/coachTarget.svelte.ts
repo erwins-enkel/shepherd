@@ -8,7 +8,7 @@ import { SvelteMap } from "svelte/reactivity";
 export const coachTargets = new SvelteMap<string, HTMLElement>();
 
 /**
- * Svelte action — use:coachTarget={"critic"} on any button/element that
+ * Svelte action — `{@attach fromAction(coachTarget, () => "critic")}` on any button/element that
  * a <Coachmark> should anchor to.
  */
 export function coachTarget(node: HTMLElement, id: string) {

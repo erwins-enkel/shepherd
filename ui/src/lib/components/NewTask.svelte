@@ -1847,7 +1847,7 @@
   }
 
   // Mobile sources sheet (issues + commands). Closing the sheet and moving focus race:
-  // `MobileEngineSheet`'s use:dialog restores focus to the opener on destroy, so a pick
+  // `MobileEngineSheet`'s `dialog` restores focus to the opener on destroy, so a pick
   // that seeds the prompt must close the sheet FIRST, await the destroy, THEN focus the
   // prompt — otherwise the restore wins and the Android keyboard stays down mid-compose.
   async function closeSheetFocusPrompt() {
@@ -1858,7 +1858,7 @@
     promptInput?.setSelectionRange(prompt.length, prompt.length);
   }
   // An issue pick (pickIssue) deliberately does NOT steal focus — same as the desktop
-  // rail — so just close the sheet and let use:dialog restore focus to the trigger
+  // rail — so just close the sheet and let `dialog` restore focus to the trigger
   // button, leaving the keyboard down.
   function closeSheetKeepFocus() {
     activeSheet = null;
@@ -2050,7 +2050,7 @@
       // and put the caret straight back in the prompt. Synchronous throughout —
       // a soft keyboard only rises for a focus() inside the activating tap's own call
       // stack (same constraint as openRepoPicker), so flushSync, never `await tick()`.
-      // Order is load-bearing: the flush runs the sheet's use:dialog destroy, which
+      // Order is load-bearing: the flush runs the sheet's `dialog` destroy, which
       // restores focus to the opener — we must take it back AFTER, or that restore wins.
       activeSheet = null;
       flushSync();
@@ -2084,7 +2084,7 @@
    *  synchronous call stack. flushSync drains the pending effects in-stack, so
    *  RepoSelect's `open && filterInput` effect focuses the filter before this handler
    *  returns. Never reintroduce an async hop here — it silently costs the keyboard.
-   *  (The sheet's use:dialog focus microtask runs afterwards but no-ops: its guard sees
+   *  (The sheet's `dialog` focus microtask runs afterwards but no-ops: its guard sees
    *  focus already inside the sheet.) */
   function openRepoPicker() {
     if (mobile) {

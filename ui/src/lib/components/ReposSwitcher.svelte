@@ -120,7 +120,7 @@
     };
   });
 
-  /** Escape closes only the popover — never the dialog behind it (use:dialog on the
+  /** Escape closes only the popover — never the dialog behind it (`dialog` on the
    *  card closes on any Escape not yet `defaultPrevented`). Skipped when an inner
    *  handler (the nested filter popover) already consumed it; in the search field with
    *  text it clears the text first. */

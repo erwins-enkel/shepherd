@@ -12,7 +12,7 @@
 
   // The critic's full verdict, readable without leaving the app. Modal on every layout, opened
   // from the git strip or the merge row. An opener that wants focus back focuses itself first:
-  // use:dialog restores to whatever held focus when this mounted.
+  // `dialog` restores to whatever held focus when this mounted.
   let {
     sessionId,
     verdict,
@@ -29,7 +29,7 @@
     onclose: () => void;
   } = $props();
 
-  // Runs after use:dialog captured the opener. Focus lands on the dialog itself, so a stray Enter
+  // Runs after `dialog` captured the opener. Focus lands on the dialog itself, so a stray Enter
   // can't follow the PR link, its first control.
   function focusSelf(node: HTMLElement) {
     node.focus({ preventScroll: true });

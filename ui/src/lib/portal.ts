@@ -8,7 +8,7 @@
 // modal rendered inside a row (PlanPanel via PlanGateBadge) was sized to the row
 // rather than the screen — inline, undimmed, and un-closable.
 //
-// `use:portal` moves the node out to <body> on mount (no transformed ancestor
+// `portal` moves the node out to <body> on mount (no transformed ancestor
 // there), restoring honest viewport-relative `fixed`, and removes it on destroy.
 export function portal(node: HTMLElement, target: HTMLElement = document.body) {
   target.appendChild(node);

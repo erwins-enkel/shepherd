@@ -222,7 +222,7 @@
 <div class="gear-sheet-portal" {@attach fromAction(portal)}>
   <div class="menu-scrim scrim" aria-hidden="true" onclick={() => closeMenu()}></div>
   <!-- Rising telemetry sheet (design handoff 3c): 12px top radius (reserved for rising
-       sheets), no shadow — the scrim provides the separation. role=dialog + use:dialog
+       sheets), no shadow — the scrim provides the separation. role=dialog + `dialog`
        gives focus-trap + Esc→closeMenu + focus-restore. Children are plain buttons/links,
        NOT role="menuitem" (that role is invalid inside a dialog). -->
   <div

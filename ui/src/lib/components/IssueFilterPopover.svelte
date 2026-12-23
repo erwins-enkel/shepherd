@@ -14,7 +14,7 @@
   // the per-view author + label picks stay transient and belong to the host.
   // showMine: when false the scope ("Zuständig") choice is NOT rendered (viewer unknown).
   // isFork: the host repo is a fork, so the forks rule applies to this list (badge count).
-  // coachTargets: when true, the trigger carries use:coachTarget={"issue-filters"}.
+  // coachTargets: when true, the trigger is the `issue-filters` coachTarget.
   // authors/labels: distinct option sets for the repo-scoped author + label filters
   //   (computed by the parent from the raw issue list). selectedAuthor/selectedLabels are
   //   the current selection; the parent owns the state and mutates it via the callbacks.

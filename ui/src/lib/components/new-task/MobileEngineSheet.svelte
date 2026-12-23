@@ -5,7 +5,7 @@
 
   // Mobile bottom sheet used for the Engine+Guards groups and the repo·branch context
   // sheet. Blocking dialog → shared `.scrim` backdrop (dim + blur) per the design
-  // system. Nested-dialog Escape composes with the modal's own `use:dialog`: this
+  // system. Nested-dialog Escape composes with the modal's own `dialog`: this
   // sheet's action preventDefault()s the keypress, so the outer modal stays open;
   // its destroy restores focus to the opener. No entrance animation — the handoff's
   // no-motion rule is honored fully.

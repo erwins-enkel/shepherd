@@ -97,7 +97,7 @@
     font-size: var(--fs-meta);
     min-width: 0;
   }
-  /* Qualified: `class:is-awaiting` also lands on the CTA button, and an unqualified rule would
+  /* Qualified: `is-awaiting` also lands on the CTA button, and an unqualified rule would
      match it too — today only harmlessly, because .edp-cta's own `background` happens to come
      later at equal specificity. Don't rely on source order. */
   .edp.is-awaiting {

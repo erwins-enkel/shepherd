@@ -633,7 +633,7 @@ const explanation: TooltipExplanation = {
   ],
 };
 // Structure automatically selects the readable width; content is escaped text.
-<button use:statusTip={{ text: explanation }}>…</button>
+<button {@attach fromAction(statusTip, () => ({ text: explanation }))}>…</button>
 // A status overview (the EPIC badge): panel: true is the session status panel's surface, and the
 // optional pieces it uses — a timeline strip, a full-width section, a row meter, a note, a footer.
 // navigates: true for a trigger whose click opens another view (touch: first tap previews).
@@ -652,7 +652,7 @@ const overview: TooltipExplanation = {
   ],
   footer: ["Click opens the epic in Repos."],
 };
-<button use:statusTip={{ text: overview, panel: true, navigates: true }}>EPIC 1/5</button>
+<button {@attach fromAction(statusTip, () => ({ text: overview, panel: true, navigates: true }))}>EPIC 1/5</button>
 // Glossary registry entries can supply explanation: () => TooltipExplanation.
 // For existing disclosure/popover shells (wide: sections flow into columns when there is room):
 <TooltipBody content={explanation} wide />`;

@@ -364,7 +364,7 @@
   // A touch target would grow the fact line to 44px, so touch reads findings from the ⋯ menu.
   const factOpensFindings = $derived(hasFindings && !touch && !mobile);
   function openFindings(opener: HTMLElement | undefined) {
-    opener?.focus(); // use:dialog restores focus to what held it at open
+    opener?.focus(); // `dialog` restores focus to what held it at open
     findingsOpen = true;
   }
 

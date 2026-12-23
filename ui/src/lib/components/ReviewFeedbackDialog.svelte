@@ -17,7 +17,7 @@
   // PR review feedback waiting for a session's agent (#4126): comments from people with write
   // access and allowlisted review bots. The operator picks which go to the agent as one steer, or
   // dismisses them. Modal on every layout, modeled on PrFindingsDialog. Opened from the Herd card's
-  // badge and the git rail's chip; use:dialog restores focus to the opener on close.
+  // badge and the git rail's chip; `dialog` restores focus to the opener on close.
   let {
     sessionId,
     prNumber = null,

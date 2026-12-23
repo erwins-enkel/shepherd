@@ -272,7 +272,7 @@
 {:else}
   {#if variant === "desktop"}
     <!-- Blocking dim+blur backdrop: the panel spans most of the bar and carries actions, so it is an
-         honest modal (aria-modal + use:dialog focus trap/Esc/restore) over a receded app. -->
+         honest modal (aria-modal + `dialog` focus trap/Esc/restore) over a receded app. -->
     <div class="pop-scrim-anchored scrim" aria-hidden="true" onclick={onClose}></div>
   {/if}
   <div

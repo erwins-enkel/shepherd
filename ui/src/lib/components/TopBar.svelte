@@ -955,7 +955,7 @@
       closePanel();
     }
     // On mobile the sheet's own `.menu-scrim` backdrop (onclick={() => closeMenu()}) handles
-    // outside-tap and `use:dialog` handles Esc — so we MUST NOT gate on gearWrap containment
+    // outside-tap and `dialog` handles Esc — so we MUST NOT gate on gearWrap containment
     // here, or every in-sheet click (which bubbles to <svelte:window>) wrongly dismisses the
     // sheet.  Desktop keeps the original outside-click behaviour unchanged.
     if (menuOpen && !mobile && gearWrap && !gearWrap.contains(e.target as Node)) closeMenu();

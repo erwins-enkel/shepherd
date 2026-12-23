@@ -31,7 +31,8 @@ Copy the token.
 
 ## 2. Connect
 
-Under **Settings → Plugins → Sentry**:
+Open **Settings → Plugins → Sentry**. On its **Settings** tab, fill in the connection and click
+**Save settings**:
 
 - **Sentry host**: `https://sentry.io`, or your self-hosted URL.
 - **Organization slug**: e.g. `acme`.
@@ -41,12 +42,13 @@ Under **Settings → Plugins → Sentry**:
   from the server environment.
 - **Poll every**: default 5 minutes.
 - **Minimum events**: only issues seen more than this many times (default 10).
-- **Enabled**: tick it and **Save settings**. Turning it on runs **Detect mappings** once (see
-  below).
+
+Then turn on the switch at the top of the page. It applies at once and runs **Detect mappings** once
+(see below).
 
 ## 3. Map repos to Sentry projects
 
-The plugin only files for repos you have **confirmed** a mapping for. **Detect mappings**
+This is on the **Repositories** tab. The plugin only files for repos you have **confirmed** a mapping for. **Detect mappings**
 suggests them, in this order:
 
 1. **The repo's own Sentry config**: `org`/`project` in the Sentry bundler plugin options
@@ -90,8 +92,8 @@ the status itself.
   the repo.
 
 Then comes **triage**: one read-only agent per issue decides whether a fix inside the repo
-is plausible. Only `fixable` with `high` confidence is filed. Everything else appears under
-**Rejected by triage**, where **File anyway** overrides it. The override bypasses the daily
+is plausible. Only `fixable` with `high` confidence is filed. Everything else appears on
+the **Rejected** tab, where **File anyway** overrides it. The override bypasses the daily
 cap, but still counts toward it.
 
 Triage runs on your subscription as a read-only Sonnet agent. Plugin agents are capped at 2 in
@@ -153,9 +155,13 @@ header is present, it backs off exponentially, up to 1 hour. It also pauses when
 
 When every mapped repo is at its daily cap, only the [lifecycle sync](#lifecycle-sync) runs.
 
-The status block in the panel shows:
+The line under the plugin's name shows one state at a time, the first that applies:
 
-- the last poll;
-- what happened to each issue in it;
+- **Add your organization and token under Settings first**: the connection isn't set up yet.
+- **Rate-limited by Sentry until** a time (while the plugin is on): no check runs before then.
+- off, or on with the first check still to finish;
 - the last error;
-- any backoff.
+- the last check and the count for each outcome in it.
+
+**Check now** beside it runs a check immediately. It is there while the plugin is on, and does
+nothing while setup is missing, no repo is mapped or Sentry is rate-limiting.

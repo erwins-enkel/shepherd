@@ -1,5 +1,7 @@
 import type { Component } from "svelte";
 import PuiStack from "./PuiStack.svelte";
+import PuiForm from "./PuiForm.svelte";
+import PuiSection from "./PuiSection.svelte";
 import PuiText from "./PuiText.svelte";
 import PuiBadge from "./PuiBadge.svelte";
 import PuiMeter from "./PuiMeter.svelte";
@@ -23,6 +25,8 @@ import PuiNumberInput from "./PuiNumberInput.svelte";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const PLUGIN_UI_REGISTRY: Record<string, Component<any>> = {
   stack: PuiStack,
+  section: PuiSection,
+  form: PuiForm,
   text: PuiText,
   badge: PuiBadge,
   meter: PuiMeter,

@@ -136,7 +136,7 @@ export function register(ctx: PluginContext): () => void {
   // ── gear-menu item (ctx.publishGearItem) ────────────────────────────────────────────
   // Contribute one item to the top-bar gear menu. Three action kinds are available:
   //
-  //   panel  → opens Settings → Plugins, scrolled to this plugin's card (used below).
+  //   panel  → opens this plugin's page in Settings → Plugins (used below).
   //   route  → calls one of this plugin's own routes and toasts the response text:
   //     { kind: "route", method: "GET", path: "stats" }
   //   url    → opens an absolute http/https URL in a new tab:

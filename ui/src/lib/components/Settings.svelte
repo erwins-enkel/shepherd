@@ -42,6 +42,7 @@
   import SettingsMachinesPanel from "#lib/components/settings/SettingsMachinesPanel.svelte";
   import SettingsDiagnosePanel from "#lib/components/settings/SettingsDiagnosePanel.svelte";
   import SettingsPluginsPanel from "#lib/components/settings/SettingsPluginsPanel.svelte";
+  import { pluginNav } from "#lib/components/settings/plugin-nav.js";
   import SteersEditor from "#lib/components/SteersEditor.svelte";
   import { dialog } from "#lib/a11yDialog.js";
   import { swipeBack } from "#lib/components/swipe-back.js";
@@ -117,7 +118,7 @@
     /** Called after a plugin is activated in-process so the parent can refresh
      *  `store.plugins`. */
     onpluginschanged?: () => void;
-    /** Plugin id to scroll into view + highlight on open. */
+    /** Plugin whose page to show on open. */
     focusPluginId?: string | null;
     /** Steer id to expand + focus in the steers editor on open. */
     focusSteerId?: string | null;
@@ -137,6 +138,9 @@
   // initialTab/initialMobileView seed the starting route; the user then freely
   // navigates, so the props are read once (untrack silences the warning).
   let active = $state<SettingsSectionId>(untrack(() => initialTab));
+  // The open plugin page; null is the Plugins overview.
+  let pickedPlugin = $state<string | null>(untrack(() => focusPluginId));
+  const activePlugin = $derived(plugins.some((p) => p.id === pickedPlugin) ? pickedPlugin : null);
   let query = $state("");
   let mobileList = $state(untrack(() => initialMobileView === "list"));
 
@@ -155,10 +159,15 @@
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   });
-  // Phone: a rightward swipe goes back like ‹ (section page → list), then closes from the list.
+  // Phone: a rightward swipe goes back like ‹ (plugin page → overview,
+  // section page → list), then closes from the list.
+  function goBack() {
+    if (active === "plugins" && activePlugin) pickedPlugin = null;
+    else mobileList = true;
+  }
   let cardX = $state(0); // rubber-banded display offset (px, ≥ 0)
   const cardSwipe = swipeBack({
-    onback: () => (mobileList ? onclose?.() : (mobileList = true)),
+    onback: () => (mobileList ? onclose?.() : goBack()),
     onoffset: (px) => (cardX = px),
   });
   function panelShape(node: HTMLElement, narrow: boolean) {
@@ -419,6 +428,7 @@
       },
     }),
   );
+  const pluginEntries = $derived(pluginNav(plugins, query));
   const sections = $derived<SettingsSectionNav[]>(
     SETTINGS_SECTION_IDS.map((id) => ({
       id,
@@ -426,7 +436,10 @@
       label: sectionLabel(id),
       summary: sectionSummary(id),
       ...(id === "decisionModel" ? { subtitle: m.settings_dm_provider() } : {}),
-      matchCount: matchCount(searchRows[id], query),
+      ...(id === "plugins" ? { children: pluginEntries } : {}),
+      matchCount:
+        matchCount(searchRows[id], query) +
+        (id === "plugins" ? pluginEntries.reduce((n, p) => n + p.matchCount, 0) : 0),
       alertCount: id === "diagnose" ? diagCount : 0,
     })),
   );
@@ -451,6 +464,8 @@
     <SettingsShell
       {sections}
       bind:active
+      bind:activeChild={() => activePlugin, (id) => (pickedPlugin = id)}
+      onback={goBack}
       bind:query
       bind:mobileList
       {version}
@@ -538,7 +553,8 @@
         <SettingsPluginsPanel
           {plugins}
           {onpluginschanged}
-          focusId={focusPluginId}
+          activeId={activePlugin}
+          onopen={(id) => (pickedPlugin = id)}
           updates={pluginUpdates}
           {onpluginapplied}
           {query}

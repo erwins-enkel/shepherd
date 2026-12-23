@@ -128,7 +128,7 @@ export function world(cfg: Partial<RepoConfig> = {}) {
     status: () => state.get<{ lastResult: Record<string, number> }>("meta:status")!.lastResult,
   };
   w.setConfig({ ...cfg });
-  state.set("settings", { enabled: true, pollMinutes: 30, locale: "en" });
+  state.set("settings", { enabled: true, pollMinutes: 30 });
 
   const log = { log: () => {}, warn: () => {} };
   const now = () => new Date(w.clock);

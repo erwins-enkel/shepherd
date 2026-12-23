@@ -1,8 +1,13 @@
 <script lang="ts">
   import { MediaQuery } from "svelte/reactivity";
-  import type { Snippet } from "svelte";
-  import type { SettingsSectionId, SettingsSectionNav } from "#lib/settings-search.js";
+  import { tick, untrack, type Snippet } from "svelte";
+  import type {
+    SettingsChildNav,
+    SettingsSectionId,
+    SettingsSectionNav,
+  } from "#lib/settings-search.js";
   import HighlightText from "./HighlightText.svelte";
+  import SettingsRailItem from "./SettingsRailItem.svelte";
   import { m } from "#lib/paraglide/messages.js";
 
   // Layout + navigation chrome for the redesigned Settings dialog (handoff
@@ -14,21 +19,27 @@
   let {
     sections,
     active = $bindable(),
+    activeChild = $bindable(null),
     query = $bindable(),
     mobileList = $bindable(true),
     version,
     live = false,
+    onback,
     onclose,
     banner,
     children,
   }: {
     sections: SettingsSectionNav[];
     active: SettingsSectionId;
+    /** Open page below the active section; null = the section itself. */
+    activeChild?: string | null;
     query: string;
     /** Mobile route: true = section list, false = drill-in detail. */
     mobileList?: boolean;
     version: string;
     live?: boolean;
+    /** Mobile ‹: one level up. */
+    onback: () => void;
     onclose?: () => void;
     /** Optional update-CTA banners pinned between header and body. */
     banner?: Snippet;
@@ -39,10 +50,10 @@
 
   let searchEl = $state<HTMLInputElement | null>(null);
   let paneEl = $state<HTMLDivElement | null>(null);
-  let navEls = $state<HTMLButtonElement[]>([]);
-  // Per-section scroll positions — switching back to a section restores where
-  // the user left it (handoff: "state … per-section").
-  const scrollPos: Partial<Record<SettingsSectionId, number>> = {};
+  let navEls = $state<Record<string, HTMLButtonElement | null | undefined>>({});
+  // Scroll position per page — switching back restores where the user left it
+  // (handoff: "state … per-section").
+  const scrollPos: Record<string, number> = {};
 
   const q = $derived(query.trim());
   const activeMeta = $derived(sections.find((s) => s.id === active) ?? sections[0]);
@@ -51,31 +62,61 @@
   const listed = $derived(
     mobile.current && q ? sections.filter((s) => s.matchCount > 0) : sections,
   );
+  const childMeta = $derived(activeMeta.children?.find((c) => c.id === activeChild));
+  const pageKey = $derived(`${active}/${childMeta?.id ?? ""}`);
+
+  type Entry = { section: SettingsSectionNav; child?: SettingsChildNav };
+  /** Nested entries show while their section is open on desktop (the phone lists them on the
+   *  section's own page), and wherever they match a search. */
+  function shownChildren(s: SettingsSectionNav): SettingsChildNav[] {
+    const open = !mobile.current && s.id === active;
+    return (s.children ?? []).filter((c) => open || c.matchCount > 0);
+  }
+  const entries = $derived<Entry[]>(
+    listed.flatMap((section) => [
+      { section },
+      ...shownChildren(section).map((child) => ({ section, child })),
+    ]),
+  );
+  const entryKey = (e: Entry) => `${e.section.id}/${e.child?.id ?? ""}`;
   const showList = $derived(mobile.current && mobileList);
 
-  function pick(id: SettingsSectionId) {
-    if (id !== active) {
-      active = id;
-      requestAnimationFrame(() => {
-        if (paneEl) paneEl.scrollTop = scrollPos[id] ?? 0;
-      });
-    }
+  // However the page changed (rail, overview row, back), show it where it was left. Only on a
+  // change: on open, a deep link may already have scrolled its target into view.
+  let shownKey = untrack(() => pageKey);
+  $effect(() => {
+    const key = pageKey;
+    if (key === shownKey) return;
+    shownKey = key;
+    if (paneEl) paneEl.scrollTop = scrollPos[key] ?? 0;
+  });
+
+  function pick(e: Entry) {
+    active = e.section.id;
+    activeChild = e.child?.id ?? null;
     mobileList = false;
   }
 
   function onNavKey(e: KeyboardEvent, i: number) {
     if (mobile.current) return;
+    const n = entries.length;
     let next: number;
-    if (e.key === "ArrowDown" || e.key === "ArrowRight") next = (i + 1) % listed.length;
-    else if (e.key === "ArrowUp" || e.key === "ArrowLeft")
-      next = (i - 1 + listed.length) % listed.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowRight") next = (i + 1) % n;
+    else if (e.key === "ArrowUp" || e.key === "ArrowLeft") next = (i - 1 + n) % n;
     else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = listed.length - 1;
+    else if (e.key === "End") next = n - 1;
     else return;
     e.preventDefault();
-    pick(listed[next].id);
-    navEls[next]?.focus();
+    const entry = entries[next]!;
+    pick(entry);
+    // Leaving or entering Plugins folds or unfolds its entries, so look the target up by key.
+    void tick().then(() => navEls[entryKey(entry)]?.focus());
   }
+
+  // Keep the current entry visible in the rail, which scrolls once Plugins unfolds.
+  $effect(() => {
+    if (!mobile.current) navEls[pageKey]?.scrollIntoView({ block: "nearest" });
+  });
 
   // `/` focuses search from anywhere in the dialog (unless already typing).
   function onWindowKey(e: KeyboardEvent) {
@@ -103,16 +144,13 @@
 
 <header class="shead">
   {#if mobile.current && !mobileList}
-    <button
-      type="button"
-      class="back"
-      onclick={() => (mobileList = true)}
-      aria-label={m.settings_back_aria()}
-    >
+    <button type="button" class="back" onclick={onback} aria-label={m.settings_back_aria()}>
       ‹
     </button>
     <span class="htitles">
-      <span class="htitle"><HighlightText text={activeMeta.label} query={q} /></span>
+      <span class="htitle">
+        <HighlightText text={childMeta?.label ?? activeMeta.label} query={q} />
+      </span>
       {#if activeMeta.subtitle}<span class="hsub">{activeMeta.subtitle}</span>{/if}
     </span>
   {:else}
@@ -147,43 +185,18 @@
       aria-orientation={mobile.current ? undefined : "vertical"}
       aria-label={mobile.current ? undefined : m.settings_tabs_aria()}
     >
-      {#each listed as s, i (s.id)}
-        <button
-          type="button"
-          role={mobile.current ? undefined : "tab"}
-          id="settings-tab-{s.id}"
-          class={["item", { on: !mobile.current && active === s.id, alert: s.alertCount > 0 }]}
-          aria-selected={mobile.current ? undefined : active === s.id}
-          aria-controls={mobile.current ? undefined : `settings-panel-${s.id}`}
-          tabindex={mobile.current ? undefined : active === s.id ? 0 : -1}
-          bind:this={navEls[i]}
-          onclick={() => pick(s.id)}
-          onkeydown={(e) => onNavKey(e, i)}
-        >
-          <span
-            class={["glyph", { red: s.id === "diagnose" && s.alertCount > 0 }]}
-            aria-hidden="true"
-          >
-            {s.glyph}
-          </span>
-          <span class="ilabel"><HighlightText text={s.label} query={q} /></span>
-          {#if q && s.matchCount > 0}
-            <span class="mcount">{s.matchCount}</span>
-          {:else if s.alertCount > 0}
-            {#if mobile.current}
-              <span class="ichip">
-                {s.alertCount === 1
-                  ? m.settings_diag_issue_one()
-                  : m.settings_diag_issues({ count: s.alertCount })}
-              </span>
-            {:else}
-              <span class="idot" aria-hidden="true"></span>
-            {/if}
-          {:else if mobile.current && s.summary}
-            <span class="isummary">{s.summary}</span>
-          {/if}
-          {#if mobile.current}<span class="ichev" aria-hidden="true">›</span>{/if}
-        </button>
+      {#each entries as e, i (entryKey(e))}
+        {const on = $derived(pageKey === entryKey(e))}
+        <SettingsRailItem
+          section={e.section}
+          child={e.child}
+          {on}
+          phone={mobile.current}
+          query={q}
+          bind:el={navEls[entryKey(e)]}
+          onpick={() => pick(e)}
+          onkeydown={(ev) => onNavKey(ev, i)}
+        />
       {/each}
     </div>
     <div class="rfoot">
@@ -208,13 +221,14 @@
             : m.settings_search_matches({ count: activeMeta.matchCount, query: q })}
         </span>
       {/if}
-      <span class="phint">{m.settings_apply_hint()}</span>
+      <!-- A plugin's typed fields wait for Save, so the hint would be wrong there. -->
+      {#if !childMeta}<span class="phint">{m.settings_apply_hint()}</span>{/if}
     </div>
     <div
       class="pbody"
       bind:this={paneEl}
       onscroll={() => {
-        if (paneEl) scrollPos[active] = paneEl.scrollTop;
+        if (paneEl) scrollPos[pageKey] = paneEl.scrollTop;
       }}
     >
       {@render children()}
@@ -333,66 +347,6 @@
     flex-direction: column;
     overflow-y: auto;
   }
-  .item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 14px;
-    background: transparent;
-    border: 0;
-    font: inherit;
-    font-size: var(--fs-meta);
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--color-muted);
-    cursor: pointer;
-    text-align: left;
-  }
-  .item:hover {
-    background: var(--color-hover);
-    color: var(--color-ink);
-  }
-  .item.on {
-    color: var(--color-ink-bright);
-    background: var(--color-sel);
-    box-shadow: inset 2px 0 0 var(--color-amber);
-  }
-  .item:focus-visible {
-    outline: 1px solid var(--color-line-bright);
-    outline-offset: -2px;
-  }
-  .glyph {
-    width: 14px;
-    text-align: center;
-    flex-shrink: 0;
-  }
-  .glyph.red {
-    color: var(--color-red);
-  }
-  .ilabel {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .mcount {
-    font-size: var(--fs-micro);
-    color: var(--color-amber);
-    font-variant-numeric: tabular-nums;
-  }
-  .idot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--color-red);
-    flex-shrink: 0;
-  }
-  .isummary,
-  .ichip,
-  .ichev {
-    display: none;
-  }
   .rfoot {
     margin-top: auto;
     padding: 10px 14px;
@@ -501,52 +455,6 @@
     .items {
       padding: 8px 0;
     }
-    .item {
-      min-height: 52px;
-      padding: 0 20px;
-      border-bottom: 1px solid var(--color-line);
-      font-size: var(--fs-lg);
-      letter-spacing: normal;
-      text-transform: none;
-      color: var(--color-ink);
-      gap: 12px;
-    }
-    .item.alert {
-      color: var(--color-ink-bright);
-    }
-    .glyph {
-      width: 18px;
-      color: var(--color-muted);
-    }
-    .isummary {
-      display: inline;
-      font-size: var(--fs-meta);
-      color: var(--color-faint);
-      font-variant-numeric: tabular-nums;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      max-width: 45%;
-    }
-    .ichip {
-      display: inline;
-      font-size: var(--fs-meta);
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: var(--color-red);
-      border: 1px solid var(--color-red);
-      padding: 1px 8px;
-      border-radius: 6px;
-      white-space: nowrap;
-    }
-    .ichev {
-      display: inline;
-      color: var(--color-faint);
-      font-size: var(--fs-base);
-    }
-    .mcount {
-      font-size: var(--fs-meta);
-    }
     .rfoot {
       border-top: 1px solid var(--color-line);
       padding: 14px 20px;
@@ -569,9 +477,6 @@
     .back {
       min-height: 44px;
       min-width: 44px;
-    }
-    .item {
-      min-height: 44px;
     }
   }
 </style>

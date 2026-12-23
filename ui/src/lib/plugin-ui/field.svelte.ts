@@ -9,8 +9,12 @@
 // operator is mid-way through typing. So the seed is applied only when the PUBLISHED value
 // actually changes: a timer re-publish carrying the same value is a no-op, while a re-publish
 // after a save does snap the field to the persisted truth.
+//
+// Inside a `form` node a save also ARMS the fields, so the publish that follows it re-seeds them
+// even when the value is the same: a number the plugin clamped back, or a secret it consumed,
+// would otherwise linger as an unsaved edit.
 
-import { getContext, onDestroy } from "svelte";
+import { getContext, onDestroy, untrack } from "svelte";
 import { PLUGIN_FORM_CONTEXT, type PluginFormScope } from "./context";
 
 export interface PluginField<T> {
@@ -45,7 +49,9 @@ export function pluginField<T>(
   let current = $state<T>(lastSeed);
 
   const register = (key: string, value: T): void => {
-    if (key.length > 0) scope?.set(key, toScope(value));
+    if (key.length === 0) return;
+    scope?.set(key, toScope(value));
+    scope?.edits?.mark(key, value !== lastSeed);
   };
   const unregister = (key: string): void => {
     if (key.length > 0) scope?.remove(key);
@@ -56,21 +62,28 @@ export function pluginField<T>(
   $effect(() => {
     const nextName = name();
     const nextSeed = seed();
+    void scope?.edits?.published;
     // A renamed field at the same tree position: retire the old key so it cannot keep
     // contributing to submits, then adopt the new one.
     if (nextName !== lastName) {
-      unregister(lastName);
-      lastName = nextName;
-      lastSeed = nextSeed;
-      current = nextSeed;
-      register(nextName, nextSeed);
+      untrack(() => {
+        unregister(lastName);
+        lastName = nextName;
+        lastSeed = nextSeed;
+        current = nextSeed;
+        register(nextName, nextSeed);
+      });
       return;
     }
-    // Same field, genuinely new published value → re-seed. Unchanged → leave the edit alone.
-    if (nextSeed !== lastSeed) {
-      lastSeed = nextSeed;
-      current = nextSeed;
-      register(nextName, nextSeed);
+    // Same field, genuinely new published value or just saved → re-seed. Otherwise leave the
+    // edit alone.
+    const saved = untrack(() => scope?.edits?.settle(nextName) ?? false);
+    if (nextSeed !== lastSeed || saved) {
+      untrack(() => {
+        lastSeed = nextSeed;
+        current = nextSeed;
+        register(nextName, nextSeed);
+      });
     }
   });
 
@@ -82,6 +95,7 @@ export function pluginField<T>(
     },
     set(next: T) {
       current = next;
+      scope?.edits?.disarm(lastName);
       register(lastName, next);
     },
   };

@@ -8,7 +8,7 @@ const backlog = (n: number) =>
 
 test("master switch off: no reads, no triage", async () => {
   const { w, poller } = world();
-  w.state.set("settings", { enabled: false, pollMinutes: 30, locale: "en" });
+  w.state.set("settings", { enabled: false, pollMinutes: 30 });
   w.codeScanning = new Error("must not read");
   expect(await poller.poll()).toBe("disabled");
   await poller.tick();

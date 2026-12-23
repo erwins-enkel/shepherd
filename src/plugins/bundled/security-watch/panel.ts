@@ -1,16 +1,16 @@
-// Settings panel for the security-watch plugin: global settings, poll status, per-repo config,
-// the triage rejected list and closed-but-still-open groups. EN + DE copy; the server has no
-// operator locale, so the panel carries its own language setting. Panel data is behind operator
+// Settings page of the security-watch plugin: switch and poll status in the header, per-repo
+// config, the triage rejected list with the closed-but-still-open groups, and the global
+// settings. EN + DE copy; the UI picks the language. Panel data is behind operator
 // auth, so it may show alert details even for a public repo.
 
 import type { PluginRepo, PluginRepoVisibility, PluginUINode, PluginUIView } from "../../types";
+import { form, pollHeader, section, type Locale } from "../shared";
 import { DAILY_CAP } from "./rules";
 import {
   SEVERITIES,
   type Availability,
   type DismissNote,
   type GroupRecord,
-  type Locale,
   type PollStatus,
   type RepoConfig,
   type Settings,
@@ -27,20 +27,17 @@ const REASON_MAX = 300;
 export const STRINGS = {
   en: {
     title: "Security Watch",
+    rejectedTab: "Rejected",
+    statusOff: "Off. Nothing is checked until you switch it on.",
+    statusWaiting: "On. The first check hasn’t finished yet.",
     intro:
-      "Watches open code scanning and Dependabot alerts of enabled repos. Findings are triaged read-only and filed as GitHub issues (label “security-alert”). Dismisses alerts only where you opt in, and never merges. Off until enabled.",
+      "Files GitHub issues (label “security-alert”) for open code scanning and Dependabot alerts of watched repos. A read-only agent checks code findings first. Dismisses alerts only where you allow it. Never merges.",
     settings: "Settings",
-    enabled: "Enabled",
     pollMinutes: "Poll every (minutes)",
-    language: "Language",
     save: "Save settings",
-    status: "Status",
-    lastPoll: "Last poll",
-    never: "never",
-    result: "Last result",
-    lastError: "Last error",
+    lastPoll: "Last check",
     none: "—",
-    pollNow: "Poll now",
+    pollNow: "Check now",
     repos: "Repositories",
     noRepos: "No repository is watched yet. Add one below.",
     filedToday: "filed today",
@@ -73,7 +70,6 @@ export const STRINGS = {
     needsAcceptance: "needs acceptance",
     repo: "Repository",
     addButton: "Add and watch",
-    rejected: "Rejected by triage",
     noteDismissed: "Dismissed.",
     noteRequested: "Dismissal requested; waiting for a reviewer.",
     noteFailed: "Dismissing failed.",
@@ -95,7 +91,7 @@ export const STRINGS = {
     // route responses
     saved: "Saved.",
     invalidRepo: "Unknown or local-only repository.",
-    pollStarted: "Poll started.",
+    pollStarted: "Check started.",
     filed: "Filed #{n}.",
     duplicate: "Already tracked in #{n}.",
     refused: "Not filed: {code}.",
@@ -109,20 +105,17 @@ export const STRINGS = {
   },
   de: {
     title: "Security Watch",
+    rejectedTab: "Abgelehnt",
+    statusOff: "Aus. Es wird nichts geprüft, bis du es einschaltest.",
+    statusWaiting: "An. Die erste Prüfung ist noch nicht abgeschlossen.",
     intro:
-      "Beobachtet offene Code-Scanning- und Dependabot-Alerts aktivierter Repos. Funde werden schreibgeschützt triagiert und als GitHub-Issues angelegt (Label „security-alert“). Schließt Alerts nur, wo du es erlaubst, und merged nie. Aus, bis es aktiviert wird.",
+      "Legt GitHub-Issues an (Label „security-alert“) für offene Code-Scanning- und Dependabot-Alerts beobachteter Repos. Code-Funde prüft vorher ein Agent mit reinem Lesezugriff. Schließt Alerts nur, wo du es erlaubst. Merged nie.",
     settings: "Einstellungen",
-    enabled: "Aktiviert",
     pollMinutes: "Abfrage alle (Minuten)",
-    language: "Sprache",
     save: "Einstellungen speichern",
-    status: "Status",
-    lastPoll: "Letzte Abfrage",
-    never: "nie",
-    result: "Letztes Ergebnis",
-    lastError: "Letzter Fehler",
+    lastPoll: "Letzte Prüfung",
     none: "—",
-    pollNow: "Jetzt abfragen",
+    pollNow: "Jetzt prüfen",
     repos: "Repositories",
     noRepos: "Noch wird kein Repository beobachtet. Unten eines hinzufügen.",
     filedToday: "heute angelegt",
@@ -155,7 +148,6 @@ export const STRINGS = {
     needsAcceptance: "Zustimmung nötig",
     repo: "Repository",
     addButton: "Hinzufügen und beobachten",
-    rejected: "Von der Triage abgelehnt",
     noteDismissed: "Geschlossen.",
     noteRequested: "Schließen beantragt; wartet auf Prüfung.",
     noteFailed: "Schließen fehlgeschlagen.",
@@ -177,7 +169,7 @@ export const STRINGS = {
     confirmAgain: "Ein neues Issue für diese Alerts anlegen?",
     saved: "Gespeichert.",
     invalidRepo: "Unbekanntes oder rein lokales Repository.",
-    pollStarted: "Abfrage gestartet.",
+    pollStarted: "Prüfung gestartet.",
     filed: "Angelegt: #{n}.",
     duplicate: "Bereits erfasst in #{n}.",
     refused: "Nicht angelegt: {code}.",
@@ -244,44 +236,8 @@ function truncate(s: string, max: number): string {
 
 function settingsForm(s: Settings, t: Strings): PluginUINode[] {
   return [
-    heading(t.settings),
-    { type: "callout", props: { text: t.intro, tone: "info" } },
-    checkbox("enabled", t.enabled, s.enabled),
     { type: "number", props: { name: "pollMinutes", label: t.pollMinutes, value: s.pollMinutes } },
-    {
-      type: "select",
-      props: {
-        name: "locale",
-        label: t.language,
-        value: s.locale,
-        options: [
-          { value: "en", label: "English" },
-          { value: "de", label: "Deutsch" },
-        ],
-      },
-    },
     button(t.save, "settings", { submit: true }),
-  ];
-}
-
-function status(st: PollStatus, t: Strings): PluginUINode[] {
-  const result = Object.entries(st.lastResult)
-    .map(([k, v]) => `${k}: ${v}`)
-    .join(", ");
-  const last = st.lastPollAt > 0 ? new Date(st.lastPollAt).toISOString() : t.never;
-  return [
-    heading(t.status),
-    {
-      type: "key-value",
-      props: {
-        pairs: [
-          { key: t.lastPoll, value: last },
-          { key: t.result, value: result || t.none },
-          { key: t.lastError, value: st.lastError ?? t.none },
-        ],
-      },
-    },
-    button(t.pollNow, "poll-now"),
   ];
 }
 
@@ -313,7 +269,7 @@ function repoForm(p: PanelInput, path: string, cfg: RepoConfig, t: Strings): Plu
   const id = repoFieldId(path);
   const nonPrivate = p.visibility(path) !== "private";
   return {
-    type: "stack",
+    type: "form",
     children: [
       text(`${repoName(p, path)} · ${p.filedToday(path)}/${DAILY_CAP} ${t.filedToday}`, {
         weight: "bold",
@@ -321,7 +277,7 @@ function repoForm(p: PanelInput, path: string, cfg: RepoConfig, t: Strings): Plu
       repoFacts(p, path, t),
       ...(nonPrivate
         ? [
-            { type: "callout", props: { text: t.publicNotice, tone: "warning" } },
+            { type: "callout", props: { text: t.publicNotice, tone: "warn" } },
             checkbox(`ack.${id}`, t.publicRiskAck, cfg.publicRiskAck),
           ]
         : []),
@@ -366,7 +322,6 @@ function repoRows(p: PanelInput, t: Strings): PluginUINode {
   return {
     type: "stack",
     children: [
-      heading(t.repos),
       entries.length === 0
         ? text(t.noRepos, { tone: "muted" })
         : {
@@ -483,7 +438,6 @@ function capped(rows: PluginUINode[], t: Strings): PluginUINode[] {
 
 function rejectedRows(records: GroupRecord[], t: Strings): PluginUINode[] {
   return [
-    heading(t.rejected),
     ...(records.length === 0 ? [text(t.noRejected, { tone: "muted" })] : []),
     ...capped(
       records.map((g) => rejectedRow(g, t)),
@@ -504,21 +458,24 @@ function closedRows(records: GroupRecord[], t: Strings): PluginUINode[] {
   ];
 }
 
-export function buildView(p: PanelInput): PluginUIView {
-  const t = STRINGS[p.settings.locale];
+export function buildView(p: PanelInput, locale: Locale = "en"): PluginUIView {
+  const t = STRINGS[locale];
   return {
     schemaVersion: 1,
     slot: "settings-panel",
     title: t.title,
+    header: pollHeader(p.settings.enabled, p.status, t),
     root: {
       type: "stack",
       children: [
-        ...settingsForm(p.settings, t),
-        ...status(p.status, t),
-        repoRows(p, t),
-        ...addRow(p, t),
-        ...rejectedRows(p.rejected, t),
-        ...closedRows(p.closedStillOpen, t),
+        section("repos", t.repos, [repoRows(p, t), form(addRow(p, t))]),
+        section(
+          "rejected",
+          t.rejectedTab,
+          [...rejectedRows(p.rejected, t), ...closedRows(p.closedStillOpen, t)],
+          p.rejected.length + p.closedStillOpen.length,
+        ),
+        section("settings", t.settings, [form(settingsForm(p.settings, t))]),
       ],
     },
   };

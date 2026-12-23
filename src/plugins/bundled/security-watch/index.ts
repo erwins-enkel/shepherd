@@ -6,7 +6,8 @@
 
 import type { PluginContext } from "../../types";
 import { createFiler, type FileOutcome } from "./file";
-import { buildView, repoFieldId, STRINGS, type Strings } from "./panel";
+import { localizedView, requestLocale } from "../shared";
+import { buildView, repoFieldId, STRINGS, type PanelInput, type Strings } from "./panel";
 import { createPoller } from "./poller";
 import {
   clampInt,
@@ -49,7 +50,6 @@ export function applySettingsForm(cur: Settings, b: Body): Settings {
   const next = { ...cur };
   if (typeof b.enabled === "boolean") next.enabled = b.enabled;
   next.pollMinutes = clampInt(b.pollMinutes, POLL_MINUTES.min, POLL_MINUTES.max, cur.pollMinutes);
-  if (b.locale === "en" || b.locale === "de") next.locale = b.locale;
   return next;
 }
 
@@ -128,7 +128,7 @@ export default function register(ctx: PluginContext): void {
     log,
   });
   const usableRepos = () => repos().filter((r) => !r.lightweight);
-  const strings = () => STRINGS[readSettings(state).locale];
+  const strings = (req: Request) => STRINGS[requestLocale(req)];
 
   /** Whose form the panel renders. Transient on purpose: nothing but the view depends on it. */
   let openRepo: string | null = null;
@@ -136,40 +136,39 @@ export default function register(ctx: PluginContext): void {
   function republish(): void {
     if (typeof ctx.publishUI !== "function") return;
     const day = dayKey(new Date());
-    ctx.publishUI(
-      buildView({
-        settings: readSettings(state),
-        status: readStatus(state),
-        repos: readRepoConfigs(state),
-        available: usableRepos(),
-        openRepo,
-        filedToday: (repo) => filedToday(state, repo, day),
-        visibility: (repo) => readVisibility(state, repo),
-        availability: (repo) => readAvailability(state, repo),
-        rejected: triage.rejected(),
-        closedStillOpen: triage.closedStillOpen(),
-      }),
-    );
+    const input: PanelInput = {
+      settings: readSettings(state),
+      status: readStatus(state),
+      repos: readRepoConfigs(state),
+      available: usableRepos(),
+      openRepo,
+      filedToday: (repo) => filedToday(state, repo, day),
+      visibility: (repo) => readVisibility(state, repo),
+      availability: (repo) => readAvailability(state, repo),
+      rejected: triage.rejected(),
+      closedStillOpen: triage.closedStillOpen(),
+    };
+    ctx.publishUI(localizedView((locale) => buildView(input, locale)));
   }
 
   ctx.route("POST", "settings", async (req) => {
     const next = applySettingsForm(readSettings(state), await readBody(req));
     writeSettings(state, next);
     republish();
-    return reply(STRINGS[next.locale].saved);
+    return reply(strings(req).saved);
   });
 
-  ctx.route("POST", "poll-now", () => {
+  ctx.route("POST", "poll-now", (req) => {
     void poller
       .poll()
       .catch((e: unknown) => log.warn(`poll failed: ${(e as Error).message}`))
       .finally(republish);
-    return reply(strings().pollStarted);
+    return reply(strings(req).pollStarted);
   });
 
   ctx.route("POST", "repo/add", async (req) => {
     const picked = (await readBody(req)).addRepos;
-    const t = strings();
+    const t = strings(req);
     if (!Array.isArray(picked) || picked.length === 0) return reply(t.pickRepo, 400);
     // Check every path before writing any, so a bad body can't half-apply.
     const usable = new Set(usableRepos().map((r) => r.path));
@@ -186,7 +185,7 @@ export default function register(ctx: PluginContext): void {
   ctx.route("POST", "repo/open", async (req) => {
     const repo = String((await readBody(req)).repo ?? "");
     // hasOwn: the body is untrusted, and "constructor" would pass a plain index.
-    if (!Object.hasOwn(readRepoConfigs(state), repo)) return reply(strings().invalidRepo, 400);
+    if (!Object.hasOwn(readRepoConfigs(state), repo)) return reply(strings(req).invalidRepo, 400);
     openRepo = openRepo === repo ? null : repo;
     republish();
     return reply("");
@@ -195,7 +194,7 @@ export default function register(ctx: PluginContext): void {
   ctx.route("POST", "repo/save", async (req) => {
     const b = await readBody(req);
     const repo = String(b.repo ?? "");
-    const t = strings();
+    const t = strings(req);
     if (!usableRepos().some((r) => r.path === repo)) return reply(t.invalidRepo, 400);
     writeRepoConfig(state, repo, applyRepoForm(readRepoConfig(state, repo), b, repo));
     republish();
@@ -207,9 +206,9 @@ export default function register(ctx: PluginContext): void {
       const id = (await readBody(req)).id;
       if (typeof id !== "string" || !id) return reply("id required", 400);
       const res = await act(id);
-      if (!res.ok) return reply(strings()[NOT_OK_TEXT[res.code]], NOT_OK_STATUS[res.code]);
+      if (!res.ok) return reply(strings(req)[NOT_OK_TEXT[res.code]], NOT_OK_STATUS[res.code]);
       republish();
-      return reply(fileText(res.filing, strings()));
+      return reply(fileText(res.filing, strings(req)));
     });
   }
   fileRoute("triage/file-anyway", (key) => triage.fileAnyway(key));

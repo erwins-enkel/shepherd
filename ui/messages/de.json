@@ -1392,7 +1392,7 @@
   "diagnostics_hint_herdr_health_uninspectable": "Shepherd kann herdr gerade nicht erreichen, um die Laufzeithygiene zu prüfen.",
   "settings_tab_diagnose": "Diagnose",
   "settings_tab_plugins": "Plugins",
-  "plugins_intro": "Serverseitige Plugins installieren und verwalten. Plugins laufen prozessintern mit vollen Server-Rechten; klappe ein geladenes Plugin auf, um zu sehen, was es veröffentlicht.",
+  "plugins_intro": "Plugins laufen in Shepherd mit vollen Server-Rechten. Öffne eines, um seine Einstellungen zu ändern.",
   "plugins_install_heading": "Plugin installieren",
   "plugins_install_placeholder": "https://github.com/owner/repo",
   "plugins_install_button": "Installieren",
@@ -10374,5 +10374,13 @@
   "gloss_core_check_term": "Kernprüfung",
   "gloss_core_check_def": "Eine Reife-Prüfung, die besonders viele Rückfragen und Korrekturen mit einem Agenten erspart (Gewicht 8 oder mehr), etwa ein Linter oder Test-Runner. Eine neu eingeführte Prüfung zählt erst ab dem nächsten Minor- oder Major-Release als Kernprüfung.",
   "feat_readiness_overview_title": "Reife über alle Repos",
-  "feat_readiness_overview_body": "Repos hat jetzt neben „Alle Repos“ eine Reife-Ansicht. Sie zeigt, welchen Repos Kernprüfungen fehlen; neue Prüfungen zählen erst ab dem nächsten Release. Lege ein Issue für ein Repo, für mehrere auf einmal oder für eine Prüfung überall an."
+  "feat_readiness_overview_body": "Repos hat jetzt neben „Alle Repos“ eine Reife-Ansicht. Sie zeigt, welchen Repos Kernprüfungen fehlen; neue Prüfungen zählen erst ab dem nächsten Release. Lege ein Issue für ein Repo, für mehrere auf einmal oder für eine Prüfung überall an.",
+  "plugin_ui_unsaved": "Nicht gespeicherte Änderungen",
+  "plugins_on": "An",
+  "plugins_off": "Aus",
+  "plugins_details": "Details",
+  "plugins_page_removed": "Dieses Plugin wurde deinstalliert. Es läuft weiter, bis du Shepherd neu startest.",
+  "plugins_page_no_settings": "Dieses Plugin hat hier keine Einstellungen.",
+  "feat_plugin_pages_title": "Eine Seite für jedes Plugin",
+  "feat_plugin_pages_body": "Die Einstellungen führen jedes Plugin unter Plugins mit Namen auf, so ist jedes nur einen Klick entfernt. Die Suche in den Einstellungen findet ein Plugin auch über die Namen seiner Felder. CI Watch, Security Watch und Sentry sind jetzt gleich aufgebaut: ein Schalter, der sofort gilt, daneben die letzte Prüfung, dazu Tabs für Repositories, Abgelehntes und Einstellungen. Sie folgen der Sprache der App."
 }

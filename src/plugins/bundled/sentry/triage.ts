@@ -100,7 +100,7 @@ export interface TriageStage {
 
 const KEY_PREFIX = "triage:";
 const REASON_MAX = 300;
-const PANEL_MAX_ROWS = 50;
+const PANEL_MAX_ROWS = 15;
 /** runReadonly codes that mean "couldn't run now" — retry next poll, don't spend the triage. */
 const DEFER_CODES = new Set(["cap-exceeded", "unavailable"]);
 
@@ -288,23 +288,23 @@ export function createTriageStage(deps: TriageDeps): TriageStage {
 
 export const TRIAGE_STRINGS = {
   en: {
-    heading: "Rejected by triage",
     empty: "No rejected Sentry issues.",
     reason: "Reason",
     fileAnyway: "File anyway",
     confirm: "File this Sentry issue even though triage rejected it?",
     more: "more not shown",
+    filed: "Filed #{n}.",
     fileUnknown: "This one is no longer tracked, so there is nothing to file.",
     fileNotRejected: "This one is no longer rejected, so there is nothing to file.",
     fileBusy: "Triage is still working on this one. Try again in a moment.",
   },
   de: {
-    heading: "Von der Triage abgelehnt",
     empty: "Keine abgelehnten Sentry-Issues.",
     reason: "Grund",
     fileAnyway: "Trotzdem anlegen",
     confirm: "Dieses Sentry-Issue trotz Ablehnung durch die Triage anlegen?",
     more: "weitere nicht angezeigt",
+    filed: "Angelegt: #{n}.",
     fileUnknown: "Dieser Eintrag wird nicht mehr verfolgt, es gibt nichts anzulegen.",
     fileNotRejected: "Dieser Eintrag ist nicht mehr abgelehnt, es gibt nichts anzulegen.",
     fileBusy: "Die Triage arbeitet noch daran. Versuche es gleich noch einmal.",
@@ -319,14 +319,14 @@ function truncate(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-/** Panel section listing rejected Sentry issues, each with a "file anyway" button. Embed it in
+/** The rejected Sentry issues, each with a "file anyway" button. Embed it in
  *  the Sentry plugin's settings-panel view. */
 export function rejectedPanelNode(
   records: TriageRecord[],
   locale: TriageLocale = "en",
 ): PluginUINode {
   const t = TRIAGE_STRINGS[locale];
-  const children: PluginUINode[] = [{ type: "text", props: { value: t.heading, weight: "bold" } }];
+  const children: PluginUINode[] = [];
   if (records.length === 0) {
     children.push({ type: "text", props: { value: t.empty, tone: "muted" } });
   }
@@ -387,21 +387,23 @@ export function registerTriageRoutes(
   ctx: Pick<PluginContext, "route" | "log">,
   stage: TriageStage,
   onChange?: () => void,
-  locale: () => TriageLocale = () => "en",
+  locale: (req: Request) => TriageLocale = () => "en",
 ): void {
   ctx.route("GET", "triage/rejected", () => Response.json(stage.rejected()));
 
   ctx.route("POST", FILE_ANYWAY_PATH, async (req) => {
     const sentryId = await readSentryId(req);
     if (!sentryId) return new Response("sentryId required", { status: 400 });
+    const t = TRIAGE_STRINGS[locale(req)];
     try {
       const res = await stage.fileAnyway(sentryId);
       if (!res.ok) {
-        const text = TRIAGE_STRINGS[locale()][FILE_ANYWAY_TEXT[res.code]];
-        return new Response(text, { status: FILE_ANYWAY_STATUS[res.code] });
+        return new Response(t[FILE_ANYWAY_TEXT[res.code]], {
+          status: FILE_ANYWAY_STATUS[res.code],
+        });
       }
       onChange?.();
-      return new Response(`Filed #${res.record.issue?.number ?? "?"}`);
+      return new Response(t.filed.replace("{n}", String(res.record.issue?.number ?? "?")));
     } catch (e) {
       ctx.log.warn(`file-anyway ${sentryId} failed: ${(e as Error).message}`);
       return new Response(`Could not file: ${(e as Error).message}`, { status: 500 });

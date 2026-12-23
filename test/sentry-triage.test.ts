@@ -225,7 +225,7 @@ test("routes: rejected list + file-anyway status codes", async () => {
   expect((await r.post(JSON.stringify({ sentryId: "nope" }))).status).toBe(404);
   const ok = await r.post(JSON.stringify({ sentryId: "42" }));
   expect(ok.status).toBe(200);
-  expect(await ok.text()).toBe("Filed #101");
+  expect(await ok.text()).toBe("Filed #101.");
   expect(changed).toBe(1);
   expect((await r.post(JSON.stringify({ sentryId: "42" }))).status).toBe(409);
 });
@@ -255,6 +255,29 @@ test("file-anyway refusals reply with a localized sentence, never the machine co
       expect(res.status).toBe(status);
       expect(await res.text()).toBe(TRIAGE_STRINGS[locale][key]);
     }
+  }
+});
+
+test("file-anyway confirms in the operator's language", async () => {
+  for (const [locale, text] of [
+    ["en", "Filed #7."],
+    ["de", "Angelegt: #7."],
+  ] as const) {
+    const handlers = new Map<string, PluginRouteHandler>();
+    const filing = {
+      rejected: () => [],
+      fileAnyway: async () => ({ ok: true, record: { issue: { number: 7 } } }),
+    } as unknown as Parameters<typeof registerTriageRoutes>[1];
+    registerTriageRoutes(
+      { route: (m, p, fn) => void handlers.set(`${m} ${p}`, fn), log: { log() {}, warn() {} } },
+      filing,
+      undefined,
+      () => locale,
+    );
+    const res = (await handlers.get("POST triage/file-anyway")!(
+      new Request("http://x/", { method: "POST", body: JSON.stringify({ sentryId: "42" }) }),
+    )) as Response;
+    expect(await res.text()).toBe(text);
   }
 });
 

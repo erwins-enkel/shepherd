@@ -513,7 +513,7 @@ export function fileAnywayText(filing: Filing | undefined, t: Strings): string {
 export function registerClassifyRoutes(
   ctx: Pick<PluginContext, "route">,
   stage: Classifier,
-  opts: { onChange?: () => void; strings?: () => Strings } = {},
+  opts: { onChange?: () => void; strings?: (req: Request) => Strings } = {},
 ) {
   ctx.route("GET", "triage/rejected", () => Response.json(stage.rejected()));
   ctx.route("POST", "triage/file-anyway", async (req) => {
@@ -526,10 +526,10 @@ export function registerClassifyRoutes(
     if (typeof id !== "string" || !id) return new Response("id required", { status: 400 });
     const res = await stage.fileAnyway(id);
     if (!res.ok) {
-      const t = opts.strings?.() ?? STRINGS.en;
+      const t = opts.strings?.(req) ?? STRINGS.en;
       return new Response(t[FILE_ANYWAY_TEXT[res.code]], { status: FILE_ANYWAY_STATUS[res.code] });
     }
     opts.onChange?.();
-    return new Response(fileAnywayText(res.record.filing, opts.strings?.() ?? STRINGS.en));
+    return new Response(fileAnywayText(res.record.filing, opts.strings?.(req) ?? STRINGS.en));
   });
 }

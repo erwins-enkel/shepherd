@@ -9,17 +9,12 @@ export interface Settings {
   pollMinutes: number;
   /** Workflow-name globs that skip the flake probe (slow, sampled evals — a rerun proves nothing). */
   probeSkipGlobs: string[];
-  /** Panel language — the server has no operator locale. */
-  locale: Locale;
 }
-
-export type Locale = "en" | "de";
 
 export const DEFAULT_SETTINGS: Settings = {
   enabled: false,
   pollMinutes: 5,
   probeSkipGlobs: ["Eval*"],
-  locale: "en",
 };
 export const POLL_MINUTES = { min: 1, max: 1440 };
 export const THRESHOLD = { min: 1, max: 20 };
@@ -128,7 +123,6 @@ export function readSettings(state: PluginState): Settings {
     probeSkipGlobs: Array.isArray(s.probeSkipGlobs)
       ? s.probeSkipGlobs.filter((g) => typeof g === "string" && g.trim()).map((g) => g.trim())
       : DEFAULT_SETTINGS.probeSkipGlobs,
-    locale: s.locale === "de" ? "de" : "en",
   };
 }
 

@@ -67,7 +67,7 @@ async function load() {
   return { reg, store, post, panel, cleanup };
 }
 
-test("ci-watch publishes a settings panel; settings route persists + switches locale", async () => {
+test("ci-watch publishes a settings panel; settings route persists", async () => {
   const { reg, store, post, panel, cleanup } = await load();
   try {
     expect(reg.list().find((x) => x.id === "ci-watch")?.ui?.slot).toBe("settings-panel");
@@ -76,17 +76,14 @@ test("ci-watch publishes a settings panel; settings route persists + switches lo
       enabled: true,
       pollMinutes: 5000,
       probeSkipGlobs: "Eval*, nightly",
-      locale: "de",
     });
     expect(res!.status).toBe(200);
     expect(JSON.parse(store.getPluginState("ci-watch", "settings")!)).toEqual({
       enabled: true,
       pollMinutes: 1440,
       probeSkipGlobs: ["Eval*", "nightly"],
-      locale: "de",
     });
-    expect(await res!.text()).toBe("Gespeichert.");
-    expect(panel()).toContain("Einstellungen speichern");
+    expect(await res!.text()).toBe("Saved.");
   } finally {
     cleanup();
   }
@@ -184,6 +181,39 @@ test("repo/open refuses inherited object keys, and the panel keeps publishing", 
     await post("repo/add", { addRepos: ["/r/web", "/r/api"] });
     expect(panel()).toContain("/r/api");
     expect(reg.list().find((x) => x.id === "ci-watch")?.health).not.toBe("errored");
+  } finally {
+    cleanup();
+  }
+});
+
+test("the switch alone changes nothing else, and replies follow the caller's language", async () => {
+  const { reg, store, post, cleanup } = await load();
+  try {
+    // A language stored by an earlier version is ignored.
+    store.setPluginState(
+      "ci-watch",
+      "settings",
+      JSON.stringify({ enabled: false, pollMinutes: 7, locale: "de" }),
+    );
+    expect(await (await post("settings", { enabled: true }))!.text()).toBe("Saved.");
+    expect(JSON.parse(store.getPluginState("ci-watch", "settings")!)).toMatchObject({
+      enabled: true,
+      pollMinutes: 7,
+    });
+    const de = await reg.handleRoute(
+      "POST",
+      "ci-watch",
+      "settings",
+      new Request("http://x/", {
+        method: "POST",
+        headers: { "accept-language": "de" },
+        body: "{}",
+      }),
+    );
+    expect(await de!.text()).toBe("Gespeichert.");
+    const ui = reg.list().find((x) => x.id === "ci-watch")?.ui;
+    expect(ui?.header?.toggle?.value).toBe(true);
+    expect(JSON.stringify(ui?.locales?.de)).toContain("Einstellungen speichern");
   } finally {
     cleanup();
   }

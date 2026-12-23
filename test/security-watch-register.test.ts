@@ -82,7 +82,7 @@ test("disabled: poll now makes no forge calls", async () => {
 test("routes persist settings; adding a repo shows the disclosure notice", async () => {
   const { post, info, cleanup, repo } = await load();
   try {
-    expect((await post("settings", { enabled: false, locale: "de" }))?.status).toBe(200);
+    expect((await post("settings", { enabled: false }))?.status).toBe(200);
     expect(JSON.stringify(info()?.ui)).toContain("Einstellungen");
     expect((await post("repo/add", { addRepos: ["/nope"] }))?.status).toBe(400);
     expect((await post("repo/add", { addRepos: [] }))?.status).toBe(400);
@@ -97,7 +97,7 @@ test("routes persist settings; adding a repo shows the disclosure notice", async
     expect((await post("triage/file-anyway", {}))?.status).toBe(400);
     const refused = await post("triage/file-anyway", { id: "map:nope" });
     expect(refused?.status).toBe(404);
-    expect(await refused?.text()).toBe(STRINGS.de.fileUnknown);
+    expect(await refused?.text()).toBe(STRINGS.en.fileUnknown);
     expect((await post("triage/file-again", { id: "map:nope" }))?.status).toBe(404);
   } finally {
     cleanup();

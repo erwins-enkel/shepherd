@@ -517,3 +517,83 @@ test("action-list: items, param and route are enforced", () => {
   expect(list({ ...ok, route: { method: "POST", path: "../x" } })).toBeNull();
   expect(list({ ...ok, route: undefined })).toBeNull();
 });
+
+// ── header / section / form / locales ──────────────────────────────────────
+
+const POST = (path: string) => ({ method: "POST", path });
+const viewOf = (children: unknown[], extra: Record<string, unknown> = {}) => ({
+  schemaVersion: 1,
+  slot: "settings-panel",
+  root: { type: "stack", children },
+  ...extra,
+});
+const sectionNode = (id: unknown, extra: Record<string, unknown> = {}) => ({
+  type: "section",
+  props: { id, label: "Settings", ...extra },
+  children: [],
+});
+
+test("header: a full header round-trips, malformed parts drop the view", () => {
+  const header = {
+    description: "What it does",
+    toggle: { param: "enabled", value: false, route: POST("settings") },
+    status: { text: "All good", tone: "ok", at: 1 },
+    action: { label: "Poll now", route: POST("poll-now") },
+  };
+  const good = viewOf([], { header });
+  expect(validatePluginUIView(good) as unknown).toEqual(good);
+  for (const bad of [
+    "nope",
+    { description: 1 },
+    { toggle: { ...header.toggle, value: "yes" } },
+    { toggle: { ...header.toggle, param: "a/b" } },
+    { toggle: { ...header.toggle, route: POST("../other") } },
+    { status: { text: 5 } },
+    { status: { text: "x", tone: "warning" } },
+    { status: { text: "x", at: "now" } },
+    { action: { label: "", route: POST("x") } },
+  ])
+    expect(validatePluginUIView(viewOf([], { header: bad }))).toBeNull();
+});
+
+test("section: needs a unique safe id and a label", () => {
+  expect(validatePluginUIView(viewOf([sectionNode("a", { count: 2 }), sectionNode("b")]))).not.toBe(
+    null,
+  );
+  expect(validatePluginUIView(viewOf([sectionNode("a"), sectionNode("a")]))).toBeNull();
+  expect(validatePluginUIView(viewOf([sectionNode("a b")]))).toBeNull();
+  expect(validatePluginUIView(viewOf([sectionNode("a", { label: " " })]))).toBeNull();
+  expect(validatePluginUIView(viewOf([sectionNode("a", { count: "2" })]))).toBeNull();
+});
+
+test("form: siblings are fine, nesting is not, field names stay unique across forms", () => {
+  const form = (...children: unknown[]) => ({ type: "form", children });
+  const field = (name: string) => ({ type: "checkbox", props: { name } });
+  expect(validatePluginUIView(viewOf([form(field("a")), form(field("b"))]))).not.toBeNull();
+  expect(validatePluginUIView(viewOf([form(field("a")), form(field("a"))]))).toBeNull();
+  expect(
+    validatePluginUIView(viewOf([form({ type: "stack", children: [form(field("a"))] })])),
+  ).toBeNull();
+});
+
+test("locales: each language has its own budget; bad entries drop the whole view", () => {
+  const big = viewOf([{ type: "text", props: { value: "x".repeat(40_000) } }]);
+  expect(validatePluginUIView({ ...big, locales: { de: big } })).not.toBeNull();
+  const small = viewOf([]);
+  const tooBig = viewOf([{ type: "text", props: { value: "x".repeat(70_000) } }]);
+  for (const locales of [
+    [],
+    { german: small },
+    { de: { ...small, schemaVersion: 2 } },
+    { de: tooBig },
+    { de: { ...small, locales: { en: small } } },
+    { aa: small, bb: small, cc: small, dd: small, ee: small },
+  ])
+    expect(validatePluginUIView({ ...small, locales })).toBeNull();
+});
+
+test("locales: a translated secret field is stripped of its seed too", () => {
+  const secret = viewOf([{ type: "text-input", props: { name: "t", secret: true, value: "s3" } }]);
+  const out = validatePluginUIView({ ...viewOf([]), locales: { de: secret } });
+  expect(JSON.stringify(out)).not.toContain("s3");
+});

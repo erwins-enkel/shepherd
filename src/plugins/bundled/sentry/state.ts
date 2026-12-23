@@ -3,8 +3,6 @@
 
 import type { PluginState } from "../../types";
 
-export type Locale = "en" | "de";
-
 export interface Settings {
   /** Master switch — off by default; every tick is a no-op until it is on. */
   enabled: boolean;
@@ -13,7 +11,6 @@ export interface Settings {
   pollMinutes: number;
   /** `times_seen:>N` in the poll query. */
   minTimesSeen: number;
-  locale: Locale;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -22,7 +19,6 @@ export const DEFAULT_SETTINGS: Settings = {
   org: "",
   pollMinutes: 5,
   minTimesSeen: 10,
-  locale: "en",
 };
 
 export const POLL_MINUTES = { min: 1, max: 1440 };
@@ -125,7 +121,6 @@ export function readSettings(state: PluginState): Settings {
       TIMES_SEEN.max,
       DEFAULT_SETTINGS.minTimesSeen,
     ),
-    locale: s.locale === "de" ? "de" : "en",
   };
 }
 

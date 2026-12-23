@@ -1,10 +1,11 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "../../../app.css";
-import PluginLoadedCard from "./PluginLoadedCard.svelte";
+import PluginPage from "./PluginPage.svelte";
+import { toasts } from "#lib/toasts.svelte.js";
 import type { PluginInfo, PluginUINode } from "#lib/types.js";
-import { THEMES, expectQuietLegible, tokenColor } from "#lib/test-support/contrast.js";
+import { THEMES, expectQuietLegible } from "#lib/test-support/contrast.js";
 
 // iPhone 14 Pro Max. The settings pane (.pbody) pads 18px either side, so a plugin
 // card gets 394px — the width the reported overflow was measured against.
@@ -28,7 +29,7 @@ function card(root: PluginUINode): PluginInfo {
 async function renderAtPhoneWidth(root: PluginUINode): Promise<HTMLElement> {
   await page.viewport(PHONE_WIDTH, PHONE_HEIGHT);
   document.body.style.cssText = `margin:0;width:${CARD_SLOT}px`;
-  const { container } = await render(PluginLoadedCard, {
+  const { container } = await render(PluginPage, {
     props: { plugin: card(root), folder: "p1", onuninstall: () => {} },
   });
   return container;
@@ -55,7 +56,7 @@ afterEach(async () => {
   await page.viewport(1280, 900);
 });
 
-describe("PluginLoadedCard at phone width", () => {
+describe("PluginPage at phone width", () => {
   // Regression: a <select> takes its intrinsic width from its widest <option>, and a
   // vertical `stack` used to be a MULTI-LINE column flex container (flex-wrap: wrap), whose
   // flex line is sized to the widest child rather than to the container. One long option
@@ -169,14 +170,13 @@ describe("PluginLoadedCard at phone width", () => {
   });
 });
 
-// #3283: slate (--status-done) is 3.0:1 on the panel — the ok health word reads muted,
-// while the dot keeps the slate hue.
-describe("PluginLoadedCard ok-health contrast", () => {
+// #3283: slate (--status-done) is 3.0:1 on the panel — the ok health word reads muted.
+describe("PluginPage ok-health contrast", () => {
   afterEach(() => document.documentElement.removeAttribute("data-theme"));
   for (const theme of THEMES) {
-    it(`keeps the ok word legible, dot slate: ${theme}`, async () => {
+    it(`keeps the ok word legible: ${theme}`, async () => {
       document.documentElement.dataset.theme = theme;
-      await render(PluginLoadedCard, {
+      await render(PluginPage, {
         props: {
           plugin: { ...card({ type: "stack", props: {}, children: [] }), ui: null },
           folder: "p1",
@@ -184,9 +184,61 @@ describe("PluginLoadedCard ok-health contrast", () => {
         },
       });
       expectQuietLegible(document.querySelector<HTMLElement>(".health")!);
-      expect(getComputedStyle(document.querySelector(".dot")!).backgroundColor).toBe(
-        tokenColor("--status-done"),
-      );
     });
   }
+});
+
+describe("PluginPage header", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
+  });
+
+  function switched(value: boolean): PluginInfo {
+    const p = card({ type: "text", props: { value: "body" } });
+    p.ui!.header = {
+      description: "Watches things.",
+      toggle: { param: "enabled", value, route: { method: "POST", path: "settings" } },
+      status: { text: "boom", tone: "error" },
+    };
+    return p;
+  }
+
+  it("the switch saves at once and shows what the plugin publishes", async () => {
+    const bodies: string[] = [];
+    vi.stubGlobal("fetch", async (_: unknown, init?: RequestInit) => {
+      bodies.push(String(init?.body));
+      return new Response("Saved.", { status: 200 });
+    });
+    const props = { plugin: switched(false), folder: null, onuninstall: () => {} };
+    const { rerender } = await render(PluginPage, { props });
+    const toggle = page.getByRole("switch", { name: "test-plugin" });
+    await expect.element(toggle).not.toBeChecked();
+    await toggle.click();
+    await vi.waitFor(() => expect(bodies).toEqual(['{"enabled":true}']));
+    await rerender({ plugin: switched(true) });
+    await expect.element(toggle).toBeChecked();
+  });
+
+  it("a refused switch stays off and says why", async () => {
+    toasts.items = [];
+    vi.stubGlobal("fetch", async () => new Response("Set the org first.", { status: 400 }));
+    await render(PluginPage, {
+      props: { plugin: switched(false), folder: null, onuninstall: () => {} },
+    });
+    const toggle = page.getByRole("switch", { name: "test-plugin" });
+    await toggle.click();
+    await vi.waitFor(() => expect(JSON.stringify(toasts.items)).toContain("Set the org first."));
+    await expect.element(toggle).not.toBeChecked();
+    await expect.element(toggle).toBeEnabled();
+  });
+
+  it("an uninstalled plugin that still runs shows no settings", async () => {
+    await render(PluginPage, {
+      props: { plugin: switched(true), folder: null, removed: true, onuninstall: () => {} },
+    });
+    await expect.element(page.getByText(/was uninstalled/)).toBeVisible();
+    expect(page.getByRole("switch").query()).toBeNull();
+    expect(page.getByText("body").query()).toBeNull();
+  });
 });

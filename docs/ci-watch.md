@@ -25,19 +25,20 @@ What it uses:
 
 ## 1. Enable it
 
-Under **Settings**:
+Open **Settings → Plugins → CI Watch** and turn on the switch at the top of the page. It applies at
+once. While it is off, every tick does nothing.
 
-- **Enabled**: the master switch. While it is off, every tick does nothing.
+The **Settings** tab holds the rest:
+
 - **Poll every**: default 5 minutes (1–1440).
 - **Skip the flake probe for workflows**: comma-separated workflow-name globs (default
   `Eval*`). Use it for slow or sampled workflows, where a rerun proves nothing.
-- **Language**: the panel's language (English or German).
 
 Click **Save settings**.
 
 ## 2. Watch repositories
 
-A repo is watched only once you add it **and** its **Watch this repo** box is ticked. Under
+On the **Repositories** tab, a repo is watched only once you add it **and** its **Watch this repo** box is ticked. Under
 **Add repository**, filter the list, tick one or more repos and click **Add and watch**. Local-only (lightweight) repos can't be watched; they have no forge CI.
 
 Added repos appear in a list showing each one's state. Select a row to open its form:
@@ -82,7 +83,7 @@ probability, go on. When the judge is off or unavailable, every failure goes on.
 
 **Triage**: one read-only agent per failure reads the failed-step log and the repo. It decides
 whether a change inside the repo would fix it. Only `fixable` with `high` confidence is filed.
-Everything else appears under **Rejected by triage**.
+Everything else appears on the **Rejected** tab.
 
 **Issue**: the title is `CI failure: <workflow> / <job>`. The body links the run and names the
 workflow, job and commit. It asks for:
@@ -116,10 +117,5 @@ After every poll, the plugin syncs up to 10 of the issues it filed before (oldes
 
 ## Status
 
-The status block in the panel shows:
-
-- the last poll;
-- the count for each outcome in it;
-- the last error.
-
-**Poll now** runs a poll immediately. It still requires **Enabled**.
+The line under the plugin's name shows the last check and the count for each outcome in it, or the
+last error. **Check now** beside it runs a check immediately. It is there while the plugin is on.

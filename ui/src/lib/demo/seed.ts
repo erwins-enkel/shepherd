@@ -1324,7 +1324,70 @@ function buildPlugins(): PluginInfo[] {
       health: "ok",
       lastError: null,
       status: {},
-      ui: null,
+      ui: {
+        schemaVersion: 1,
+        slot: "settings-panel",
+        header: {
+          description: "Posts to Slack when a session needs you or a pull request is ready.",
+          toggle: { param: "enabled", value: true, route: { method: "POST", path: "settings" } },
+          status: { text: "Last message sent", at: NOW - HOUR },
+        },
+        root: {
+          type: "stack",
+          children: [
+            {
+              type: "section",
+              props: { id: "events", label: "Events" },
+              children: [
+                {
+                  type: "form",
+                  children: [
+                    {
+                      type: "checkbox",
+                      props: { name: "blocked", label: "A session needs an answer", value: true },
+                    },
+                    {
+                      type: "checkbox",
+                      props: { name: "ready", label: "A pull request is ready", value: true },
+                    },
+                    {
+                      type: "action-button",
+                      props: {
+                        label: "Save events",
+                        submit: true,
+                        route: { method: "POST", path: "events" },
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              type: "section",
+              props: { id: "settings", label: "Settings" },
+              children: [
+                {
+                  type: "form",
+                  children: [
+                    {
+                      type: "text-input",
+                      props: { name: "channel", label: "Channel", value: "#shepherd" },
+                    },
+                    {
+                      type: "action-button",
+                      props: {
+                        label: "Save settings",
+                        submit: true,
+                        route: { method: "POST", path: "settings" },
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
       gearItem: null,
     },
   ];

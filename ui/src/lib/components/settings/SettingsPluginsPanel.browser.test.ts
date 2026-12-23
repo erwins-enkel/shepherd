@@ -159,8 +159,9 @@ describe("SettingsPluginsPanel", () => {
     await expect.element(page.getByPlaceholder("https://github.com/owner/repo")).toBeVisible();
   });
 
-  it("renders a settings-panel view always-visible (no click needed)", async () => {
+  it("renders a settings-panel view on the open page", async () => {
     render(SettingsPluginsPanel, {
+      activeId: "p1",
       plugins: [
         plugin({
           ui: {
@@ -180,6 +181,7 @@ describe("SettingsPluginsPanel", () => {
 
   it("raw JSON is hidden until expand for a view-bearing plugin", async () => {
     render(SettingsPluginsPanel, {
+      activeId: "p1",
       plugins: [
         plugin({
           status: { secret: 99 },
@@ -192,29 +194,31 @@ describe("SettingsPluginsPanel", () => {
       ],
     });
     // Status JSON must NOT be visible before expanding
-    expect(document.querySelector("pre")).toBeNull();
+    expect(document.querySelector("pre")!.checkVisibility()).toBe(false);
 
-    // Expand via the plugin's own header toggle (not the Install button)
-    await page.getByRole("button", { name: /Test Plugin/ }).click();
+    // Expand the page's Details
+    await page.getByText("Details", { exact: true }).click();
     // Now raw JSON dump appears (status value is present)
-    await expect.element(page.getByText(/"secret": 99/)).toBeInTheDocument();
+    await expect.element(page.getByText(/"secret": 99/)).toBeVisible();
   });
 
   it("null-ui plugin shows JSON dump behind toggle (back-compat)", async () => {
     render(SettingsPluginsPanel, {
+      activeId: "p1",
       plugins: [plugin({ ui: null, status: { n: 42 } })],
     });
     // JSON is hidden initially
-    expect(document.querySelector("pre")).toBeNull();
+    expect(document.querySelector("pre")!.checkVisibility()).toBe(false);
 
-    // Click the plugin header toggle
-    await page.getByRole("button", { name: /Test Plugin/ }).click();
+    // Open the details
+    await page.getByText("Details", { exact: true }).click();
     // Status dump now visible
-    await expect.element(page.getByText(/"n": 42/)).toBeInTheDocument();
+    await expect.element(page.getByText(/"n": 42/)).toBeVisible();
   });
 
   it("slot-gated: session-sidebar ui does NOT render the view (falls back to JSON path)", async () => {
     render(SettingsPluginsPanel, {
+      activeId: "p1",
       plugins: [
         plugin({
           ui: {
@@ -230,17 +234,37 @@ describe("SettingsPluginsPanel", () => {
     expect(document.body.textContent).not.toContain("sidebar only content");
 
     // JSON is behind the toggle (falls back to status dump)
-    expect(document.querySelector("pre")).toBeNull();
-    await page.getByRole("button", { name: /Test Plugin/ }).click();
-    await expect.element(page.getByText(/"side": true/)).toBeInTheDocument();
+    expect(document.querySelector("pre")!.checkVisibility()).toBe(false);
+    await page.getByText("Details", { exact: true }).click();
+    await expect.element(page.getByText(/"side": true/)).toBeVisible();
   });
 
-  it("each plugin card has a plugin-card-<id> DOM id", async () => {
+  it("the overview lists every plugin by name and opens its page", async () => {
+    const onopen = vi.fn();
+    stubScan([]);
     render(SettingsPluginsPanel, {
-      plugins: [plugin({ id: "alpha" }), plugin({ id: "beta", name: "Beta Plugin" })],
+      plugins: [
+        plugin({ id: "beta", name: "Beta Plugin", bundled: true }),
+        plugin({ id: "alpha", name: "Alpha Plugin", bundled: true }),
+      ],
+      onopen,
     });
-    expect(document.getElementById("plugin-card-alpha")).not.toBeNull();
-    expect(document.getElementById("plugin-card-beta")).not.toBeNull();
+    const names = [...document.querySelectorAll(".prow .name")].map((n) => n.textContent);
+    expect(names).toEqual(["Alpha Plugin", "Beta Plugin"]);
+    await page.getByRole("button", { name: /Beta Plugin/ }).click();
+    expect(onopen).toHaveBeenCalledWith("beta");
+  });
+
+  it("an open page replaces the overview; other pages stay mounted but hidden", async () => {
+    stubScan([]);
+    render(SettingsPluginsPanel, {
+      activeId: "alpha",
+      plugins: [plugin({ id: "alpha", name: "Alpha" }), plugin({ id: "beta", name: "Beta" })],
+    });
+    await expect.element(page.getByRole("heading", { name: "Alpha" })).toBeVisible();
+    expect(document.querySelector(".prow")).toBeNull();
+    expect(page.getByPlaceholder("https://github.com/owner/repo").query()).toBeNull();
+    expect(document.getElementById("settings-plugin-page-beta")!.hidden).toBe(true);
   });
 
   it("a pending plugin shows an activate-to-load row + Activate button, NOT the restart banner", async () => {
@@ -262,12 +286,12 @@ describe("SettingsPluginsPanel", () => {
     await expect.element(page.getByText("systemctl --user restart shepherd")).toBeVisible();
   });
 
-  it("a bundled plugin absent from the scan renders as a loaded card, not removed", async () => {
+  it("a bundled plugin absent from the scan renders as loaded, not removed", async () => {
     stubScan([]);
     render(SettingsPluginsPanel, {
       plugins: [plugin({ id: "sentry", name: "Sentry", bundled: true })],
     });
-    // Let the (empty) scan land first — before it, every loaded plugin renders as a card.
+    // Let the (empty) scan land first — before it, no plugin counts as removed.
     await vi.waitFor(() => expect(document.body.textContent).not.toMatch(/loading/i));
     await expect.element(page.getByRole("button", { name: /Sentry/ })).toBeVisible();
     expect(document.body.textContent).not.toMatch(/restart to unload/i);
@@ -276,8 +300,9 @@ describe("SettingsPluginsPanel", () => {
 
   it("a loaded plugin confirmation offers uninstall plus Shepherd-only restart", async () => {
     const calls = stubUninstallRestart([inst({ loaded: true })]);
-    render(SettingsPluginsPanel, { plugins: [plugin()] });
+    render(SettingsPluginsPanel, { activeId: "p1", plugins: [plugin()] });
 
+    await page.getByText("Details", { exact: true }).click();
     await page.getByRole("button", { name: "Uninstall" }).click();
     await expect
       .element(page.getByRole("button", { name: "Uninstall + restart Shepherd" }))
@@ -310,8 +335,9 @@ describe("SettingsPluginsPanel", () => {
 
   it("plain uninstall does not restart Shepherd", async () => {
     const calls = stubUninstallRestart([inst({ loaded: true })]);
-    render(SettingsPluginsPanel, { plugins: [plugin()] });
+    render(SettingsPluginsPanel, { activeId: "p1", plugins: [plugin()] });
 
+    await page.getByText("Details", { exact: true }).click();
     await page.getByRole("button", { name: "Uninstall" }).click();
     await page
       .getByRole("dialog", { name: "Uninstall this plugin?" })
@@ -339,15 +365,14 @@ describe("SettingsPluginsPanel", () => {
     await vi.waitFor(() => expect(onpluginschanged).toHaveBeenCalled());
   });
 
-  it("once the store gains the activated plugin it renders as a loaded card (no pending row)", async () => {
+  it("once the store gains the activated plugin it renders as a loaded row (no pending row)", async () => {
     // Simulates the post-activation state: parent re-seeded store.plugins + scan reports loaded.
     stubScan([inst({ id: "fresh", name: "Fresh Plugin", folder: "fresh", loaded: true })]);
     render(SettingsPluginsPanel, {
       plugins: [plugin({ id: "fresh", name: "Fresh Plugin", health: "ok" })],
     });
     await expect.element(page.getByText("Fresh Plugin")).toBeVisible();
-    // Loaded card shows the health label; no Activate button, no pending state.
-    await expect.element(page.getByText("OK")).toBeVisible();
+    // No Activate button, no pending state.
     expect(document.body.textContent).not.toContain("activate to load");
     expect(page.getByRole("button", { name: "Activate" }).elements()).toHaveLength(0);
   });
@@ -356,9 +381,11 @@ describe("SettingsPluginsPanel", () => {
     const repository = "https://github.com/erwins-enkel/shepherd-plugin-voice-whisper";
     stubScan([inst({ loaded: true })]);
     render(SettingsPluginsPanel, {
+      activeId: "p1",
       plugins: [plugin({ repository })],
     });
 
+    await page.getByText("Details", { exact: true }).click();
     const link = page.getByRole("link", { name: /REPO/ });
     await expect.element(link).toBeVisible();
     await expect.element(link).toHaveAttribute("href", repository);
@@ -380,9 +407,9 @@ describe("SettingsPluginsPanel", () => {
 
   it("does not show a REPO placeholder without repository metadata", async () => {
     stubScan([inst({ loaded: true })]);
-    render(SettingsPluginsPanel, { plugins: [plugin()] });
+    render(SettingsPluginsPanel, { activeId: "p1", plugins: [plugin()] });
 
-    await expect.element(page.getByText("Test Plugin")).toBeVisible();
+    await page.getByText("Details", { exact: true }).click();
     expect(page.getByRole("link", { name: /REPO/ }).elements()).toHaveLength(0);
   });
 
@@ -454,35 +481,13 @@ describe("SettingsPluginsPanel", () => {
     await expect.element(page.getByText(/unrecognized/i)).toBeVisible();
   });
 
-  it("focusId scrolls the card to the top of the panel (block:start, not center)", async () => {
-    // #1254: a tall plugin card centered (block:center) lands the operator mid-panel;
-    // it must align its top to the panel viewport instead.
-    const calls: ScrollIntoViewOptions[] = [];
-    const orig = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (arg?: boolean | ScrollIntoViewOptions) {
-      calls.push((arg ?? {}) as ScrollIntoViewOptions);
-    };
-    try {
-      render(SettingsPluginsPanel, {
-        plugins: [plugin({ id: "tall-plugin", name: "Tall Plugin" })],
-        focusId: "tall-plugin",
-      });
-      // The $effect runs after mount; wait a microtask for it to fire.
-      await new Promise((r) => setTimeout(r, 0));
-      expect(calls.length, "scrollIntoView was called").toBeGreaterThan(0);
-      expect(calls[0].block).toBe("start");
-    } finally {
-      Element.prototype.scrollIntoView = orig;
-    }
-  });
-
-  it("a loaded card shows the update badge + Update button when the snapshot says so", async () => {
+  it("a loaded row shows the update badge + Update button when the snapshot says so", async () => {
     stubScan([inst({ loaded: true })]);
     render(SettingsPluginsPanel, {
       plugins: [plugin()],
       updates: updSnapshot(),
     });
-    // "update available" surfaces INSIDE the plugin card (issue: user looked here first)
+    // "update available" surfaces ON the plugin row (issue: user looked here first)
     await expect.element(page.getByText("Update available → v1.1.0")).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Update", exact: true })).toBeVisible();
   });
@@ -676,17 +681,5 @@ describe("SettingsPluginsPanel", () => {
     render(SettingsPluginsPanel, { plugins: [], updates: updSnapshot() });
     // Locale-dependent rendering — assert the stable message prefix.
     await expect.element(page.getByText(/last checked/)).toBeVisible();
-  });
-
-  it("focusId applies focus-flash class to the matching card", async () => {
-    render(SettingsPluginsPanel, {
-      plugins: [plugin({ id: "target-plugin", name: "Target Plugin" })],
-      focusId: "target-plugin",
-    });
-    // The $effect runs after mount; wait a microtask for it to fire.
-    await new Promise((r) => setTimeout(r, 0));
-    const card = document.getElementById("plugin-card-target-plugin");
-    expect(card, "card exists").not.toBeNull();
-    expect(card!.classList.contains("focus-flash"), "focus-flash applied").toBe(true);
   });
 });

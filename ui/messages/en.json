@@ -1392,7 +1392,7 @@
   "diagnostics_hint_herdr_health_uninspectable": "Shepherd can't reach herdr to check runtime hygiene right now.",
   "settings_tab_diagnose": "Diagnostics",
   "settings_tab_plugins": "Plugins",
-  "plugins_intro": "Install and manage server-side plugins. Plugins run in-process with full server privileges; expand a loaded plugin to see what it publishes.",
+  "plugins_intro": "Plugins run inside Shepherd with full server privileges. Open one to change its settings.",
   "plugins_install_heading": "Install a plugin",
   "plugins_install_placeholder": "https://github.com/owner/repo",
   "plugins_install_button": "Install",
@@ -10374,5 +10374,13 @@
   "gloss_core_check_term": "core check",
   "gloss_core_check_def": "A readiness check that saves the most back-and-forth with an agent (weight 8 or more), such as a linter or a test runner. A newly introduced check only counts as core from the next minor or major release on.",
   "feat_readiness_overview_title": "Readiness across all repos",
-  "feat_readiness_overview_body": "Repos now has a Readiness view next to All repos. It lists the repos missing core checks and gives newly introduced checks one release before they count. File an issue for one repo, for several at once, or for one check everywhere."
+  "feat_readiness_overview_body": "Repos now has a Readiness view next to All repos. It lists the repos missing core checks and gives newly introduced checks one release before they count. File an issue for one repo, for several at once, or for one check everywhere.",
+  "plugin_ui_unsaved": "Unsaved changes",
+  "plugins_on": "On",
+  "plugins_off": "Off",
+  "plugins_details": "Details",
+  "plugins_page_removed": "This plugin was uninstalled. It keeps running until you restart Shepherd.",
+  "plugins_page_no_settings": "This plugin has no settings here.",
+  "feat_plugin_pages_title": "A page for every plugin",
+  "feat_plugin_pages_body": "Settings lists each plugin by name under Plugins, so any of them is one click away, and the settings search finds a plugin by the name of its fields. CI Watch, Security Watch and Sentry now share one layout: an on/off switch that applies at once, the last check beside it, and tabs for repositories, rejected findings and settings. They follow the app's language."
 }

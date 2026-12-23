@@ -53,7 +53,7 @@ ctx.publishGearItem({ label: "Spawn labeler", icon: "🏷️", action: { kind: "
 
 The three available action kinds are:
 
-- `{ kind: "panel" }` — opens Settings → Plugins, scrolled to this plugin's card.
+- `{ kind: "panel" }` — opens this plugin's page in Settings → Plugins.
 - `{ kind: "route", method: "GET"|"POST", path: "<route-path>" }` — calls one of the plugin's own routes and toasts the response text.
 - `{ kind: "url", href: "https://…" }` — opens an absolute http/https URL in a new tab.
 

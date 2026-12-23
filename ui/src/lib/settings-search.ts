@@ -49,6 +49,19 @@ export const SECTION_GLYPHS: Record<SettingsSectionId, string> = {
   diagnose: "⚠",
 };
 
+/** State mark of a nested entry. */
+export type SettingsNavState = "on" | "off" | "warn" | "error";
+
+/** An entry nested under a section: one plugin under Plugins. */
+export interface SettingsChildNav {
+  id: string;
+  label: string;
+  state: SettingsNavState | null;
+  /** `state` in words, for assistive tech ("" = no state). */
+  stateLabel: string;
+  matchCount: number;
+}
+
 /** One nav entry as SettingsShell renders it — metadata only, never content. */
 export interface SettingsSectionNav {
   id: SettingsSectionId;
@@ -62,6 +75,8 @@ export interface SettingsSectionNav {
   matchCount: number;
   /** Active diagnostics issues (red rail dot / mobile ISSUE chip). */
   alertCount: number;
+  /** Pages below this section, listed in the rail while it is open or when they match. */
+  children?: SettingsChildNav[];
 }
 
 /** How many rows match the query — a row is one `[title, description?]` entry. */

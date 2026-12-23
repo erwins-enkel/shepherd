@@ -1,6 +1,6 @@
 <script lang="ts">
   import { firstSafeHttpUrl } from "#lib/url.js";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { m } from "#lib/paraglide/messages.js";
   import HighlightText from "./HighlightText.svelte";
   import {
@@ -17,7 +17,10 @@
     PluginUpdatesStatus,
     PluginUpdateInfo,
   } from "#lib/types.js";
-  import PluginLoadedCard from "./PluginLoadedCard.svelte";
+  import PluginOverviewRow from "./PluginOverviewRow.svelte";
+  import PluginPage from "./PluginPage.svelte";
+  import PluginUpdateControl, { type PluginUpdate } from "./PluginUpdateControl.svelte";
+  import { sortedPlugins } from "./plugin-nav.js";
   import PluginUpdateNote, {
     type PluginApplyOutcome,
     type PluginCheckedNote,
@@ -28,17 +31,20 @@
   let {
     plugins = [],
     onpluginschanged,
-    focusId = null,
+    activeId = null,
+    onopen,
     updates = null,
     onpluginapplied,
     query = "",
   }: {
     plugins?: PluginInfo[];
     /** Called after an in-process activation so the parent can re-seed `store.plugins`
-     *  (a freshly-loaded id must land in the store for the row to flip to a loaded card
+     *  (a freshly-loaded id must land in the store for the row to flip to a loaded one
      *  and for its gear/UI pushes to stop no-opping). */
     onpluginschanged?: () => void;
-    focusId?: string | null;
+    /** The plugin whose page is shown; null = the overview. */
+    activeId?: string | null;
+    onopen?: (id: string) => void;
     /** Store-fed update snapshot; per-plugin "update available" state renders from it.
      *  A manual check needs NO callback — the server broadcasts `plugin-update:status`
      *  and this prop re-renders from the store. */
@@ -62,6 +68,7 @@
   let url = $state("");
   let installing = $state(false);
   let busyFolder = $state<string | null>(null); // folder mid-uninstall
+  let installError = $state<string | null>(null);
   let actionError = $state<string | null>(null);
   let copied = $state(false);
 
@@ -91,40 +98,30 @@
   }
   onMount(loadInstalled);
 
-  /** UNION by id of the live loaded `plugins` and the on-disk scan. Shapes:
-   *  - a loaded plugin → rich card (with its folder from the scan, when known, for uninstall);
-   *  - a loaded plugin absent from a SUCCESSFUL scan (its folder was just uninstalled but it
-   *    is still running in-process) → a "removed, restart to unload" row (no uninstall);
-   *    bundled plugins are never in the scan, so they always render as loaded cards;
-   *  - an on-disk folder not loaded → pending-restart / disabled / broken row. */
-  type Row =
-    | { kind: "loaded"; info: PluginInfo; folder: string | null }
-    | { kind: "pending" | "disabled" | "broken"; inst: InstalledPlugin }
-    | { kind: "removed"; info: PluginInfo };
-
-  const rows = $derived.by((): Row[] => {
+  /** A plugin loaded in-process. Its `folder` comes from the scan (uninstall needs it). One
+   *  absent from a SUCCESSFUL scan was uninstalled but still runs: `removed` until a restart.
+   *  Bundled plugins are never in the scan. */
+  const loaded = $derived.by(() => {
     const scanById = new Map(installed.filter((i) => !i.broken).map((i) => [i.id, i]));
-    const loadedIds = new Set(plugins.map((p) => p.id));
-    const out: Row[] = [];
-    // Loaded plugins first (rich cards), in their existing order.
-    for (const p of plugins) {
-      const inst = scanById.get(p.id);
-      if (scanLoaded && !inst && !p.bundled) out.push({ kind: "removed", info: p });
-      else out.push({ kind: "loaded", info: p, folder: inst?.folder ?? null });
-    }
-    // On-disk folders that aren't loaded → pending / disabled / broken.
-    for (const inst of installed) {
-      if (inst.broken) {
-        out.push({ kind: "broken", inst });
-        continue;
-      }
-      if (loadedIds.has(inst.id)) continue; // already rendered as a loaded card
-      out.push({ kind: inst.disabled ? "disabled" : "pending", inst });
-    }
-    return out;
+    return sortedPlugins(plugins).map((info) => {
+      const inst = scanById.get(info.id);
+      return { info, folder: inst?.folder ?? null, removed: scanLoaded && !inst && !info.bundled };
+    });
   });
 
-  // ── installed-plugin updates (in-card badge + inline apply + manual check) ──
+  /** On-disk folders that aren't loaded. They have no page, only the actions on their row. */
+  const unloaded = $derived.by(() => {
+    const loadedIds = new Set(plugins.map((p) => p.id));
+    return installed
+      .filter((inst) => inst.broken || !loadedIds.has(inst.id))
+      .map((inst) => ({ kind: unloadedKind(inst), inst }));
+  });
+  function unloadedKind(inst: InstalledPlugin): "pending" | "disabled" | "broken" {
+    if (inst.broken) return "broken";
+    return inst.disabled ? "disabled" : "pending";
+  }
+
+  // ── installed-plugin updates (badge + inline apply + manual check) ──
 
   const updById = $derived(new Map((updates?.plugins ?? []).map((u) => [u.id, u])));
   function availableUpdate(id: string): PluginUpdateInfo | null {
@@ -216,14 +213,9 @@
     }
   }
 
-  /** Card-shaped update props: non-null when there is a badge to show OR an apply
+  /** Update props: non-null when there is a badge to show OR an apply
    *  outcome to keep visible after the badge is gone. */
-  function cardUpdate(id: string): {
-    latest: string | null;
-    behindCommits?: number;
-    applying: boolean;
-    outcome: ApplyOutcome | null;
-  } | null {
+  function cardUpdate(id: string): PluginUpdate | null {
     const u = availableUpdate(id);
     const outcome = applyOutcome[id] ?? null;
     if (!u && !outcome) return null;
@@ -269,14 +261,8 @@
   // A `pending` (installed-not-loaded) plugin no longer needs one — the Activate button
   // loads it live — so it must not raise the restart banner.
   const pendingRestart = $derived(
-    rows.some((r) => r.kind === "removed") ||
-      Object.values(applyOutcome).some((o) => o.kind === "restart"),
+    loaded.some((r) => r.removed) || Object.values(applyOutcome).some((o) => o.kind === "restart"),
   );
-
-  const rowKey = (row: Row): string =>
-    row.kind === "loaded" || row.kind === "removed"
-      ? `id:${row.info.id}`
-      : `folder:${row.inst.folder}`;
 
   function stateLabel(kind: "pending" | "disabled" | "broken"): string {
     if (kind === "broken") return m.plugins_state_broken();
@@ -323,7 +309,7 @@
   function openInstallConfirm() {
     const u = url.trim();
     if (!u || installing) return;
-    actionError = null;
+    installError = null;
     confirm = { kind: "install", url: u };
   }
 
@@ -342,9 +328,17 @@
     restartOpen = true;
   }
 
+  /** The overview row that had focus goes away with the overview, so hand focus to the page:
+   *  outside the dialog, Escape would no longer close it. */
+  async function openPage(id: string) {
+    onopen?.(id);
+    await tick();
+    document.getElementById(`settings-plugin-page-${id}`)?.focus({ preventScroll: true });
+  }
+
   async function runInstall(u: string) {
     installing = true;
-    actionError = null;
+    installError = null;
     confirm = null;
     try {
       const res = await installPlugin(u);
@@ -352,7 +346,7 @@
         url = "";
         await loadInstalled();
       } else {
-        actionError = errorMessage(res.error);
+        installError = errorMessage(res.error);
       }
     } finally {
       installing = false;
@@ -391,8 +385,8 @@
 
   /** Activate a pending plugin in-process (no restart). `busyFolder` guards a double-click.
    *  On success the plugin is now in the registry (health `ok` OR `errored`): re-seed the
-   *  store via `onpluginschanged` so the row flips to a loaded card (which itself surfaces an
-   *  errored health + lastError), then hint a restart when it loaded but failed to register. */
+   *  store via `onpluginschanged` so the row flips to a loaded one (which itself surfaces an
+   *  errored health), then hint a restart when it loaded but failed to register. */
   async function runActivate(folder: string) {
     busyFolder = folder;
     actionError = null;
@@ -421,22 +415,91 @@
       /* clipboard blocked — the command is visible to copy manually */
     }
   }
-
-  // When focusId changes (from a gear-item panel action), scroll the matching card into
-  // view and briefly apply a highlight flash. The card id lives in PluginLoadedCard.
-  $effect(() => {
-    if (!focusId) return;
-    const el = document.getElementById(`plugin-card-${focusId}`);
-    if (!el) return;
-    el.scrollIntoView({ block: "start" });
-    el.classList.add("focus-flash");
-    const t = setTimeout(() => el.classList.remove("focus-flash"), 1200);
-    return () => clearTimeout(t);
-  });
 </script>
 
-<div class="plugins">
+{#snippet unloadedRow(row: (typeof unloaded)[number])}
+  {const upd = $derived(row.kind === "broken" ? null : cardUpdate(row.inst.id))}
+  {const note = $derived(row.kind === "broken" ? null : rowNote(row.inst.id))}
+  <div class="row minimal">
+    <span class="dot muted" aria-hidden="true"></span>
+    <span class="name">{row.inst.name}</span>
+    {#if row.kind !== "broken" && row.inst.version}
+      <span class="ver micro">v{row.inst.version}</span>
+    {/if}
+    <span class={["state micro", { broken: row.kind === "broken" }]}>{stateLabel(row.kind)}</span>
+    <PluginUpdateControl update={upd} onupdate={() => runUpdate(row.inst.id)} />
+    {#if row.kind === "pending"}
+      <button
+        type="button"
+        class="gbtn activate"
+        disabled={busyFolder === row.inst.folder}
+        onclick={() => runActivate(row.inst.folder)}
+      >
+        {busyFolder === row.inst.folder ? m.plugins_activating() : m.plugins_activate()}
+      </button>
+    {/if}
+    {#if row.inst.repository}
+      <a
+        class="plugin-repo-link"
+        href={firstSafeHttpUrl(row.inst.repository) ?? undefined}
+        target="_blank"
+        rel="external noreferrer noopener"
+      >
+        <span aria-hidden="true">↗</span>
+        <span>{m.plugins_repo()}</span>
+      </a>
+    {/if}
+    <button
+      type="button"
+      class="gbtn del"
+      disabled={busyFolder === row.inst.folder}
+      onclick={() => askUninstall(row.inst.folder, row.inst.name, false)}
+    >
+      {m.plugins_uninstall()}
+    </button>
+    {#if note}
+      <div class="upd-line"><PluginUpdateNote {...note} /></div>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet overview()}
   <p class="intro micro">{m.plugins_intro()}</p>
+  {#if loading && loaded.length === 0}
+    <p class="empty micro">{m.common_loading()}</p>
+  {:else if loaded.length + unloaded.length === 0}
+    <p class="empty micro">{m.plugins_empty()}</p>
+  {/if}
+  {#each loaded as { info, removed } (info.id)}
+    <PluginOverviewRow
+      plugin={info}
+      {removed}
+      update={cardUpdate(info.id)}
+      checked={cardChecked(info.id)}
+      {query}
+      onopen={() => openPage(info.id)}
+      onupdate={() => runUpdate(info.id)}
+    />
+  {/each}
+  {#each unloaded as row (row.inst.folder)}
+    {@render unloadedRow(row)}
+  {/each}
+
+  <!-- Manual update check — the badge/rows refresh via the plugin-update:status broadcast -->
+  <div class="updrow">
+    <span class="upd-meta micro">
+      {#if lastChecked}{m.plugins_updates_last_checked({ time: lastChecked })}{/if}
+    </span>
+    {#if checkFailed}
+      <span class="err micro" role="alert">{m.plugins_update_check_failed()}</span>
+    {/if}
+    <button type="button" class="gbtn check" disabled={checking} onclick={runCheck}>
+      {#if checking}{m.plugins_checking_updates()}{:else}<HighlightText
+          text={m.plugins_check_updates()}
+          {query}
+        />{/if}
+    </button>
+  </div>
 
   <!-- Install-from-URL -->
   <div class="install">
@@ -463,27 +526,13 @@
       </button>
     </div>
     <p class="install-hint micro">{m.plugins_install_hint()}</p>
-    {#if actionError}
-      <p class="err micro" role="alert">{actionError}</p>
+    {#if installError}
+      <p class="err micro" role="alert">{installError}</p>
     {/if}
   </div>
+{/snippet}
 
-  <!-- Manual update check — the badge/rows refresh via the plugin-update:status broadcast -->
-  <div class="updrow">
-    <span class="upd-meta micro">
-      {#if lastChecked}{m.plugins_updates_last_checked({ time: lastChecked })}{/if}
-    </span>
-    {#if checkFailed}
-      <span class="err micro" role="alert">{m.plugins_update_check_failed()}</span>
-    {/if}
-    <button type="button" class="gbtn check" disabled={checking} onclick={runCheck}>
-      {#if checking}{m.plugins_checking_updates()}{:else}<HighlightText
-          text={m.plugins_check_updates()}
-          {query}
-        />{/if}
-    </button>
-  </div>
-
+<div class="plugins">
   {#if pendingRestart}
     <div class="banner" role="status">
       <span class="banner-text">{m.plugins_restart_banner()}</span>
@@ -497,93 +546,22 @@
     </div>
   {/if}
 
-  {#if loading && installed.length === 0}
-    <p class="empty micro">{m.common_loading()}</p>
-  {:else if rows.length === 0}
-    <p class="empty micro">{m.plugins_empty()}</p>
+  {#if actionError}
+    <p class="err micro" role="alert">{actionError}</p>
   {/if}
-
-  {#each rows as row (rowKey(row))}
-    {#if row.kind === "loaded"}
-      {const rowId = $derived(row.info.id)}
-      <PluginLoadedCard
-        plugin={row.info}
-        folder={row.folder}
-        busy={busyFolder === row.folder}
-        onuninstall={(folder, name) => askUninstall(folder, name, true)}
-        update={cardUpdate(rowId)}
-        checked={cardChecked(rowId)}
-        onupdate={() => runUpdate(rowId)}
-      />
-    {:else if row.kind === "removed"}
-      <div class="row minimal">
-        <span class="dot muted" aria-hidden="true"></span>
-        <span class="name">{row.info.name}</span>
-        <span class="ver micro">v{row.info.version}</span>
-        <span class="state micro">{m.plugins_state_removed()}</span>
-      </div>
-    {:else}
-      {const upd = $derived(row.kind === "broken" ? null : cardUpdate(row.inst.id))}
-      {const note = $derived(row.kind === "broken" ? null : rowNote(row.inst.id))}
-      <div class="row minimal">
-        <span class="dot muted" aria-hidden="true"></span>
-        <span class="name">{row.inst.name}</span>
-        {#if row.kind !== "broken" && row.inst.version}
-          <span class="ver micro">v{row.inst.version}</span>
-        {/if}
-        <span class={["state micro", { broken: row.kind === "broken" }]}>
-          {stateLabel(row.kind)}
-        </span>
-        {#if upd?.latest}
-          {const updId = $derived(row.inst.id)}
-          <span class="upd-badge micro">
-            {upd.behindCommits
-              ? m.pluginupdate_state_commits({ count: upd.behindCommits })
-              : m.pluginupdate_state_update({ latest: upd.latest })}
-          </span>
-          <button
-            type="button"
-            class="gbtn upd"
-            disabled={upd.applying}
-            onclick={() => runUpdate(updId)}
-          >
-            {upd.applying ? m.pluginupdate_applying() : m.pluginupdate_apply()}
-          </button>
-        {/if}
-        {#if row.kind === "pending"}
-          <button
-            type="button"
-            class="gbtn activate"
-            disabled={busyFolder === row.inst.folder}
-            onclick={() => runActivate(row.inst.folder)}
-          >
-            {busyFolder === row.inst.folder ? m.plugins_activating() : m.plugins_activate()}
-          </button>
-        {/if}
-        {#if row.inst.repository}
-          <a
-            class="plugin-repo-link"
-            href={firstSafeHttpUrl(row.inst.repository) ?? undefined}
-            target="_blank"
-            rel="external noreferrer noopener"
-          >
-            <span aria-hidden="true">↗</span>
-            <span>{m.plugins_repo()}</span>
-          </a>
-        {/if}
-        <button
-          type="button"
-          class="gbtn del"
-          disabled={busyFolder === row.inst.folder}
-          onclick={() => askUninstall(row.inst.folder, row.inst.name, false)}
-        >
-          {m.plugins_uninstall()}
-        </button>
-        {#if note}
-          <div class="upd-line"><PluginUpdateNote {...note} /></div>
-        {/if}
-      </div>
-    {/if}
+  {#if activeId === null}{@render overview()}{/if}
+  {#each loaded as { info, folder, removed } (info.id)}
+    <PluginPage
+      plugin={info}
+      active={info.id === activeId}
+      {folder}
+      {removed}
+      busy={folder !== null && busyFolder === folder}
+      onuninstall={(f, name) => askUninstall(f, name, true)}
+      update={cardUpdate(info.id)}
+      checked={cardChecked(info.id)}
+      onupdate={() => runUpdate(info.id)}
+    />
   {/each}
 </div>
 
@@ -707,14 +685,12 @@
   .gbtn.copy,
   .gbtn.restart-now,
   .gbtn.activate,
-  .gbtn.check,
-  .gbtn.upd {
+  .gbtn.check {
     font-size: var(--fs-micro);
     padding: 5px 9px;
   }
-  /* Activate / Update / Restart are the row's primary action — amber accent like the install button. */
+  /* Activate / Restart are the row's primary action — amber accent like the install button. */
   .gbtn.activate,
-  .gbtn.upd,
   .gbtn.restart-now {
     border-color: var(--color-amber);
     color: var(--color-amber);
@@ -734,15 +710,6 @@
     margin: 0;
   }
 
-  /* In-row update state (badge + persisted apply outcome) */
-  .upd-badge {
-    font-size: var(--fs-micro);
-    padding: 2px 8px;
-    border: 1px solid var(--color-amber);
-    color: var(--color-amber);
-    white-space: nowrap;
-    flex: none;
-  }
   /* Wrapper only — the note itself and its styles live in PluginUpdateNote.svelte. */
   .upd-line {
     flex-basis: 100%;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // Browser View (#2881): the session's Shared Browser tab, live. Frames arrive as JPEGs over
   // /browser-view/<id>; pointer, keys and pasted text go back as typed messages the server
   // turns into CDP input. Works over Tailscale, so a remote operator can do a Handoff Login.
@@ -393,8 +394,11 @@
       <button
         class="gbtn"
         type="button"
-        use:coachTarget={"browser-popout"}
-        use:statusTip={{ text: browserPopoutExplanation(), stopClickPropagation: false }}
+        {@attach fromAction(coachTarget, () => "browser-popout")}
+        {@attach fromAction(statusTip, () => ({
+          text: browserPopoutExplanation(),
+          stopClickPropagation: false,
+        }))}
         onclick={() => openBrowserPopout(session.id)}
       >
         {m.viewport_browser_popout()}

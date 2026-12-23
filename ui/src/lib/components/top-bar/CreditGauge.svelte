@@ -21,9 +21,7 @@
   <!-- <span> (not <div>) so it is valid phrasing content inside the gauges-cluster
        <button> on desktop; display:flex via the .gauge class keeps it identical. -->
   <span
-    class="gauge credit-gauge"
-    class:stale={credits.stale}
-    class:alert={overspend}
+    class={["gauge credit-gauge", { stale: credits.stale, alert: overspend }]}
     aria-label={overspend
       ? m.topbar_credits_alert_aria({ amount: creditAmount })
       : `${m.topbar_credits_period()} · ${creditAmount}`}

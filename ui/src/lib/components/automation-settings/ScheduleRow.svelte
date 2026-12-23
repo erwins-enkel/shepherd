@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onDestroy } from "svelte";
   import { resolve } from "$app/paths";
   import { m } from "#lib/paraglide/messages.js";
@@ -96,12 +97,16 @@
           {scheduleBudgetChip(s.tokenBudget)}
         </span>{/if}
       {#if s.usageLimit}
+        {const usageLimit = $derived(s.usageLimit)}
         <button
           type="button"
           class="sc-chip"
-          use:statusTip={{ text: scheduleUsageLimitExplanation(s.usageLimit), wide: true }}
+          {@attach fromAction(statusTip, () => ({
+            text: scheduleUsageLimitExplanation(usageLimit),
+            wide: true,
+          }))}
         >
-          {usageLimitChip(s.usageLimit)}
+          {usageLimitChip(usageLimit)}
         </button>
       {/if}
       <span class="sc-chip">
@@ -160,11 +165,11 @@
         type="button"
         class="icon-btn"
         aria-label={m.schedules_run_now()}
-        use:statusTip={{
+        {@attach fromAction(statusTip, () => ({
           text: m.schedules_run_now(),
           pinOnClick: false,
           stopClickPropagation: false,
-        }}
+        }))}
         onclick={() => void schedules.runNow(s)}
       >
         <svg
@@ -183,7 +188,11 @@
         type="button"
         class="icon-btn"
         aria-label={m.schedules_edit()}
-        use:statusTip={{ text: m.schedules_edit(), pinOnClick: false, stopClickPropagation: false }}
+        {@attach fromAction(statusTip, () => ({
+          text: m.schedules_edit(),
+          pinOnClick: false,
+          stopClickPropagation: false,
+        }))}
         onclick={onedit}
       >
         <svg
@@ -202,7 +211,11 @@
         type="button"
         class={["icon-btn", { armed }]}
         aria-label={deleteLabel}
-        use:statusTip={{ text: deleteLabel, pinOnClick: false, stopClickPropagation: false }}
+        {@attach fromAction(statusTip, () => ({
+          text: deleteLabel,
+          pinOnClick: false,
+          stopClickPropagation: false,
+        }))}
         onclick={clickDelete}
       >
         <svg

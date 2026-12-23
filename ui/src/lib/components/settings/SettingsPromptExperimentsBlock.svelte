@@ -36,7 +36,7 @@
 </script>
 
 {#each experiments as e (e.id)}
-  {@const copy = PROMPT_EXPERIMENT_COPY[e.id]}
+  {const copy = $derived(PROMPT_EXPERIMENT_COPY[e.id])}
   {#if copy}
     <SettingRow
       title={copy.label()}

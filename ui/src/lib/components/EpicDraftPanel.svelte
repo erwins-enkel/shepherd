@@ -54,18 +54,21 @@
   <!-- One row, never more: the draft itself lives in EpicDraftModal, so the terminal keeps the
        column. Everything here is a summary + the way in. -->
   <div
-    class="edp"
-    class:is-awaiting={awaiting}
+    class={["edp", { "is-awaiting": awaiting }]}
     role="region"
     aria-label={m.epicdraft_panel_title()}
   >
     <span class="edp-title">{m.epicdraft_panel_title()}</span>
     {#if statusChip}
       <span
-        class="edp-chip"
-        class:edp-chip-awaiting={awaiting}
-        class:edp-chip-busy={status === "materializing"}
-        class:edp-chip-done={status === "approved"}
+        class={[
+          "edp-chip",
+          {
+            "edp-chip-awaiting": awaiting,
+            "edp-chip-busy": status === "materializing",
+            "edp-chip-done": status === "approved",
+          },
+        ]}
       >
         {#if awaiting}<span class="edp-dot" aria-hidden="true"></span>{/if}{statusChip}
       </span>
@@ -73,7 +76,7 @@
 
     {#if hasDraft}
       <span class="edp-count">{m.epicdraft_children_label({ count: children.length })}</span>
-      <button type="button" class="edp-cta" class:is-awaiting={awaiting} onclick={onreview}>
+      <button type="button" class={["edp-cta", { "is-awaiting": awaiting }]} onclick={onreview}>
         {awaiting ? m.epicdraft_review_cta() : m.epicdraft_view_cta()}
       </button>
     {:else}
@@ -94,7 +97,7 @@
     font-size: var(--fs-meta);
     min-width: 0;
   }
-  /* Qualified: `class:is-awaiting` also lands on the CTA button, and an unqualified rule would
+  /* Qualified: `is-awaiting` also lands on the CTA button, and an unqualified rule would
      match it too — today only harmlessly, because .edp-cta's own `background` happens to come
      later at equal specificity. Don't rely on source order. */
   .edp.is-awaiting {

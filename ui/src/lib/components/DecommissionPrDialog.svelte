@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { dialog } from "#lib/a11yDialog.js";
   import { prMergeAvailable } from "#lib/components/pr-badge.js";
   import MergeHandoffNotice from "#lib/components/MergeHandoffNotice.svelte";
@@ -31,7 +32,13 @@
     if (event.target === event.currentTarget) onclose();
   }}
 >
-  <div class="card" role="dialog" aria-modal="true" aria-label={title} use:dialog={{ onclose }}>
+  <div
+    class="card"
+    role="dialog"
+    aria-modal="true"
+    aria-label={title}
+    {@attach fromAction(dialog, () => ({ onclose }))}
+  >
     <div class="header">
       <span class="eyebrow">{title}</span>
     </div>
@@ -52,7 +59,7 @@
         {m.decommission_pr_keep()}
       </button>
       {#if prMergeAvailable(git)}
-        <button type="button" class="action" class:takeover onclick={() => onselect("merge")}>
+        <button type="button" class={["action", { takeover }]} onclick={() => onselect("merge")}>
           {takeover ? m.decommission_pr_merge_takeover() : m.decommission_pr_merge()}
         </button>
       {/if}

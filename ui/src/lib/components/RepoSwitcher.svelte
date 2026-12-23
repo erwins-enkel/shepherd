@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { tick } from "svelte";
   import type { RepoChip } from "./queue-strip";
@@ -413,9 +414,7 @@
 {#if railVisible}
   <div class="rs" role="group" aria-label={m.repo_switcher_label()}>
     <div
-      class="rs-scroller"
-      class:fade-left={canScrollLeft}
-      class:fade-right={canScrollRight}
+      class={["rs-scroller", { "fade-left": canScrollLeft, "fade-right": canScrollRight }]}
       bind:this={scroller}
       onscroll={recomputeScroll}
       onwheel={onWheel}
@@ -425,13 +424,11 @@
            count (which the scroller's own resize does not). -->
       <div class="rs-track" bind:this={track}>
         {#each shownChips as chip (chip.repoPath)}
-          {@const active = repoFilter.has(chip.repoPath)}
-          {@const pinned = pinnedRepo === chip.repoPath}
+          {const active = $derived(repoFilter.has(chip.repoPath))}
+          {const pinned = $derived(pinnedRepo === chip.repoPath)}
           <button
             type="button"
-            class="rs-chip"
-            class:active
-            class:pinned
+            class={["rs-chip", { active, pinned }]}
             data-repo={chip.repoPath}
             aria-pressed={active}
             aria-label={chipAria(chip, active, pinned)}
@@ -440,7 +437,7 @@
             onpointermove={onPointerMove}
             onpointerup={onPointerEnd}
             onpointercancel={onPointerEnd}
-            use:longPress={{
+            {@attach fromAction(longPress, () => ({
               ms: HOLD_MS,
               onTrigger: (x, y) =>
                 openPinMenu(
@@ -451,7 +448,7 @@
                     scroller ??
                     document.body,
                 ),
-            }}
+            }))}
             onclick={(e) => onChipClick(e, chip)}
           >
             <span class="rs-glyph" aria-hidden="true">
@@ -486,9 +483,9 @@
 {/if}
 
 {#if menu}
-  {@const menuPinned = pinnedRepo === menu.chip.repoPath}
-  {@const menuFiltered = repoFilter.has(menu.chip.repoPath)}
-  {@const menuLocal = isLocalChip(menu.chip)}
+  {const menuPinned = $derived(pinnedRepo === menu.chip.repoPath)}
+  {const menuFiltered = $derived(repoFilter.has(menu.chip.repoPath))}
+  {const menuLocal = $derived(isLocalChip(menu.chip))}
   <div
     bind:this={menuEl}
     class="rs-menu"

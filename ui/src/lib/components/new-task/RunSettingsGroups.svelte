@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -137,7 +138,7 @@
   }
 </script>
 
-<div class="group" class:engine-flash={engineFlash}>
+<div class={["group", { "engine-flash": engineFlash }]}>
   <span class="group-label">
     {m.newtask_group_engine()}{#if shaping}<span class="engine-shaping">
         <span class="live-dot" aria-hidden="true"></span>{m.newtask_engine_shaping()}
@@ -199,7 +200,7 @@
       </div>
     {/if}
 
-    <div class="field" use:coachTarget={"model-1m-context"}>
+    <div class="field" {@attach fromAction(coachTarget, () => "model-1m-context")}>
       <div class="field-select">
         <select
           id="nt-model"
@@ -223,7 +224,7 @@
     </div>
 
     <div class="pair">
-      <div class="field half" use:coachTarget={"effort-control"}>
+      <div class="field half" {@attach fromAction(coachTarget, () => "effort-control")}>
         <span class="field-label"><GlossaryText text={m.newtask_effort_label_gloss()} /></span>
         <div class="field-select">
           <select
@@ -246,12 +247,12 @@
           <select
             id="nt-sandbox"
             aria-label={m.newtask_sandbox_label()}
-            use:statusTip={{
+            {@attach fromAction(statusTip, () => ({
               text: sandboxOverrideExplanation(),
               still: true,
               stopClickPropagation: false,
               pinOnClick: false,
-            }}
+            }))}
             value={sandboxProfile}
             onchange={(e) => onSandboxChange(e.currentTarget.value as "default" | SandboxProfile)}
           >
@@ -273,12 +274,12 @@
           <select
             id="nt-execution-effort"
             aria-label={m.newtask_execution_effort_label()}
-            use:statusTip={{
+            {@attach fromAction(statusTip, () => ({
               text: executionEffortExplanation(),
               still: true,
               stopClickPropagation: false,
               pinOnClick: false,
-            }}
+            }))}
             value={executionEffort}
             onchange={(e) => onExecutionEffortChange(e.currentTarget.value)}
           >
@@ -333,7 +334,7 @@
   <div class="group">
     <span class="group-label">{m.newtask_group_guards()}</span>
     <div class="guards">
-      <div use:coachTarget={"plan-gate"}>
+      <div {@attach fromAction(coachTarget, () => "plan-gate")}>
         <InstrumentToggle
           checked={planGate}
           labelMarkup={m.newtask_guard_plan_gate()}
@@ -344,7 +345,7 @@
           onchange={onPlanGateChange}
         />
       </div>
-      <div use:coachTarget={"task-autopilot"}>
+      <div {@attach fromAction(coachTarget, () => "task-autopilot")}>
         <InstrumentToggle
           checked={autopilot}
           labelMarkup={m.newtask_guard_autopilot()}
@@ -356,7 +357,7 @@
         />
       </div>
     </div>
-    <div use:coachTarget={"guard-timeline"}>
+    <div {@attach fromAction(coachTarget, () => "guard-timeline")}>
       <GuardTimeline
         {planGate}
         {autopilot}

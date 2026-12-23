@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { renderMarkdown } from "#lib/sanitize-html.js";
   import { tick, untrack } from "svelte";
   import type { HerdrUpdateStatus, HerdrUpdateResult } from "#lib/types.js";
@@ -350,7 +351,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={title}
-    use:dialog={{ onclose: () => !busy && onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => !busy && onclose?.() }))}
   >
     <div class="chead">
       <span class="micro">{title}</span>
@@ -459,7 +460,7 @@
     {#if busy}
       <div class="status" aria-live="polite">{busyMessage}</div>
     {:else if showOutcome && outcome}
-      <div class="status" class:ok={outcome.ok} class:fail={!outcome.ok} aria-live="polite">
+      <div class={["status", { ok: outcome.ok, fail: !outcome.ok }]} aria-live="polite">
         {doneMessage}
       </div>
     {:else if showReady}
@@ -481,8 +482,7 @@
       {#if primaryAction}
         <button
           type="button"
-          class="run"
-          class:downgrade={primaryAction.downgrade}
+          class={["run", { downgrade: primaryAction.downgrade }]}
           onclick={primaryAction.run}
         >
           {primaryAction.label}

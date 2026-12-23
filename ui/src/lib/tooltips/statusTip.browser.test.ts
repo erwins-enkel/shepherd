@@ -66,8 +66,8 @@ describe("structured statusTip", () => {
   });
 });
 
-describe("statusTip via use:", () => {
-  // Regression: once the panel existed, update() (run inside Svelte's tracked action effect)
+describe("statusTip via fromAction", () => {
+  // Regression: once the panel existed, update() (run inside a tracked effect)
   // wrote bodyProps.content and read it back → effect_update_depth_exceeded froze the page.
   it("updates a shown structured tip without looping", async () => {
     const target = document.createElement("div");

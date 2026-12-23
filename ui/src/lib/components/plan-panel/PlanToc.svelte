@@ -39,7 +39,7 @@
   }
 </script>
 
-<nav class="toc" class:open aria-label={m.planpanel_toc_label()}>
+<nav class={["toc", { open }]} aria-label={m.planpanel_toc_label()}>
   <button type="button" class="toc-toggle" aria-expanded={open} onclick={() => (open = !open)}>
     {m.planpanel_toc_label()}
     <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
@@ -96,7 +96,7 @@
         {/if}
         <dd>
           <span>{m.planpanel_release_findings()}</span>
-          <b class:warn={release.findings > 0}>{release.findings}</b>
+          <b class={{ warn: release.findings > 0 }}>{release.findings}</b>
         </dd>
         <dd><span>{m.planpanel_release_notes()}</span><b>{release.notes}</b></dd>
       {:else}

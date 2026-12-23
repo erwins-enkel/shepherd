@@ -122,7 +122,7 @@
       {/each}
     </fieldset>
     {#if result}
-      <span class="hint" class:err={refused} role="status">{resultText(result)}</span>
+      <span class={["hint", { err: refused }]} role="status">{resultText(result)}</span>
     {/if}
     {#if error}<span class="hint err" role="alert">{error}</span>{/if}
   </div>

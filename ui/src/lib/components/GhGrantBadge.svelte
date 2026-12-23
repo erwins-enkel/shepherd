@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { GhGrant, Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -126,15 +127,15 @@
     aria-expanded={openFor === g.permission}
     aria-controls={openFor === g.permission ? popId : undefined}
     onclick={() => toggle(g.permission)}
-    use:statusTip={{ text: tip(g), navigates: true }}
-    use:coachTarget={coach ? "gh-workflows-grant" : ""}
+    {@attach fromAction(statusTip, () => ({ text: tip(g), navigates: true }))}
+    {@attach fromAction(coachTarget, () => (coach ? "gh-workflows-grant" : ""))}
   >
     {g.permission}
   </button>
 {/each}
 
 {#if openFor}
-  {@const permission = openFor}
+  {const permission = $derived(openFor)}
   <!-- Small anchored, non-blocking popover (no scrim per the design-system rule). -->
   <div
     bind:this={popEl}

@@ -47,9 +47,6 @@
     viewer = null,
     issueActions,
     taskDefaults = undefined,
-    // Consumed only via `bind:run` on IssueTaskBox below, which fallow's prop-usage analyzer
-    // doesn't see (same false positive as BacklogView's `flow`).
-    // fallow-ignore-next-line unused-component-props
     run = $bindable({}),
     onstart,
     onquick = undefined,
@@ -210,7 +207,7 @@
     {position}
   />
 
-  <div class="detail-body" class:wide class:has-flow={selection.kind === "epic" && epic}>
+  <div class={["detail-body", { wide, "has-flow": selection.kind === "epic" && epic }]}>
     {#if selection.kind === "single"}
       <div class="aside">
         <IssueTaskBox
@@ -273,8 +270,8 @@
           {/if}
         </div>
       {:else if selection.kind === "child" && epic}
-        {@const parent = selection.parent}
-        {@const child = selection.child}
+        {const parent = $derived(selection.parent)}
+        {const child = $derived(selection.child)}
         <EpicChildRun
           {child}
           {epic}

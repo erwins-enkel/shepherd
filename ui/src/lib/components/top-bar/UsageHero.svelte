@@ -51,7 +51,7 @@
 <!-- Dimmed with its source row: `hottest.stale` is the staleness of the provider row the window was
      selected from, so the promoted copy and the copy still sitting in its section always read the
      same. Without it a stale window would be shown at full strength up here while its twin is dimmed. -->
-<div class="usage-hero" class:stale={hottest.stale}>
+<div class={["usage-hero", { stale: hottest.stale }]}>
   <span class="hero-glow" aria-hidden="true"></span>
   <span class="hero-scan" aria-hidden="true"></span>
   <div class="hero-body">
@@ -102,7 +102,7 @@
         </span>
       </div>
     {/if}
-    <div class="hero-track" class:limited={heroLimit !== null}>
+    <div class={["hero-track", { limited: heroLimit !== null }]}>
       {#if heroLimit !== null}
         <span class="hero-limit-label" style="left:{heroLimit}%;--shift:{limitShift}">
           {m.capacity_limit({ pct: heroLimit })}

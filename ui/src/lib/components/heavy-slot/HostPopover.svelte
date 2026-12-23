@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { HeavySlotSnapshot, RemoteInstance, Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { portal } from "#lib/portal.js";
@@ -62,13 +63,13 @@
 
   {#if byMachine}
     {#each lanes as lane (lane.instanceId ?? "own")}
-      {@const c = chipModel(lane.snapshot)}
-      {@const kinds = pipKinds(lane.snapshot)}
-      {@const ram = ramGauge(lane.snapshot)}
-      {@const machine = lane.name ?? m.herd_machine_this()}
+      {const c = $derived(chipModel(lane.snapshot))}
+      {const kinds = $derived(pipKinds(lane.snapshot))}
+      {const ram = $derived(ramGauge(lane.snapshot))}
+      {const machine = $derived(lane.name ?? m.herd_machine_this())}
       <section class="hp-machine" aria-label={machine}>
         <div class="hp-lane">
-          <span class="hp-dot" class:hp-own={!lane.color} style:background={lane.color}></span>
+          <span class={["hp-dot", { "hp-own": !lane.color }]} style:background={lane.color}></span>
           <span class="hp-lane-name">{machine}</span>
           {#if lane.stale}
             <span class="hp-off">
@@ -79,7 +80,7 @@
               {#if kinds}<SlotPips {kinds} />{:else}■ {c.held}/{c.capacity}{/if}
               <span>◔ {c.waiting}</span>
               {#if ram}
-                <span class:hp-short={ram.short}>
+                <span class={{ "hp-short": ram.short }}>
                   {m.heavyslot_ram_free({ bytes: formatBytes(ram.freeBytes) })}
                 </span>
               {/if}
@@ -108,18 +109,17 @@
 {/snippet}
 
 {#if variant === "sheet"}
-  <div class="hp-portal" use:portal>
+  <div class="hp-portal" {@attach fromAction(portal)}>
     <div class="scrim" aria-hidden="true" onclick={onClose}></div>
     <div
-      class="hp hp-sheet"
-      class:swiping={sheetX > 0}
+      class={["hp hp-sheet", { swiping: sheetX > 0 }]}
       style:transform={sheetX > 0 ? `translateX(${sheetX}px)` : undefined}
       role="dialog"
       aria-modal="true"
       aria-label={title}
       tabindex="-1"
       bind:this={el}
-      use:dialog={{ onclose: onClose }}
+      {@attach fromAction(dialog, () => ({ onclose: onClose }))}
       {@attach sheetSwipe}
     >
       {@render body()}

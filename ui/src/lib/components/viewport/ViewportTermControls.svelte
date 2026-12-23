@@ -89,8 +89,7 @@
          the compose sheet in type mode. -->
     <button
       type="button"
-      class="attach"
-      class:failed={uploadFailed}
+      class={["attach", { failed: uploadFailed }]}
       title={uploadFailed ? m.viewport_upload_failed() : m.viewport_attach_file()}
       onclick={() => fileInput?.click()}
       aria-label={m.viewport_attach_file()}

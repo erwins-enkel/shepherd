@@ -856,7 +856,7 @@
 {/snippet}
 
 {#snippet sent(p: PendingSend, turn: boolean)}
-  <div class="ac-row ac-full" class:ac-turn={turn}>
+  <div class={["ac-row ac-full", { "ac-turn": turn }]}>
     <span class="ac-gutter"></span>
     <div class="ac-msg ac-mine ac-waiting">
       <span class="ac-meta">{m.assistant_chat_sent()}</span>
@@ -884,8 +884,7 @@
 
 <!-- The whole panel takes a dropped image, thread included, not just the composer. -->
 <div
-  class="ac"
-  class:ac-dragging={dragging}
+  class={["ac", { "ac-dragging": dragging }]}
   role="presentation"
   ondragover={(e) => {
     if (!e.dataTransfer?.types.includes("Files")) return;
@@ -898,28 +897,27 @@
   {ondrop}
 >
   <div
-    class="ac-thread"
-    class:ac-faded={scrolledFromTop}
+    class={["ac-thread", { "ac-faded": scrolledFromTop }]}
     bind:this={thread}
     {onscroll}
     role="log"
     aria-label={copy.log()}
   >
-    <div class="ac-stack" class:ac-narrow={mobile} bind:this={stack}>
+    <div class={["ac-stack", { "ac-narrow": mobile }]} bind:this={stack}>
       {#if rows.length === 0 && waiting.length === 0 && !working && !ask}
         <p class="ac-empty">{copy.empty()}</p>
       {/if}
       {#each rows as e, i (e.key)}
         <!-- The operator and Shepherd are set apart from the agent's column, their time by their name. -->
-        {@const aside = e.kind === "user" || e.kind === "steer"}
+        {const aside = $derived(e.kind === "user" || e.kind === "steer")}
         {#each slots.before[i] as p, j (p.at)}
           {@render sent(p, i + j > 0)}
         {/each}
         <div
-          class="ac-row"
-          class:ac-turn={marks[i].turn}
-          class:ac-wide={e.kind === "assistant"}
-          class:ac-full={aside}
+          class={[
+            "ac-row",
+            { "ac-turn": marks[i].turn, "ac-wide": e.kind === "assistant", "ac-full": aside },
+          ]}
         >
           <span class="ac-gutter">
             {#if !aside}<time class="ac-time">{marks[i].time}</time>{/if}
@@ -1053,8 +1051,7 @@
       {#if variant === "session" && lastingAvailable}
         <button
           type="button"
-          class="gbtn lasting-toggle"
-          class:icon={mobile}
+          class={["gbtn lasting-toggle", { icon: mobile }]}
           aria-pressed={lasting}
           aria-label={m.chat_lasting_toggle()}
           title={m.chat_lasting_title()}

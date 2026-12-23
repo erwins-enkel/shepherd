@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { fly } from "svelte/transition";
   import { dialog } from "#lib/a11yDialog.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -96,7 +97,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.whatsnew_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
     transition:fly={slide}
   >
     <header class="bar">

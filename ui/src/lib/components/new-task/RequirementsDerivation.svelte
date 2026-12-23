@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { capabilityList } from "#lib/placement.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -50,7 +51,10 @@
     <button
       type="button"
       class="nt-derive tag"
-      use:statusTip={{ text: derivedRequirementsExplanation(), wide: true }}
+      {@attach fromAction(statusTip, () => ({
+        text: derivedRequirementsExplanation(),
+        wide: true,
+      }))}
     >
       {m.newtask_derive_tag()}
     </button>

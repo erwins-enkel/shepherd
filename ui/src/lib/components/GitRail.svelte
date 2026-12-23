@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { gitState, setPrDraftState, redeploy } from "#lib/api.js";
   import type { DrainStatus, GitState, Session } from "#lib/types.js";
   import { toasts } from "#lib/toasts.svelte.js";
@@ -112,7 +113,7 @@
   function toggleReview(e?: Event) {
     showReview = !showReview;
     if (showReview) {
-      // use:dialog restores focus to what held it at open; a tap doesn't focus the chip on every
+      // `dialog` restores focus to what held it at open; a tap doesn't focus the chip on every
       // browser, so focus it explicitly.
       (e?.currentTarget as HTMLElement | null)?.focus();
     }
@@ -233,8 +234,8 @@
 </script>
 
 {#if git}
-  <span class="git-rail-wrap" class:mobile>
-    <span class="rail" class:mobile use:edgeFades={mobile}>
+  <span class={["git-rail-wrap", { mobile }]}>
+    <span class={["rail", { mobile }]} {@attach fromAction(edgeFades, () => mobile)}>
       <RailStatusActions
         {git}
         {local}
@@ -291,8 +292,8 @@
        rail rendered nothing: no PR link, no error, no way to retry — the operator just
        saw missing buttons and couldn't open the PR. Surface the failure + a manual
        retry; the 15s poll also keeps retrying so a transient rate-limit clears itself. -->
-  <span class="git-rail-wrap" class:mobile>
-    <span class="rail" class:mobile use:edgeFades={mobile}>
+  <span class={["git-rail-wrap", { mobile }]}>
+    <span class={["rail", { mobile }]} {@attach fromAction(edgeFades, () => mobile)}>
       <span class="err" role="alert" title={m.gitrail_status_failed()}>
         {m.gitrail_status_failed()}
       </span>

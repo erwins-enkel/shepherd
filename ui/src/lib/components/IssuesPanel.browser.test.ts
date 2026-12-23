@@ -1025,7 +1025,7 @@ describe("IssuesPanel list + reading detail (#2617)", () => {
       try {
         seed([plain(2), plain(3)]);
         const { container } = await render(IssuesPanel, { repoPath: "/repo", onnewtask: noop });
-        // The Repos dialog's card carries this action (BacklogOverlay: use:dialog={{ onclose }}).
+        // The Repos dialog's card carries this action (BacklogOverlay attaches `dialog`).
         // It sits BELOW Svelte's delegation root (the mount target), so its native listener
         // runs before any delegated `onkeydown` — mount it on a descendant to keep that order.
         const trap = dialog(container.firstElementChild as HTMLElement, { onclose });
@@ -3354,7 +3354,7 @@ describe("IssuesPanel single-issue menu (#3889)", () => {
   it("Esc in the Repos dialog closes only the menu", async () => {
     const onclose = vi.fn();
     const { container } = await renderSingles([single(55), single(56)]);
-    // The Repos dialog's card carries this action (BacklogOverlay: use:dialog={{ onclose }}).
+    // The Repos dialog's card carries this action (BacklogOverlay attaches `dialog`).
     const trap = dialog(container.firstElementChild as HTMLElement, { onclose });
     try {
       await selectRow("s:55");

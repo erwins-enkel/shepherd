@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session } from "#lib/types.js";
   import { HERD_STATUS_ORDER, type HerdStatus } from "../herd-status";
   import type { StageTag } from "../herd-repo-groups";
@@ -104,7 +105,7 @@
   {/if}
 {/snippet}
 
-<div class="repo-head" class:touch={touchTarget} class:flow-row={flow}>
+<div class={["repo-head", { touch: touchTarget, "flow-row": flow }]}>
   {#if rows.length > 0}
     <button type="button" class="toggle" aria-expanded={!collapsed} onclick={ontoggle}>
       <DisclosureChevron open={!collapsed} />
@@ -123,7 +124,11 @@
       type="button"
       class="above jump"
       aria-label={m.herd_repo_above_aria({ count: above, repo: name })}
-      use:statusTip={{ text: aboveTip, pinOnClick: false, stopClickPropagation: false }}
+      {@attach fromAction(statusTip, () => ({
+        text: aboveTip,
+        pinOnClick: false,
+        stopClickPropagation: false,
+      }))}
       onclick={() => onrevealsession(aboveIds[0])}
     >
       {m.herd_repo_in_groups_above({ count: above })}
@@ -133,11 +138,14 @@
     {#each shown as s (s)}
       <button
         type="button"
-        class="count {s}"
-        class:on={statusFilter === s}
+        class={[["count ", s].join(""), { on: statusFilter === s }]}
         aria-pressed={statusFilter === s}
         aria-label={m.herd_repo_count_aria({ status: labelOf(s), count: counts[s], repo: name })}
-        use:statusTip={{ text: tipOf(s), pinOnClick: false, stopClickPropagation: false }}
+        {@attach fromAction(statusTip, () => ({
+          text: tipOf(s),
+          pinOnClick: false,
+          stopClickPropagation: false,
+        }))}
         onclick={() => onstatusfilter?.(statusFilter === s ? null : s)}
       >
         <span class="dot" aria-hidden="true">{GLYPH[s]}</span><span class="n">{counts[s]}</span>

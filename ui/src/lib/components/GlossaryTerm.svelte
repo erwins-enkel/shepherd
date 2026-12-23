@@ -250,8 +250,7 @@
     <div
       id={tooltipId}
       bind:this={popEl}
-      class="gloss-tooltip"
-      class:gloss-explanation={!!explanation}
+      class={["gloss-tooltip", { "gloss-explanation": !!explanation }]}
       role={term.kind === "external" ? "dialog" : "tooltip"}
       aria-label={term.kind === "external" ? label : undefined}
       popover="manual"
@@ -267,8 +266,7 @@
     <span
       id={tooltipId}
       bind:this={inlineEl}
-      class="gloss-inline"
-      class:gloss-explanation={!!explanation}
+      class={["gloss-inline", { "gloss-explanation": !!explanation }]}
       role={term.kind === "external" ? "dialog" : "note"}
       aria-label={term.kind === "external" ? label : undefined}
     >

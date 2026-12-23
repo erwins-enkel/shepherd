@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session, RecapVerdict } from "#lib/types.js";
   import { recaps } from "#lib/recaps.svelte.js";
   import { formatAgo } from "#lib/format.js";
@@ -104,16 +105,15 @@
   <div class="empty micro static">{m.herd_done_empty()}</div>
 {:else}
   {#each doneList as ds (ds.id)}
-    {@const r = recaps.map[ds.id]}
+    {const r = $derived(recaps.map[ds.id])}
     <button
       bind:this={rowEls[ds.id]}
       type="button"
-      class="done-row"
-      class:sel={ds.id === doneSelectedId}
+      class={["done-row", { sel: ds.id === doneSelectedId }]}
       data-unit-id={ds.id}
       onclick={() => ondoneselect?.(ds.id)}
       oncontextmenu={(e) => onContextMenu(e, ds)}
-      use:longPress={{ onTrigger: (x, y) => openMenuAt(ds, x, y) }}
+      {@attach fromAction(longPress, () => ({ onTrigger: (x, y) => openMenuAt(ds, x, y) }))}
     >
       <div class="done-row-top">
         <span class="done-desig">{ds.desig}</span>

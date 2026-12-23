@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -43,7 +44,7 @@
         class="run-state tone-{tone}"
         data-kind={kind}
         data-dot={dot}
-        use:statusTip={{ text: stateTip }}
+        {@attach fromAction(statusTip, () => ({ text: stateTip }))}
       >
         <span class="pulse" aria-hidden="true"></span>{stateText}
       </span>

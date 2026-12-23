@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { forkRepo } from "#lib/api.js";
   import type { RepoEntry } from "#lib/types.js";
   import { dialog } from "#lib/a11yDialog.js";
@@ -75,7 +76,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.forkrepo_title()}
-    use:dialog={{ onclose: () => onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => onclose?.() }))}
     onsubmit={submit}
   >
     <div class="chead">

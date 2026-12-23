@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onDestroy, onMount } from "svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { insertNewlineAt } from "#lib/compose.js";
@@ -309,7 +310,7 @@
   aria-modal="true"
   aria-label={m.composebar_overlay_aria()}
   tabindex="-1"
-  use:dialog={{ onclose: cancel }}
+  {@attach fromAction(dialog, () => ({ onclose: cancel }))}
   onpointerdown={tapBackdrop}
 >
   <div class="sheet">
@@ -384,9 +385,7 @@
       {#if dict.micVisible}
         <button
           type="button"
-          class="btn mic"
-          class:listening={dict.listening}
-          class:transcribing={dict.transcribing}
+          class={["btn mic", { listening: dict.listening, transcribing: dict.transcribing }]}
           disabled={dict.transcribing}
           aria-label={dict.transcribing
             ? m.composebar_transcribing()

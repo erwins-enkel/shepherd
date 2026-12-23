@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { DiagnosticCheck } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -54,7 +55,11 @@
         class="fix micro"
         disabled={busy}
         onclick={toggle}
-        use:statusTip={{ text: acceptTip, pinOnClick: false, stopClickPropagation: false }}
+        {@attach fromAction(statusTip, () => ({
+          text: acceptTip,
+          pinOnClick: false,
+          stopClickPropagation: false,
+        }))}
       >
         {m.diagnostics_accept()}
       </button>

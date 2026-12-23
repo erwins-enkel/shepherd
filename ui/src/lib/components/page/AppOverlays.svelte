@@ -601,7 +601,7 @@
 
 {#if showCodexUpdate && store.codexUpdate && (store.codexUpdate.updateAvailable || codexUpdating)}
   <!-- Narrowing doesn't reach into the snippet closure; pin the checked value. -->
-  {@const codexUpdate = store.codexUpdate}
+  {const codexUpdate = $derived(store.codexUpdate)}
   <LazyMount load={loadCodexUpdateModal} onerror={oncodexupdateclose}>
     {#snippet children(CodexUpdateModal)}
       <CodexUpdateModal

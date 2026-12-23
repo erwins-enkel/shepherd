@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session } from "#lib/types.js";
   import { dialog } from "#lib/a11yDialog.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -88,12 +89,11 @@
   }}
 >
   <div
-    class="card"
-    class:scoped={scope.outside.length > 0}
+    class={["card", { scoped: scope.outside.length > 0 }]}
     role="dialog"
     aria-modal="true"
     aria-label={m.clearmerged_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <span class="micro">{m.clearmerged_title()}</span>
@@ -124,7 +124,7 @@
     {/if}
 
     {#if scope.outside.length > 0}
-      <div class="outside" class:armed>
+      <div class={["outside", { armed }]}>
         <button
           type="button"
           class="disc"

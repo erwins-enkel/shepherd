@@ -282,7 +282,7 @@
       <h3 class="group-head">{m.repooverview_epics()}</h3>
       <ul class="rows">
         {#each cards as { epic, role, position } (epic.parentIssueNumber)}
-          {@const parent = epic.parentIssueNumber}
+          {const parent = $derived(epic.parentIssueNumber)}
           <li>
             <button
               class="orow"
@@ -369,13 +369,13 @@
                         {r.issue.title}
                       </span>
                       <span class="faint">
-                        <span class:desig={r.desig}>
+                        <span class={{ desig: r.desig }}>
                           {r.desig ?? m.repooverview_running_label_only()}
                         </span>{runningSuffix(r)}
                       </span>
                     </span>
                     {#if r.sessionId && onopensession}
-                      {@const id = r.sessionId}
+                      {const id = $derived(r.sessionId)}
                       <button class="gbtn" type="button" onclick={() => onopensession(id)}>
                         {m.epic_run_open_session()}
                       </button>
@@ -426,11 +426,10 @@
             <h3 class="group-head">{m.repooverview_labels()}</h3>
             <ul class="labels">
               {#each labels as { label, count } (label)}
-                {@const hue = labelChipStyle(labelColors[label] ?? "")}
+                {const hue = $derived(labelChipStyle(labelColors[label] ?? ""))}
                 <li>
                   <button
-                    class="label-row"
-                    class:hued={hue !== null}
+                    class={["label-row", { hued: hue !== null }]}
                     style={hue}
                     type="button"
                     aria-label={m.repooverview_label_filter({ label, count })}

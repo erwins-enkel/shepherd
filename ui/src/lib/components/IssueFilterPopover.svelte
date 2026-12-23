@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import { anchorPopover } from "#lib/floating-anchor.js";
   import { issueFilterSettings } from "#lib/issue-filter-settings.svelte.js";
@@ -13,7 +14,7 @@
   // the per-view author + label picks stay transient and belong to the host.
   // showMine: when false the scope ("Zuständig") choice is NOT rendered (viewer unknown).
   // isFork: the host repo is a fork, so the forks rule applies to this list (badge count).
-  // coachTargets: when true, the trigger carries use:coachTarget={"issue-filters"}.
+  // coachTargets: when true, the trigger is the `issue-filters` coachTarget.
   // authors/labels: distinct option sets for the repo-scoped author + label filters
   //   (computed by the parent from the raw issue list). selectedAuthor/selectedLabels are
   //   the current selection; the parent owns the state and mutates it via the callbacks.
@@ -195,7 +196,7 @@
   aria-keyshortcuts={shortcut}
   title={iconOnly ? m.issue_filter_button() : undefined}
   onclick={() => (open = !open)}
-  use:coachTarget={coachTargets ? "issue-filters" : ""}
+  {@attach fromAction(coachTarget, () => (coachTargets ? "issue-filters" : ""))}
 >
   {#if iconOnly}
     <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
@@ -304,7 +305,7 @@
     {#if hideableLabels.length > 0}
       <div class="label-chips" role="group" aria-labelledby="issue-hide-heading-{popoverId}">
         {#each hideableLabels as label (label)}
-          {@const on = isHiddenLabel(filter, label)}
+          {const on = $derived(isHiddenLabel(filter, label))}
           <button
             type="button"
             class={["label-toggle", "hide-toggle", { on }]}
@@ -360,8 +361,8 @@
       </div>
       <div class="label-chips" role="group" aria-labelledby="issue-label-heading-{popoverId}">
         {#each includeLabels as label (label)}
-          {@const on = selectedLabels.includes(label)}
-          {@const style = !on ? labelChipStyle(labelColors[label] ?? "") : null}
+          {const on = $derived(selectedLabels.includes(label))}
+          {const style = $derived(!on ? labelChipStyle(labelColors[label] ?? "") : null)}
           <button
             type="button"
             class={["label-toggle", { on, hued: style !== null }]}

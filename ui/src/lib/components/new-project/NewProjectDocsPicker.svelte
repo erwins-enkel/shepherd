@@ -103,7 +103,7 @@
     </svg>
     <span class="tool-label">{m.newproject_attach_design()}</span>
   </button>
-  <span id="np-idea-count" class="char-count" class:over={countOver}>{count}</span>
+  <span id="np-idea-count" class={["char-count", { over: countOver }]}>{count}</span>
 </div>
 
 <input

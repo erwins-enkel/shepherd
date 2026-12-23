@@ -217,9 +217,9 @@
       {#if (q.kind === "single" || q.kind === "multi") && q.options}
         <ul class="qf-options">
           {#each q.options as option, i (i)}
-            {@const recommended = RECOMMENDED.test(option)}
+            {const recommended = $derived(RECOMMENDED.test(option))}
             <li class="qf-option">
-              <label class="qf-label" class:qf-label-live={interactive} class:qf-rec={recommended}>
+              <label class={["qf-label", { "qf-label-live": interactive, "qf-rec": recommended }]}>
                 {#if q.kind === "single"}
                   <input
                     type="radio"
@@ -252,7 +252,7 @@
           {/each}
           {#if q.allowOther}
             <li class="qf-option">
-              <label class="qf-label" class:qf-label-live={interactive}>
+              <label class={["qf-label", { "qf-label-live": interactive }]}>
                 {#if q.kind === "single"}
                   <input
                     type="radio"
@@ -292,8 +292,7 @@
         <div class="qf-freeform">
           <input
             type="text"
-            class="qf-freeform-input"
-            class:qf-freeform-live={interactive}
+            class={["qf-freeform-input", { "qf-freeform-live": interactive }]}
             bind:value={freeform[q.id]}
             onkeydown={onEnter}
             disabled={inputsDisabled}
@@ -309,7 +308,7 @@
   {:else if interactive}
     <div class="qf-actions">
       {#if submitted && answerCtx}
-        <p class="qf-confirm" class:qf-confirm-warn={!delivery.delivered} role="status">
+        <p class={["qf-confirm", { "qf-confirm-warn": !delivery.delivered }]} role="status">
           {deliveryMessage}
         </p>
       {:else}

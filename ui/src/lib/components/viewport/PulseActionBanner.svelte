@@ -145,8 +145,7 @@
         </a>
       {/if}
       <button
-        class="pa-btn"
-        class:armed
+        class={["pa-btn", { armed }]}
         type="button"
         disabled={busy}
         onclick={rerun}

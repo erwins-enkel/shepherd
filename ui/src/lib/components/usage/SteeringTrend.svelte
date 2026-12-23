@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // Steering trend (#4176): the weekly digests over time — prescribing share and the median
   // rework per typed session. Weekly reports only (manual runs overlap their windows).
   import { m } from "#lib/paraglide/messages.js";
@@ -13,7 +14,7 @@
   const rows = $derived(steeringTrendRows(trend));
 </script>
 
-<section class="panel steering-trend" use:coachTarget={"steering-trend"}>
+<section class="panel steering-trend" {@attach fromAction(coachTarget, () => "steering-trend")}>
   <div class="head-row">
     <h3 class="trend-heading">{m.usage_steering_trend_heading()}</h3>
     <InfoTip text={steeringTrendExplanation()} label={m.usage_steering_trend_heading()} />

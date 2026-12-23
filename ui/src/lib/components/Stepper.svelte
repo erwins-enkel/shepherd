@@ -209,11 +209,16 @@
   >
     {#each STAGE_ORDER as stage, i (stage)}
       <span
-        class="seg {segTint(i) ?? ''}"
-        class:done={i < info.index}
-        class:active={i === info.index}
-        class:pending={i > info.index}
-        class:skipped={stage === "planning" && info.planningSkipped}
+        class={[
+          "seg",
+          segTint(i),
+          {
+            done: i < info.index,
+            active: i === info.index,
+            pending: i > info.index,
+            skipped: stage === "planning" && info.planningSkipped,
+          },
+        ]}
         aria-hidden="true"
       ></span>
     {/each}
@@ -224,14 +229,19 @@
        .meta-stepper / .meta wrapper at the call site; every child here is a span. -->
   <span id={legendId} bind:this={legendEl} class="legend" role="tooltip" popover="manual">
     {#each STAGE_ORDER as stage, i (stage)}
-      {@const verdictWord = legendVerdict(i)}
-      <span class="lg-row" class:cur={i === info.index}>
+      {const verdictWord = $derived(legendVerdict(i))}
+      <span class={["lg-row", { cur: i === info.index }]}>
         <span
-          class="seg sw {segTint(i) ?? ''}"
-          class:done={i < info.index}
-          class:active={i === info.index}
-          class:pending={i > info.index}
-          class:skipped={stage === "planning" && info.planningSkipped}
+          class={[
+            "seg sw",
+            segTint(i),
+            {
+              done: i < info.index,
+              active: i === info.index,
+              pending: i > info.index,
+              skipped: stage === "planning" && info.planningSkipped,
+            },
+          ]}
           aria-hidden="true"
         ></span>
         <span class="lg-text">

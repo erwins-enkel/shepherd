@@ -31,9 +31,7 @@
   <div class="held-wrap">
     <button
       bind:this={btn}
-      class="held-badge"
-      class:compact={mobile || compactBadges}
-      class:mobile
+      class={["held-badge", { compact: mobile || compactBadges, mobile }]}
       type="button"
       aria-haspopup="dialog"
       aria-expanded={open}

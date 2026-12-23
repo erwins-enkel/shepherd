@@ -178,7 +178,6 @@ export function remoteChildGate(
 }
 
 /** #3016: why the settle of an integrated child elsewhere is still open (`EpicChild.remoteSettle`). */
-export type { RemoteSettleReason };
 
 /** #3016: a drain spawn on another machine whose child is integrated: the newest drain dispatch of
  *  its issue, started there with a session, and the PR its integration record names. */

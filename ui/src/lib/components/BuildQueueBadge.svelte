@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { buildQueues } from "#lib/buildQueues.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
@@ -79,7 +80,7 @@
   <span class="queue-key">{m.queuebadge_meter_label()}</span>
   {#if total <= MAX_CELLS}
     <span class="queue-cells" aria-hidden="true">
-      {#each { length: total }, i (i)}<i class:on={!drifted && i < resolved}></i>{/each}
+      {#each { length: total }, i (i)}<i class={{ on: !drifted && i < resolved }}></i>{/each}
     </span>
   {:else}
     <span class="queue-bar" aria-hidden="true"><i style="width: {drifted ? 0 : pct}%"></i></span>
@@ -93,8 +94,7 @@
   {#if !interactive}
     <!-- D4: coarse pointer — read-only readout; the queue panel opens from the detail screen. -->
     <span
-      class="queue-badge"
-      class:queue-badge--stale={drifted}
+      class={["queue-badge", { "queue-badge--stale": drifted }]}
       role="img"
       aria-label={drifted
         ? m.queuebadge_stale_aria({ total })
@@ -104,13 +104,15 @@
         : drifted
           ? m.queuebadge_stale_title({ total })
           : m.queuebadge_title({ resolved, total })}
-      use:statusTip={tip
-        ? {
-            text: drifted
-              ? m.queuebadge_stale_title({ total })
-              : m.queuebadge_title({ resolved, total }),
-          }
-        : null}
+      {@attach fromAction(statusTip, () =>
+        tip
+          ? {
+              text: drifted
+                ? m.queuebadge_stale_title({ total })
+                : m.queuebadge_title({ resolved, total }),
+            }
+          : null,
+      )}
     >
       {@render meter()}
     </span>
@@ -123,10 +125,10 @@
       aria-expanded={expanded}
       aria-controls={selected ? contentId : undefined}
       aria-label={`${actionLabel}. ${m.queuebadge_stale_aria({ total })}`}
-      use:coachTarget={"build-queue-progress"}
-      use:statusTip={tip
-        ? { text: m.queuebadge_stale_title({ total }), stopClickPropagation: false }
-        : null}
+      {@attach fromAction(coachTarget, () => "build-queue-progress")}
+      {@attach fromAction(statusTip, () =>
+        tip ? { text: m.queuebadge_stale_title({ total }), stopClickPropagation: false } : null,
+      )}
     >
       {@render meter()}
     </button>
@@ -139,10 +141,10 @@
       aria-expanded={expanded}
       aria-controls={selected ? contentId : undefined}
       aria-label={`${actionLabel}. ${m.queuebadge_aria({ resolved, total })}`}
-      use:coachTarget={"build-queue-progress"}
-      use:statusTip={tip
-        ? { text: m.queuebadge_title({ resolved, total }), stopClickPropagation: false }
-        : null}
+      {@attach fromAction(coachTarget, () => "build-queue-progress")}
+      {@attach fromAction(statusTip, () =>
+        tip ? { text: m.queuebadge_title({ resolved, total }), stopClickPropagation: false } : null,
+      )}
     >
       {@render meter()}
     </button>

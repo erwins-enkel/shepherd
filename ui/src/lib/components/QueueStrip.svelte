@@ -25,15 +25,14 @@
     <div class="qs-status" role="status" aria-label={m.automation_automerge_name()}>
       <ul class="qs-rows">
         {#each mergeRows as s (s.repoPath)}
-          {@const label = mergeTrainLabel(s.state)}
-          {@const attention = mergeTrainIsAttention(s.state!)}
-          {@const sessionId = s.sessionId}
+          {const label = $derived(mergeTrainLabel(s.state))}
+          {const attention = $derived(mergeTrainIsAttention(s.state!))}
+          {const sessionId = $derived(s.sessionId)}
           <li>
             {#if sessionId}
               <button
                 type="button"
-                class="qs-row qs-link"
-                class:paused={attention}
+                class={["qs-row qs-link", { paused: attention }]}
                 onclick={() => onselect?.(sessionId)}
               >
                 <span class="qs-repo">{basename(s.repoPath)}</span>
@@ -42,7 +41,7 @@
                 </span>
               </button>
             {:else}
-              <span class="qs-row" class:paused={attention}>
+              <span class={["qs-row", { paused: attention }]}>
                 <span class="qs-repo">{basename(s.repoPath)}</span>
                 <span class={["qs-mt-state", { "qs-pause": attention }]}>
                   {s.detail ? `${label} (${s.detail})` : label}

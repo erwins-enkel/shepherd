@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { DrainStatus, Epic, EpicSummary, Issue } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { chipFor, progress, sandboxHaltedEpic, type EpicRole } from "../epic-panel";
@@ -73,9 +74,7 @@
 </script>
 
 <div
-  class="issue-row epic-row"
-  class:selected
-  class:expanded
+  class={["issue-row epic-row", { selected, expanded }]}
   data-role={role ?? undefined}
   id={optionId}
   role="option"
@@ -83,7 +82,7 @@
   tabindex="-1"
   onclick={onselect}
   onkeydown={(e) => activate(e, onselect)}
-  use:issueMenuTrigger={{ onopen: (x, y, node) => onmenu?.(x, y, node) }}
+  {@attach fromAction(issueMenuTrigger, () => ({ onopen: (x, y, node) => onmenu?.(x, y, node) }))}
 >
   <div class="line">
     <button

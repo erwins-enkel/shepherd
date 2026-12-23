@@ -48,9 +48,7 @@
 </script>
 
 <div
-  class="origin-bar"
-  class:touch-target={touch}
-  class:in-popover={inPopover}
+  class={["origin-bar", { "touch-target": touch, "in-popover": inPopover }]}
   role="group"
   aria-label={m.herd_origins_label()}
   in:slide={{ duration: revealMs, easing: cubicOut }}
@@ -58,8 +56,7 @@
   {#each chips as chip (chip.id ?? "all")}
     <button
       type="button"
-      class="chip"
-      class:on={filter === chip.id}
+      class={["chip", { on: filter === chip.id }]}
       aria-pressed={filter === chip.id}
       onclick={() => pick(chip.id)}
     >

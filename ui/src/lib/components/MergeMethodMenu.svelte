@@ -117,7 +117,7 @@
 >
   <span class="mm-head" aria-hidden="true">{m.mergemethod_menu_head()}</span>
   {#each ORDER as method (method)}
-    {@const off = !allowed.includes(method)}
+    {const off = $derived(!allowed.includes(method))}
     <!-- aria-disabled, not disabled: the item stays reachable so its hint can say why. -->
     <button
       class="mm-item"

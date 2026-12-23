@@ -100,9 +100,7 @@
     <span class="micro"><HighlightText text={m.settings_notify_ios_title()} {query} /></span>
     {#if apns}
       <span
-        class="badge"
-        class:ok={apns.state === "configured"}
-        class:bad={apns.state === "error"}
+        class={["badge", { ok: apns.state === "configured", bad: apns.state === "error" }]}
         data-testid="apns-state"
       >
         {stateLabel(apns.state)}

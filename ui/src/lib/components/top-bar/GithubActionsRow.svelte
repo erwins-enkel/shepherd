@@ -106,8 +106,7 @@
           onclick={() => (toggled = !open)}
         >
           <svg
-            class="chev"
-            class:open
+            class={["chev", { open }]}
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -131,8 +130,7 @@
       <span class="used" style="color:{usedColor}">{usedLabel(a)}</span>
       <div class="fc">
         <span
-          class="fc-main"
-          class:strong={tone !== "ok" && tone !== "quiet"}
+          class={["fc-main", { strong: tone !== "ok" && tone !== "quiet" }]}
           style="color:{TONE_COLOR[tone]}"
         >
           {forecast[0]}

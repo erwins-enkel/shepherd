@@ -78,9 +78,9 @@
       <div class="empty-hint">{m.todopanel_empty()}</div>
     {:else}
       {#each content.split("\n") as line, i (i + ":" + line)}
-        {@const match = ITEM_RE.exec(line)}
+        {const match = $derived(ITEM_RE.exec(line))}
         {#if match}
-          {@const done = match[2] !== " "}
+          {const done = $derived(match[2] !== " ")}
           <div class="item-row">
             <input
               type="checkbox"
@@ -89,7 +89,7 @@
               onchange={() => toggle(i)}
               aria-label={m.todopanel_item_aria({ item: match[3] })}
             />
-            <span class="item-label" class:done>{match[3]}</span>
+            <span class={["item-label", { done }]}>{match[3]}</span>
           </div>
         {:else if line.trim() === ""}
           <div class="spacer"></div>

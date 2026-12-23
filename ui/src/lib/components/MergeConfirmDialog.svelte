@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { dialog } from "#lib/a11yDialog.js";
   import { m } from "#lib/paraglide/messages.js";
   import MergeHandoffNotice from "./MergeHandoffNotice.svelte";
@@ -71,7 +72,7 @@
     aria-label={takeover
       ? m.mergeconfirm_title_takeover({ number: ctx.number })
       : m.mergeconfirm_title({ number: ctx.number })}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <span class="micro">{m.mergeconfirm_eyebrow()}</span>
     <h2 class="title">
@@ -91,7 +92,7 @@
       <dd class="mono">{ctx.baseBranch ?? m.mergeconfirm_value_unknown()}</dd>
       {#if ctx.mergeMethod}
         <dt>{m.mergeconfirm_field_method()}</dt>
-        <dd class="mono" class:replaced>
+        <dd class={["mono", { replaced }]}>
           {ctx.mergeMethod}{#if replaced}<span class="instead">
               {m.mergeconfirm_method_instead({ method: replaced })}
             </span>{/if}
@@ -115,7 +116,7 @@
       <button bind:this={cancelEl} type="button" class="ghost" onclick={onclose}>
         {m.common_cancel()}
       </button>
-      <button type="button" class="run" class:takeover disabled={!armed} onclick={confirm}>
+      <button type="button" class={["run", { takeover }]} disabled={!armed} onclick={confirm}>
         {takeover
           ? m.mergeconfirm_confirm_takeover()
           : replaced && ctx.mergeMethod

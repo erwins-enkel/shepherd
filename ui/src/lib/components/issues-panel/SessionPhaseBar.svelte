@@ -37,10 +37,14 @@
 <ol class="phases" aria-label={m.childrun_phase_label()}>
   {#each STAGE_ORDER as stage, i (stage)}
     <li
-      class="phase"
-      class:done={i < info.index}
-      class:current={i === info.index}
-      class:skipped={stage === "planning" && info.planningSkipped}
+      class={[
+        "phase",
+        {
+          done: i < info.index,
+          current: i === info.index,
+          skipped: stage === "planning" && info.planningSkipped,
+        },
+      ]}
       aria-current={i === info.index ? "step" : undefined}
     >
       <span class="bar" aria-hidden="true"></span>

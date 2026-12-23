@@ -61,7 +61,7 @@ command. It runs no tests: run the affected test files explicitly.
   logs are in `.test-logs/check-*.log`.
 - **Membrane-safe:** it fetches nothing and writes only the worktree and `TMPDIR`, so it runs in
   a standard-tier membrane. That is why it leaves out the pre-push hook's fallow audit
-  (`bunx fallow@2.100.0` downloads the tool) and sets `SHEPHERD_CHECK_NO_FETCH=1` so the gate
+  (`bunx fallow@3.59.1` downloads the tool) and sets `SHEPHERD_CHECK_NO_FETCH=1` so the gate
   scripts skip `git fetch`.
 
 **Relation to the pre-push hook.** `check.sh` runs `bun scripts/pre-push.ts --check`, so the

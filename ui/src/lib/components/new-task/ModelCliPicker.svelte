@@ -157,8 +157,7 @@
 
 <div
   bind:this={el}
-  class="mcp"
-  class:handoff
+  class={["mcp", { handoff }]}
   role="dialog"
   aria-label={title}
   style="left:{pos?.left ?? x}px;top:{pos?.top ?? y}px"

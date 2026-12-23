@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { codexAutopilotUnavailable } from "#lib/format.js";
@@ -24,7 +25,7 @@
   <span
     class="ap-paused"
     title={tip ? undefined : pausedTitle}
-    use:statusTip={tip ? { text: pausedTitle } : null}
+    {@attach fromAction(statusTip, () => (tip ? { text: pausedTitle } : null))}
     role="img"
     aria-label={m.session_autopilot_paused_label()}
   >
@@ -34,7 +35,7 @@
   <span
     class="ap-complete"
     title={tip ? undefined : completeTitle}
-    use:statusTip={tip ? { text: completeTitle } : null}
+    {@attach fromAction(statusTip, () => (tip ? { text: completeTitle } : null))}
     role="img"
     aria-label={m.session_autopilot_complete_label()}
   >
@@ -44,7 +45,9 @@
   <span
     class="ap-unavailable"
     title={tip ? undefined : m.session_autopilot_unavailable_title()}
-    use:statusTip={tip ? { text: m.session_autopilot_unavailable_title() } : null}
+    {@attach fromAction(statusTip, () =>
+      tip ? { text: m.session_autopilot_unavailable_title() } : null,
+    )}
     role="img"
     aria-label={m.session_autopilot_unavailable_label()}
   >

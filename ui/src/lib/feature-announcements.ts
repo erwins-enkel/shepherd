@@ -4,7 +4,7 @@
 // ./feature-announcements/entries/ in the SAME PR as the feature — id,
 // sinceVersion (the release it ships in), titleKey/bodyKey (added to BOTH
 // ui/messages/en.json and de.json), and an optional targetId paired with
-// `use:coachTarget` on the anchor element. Enforced by the
+// the `coachTarget` action on the anchor element. Enforced by the
 // `scripts/check-feature-catalog.sh` gate (PR-hygiene CI + pre-push).
 // See .claude/rules/ui-feature-catalog.md.
 //

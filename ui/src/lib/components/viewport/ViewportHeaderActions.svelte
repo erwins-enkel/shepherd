@@ -87,8 +87,7 @@
 <!-- while the rename editor is open on mobile the trailing cluster yields the row
      entirely (display:none) so the decom ✕ can't sit beside the rename-cancel ✕ -->
 <div
-  class="vp-actions"
-  class:mobile={compact}
+  class={["vp-actions", { mobile: compact }]}
   style:display={compact && renaming ? "none" : undefined}
 >
   {#if compact}
@@ -122,8 +121,7 @@
        button unmounting also drops redrawBtnEl, which closes an open menu). -->
   {#if tab === "term"}
     <button
-      class="vp-redraw icon-btn"
-      class:compact
+      class={["vp-redraw icon-btn", { compact }]}
       bind:this={redrawBtnEl}
       type="button"
       aria-haspopup="menu"
@@ -167,10 +165,7 @@
     <!-- bring the agent back when the session is parked (idle/done) — e.g. the
          provider exited to a shell after a herdr restart. Forces a fresh resume. -->
     <button
-      class="vp-resume"
-      class:icon-btn={compact}
-      class:compact
-      class:stranded
+      class={["vp-resume", { "icon-btn": compact, compact, stranded }]}
       type="button"
       onclick={() => resumeSession(true)}
       disabled={resuming}
@@ -178,7 +173,7 @@
       aria-label={stranded ? m.stranded_revive_title() : m.viewport_resume_title()}
     >
       <svg
-        class:spin={resuming}
+        class={{ spin: resuming }}
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -202,11 +197,7 @@
          call to action. Then, or before a PR, the quiet icon-only ✕ below takes its
          place (none at all on hideDecom). -->
     <button
-      class="decom"
-      class:armed
-      class:ready={!armed}
-      class:icon-btn={compact}
-      class:compact
+      class={["decom", { armed, ready: !armed, "icon-btn": compact, compact }]}
       type="button"
       onclick={decommission}
       title={armed ? m.viewport_confirm_decommission() : m.viewport_decommission_ready_title()}
@@ -237,9 +228,7 @@
          Same armed treatment as above: the square fills solid red (no glyph
          swap). Never ✓ — that glyph means READY/actionable-complete. -->
     <button
-      class="decom quiet icon-btn"
-      class:compact
-      class:armed
+      class={["decom quiet icon-btn", { compact, armed }]}
       type="button"
       onclick={decommission}
       title={armed ? m.viewport_confirm_decommission() : m.viewport_decommission_title()}

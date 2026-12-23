@@ -20,7 +20,7 @@
 
 <div class="ac-attachments">
   {#each attachments as a (a.id)}
-    <span class="ac-attachment" class:ac-failed={a.failed}>
+    <span class={["ac-attachment", { "ac-failed": a.failed }]}>
       <AttachmentChip
         name={a.file.name || m.assistant_chat_attachment_image()}
         previewFile={a.file}

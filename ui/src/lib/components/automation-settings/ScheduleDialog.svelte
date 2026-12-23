@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { getContext, onMount, tick, untrack } from "svelte";
   import "./schedule-fields.css";
   import ScheduleTokenBudgetFields from "./ScheduleTokenBudgetFields.svelte";
@@ -374,7 +375,11 @@
   <form class="sched-form" onsubmit={submit} {@attach revealInvalid}>
     <header class="sched-head">
       <h2 class="title">{schedule ? m.schedules_edit_title() : m.schedules_add_title()}</h2>
-      <button type="button" class="repo-chip" use:statusTip={{ text: repoPath }}>
+      <button
+        type="button"
+        class="repo-chip"
+        {@attach fromAction(statusTip, () => ({ text: repoPath }))}
+      >
         {basename(repoPath)}
       </button>
       <button
@@ -400,7 +405,7 @@
               ? m.schedules_tab_invalid({ tab: tabLabel(tab) })
               : tabLabel(tab)}
             tabindex={activeTab === tab ? 0 : -1}
-            class:invalid={tabInvalid(tab)}
+            class={{ invalid: tabInvalid(tab) }}
             onclick={() => (activeTab = tab)}
             onkeydown={(e) => tabKey(e, tab)}
           >
@@ -459,7 +464,7 @@
             {#each names as label, i (i)}
               <button
                 type="button"
-                class:chosen={!!(days & (1 << i))}
+                class={{ chosen: !!(days & (1 << i)) }}
                 aria-pressed={!!(days & (1 << i))}
                 onclick={() => toggleDay(i)}
               >

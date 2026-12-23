@@ -124,9 +124,7 @@
       <p class="hint locked">{m.settings_notify_env_locked({ name: ENV_NAME.key })}</p>
     {:else}
       <div
-        class="drop"
-        class:dragging
-        class:invalid={saveError?.field === "key"}
+        class={["drop", { dragging, invalid: saveError?.field === "key" }]}
         role="group"
         aria-label={m.settings_notify_key_label()}
         ondragover={(e) => {
@@ -163,8 +161,7 @@
     <label class="fld">
       <span class="set-lbl">{m.settings_notify_key_id_label()}</span>
       <input
-        class="set-txt mono"
-        class:invalid={saveError?.field === "keyId"}
+        class={["set-txt mono", { invalid: saveError?.field === "keyId" }]}
         type="text"
         maxlength="10"
         autocomplete="off"
@@ -176,8 +173,7 @@
     <label class="fld">
       <span class="set-lbl">{m.settings_notify_team_id_label()}</span>
       <input
-        class="set-txt mono"
-        class:invalid={saveError?.field === "teamId"}
+        class={["set-txt mono", { invalid: saveError?.field === "teamId" }]}
         type="text"
         maxlength="10"
         autocomplete="off"
@@ -195,8 +191,7 @@
     <label class="fld">
       <span class="set-lbl">{m.settings_notify_topic_label()}</span>
       <input
-        class="set-txt mono"
-        class:invalid={saveError?.field === "topic"}
+        class={["set-txt mono", { invalid: saveError?.field === "topic" }]}
         type="text"
         autocomplete="off"
         spellcheck="false"

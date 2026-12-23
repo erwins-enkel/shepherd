@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import {
     getScratchpadListing,
     scratchpadDownloadUrl,
@@ -348,7 +349,7 @@
               : m.files_upload_disabled_title()}
           disabled={listing === null}
           onclick={openFilePicker}
-          use:coachTarget={"scratchpad-upload"}
+          {@attach fromAction(coachTarget, () => "scratchpad-upload")}
         >
           {m.files_upload_button()}
         </button>
@@ -389,7 +390,7 @@
     <!-- Created cell shared by every row type; guards a missing/non-finite createdMs (stat
          failure / older payload) so it never renders "NaNs". -->
     {#snippet createdCell(e: ScratchEntry)}
-      {@const c = hasCreated(e) ? e.createdMs : null}
+      {const c = $derived(hasCreated(e) ? e.createdMs : null)}
       {#if c !== null}
         <span class="created" title={new Date(c).toLocaleString()}>{relativeAge(c, now)}</span>
       {:else}
@@ -466,8 +467,7 @@
           {:else}
             <!-- eslint-disable svelte/no-navigation-without-resolve -- server API download endpoint, not an app route -->
             <a
-              class="row file"
-              class:revealed={revealed === e.path}
+              class={["row file", { revealed: revealed === e.path }]}
               data-path={e.path}
               href={downloadUrl(e.path)}
               download={e.name}

@@ -50,14 +50,16 @@
     <span class="g-bar g-bar-wide">
       <span class="g-fill" style="transform:scaleX({fill});background:{color}"></span>
     </span>
-    <span class="g-pct" class:before-reset={resetPending} style="color:{color}">{valueLabel}</span>
+    <span class={["g-pct", { "before-reset": resetPending }]} style="color:{color}">
+      {valueLabel}
+    </span>
   </div>
   {@render limitMetadata()}
 {:else}
   <div class="sheet-gauge-row">
     <div class="sheet-gauge-head">
       <span class="gp-period">{label}</span>
-      <span class="g-pct" class:before-reset={resetPending} style="color:{color}">
+      <span class={["g-pct", { "before-reset": resetPending }]} style="color:{color}">
         {valueLabel}
       </span>
     </div>

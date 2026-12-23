@@ -58,8 +58,7 @@
 <!-- Esc closes the preview while focus is inside it (the handler only listens). -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section
-  class="unp"
-  class:swiping={dragX > 0}
+  class={["unp", { swiping: dragX > 0 }]}
   aria-label={label}
   {onkeydown}
   {@attach onback ? backSwipe : undefined}

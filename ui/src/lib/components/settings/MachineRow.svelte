@@ -173,13 +173,13 @@
         {m.settings_machines_not_released_hint({ platform: platformLabel(machine.info.platform) })}
       </p>
     {/if}
-    {#if hint}<p class="mch-hint" class:mch-err={tone === "bad"}>{hint}</p>{/if}
+    {#if hint}<p class={["mch-hint", { "mch-err": tone === "bad" }]}>{hint}</p>{/if}
     <ul class="mch-chips">
       <li class="mch-chip">{sessions}</li>
       {#if machine.status === "connected" && machine.released}
         <li class="mch-chip">{m.settings_machines_takes_tasks()}</li>
       {/if}
-      <li class="mch-chip" class:mch-off={!mirrorsBack} data-mirrors-back={mirrorsBack}>
+      <li class={["mch-chip", { "mch-off": !mirrorsBack }]} data-mirrors-back={mirrorsBack}>
         {mirrorsBack ? m.settings_machines_mirrors_back() : m.settings_machines_mirrors_back_not()}
       </li>
       {#if isSource}
@@ -285,7 +285,7 @@
     {/if}
   </div>
   {#if codexStatus}
-    {@const update = codexStatus}
+    {const update = $derived(codexStatus)}
     <LazyMount
       load={loadCodexUpdateModal}
       onerror={() => {

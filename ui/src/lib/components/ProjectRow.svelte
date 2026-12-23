@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { BacklogProject } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { repoConfig } from "#lib/reviews.svelte.js";
@@ -130,14 +131,12 @@
 {/snippet}
 
 <div
-  class="project-row"
-  class:sel={selected}
-  class:dim={hidden}
+  class={["project-row", { sel: selected, dim: hidden }]}
   role="button"
   tabindex="0"
   onclick={onselect}
   onkeydown={onRowKeydown}
-  use:statusTip={tip}
+  {@attach fromAction(statusTip, () => tip)}
 >
   <div class="row-main">
     <RepoMark path={project.path} name={displayName} favicon={project.faviconUrl} />
@@ -157,8 +156,7 @@
       <span class="sep" aria-hidden="true">·</span>
       {#if project.prKinds}
         <span
-          class="count-item count-prs"
-          class:prom={project.prKinds.regular > 0}
+          class={["count-item count-prs", { prom: project.prKinds.regular > 0 }]}
           aria-label={m.backlog_code_prs_count({ count: project.prKinds.regular })}
         >
           {project.prKinds.regular}
@@ -181,8 +179,7 @@
         {/if}
       {:else}
         <span
-          class="count-item count-prs"
-          class:prom={(project.openPRs ?? 0) > 0}
+          class={["count-item count-prs", { prom: (project.openPRs ?? 0) > 0 }]}
           aria-label={prsLabel}
         >
           {project.openPRs ?? "—"}
@@ -192,8 +189,7 @@
     <div class="row-actions">
       {#if !hidden}
         <button
-          class="row-pin"
-          class:on={pinned}
+          class={["row-pin", { on: pinned }]}
           type="button"
           onclick={onPinClick}
           aria-pressed={pinned}

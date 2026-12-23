@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { portal } from "#lib/portal.js";
 
@@ -128,7 +129,7 @@
 
 <div
   bind:this={el}
-  use:portal
+  {@attach fromAction(portal)}
   class="pra-menu"
   role="menu"
   tabindex="-1"
@@ -146,7 +147,7 @@
       title={ready ? m.gitrail_ready_on_title() : m.gitrail_ready_off_title()}
       onclick={() => pick(onready)}
     >
-      <span class="pm-icon" class:on={ready} aria-hidden="true">
+      <span class={["pm-icon", { on: ready }]} aria-hidden="true">
         {ready ? "✓" : "□"}
       </span>{m.prrow_menu_mark_ready()}
     </button>

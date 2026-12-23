@@ -53,28 +53,28 @@
 <div class="status-line" role="group" aria-label={m.topbar_status_line_label()}>
   <div class="row">
     <span class="seg"><span class="sr-only">{m.topbar_herd_label()}</span>{total}</span>
-    <span class="seg" class:on={statusFilter === "running"}>
+    <span class={["seg", { on: statusFilter === "running" }]}>
       <span class="g amber" aria-hidden="true">●</span><span class="sr-only">
         {m.topbar_working_label()}
       </span>{working}
     </span>
-    <span class="seg" class:on={statusFilter === "idle"} class:zero={idle === 0}>
+    <span class={["seg", { on: statusFilter === "idle", zero: idle === 0 }]}>
       <span class="g" aria-hidden="true">◌</span><span class="sr-only">
         {m.topbar_idle_label()}
       </span>{idle}
     </span>
-    <span class="seg" class:on={statusFilter === "blocked"} class:zero={blocked === 0}>
+    <span class={["seg", { on: statusFilter === "blocked", zero: blocked === 0 }]}>
       <span class="g red" aria-hidden="true">!</span><span class="sr-only">
         {m.topbar_blocked_label()}
       </span>{blocked}
     </span>
-    <span class="seg" class:on={statusFilter === "merge"} class:zero={merge === 0}>
+    <span class={["seg", { on: statusFilter === "merge", zero: merge === 0 }]}>
       <span class="g green" aria-hidden="true">●</span><span class="sr-only">
         {m.topbar_merge_label()}
       </span>{merge}
     </span>
     {#if slot}
-      <span class="seg meta" class:warm={slot.braking}>
+      <span class={["seg meta", { warm: slot.braking }]}>
         {#if slot.held > 0}<span class="live" aria-hidden="true"></span>{/if}<span
           aria-hidden="true"
         >
@@ -86,7 +86,7 @@
       </span>
     {/if}
     {#if trains.length > 0}
-      <span class="seg meta" class:warm={trainAttention}>
+      <span class={["seg meta", { warm: trainAttention }]}>
         <span aria-hidden="true">↣</span><span class="sr-only">
           {m.automation_automerge_name()}
         </span>{trains.length}

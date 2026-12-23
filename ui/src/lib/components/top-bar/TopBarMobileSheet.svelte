@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount } from "svelte";
   import type { GaugeKey } from "../usage-gauges";
   import type {
@@ -218,19 +219,18 @@
      against the viewport, not the will-change:transform chrome header. The wrapper itself
      is display:contents with no transform/filter/will-change so it establishes no
      containing block of its own. -->
-<div class="gear-sheet-portal" use:portal>
+<div class="gear-sheet-portal" {@attach fromAction(portal)}>
   <div class="menu-scrim scrim" aria-hidden="true" onclick={() => closeMenu()}></div>
   <!-- Rising telemetry sheet (design handoff 3c): 12px top radius (reserved for rising
-       sheets), no shadow — the scrim provides the separation. role=dialog + use:dialog
+       sheets), no shadow — the scrim provides the separation. role=dialog + `dialog`
        gives focus-trap + Esc→closeMenu + focus-restore. Children are plain buttons/links,
        NOT role="menuitem" (that role is invalid inside a dialog). -->
   <div
-    class="gear-sheet"
-    class:settling
+    class={["gear-sheet", { settling }]}
     role="dialog"
     aria-modal="true"
     aria-label={m.topbar_sheet_title()}
-    use:dialog={{ onclose: closeMenu }}
+    {@attach fromAction(dialog, () => ({ onclose: closeMenu }))}
     style:transform={dragY > 0 ? `translateY(${dragY}px)` : ""}
     ontransitionend={() => (settling = false)}
     onintroend={() => (introDone = true)}
@@ -307,8 +307,8 @@
         />
       {/if}
       {#each trains as t (t.repoPath)}
-        {@const label = mergeTrainLabel(t.state)}
-        {@const sessionId = t.sessionId}
+        {const label = $derived(mergeTrainLabel(t.state))}
+        {const sessionId = $derived(t.sessionId)}
         <GearRow
           mobile
           glyph="↣"
@@ -388,8 +388,7 @@
           {#each QUICK_THEMES as t (t.pref)}
             <button
               type="button"
-              class="t-opt"
-              class:on={theme.resolved === t.pref}
+              class={["t-opt", { on: theme.resolved === t.pref }]}
               aria-pressed={theme.resolved === t.pref}
               aria-label={m.actionbar_theme_option({ label: t.label() })}
               onclick={() => theme.setPref(t.pref)}
@@ -400,8 +399,7 @@
         </div>
         <button
           type="button"
-          class="contrast-toggle"
-          class:on={theme.contrast}
+          class={["contrast-toggle", { on: theme.contrast }]}
           aria-pressed={theme.contrast}
           aria-label={m.actionbar_contrast_toggle()}
           onclick={() => theme.toggleContrast()}

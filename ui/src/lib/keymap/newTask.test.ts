@@ -124,7 +124,7 @@ describe("matchKeymap", () => {
   });
 
   it("leaves keys it only documents to their real owner", () => {
-    // ⌘V must reach the browser's paste; Escape must reach use:dialog.
+    // ⌘V must reach the browser's paste; Escape must reach `dialog`.
     expect(matchKeymap(ev({ code: "KeyV", metaKey: true }), true)).toBeNull();
     expect(matchKeymap(ev({ key: "Escape", code: "Escape" }), true)).toBeNull();
   });

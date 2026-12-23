@@ -90,7 +90,7 @@
 {#each groups as g, i (g.key)}
   <!-- An epic another machine leads is view-only: its machine badge, no backlog link, no menu —
        it is run and landed there. Collapsing still works. -->
-  {@const remote = isRemoteEpic(g.epic) ? g.epic : null}
+  {const remote = $derived(isRemoteEpic(g.epic) ? g.epic : null)}
   <!-- Only the first badge anchors the coachmark: coachTargets keys one node per id. -->
   <EpicGroupHeader
     epic={g.epic}

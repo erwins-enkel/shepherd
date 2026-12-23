@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Epic, SessionConnection, SessionHost } from "#lib/types.js";
   import { projectIcons } from "#lib/projectIcons.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -85,9 +86,9 @@
       : m.epic_group_collapse_aria({ number: epic.parentIssueNumber })}
     onclick={ontoggle}
     oncontextmenu={onContextMenu}
-    use:longPress={{ onTrigger: onLongPress }}
+    {@attach fromAction(longPress, () => ({ onTrigger: onLongPress }))}
   >
-    <span class="chev" class:collapsed aria-hidden="true">▾</span>
+    <span class={["chev", { collapsed }]} aria-hidden="true">▾</span>
     {#if repoIcon}
       <span class="repo-icon" aria-hidden="true">{repoIcon}</span>
     {/if}

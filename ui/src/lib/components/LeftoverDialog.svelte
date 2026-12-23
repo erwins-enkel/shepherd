@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { SvelteSet } from "svelte/reactivity";
   import type { Leftover } from "#lib/types.js";
   import { dialog } from "#lib/a11yDialog.js";
@@ -39,7 +40,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.leftover_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <span class="micro">{m.leftover_title()}</span>

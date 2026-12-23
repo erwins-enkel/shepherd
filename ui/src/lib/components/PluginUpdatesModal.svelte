@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { PluginUpdatesStatus, PluginUpdateInfo } from "#lib/types.js";
   import { dialog } from "#lib/a11yDialog.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -157,7 +158,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.pluginupdate_title()}
-    use:dialog={{ onclose: () => onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => onclose?.() }))}
   >
     <div class="chead">
       <span class="micro">{m.pluginupdate_title()}</span>
@@ -219,7 +220,7 @@
               {/if}
             </div>
             {#if outcome[p.id]}
-              {@const o = outcome[p.id]}
+              {const o = $derived(outcome[p.id])}
               {#if o.kind === "error"}
                 <div class="outcome error" role="alert">{o.msg}</div>
                 {#if o.detail}

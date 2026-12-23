@@ -83,7 +83,7 @@ so a hung child can never wedge the push. The checks (per lane) are:
 - **root-tests:** `bun test --parallel=<workers> ./test` (see note)
 - **ui:** `bun run check` → `check:i18n` → `playwright install chromium` → `bun run test` → `scripts/check-ui-build.sh` (the ui build, plus a fail on Rollup's `INEFFECTIVE_DYNAMIC_IMPORT`; CI's **Build (ui)** step runs the same script)
 - **ext:** `bun run check` → `check:i18n` → `bun run test` → `bun run build`
-- then **`bunx fallow@2.100.0 audit --base origin/main --fail-on-issues`** (delta
+- then **`bunx fallow@3.59.1 audit --base origin/main --fail-on-issues`** (delta
   dead-code/complexity audit; version pinned — see note below)
 
 > **CI remains the exhaustive whole-repo gate.** Deliberate local-only differences from
@@ -106,7 +106,7 @@ so a hung child can never wedge the push. The checks (per lane) are:
 >   is bounded by the lane timeout.
 > - **Same checks, different scoping.** Because the hook no longer shares `ci.yml`'s shell
 >   body, the two gate definitions can drift — when you change a CI step, mirror it in
->   `scripts/pre-push.ts` (there's a sync banner in both files). The `fallow@2.100.0` pin is
+>   `scripts/pre-push.ts` (there's a sync banner in both files). The `fallow@3.59.1` pin is
 >   gated across every site by `bun run check:fallow-pin` — bump them together.
 >
 > **Concurrency is core-aware.** Lane fan-out and per-tool worker counts are bounded so
@@ -125,7 +125,7 @@ so a hung child can never wedge the push. The checks (per lane) are:
 > type errors. Bun runs `.ts` by stripping types, so it never type-checks — only
 > `tsc` does.
 
-> **the fallow pin is `fallow@2.100.0`** (not `@latest`) so analyzer changes are adopted
+> **the fallow pin is `fallow@3.59.1`** (not `@latest`) so analyzer changes are adopted
 > deliberately, not on a random run. The synthetic Svelte `<template>` complexity metric
 > (fallow 2.98+) is adopted via `health.thresholdOverrides` in `.fallowrc.jsonc`
 > ([#851](https://github.com/erwins-enkel/shepherd/issues/851)) — a Tier-1 global bar
@@ -136,10 +136,10 @@ so a hung child can never wedge the push. The checks (per lane) are:
 >
 > **On [#756](https://github.com/erwins-enkel/shepherd/issues/756):** the line-shift
 > mis-attribution that forced the old 2.97 pin (an inherited `<template>` finding scored
-> as _introduced_ after lines moved) was re-tested against 2.100 and **does not
+> as _introduced_ after lines moved) was re-tested against 2.100 and **did not
 > reproduce** — fallow attributes inherited template findings correctly across line
-> shifts and complexity changes; the audit's new-only gate fires only when a template is
-> a finding in HEAD that was not one in the base. A genuinely new oversized template will
+> shifts and complexity changes; the audit's new-only gate fires when a template is
+> a finding in HEAD that was not one in the base, or when it grows into a higher severity tier. A genuinely new oversized template will
 > still trip as _introduced_ (the gate working) — fix or grandfather it. Every site naming
 > the pin is gated by `bun run check:fallow-pin`, so a one-sided bump fails the build.
 
@@ -156,7 +156,7 @@ cd ui && bun run check       # svelte-check (ui types)
 cd ui && bun run check:i18n  # locale-catalog parity (en ↔ de)
 cd ui && bun run test        # ui test suite (vitest)
 cd ui && bun run build       # ui production build
-bunx fallow@2.100.0 audit --base origin/main --fail-on-issues  # delta dead-code/complexity audit (version pinned)
+bunx fallow@3.59.1 audit --base origin/main --fail-on-issues  # delta dead-code/complexity audit (version pinned)
 ```
 
 ## Tests

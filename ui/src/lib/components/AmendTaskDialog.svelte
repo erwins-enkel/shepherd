@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { LivenessState, Session, TaskAmendment } from "#lib/types.js";
   import { addAmendment, retractAmendment, reviewPr } from "#lib/api.js";
   import { amendments } from "#lib/amendments.svelte.js";
@@ -108,7 +109,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.amend_title({ name: session.name })}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <span class="micro">{m.amend_title({ name: session.name })}</span>
@@ -135,7 +136,7 @@
         <input type="checkbox" bind:checked={steer} disabled={!paneLive} />
         <span>{paneLive ? m.amend_steer_label() : m.amend_steer_offline()}</span>
       </label>
-      <span class="count" class:over={trimmed.length > MAX_CHARS}>
+      <span class={["count", { over: trimmed.length > MAX_CHARS }]}>
         {trimmed.length} / {MAX_CHARS}
       </span>
     </div>
@@ -150,7 +151,7 @@
       </div>
       <div class="list">
         {#each rows as a (a.id)}
-          <div class="item" class:retracted={a.retractedAt != null}>
+          <div class={["item", { retracted: a.retractedAt != null }]}>
             <span class="when">{fmt(a.createdAt)}</span>
             <span class="body">
               {#if a.retractedAt != null}<s>{a.text}</s>{:else}{a.text}{/if}

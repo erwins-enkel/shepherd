@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { SvelteSet } from "svelte/reactivity";
   import type { Session } from "#lib/types.js";
   import { steers } from "#lib/steers.svelte.js";
@@ -151,7 +152,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.broadcast_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <span class="micro">{m.broadcast_title()}</span>
@@ -184,8 +185,7 @@
       {#each availableSteers as s (s.id)}
         <button
           type="button"
-          class="pick"
-          class:on={pickedId === s.id}
+          class={["pick", { on: pickedId === s.id }]}
           onclick={() => {
             pickedId = s.id;
             text = s.text;
@@ -208,7 +208,7 @@
       aria-label={m.broadcast_textarea_aria()}></textarea>
 
     {#if result}
-      <div class="result" class:failed>
+      <div class={["result", { failed }]}>
         <span>{result}</span>
         {#if failed}
           <button type="button" class="retry" disabled={!canSend} onclick={send}>
@@ -218,7 +218,7 @@
       </div>
     {/if}
 
-    <button class="run" class:armed type="button" disabled={!canSend} onclick={send}>
+    <button class={["run", { armed }]} type="button" disabled={!canSend} onclick={send}>
       {#if sending}
         {m.broadcast_sending()}
       {:else if armed}

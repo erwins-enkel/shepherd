@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session, GitState } from "#lib/types.js";
   import { elapsed } from "#lib/format.js";
   import { inMergeQueue, isMerging } from "../merge-train";
@@ -157,8 +158,7 @@
          raises it above the overlay; its click never reaches the row select,
          so no propagation concern. -->
     <button
-      class="row-decom"
-      class:armed={decom === "armed"}
+      class={["row-decom", { armed: decom === "armed" }]}
       type="button"
       onclick={pressDecommission}
       title={decom === "armed"
@@ -176,7 +176,7 @@
       type="button"
       aria-disabled="true"
       aria-label={m.viewport_decommission_aria()}
-      use:statusTip={{ text: remoteTip }}
+      {@attach fromAction(statusTip, () => ({ text: remoteTip }))}
     >
       ✕
     </button>
@@ -203,25 +203,28 @@
           <!-- D4: touch — a read-only marker. The preview opens from the detail screen's
                preview tab, which the card tap already reaches. -->
           <span
-            class="preview-badge preview-badge--readonly"
-            class:preview-badge--degraded={previewServeFailed}
+            class={[
+              "preview-badge preview-badge--readonly",
+              { "preview-badge--degraded": previewServeFailed },
+            ]}
             role="img"
             aria-label={previewServeFailed
               ? m.unitrow_preview_badge_degraded()
               : m.unitrow_preview_badge()}
-            use:statusTip={{
+            {@attach fromAction(statusTip, () => ({
               text: previewServeFailed
                 ? m.unitrow_preview_badge_degraded()
                 : m.unitrow_preview_badge(),
-            }}
+            }))}
           >
             {m.unitrow_preview_badge()}
           </span>
         {:else}
           <span
-            class="preview-badge"
-            class:preview-badge--degraded={previewServeFailed}
-            class:preview-badge--busy={previewBusy}
+            class={[
+              "preview-badge",
+              { "preview-badge--degraded": previewServeFailed, "preview-badge--busy": previewBusy },
+            ]}
             role="button"
             tabindex={previewBusy ? -1 : 0}
             aria-busy={previewBusy}
@@ -289,7 +292,7 @@
         class="badge quota-stalled"
         role="img"
         aria-label={quotaLabel}
-        use:statusTip={{ text: quotaTip }}
+        {@attach fromAction(statusTip, () => ({ text: quotaTip }))}
       >
         {quotaLabel}
       </span>
@@ -307,7 +310,7 @@
         class="badge sandbox-warn"
         role="img"
         aria-label={m.session_sandbox_degraded_label()}
-        use:statusTip={{ text: m.session_sandbox_degraded_title() }}
+        {@attach fromAction(statusTip, () => ({ text: m.session_sandbox_degraded_title() }))}
       >
         {m.session_sandbox_degraded_label()}
       </span>
@@ -316,7 +319,7 @@
         class="badge sandbox-warn"
         role="img"
         aria-label={m.session_sandbox_egress_degraded_label()}
-        use:statusTip={{ text: m.session_sandbox_egress_degraded_title() }}
+        {@attach fromAction(statusTip, () => ({ text: m.session_sandbox_egress_degraded_title() }))}
       >
         {m.session_sandbox_egress_degraded_label()}
       </span>
@@ -325,7 +328,7 @@
         class="badge sandbox"
         role="img"
         aria-label={m.session_sandbox_autonomous_label()}
-        use:statusTip={{ text: m.session_sandbox_autonomous_title() }}
+        {@attach fromAction(statusTip, () => ({ text: m.session_sandbox_autonomous_title() }))}
       >
         {m.session_sandbox_autonomous_label()}
       </span>
@@ -334,7 +337,7 @@
         class="badge sandbox"
         role="img"
         aria-label={m.session_sandbox_standard_label()}
-        use:statusTip={{ text: m.session_sandbox_standard_title() }}
+        {@attach fromAction(statusTip, () => ({ text: m.session_sandbox_standard_title() }))}
       >
         {m.session_sandbox_standard_label()}
       </span>
@@ -343,7 +346,7 @@
         class="badge sandbox-warn"
         role="img"
         aria-label={m.session_sandbox_unconfined_label()}
-        use:statusTip={{ text: m.session_sandbox_unconfined_title() }}
+        {@attach fromAction(statusTip, () => ({ text: m.session_sandbox_unconfined_title() }))}
       >
         {m.session_sandbox_unconfined_label()}
       </span>
@@ -352,7 +355,7 @@
       <span
         class="badge merging"
         id="u-status-{session.id}"
-        use:statusTip={{ text: m.status_in_merge_queue_tip() }}
+        {@attach fromAction(statusTip, () => ({ text: m.status_in_merge_queue_tip() }))}
       >
         {m.status_in_merge_queue()}
       </span>
@@ -360,11 +363,11 @@
       <span
         class="badge attention"
         id="u-status-{session.id}"
-        use:statusTip={{
+        {@attach fromAction(statusTip, () => ({
           text: m.unitrow_changes_requested_title({
             reviewer: git?.reviewBlock?.reviewer ?? m.unitrow_unknown_reviewer(),
           }),
-        }}
+        }))}
       >
         {m.unitrow_changes_requested({
           reviewer: git?.reviewBlock?.reviewer ?? m.unitrow_unknown_reviewer(),
@@ -374,7 +377,7 @@
       <span
         class="badge attention"
         id="u-status-{session.id}"
-        use:statusTip={{ text: m.unitrow_merge_blocked_title() }}
+        {@attach fromAction(statusTip, () => ({ text: m.unitrow_merge_blocked_title() }))}
       >
         {m.unitrow_merge_blocked()}
       </span>
@@ -382,12 +385,16 @@
       <span
         class="badge merging"
         id="u-status-{session.id}"
-        use:statusTip={{ text: m.status_merging_tip() }}
+        {@attach fromAction(statusTip, () => ({ text: m.status_merging_tip() }))}
       >
         {m.status_merging()}
       </span>
     {:else if session.readyToMerge}
-      <span class="badge" id="u-status-{session.id}" use:statusTip={{ text: m.status_ready_tip() }}>
+      <span
+        class="badge"
+        id="u-status-{session.id}"
+        {@attach fromAction(statusTip, () => ({ text: m.status_ready_tip() }))}
+      >
         {m.status_ready_to_merge()}
       </span>
     {:else if stageTag}

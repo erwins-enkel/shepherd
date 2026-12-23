@@ -21,13 +21,7 @@
   const tint = $derived(`var(--data-${dataSlot(name)})`);
 </script>
 
-<span
-  class="repo-mark"
-  class:emoji={!!emoji}
-  class:img={!!img}
-  style:--mark={tint}
-  aria-hidden="true"
->
+<span class={["repo-mark", { emoji: !!emoji, img: !!img }]} style:--mark={tint} aria-hidden="true">
   {#if img}<img
       src={img}
       alt=""

@@ -151,9 +151,9 @@
   {:else}
     <div class="dm-rows">
       {#each targets as target (target)}
-        {@const name = target ?? m.depcmd_this_update()}
+        {const name = $derived(target ?? m.depcmd_this_update())}
         <div class="dm-row">
-          <span class="dm-dep" class:mono={target !== null} title={name}>{name}</span>
+          <span class={["dm-dep", { mono: target !== null }]} title={name}>{name}</span>
           <span class="dm-levels">
             {#each DEPENDABOT_IGNORE_COMMANDS as command (command)}
               <button

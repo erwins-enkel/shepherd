@@ -110,7 +110,7 @@
       </a>
     {/if}
     {#if folder}
-      {@const f = folder}
+      {const f = $derived(folder)}
       <button
         type="button"
         class="gbtn del"

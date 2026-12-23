@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import {
     ApiError,
     ProjectFailedError,
@@ -308,12 +309,11 @@
 >
   <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
   <form
-    class="card bracket"
-    class:dragging
+    class={["card bracket", { dragging }]}
     role="dialog"
     aria-modal="true"
     aria-label={m.newproject_title()}
-    use:dialog={{ onclose: () => onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => onclose?.() }))}
     onsubmit={submit}
   >
     <div class="chead">

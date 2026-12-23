@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Test-only harness: drives statusTip through a real `use:` directive, so update() runs
-  // inside Svelte's tracked action effect with a fresh structured params object per run.
+  import { fromAction } from "svelte/attachments";
+  // Test-only harness: attaches statusTip through `fromAction`, as components do, so update()
+  // runs inside fromAction's tracked render effect with a fresh structured params object per run.
   import { statusTip } from "./statusTip.svelte";
 
   let units = $state("1.2");
@@ -11,14 +12,14 @@
 
 <span
   data-testid="tip-trigger"
-  use:statusTip={{
+  {@attach fromAction(statusTip, () => ({
     text: {
       title: "Cache expired",
       summary: "Resuming re-reads the context.",
       sections: [{ label: "Next turn", text: `${units} units` }],
     },
     wide: true,
-  }}
+  }))}
 >
   chip
 </span>

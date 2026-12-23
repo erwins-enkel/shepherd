@@ -6,7 +6,7 @@
 
 <ul class="cl-list">
   {#each block.items as item (item.id)}
-    <li class="cl-item" class:cl-checked={item.checked} class:cl-unchecked={item.checked === false}>
+    <li class={["cl-item", { "cl-checked": item.checked, "cl-unchecked": item.checked === false }]}>
       <span class="cl-glyph" aria-hidden="true">{item.checked ? "☑" : "☐"}</span>
       <span class="cl-label">{item.label}</span>
       {#if item.note}

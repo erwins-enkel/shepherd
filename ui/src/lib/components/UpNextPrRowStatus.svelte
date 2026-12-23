@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { isConflicting } from "#lib/pr-conflict.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -71,7 +72,7 @@
       href={firstSafeHttpUrl(pr.url) ?? undefined}
       target="_blank"
       rel="noopener noreferrer"
-      use:statusTip={{ text: actionTip(pr, mergeFailed), navigates: true }}
+      {@attach fromAction(statusTip, () => ({ text: actionTip(pr, mergeFailed), navigates: true }))}
     >
       {actionLabel(action)}
     </a>
@@ -82,14 +83,13 @@
            waits for. -->
       <button
         type="button"
-        class="unpr-act unpr-act-{action}"
-        class:split={methods}
+        class={[["unpr-act unpr-act-", action].join(""), { split: methods }]}
         aria-disabled={locked ? "true" : undefined}
-        use:statusTip={{
+        {@attach fromAction(statusTip, () => ({
           text: actionTip(pr, mergeFailed, syncing),
           stopClickPropagation: false,
           pinOnClick: false,
-        }}
+        }))}
         onclick={() => act(action)}
       >
         {requested ? m.prspanel_rebase_requested() : actionLabel(action)}
@@ -97,8 +97,7 @@
       {#if methods}
         <button
           type="button"
-          class="unpr-act unpr-act-{action} unpr-more"
-          class:open={menuOpen}
+          class={[["unpr-act unpr-act-", action, " unpr-more"].join(""), { open: menuOpen }]}
           aria-label={m.mergemethod_more()}
           aria-haspopup="menu"
           aria-expanded={menuOpen}

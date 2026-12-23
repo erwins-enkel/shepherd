@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { coachTarget, coachTargets } from "#lib/actions/coachTarget.svelte.js";
   import { featureDiscovery } from "#lib/featureDiscovery.svelte.js";
@@ -74,7 +75,7 @@
   );
 </script>
 
-<div id={foldRegionId} class="tab-group" class:mobile={compact} class:folded={headerFolded}>
+<div id={foldRegionId} class={["tab-group", { mobile: compact, folded: headerFolded }]}>
   <!-- The preview tab is pinned OUTSIDE this scroll strip (it must stay visible
        while the other tabs scroll), so the tablist owns it via aria-owns rather
        than DOM containment. Only the preview id is listed: the term/todo/activity/
@@ -88,21 +89,19 @@
     {#if !session.terminal}
       <!-- a clean terminal is a bare shell: there is no agent to chat with -->
       <button
-        class="tab-btn"
-        class:active={tab === "chat"}
+        class={["tab-btn", { active: tab === "chat" }]}
         role="tab"
         id={tabId("chat")}
         aria-selected={tab === "chat"}
         aria-controls={vpBodyId}
-        use:coachTarget={"chat-tab"}
+        {@attach fromAction(coachTarget, () => "chat-tab")}
         onclick={() => (tab = "chat")}
       >
         {m.viewport_chat_tab()}
       </button>
     {/if}
     <button
-      class="tab-btn"
-      class:active={tab === "term"}
+      class={["tab-btn", { active: tab === "term" }]}
       role="tab"
       id={tabId("term")}
       aria-selected={tab === "term"}
@@ -115,8 +114,7 @@
       <!-- only when the repo has a TODO.md (server-resolved); skips the empty
            "add your first item" tab so the strip stays meaningful. -->
       <button
-        class="tab-btn"
-        class:active={tab === "todo"}
+        class={["tab-btn", { active: tab === "todo" }]}
         role="tab"
         id={tabId("todo")}
         aria-selected={tab === "todo"}
@@ -129,13 +127,12 @@
     <!-- always shown: the Diff subtab inside Files is available for every session. Scratchpad /
          Worktree subtabs appear there only when computeHasFiles holds (#1258, #1717). -->
     <button
-      class="tab-btn"
-      class:active={tab === "files"}
+      class={["tab-btn", { active: tab === "files" }]}
       role="tab"
       id={tabId("files")}
       aria-selected={tab === "files"}
       aria-controls={vpBodyId}
-      use:coachTarget={"files-tab"}
+      {@attach fromAction(coachTarget, () => "files-tab")}
       onclick={() => (tab = "files")}
     >
       {m.viewport_files_tab()}
@@ -143,8 +140,7 @@
     {#if hasAutomation}
       <!-- the repo's automation settings + this task's autopilot override -->
       <button
-        class="tab-btn auto-tab"
-        class:active={tab === "automation"}
+        class={["tab-btn auto-tab", { active: tab === "automation" }]}
         role="tab"
         id={tabId("automation")}
         aria-selected={tab === "automation"}
@@ -153,13 +149,13 @@
         aria-label={autoReviewing
           ? m.viewport_automation_tab_reviewing_aria({ count: autoCount, total: AUTOMATION_TOTAL })
           : m.viewport_automation_tab_aria({ count: autoCount, total: AUTOMATION_TOTAL })}
-        use:coachTarget={"automation-tab"}
-        use:coachTarget={"critic"}
-        use:coachTarget={"auto-address"}
+        {@attach fromAction(coachTarget, () => "automation-tab")}
+        {@attach fromAction(coachTarget, () => "critic")}
+        {@attach fromAction(coachTarget, () => "auto-address")}
         onclick={() => (tab = "automation")}
       >
         {m.viewport_automation_tab()}
-        <span class="auto-count" class:on={autoCount > 0} class:reviewing={autoReviewing}>
+        <span class={["auto-count", { on: autoCount > 0, reviewing: autoReviewing }]}>
           {autoCount}/{AUTOMATION_TOTAL}
         </span>{#if automationHasUnseen}<span class="new-dot" aria-hidden="true"></span><span
             class="sr-only"
@@ -171,8 +167,7 @@
     {#if hasBrowser}
       <!-- the repo's Shared Browser, live (Browser View) — sits last, next to Preview -->
       <button
-        class="tab-btn"
-        class:active={tab === "browser"}
+        class={["tab-btn", { active: tab === "browser" }]}
         role="tab"
         id={tabId("browser")}
         aria-selected={tab === "browser"}
@@ -187,8 +182,7 @@
     <!-- only while the server reports a bound preview listener (single source of
          truth: the live port). Disappears when the dev server stops. -->
     <button
-      class="tab-btn preview-tab"
-      class:active={tab === "preview"}
+      class={["tab-btn preview-tab", { active: tab === "preview" }]}
       role="tab"
       id={tabId("preview")}
       aria-selected={tab === "preview"}

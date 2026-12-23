@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts" generics="R extends string">
+  import { fromAction } from "svelte/attachments";
   import type { ListEntryCheck } from "#lib/list-entries.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
   import RepoSettingRow from "./RepoSettingRow.svelte";
@@ -115,14 +116,14 @@
         <!-- Keyed by position: the server doesn't dedupe host lists, so a list set through the API
                can hold a repeat. Removing one removes every copy. -->
         {#each items as item, i (i)}
-          {@const w = warn?.(item)}
+          {const w = $derived(warn?.(item))}
           <li class={["item", { warned: !!w }]}>
             {#if w}
               <button
                 class="item-warn"
                 type="button"
                 aria-label={w.label}
-                use:statusTip={{ text: w.explanation }}
+                {@attach fromAction(statusTip, () => ({ text: w.explanation }))}
               >
                 ⚠
               </button>

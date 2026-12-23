@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { displayStatus } from "#lib/display-status.js";
@@ -37,12 +38,12 @@
     class="terminal-strip"
     aria-label={label}
     onclick={onunfold}
-    use:statusTip={{
+    {@attach fromAction(statusTip, () => ({
       text: label,
-      placement: "right",
+      placement: "right" as const,
       stopClickPropagation: false,
       pinOnClick: false,
-    }}
+    }))}
   >
     <span class="chev" aria-hidden="true">›</span>
     {#if session && status}

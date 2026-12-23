@@ -42,7 +42,7 @@
             role="option"
             aria-selected={l === current}
             type="button"
-            class:active={l === current}
+            class={{ active: l === current }}
             onclick={() => pick(l as Locale)}
           >
             <span class="check" aria-hidden="true">{l === current ? "✓" : ""}</span>

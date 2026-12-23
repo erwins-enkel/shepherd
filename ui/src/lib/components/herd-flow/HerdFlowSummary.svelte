@@ -20,11 +20,11 @@
   </div>
   <div class="barwrap"><HerdFlowBar counts={summary.counts} /></div>
   <dl class="tallies">
-    <div class="tally" class:hot={summary.needYou > 0}>
+    <div class={["tally", { hot: summary.needYou > 0 }]}>
       <dt>{m.herdflow_tally_need_you()}</dt>
       <dd>{summary.needYou}</dd>
     </div>
-    <div class="tally" class:alert={summary.blocked > 0}>
+    <div class={["tally", { alert: summary.blocked > 0 }]}>
       <dt>{m.herdflow_tally_blocked()}</dt>
       <dd>{summary.blocked}</dd>
     </div>

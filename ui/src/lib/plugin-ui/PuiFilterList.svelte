@@ -118,7 +118,7 @@
           onkeydowncapture={onFilterKeyCapture}
         />
       {/if}
-      <span class="pfl-status" class:push={!filterable} role="status">{status}</span>
+      <span class={["pfl-status", { push: !filterable }]} role="status">{status}</span>
     </div>
   {/if}
   <!-- Without a filter the list itself holds focus and drives the same virtual cursor. With
@@ -135,14 +135,12 @@
     onkeydown={filterable ? undefined : onKey}
   >
     {#each shown as row, i (row.value)}
-      {@const on = isOn(row.value)}
+      {const on = $derived(isOn(row.value))}
       <!-- onpointerdown preventDefault keeps focus on the filter, so a tap doesn't retract the
            phone keyboard mid-gesture (as in RepoSelect). The list handles the keyboard. -->
       <li
         id="{uid}-opt-{i}"
-        class="pfl-row"
-        class:on
-        class:cursor={i === activeIdx}
+        class={["pfl-row", { on, cursor: i === activeIdx }]}
         role="option"
         aria-selected={on}
         aria-busy={row.value === busyValue}
@@ -155,7 +153,7 @@
         onkeydown={onKey}
       >
         {#if checks}
-          <span class="pfl-box" class:on aria-hidden="true">
+          <span class={["pfl-box", { on }]} aria-hidden="true">
             {#if on}
               <svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8">
                 <path d="M1.5 5.2 4 7.7 8.5 2.5" />
@@ -163,12 +161,12 @@
             {/if}
           </span>
         {/if}
-        <span class="pfl-label" class:pfl-mono={mono}>{row.label}</span>
+        <span class={["pfl-label", { "pfl-mono": mono }]}>{row.label}</span>
         {#if row.meta}<span class="pfl-meta">{row.meta}</span>{/if}
       </li>
     {/each}
   </ul>
-  <div class="pfl-empty" class:filled={shown.length === 0} role="status">
+  <div class={["pfl-empty", { filled: shown.length === 0 }]} role="status">
     {shown.length === 0 ? m.plugin_ui_list_no_matches() : ""}
   </div>
 </div>

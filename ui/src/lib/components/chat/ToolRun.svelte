@@ -64,7 +64,7 @@
   </span>
 {/snippet}
 
-<div class="tr" class:tr-live={live}>
+<div class={["tr", { "tr-live": live }]}>
   <button type="button" class="tr-head" aria-expanded={open} onclick={() => (open = !open)}>
     <span class="tr-caret" aria-hidden="true">{open ? "▾" : "▸"}</span>
     <span class="tr-count">
@@ -78,9 +78,11 @@
     <ul class="tr-calls" bind:this={list}>
       {#each calls as c, i (i)}
         <li
-          class:error={c.status === "error"}
-          class:pending={c.status === "pending"}
-          class:tr-hit={!!hit && c.toolUseId === hit}
+          class={{
+            error: c.status === "error",
+            pending: c.status === "pending",
+            "tr-hit": !!hit && c.toolUseId === hit,
+          }}
         >
           {#if c.ts}<span class="tr-time">{clock(c.ts)}</span>{/if}
           <span class="tr-glyph" aria-hidden="true">{glyph(c.tool)}</span>

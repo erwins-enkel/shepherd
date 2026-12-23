@@ -15,6 +15,7 @@
 </script>
 
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type {
     Session,
     GitState,
@@ -1367,14 +1368,19 @@
 
 {#snippet holdSubline()}
   {#if sublineView}
-    <div class="u-hold" class:u-stranded={sublineView.stranded}>
+    <div class={["u-hold", { "u-stranded": sublineView.stranded }]}>
       {#if "tip" in sublineView && sublineView.tip}
+        {const tip = $derived(sublineView.tip)}
         <!-- An explained line sits above .unit-hit (statusTip raises it), so it must select the
              row itself: `navigates` lets a click through (touch: first tap opens the tip). -->
         <button
           type="button"
           class="u-hold-text u-hold-explained"
-          use:statusTip={{ text: sublineView.tip, placement: "right", navigates: true }}
+          {@attach fromAction(statusTip, () => ({
+            text: tip,
+            placement: "right" as const,
+            navigates: true,
+          }))}
           onclick={(e) => {
             e.stopPropagation();
             onselect(session.id, "card");
@@ -1402,13 +1408,17 @@
 
 {#snippet row()}
   <div
-    class="unit"
-    class:sel={selected}
-    class:jump-flash={jumpFlash}
-    class:awaits-operator={awaitsOperator}
-    class:idle={dStatus === "idle" && !session.readyToMerge}
-    class:decommissioning
-    class:link-lost={session.connection?.state === "disconnected"}
+    class={[
+      "unit",
+      {
+        sel: selected,
+        "jump-flash": jumpFlash,
+        "awaits-operator": awaitsOperator,
+        idle: dStatus === "idle" && !session.readyToMerge,
+        decommissioning,
+        "link-lost": session.connection?.state === "disconnected",
+      },
+    ]}
     data-unit-id={session.id}
     style="--rule:{session.readyToMerge ? 'var(--color-green)' : STATUS_COLOR[shownStatus]}"
   >
@@ -1438,7 +1448,7 @@
       onkeydown={(e) => {
         if (e.key === "Escape" && tipRect) tipHide();
       }}
-      use:longPress={{ onTrigger: openMenuAt }}
+      {@attach fromAction(longPress, () => ({ onTrigger: openMenuAt }))}
     ></button>
     {#if live}
       <span class="u-fuse"><ActivityFuse {fuse} /></span>
@@ -1544,13 +1554,16 @@
       <span class="meta-text">
         <TaskIdButton {session} /><span
           class="meta-environment"
-          use:statusTip={{ text: environment.tooltip }}
+          {@attach fromAction(statusTip, () => ({ text: environment.tooltip }))}
         >
           {environmentSuffix}
         </span>
       </span>
       {#if coldResume}
-        <span class="chip-cold-resume" use:statusTip={{ text: coldResumeTip, wide: true }}>
+        <span
+          class="chip-cold-resume"
+          {@attach fromAction(statusTip, () => ({ text: coldResumeTip, wide: true }))}
+        >
           <span aria-hidden="true">⚠</span>
           {coldResumeChip}
         </span>
@@ -1616,8 +1629,7 @@
   >
     <div class="reveal" aria-hidden={offset === 0}>
       <button
-        class="decom"
-        class:armed={decom === "armed" || fullSwipe}
+        class={["decom", { armed: decom === "armed" || fullSwipe }]}
         type="button"
         tabindex={offset === 0 ? -1 : 0}
         onclick={pressDecommission}
@@ -1632,10 +1644,9 @@
       </button>
     </div>
     <div
-      class="slider"
-      class:dragging
+      class={["slider", { dragging }]}
       style="transform:translateX({offset}px)"
-      use:swipeGesture={swipeCb}
+      {@attach fromAction(swipeGesture, () => swipeCb)}
     >
       {@render row()}
     </div>

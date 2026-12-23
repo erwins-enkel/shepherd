@@ -44,7 +44,7 @@ export const NEW_TASK_KEYMAP: KeymapEntry[] = [
     run: (c) => c.submit(),
   },
   {
-    // No `run`: Escape belongs to the shared `use:dialog` action, which every
+    // No `run`: Escape belongs to the shared `dialog` action, which every
     // Shepherd modal uses and which already implements the "an inner handler
     // that consumed Escape wins" contract (the key sheet and the inline menus
     // rely on it). Pulling it in here would double-close. The row exists so the

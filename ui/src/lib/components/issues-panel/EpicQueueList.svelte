@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { tick, untrack } from "svelte";
   import { flip } from "svelte/animate";
   import { dragHandleZone, dragHandle, SOURCES, TRIGGERS } from "svelte-dnd-action";
@@ -124,7 +125,7 @@
     bind:this={listEl}
     class="rows"
     aria-label={m.epicqueue_heading()}
-    use:dragHandleZone={{ items, flipDurationMs, type: "epic-queue" }}
+    {@attach fromAction(dragHandleZone, () => ({ items, flipDurationMs, type: "epic-queue" }))}
     onconsider={onConsider}
     onfinalize={onFinalize}
   >
@@ -137,7 +138,7 @@
       >
         <span
           class="grip"
-          use:dragHandle
+          {@attach fromAction(dragHandle)}
           aria-label={m.epicqueue_drag_aria({ epic: item.id })}
           title={m.epicqueue_drag_aria({ epic: item.id })}
         >

@@ -27,7 +27,7 @@
 </script>
 
 {#if outcome}
-  {@const o = outcome}
+  {const o = $derived(outcome)}
   {#if o.kind === "error"}
     <p class="upd-outcome error micro" role="alert">{o.msg}</p>
     {#if o.detail}

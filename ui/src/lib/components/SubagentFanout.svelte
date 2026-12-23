@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import type { SubagentEntry } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -53,7 +54,7 @@
 
 {#if roster.length}
   <!-- coachTarget id "subagent-fanout" matches the Task-5 FeatureAnnouncement.targetId -->
-  <section class="fanout" use:coachTarget={"subagent-fanout"}>
+  <section class="fanout" {@attach fromAction(coachTarget, () => "subagent-fanout")}>
     <!-- The header folds the list (global, persisted); title + live count stay visible. -->
     <button
       type="button"
@@ -70,16 +71,16 @@
     </button>
     <ul id={listId} aria-live="polite" hidden={subagentsCollapse.collapsed}>
       {#each rows as e (e.agentId)}
-        {@const live = e.endedAt == null}
+        {const live = $derived(e.endedAt == null)}
         <li>
-          <span class="dot" class:live aria-hidden="true"></span>
+          <span class={["dot", { live }]} aria-hidden="true"></span>
           {#if e.description}
             <span class="name" title={e.description}>{e.description}</span>
             <span class="type secondary">{e.agentType}</span>
           {:else}
             <span class="type">{e.agentType}</span>
           {/if}
-          <span class="status" class:live>
+          <span class={["status", { live }]}>
             {live ? m.subagent_status_live() : m.subagent_status_done()}
           </span>
           <span class="dur">{duration(e)}</span>

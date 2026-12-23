@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { remotePlanContext } from "#lib/remote-plan.svelte.js";
   const remotePlan = remotePlanContext();
   const planGates = remotePlan?.gates ?? localGates;
@@ -232,14 +233,18 @@
   {#if !interactive}
     <!-- D4: coarse pointer — read-only readout; the action lives in the detail screen. -->
     <span
-      class="pg-badge pg-{chip.kind}{pulseClass}"
-      class:pg-stalled={stalled}
-      class:pg-noticed-clamped={notice?.severity === "clamped"}
-      class:pg-noticed-failed={notice?.severity === "failed"}
+      class={[
+        ["pg-badge pg-", chip.kind, pulseClass].join(""),
+        {
+          "pg-stalled": stalled,
+          "pg-noticed-clamped": notice?.severity === "clamped",
+          "pg-noticed-failed": notice?.severity === "failed",
+        },
+      ]}
       role="img"
       aria-label={fullTitle}
       title={tip ? undefined : fullTitle}
-      use:statusTip={tip ? { text: fullTitle } : null}
+      {@attach fromAction(statusTip, () => (tip ? { text: fullTitle } : null))}
     >
       {@render chipLabel()}
     </span>
@@ -247,12 +252,16 @@
     <button
       bind:this={btnEl}
       type="button"
-      class="pg-badge pg-{chip.kind}{pulseClass}"
-      class:pg-stalled={stalled}
-      class:pg-noticed-clamped={notice?.severity === "clamped"}
-      class:pg-noticed-failed={notice?.severity === "failed"}
+      class={[
+        ["pg-badge pg-", chip.kind, pulseClass].join(""),
+        {
+          "pg-stalled": stalled,
+          "pg-noticed-clamped": notice?.severity === "clamped",
+          "pg-noticed-failed": notice?.severity === "failed",
+        },
+      ]}
       title={fullTitle}
-      use:coachTarget={"spawn-notice-badge"}
+      {@attach fromAction(coachTarget, () => "spawn-notice-badge")}
       aria-haspopup={stalled ? "menu" : undefined}
       aria-expanded={stalled ? menu !== null : undefined}
       onclick={toggle}
@@ -272,7 +281,7 @@
     title={tip ? undefined : (fallbackTitle ?? fallbackLabel)}
     role="img"
     aria-label={fallbackTitle ?? fallbackLabel}
-    use:statusTip={tip ? { text: fallbackTitle ?? fallbackLabel } : null}
+    {@attach fromAction(statusTip, () => (tip ? { text: fallbackTitle ?? fallbackLabel } : null))}
   >
     {fallbackLabel}
   </span>

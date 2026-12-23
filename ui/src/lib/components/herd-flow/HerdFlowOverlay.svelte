@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // The experimental Herd flow view: where every open session is on its way to shipping. A
   // read-only overlay over the app — Board or Continuity layout, shared swimlanes and toggles, a
   // stage-tab list on the phone. All derivation lives in herd-flow.ts; this is the shell.
@@ -110,21 +111,19 @@
 </script>
 
 <div
-  class="overlay"
-  class:mobile
+  class={["overlay", { mobile }]}
   role="presentation"
   onclick={(e) => {
     if (e.target === e.currentTarget) onclose();
   }}
 >
   <div
-    class="sheet"
-    class:mobile
+    class={["sheet", { mobile }]}
     role="dialog"
     aria-modal="true"
     aria-label={m.herdflow_title()}
     tabindex="-1"
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <header class="head">
       <h2 class="title">{m.herdflow_title()}</h2>

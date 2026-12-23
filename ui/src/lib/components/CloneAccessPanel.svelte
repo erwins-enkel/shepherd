@@ -155,8 +155,7 @@
 {#snippet tokenSettingsLink(primary: boolean)}
   <!-- eslint-disable svelte/no-navigation-without-resolve -- external GitHub settings page -->
   <a
-    class="ca-gbtn"
-    class:primary
+    class={["ca-gbtn", { primary }]}
     href={TOKEN_SETTINGS_URL}
     target="_blank"
     rel="noopener noreferrer"
@@ -213,7 +212,7 @@
     </div>
 
     {#if access}
-      {@const a = access}
+      {const a = $derived(access)}
       <CloneAccessTable {repo} access={a} onrecheck={kase === "nogh" ? undefined : check} />
 
       {#if kase === "mismatch"}

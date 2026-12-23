@@ -6,7 +6,7 @@
   // and mounts the scrim-exempt AddRepoMenu anchored to this button. The three
   // actions bubble up to the page, which opens the already-mounted modals.
   //
-  // No use:coachTarget: the only <Coachmark> host (GitRail) arms exclusively from
+  // No coachTarget: the only <Coachmark> host (GitRail) arms exclusively from
   // PILL_FEATURE_IDS and isn't mounted in the Backlog overlay, so an arbitrary
   // targetId would be a dead anchor — this feature is surfaced via the What's-New
   // drawer instead (see feature-announcements.ts → "backlog-add-repo").

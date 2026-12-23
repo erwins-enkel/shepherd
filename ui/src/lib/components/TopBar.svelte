@@ -955,7 +955,7 @@
       closePanel();
     }
     // On mobile the sheet's own `.menu-scrim` backdrop (onclick={() => closeMenu()}) handles
-    // outside-tap and `use:dialog` handles Esc — so we MUST NOT gate on gearWrap containment
+    // outside-tap and `dialog` handles Esc — so we MUST NOT gate on gearWrap containment
     // here, or every in-sheet click (which bubbles to <svelte:window>) wrongly dismisses the
     // sheet.  Desktop keeps the original outside-click behaviour unchanged.
     if (menuOpen && !mobile && gearWrap && !gearWrap.contains(e.target as Node)) closeMenu();
@@ -990,10 +990,7 @@
 {/snippet}
 
 <div
-  class="hud bracket"
-  class:mobile
-  class:touch={touch && !mobile}
-  class:fold={foldBadges}
+  class={["hud bracket", { mobile, touch: touch && !mobile, fold: foldBadges }]}
   bind:this={hudEl}
 >
   {#if mobile}
@@ -1083,8 +1080,8 @@
           onToggle={togglePanel}
           bind:gaugeWrap
         />{/if}
-      <div class="conn tip" class:offline data-tip={connText} aria-label={connText}>
-        <span class="dot" class:on={live}>{live ? "●" : "○"}</span>
+      <div class={["conn tip", { offline }]} data-tip={connText} aria-label={connText}>
+        <span class={["dot", { on: live }]}>{live ? "●" : "○"}</span>
         {#if offline}<span class="conn-label">
             {unreachable ? m.topbar_conn_offline() : m.topbar_conn_reconnecting()}
           </span>{/if}

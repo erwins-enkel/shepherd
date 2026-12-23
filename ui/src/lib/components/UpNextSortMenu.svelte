@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { portal } from "#lib/portal.js";
 
   // Small anchored, non-blocking single-select picker opened by the Up Next sort
@@ -98,7 +99,7 @@
 
 <div
   bind:this={el}
-  use:portal
+  {@attach fromAction(portal)}
   class="un-sortmenu"
   role="listbox"
   tabindex="-1"
@@ -108,13 +109,12 @@
 >
   {#each options as opt (opt.value)}
     <button
-      class="usm-item"
+      class={["usm-item", { active: opt.value === current }]}
       type="button"
       role="option"
       tabindex="-1"
       data-value={opt.value}
       aria-selected={opt.value === current}
-      class:active={opt.value === current}
       onclick={() => onselect(opt.value)}
     >
       <span class="usm-check" aria-hidden="true">{opt.value === current ? "✓" : ""}</span>

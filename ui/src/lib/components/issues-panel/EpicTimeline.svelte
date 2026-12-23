@@ -65,8 +65,7 @@
               <span class="track">
                 {#each r.bars as b, i (i)}
                   <span
-                    class="bar bar-{b.tone}"
-                    class:projected={b.projected}
+                    class={[["bar bar-", b.tone].join(""), { projected: b.projected }]}
                     style:left={pct(b.from)}
                     style:width={pct(b.to - b.from)}
                     aria-hidden="true"

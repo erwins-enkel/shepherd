@@ -61,9 +61,7 @@
 </script>
 
 <div
-  class="srow"
-  class:clickable={!!onrowclick}
-  class:inline={inlineOnMobile}
+  class={["srow", { clickable: !!onrowclick, inline: inlineOnMobile }]}
   role="presentation"
   onclick={rowClick}
 >

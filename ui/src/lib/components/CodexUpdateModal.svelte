@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount, tick } from "svelte";
   import type {
     CodexReleaseNotesResult,
@@ -125,7 +126,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.codexupdate_title()}
-    use:dialog={{ onclose: () => !busy && onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => !busy && onclose?.() }))}
   >
     <div class="chead">
       <span class="micro">{m.codexupdate_title()}</span>
@@ -190,7 +191,7 @@
           {m.codexupdate_remote_started({ name: machine.name })}
         </div>
       {:else if done}
-        <div class="status" class:ok={done.ok} class:fail={!done.ok} aria-live="polite">
+        <div class={["status", { ok: done.ok, fail: !done.ok }]} aria-live="polite">
           {#if done.ok}
             {m.codexupdate_done_ok({ latest: done.to ?? update.latest ?? "" })}
           {:else if done.onPathBinary}

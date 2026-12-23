@@ -40,7 +40,6 @@ import { timedAsync } from "./instrument";
 // so they keep resolving after the extraction to the leaf module (autopilot-classify-core.ts).
 // `normalize` stays internal (not re-exported) — it was never part of this module's public API.
 export { VERDICT_FILE, preClassify, classifierPrompt } from "./autopilot-classify-core";
-export type { RawVerdict } from "./autopilot-classify-core";
 
 export interface ClassifierDeps {
   capacity?: CapacityCheck;

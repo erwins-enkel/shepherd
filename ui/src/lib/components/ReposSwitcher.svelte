@@ -120,7 +120,7 @@
     };
   });
 
-  /** Escape closes only the popover — never the dialog behind it (use:dialog on the
+  /** Escape closes only the popover — never the dialog behind it (`dialog` on the
    *  card closes on any Escape not yet `defaultPrevented`). Skipped when an inner
    *  handler (the nested filter popover) already consumed it; in the search field with
    *  text it clears the text first. */
@@ -214,8 +214,7 @@
 
 <button
   bind:this={btn}
-  class="rs-trigger"
-  class:open
+  class={["rs-trigger", { open }]}
   type="button"
   aria-haspopup="dialog"
   aria-expanded={open}
@@ -229,7 +228,9 @@
   {/if}
   <span class="rs-id">
     {#if id?.owner}<span class="rs-owner">{id.owner}</span>{/if}
-    <span class="rs-name" class:rs-name-id={id}>{id ? id.name : m.repos_switcher_choose()}</span>
+    <span class={["rs-name", { "rs-name-id": id }]}>
+      {id ? id.name : m.repos_switcher_choose()}
+    </span>
   </span>
   <span class="rs-caret" aria-hidden="true">▾</span>
   <kbd class="rs-key" aria-hidden="true">R</kbd>
@@ -281,10 +282,9 @@
         <div class="rs-label">{m.reposelect_recent_heading()}</div>
         <div class="rs-tiles">
           {#each groups.recents as project (project.path)}
-            {@const name = repoOwnerName(project).name}
+            {const name = $derived(repoOwnerName(project).name)}
             <button
-              class="rs-tile"
-              class:sel={project.path === selectedPath}
+              class={["rs-tile", { sel: project.path === selectedPath }]}
               type="button"
               onclick={() => pick(project.path)}
             >

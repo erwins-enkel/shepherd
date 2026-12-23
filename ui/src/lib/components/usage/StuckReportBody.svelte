@@ -42,8 +42,7 @@
     <div class="seg-row" role="group" aria-label={m.usage_stuck_sort_label()}>
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={sort === "count"}
+        class={["seg-btn", { "seg-active": sort === "count" }]}
         aria-pressed={sort === "count"}
         onclick={() => (sort = "count")}
       >
@@ -51,8 +50,7 @@
       </button>
       <button
         type="button"
-        class="seg-btn"
-        class:seg-active={sort === "wait"}
+        class={["seg-btn", { "seg-active": sort === "wait" }]}
         aria-pressed={sort === "wait"}
         onclick={() => (sort = "wait")}
       >

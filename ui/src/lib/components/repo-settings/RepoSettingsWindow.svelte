@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount } from "svelte";
   import { m } from "#lib/paraglide/messages.js";
   import { dialog } from "#lib/a11yDialog.js";
@@ -62,7 +63,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.reposettings_dialog_label({ repo: repoName })}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
     data-repo-settings
   >
     <RepoSettingsBody

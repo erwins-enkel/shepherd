@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { HerdFilter } from "#lib/components/herd-partition.js";
   import type { HerdStatus } from "#lib/components/herd-status.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -52,25 +53,22 @@
      so the two lens controls read as one thing. Contrast is held high to compensate (active
      --color-amber 8.49:1, inactive --color-muted 5.27:1, both > 4.5:1 AA). -->
 <div
-  class="seg-row"
-  class:seg-row--bottom={placement === "bottom"}
-  use:coachTarget={"mobile-seg-ctrl"}
+  class={["seg-row", { "seg-row--bottom": placement === "bottom" }]}
+  {@attach fromAction(coachTarget, () => "mobile-seg-ctrl")}
 >
   <button
     type="button"
-    class="seg-btn"
-    class:seg-active={statusFilter == null && filter === "next"}
+    class={["seg-btn", { "seg-active": statusFilter == null && filter === "next" }]}
     title={m.herd_next_title()}
     aria-pressed={statusFilter == null && filter === "next"}
-    use:coachTarget={"up-next-lens"}
+    {@attach fromAction(coachTarget, () => "up-next-lens")}
     onclick={tapNext}
   >
     {m.herd_seg_next()}<ReadyPrBadge />
   </button>
   <button
     type="button"
-    class="seg-btn"
-    class:seg-active={statusFilter == null && filter === "all"}
+    class={["seg-btn", { "seg-active": statusFilter == null && filter === "all" }]}
     title={m.herd_all_title()}
     aria-pressed={statusFilter == null && filter === "all"}
     onclick={() => {
@@ -82,8 +80,7 @@
   </button>
   <button
     type="button"
-    class="seg-btn"
-    class:seg-active={statusFilter == null && filter === "ready"}
+    class={["seg-btn", { "seg-active": statusFilter == null && filter === "ready" }]}
     title={m.herd_ready_title()}
     aria-pressed={statusFilter == null && filter === "ready"}
     onclick={() => {

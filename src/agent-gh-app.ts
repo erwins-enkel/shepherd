@@ -27,7 +27,7 @@ import {
 } from "./agent-gh-env";
 
 export { AGENT_GH_APP_ID_ENV, AGENT_GH_APP_KEY_FILE_ENV, type GhOptInPermission };
-export { parseGithubSlug, type GithubRepo } from "./forge/remote";
+export { parseGithubSlug } from "./forge/remote";
 
 const GITHUB_API = "https://api.github.com";
 /** One deadline for all API calls of a single mint, so a GitHub outage delays a spawn ≤ this. */

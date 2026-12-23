@@ -75,8 +75,7 @@
     <!-- Compact Show-hidden toggle: stays visible (not in the filter popover) so
          parked repos remain discoverable; not counted in the filter badge. -->
     <button
-      class="filter-chip hidden-toggle"
-      class:active={showHidden}
+      class={["filter-chip hidden-toggle", { active: showHidden }]}
       type="button"
       aria-pressed={showHidden}
       aria-label={m.backlog_filter_hidden({ count: hiddenCount })}

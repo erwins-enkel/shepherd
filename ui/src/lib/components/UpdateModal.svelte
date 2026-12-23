@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { UpdateStatus, DeployState, MachineUpdate } from "#lib/types.js";
   import { dialog } from "#lib/a11yDialog.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -57,12 +58,11 @@
     <SvgFlockOverlay placement="backdrop" />
   {/if}
   <div
-    class="card bracket"
-    class:fleet
+    class={["card bracket", { fleet }]}
     role="dialog"
     aria-modal="true"
     aria-label={m.updatemodal_available()}
-    use:dialog={{ onclose: () => !blocking && onclose?.() }}
+    {@attach fromAction(dialog, () => ({ onclose: () => !blocking && onclose?.() }))}
   >
     {#if local.busy}
       <SvgFlockOverlay placement="sheet" />

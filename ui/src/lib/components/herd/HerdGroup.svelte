@@ -118,7 +118,7 @@
     tagFor = undefined,
     ctx,
   }: HerdGroupProps = $props();
-  // Resolved here, not as a class: directive (keeps the template under its complexity cap).
+  // Resolved here, not in the class attribute (keeps the template under its complexity cap).
   // `headed`: a ruled head sits directly above, so the first row drops its hairline.
   const rowsClass = $derived(
     ["rows", quiet && "quiet", headClass && "headed"].filter(Boolean).join(" "),
@@ -126,7 +126,7 @@
 </script>
 
 {#if headClass}
-  <div class="{headClass} micro" class:collapsible class:touch={touchTarget}>
+  <div class={[[headClass, " micro"].join(""), { collapsible, touch: touchTarget }]}>
     {#if collapsible}
       <button class="group-toggle" type="button" aria-expanded={expanded} onclick={ontoggle}>
         <DisclosureChevron open={expanded} />

@@ -54,7 +54,7 @@
 
 <div class="rs-choice" role="radiogroup" aria-label={m.reposettings_autonomy_name()}>
   {#each options as opt (opt.id)}
-    {@const id = `${groupName}-${opt.id}`}
+    {const id = $derived(`${groupName}-${opt.id}`)}
     <label class={["rs-choice-opt", { on: level === opt.id, locked: !!opt.locked }]}>
       <input
         type="radio"

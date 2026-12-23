@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // The full key card (`?`). Generated entirely from the registry — every row,
   // every group, in registry order. Nothing here is hand-maintained; adding a
   // shortcut to #lib/keymap/newTask.ts adds it to this card.
@@ -33,7 +34,7 @@
   role="dialog"
   aria-modal="true"
   aria-label={m.keymap_sheet_aria()}
-  use:dialog={{ onclose }}
+  {@attach fromAction(dialog, () => ({ onclose }))}
 >
   <div class="ks-head">
     <span class="ks-title">{m.keymap_sheet_title()}</span>
@@ -45,7 +46,7 @@
       <div class="ks-group">
         <span class="ks-zone">{zoneLabel(group.zone)}</span>
         {#each group.entries as entry (entry.id)}
-          <div class="ks-row" class:dim={!entry.enabled(ctx)}>
+          <div class={["ks-row", { dim: !entry.enabled(ctx) }]}>
             <span class="ks-keys">{keys(entry)}</span>
             <span class="ks-desc">{entry.label()}</span>
           </div>

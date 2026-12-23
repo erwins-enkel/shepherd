@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount } from "svelte";
   import { fade, scale } from "svelte/transition";
   import { dialog } from "#lib/a11yDialog.js";
@@ -69,13 +70,13 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.fable_arrival_aria()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
     transition:scale={{ duration: enterDur, start: 0.92, opacity: 0 }}
   >
     <button class="close" onclick={() => onclose()} aria-label={m.common_close()}>✕</button>
 
     <p class="eyebrow">{m.fable_arrival_eyebrow()}</p>
-    <div class="wordmark" class:still={reduceMotion}>
+    <div class={["wordmark", { still: reduceMotion }]}>
       <span class="brand">Fable 5</span>
     </div>
     <h2 class="headline">{m.fable_arrival_title()}</h2>

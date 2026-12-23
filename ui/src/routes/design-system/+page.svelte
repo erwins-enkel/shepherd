@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // Design-system reference (issue #352). A live, single-page catalog of the
   // token layer (app.css) + the canonical component recipes the rest of the UI
   // follows, each with a when-to-use note and copy-paste markup. Its purpose is
@@ -256,7 +257,7 @@ input, select, textarea {
 
   const labelChipMarkup = `import { labelChipStyle } from "#lib/label-color.js";
 
-<span class="label-chip" class:hued={style !== null} style={style}>bug</span>
+<span class={["label-chip", { hued: style !== null }]} style={style}>bug</span>
 
 /* dark default; light theme overrides via the ancestor selector */
 .label-chip.hued {
@@ -632,7 +633,7 @@ const explanation: TooltipExplanation = {
   ],
 };
 // Structure automatically selects the readable width; content is escaped text.
-<button use:statusTip={{ text: explanation }}>…</button>
+<button {@attach fromAction(statusTip, () => ({ text: explanation }))}>…</button>
 // A status overview (the EPIC badge): panel: true is the session status panel's surface, and the
 // optional pieces it uses — a timeline strip, a full-width section, a row meter, a note, a footer.
 // navigates: true for a trigger whose click opens another view (touch: first tap previews).
@@ -651,7 +652,7 @@ const overview: TooltipExplanation = {
   ],
   footer: ["Click opens the epic in Repos."],
 };
-<button use:statusTip={{ text: overview, panel: true, navigates: true }}>EPIC 1/5</button>
+<button {@attach fromAction(statusTip, () => ({ text: overview, panel: true, navigates: true }))}>EPIC 1/5</button>
 // Glossary registry entries can supply explanation: () => TooltipExplanation.
 // For existing disclosure/popover shells (wide: sections flow into columns when there is room):
 <TooltipBody content={explanation} wide />`;
@@ -776,11 +777,11 @@ const overview: TooltipExplanation = {
 /* recessed child surface (input wells, terminals): var(--color-inset) */`;
 
   const segCtrlMarkup = `<div class="seg-row">
-  <button class="seg-btn" class:seg-active={active === "a"} aria-pressed={active === "a"}
+  <button class={["seg-btn", { "seg-active": active === "a" }]} aria-pressed={active === "a"}
     onclick={() => active = "a"}>A</button>
-  <button class="seg-btn" class:seg-active={active === "b"} aria-pressed={active === "b"}
+  <button class={["seg-btn", { "seg-active": active === "b" }]} aria-pressed={active === "b"}
     onclick={() => active = "b"}>B</button>
-  <button class="seg-btn" class:seg-active={active === "c"} aria-pressed={active === "c"}
+  <button class={["seg-btn", { "seg-active": active === "c" }]} aria-pressed={active === "c"}
     onclick={() => active = "c"}>C</button>
 </div>
 
@@ -924,7 +925,7 @@ const overview: TooltipExplanation = {
     </div>
     <div class="ds-toggles">
       <button class="gbtn" onclick={() => theme.cycle()}>Theme: {theme.pref}</button>
-      <button class="gbtn" class:primary={theme.contrast} onclick={() => theme.toggleContrast()}>
+      <button class={["gbtn", { primary: theme.contrast }]} onclick={() => theme.toggleContrast()}>
         Contrast: {theme.contrast ? "high" : "normal"}
       </button>
     </div>
@@ -1636,13 +1637,20 @@ const overview: TooltipExplanation = {
     <div class="demo-row">
       <button
         class="gbtn"
-        use:statusTip={{ text: coldResumeExplanation({ context: "147k", units: "1.2" }) }}
+        {@attach fromAction(statusTip, () => ({
+          text: coldResumeExplanation({ context: "147k", units: "1.2" }),
+        }))}
       >
         ⚠ Cold cache · ~1.2 units
       </button>
       <GlossaryText text="[[plan-gate|Plan gate]] · [[autopilot|Autopilot]]" />
-      <button class="gbtn" use:statusTip={{ text: rowsExplanation }}>◷ Waiting on CI</button>
-      <button class="gbtn" use:statusTip={{ text: overviewExplanation, panel: true }}>
+      <button class="gbtn" {@attach fromAction(statusTip, () => ({ text: rowsExplanation }))}>
+        ◷ Waiting on CI
+      </button>
+      <button
+        class="gbtn"
+        {@attach fromAction(statusTip, () => ({ text: overviewExplanation, panel: true }))}
+      >
         EPIC 1/5
       </button>
     </div>

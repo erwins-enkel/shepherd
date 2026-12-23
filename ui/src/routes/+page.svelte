@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { BootstrapStepKind } from "#lib/components/bootstrap-checklist.js";
   import type { AdoptPreset } from "#lib/components/readiness-view.js";
   import { scopedClearIds, type ClearMergedProbes } from "#lib/components/clear-merged-scope.js";
@@ -4251,7 +4252,7 @@
     onclose={() => closeAssistant()}
   >
     {#snippet panel(entry, switcher)}
-      {@const repo = entry.repo}
+      {const repo = $derived(entry.repo)}
       <OperatorAssistantPanel
         bind:this={assistantPanelRef}
         {repo}
@@ -4295,12 +4296,16 @@
 {/snippet}
 
 <div
-  class="shell"
-  class:offline={store.unreachable}
-  class:mobile={mobile.current}
-  class:touch-wide={canCollapse}
-  class:list={mobileActionBarPresent}
-  use:pullToCommand={pullOptions}
+  class={[
+    "shell",
+    {
+      offline: store.unreachable,
+      mobile: mobile.current,
+      "touch-wide": canCollapse,
+      list: mobileActionBarPresent,
+    },
+  ]}
+  {@attach fromAction(pullToCommand, () => pullOptions)}
 >
   <!-- a11y: a single top-level heading for the app shell, visually hidden via the
        scoped .sr-only rule below (no layout change), gives screen-reader users an
@@ -4315,7 +4320,7 @@
        viewport's merged header (repo · session + back + status tint), so it's
        hidden there; settings + global chrome stay on the herd overview. -->
   {#if showChrome}
-    <header class="chrome" class:chrome-hidden={chromeHidden}>
+    <header class={["chrome", { "chrome-hidden": chromeHidden }]}>
       <TopBar
         sessions={store.sessions}
         {nowMs}
@@ -4661,13 +4666,17 @@
       {/if}
     {:else}
       <div
-        class="grid"
-        class:compact={touch.current}
-        class:collapsed={sidebarCollapsed}
-        class:resized={herdResized}
-        class:resizing={gridResizing}
-        class:assistant={assistantDocked}
-        class:session-folded={sessionFolded}
+        class={[
+          "grid",
+          {
+            compact: touch.current,
+            collapsed: sidebarCollapsed,
+            resized: herdResized,
+            resizing: gridResizing,
+            assistant: assistantDocked,
+            "session-folded": sessionFolded,
+          },
+        ]}
         style={gridStyle}
       >
         {#if sidebarCollapsed}
@@ -4682,7 +4691,7 @@
             ›
           </button>
         {:else}
-          <div class="herd-col" class:with-rail={canCollapse} bind:this={herdColEl}>
+          <div class={["herd-col", { "with-rail": canCollapse }]} bind:this={herdColEl}>
             {@render repoRail(canCollapse)}
             <Herd
               {hasChildSession}
@@ -4786,9 +4795,7 @@
                  on touch (.inert) rather than {#if}-gated, to keep +page's
                  <template> complexity under the fallow Tier-1 bar. -->
             <div
-              class="herd-splitter"
-              class:inert={!herdResizable}
-              class:dragging={herdResizing}
+              class={["herd-splitter", { inert: !herdResizable, dragging: herdResizing }]}
               role="separator"
               aria-orientation="vertical"
               aria-label={m.herd_resize_handle()}
@@ -4799,7 +4806,7 @@
         {/if}
         <!-- The session column: invisible to the grid until dragging the docked assistant's edge
              folds it into a strip (see .session-col). Its content stays mounted while folded. -->
-        <div class="session-col" class:folded={sessionFolded}>
+        <div class={["session-col", { folded: sessionFolded }]}>
           <TerminalStrip
             folded={sessionFolded}
             session={foldedSession}
@@ -4921,9 +4928,10 @@
           <div class="assistant-col" bind:this={assistantColEl}>
             {@render assistantPanel()}
             <div
-              class="assistant-splitter"
-              class:inert={!assistantResizable}
-              class:dragging={assistantResizing}
+              class={[
+                "assistant-splitter",
+                { inert: !assistantResizable, dragging: assistantResizing },
+              ]}
               role="separator"
               aria-orientation="vertical"
               aria-label={m.assistant_resize_handle()}

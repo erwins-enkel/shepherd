@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import MarkdownBody from "#lib/components/MarkdownBody.svelte";
   import { getHostFile } from "#lib/api.js";
   import { dialog } from "#lib/a11yDialog.js";
@@ -51,7 +52,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.hostfile_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <div class="who">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   // Lazy, scrollable stack of file diffs. Each file is a <section> anchor with a
   // reserved min-height (from estimateHeight) so the total scroll height stays
   // ~stable before Pierre hydrates. An IntersectionObserver mounts each file's
@@ -154,11 +155,11 @@
 
 <div class="stack" bind:this={scroller} data-swipe-ignore>
   {#each files as file (file.path)}
-    {@const note = noteKind(file)}
+    {const note = $derived(noteKind(file))}
     <section
       id={sectionId(file.path)}
       data-diff-path={file.path}
-      use:registerSection={file.path}
+      {@attach fromAction(registerSection, () => file.path)}
       style={note === null && !rendered.has(file.path)
         ? `min-height:${estimateHeight(file)}px`
         : undefined}

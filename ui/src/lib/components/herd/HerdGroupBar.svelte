@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { HerdStatus } from "#lib/components/herd-status.js";
   import type { HerdLayout } from "#lib/herd-layout.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -33,7 +34,7 @@
 </script>
 
 {#if statusFilter != null || showSwitch}
-  <div class="group-bar" class:touch-target={touch}>
+  <div class={["group-bar", { "touch-target": touch }]}>
     {#if statusFilter != null}
       <!-- aria-label carries status + clear action; the visible "✕" glyph alone would be read
          aloud without conveying what the chip does -->
@@ -57,13 +58,12 @@
         class="switch"
         role="group"
         aria-label={m.herd_group_aria()}
-        use:coachTarget={"herd-repo-layout"}
+        {@attach fromAction(coachTarget, () => "herd-repo-layout")}
       >
         <span class="label" aria-hidden="true">{m.herd_group_label()}</span>
         <button
           type="button"
-          class="seg"
-          class:on={layout === "stage"}
+          class={["seg", { on: layout === "stage" }]}
           aria-pressed={layout === "stage"}
           onclick={() => onlayout("stage")}
         >
@@ -71,8 +71,7 @@
         </button>
         <button
           type="button"
-          class="seg"
-          class:on={layout === "repo"}
+          class={["seg", { on: layout === "repo" }]}
           aria-pressed={layout === "repo"}
           onclick={() => onlayout("repo")}
         >

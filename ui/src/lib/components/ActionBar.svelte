@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { theme, type ThemePref } from "#lib/theme.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
   import LanguageSwitcher from "#lib/components/LanguageSwitcher.svelte";
@@ -28,9 +29,6 @@
     mobile = false,
     desktopOnly = false,
     lens = false,
-    // Read and written via `bind:filter` on <HerdSegRow> below. Prettier collapses that to the
-    // shorthand, which fallow's prop analysis does not follow — hence the suppression.
-    // fallow-ignore-next-line unused-component-props
     filter = $bindable<HerdFilter>("next"),
     statusFilter = null,
     onstatusfilter,
@@ -87,7 +85,7 @@
     aria-haspopup="dialog"
     aria-expanded={menuOpen}
     aria-label={m.topbar_menu_aria()}
-    use:coachTarget={"gear-menu"}
+    {@attach fromAction(coachTarget, () => "gear-menu")}
   >
     <span class="menu-glyph" aria-hidden="true">
       ⚙︎{#if menuPip}<span class="menu-pip" data-tier={menuPip}></span>{/if}
@@ -97,8 +95,7 @@
 
 {#snippet backlogBtn()}
   <button
-    class="btn backlog"
-    class:tip={!mobile}
+    class={["btn backlog", { tip: !mobile }]}
     type="button"
     onclick={onbacklog}
     data-tip={!mobile ? m.actionbar_shortcut_hint({ key: "R" }) : undefined}
@@ -114,14 +111,14 @@
     type="button"
     onclick={onflow}
     data-tip={m.actionbar_flow_tip()}
-    use:coachTarget={"herd-flow"}
+    {@attach fromAction(coachTarget, () => "herd-flow")}
   >
     <span>{m.actionbar_flow()}</span> <span class="exp">{m.herdflow_experimental()}</span>
   </button>
 {/snippet}
 
 {#if !(desktopOnly && mobile)}
-  <div class="actions" class:mobile>
+  <div class={["actions", { mobile }]}>
     <div class="rank">
       {#if showLens}
         <!-- The herd lens. Lives here rather than atop the list (D10) — it is the most-tapped
@@ -172,8 +169,7 @@
           {#each THEMES as t (t.pref)}
             <button
               type="button"
-              class="t-opt"
-              class:on={theme.resolved === t.pref}
+              class={["t-opt", { on: theme.resolved === t.pref }]}
               aria-pressed={theme.resolved === t.pref}
               title={m.actionbar_theme_option({ label: t.label() })}
               aria-label={m.actionbar_theme_option({ label: t.label() })}
@@ -185,8 +181,7 @@
         </div>
         <button
           type="button"
-          class="contrast-toggle"
-          class:on={theme.contrast}
+          class={["contrast-toggle", { on: theme.contrast }]}
           aria-pressed={theme.contrast}
           title={m.actionbar_contrast_toggle()}
           aria-label={m.actionbar_contrast_toggle()}

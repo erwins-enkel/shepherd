@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Epic, EpicSummary } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -74,8 +75,8 @@
     merged: counts.merged,
     total: counts.total,
   })}
-  use:statusTip={{ text: explanation, panel: true, navigates: true }}
-  use:coachTarget={coachId}
+  {@attach fromAction(statusTip, () => ({ text: explanation, panel: true, navigates: true }))}
+  {@attach fromAction(coachTarget, () => coachId)}
   onclick={handleClick}
 >
   <span class="epic-label">{m.epic_badge({ merged: counts.merged, total: counts.total })}</span>

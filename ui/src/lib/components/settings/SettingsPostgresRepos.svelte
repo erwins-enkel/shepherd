@@ -215,8 +215,7 @@
               id={`${idBase}-opt-${i}`}
               role="option"
               aria-selected={i === activeOption}
-              class="opt"
-              class:active={i === activeOption}
+              class={["opt", { active: i === activeOption }]}
               onmousedown={(e) => e.preventDefault()}
               onclick={() => add(entry)}
             >

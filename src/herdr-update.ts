@@ -23,7 +23,7 @@ import type { HerdrUpdateStatus, HerdrUpdateResult } from "./types";
 import { probeHerdrRuntime, type HerdrRuntimeStatus } from "./herdr-runtime";
 import { runHerdrRecovery } from "./herdr-recovery";
 
-export type { HerdrUpdateStatus, HerdrUpdateResult };
+export type { HerdrUpdateResult };
 // Re-exported so existing importers (diagnostics, plugin-update, codex-update) keep their
 // `from "./herdr-update"` path; the implementation now lives in the leaf semver.ts (so
 // herdr-capabilities.ts can share it without an import cycle).

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { SvelteSet } from "svelte/reactivity";
   import { dialog } from "#lib/a11yDialog.js";
   import { dismissReviewFeedback, sendReviewFeedback } from "#lib/api.js";
@@ -16,7 +17,7 @@
   // PR review feedback waiting for a session's agent (#4126): comments from people with write
   // access and allowlisted review bots. The operator picks which go to the agent as one steer, or
   // dismisses them. Modal on every layout, modeled on PrFindingsDialog. Opened from the Herd card's
-  // badge and the git rail's chip; use:dialog restores focus to the opener on close.
+  // badge and the git rail's chip; `dialog` restores focus to the opener on close.
   let {
     sessionId,
     prNumber = null,
@@ -108,16 +109,16 @@
 </script>
 
 <!-- Purely visual for AT; a pointer can dismiss on it, a keyboard has Escape and the ✕. -->
-<div class="rf-scrim scrim" use:portal aria-hidden="true" onclick={onclose}></div>
+<div class="rf-scrim scrim" {@attach fromAction(portal)} aria-hidden="true" onclick={onclose}></div>
 <div
   class="rf-pop"
   role="dialog"
   aria-modal="true"
   aria-label={m.reviewfeedback_title()}
   tabindex="-1"
-  use:portal
-  use:dialog={{ onclose }}
-  use:focusSelf
+  {@attach fromAction(portal)}
+  {@attach fromAction(dialog, () => ({ onclose }))}
+  {@attach fromAction(focusSelf)}
 >
   <div class="rf-head">
     <span class="rf-title">{m.reviewfeedback_title()}</span>
@@ -138,7 +139,7 @@
   {/if}
   <ul class="rf-list">
     {#each items as item (item.id)}
-      {@const where = feedbackWhere(item)}
+      {const where = $derived(feedbackWhere(item))}
       <li class="rf-item">
         <label class="rf-meta">
           <input

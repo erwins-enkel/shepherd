@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -75,12 +76,13 @@
 
 {#if updateAvailable && updateBadge}
   {#if updateBadge.explanation}
+    {const explanation = $derived(updateBadge.explanation)}
     <!-- other machines are behind too: the tip names each and what it needs -->
     <button
       class="update-badge"
       onclick={() => onupdate?.()}
       aria-label={updateBadge.label}
-      use:statusTip={{ text: updateBadge.explanation, navigates: true }}
+      {@attach fromAction(statusTip, () => ({ text: explanation, navigates: true }))}
     >
       {@render updateBadgeBody(updateBadge)}
     </button>
@@ -188,13 +190,12 @@
      --color-line-bright for the ring. Never --color-green (hidden when ok anyway). -->
 {#if diagnosticsOverall !== "ok"}
   <button
-    class="health-pip tip"
-    class:alert={diagnosticsOverall === "error"}
+    class={["health-pip tip", { alert: diagnosticsOverall === "error" }]}
     type="button"
     onclick={() => ondiagnose?.()}
     data-tip={m.diagnostics_pip_label()}
     aria-label={m.diagnostics_pip_label()}
-    use:coachTarget={"diagnostics"}
+    {@attach fromAction(coachTarget, () => "diagnostics")}
   >
     <span class="health-dot" aria-hidden="true"></span>
   </button>

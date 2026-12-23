@@ -79,7 +79,7 @@
         </thead>
         <tbody>
           {#each rows as entry (entry.name)}
-            {@const choice = current(entry)}
+            {const choice = $derived(current(entry))}
             <tr class={{ differs: choice !== "standard" }} data-repo={entry.name}>
               <td class="repo">
                 <div class="rcell">

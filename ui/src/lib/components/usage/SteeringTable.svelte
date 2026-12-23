@@ -36,7 +36,7 @@
     </thead>
     <tbody>
       {#each rows as row (row.key)}
-        <tr class:thin={row.thin}>
+        <tr class={{ thin: row.thin }}>
           <th scope="row" class="key">
             {labelOf(row.key)}
             {#if row.thin}<span class="thin-hint">({m.usage_steering_thin_row()})</span>{/if}

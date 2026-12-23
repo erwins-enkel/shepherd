@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { remotePlanContext } from "#lib/remote-plan.svelte.js";
   const remotePlan = remotePlanContext();
   const planGates = remotePlan?.gates ?? localGates;
@@ -433,7 +434,7 @@
     aria-live="polite"
     bind:this={bannerEl}
     bind:offsetHeight={height}
-    use:coachTarget={"review-inflight"}
+    {@attach fromAction(coachTarget, () => "review-inflight")}
   >
     <div class="rb-head">
       {#if spinning}
@@ -477,15 +478,14 @@
           {#if view.tone !== "watch"}
             <button
               type="button"
-              class="rb-btn"
-              class:primary={view.tone !== "calm"}
+              class={["rb-btn", { primary: view.tone !== "calm" }]}
               disabled={pending}
               onclick={toggleHold}
-              use:coachTarget={"review-hold"}
-              use:statusTip={{
+              {@attach fromAction(coachTarget, () => "review-hold")}
+              {@attach fromAction(statusTip, () => ({
                 text: isHeldView ? reviewResumeExplanation() : reviewHoldExplanation(),
                 stopClickPropagation: false,
-              }}
+              }))}
             >
               {#if isHeldView}
                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -505,7 +505,10 @@
             class="rb-btn danger"
             disabled={pending}
             onclick={cancel}
-            use:statusTip={{ text: reviewCancelExplanation(), stopClickPropagation: false }}
+            {@attach fromAction(statusTip, () => ({
+              text: reviewCancelExplanation(),
+              stopClickPropagation: false,
+            }))}
           >
             {@render crossIcon()}
             {m.reviewbanner_cancel()}
@@ -518,7 +521,10 @@
             class="rb-btn"
             disabled={pending}
             onclick={restart}
-            use:statusTip={{ text: reviewRestartExplanation(), stopClickPropagation: false }}
+            {@attach fromAction(statusTip, () => ({
+              text: reviewRestartExplanation(),
+              stopClickPropagation: false,
+            }))}
           >
             <svg
               viewBox="0 0 24 24"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { remotePlanContext } from "#lib/remote-plan.svelte.js";
   const remotePlan = remotePlanContext();
 
@@ -513,7 +514,7 @@
         type="button"
         class="bqp-btn bqp-edit-toggle"
         onclick={() => (editMode = true)}
-        use:coachTarget={"build-queue-edit"}
+        {@attach fromAction(coachTarget, () => "build-queue-edit")}
       >
         {m.buildqueue_edit()}
       </button>
@@ -582,13 +583,11 @@
 
 {#if visible}
   <div
-    class="bqp"
-    class:is-awaiting={actionable}
-    class:phone
+    class={["bqp", { "is-awaiting": actionable, phone }]}
     role="region"
     aria-label={m.buildqueue_panel_title()}
   >
-    <div class="bqp-banner" class:collapsed>
+    <div class={["bqp-banner", { collapsed }]}>
       <button
         type="button"
         class="bqp-head bqp-collapse-toggle"
@@ -598,7 +597,7 @@
         aria-label={toggleLabel}
         aria-describedby={canApprove ? awaitingId : undefined}
         title={toggleLabel}
-        use:coachTarget={"build-queue-collapse"}
+        {@attach fromAction(coachTarget, () => "build-queue-collapse")}
       >
         <!-- One line of chrome. `display: contents` on desktop (the head wraps as
              before); on a phone it holds the line together so the second line below
@@ -639,7 +638,7 @@
       {/if}
     </div>
 
-    <div class="bqp-content" id={contentId} class:collapsed>
+    <div class={["bqp-content", { collapsed }]} id={contentId}>
       {#if steps.length === 0}
         <p class="bqp-empty">{m.buildqueue_empty()}</p>
       {:else if !approved}

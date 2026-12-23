@@ -137,8 +137,8 @@
 
 <div class="models-lens">
   {#each providers as provider (provider.id)}
-    {@const rows = rowsFor(provider.data)}
-    {@const roleRows = roleRowsFor(provider.data)}
+    {const rows = $derived(rowsFor(provider.data))}
+    {const roleRows = $derived(roleRowsFor(provider.data))}
     <section class="provider-block" data-provider={provider.id}>
       <header class="provider-head">
         <h2>{provider.label}</h2>

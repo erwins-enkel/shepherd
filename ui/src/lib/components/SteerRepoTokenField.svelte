@@ -227,7 +227,7 @@
     {#if showMenu}
       <ul class="typeahead" id={listboxId} role="listbox">
         {#each matches as name, i (name)}
-          {@const p = parts(name)}
+          {const p = $derived(parts(name))}
           <!-- Combobox listbox option: selection is keyboard-driven from the input via
                aria-activedescendant (↑↓/↵); the click is the pointer affordance. -->
           <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -235,8 +235,7 @@
             id={`${idBase}-opt-${i}`}
             role="option"
             aria-selected={i === activeOption}
-            class="opt"
-            class:active={i === activeOption}
+            class={["opt", { active: i === activeOption }]}
             onmousedown={(e) => e.preventDefault()}
             onclick={() => addToken(name)}
           >

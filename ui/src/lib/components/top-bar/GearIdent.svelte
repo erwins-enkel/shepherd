@@ -26,7 +26,7 @@
     <!-- No live/offline readout on a phone: the offline toast already says it, louder. -->
     {#if !mobile}
       ·
-      <span class="ident-dot" class:on={connected} aria-hidden="true">●</span>
+      <span class={["ident-dot", { on: connected }]} aria-hidden="true">●</span>
       {connected ? m.gearmenu_conn_live() : m.gearmenu_conn_offline()}
     {/if}
   </span>

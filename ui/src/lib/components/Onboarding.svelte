@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { dialog } from "#lib/a11yDialog.js";
   import { m } from "#lib/paraglide/messages.js";
   import { putSettings } from "#lib/api.js";
@@ -68,7 +69,7 @@
     role="dialog"
     aria-modal="true"
     aria-labelledby="onboarding-title"
-    use:dialog={{ onclose: dialogClose }}
+    {@attach fromAction(dialog, () => ({ onclose: dialogClose }))}
   >
     <header class="head">
       {#if blocking}

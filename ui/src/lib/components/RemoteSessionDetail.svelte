@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { RemotePlan } from "#lib/remote-plan.svelte.js";
   import { planGateStalledNow } from "./plan-gate-badge";
   import PlanGateBadge from "./PlanGateBadge.svelte";
@@ -271,13 +272,15 @@
 {/snippet}
 
 <section class="remote-detail" aria-label={qualifiedDesig(session)}>
-  <header class="head" class:compact>
+  <header class={["head", { compact }]}>
     {#if onback}
       <button type="button" class="back" aria-label={m.viewport_back_aria()} onclick={onback}>
         {m.viewport_back_button()}
       </button>
     {/if}
-    <button type="button" class="desig" use:statusTip={facts}>{qualifiedDesig(session)}</button>
+    <button type="button" class="desig" {@attach fromAction(statusTip, () => facts)}>
+      {qualifiedDesig(session)}
+    </button>
     <span class="name" title={session.name}>{session.name}</span>
     {#if !compact && showBranch}
       <span class="sep">·</span>
@@ -288,8 +291,7 @@
       {#each tabs as t (t.id)}
         <button
           type="button"
-          class="tab"
-          class:active={tab === t.id}
+          class={["tab", { active: tab === t.id }]}
           role="tab"
           id={tabId(t.id)}
           aria-selected={tab === t.id}
@@ -448,7 +450,7 @@
           type="button"
           class="gbtn"
           aria-disabled="true"
-          use:statusTip={{ text: tip, wide: true }}
+          {@attach fromAction(statusTip, () => ({ text: tip, wide: true }))}
         >
           {m.remote_detail_steer()}
         </button>

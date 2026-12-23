@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { AgentReport } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { keyedMessages } from "#lib/keyed-messages.js";
@@ -125,13 +126,13 @@
         error = null;
         open = !open;
       }}
-      use:statusTip={{ text: tip, navigates: true }}
-      use:coachTarget={"agent-problem-reports"}
+      {@attach fromAction(statusTip, () => ({ text: tip, navigates: true }))}
+      {@attach fromAction(coachTarget, () => "agent-problem-reports")}
     >
       {m.agent_report_badge({ count: reports.length })}
     </button>
   {:else}
-    <span class="arb-chip" use:statusTip={{ text: tip }}>
+    <span class="arb-chip" {@attach fromAction(statusTip, () => ({ text: tip }))}>
       {m.agent_report_badge({ count: reports.length })}
     </span>
   {/if}

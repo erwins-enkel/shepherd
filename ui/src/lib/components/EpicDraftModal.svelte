@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -199,16 +200,20 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.epicdraft_panel_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <span class="micro">{m.epicdraft_panel_title()}</span>
       {#if statusChip}
         <span
-          class="chip"
-          class:chip-awaiting={awaiting}
-          class:chip-busy={status === "materializing"}
-          class:chip-done={status === "approved"}
+          class={[
+            "chip",
+            {
+              "chip-awaiting": awaiting,
+              "chip-busy": status === "materializing",
+              "chip-done": status === "approved",
+            },
+          ]}
         >
           {#if awaiting}<span class="dot" aria-hidden="true"></span>{/if}{statusChip}
         </span>
@@ -267,8 +272,7 @@
           <div class="footer-row">
             <button
               type="button"
-              class="btn abort"
-              class:is-armed={abortArmed}
+              class={["btn abort", { "is-armed": abortArmed }]}
               onclick={() => void abort()}
               onmouseleave={() => (abortArmed = false)}
               onblur={() => (abortArmed = false)}

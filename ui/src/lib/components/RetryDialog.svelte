@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type { Session } from "#lib/types.js";
@@ -86,7 +87,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.retry_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
   >
     <div class="chead">
       <span class="micro">{m.retry_title()}</span>
@@ -116,12 +117,12 @@
     </div>
 
     {#if result}
-      <div class="result" class:failed>
+      <div class={["result", { failed }]}>
         <span>{result}</span>
       </div>
     {/if}
 
-    <button class="run" class:armed type="button" disabled={!canFire} onclick={fire}>
+    <button class={["run", { armed }]} type="button" disabled={!canFire} onclick={fire}>
       {#if sending}
         {m.broadcast_sending()}
       {:else if armed}

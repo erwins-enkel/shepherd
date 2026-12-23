@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { tick, type Snippet } from "svelte";
   import type { RepoEntry } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -122,12 +123,11 @@
   <button
     bind:this={addBtn}
     type="button"
-    class="oad-add"
-    class:compact
+    class={["oad-add", { compact }]}
     aria-haspopup="menu"
     aria-expanded={menuOpen}
     aria-label={compact ? m.assistant_dock_add_aria() : undefined}
-    use:coachTarget={"assistant-dock-add"}
+    {@attach fromAction(coachTarget, () => "assistant-dock-add")}
     onclick={() => (menuOpen ? closeMenu(false) : void openMenu())}
   >
     <svg
@@ -149,8 +149,7 @@
     <!-- svelte-ignore a11y_interactive_supports_focus -->
     <div
       bind:this={menuEl}
-      class="oad-menu"
-      class:phone={mobile}
+      class={["oad-menu", { phone: mobile }]}
       role="menu"
       aria-label={m.assistant_dock_menu_label()}
       onkeydown={onMenuKey}

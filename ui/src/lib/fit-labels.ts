@@ -1,6 +1,7 @@
-// Space-adaptive labels: a Svelte action that toggles a `compact` class on its
-// container when the full-label rendering would overflow horizontally. The
-// container's CSS decides what "compact" means (typically: hide the text label on
+// Space-adaptive labels: a Svelte action that toggles a `data-compact` attribute on
+// its container when the full-label rendering would overflow horizontally. An attribute,
+// not a class: Svelte rewrites the container's whole `class` whenever a conditional class
+// flips, which would drop one added here. The container's CSS decides what "compact" means (typically: hide the text label on
 // buttons that carry an emoji, leaving the emoji as the identifier).
 //
 // Mirrors TopBar's measured-compaction strategy: the full-label content width is
@@ -16,13 +17,13 @@ export function fitLabels(node: HTMLElement) {
 
   // 1px slack absorbs sub-pixel layout rounding, so flush-fitting full labels
   // (scrollWidth a hair over clientWidth) aren't needlessly compacted.
-  const decide = () => node.classList.toggle("compact", fullWidth > node.clientWidth + 1);
+  const decide = () => node.toggleAttribute("data-compact", fullWidth > node.clientWidth + 1);
 
   // Content changed: render full so scrollWidth IS the full-label width, then
   // read + cache it next frame and decide compaction.
   const measureFull = () => {
     if (raf) return;
-    node.classList.remove("compact");
+    node.removeAttribute("data-compact");
     raf = requestAnimationFrame(() => {
       raf = 0;
       fullWidth = node.scrollWidth;
@@ -39,7 +40,7 @@ export function fitLabels(node: HTMLElement) {
     fullWidth = 0; // content changed → cached full width is stale
     measureFull();
   });
-  // No `attributes`: our own class flips must not re-trigger measurement.
+  // No `attributes`: our own data-compact flips must not re-trigger measurement.
   mo.observe(node, { childList: true, subtree: true, characterData: true });
   measureFull();
 

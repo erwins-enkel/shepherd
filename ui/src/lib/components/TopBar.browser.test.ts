@@ -3132,7 +3132,7 @@ describe("TopBar — mobile gear sheet stays open on in-sheet clicks (dismissOnO
   // bottom sheet bubbled to <svelte:window onclick={dismissOnOutside}> and closed the
   // sheet because the sheet is rendered OUTSIDE .gear-wrap. The fix gates the
   // gearWrap-containment branch to !mobile; the sheet's own .menu-scrim backdrop and
-  // use:dialog handle dismissal on mobile.
+  // `dialog` handle dismissal on mobile.
   //
   // This test opens the mobile sheet then clicks a theme button that is rendered
   // inside it. Without the !mobile guard that click wrongly triggers closeMenu() via
@@ -3226,7 +3226,7 @@ describe("TopBar — mobile gear sheet portals out of transformed ancestor", () 
   // `position: fixed` on `.gear-sheet` resolves against the short chrome box, not
   // the viewport — the sheet is clipped to the top of the screen.
   //
-  // The fix wraps .menu-scrim + .gear-sheet in a `use:portal` wrapper so they are
+  // The fix wraps .menu-scrim + .gear-sheet in a `portal` wrapper so they are
   // re-parented to <body> (no transformed ancestor there), restoring honest
   // viewport-relative fixed positioning.
 

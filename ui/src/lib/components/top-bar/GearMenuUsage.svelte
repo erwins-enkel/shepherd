@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { UsageLimits } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { formatTokenLabel } from "#lib/format.js";
@@ -82,14 +83,14 @@
 
 <!-- The block body is one button (→ usage view); "all ▾" is a SIBLING overlay button
      (never nested) that toggles the inline per-window breakdown. -->
-<div class="gm" class:mobile data-stale={hottest?.stale ? "true" : undefined}>
+<div class={["gm", { mobile }]} data-stale={hottest?.stale ? "true" : undefined}>
   <button
     type="button"
     class="gm-open"
     data-gear-row
     aria-haspopup="dialog"
     aria-label={steeringReport.unread ? m.topbar_usage_link_unread() : m.topbar_usage_link()}
-    use:coachTarget={coachId}
+    {@attach fromAction(coachTarget, () => coachId)}
     onclick={onOpenUsage}
   >
     <span class="gm-label">
@@ -129,7 +130,7 @@
           <div class="gm-section">
             {m.topbar_usage_provider_title({ provider: m.agent_provider_claude() })}
           </div>
-          <div class="gm-rows" class:stale={claudeStale}>
+          <div class={["gm-rows", { stale: claudeStale }]}>
             {#if observedEmpty}
               <div class="gm-note">{m.topbar_usage_no_observation()}</div>
             {/if}
@@ -146,7 +147,7 @@
           <div class="gm-section">
             {m.topbar_usage_provider_title({ provider: m.agent_provider_codex() })}
           </div>
-          <div class="gm-rows" class:stale={codexUsage.stale}>
+          <div class={["gm-rows", { stale: codexUsage.stale }]}>
             {#each codexWindows as g (g.label)}
               <LimitGaugeRow label={periodLabel(g.label)} limit={g.w} {nowMs} />
             {/each}

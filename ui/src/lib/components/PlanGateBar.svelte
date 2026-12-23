@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { remotePlanContext } from "#lib/remote-plan.svelte.js";
   const remotePlan = remotePlanContext();
   const planGates = remotePlan?.gates ?? localGates;
@@ -143,7 +144,11 @@
     </div>
   </section>
 {:else if stalled && gate}
-  <section class="pgb is-stopped" aria-label={m.plangate_title()} use:coachTarget={"plan-gate-bar"}>
+  <section
+    class="pgb is-stopped"
+    aria-label={m.plangate_title()}
+    {@attach fromAction(coachTarget, () => "plan-gate-bar")}
+  >
     <p class="pgb-eyebrow">
       {m.plangatebar_stopped_eyebrow()}
       <span class="pgb-rounds">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { PendingAsk, RawAnswer, Session } from "#lib/types.js";
   import { answerAsk } from "#lib/api.js";
   import { askToQuestionForm } from "#lib/askForm.js";
@@ -128,7 +129,7 @@
     role="dialog"
     aria-modal="true"
     aria-label={m.ask_center_title()}
-    use:dialog={{ onclose: close }}
+    {@attach fromAction(dialog, () => ({ onclose: close }))}
   >
     <div class="chead">
       <span class="micro">{m.ask_center_title()}</span>
@@ -163,7 +164,7 @@
         {/each}
       </nav>
       {#if current && block}
-        {@const s = current.session}
+        {const s = $derived(current.session)}
         <div class="detail">
           <div class="ctx">
             <div class="crumb">
@@ -206,7 +207,7 @@
             </aside>
           {/if}
           {#key `${askEntryKey(current)}:${current.ask.questions.map((q, i) => q.id ?? i).join(",")}`}
-            {@const key = askEntryKey(current)}
+            {const key = $derived(askEntryKey(current))}
             <QuestionFormBlock
               {block}
               {onanswer}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { onMount } from "svelte";
   import { getGithubActionsBilling } from "#lib/api.js";
   import { relativeAge } from "#lib/format.js";
@@ -65,7 +66,7 @@
       <button
         type="button"
         class="tip-btn"
-        use:statusTip={{ text: explanation }}
+        {@attach fromAction(statusTip, () => ({ text: explanation }))}
         aria-label={m.topbar_gha_tip_title()}
       >
         ?

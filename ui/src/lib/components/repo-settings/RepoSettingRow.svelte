@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import {
     usePendingConfig,
@@ -133,7 +134,11 @@
 </script>
 
 {#if visible}
-  <div class={["rs-row", { disabled: off, indent }]} data-field={field} use:coachTarget={coach}>
+  <div
+    class={["rs-row", { disabled: off, indent }]}
+    data-field={field}
+    {@attach fromAction(coachTarget, () => coach)}
+  >
     <div class="rs-meta">
       <div class="rs-name">
         {#if icon || glyph}<span class="rs-glyph" aria-hidden="true">

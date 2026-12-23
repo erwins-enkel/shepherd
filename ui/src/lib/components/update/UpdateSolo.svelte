@@ -30,8 +30,7 @@
   {#each update.commits as c (c.sha)}
     <button
       type="button"
-      class="commit"
-      class:expanded={expanded[c.sha]}
+      class={["commit", { expanded: expanded[c.sha] }]}
       aria-expanded={!!expanded[c.sha]}
       title={c.subject}
       onclick={() => toggle(c.sha)}

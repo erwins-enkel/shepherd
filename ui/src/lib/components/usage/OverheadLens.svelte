@@ -105,7 +105,7 @@
     {#if topTaxTasks.length > 0}
       <div class="tax-task-list">
         {#each topTaxTasks as task (task.sessionId)}
-          {@const tax = taskTax(task)}
+          {const tax = $derived(taskTax(task))}
           <div class="tax-task-row">
             <span class="tax-label">
               <span class="tax-desig">{task.desig}</span>

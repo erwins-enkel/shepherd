@@ -198,7 +198,7 @@
 </script>
 
 {#snippet stopButton()}
-  <button type="button" class="stop" class:armed={stopArmed} disabled={stopping} onclick={onStop}>
+  <button type="button" class={["stop", { armed: stopArmed }]} disabled={stopping} onclick={onStop}>
     {stopArmed ? m.viewport_preview_stop_confirm() : m.viewport_preview_stop()}
   </button>
 {/snippet}
@@ -245,8 +245,7 @@
       <div class="row">
         <button
           type="button"
-          class="gbtn"
-          class:armed={startArmed}
+          class={["gbtn", { armed: startArmed }]}
           disabled={starting}
           onclick={onStart}
         >

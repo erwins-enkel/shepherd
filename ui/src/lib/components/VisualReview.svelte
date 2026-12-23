@@ -52,7 +52,9 @@
     {#if block.type === "question-form"}
       <QuestionFormBlock {block} {answerCtx} />
     {:else}
-      {@const Block = COMPONENTS[block.type] as unknown as Component<{ block: VisualBlock }>}
+      {const Block = $derived(
+        COMPONENTS[block.type] as unknown as Component<{ block: VisualBlock }>,
+      )}
       {#if Block}
         <Block {block} />
       {/if}

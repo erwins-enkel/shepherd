@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type {
     DrainRunSummary,
     DrainStatus,
@@ -113,7 +114,7 @@
 </script>
 
 {#each rows as row (row.key)}
-  {@const rail = layout.rails.get(row.key)}
+  {const rail = $derived(layout.rails.get(row.key))}
   {#if row.key === layout.runHead}
     <div class="section-heading run-heading" role="presentation">
       <span class="run-title">{m.issuespanel_epics_run_heading()}</span>
@@ -129,15 +130,9 @@
     <!-- The run's rail (decor): a node per epic — ▶ leads, its place when queued, a ring while
          it winds down — and a dashed line on to the next run epic. -->
     <div class="rail-row" role="presentation">
-      <span
-        class="rail"
-        class:from={rail.from}
-        class:to={rail.to}
-        class:bare={!rail.node}
-        aria-hidden="true"
-      >
+      <span class={["rail", { from: rail.from, to: rail.to, bare: !rail.node }]} aria-hidden="true">
         {#if rail.node && row.kind === "epic"}
-          {@const pos = queuePosition(runSummary, row.issue.number)}
+          {const pos = $derived(queuePosition(runSummary, row.issue.number))}
           {#if epicRole(runSummary, row.issue.number) === "leading"}
             <span class="node node-lead">
               <svg width="8" height="8" viewBox="0 0 8 8">
@@ -180,21 +175,20 @@
   {:else if row.kind === "loading"}
     <div class="child-row loading" role="presentation">{m.common_loading()}</div>
   {:else if row.kind === "child"}
-    {@const tone = chipFor(row.child.state).tone}
-    {@const slot = slotHeldBy(runSummary, row.child.number)}
-    {@const jump = childJumpSession(row.child, sessionInfo)}
+    {const tone = $derived(chipFor(row.child.state).tone)}
+    {const slot = $derived(slotHeldBy(runSummary, row.child.number))}
+    {const jump = $derived(childJumpSession(row.child, sessionInfo))}
     <div
-      class="child-row"
-      class:selected={row.key === selectedKey}
+      class={["child-row", { selected: row.key === selectedKey }]}
       id={`issue-opt-${row.key}`}
       role="option"
       aria-selected={row.key === selectedKey}
       tabindex="-1"
       onclick={() => onselect(row.key)}
       onkeydown={(e) => activate(e, () => onselect(row.key))}
-      use:issueMenuTrigger={{
+      {@attach fromAction(issueMenuTrigger, () => ({
         onopen: (x, y, node) => onchildmenu?.(row.parent, row.child.number, x, y, node),
-      }}
+      }))}
     >
       <span
         class="dot dot-{tone}"
@@ -211,7 +205,7 @@
                the keyboard path is the detail's open button. On a phone a tap opens that detail,
                so the ID stays plain text there rather than a tiny tap target. -->
           {#if jump && onopensession && !mobile}
-            {@const id = jump.id}
+            {const id = $derived(jump.id)}
             <SessionJumpChip session={jump} tabindex={-1} onopen={() => onopensession(id)} />
           {:else if jump}
             <span class="desig">{jump.desig}</span>
@@ -223,25 +217,26 @@
       </span>
     </div>
   {:else}
-    {@const issue = row.issue}
-    {@const labels = metaLabels(issue)}
-    {@const shown = labels.slice(0, MAX_CHIPS)}
-    {@const rest = labels.slice(MAX_CHIPS)}
-    {@const age = metaAge(issue)}
-    {@const waiting = waitingForSlot(runSummary, issue.number)}
+    {const issue = $derived(row.issue)}
+    {const labels = $derived(metaLabels(issue))}
+    {const shown = $derived(labels.slice(0, MAX_CHIPS))}
+    {const rest = $derived(labels.slice(MAX_CHIPS))}
+    {const age = $derived(metaAge(issue))}
+    {const waiting = $derived(waitingForSlot(runSummary, issue.number))}
     {#if row.key === firstSingle && hasEpics}
       <div class="section-heading" role="presentation">{m.issuespanel_singles_heading()}</div>
     {/if}
     <div
-      class="issue-row single-row"
-      class:selected={row.key === selectedKey}
+      class={["issue-row single-row", { selected: row.key === selectedKey }]}
       id={`issue-opt-${row.key}`}
       role="option"
       aria-selected={row.key === selectedKey}
       tabindex="-1"
       onclick={() => onselect(row.key)}
       onkeydown={(e) => activate(e, () => onselect(row.key))}
-      use:issueMenuTrigger={{ onopen: (x, y, node) => onissuemenu?.(issue, x, y, node) }}
+      {@attach fromAction(issueMenuTrigger, () => ({
+        onopen: (x, y, node) => onissuemenu?.(issue, x, y, node),
+      }))}
     >
       <span class="title issue-title">{issue.title}</span>
       <!-- SEP is a variable on purpose: a literal separator loses its spaces at block/element edges. -->

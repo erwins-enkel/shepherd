@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { on } from "svelte/events";
   import type { BacklogProject, DrainStatus } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -187,11 +188,11 @@
 {#snippet coldPill()}
   <span
     class="rg-cold"
-    use:statusTip={{
+    {@attach fromAction(statusTip, () => ({
       text: coldRepoExplanation(),
       stopClickPropagation: false,
       pinOnClick: false,
-    }}
+    }))}
   >
     {m.repos_grid_cold()}
   </span>
@@ -199,7 +200,7 @@
 
 <!-- Cold leads the age line, not the title row: in the title it squeezed the repo name out. -->
 {#snippet coldLine(project: BacklogProject)}
-  {@const age = asOf(project)}
+  {const age = $derived(asOf(project))}
   <span class="rg-cold-line">
     {@render coldPill()}
     {#if age}<span class="rg-asof">{age}</span>{/if}
@@ -207,8 +208,8 @@
 {/snippet}
 
 {#snippet bigTile(project: BacklogProject)}
-  {@const id = repoOwnerName(project)}
-  {@const run = runLine(project)}
+  {const id = $derived(repoOwnerName(project))}
+  {const run = $derived(runLine(project))}
   <button class="rg-tile rg-tile-big" type="button" onclick={() => onselect(project.path)}>
     <span class="rg-title">
       <RepoMark path={project.path} name={id.name} favicon={project.faviconUrl} />
@@ -218,7 +219,7 @@
     <span class="rg-counts">{counts(project)}</span>
     {#if cold(project)}{@render coldLine(project)}{/if}
     {#if run}
-      <span class="rg-run" class:paused={run.paused}>
+      <span class={["rg-run", { paused: run.paused }]}>
         <span aria-hidden="true">●</span>
         {run.text}
       </span>
@@ -307,11 +308,13 @@
       <div class="rg-label">{m.repos_switcher_all()}</div>
       <div class="rg-small">
         {#each rest as project (project.path)}
-          {@const name = repoOwnerName(project).name}
-          {@const smallCounts = m.repos_switcher_tile_counts({
-            issues: project.openIssues ?? "—",
-            prs: prCount(project),
-          })}
+          {const name = $derived(repoOwnerName(project).name)}
+          {const smallCounts = $derived(
+            m.repos_switcher_tile_counts({
+              issues: project.openIssues ?? "—",
+              prs: prCount(project),
+            }),
+          )}
           <button
             class="rg-tile rg-tile-small"
             type="button"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { dialog } from "#lib/a11yDialog.js";
   import { searchEmoji, isSingleEmoji } from "#lib/emoji.js";
@@ -81,7 +82,12 @@
   }
 </script>
 
-<div class="ep" role="dialog" aria-label={m.reposelect_set_icon()} use:dialog={{ onclose }}>
+<div
+  class="ep"
+  role="dialog"
+  aria-label={m.reposelect_set_icon()}
+  {@attach fromAction(dialog, () => ({ onclose }))}
+>
   <input
     bind:this={searchInput}
     bind:value={query}
@@ -105,9 +111,7 @@
         bind:this={cells[i]}
         id={`ep-cell-${i}`}
         type="button"
-        class="ep-cell"
-        class:on={e.char === value}
-        class:active={i === active}
+        class={["ep-cell", { on: e.char === value, active: i === active }]}
         role="option"
         aria-selected={i === active}
         tabindex={-1}
@@ -121,8 +125,7 @@
   <div class="ep-foot">
     <input
       bind:value={custom}
-      class="ep-custom"
-      class:bad={custom.length > 0 && !customOk}
+      class={["ep-custom", { bad: custom.length > 0 && !customOk }]}
       placeholder={m.emojipicker_custom()}
       aria-label={m.emojipicker_custom()}
       type="text"

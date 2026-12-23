@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { reviews, spawnNotices } from "#lib/reviews.svelte.js";
   import { criticChip, addressRoundInfo, criticTitle } from "./critic-badge";
   import { clock } from "#lib/now.svelte.js";
@@ -225,7 +226,7 @@
       class="critic-badge {view.cls}"
       role="img"
       aria-label={view.label}
-      use:statusTip={{ text: view.title }}
+      {@attach fromAction(statusTip, () => ({ text: view.title }))}
     >
       {@render content()}
     </span>

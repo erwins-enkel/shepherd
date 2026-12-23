@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type {
     DrainRunSummary,
     DrainStatus,
@@ -390,10 +391,10 @@
         data-epic-landing={landing}
         aria-label={m.epic_landing_aria({ landing: landingText })}
         aria-disabled={landingLocked}
-        use:statusTip={{
+        {@attach fromAction(statusTip, () => ({
           text: epicLandingExplanation(landingLocked),
           stopClickPropagation: false,
-        }}
+        }))}
         onclick={toggleLanding}
       >
         {landingText}
@@ -517,7 +518,7 @@
   {:else if note && !(sandboxHalt && blockers)}
     <!-- A sandbox halt shows its note only until the model answers (or when it can't): once
          the model reports no cause, a fix just cleared it and the drain is catching up. -->
-    <p class="note" class:alert={runState.tone === "halt"}>{note}</p>
+    <p class={["note", { alert: runState.tone === "halt" }]}>{note}</p>
   {/if}
 
   {#if activeFix}
@@ -531,11 +532,13 @@
   {/if}
 
   {#each mergeWaits as w (w.child)}
-    {@const href = firstSafeHttpUrl(w.url)}
-    {@const text = m.epic_merge_wait({
-      pr: w.pr,
-      issues: w.blocks.map((n) => `#${n}`).join(", "),
-    })}
+    {const href = $derived(firstSafeHttpUrl(w.url))}
+    {const text = $derived(
+      m.epic_merge_wait({
+        pr: w.pr,
+        issues: w.blocks.map((n) => `#${n}`).join(", "),
+      }),
+    )}
     <p class="note alert" data-epic-merge-wait>
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external forge URL -->
       {#if href}<a {href} target="_blank" rel="noopener noreferrer">{text}</a>{:else}{text}{/if}

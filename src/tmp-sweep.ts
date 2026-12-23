@@ -773,6 +773,11 @@ async function reapOrphan(p: string, ent: Dirent, ctx: SweepCtx): Promise<number
  */
 export const FALLOW_CACHE_PREFIX = "fallow-audit-base-cache-";
 
+/** Per-user directory inside a tmp root where fallow 3 keeps those caches (2.x wrote them directly
+ *  into the tmp root). */
+export const fallowSnapshotDir = (root: string): string =>
+  join(root, `fallow-audit-snapshots-${uid()}`);
+
 /**
  * Shared helper: age-gate a single known-regenerable-cache dir by its own top-level mtime and
  * `rm -rf` it if stale. Returns 1 if removed, 0 if kept. Fail-closed: a stat or rm failure is
@@ -1195,9 +1200,13 @@ export async function reapFallowCaches(opts?: ReapFallowOpts): Promise<ReapFallo
   const nestedRoot = join(claudeRoot, `claude-${uid()}`);
   const systemTmp = tmpdir();
   const agentTmp = agentTmpDir();
-  const roots = opts?.roots
-    ? [...new Set(opts.roots)]
-    : [...new Set([claudeRoot, nestedRoot, systemTmp, ...(agentTmp ? [agentTmp] : [])])];
+  const tmpRoots = opts?.roots ?? [
+    claudeRoot,
+    nestedRoot,
+    systemTmp,
+    ...(agentTmp ? [agentTmp] : []),
+  ];
+  const roots = new Set(tmpRoots.flatMap((root) => [root, fallowSnapshotDir(root)]));
 
   const ctx: ReapFallowCtx = { ops, now, staleMs, log };
   let removed = 0;

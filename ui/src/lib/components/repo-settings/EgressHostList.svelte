@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { useRepoConfig } from "./repo-config-editor.svelte.js";
   const repoConfig = useRepoConfig();
@@ -78,7 +79,7 @@
 
 <ul class="blk-list">
   {#each items as item (item.host)}
-    {@const t = tierOf(item.host)}
+    {const t = $derived(tierOf(item.host))}
     <li class="blk">
       <div class="blk-head">
         <span class="blk-host">{item.host}</span>
@@ -89,7 +90,7 @@
           <button
             class="badge risky"
             type="button"
-            use:statusTip={{ text: egressRiskExplanation(t.reason) }}
+            {@attach fromAction(statusTip, () => ({ text: egressRiskExplanation(t.reason) }))}
           >
             ⚠ {m.egress_blocked_tier_risky({ reason: egressRiskLabel(t.reason) })}
           </button>

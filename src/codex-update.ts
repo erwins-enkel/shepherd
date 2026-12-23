@@ -6,8 +6,6 @@ import { runScriptChild } from "./script-child";
 import { readInstalledVersion, readActualVersion } from "./version-probe";
 import type { CodexReleaseNotesResult, CodexUpdateStatus } from "./types";
 
-export type { CodexReleaseNotesResult, CodexUpdateStatus };
-
 const SEMVER_RE = /(\d+\.\d+\.\d+)/;
 const NPM_STABLE_VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 /** npm registry manifest for the latest published @openai/codex. Returns the

@@ -146,8 +146,7 @@
 </script>
 
 <div
-  class="owed"
-  class:swiping={dragX > 0}
+  class={["owed", { swiping: dragX > 0 }]}
   bind:this={listEl}
   {@attach onback ? backSwipe : undefined}
   style:transform={dragX > 0 ? `translateX(${dragX}px)` : undefined}
@@ -165,11 +164,10 @@
   {:else}
     <p class="ow-note">{m.owed_note()}</p>
     {#if frozenCard}
-      {@const frozenIcon = projectIcons.iconFor(frozenCard.repoPath)}
+      {const frozenIcon = $derived(projectIcons.iconFor(frozenCard.repoPath))}
       <section
-        class="ow-card ow-card--frozen"
+        class={["ow-card ow-card--frozen", { focus: focusedSessionId === frozenCard.sessionId }]}
         data-session-id={frozenCard.sessionId}
-        class:focus={focusedSessionId === frozenCard.sessionId}
       >
         <header class="ow-card-head">
           <div class="ow-card-id">
@@ -205,11 +203,10 @@
     {/if}
     <div class="ow-list">
       {#each shownRecords as rec (rec.sessionId)}
-        {@const repoIcon = projectIcons.iconFor(rec.repoPath)}
+        {const repoIcon = $derived(projectIcons.iconFor(rec.repoPath))}
         <section
-          class="ow-card"
+          class={["ow-card", { focus: focusedSessionId === rec.sessionId }]}
           data-session-id={rec.sessionId}
-          class:focus={focusedSessionId === rec.sessionId}
         >
           <header class="ow-card-head">
             <div class="ow-card-id">
@@ -243,8 +240,7 @@
               {/if}
               <button
                 type="button"
-                class="ow-dismiss"
-                class:armed={armed === rec.sessionId}
+                class={["ow-dismiss", { armed: armed === rec.sessionId }]}
                 title={m.owed_dismiss_title()}
                 onclick={() => clickDismiss(rec.sessionId)}
               >
@@ -254,7 +250,7 @@
           </header>
           <ul class="ow-steps">
             {#each rec.steps as step (step.id)}
-              <li class="ow-step" class:done={step.doneAt != null}>
+              <li class={["ow-step", { done: step.doneAt != null }]}>
                 <label class="ow-step-label">
                   <input
                     type="checkbox"

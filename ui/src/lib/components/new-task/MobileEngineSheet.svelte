@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import { dialog } from "#lib/a11yDialog.js";
 
   // Mobile bottom sheet used for the Engine+Guards groups and the repo·branch context
   // sheet. Blocking dialog → shared `.scrim` backdrop (dim + blur) per the design
-  // system. Nested-dialog Escape composes with the modal's own `use:dialog`: this
+  // system. Nested-dialog Escape composes with the modal's own `dialog`: this
   // sheet's action preventDefault()s the keypress, so the outer modal stays open;
   // its destroy restores focus to the opener. No entrance animation — the handoff's
   // no-motion rule is honored fully.
@@ -30,7 +31,13 @@
     if (e.target === e.currentTarget) onclose();
   }}
 ></div>
-<div class="sheet" role="dialog" aria-modal="true" aria-label={label} use:dialog={{ onclose }}>
+<div
+  class="sheet"
+  role="dialog"
+  aria-modal="true"
+  aria-label={label}
+  {@attach fromAction(dialog, () => ({ onclose }))}
+>
   <div class="sheet-head">
     <span class="sheet-title">{title}</span>
   </div>

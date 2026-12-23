@@ -54,8 +54,7 @@
     <span class="mch-title">
       <span class="mch-name">{name}</span>
       <span
-        class="mch-badge"
-        class:mch-warn={mirror.direction === "one"}
+        class={["mch-badge", { "mch-warn": mirror.direction === "one" }]}
         data-direction={mirror.direction}
       >
         {direction}

@@ -58,16 +58,14 @@
 </script>
 
 <div
-  class="machine-bar"
-  class:touch-target={touch}
+  class={["machine-bar", { "touch-target": touch }]}
   role="group"
   aria-label={m.herd_machines_label()}
 >
   {#each chips as chip (chip.id)}
     <button
       type="button"
-      class="chip"
-      class:on={filter === chip.id}
+      class={["chip", { on: filter === chip.id }]}
       aria-pressed={filter === chip.id}
       style:--machine-color={chip.color}
       onclick={() => (filter = chip.id)}

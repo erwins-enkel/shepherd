@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { dialog } from "#lib/a11yDialog.js";
   import type { RepoChip } from "#lib/components/queue-strip.js";
@@ -49,14 +50,14 @@
 <!-- eslint-disable-next-line svelte/no-static-element-interactions -- the scrim's only job is
      outside-click dismissal; Escape above covers the keyboard path. -->
 <div class="scrim rs-sheet-scrim" onclick={onclose} aria-hidden="true"></div>
-<!-- `use:dialog` is the house modal contract (a11yDialog.ts): Tab-trap, Escape, and focus
+<!-- `dialog` is the house modal contract (a11yDialog.ts): Tab-trap, Escape, and focus
      restore to whatever opened the sheet — which is what makes `aria-modal` honest here. -->
 <div
   class="rs-sheet"
   role="dialog"
   aria-modal="true"
   aria-label={m.repos_sheet_title()}
-  use:dialog={{ onclose }}
+  {@attach fromAction(dialog, () => ({ onclose }))}
 >
   <div class="rs-sheet-grip" aria-hidden="true"></div>
   <div class="rs-sheet-head">
@@ -69,8 +70,7 @@
   <div class="rs-sheet-list">
     <button
       type="button"
-      class="rs-sheet-row"
-      class:rs-sheet-row--on={showingAll}
+      class={["rs-sheet-row", { "rs-sheet-row--on": showingAll }]}
       aria-pressed={showingAll}
       onclick={clearFilter}
     >
@@ -80,11 +80,10 @@
       <span class="rs-sheet-count">{total}</span>
     </button>
     {#each chips as chip (chip.repoPath)}
-      {@const on = repoFilter.has(chip.repoPath)}
+      {const on = $derived(repoFilter.has(chip.repoPath))}
       <button
         type="button"
-        class="rs-sheet-row"
-        class:rs-sheet-row--on={on}
+        class={["rs-sheet-row", { "rs-sheet-row--on": on }]}
         aria-pressed={on}
         onclick={() => pick(chip.repoPath)}
       >

@@ -301,7 +301,7 @@
               <span class="numeric">{m.usage_maintain_col_state()}</span>
             </div>
             {#each maintain.readings as reading (reading.key)}
-              {@const run = latestRun(reading.key)}
+              {const run = $derived(latestRun(reading.key))}
               <div class="row band-row">
                 <span class="repo-name">{bandLabel(reading)}</span>
                 <span class="numeric">{bandValue(reading)}</span>

@@ -96,14 +96,14 @@ describe("ABC visibility gating", () => {
 
     const bar = document.querySelector(".steer-bar") as HTMLElement;
     const toggle = document.querySelector(".lbl-toggle") as HTMLElement;
-    expect(bar.classList.contains("compact"), "bar not compact when one chip fits").toBe(false);
+    expect(bar.hasAttribute("data-compact"), "bar not compact when one chip fits").toBe(false);
     expect(getComputedStyle(toggle).display, "ABC hidden on wide non-compact bar").toBe("none");
   });
 
   it("compact via real overflow (>768px) → ABC revealed by compact alone", async () => {
     await page.viewport(800, 900);
     // Many emoji chips with long labels so full labels overflow ~800px and fitLabels
-    // sets AND keeps `compact` (real overflow is stable because fitLabels owns the class;
+    // sets AND keeps `data-compact` (real overflow is stable because fitLabels owns the attribute;
     // a hand-added one would be stripped on the next ResizeObserver/MutationObserver
     // decide() since the cached fullWidth wouldn't justify it).
     steers.list = Array.from({ length: 24 }, (_, i) =>
@@ -119,8 +119,36 @@ describe("ABC visibility gating", () => {
 
     const bar = document.querySelector(".steer-bar") as HTMLElement;
     const toggle = document.querySelector(".lbl-toggle") as HTMLElement;
-    expect(bar.classList.contains("compact"), "bar compact on real overflow").toBe(true);
+    expect(bar.hasAttribute("data-compact"), "bar compact on real overflow").toBe(true);
     expect(getComputedStyle(toggle).display, "ABC revealed when compact").not.toBe("none");
+  });
+
+  it("overflowing bar: pressing ABC twice shows, then collapses the labels again", async () => {
+    await page.viewport(800, 900);
+    steers.list = Array.from({ length: 24 }, (_, i) =>
+      steer({ id: String(i), label: `A fairly long steer label ${i}`, emoji: "🚀" }),
+    );
+    render(SteerBar, { focusedId: "s1", repoPath: "/repo" });
+    await tick();
+    await frames(4);
+
+    const toggle = document.querySelector(".lbl-toggle") as HTMLElement;
+    const label = document.querySelector(".steer-bar .chip-label") as HTMLElement;
+    const press = async () => {
+      toggle.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, bubbles: true }));
+      toggle.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+      await tick();
+      await frames();
+    };
+    expect(getComputedStyle(label).display, "collapsed on overflow").toBe("none");
+
+    await press();
+    expect(getComputedStyle(label).display, "labels forced on").not.toBe("none");
+    expect(getComputedStyle(toggle).display, "ABC stays reachable").not.toBe("none");
+
+    await press();
+    expect(getComputedStyle(label).display, "labels collapsed again").toBe("none");
+    expect(getComputedStyle(toggle).display, "ABC still shown").not.toBe("none");
   });
 
   it("mobile, not compact (≤768px) → ABC revealed, retry-count label collapsed", async () => {
@@ -139,7 +167,7 @@ describe("ABC visibility gating", () => {
     const bar = document.querySelector(".steer-bar") as HTMLElement;
     const toggle = document.querySelector(".lbl-toggle") as HTMLElement;
     const retryLabel = document.querySelector(".chip.retry-chip .bc-label") as HTMLElement;
-    expect(bar.classList.contains("compact"), "single chip fits → not compact").toBe(false);
+    expect(bar.hasAttribute("data-compact"), "single chip fits → not compact").toBe(false);
     expect(getComputedStyle(toggle).display, "ABC revealed by mobile rule").not.toBe("none");
     expect(getComputedStyle(retryLabel).display, "retry count collapsed on mobile").toBe("none");
   });

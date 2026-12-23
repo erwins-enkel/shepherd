@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Session } from "#lib/types.js";
   import type { HerdFilter } from "#lib/components/herd-partition.js";
   import { repos } from "#lib/repos.svelte.js";
@@ -524,7 +525,7 @@
         if (row) selectOption(row, e.shiftKey || e.metaKey || e.ctrlKey, e.repeat);
         break;
       }
-      // Escape is handled by use:dialog (focus-trap + onclose).
+      // Escape is handled by `dialog` (focus-trap + onclose).
     }
   }
 
@@ -587,13 +588,12 @@
   }}
 >
   <div
-    class="card"
-    class:swiping={cardX > 0}
+    class={["card", { swiping: cardX > 0 }]}
     style:transform={cardX > 0 ? `translateX(${cardX}px)` : undefined}
     role="dialog"
     aria-modal="true"
     aria-label={m.commandbar_title()}
-    use:dialog={{ onclose }}
+    {@attach fromAction(dialog, () => ({ onclose }))}
     {@attach phone.current ? cardSwipe : undefined}
   >
     <div class="chead">
@@ -634,9 +634,13 @@
         {#each g.rows as row (stableKey(row))}
           <li
             id={`cb-opt-${row.oid}`}
-            class="cb-row"
-            class:kbd-active={row.oid === activeIdx}
-            class:armed={row.kind === "command" && row.id === armedId}
+            class={[
+              "cb-row",
+              {
+                "kbd-active": row.oid === activeIdx,
+                armed: row.kind === "command" && row.id === armedId,
+              },
+            ]}
             role="option"
             aria-selected={row.oid === activeIdx}
             aria-keyshortcuts={row.oid < 10 ? `Alt+${HINT_LABELS[row.oid]}` : undefined}
@@ -652,13 +656,13 @@
               // Android fires a native contextmenu on a long-press; the long-press pins instead.
               if (coarse.current) e.preventDefault();
             }}
-            use:longPress={{
+            {@attach fromAction(longPress, () => ({
               onTrigger: () => {
                 swallowTap = true;
                 togglePin(row);
                 return true; // suppress the trailing tap so the row doesn't also open
               },
-            }}
+            }))}
             onkeydown={(e) => {
               // Clicking a tabindex="-1" row focuses it, so keys can land HERE rather than on the
               // input's onKey. armGate now pulls focus back on arm, so the armed row's next key
@@ -770,7 +774,7 @@
 
     <!-- Live region so screen readers hear an empty result set; .filled gives it a
          footprint only when shown (mirrors RepoSelect's .rs-empty). -->
-    <div class="cb-empty" class:filled={options.length === 0} role="status" aria-live="polite">
+    <div class={["cb-empty", { filled: options.length === 0 }]} role="status" aria-live="polite">
       {options.length === 0 ? m.commandbar_no_matches() : ""}
     </div>
 

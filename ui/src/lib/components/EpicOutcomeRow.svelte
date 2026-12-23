@@ -87,7 +87,7 @@
     />
   </svg>{/snippet}
 
-<div class="row" class:closed={!succeeded} role="region" aria-label={epic.parentTitle}>
+<div class={["row", { closed: !succeeded }]} role="region" aria-label={epic.parentTitle}>
   <button
     type="button"
     class="row-head"
@@ -98,13 +98,13 @@
     onclick={() => (open = !open)}
   >
     <span class="identity">
-      <span class="chev" class:collapsed={!open} aria-hidden="true">▾</span><span class="num">
+      <span class={["chev", { collapsed: !open }]} aria-hidden="true">▾</span><span class="num">
         {m.integrated_epics_identity({ number })}
       </span><span class="repo" title={repoName}>{repoName}</span>{#if succeeded}<span class="ago">
           {m.succeeded_epics_ago({ ago: formatAgo(nowMs - at) })}
         </span>{/if}
     </span>
-    <span class="epic-title" class:expanded={open}>{epic.parentTitle}</span>
+    <span class={["epic-title", { expanded: open }]}>{epic.parentTitle}</span>
   </button>
 
   <div class="status">

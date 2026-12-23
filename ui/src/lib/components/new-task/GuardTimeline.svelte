@@ -64,7 +64,7 @@
     onclick={() => (expanded = !expanded)}
   >
     <span class="gtl-head-text">{msg(timeline.headerKey)}</span>
-    <span class="gtl-chev" class:open={expanded} aria-hidden="true">▾</span>
+    <span class={["gtl-chev", { open: expanded }]} aria-hidden="true">▾</span>
   </button>
 
   {#if expanded}

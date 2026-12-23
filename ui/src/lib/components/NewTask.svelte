@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { flushSync, onMount, tick, untrack } from "svelte";
   import { usesPromptFile } from "../../../../shared/prompt-delivery";
@@ -1846,7 +1847,7 @@
   }
 
   // Mobile sources sheet (issues + commands). Closing the sheet and moving focus race:
-  // `MobileEngineSheet`'s use:dialog restores focus to the opener on destroy, so a pick
+  // `MobileEngineSheet`'s `dialog` restores focus to the opener on destroy, so a pick
   // that seeds the prompt must close the sheet FIRST, await the destroy, THEN focus the
   // prompt — otherwise the restore wins and the Android keyboard stays down mid-compose.
   async function closeSheetFocusPrompt() {
@@ -1857,7 +1858,7 @@
     promptInput?.setSelectionRange(prompt.length, prompt.length);
   }
   // An issue pick (pickIssue) deliberately does NOT steal focus — same as the desktop
-  // rail — so just close the sheet and let use:dialog restore focus to the trigger
+  // rail — so just close the sheet and let `dialog` restore focus to the trigger
   // button, leaving the keyboard down.
   function closeSheetKeepFocus() {
     activeSheet = null;
@@ -2049,7 +2050,7 @@
       // and put the caret straight back in the prompt. Synchronous throughout —
       // a soft keyboard only rises for a focus() inside the activating tap's own call
       // stack (same constraint as openRepoPicker), so flushSync, never `await tick()`.
-      // Order is load-bearing: the flush runs the sheet's use:dialog destroy, which
+      // Order is load-bearing: the flush runs the sheet's `dialog` destroy, which
       // restores focus to the opener — we must take it back AFTER, or that restore wins.
       activeSheet = null;
       flushSync();
@@ -2083,7 +2084,7 @@
    *  synchronous call stack. flushSync drains the pending effects in-stack, so
    *  RepoSelect's `open && filterInput` effect focuses the filter before this handler
    *  returns. Never reintroduce an async hop here — it silently costs the keyboard.
-   *  (The sheet's use:dialog focus microtask runs afterwards but no-ops: its guard sees
+   *  (The sheet's `dialog` focus microtask runs afterwards but no-ops: its guard sees
    *  focus already inside the sheet.) */
   function openRepoPicker() {
     if (mobile) {
@@ -2536,14 +2537,12 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
   <form
     bind:this={cardEl}
-    class="card bracket"
-    class:dragging
-    class:composing
+    class={["card bracket", { dragging, composing }]}
     role="dialog"
     aria-modal="true"
     aria-label={heading}
-    use:dialog={{ onclose: dismiss }}
-    use:pullToCommand={pullOptions}
+    {@attach fromAction(dialog, () => ({ onclose: dismiss }))}
+    {@attach fromAction(pullToCommand, () => pullOptions)}
     onsubmit={submit}
     onkeydown={onFormKeydown}
     ondragover={(e) => {
@@ -2559,7 +2558,9 @@
       <select
         class={cls}
         aria-label={m.newtask_runon_label()}
-        use:statusTip={tip ? { text: runOnExplanation(), wide: true, ...modeTip } : null}
+        {@attach fromAction(statusTip, () =>
+          tip ? { text: runOnExplanation(), wide: true, ...modeTip } : null,
+        )}
         value={pickedId ?? ""}
         onchange={(e) => (runOnId = e.currentTarget.value || null)}
       >
@@ -2651,7 +2652,7 @@
             </span>
             <!-- No gate readout in a mode that has no guards — see RunSettingsGroups. -->
             {#if !modeLocked}
-              <span class="es-gate" class:on={planGate}>
+              <span class={["es-gate", { on: planGate }]}>
                 {planGate ? m.newtask_gate_on() : m.newtask_gate_off()}
               </span>
             {/if}
@@ -2709,7 +2710,7 @@
         error = null;
       }}
     />
-    <div class="composer" class:hidden={confirmStep}>
+    <div class={["composer", { hidden: confirmStep }]}>
       <div class="cbody">
         {#if held}
           <!-- Dim only. No blur: this is not a blocking backdrop (pointer-events
@@ -2720,7 +2721,7 @@
         <div class="left">
           {#if !mobile}
             <!-- Context chips row: repo (existing RepoSelect, chip-styled) from branch. -->
-            <div class="ctx-row" use:coachTarget={"nt-repo"}>
+            <div class="ctx-row" {@attach fromAction(coachTarget, () => "nt-repo")}>
               <div class="repo-chip">
                 <RepoSelect
                   bind:this={repoSelect}
@@ -2968,9 +2969,8 @@
                        the clock) rather than merely disabled. -->
                   <button
                     type="button"
-                    class="tool-btn"
-                    class:shaping={shapeStatus === "running"}
-                    use:coachTarget={"nt-shape"}
+                    class={["tool-btn", { shaping: shapeStatus === "running" }]}
+                    {@attach fromAction(coachTarget, () => "nt-shape")}
                     aria-label={m.newtask_shape_aria()}
                     aria-busy={shapeStatus === "running"}
                     title={m.newtask_shape_hint()}
@@ -3006,7 +3006,7 @@
                   <button
                     type="button"
                     class="tool-btn"
-                    use:coachTarget={"nt-epic-next"}
+                    {@attach fromAction(coachTarget, () => "nt-epic-next")}
                     aria-label={m.newtask_epic_next_aria()}
                     title={m.newtask_epic_next_hint()}
                     onclick={() => appendPromptText(epicNextPrompt)}
@@ -3142,7 +3142,10 @@
           {:else if showCoachHint}
             <p class="coach-hint" role="status">
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-              <span tabindex="0" use:statusTip={{ text: coachTip, still: true }}>
+              <span
+                tabindex="0"
+                {@attach fromAction(statusTip, () => ({ text: coachTip, still: true }))}
+              >
                 {m.newtask_coach_hint()}
               </span>
             </p>
@@ -3205,7 +3208,7 @@
                 {agentProvider === "codex" ? m.agent_provider_codex() : m.agent_provider_claude()}
                 · {modelSummary}{#if !modeLocked}
                   ·
-                  <span class="es-gate" class:on={planGate}>
+                  <span class={["es-gate", { on: planGate }]}>
                     {planGate ? m.newtask_gate_on() : m.newtask_gate_off()}
                   </span>
                 {/if}
@@ -3520,9 +3523,10 @@
           </div>
         {:else}
           <button
-            class="run"
-            class:run-early={startsEarly === "pending"}
-            class:run-anyway={startsEarly === "unclear"}
+            class={[
+              "run",
+              { "run-early": startsEarly === "pending", "run-anyway": startsEarly === "unclear" },
+            ]}
             type="submit"
             aria-keyshortcuts={shortcutAttr("submit")}
             disabled={!readiness.canSubmit}
@@ -3730,8 +3734,7 @@
   <div class="seg-row" role="group" aria-label={m.newtask_group_mode()}>
     <button
       type="button"
-      class="seg-btn"
-      class:seg-active={mode === "code"}
+      class={["seg-btn", { "seg-active": mode === "code" }]}
       aria-pressed={mode === "code"}
       aria-keyshortcuts={shortcutAttr("mode-code")}
       onclick={() => setMode("code")}
@@ -3745,10 +3748,9 @@
     </button>
     <button
       type="button"
-      class="seg-btn"
-      class:seg-active={mode === "research"}
+      class={["seg-btn", { "seg-active": mode === "research" }]}
       aria-pressed={mode === "research"}
-      use:statusTip={{ text: researchModeExplanation(), ...modeTip }}
+      {@attach fromAction(statusTip, () => ({ text: researchModeExplanation(), ...modeTip }))}
       aria-keyshortcuts={shortcutAttr("mode-research")}
       onclick={() => setMode("research")}
     >
@@ -3761,10 +3763,9 @@
     </button>
     <button
       type="button"
-      class="seg-btn"
-      class:seg-active={mode === "epic"}
+      class={["seg-btn", { "seg-active": mode === "epic" }]}
       aria-pressed={mode === "epic"}
-      use:statusTip={{ text: epicModeExplanation(), ...modeTip }}
+      {@attach fromAction(statusTip, () => ({ text: epicModeExplanation(), ...modeTip }))}
       aria-keyshortcuts={shortcutAttr("mode-epic")}
       onclick={() => setMode("epic")}
     >
@@ -3777,10 +3778,9 @@
     </button>
     <button
       type="button"
-      class="seg-btn"
-      class:seg-active={mode === "plain"}
+      class={["seg-btn", { "seg-active": mode === "plain" }]}
       aria-pressed={mode === "plain"}
-      use:statusTip={{ text: plainModeExplanation(), ...modeTip }}
+      {@attach fromAction(statusTip, () => ({ text: plainModeExplanation(), ...modeTip }))}
       aria-keyshortcuts={shortcutAttr("mode-plain")}
       onclick={() => setMode("plain")}
     >
@@ -3793,10 +3793,9 @@
     </button>
     {#if bootstrapOffered || bootstrap}<button
         type="button"
-        class="seg-btn"
-        class:seg-active={mode === "bootstrap"}
+        class={["seg-btn", { "seg-active": mode === "bootstrap" }]}
         aria-pressed={mode === "bootstrap"}
-        use:statusTip={{ text: bootstrapModeExplanation(), ...modeTip }}
+        {@attach fromAction(statusTip, () => ({ text: bootstrapModeExplanation(), ...modeTip }))}
         aria-keyshortcuts={shortcutAttr("mode-bootstrap")}
         onclick={() => setMode("bootstrap")}
       >

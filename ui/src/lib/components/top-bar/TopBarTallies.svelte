@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { m } from "#lib/paraglide/messages.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import type { OriginCounts, SessionOrigin } from "#lib/session-origin.js";
@@ -84,8 +85,7 @@
     </button>
     <button
       type="button"
-      class="ctally"
-      class:active={statusFilter === "running"}
+      class={["ctally", { active: statusFilter === "running" }]}
       title={m.topbar_tally_filter_title({ status: m.topbar_working_label() })}
       aria-label={m.topbar_tally_status_aria({
         status: m.topbar_working_label(),
@@ -99,8 +99,7 @@
     <span class="csep">·</span>
     <button
       type="button"
-      class="ctally"
-      class:active={statusFilter === "idle"}
+      class={["ctally", { active: statusFilter === "idle" }]}
       title={m.topbar_tally_filter_title({ status: m.topbar_idle_label() })}
       aria-label={m.topbar_tally_status_aria({ status: m.topbar_idle_label(), count: idle })}
       aria-pressed={statusFilter === "idle"}
@@ -110,8 +109,7 @@
     </button>
     <button
       type="button"
-      class="ctally"
-      class:active={statusFilter === "blocked"}
+      class={["ctally", { active: statusFilter === "blocked" }]}
       title={m.topbar_tally_filter_title({ status: m.topbar_blocked_label() })}
       aria-label={m.topbar_tally_status_aria({
         status: m.topbar_blocked_label(),
@@ -124,8 +122,7 @@
     </button>
     <button
       type="button"
-      class="ctally"
-      class:active={statusFilter === "merge"}
+      class={["ctally", { active: statusFilter === "merge" }]}
       title={m.topbar_tally_filter_title({ status: m.topbar_merge_label() })}
       aria-label={m.topbar_tally_status_aria({
         status: m.topbar_merge_label(),
@@ -138,7 +135,7 @@
     </button>
   </div>
 {:else}
-  <div class="tallies" use:coachTarget={"tally-filter"}>
+  <div class="tallies" {@attach fromAction(coachTarget, () => "tally-filter")}>
     <!-- the total CLEARS an active status filter; without one it opens the origin popover
          (when offered), else it's a no-op and renders disabled (no hover/click affordance) -->
     <button
@@ -155,8 +152,7 @@
     </button>
     <button
       type="button"
-      class="tally"
-      class:active={statusFilter === "running"}
+      class={["tally", { active: statusFilter === "running" }]}
       title={m.topbar_tally_filter_title({ status: m.topbar_working_label() })}
       aria-pressed={statusFilter === "running"}
       onclick={() => clickStatus("running")}
@@ -169,8 +165,7 @@
     </button>
     <button
       type="button"
-      class="tally"
-      class:active={statusFilter === "idle"}
+      class={["tally", { active: statusFilter === "idle" }]}
       title={m.topbar_tally_filter_title({ status: m.topbar_idle_label() })}
       aria-pressed={statusFilter === "idle"}
       onclick={() => clickStatus("idle")}
@@ -179,8 +174,7 @@
     </button>
     <button
       type="button"
-      class="tally"
-      class:active={statusFilter === "blocked"}
+      class={["tally", { active: statusFilter === "blocked" }]}
       title={m.topbar_tally_filter_title({ status: m.topbar_blocked_label() })}
       aria-pressed={statusFilter === "blocked"}
       onclick={() => clickStatus("blocked")}
@@ -193,8 +187,7 @@
     </button>
     <button
       type="button"
-      class="tally"
-      class:active={statusFilter === "merge"}
+      class={["tally", { active: statusFilter === "merge" }]}
       title={m.topbar_tally_filter_title({ status: m.topbar_merge_label() })}
       aria-pressed={statusFilter === "merge"}
       onclick={() => clickStatus("merge")}

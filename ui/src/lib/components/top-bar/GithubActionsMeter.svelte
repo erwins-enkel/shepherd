@@ -45,8 +45,7 @@
       {/if}
       {#if bar.forecastToPct > spentTo}
         <span
-          class="forecast"
-          class:hot={tone === "warn"}
+          class={["forecast", { hot: tone === "warn" }]}
           style="left:{spentTo}%;width:{bar.forecastToPct - spentTo}%"
         ></span>
       {/if}

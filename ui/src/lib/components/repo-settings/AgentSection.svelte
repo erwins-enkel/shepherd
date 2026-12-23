@@ -381,8 +381,8 @@
       <!-- #4238: on-request ↔ auto. Codex sessions have no postgres_request tool, so auto is
            how they get a database. -->
       {#if repoConfig.postgresOn(repoPath)}
-        {@const autoOn = repoConfig.postgresAuto(repoPath)}
-        {@const rlsOn = repoConfig.postgresBypassRlsOn(repoPath)}
+        {const autoOn = $derived(repoConfig.postgresAuto(repoPath))}
+        {const rlsOn = $derived(repoConfig.postgresBypassRlsOn(repoPath))}
         <div class="rs-choice" data-field="postgresAuto">
           <label class={["rs-choice-opt", { on: autoOn }]}>
             <input

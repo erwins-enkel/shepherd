@@ -66,8 +66,7 @@
 </script>
 
 <div
-  class="ctrl-bar"
-  class:noscroll={!scroll}
+  class={["ctrl-bar", { noscroll: !scroll }]}
   role="toolbar"
   aria-label={m.controlbar_toolbar_aria()}
 >
@@ -76,9 +75,7 @@
       {#each group as k (k.seq)}
         <button
           type="button"
-          class="key"
-          class:escape={k.tone === "escape"}
-          class:danger={k.tone === "danger"}
+          class={["key", { escape: k.tone === "escape", danger: k.tone === "danger" }]}
           aria-label={k.aria}
           onpointerdown={down}
           onpointermove={move}

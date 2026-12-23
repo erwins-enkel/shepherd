@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import { lastingConstraints } from "#lib/lasting-constraints.svelte.js";
   import { toasts } from "#lib/toasts.svelte.js";
@@ -26,7 +27,7 @@
 </script>
 
 {#if rows.length}
-  <section class="lasting" use:coachTarget={"lasting-steers"}>
+  <section class="lasting" {@attach fromAction(coachTarget, () => "lasting-steers")}>
     <button
       type="button"
       class="head"

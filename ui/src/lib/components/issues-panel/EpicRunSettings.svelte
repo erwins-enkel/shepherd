@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import {
     AGENT_PROVIDERS,
     type AgentProvider,
@@ -125,7 +126,7 @@
 </script>
 
 <div class="run-settings" aria-label={m.epic_provider_settings_label()}>
-  <label class="mini-field" class:halts={halts.cli} data-field="cli">
+  <label class={["mini-field", { halts: halts.cli }]} data-field="cli">
     <span class="micro">{m.epic_provider_label()}</span>
     <select value={epicProvider ?? "inherit"} onchange={onProviderChange}>
       <option value="inherit">{m.epic_provider_inherit()}</option>
@@ -158,7 +159,7 @@
     </label>
   {/if}
 
-  <label class="mini-field" class:halts={halts.sandbox} data-field="sandbox">
+  <label class={["mini-field", { halts: halts.sandbox }]} data-field="sandbox">
     <span class="micro">{m.epic_sandbox_label()}</span>
     <select
       value={repoConfig.sandboxProfileFor(repoPath)}
@@ -176,7 +177,13 @@
 
   {#if machines.list.length > 0}
     <label class="mini-field" data-field="machine">
-      <span class="micro" use:statusTip={{ text: epicMachineExplanation(), placement: "top" }}>
+      <span
+        class="micro"
+        {@attach fromAction(statusTip, () => ({
+          text: epicMachineExplanation(),
+          placement: "top" as const,
+        }))}
+      >
         {m.epic_machine_label()}
       </span>
       <select value={epicMachine} aria-label={m.epic_machine_aria()} onchange={onMachineChange}>

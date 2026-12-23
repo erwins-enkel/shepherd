@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import { firstSafeHttpUrl } from "#lib/url.js";
   import type { Snippet } from "svelte";
   import { onMount, untrack } from "svelte";
@@ -427,8 +428,7 @@
     <div class="tabs">
       {#if allowIssues}
         <button
-          class="tab"
-          class:active={tab === "issues"}
+          class={["tab", { active: tab === "issues" }]}
           type="button"
           aria-keyshortcuts={tabShortcut}
           onclick={() => (tab = "issues")}
@@ -437,8 +437,7 @@
         </button>
       {/if}
       <button
-        class="tab"
-        class:active={tab === "commands"}
+        class={["tab", { active: tab === "commands" }]}
         type="button"
         aria-keyshortcuts={tabShortcut}
         onclick={() => (tab = "commands")}
@@ -480,12 +479,12 @@
                  sits on the enclosing button. -->
             <span
               class="row-text cmd-desc"
-              use:statusTip={{
+              {@attach fromAction(statusTip, () => ({
                 text: c.description,
                 still: true,
                 wide: true,
                 stopClickPropagation: false,
-              }}
+              }))}
             >
               {c.description}
             </span>
@@ -541,7 +540,9 @@
               class="issue-list-row issue-source-row row-epic"
               aria-disabled="true"
               title={m.promptsources_epic_hint()}
-              use:issueMenuTrigger={{ onopen: (x, y, node) => openMenu(i, false, x, y, node) }}
+              {@attach fromAction(issueMenuTrigger, () => ({
+                onopen: (x, y, node) => openMenu(i, false, x, y, node),
+              }))}
             >
               <span class="issue-list-number">#{i.number}</span>
               <span class="issue-list-title">{i.title}</span>
@@ -556,9 +557,9 @@
               onclick={() => onpickissue(i)}
               onkeydown={onListKeydown}
               aria-keyshortcuts={rowShortcut}
-              use:issueMenuTrigger={{
+              {@attach fromAction(issueMenuTrigger, () => ({
                 onopen: (x, y, node) => openMenu(i, onpicksteer != null, x, y, node),
-              }}
+              }))}
             >
               <span class="issue-list-number">#{i.number}</span>
               <span class="issue-list-title">{i.title}</span>

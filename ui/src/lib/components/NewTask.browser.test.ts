@@ -4649,7 +4649,7 @@ describe("NewTask mobile sources sheet", () => {
     render(NewTask, { props: { onsubmit: vi.fn(), initialRepoPath: "/repo" } });
     await expect.poll(() => srcBtn()).toBeTruthy();
 
-    // Issue pick: focus is NOT stolen — use:dialog restores it to the trigger button.
+    // Issue pick: focus is NOT stolen — `dialog` restores it to the trigger button.
     // Focus the trigger first (a real tap focuses it; a synthetic click does not).
     srcBtn()!.focus();
     srcBtn()!.click();

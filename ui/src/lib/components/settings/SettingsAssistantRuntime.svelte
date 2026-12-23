@@ -179,12 +179,16 @@
 <!-- Model + effort menus of one provider: the preferred one under the provider select, the
      fallback one (labelled as such) under the automatic-fallback toggle. -->
 {#snippet providerRows(provider: AgentProvider, fallback: boolean)}
-  {@const modelTitle = fallback
-    ? m.settings_assistant_runtime_fallback_model({ provider: name(provider) })
-    : m.settings_assistant_runtime_model({ provider: name(provider) })}
-  {@const effortTitle = fallback
-    ? m.settings_assistant_runtime_fallback_effort({ provider: name(provider) })
-    : m.settings_assistant_runtime_effort({ provider: name(provider) })}
+  {const modelTitle = $derived(
+    fallback
+      ? m.settings_assistant_runtime_fallback_model({ provider: name(provider) })
+      : m.settings_assistant_runtime_model({ provider: name(provider) }),
+  )}
+  {const effortTitle = $derived(
+    fallback
+      ? m.settings_assistant_runtime_fallback_effort({ provider: name(provider) })
+      : m.settings_assistant_runtime_effort({ provider: name(provider) }),
+  )}
   <SettingRow title={modelTitle} {query}>
     {#snippet control()}
       <span class="set-select">

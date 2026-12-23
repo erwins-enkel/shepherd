@@ -77,7 +77,7 @@
   </div>
 {/if}
 {#if ghPermissionRequest}
-  {@const request = ghPermissionRequest}
+  {const request = $derived(ghPermissionRequest)}
   <div class="ac-notice prc" role="alert">
     <div class="prc-text">
       <p class="prc-title">{m.gh_request_banner_title({ permission: request.permission })}</p>

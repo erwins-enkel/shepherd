@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import { tick } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -265,7 +266,7 @@
     aria-keyshortcuts={shortcut}
   >
     {#if selected}
-      {@const identity = repoIdentity(selected)}
+      {const identity = $derived(repoIdentity(selected))}
       <span class="rs-emoji" aria-hidden="true">{projectIcons.iconFor(selected.path) ?? "▣"}</span>
       <b class="rs-name">{identity.name}</b>
       <span class="rs-path dim">{selected.display}</span>
@@ -274,7 +275,7 @@
       <span class="placeholder">{m.reposelect_placeholder()}</span>
     {/if}
     {#if keycap}{@render keycap()}{:else}
-      <span class="chevron" class:open>{open ? "▲" : "▼"}</span>
+      <span class={["chevron", { open }]}>{open ? "▲" : "▼"}</span>
     {/if}
   </button>
 
@@ -310,8 +311,8 @@
           {#if !row.pinned && recents.length > 0 && i === recents.length}
             <li class="rs-group-sep" role="presentation"></li>
           {/if}
-          {@const r = row.repo}
-          {@const identity = repoIdentity(r)}
+          {const r = $derived(row.repo)}
+          {const identity = $derived(repoIdentity(r))}
           <!-- onpointerdown preventDefault: the row is focusable (tabindex="-1"), so a
                tap would focus it and blur `.rs-filter` BEFORE `click` reaches pick() —
                on a phone that retracts the soft keyboard and re-inflates the visual
@@ -322,10 +323,10 @@
                nested emoji/sync buttons, which act on click and need no focus. -->
           <li
             id={`rs-opt-${i}`}
-            class="rs-row"
-            class:active={r.path === value}
-            class:kbd-active={i === activeIdx}
-            class:recent={row.pinned}
+            class={[
+              "rs-row",
+              { active: r.path === value, "kbd-active": i === activeIdx, recent: row.pinned },
+            ]}
             role="option"
             aria-selected={i === activeIdx}
             tabindex="-1"
@@ -352,7 +353,7 @@
             <span class="rs-path dim">{r.display}</span>
             {#if identity.owner}<span class="rs-owner">{identity.owner}</span>{/if}
             {#if row.pinned}
-              {@const label = recentAgentsLabel(r.recentAgentCount ?? 0)}
+              {const label = $derived(recentAgentsLabel(r.recentAgentCount ?? 0))}
               <span class="rs-count" title={label} aria-label={label}>
                 {r.recentAgentCount}
               </span>
@@ -380,7 +381,7 @@
            listbox so that owns only role=option rows; only the text toggles
            (reliable announce), and the .filled padding keeps the empty state at
            zero visual footprint. -->
-      <div class="rs-empty" class:filled={shown.length === 0} role="status" aria-live="polite">
+      <div class={["rs-empty", { filled: shown.length === 0 }]} role="status" aria-live="polite">
         {shown.length === 0 ? m.reposelect_no_matches() : ""}
       </div>
       {#if onclone}
@@ -401,7 +402,7 @@
         <button
           type="button"
           class="rs-clone-row"
-          use:coachTarget={"fork-row"}
+          {@attach fromAction(coachTarget, () => "fork-row")}
           onclick={() => {
             open = false;
             filter = "";
@@ -416,7 +417,7 @@
         <button
           type="button"
           class="rs-clone-row"
-          use:coachTarget={"newproject-row"}
+          {@attach fromAction(coachTarget, () => "newproject-row")}
           onclick={() => {
             open = false;
             filter = "";

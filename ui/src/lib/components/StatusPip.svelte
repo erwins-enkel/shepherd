@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { SessionStatus } from "#lib/types.js";
   import { STATUS_COLOR, statusLabel } from "#lib/format.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -38,7 +39,7 @@
     role="img"
     aria-label={tip ? tipText : label}
     title={tip ? undefined : label}
-    use:statusTip={tipParam}
+    {@attach fromAction(statusTip, () => tipParam)}
   ></span>
 {:else if ready}
   <!-- ready ✓: aria-hidden by default (the READY badge carries the label); in tip
@@ -49,7 +50,7 @@
     aria-hidden={tip ? undefined : true}
     role={tip ? "img" : undefined}
     aria-label={tip ? tipText : undefined}
-    use:statusTip={tipParam}
+    {@attach fromAction(statusTip, () => tipParam)}
   >
     ✓
   </span>
@@ -63,20 +64,18 @@
     role="img"
     aria-label={tip ? tipText : label}
     title={tip ? undefined : label}
-    use:statusTip={tipParam}
+    {@attach fromAction(statusTip, () => tipParam)}
   >
     !
   </span>
 {:else}
   <span
-    class="pip"
-    class:pulse={status === "running"}
-    class:hollow
+    class={["pip", { pulse: status === "running", hollow }]}
     style="--c:{color}"
     role="img"
     aria-label={tip ? tipText : label}
     title={tip ? undefined : label}
-    use:statusTip={tipParam}
+    {@attach fromAction(statusTip, () => tipParam)}
   ></span>
 {/if}
 

@@ -102,7 +102,7 @@
         {m.drain_claims_load_failed()}
       </p>{/if}
     {#each rows as { repoPath, claim } (`${repoPath}:${claim.number}`)}
-      <div class="claim" class:target-claim={claim.number === claimTarget?.issue} tabindex="-1">
+      <div class={["claim", { "target-claim": claim.number === claimTarget?.issue }]} tabindex="-1">
         <span class="repo">{basename(repoPath)}</span>
         <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external forge URL -->
         <a href={firstSafeHttpUrl(claim.url) ?? undefined} target="_blank" rel="noreferrer">

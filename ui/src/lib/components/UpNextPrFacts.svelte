@@ -49,7 +49,7 @@
 <dl class="unpr-facts">
   <div class="unpr-fact">
     <dt>{m.upnext_pr_fact_mergeability()}</dt>
-    <dd class:unpr-bad={conflict}>{mergeability}</dd>
+    <dd class={{ "unpr-bad": conflict }}>{mergeability}</dd>
   </div>
   <div class="unpr-fact">
     <dt>{m.upnext_pr_fact_ci()}</dt>

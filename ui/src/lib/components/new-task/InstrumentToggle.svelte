@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from "svelte/attachments";
   import type { Snippet } from "svelte";
   import GlossaryText from "#lib/components/GlossaryText.svelte";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
@@ -53,8 +54,8 @@
     disabled={disabled || loading}
     onclick={() => onchange(!checked)}
   ></button>
-  <span class="visual" class:dim={disabled || loading}>
-    <span class="track" class:on={checked} aria-hidden="true">
+  <span class={["visual", { dim: disabled || loading }]}>
+    <span class={["track", { on: checked }]} aria-hidden="true">
       <span class="knob"></span>
     </span>
     <span class="label" id="{uid}-label"><GlossaryText text={labelMarkup} /></span>
@@ -63,7 +64,10 @@
     {:else if loading}
       <span class="status loading">{m.common_loading()}</span>
     {:else}
-      <span class="status" class:on={checked} use:statusTip={{ text: defaultTip, still: true }}>
+      <span
+        class={["status", { on: checked }]}
+        {@attach fromAction(statusTip, () => ({ text: defaultTip, still: true }))}
+      >
         {checked ? m.newtask_toggle_on() : m.newtask_toggle_off()}
       </span>
     {/if}

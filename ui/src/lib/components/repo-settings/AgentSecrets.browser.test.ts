@@ -89,7 +89,7 @@ describe("AgentSecrets", () => {
     await nameInput().fill("MY_TOKEN");
     await page.elementLocator(valueInput()).fill(SECRET_VALUE);
     expect(valueInput().type).toBe("password");
-    expect(valueInput().autocomplete).toBe("off");
+    expect(valueInput().autocomplete).toBe("new-password");
     await addSave().click();
 
     expect(mockPut).toHaveBeenCalledWith(REPO, "MY_TOKEN", SECRET_VALUE);
@@ -142,6 +142,19 @@ describe("AgentSecrets", () => {
     expect(mockPut).toHaveBeenCalledWith(REPO, "NPM_TOKEN", SECRET_VALUE);
     await expect.element(input).not.toBeInTheDocument();
     expect(domHoldsValue()).toBe(false);
+  });
+
+  it("opts every input out of password managers", async () => {
+    render(AgentSecrets, { repoPath: REPO });
+    await page
+      .getByRole("button", { name: m.automation_secrets_replace_name({ name: "NPM_TOKEN" }) })
+      .click();
+    const replace = page.getByLabelText(m.automation_secrets_replace_value({ name: "NPM_TOKEN" }));
+    await expect.element(replace).toHaveAttribute("data-1p-ignore");
+    await expect.element(replace).toHaveAttribute("autocomplete", "new-password");
+    await expect.element(nameInput()).toHaveAttribute("data-1p-ignore");
+    await expect.element(nameInput()).toHaveAttribute("autocomplete", "off");
+    expect(valueInput().hasAttribute("data-1p-ignore")).toBe(true);
   });
 
   it("deletes only after the inline confirm; Cancel writes nothing", async () => {

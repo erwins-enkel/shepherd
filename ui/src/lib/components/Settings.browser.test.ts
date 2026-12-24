@@ -807,6 +807,12 @@ describe("Settings default coding environment", () => {
 });
 
 describe("Settings api-key verify", () => {
+  it("opts the key field out of password managers", async () => {
+    await mountClaudeApiKeySettings();
+    await expect.element(keyInput()).toHaveAttribute("data-1p-ignore");
+    await expect.element(keyInput()).toHaveAttribute("autocomplete", "new-password");
+  });
+
   it("verify → OK renders the verified line", async () => {
     mockVerify.mockResolvedValue({ ok: true });
     await mountClaudeApiKeySettings();

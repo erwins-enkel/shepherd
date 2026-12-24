@@ -6,6 +6,7 @@
   import SettingsGroup from "./SettingsGroup.svelte";
   import "./settings-controls.css";
   import { m } from "#lib/paraglide/messages.js";
+  import { noAutofill } from "#lib/plugin-ui/autofill.js";
 
   // Settings → Decision model → Advanced (#3071): model, API address and time budget. Each saves on
   // change and comes back from the server as the new status; a field the environment sets is
@@ -28,6 +29,9 @@
   } = $props();
 
   type Field = "model" | "baseUrl" | "timeoutMs";
+
+  const baseUrlGuard = noAutofill();
+  const baseUrlKeyGuard = noAutofill();
 
   let modelDraft = $state("");
   let baseUrlDraft = $state("");
@@ -159,6 +163,7 @@
   >
     {#snippet control()}
       <input
+        {...baseUrlGuard}
         class="set-txt"
         type="url"
         spellcheck="false"
@@ -178,9 +183,10 @@
       {:else if baseUrlNeedsKey}
         <form class="dm-rekey" onsubmit={saveBaseUrlWithKey}>
           <input
+            {...baseUrlKeyGuard}
             class="set-txt"
             type="password"
-            autocomplete="off"
+            autocomplete="new-password"
             spellcheck="false"
             placeholder={m.settings_dm_key_placeholder()}
             aria-label={m.settings_dm_base_url_key_label()}

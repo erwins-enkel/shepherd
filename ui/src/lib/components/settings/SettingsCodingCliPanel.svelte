@@ -52,6 +52,7 @@
   import "./settings-controls.css";
   import { toasts } from "#lib/toasts.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
+  import { noAutofill } from "#lib/plugin-ui/autofill.js";
 
   // The Coding CLI section: GLOBAL DEFAULTS as aligned label/control rows, then
   // DEFAULT PER ENGINE — one always-visible card per CLI (model, effort, auth) —
@@ -132,6 +133,7 @@
   let authModeSaved = "subscription";
   let authBusy = $state(false);
   let hasApiKey = $state(false);
+  const apiKeyGuard = noAutofill();
   let apiKeyInput = $state("");
   let verifyState = $state<"idle" | "verifying" | "ok" | "failed">("idle");
   let verifyMsg = $state("");
@@ -895,13 +897,14 @@
         {/if}
         <div class="key-entry">
           <input
+            {...apiKeyGuard}
             type="password"
             class="key-input"
             bind:value={apiKeyInput}
             disabled={authBusy}
             placeholder={m.settings_auth_key_placeholder()}
             aria-label={m.settings_auth_key_label()}
-            autocomplete="off"
+            autocomplete="new-password"
           />
           <button
             type="button"

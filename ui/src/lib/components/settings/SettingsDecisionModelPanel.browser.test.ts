@@ -105,6 +105,12 @@ describe("SettingsDecisionModelPanel — the key", () => {
     expect(document.body.innerHTML).not.toContain(KEY);
   });
 
+  it("opts the key field out of password managers", async () => {
+    render(Panel, { payload: payload() });
+    await expect.element(keyInput()).toHaveAttribute("data-1p-ignore");
+    await expect.element(keyInput()).toHaveAttribute("autocomplete", "new-password");
+  });
+
   it("explains a rejected key, keeps nothing, and clears the field", async () => {
     vi.mocked(putJudgeConnection).mockResolvedValue({
       error: "key_rejected",
@@ -173,13 +179,14 @@ describe("SettingsDecisionModelPanel — dependencies", () => {
     vi.mocked(getJudgeConnection).mockResolvedValue(stored());
     render(Panel, { payload: payload({ judgeHasKey: true }) });
     await userEvent.click(page.getByRole("button", { name: m.settings_dm_group_advanced() }));
-    await userEvent.fill(
-      page.getByRole("textbox", { name: m.settings_dm_base_url_title() }),
-      "https://judge.example",
-    );
-    await expect
-      .element(page.getByLabelText(m.settings_dm_base_url_key_label(), { exact: true }))
-      .toBeInTheDocument();
+    const baseUrl = page.getByRole("textbox", { name: m.settings_dm_base_url_title() });
+    await userEvent.fill(baseUrl, "https://judge.example");
+    const key = page.getByLabelText(m.settings_dm_base_url_key_label(), { exact: true });
+    await expect.element(key).toBeInTheDocument();
+    // Neither half of the address + key pair is a login for a password manager to fill.
+    await expect.element(baseUrl).toHaveAttribute("data-1p-ignore");
+    await expect.element(key).toHaveAttribute("data-1p-ignore");
+    await expect.element(key).toHaveAttribute("autocomplete", "new-password");
     expect(putJudgeConnection).not.toHaveBeenCalled();
   });
 });

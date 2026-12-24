@@ -4,6 +4,7 @@
   import type { RemoteInstance } from "#lib/types.js";
   import { connectErrorMessage } from "#lib/machines.js";
   import { m } from "#lib/paraglide/messages.js";
+  import { noAutofill } from "#lib/plugin-ui/autofill.js";
 
   // Connect another Shepherd as a machine (#2759). The server checks the target before it stores
   // anything, so a refusal names what to fix. The token lives in this form only until it is sent;
@@ -19,6 +20,11 @@
     /** The name to start from: "Connect <name> here" for a Shepherd that mirrors this one (#3056). */
     name?: string;
   } = $props();
+
+  // An address box above a masked token reads as a login to password managers.
+  const urlGuard = noAutofill();
+  const tokenGuard = noAutofill();
+  const labelGuard = noAutofill();
 
   let urlInput = $state<HTMLInputElement>();
   let url = $state("");
@@ -62,6 +68,7 @@
   <label class="mch-fld">
     <span class="mch-lbl">{m.settings_machines_url_label()}</span>
     <input
+      {...urlGuard}
       class="pui-input"
       type="url"
       bind:this={urlInput}
@@ -75,18 +82,27 @@
   <label class="mch-fld">
     <span class="mch-lbl">{m.settings_machines_token_label()}</span>
     <input
+      {...tokenGuard}
       class="pui-input"
       type="password"
       bind:value={token}
       required
-      autocomplete="off"
+      autocomplete="new-password"
       spellcheck="false"
       disabled={connecting}
     />
   </label>
   <label class="mch-fld">
     <span class="mch-lbl">{m.settings_machines_label_label()}</span>
-    <input class="pui-input" type="text" bind:value={label} maxlength="64" disabled={connecting} />
+    <input
+      {...labelGuard}
+      class="pui-input"
+      type="text"
+      autocomplete="off"
+      bind:value={label}
+      maxlength="64"
+      disabled={connecting}
+    />
   </label>
   <button
     type="submit"

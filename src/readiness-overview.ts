@@ -19,6 +19,13 @@ import {
   type OverviewCheck,
   type TieredCheck,
 } from "./readiness-overview-core";
+import {
+  isStaleSource,
+  resolveScanSources,
+  withSourceFiles,
+  type RefreshOptions,
+  type ScanSource,
+} from "./readiness-source";
 import type { RepoConfig } from "./store";
 import { isTrustedAssociation } from "./untrusted";
 
@@ -50,6 +57,8 @@ export interface OverviewDeps {
     | "autoLabel"
   >;
   resolveForge: (dir: string) => GitForge | null;
+  /** How the repos are refreshed before scanning; for tests. */
+  refresh?: RefreshOptions;
 }
 
 interface RepoRef {
@@ -59,6 +68,8 @@ interface RepoRef {
 
 export interface ScoredRepo extends RepoRef {
   status: "scored";
+  /** What was scored. */
+  source: ScanSource;
   score: number;
   /** The score without the currently new checks. */
   before: number;
@@ -74,7 +85,7 @@ export interface ScoredRepo extends RepoRef {
 export type OverviewRepo =
   | ScoredRepo
   /** No supported stack, so there is nothing to score. */
-  | (RepoRef & { status: "not_scored" })
+  | (RepoRef & { status: "not_scored"; source: ScanSource })
   | (RepoRef & { status: "failed" });
 
 export interface ReadinessOverview {
@@ -91,26 +102,40 @@ function filingForge(forge: GitForge | null): GitForge | null {
   return forge?.createIssue && !forge.isFork && !forge.isLightweight ? forge : null;
 }
 
-/** Scan one repo. Throws when its directory can't be read: the analyzer would call that "no
- *  supported stack". */
-async function scanTiered(dir: string, deps: OverviewDeps) {
-  await readdir(dir);
-  const scan = await scanReadiness(dir, deps.repoConfig(dir));
+/** What to scan of each repo, refreshed from its remote; null where that failed. */
+function sourcesOf(repos: OverviewRepoInput[], deps: OverviewDeps): Promise<(ScanSource | null)[]> {
+  return resolveScanSources(
+    repos.map(({ dir }) => ({ dir, forge: deps.resolveForge(dir) })),
+    deps.refresh,
+  );
+}
+
+/** Scan one repo as `source` has it. Throws when its files can't be read: the analyzer would call
+ *  that "no supported stack". */
+async function scanTiered(dir: string, source: ScanSource, deps: OverviewDeps) {
+  if (source.kind === "checkout") await readdir(dir);
+  const scan = await withSourceFiles(dir, source, (files) =>
+    scanReadiness(dir, deps.repoConfig(dir), files),
+  );
   return { scan, checks: tierChecks(scan.report.checks, scan.since, deps.version) };
 }
 
 async function overviewRepo(
   repo: OverviewRepoInput,
+  source: ScanSource | null,
   deps: OverviewDeps,
 ): Promise<{ row: OverviewRepo; checks: TieredCheck[] }> {
   const ref = { path: repo.path, name: repo.name };
+  if (!source) return { row: { ...ref, status: "failed" }, checks: [] }; // already logged
   try {
-    const { scan, checks } = await scanTiered(repo.dir, deps);
-    if (!scan.report.applicable) return { row: { ...ref, status: "not_scored" }, checks: [] };
+    const { scan, checks } = await scanTiered(repo.dir, source, deps);
+    if (!scan.report.applicable)
+      return { row: { ...ref, status: "not_scored", source }, checks: [] };
     const cfg = deps.repoConfig(repo.dir);
     const row: ScoredRepo = {
       ...ref,
       status: "scored",
+      source,
       score: scan.report.score,
       before: beforeScore(checks),
       missing: missingByTier(checks),
@@ -130,7 +155,12 @@ export async function readinessOverview(
   repos: OverviewRepoInput[],
   deps: OverviewDeps,
 ): Promise<ReadinessOverview> {
-  const scans = await mapBounded(repos, SCAN_CONCURRENCY, (r) => overviewRepo(r, deps));
+  const sources = await sourcesOf(repos, deps);
+  const scans = await mapBounded(
+    repos.map((repo, i) => ({ repo, source: sources[i] ?? null })),
+    SCAN_CONCURRENCY,
+    ({ repo, source }) => overviewRepo(repo, source, deps),
+  );
   const checks = aggregateChecks(
     scans.map((s) => s.checks),
     deps.version,
@@ -260,16 +290,19 @@ async function addLabel(forge: GitForge, issue: number, label: string): Promise<
   }
 }
 
-/** Re-scan, look for open issues, file what neither the repo nor an open issue covers. */
+/** Re-scan, look for open issues, file what neither the repo nor an open issue covers. Refuses a
+ *  source that may lack merged work: it could ask for checks the repo already has. */
 async function fileForRepo(
   repo: OverviewRepoInput,
   forge: GitForge,
+  source: ScanSource | null,
   check: GuardrailId | null,
   deps: OverviewDeps,
 ): Promise<Outcome> {
+  if (!source || isStaleSource(source)) return failed("scan_failed", repo.path);
   let scanned: Awaited<ReturnType<typeof scanTiered>>;
   try {
-    scanned = await scanTiered(repo.dir, deps);
+    scanned = await scanTiered(repo.dir, source, deps);
   } catch (e) {
     return failed("scan_failed", repo.path, e);
   }
@@ -316,11 +349,17 @@ export async function fileReadinessIssues(
   check: GuardrailId | null,
   deps: OverviewDeps,
 ): Promise<FileResult[]> {
-  return mapBounded(repos, FORGE_CONCURRENCY, async (repo) => {
-    const forge = filingForge(deps.resolveForge(repo.dir));
+  const targets = repos.map((repo) => ({ repo, forge: filingForge(deps.resolveForge(repo.dir)) }));
+  // Every repo is refreshed before the first one files, so slow forge calls can't use up the time
+  // another repo's refresh has.
+  const fileable = targets.flatMap(({ repo, forge }) => (forge ? [repo] : []));
+  const sources = await sourcesOf(fileable, deps);
+  const sourceOf = new Map(fileable.map((repo, i) => [repo, sources[i] ?? null]));
+  return mapBounded(targets, FORGE_CONCURRENCY, async ({ repo, forge }) => {
     if (!forge) return { path: repo.path, status: "no_forge" };
     const key = forge.slug ? `${forge.kind} ${forge.slug.toLowerCase()}` : repo.dir;
-    const outcome = await serialized(key, () => fileForRepo(repo, forge, check, deps));
+    const source = sourceOf.get(repo) ?? null;
+    const outcome = await serialized(key, () => fileForRepo(repo, forge, source, check, deps));
     return { path: repo.path, ...outcome };
   });
 }

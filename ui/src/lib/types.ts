@@ -3775,7 +3775,20 @@ export interface GuardrailCheck {
 }
 /** Which stack the repo matched, or null when it matches no supported ecosystem. */
 export type Ecosystem = "js-ts" | "rust" | "swift" | "python";
+/** Which state of the repo a Readiness scan read. */
+export type ScanSource =
+  | {
+      kind: "remote";
+      branch: string;
+      sha: string;
+      /** False: the remote wasn't reached, `sha` is the last fetched state. */
+      refreshed: boolean;
+    }
+  /** The local files: a repo without a remote, or one whose default branch couldn't be read. */
+  | { kind: "checkout"; reason: "no_remote" | "unresolved" };
+
 export interface ReadinessReport {
+  source: ScanSource;
   /** False when the repo matches no supported ecosystem (no package.json, Cargo.toml, Package.swift or pyproject.toml within two levels) — the baseline is N/A. */
   applicable: boolean;
   /** The matched ecosystem, or null on the not-applicable path. */
@@ -3816,6 +3829,7 @@ export interface OverviewCheck {
 }
 export interface ScoredRepo {
   status: "scored";
+  source: ScanSource;
   path: string;
   name: string;
   score: number;
@@ -3829,7 +3843,9 @@ export interface ScoredRepo {
   canFile: boolean;
 }
 export type OverviewRepo =
-  ScoredRepo | { status: "not_scored" | "failed"; path: string; name: string };
+  | ScoredRepo
+  | { status: "not_scored"; path: string; name: string; source: ScanSource }
+  | { status: "failed"; path: string; name: string };
 export interface ReadinessOverview {
   version: string;
   newVersions: string[];

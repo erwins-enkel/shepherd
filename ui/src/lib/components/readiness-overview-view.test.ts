@@ -8,11 +8,13 @@ import {
   rowState,
   shownRepos,
   sortRepos,
+  staleRepos,
 } from "./readiness-overview-view";
 
 function repo(name: string, o: Partial<ScoredRepo> = {}): ScoredRepo {
   return {
     status: "scored",
+    source: { kind: "remote", branch: "main", sha: "396cdf8112233", refreshed: true },
     path: `/r/${name}`,
     name,
     score: 50,
@@ -113,4 +115,18 @@ describe("rowState", () => {
 
 it("splits a selection into started and waiting", () => {
   expect(drainSplit([onlyNew, behind, worst])).toEqual({ starts: 1, waits: 2 });
+});
+
+it("names the repos whose score may miss merged work, scored or not", () => {
+  const local = (reason: "no_remote" | "unresolved") => ({ kind: "checkout", reason }) as const;
+  const offline = { kind: "remote", branch: "main", sha: "a", refreshed: false } as const;
+  const repos: ReadinessOverview["repos"] = [
+    repo("fresh"),
+    repo("offline", { source: offline }),
+    repo("local", { source: local("no_remote") }),
+    { status: "not_scored", path: "/r/n", name: "unresolved", source: local("unresolved") },
+    { status: "failed", path: "/r/f", name: "failed" },
+  ];
+  const overview = { version: "1", newVersions: [], checks: [], repos };
+  expect(staleRepos(overview).map((r) => r.name)).toEqual(["offline", "unresolved"]);
 });

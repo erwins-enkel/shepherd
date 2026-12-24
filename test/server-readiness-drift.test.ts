@@ -1,5 +1,5 @@
-import { test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { test, expect, beforeEach, afterEach, spyOn } from "bun:test";
+import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeApp, type AppDeps } from "../src/server";
 import type { SessionStore } from "../src/store";
@@ -8,6 +8,7 @@ import type { EventHub } from "../src/events";
 import type { GitForge, Issue } from "../src/forge/types";
 import type { HouseStack, HouseStackResolution } from "../src/house-stack";
 import { config } from "../src/config";
+import { cloneWithOrigin } from "./readiness-harness-fixture";
 
 let tmpRoot: string;
 let repoDir: string;
@@ -138,4 +139,32 @@ test("GET on /story and POST on the read route are not routed", async () => {
   const app = makeApp(deps(null));
   expect((await app.fetch(new Request(url("/story")))).status).not.toBe(200);
   expect((await app.fetch(new Request(url(""), { method: "POST" }))).status).not.toBe(200);
+});
+
+test("an upgrade merged on the remote is no longer behind; an unreachable remote files no story", async () => {
+  const pkg = (v: string) => ({
+    "package.json": JSON.stringify({ devDependencies: { "@sveltejs/kit": v } }),
+  });
+  const { dir, merge, origin } = cloneWithOrigin(tmpRoot, "app", pkg("^2.70.0"));
+  const { forge } = fakeForge();
+  forge.defaultBranch = async () => "main";
+  const app = makeApp(deps(forge));
+  const state = async () =>
+    (await (await app.fetch(new Request(url("", dir)))).json()).rows[0].state as string;
+  expect(await state()).toBe("behind");
+
+  const quiet = [
+    spyOn(console, "warn").mockImplementation(() => {}),
+    spyOn(console, "error").mockImplementation(() => {}),
+  ];
+  renameSync(origin, `${origin}.off`);
+  const story = () => app.fetch(new Request(url("/story", dir), { method: "POST" }));
+  expect((await story()).status).toBe(502);
+  expect(await forge.listIssues()).toEqual([]);
+  for (const q of quiet) q.mockRestore();
+  renameSync(`${origin}.off`, origin);
+
+  merge(pkg("^3.0.0"));
+  expect(await state()).not.toBe("behind");
+  expect((await story()).status).toBe(409);
 });

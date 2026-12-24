@@ -19,6 +19,7 @@
   import ReadinessAgentConfigSection from "./ReadinessAgentConfigSection.svelte";
   import ReadinessDriftSection from "./ReadinessDriftSection.svelte";
   import ReadinessGreenfieldSection from "./ReadinessGreenfieldSection.svelte";
+  import ReadinessSourceNote from "./ReadinessSourceNote.svelte";
   import { repoBootstrap } from "#lib/repo-bootstrap.svelte.js";
 
   let {
@@ -256,6 +257,7 @@
           <div class="score-summary">
             {m.readiness_summary({ present: have.length, total: report.checks.length })}
           </div>
+          <ReadinessSourceNote source={report.source} />
         </div>
       </div>
 

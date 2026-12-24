@@ -5,13 +5,14 @@ import type {
   CheckTier,
   GuardrailId,
   OverviewCheck,
+  OverviewRepo,
   ReadinessFileFailure,
   ReadinessIssue,
   ReadinessOverview,
   RepoReadinessIssues,
   ScoredRepo,
 } from "#lib/types.js";
-import type { ScoreBand } from "./readiness-view";
+import { isStaleSource, type ScoreBand } from "./readiness-view";
 
 /** Disjoint: behind = misses a core check; core-done = misses only others; complete = nothing. */
 export type RepoGroup = "behind" | "core-done" | "complete";
@@ -166,6 +167,11 @@ export function drainSplit(repos: ScoredRepo[]): { starts: number; waits: number
 /** Repos whose open issues couldn't be read in full. */
 export function unknownIssueCount(repos: RepoReadinessIssues[]): number {
   return repos.filter((r) => r.state === "unknown").length;
+}
+
+/** Repos whose score may miss merged work, because their remote couldn't be read. */
+export function staleRepos(overview: ReadinessOverview): OverviewRepo[] {
+  return overview.repos.filter((r) => r.status !== "failed" && isStaleSource(r.source));
 }
 
 /** What the Repos dialog shows while no repo is open. */

@@ -4,11 +4,11 @@
  * files the upgrade story through the forge.
  */
 import { execGit } from "./safe-git";
-import { readdir, readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import type { GitForge } from "./forge/types";
 import type { HouseStack, HouseStackResolver } from "./house-stack";
 import { mapBounded } from "./map-bounded";
+import { diskFiles, readText, type RepoFiles } from "./repo-files";
 import { PRIORITY_LABEL } from "./drain-core";
 import {
   claudeMdPins,
@@ -50,27 +50,27 @@ export interface DriftDeps {
 }
 
 /** One directory's manifests (pushed onto `out`) and the subdirectories worth descending into. */
-async function scanDir(root: string, d: string, out: string[]): Promise<string[]> {
+async function scanDir(files: RepoFiles, d: string, out: string[]): Promise<string[]> {
   const subdirs: string[] = [];
-  // best-effort: unreadable dir ⇒ skipped in the manifest scan
-  for (const e of await readdir(d, { withFileTypes: true }).catch(() => [])) {
-    if (e.isFile() && MANIFESTS.has(e.name)) {
-      out.push(relative(root, join(d, e.name)));
-    } else if (e.isDirectory() && !e.name.startsWith(".") && !SKIP_DIRS.has(e.name)) {
-      subdirs.push(join(d, e.name));
+  for (const e of await files.list(d)) {
+    const rel = join(d, e.name);
+    if (e.isDir) {
+      if (!e.name.startsWith(".") && !SKIP_DIRS.has(e.name)) subdirs.push(rel);
+    } else if (MANIFESTS.has(e.name)) {
+      out.push(rel);
     }
   }
   return subdirs;
 }
 
-/** Manifest paths (relative to `dir`) at the root and up to {@link MAX_DEPTH} levels below. */
-async function findManifests(dir: string): Promise<string[]> {
+/** Manifest paths at the repo root and up to {@link MAX_DEPTH} levels below. */
+async function findManifests(files: RepoFiles): Promise<string[]> {
   const out: string[] = [];
-  let level = [dir];
+  let level = ["."];
   for (let depth = 0; depth <= MAX_DEPTH; depth++) {
     const next: string[] = [];
     for (const d of level) {
-      next.push(...(await scanDir(dir, d, out)));
+      next.push(...(await scanDir(files, d, out)));
       if (out.length >= MAX_MANIFESTS) return out.slice(0, MAX_MANIFESTS);
     }
     level = next;
@@ -78,12 +78,12 @@ async function findManifests(dir: string): Promise<string[]> {
   return out;
 }
 
-async function readDeclared(dir: string): Promise<DeclaredDep[]> {
-  const manifests = await findManifests(dir);
+async function readDeclared(files: RepoFiles): Promise<DeclaredDep[]> {
+  const manifests = await findManifests(files);
   const parsed = await Promise.all(
     manifests.map(async (m) => {
-      // best-effort: manifest vanished mid-scan ⇒ parses as empty
-      const text = await readFile(join(dir, m), "utf8").catch(() => "");
+      // A manifest that vanished mid-scan parses as empty.
+      const text = (await readText(files, m)) ?? "";
       if (m.endsWith("Cargo.toml")) return parseCargoToml(text, m);
       if (m.endsWith("Package.swift")) return parsePackageSwift(text, m);
       if (m.endsWith("pyproject.toml")) return parsePyprojectToml(text, m);
@@ -158,27 +158,31 @@ async function dependabotSignal(forge: GitForge | null) {
 }
 
 /** The repo's Dependabot config, `.yml` winning over `.yaml`; empty when there is none. */
-async function readDependabotConfig(dir: string): Promise<string> {
+async function readDependabotConfig(files: RepoFiles): Promise<string> {
   for (const file of ["dependabot.yml", "dependabot.yaml"]) {
-    const text = await readFile(join(dir, ".github", file), "utf8").catch(() => null); // best-effort: absent file → try the next name
+    const text = await readText(files, `.github/${file}`);
     if (text !== null) return text;
   }
   return "";
 }
 
-export async function frameworkDrift(dir: string, deps: DriftDeps): Promise<FrameworkDrift> {
+/** Compares what `files` (default: the checkout in `dir`) declare with the registries. */
+export async function frameworkDrift(
+  dir: string,
+  deps: DriftDeps,
+  files: RepoFiles = diskFiles(dir),
+): Promise<FrameworkDrift> {
   const forge = usableForge(deps.forge);
-  // best-effort: no CLAUDE.md ⇒ no pins
-  const claudeMd = await readFile(join(dir, "CLAUDE.md"), "utf8").catch(() => "");
+  const claudeMd = (await readText(files, "CLAUDE.md")) ?? ""; // none ⇒ no pins
   const tracked = trackedKeys(deps.houseStack, claudeMdPins(claudeMd));
-  const packages = trackedDeclared(await readDeclared(dir), tracked);
+  const packages = trackedDeclared(await readDeclared(files), tracked);
   const [latest, bumps, epicBranches, story, dependabotConfig] = await Promise.all([
     lookupLatest(packages, deps.resolver),
     dependabotSignal(forge),
     // best-effort: optional signal; git failure ⇒ no epic branches
     (deps.listEpicBranches ?? gitEpicBranches)(dir).catch(() => []),
     forge ? openStory(forge).catch(() => null) : null, // best-effort: optional signal; forge failure → no story
-    readDependabotConfig(dir),
+    readDependabotConfig(files),
   ]);
   const rows = driftRows(packages, latest, bumps, dependabotMajorHolds(dependabotConfig));
   return {
@@ -201,10 +205,11 @@ export type UpgradeStoryResult = { status: "created" | "exists"; number: number;
 export async function createUpgradeStory(
   dir: string,
   deps: DriftDeps,
+  files: RepoFiles = diskFiles(dir),
 ): Promise<UpgradeStoryResult> {
   const forge = usableForge(deps.forge);
   if (!forge?.createIssue) throw new UpgradeStoryNotApplicableError("unsupported");
-  const drift = await frameworkDrift(dir, deps);
+  const drift = await frameworkDrift(dir, deps, files);
   const behind = drift.rows.filter((r) => r.state === "behind");
   if (!behind.length) throw new UpgradeStoryNotApplicableError("no_drift");
   // Dedupe against a fresh read: a failed listing throws rather than risk a duplicate story.

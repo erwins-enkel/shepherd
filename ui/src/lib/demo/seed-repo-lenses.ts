@@ -340,6 +340,7 @@ What this deliberately does NOT do.
 export function buildReadiness(): Record<string, ReadinessReport> {
   return {
     [STOREFRONT]: {
+      source: { kind: "remote", branch: "main", sha: "396cdf8112233", refreshed: true },
       applicable: true,
       ecosystem: "js-ts",
       score: 83, // Σ present weights (79) / Σ all weights (95) — see the SCORE note above.
@@ -380,6 +381,7 @@ export function buildReadiness(): Record<string, ReadinessReport> {
       issueTemplate: ISSUE_TEMPLATE,
     },
     [API]: {
+      source: { kind: "remote", branch: "main", sha: "396cdf8112233", refreshed: true },
       applicable: true,
       ecosystem: "js-ts",
       score: 36, // Σ present weights (34) / Σ all weights (95).
@@ -421,7 +423,13 @@ export function readinessOverviewOf(
   const checks = new Map<GuardrailId, OverviewCheck>();
   const rows = repos.map(({ path, name, config }): ReadinessOverview["repos"][number] => {
     const report = reports[path];
-    if (!report) return { status: "not_scored", path, name };
+    if (!report)
+      return {
+        status: "not_scored",
+        source: { kind: "checkout", reason: "no_remote" },
+        path,
+        name,
+      };
     const missing: Record<"core" | "smaller" | "new", GuardrailId[]> = {
       core: [],
       smaller: [],
@@ -447,6 +455,7 @@ export function readinessOverviewOf(
     }
     return {
       status: "scored",
+      source: report.source,
       path,
       name,
       score: report.score,

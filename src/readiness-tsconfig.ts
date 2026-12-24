@@ -12,8 +12,8 @@
 // `references` (one level) are evaluated the same way, since `tsc -b` checks each referenced
 // project under its own options.
 
-import { open, realpath, stat, type FileHandle } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
+import { withCheckoutFallback, type RepoFiles } from "./repo-files";
 
 export type TsStrictness = "strict" | "loose" | "unknown";
 
@@ -44,8 +44,8 @@ interface Effective {
 }
 
 interface Walk {
-  /** realpath of the repo — nothing outside it is read. */
-  root: string;
+  /** The repo — nothing outside it is read. */
+  files: RepoFiles;
   /** Remaining file reads ({@link MAX_CONFIGS}); spent before the lookup, never refunded. */
   left: number;
   /** Configs on the current extends path (cycle guard; a diamond is not a cycle). */
@@ -99,48 +99,24 @@ function extendsList(cfg: Record<string, unknown>): string[] {
   return Array.isArray(ext) ? ext.filter((e): e is string => typeof e === "string") : [];
 }
 
-/** realpath of `file`, contained in the repo. */
-async function locate(file: string, root: string): Promise<string> {
-  let real: string;
-  try {
-    real = await realpath(file);
-  } catch {
-    throw new Unresolved("not found");
-  }
-  const rel = relative(root, real);
-  if (rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel))
-    throw new Unresolved("outside the repository");
-  return real;
+/** `file` with symlinks resolved, contained in the repo. */
+async function locate(file: string, files: RepoFiles): Promise<string> {
+  const l = await files.locate(file);
+  if ("path" in l) return l.path;
+  throw new Unresolved(l.problem === "missing" ? "not found" : "outside the repository");
 }
 
-/** Reads at most {@link MAX_BYTES} through one handle — the size bound is the read itself, so a
- *  file swapped or grown between a check and the read can't slip past it. */
-async function readBounded(file: string): Promise<string> {
-  let fh: FileHandle;
-  try {
-    fh = await open(file, "r");
-  } catch {
-    throw new Unresolved("unreadable");
-  }
-  try {
-    const buf = Buffer.alloc(MAX_BYTES + 1);
-    let n = 0;
-    while (n < buf.length) {
-      const { bytesRead } = await fh.read(buf, n, buf.length - n, n);
-      if (!bytesRead) break;
-      n += bytesRead;
-    }
-    if (n > MAX_BYTES) throw new Unresolved("larger than 256 KiB");
-    return buf.toString("utf8", 0, n);
-  } catch (e) {
-    throw e instanceof Unresolved ? e : new Unresolved("unreadable");
-  } finally {
-    await fh.close();
-  }
+/** Reads at most {@link MAX_BYTES} — the size bound is the read itself, so a file swapped or grown
+ *  between a check and the read can't slip past it. */
+async function readBounded(file: string, files: RepoFiles): Promise<string> {
+  const bytes = await files.read(file, MAX_BYTES + 1);
+  if (!bytes) throw new Unresolved("unreadable");
+  if (bytes.length > MAX_BYTES) throw new Unresolved("larger than 256 KiB");
+  return bytes.toString("utf8");
 }
 
-async function parseConfig(file: string): Promise<Record<string, unknown>> {
-  const text = await readBounded(file);
+async function parseConfig(file: string, files: RepoFiles): Promise<Record<string, unknown>> {
+  const text = await readBounded(file, files);
   let cfg: unknown;
   try {
     cfg = Bun.JSONC.parse(text);
@@ -152,22 +128,17 @@ async function parseConfig(file: string): Promise<Record<string, unknown>> {
   return cfg as Record<string, unknown>;
 }
 
-async function statOf(file: string) {
-  try {
-    return await stat(file);
-  } catch {
-    return null; // missing or unreadable — not there for resolution purposes
-  }
-}
+/** `p` as seen from `dir`; an absolute path stays absolute. */
+const from = (dir: string, p: string) => (isAbsolute(p) ? p : join(dir, p));
 
 /** tsc's `fileExists`: a regular file (a directory doesn't count). */
-const isRegularFile = async (file: string) => (await statOf(file))?.isFile() ?? false;
+const isRegularFile = async (file: string, files: RepoFiles) => (await files.kind(file)) === "file";
 
 /** Like tsc: a relative base as written when that file exists, else with `.json` appended
  *  (unless it already ends in `.json`, in which case it is simply not found). */
-async function relativeBase(spec: string, fromDir: string): Promise<string> {
-  const file = resolve(fromDir, spec);
-  if (spec.endsWith(".json") || (await isRegularFile(file))) return file;
+async function relativeBase(spec: string, fromDir: string, files: RepoFiles): Promise<string> {
+  const file = join(fromDir, spec);
+  if (spec.endsWith(".json") || (await isRegularFile(file, files))) return file;
   return `${file}.json`;
 }
 
@@ -187,12 +158,13 @@ function parsePackageSpec(spec: string): PackageSpec | null {
   return { name: parts.slice(0, n).join("/"), sub: parts.slice(n).join("/") };
 }
 
-/** realpath of the nearest `node_modules/<name>` from `fromDir` up to the repo root. */
-async function findPackageDir(name: string, fromDir: string, root: string): Promise<string> {
+/** The nearest `node_modules/<name>` from `fromDir` up to the repo root, symlinks
+ *  resolved. */
+async function findPackageDir(name: string, fromDir: string, files: RepoFiles): Promise<string> {
   for (let d = fromDir; ; d = dirname(d)) {
     const candidate = join(d, "node_modules", name);
-    if ((await statOf(candidate))?.isDirectory()) return locate(candidate, root);
-    if (d === root || dirname(d) === d) throw new Unresolved("package not found in node_modules");
+    if ((await files.kind(candidate)) === "dir") return locate(candidate, files);
+    if (dirname(d) === d) throw new Unresolved("package not found in node_modules");
   }
 }
 
@@ -203,12 +175,12 @@ async function packageJson(pkgDir: string, w: Walk): Promise<Record<string, unkn
   if (w.left-- <= 0) throw overBudget();
   let file: string;
   try {
-    file = await locate(join(pkgDir, "package.json"), w.root);
+    file = await locate(join(pkgDir, "package.json"), w.files);
   } catch (e) {
     if (e instanceof Unresolved && e.message === "not found") return {};
     throw e;
   }
-  return parseConfig(file);
+  return parseConfig(file, w.files);
 }
 
 /** The `exports` target for `sub` — an exact key with a string value only. */
@@ -227,12 +199,12 @@ function exportsTarget(exp: unknown, sub: string): string {
 async function packageEntry(pkgDir: string, sub: string, w: Walk): Promise<string> {
   const pj = await packageJson(pkgDir, w);
   if (pj.typesVersions !== undefined) throw new Unresolved("package `typesVersions` not resolved");
-  if (pj.exports !== undefined) return resolve(pkgDir, exportsTarget(pj.exports, sub));
-  if (!sub) return resolve(pkgDir, typeof pj.tsconfig === "string" ? pj.tsconfig : "tsconfig.json");
-  if (sub.endsWith(".json")) return resolve(pkgDir, sub);
-  const file = resolve(pkgDir, `${sub}.json`);
-  if (await isRegularFile(file)) return file;
-  if (await isRegularFile(join(pkgDir, sub, "package.json")))
+  if (pj.exports !== undefined) return join(pkgDir, exportsTarget(pj.exports, sub));
+  if (!sub) return from(pkgDir, typeof pj.tsconfig === "string" ? pj.tsconfig : "tsconfig.json");
+  if (sub.endsWith(".json")) return join(pkgDir, sub);
+  const file = join(pkgDir, `${sub}.json`);
+  if (await isRegularFile(file, w.files)) return file;
+  if (await isRegularFile(join(pkgDir, sub, "package.json"), w.files))
     throw new Unresolved("nested package.json not resolved");
   return join(pkgDir, sub, "tsconfig.json");
 }
@@ -250,8 +222,8 @@ async function baseOptions(spec: string, fromDir: string, w: Walk): Promise<Effe
     // the budget is spent no entry does I/O, however many `extends` lists.
     if (w.left-- <= 0) throw overBudget();
     const file = pkg
-      ? await packageEntry(await findPackageDir(pkg.name, fromDir, w.root), pkg.sub, w)
-      : await relativeBase(spec, fromDir);
+      ? await packageEntry(await findPackageDir(pkg.name, fromDir, w.files), pkg.sub, w)
+      : await relativeBase(spec, fromDir, w.files);
     return await effectiveOptions(file, w);
   } catch (e) {
     if (e instanceof Unresolved) return unknownBase(`extends \`${plainPath(spec)}\`: ${e.message}`);
@@ -261,9 +233,9 @@ async function baseOptions(spec: string, fromDir: string, w: Walk): Promise<Effe
 
 /** `file`'s effective options; its read is already charged to `w` by the caller. */
 async function effectiveOptions(file: string, w: Walk): Promise<Effective> {
-  const real = await locate(file, w.root);
+  const real = await locate(file, w.files);
   if (w.stack.has(real)) throw new Unresolved("extends cycle");
-  const cfg = await parseConfig(real);
+  const cfg = await parseConfig(real, w.files);
   w.stack.add(real);
   try {
     let merged = UNSET;
@@ -292,10 +264,10 @@ function unknownAt(path: string, reason: string): TsConfigStrictness {
 }
 
 /** Effective strictness of one config (its `extends` chain resolved), under a fresh budget. */
-async function evaluate(root: string, rel: string): Promise<TsConfigStrictness> {
+async function evaluate(files: RepoFiles, rel: string): Promise<TsConfigStrictness> {
   try {
-    const eff = await effectiveOptions(resolve(root, rel), {
-      root,
+    const eff = await effectiveOptions(rel, {
+      files,
       left: MAX_CONFIGS - 1, // the root config's own read
       stack: new Set(),
     });
@@ -307,9 +279,12 @@ async function evaluate(root: string, rel: string): Promise<TsConfigStrictness> 
 }
 
 /** The parsed config at repo-relative `rel`, or the reason it can't be read. */
-async function readConfig(root: string, rel: string): Promise<Record<string, unknown> | string> {
+async function readConfig(
+  files: RepoFiles,
+  rel: string,
+): Promise<Record<string, unknown> | string> {
   try {
-    return await parseConfig(await locate(resolve(root, rel), root));
+    return await parseConfig(await locate(rel, files), files);
   } catch (e) {
     if (!(e instanceof Unresolved)) throw e;
     return e.message;
@@ -347,11 +322,11 @@ function solutionRefs(cfg: Record<string, unknown>, rel: string): string[] | nul
 
 /** A referenced project, judged by its own options — unknown when it is itself a solution root
  *  (references are followed one level only). */
-async function evaluateReference(root: string, rel: string): Promise<TsConfigStrictness> {
-  const cfg = await readConfig(root, rel);
+async function evaluateReference(files: RepoFiles, rel: string): Promise<TsConfigStrictness> {
+  const cfg = await readConfig(files, rel);
   if (typeof cfg === "string") return unknownAt(rel, cfg);
   const nested = solutionRefs(cfg, rel);
-  if (!nested) return evaluate(root, rel);
+  if (!nested) return evaluate(files, rel);
   const names = nested.slice(0, 3).map((n) => `\`${plainPath(n)}\``);
   if (nested.length > 3) names.push("…");
   return unknownAt(
@@ -366,27 +341,23 @@ async function evaluateReference(root: string, rel: string): Promise<TsConfigStr
  * `[]` when there is none. A solution-style root that compiles nothing itself is left out, so
  * the prescription names the referenced configs that actually need `strict`. Bounded: at most
  * {@link MAX_REFERENCES} references, each chain at most {@link MAX_CONFIGS} files (configs and
- * package bases' package.json) of at most 256 KiB, all inside `repoDir`; once a chain's budget is
- * spent, its remaining `extends` entries do no I/O.
+ * package bases' package.json) of at most 256 KiB, all inside the repo; once a chain's budget is
+ * spent, its remaining `extends` entries do no I/O. When `repo` is a commit, a config or package it
+ * names but lacks (`node_modules`, generated configs) is read from the checkout.
  */
 export async function tsconfigStrictness(
-  repoDir: string,
+  repo: RepoFiles,
   rel: string,
 ): Promise<TsConfigStrictness[]> {
-  let root: string;
-  try {
-    root = await realpath(repoDir);
-    await stat(join(root, rel));
-  } catch {
-    return [];
-  }
-  const cfg = await readConfig(root, rel);
+  if ((await repo.kind(rel)) === null) return [];
+  const files = withCheckoutFallback(repo);
+  const cfg = await readConfig(files, rel);
   if (typeof cfg === "string") return [unknownAt(rel, cfg)];
   const refs = referencePaths(cfg, rel);
   if (refs.length > MAX_REFERENCES)
     return [unknownAt(rel, `more than ${MAX_REFERENCES} project references`)];
-  const own = solutionRefs(cfg, rel) ? [] : [evaluate(root, rel)];
-  return Promise.all([...own, ...refs.map((r) => evaluateReference(root, r))]);
+  const own = solutionRefs(cfg, rel) ? [] : [evaluate(files, rel)];
+  return Promise.all([...own, ...refs.map((r) => evaluateReference(files, r))]);
 }
 
 /**

@@ -11,6 +11,8 @@ for (const file of [
   "readiness-overview-core.ts",
   "repo-agent-config.ts",
   "harden.ts",
+  "repo-files.ts",
+  "readiness-source.ts",
 ]) {
   const source = await readFile(join(import.meta.dir, "../src", file), "utf8");
 

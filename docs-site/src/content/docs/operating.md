@@ -410,10 +410,18 @@ the agent's own temp root, and the helper's `mkdtemp` working directory sitting 
 helper temp root. It is fail-closed throughout: an entry is removed only on positive proof that it
 is dead, every live worktree and every live helper `cwd` is kept, a directory that holds a `.git` is
 refused outright (that is a worktree, and reaping those belongs to the worktree half), an unreadable
-repo disqualifies its own entries, and anything unrecognised — including your own interactive
-`claude` sessions' scratch — is left strictly alone. Where live process data is unknown both helper
-rules are skipped entirely, the same stance as the worktree reap. Each run logs what it removed
-(`[tmp-sweep] <phase>: scratch reconcile removed …`).
+repo disqualifies its own entries, and anything unrecognised is left strictly alone. Where live
+process data is unknown both helper rules are skipped entirely, the same stance as the worktree reap.
+Each run logs what it removed (`[tmp-sweep] <phase>: scratch reconcile removed …`).
+
+Newer Claude Code versions keep a session's scratchpad in `s/<12 digits>` under the agent temp root.
+The number is a hash of the session id, so the reconcile can't tell whose a leftover was: it removes
+**every** such dir that has been untouched for `SHEPHERD_TMP_STALE_HOURS` (24 h by default), any git
+checkout in it included. That covers your own `claude` sessions once they have ended, so copy out
+anything you want to keep. The dirs of running sessions stay, yours included, and so does any dir a
+running process works in. When Shepherd can't tell which sessions are running, it removes none of
+them. That is always the case on macOS, where these dirs are reclaimed only at teardown.
+
 This matters because inode exhaustion is easy to misdiagnose — writes start failing with
 "no space" errors while `df -h` still shows the volume mostly empty. `df -i` is what shows
 the real cause.

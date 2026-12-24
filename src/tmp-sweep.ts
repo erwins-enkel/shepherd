@@ -365,6 +365,8 @@ interface FsOps {
   /** Optional so the many existing partial `fsOps` test fixtures stay valid; only the
    *  entry-count pressure signal uses it, and it falls back to the real `fsp.opendir`. */
   opendir?: OpenDirFn;
+  /** Optional for the same reason; only the short-form scratch rule uses it (falls back to `stat`). */
+  lstat?: typeof fsp.lstat;
 }
 
 interface SweepOpts {
@@ -1025,6 +1027,15 @@ export async function sweepClaudeTmp(opts?: SweepOpts): Promise<SweepResult> {
 
 const SESSION_UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
+/** The session ids that have a transcript (`<session id>.jsonl`) in `dir`. */
+async function transcriptSessionIds(dir: string): Promise<string[]> {
+  const names = await fsp.readdir(dir).catch(() => []); // best-effort: no transcripts ⇒ no ids
+  return names
+    .filter((n) => n.endsWith(".jsonl"))
+    .map((n) => n.slice(0, -".jsonl".length))
+    .filter((id) => SESSION_UUID.test(id));
+}
+
 /** The short-form dirs of every claude session that ran in `worktreePath`. Claude keeps a
  *  `<single base>/<session id>` dir (tasks) even when the scratchpad itself is short-form. */
 async function shortScratchDirsOf(worktreePath: string): Promise<string[]> {
@@ -1083,7 +1094,11 @@ export async function removeWorktreeScratch(
 
 /**
  * Best-effort teardown of the claude-side scratch a TRANSIENT HELPER's agent derived from its
- * throwaway mktemp cwd (#2304): `<claudeTmpRoot>/<dashify(cwd)>` plus the legacy-tmpfs twin.
+ * throwaway mktemp cwd (#2304): `<claudeTmpRoot>/<dashify(cwd)>` plus the legacy-tmpfs twin, and
+ * the short-form dirs ({@link shortScratchDir}) of the sessions that ran there (#4683).
+ *
+ * Those sessions are found through `opts.transcriptDir`, the dir Claude keeps the cwd's transcripts
+ * in: a helper that ran no background task leaves no `<long base>/<session id>` child to go by.
  *
  * `cleanupHelperDir` already removes the mktemp cwd itself, but claude mirrors that cwd into its
  * own tmp root and nothing removed THAT — ~2.5k such dirs had accumulated on the dev host. They
@@ -1096,11 +1111,17 @@ export async function removeWorktreeScratch(
  */
 export async function removeHelperScratch(
   cwd: string,
-  opts?: { rm?: typeof fsp.rm },
+  opts?: { rm?: typeof fsp.rm; transcriptDir?: string },
 ): Promise<void> {
   const rm = opts?.rm ?? fsp.rm;
+  const roots = [claudeTmpRoot(), legacyClaudeTmpRoot()];
+  const ids = opts?.transcriptDir ? await transcriptSessionIds(opts.transcriptDir) : [];
   const dirs = [
-    ...new Set([join(claudeTmpRoot(), dashify(cwd)), join(legacyClaudeTmpRoot(), dashify(cwd))]),
+    ...new Set([
+      ...roots.flatMap((root) => ids.map((id) => shortScratchDir(root, id))),
+      ...(await shortScratchDirsOf(cwd)),
+      ...roots.map((root) => join(root, dashify(cwd))),
+    ]),
   ];
   for (const dir of dirs) {
     try {
@@ -1386,20 +1407,21 @@ async function scanFreshDir(
  * shows there — but never walked: `node_modules/.pnpm` alone is thousands of dirs and
  * would exhaust the budget). ANY of {a mtime within the window, a stat/readdir error,
  * budget exhaustion} ⇒ `true` (keep). Only a full, error-free walk finding nothing fresh
- * ⇒ `false` (provably stale ⇒ reapable).
+ * ⇒ `false` (provably stale ⇒ reapable). `maxEntries` overrides the default entry budget.
  */
 async function worktreeIsFresh(
   root: string,
   cutoff: number,
   readdir: FsOps["readdir"],
   stat: FsOps["stat"],
+  maxEntries = FRESHNESS_ENTRY_BUDGET,
 ): Promise<boolean> {
   try {
     if (Number((await stat(root)).mtimeMs) > cutoff) return true;
   } catch {
     return true; // can't even stat the root → keep
   }
-  const budget: Budget = { n: FRESHNESS_ENTRY_BUDGET };
+  const budget: Budget = { n: maxEntries };
   const stack: string[] = [root];
   while (stack.length > 0) {
     const scan = await scanFreshDir(stack.pop() as string, cutoff, budget, readdir, stat);
@@ -1995,6 +2017,11 @@ export async function pruneRepoWorktrees(
 // rule is FAIL-CLOSED: an entry is removed only on positive proof it is dead, and anything
 // unrecognised (`bundled-skills`, `fallow-base-path`, the operator's own `-home-<user>` scratch,
 // the nested `claude-$uid`) is left strictly alone.
+//
+// Short-form dirs (`s/<12 digits>`, #4683) are the exception to "unrecognised is kept": the name is
+// a hash of the session id, so nothing says whose it was. There the live set (ids of the running
+// Claude processes and of Shepherd's active sessions) is hashed forward, and any other dir left
+// untouched for the staleness window goes, an ended session of the operator's included.
 
 /**
  * A transient helper's mktemp BASENAME: a `shepherd-` prefix, the helper's own word(s), and the six
@@ -2034,9 +2061,12 @@ export interface SweepOrphanedScratchOpts {
   liveWorktreePaths: string[];
   /** Live process cwds, or `null` when unknown (darwin / stale cell) ⇒ helper half is SKIPPED. */
   liveCwds: string[] | null;
+  /** Ids of every Claude session that may still be running, or `null` when unknown ⇒ the short-form
+   *  rule is SKIPPED. Called again before each removal, so it must read current state. */
+  liveSessionIds: () => Promise<string[] | null>;
   now?: number;
   staleMs?: number;
-  fsOps?: Pick<FsOps, "readdir" | "stat" | "rm">;
+  fsOps?: Pick<FsOps, "readdir" | "stat" | "rm" | "lstat">;
   log?: (msg: string) => void;
 }
 
@@ -2049,6 +2079,51 @@ export interface SweepOrphanedScratchResult {
   helperCwds: number;
   /** True when BOTH helper rules were skipped because live cwds were unknown. */
   helpersSkipped: boolean;
+  /** Orphaned short-form scratch dirs (`s/<12 digits>`) removed (#4683). */
+  shorts: number;
+  /** True when the short-form rule was skipped or cut short because live cwds or ids were unknown. */
+  shortsSkipped: boolean;
+}
+
+/**
+ * The session ids of the Claude processes registered in `configDirs`: Claude keeps
+ * `<config dir>/sessions/<pid>.json` for as long as a process runs, and updates its `sessionId` on
+ * `/clear`. Returns `null` ("unknown") unless every registry and every entry could be read, because
+ * a caller removes what is NOT in the list. An entry that vanished since the listing is skipped: its
+ * process ended.
+ */
+export async function readLiveClaudeSessionIds(
+  configDirs: string[],
+  log: (msg: string) => void = console.warn,
+): Promise<string[] | null> {
+  const ids: string[] = [];
+  for (const dir of configDirs) {
+    const registry = join(dir, "sessions");
+    try {
+      for (const name of await fsp.readdir(registry)) {
+        if (!name.endsWith(".json")) continue;
+        const text = await readUnlessGone(join(registry, name));
+        if (text === null) continue;
+        const id = (JSON.parse(text) as { sessionId?: unknown } | null)?.sessionId;
+        if (typeof id !== "string" || !id) throw new Error(`no sessionId in ${name}`);
+        ids.push(id);
+      }
+    } catch (err) {
+      log(`[tmp-sweep] running Claude sessions unknown: ${registry}: ${String(err)}`);
+      return null;
+    }
+  }
+  return ids;
+}
+
+/** A file's text, or `null` when it no longer exists. Any other failure throws. */
+async function readUnlessGone(path: string): Promise<string | null> {
+  try {
+    return await fsp.readFile(path, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return null;
+    throw err;
+  }
 }
 
 /**
@@ -2136,6 +2211,7 @@ function classifyScratchEntry(
  * gate would leave gigabytes sitting for a day after the fix ships. Helper entries carry two
  * EXTRA gates because their liveness is proc-based and therefore racier: absent from `liveCwds`,
  * AND stale by top-level mtime, so a helper spawned seconds before a DAILY run is never swept.
+ * Short-form dirs go last ({@link reconcileShortScratch}): a first pass over a large backlog is slow.
  */
 export async function sweepOrphanedScratch(
   opts: SweepOrphanedScratchOpts,
@@ -2146,11 +2222,14 @@ export async function sweepOrphanedScratch(
     helpers: 0,
     helperCwds: 0,
     helpersSkipped: opts.liveCwds === null,
+    shorts: 0,
+    shortsSkipped: false,
   };
   try {
     const ctx = await resolveReconcileCtx(opts, log);
     for (const root of ctx.roots) await reconcileRoot(root, ctx, result);
     for (const root of ctx.helperTmpRoots) await reconcileHelperTmpRoot(root, ctx, result);
+    await reconcileShortScratch(opts, ctx, result);
   } catch (err) {
     log(`[tmp-sweep] scratch reconcile: unexpected error: ${String(err)}`);
   }
@@ -2159,7 +2238,7 @@ export async function sweepOrphanedScratch(
 
 /** Everything one reconcile run needs, resolved once from its options. */
 interface ReconcileCtx {
-  ops: Pick<FsOps, "readdir" | "stat" | "rm">;
+  ops: Pick<FsOps, "readdir" | "stat" | "rm" | "lstat">;
   now: number;
   staleMs: number;
   roots: string[];
@@ -2178,7 +2257,12 @@ async function resolveReconcileCtx(
   opts: SweepOrphanedScratchOpts,
   log: (msg: string) => void,
 ): Promise<ReconcileCtx> {
-  const ops = opts.fsOps ?? { readdir: fsp.readdir, stat: fsp.stat, rm: fsp.rm };
+  const ops = opts.fsOps ?? {
+    readdir: fsp.readdir,
+    stat: fsp.stat,
+    rm: fsp.rm,
+    lstat: fsp.lstat,
+  };
   const helperTmpRoots = [...new Set(opts.helperTmpRoots ?? helperTmpRootCandidates())];
   const liveCwds = opts.liveCwds?.filter(Boolean) ?? null;
   return {
@@ -2308,5 +2392,88 @@ async function removeClassified(
     result.worktrees += 1;
   } catch (err) {
     ctx.log(`[tmp-sweep] scratch reconcile: failed to remove ${p}: ${String(err)}`);
+  }
+}
+
+/** Name of a short-form scratch dir inside `<claude tmp root>/s` ({@link shortScratchDir}). */
+const SHORT_SCRATCH_NAME = /^\d{12}$/;
+
+/** The short-form scratch dirs under one claude tmp root. Real dirs only, `s` itself included, so a
+ *  planted symlink is never followed. A missing/unreadable root has none. */
+async function listShortScratch(root: string, readdir: FsOps["readdir"]): Promise<string[]> {
+  const dirsIn = async (dir: string): Promise<string[]> => {
+    try {
+      const entries = (await readdir(dir, { withFileTypes: true })) as Dirent[];
+      return entries.filter((e) => e.isDirectory()).map((e) => e.name);
+    } catch {
+      return []; // missing/unreadable — nothing to reconcile
+    }
+  };
+  if (!(await dirsIn(root)).includes("s")) return [];
+  const names = await dirsIn(join(root, "s"));
+  return names.filter((n) => SHORT_SCRATCH_NAME.test(n)).map((n) => join(root, "s", n));
+}
+
+/** Is `dir` (`<root>/s/<name>`) the scratch dir of one of the sessions `ids`? */
+const isShortScratchOf = (dir: string, ids: string[]): boolean =>
+  ids.some((id) => shortScratchDir(dirname(dirname(dir)), id) === dir);
+
+/**
+ * Reclaim short-form scratch dirs (#4683) no running session owns. A dir is removed only when it
+ * belongs to no live session id, no live process works inside it (matched on the `/s/<name>` path
+ * tail, since live cwds are symlink-resolved and the roots are not), and nothing in it was touched
+ * within the staleness window. A `.git` inside does not protect it: archiving a session removes its
+ * scratchpad the same way.
+ *
+ * The walk is unbounded because the removal walks the tree anyway, and the largest dirs are the ones
+ * worth reclaiming. It uses `lstat`, so a dangling symlink doesn't read as an error and keep the dir.
+ * It can take minutes, so the live ids are read again right before each removal.
+ */
+async function reconcileShortScratch(
+  opts: Pick<SweepOrphanedScratchOpts, "liveCwds" | "liveSessionIds">,
+  ctx: ReconcileCtx,
+  result: SweepOrphanedScratchResult,
+): Promise<void> {
+  const { liveCwds, liveSessionIds } = opts;
+  // FAIL-CLOSED: either signal unknown ⇒ the rule stops, whatever is left stays.
+  const idsAtStart = liveCwds === null ? null : await liveSessionIds();
+  if (liveCwds === null || idsAtStart === null) {
+    result.shortsSkipped = true;
+    return;
+  }
+  const dirs = await Promise.all(ctx.roots.map((r) => listShortScratch(r, ctx.ops.readdir)));
+  for (const dir of dirs.flat()) {
+    if (isShortScratchOf(dir, idsAtStart) || hasLiveCwd(dir, liveCwds)) continue;
+    if (await shortScratchIsFresh(dir, ctx)) continue;
+    const ids = await liveSessionIds();
+    if (ids === null) {
+      result.shortsSkipped = true;
+      return;
+    }
+    if (!isShortScratchOf(dir, ids)) result.shorts += await removeShortScratch(dir, ctx);
+  }
+}
+
+/** Does a live process work in the short-form scratch dir `dir`, or below it? */
+function hasLiveCwd(dir: string, liveCwds: string[]): boolean {
+  const tail = `/s/${basename(dir)}/`;
+  return liveCwds.some((cwd) => `${cwd}/`.includes(tail));
+}
+
+/** Was anything in `dir` touched within the staleness window (or is that impossible to tell)? */
+function shortScratchIsFresh(dir: string, ctx: ReconcileCtx): Promise<boolean> {
+  const { readdir, stat, lstat } = ctx.ops;
+  const linkStat = (lstat ?? stat) as FsOps["stat"];
+  return worktreeIsFresh(dir, ctx.now - ctx.staleMs, readdir, linkStat, Infinity);
+}
+
+/** Remove `dir`; returns how many were removed. A failure is logged, never counted. */
+async function removeShortScratch(dir: string, ctx: ReconcileCtx): Promise<number> {
+  try {
+    await ctx.ops.rm(dir, { recursive: true, force: true });
+    return 1;
+  } catch (err) {
+    ctx.log(`[tmp-sweep] scratch reconcile: failed to remove ${dir}: ${String(err)}`);
+    return 0;
   }
 }

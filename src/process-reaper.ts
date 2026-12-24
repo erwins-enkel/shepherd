@@ -1,5 +1,5 @@
 import { readdirSync, readlinkSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { execFileSync } from "./instrument";
 import { jsonlPathFor } from "./usage";
 import { eachJsonlObject } from "./jsonl";
@@ -104,6 +104,9 @@ export interface ReaperProbes {
    * through access_remote_vm and takes the TARGET's mmap lock, so it can block on a stalled process.
    */
   environForPid?(pid: number): Record<string, string> | null;
+  /** How many pid namespaces deep a process runs: 1 = the host's, more = a sandbox. Null when
+   *  unreadable. Optional + fail-closed: absent ⇒ {@link liveClaudeConfigDirs} reports "unknown". */
+  pidNamespaceDepth?(pid: number): number | null;
   /**
    * CPU accounting + start time from /proc/<pid>/stat, in USER_HZ ticks. Null when unreadable.
    * `cutime`/`cstime` are the CPU of already-REAPED children — load-bearing, see cpuBusyFraction.
@@ -614,6 +617,18 @@ function readPpid(pid: number): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** Depth of a pid's pid namespace: `NSpid:` lists its pid in each one, outermost first. */
+function readPidNamespaceDepth(pid: number): number | null {
+  let text: string;
+  try {
+    text = readFileSync(`/proc/${pid}/status`, "utf8");
+  } catch {
+    return null; // process gone, or not ours to inspect
+  }
+  const m = text.match(/^NSpid:((?:\s+\d+)+)$/m);
+  return m ? m[1]!.trim().split(/\s+/).length : null;
+}
+
 /** Every numeric dirent under /proc — i.e. every pid on the host. */
 function readPids(): number[] {
   try {
@@ -795,6 +810,9 @@ const linuxProbes: ReaperProbes = {
   environForPid(pid) {
     return readEnviron(pid);
   },
+  pidNamespaceDepth(pid) {
+    return readPidNamespaceDepth(pid);
+  },
   cpuStatForPid(pid) {
     return readCpuStat(pid);
   },
@@ -894,6 +912,39 @@ const defaultProbes: ReaperProbes = makeDefaultProbes();
 export function liveProcCwds(probes: ReaperProbes = defaultProbes): string[] | null {
   if (probes.snapshotState && probes.snapshotState() !== "fresh") return null;
   return probes.scanProcs().map((p) => p.cwd);
+}
+
+/**
+ * The distinct config dirs of the Claude processes running as this user: `CLAUDE_CONFIG_DIR`, else
+ * `$HOME/.claude`, from each process's own environment. Claude registers its running sessions there
+ * (`readLiveClaudeSessionIds` in `tmp-sweep.ts`), so these are the registries to read to know them all.
+ *
+ * Sandboxed agents (a nested pid namespace) are left out: they can't register on the host, and
+ * Shepherd knows their session ids. SYNCHRONOUS, like {@link liveProcCwds}.
+ *
+ * Returns `null` ("unknown") when the backend can't read environments (darwin), or when the config
+ * dir of a process that is still running can't be determined.
+ */
+export function liveClaudeConfigDirs(probes: ReaperProbes = defaultProbes): string[] | null {
+  const { environForPid, pidNamespaceDepth, commForPid } = probes;
+  if (!environForPid || !pidNamespaceDepth || !commForPid) return null;
+  const dirs = new Set<string>();
+  for (const { pid, comm } of probes.scanProcs()) {
+    if (comm !== "claude") continue;
+    const depth = pidNamespaceDepth(pid);
+    if (depth !== null && depth > 1) continue;
+    const dir = depth === null ? null : claudeConfigDirOf(environForPid(pid));
+    if (dir !== null) dirs.add(dir);
+    else if (commForPid(pid) === "claude") return null; // still running, yet unreadable
+  }
+  return [...dirs];
+}
+
+/** The config dir a Claude process with this environment uses, or null when it can't be told. */
+function claudeConfigDirOf(env: Record<string, string> | null): string | null {
+  if (!env) return null;
+  const dir = env.CLAUDE_CONFIG_DIR || (env.HOME ? join(env.HOME, ".claude") : "");
+  return isAbsolute(dir) ? dir : null;
 }
 
 export class ProcessReaper {

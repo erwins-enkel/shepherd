@@ -251,6 +251,7 @@ import {
   ProcessReaper,
   reapDeletedWorktreeOrphans,
   reapMarkedOrphans,
+  liveClaudeConfigDirs,
   liveProcCwds,
   SESSION_MARKER_ENV,
 } from "./process-reaper";
@@ -266,6 +267,7 @@ import {
   agentTmpDir,
   agentClaudeTmpRoot,
   sweepOrphanedScratch,
+  readLiveClaudeSessionIds,
 } from "./tmp-sweep";
 import { runSessionUsageBackfill } from "./usage-backfill";
 import { PreviewService } from "./preview";
@@ -1644,6 +1646,30 @@ void ensureHelperTmpRootTrusted(claudeConfigPath(process.env.HOME ?? "", config.
   })
   .catch((err) => console.warn("[trust] could not seed helper tmp root trust:", err));
 
+/**
+ * Reader for the ids of every Claude session that may be running: those registered by running Claude
+ * processes plus Shepherd's active sessions (a sandboxed one can't register on the host). `null` when
+ * unknown. The sweep calls it before every removal, so the synchronous process scan behind the
+ * config dirs is reused for 10 s; the registries themselves are read each time.
+ */
+function liveSessionIdReader(): () => Promise<string[] | null> {
+  let configDirs: string[] | null = null;
+  let scannedAt = -Infinity;
+  return async () => {
+    if (Date.now() - scannedAt > 10_000) {
+      configDirs = liveClaudeConfigDirs();
+      scannedAt = Date.now();
+    }
+    if (configDirs === null) return null;
+    const registered = await readLiveClaudeSessionIds([
+      ...new Set([config.claudeDir, ...configDirs]),
+    ]);
+    if (registered === null) return null;
+    const active = store.list({ activeOnly: true }).map((s) => s.claudeSessionId);
+    return [...registered, ...active.filter(Boolean)];
+  };
+}
+
 // Inode-guard sweep: drops the compile cache + stale scratch once /tmp inode pressure
 // crosses the threshold. Also unconditionally reaps stale fallow caches and prunes
 // orphaned git worktree records. Fire-and-forget — none of these ever reject;
@@ -1733,12 +1759,14 @@ const fireTmpSweep = (phase: "boot" | "daily") => {
           .map((s) => s.worktreePath)
           .filter(Boolean),
         liveCwds: cwds,
+        liveSessionIds: liveSessionIdReader(),
       });
       console.warn(
         `[tmp-sweep] ${phase}: scratch reconcile removed ${scratch.worktrees} worktree ` +
           `scratch dir(s), ${scratch.helpers} helper scratch dir(s), ` +
-          `${scratch.helperCwds} helper cwd(s)` +
-          `${scratch.helpersSkipped ? " (helper halves skipped: live cwds unknown)" : ""}`,
+          `${scratch.helperCwds} helper cwd(s), ${scratch.shorts} short scratch dir(s)` +
+          `${scratch.helpersSkipped ? " (helper halves skipped: live cwds unknown)" : ""}` +
+          `${scratch.shortsSkipped ? " (short scratch skipped: running sessions unknown)" : ""}`,
       );
     })
     .catch((err) => console.warn(`[tmp-sweep] ${phase} worktree/store reclaim failed:`, err));

@@ -1,7 +1,8 @@
 import { chmodSync, lstatSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ensureRepoRootTrusted } from "./claude-trust";
+import { dashify, ensureRepoRootTrusted } from "./claude-trust";
+import { config } from "./config";
 import { agentTmpDir, removeHelperScratch } from "./tmp-sweep";
 import { sleep } from "./async";
 
@@ -83,7 +84,7 @@ export async function ensureHelperTmpRootTrusted(
  * throws, so the floating promise needs no `.catch`.
  */
 export function cleanupHelperDir(cwd: string): void {
-  void removeHelperScratch(cwd);
+  void removeHelperScratch(cwd, { transcriptDir: join(config.claudeProjectsDir, dashify(cwd)) });
   try {
     rmSync(cwd, { recursive: true, force: true });
   } catch {

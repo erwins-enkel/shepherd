@@ -272,6 +272,7 @@ import {
   willEgressConfine,
   wrapArgv,
   buildMembraneFlags,
+  GIT_CONFIG_SHIM,
   membraneForArgv,
   membraneInnerArgv,
   safeRealpath,
@@ -4797,6 +4798,7 @@ export class SessionService {
           ingressFiles: ingress.files,
           claudeJsonCopy: await this.prepareSessionClaudeState(ctx.sessionId, ctx.worktreePath),
           ...(await this.prepareSessionForgeAndTools(ctx.sessionId, ctx.repoPath, nodeBinReal)),
+          gitShim: GIT_CONFIG_SHIM,
           scratchpadBind: await this.membraneScratchpadBind(ctx),
           // #4122: this session's secret dir, bound RO and read by the launcher after `--`.
           secretEnvDir: secrets.dir,

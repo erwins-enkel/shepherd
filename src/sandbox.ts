@@ -424,6 +424,9 @@ export interface MembraneInputs {
    *  at `<MEMBRANE_TOOL_BIN>/gh` and first on PATH — ahead of a `~/.local/bin/gh` launcher that
    *  runs `mise use -g` and dies on EROFS (#3975). Task sessions only. Absent → no flags. */
   ghBin?: string | null;
+  /** The `git` wrapper ({@link GIT_CONFIG_SHIM}), bound RO at `<MEMBRANE_TOOL_BIN>/git`. Task
+   *  sessions only. Absent → no flags. */
+  gitShim?: string | null;
 }
 
 // ── codex CLI membrane support ────────────────────────────────────────────────
@@ -675,16 +678,23 @@ function scratchpadBindFlags(bind: { host: string; dest: string } | null | undef
  */
 export const MEMBRANE_MISE_CONFIG = "/tmp/.shepherd-mise/config.toml";
 
-/** Membrane-only dir holding the resolved tools (`gh` bind, `claude`/`codex` launcher links), first
- *  on PATH. Under `/tmp` for the same mountpoint reason as {@link MEMBRANE_MISE_CONFIG}. */
+/** `git` wrapper for task sessions: a `git config <key> <value>` the repo config already holds
+ *  succeeds without a write, so husky installs its hooks although the config is RO
+ *  ({@link gitStoreReadOnlyFlags}). Everything else goes to the real git. */
+export const GIT_CONFIG_SHIM = resolve(import.meta.dir, "..", "scripts", "git-config-shim.sh");
+
+/** Membrane-only dir holding the resolved tools (`gh` bind, `git` wrapper, `claude`/`codex` launcher
+ *  links), first on PATH. Under `/tmp` for the same mountpoint reason as {@link MEMBRANE_MISE_CONFIG}. */
 export const MEMBRANE_TOOL_BIN = "/tmp/.shepherd-bin";
 
-/** RO bind of the resolved real `gh` into {@link MEMBRANE_TOOL_BIN}; empty when absent. Must follow
- *  `--tmpfs /tmp`. */
-function toolBinFlags(ghBin: string | null | undefined): string[] {
-  return typeof ghBin === "string" && ghBin.length > 0
-    ? ["--ro-bind-try", ghBin, `${MEMBRANE_TOOL_BIN}/gh`]
-    : [];
+/** RO binds of the resolved real `gh` and the `git` wrapper into {@link MEMBRANE_TOOL_BIN}; each
+ *  empty when absent. Must follow `--tmpfs /tmp`. */
+function toolBinFlags(inputs: Pick<MembraneInputs, "ghBin" | "gitShim">): string[] {
+  const bind = (src: string | null | undefined, name: string) =>
+    typeof src === "string" && src.length > 0
+      ? ["--ro-bind-try", src, `${MEMBRANE_TOOL_BIN}/${name}`]
+      : [];
+  return [...bind(inputs.ghBin, "gh"), ...bind(inputs.gitShim, "git")];
 }
 
 /** Symlinks of the resolved `codex`/`claude` launchers into {@link MEMBRANE_TOOL_BIN}, so they win
@@ -723,11 +733,11 @@ function toolBinHostBacked(inputs: MembraneInputs): boolean {
   ].some(covers);
 }
 
-/** The {@link MEMBRANE_TOOL_BIN} flags (`gh` bind + launcher links); empty when the tool bin would be
- *  host-backed ({@link toolBinHostBacked}). Non-empty ⇔ the tool bin goes first on PATH. */
+/** The {@link MEMBRANE_TOOL_BIN} flags (`gh` + `git` wrapper binds, launcher links); empty when the
+ *  tool bin would be host-backed ({@link toolBinHostBacked}). Non-empty ⇔ the tool bin goes first on PATH. */
 function toolBinMountFlags(inputs: MembraneInputs): string[] {
   if (toolBinHostBacked(inputs)) return [];
-  return [...toolBinFlags(inputs.ghBin), ...launcherLinkFlags(inputs)];
+  return [...toolBinFlags(inputs), ...launcherLinkFlags(inputs)];
 }
 
 /** RO bind of the session's agent secret dir (#4122) at the same path; empty when absent. */
@@ -914,7 +924,7 @@ function codexCliFlags(codex: CodexMembraneInputs | undefined): string[] {
 
 /** The sandbox PATH. The bun dir (#3351) follows node's; a codex/claude spawn appends the
  *  launcher's bin dir so the agent resolves by name. Each is skipped when it already is an entry.
- *  `toolBin` (a mounted `gh` #3975 or codex/claude launcher link #4021) puts
+ *  `toolBin` (a mounted `gh` #3975, the `git` wrapper or a codex/claude launcher link #4021) puts
  *  {@link MEMBRANE_TOOL_BIN} first. */
 function sandboxPath(
   home: string,
@@ -1018,7 +1028,8 @@ function claudeJsonFlags(target: string, copy: string | null | undefined): strin
  * tmpfs, so the agent can't create it either (bwrap leaves an empty mount-point stub on the
  * host). `config`, `commondir` and `config.worktree` (the latter two made on the host by
  * {@link hostGitStore}) are required. With config RO, git's own config writes (`push -u`
- * upstream, `git config`) fail with EBUSY; branch/commit/push still succeed.
+ * upstream, `git config`) fail with EBUSY; branch/commit/push still succeed. In a task session
+ * {@link GIT_CONFIG_SHIM} lets a `git config <key> <value>` that changes nothing succeed.
  * `worktrees/` is the exception: see {@link worktreesFlags}.
  */
 function gitStoreReadOnlyFlags(

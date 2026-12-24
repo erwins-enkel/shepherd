@@ -26,6 +26,7 @@ import {
   membraneForArgv,
   membraneInnerArgv,
   MEMBRANE_MISE_CONFIG,
+  GIT_CONFIG_SHIM,
   MEMBRANE_TOOL_BIN,
   CLAUDE_DIR_ENTRIES,
   type MembraneInputs,
@@ -393,6 +394,22 @@ describe("buildMembraneFlags", () => {
       expect(buildMembraneFlags(fakeMembrane({ ghBin: absent }), detDeps)).toEqual(
         buildMembraneFlags(fakeMembrane(), detDeps),
       );
+  });
+
+  test("git wrapper: RO bind into the tool bin after --tmpfs /tmp, first on PATH; none when absent or /tmp is host-backed", () => {
+    const f = buildMembraneFlags(fakeMembrane({ gitShim: GIT_CONFIG_SHIM }), detDeps);
+    expect(hasTriple(f, "--ro-bind-try", GIT_CONFIG_SHIM, `${MEMBRANE_TOOL_BIN}/git`)).toBe(true);
+    const tmpTmpfs = f.findIndex((v, k) => v === "/tmp" && f[k - 1] === "--tmpfs");
+    expect(f.indexOf(GIT_CONFIG_SHIM)).toBeGreaterThan(tmpTmpfs);
+    const path = f[f.findIndex((v, k) => v === "PATH" && f[k - 1] === "--setenv") + 1];
+    expect(path?.split(":")[0]).toBe(MEMBRANE_TOOL_BIN);
+    for (const absent of [undefined, null, ""])
+      expect(buildMembraneFlags(fakeMembrane({ gitShim: absent }), detDeps)).toEqual(
+        buildMembraneFlags(fakeMembrane(), detDeps),
+      );
+    expect(
+      buildMembraneFlags(fakeMembrane({ gitShim: GIT_CONFIG_SHIM, repoPath: "/tmp" }), detDeps),
+    ).not.toContain(GIT_CONFIG_SHIM);
   });
 
   test("scratchpad: 0700 parents then RW bind after --tmpfs /tmp; none when absent", () => {

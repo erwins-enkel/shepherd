@@ -82,6 +82,8 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
      review probes `GET /api/reviews/inflight` and
      `GET /api/plan-gates/inflight`, plus `POST /api/attention` for a known UUID batch and
      `POST /api/attention/question` for the open native questions of one known UUID.
+     A token without a repository restriction also reads `GET /api/repo-config/project` and
+     `GET /api/repo-config/machine` (a restricted one gets `403`).
      `POST /api/ping` is a no-op reachability probe that is a POST only so it reproduces the CSRF 403 a
      real capture POST would hit, and `/events` is the status bus, not a terminal
      (agent bytes ride `/pty/:id`). The two probes each return one row per run currently in
@@ -675,8 +677,11 @@ selection time, not current telemetry. Reports include `sampledAt`, `ageMs`, `st
 it is not a RAM, battery or cgroup capacity check. A keyed retry (same `Idempotency-Key`) goes where its first submission
 went, whatever the choice would say now.
 
-`POST /api/placement` with `{ repoPath, requirements?, target? }` answers what a
-create with that body would do, without storing or sending anything:
+`POST /api/placement` with `{ repoPath, requirements?, target?, useRepoDefault? }` answers
+what a create with that body would do, without storing or sending anything.
+`useRepoDefault: true` makes the preview prefer the repo's **Default machine for new tasks**
+(`defaultTaskInstanceId` in the repo config). It exists only here: a create does not accept it
+and does not read that default, so send the previewed machine as `target`. The answer is
 `{ active: false }` while no connected machine could take a task, else
 `{ active: true, placement }` or `{ active: true, refusal: { code, error, … } }`
 with the refusal's fields as above. `{ active: true, placement, wait: { status,
@@ -830,7 +835,11 @@ common verbs — `shepherd steer`, `shepherd interrupt`, `shepherd archive` and
 underneath are:
 
 - `POST /api/sessions/:id/reply` — send follow-up text to the live agent
-  (`{ "text": "..." }`).
+  (`{ "text": "..." }`). `"resume": true` first resumes a stopped session that has a
+  conversation. `"lasting": true` also keeps the text as a
+  [lasting steer](https://github.com/erwins-enkel/shepherd/blob/main/docs-site/src/content/docs/operating.md#lasting-steers):
+  over 800 characters is `400 lasting_too_long`, an 11th one `409 lasting_full`, both refused
+  before delivery. `404` means the text could not be delivered.
 - `POST /api/sessions/:id/interrupt` — interrupt that one session: a lone ESC to
   its pane and nothing else (no body). The per-session counterpart to the
   fleet-wide `POST /api/halt`, and composable with `/reply`, so cancel-then-re-prompt

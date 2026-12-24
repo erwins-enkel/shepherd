@@ -12467,6 +12467,18 @@ function handleUsageDelivery({ req, parts, url, deps }: Ctx): Response | null {
   return json({ ...metrics, maintain });
 }
 
+/** GET /api/wrapped?year=YYYY — the yearly recap's aggregates (src/wrapped.ts). Read-only. */
+function handleWrapped({ req, parts, url, deps }: Ctx): Response | null {
+  if (!(req.method === "GET" && parts[0] === "api" && parts[1] === "wrapped" && !parts[2]))
+    return null;
+  const raw = url.searchParams.get("year") ?? "";
+  const year = Number(raw);
+  const now = Date.now();
+  if (!/^\d{4}$/.test(raw) || year < 2000 || year > new Date(now).getFullYear())
+    return json({ error: "invalid year" }, 400);
+  return json(deps.store.wrapped(year, now));
+}
+
 // POST /api/maintain/sweep — manually run a band evaluation (#2157). Same unadvertised-404 contract
 // as POST /api/doc-agent when the feature is off. `force` skips the hour/presence/day-key cadence
 // gates so the path is exercisable on demand; it does NOT skip suppression, which is the spend bound.
@@ -17905,6 +17917,7 @@ const ROUTE_HANDLERS = [
   handleGithubActionsBilling,
   handleUsageBreakdown,
   handleUsageDelivery,
+  handleWrapped,
   handleMaintainSweep,
   handleUsageTimeline,
   handlePromptBudget,

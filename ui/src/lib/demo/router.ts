@@ -10,6 +10,7 @@
 // This keeps each dispatcher a flat lookup or a handful of same-shape checks
 // instead of one long branchy switch.
 
+import { buildWrappedDemo } from "./seed-wrapped";
 import { DISABLED_HEAVY_SLOT as DEMO_HEAVY_SLOT_OFF } from "../../../../src/heavy-slot-default";
 import { demoState } from "./state";
 import type {
@@ -335,6 +336,7 @@ const usageGetRoutes: Record<string, GetHandler> = {
   "/api/usage/delivery": (url) => json(demoState.deliveryMetrics(rangeParam(url))),
   "/api/usage/github": () => json(demoState.githubRateLimit()),
   "/api/usage/github-actions": () => json(demoState.githubActionsBilling()),
+  "/api/wrapped": (url) => json(buildWrappedDemo(Number(url.searchParams.get("year")))),
   "/api/prompt-budget": () => json(demoState.promptBudgets()),
   // Steering report (#4175): the demo has no archived history to retro, so no report exists.
   "/api/steering/report": () => json({ running: false, report: null, trend: [], unread: false }),

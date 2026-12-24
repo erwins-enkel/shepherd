@@ -1,0 +1,64 @@
+/* Shepherd Wrapped's own look: flat bold grounds, one per card, and a third typeface. The exception
+   to the design system is recorded in DESIGN.md (Overview); nothing outside /wrapped uses these. */
+.wrapped {
+  --wrapped-night: #10211b;
+  --wrapped-grass: #5ad19a;
+  --wrapped-amber: #f0ae45;
+  --wrapped-sky: #a5d3f7;
+  --wrapped-clover: #f8bdb4;
+  --wrapped-meadow: #36ad78;
+  --wrapped-meadow-deep: #1f7a53;
+  --wrapped-backdrop: #08120e;
+  --wrapped-white: #ffffff;
+  --wrapped-black: #0a0d0c;
+  --wrapped-brown: #3d2810;
+  --wrapped-skin: #ffd9cf;
+  --wrapped-red: #e5484d;
+  --wrapped-grey: #7c8c86;
+  --wrapped-display: "Bagel Fat One", var(--font-sans);
+}
+/* --hill-far and --hill are the back and front hill, --accent the big figure, --cta the button. */
+.wrapped [data-ground] {
+  --accent: var(--ink);
+  --cta: var(--ink);
+  --cta-ink: #eef4f0;
+  --wool: var(--wrapped-white);
+  --bar: var(--wrapped-white);
+  --bar-lit: var(--wrapped-white);
+}
+.wrapped [data-ground="night"] {
+  --ground: var(--wrapped-night);
+  --ink: #eef4f0;
+  --hill-far: #1c3a2e;
+  --hill: #28523f;
+  --accent: var(--wrapped-amber);
+  --cta: var(--wrapped-amber);
+  --cta-ink: #231503;
+  --wool: #eef4f0;
+  --bar: #4f7f6b;
+  --bar-lit: var(--wrapped-amber);
+}
+.wrapped [data-ground="grass"] {
+  --ground: var(--wrapped-grass);
+  --ink: #0a1f17;
+  --hill-far: var(--wrapped-meadow);
+  --hill: var(--wrapped-meadow-deep);
+}
+.wrapped [data-ground="amber"] {
+  --ground: var(--wrapped-amber);
+  --ink: #231503;
+  --hill-far: #d98a1f;
+  --hill: #a9620e;
+}
+.wrapped [data-ground="sky"] {
+  --ground: var(--wrapped-sky);
+  --ink: #0b1f30;
+  --hill-far: var(--wrapped-grass);
+  --hill: var(--wrapped-meadow);
+}
+.wrapped [data-ground="clover"] {
+  --ground: var(--wrapped-clover);
+  --ink: #2a100c;
+  --hill-far: var(--wrapped-grass);
+  --hill: var(--wrapped-meadow);
+}

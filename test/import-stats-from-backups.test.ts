@@ -149,6 +149,36 @@ test("the imported counts equal the rollup's own over the complete rows", () => 
   expect(stats()).toEqual(stats(complete));
 });
 
+test("reviews and replies are counted for tasks only a snapshot still knows", () => {
+  snapshot(at(6, 30), (db) => {
+    spawn(db, "r1", at(6, 10));
+    spawn(db, "r2", at(6, 10));
+    db.run(
+      `INSERT INTO session_usage (sessionId, desig, repoPath, model, input, output, cacheRead,
+         cacheWrite, total, weightedUnits, cacheReadUnits, messageCount, createdAt, archivedAt,
+         snapshotAt) VALUES ('t', 'TASK-7', ?, 'm', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)`,
+      [REPO],
+    );
+    signal(db, "a", at(6, 10));
+    db.run(`UPDATE signals SET payload = 'yes'`);
+  });
+  // Older than the usage table: no designations, but no failure either.
+  snapshot(at(5, 31), (db) => {
+    db.run(`DROP TABLE session_usage_bucket`);
+    db.run(`DROP TABLE session_usage`);
+    spawn(db, "r0", at(5, 10));
+  });
+  run({ write: true });
+  expect(stats()).toEqual([
+    "2026-05-10  reviewer_spawn:review 1",
+    "2026-05-10  task_reviews:TASK-7 1",
+    "2026-06-10  reviewer_spawn:review 2",
+    "2026-06-10  task_reviews:TASK-7 2",
+    `2026-06-10 ${REPO} reply_word:yes 1`,
+    `2026-06-10 ${REPO} signal:reply 1`,
+  ]);
+});
+
 test("a renamed repo: rows held under the new path count there, others only when mapped", () => {
   const OLD = "/repos/old-name";
   snapshot(at(6, 30), (db) => {

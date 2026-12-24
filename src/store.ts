@@ -96,6 +96,7 @@ import type {
   WindowKey,
 } from "./usage-limits";
 import { rollupDailyStats } from "./daily-stats";
+import { buildWrapped, type Wrapped } from "./wrapped";
 import { dominantModel, type ResumeSignal, type SessionUsage } from "./usage";
 import {
   type SandboxProfile,
@@ -8401,6 +8402,11 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
   /** Raise the permanent `daily_stats` counts from all live source rows (src/daily-stats.ts). */
   rollupDailyStats(): void {
     rollupDailyStats(this.db);
+  }
+
+  /** One calendar year of aggregates for Shepherd Wrapped (src/wrapped.ts). */
+  wrapped(year: number, now: number): Wrapped {
+    return buildWrapped(this.db, year, now);
   }
 
   // ── prompt A/B enrollment (src/prompt-experiments.ts) ───────────────────────

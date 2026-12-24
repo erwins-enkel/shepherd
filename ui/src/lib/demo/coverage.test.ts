@@ -255,6 +255,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/usage/breakdown", "/api/usage/breakdown?range=7d"),
   get("/api/usage/timeline", "/api/usage/timeline?range=24h"),
   get("/api/usage/delivery", "/api/usage/delivery?range=7d"),
+  get("/api/wrapped", "/api/wrapped?year=2025"),
   get("/api/usage/github"),
   get("/api/usage/github-actions"),
   get("/api/prompt-budget"),

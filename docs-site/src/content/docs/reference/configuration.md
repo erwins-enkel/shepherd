@@ -440,13 +440,16 @@ The same daily sweep prunes three event tables on fixed windows, regardless of
 `SHEPHERD_SESSION_HOUSEKEEPING`: `signals` after 60 days, `reviewer_spawns` and `delivery_facts`
 after 90 days. Before pruning, it rolls them up into `daily_stats`, a small table of counts per day
 that is **never pruned**: signals by kind, reviewer runs by kind and outcome, merges, session
-created-to-merged durations as a histogram, and first CI conclusions. It holds counts only, never
-prompts, replies or session names. If the rollup fails, the sweep logs `[daily-stats] rollup failed`
+created-to-merged durations as a histogram, first CI conclusions, one-word replies from a fixed word
+list (`yes`, `go`, `done`, …), replies with a thank-you, and reviews per task for each year's ten
+most-reviewed tasks. It holds counts, words from that list and task designations, never prompts,
+reply text or session names. If the rollup fails, the sweep logs `[daily-stats] rollup failed`
 and leaves those three tables unpruned until a later sweep succeeds.
 
 A day in `daily_stats` is a calendar day in the server's timezone. If that timezone changes, events
 near midnight that are still inside their window can be counted on two days. Merges 88 days or more
-after the session was created are not counted.
+after the session was created are not counted. Neither is a thank-you in a reply longer than 500
+characters. A task whose reviews span more than 90 days can be under-counted.
 
 ## Push-based hook ingestion
 

@@ -43,7 +43,7 @@
   // Eager on purpose: Cmd/Ctrl+K opens it while xterm owns focus, and it takes focus on mount — a
   // lazy mount would leave keystrokes typed during the chunk fetch going into the agent's PTY.
   import CommandBar from "#lib/components/CommandBar.svelte";
-  import StarPrompt from "#lib/components/StarPrompt.svelte";
+  import CornerPrompt from "#lib/components/page/CornerPrompt.svelte";
   import LazyMount from "#lib/components/page/LazyMount.svelte";
   import {
     loadNewTask,
@@ -993,6 +993,4 @@
   {/key}
 {/if}
 
-{#if store.starPrompt?.shouldPrompt}
-  <StarPrompt onresolve={onstarresolve} />
-{/if}
+<CornerPrompt star={store.starPrompt} onresolve={onstarresolve} />

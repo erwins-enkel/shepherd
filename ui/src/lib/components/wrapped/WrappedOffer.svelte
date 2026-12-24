@@ -1,9 +1,12 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { resolve } from "$app/paths";
-  import { getWrapped } from "#lib/api.js";
+  import { getStatsImport, getWrapped } from "#lib/api.js";
+  import StatsImportDialog from "#lib/components/stats-import/StatsImportDialog.svelte";
   import { m } from "#lib/paraglide/messages.js";
+  import { offerText } from "#lib/stats-import.js";
   import { toasts } from "#lib/toasts.svelte.js";
+  import type { StatsImportOffer } from "#lib/types.js";
   import {
     dismissWrapped,
     offeredWrappedYear,
@@ -14,9 +17,21 @@
   // The seasonal way into /wrapped: a non-modal card like StarPrompt, no scrim. It asks the server
   // first, so it never leads to an empty recap, and dismissal lasts for that year on this device.
   // The menu keeps its own entry (WrappedMenuRow), which the dismissal points to.
+  // When backups may hold older days, a line offers to add them; it is dismissed with the prompt,
+  // while the row in Settings stays.
   let { now = new Date() }: { now?: Date } = $props();
 
   let year = $state<number | null>(null);
+  let olderDays = $state.raw<StatsImportOffer | null>(null);
+  let importing = $state(false);
+
+  async function checkOlderDays() {
+    try {
+      olderDays = (await getStatsImport()).offer;
+    } catch (e) {
+      console.warn("[wrapped] not offering older days: the backups could not be checked", e);
+    }
+  }
 
   onMount(async () => {
     const offered = offeredWrappedYear(now);
@@ -26,6 +41,7 @@
     } catch (e) {
       console.warn("[wrapped] not offering the recap: its numbers could not be loaded", e);
     }
+    if (year !== null) await checkOlderDays();
   });
 
   function dismiss() {
@@ -39,11 +55,25 @@
   <div class="offer" role="dialog" aria-label={m.wrapped_title({ year: String(year) })}>
     <p class="title">{m.wrapped_title({ year: String(year) })}</p>
     <p class="text">{m.wrapped_offer_body()}</p>
+    {#if olderDays}
+      <div class="older">
+        <p class="text">{offerText(olderDays)}</p>
+        <button class="btn" onclick={() => (importing = true)}>{m.statsimport_open()}</button>
+      </div>
+    {/if}
     <div class="actions">
       <button class="btn" onclick={dismiss}>{m.wrapped_offer_dismiss()}</button>
       <a class="btn primary" href={resolve(`/wrapped?year=${year}`)}>{m.wrapped_offer_open()}</a>
     </div>
   </div>
+{/if}
+{#if importing}
+  <StatsImportDialog
+    onclose={() => {
+      importing = false;
+      void checkOlderDays();
+    }}
+  />
 {/if}
 
 <style>
@@ -73,6 +103,14 @@
     font-size: var(--fs-base);
     line-height: 1.5;
     color: var(--color-muted);
+  }
+  .older {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-line);
   }
   .actions {
     display: flex;

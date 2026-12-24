@@ -516,6 +516,7 @@ import { sessionActivity } from "./activity";
 import { steerLog } from "./steer-log";
 import type { SteeringReportService } from "./steering";
 import type { StuckReportService } from "./stuck-report";
+import type { StatsImportService } from "./stats-import";
 import {
   restartCiRun,
   runIdFromJobUrl,
@@ -1310,6 +1311,8 @@ export interface AppDeps {
   /** Stuck report (#4600): latest stored report + single-flight manual run. Absent in tests that
    *  skip it; the routes then answer 503. */
   stuck?: Pick<StuckReportService, "snapshot" | "start">;
+  /** Recover old daily stats from backup snapshots (src/stats-import.ts). */
+  statsImport?: Pick<StatsImportService, "snapshot" | "startPreview" | "startImport">;
   /** Live hold-reason snapshot keyed by session id; absent in tests that skip it. */
   holds?: { snapshot(): Record<string, import("./types").HoldReason> };
   /** Up Next (#1169) cross-repo ranked queue of un-started work. `snapshot` is the cached
@@ -3361,6 +3364,64 @@ function handleStuckReport({ req, parts, deps }: Ctx): Response | null {
   if (!run) return json(deps.stuck.snapshot());
   if (!deps.stuck.start("manual")) return json({ error: "already running", running: true }, 409);
   return json({ running: true }, 202);
+}
+
+// Recover old daily stats from backups (src/stats-import.ts), operator-only like the stuck report
+// (full scope, never on the agent ingress):
+//   GET  /api/stats-import          → 200 {offer|null, running|null, last|null}
+//   POST /api/stats-import/preview  → 202 {running}; 409 while a run is in flight
+//   POST /api/stats-import/import   {previewId, repos: {path: newPath|null}} → 202 {running};
+//        400 bad body or a repo without an answer; 409 run in flight or not the latest preview
+// 503 when the service is unwired. Clients poll the GET while a run is in flight.
+async function handleStatsImport({ req, parts, deps }: Ctx): Promise<Response | null> {
+  if (parts[0] !== "api" || parts[1] !== "stats-import" || parts[3]) return null;
+  const action = parts[2];
+  if (action === undefined ? req.method !== "GET" : req.method !== "POST") return null;
+  if (action !== undefined && action !== "preview" && action !== "import") return null;
+  if (!deps.statsImport) return json({ error: "stats import unavailable" }, 503);
+  if (action === undefined) return readStatsImport(deps.statsImport);
+  if (action === "preview")
+    return deps.statsImport.startPreview()
+      ? json({ running: "preview" }, 202)
+      : json({ error: "a run is in flight" }, 409);
+  return startStatsImport(req, deps.statsImport);
+}
+
+async function readStatsImport(service: Pick<StatsImportService, "snapshot">): Promise<Response> {
+  try {
+    return json(await service.snapshot());
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return json({ error: `could not check the backups: ${reason}` }, 500);
+  }
+}
+
+async function startStatsImport(
+  req: Request,
+  service: Pick<StatsImportService, "startImport">,
+): Promise<Response> {
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const body = (await readJsonBody(req)) as { previewId?: unknown; repos?: unknown } | null;
+  const repos = body?.repos;
+  if (
+    typeof body?.previewId !== "string" ||
+    typeof repos !== "object" ||
+    repos === null ||
+    Array.isArray(repos) ||
+    !Object.values(repos).every((to) => to === null || typeof to === "string")
+  )
+    return json({ error: "expected {previewId, repos}" }, 400);
+  switch (service.startImport(body.previewId, repos as Record<string, string | null>)) {
+    case null:
+      return json({ running: "import" }, 202);
+    case "busy":
+      return json({ error: "a run is in flight" }, 409);
+    case "stale":
+      return json({ error: "this preview is no longer current; preview again" }, 409);
+    case "invalid":
+      return json({ error: "every listed repo needs one answer: a known repo, or null" }, 400);
+  }
 }
 
 // GET /api/amendments — bootstrap snapshot of operator task amendments keyed by session id
@@ -17840,6 +17901,7 @@ const ROUTE_HANDLERS = [
   handleRecaps,
   handleSteeringReport,
   handleStuckReport,
+  handleStatsImport,
   handleAmendments,
   handleReviewFeedbackPending,
   handleUpNextPrs,

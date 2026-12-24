@@ -1,10 +1,12 @@
 #!/usr/bin/env bun
 /**
  * Fill the permanent `daily_stats` rollup from Shepherd's own backup snapshots, recovering daily
- * counts whose source rows were pruned before the rollup existed. Run by hand only; see
+ * counts whose source rows were pruned before the rollup existed. Runs only when an operator asks:
+ * by hand, or from the UI, which starts it as a child process (src/stats-import.ts). See
  * docs/backups.md ("Recover old daily stats").
  *
  *   bun scripts/import-stats-from-backups.ts [--write] [--map-repo old=new]... [file...]
+ *   bun scripts/import-stats-from-backups.ts --json    # JsonRequest on stdin, ImportReport on stdout
  *
  * The source rows of the live DB and every snapshot are unioned by primary key, newest version
  * first, in an in-memory DB; the rollup's own code then counts that union. Merging per-snapshot
@@ -15,7 +17,7 @@
  */
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { gunzipSync } from "bun";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parseArgs } from "node:util";
 import { resolveBackupDir, resolveDbPath } from "../src/backup-paths";
@@ -50,7 +52,29 @@ export interface ImportOptions {
   /** Old repo path → current repo path. */
   repoMap?: Map<string, string>;
   write?: boolean;
+  /** What the operator saw in the preview; a run that differs is refused before it writes. */
+  expect?: {
+    /** File names of the snapshots that contributed rows. */
+    snapshots: string[];
+    /** The preview's `unknownRepos` paths. */
+    repos: string[];
+  };
 }
+
+/** Stdin of `--json`. */
+export interface JsonRequest {
+  dbPath: string;
+  backupDir: string;
+  /** Old repo path → current repo path. */
+  repoMap: Record<string, string>;
+  write: boolean;
+  expect?: ImportOptions["expect"];
+}
+
+/** Exit code of `--json` when the backups no longer match `expect`. */
+export const EXIT_CHANGED = 3;
+
+class BackupsChangedError extends Error {}
 
 export interface SnapshotReport {
   file: string;
@@ -63,8 +87,11 @@ export interface SnapshotReport {
 export interface ImportReport {
   /** Oldest first. */
   snapshots: SnapshotReport[];
-  /** Month and metric totals that change. */
+  /** Month and metric totals the snapshots raise. `before` already includes live rows that the next
+   *  rollup would count anyway, so those never look recovered. */
   months: { month: string; metric: string; before: number; after: number; entries: number }[];
+  /** Entries the snapshots raise or add: the sum over `months`. */
+  recovered: number;
   /** Entries `--write` raises or adds; with `write`, the number it did. */
   raised: number;
   /** Metric families first recorded after `firstDay`; what came before is unknown. */
@@ -79,7 +106,11 @@ export interface ImportReport {
     to: string;
     configured: boolean;
     onDisk: boolean;
+    /** The live DB already counts this path, so it can no longer be mapped. */
+    counted: boolean;
   }[];
+  /** Paths a renamed repo can be mapped to. */
+  knownRepos: string[];
   written: boolean;
 }
 
@@ -254,11 +285,17 @@ function repoPaths(db: Database, tables: string[]): Set<string> {
   );
 }
 
+/** Paths the live DB knows, and paths it already has counts or countable rows for. */
+const knownPaths = (live: Database) =>
+  repoPaths(live, ["signals", "delivery_facts", "sessions", "repo_config"]);
+const countedPaths = (live: Database) =>
+  repoPaths(live, ["daily_stats", "signals", "delivery_facts"]);
+
 /** Counts are never lowered, so a mapping that would count a row under both paths, or under a
  *  mistyped one, could not be undone. Refuse it up front. */
 function checkRepoMap(live: Database, repoMap: Map<string, string>): void {
-  const known = repoPaths(live, ["signals", "delivery_facts", "sessions", "repo_config"]);
-  const counted = repoPaths(live, ["daily_stats", "signals", "delivery_facts"]);
+  const known = knownPaths(live);
+  const counted = countedPaths(live);
   for (const [from, to] of repoMap) {
     const fail = (why: string) => {
       throw new Error(`--map-repo ${from}=${to}: ${why}`);
@@ -285,6 +322,7 @@ function findGaps(covered: Union["covered"]): ImportReport["gaps"] {
 function findUnknownRepos(live: Database, union: Database): ImportReport["unknownRepos"] {
   const active = repoPaths(live, ["signals", "delivery_facts", "sessions"]);
   const configured = repoPaths(live, ["repo_config"]);
+  const counted = countedPaths(live);
   return union
     .query<{ repoPath: string; n: number; a: number; b: number }, []>(
       `SELECT repoPath, COUNT(*) AS n, MIN(t) AS a, MAX(t) AS b FROM (
@@ -301,6 +339,7 @@ function findUnknownRepos(live: Database, union: Database): ImportReport["unknow
       to: dayKey(r.b),
       configured: configured.has(r.repoPath),
       onDisk: existsSync(r.repoPath),
+      counted: counted.has(r.repoPath),
     }));
 }
 
@@ -310,6 +349,33 @@ const readStats = (db: Database) =>
     .all();
 
 const statKey = (s: DailyStat) => JSON.stringify([s.day, s.repoPath, s.metric]);
+
+/** The stored counts, raised by a rollup of the live rows the union holds so far. */
+function readBaseline(live: Database, union: Database): DailyStat[] {
+  rollupDailyStats(union);
+  const best = new Map(readStats(live).map((s) => [statKey(s), s]));
+  for (const s of readStats(union))
+    if (s.value > (best.get(statKey(s))?.value ?? 0)) best.set(statKey(s), s);
+  union.run(`DELETE FROM daily_stats`);
+  return [...best.values()];
+}
+
+const countEntries = (months: ImportReport["months"]) => months.reduce((n, m) => n + m.entries, 0);
+
+/** Refuse to write anything the operator did not see in the preview. */
+function checkExpected(
+  expect: NonNullable<ImportOptions["expect"]>,
+  repoMap: Map<string, string>,
+  report: ImportReport,
+): void {
+  const present = new Set(report.snapshots.map((s) => basename(s.file)));
+  const gone = expect.snapshots.find((f) => !present.has(f));
+  if (gone) throw new BackupsChangedError(`${gone} was in the preview and is gone`);
+  // A chosen new path can be unknown itself, when only repo_config lists it.
+  const asked = new Set([...expect.repos, ...repoMap.values()]);
+  const extra = report.unknownRepos.find((r) => !asked.has(r.repoPath));
+  if (extra) throw new BackupsChangedError(`${extra.repoPath} was not in the preview`);
+}
 
 /** What raising `stored` to `counted` changes, by month and metric. */
 function compare(stored: DailyStat[], counted: DailyStat[]): ImportReport["months"] {
@@ -389,6 +455,7 @@ export function importStats(opts: ImportOptions): ImportReport {
     const files = listSnapshots(opts);
 
     union.add(live, Date.now());
+    const baseline = readBaseline(live, db);
     const snapshots = files.map(({ file, asOf }) => ({
       file,
       asOf,
@@ -399,16 +466,19 @@ export function importStats(opts: ImportOptions): ImportReport {
 
     rollupDailyStats(db);
     const counted = readStats(db);
-    const months = compare(readStats(live), counted);
+    const months = compare(baseline, counted);
     const report: ImportReport = {
       snapshots: snapshots.reverse(),
       months,
-      raised: months.reduce((n, m) => n + m.entries, 0),
+      recovered: countEntries(months),
+      raised: countEntries(compare(readStats(live), counted)),
       ...findLateMetrics(counted),
       gaps: findGaps(covered),
       unknownRepos: findUnknownRepos(live, db),
+      knownRepos: [...knownPaths(live)].sort(),
       written: false,
     };
+    if (opts.expect) checkExpected(opts.expect, repoMap, report);
     // Last step: any failure above leaves the live DB untouched.
     if (!opts.write) return report;
     return { ...report, raised: writeStats(opts.dbPath, counted), written: true };
@@ -437,7 +507,8 @@ function formatUnknownRepos(repos: ImportReport["unknownRepos"]): string[] {
     ...repos.map(
       (r) =>
         `  ${r.repoPath}  ${r.rows} rows, ${r.from} to ${r.to}` +
-        `${r.configured ? ", still configured" : ""}${r.onDisk ? "" : ", not on disk"}`,
+        `${r.configured ? ", still configured" : ""}${r.onDisk ? "" : ", not on disk"}` +
+        `${r.counted ? ", already counted (can't be mapped)" : ""}`,
     ),
     "  Pass --map-repo old=new for each renamed one BEFORE using --write: counts stored under an",
     "  old path stay there for good.",
@@ -455,7 +526,7 @@ export function formatReport(r: ImportReport): string {
     "Rows only this snapshot contributes:",
     ...r.snapshots.flatMap(formatSnapshot),
     "",
-    "Totals that change, by month (stored -> after import, day entries raised):",
+    "Totals the snapshots raise, by month (now -> after import, day entries raised):",
     ...(r.months.length > 0
       ? r.months.map((m) => `  ${m.month}  ${m.metric}  ${m.before} -> ${m.after}  (${m.entries})`)
       : ["  none"]),
@@ -481,7 +552,18 @@ export function parseRepoMap(specs: string[]): Map<string, string> {
   return map;
 }
 
-function main(): void {
+/** The UI's mode. Snapshot paths are cut to file names; the caller never needs more. */
+async function mainJson(): Promise<void> {
+  // Under memory pressure the kernel should pick this process, not the server or an agent.
+  if (process.platform === "linux") writeFileSync("/proc/self/oom_score_adj", "1000");
+  const { repoMap, ...req } = (await Bun.stdin.json()) as JsonRequest;
+  const report = importStats({ ...req, repoMap: new Map(Object.entries(repoMap)) });
+  const snapshots = report.snapshots.map((s) => ({ ...s, file: basename(s.file) }));
+  await Bun.write(Bun.stdout, JSON.stringify({ ...report, snapshots }));
+}
+
+async function main(): Promise<void> {
+  if (process.argv.slice(2).join() === "--json") return mainJson();
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -504,10 +586,8 @@ function main(): void {
 }
 
 if (import.meta.main) {
-  try {
-    main();
-  } catch (err) {
+  main().catch((err) => {
     console.error(`[import-stats] FAILED, nothing written: ${message(err)}`);
-    process.exit(1);
-  }
+    process.exit(err instanceof BackupsChangedError ? EXIT_CHANGED : 1);
+  });
 }

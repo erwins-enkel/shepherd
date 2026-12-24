@@ -4,10 +4,12 @@
   import { onMount } from "svelte";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { getWrapped } from "#lib/api.js";
+  import { getStatsImport, getWrapped } from "#lib/api.js";
+  import StatsImportDialog from "#lib/components/stats-import/StatsImportDialog.svelte";
   import WrappedStory from "#lib/components/wrapped/WrappedStory.svelte";
   import { m } from "#lib/paraglide/messages.js";
-  import type { Wrapped } from "#lib/types.js";
+  import { offerText } from "#lib/stats-import.js";
+  import type { StatsImportOffer, Wrapped } from "#lib/types.js";
   import { defaultWrappedYear, wrappedCards } from "#lib/wrapped.js";
 
   // Shepherd Wrapped (docs: operating.md). `?year=` picks a year; it is passed on as typed, and the
@@ -16,6 +18,9 @@
 
   let wrapped = $state.raw<Wrapped | null>(null);
   let error = $state("");
+  // An empty recap may only lack days that the backups still hold.
+  let olderDays = $state.raw<StatsImportOffer | null>(null);
+  let importing = $state(false);
 
   async function load() {
     error = "";
@@ -23,6 +28,13 @@
       wrapped = await getWrapped(year);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
+      return;
+    }
+    if (wrappedCards(wrapped).length > 0) return;
+    try {
+      olderDays = (await getStatsImport()).offer;
+    } catch (e) {
+      console.warn("[wrapped] not offering older days: the backups could not be checked", e);
     }
   }
   onMount(load);
@@ -45,6 +57,10 @@
       <div class="message" data-ground="sky">
         <h1>{m.wrapped_empty_title()}</h1>
         <p>{m.wrapped_empty_body({ year })}</p>
+        {#if olderDays}
+          <p>{offerText(olderDays)}</p>
+          <button onclick={() => (importing = true)}>{m.statsimport_open()}</button>
+        {/if}
         <a href={resolve("/")}>{m.wrapped_home()}</a>
       </div>
     {:else}
@@ -52,6 +68,14 @@
     {/if}
   </div>
 </main>
+{#if importing}
+  <StatsImportDialog
+    onclose={() => {
+      importing = false;
+      void load();
+    }}
+  />
+{/if}
 
 <style>
   main {

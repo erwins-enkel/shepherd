@@ -5263,3 +5263,50 @@ export interface Wrapped {
   epics: { period: WrappedPeriod; landed: number } | null;
   type: ShepherdType | null;
 }
+
+// ── recover old daily stats from backups (GET /api/stats-import, src/stats-import.ts) ──
+
+export interface StatsImportOffer {
+  /** False when only a preview can tell whether the backups hold missing days. */
+  certain: boolean;
+  backupsFrom: string;
+  statsFrom: string | null;
+}
+
+export type StatsImportKind = "preview" | "import";
+
+export interface StatsImportReport {
+  /** Totals the snapshots raise. */
+  months: { month: string; metric: string; before: number; after: number; entries: number }[];
+  /** Day entries the snapshots raise; 0 = nothing to add. */
+  recovered: number;
+  /** Metric families first recorded after `firstDay`. */
+  lateMetrics: { family: string; from: string }[];
+  firstDay: string | null;
+  gaps: { table: string; from: string; to: string }[];
+  /** Paths without activity in the live DB: renamed or deleted repos. */
+  unknownRepos: {
+    repoPath: string;
+    rows: number;
+    from: string;
+    to: string;
+    /** Already has stored counts, so it can't be mapped any more. */
+    counted: boolean;
+  }[];
+  knownRepos: string[];
+}
+
+export type StatsImportResult = { id: string; kind: StatsImportKind } & (
+  | { status: "done"; report: StatsImportReport }
+  | {
+      status: "failed";
+      reason: "timeout" | "killed" | "changed" | "failed";
+      detail: string | null;
+    }
+);
+
+export interface StatsImportSnapshot {
+  offer: StatsImportOffer | null;
+  running: StatsImportKind | null;
+  last: StatsImportResult | null;
+}

@@ -5,10 +5,12 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  EXIT_CHANGED,
   formatReport,
   importStats,
   parseRepoMap,
   type ImportOptions,
+  type JsonRequest,
 } from "../scripts/import-stats-from-backups";
 import { formatTs } from "../scripts/backup";
 import { rollupDailyStats, type DailyStat } from "../src/daily-stats";
@@ -198,6 +200,7 @@ test("a renamed repo: rows held under the new path count there, others only when
       to: "2026-06-10",
       configured: true,
       onDisk: false,
+      counted: false,
     },
   ]);
   expect(formatReport(unmapped)).toContain(OLD);
@@ -279,6 +282,102 @@ test("a second run changes nothing, and a higher stored count is kept", () => {
   expect(after).toEqual([`2026-06-10 ${REPO} signal:reply 5`, `2026-06-11 ${REPO} signal:reply 1`]);
   expect(run({ write: true })).toMatchObject({ raised: 0, months: [] });
   expect(stats()).toEqual(after);
+});
+
+test("only what the snapshots add counts as recovered", () => {
+  // Stored earlier and pruned from the live tables since, but still in the snapshot.
+  live.run(`INSERT INTO daily_stats VALUES ('2026-06-10', ?, 'signal:reply', 1)`, [REPO]);
+  snapshot(at(6, 30), (db) => signal(db, "a", at(6, 10)));
+  // Live, but not rolled up yet.
+  signal(live, "today", at(9, 1));
+  expect(run()).toMatchObject({ recovered: 0, months: [], raised: 1 });
+
+  snapshot(at(7, 31), (db) => signal(db, "b", at(7, 10)));
+  expect(run()).toMatchObject({
+    recovered: 1,
+    months: [{ month: "2026-07", metric: "signal:reply", before: 0, after: 1, entries: 1 }],
+  });
+});
+
+test("an import that differs from its preview writes nothing", () => {
+  const old = snapshot(at(6, 30), (db) => signal(db, "a", at(6, 10), "/repos/gone"));
+  const idle = snapshot(at(7, 31), () => {});
+  signal(live, "x", at(8, 1));
+  const name = (file: string) => file.slice(backupDir.length + 1);
+  const expected = { snapshots: [name(old)], repos: ["/repos/gone"] };
+
+  expect(() => run({ write: true, expect: { ...expected, repos: [] } })).toThrow(
+    "/repos/gone was not in the preview",
+  );
+  const bytes = readFileSync(old);
+  rmSync(old);
+  expect(() => run({ write: true, expect: expected })).toThrow("is gone");
+  expect(stats()).toEqual([]);
+
+  // Losing a snapshot that contributed nothing doesn't matter.
+  writeFileSync(old, bytes);
+  rmSync(idle);
+  expect(run({ write: true, expect: expected }).written).toBe(true);
+});
+
+test("a repo can be mapped to a path that only repo_config knows", () => {
+  const file = snapshot(at(6, 30), (db) => signal(db, "a", at(6, 10), "/repos/old"));
+  live.run(`INSERT INTO repo_config (repoPath, updatedAt) VALUES (?, 0)`, [REPO]);
+  const preview = run();
+  expect(preview.knownRepos).toEqual([REPO]);
+  run({
+    write: true,
+    repoMap: new Map([["/repos/old", REPO]]),
+    expect: {
+      snapshots: [file.slice(backupDir.length + 1)],
+      repos: preview.unknownRepos.map((r) => r.repoPath),
+    },
+  });
+  expect(stats()).toEqual([`2026-06-10 ${REPO} signal:reply 1`]);
+});
+
+test("a path with stored counts is marked as no longer mappable", () => {
+  live.run(`INSERT INTO daily_stats VALUES ('2026-06-10', '/repos/old', 'signal:reply', 1)`);
+  signal(live, "x", at(8, 1));
+  snapshot(at(6, 30), (db) => signal(db, "a", at(6, 10), "/repos/old"));
+  expect(run()).toMatchObject({
+    unknownRepos: [{ repoPath: "/repos/old", counted: true }],
+    knownRepos: [REPO],
+  });
+});
+
+test("--json: request on stdin, report on stdout, any repo path, own exit code when changed", () => {
+  const OLD = "/repos/a=b";
+  const file = snapshot(at(6, 30), (db) => signal(db, "a", at(6, 10), OLD));
+  signal(live, "x", at(8, 1));
+  const json = (over: Partial<JsonRequest>) => {
+    const p = Bun.spawnSync(
+      [
+        process.execPath,
+        join(import.meta.dir, "../scripts/import-stats-from-backups.ts"),
+        "--json",
+      ],
+      {
+        stdin: Buffer.from(
+          JSON.stringify({ dbPath: livePath, backupDir, repoMap: {}, write: false, ...over }),
+        ),
+      },
+    );
+    return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+  };
+  const preview = json({});
+  expect(preview.code).toBe(0);
+  expect(preview.out).not.toContain("secret text");
+  expect(JSON.parse(preview.out)).toMatchObject({
+    written: false,
+    snapshots: [{ file: file.slice(backupDir.length + 1) }],
+    unknownRepos: [{ repoPath: OLD }],
+  });
+  const changed = json({ write: true, expect: { snapshots: ["other"], repos: [OLD] } });
+  expect(changed).toMatchObject({ code: EXIT_CHANGED, out: "" });
+  expect(stats()).toEqual([]);
+  expect(json({ write: true, repoMap: { [OLD]: REPO } }).code).toBe(0);
+  expect(stats()).toContain(`2026-06-10 ${REPO} signal:reply 1`);
 });
 
 test("an extra plain .db without a timestamped name is ordered by its content", () => {

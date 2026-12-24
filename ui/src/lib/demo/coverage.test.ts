@@ -265,6 +265,9 @@ const INVENTORY: readonly Entry[] = [
   post("/api/steering/report/seen"),
   get("/api/stuck/report"),
   post("/api/stuck/report/run"),
+  get("/api/stats-import"),
+  post("/api/stats-import/preview"),
+  post("/api/stats-import/import", "/api/stats-import/import", { previewId: "p", repos: {} }),
 
   // ambient reads (#2295)
   get("/api/plugins/manage/installed"),

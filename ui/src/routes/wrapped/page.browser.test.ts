@@ -32,10 +32,17 @@ describe("/wrapped", () => {
 
   it("says so when there is not enough data", async () => {
     const empty = Object.fromEntries(Object.keys(full).map((k) => [k, null]));
-    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ ...empty, year: 2025 })));
+    const offer = { certain: false, backupsFrom: "2025-03-31", statsFrom: null };
+    vi.stubGlobal("fetch", async (url: string) =>
+      url === "/api/stats-import"
+        ? new Response(JSON.stringify({ offer, running: null, last: null }))
+        : new Response(JSON.stringify({ ...empty, year: 2025 })),
+    );
     render(Page);
     await expect
       .element(page.getByRole("heading", { name: m.wrapped_empty_title() }))
       .toBeInTheDocument();
+    // Backups may still hold the missing days.
+    await expect.element(page.getByRole("button", { name: m.statsimport_open() })).toBeVisible();
   });
 });

@@ -97,8 +97,30 @@ the integrity check fails it aborts and leaves your previous DB at the `.pre-res
 ## Recover old daily stats
 
 `daily_stats` keeps daily counts for good, but only from the first server start that had it. Rows
-pruned before then may still be in the monthly snapshots. `scripts/import-stats-from-backups.ts`
-counts them from there. It only ever runs by hand; without backups there is nothing to do.
+pruned before then may still be in the monthly snapshots and can be counted from there. Nothing is
+ever imported automatically; without backups there is nothing to do.
+
+### In the UI
+
+When the backups may hold missing days, **Settings → Workspace** shows a row **Older daily stats**,
+and from December to January the Shepherd Wrapped prompt has a line for it. **Preview** reads the
+backups without saving anything and shows what they would add, what stays unknown, and the repos
+that need an answer: renamed (to which repo?) or deleted. **Import** then saves it.
+
+- The offer goes by file names and the first stored day; no snapshot is opened. If that can't
+  settle it, the text says the backups "may hold" more. It goes away after an import, or after a
+  preview that finds nothing.
+- The import counts everything again. It saves nothing and asks for a new preview if a snapshot the
+  preview used is gone, or if it finds a repo you were not asked about.
+- The run is a separate process, one at a time, for at most 10 minutes. On hosts with
+  agent scopes (`deploy/shepherd_agents.slice`) it gets its own systemd scope with a 4 GB memory
+  limit, so running out of memory can't stop Shepherd.
+- If the run fails, is killed or is cut off by a restart, the window says so. Running it again is safe.
+
+### With the script
+
+`scripts/import-stats-from-backups.ts` does the same by hand. It can also read a database copy from
+elsewhere, such as on macOS, which has no backup timer.
 
 ```sh
 bun scripts/import-stats-from-backups.ts                          # dry run: prints what would change
@@ -114,6 +136,8 @@ keep running.
 It combines the source rows of the live DB and all snapshots by row id (the newest version of a row
 wins), counts them with the rollup's own code, and raises the stored counts in one short
 transaction. Counts are never lowered, so a second run changes nothing.
+
+### Renamed repos and limits
 
 **Check the listed repos before `--write`.** The dry run lists repo paths that have no activity in
 the live DB. Each is either a deleted repo (leave it) or the old path of a renamed one: pass

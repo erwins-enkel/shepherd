@@ -1174,8 +1174,10 @@ arrow keys; Escape goes back to the HUD.
   tasks never are, because Shepherd records no usage for them.
 - A card whose number doesn't cover the whole year says which days it covers. Review, merge, CI and
   reply numbers come from the [daily rollup](/reference/configuration/), so they start at most 90
-  days before the first Shepherd version that kept it. Older days can be
-  [recovered from backup snapshots](https://github.com/erwins-enkel/shepherd/blob/main/docs/backups.md#recover-old-daily-stats).
+  days before the first Shepherd version that kept it. When your backups may hold older days, the
+  HUD offer and **Settings → Workspace → Older daily stats** let you preview and import them. See
+  [Recover old daily stats](https://github.com/erwins-enkel/shepherd/blob/main/docs/backups.md#recover-old-daily-stats)
+  for the details and for importing from a database copy.
 - A card is left out when its data is missing or too thin, and the merge time is a range because
   Shepherd only keeps a histogram.
 - The recap never shows repository names, session names or reply text. The favourite one-word reply

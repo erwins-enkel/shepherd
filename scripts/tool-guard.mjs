@@ -393,6 +393,10 @@ const MAX_SCRIPT_BYTES = 256 * 1024;
 /** How deep `run X` → `run Y` → script-file references are followed. */
 const MAX_HEAVY_DEPTH = 4;
 
+/** The repo's own check, which the stop gate (src/stop-gate.ts) always runs through the slot. Heavy
+ *  by name: it may start its tools through a shell function, which reading it does not see. */
+export const CHECK_SCRIPT = "scripts/check.sh";
+
 /** Binaries that are heavy whatever their arguments (apart from --help / --version). */
 const HEAVY_BINARIES = new Set(["vitest", "jest", "svelte-check", "tsc", "vue-tsc", "xcodebuild"]);
 /** Tools whose first operand decides: `cargo clippy` is heavy, `cargo fmt` is not. */
@@ -662,7 +666,8 @@ function heavyWords(w, cwd, deps, depth, seen) {
     }
     return heavyScript(target.script, target.dir, deps, depth, seen);
   }
-  // A shell script, run through a shell or by path: heavy when its own commands are.
+  // A shell script, run through a shell or by path: heavy when it is the repo's check or its own
+  // commands are.
   const shell = INLINE_SHELLS.has(cmd);
   // An inline `-c` script the segment parse could not extract stays unread (fail open).
   if (shell && args.some((a) => /^-[A-Za-z]*c[A-Za-z]*$/.test(a))) return false;
@@ -672,7 +677,8 @@ function heavyWords(w, cwd, deps, depth, seen) {
   if (!path || seen.has(path)) return false;
   seen.add(path);
   const text = deps.readText(path);
-  return text !== null && heavyText(text, cwd, deps, depth + 1, seen);
+  if (text === null) return false;
+  return path.endsWith(`/${CHECK_SCRIPT}`) || heavyText(text, cwd, deps, depth + 1, seen);
 }
 
 /**

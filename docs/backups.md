@@ -61,7 +61,7 @@ A union keep-set, newest-per-bucket — everything else is pruned each run:
 
 ~82 small compacted files; monthlies reach ~1 year, outlasting the 30/60/90-day retention prunes.
 Daily counts from the pruned tables also stay in the live DB for good (`daily_stats`, see
-`src/daily-stats.ts`).
+`src/daily-stats.ts`); [older ones can be recovered from snapshots](#recover-old-daily-stats).
 Counts are tunable constants (`GFS` in `scripts/backup.ts`).
 
 ## Staleness alerting
@@ -93,6 +93,45 @@ the current DB aside to `shepherd.db.pre-restore-<ts>`, removes any stale `*-jou
 sidecars (a crash-left rollback journal would otherwise be replayed into the restored file →
 re-corruption), gunzips the snapshot into place, verifies `integrity_check = ok`, and restarts. If
 the integrity check fails it aborts and leaves your previous DB at the `.pre-restore-<ts>` copy.
+
+## Recover old daily stats
+
+`daily_stats` keeps daily counts for good, but only from the first server start that had it. Rows
+pruned before then may still be in the monthly snapshots. `scripts/import-stats-from-backups.ts`
+counts them from there. It only ever runs by hand; without backups there is nothing to do.
+
+```sh
+bun scripts/import-stats-from-backups.ts                          # dry run: prints what would change
+bun scripts/import-stats-from-backups.ts --map-repo /old=/new     # count a renamed repo under its new path
+bun scripts/import-stats-from-backups.ts --map-repo /old=/new --write
+bun scripts/import-stats-from-backups.ts /mnt/usb/shepherd.db     # also read these files (.db or .gz)
+```
+
+If `SHEPHERD_DB` or `SHEPHERD_BACKUP_DIR` is set in `~/.shepherd/env`, load it first
+(`set -a; . ~/.shepherd/env; set +a`). Run it in the server's timezone: days are local. Shepherd may
+keep running.
+
+It combines the source rows of the live DB and all snapshots by row id (the newest version of a row
+wins), counts them with the rollup's own code, and raises the stored counts in one short
+transaction. Counts are never lowered, so a second run changes nothing.
+
+**Check the listed repos before `--write`.** The dry run lists repo paths that have no activity in
+the live DB. Each is either a deleted repo (leave it) or the old path of a renamed one: pass
+`--map-repo old=new` for those. Counts stored under an old path can't be moved later, and the script
+refuses a mapping for a path that already has stored counts.
+
+What it can't recover is reported, never written as zero:
+
+- Older snapshots lack newer tables and columns (`delivery_facts`, `reviewer_spawns.outcome`), so
+  those metrics start later than the others.
+- A period between two snapshots further apart than the retention window is shown as a possible gap.
+- A session still live 90 days after its creation can have its delivery fact pruned and re-created
+  with a late merge time. Its merge may then be missing, but is never counted twice.
+
+Snapshots hold secrets, so they are unpacked in memory only and never modified. Expect up to
+about 1 GB of RAM on a large install. An unreadable or corrupt snapshot stops the run before anything is
+written, with the file named. If an hourly backup rotates a snapshot away mid-run, the run stops the
+same way: start it again.
 
 ## macOS / core-only
 

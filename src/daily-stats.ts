@@ -65,6 +65,13 @@ interface FactRow {
   firstCiConclusion: string | null;
 }
 
+export interface DailyStat {
+  day: string;
+  repoPath: string;
+  metric: string;
+  value: number;
+}
+
 /** Counts keyed by day, then repoPath, then metric. */
 class Tally {
   readonly days = new Map<string, Map<string, Map<string, number>>>();
@@ -77,6 +84,12 @@ class Tally {
     if (!metrics) repos.set(repoPath, (metrics = new Map()));
     metrics.set(metric, (metrics.get(metric) ?? 0) + 1);
   }
+
+  *stats(): Generator<DailyStat> {
+    for (const [day, repos] of this.days)
+      for (const [repoPath, metrics] of repos)
+        for (const [metric, value] of metrics) yield { day, repoPath, metric, value };
+  }
 }
 
 function tallyFact(tally: Tally, f: FactRow): void {
@@ -84,6 +97,19 @@ function tallyFact(tally: Tally, f: FactRow): void {
   if (f.mergedAt === null || f.mergedAt - f.createdAt >= MERGE_AGE_LIMIT_MS) return;
   tally.add(f.mergedAt, f.repoPath, "merged");
   tally.add(f.mergedAt, f.repoPath, `merge_minutes:${mergeBucket(f.mergedAt - f.createdAt)}`);
+}
+
+/** Raise stored counts to the given ones; never lowers one. Returns how many entries it raised or
+ *  added. Not atomic by itself: run it in a transaction. */
+export function raiseDailyStats(db: Database, stats: Iterable<DailyStat>): number {
+  const upsert = db.query(
+    `INSERT INTO daily_stats (day, repoPath, metric, value) VALUES (?, ?, ?, ?)
+     ON CONFLICT(day, repoPath, metric) DO UPDATE SET value = excluded.value
+     WHERE excluded.value > value`,
+  );
+  let raised = 0;
+  for (const s of stats) raised += upsert.run(s.day, s.repoPath, s.metric, s.value).changes;
+  return raised;
 }
 
 /** Count every live source row and raise the stored counts to match, atomically. One pass over the
@@ -106,14 +132,7 @@ export function rollupDailyStats(db: Database): void {
       .iterate())
       tallyFact(tally, f);
 
-    const upsert = db.query(
-      `INSERT INTO daily_stats (day, repoPath, metric, value) VALUES (?, ?, ?, ?)
-       ON CONFLICT(day, repoPath, metric) DO UPDATE SET value = excluded.value
-       WHERE excluded.value > value`,
-    );
-    for (const [day, repos] of tally.days)
-      for (const [repoPath, metrics] of repos)
-        for (const [metric, value] of metrics) upsert.run(day, repoPath, metric, value);
+    raiseDailyStats(db, tally.stats());
   })();
 }
 

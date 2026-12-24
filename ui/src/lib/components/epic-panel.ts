@@ -1,39 +1,9 @@
-import type {
-  DrainRunSummary,
-  DrainStatus,
-  Epic,
-  EpicChild,
-  EpicChildState,
-  EpicRunEnd,
-} from "#lib/types.js";
+import type { DrainRunSummary, DrainStatus, Epic, EpicChild, EpicRunEnd } from "#lib/types.js";
 import { m } from "#lib/paraglide/messages.js";
 import { formatReset } from "#lib/format.js";
+import { epicTone, openBlockers } from "#lib/epic-tone.js";
+import { childUnlocks } from "./epic-child";
 import { bootstrapMissingText, holdCliLabel, holdNeedsLabel, pausedText } from "./queue-strip";
-
-export type ChipTone = "done" | "review" | "running" | "ready" | "muted";
-
-const TONES: Record<EpicChildState, ChipTone> = {
-  merged: "done",
-  "in-review": "review",
-  running: "running",
-  ready: "ready",
-  blocked: "muted",
-};
-
-export function chipFor(state: EpicChildState): { key: EpicChildState; tone: ChipTone } {
-  return { key: state, tone: TONES[state] };
-}
-
-export function stateLabel(s: EpicChildState): string {
-  const labels: Record<EpicChildState, string> = {
-    merged: m.epic_state_merged(),
-    "in-review": m.epic_state_in_review(),
-    running: m.epic_state_running(),
-    ready: m.epic_state_ready(),
-    blocked: m.epic_state_blocked(),
-  };
-  return labels[s];
-}
 
 export function progress(children: Pick<EpicChild, "state">[]): {
   merged: number;
@@ -436,9 +406,12 @@ export type EpicRunSteps =
       nextNote: NextNote;
       /** The holder whose finish frees the slot `next` waits for (`after_slot` only). */
       freedBy: SlotHolder | null;
-      /** Open children directly blocked by `next`. */
+      /** With nothing startable: the first child whose open blockers are all in flight, and those
+       *  blockers. Null while there is a `next`, or when no child is that close. */
+      upcoming: { issue: number; waitsOn: number[] } | null;
+      /** Open children directly blocked by `next`, or by `upcoming` in its place. */
       after: number[];
-      /** How many of `after` become startable once `next` lands (no other open blocker). */
+      /** How many of `after` become startable once that one lands (no other open blocker). */
       parallel: number;
     }
   | {
@@ -452,6 +425,27 @@ export type EpicRunSteps =
       handover: { issue: number; epic: number | null } | null;
       leader: number | null;
     };
+
+/** The steps behind Now: what comes up when nothing is startable (`head` null), what the next
+ *  child frees, and how many of those become startable at once. */
+function whatFollows(
+  children: readonly EpicChild[],
+  head: number | null,
+  afterHead: number[],
+): Pick<Extract<EpicRunSteps, { kind: "leading" }>, "upcoming" | "after" | "parallel"> {
+  const nextUp = head == null ? children.find((c) => epicTone(c, children) === "next") : undefined;
+  if (nextUp) {
+    const { unlocks, parallel } = childUnlocks(nextUp, children);
+    const upcoming = { issue: nextUp.number, waitsOn: openBlockers(nextUp, children) };
+    return { upcoming, after: unlocks, parallel };
+  }
+  const merged = new Set(children.filter((c) => c.state === "merged").map((c) => c.number));
+  const parallel = afterHead.filter((n) => {
+    const child = children.find((c) => c.number === n);
+    return !!child && child.blockedBy.every((b) => b === head || merged.has(b));
+  }).length;
+  return { upcoming: null, after: afterHead, parallel };
+}
 
 /** The Now → Next → After steps, for a leading or winding-down epic; null otherwise. */
 export function epicRunSteps(
@@ -481,11 +475,6 @@ export function epicRunSteps(
   else if (reason != null && HALT_REASONS.has(reason)) nextNote = "halted";
   else if (reason === "awaiting_approval") nextNote = "approval";
   else if (full) nextNote = "after_slot";
-  const merged = new Set(epic.children.filter((c) => c.state === "merged").map((c) => c.number));
-  const parallel = summary.after.filter((n) => {
-    const child = epic.children.find((c) => c.number === n);
-    return !!child && child.blockedBy.every((b) => b === head || merged.has(b));
-  }).length;
   return {
     kind: "leading",
     slots,
@@ -494,8 +483,7 @@ export function epicRunSteps(
     next: head,
     nextNote,
     freedBy: nextNote === "after_slot" ? (summary.slots.holders[0] ?? null) : null,
-    after: summary.after,
-    parallel,
+    ...whatFollows(epic.children, head, summary.after),
   };
 }
 

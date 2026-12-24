@@ -197,6 +197,13 @@
       name: "status-warn",
       note: "Caution / heads-up — distinct from running (amber) and blocked (red)",
     },
+    { name: "status-review", note: "Under review — Herd flow stage and epic child (violet)" },
+    { name: "status-merging", note: "Merge under way — Herd flow stage (green, slightly dimmed)" },
+    {
+      name: "status-merged",
+      note: "Merged / shipped — dimmed green, so the full green stays 'act now'",
+    },
+    { name: "status-merged-ink", note: "status-merged as a glyph or small text (AA)" },
   ];
 
   // Canonical markup blocks. Rendered as escaped text inside <pre>, so agents

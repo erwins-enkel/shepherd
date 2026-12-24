@@ -62,6 +62,14 @@
         return m.epic_run_next_soon();
     }
   });
+
+  // Only a run that is free to go on promises the start; a paused or held one just waits.
+  const upcomingNote = $derived.by(() => {
+    if (steps.kind !== "leading" || !steps.upcoming) return "";
+    const deps = steps.upcoming.waitsOn.map((n) => `#${n}`).join(", ");
+    const free = steps.nextNote === "soon" || steps.nextNote === "after_slot";
+    return free ? m.epic_run_next_upcoming({ deps }) : m.epic_state_waits_on({ deps });
+  });
 </script>
 
 <ol class="steps">
@@ -119,9 +127,14 @@
   </li>
 
   {#if steps.kind === "leading"}
-    <li class="step step-next">
+    <li class={["step step-next", { upcoming: steps.upcoming }]}>
       <span class="step-head">{m.epic_run_step_next()}</span>
-      {#if steps.next == null}
+      {#if steps.upcoming}
+        <span class="item-title">{issueLabel(steps.upcoming.issue)}</span>
+        <span class="note">
+          {upcomingNote}
+        </span>
+      {:else if steps.next == null}
         <span class="quiet">{m.epic_run_next_none()}</span>
       {:else}
         <span class="item-title">{issueLabel(steps.next)}</span>
@@ -171,7 +184,7 @@
 <style>
   /* Three step cards side by side; they wrap to a column on a narrow detail. Accents are
      semantic (ui-design-system rule 4): amber = running / holding the slot, green = the ready
-     next task, slate = merged / complete. */
+     next task. */
   .steps {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -199,6 +212,11 @@
     border-left-color: var(--color-green);
   }
 
+  /* Not startable yet: its blocker is still being worked on, so it carries that one's amber. */
+  .step-next.upcoming {
+    border-left-color: var(--status-running);
+  }
+
   /* The Now head with its −/+ beside the slot count. */
   .now-head {
     display: flex;
@@ -219,6 +237,9 @@
   }
   .step-next .step-head {
     color: var(--color-green);
+  }
+  .step-next.upcoming .step-head {
+    color: var(--status-running);
   }
 
   .holders {

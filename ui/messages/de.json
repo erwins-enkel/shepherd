@@ -1223,7 +1223,6 @@
   "epic_mode_auto": "Automatisch",
   "epic_mode_attended": "Begleitet",
   "epic_approve_next": "Nächstes freigeben",
-  "epic_blocked_on": "blockiert durch {deps}",
   "epic_warnings": "{count} Warnung(en)",
   "epic_warn_no_deps": "Keine Abhängigkeiten deklariert — alle {count} Teilaufgaben laufen parallel. Füge Blockiert-durch-Verknüpfungen oder einen `epic-dag`-Block hinzu, um eine Reihenfolge zu erzwingen.",
   "epic_hold_blocked": "Angehalten — {desig} braucht dich; neue Starts pausiert.",
@@ -10256,7 +10255,7 @@
   "herdflow_stage_building": "Umsetzung",
   "herdflow_stage_ci": "CI",
   "herdflow_stage_review": "Review",
-  "herdflow_stage_ready": "Bereit",
+  "herdflow_stage_ready": "Mergebereit",
   "herdflow_stage_merging": "Merge läuft",
   "herdflow_stage_shipped": "Ausgeliefert",
   "herdflow_stage_shelved": "Zurückgestellt",
@@ -10562,5 +10561,13 @@
   "statsimport_metric_task_reviews": "Reviews pro Aufgabe",
   "statsimport_metric_delivery_facts": "Merges und CI",
   "feat_stats_import_title": "Ältere Tagesstatistik ergänzen",
-  "feat_stats_import_body": "Reichen deine Backups weiter zurück als deine Tagesstatistik, bietet Shepherd jetzt an, die fehlenden Tage zu ergänzen: unter Einstellungen → Arbeitsbereich und im Hinweis zu Shepherd Wrapped. Du siehst zuerst eine Vorschau, gibst umbenannte Repos an, und gespeichert wird erst beim Import."
+  "feat_stats_import_body": "Reichen deine Backups weiter zurück als deine Tagesstatistik, bietet Shepherd jetzt an, die fehlenden Tage zu ergänzen: unter Einstellungen → Arbeitsbereich und im Hinweis zu Shepherd Wrapped. Du siehst zuerst eine Vorschau, gibst umbenannte Repos an, und gespeichert wird erst beim Import.",
+  "epic_state_needs_you": "braucht dich",
+  "epic_state_waits_on": "wartet auf {deps}",
+  "epic_run_next_upcoming": "startet nach {deps}",
+  "epicflow_legend_in_progress": "in Arbeit",
+  "epicflow_legend_stuck": "brauchen dich",
+  "epicflow_legend_next": "als Nächstes dran",
+  "feat_epic_status_colors_title": "Epics: den Status jeder Aufgabe auf einen Blick",
+  "feat_epic_status_colors_body": "Die Aufgaben eines Epics zeigen ihren Status jetzt mit Farbe und Zeichen, gleich in Liste, Ablauf und Aufgabenliste: bereit, läuft, in Überprüfung, braucht dich, als Nächstes dran, blockiert und zusammengeführt. Eine blockierte Aufgabe nennt die Aufgaben, auf die sie noch wartet, und die Legende zählt jede Gruppe. Die Farben sind dieselben wie im Herd flow; dort sind „Merge läuft“ und „Ausgeliefert“ jetzt gedämpft grün, und „Bereit“ heißt „Mergebereit“."
 }

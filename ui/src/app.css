@@ -70,7 +70,8 @@
   --slate: #566460;
   --warn: #e8730c;
 
-  /* Categorical data visualization. These hues identify series, never status;
+  /* Categorical data visualization. These hues identify series, never status (the one
+     exception, --status-review, is declared below);
      deliberately no green so READY keeps its exclusive signal. */
   --data-1: oklch(0.7 0.11 250);
   --data-2: oklch(0.72 0.1 295);
@@ -179,6 +180,13 @@
   /* Caution / heads-up — NOT running (amber) and NOT blocked/error (red). */
   --status-warn: var(--color-warn);
   --status-idle: var(--color-slate);
+  /* The way to landed, shared by the Herd flow's stages and an epic's children: under review is
+     violet; merging and merged are dimmed greens, so the full green stays the "act now" signal.
+     -ink is merged as a glyph or small text, at AA. */
+  --status-review: var(--color-data-2);
+  --status-merging: color-mix(in srgb, var(--color-green) 78%, var(--color-panel));
+  --status-merged: color-mix(in srgb, var(--color-green) 55%, var(--color-panel));
+  --status-merged-ink: color-mix(in srgb, var(--color-green) 72%, var(--color-panel));
 
   /* Filled epic actions: contrasting labels, separate from the default ghost button. */
   --action-ready: var(--color-green);
@@ -237,6 +245,7 @@
    --muted #5a6862 ~5.5:1 on the panel surface — both clear WCAG AA. Accents
    darkened so they stay legible on near-white. */
 [data-theme="light"] {
+  --status-merged-ink: color-mix(in srgb, var(--color-green) 72%, var(--color-ink));
   --action-ready: color-mix(in srgb, var(--color-green) 85%, var(--color-ink));
   --action-quiet: color-mix(in srgb, var(--status-done) 85%, var(--color-ink));
   --on-action: var(--color-panel);

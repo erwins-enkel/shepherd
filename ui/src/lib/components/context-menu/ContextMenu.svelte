@@ -481,7 +481,7 @@
     background: var(--status-running);
   }
   .tone-review {
-    background: var(--color-blue);
+    background: var(--status-review);
   }
   .tone-done {
     background: var(--status-done);
@@ -489,13 +489,21 @@
   .tone-warn {
     background: var(--status-warn);
   }
-  .tone-blocked {
+  .tone-blocked,
+  .tone-stuck {
     background: var(--status-blocked);
   }
   .tone-ready {
     background: var(--color-green);
   }
-  .tone-muted {
+  .tone-merged {
+    background: var(--status-merged);
+  }
+  .tone-next {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--status-running);
+  }
+  .tone-waiting {
     background: var(--color-faint);
   }
   .cm-title {

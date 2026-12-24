@@ -2,7 +2,8 @@
   import { fromAction } from "svelte/attachments";
   import type { DrainStatus, Epic, EpicSummary, Issue } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
-  import { chipFor, progress, sandboxHaltedEpic, type EpicRole } from "../epic-panel";
+  import { EPIC_TONE_HUE, epicTone, type EpicSessionLookup } from "#lib/epic-tone.js";
+  import { progress, sandboxHaltedEpic, type EpicRole } from "../epic-panel";
   import { activate } from "../issues-panel";
   import { drainHold } from "../epic-hold";
   import { issueMenuTrigger } from "../issue-menu-trigger";
@@ -31,6 +32,7 @@
     expanded,
     selected,
     optionId,
+    sessionInfo = undefined,
     onselect,
     ontoggle,
   }: {
@@ -54,6 +56,8 @@
     expanded: boolean;
     selected: boolean;
     optionId: string;
+    /** A session from the store, by id — a child whose session stopped shows red. */
+    sessionInfo?: EpicSessionLookup;
     onselect: () => void;
     ontoggle: () => void;
   } = $props();
@@ -65,8 +69,10 @@
   );
   const segments = $derived(
     epic
-      ? [...epic.children].sort((a, b) => a.order - b.order).map((c) => chipFor(c.state).tone)
-      : Array.from({ length: counts.total }, (_, i) => (i < counts.merged ? "done" : "empty")),
+      ? [...epic.children]
+          .sort((a, b) => a.order - b.order)
+          .map((c) => epicTone(c, epic.children, sessionInfo))
+      : Array.from({ length: counts.total }, (_, i) => (i < counts.merged ? "merged" : null)),
   );
   const halted = $derived(sandboxHaltedEpic(drain) === issue.number);
   // #3457: the drain's other holds while it runs this epic — bootstrap, usage, base, agent, approval.
@@ -108,7 +114,11 @@
     {#if role}<EpicRoleBadge {role} {position} short />{/if}
     {#if counts.total > 0}
       <span class="bar" aria-hidden="true">
-        {#each segments as tone, i (i)}<span class="seg seg-{tone}"></span>{/each}
+        {#each segments as tone, i (i)}<span
+            class={["seg", { hollow: tone === "next" }]}
+            data-tone={tone}
+            style:--hue={tone && EPIC_TONE_HUE[tone]}
+          ></span>{/each}
       </span>
     {/if}
     <span class="count" title={m.epic_progress({ merged: counts.merged, total: counts.total })}>
@@ -236,22 +246,11 @@
     flex: 1;
     min-width: 1px;
     border-radius: 1px;
-    background: var(--color-line);
+    background: var(--hue, var(--color-line));
   }
-  .seg-done {
-    background: var(--status-done);
-  }
-  .seg-review {
-    background: var(--color-blue);
-  }
-  .seg-running {
-    background: var(--status-running);
-  }
-  .seg-ready {
-    background: var(--color-green);
-  }
-  .seg-muted {
-    background: var(--color-faint);
+  .seg.hollow {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--hue);
   }
 
   /* Indented under the title, as EpicRowHalt's line. */

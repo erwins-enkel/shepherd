@@ -83,7 +83,7 @@ describe("childContextModel — one case per state", () => {
     expect(model.head).toEqual({
       id: "#3704",
       kind: m.ctxmenu_kind_child({ parent: PARENT }),
-      state: { label: m.epic_state_merged(), tone: "done" },
+      state: { label: m.epic_state_merged(), tone: "merged" },
       title: "child 3704",
     });
     expect(blocks(model)).toEqual([
@@ -161,7 +161,7 @@ describe("childContextModel — one case per state", () => {
     const model = build(c, { siblings: [blocker, c], actions: a });
     expect(model.head.state).toEqual({
       label: m.ctxmenu_state_waiting({ number: 3700 }),
-      tone: "muted",
+      tone: "next",
     });
     expect(blocks(model)).toEqual([
       ["understand", ["ask", "details"]],
@@ -247,7 +247,7 @@ describe("childContextModel — rules", () => {
     const blocker = child(3, { state: "merged" });
     const c = child(5, { state: "blocked", blockedBy: [3] });
     const model = build(c, { siblings: [blocker, c] });
-    expect(model.head.state).toEqual({ label: m.epic_state_blocked(), tone: "muted" });
+    expect(model.head.state).toEqual({ label: m.epic_state_blocked(), tone: "waiting" });
     expect(itemOf(model, "jump")).toBeUndefined();
   });
 

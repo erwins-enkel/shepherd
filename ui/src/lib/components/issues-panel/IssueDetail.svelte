@@ -13,7 +13,8 @@
   import { m } from "#lib/paraglide/messages.js";
   import { basename } from "#lib/basename.js";
   import { assignedOthers, epicFlagForOthers, type IssueSelection } from "../issues-panel";
-  import { epicRole, epicRunState, queuePosition, stateLabel } from "../epic-panel";
+  import { epicRole, epicRunState, queuePosition } from "../epic-panel";
+  import { epicToneLabel } from "#lib/epic-tone.js";
   import EpicPanel from "../EpicPanel.svelte";
   import EpicRunControl from "./EpicRunControl.svelte";
   import EpicChildRun from "./EpicChildRun.svelte";
@@ -173,7 +174,7 @@
         number: c.number,
         title: c.title,
         url: c.url,
-        labels: [stateLabel(c.state)],
+        labels: [epicToneLabel(c, epic?.children ?? [], sessionInfo)],
         back: onselectepic
           ? { parent: selection.parent, onclick: () => onselectepic(selection.parent) }
           : null,
@@ -277,6 +278,7 @@
           {epic}
           {drain}
           {live}
+          {sessionInfo}
           {titleFor}
           onstartanyway={startAnyway}
           onselectepic={onselectepic ? () => onselectepic(parent) : undefined}

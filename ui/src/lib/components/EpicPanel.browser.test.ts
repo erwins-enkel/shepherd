@@ -335,7 +335,7 @@ describe("EpicPanel headActions (#2617)", () => {
 describe("EpicPanel merged chip contrast", () => {
   afterEach(() => document.documentElement.removeAttribute("data-theme"));
   for (const theme of THEMES) {
-    it(`keeps the merged chip legible and un-green: ${theme}`, async () => {
+    it(`keeps the merged chip legible and not the ready green: ${theme}`, async () => {
       document.documentElement.dataset.theme = theme;
       render(EpicPanel, {
         repoPath: "/repo",
@@ -345,7 +345,7 @@ describe("EpicPanel merged chip contrast", () => {
       await expect
         .element(page.getByText(m.epic_state_merged(), { exact: true }))
         .toBeInTheDocument();
-      expectQuietLegible(document.querySelector<HTMLElement>(".chip-done")!);
+      expectQuietLegible(document.querySelector<HTMLElement>('.chip[data-tone="merged"]')!);
     });
   }
 });
@@ -360,7 +360,9 @@ describe("EpicPanel ready children under a sandbox halt (#3454)", () => {
     render(EpicPanel, { repoPath: "/repo", parent: 327, epic: e(), sandboxHeld: true });
     await expect.element(page.getByText(m.epic_child_waits_sandbox())).toBeInTheDocument();
     expect(page.getByText(m.epic_child_waits_sandbox()).elements()).toHaveLength(1);
-    await expect.element(page.getByText(m.epic_blocked_on({ deps: "#17" }))).toBeInTheDocument();
+    await expect
+      .element(page.getByText(m.epic_state_waits_on({ deps: "#17" })))
+      .toBeInTheDocument();
   });
 
   it("stays silent without the halt", async () => {

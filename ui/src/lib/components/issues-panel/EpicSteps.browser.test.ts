@@ -1,4 +1,4 @@
-import { afterEach, describe, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import "../../../app.css";
 import type { EpicChild } from "#lib/types.js";
@@ -63,7 +63,34 @@ describe("epic steps done-word contrast", () => {
         siblings: [merged],
         titleFor: () => null,
       });
-      expectQuietLegible(document.querySelector<HTMLElement>(".chip.tone-done")!);
+      expectQuietLegible(document.querySelector<HTMLElement>(".chip")!);
     });
   }
+});
+
+it("EpicChildSteps keeps a sibling's long blocker list inside a narrow card, title readable", () => {
+  const blockers = [3701, 3702, 3703, 3704, 3705, 3706];
+  render(EpicChildSteps, {
+    child: child({ number: 3700 }),
+    siblings: [
+      child({ number: 3700 }),
+      child({
+        number: 3710,
+        title: "A sibling with a long title",
+        state: "blocked",
+        blockedBy: [3700, ...blockers],
+      }),
+    ],
+    titleFor: () => null,
+  });
+  const chip = document.querySelector<HTMLElement>(".chip")!;
+  chip.closest<HTMLElement>(".steps")!.style.width = "160px";
+  const card = chip.closest<HTMLElement>(".step")!;
+  expect(chip.textContent).toContain("#3706");
+  expect(card.scrollWidth).toBeLessThanOrEqual(card.clientWidth);
+  expect(chip.getBoundingClientRect().right).toBeLessThanOrEqual(
+    card.getBoundingClientRect().right,
+  );
+  const title = chip.closest(".entry")!.querySelector<HTMLElement>(".item-title")!;
+  expect(title.getBoundingClientRect().width).toBeGreaterThan(80);
 });

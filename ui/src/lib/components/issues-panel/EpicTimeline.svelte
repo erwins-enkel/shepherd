@@ -280,9 +280,9 @@
     width: 1ch;
     text-align: center;
   }
-  /* CI's hues, as in the hover's step marks: passing green, running amber, landing blue. */
+  /* The epic's own hues (epic-tone.ts): merged dimmed green, running amber; landing blue. */
   .mark-ok {
-    color: var(--color-green);
+    color: var(--status-merged-ink);
   }
   .mark-run {
     color: var(--status-running);
@@ -322,7 +322,7 @@
   }
 
   .bar-done {
-    background: var(--status-done);
+    background: var(--status-merged);
   }
   .bar-run {
     background: var(--status-running);
@@ -386,7 +386,7 @@
     box-sizing: border-box;
   }
   .sw-done {
-    background: var(--status-done);
+    background: var(--status-merged);
   }
   .sw-run {
     background: var(--status-running);

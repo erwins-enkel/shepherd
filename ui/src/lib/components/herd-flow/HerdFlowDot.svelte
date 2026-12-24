@@ -46,7 +46,7 @@
     background: var(--status-blocked);
   }
   .dot[data-status="archived"] {
-    background: color-mix(in srgb, var(--color-green) 55%, var(--color-panel));
+    background: var(--status-merged);
   }
   .dot.you {
     outline: 2px solid var(--color-amber);

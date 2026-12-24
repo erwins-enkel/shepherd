@@ -763,7 +763,7 @@
     white-space: nowrap;
   }
 
-  /* Progress: merged share, slate like other merged markers. */
+  /* Progress: merged share, the dimmed green of every merged marker (epic-tone.ts). */
   .bar {
     height: 3px;
     border-radius: 2px;
@@ -773,7 +773,7 @@
   .fill {
     display: block;
     height: 100%;
-    background: var(--status-done);
+    background: var(--status-merged);
   }
 
   /* Canonical .gbtn recipe from /design-system (scoped copy, as in EpicRunControl). */

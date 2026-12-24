@@ -22,7 +22,7 @@ Shell state does not carry between commands. Run this setup first: it puts all s
 one directory per checkout and picks a free port. Every later step re-reads both in its first line.
 
 ```bash
-V="${TMPDIR:-/tmp}/shepherd-verify-$(basename "$PWD")"; mkdir -p "$V/home"
+V="${TMPDIR:-/tmp}/shepherd-verify-$(basename "$PWD")"; mkdir -p "$V/home" "$V/tmp"
 PORT=$(cat "$V/port" 2>/dev/null || bun -e 'const s=Bun.listen({hostname:"127.0.0.1",port:0,socket:{data(){}}});console.log(s.port);s.stop()' | tee "$V/port")
 ```
 
@@ -41,13 +41,14 @@ Run this in the background (it keeps running):
 ```bash
 V="${TMPDIR:-/tmp}/shepherd-verify-$(basename "$PWD")"; PORT=$(cat "$V/port")
 echo $$ > "$V/server.pid"
-exec env -i PATH="$PATH" HOME="$V/home" TMPDIR="${TMPDIR:-/tmp}" \
+exec env -i PATH="$PATH" HOME="$V/home" TMPDIR="$V/tmp" \
   SHEPHERD_PORT="$PORT" SHEPHERD_AGENT_INGRESS_PORT=0 SHEPHERD_PASSWORD=verify-only \
   SHEPHERD_PREVIEW_AUTO_SERVE=0 SHEPHERD_PREVIEW_PORT_BASE=$((PORT + 1)) SHEPHERD_PREVIEW_PORT_COUNT=4 \
   HERDR_SESSION=verify bun run src/index.ts > "$V/server.log" 2>&1
 ```
 
-`exec` keeps the PID that `server.pid` records, so teardown stops exactly this server. A throwaway
+`exec` keeps the PID that `server.pid` records, so teardown stops exactly this server. The server
+needs a `TMPDIR` of its own because its boot sweep deletes stale agent scratch found there. A throwaway
 `HOME` doesn't isolate tailscale: it talks to the host's tailscaled. So the server needs
 `SHEPHERD_PREVIEW_AUTO_SERVE=0` and a preview range of its own. Without them, its startup
 reconcile runs `tailscale serve … off` across the live server's preview ports (8001–8016) and

@@ -7,6 +7,7 @@ import {
   rmSync,
   utimesSync,
   existsSync,
+  symlinkSync,
 } from "node:fs";
 import * as fsp from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -40,6 +41,7 @@ import {
   sessionScratchRootCandidates,
   removeHelperScratch,
   sweepOrphanedScratch,
+  readLiveClaudeSessionIds,
   helperTmpRootCandidates,
 } from "../src/tmp-sweep";
 
@@ -1934,6 +1936,33 @@ describe("removeHelperScratch (#2304)", () => {
     ]);
   });
 
+  test("clears the short-form dirs of the helper's sessions, and no other session's (#4683)", async () => {
+    const [disk, legacyBase, transcriptDir] = [mkTmp(), mkTmp(), mkTmp()];
+    setEnv("SHEPHERD_TMP_SWEEP_DIR", disk);
+    setEnv("TMPDIR", legacyBase);
+    const otherSid = "cf6fda6e-9320-4925-8435-0e8091485089";
+    writeFileSync(join(transcriptDir, `${SHORT_SID}.jsonl`), "");
+    writeFileSync(join(transcriptDir, "notes.jsonl"), "");
+    const roots = [disk, legacyClaudeTmpRoot()];
+    for (const root of roots)
+      for (const sid of [SHORT_SID, otherSid])
+        mkdirSync(join(shortScratchDir(root, sid), "scratchpad"), { recursive: true });
+
+    await removeHelperScratch("/tmp/shepherd-namer-Ab3xZ9", { transcriptDir });
+
+    expect(roots.map((r) => existsSync(shortScratchDir(r, SHORT_SID)))).toEqual([false, false]);
+    expect(roots.map((r) => existsSync(shortScratchDir(r, otherSid)))).toEqual([true, true]);
+  });
+
+  test("a missing transcript dir still clears the long-form dir", async () => {
+    const disk = mkTmp();
+    setEnv("SHEPHERD_TMP_SWEEP_DIR", disk);
+    const long = join(disk, "-tmp-shepherd-namer-Ab3xZ9");
+    mkdirSync(long);
+    await removeHelperScratch("/tmp/shepherd-namer-Ab3xZ9", { transcriptDir: join(disk, "none") });
+    expect(existsSync(long)).toBe(false);
+  });
+
   test("swallows a throwing rm (resolves)", async () => {
     await expect(
       removeHelperScratch("/tmp/shepherd-namer-Ab3xZ9", {
@@ -2017,6 +2046,7 @@ describe("sweepOrphanedScratch (#2304)", () => {
       helperTmpRoots: [HELPER_ROOT],
       liveWorktreePaths: [],
       liveCwds: [],
+      liveSessionIds: async () => [],
       now: NOW,
       staleMs: 24 * HOUR,
       fsOps: ops,
@@ -2124,6 +2154,7 @@ describe("sweepOrphanedScratch (#2304)", () => {
         helperTmpRoots: [HELPER_ROOT],
         liveWorktreePaths: [],
         liveCwds: [],
+        liveSessionIds: async () => [],
         fsOps: {
           readdir: (async () => {
             throw new Error("boom");
@@ -2137,7 +2168,14 @@ describe("sweepOrphanedScratch (#2304)", () => {
         },
         log: () => {},
       }),
-    ).resolves.toEqual({ worktrees: 0, helpers: 0, helperCwds: 0, helpersSkipped: false });
+    ).resolves.toEqual({
+      worktrees: 0,
+      helpers: 0,
+      helperCwds: 0,
+      helpersSkipped: false,
+      shorts: 0,
+      shortsSkipped: false,
+    });
   });
 
   // ── rule 3: the helper's own mktemp cwd, directly under a helper tmp root (#2310) ──
@@ -2249,6 +2287,7 @@ describe("helperTmpRootCandidates (#2304)", () => {
       worktreesRoots: [],
       liveWorktreePaths: [],
       liveCwds: [],
+      liveSessionIds: async () => [],
       now: 10_000_000_000,
       staleMs: 3600_000,
       fsOps: {
@@ -2409,5 +2448,210 @@ describe("bare agent tmp root: orphan catch-all + node-gyp shims (#2582)", () =>
     await forced(now);
     const after = await readTmpPressureSignal({ roots: [root], ops: noCeiling });
     expect(after).toMatchObject({ kind: "entry-count", entries: 0 });
+  });
+});
+
+describe("sweepOrphanedScratch: short-form dirs (#4683)", () => {
+  const HOUR = 3600_000;
+  const NOW = Date.now();
+  const STALE = new Date(NOW - 48 * HOUR);
+
+  /** Set every path under `dir`, itself included, to the stale mtime (symlinks can't be, and stay). */
+  async function age(dir: string) {
+    for (const rel of await fsp.readdir(dir, { recursive: true }))
+      await fsp.lutimes(join(dir, String(rel)), STALE, STALE);
+    utimesSync(dir, STALE, STALE);
+  }
+  /** `<root>/s/<name>/scratchpad` holding `files`, all of it stale. */
+  async function mkShort(root: string, name: string, files: string[] = []): Promise<string> {
+    const dir = join(root, "s", name);
+    mkdirSync(join(dir, "scratchpad"), { recursive: true });
+    for (const f of files) {
+      mkdirSync(join(dir, "scratchpad", f, ".."), { recursive: true });
+      writeFileSync(join(dir, "scratchpad", f), "x");
+    }
+    await age(dir);
+    return dir;
+  }
+  const run = (root: string, over?: Partial<Parameters<typeof sweepOrphanedScratch>[0]>) =>
+    sweepOrphanedScratch({
+      roots: [root],
+      worktreesRoots: [],
+      helperTmpRoots: [],
+      liveWorktreePaths: [],
+      liveCwds: [],
+      liveSessionIds: async () => [],
+      now: NOW,
+      staleMs: 24 * HOUR,
+      log: () => {},
+      ...over,
+    });
+
+  test("removes stale dirs: empty, with files, with a .git, with a dangling symlink", async () => {
+    const root = mkTmp();
+    const linked = await mkShort(root, "000000000004", ["a.txt"]);
+    symlinkSync("/nonexistent/target", join(linked, "scratchpad", "dangling"));
+    await age(linked);
+    const all = [
+      await mkShort(root, "000000000001"),
+      await mkShort(root, "000000000002", ["sub/note.md"]),
+      await mkShort(root, "000000000003", ["repo/.git/HEAD"]),
+      linked,
+    ];
+    const r = await run(root);
+    expect(r.shorts).toBe(4);
+    expect(r.shortsSkipped).toBe(false);
+    expect(all.map((d) => existsSync(d))).toEqual([false, false, false, false]);
+  });
+
+  test("removes a stale dir with more entries than the default walk budget", async () => {
+    const removed: string[] = [];
+    const big = Array.from({ length: 10_001 }, (_, i) => dirent(`f${i}`, false));
+    const tree: Record<string, Dirent[]> = {
+      "/r": [dirent("s", true)],
+      "/r/s": [dirent("000000000001", true)],
+      "/r/s/000000000001": [dirent("scratchpad", true)],
+      "/r/s/000000000001/scratchpad": big,
+    };
+    const r = await run("/r", {
+      fsOps: {
+        readdir: (async (p: string) => tree[p] ?? []) as never,
+        stat: (async () => ({ mtimeMs: STALE.getTime() })) as never,
+        rm: (async (p: string) => {
+          removed.push(p);
+        }) as never,
+      },
+    });
+    expect(r.shorts).toBe(1);
+    expect(removed).toEqual(["/r/s/000000000001"]);
+  });
+
+  test("KEEPS a live session's dir, however stale", async () => {
+    const root = mkTmp();
+    const live = await mkShort(root, "535007066372"); // SHORT_SID's dir
+    const dead = await mkShort(root, "000000000001");
+    const r = await run(root, { liveSessionIds: async () => [SHORT_SID] });
+    expect(r.shorts).toBe(1);
+    expect([existsSync(live), existsSync(dead)]).toEqual([true, false]);
+  });
+
+  test("KEEPS a dir whose session goes live between the first check and the removal", async () => {
+    const root = mkTmp();
+    const dir = await mkShort(root, "535007066372");
+    let calls = 0;
+    const r = await run(root, { liveSessionIds: async () => (calls++ === 0 ? [] : [SHORT_SID]) });
+    expect(calls).toBe(2);
+    expect(r.shorts).toBe(0);
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  test("KEEPS a dir a live process works in, also under a differently spelled root", async () => {
+    const root = mkTmp();
+    const at = await mkShort(root, "000000000001");
+    const below = await mkShort(root, "000000000002");
+    const r = await run(root, {
+      liveCwds: ["/real/s/000000000001", "/real/s/000000000002/scratchpad/app"],
+    });
+    expect(r.shorts).toBe(0);
+    expect([existsSync(at), existsSync(below)]).toEqual([true, true]);
+  });
+
+  test("KEEPS a dir with one fresh file deep inside", async () => {
+    const root = mkTmp();
+    const dir = await mkShort(root, "000000000001", ["a/b/c.txt"]);
+    utimesSync(join(dir, "scratchpad/a/b/c.txt"), new Date(NOW), new Date(NOW));
+    expect((await run(root)).shorts).toBe(0);
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  test("KEEPS names that are not 12 digits, and everything behind a symlinked `s`", async () => {
+    const root = mkTmp();
+    const kept = [
+      await mkShort(root, "12345"),
+      await mkShort(root, "0000000000012"),
+      await mkShort(root, "notes"),
+    ];
+    const linkedRoot = mkTmp();
+    const target = mkTmp();
+    const victim = await mkShort(target, "000000000001");
+    symlinkSync(join(target, "s"), join(linkedRoot, "s"));
+    expect((await run(root, { roots: [root, linkedRoot] })).shorts).toBe(0);
+    expect([...kept, victim].map((d) => existsSync(d))).toEqual([true, true, true, true]);
+  });
+
+  test("fail-closed: unknown live cwds or session ids remove nothing", async () => {
+    const root = mkTmp();
+    const dir = await mkShort(root, "000000000001");
+    for (const over of [{ liveCwds: null }, { liveSessionIds: async () => null }]) {
+      const r = await run(root, over);
+      expect(r.shorts).toBe(0);
+      expect(r.shortsSkipped).toBe(true);
+    }
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  test("fail-closed: ids that become unknown mid-pass stop the rule", async () => {
+    const root = mkTmp();
+    const dir = await mkShort(root, "000000000001");
+    let calls = 0;
+    const r = await run(root, { liveSessionIds: async () => (calls++ === 0 ? [] : null) });
+    expect(r).toMatchObject({ shorts: 0, shortsSkipped: true });
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  test("a failed removal is logged and not counted", async () => {
+    const root = mkTmp();
+    await mkShort(root, "000000000001");
+    const logs: string[] = [];
+    const r = await run(root, {
+      log: (m) => logs.push(m),
+      fsOps: {
+        ...fsp,
+        rm: (async () => {
+          throw new Error("EACCES");
+        }) as never,
+      },
+    });
+    expect(r.shorts).toBe(0);
+    expect(logs.join()).toContain("000000000001: Error: EACCES");
+  });
+});
+
+describe("readLiveClaudeSessionIds (#4683)", () => {
+  /** A config dir whose registry holds `entries` (file name → content). */
+  function mkConfigDir(entries: Record<string, string>): string {
+    const dir = mkTmp();
+    mkdirSync(join(dir, "sessions"));
+    for (const [name, text] of Object.entries(entries))
+      writeFileSync(join(dir, "sessions", name), text);
+    return dir;
+  }
+  const entry = (sessionId: unknown) => JSON.stringify({ pid: 1, sessionId });
+
+  test("merges the ids of several config dirs, reading only the .json entries", async () => {
+    const a = mkConfigDir({ "1.json": entry("a1"), "2.json": entry("a2"), "1.abc.key": "secret" });
+    const b = mkConfigDir({ "3.json": entry("b1") });
+    expect((await readLiveClaudeSessionIds([a, b]))?.sort()).toEqual(["a1", "a2", "b1"]);
+  });
+
+  test("an entry that vanished since the listing is skipped", async () => {
+    const dir = mkConfigDir({ "1.json": entry("a1") });
+    symlinkSync("/nonexistent/entry", join(dir, "sessions", "2.json"));
+    expect(await readLiveClaudeSessionIds([dir])).toEqual(["a1"]);
+  });
+
+  test("unknown (null, logged) on a missing registry or an unusable entry", async () => {
+    const good = mkConfigDir({ "1.json": entry("a1") });
+    const bad = [
+      mkTmp(),
+      mkConfigDir({ "1.json": '{"pid":1,"sess' }),
+      mkConfigDir({ "1.json": "null" }),
+      mkConfigDir({ "1.json": entry(7) }),
+    ];
+    for (const dir of bad) {
+      const logs: string[] = [];
+      expect(await readLiveClaudeSessionIds([good, dir], (m) => logs.push(m))).toBeNull();
+      expect(logs).toHaveLength(1);
+    }
   });
 });

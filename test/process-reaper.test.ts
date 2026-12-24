@@ -4,6 +4,8 @@ import {
   leftoverKey,
   scanClaudeAliveByWorktree,
   scanBackgroundShellsByWorktree,
+  liveClaudeConfigDirs,
+  makeDefaultProbes,
   reapDeletedWorktreeOrphans,
   reapMarkedOrphans,
   USER_HZ,
@@ -1588,4 +1590,62 @@ test("#1144: environ is read LAST — an idle process never has its mmap lock ta
   );
   expect(r.reaped).toBe(1);
   expect(environReads).toEqual([ORPHAN_PID]); // the idle chrome was never touched
+});
+
+// ── liveClaudeConfigDirs (#4683) ────────────────────────────────────────────
+
+/** Fake /proc with one `claude` process per entry; `gone` ones exited right after the scan. */
+function claudeProbes(
+  procs: {
+    env?: Record<string, string> | null;
+    depth?: number | null;
+    comm?: string;
+    gone?: true;
+  }[],
+): ReaperProbes {
+  const comm = (i: number) => procs[i]?.comm ?? "claude";
+  return makeProbes({
+    scanProcs: () => procs.map((_, i) => ({ pid: i, cwd: "/x", comm: comm(i) })),
+    commForPid: (pid) => (procs[pid]?.gone ? "" : comm(pid)),
+    environForPid: (pid) => procs[pid]?.env ?? null,
+    pidNamespaceDepth: (pid) => {
+      const depth = procs[pid]?.depth;
+      return depth === undefined ? 1 : depth;
+    },
+  });
+}
+
+test("liveClaudeConfigDirs: default and custom config dirs of running claudes, deduped", () => {
+  const probes = claudeProbes([
+    { env: { HOME: "/home/u" } },
+    { env: { HOME: "/home/u", CLAUDE_CONFIG_DIR: "" } },
+    { env: { HOME: "/home/u", CLAUDE_CONFIG_DIR: "/acct/b" } },
+    { env: { CLAUDE_CONFIG_DIR: "/other" }, comm: "node" },
+  ]);
+  expect(liveClaudeConfigDirs(probes)).toEqual(["/home/u/.claude", "/acct/b"]);
+});
+
+test("liveClaudeConfigDirs: ignores sandboxed and exited processes", () => {
+  const probes = claudeProbes([
+    { env: { CLAUDE_CONFIG_DIR: "/sandboxed" }, depth: 2 },
+    { env: null, gone: true },
+    { env: null, depth: null, gone: true },
+  ]);
+  expect(liveClaudeConfigDirs(probes)).toEqual([]);
+});
+
+test("liveClaudeConfigDirs: unknown when a running claude's config dir can't be told", () => {
+  const env = { HOME: "/home/u" };
+  for (const proc of [
+    { env: null },
+    { env: {} },
+    { env: { ...env, CLAUDE_CONFIG_DIR: "relative/dir" } },
+    { env, depth: null },
+  ])
+    expect(liveClaudeConfigDirs(claudeProbes([{ env }, proc]))).toBeNull();
+});
+
+test("liveClaudeConfigDirs: unknown on a backend that can't read environments (darwin)", () => {
+  expect(liveClaudeConfigDirs(makeDefaultProbes("darwin"))).toBeNull();
+  expect(liveClaudeConfigDirs(makeProbes())).toBeNull();
 });

@@ -13,6 +13,7 @@ import {
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { config } from "../src/config";
 import {
   cleanupHelperDir,
   ensureHelperTmpRootTrusted,
@@ -63,6 +64,32 @@ describe("cleanupHelperDir (#2304)", () => {
     expect(existsSync(cwd)).toBe(false);
     await new Promise((r) => setTimeout(r, 50));
     expect(existsSync(scratch)).toBe(false);
+  });
+
+  test("removes the short-form scratch dir of the session in the cwd's transcript (#4683)", async () => {
+    const [scratchRoot, projectsDir] = [0, 1].map(() =>
+      mkdtempSync(join(tmpdir(), "helper-lifecycle-test-")),
+    ) as [string, string];
+    dirs.push(scratchRoot, projectsDir);
+    setEnv("SHEPHERD_TMP_SWEEP_DIR", scratchRoot);
+    const cwd = makeHelperTmpDir("shepherd-namer-");
+    dirs.push(cwd);
+    const sid = "989d0f3a-0e3c-4173-8240-c5f743d5f509";
+    const transcripts = join(projectsDir, cwd.replace(/[^a-zA-Z0-9]/g, "-"));
+    mkdirSync(transcripts);
+    writeFileSync(join(transcripts, `${sid}.jsonl`), "");
+    const short = join(scratchRoot, "s", "535007066372"); // `sid`'s dir, observed on disk
+    mkdirSync(join(short, "scratchpad"), { recursive: true });
+
+    const savedProjectsDir = config.claudeProjectsDir;
+    config.claudeProjectsDir = projectsDir;
+    try {
+      cleanupHelperDir(cwd);
+    } finally {
+      config.claudeProjectsDir = savedProjectsDir;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+    expect(existsSync(short)).toBe(false);
   });
 
   test("does not throw when neither dir exists", async () => {

@@ -5,14 +5,15 @@
   import { m } from "#lib/paraglide/messages.js";
   import type { Wrapped } from "#lib/types.js";
   import { count, wrappedCards, wrappedKeyTarget, type WrappedCardId } from "#lib/wrapped.js";
+  import { swipePaging } from "../swipe-paging";
   import { wrappedCopy } from "./copy";
   import WrappedScene from "./WrappedScene.svelte";
   import WrappedStampede from "./WrappedStampede.svelte";
   import WrappedText from "./WrappedText.svelte";
 
-  // The tap-through story. One large button at the bottom moves on and starts over after the last
-  // card; it stays the same element, so it keeps the focus, and a polite live region says which
-  // card came up.
+  // The story. One large button at the bottom moves on and starts over after the last card; it stays
+  // the same element, so it keeps the focus, and a polite live region says which card came up. On
+  // touch screens a sideways swipe pages too, stopping at both ends like the arrow keys.
   let { wrapped }: { wrapped: Wrapped } = $props();
 
   const GROUNDS: Record<WrappedCardId, "night" | "grass" | "amber" | "sky" | "clover"> = {
@@ -44,17 +45,33 @@
   let button: HTMLButtonElement;
   let width = $state(0);
   let room = $state(0);
+  let dragX = $state(0); // how far the card follows the finger (px, signed)
+  let easing = $state(false); // a released card eases home, unless the next one took its place
+  let enter = $state<string>(); // where the words come in from: the swiped side, else from below
 
   onMount(() => frame.querySelector("h1")?.focus());
 
-  async function show(next: number) {
+  async function show(next: number, from?: string) {
     if (next === index) return;
     index = next;
+    enter = from;
+    easing = false;
     await tick();
     scroller.scrollTo(0, 0);
     // The first heading and the Back button can leave with the focus on them.
     if (!frame.contains(document.activeElement)) button.focus();
   }
+
+  const swipe = swipePaging({
+    canPrev: () => index > 0,
+    canNext: () => !last,
+    onprev: () => void show(index - 1, "-64px, 0"),
+    onnext: () => void show(index + 1, "64px, 0"),
+    onoffset: (px) => {
+      dragX = px;
+      easing = px === 0;
+    },
+  });
 
   function onkeydown(e: KeyboardEvent) {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -68,7 +85,15 @@
 
 <svelte:window {onkeydown} />
 
-<section class="frame" data-ground={GROUNDS[card]} data-card={card} bind:this={frame}>
+<section
+  class={["frame", { easing }]}
+  data-ground={GROUNDS[card]}
+  data-card={card}
+  style:transform={dragX ? `translateX(${dragX}px)` : undefined}
+  style:--enter={enter}
+  bind:this={frame}
+  {@attach swipe}
+>
   <div class="progress" aria-hidden="true">
     {#each cards as id, i (id)}<span class={{ done: i <= index }}></span>{/each}
   </div>
@@ -120,6 +145,9 @@
     overflow: hidden;
     background: var(--ground);
     color: var(--ink);
+  }
+  .easing {
+    transition: transform 0.18s ease-out;
   }
   .progress {
     display: flex;

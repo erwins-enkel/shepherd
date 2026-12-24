@@ -22,6 +22,7 @@
   import type { HerdStatus } from "../herd-status";
   import GearRow from "./GearRow.svelte";
   import GearAttentionRows from "./GearAttentionRows.svelte";
+  import WrappedMenuRow from "../wrapped/WrappedMenuRow.svelte";
   import { REPO_URL, DOCS_URL, MAC_APP_DOWNLOAD_URL } from "#lib/build-info.js";
   import { isMacOSPlatform } from "#lib/platform.js";
   import type { FeedbackKind } from "#lib/feedback-link.js";
@@ -357,6 +358,7 @@
         />
       {/if}
       <GearRow mobile glyph="⚙" label={m.settings_title()} onclick={chooseSettings} />
+      <WrappedMenuRow {nowMs} mobile {closeMenu} />
       <!-- Hosted documentation site — distinct from the GitHub repo link below. -->
       <GearRow
         mobile

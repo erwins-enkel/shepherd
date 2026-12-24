@@ -10510,7 +10510,8 @@
   "wrapped_type_shepherd_body": "Steady hand, calm flock, nobody lost.",
   "wrapped_offer_body": "Your year with the herd, in numbers and bad puns.",
   "wrapped_offer_dismiss": "Dismiss",
+  "wrapped_offer_dismissed": "You can still open it from the menu until January 31.",
   "wrapped_offer_open": "Open recap",
   "feat_wrapped_title": "Shepherd Wrapped",
-  "feat_wrapped_body": "Your year with the herd as a full-screen story: tasks, tokens, the busiest day, reviews, merge speed and your shepherd type. Every card says which period its number covers and is left out when there is too little data. Shepherd offers it from December 1 to January 31; the address /wrapped works all year."
+  "feat_wrapped_body": "Your year with the herd as a full-screen story: tasks, tokens, the busiest day, reviews, merge speed and your shepherd type. Every card says which period its number covers and is left out when there is too little data. Swipe or tap through it. Shepherd offers it from December 1 to January 31; until then it is also in the menu, and the address /wrapped works all year."
 }

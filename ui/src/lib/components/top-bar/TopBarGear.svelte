@@ -16,6 +16,7 @@
   import GearGroupHead from "./GearGroupHead.svelte";
   import GearRow from "./GearRow.svelte";
   import GearAttentionRows from "./GearAttentionRows.svelte";
+  import WrappedMenuRow from "../wrapped/WrappedMenuRow.svelte";
 
   type GearPipTier = "red" | "yellow" | "info" | null;
 
@@ -211,6 +212,7 @@
           metaFaint
           onclick={chooseSettings}
         />
+        <WrappedMenuRow {nowMs} {closeMenu} />
         {#if ondonelens}
           <!-- D11 (docs/design/mobile-herd): the Done lens lost its segment when the phone's lens
                row shrank to four, which is what freed the width for REPOS and "New task" to share

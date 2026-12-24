@@ -1163,9 +1163,10 @@ are kept on the server (the newest 52).
 Shepherd Wrapped is a yearly recap: a full-screen story of up to 11 cards with this instance's own
 numbers, from tasks and tokens to the busiest day, review verdicts, merge speed and a "shepherd
 type". From December 1 to January 31 the HUD offers it for the year that is ending or has just ended;
-**Dismiss** hides the offer for that year on that device. The page works all year at `/wrapped`, or
-`/wrapped?year=2026` for a particular year. Tap **Next** or use the arrow keys; Escape goes back to
-the HUD.
+**Dismiss** hides the offer for that year on that device; the menu (⚙) keeps an entry until the end
+of the season. The page works all year at `/wrapped`, or `/wrapped?year=2026` for a particular year.
+Tap **Next**, swipe sideways on a touch screen or use the
+arrow keys; Escape goes back to the HUD.
 
 - A year is a calendar year in the server's timezone.
 - The task, token, busiest-day, night and streak numbers count archived Claude tasks that have a

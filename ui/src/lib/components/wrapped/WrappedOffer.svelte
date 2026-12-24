@@ -3,6 +3,7 @@
   import { resolve } from "$app/paths";
   import { getWrapped } from "#lib/api.js";
   import { m } from "#lib/paraglide/messages.js";
+  import { toasts } from "#lib/toasts.svelte.js";
   import {
     dismissWrapped,
     offeredWrappedYear,
@@ -12,6 +13,7 @@
 
   // The seasonal way into /wrapped: a non-modal card like StarPrompt, no scrim. It asks the server
   // first, so it never leads to an empty recap, and dismissal lasts for that year on this device.
+  // The menu keeps its own entry (WrappedMenuRow), which the dismissal points to.
   let { now = new Date() }: { now?: Date } = $props();
 
   let year = $state<number | null>(null);
@@ -29,6 +31,7 @@
   function dismiss() {
     if (year !== null) dismissWrapped(year);
     year = null;
+    toasts.info(m.wrapped_offer_dismissed());
   }
 </script>
 

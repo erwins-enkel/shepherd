@@ -4,6 +4,7 @@ import { page } from "vitest/browser";
 import "../../../app.css";
 import { m } from "#lib/paraglide/messages.js";
 import { buildWrappedDemo } from "#lib/demo/seed-wrapped.js";
+import { toasts } from "#lib/toasts.svelte.js";
 import WrappedOffer from "./WrappedOffer.svelte";
 
 const december = new Date(2025, 11, 5);
@@ -32,6 +33,7 @@ describe("WrappedOffer", () => {
       .toHaveAttribute("href", "/wrapped?year=2025");
     await page.getByRole("button", { name: m.wrapped_offer_dismiss() }).click();
     await expect.element(offer()).not.toBeInTheDocument();
+    expect(toasts.items.map((t) => t.text)).toEqual([m.wrapped_offer_dismissed()]);
 
     render(WrappedOffer, { props: { now: new Date(2026, 0, 5) } });
     await new Promise((r) => setTimeout(r, 50));

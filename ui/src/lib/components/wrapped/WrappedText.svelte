@@ -143,7 +143,7 @@
   @keyframes wrapped-in {
     from {
       opacity: 0;
-      transform: translateY(14px);
+      transform: translate(var(--enter, 0, 14px));
     }
   }
   /* Short phones and landscape: the words get smaller before the hills give up. */

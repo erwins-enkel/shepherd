@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { tick } from "svelte";
 import { render } from "vitest-browser-svelte";
 import { page, userEvent } from "vitest/browser";
 import "../../../app.css";
@@ -23,6 +24,23 @@ function mount(wrapped: Wrapped = full) {
   stage.style.cssText = "position: fixed; inset: 0";
   document.body.append(stage);
   render(WrappedStory, { props: { wrapped }, target: stage });
+}
+
+const frame = () => document.querySelector<HTMLElement>(".frame")!;
+/** Drag a finger from the middle of the card by dx/dy, then lift it (or have it cancelled). */
+function drag(dx: number, dy = 0, end: "touchend" | "touchcancel" = "touchend") {
+  const target = document.querySelector("h1")!;
+  const fire = (type: string, x = 200, y = 300) => {
+    const lifted = type === end;
+    const touch = new Touch({ identifier: 1, target, clientX: x, clientY: y });
+    target.dispatchEvent(
+      new TouchEvent(type, { bubbles: true, cancelable: true, touches: lifted ? [] : [touch] }),
+    );
+  };
+  fire("touchstart");
+  fire("touchmove", 200 + dx / 2, 300 + dy / 2);
+  fire("touchmove", 200 + dx, 300 + dy);
+  return () => fire(end);
 }
 
 beforeEach(() => goto.mockReset());
@@ -64,6 +82,38 @@ describe("WrappedStory", () => {
     expect(goto).not.toHaveBeenCalled();
     await userEvent.keyboard("{Escape}");
     expect(goto).toHaveBeenCalledWith("/");
+  });
+
+  it("pages with a sideways swipe, following the finger", async () => {
+    mount();
+    const lift = drag(-120);
+    await expect.poll(() => frame().style.transform).toBe("translateX(-120px)");
+    lift();
+    await expect.poll(heading).toBe(m.wrapped_tasks_title());
+    expect(frame().style.transform).toBe("");
+    await expect.element(next()).toHaveFocus();
+    drag(120)();
+    await expect.poll(heading).toBe(m.wrapped_cover_name());
+  });
+
+  it("stays put on a vertical drag, a cancelled swipe and past both ends", async () => {
+    mount();
+    drag(120)();
+    await tick();
+    expect(heading()).toBe(m.wrapped_cover_name());
+    drag(-120, 200)();
+    await tick();
+    expect(heading()).toBe(m.wrapped_cover_name());
+    drag(-120, 0, "touchcancel")();
+    await tick();
+    expect(heading()).toBe(m.wrapped_cover_name());
+    await userEvent.keyboard("{ArrowRight>10/}");
+    const end = page.getByText(`${m.wrapped_position({ n: 11, total: 11 })}:`);
+    await expect.element(end).toBeInTheDocument();
+    drag(-120)();
+    await tick();
+    await expect.element(end).toBeInTheDocument();
+    expect(frame().style.transform).toBe("");
   });
 
   it("puts the focus on the button when Back disappears on the first card", async () => {

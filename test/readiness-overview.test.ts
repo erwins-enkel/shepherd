@@ -13,7 +13,7 @@ import {
   type ScoredRepo,
 } from "../src/readiness-overview";
 
-import type { FetchBranch } from "../src/readiness-source";
+import type { FetchDefault } from "../src/readiness-source";
 import { cloneWithOrigin, git } from "./readiness-harness-fixture";
 
 let root: string;
@@ -355,8 +355,9 @@ test("filing: slow forge calls past the refresh deadline refuse no repo, a dead 
   const names = Array.from({ length: 9 }, (_, i) => `r${i}`);
   for (const name of names) cloneWithOrigin(root, name, { "package.json": "{}" });
   const dead = join(root, "r4");
-  const fetch: FetchBranch = async (dir) => {
+  const fetch: FetchDefault = async (dir) => {
     if (dir === dead) throw new Error("timed out");
+    return "main";
   };
   const forges = new Map(names.map((name) => [join(root, name), fakeForge()]));
   const resolveForge = (dir: string) => {
@@ -383,4 +384,13 @@ test("filing: slow forge calls past the refresh deadline refuse no repo, a dead 
   );
   expect(res[4]).toEqual({ path: "r4", status: "failed", reason: "scan_failed" });
   expect(forges.get(dead)!.created).toEqual([]);
+});
+
+test("filing refuses a repo git can't read: its checkout may be outdated", async () => {
+  const { dir } = cloneWithOrigin(root, "app", { "package.json": "{}" });
+  writeFileSync(join(dir, ".git/config"), "[broken\n");
+  const f = fakeForge();
+  const [res] = await fileReadinessIssues([{ path: dir, name: "app", dir }], null, deps(f.forge));
+  expect(res).toMatchObject({ status: "failed", reason: "scan_failed" });
+  expect(f.created).toEqual([]);
 });

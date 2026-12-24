@@ -9,7 +9,7 @@ import { resolveDefaultBranch } from "./pull";
 import { diskFiles, treeFiles, type RepoFiles } from "./repo-files";
 import { execGit, execGitGroup } from "./safe-git";
 
-/** Longest a scan waits for one repo's fetch. */
+/** Longest a scan waits for one repo's remote: default-branch lookup plus fetch. */
 export const SCAN_FETCH_TIMEOUT_MS = 8_000;
 /** A multi-repo request starts no fetch later than this after it began refreshing. */
 export const REFRESH_DEADLINE_MS = 60_000;
@@ -25,8 +25,8 @@ export type ScanSource =
       /** False when the remote wasn't reached: `sha` is the last fetched state. */
       refreshed: boolean;
     }
-  /** `no_remote`: a purely local repo. `unresolved`: there is a remote, but no default branch of it
-   *  could be read, so merged work may be missing. */
+  /** `no_remote`: a purely local repo. `unresolved`: there is (or may be) a remote, but no default
+   *  branch of it could be read, so merged work may be missing. */
   | { kind: "checkout"; reason: "no_remote" | "unresolved" };
 
 /** Whether merged work may be missing from what `source` shows. */
@@ -34,67 +34,103 @@ export function isStaleSource(source: ScanSource): boolean {
   return source.kind === "remote" ? !source.refreshed : source.reason === "unresolved";
 }
 
-/** Updates `origin/<branch>` in the repo at `dir`; rejects when the remote can't be read. */
-export type FetchBranch = (dir: string, branch: string) => Promise<unknown>;
+/** The commit `origin/<branch>` points at locally; null when there is none or git can't answer. */
+async function trackedSha(dir: string, branch: string): Promise<string | null> {
+  try {
+    const ref = `refs/remotes/origin/${branch}^{commit}`;
+    return await localGit(dir, ["rev-parse", "--verify", "--quiet", ref]);
+  } catch {
+    return null;
+  }
+}
 
-const fetchBranch: FetchBranch = (dir, branch) =>
-  execGitGroup(
-    [
-      "-C",
-      dir,
-      "fetch",
-      "--quiet",
-      "--no-tags",
-      "--no-recurse-submodules",
-      "--no-write-fetch-head",
-      "origin",
-      // Explicit, so a clone with a narrowed fetch refspec updates its tracking ref too.
-      `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
-    ],
-    { env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, timeout: SCAN_FETCH_TIMEOUT_MS },
-  );
+/** Asks origin for its default branch and updates `origin/<branch>` in the repo at `dir`. Resolves to
+ *  the branch, or null when origin names none; rejects when it can't be read. */
+export type FetchDefault = (dir: string) => Promise<string | null>;
+
+/** The name ends up in a refspec. */
+const isBranchName = (name: string) => /^(?!-)[\w./-]{1,200}$/.test(name);
+
+const fetchDefault: FetchDefault = async (dir) => {
+  const until = performance.now() + SCAN_FETCH_TIMEOUT_MS;
+  const remoteGit = (args: string[]) =>
+    execGitGroup(["-C", dir, ...args], {
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      timeout: Math.max(1, Math.round(until - performance.now())),
+    });
+  // The local origin/HEAD isn't updated by a fetch: it keeps naming a former default branch.
+  const { stdout } = await remoteGit(["ls-remote", "--symref", "origin", "HEAD"]);
+  const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(stdout)?.[1];
+  if (!branch || !isBranchName(branch)) return null;
+  // Same answer without a second connection when the tracking ref is already there.
+  const tip = /^([0-9a-f]+)\tHEAD$/m.exec(stdout)?.[1];
+  if (tip && (await trackedSha(dir, branch)) === tip) return branch;
+  await remoteGit([
+    "fetch",
+    "--quiet",
+    "--no-tags",
+    "--no-recurse-submodules",
+    "--no-write-fetch-head",
+    "origin",
+    // Explicit, so a clone with a narrowed fetch refspec updates its tracking ref too.
+    `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
+  ]);
+  return branch;
+};
 
 /** Only the message: git's stderr can carry a remote URL with credentials. */
 const reason = (e: unknown) => (e instanceof Error ? e.message.split("\n")[0] : "unknown error");
 
-const inFlight = new Map<string, Promise<boolean>>();
+type Refreshed = { reached: true; branch: string | null } | { reached: false };
 
-/** Fetch once per repo and branch at a time; scans that overlap share the answer. */
-function refresh(dir: string, branch: string, fetch: FetchBranch): Promise<boolean> {
-  const key = `${dir}\0${branch}`;
-  const running = inFlight.get(key);
+const inFlight = new Map<string, Promise<Refreshed>>();
+
+/** Fetch once per repo at a time; scans that overlap share the answer. */
+function refresh(dir: string, fetch: FetchDefault): Promise<Refreshed> {
+  const running = inFlight.get(dir);
   if (running) return running;
-  const run = fetch(dir, branch)
+  const run = fetch(dir)
     .then(
-      () => true,
-      (e: unknown) => {
-        console.warn(`[readiness-source] fetch of ${branch} in ${dir} failed: ${reason(e)}`);
-        return false;
+      (branch): Refreshed => ({ reached: true, branch }),
+      (e: unknown): Refreshed => {
+        console.warn(`[readiness-source] fetch in ${dir} failed: ${reason(e)}`);
+        return { reached: false };
       },
     )
-    .finally(() => inFlight.delete(key));
-  inFlight.set(key, run);
+    .finally(() => inFlight.delete(dir));
+  inFlight.set(dir, run);
   return run;
 }
 
-/** Trimmed stdout of a local git command, or null when it fails. */
-async function localGit(dir: string, args: string[]): Promise<string | null> {
+/** Trimmed stdout of a local git command, its messages untranslated. */
+async function localGit(dir: string, args: string[]): Promise<string> {
+  const { stdout } = await execGit(args, {
+    cwd: dir,
+    timeout: LOCAL_GIT_TIMEOUT_MS,
+    env: { ...process.env, LC_ALL: "C" },
+  });
+  return stdout.trim();
+}
+
+/** Whether `dir` is itself the root of a repo with an `origin`, not a folder inside one. `unknown`
+ *  when git can't tell (timeout, broken or untrusted repo): that is not the same as having none. */
+async function originState(dir: string): Promise<"present" | "none" | "unknown"> {
   try {
-    const { stdout } = await execGit(args, { cwd: dir, timeout: LOCAL_GIT_TIMEOUT_MS });
-    return stdout.trim();
-  } catch {
-    return null; // not a repo, or git can't answer — the caller falls back and says so
+    if ((await localGit(dir, ["rev-parse", "--show-prefix"])) !== "") return "none";
+  } catch (e) {
+    const stderr = String((e as { stderr?: unknown }).stderr ?? "");
+    return stderr.includes("not a git repository (or any") ? "none" : "unknown";
+  }
+  try {
+    await localGit(dir, ["config", "--get", "remote.origin.url"]);
+    return "present";
+  } catch (e) {
+    return (e as { code?: unknown }).code === 1 ? "none" : "unknown"; // 1: the key isn't set
   }
 }
 
-/** True when `dir` is itself the root of a repo with an `origin`, not a folder inside one. */
-async function hasOrigin(dir: string): Promise<boolean> {
-  if ((await localGit(dir, ["rev-parse", "--show-prefix"])) !== "") return false;
-  return !!(await localGit(dir, ["config", "--get", "remote.origin.url"]));
-}
-
 export interface ScanSourceOptions {
-  fetch?: FetchBranch;
+  fetch?: FetchDefault;
   /** False: no network at all — the last fetched state, marked as not refreshed. */
   online?: boolean;
 }
@@ -103,25 +139,21 @@ export interface ScanSourceOptions {
 export async function resolveScanSource(
   dir: string,
   forge: GitForge | null,
-  { fetch = fetchBranch, online = true }: ScanSourceOptions = {},
+  { fetch = fetchDefault, online = true }: ScanSourceOptions = {},
 ): Promise<ScanSource> {
-  if (forge?.isLightweight || !(await hasOrigin(dir)))
-    return { kind: "checkout", reason: "no_remote" };
-  const branch = await resolveDefaultBranch(dir, {
-    forgeDefault: forge && online ? () => forge.defaultBranch() : undefined,
-  });
-  // The name ends up in a refspec.
-  if (!branch || !/^(?!-)[\w./-]{1,200}$/.test(branch))
-    return { kind: "checkout", reason: "unresolved" };
-  const refreshed = online && (await refresh(dir, branch, fetch));
-  const ref = `refs/remotes/origin/${branch}^{commit}`;
-  const sha = await localGit(dir, ["rev-parse", "--verify", "--quiet", ref]);
-  if (!sha) return { kind: "checkout", reason: "unresolved" };
-  return { kind: "remote", branch, sha, refreshed };
+  const unresolved: ScanSource = { kind: "checkout", reason: "unresolved" };
+  const origin = forge?.isLightweight ? "none" : await originState(dir);
+  if (origin === "none") return { kind: "checkout", reason: "no_remote" };
+  if (origin === "unknown") return unresolved;
+  const remote: Refreshed = online ? await refresh(dir, fetch) : { reached: false };
+  const branch = remote.reached ? remote.branch : await resolveDefaultBranch(dir, {});
+  if (!branch || !isBranchName(branch)) return unresolved;
+  const sha = await trackedSha(dir, branch);
+  return sha ? { kind: "remote", branch, sha, refreshed: remote.reached } : unresolved;
 }
 
 export interface RefreshOptions {
-  fetch?: FetchBranch;
+  fetch?: FetchDefault;
   deadlineMs?: number;
 }
 

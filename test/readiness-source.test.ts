@@ -13,7 +13,7 @@ import {
   resolveScanSources,
   SCAN_FETCH_TIMEOUT_MS,
   withSourceFiles,
-  type FetchBranch,
+  type FetchDefault,
 } from "../src/readiness-source";
 import { readText } from "../src/repo-files";
 import {
@@ -35,7 +35,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-const down: FetchBranch = async () => {
+const down: FetchDefault = async () => {
   throw new Error("offline");
 };
 
@@ -93,25 +93,57 @@ describe("checkout fallback", () => {
     expect(await resolveScanSource(dir, { isLightweight: true } as GitForge)).toEqual(noRemote);
   });
 
-  test("no default branch: the forge answers, else the source is unresolved", async () => {
+  test("offline without a known default branch, or a remote that names none: unresolved", async () => {
     const { dir } = cloneWithOrigin(root, "app", { f: "1" });
-    git(dir, "remote", "set-head", "origin", "--delete");
     const unresolved = { kind: "checkout", reason: "unresolved" } as const;
-    expect(await resolveScanSource(dir, null)).toEqual(unresolved);
+    expect(await resolveScanSource(dir, null, { fetch: async () => null })).toEqual(unresolved);
+    git(dir, "remote", "set-head", "origin", "--delete");
+    expect(await resolveScanSource(dir, null, { online: false })).toEqual(unresolved);
     expect(isStaleSource(unresolved)).toBe(true);
-    const forge = { defaultBranch: async () => "main" } as unknown as GitForge;
-    expect(await resolveScanSource(dir, forge)).toMatchObject({ kind: "remote", branch: "main" });
-    // Without network the forge isn't asked either.
-    expect(await resolveScanSource(dir, forge, { online: false })).toEqual(unresolved);
+    // Online, the remote itself names it.
+    expect(await resolveScanSource(dir, null)).toMatchObject({ kind: "remote", branch: "main" });
   });
+
+  test("a repo git can't read is unresolved, not one without a remote", async () => {
+    const unresolved = { kind: "checkout", reason: "unresolved" } as const;
+    const { dir } = cloneWithOrigin(root, "app", { f: "1" });
+    writeFileSync(join(dir, ".git/config"), "[broken\n");
+    expect(await resolveScanSource(dir, null)).toEqual(unresolved);
+    const worktree = join(root, "wt");
+    writeIn(worktree, ".git", "gitdir: /nowhere\n");
+    expect(await resolveScanSource(worktree, null)).toEqual(unresolved);
+  });
+});
+
+describe("the remote's default branch moved", () => {
+  for (const keepOld of [true, false])
+    test(keepOld ? "switched, old branch kept" : "renamed", async () => {
+      const { dir, origin } = cloneWithOrigin(root, "app", { f: "1" });
+      const other = join(root, "other");
+      git(root, "clone", "-q", origin, other);
+      git(other, "checkout", "-q", "-b", "trunk");
+      writeIn(other, "f", "2");
+      git(other, "commit", "-qam", "on trunk");
+      git(other, "push", "-q", "origin", "trunk");
+      git(origin, "symbolic-ref", "HEAD", "refs/heads/trunk");
+      if (!keepOld) git(origin, "branch", "-D", "main");
+      expect(git(dir, "rev-parse", "--abbrev-ref", "origin/HEAD")).toBe("origin/main");
+      expect(await resolveScanSource(dir, null)).toEqual({
+        kind: "remote",
+        branch: "trunk",
+        sha: git(other, "rev-parse", "HEAD"),
+        refreshed: true,
+      });
+    });
 });
 
 test("overlapping scans of one repo share a fetch; later ones fetch again", async () => {
   const { dir } = cloneWithOrigin(root, "app", { f: "1" });
   let fetches = 0;
-  const fetch: FetchBranch = async () => {
+  const fetch: FetchDefault = async () => {
     fetches++;
     await Bun.sleep(50);
+    return "main";
   };
   await Promise.all([1, 2, 3].map(() => resolveScanSource(dir, null, { fetch })));
   expect(fetches).toBe(1);
@@ -125,7 +157,7 @@ test("with every remote hanging, all repos resolve and no fetch starts after the
     forge: null,
   }));
   let fetches = 0;
-  const fetch: FetchBranch = async () => {
+  const fetch: FetchDefault = async () => {
     fetches++;
     await Bun.sleep(150);
     throw new Error("timed out");
@@ -253,7 +285,7 @@ describe("checkout and commit score the same", () => {
 test("a failed fetch logs no stderr, which can carry credentials", async () => {
   const { dir } = cloneWithOrigin(root, "app", { f: "1" });
   const logged = spyOn(console, "warn").mockImplementation(() => {});
-  const fetch: FetchBranch = async () => {
+  const fetch: FetchDefault = async () => {
     throw Object.assign(new Error("git fetch failed (128)"), { stderr: "https://u:s3cret@h/r" });
   };
   await resolveScanSource(dir, null, { fetch });

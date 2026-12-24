@@ -10,6 +10,7 @@
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
   import { browserPopoutExplanation } from "#lib/tooltips/explanations.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
+  import { noAutofill } from "#lib/plugin-ui/autofill.js";
   import {
     BROWSER_VIEW_TAKEN_OVER,
     connectBrowserView,
@@ -57,6 +58,7 @@
   let attempt = $state(0);
   let urlDraft = $state("");
   let urlFocused = $state(false);
+  const pasteGuard = noAutofill();
   let pasteDraft = $state("");
   let error = $state<string | null>(null);
   let opening = $state(false);
@@ -467,9 +469,10 @@
       {m.viewport_browser_paste_label()}
     </label>
     <input
+      {...pasteGuard}
       id="bv-paste-{sessionId}"
       type="password"
-      autocomplete="off"
+      autocomplete="new-password"
       placeholder={m.viewport_browser_paste_placeholder()}
       disabled={!current || closed !== null}
       bind:value={pasteDraft}

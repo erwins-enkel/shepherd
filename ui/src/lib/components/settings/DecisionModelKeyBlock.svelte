@@ -4,6 +4,7 @@
   import type { JudgeConnectionError, JudgeConnectionStatus } from "#lib/types.js";
   import "./settings-controls.css";
   import { m } from "#lib/paraglide/messages.js";
+  import { noAutofill } from "#lib/plugin-ui/autofill.js";
 
   // The JEV key of Settings → Decision model (#3071): paste + Save & verify, or what is on file —
   // never the key itself, only its last four characters — with Test / Replace / Remove. An
@@ -17,6 +18,8 @@
     status: JudgeConnectionStatus;
     onchange: (status: JudgeConnectionStatus) => void;
   } = $props();
+
+  const keyGuard = noAutofill();
 
   let editing = $state(false);
   let keyText = $state("");
@@ -169,9 +172,10 @@
     {/if}
     <form class="entry" onsubmit={save}>
       <input
+        {...keyGuard}
         class="set-txt"
         type="password"
-        autocomplete="off"
+        autocomplete="new-password"
         spellcheck="false"
         placeholder={m.settings_dm_key_placeholder()}
         aria-label={m.settings_dm_key_title()}

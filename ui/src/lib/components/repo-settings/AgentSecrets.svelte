@@ -6,6 +6,7 @@
   import { clock } from "#lib/now.svelte.js";
   import { relativeTimeAgo } from "#lib/format.js";
   import { agentSecretsExplanation } from "#lib/tooltips/explanations.js";
+  import { noAutofill } from "#lib/plugin-ui/autofill.js";
   import type { RepoSecret } from "#lib/types.js";
   import RepoSettingRow from "./RepoSettingRow.svelte";
   import "../automation-settings/automation-fields.css";
@@ -29,6 +30,11 @@
 
   const uid = $props.id();
   const errorId = `${uid}-error`;
+
+  // A name box beside a masked value box reads as a login to password managers.
+  const nameGuard = noAutofill();
+  const valueGuard = noAutofill();
+  const replaceGuard = noAutofill();
 
   let secrets = $state<RepoSecret[]>([]);
   let failed = $state(false);
@@ -189,9 +195,10 @@
                   }}
                 >
                   <input
+                    {...replaceGuard}
                     class="afield-num txt"
                     type="password"
-                    autocomplete="off"
+                    autocomplete="new-password"
                     spellcheck="false"
                     aria-label={m.automation_secrets_replace_value({ name: s.name })}
                     placeholder={m.automation_secrets_value_placeholder()}
@@ -265,6 +272,7 @@
         }}
       >
         <input
+          {...nameGuard}
           class="afield-num txt"
           type="text"
           autocomplete="off"
@@ -278,9 +286,10 @@
           oninput={() => (error = null)}
         />
         <input
+          {...valueGuard}
           class="afield-num txt"
           type="password"
-          autocomplete="off"
+          autocomplete="new-password"
           spellcheck="false"
           aria-label={m.automation_secrets_value_label()}
           placeholder={m.automation_secrets_value_placeholder()}

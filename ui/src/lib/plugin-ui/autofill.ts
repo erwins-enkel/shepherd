@@ -1,4 +1,6 @@
-// Autofill guard for every plugin-ui input node (issue #1978).
+// Autofill guard for every plugin-ui input node (issue #1978), and for the app's own forms that
+// take a key or token (agent secrets, connect machine, decision model, Coding CLI, browser paste).
+// NOT for `Login.svelte`: that one is a real login and must stay fillable.
 //
 // A plugin panel is a CONFIGURATION surface: none of its fields is ever a credential the
 // browser should remember or replay. Left unguarded, a panel that puts a `secret: true` field
@@ -32,20 +34,20 @@ const IGNORE = {
   "data-protonpass-ignore": "", // Proton Pass
 } as const;
 
-/** Attributes that make one plugin-ui control invisible to autofill.
+/** Attributes that make one control invisible to autofill.
  *
- *  Call ONCE per component instance, never inside `$derived`: the generated `name` must stay
+ *  Call ONCE per control, in the script, never inside `$derived`: the generated `name` must stay
  *  frozen for the control's lifetime, and a plugin re-publishing its panel on a timer would
  *  otherwise churn it on every render for nothing.
  *
- *  The rendered `name` is deliberately DECORATIVE — nothing reads it. The value a control
+ *  The rendered `name` is deliberately DECORATIVE — nothing reads it. The value a plugin control
  *  submits is keyed on the plugin's own `name` prop through the form scope (see
  *  `field.svelte.ts`), so scrambling the DOM name costs the submit contract nothing.
  *
  *  `autocomplete` is deliberately NOT included. `PuiTextInput` needs `new-password` when the
  *  field is `secret` and `off` otherwise — and `secret` is reactive, so a re-publish can flip
  *  it — while `PuiCheckbox` needs none at all, the attribute not applying to `type="checkbox"`.
- *  Each component states its own.
+ *  Each component states its own: `new-password` on a masked field, `off` on a text field.
  */
 export function noAutofill(): Record<string, string> {
   // `getRandomValues`, NOT `randomUUID`: the latter is gated to secure contexts, so it is

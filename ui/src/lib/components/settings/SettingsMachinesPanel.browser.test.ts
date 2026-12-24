@@ -212,6 +212,19 @@ describe("SettingsMachinesPanel", () => {
     await expect.element(page.getByText(m.settings_machines_trust())).toBeVisible();
   });
 
+  it("opts the connect form out of password managers", async () => {
+    stubApi({});
+    render(SettingsMachinesPanel);
+    await connectToggle().click();
+    const token = page.getByLabelText(m.settings_machines_token_label());
+    await expect.element(token).toHaveAttribute("data-1p-ignore");
+    await expect.element(token).toHaveAttribute("autocomplete", "new-password");
+    for (const label of [m.settings_machines_url_label(), m.settings_machines_label_label()]) {
+      await expect.element(page.getByLabelText(label)).toHaveAttribute("data-1p-ignore");
+      await expect.element(page.getByLabelText(label)).toHaveAttribute("autocomplete", "off");
+    }
+  });
+
   it("folds the form on cancel and forgets what was typed", async () => {
     stubApi({});
     render(SettingsMachinesPanel);

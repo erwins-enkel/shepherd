@@ -124,6 +124,8 @@ describe("BrowserPanel", () => {
     const ws = FakeWs.last;
     ws.push(targets());
     const field = page.getByLabelText(/^paste$/i);
+    await expect.element(field).toHaveAttribute("data-1p-ignore");
+    await expect.element(field).toHaveAttribute("autocomplete", "new-password");
     await field.fill("hunter2");
     await page.getByRole("button", { name: /send/i }).click();
     expect(ws.sentOf("text")).toEqual([{ type: "text", text: "hunter2" }]);

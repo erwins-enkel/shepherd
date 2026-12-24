@@ -22,7 +22,7 @@ export type ScanSource =
       kind: "remote";
       branch: string;
       sha: string;
-      /** False when the remote wasn't reached: `sha` is the last fetched state. */
+      /** False when the remote couldn't be fetched: `sha` is the last fetched state. */
       refreshed: boolean;
     }
   /** `no_remote`: a purely local repo. `unresolved`: there is (or may be) a remote, but no default
@@ -44,9 +44,17 @@ async function trackedSha(dir: string, branch: string): Promise<string | null> {
   }
 }
 
-/** Asks origin for its default branch and updates `origin/<branch>` in the repo at `dir`. Resolves to
- *  the branch, or null when origin names none; rejects when it can't be read. */
-export type FetchDefault = (dir: string) => Promise<string | null>;
+/** What origin said. */
+interface RemoteAnswer {
+  /** Its default branch; null when it names none. */
+  branch: string | null;
+  /** Whether `origin/<branch>` now matches it. */
+  current: boolean;
+}
+
+/** Asks origin for its default branch and updates `origin/<branch>` in the repo at `dir`. Rejects when
+ *  origin doesn't answer; a fetch that fails after it did still names the branch. */
+export type FetchDefault = (dir: string) => Promise<RemoteAnswer>;
 
 /** The name ends up in a refspec. */
 const isBranchName = (name: string) => /^(?!-)[\w./-]{1,200}$/.test(name);
@@ -61,42 +69,42 @@ const fetchDefault: FetchDefault = async (dir) => {
   // The local origin/HEAD isn't updated by a fetch: it keeps naming a former default branch.
   const { stdout } = await remoteGit(["ls-remote", "--symref", "origin", "HEAD"]);
   const branch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(stdout)?.[1];
-  if (!branch || !isBranchName(branch)) return null;
+  if (!branch || !isBranchName(branch)) return { branch: null, current: false };
   // Same answer without a second connection when the tracking ref is already there.
   const tip = /^([0-9a-f]+)\tHEAD$/m.exec(stdout)?.[1];
-  if (tip && (await trackedSha(dir, branch)) === tip) return branch;
-  await remoteGit([
-    "fetch",
-    "--quiet",
-    "--no-tags",
-    "--no-recurse-submodules",
-    "--no-write-fetch-head",
-    "origin",
-    // Explicit, so a clone with a narrowed fetch refspec updates its tracking ref too.
-    `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
-  ]);
-  return branch;
+  if (tip && (await trackedSha(dir, branch)) === tip) return { branch, current: true };
+  try {
+    await remoteGit([
+      "fetch",
+      "--quiet",
+      "--no-tags",
+      "--no-recurse-submodules",
+      "--no-write-fetch-head",
+      "origin",
+      // Explicit, so a clone with a narrowed fetch refspec updates its tracking ref too.
+      `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
+    ]);
+    return { branch, current: true };
+  } catch (e) {
+    console.warn(`[readiness-source] fetch of ${branch} in ${dir} failed: ${reason(e)}`);
+    return { branch, current: false };
+  }
 };
 
 /** Only the message: git's stderr can carry a remote URL with credentials. */
 const reason = (e: unknown) => (e instanceof Error ? e.message.split("\n")[0] : "unknown error");
 
-type Refreshed = { reached: true; branch: string | null } | { reached: false };
+const inFlight = new Map<string, Promise<RemoteAnswer | null>>();
 
-const inFlight = new Map<string, Promise<Refreshed>>();
-
-/** Fetch once per repo at a time; scans that overlap share the answer. */
-function refresh(dir: string, fetch: FetchDefault): Promise<Refreshed> {
+/** Ask origin once per repo at a time; scans that overlap share the answer. Null: it gave none. */
+function refresh(dir: string, fetch: FetchDefault): Promise<RemoteAnswer | null> {
   const running = inFlight.get(dir);
   if (running) return running;
   const run = fetch(dir)
-    .then(
-      (branch): Refreshed => ({ reached: true, branch }),
-      (e: unknown): Refreshed => {
-        console.warn(`[readiness-source] fetch in ${dir} failed: ${reason(e)}`);
-        return { reached: false };
-      },
-    )
+    .catch((e: unknown) => {
+      console.warn(`[readiness-source] origin of ${dir} didn't answer: ${reason(e)}`);
+      return null;
+    })
     .finally(() => inFlight.delete(dir));
   inFlight.set(dir, run);
   return run;
@@ -145,11 +153,12 @@ export async function resolveScanSource(
   const origin = forge?.isLightweight ? "none" : await originState(dir);
   if (origin === "none") return { kind: "checkout", reason: "no_remote" };
   if (origin === "unknown") return unresolved;
-  const remote: Refreshed = online ? await refresh(dir, fetch) : { reached: false };
-  const branch = remote.reached ? remote.branch : await resolveDefaultBranch(dir, {});
+  const answer = online ? await refresh(dir, fetch) : null;
+  const forgeDefault = forge && online ? () => forge.defaultBranch() : undefined;
+  const branch = answer ? answer.branch : await resolveDefaultBranch(dir, { forgeDefault });
   if (!branch || !isBranchName(branch)) return unresolved;
   const sha = await trackedSha(dir, branch);
-  return sha ? { kind: "remote", branch, sha, refreshed: remote.reached } : unresolved;
+  return sha ? { kind: "remote", branch, sha, refreshed: answer?.current ?? false } : unresolved;
 }
 
 export interface RefreshOptions {

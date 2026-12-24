@@ -357,7 +357,7 @@ test("filing: slow forge calls past the refresh deadline refuse no repo, a dead 
   const dead = join(root, "r4");
   const fetch: FetchDefault = async (dir) => {
     if (dir === dead) throw new Error("timed out");
-    return "main";
+    return { branch: "main", current: true };
   };
   const forges = new Map(names.map((name) => [join(root, name), fakeForge()]));
   const resolveForge = (dir: string) => {

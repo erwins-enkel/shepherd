@@ -96,7 +96,9 @@ describe("checkout fallback", () => {
   test("offline without a known default branch, or a remote that names none: unresolved", async () => {
     const { dir } = cloneWithOrigin(root, "app", { f: "1" });
     const unresolved = { kind: "checkout", reason: "unresolved" } as const;
-    expect(await resolveScanSource(dir, null, { fetch: async () => null })).toEqual(unresolved);
+    expect(
+      await resolveScanSource(dir, null, { fetch: async () => ({ branch: null, current: false }) }),
+    ).toEqual(unresolved);
     git(dir, "remote", "set-head", "origin", "--delete");
     expect(await resolveScanSource(dir, null, { online: false })).toEqual(unresolved);
     expect(isStaleSource(unresolved)).toBe(true);
@@ -143,7 +145,7 @@ test("overlapping scans of one repo share a fetch; later ones fetch again", asyn
   const fetch: FetchDefault = async () => {
     fetches++;
     await Bun.sleep(50);
-    return "main";
+    return { branch: "main", current: true };
   };
   await Promise.all([1, 2, 3].map(() => resolveScanSource(dir, null, { fetch })));
   expect(fetches).toBe(1);
@@ -293,4 +295,35 @@ test("a failed fetch logs no stderr, which can carry credentials", async () => {
   logged.mockRestore();
   expect(text).toContain("git fetch failed (128)");
   expect(text).not.toContain("s3cret");
+});
+
+describe("the refresh fails and the local origin/HEAD is no help", () => {
+  test("the remote named its branch, only the fetch failed: that branch is scored", async () => {
+    const { dir, origin, merge } = cloneWithOrigin(root, "app", { f: "1" });
+    const sha = git(dir, "rev-parse", "origin/main");
+    merge({ f: "2" });
+    writeFileSync(join(dir, ".git/refs/remotes/origin/main.lock"), ""); // the ref can't be updated
+    const last = { kind: "remote", branch: "main", sha, refreshed: false } as const;
+    git(dir, "remote", "set-head", "origin", "--delete");
+    expect(await resolveScanSource(dir, null)).toEqual(last);
+    // Same when origin/HEAD still names a former default.
+    git(dir, "update-ref", "refs/remotes/origin/old", sha);
+    git(dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/old");
+    expect(await resolveScanSource(dir, null)).toEqual(last);
+    expect(git(origin, "rev-parse", "main")).not.toBe(sha);
+  });
+
+  test("the remote didn't answer: the forge names the branch, unless offline", async () => {
+    const { dir } = cloneWithOrigin(root, "app", { f: "1" });
+    git(dir, "remote", "set-head", "origin", "--delete");
+    const forge = { defaultBranch: async () => "main" } as unknown as GitForge;
+    expect(await resolveScanSource(dir, forge, { fetch: down })).toMatchObject({
+      kind: "remote",
+      branch: "main",
+      refreshed: false,
+    });
+    const unresolved = { kind: "checkout", reason: "unresolved" } as const;
+    expect(await resolveScanSource(dir, null, { fetch: down })).toEqual(unresolved);
+    expect(await resolveScanSource(dir, forge, { online: false })).toEqual(unresolved);
+  });
 });

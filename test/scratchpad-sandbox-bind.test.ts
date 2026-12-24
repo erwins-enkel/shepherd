@@ -16,8 +16,8 @@ const prev = {
 
 beforeEach(() => {
   tmpRoot = realpathSync(mkdtempSync(join(tmpdir(), "shepherd-scratch-bind-")));
-  process.env.SHEPHERD_TMP_SWEEP_DIR = tmpRoot;
-  delete process.env.SHEPHERD_AGENT_TMPDIR;
+  process.env.SHEPHERD_AGENT_TMPDIR = tmpRoot;
+  process.env.SHEPHERD_TMP_SWEEP_DIR = join(tmpRoot, `claude-${uid}`);
 });
 
 afterEach(() => {
@@ -31,12 +31,14 @@ afterEach(() => {
   }
 });
 
-test("creates the host scratchpad dir 0700 and maps it to claude's in-membrane path", async () => {
+test("creates the host scratchpad dir 0700 and binds it at the same path", async () => {
   const bind = await sandboxScratchpadBind(WT, SID);
   const host = sessionScratchpadDir(WT, SID);
   expect(bind).toEqual({
     host,
-    dest: `/tmp/claude-${uid}/-home-u-Work--wt-proj/${SID}/scratchpad`,
+    dest: host,
+    tmpDir: tmpRoot,
+    legacyDest: `/tmp/claude-${uid}/-home-u-Work--wt-proj/${SID}/scratchpad`,
   });
   expect(statSync(host).mode & 0o777).toBe(0o700);
 });

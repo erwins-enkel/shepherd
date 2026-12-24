@@ -320,6 +320,16 @@ whose binds cover `/tmp` (the host's world-writable dir) gets no tool bin at
 all, so a planted `/tmp/.shepherd-bin/claude` can never run first; the launch
 probe binds a private `mkdtemp` dir for that reason, never `/tmp` itself.
 
+A sandboxed Claude task session has its scratchpad at the same path as on the
+host, so a path the agent reports works for the operator unchanged. The membrane
+mounts a private 0700 tmpfs over the agent tmp dir (`SHEPHERD_AGENT_TMPDIR`,
+default `~/.cache/shepherd/tmp`), binds only this session's scratchpad RW into
+it, and sets `CLAUDE_CODE_TMPDIR` to that dir (`sandboxScratchpadBind`,
+`src/tmp-sweep.ts`). Other sessions' files there stay hidden, and everything the
+agent writes beside its scratchpad is discarded on exit. The former
+`/tmp/claude-<uid>/…/scratchpad` path is a symlink to it, for resumed sessions.
+Other tools keep using the private `/tmp`.
+
 `--clearenv` strips **all** inherited env
 (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `SHEPHERD_TOKEN`,
 …), re-setting only HOME/PATH/TERM + non-secret locale vars — so these two

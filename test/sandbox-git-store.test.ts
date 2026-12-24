@@ -292,9 +292,33 @@ describe.skipIf(!membraneWorks)("membrane git store (real bwrap)", () => {
     const script =
       "git fetch -q --prune origin && git push -q origin HEAD:refs/heads/pushed && git branch -r";
     // The remote is a local path: bind it by using it as the scratchpad.
-    const r = run(script, { scratchpadBind: { host: remote, dest: remote } });
+    const r = run(script, {
+      scratchpadBind: {
+        host: remote,
+        dest: remote,
+        tmpDir: join(root, "agent-tmp"),
+        legacyDest: remote,
+      },
+    });
     expect(r.stderr).toBe("");
     expect(r.stdout.replace(/\s+/g, " ").trim()).toBe("origin/base origin/pushed");
+  });
+
+  test("scratchpad: same path inside and outside, old /tmp path linked, siblings ephemeral", () => {
+    const tmpDir = join(root, "home", ".cache", "agent-tmp");
+    const dest = join(tmpDir, "claude-1", "-wt", "sid", "scratchpad");
+    const legacyDest = "/tmp/claude-1/-wt/sid/scratchpad";
+    mkdirSync(dest, { recursive: true });
+    writeFileSync(join(tmpDir, "host-secret"), "x");
+    const r = run(
+      `echo "$CLAUDE_CODE_TMPDIR" && echo hi > ${dest}/r.md && cat ${legacyDest}/r.md && ` +
+        `touch ${tmpDir}/sibling && [ ! -e ${tmpDir}/host-secret ] && stat -c %a ${tmpDir}/claude-1`,
+      { scratchpadBind: { host: dest, dest, tmpDir, legacyDest } },
+    );
+    expect(r.stderr).toBe("");
+    expect(r.stdout.trim().split("\n")).toEqual([tmpDir, "hi", "700"]);
+    expect(readFileSync(join(dest, "r.md"), "utf8")).toBe("hi\n");
+    expect(existsSync(join(tmpDir, "sibling"))).toBe(false);
   });
 
   test.each([false, true])(

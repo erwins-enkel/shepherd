@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { promises as fsp, type Dirent } from "node:fs";
 import { execGit as safeExecGit } from "./safe-git";
 import { homedir, tmpdir } from "node:os";
@@ -10,7 +11,7 @@ import {
   MIN_GIT_MINOR,
 } from "./forge/local";
 import { WORKTREE_MARKER, isUnder } from "./process-reaper";
-import { MEMBRANE_TMP } from "./sandbox";
+import { MEMBRANE_TMP, type ScratchpadBind } from "./sandbox";
 
 /**
  * Centralizes the "claude tmp directory" geometry and a threshold-gated inode-guard
@@ -168,20 +169,37 @@ export function sessionScratchpadDir(worktreePath: string, claudeSessionId: stri
 }
 
 /**
- * Ordered, DEDUPED scratchpad-dir candidates for a session (#1875 migration). The primary is the
- * live `sessionScratchpadDir()` (disk after the boot override); the second is the same tail under
- * the legacy tmpfs root, where an ADOPTED pre-upgrade session's live agent — which kept its
- * spawn-time `TMPDIR=/tmp` — still writes. When no override is active (`claudeTmpRoot()` ===
- * `legacyClaudeTmpRoot()`) the two collapse and the list dedupes to a single entry, so every
- * non-migration consumer is byte-for-byte unchanged.
+ * The per-session dir newer Claude Code versions keep the scratchpad in: `<root>/s/<12 digits>`,
+ * the digits being the first 8 bytes of sha256(session id), big-endian, mod 10^12. Undocumented,
+ * derived from live sessions. Claude stays on the long form ({@link sessionScratchpadDir}) when
+ * that dir already exists.
+ */
+export function shortScratchDir(root: string, claudeSessionId: string): string {
+  const head = createHash("sha256").update(claudeSessionId).digest().readBigUInt64BE(0);
+  return join(root, "s", String(head % 10n ** 12n).padStart(12, "0"));
+}
+
+/** Both scratchpad forms under one claude tmp root, long before short. */
+const scratchpadDirsIn = (root: string, worktreePath: string, sid: string): string[] => [
+  join(root, dashify(worktreePath), sid, "scratchpad"),
+  join(shortScratchDir(root, sid), "scratchpad"),
+];
+
+/**
+ * Ordered, DEDUPED scratchpad-dir candidates for a session. The live `claudeTmpRoot()` (disk after
+ * the boot override) comes first, then the legacy tmpfs root, where an ADOPTED pre-upgrade session's
+ * live agent — which kept its spawn-time `TMPDIR=/tmp` — still writes (#1875). Under each root the
+ * long form precedes the short one ({@link shortScratchDir}). When no override is active the two
+ * roots collapse.
  */
 export function sessionScratchpadDirCandidates(
   worktreePath: string,
   claudeSessionId: string,
 ): string[] {
-  const primary = sessionScratchpadDir(worktreePath, claudeSessionId);
-  const legacy = join(legacyClaudeTmpRoot(), dashify(worktreePath), claudeSessionId, "scratchpad");
-  return [...new Set([primary, legacy])];
+  const dirs = [claudeTmpRoot(), legacyClaudeTmpRoot()].flatMap((root) =>
+    scratchpadDirsIn(root, worktreePath, claudeSessionId),
+  );
+  return [...new Set(dirs)];
 }
 
 /** `lstat` facts {@link isPrivateDirStat} judges — a subset of `fs.Stats`, so tests can fake it. */
@@ -227,24 +245,31 @@ async function legacyScratchpadIsPrivate(dir: string): Promise<boolean> {
 }
 
 /**
- * A scratchpad candidate a session may use: the primary (Shepherd's own private root) whenever it
- * exists; a distinct legacy candidate only when {@link legacyScratchpadIsPrivate} vouches for it.
+ * The scratchpad candidates that exist and a session may use, in order: those of the live
+ * `claudeTmpRoot()` (Shepherd's own private root) whenever they exist; a distinct legacy one only
+ * when {@link legacyScratchpadIsPrivate} vouches for it.
  */
-async function usableScratchpadCandidate(dir: string, primary: string): Promise<boolean> {
-  if (dir !== primary) return legacyScratchpadIsPrivate(dir);
-  try {
-    await fsp.access(dir);
-    return true;
-  } catch {
-    return false;
+async function usableScratchpadDirs(worktreePath: string, sid: string): Promise<string[]> {
+  const live = new Set(scratchpadDirsIn(claudeTmpRoot(), worktreePath, sid));
+  const usable: string[] = [];
+  for (const dir of sessionScratchpadDirCandidates(worktreePath, sid)) {
+    const ok = live.has(dir)
+      ? await fsp.access(dir).then(
+          () => true,
+          () => false, // missing ⇒ not a candidate
+        )
+      : await legacyScratchpadIsPrivate(dir);
+    if (ok) usable.push(dir);
   }
+  return usable;
 }
 
 /**
  * Resolve which scratchpad root a session ACTUALLY uses: the first usable candidate, else the
- * primary (for creation). Rule: a live disk session → disk; a legacy-only (adopted) session →
- * legacy tmpfs, but only if that tree is private to this uid (else the primary); if BOTH exist
- * (e.g. a respawned session) → prefer disk (the live root). Keeps a SINGLE root per session so
+ * long-form primary (for creation). Rule: a live disk session → disk, long form before short (as
+ * claude itself prefers); a legacy-only (adopted) session → legacy tmpfs, but only if that tree is
+ * private to this uid (else the primary); if both roots have one (e.g. a respawned session) →
+ * prefer disk (the live root). Keeps a SINGLE root per session so
  * reads, downloads, and uploads never split across roots. Returns the primary on a blank
  * `claudeSessionId` (callers already guard that separately).
  */
@@ -252,29 +277,27 @@ export async function existingScratchpadDir(
   worktreePath: string,
   claudeSessionId: string,
 ): Promise<string> {
-  const primary = sessionScratchpadDir(worktreePath, claudeSessionId);
-  for (const dir of sessionScratchpadDirCandidates(worktreePath, claudeSessionId)) {
-    if (await usableScratchpadCandidate(dir, primary)) return dir;
-  }
-  return primary;
+  const [dir] = await usableScratchpadDirs(worktreePath, claudeSessionId);
+  return dir ?? sessionScratchpadDir(worktreePath, claudeSessionId);
 }
 
 /**
- * The host↔sandbox scratchpad bind for a bwrap-wrapped claude session. Inside the membrane
- * `--clearenv` drops `TMPDIR` and `/tmp` is a private tmpfs, so claude writes its scratchpad to
- * `<MEMBRANE_TMP>/claude-$uid/<dashified-worktree>/<sid>/scratchpad` — invisible to the server's
- * `sessionScratchpadDir()` read path and gone when the sandbox exits. Binding that ONE dir from the
- * host keeps the Files tab, uploads and archive cleanup working unchanged.
+ * The scratchpad bind for a bwrap-wrapped claude session. The membrane hides the host's agent tmp
+ * dir behind a private tmpfs at the SAME path and points claude's tmp root there, so claude derives
+ * `dest` = the host path of its scratchpad. Binding that ONE dir from the host makes the paths the
+ * agent reports valid on the host, and keeps the Files tab, uploads and archive cleanup working.
  *
- * Creates the host dir (0700) and returns `{ host, dest }`, or null — no bind, today's behavior —
- * when `claudeSessionId` is blank, the disk redirect is disabled (`agentTmpDir()===null`: the host
- * root would be the world-writable system tmp), or the created path is not a private directory.
+ * Creates the host dir (0700) — claude keeps an existing long-form dir rather than its newer short
+ * form ({@link shortScratchDir}). Returns null — no bind, claude uses the membrane's `/tmp` — when
+ * `claudeSessionId` is blank, the disk redirect is disabled (`agentTmpDir()===null`: the host root
+ * would be the world-writable system tmp), or the created path is not a private directory.
  */
 export async function sandboxScratchpadBind(
   worktreePath: string,
   claudeSessionId: string,
-): Promise<{ host: string; dest: string } | null> {
-  if (!claudeSessionId || agentTmpDir() === null) return null;
+): Promise<ScratchpadBind | null> {
+  const tmpDir = agentTmpDir();
+  if (!claudeSessionId || tmpDir === null) return null;
   const host = sessionScratchpadDir(worktreePath, claudeSessionId);
   try {
     await fsp.mkdir(host, { recursive: true, mode: 0o700 });
@@ -283,37 +306,39 @@ export async function sandboxScratchpadBind(
     console.warn(`[sandbox] scratchpad bind skipped for ${host}:`, err);
     return null;
   }
-  return { host, dest: sandboxScratchpadDest(worktreePath, claudeSessionId) };
+  return {
+    host,
+    dest: membraneScratchpadPath(tmpDir, worktreePath, claudeSessionId),
+    tmpDir,
+    legacyDest: legacySandboxScratchpadDest(worktreePath, claudeSessionId),
+  };
 }
 
-/** Where a bwrap-wrapped claude session sees its scratchpad (the bind `dest` of
- *  {@link sandboxScratchpadBind}) — the path such an agent reports for files it wrote there. */
-export function sandboxScratchpadDest(worktreePath: string, claudeSessionId: string): string {
-  return join(
-    MEMBRANE_TMP,
-    `claude-${uid()}`,
-    dashify(worktreePath),
-    claudeSessionId,
-    "scratchpad",
-  );
+/** The long-form scratchpad path claude derives from tmp base `base`. */
+function membraneScratchpadPath(base: string, worktreePath: string, sid: string): string {
+  return join(base, `claude-${uid()}`, dashify(worktreePath), sid, "scratchpad");
+}
+
+/** Where sandboxed agents saw their scratchpad before it was mounted at its host path. Old chats
+ *  and still-running sessions name files by it; new membranes keep it as a symlink. */
+export function legacySandboxScratchpadDest(worktreePath: string, claudeSessionId: string): string {
+  return membraneScratchpadPath(MEMBRANE_TMP, worktreePath, claudeSessionId);
 }
 
 /**
  * Shallow, async, non-throwing "does this session's scratchpad hold any entry?" probe — the
  * cheap signal that gates the UI's Files tab (#1164). Counts ANY entry (files OR subdirs,
  * dotfiles included). Returns false on a blank `claudeSessionId` (pre-`--session-id` session /
- * agent not yet started), a missing dir, or any read error. Dual-read across the disk + legacy
+ * agent not yet started), a missing dir, or any read error. Reads all disk + legacy
  * candidates (#1875) so an adopted pre-upgrade session on the tmpfs still lights the tab; a single
- * shallow `readdir` per candidate, short-circuiting on the first non-empty hit.
+ * shallow `readdir` per usable candidate, short-circuiting on the first non-empty hit.
  */
 export async function scratchpadHasFiles(
   worktreePath: string,
   claudeSessionId: string,
 ): Promise<boolean> {
   if (!claudeSessionId) return false;
-  const primary = sessionScratchpadDir(worktreePath, claudeSessionId);
-  for (const dir of sessionScratchpadDirCandidates(worktreePath, claudeSessionId)) {
-    if (dir !== primary && !(await legacyScratchpadIsPrivate(dir))) continue;
+  for (const dir of await usableScratchpadDirs(worktreePath, claudeSessionId)) {
     try {
       const entries = await fsp.readdir(dir);
       if (entries.length > 0) return true;
@@ -998,6 +1023,19 @@ export async function sweepClaudeTmp(opts?: SweepOpts): Promise<SweepResult> {
   }
 }
 
+const SESSION_UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** The short-form dirs of every claude session that ran in `worktreePath`. Claude keeps a
+ *  `<single base>/<session id>` dir (tasks) even when the scratchpad itself is short-form. */
+async function shortScratchDirsOf(worktreePath: string): Promise<string[]> {
+  const out: string[] = [];
+  for (const base of sessionScratchRootCandidates(worktreePath)) {
+    const ids = await fsp.readdir(base).catch(() => []); // best-effort: no base ⇒ no sessions
+    for (const id of ids) if (SESSION_UUID.test(id)) out.push(shortScratchDir(dirname(base), id));
+  }
+  return out;
+}
+
 /**
  * Best-effort targeted teardown of one worktree's scratch dirs (e.g. on session retire). Reclaims
  * BOTH the disk and legacy-tmpfs candidates (#1875) so an adopted pre-upgrade session's scratch on
@@ -1015,7 +1053,8 @@ export async function sweepClaudeTmp(opts?: SweepOpts): Promise<SweepResult> {
  * harmless because nothing nests scratch under a main checkout's doubled base. The single base is
  * different: `<claudeTmpRoot>/<dashified-main-checkout>` is exactly where the OPERATOR's own
  * interactive claude sessions write, so an ungated widening would let one bad call delete their
- * live scratch. Non-worktree paths therefore keep today's behavior byte-for-byte.
+ * live scratch. The same gate covers the short-form dirs ({@link shortScratchDir}), found through
+ * the session-id children of the single base before that base is removed.
  */
 export async function removeWorktreeScratch(
   worktreePath: string,
@@ -1026,7 +1065,10 @@ export async function removeWorktreeScratch(
     : [
         ...worktreeScratchDirCandidates(worktreePath),
         ...(worktreePath.includes(WORKTREE_MARKER)
-          ? sessionScratchRootCandidates(worktreePath)
+          ? [
+              ...(await shortScratchDirsOf(worktreePath)),
+              ...sessionScratchRootCandidates(worktreePath),
+            ]
           : []),
       ];
   const rm = opts?.rm ?? fsp.rm;

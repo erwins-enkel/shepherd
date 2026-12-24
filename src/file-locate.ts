@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { isAbsolute, normalize, relative, resolve, sep } from "node:path";
 import { resolveInRoot } from "./fs-browse";
 import { resolveHostFile, type HostLookup } from "./host-file";
-import { existingScratchpadDir, sandboxScratchpadDest } from "./tmp-sweep";
+import { existingScratchpadDir, legacySandboxScratchpadDest } from "./tmp-sweep";
 
 /** Where a host path lives in a session's Files tab (#3997). Mirrors the UI's `FileTarget`. */
 export interface FileTarget {
@@ -71,7 +71,7 @@ function absolutePath(rawPath: string, worktreePath: string): string | null {
  * Map a host path an agent linked (absolute, `~/…`, or relative to the worktree, #4037) to the
  * session's scratchpad or worktree, so the chat can open it in the Files tab (#3997). Answers
  * only containment questions about the two roots the operator can already browse: a path is first matched LEXICALLY against each root
- * (plus its realpath and, for the scratchpad, the path a sandboxed agent sees), so a path outside
+ * (plus its realpath and, for the scratchpad, the `/tmp` path sandboxed agents used to see), so a path outside
  * both never touches the filesystem. Inside a root, `resolveInRoot` enforces realpath containment
  * (symlink escapes → null) and the worktree hides `.git`. With `host`, a path outside both roots
  * may still resolve to a read-only `host` target when the session itself reported it and it
@@ -91,7 +91,7 @@ export async function locateSessionFile(
     const aliases = [
       root,
       await realOrSelf(root),
-      sandboxScratchpadDest(worktreePath, claudeSessionId),
+      legacySandboxScratchpadDest(worktreePath, claudeSessionId),
     ];
     const rel = relUnder(p, aliases);
     if (rel !== null) return targetIn("scratchpad", root, rel);

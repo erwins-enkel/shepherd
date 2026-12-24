@@ -1248,8 +1248,8 @@ There is at most one per repo; on a repo that has one, the same entries open it.
 - **End** (the square in a repo assistant's header, clicked twice) archives it. The global
   assistant is never ended, only started over with **New conversation**.
 
-Each repo assistant is a Claude session of its own, with the same model, effort and
-**Settings → Assistant** permissions, and its tokens count like the global one's.
+Each repo assistant is a Claude or Codex session of its own, with the same provider, model,
+effort and permissions from **Settings → Assistant**, and its tokens count like the global one's.
 
 ### What it reads
 
@@ -1336,8 +1336,8 @@ A conversation started before an update that added tools learns them on its next
 
 The assistant runs in a herdr pane, so it can't run while herdr is down. The panel then
 says so and links to Settings → Diagnose, which reports herdr's state and offers its
-repair. The same goes for a node without `claude`: the panel names the reason instead of
-starting anything.
+repair. The same goes for a node where neither the preferred provider nor an enabled
+fallback is available: the panel names the reason instead of starting anything.
 
 ### New conversation
 

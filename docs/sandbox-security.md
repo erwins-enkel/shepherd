@@ -257,6 +257,44 @@ update workflow … without workflows permission`. A workflow edit on a branch
   blocks is new triggers, wider `permissions:` and new secret references, not
   every CI-side effect.
 
+  **Shared repositories.** The session token covers only the session's own repo,
+  so any other private repo answers 404. In App mode a sandboxed Claude task
+  session can read more repos, also in other orgs, from two sources: the repo's
+  **Shared repositories** list (`sharedRepos`, Repo settings → Agent) and repos
+  the operator granted to that session (`sessions.sharedRepoGrantsJson`). The
+  App must be installed on each repo's account.
+
+  - **Tokens**: installation tokens can't span accounts, so each shared repo gets
+    its own, per session, limited to that repo with contents, issues, pull
+    requests and metadata **read**. The session's own token never widens.
+  - **In the membrane** (`src/shared-repos.ts`): a per-session dir holding the
+    token files and a git config is bound RO at its own path. It is bound as a
+    directory, so a repo granted later shows up in the running session. Git reads
+    it through one credential helper per repo, set at command scope
+    (`GIT_CONFIG_COUNT`); `git@github.com:` remotes of those repos go over https.
+    `gh` is a shim (`scripts/gh-shared-shim.sh`) that picks the repo's token when
+    the command names a shared repo (`-R owner/name`, a repo URL, `gh api
+repos/…`) and otherwise runs the real `gh` unchanged. `GhHostsRefresher` renews
+    these tokens on the same schedule and failure rules as the session's own; one
+    unreachable repo affects no other.
+  - **Asking**: the `gh_request_repo_access` MCP tool raises a
+    `shared-repo-request` hold. The operator answers **This session**, **Always
+    for this repo** (adds it to the list) or **Deny**. An answer names the request
+    it was shown by id, so a request replaced in the meantime is never granted
+    unseen. The routes are not reachable through agent ingress, and an access
+    token limited to some repos can neither answer nor edit the list. The list is
+    machine-local: `sharedRepos` in a committed `.shepherd/config.json` is
+    ignored, so a repo can't grant itself access.
+  - **Revoke** (the repo's badge in the session header), removing a list entry and
+    **archive** delete the token file, then revoke the token at GitHub, with the
+    same restart caveat as `workflows` above. `gh_grant_log` records grants and
+    revokes as `repo:<owner/name>`.
+  - **Not covered**: reviewer and other aux roles, previews, plugin agents, and
+    sessions started before this feature until their next resume.
+
+  Accepted residual: a hijacked session can leak every repo shared with it, and
+  `standard` has open network. Share only what a repo's sessions need.
+
 Not a token surface: task sessions also get a derived mise config
 (`prepareMembraneMiseConfig`) bound RO at `/tmp/.shepherd-mise/config.toml` and
 named by `MISE_SYSTEM_CONFIG_FILE`. `--tmpfs $HOME` hides the host global config,

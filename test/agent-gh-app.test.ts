@@ -110,8 +110,8 @@ describe("githubOriginRepo", () => {
     return dir;
   };
 
-  test("github.com origin (scp or https) -> owner/name; fork mode -> the fork", () => {
-    expect(githubOriginRepo(repoWith({ origin: "git@github.com:Acme/widget.git" }))).toEqual({
+  test("github.com origin (scp or https) -> owner/name; fork mode -> the fork", async () => {
+    expect(await githubOriginRepo(repoWith({ origin: "git@github.com:Acme/widget.git" }))).toEqual({
       owner: "Acme",
       name: "widget",
     });
@@ -119,13 +119,15 @@ describe("githubOriginRepo", () => {
       origin: "https://github.com/me/widget.git",
       upstream: "https://github.com/acme/widget.git",
     });
-    expect(githubOriginRepo(fork)).toEqual({ owner: "me", name: "widget" });
+    expect(await githubOriginRepo(fork)).toEqual({ owner: "me", name: "widget" });
   });
 
-  test("gitea/other host, no origin, or not a repo -> null", () => {
-    expect(githubOriginRepo(repoWith({ origin: "https://git.example.com/o/r.git" }))).toBeNull();
-    expect(githubOriginRepo(repoWith({}))).toBeNull();
-    expect(githubOriginRepo(join(root, "missing"))).toBeNull();
+  test("gitea/other host, no origin, or not a repo -> null", async () => {
+    expect(
+      await githubOriginRepo(repoWith({ origin: "https://git.example.com/o/r.git" })),
+    ).toBeNull();
+    expect(await githubOriginRepo(repoWith({}))).toBeNull();
+    expect(await githubOriginRepo(join(root, "missing"))).toBeNull();
   });
 });
 
@@ -543,6 +545,65 @@ describe("GithubAppTokenMinter — opt-in permissions (#4119)", () => {
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(GithubAppConfigError);
     expect((err as GithubAppConfigError).status).toBe(422);
+  });
+});
+
+describe("GithubAppTokenMinter — shared repos", () => {
+  const lib = { owner: "other", name: "Lib" };
+  const setup = () => {
+    let n = 0;
+    const mint = () => minted(`ghs_${++n}`, NOW + 60 * MIN)();
+    const gh = fakeGithub({
+      "GET /repos/other/Lib/installation": () => json(200, { id: 9 }),
+      "GET /repos/acme/widget/installation": () => json(200, { id: 7 }),
+      "POST /app/installations/9/access_tokens": mint,
+      "POST /app/installations/7/access_tokens": mint,
+      "DELETE /installation/token": () => new Response(null, { status: 204 }),
+    });
+    const m = new GithubAppTokenMinter({
+      appId: "1",
+      loadKey: async () => privateKey,
+      fetch: gh.fetchFn,
+      now: () => NOW,
+    });
+    return { gh, m };
+  };
+
+  test("mints read-only for that repo alone, cached per session", async () => {
+    const { gh, m } = setup();
+    const a = await m.sharedToken(lib, "s1");
+    expect(gh.calls.at(-1)!.body).toEqual({
+      repositories: ["Lib"],
+      permissions: { contents: "read", pull_requests: "read", issues: "read", metadata: "read" },
+    });
+    expect(await m.sharedToken({ owner: "OTHER", name: "lib" }, "s1")).toEqual(a);
+    expect((await m.sharedToken(lib, "s2")).token).not.toBe(a.token);
+    expect((await m.token(lib)).token).not.toBe(a.token);
+  });
+
+  test("release scopes: widened and shared tokens end independently, all ends both", async () => {
+    const { gh, m } = setup();
+    const own = { owner: "acme", name: "widget" };
+    const shared = await m.sharedToken(lib, "s1");
+    const wide = await m.token(own, { extra: ["workflows"], sessionId: "s1" });
+    const revoked = () =>
+      gh.calls.filter((c) => c.method === "DELETE").map((c) => c.headers.Authorization);
+    expect(await m.releaseSession("s1", "widened")).toEqual({ ok: true, revoked: 1 });
+    expect(revoked()).toEqual([`Bearer ${wide.token}`]);
+    expect(await m.sharedToken(lib, "s1")).toEqual(shared);
+    const wide2 = await m.token(own, { extra: ["workflows"], sessionId: "s1" });
+    expect(await m.releaseSession("s1", { shared: lib })).toEqual({ ok: true, revoked: 1 });
+    expect(await m.token(own, { extra: ["workflows"], sessionId: "s1" })).toEqual(wide2);
+    await m.sharedToken(lib, "s1");
+    expect(await m.releaseSession("s1")).toEqual({ ok: true, revoked: 2 });
+  });
+
+  test("checkRepo: reachable resolves, not installed is a config error", async () => {
+    const { gh, m } = setup();
+    await m.checkRepo(lib);
+    expect(gh.calls.some((c) => c.method === "POST")).toBe(false);
+    const none = await m.checkRepo({ owner: "nobody", name: "x" }).catch((e: unknown) => e);
+    expect(none).toBeInstanceOf(GithubAppConfigError);
   });
 });
 

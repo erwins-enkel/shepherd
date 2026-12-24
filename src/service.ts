@@ -297,6 +297,8 @@ import {
 } from "./membrane-state";
 import { agentGhAppConfigured, agentGhModeConfigured } from "./agent-gh-env";
 import type { GhGrantService } from "./gh-grant";
+import type { SharedRepoGrantService } from "./shared-repo-grant";
+import type { SharedRepoTarget } from "./shared-repos";
 import {
   removeSessionSecretDir,
   secretEnvLauncher,
@@ -700,6 +702,11 @@ export interface ServiceDeps {
   /** Ends a session's opt-in gh grants at archive (#4119). Absent ⇒ none. Wired to
    *  `GhGrantService` in index.ts. */
   ghGrants?: Pick<GhGrantService, "endForArchive">;
+  /** Ends a session's shared-repo grants at archive. Absent ⇒ none. */
+  sharedRepoGrants?: Pick<SharedRepoGrantService, "endForArchive">;
+  /** Create and fill a task membrane's shared-repos dir (src/shared-repos.ts); null outside GitHub
+   *  App mode. Absent ⇒ none. Wired to `SharedRepoSync.prepare` in index.ts. */
+  prepareSharedRepos?: (t: SharedRepoTarget) => Promise<string | null>;
   /** Per-repo agent secrets (#4122) handed to TASK spawns via a 0700 dir + launcher. Absent ⇒
    *  none. Wired to the `AgentSecretStore` built in index.ts. */
   agentSecrets?: Pick<AgentSecretStore, "entries">;
@@ -2929,10 +2936,21 @@ function selfStatusBlocks(
     taggedBlock("operator-files-notice", OPERATOR_FILES_NOTICE),
     taggedBlock("resource-signals-notice", RESOURCE_SIGNALS_NOTICE),
   ];
+  if (opts.sharedRepos) blocks.push(taggedBlock("shared-repos-notice", SHARED_REPOS_NOTICE));
   if (autopilotActive || opts.auto || opts.scheduled)
     blocks.push(taggedBlock("problem-report-notice", PROBLEM_REPORT_NOTICE));
   return blocks;
 }
+
+/** A sandboxed session on the GitHub App token (src/shared-repos.ts): what it can read, and how to
+ *  ask for more. Without it a 404 for another repo reads as "does not exist". */
+const SHARED_REPOS_NOTICE =
+  "Besides public ones, your GitHub credentials reach only this repository, plus read-only those in " +
+  "`self_status.sharedRepos`. A 404 or `Repository not found` for any other repository means you " +
+  "have no access, not that it is missing: call the `gh_request_repo_access` tool and wait for " +
+  "the operator, never look for another token. For a shared repository pass it explicitly " +
+  "(`gh -R owner/name …`), spell it exactly as `self_status` does, and clone it into your " +
+  "scratchpad, not into this worktree.";
 
 /** Options accepted by {@link composeSystemPromptBlocks} / {@link composeSystemPrompt}. Named so the
  *  blocks form and the joined form can never drift in signature. */
@@ -2984,6 +3002,8 @@ export interface ComposeSystemPromptOptions {
    *  it runs (picks the `.env` advice); `injected` when Shepherd sets its env (#4238); `no-tool`
    *  otherwise (#4239). Absent → no `<postgres-notice>`. */
   postgres?: PostgresNoticeMode;
+  /** The session has `gh_request_repo_access`; absent/false → no `<shared-repos-notice>`. */
+  sharedRepos?: boolean;
   /** The session has `postgres_request` — the `injected` notice names it only then (#4238). */
   postgresTool?: boolean;
 }
@@ -5123,14 +5143,19 @@ export class SessionService {
     });
   }
 
-  /** This task spawn's derived mise config + gh hosts file + real gh binary. Best-effort like the
+  /** This task spawn's mise config, gh hosts file, shared-repos dir and gh binary. Best-effort like the
    *  `.claude.json` copy: a failure leaves that field null (no bind) rather than failing the spawn.
    *  `repoPath` scopes a GitHub App-minted agent token to the session's repo. */
   private async prepareSessionForgeAndTools(
     sessionId: string,
     repoPath: string,
     nodeBinReal: string,
-  ): Promise<{ miseConfigFile: string | null; ghHostsFile: string | null; ghBin: string | null }> {
+  ): Promise<{
+    miseConfigFile: string | null;
+    ghHostsFile: string | null;
+    ghBin: string | null;
+    sharedReposDir: string | null;
+  }> {
     const base = { home: homedir(), sessionId, key: "session" };
     const attempt = async (label: string, fn: (() => Promise<string | null>) | null) => {
       if (!fn) return null;
@@ -5143,6 +5168,7 @@ export class SessionService {
     };
     const mise = this.deps.prepareMembraneMiseConfig;
     const gh = this.deps.prepareMembraneGhHosts;
+    const shared = this.deps.prepareSharedRepos;
     return {
       miseConfigFile: await attempt(
         "mise config",
@@ -5159,6 +5185,10 @@ export class SessionService {
                 ghPermissions: this.deps.store.get(sessionId)?.ghGrants?.map((g) => g.permission),
               })
           : null,
+      ),
+      sharedReposDir: await attempt(
+        "shared repos",
+        shared ? () => shared({ sessionId, repoPath }) : null,
       ),
       ghBin: await attempt("gh binary", this.deps.resolveMembraneGhBin ?? null),
     };
@@ -5453,6 +5483,7 @@ export class SessionService {
     trimmed: boolean;
     agentProvider: AgentProvider;
     postgresTool: boolean;
+    sharedRepos: boolean;
     profileOverride: string | null | undefined;
   }): string {
     const { input, sessionId } = args;
@@ -5467,6 +5498,7 @@ export class SessionService {
       trimmed: args.trimmed,
       agentProvider: args.agentProvider,
       postgresTool: args.postgresTool,
+      sharedRepos: args.sharedRepos,
       // #2002: warn about the background rename only where one can actually land — the same
       // conditions scheduleRefine checks before starting the namer, plus a branch to rename.
       handoffDelivery: false,
@@ -5515,6 +5547,8 @@ export class SessionService {
       /** The session's `postgresRequest` capability (#4232): drives `<postgres-notice>` and the
        *  bootstrap directives' Postgres status, so both match the tool list. */
       postgresTool: boolean;
+      /** The session's `ghPermissionRequest` capability: drives `<shared-repos-notice>`. */
+      sharedRepos: boolean;
       /** The spawn's `prepareSpawn` profile override: decides whether it injects Postgres (#4238). */
       profileOverride: string | null | undefined;
     },
@@ -5602,6 +5636,7 @@ export class SessionService {
       branchRename: ctx.branchRename,
       postgres: postgresNoticeMode(postgres, ctx.isolated),
       postgresTool: postgres.tool,
+      sharedRepos: ctx.sharedRepos,
       // The ONE place the live config value enters — never defaulted at any module-level
       // constant (see PLAN_GATE_DIRECTIVE_INTERACTIVE/_AUTO, computed at import time with the
       // literal "en" default).
@@ -5855,6 +5890,7 @@ export class SessionService {
         trimmed: trim.trimmed,
         agentProvider: "claude",
         postgresTool: caps.postgresRequest === true,
+        sharedRepos: caps.ghPermissionRequest === true,
         profileOverride: profile,
       }),
     );
@@ -5927,6 +5963,7 @@ export class SessionService {
       // Codex sessions get no MCP control plane, so no `postgres_request` (an `auto` repo injects
       // the env instead — directiveBlocks derives `injected` itself, #4238).
       postgresTool: false,
+      sharedRepos: false,
       profileOverride: args.profileOverride,
     });
     argv.push(
@@ -6025,6 +6062,7 @@ export class SessionService {
           agentProvider: "claude",
           branchRename: false,
           postgresTool: caps.postgresRequest === true,
+          sharedRepos: caps.ghPermissionRequest === true,
           profileOverride: s.sandboxApplied ?? undefined,
         }),
       ),
@@ -8361,6 +8399,7 @@ export class SessionService {
         // Read after the replacement row is persisted (target provider + profile), so this matches
         // the tool list the target agent is served.
         postgresTool: sessionCapabilities(this.deps, id).postgresRequest === true,
+        sharedRepos: sessionCapabilities(this.deps, id).ghPermissionRequest === true,
         profileOverride,
       }),
     );
@@ -11579,6 +11618,8 @@ export class SessionService {
     this.deps.ghHostsRefresh?.stop(id); // before its file goes with the membrane state
     // #4119: archive ends every gh grant and revokes the widened token at GitHub — after the stop,
     // so no refresh mints a widened token again. Never throws.
+    // Shared-repo grants first: that waits out a running sync, so the release covers its tokens.
+    await this.deps.sharedRepoGrants?.endForArchive(id);
     await this.deps.ghGrants?.endForArchive(id);
     removeMembraneState(id);
     this.deps.netnsDevForward?.drop(id);

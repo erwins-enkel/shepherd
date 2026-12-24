@@ -856,6 +856,7 @@ export type HoldCode =
   | "manual-steps"
   | "login-request"
   | "gh-permission-request"
+  | "shared-repo-request"
   | "misrouted-target"
   | "epic-run-stopped"
   | "automerge-held";
@@ -873,6 +874,7 @@ export interface HoldParams {
   steps?: number; // manual-steps: count of un-acked non-POST-MERGE manual operator steps
   host?: string; // login-request: host of the page the agent wants logged in
   permission?: string; // gh-permission-request: the opt-in gh permission asked for (#4119)
+  repo?: string; // shared-repo-request: the `owner/name` the agent wants to read
   target?: string; // misrouted-target: the `owner/name` the ticket targets (#3245)
   epic?: number; // epic-run-stopped: the epic the session is a child of (#2735)
   leadEpic?: number; // epic-run-stopped: the paused epic that leads the repo, when one does
@@ -899,6 +901,23 @@ export interface GhPermissionRequest {
   reason: string;
   files: string[];
   createdAt: number;
+}
+
+/** A sandboxed agent's open request to read another GitHub repo; it waits until the operator
+ *  answers this exact `id`. `reason` is agent text — plain text only. */
+export interface SharedRepoRequest {
+  id: string;
+  /** `owner/name`. */
+  repo: string;
+  reason: string;
+  createdAt: number;
+}
+
+/** A GitHub repo shared read-only with one session. `grantedBy`: `operator` or `token:<name>`. */
+export interface SharedRepoGrant {
+  repo: string;
+  grantedAt: number;
+  grantedBy: string;
 }
 
 /** An opt-in gh grant on a session (#4119). `grantedBy`: `operator` or `token:<name>`. */
@@ -1562,6 +1581,9 @@ export interface RepoConfig {
   /** Extra hosts on this repo's autonomous egress allowlist (repo settings › Sandbox, #3446);
    *  absent from older servers. */
   egressExtraHosts?: string[];
+  /** Other GitHub repos (`owner/name`) this repo's sandboxed sessions may read in GitHub App mode;
+   *  absent from older servers. */
+  sharedRepos?: string[];
   /** Whether the global standard allowed hosts join this repo's egress allowlist: "inherit"
    *  follows the global default. Absent from older servers. */
   egressIncludeStandard?: EgressIncludeStandard;
@@ -2474,6 +2496,9 @@ export interface Session {
   manualStepsAckedAt: number | null;
   /** Opt-in gh permissions the operator granted this sandboxed session (#4119); absent/[] = none. */
   ghGrants?: GhGrant[];
+  /** Other GitHub repos shared with this sandboxed session; absent/[] = none. The project's own
+   *  shared repositories are in its repo config, not here. */
+  sharedRepoGrants?: SharedRepoGrant[];
   /** Transient, server-derived (#4240): the session holds an on-demand Postgres clone database —
    *  gates the card menu's promote item. Live via `session:postgres`; absent on archived rows. */
   postgresDb?: boolean;
@@ -4380,6 +4405,14 @@ export type WsEvent =
       data: { id: string; request: GhPermissionRequest | null };
     }
   | { event: "session:gh-grants"; data: { id: string; ghGrants: GhGrant[] } }
+  | {
+      event: "session:shared-repo-request";
+      data: { id: string; request: SharedRepoRequest | null };
+    }
+  | {
+      event: "session:shared-repo-grants";
+      data: { id: string; sharedRepoGrants: SharedRepoGrant[] };
+    }
   | { event: "session:postgres"; data: { id: string; postgresDb: boolean } }
   | {
       event: "session:halt";

@@ -5,10 +5,12 @@ import "../../../app.css";
 
 const resolveLoginRequest = vi.fn().mockResolvedValue(undefined);
 const resolveGhPermissionRequest = vi.fn().mockResolvedValue(undefined);
+const resolveSharedRepoRequest = vi.fn().mockResolvedValue(undefined);
 vi.mock("#lib/api.js", async (orig) => ({
   ...(await orig<typeof import("#lib/api.js")>()),
   resolveLoginRequest: (...a: unknown[]) => resolveLoginRequest(...a),
   resolveGhPermissionRequest: (...a: unknown[]) => resolveGhPermissionRequest(...a),
+  resolveSharedRepoRequest: (...a: unknown[]) => resolveSharedRepoRequest(...a),
 }));
 const toastInfo = vi.fn();
 vi.mock("#lib/toasts.svelte.js", async (orig) => {
@@ -87,6 +89,59 @@ describe("PendingRequestCards gh permission", () => {
     await expect
       .element(page.getByText("App installation lacks workflows"))
       .not.toBeInTheDocument();
+  });
+});
+
+describe("PendingRequestCards shared repo", () => {
+  const SHARED = { id: "r9", repo: "erwins/lib", reason: "Read <b>the</b> API", createdAt: 1 };
+
+  it("names the repo and answers exactly this request", async () => {
+    render(PendingRequestCards, { ...base, sharedRepoRequest: SHARED });
+    await expect.element(page.getByText("erwins/lib")).toBeVisible();
+    await expect.element(page.getByText("Read <b>the</b> API")).toBeVisible();
+    await page.getByRole("button", { name: "This session" }).click();
+    expect(resolveSharedRepoRequest).toHaveBeenLastCalledWith("s1", {
+      requestId: "r9",
+      outcome: "granted",
+      remember: false,
+    });
+    await page.getByRole("button", { name: "Always for this repo" }).click();
+    expect(resolveSharedRepoRequest).toHaveBeenLastCalledWith("s1", {
+      requestId: "r9",
+      outcome: "granted",
+      remember: true,
+    });
+    await page.getByRole("button", { name: "Deny" }).click();
+    expect(resolveSharedRepoRequest).toHaveBeenLastCalledWith("s1", {
+      requestId: "r9",
+      outcome: "denied",
+    });
+  });
+
+  it("a stale answer says nothing was granted", async () => {
+    resolveSharedRepoRequest.mockRejectedValueOnce(new ApiError(409, "x", "stale-request", true));
+    render(PendingRequestCards, { ...base, sharedRepoRequest: SHARED });
+    await page.getByRole("button", { name: "This session" }).click();
+    await expect.element(page.getByText(/Nothing was granted/)).toBeVisible();
+  });
+
+  it("a failure never carries over to the next request", async () => {
+    resolveSharedRepoRequest.mockRejectedValueOnce(
+      new ApiError(409, "App is not installed on erwins/lib", "repo-unreachable", true),
+    );
+    const view = await render(PendingRequestCards, { ...base, sharedRepoRequest: SHARED });
+    await page.getByRole("button", { name: "This session" }).click();
+    await expect.element(page.getByText("App is not installed on erwins/lib")).toBeVisible();
+    await view.rerender({ sharedRepoRequest: { ...SHARED, id: "r10", repo: "acme/other" } });
+    await expect.element(page.getByText("acme/other")).toBeVisible();
+    await expect.element(page.getByText(/App is not installed/)).not.toBeInTheDocument();
+  });
+
+  it("a session from before the feature is told to resume", async () => {
+    resolveSharedRepoRequest.mockRejectedValueOnce(new ApiError(409, "x", "resume-needed", true));
+    render(PendingRequestCards, { ...base, sharedRepoRequest: SHARED });
+    await page.getByRole("button", { name: "This session" }).click();
+    await expect.element(page.getByText(/^Resume this session once/)).toBeVisible();
   });
 });
 

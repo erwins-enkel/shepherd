@@ -451,6 +451,7 @@ const OVERLAY_MAPS = {
   sharedBrowserEnabled: "sharedBrowser",
   browserAllowedHosts: "browserAllowedHosts",
   egressExtraHosts: "egressExtraHosts",
+  sharedRepos: "sharedRepos",
   egressIncludeStandard: "egressIncludeStandard",
   claudeAiConnectorsEnabled: "claudeAiConnectors",
   pluginAllowlist: "pluginAllowlist",
@@ -508,6 +509,7 @@ export class RepoConfigStore {
   labelDrainAlongsideEpics = $state<Record<string, boolean>>({}); // standalone labeled issues beside an epic (default off, #4103)
   sharedBrowser = $state<Record<string, boolean>>({}); // per-repo Shared Browser (default off; agents can read its logins)
   browserAllowedHosts = $state<Record<string, string[]>>({}); // autonomous Browser Attach origin allowlist
+  sharedRepos = $state<Record<string, string[]>>({}); // other GitHub repos its sandboxed sessions may read
   egressExtraHosts = $state<Record<string, string[]>>({}); // extra hosts on the Autonomous egress allowlist (#3446)
   egressIncludeStandard = $state<Record<string, EgressIncludeStandard>>({}); // standard hosts on/off (default "inherit")
   egressStandard = $state<Record<string, { defaultOn: boolean; hosts: string[] }>>({}); // global standard hosts + default (server-derived)
@@ -607,6 +609,7 @@ export class RepoConfigStore {
       [repoPath]: c.browserAllowedHosts ?? [],
     };
     this.egressExtraHosts = { ...this.egressExtraHosts, [repoPath]: c.egressExtraHosts ?? [] };
+    this.ingestSharedRepos(repoPath, c.sharedRepos);
     this.egressIncludeStandard = {
       ...this.egressIncludeStandard,
       [repoPath]: c.egressIncludeStandard ?? "inherit",
@@ -648,6 +651,11 @@ export class RepoConfigStore {
     this.ingestOptional(repoPath, c);
     this.markSettled(repoPath);
     if (!this.loaded[repoPath]) this.loaded = { ...this.loaded, [repoPath]: true };
+  }
+
+  /** An older server sends no `sharedRepos`. */
+  private ingestSharedRepos(repoPath: string, list: string[] = []) {
+    this.sharedRepos = { ...this.sharedRepos, [repoPath]: list };
   }
 
   /** #4232: an older server's absent `postgresMode` / `postgresBypassRls` reads as off. */
@@ -1024,6 +1032,12 @@ export class RepoConfigStore {
     return (await this.write(repoPath, { egressExtraHosts: hosts })) !== null;
   }
 
+  /** Set the repo's shared repositories. Throws when the server refuses the list (reverted), so the
+   *  settings can show which repo the GitHub App can't reach. */
+  async setSharedRepos(repoPath: string, list: string[]): Promise<void> {
+    await this.write(repoPath, { sharedRepos: list }, { rethrow: true });
+  }
+
   async setEgressIncludeStandard(repoPath: string, value: EgressIncludeStandard) {
     await this.write(repoPath, { egressIncludeStandard: value });
   }
@@ -1205,6 +1219,11 @@ export class RepoConfigStore {
   browserAllowedHostsFor(repoPath: string): string[] {
     return this.browserAllowedHosts[repoPath] ?? [];
   }
+
+  sharedReposFor(repoPath: string): string[] {
+    return this.sharedRepos[repoPath] ?? [];
+  }
+
   egressExtraHostsFor(repoPath: string): string[] {
     return this.egressExtraHosts[repoPath] ?? [];
   }

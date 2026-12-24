@@ -39,6 +39,7 @@
     warn,
     addAnywayLabel,
     bare = false,
+    refusal = null,
     onchange,
   }: {
     /** The repo-config key the list writes. */
@@ -63,6 +64,8 @@
     addAnywayLabel?: string;
     /** Just the editor, without its repo-settings row (a host that brings its own row). */
     bare?: boolean;
+    /** The server refused the last change (already reverted): why, shown until the next change. */
+    refusal?: string | null;
     onchange: (next: string[]) => void;
   } = $props();
 
@@ -71,6 +74,7 @@
 
   let draft = $state("");
   let error = $state<string | null>(null);
+  const shownError = $derived(error ?? refusal);
   /** The warned entry the next submit adds, and its note. */
   let pending = $state<{ value: string; text: string } | null>(null);
 
@@ -159,8 +163,8 @@
         spellcheck="false"
         {placeholder}
         aria-label={name}
-        aria-invalid={error !== null}
-        aria-describedby={error ? errorId : undefined}
+        aria-invalid={shownError !== null}
+        aria-describedby={shownError ? errorId : undefined}
         bind:value={draft}
         oninput={() => {
           error = null;
@@ -171,8 +175,8 @@
         {pending ? (addAnywayLabel ?? addLabel) : addLabel}
       </button>
     </form>
-    {#if error}
-      <div class="items-error" id={errorId} role="alert">{error}</div>
+    {#if shownError}
+      <div class="items-error" id={errorId} role="alert">{shownError}</div>
     {/if}
     {#if pending}
       <div class="items-warn" role="status">{pending.text}</div>

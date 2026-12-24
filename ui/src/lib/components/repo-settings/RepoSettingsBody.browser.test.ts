@@ -713,6 +713,59 @@ describe("RepoSettingsBody — extra allowed hosts (#3446)", () => {
   });
 });
 
+describe("RepoSettingsBody — shared repositories", () => {
+  const REPO = "/tmp/shared-repos";
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
+    repoConfig.sharedRepos = {};
+  });
+  // Fake only the repo-config PUT.
+  function stubFetch(answer: (patch: Record<string, unknown>) => Response) {
+    const puts: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(url).startsWith("/api/repo-config") || init?.method !== "PUT")
+          return realFetch(url, init);
+        const patch = JSON.parse(String(init.body)) as Record<string, unknown>;
+        puts.push(patch);
+        return answer(patch);
+      }),
+    );
+    return puts;
+  }
+  const input = () => page.getByRole("textbox", { name: "Shared repositories" });
+  const add = async (repo: string) => {
+    await input().fill(repo);
+    (input().element() as HTMLInputElement).form!.requestSubmit();
+  };
+
+  it("stores a pasted URL as owner/name", async () => {
+    const puts = stubFetch((patch) => Response.json(patch));
+    repoConfig.sharedRepos = { [REPO]: ["o/a"] };
+    await mount("agent", { repoPath: REPO });
+    await add("https://github.com/erwins/lib.git");
+    await vi.waitFor(() => expect(puts).toEqual([{ sharedRepos: ["o/a", "erwins/lib"] }]));
+  });
+
+  it("shows why the server refused a repo and takes it back out", async () => {
+    const OTHER = "/tmp/shared-repos-refused"; // no saved answer from the test above
+    stubFetch(() =>
+      Response.json(
+        { error: "App is not installed on o/missing", code: "repo-unreachable" },
+        { status: 400 },
+      ),
+    );
+    repoConfig.sharedRepos = { [OTHER]: [] };
+    await mount("agent", { repoPath: OTHER });
+    await add("o/missing");
+    await expect.element(page.getByText("App is not installed on o/missing")).toBeVisible();
+    expect(repoConfig.sharedReposFor(OTHER)).toEqual([]);
+  });
+});
+
 describe("RepoSettingsBody — merge without CI (#3104)", () => {
   afterEach(() => {
     vi.restoreAllMocks();

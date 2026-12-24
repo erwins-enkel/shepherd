@@ -978,6 +978,8 @@
 "hold_reviewing_plain" = "Plan under review.";
 "hold_revising" = "Agent is revising the plan.";
 "hold_revising_round" = "Agent is revising the plan (%1$@/%2$@).";
+"hold_shared_repo_request" = "Asks to read the GitHub repository %1$@ — grant or deny.";
+"hold_shared_repo_request_generic" = "Asks to read another GitHub repository — grant or deny.";
 "hold_stalled" = "Quiet — no recent activity; may be stuck.";
 "hold_train_error" = "Merge train hit an error — needs you.";
 "integrated_busy_happens" = "The agent on %1$@ is still working or waiting for you. Shepherd never cuts off running work.";

@@ -57,7 +57,10 @@ import type { RateLimitSnapshot } from "./forge/rate-limit";
 import type { GitForge, GitState } from "./forge/types";
 import type { LoginRequestService } from "./login-request";
 import { agentGhAppConfigured, agentGhModeConfigured, isGhOptInPermission } from "./agent-gh-env";
+import type { RequestWaitResult } from "./held-requests";
 import type { GhPermissionRequestService } from "./gh-grant";
+import { sharedRepoCloneUrl, type SharedRepoRequestService } from "./shared-repo-grant";
+import { normalizeSharedRepo, sameRepo, type SharedRepoSync } from "./shared-repos";
 import { isOperatorAssistant } from "./operator-assistant-core";
 import type { ActionRequestService } from "./action-request";
 import {
@@ -133,8 +136,17 @@ export interface AgentControlDeps {
   ciDownloads?: Pick<CiDownloads, "request">;
   /** gh permission requests (#4119); absent ⇒ `gh_request_permission` answers "unavailable". */
   ghPermissionRequests?: Pick<GhPermissionRequestService, "request" | "wait" | "acknowledge">;
-  /** One `gh_request_permission` call's wait window (ms); default `GH_PERMISSION_WAIT_MS`. */
+  /** One `gh_request_permission` / `gh_request_repo_access` call's wait window (ms); default `GH_PERMISSION_WAIT_MS`. */
   ghPermissionWaitMs?: number;
+  /** Shared-repo requests; absent ⇒ `gh_request_repo_access` answers "unavailable". */
+  sharedRepoRequests?: Pick<
+    SharedRepoRequestService,
+    "settleReady" | "dropGranted" | "request" | "wait" | "acknowledge"
+  >;
+  /** What a session may read beyond its own repo; absent ⇒ `self_status.sharedRepos` reads null. */
+  sharedRepoStatus?: SharedRepoSync["status"];
+  /** The repo behind `repoPath`'s origin (`owner/name`), which a session never needs to ask for. */
+  ownGithubRepo?: (repoPath: string) => Promise<string | null>;
   /** Is GitHub App mode configured? default `agentGhAppConfigured(process.env)`. */
   ghAppModeConfigured?: () => boolean;
   /** Is any agent gh token mode configured? default `agentGhModeConfigured(process.env)`. */
@@ -452,6 +464,7 @@ function applySelfStatus(deps: AgentControlDeps, sessionId: string): ApplyResult
       github: deps.githubBackoff ? githubBudget(deps.githubBackoff(), Date.now()) : null,
       preview: deps.previewOf?.(sessionId) ?? null,
       egressBlocked: deps.egressBlocked?.(sessionId) ?? null,
+      sharedRepos: sharedReposBlock(deps, s),
       resources: resourcesBlock(deps, s, Date.now()),
     },
   };
@@ -792,6 +805,80 @@ async function applyGhRequestPermission(
   return { ok: true, data: { status: outcome, next } };
 }
 
+// ── shared repositories (src/shared-repos.ts) ────────────────────────────────
+
+/** `self_status.sharedRepos`: null where the session's GitHub access isn't Shepherd's to extend. */
+function sharedReposBlock(deps: AgentControlDeps, s: Session) {
+  if (!deps.sharedRepoStatus || !sessionGhRequestsAllowed(deps, s)) return null;
+  return deps.sharedRepoStatus({ sessionId: s.id, repoPath: s.repoPath });
+}
+
+const sharedRepoGrantedNext = (repo: string) =>
+  `Read access to ${repo} is in place: clone ${sharedRepoCloneUrl(repo)} or use \`gh -R ${repo}\`. Spell the name exactly like this.`;
+const SHARED_REPO_PENDING_NEXT =
+  "The operator has not answered yet. Call gh_request_repo_access again with the same repo to keep waiting.";
+const SHARED_REPO_DENIED_NEXT =
+  "The operator declined. Do not ask again or look for other credentials: continue without it, or report what you are missing and stop.";
+
+/** Ask the operator for read access to another GitHub repo and wait one bounded window. */
+async function applyGhRequestRepoAccess(
+  deps: AgentControlDeps,
+  sessionId: string,
+  args: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<ApplyResult<unknown>> {
+  const session = deps.store.get(sessionId);
+  const { sharedRepoRequests: requests, sharedRepoStatus } = deps;
+  if (!requests || !sharedRepoStatus || !session)
+    return { ok: false, status: 503, error: "shared repositories unavailable" };
+  const repo = typeof args.repo === "string" ? normalizeSharedRepo(args.repo) : null;
+  if (!repo) return { ok: false, status: 400, error: "repo must be a GitHub `owner/name`" };
+  const reason = typeof args.reason === "string" ? args.reason.trim() : "";
+  if (!reason) return { ok: false, status: 400, error: "reason is required" };
+
+  const answer = (status: RequestWaitResult) => {
+    const next = {
+      pending: SHARED_REPO_PENDING_NEXT,
+      granted: sharedRepoGrantedNext(repo),
+      denied: SHARED_REPO_DENIED_NEXT,
+    }[status];
+    return { ok: true as const, data: { status, repo, next } };
+  };
+  if (sameRepo((await deps.ownGithubRepo?.(session.repoPath)) ?? "", repo))
+    return {
+      ok: false,
+      status: 409,
+      error: `${repo} is this session's own repository: your credentials already cover it.`,
+    };
+  const shared = sharedRepoStatus({ sessionId, repoPath: session.repoPath }).find((s) =>
+    sameRepo(s.repo, repo),
+  );
+  if (shared?.status === "ready") {
+    // This answer delivers a grant made while no call waited, so no steer repeats it.
+    requests.settleReady(sessionId, [repo]);
+    requests.acknowledge(sessionId, repo);
+    return answer("granted");
+  }
+  if (shared)
+    return {
+      ok: false,
+      status: 409,
+      error: `${repo} is already shared with this session, but its token is not available: ${shared.reason}. Asking again won't help; tell the operator.`,
+    };
+  // Not shared now, so a held grant is from before a removal the sync may not have reached yet.
+  requests.dropGranted(sessionId, [repo]);
+  const state = requests.request(sessionId, repo, reason.slice(0, MAX_GH_REASON_CHARS));
+  if (state.status === "busy")
+    return {
+      ok: false,
+      status: 409,
+      error: `Your request for ${state.request.repo} is still open. Keep waiting for that one first, then ask for ${repo}.`,
+    };
+  if (state.status !== "open") return answer(state.status);
+  const waitMs = deps.ghPermissionWaitMs ?? GH_PERMISSION_WAIT_MS;
+  return answer(await requests.wait(sessionId, state.request.id, waitMs, signal));
+}
+
 // ── review feedback addressed (#4139) ────────────────────────────────────────
 
 const MAX_ADDRESSED_ITEMS = 20;
@@ -1018,7 +1105,8 @@ const SELF_STATUS: McpTool = {
     "link to hand the operator, `preview.devPort` the server it proxies (scratchpad servers " +
     "included); it lives on a Shepherd slot port, never your dev port. `egressBlocked` lists " +
     "hosts the sandbox egress allowlist blocked for you (null = no egress firewall): don't retry " +
-    "them, ask the operator to allow them. `resources` shows how long you have run, that there " +
+    "them, ask the operator to allow them. `sharedRepos` lists the other GitHub repositories you " +
+    "can read, and why one is unavailable (null = not limited by Shepherd). `resources` shows how long you have run, that there " +
     "is no wall-clock deadline, any autopilot step cap or scheduled token budget, and the usage " +
     "window next to `holdPct`, where Shepherd stops starting new work." +
     READ_NOTE,
@@ -1132,6 +1220,29 @@ const GH_REQUEST_PERMISSION: McpTool = {
       },
     },
     required: ["permission", "reason"],
+    additionalProperties: false,
+  },
+};
+
+const GH_REQUEST_REPO_ACCESS: McpTool = {
+  name: "gh_request_repo_access",
+  description:
+    "Ask the operator for read access to another GitHub repository, in any organization. Use it " +
+    "when `gh` or `git` answers 404 / `Could not resolve to a Repository` / `Repository not found` " +
+    "for a repo other than your own (`self_status.sharedRepos` lists what you can already read). " +
+    "Don't look for another token. Access is read-only: code, issues and pull requests. Each call " +
+    "waits up to ~50s: `pending` means call it again with the same repo to keep waiting; " +
+    "`granted` means clone or read it now; `denied` means continue without it.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      repo: { type: "string", description: "The repository as `owner/name`." },
+      reason: {
+        type: "string",
+        description: "One line for the operator: what you need from that repository.",
+      },
+    },
+    required: ["repo", "reason"],
     additionalProperties: false,
   },
 };
@@ -1282,7 +1393,7 @@ export interface AgentCapabilities {
   scheduleNoop: boolean;
   /** `ci_download` — a non-plain, egress-confined (autonomous) Claude session in a forge repo. */
   ciDownload?: boolean;
-  /** `gh_request_permission` (#4119) — a non-plain, sandboxed Claude task session in a forge repo
+  /** `gh_request_permission` (#4119) and `gh_request_repo_access` — a non-plain, sandboxed Claude task session in a forge repo
    *  while GitHub App mode is configured. */
   ghPermissionRequest?: boolean;
   /** `ci_rerun` — see {@link ciRerunAllowed}. */
@@ -1351,7 +1462,7 @@ function toolsFor(caps: AgentCapabilities): McpTool[] {
   if (caps.browserLogin) tools.push(BROWSER_REQUEST_LOGIN);
   if (caps.scheduleNoop) tools.push(SCHEDULE_NOOP);
   if (caps.ciDownload) tools.push(CI_DOWNLOAD);
-  if (caps.ghPermissionRequest) tools.push(GH_REQUEST_PERMISSION);
+  if (caps.ghPermissionRequest) tools.push(GH_REQUEST_PERMISSION, GH_REQUEST_REPO_ACCESS);
   if (caps.ciRerun) tools.push(CI_RERUN);
   if (caps.reviewFeedbackResolve) tools.push(REVIEW_FEEDBACK_ADDRESSED);
   if (caps.postgresRequest) tools.push(POSTGRES_REQUEST, POSTGRES_RESET, POSTGRES_STATUS);
@@ -1412,6 +1523,20 @@ export function ghPermissionRequestAllowed(o: {
     o.repoMode !== "lightweight" &&
     o.agentProvider !== "codex"
   );
+}
+
+/** {@link ghPermissionRequestAllowed} for a stored session. */
+function sessionGhRequestsAllowed(
+  deps: Pick<AgentControlDeps, "store" | "ghAppModeConfigured">,
+  session: Session,
+): boolean {
+  return ghPermissionRequestAllowed({
+    plain: session.plain,
+    profile: session.sandboxApplied,
+    repoMode: deps.store.getRepoConfig(session.repoPath).repoMode,
+    agentProvider: session.agentProvider,
+    appModeConfigured: (deps.ghAppModeConfigured ?? agentGhAppConfigured)(),
+  });
 }
 
 /** The `ciRerun` rule, shared by the spawn path and the row path: a sandboxed session on an
@@ -1487,13 +1612,7 @@ export function sessionCapabilities(deps: AgentControlDeps, sessionId: string): 
       repoMode: repoConfig.repoMode,
       agentProvider: session.agentProvider,
     }),
-    ghPermissionRequest: ghPermissionRequestAllowed({
-      plain: session.plain,
-      profile: session.sandboxApplied,
-      repoMode: repoConfig.repoMode,
-      agentProvider: session.agentProvider,
-      appModeConfigured: (deps.ghAppModeConfigured ?? agentGhAppConfigured)(),
-    }),
+    ghPermissionRequest: sessionGhRequestsAllowed(deps, session),
     ciRerun: ciRerunAllowed({
       plain: session.plain,
       profile: session.sandboxApplied,
@@ -1663,6 +1782,8 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
   ci_rerun: (deps, id) => applyCiRerun(deps, id),
   gh_request_permission: (deps, id, args, signal) =>
     applyGhRequestPermission(deps, id, args, signal),
+  gh_request_repo_access: (deps, id, args, signal) =>
+    applyGhRequestRepoAccess(deps, id, args, signal),
   review_feedback_addressed: (deps, id, args) => applyReviewFeedbackAddressed(deps, id, args),
   postgres_request: (deps, id, _args, signal) => applyPostgresRequest(deps, id, signal),
   postgres_reset: (deps, id, _args, signal) => applyPostgresReset(deps, id, signal),

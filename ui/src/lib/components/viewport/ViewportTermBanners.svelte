@@ -3,6 +3,7 @@
   import { terminalOwnerTitle } from "#lib/terminal-client.js";
   import type {
     GhPermissionRequest,
+    SharedRepoRequest,
     LoginRequest,
     PendingAsk,
     PendingPlan,
@@ -13,6 +14,7 @@
   import type { PtyEndReason } from "#lib/pty.js";
   import PlanApprovalStrip from "./PlanApprovalStrip.svelte";
   import GhPermissionStrip from "./GhPermissionStrip.svelte";
+  import SharedRepoRequestStrip from "./SharedRepoRequestStrip.svelte";
 
   let {
     tab,
@@ -35,6 +37,7 @@
     sessionId,
     loginRequest = null,
     ghPermissionRequest = null,
+    sharedRepoRequest = null,
     openBrowser = null,
     scrollToTop,
     scrollToBottom,
@@ -70,6 +73,7 @@
     loginRequest?: LoginRequest | null;
     /** The session's open gh permission request (#4119) — answered in place with Grant/Deny. */
     ghPermissionRequest?: GhPermissionRequest | null;
+    sharedRepoRequest?: SharedRepoRequest | null;
     /** Switches to the Browser tab; null hides "Open browser" (no Browser tab for this session). */
     openBrowser?: (() => void) | null;
     scrollToTop: () => void;
@@ -103,6 +107,12 @@
       /* clipboard denied (unfocused/insecure) — the URL stays visible to copy manually */
     }
   }
+
+  const hasStrips = $derived(
+    tab === "term" &&
+      !parked &&
+      !!(authUrl || loginRequest || ghPermissionRequest || sharedRepoRequest || ask || plan),
+  );
 </script>
 
 {#if tab === "term" && scrolledUp && !parked}
@@ -127,7 +137,7 @@
     </button>
   </div>
 {/if}
-{#if tab === "term" && !parked && (authUrl || loginRequest || ghPermissionRequest || ask || plan)}
+{#if hasStrips}
   <div class="top-strips">
     {#if ask}
       <!-- AskUserQuestion (#3165): the agent waits on a dialog Shepherd can answer natively. The
@@ -209,6 +219,9 @@
     {/if}
     {#if ghPermissionRequest}
       <GhPermissionStrip request={ghPermissionRequest} {sessionId} />
+    {/if}
+    {#if sharedRepoRequest}
+      <SharedRepoRequestStrip request={sharedRepoRequest} {sessionId} />
     {/if}
   </div>
 {/if}

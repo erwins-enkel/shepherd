@@ -13,6 +13,7 @@ import { TOKEN_SCOPES } from "../../src/token-scopes";
 import { AGENT_PROVIDERS, DISPATCH_STATES, EFFORTS } from "../../src/types";
 import { WorktreeMissingBaseError } from "../../src/worktree";
 import { GhPermissionRequestService, type GhGrantResult } from "../../src/gh-grant";
+import { SharedRepoRequestService, type SharedRepoGrantResult } from "../../src/shared-repo-grant";
 import { CiRestartHolds } from "../../src/ci-restart-hold";
 import { steeringTrend, type SteeringReport } from "../../src/steering-core";
 import type { StuckReport } from "../../src/stuck-report-core";
@@ -3262,6 +3263,92 @@ describe("GitHub permission requests and grants", () => {
     } finally {
       s.deps.ghPermissionRequests = oldRequests;
       s.deps.ghGrants = oldGrants;
+    }
+  });
+});
+
+describe("shared repository requests and grants", () => {
+  test("snapshots, answers, revocation and failures match the contract", async () => {
+    const { sharedRepoRequests: oldRequests, sharedRepoGrants: oldGrants } = s.deps;
+    const requests = new SharedRepoRequestService({ events: s.deps.events });
+    let result: SharedRepoGrantResult = { ok: true };
+    s.deps.sharedRepoRequests = requests;
+    s.deps.sharedRepoGrants = { grant: async () => result, revoke: async () => result };
+    const answerPath = "/api/sessions/{id}/shared-repo-request";
+    const revokePath = "/api/sessions/{id}/shared-repo-grants";
+    const send = async (method: string, template: string, body?: unknown, query = "") => {
+      const res = await fetch(
+        `${s.baseUrl}${template.replace("{id}", "shared-contract")}${query}`,
+        {
+          method,
+          headers: { cookie, "content-type": "application/json" },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        },
+      );
+      await validateResponse(method, template, res);
+      return res.status;
+    };
+    const repo = "?repo=o%2Flib";
+    try {
+      const state = requests.request("shared-contract", "o/lib", "Read the API");
+      if (state.status !== "open") throw new Error(state.status);
+      const { request } = state;
+      const granted = { requestId: request.id, outcome: "granted", remember: true };
+      expect(await send("GET", "/api/shared-repo-requests")).toBe(200);
+      expect(await send("POST", answerPath, { outcome: "granted" })).toBe(400);
+      expect(await send("POST", answerPath, granted)).toBe(200);
+      for (const [status, code] of [
+        [404, "not-found"],
+        [409, "resume-needed"],
+        [502, "mint-failed"],
+      ] as const) {
+        result = { ok: false, status, code, error: "server explanation" };
+        expect(await send("POST", answerPath, granted)).toBe(status);
+      }
+      result = { ok: false, status: 404, code: "not-granted", error: "not granted" };
+      expect(await send("DELETE", revokePath, undefined, repo)).toBe(404);
+      result = { ok: true };
+      expect(await send("DELETE", revokePath, undefined, repo)).toBe(200);
+      expect(await send("DELETE", revokePath, undefined, "?repo=nope")).toBe(400);
+      const inRepo = s.deps.store.create({
+        name: "shared",
+        prompt: "p",
+        repoPath: s.validRepo,
+        baseBranch: "main",
+        branch: null,
+        worktreePath: s.validRepo,
+        isolated: false,
+        herdrSession: "h",
+        herdrAgentId: "shared-contract",
+      });
+      const { id, token: restricted } = await mintToken(s, cookie, "one repo");
+      await fetch(`${s.baseUrl}/api/access-tokens/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ repoPaths: [s.validRepo] }),
+      });
+      const refused = await fetch(`${s.baseUrl}${answerPath.replace("{id}", inRepo.id)}`, {
+        method: "POST",
+        headers: { ...bearer(restricted), "content-type": "application/json" },
+        body: JSON.stringify(granted),
+      });
+      await validateResponse("POST", answerPath, refused);
+      expect(refused.status).toBe(403);
+      const denied = { requestId: request.id, outcome: "denied" };
+      expect(await send("POST", answerPath, denied)).toBe(200);
+      expect(await send("POST", answerPath, denied)).toBe(409);
+      s.deps.sharedRepoGrants = undefined;
+      expect(await send("POST", answerPath, granted)).toBe(503);
+      expect(await send("DELETE", revokePath, undefined, repo)).toBe(503);
+      validateEvent("session:shared-repo-request", { id: "shared-contract", request: null });
+      validateEvent("session:shared-repo-request", { id: "shared-contract", request });
+      validateEvent("session:shared-repo-grants", {
+        id: "shared-contract",
+        sharedRepoGrants: [{ repo: "o/lib", grantedAt: 1, grantedBy: "operator" }],
+      });
+    } finally {
+      s.deps.sharedRepoRequests = oldRequests;
+      s.deps.sharedRepoGrants = oldGrants;
     }
   });
 });

@@ -2272,6 +2272,24 @@ test("session:gh-permission-request sets/clears a request; archive drops it; gh-
   expect(s.ghPermissionRequests.s1).toBeUndefined();
 });
 
+test("session:shared-repo-request sets/clears a request; archive drops it; grants patch the session", () => {
+  const s = new HerdStore();
+  const request = { id: "r1", repo: "o/lib", reason: "x", createdAt: 1 };
+  s.apply({ event: "session:shared-repo-request", data: { id: "s1", request } });
+  expect(s.sharedRepoRequests.s1).toEqual(request);
+  s.apply({ event: "session:shared-repo-request", data: { id: "s1", request: null } });
+  expect(s.sharedRepoRequests.s1).toBeUndefined();
+
+  s.apply({ event: "session:new", data: session("s1") });
+  const sharedRepoGrants = [{ repo: "o/lib", grantedAt: 5, grantedBy: "operator" }];
+  s.apply({ event: "session:shared-repo-grants", data: { id: "s1", sharedRepoGrants } });
+  expect(s.byId("s1")?.sharedRepoGrants).toEqual(sharedRepoGrants);
+
+  s.setSharedRepoRequests({ s1: request });
+  s.apply({ event: "session:archived", data: { id: "s1" } });
+  expect(s.sharedRepoRequests.s1).toBeUndefined();
+});
+
 test("session:postgres patches the session's postgresDb flag (#4240)", () => {
   const s = new HerdStore();
   s.apply({ event: "session:new", data: session("s1") });

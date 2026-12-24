@@ -66,7 +66,15 @@ const SIDE_MAP_EVENTS: ReadonlySet<string> = new Set([
   "session:activity",
   "session:review-feedback",
   "session:gh-permission-request",
+  "session:shared-repo-request",
 ]);
+
+/** Events that replace one list field of the session; a frame without a list only relays. */
+const LIST_EVENTS: Partial<Record<string, string>> = {
+  "session:gh-grants": "ghGrants",
+  "session:shared-repo-grants": "sharedRepoGrants",
+  "session:artifacts": "artifacts",
+};
 
 /** Backoff for re-probing a machine whose socket dropped; the regular 60 s round takes over after. */
 const RECHECK_DELAYS_MS = [2_000, 5_000, 15_000, 30_000];
@@ -689,6 +697,12 @@ export class RemoteSessionMirror {
     }
     const current = link.sessions.get(data.id);
     if (!current) return;
+    const listField = LIST_EVENTS[event];
+    if (listField) {
+      if (Array.isArray(data[listField]))
+        link.sessions.set(data.id, { ...current, [listField]: data[listField] });
+      return;
+    }
     let patch: Record<string, unknown>;
     switch (event) {
       case "session:ready":
@@ -699,14 +713,6 @@ export class RemoteSessionMirror {
         break;
       case "session:automerge":
         patch = { autoMergeEnabled: data.enabled };
-        break;
-      case "session:gh-grants":
-        if (!Array.isArray(data.ghGrants)) return;
-        patch = { ghGrants: data.ghGrants };
-        break;
-      case "session:artifacts":
-        if (!Array.isArray(data.artifacts)) return;
-        patch = { artifacts: data.artifacts };
         break;
       case "session:autopilot":
         patch = {

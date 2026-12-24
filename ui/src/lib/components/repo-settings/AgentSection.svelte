@@ -7,12 +7,15 @@
   import { useRepoConfig, useSettingsLayer } from "./repo-config-editor.svelte.js";
   const repoConfig = useRepoConfig();
   const layer = useSettingsLayer();
+  import { fromAction } from "svelte/attachments";
+  import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
   import { ApiError, getSettings, openRepoBrowser, startAutonomyProbe } from "#lib/api.js";
   import { toasts } from "#lib/toasts.svelte.js";
   import {
     browserAllowedHostsExplanation,
     claudeAiConnectorsExplanation,
     egressExtraHostsExplanation,
+    sharedReposExplanation,
     egressIncludeStandardExplanation,
     egressRiskExplanation,
     egressRiskLabel,
@@ -21,7 +24,12 @@
   } from "#lib/tooltips/explanations.js";
   import { classifyEgressHost } from "#lib/egress-trust.js";
   import { STANDARD_REGISTRY_HOSTS } from "../../../../../shared/egress-trusted-hosts";
-  import { checkBrowserHost, checkEgressHost } from "#lib/list-entries.js";
+  import {
+    checkBrowserHost,
+    checkEgressHost,
+    checkSharedRepo,
+    SHARED_REPOS_MAX,
+  } from "#lib/list-entries.js";
   import type {
     DrainStatus,
     EgressIncludeStandard,
@@ -65,6 +73,25 @@
   let loaded = $state<Settings | null>(null);
   const globals = $derived(given === undefined ? loaded : given);
   let openingBrowser = $state(false);
+
+  let sharedReposRefusal = $state<string | null>(null);
+  const SHARED_REPO_ERRORS = {
+    empty: () => m.automation_shared_repos_err_empty(),
+    invalid: () => m.automation_shared_repos_err_invalid(),
+    duplicate: () => m.automation_shared_repos_err_duplicate(),
+    full: () => m.automation_shared_repos_err_full({ max: SHARED_REPOS_MAX }),
+  };
+  async function setSharedRepos(list: string[]) {
+    sharedReposRefusal = null;
+    try {
+      await repoConfig.setSharedRepos(repoPath, list);
+    } catch (e) {
+      sharedReposRefusal =
+        e instanceof ApiError && e.serverAuthored
+          ? e.message
+          : m.automation_shared_repos_save_failed();
+    }
+  }
 
   onMount(() => {
     if (given !== undefined) return;
@@ -362,6 +389,27 @@
   {#if autonomous}
     <EgressSuggestedHosts {repoPath} />
   {/if}
+  <!-- Shared repositories are machine-local: a committed file must not open other repos. -->
+  <div
+    class="shared-repos"
+    {@attach armCoachmarks && fromAction(coachTarget, () => "shared-repos")}
+  >
+    <ListField
+      field="sharedRepos"
+      name={m.automation_shared_repos_label()}
+      explanation={sharedReposExplanation()}
+      items={repoConfig.sharedReposFor(repoPath)}
+      check={checkSharedRepo}
+      errors={SHARED_REPO_ERRORS}
+      placeholder={m.automation_shared_repos_placeholder()}
+      addLabel={m.automation_shared_repos_add()}
+      removeLabel={(repo) => m.automation_shared_repos_remove({ repo })}
+      empty={m.automation_shared_repos_empty()}
+      hint={m.automation_shared_repos_hint()}
+      refusal={sharedReposRefusal}
+      onchange={setSharedRepos}
+    />
+  </div>
   <!-- Agent secrets (#4122) are machine-local, like the blocked hosts above. -->
   <AgentSecrets {repoPath} {autonomous} coach={armCoachmarks ? "agent-secrets" : ""} />
   <!-- On-demand Postgres (#4232) is machine-local, like the secrets above. -->

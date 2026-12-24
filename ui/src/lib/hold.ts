@@ -69,6 +69,8 @@ const HOLD_LINE: Record<HoldCode, (hold: HoldReason) => string> = {
     p.host ? m.hold_login_request({ host: p.host }) : m.hold_login_request_generic(),
   "gh-permission-request": ({ params: p = {} }) =>
     m.hold_gh_permission_request({ permission: p.permission ?? "workflows" }),
+  "shared-repo-request": ({ params: p = {} }) =>
+    p.repo ? m.hold_shared_repo_request({ repo: p.repo }) : m.hold_shared_repo_request_generic(),
 };
 
 /** Return a localized one-line description for a hold reason. Used by Task-7 components. */
@@ -113,6 +115,7 @@ const HOLD_AWAITS_OPERATOR: Record<HoldCode, boolean> = {
   "automerge-held": true,
   "login-request": true,
   "gh-permission-request": true,
+  "shared-repo-request": true,
   "misrouted-target": true,
   "blocked-stall": false,
   "quota-rework": false,
@@ -139,8 +142,12 @@ export function holdAwaitsOperator(hold: HoldReason): boolean {
 }
 
 /** The agent waits on the operator INSIDE a long-polling tool call (Login Request #2882, gh
- *  permission request #4119): herdr still reports it running, yet it is the operator's turn. The
+ *  permission request #4119, shared-repo request): herdr still reports it running, yet it is the operator's turn. The
  *  Herd row shows these as blocked so they don't read as working. */
 export function holdIsOperatorRequest(hold: HoldReason): boolean {
-  return hold.code === "login-request" || hold.code === "gh-permission-request";
+  return (
+    hold.code === "login-request" ||
+    hold.code === "gh-permission-request" ||
+    hold.code === "shared-repo-request"
+  );
 }

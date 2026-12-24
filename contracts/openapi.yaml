@@ -688,6 +688,57 @@ components:
         ghGrants:
           type: array
           items: { $ref: "#/components/schemas/GhGrant" }
+    SharedRepoGrant:
+      type: object
+      additionalProperties: true
+      required: [repo, grantedAt, grantedBy]
+      properties:
+        repo: { type: string, description: "`owner/name`." }
+        grantedAt: { type: integer, description: Unix time in milliseconds. }
+        grantedBy: { type: string }
+    SharedRepoRequest:
+      type: object
+      additionalProperties: true
+      required: [id, repo, reason, createdAt]
+      properties:
+        id: { type: string }
+        repo: { type: string, description: "`owner/name` the session asks to read." }
+        reason: { type: string }
+        createdAt: { type: integer, description: Unix time in milliseconds. }
+    SharedRepoRequestMap:
+      type: object
+      additionalProperties: { $ref: "#/components/schemas/SharedRepoRequest" }
+    SharedRepoAnswer:
+      type: object
+      additionalProperties: false
+      required: [requestId, outcome]
+      properties:
+        requestId:
+          type: string
+          description: The `id` of the request shown to the operator; only that one is answered.
+        outcome: { type: string, enum: [granted, denied] }
+        remember:
+          type: boolean
+          description: Also add the repository to the project's shared repositories.
+    SessionSharedRepoRequestEvent:
+      type: object
+      additionalProperties: true
+      required: [id, request]
+      properties:
+        id: { type: string }
+        request:
+          oneOf:
+            - { $ref: "#/components/schemas/SharedRepoRequest" }
+            - { type: "null" }
+    SessionSharedRepoGrantsEvent:
+      type: object
+      additionalProperties: true
+      required: [id, sharedRepoGrants]
+      properties:
+        id: { type: string }
+        sharedRepoGrants:
+          type: array
+          items: { $ref: "#/components/schemas/SharedRepoGrant" }
     Session:
       type: object
       additionalProperties: true
@@ -729,6 +780,9 @@ components:
         ghGrants:
           type: array
           items: { $ref: "#/components/schemas/GhGrant" }
+        sharedRepoGrants:
+          type: array
+          items: { $ref: "#/components/schemas/SharedRepoGrant" }
         providerHandoff: { $ref: "#/components/schemas/ProviderHandoffStatus" }
         usagePause:
           oneOf:
@@ -3953,6 +4007,7 @@ components:
           ready-merge,
           manual-steps,
           login-request,
+          shared-repo-request,
           automerge-held,
         ]
     HoldParams:
@@ -3969,6 +4024,7 @@ components:
         question: { type: string }
         steps: { type: integer }
         host: { type: string }
+        repo: { type: string }
         waitCode: { $ref: "#/components/schemas/MergeWaitCode" }
     HoldReason:
       type: object
@@ -9028,6 +9084,11 @@ components:
           type: string
         defaultExecutionEffort:
           type: string
+        sharedRepos:
+          description: Other GitHub repositories (`owner/name`, at most 20) this repo's sandboxed sessions may read in GitHub App mode. Machine-local; never read from a committed config file.
+          type: array
+          items:
+            type: string
         egressExtraHosts:
           type: array
           items:
@@ -9358,6 +9419,11 @@ components:
           type: string
         defaultExecutionEffort:
           type: string
+        sharedRepos:
+          description: Other GitHub repositories (`owner/name`, at most 20) this repo's sandboxed sessions may read in GitHub App mode. Machine-local; never read from a committed config file. An unusable entry, or one the GitHub App can't reach, is 400; a token bound to some repositories gets 403.
+          type: array
+          items:
+            type: string
         egressExtraHosts:
           type: array
           items:
@@ -10734,6 +10800,11 @@ components:
             defaultModel / defaultEffort the new effective CLI cannot run to inherit in the same write."
         defaultExecutionEffort:
           type: string
+        sharedRepos:
+          description: Other GitHub repositories (`owner/name`, at most 20) this repo's sandboxed sessions may read in GitHub App mode. Machine-local; never read from a committed config file. An unusable entry, or one the GitHub App can't reach, is 400; a token bound to some repositories gets 403.
+          type: array
+          items:
+            type: string
         egressExtraHosts:
           type: array
           items:
@@ -11228,6 +11299,99 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "503":
           description: GitHub grants unavailable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/shared-repo-requests:
+    get:
+      operationId: listSharedRepoRequests
+      description: Open requests to read another GitHub repository keyed by session ID, scoped to the caller's token.
+      parameters:
+        - name: host
+          in: query
+          description: Owning connected machine, or local for this server.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Open requests.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedRepoRequestMap" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/sessions/{id}/shared-repo-request:
+    post:
+      operationId: answerSharedRepoRequest
+      description: Grant or deny exactly the request named by `requestId`.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SharedRepoAnswer" }
+      responses:
+        "200":
+          description: Answered.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ok" }
+        "400":
+          description: Invalid answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: A token bound to some repositories can't answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: Session not found (not-found).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: Not granted; code explains why (stale-request, resume-needed, repo-unreachable, …).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "502":
+          description: Token not in place; error and code explain why.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: Shared repositories unavailable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/sessions/{id}/shared-repo-grants:
+    delete:
+      operationId: revokeSharedRepoGrant
+      description: Take back a repository shared with this session.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: repo, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Revoked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ok" }
+        "400":
+          description: The repo parameter is not owner/name.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Session not found, or the repository is not granted to it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: Shared repositories unavailable.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -18936,6 +19100,12 @@ x-shepherd-events:
   session:gh-grants:
     description: Replace the session's active GitHub grants.
     schema: { $ref: "#/components/schemas/SessionGhGrantsEvent" }
+  session:shared-repo-request:
+    description: Current open request to read another repository, or null once answered or dropped.
+    schema: { $ref: "#/components/schemas/SessionSharedRepoRequestEvent" }
+  session:shared-repo-grants:
+    description: Replace the repositories shared with the session.
+    schema: { $ref: "#/components/schemas/SessionSharedRepoGrantsEvent" }
   description: 'WebSocket /events. Same auth gate as HTTP (send Authorization on the upgrade). Every frame is an EventEnvelope: {"event": string, "data": object}. Client may send {"type":"presence","active":boolean}; the server never replies to it.'
   envelope:
     $ref: "#/components/schemas/EventEnvelope"

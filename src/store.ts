@@ -104,6 +104,7 @@ import {
 } from "./sandbox";
 import { normalizeRepoDefaultModelSetting } from "./default-model";
 import { isGhOptInPermission, type GhGrant } from "./agent-gh-env";
+import type { SharedRepoGrant } from "./shared-repo-grant";
 import { normalizeRepoAgentProviderSetting, type RepoAgentProviderSetting } from "./agent-provider";
 import { normalizeRepoDefaultEffortSetting } from "./default-effort";
 import { isEgressIncludeStandard, type EgressIncludeStandard } from "./egress-settings";
@@ -861,6 +862,10 @@ export interface RepoConfig {
    *  superuser — machine-local like postgresMode (default false). Reads always fill it.
    *  Omitted on a write → unchanged. */
   postgresBypassRls?: boolean;
+  /** Other GitHub repos (`owner/name`) this repo's sandboxed sessions may read in GitHub App mode
+   *  (src/shared-repos.ts) — machine-local, never a committed rule: a repo must not grant itself
+   *  access. Reads always fill it. Omitted on a write → unchanged. */
+  sharedRepos?: string[];
 }
 
 export type PostgresLeaseState = "active" | "dropping";
@@ -987,6 +992,7 @@ type NewSession = Omit<
   | "manualSteps"
   | "manualStepsAckedAt"
   | "ghGrants"
+  | "sharedRepoGrants"
   | "experimentId"
   | "experimentRole"
   | "spawnTerminalId"
@@ -1052,7 +1058,7 @@ const COLS = `id, desig, name, prompt, repoPath, baseBranch, branch, worktreePat
  * `COLS` also keeps that constant aligned with `create()`'s placeholder list.
  */
 const READ_COLS = `${COLS}, runtimeModel, runtimeEffort, codexSpeedObservedJson, codexStandardBlocked, contextTokens, coldResumeAt, resumeCostUnits, settledAt,
-  claudeAiConnectors, ingressStamp, shelved, artifactEnabled, usagePauseJson, ghGrantsJson, artifactsJson, scheduleId, goalCondition, goalState,
+  claudeAiConnectors, ingressStamp, shelved, artifactEnabled, usagePauseJson, ghGrantsJson, sharedRepoGrantsJson, artifactsJson, scheduleId, goalCondition, goalState,
   (SELECT name FROM schedules WHERE schedules.id = sessions.scheduleId) AS scheduleName,
   (bootstrapStackJson IS NOT NULL OR bootstrapPhase IS NOT NULL) AS bootstrap,
   EXISTS(SELECT 1 FROM autonomy_probes p WHERE p.sessionId = sessions.id) AS probe`;
@@ -1208,6 +1214,7 @@ type SessionRow = {
   artifactEnabled: number;
   usagePauseJson: string | null;
   ghGrantsJson: string | null;
+  sharedRepoGrantsJson: string | null;
   artifactsJson: string | null;
   launchMetadataJson: string | null;
   codexLaunchId: string | null;
@@ -1451,6 +1458,7 @@ type RepoCfgRow = {
   reviewFeedbackResolve: number;
   postgresMode: string | null;
   postgresBypassRls: number;
+  sharedRepos: string | null;
 };
 
 /** Tolerantly parse the persisted mergeTrainPrs JSON back to number[] | null (never throws). */
@@ -1485,8 +1493,9 @@ function launchMetadataJson(value: SessionLaunchMetadata | null | undefined): st
   return value ? JSON.stringify(value) : null;
 }
 
-/** One gh grant audit row (#4119). `action`: grant | revoke | archive | github-revoke |
- *  github-revoke-failed. */
+/** One gh grant audit row (#4119). `permission` is an opt-in permission, or `repo:<owner/name>` for
+ *  a shared repo. `action`: grant | grant-always (joined the project's list) | revoke | archive |
+ *  github-revoke | github-revoke-failed. */
 export interface GhGrantLogRow {
   id: number;
   sessionId: string;
@@ -1506,6 +1515,20 @@ function parseGhGrantsJson(raw: string | null | undefined): GhGrant[] {
       !!g &&
       typeof g === "object" &&
       isGhOptInPermission(g.permission) &&
+      typeof g.grantedAt === "number" &&
+      typeof g.grantedBy === "string",
+  );
+}
+
+/** Tolerantly parse the repos shared with a session. */
+function parseSharedRepoGrantsJson(raw: string | null | undefined): SharedRepoGrant[] {
+  const parsed = safeJsonParse<unknown>(raw ?? null, []);
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter(
+    (g): g is SharedRepoGrant =>
+      !!g &&
+      typeof g === "object" &&
+      typeof g.repo === "string" &&
       typeof g.grantedAt === "number" &&
       typeof g.grantedBy === "string",
   );
@@ -1753,6 +1776,7 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
       reviewFeedbackResolve: false,
       postgresMode: "off",
       postgresBypassRls: false,
+      sharedRepos: [],
     };
   }
   return {
@@ -1813,6 +1837,7 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
     reviewFeedbackResolve: !!r.reviewFeedbackResolve,
     postgresMode: isPostgresMode(r.postgresMode) ? r.postgresMode : "off",
     postgresBypassRls: !!r.postgresBypassRls,
+    sharedRepos: parseStringListJson(r.sharedRepos),
   };
 }
 
@@ -1869,6 +1894,7 @@ function repoConfigParams(repoPath: string, cfg: RepoConfig): SQLQueryBindings[]
     Number(Boolean(cfg.reviewFeedbackResolve)),
     cfg.postgresMode ?? "off",
     Number(Boolean(cfg.postgresBypassRls)),
+    JSON.stringify(cfg.sharedRepos ?? []),
     Date.now(),
   ];
 }
@@ -3379,7 +3405,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
                 autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, signoffAuthority,
                 maxAuto, autoLabel, priorityLabels, usageCeilingPct, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, repoMode,
                 manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId,
-                pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls
+                pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, sharedRepos
          FROM repo_config WHERE repoPath = ?`,
       )
       .get(repoPath) as RepoCfgRow | null;
@@ -3389,15 +3415,15 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
   setRepoConfig(repoPath: string, input: RepoConfig): void {
     const cfg = this.withStoredPostgresMode(
       repoPath,
-      this.withStoredReviewFeedback(repoPath, input),
+      this.withStoredSharedRepos(repoPath, this.withStoredReviewFeedback(repoPath, input)),
     );
     this.db.run(
       `INSERT INTO repo_config
          (repoPath, criticEnabled, criticAllPrs, criticSmellLensEnabled, claudeReviewSkipsCritic, autoAddressEnabled, autopilotEnabled, planGateEnabled,
           autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, signoffAuthority,
           maxAuto, autoLabel, priorityLabels, usageCeilingPct, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, repoMode,
-          manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, updatedAt)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, sharedRepos, updatedAt)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(repoPath) DO UPDATE SET criticEnabled = excluded.criticEnabled,
          criticAllPrs = excluded.criticAllPrs,
          criticSmellLensEnabled = excluded.criticSmellLensEnabled,
@@ -3448,6 +3474,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          reviewFeedbackResolve = excluded.reviewFeedbackResolve,
          postgresMode = excluded.postgresMode,
          postgresBypassRls = excluded.postgresBypassRls,
+         sharedRepos = excluded.sharedRepos,
          updatedAt = excluded.updatedAt`,
       repoConfigParams(repoPath, cfg),
     );
@@ -3462,6 +3489,18 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       postgresMode: cfg.postgresMode ?? stored.postgresMode,
       postgresBypassRls: cfg.postgresBypassRls ?? stored.postgresBypassRls,
     };
+  }
+
+  /** A write that omits the shared repos keeps the stored list. */
+  private withStoredSharedRepos(repoPath: string, cfg: RepoConfig): RepoConfig {
+    if (cfg.sharedRepos !== undefined) return cfg;
+    return { ...cfg, sharedRepos: this.getLocalRepoConfig(repoPath).sharedRepos };
+  }
+
+  /** Add one repo to `repoPath`'s shared repos (a read-modify-write with no await in between). */
+  addSharedRepo(repoPath: string, repo: string): void {
+    const local = this.getLocalRepoConfig(repoPath);
+    this.setRepoConfig(repoPath, { ...local, sharedRepos: [...(local.sharedRepos ?? []), repo] });
   }
 
   /** The repo's session roles get superuser-like test privileges (PostgresService provision).
@@ -5112,6 +5151,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       manualSteps: [],
       manualStepsAckedAt: null,
       ghGrants: [],
+      sharedRepoGrants: [],
       artifacts: [],
       experimentId: null,
       experimentRole: null,
@@ -7904,6 +7944,15 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     ]);
   }
 
+  /** Replace the repos shared with one session; [] clears them. Audited via {@link logGhGrant}. */
+  setSharedRepoGrants(id: string, grants: SharedRepoGrant[]): void {
+    this.db.run(`UPDATE sessions SET sharedRepoGrantsJson = ?, updatedAt = ? WHERE id = ?`, [
+      grants.length > 0 ? JSON.stringify(grants) : null,
+      Date.now(),
+      id,
+    ]);
+  }
+
   /** Append one gh grant audit row (#4119). */
   logGhGrant(row: Omit<GhGrantLogRow, "id">): void {
     this.db.run(
@@ -9223,6 +9272,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // #4119: the opt-in gh permissions the operator granted this session (JSON GhGrant[]); null =
     // none. Written only via setGhGrants; the audit trail lives in gh_grant_log.
     add("ghGrantsJson", `ghGrantsJson TEXT`);
+    // Repos the operator let this session read (JSON SharedRepoGrant[]); null = none.
+    add("sharedRepoGrantsJson", `sharedRepoGrantsJson TEXT`);
     // #3875: the artifacts the agent published (JSON SessionArtifact[]), written only via
     // setSessionArtifacts. Nullable: NULL reads as none.
     add("artifactsJson", `artifactsJson TEXT`);
@@ -9464,6 +9515,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("reviewFeedbackResolve", `reviewFeedbackResolve INTEGER NOT NULL DEFAULT 0`);
     add("postgresMode", `postgresMode TEXT NOT NULL DEFAULT 'off'`);
     add("postgresBypassRls", `postgresBypassRls INTEGER NOT NULL DEFAULT 0`);
+    add("sharedRepos", `sharedRepos TEXT`);
     // Issue #1025: first-task automation-confirmation. Nullable — new repos start unconfirmed.
     if (!cols.some((c) => c.name === "automationConfirmedAt")) {
       this.db.run(`ALTER TABLE repo_config ADD COLUMN automationConfirmedAt INTEGER`);
@@ -10270,6 +10322,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       launchMetadataJson,
       usagePauseJson,
       ghGrantsJson,
+      sharedRepoGrantsJson,
       artifactsJson,
       codexSpeed,
       codexSpeedLaunchJson,
@@ -10340,6 +10393,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       manualSteps: parseManualStepsJson(manualStepsJson),
       manualStepsAckedAt: r.manualStepsAckedAt ?? null,
       ghGrants: parseGhGrantsJson(ghGrantsJson),
+      sharedRepoGrants: parseSharedRepoGrantsJson(sharedRepoGrantsJson),
       archiveReason: parseArchiveReason(r.archiveReason),
       launchMetadata: parseLaunchMetadataJson(launchMetadataJson),
       experimentId: r.experimentId ?? null,

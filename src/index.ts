@@ -19,7 +19,16 @@ import { CodexAccountClient } from "./codex-account";
 import { SharedBrowserManager, reapOrphanBrowsers } from "./shared-browser";
 import { LoginRequestService } from "./login-request";
 import { GhGrantService, GhPermissionRequestService } from "./gh-grant";
-import { agentGhAppTokenFromEnv } from "./agent-gh-app";
+import { SharedRepoGrantService, SharedRepoRequestService } from "./shared-repo-grant";
+import {
+  effectiveSharedRepos,
+  MAX_SHARED_REPOS,
+  sameRepo,
+  sharedRepoSlug,
+  SharedRepoSync,
+} from "./shared-repos";
+import { agentGhAppTokenFromEnv, githubOriginRepo } from "./agent-gh-app";
+import { parseGithubSlug } from "./forge/remote";
 import { agentGhAppConfigured } from "./agent-gh-env";
 import { BrowserTokenSigner, loadOrCreateBrowserBrokerKey } from "./browser-token";
 import { ActionRequestService } from "./action-request";
@@ -1127,9 +1136,26 @@ const sharedBrowser = new SharedBrowserManager({
 });
 // Login Requests (#2882): an agent's ask for a Handoff Login, held until the operator answers.
 const loginRequests = new LoginRequestService({ events });
+// Other repos a sandboxed session may read: the project's list plus the session's own grants.
+const sharedRepoSync = new SharedRepoSync({
+  source: agentGhAppTokenFromEnv,
+  ownRepo: async (repoPath) => {
+    const own = await githubOriginRepo(repoPath);
+    return own && sharedRepoSlug(own);
+  },
+  // `sharedRepoRequests` is declared below; syncs only run once sessions do, long after init.
+  onReady: (sessionId, repos) => sharedRepoRequests.settleReady(sessionId, repos),
+  onRemoved: (sessionId, repos) => sharedRepoRequests.dropGranted(sessionId, repos),
+  entries: ({ sessionId, repoPath }, own) => {
+    const configured = store.getRepoConfig(repoPath).sharedRepos ?? [];
+    const granted = (store.get(sessionId)?.sharedRepoGrants ?? []).map((g) => g.repo);
+    return effectiveSharedRepos(own, configured, granted);
+  },
+});
 // #4119: opt-in gh permission grants. The refresher mints each live membrane's App token widened
 // by that session's grants; the grant service shares the same token source (minter + caches).
 const ghHostsRefresher = new GhHostsRefresher({
+  sharedRepos: sharedRepoSync,
   grants: (id) => store.get(id)?.ghGrants?.map((g) => g.permission) ?? [],
 });
 // `service` is declared below; the steers only run on an operator answer, long after init.
@@ -1137,6 +1163,32 @@ const ghPermissionRequests = new GhPermissionRequestService({
   events,
   steer: (id: string, text: string): Promise<boolean> =>
     service.reply(id, text, { automatic: true }),
+});
+const resyncSharedRepos = async (repoPath: string): Promise<void> => {
+  const sessions = store.list({ activeOnly: true }).filter((s) => s.repoPath === repoPath);
+  await Promise.all(sessions.map((s) => ghHostsRefresher.refreshNow(s.id)));
+};
+const sharedRepoSteer = (id: string, text: string): Promise<boolean> =>
+  service.reply(id, text, { automatic: true });
+const sharedRepoRequests = new SharedRepoRequestService({ events, steer: sharedRepoSteer });
+const sharedRepoGrants = new SharedRepoGrantService({
+  store,
+  events,
+  requests: sharedRepoRequests,
+  source: agentGhAppTokenFromEnv,
+  sync: sharedRepoSync,
+  refresher: ghHostsRefresher,
+  appModeConfigured: () => agentGhAppConfigured(),
+  addToProject: async (repoPath, repo) => {
+    const current = store.getLocalRepoConfig(repoPath).sharedRepos ?? [];
+    if (current.some((r) => sameRepo(r, repo))) return null;
+    if (current.length >= MAX_SHARED_REPOS)
+      return `The project already shares ${MAX_SHARED_REPOS} repositories, the maximum.`;
+    store.addSharedRepo(repoPath, repo);
+    void resyncSharedRepos(repoPath);
+    return null;
+  },
+  steer: sharedRepoSteer,
 });
 // #4260: membrane spawns bind a synced mirror of the OAuth credential instead of the host file,
 // whose inode host Claude replaces on every refresh. Boot resumes syncing mirrors live sandboxes
@@ -1291,6 +1343,9 @@ const service = new SessionService({
   prepareMembraneGhHosts,
   ghHostsRefresh: ghHostsRefresher,
   ghGrants,
+  sharedRepoGrants,
+  prepareSharedRepos: (t) =>
+    agentGhAppConfigured() ? sharedRepoSync.prepare(t) : Promise.resolve(null),
   agentSecrets,
   postgres,
   prepareScratchpadBind: sandboxScratchpadBind,
@@ -4903,6 +4958,14 @@ const appDeps: AppDeps = {
   loginRequests,
   ghPermissionRequests,
   ghGrants,
+  sharedRepoRequests,
+  sharedRepoGrants,
+  sharedRepoStatus: (t) => sharedRepoSync.status(t),
+  checkSharedRepo: async (repo) => {
+    const parsed = parseGithubSlug(repo);
+    if (parsed) await agentGhAppTokenFromEnv.checkRepo(parsed);
+  },
+  resyncSharedRepos,
   agentSecrets,
   postgres,
   actionRequests,

@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildMembraneFlags, type MembraneInputs } from "../src/sandbox";
+import { sharedReposGitConfig } from "../src/shared-repos";
 import { resolveNodeBin } from "../src/node-bin";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "membrane-gh-")));
@@ -98,5 +99,41 @@ describe.skipIf(!membraneWorks)("membrane gh hosts binds (real bwrap)", () => {
     const home = homeWith("legacy", { ".config/gh/hosts.yml": operatorHosts });
     const r = run(home, `cat ${home}/.config/gh/hosts.yml`);
     expect(r.stdout).toBe(operatorHosts);
+  });
+
+  test("shared-repos dir: RO, live additions show, git and gh pick the repo's token", () => {
+    const home = homeWith("shared", {
+      ".gitconfig":
+        '[credential "https://github.com"]\n\thelper =\n\thelper = "!f() { echo username=x; echo password=OWN; }; f"\n',
+    });
+    const dir = join(root, "session.shared-repos");
+    mkdirSync(join(dir, "tokens"), { recursive: true });
+    writeFileSync(join(dir, "tokens", "acme@lib"), "ghs_lib");
+    writeFileSync(join(dir, "gitconfig"), sharedReposGitConfig(["acme/lib"]));
+    const fakeGh = join(root, "fake-gh");
+    writeFileSync(fakeGh, '#!/bin/sh\necho "gh=${GH_TOKEN:-own}"\n', { mode: 0o755 });
+    const fill = (repo: string) =>
+      `printf 'url=https://github.com/${repo}\\n\\n' | git credential fill | grep password`;
+    const r = run(
+      home,
+      [
+        fill("acme/lib.git"),
+        fill("me/own.git"),
+        "git ls-remote --get-url git@github.com:acme/lib.git",
+        "gh repo view acme/lib",
+        "gh repo view me/own",
+        `touch ${dir}/tokens/x 2>/dev/null || echo read-only`,
+      ].join("\n"),
+      { ghHostsFile: perSpawn, sharedReposDir: dir, ghBin: fakeGh },
+      AGENT_MODE,
+    );
+    expect(r.stdout.trim().split("\n")).toEqual([
+      "password=ghs_lib",
+      "password=OWN",
+      "https://github.com/acme/lib.git",
+      "gh=ghs_lib",
+      "gh=own",
+      "read-only",
+    ]);
   });
 });

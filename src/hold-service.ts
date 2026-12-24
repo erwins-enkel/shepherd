@@ -123,6 +123,7 @@ export class HoldReasonService {
   private blockCache = new Map<string, BlockReason | null>();
   private loginCache = new Map<string, { url: string }>();
   private ghPermissionCache = new Map<string, { permission: string }>();
+  private sharedRepoCache = new Map<string, { repo: string }>();
   private mergeErrorSessions = new Set<string>();
   /** #3832: operator-owned train wait code per session, from the latest `automerge:status.waiting`. */
   private trainWait = new Map<string, MergeWaitCode>();
@@ -180,20 +181,21 @@ export class HoldReasonService {
       }
 
       case "session:login-request": {
-        const id = d.id as string;
         const request = d.request as { url: string } | null;
-        if (request) this.loginCache.set(id, { url: request.url });
-        else this.loginCache.delete(id);
-        this.recompute(id);
+        this.cacheRequest(this.loginCache, d.id as string, request && { url: request.url });
         break;
       }
 
       case "session:gh-permission-request": {
-        const id = d.id as string;
         const request = d.request as { permission: string } | null;
-        if (request) this.ghPermissionCache.set(id, { permission: request.permission });
-        else this.ghPermissionCache.delete(id);
-        this.recompute(id);
+        const held = request && { permission: request.permission };
+        this.cacheRequest(this.ghPermissionCache, d.id as string, held);
+        break;
+      }
+
+      case "session:shared-repo-request": {
+        const request = d.request as { repo: string } | null;
+        this.cacheRequest(this.sharedRepoCache, d.id as string, request && { repo: request.repo });
         break;
       }
 
@@ -220,6 +222,7 @@ export class HoldReasonService {
         this.blockCache.delete(id);
         this.loginCache.delete(id);
         this.ghPermissionCache.delete(id);
+        this.sharedRepoCache.delete(id);
         this.mergeErrorSessions.delete(id);
         this.trainWait.delete(id);
         for (const ids of this.trainWaitRepo.values()) ids.delete(id);
@@ -229,6 +232,13 @@ export class HoldReasonService {
         break;
       }
     }
+  }
+
+  /** Keep one kind of open operator request per session (null = none open), then recompute. */
+  private cacheRequest<T>(cache: Map<string, T>, id: string, request: T | null): void {
+    if (request) cache.set(id, request);
+    else cache.delete(id);
+    this.recompute(id);
   }
 
   /** Track merge-train error/cap state per session, then recompute. Extracted from handleEvent so
@@ -327,6 +337,7 @@ export class HoldReasonService {
       block: this.blockCache.get(id) ?? null,
       loginRequest: this.loginCache.get(id) ?? null,
       ghPermissionRequest: this.ghPermissionCache.get(id) ?? null,
+      sharedRepoRequest: this.sharedRepoCache.get(id) ?? null,
       autoMergeWait: this.trainWait.get(id) ?? null,
       resetAt: this.resetAt,
       epicHeld: this.epicHeld(session, git, review),

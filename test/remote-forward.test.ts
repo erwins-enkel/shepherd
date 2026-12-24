@@ -71,6 +71,9 @@ async function forward(
 describe("allowlist", () => {
   test("GitHub grants route only the explicit permission and owning snapshot", () => {
     expect(MACHINE_READS.has("/api/gh-permission-requests")).toBe(true);
+    expect(MACHINE_READS.has("/api/shared-repo-requests")).toBe(true);
+    expect(forwardedLeaf("POST", ["api", "sessions", ID, "shared-repo-request"])).not.toBeNull();
+    expect(forwardedLeaf("DELETE", ["api", "sessions", ID, "shared-repo-grants"])).not.toBeNull();
     expect(forwardedLeaf("POST", ["api", "sessions", ID, "gh-permission-request"])).not.toBeNull();
     expect(
       forwardedLeaf("DELETE", ["api", "sessions", ID, "gh-grants", "workflows"]),

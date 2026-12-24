@@ -75,6 +75,12 @@ export function repoSettingsSearchEntries(showTaskMachine = false): RepoSettings
     },
     {
       section: "agent",
+      field: "sharedRepos",
+      name: m.automation_shared_repos_label(),
+      description: m.automation_shared_repos_hint(),
+    },
+    {
+      section: "agent",
       field: "agentSecrets",
       name: m.automation_secrets_name(),
       description: m.automation_secrets_desc(),

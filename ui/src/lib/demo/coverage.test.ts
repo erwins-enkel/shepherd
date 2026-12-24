@@ -277,6 +277,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/agent-reports"),
   get("/api/login-requests"),
   get("/api/gh-permission-requests"),
+  get("/api/shared-repo-requests"),
   get("/api/action-requests"),
   get("/api/review-feedback/pending"),
   get("/api/operator-assistant"),
@@ -493,6 +494,9 @@ const DELIBERATE_TAIL: Readonly<Record<string, readonly string[]>> = {
     // agent, so no request is raised and no session carries a grant.
     "/api/sessions/:p/gh-permission-request",
     "/api/sessions/:p/gh-grants/:p",
+    // Likewise for a request to read another GitHub repo and its grant.
+    "/api/sessions/:p/shared-repo-request",
+    "/api/sessions/:p/shared-repo-grants",
     // Answering an Action Request: the demo's Operator Assistant never runs, so none is raised.
     "/api/sessions/:p/action-request",
     // No demo gate has an uncertain planner delivery that can be confirmed or retried.

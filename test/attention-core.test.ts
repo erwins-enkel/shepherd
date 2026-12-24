@@ -797,6 +797,18 @@ test("an open login request is a Tier-1 signal with a login-request hold naming 
   });
 });
 
+test("an open shared-repo request is a Tier-1 shared-repo-request hold naming the repo", () => {
+  const s = session({ status: "running" });
+  const caches: ClassifyCaches = { sharedRepoRequest: { repo: "o/lib" } };
+  const { tier, signals } = classifyAttention(s, caches, NOW);
+  expect(tier).toBe(1);
+  expect(signals).toContain("shared-repo-request");
+  expect(explainHold(s, caches, NOW)).toEqual({
+    code: "shared-repo-request",
+    params: { repo: "o/lib" },
+  });
+});
+
 test("an open gh permission request is a Tier-1 gh-permission-request hold (#4119)", () => {
   const caches: ClassifyCaches = { ghPermissionRequest: { permission: "workflows" } };
   const { tier, signals } = classifyAttention(session({ status: "running" }), caches, NOW);

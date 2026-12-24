@@ -41,6 +41,7 @@ export type SignalCode =
   | "blocked-decision"
   | "login-request"
   | "gh-permission-request"
+  | "shared-repo-request"
   | "misrouted-target"
   | "plan-rework"
   | "plan-question"
@@ -66,6 +67,7 @@ const SIGNAL_TIER: Record<SignalCode, AttentionTier> = {
   "blocked-decision": 1,
   "login-request": 1,
   "gh-permission-request": 1,
+  "shared-repo-request": 1,
   "misrouted-target": 1,
   "plan-rework": 1,
   "plan-question": 1,
@@ -106,6 +108,8 @@ export interface ClassifyCaches {
   loginRequest?: { url: string } | null;
   /** The session's open gh permission request (#4119), supplied by the live HoldReasonService. */
   ghPermissionRequest?: { permission: string } | null;
+  /** The session's open request to read another GitHub repo, or null. */
+  sharedRepoRequest?: { repo: string } | null;
   /** #2735: this auto epic child's PR passes the drain's retire gate, but the repo drain is not
    *  acting (a paused epic leads, or none leads and label-drain is off), so nothing integrates it.
    *  Precomputed by HoldReasonService (it reads the epic run + repo config). `leadEpic` is the
@@ -196,6 +200,8 @@ const ATTENTION_RULES: Array<{
   // gh-permission-request (#4119): the agent's push needs an opt-in gh permission (`workflows`)
   // and it is waiting in gh_request_permission for the operator's Grant / Deny.
   { signal: "gh-permission-request", when: (_s, c) => Boolean(c.ghPermissionRequest) },
+  // shared-repo-request: the agent waits in gh_request_repo_access for access to another repo.
+  { signal: "shared-repo-request", when: (_s, c) => Boolean(c.sharedRepoRequest) },
   { signal: "plan-rework", when: (s, c) => planReworkActive(s, c.gate) },
   { signal: "critic-rework", when: (s, c, now) => criticReworkActive(s, c.review, c.git, now) },
   // pr-conflict BEFORE ci-red: explainHold takes the first non-"in-flight" signal, so a
@@ -364,6 +370,12 @@ const SIGNAL_TO_HOLD: Record<
     return permission
       ? { code: "gh-permission-request", params: { permission } }
       : { code: "gh-permission-request" };
+  },
+  "shared-repo-request": (_session, caches) => {
+    const repo = caches.sharedRepoRequest?.repo;
+    return repo
+      ? { code: "shared-repo-request", params: { repo } }
+      : { code: "shared-repo-request" };
   },
   "critic-rework": (_session, caches) => {
     const count = caches.review?.findings?.length;

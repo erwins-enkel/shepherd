@@ -1,3 +1,4 @@
+import { MAX_SHARED_REPOS, normalizeSharedRepo, sameRepo } from "./shared-repos";
 import { statSync, realpathSync } from "node:fs";
 import { resolve, sep, join } from "node:path";
 import { homedir } from "node:os";
@@ -1250,6 +1251,21 @@ export function validateEgressExtraHosts(value: unknown): Field<string[]> {
     normalizeEgressEntry,
     `entry: [*.]host[:port] (host ${HOSTNAME_RULE}; port 1-65535)`,
   );
+}
+
+/** sharedRepos — other GitHub repos a repo's sandboxed sessions may read; stored as `owner/name`,
+ *  without duplicates. */
+export function validateSharedRepos(value: unknown): Field<string[]> {
+  if (!Array.isArray(value)) return err("sharedRepos must be an array of owner/name strings");
+  const out: string[] = [];
+  for (const [i, raw] of value.entries()) {
+    const repo = typeof raw === "string" ? normalizeSharedRepo(raw) : null;
+    if (repo === null) return err(`sharedRepos[${i}]: not a GitHub owner/name`);
+    if (!out.some((r) => sameRepo(r, repo))) out.push(repo);
+  }
+  if (out.length > MAX_SHARED_REPOS)
+    return err(`sharedRepos: at most ${MAX_SHARED_REPOS} repositories`);
+  return field(out);
 }
 
 /** egressStandardHosts — the global standard allowed hosts repos opt into (same grammar). */

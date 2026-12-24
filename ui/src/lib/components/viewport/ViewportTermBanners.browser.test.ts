@@ -5,10 +5,12 @@ import "../../../app.css";
 
 const resolveLoginRequest = vi.fn().mockResolvedValue(undefined);
 const resolveGhPermissionRequest = vi.fn().mockResolvedValue(undefined);
+const resolveSharedRepoRequest = vi.fn().mockResolvedValue(undefined);
 vi.mock("#lib/api.js", async (orig) => ({
   ...(await orig<typeof import("#lib/api.js")>()),
   resolveLoginRequest: (...a: unknown[]) => resolveLoginRequest(...a),
   resolveGhPermissionRequest: (...a: unknown[]) => resolveGhPermissionRequest(...a),
+  resolveSharedRepoRequest: (...a: unknown[]) => resolveSharedRepoRequest(...a),
 }));
 const toastInfo = vi.fn();
 vi.mock("#lib/toasts.svelte.js", async (orig) => {
@@ -414,6 +416,50 @@ describe("ViewportTermBanners gh permission request (#4119)", () => {
     render(ViewportTermBanners, { ...baseProps, ghPermissionRequest: REQ });
     await page.getByRole("button", { name: "Deny" }).click();
     await expect.element(page.getByRole("button", { name: "Deny" })).toBeEnabled();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+});
+
+describe("ViewportTermBanners shared-repo request", () => {
+  const REQ = { id: "sr1", repo: "erwins/lib", reason: "read the API", createdAt: 1 };
+
+  it("names the repo and its read-only scope, and answers exactly this request", async () => {
+    render(ViewportTermBanners, { ...baseProps, sharedRepoRequest: REQ });
+    await expect.element(page.getByText("erwins/lib")).toBeVisible();
+    await expect.element(page.getByText("read the API")).toBeVisible();
+    await expect.element(page.getByText(/^Read-only/)).toBeVisible();
+    await page.getByRole("button", { name: "Always for this repo" }).click();
+    expect(resolveSharedRepoRequest).toHaveBeenLastCalledWith("s1", {
+      requestId: "sr1",
+      outcome: "granted",
+      remember: true,
+    });
+  });
+
+  it("keeps the strip and shows the server's refusal", async () => {
+    resolveSharedRepoRequest.mockRejectedValueOnce(
+      new ApiError(409, "App is not installed on erwins/lib", "repo-unreachable", true),
+    );
+    render(ViewportTermBanners, { ...baseProps, sharedRepoRequest: REQ });
+    await page.getByRole("button", { name: "This session" }).click();
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent("App is not installed on erwins/lib");
+    await expect.element(page.getByRole("button", { name: "This session" })).toBeEnabled();
+  });
+  it("shows a stale refusal beside the replacement, never on another session's request", async () => {
+    let reject!: (e: unknown) => void;
+    resolveSharedRepoRequest.mockReturnValueOnce(new Promise((_, r) => (reject = r)));
+    const view = await render(ViewportTermBanners, { ...baseProps, sharedRepoRequest: REQ });
+    await page.getByRole("button", { name: "This session" }).click();
+    await view.rerender({ sharedRepoRequest: { ...REQ, id: "sr2", repo: "erwins/two" } });
+    reject(new ApiError(409, "x", "stale-request", true));
+    await expect.element(page.getByText(/Nothing was granted/)).toBeVisible();
+    await view.rerender({
+      sessionId: "s2",
+      sharedRepoRequest: { ...REQ, id: "sr3", repo: "acme/other" },
+    });
+    await expect.element(page.getByText("acme/other")).toBeVisible();
     expect(document.querySelector('[role="alert"]')).toBeNull();
   });
 });

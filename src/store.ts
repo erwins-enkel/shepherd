@@ -95,7 +95,7 @@ import type {
   ModelWeekStore,
   WindowKey,
 } from "./usage-limits";
-import { rollupDailyStats } from "./daily-stats";
+import { DAILY_STATS_SINCE_KEY, rollupDailyStats } from "./daily-stats";
 import { buildWrapped, type Wrapped } from "./wrapped";
 import { dominantModel, type ResumeSignal, type SessionUsage } from "./usage";
 import {
@@ -2392,6 +2392,10 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     this.db.run(`CREATE TABLE IF NOT EXISTS daily_stats (
       day TEXT NOT NULL, repoPath TEXT NOT NULL, metric TEXT NOT NULL, value INTEGER NOT NULL,
       PRIMARY KEY (day, repoPath, metric)) WITHOUT ROWID`);
+    this.db.run(`INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)`, [
+      DAILY_STATS_SINCE_KEY,
+      String(Date.now()),
+    ]);
     this.db.run(`CREATE TABLE IF NOT EXISTS reviews (
       sessionId TEXT PRIMARY KEY, headSha TEXT NOT NULL, patchId TEXT NOT NULL DEFAULT '',
       decision TEXT NOT NULL,
@@ -8402,6 +8406,14 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
   /** Raise the permanent `daily_stats` counts from all live source rows (src/daily-stats.ts). */
   rollupDailyStats(): void {
     rollupDailyStats(this.db);
+  }
+
+  /** The first day `daily_stats` has a count for; null when it is empty. */
+  firstDailyStatsDay(): string | null {
+    const row = this.db.query<{ day: string | null }, []>(
+      `SELECT MIN(day) AS day FROM daily_stats`,
+    );
+    return row.get()?.day ?? null;
   }
 
   /** One calendar year of aggregates for Shepherd Wrapped (src/wrapped.ts). */

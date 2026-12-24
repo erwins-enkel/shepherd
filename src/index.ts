@@ -147,7 +147,7 @@ import { HerdrUsageProbe } from "./usage-probe";
 import { sweepStaging, sweepAssistantUploads, STAGING_TTL_MS } from "./uploads";
 import { validateRoot } from "./dirs";
 import { bootstrapAuth } from "./operator-auth";
-import { backupConfiguredMarker, lastSuccessMarker } from "./backup-paths";
+import { backupConfiguredMarker, lastSuccessMarker, resolveBackupDir } from "./backup-paths";
 import {
   onboardingLastRunMarker,
   onboardingRunAgeMs,
@@ -228,6 +228,7 @@ import { recommendPrompt, RECOMMEND_LABEL } from "./prompt-recommend";
 import { shapeTask, SHAPE_LABEL } from "./task-shape";
 import { STEERING_LABEL, SteeringReportService } from "./steering";
 import { STUCK_REPORT_LABEL, StuckReportService } from "./stuck-report";
+import { StatsImportService } from "./stats-import";
 import { latestSteeringFindings, steeringHeadline } from "./steering-core";
 import { shouldHold } from "./usage-hold";
 import { promptHintViaJudge } from "./prompt-coach";
@@ -5173,6 +5174,11 @@ const appDeps: AppDeps = {
   recap: { regenerate: (s) => recapService.regenerate(s) },
   steering: steeringReports,
   stuck: stuckReports,
+  statsImport: new StatsImportService({
+    store,
+    dbPath: config.dbPath,
+    backupDir: resolveBackupDir(),
+  }),
   upNext: {
     snapshot: () => upNext.snapshot(),
     refresh: () => upNext.refresh(),

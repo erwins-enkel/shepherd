@@ -16,6 +16,8 @@ import { GhPermissionRequestService, type GhGrantResult } from "../../src/gh-gra
 import { SharedRepoRequestService, type SharedRepoGrantResult } from "../../src/shared-repo-grant";
 import { CiRestartHolds } from "../../src/ci-restart-hold";
 import { steeringTrend, type SteeringReport } from "../../src/steering-core";
+import type { ImportReport } from "../../scripts/import-stats-from-backups";
+import type { StatsImportSnapshot } from "../../src/stats-import";
 import type { StuckReport } from "../../src/stuck-report-core";
 import { StatusPoller } from "../../src/poller";
 import type { PendingAsk } from "../../src/ask-user-question";
@@ -1906,6 +1908,131 @@ describe("steering report", () => {
     const seen = frames.filter((f) => f.event === "steering:report");
     expect(seen.map((f) => f.data)).toEqual(emits);
     for (const f of seen) validateEvent("steering:report", f.data);
+  });
+});
+
+describe("stats import", () => {
+  const PATH = "/api/stats-import";
+  const report: ImportReport = {
+    snapshots: [
+      { file: "old.db.gz", asOf: 1, added: { signals: { "2026-05": 2 } }, missingTables: ["x"] },
+    ],
+    months: [{ month: "2026-05", metric: "merged", before: 0, after: 2, entries: 1 }],
+    recovered: 1,
+    raised: 1,
+    lateMetrics: [{ family: "merged", from: "2026-05-02" }],
+    firstDay: "2026-05-01",
+    gaps: [{ table: "signals", from: "2026-05-03", to: "2026-05-09" }],
+    unknownRepos: [
+      {
+        repoPath: "/repos/old",
+        rows: 2,
+        from: "2026-05-01",
+        to: "2026-05-02",
+        configured: false,
+        onDisk: false,
+        counted: false,
+      },
+    ],
+    knownRepos: ["/repos/alpha"],
+    written: false,
+  };
+  const offer = { certain: true, backupsFrom: "2026-05-31", statsFrom: "2026-07-01" };
+  const states: StatsImportSnapshot[] = [
+    { offer: null, running: null, last: null },
+    { offer, running: "preview", last: null },
+    { offer, running: null, last: { id: "p", kind: "preview", status: "done", report } },
+    {
+      offer,
+      running: null,
+      last: { id: "i", kind: "import", status: "failed", reason: "killed", detail: null },
+    },
+  ];
+  const call = (path: string, body?: unknown) =>
+    fetch(`${s.baseUrl}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...bearer(token) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const wire = (over: Partial<NonNullable<typeof s.deps.statsImport>> = {}) => {
+    s.deps.statsImport = {
+      snapshot: async () => states[0]!,
+      startPreview: () => true,
+      startImport: () => null,
+      ...over,
+    };
+  };
+  afterAll(() => {
+    delete s.deps.statsImport;
+  });
+
+  test("GET: every state; 500 when the backups can't be read; 503 when unwired", async () => {
+    const get = () => fetch(`${s.baseUrl}${PATH}`, { headers: bearer(token) });
+    for (const state of states) {
+      wire({ snapshot: async () => state });
+      const res = await get();
+      expect(res.status).toBe(200);
+      expect(await validateResponse("GET", PATH, res)).toEqual(state);
+    }
+    wire({ snapshot: () => Promise.reject(new Error("EACCES")) });
+    const unreadable = await get();
+    expect(unreadable.status).toBe(500);
+    await validateResponse("GET", PATH, unreadable);
+    delete s.deps.statsImport;
+    const unwired = await get();
+    expect(unwired.status).toBe(503);
+    await validateResponse("GET", PATH, unwired);
+  });
+
+  test("POST preview: 202, 409 while running, 503 when unwired", async () => {
+    const check = async (status: number) => {
+      const res = await call(`${PATH}/preview`);
+      expect(res.status).toBe(status);
+      await validateResponse("POST", `${PATH}/preview`, res);
+    };
+    wire();
+    await check(202);
+    wire({ startPreview: () => false });
+    await check(409);
+    delete s.deps.statsImport;
+    await check(503);
+  });
+
+  test("POST import: 202, 400, 409 and 503", async () => {
+    const good = { previewId: "p", repos: { "/repos/old": null, "/repos/b": "/repos/alpha" } };
+    const check = async (status: number, body: unknown = good) => {
+      const res = await call(`${PATH}/import`, body);
+      expect(res.status).toBe(status);
+      await validateResponse("POST", `${PATH}/import`, res);
+    };
+    wire();
+    await check(202);
+    for (const bad of [null, {}, { previewId: "p" }, { ...good, repos: [] }]) await check(400, bad);
+    await check(400, { ...good, repos: { a: 1 } });
+    wire({ startImport: () => "invalid" });
+    await check(400);
+    for (const refusal of ["busy", "stale"] as const) {
+      wire({ startImport: () => refusal });
+      await check(409);
+    }
+    delete s.deps.statsImport;
+    await check(503);
+  });
+
+  test("a read-scope token and a foreign origin are refused", async () => {
+    const minted = await fetch(`${s.baseUrl}/api/access-tokens`, {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ name: "stats read", expiresInDays: null, scope: "read" }),
+    });
+    const { token: read } = (await minted.json()) as { token: string };
+    let started = 0;
+    wire({ startPreview: () => !!++started });
+    const post = (headers: Record<string, string>) =>
+      fetch(`${s.baseUrl}${PATH}/preview`, { method: "POST", headers });
+    expect((await post(bearer(read))).status).toBe(403);
+    expect((await post({ cookie, origin: "https://evil.example" })).status).toBe(403);
+    expect(started).toBe(0);
   });
 });
 

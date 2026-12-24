@@ -276,6 +276,25 @@ test("makeAgentIngressApp: POST /api/sessions (spawn) is 404'd at the gate (no f
   expect(await res.json()).toEqual({ error: "not found" });
 });
 
+test("makeAgentIngressApp: an agent can neither read nor start a stats import", async () => {
+  let calls = 0;
+  const statsImport = {
+    snapshot: async () => (calls++, { offer: null, running: null, last: null }),
+    startPreview: () => !!++calls,
+    startImport: () => (calls++, null),
+  };
+  const app = keyedIngressApp({ ...makeDeps(), statsImport });
+  for (const [method, path] of [
+    ["GET", ""],
+    ["POST", "/preview"],
+    ["POST", "/import"],
+  ] as const)
+    expect(
+      (await app.fetch(new Request(`http://x/api/stats-import${path}`, { method }))).status,
+    ).toBe(404);
+  expect(calls).toBe(0);
+});
+
 test("makeAgentIngressApp: an ALLOWED route DELEGATES to the full app (reaches the real handler)", async () => {
   const deps = makeDeps();
   const s = await deps.service.create({

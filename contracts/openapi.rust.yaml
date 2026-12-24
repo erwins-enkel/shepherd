@@ -3857,6 +3857,251 @@ components:
           type: string
         status:
           $ref: "#/components/schemas/StuckReportStatus"
+    StatsImportOffer:
+      type: object
+      additionalProperties: true
+      description: Shown when the backup snapshots may hold days the stored daily stats lack.
+      required:
+        - certain
+        - backupsFrom
+        - statsFrom
+      properties:
+        certain:
+          type: boolean
+          description: False when only a preview can tell whether days are missing.
+        backupsFrom:
+          type: string
+          description: Day of the oldest snapshot.
+        statsFrom:
+          type: string
+          nullable: true
+          description: First stored day.
+    StatsImportKind:
+      type: string
+      enum:
+        - preview
+        - import
+    StatsImportReport:
+      type: object
+      additionalProperties: true
+      description: What the snapshots add. Aggregates, file names and repo paths only.
+      required:
+        - snapshots
+        - months
+        - recovered
+        - raised
+        - lateMetrics
+        - firstDay
+        - gaps
+        - unknownRepos
+        - knownRepos
+        - written
+      properties:
+        snapshots:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: "#/components/schemas/StatsImportSource"
+        months:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatsImportMonth"
+        recovered:
+          type: integer
+          minimum: 0
+          description: Day entries the snapshots raise.
+        raised:
+          type: integer
+          minimum: 0
+          description: Stored day entries raised, live rows not rolled up yet included.
+        lateMetrics:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            required:
+              - family
+              - from
+            properties:
+              family:
+                type: string
+              from:
+                type: string
+        firstDay:
+          type: string
+          nullable: true
+        gaps:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            required:
+              - table
+              - from
+              - to
+            properties:
+              table:
+                type: string
+              from:
+                type: string
+              to:
+                type: string
+        unknownRepos:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatsImportRepo"
+        knownRepos:
+          type: array
+          description: Paths a renamed repo can be mapped to.
+          items:
+            type: string
+        written:
+          type: boolean
+    StatsImportSource:
+      type: object
+      additionalProperties: true
+      required:
+        - file
+        - asOf
+        - added
+        - missingTables
+      properties:
+        file:
+          type: string
+        asOf:
+          type: number
+        added:
+          type: object
+          description: Rows only this snapshot contributes, by table and month.
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: integer
+        missingTables:
+          type: array
+          items:
+            type: string
+    StatsImportMonth:
+      type: object
+      additionalProperties: true
+      required:
+        - month
+        - metric
+        - before
+        - after
+        - entries
+      properties:
+        month:
+          type: string
+        metric:
+          type: string
+        before:
+          type: integer
+        after:
+          type: integer
+        entries:
+          type: integer
+    StatsImportRepo:
+      type: object
+      additionalProperties: true
+      description: A repo path without activity in the live database.
+      required:
+        - repoPath
+        - rows
+        - from
+        - to
+        - configured
+        - onDisk
+        - counted
+      properties:
+        repoPath:
+          type: string
+        rows:
+          type: integer
+        from:
+          type: string
+        to:
+          type: string
+        configured:
+          type: boolean
+        onDisk:
+          type: boolean
+        counted:
+          type: boolean
+          description: Counts are already stored under this path, so it can't be mapped any more.
+    StatsImportResult:
+      type: object
+      additionalProperties: true
+      description: The newest finished run. `report` is set when done; `reason` when failed.
+      required:
+        - id
+        - kind
+        - status
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: "#/components/schemas/StatsImportKind"
+        status:
+          type: string
+          enum:
+            - done
+            - failed
+        report:
+          $ref: "#/components/schemas/StatsImportReport"
+        reason:
+          type: string
+          enum:
+            - timeout
+            - killed
+            - changed
+            - failed
+        detail:
+          type: string
+          nullable: true
+    StatsImportSnapshot:
+      type: object
+      additionalProperties: true
+      required:
+        - offer
+        - running
+        - last
+      properties:
+        offer:
+          allOf:
+            - $ref: "#/components/schemas/StatsImportOffer"
+          nullable: true
+        running:
+          allOf:
+            - $ref: "#/components/schemas/StatsImportKind"
+          nullable: true
+        last:
+          allOf:
+            - $ref: "#/components/schemas/StatsImportResult"
+          nullable: true
+    StatsImportStarted:
+      type: object
+      additionalProperties: true
+      required:
+        - running
+      properties:
+        running:
+          $ref: "#/components/schemas/StatsImportKind"
+    StatsImportRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - previewId
+        - repos
+      properties:
+        previewId:
+          type: string
+        repos:
+          type: object
+          description: One answer per unknown repo that isn't counted yet. The new path, or null when it was deleted.
+          additionalProperties:
+            type: string
+            nullable: true
     SessionAttentionUuid:
       type: string
       minLength: 36
@@ -15536,6 +15781,93 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RunStuckReportError"
+  /api/stats-import:
+    get:
+      operationId: getStatsImport
+      description: Whether to offer recovering old daily stats from backup snapshots, the run in flight and the newest finished one. Operator only.
+      responses:
+        "200":
+          description: Current state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsImportSnapshot"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          description: The backup directory could not be read.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: The stats import service is not wired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/stats-import/preview:
+    post:
+      operationId: previewStatsImport
+      description: Start a dry run in the background. Follow it with GET /api/stats-import. Single-flight.
+      responses:
+        "202":
+          description: Run started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsImportStarted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: A run is already in flight.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: The stats import service is not wired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/stats-import/import:
+    post:
+      operationId: runStatsImport
+      description: Import what the latest preview showed. The run recomputes it and writes nothing when the backups changed. Follow it with GET /api/stats-import.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StatsImportRequest"
+      responses:
+        "202":
+          description: Run started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsImportStarted"
+        "400":
+          description: Malformed body, or a listed repo without a valid answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: A run is in flight, or the preview is not the latest one.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: The stats import service is not wired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/agent-reports:
     get:
       operationId: listAgentReports

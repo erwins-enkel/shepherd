@@ -39,6 +39,7 @@ import type {
   UsageRange,
   PromptBudgetRecord,
   SteeringReportSnapshot,
+  StatsImportSnapshot,
   Wrapped,
   StuckReportSnapshot,
   GithubRateLimit,
@@ -1820,6 +1821,32 @@ export async function runSteeringReport(): Promise<{ running: true }> {
 export async function markSteeringReportSeen(): Promise<void> {
   const r = await fetch("/api/steering/report/seen", { method: "POST" });
   if (!r.ok) throw await failed(r, "steering report seen");
+}
+
+/** Whether backups may hold older daily stats, the run in flight and the last finished one. */
+export async function getStatsImport(): Promise<StatsImportSnapshot> {
+  const r = await fetch("/api/stats-import");
+  if (!r.ok) throw await failed(r, "stats import");
+  return r.json();
+}
+
+/** Start the dry run. A 409 means a run is already in flight, which is followed the same way. */
+export async function previewStatsImport(): Promise<void> {
+  const r = await fetch("/api/stats-import/preview", { method: "POST" });
+  if (!r.ok && r.status !== 409) throw await failed(r, "stats import preview");
+}
+
+/** Import what the preview showed. `repos`: each asked repo's new path, or null when deleted. */
+export async function runStatsImport(
+  previewId: string,
+  repos: Record<string, string | null>,
+): Promise<void> {
+  const r = await fetch("/api/stats-import/import", {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ previewId, repos }),
+  });
+  if (!r.ok) throw await failed(r, "stats import");
 }
 
 /** The latest stored stuck report and whether a run is in flight (#4600). */

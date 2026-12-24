@@ -6,6 +6,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { toasts } from "#lib/toasts.svelte.js";
   import { warmWindowExplanation } from "#lib/tooltips/explanations.js";
+  import StatsImportRow from "#lib/components/stats-import/StatsImportRow.svelte";
   import HighlightText from "./HighlightText.svelte";
   import SettingRow from "./SettingRow.svelte";
   import "./settings-controls.css";
@@ -153,6 +154,7 @@
 <div class="stack">
   <SettingsRepoOverridesBlock focus={focusWorkspace === "repo-overrides"} />
 </div>
+<StatsImportRow />
 
 <style>
   .micro {

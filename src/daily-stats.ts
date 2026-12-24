@@ -50,6 +50,9 @@ export const MERGE_BUCKET_MINUTES = [
  *  re-creates with a fresh `mergedAt`, which would otherwise be a second merge. */
 const MERGE_AGE_LIMIT_MS = DELIVERY_FACT_RETENTION_MS - 2 * 24 * 60 * MINUTE_MS;
 
+/** Settings key: when this DB started keeping daily stats (epoch ms), stamped once by the store. */
+export const DAILY_STATS_SINCE_KEY = "dailyStatsSince";
+
 /** The one-word replies that are counted, as stored in `reply_word:<word>`. Lowercase ASCII only:
  *  SQLite's `lower()` doesn't fold anything else. */
 export const REPLY_WORDS: readonly string[] = [

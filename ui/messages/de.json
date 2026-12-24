@@ -10445,6 +10445,7 @@
   "wrapped_tasks_low": "Im {month} war eher Weidepause.",
   "wrapped_tasks_note": "Archivierte Claude-Aufgaben mit Transkript, auch geplante und automatisch gestartete. Codex-Aufgaben zählen nicht mit.",
   "wrapped_claude_note": "Nur archivierte Claude-Aufgaben, ohne Codex.",
+  "wrapped_busiest_note": "Sitzungen: nur archivierte Claude-Aufgaben, ohne Codex.",
   "wrapped_finale_note": "Weiden und Tage: nur archivierte Claude-Aufgaben, ohne Codex.",
   "wrapped_tasks_chart": "Aufgaben pro Monat. Die meisten im {month}: {count}.",
   "wrapped_tokens_title": "Deine Herde verputzte",

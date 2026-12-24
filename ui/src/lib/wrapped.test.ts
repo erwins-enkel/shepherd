@@ -160,6 +160,8 @@ describe("wrappedCopy", () => {
     for (const id of ["tasks", "tokens", "busiest", "night", "streak", "finale"] as const)
       expect(wrappedCopy(id, full)?.notes.join(" "), id).toContain("Codex");
     expect(wrappedCopy("finale", { ...full, tasks: null })?.notes).toEqual([]);
+    // Its merges do include Codex tasks.
+    expect(wrappedCopy("busiest", full)?.notes[0]).toMatch(/^Sessions:/);
   });
   it("shows a measured zero of thank-yous", () => {
     const w = { ...full, bleat: { ...full.bleat!, thanks: 0 } };

@@ -118,7 +118,8 @@ function busiestCopy(s: Section<"busiest">): WrappedCopy {
     title: m.wrapped_busiest_title(),
     figure: dayName(s.day),
     lines: [`${pace} ${merged}`.trim(), m.wrapped_busiest_herd({ count: sessions })],
-    notes: [m.wrapped_claude_note(), ...periodNote(s.period)],
+    // Not the merges: those are counted for every provider.
+    notes: [m.wrapped_busiest_note(), ...periodNote(s.period)],
   };
 }
 

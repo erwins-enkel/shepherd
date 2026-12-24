@@ -10445,6 +10445,7 @@
   "wrapped_tasks_low": "{month} was mostly out to pasture.",
   "wrapped_tasks_note": "Archived Claude tasks with a transcript, scheduled and auto-started ones included. Codex tasks are not counted.",
   "wrapped_claude_note": "Archived Claude tasks only, no Codex.",
+  "wrapped_busiest_note": "Sessions: archived Claude tasks only, no Codex.",
   "wrapped_finale_note": "Pastures and days: archived Claude tasks only, no Codex.",
   "wrapped_tasks_chart": "Tasks per month. Most in {month}: {count}.",
   "wrapped_tokens_title": "Your flock got through",

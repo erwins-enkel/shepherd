@@ -8,6 +8,7 @@ function check(id: GuardrailCheck["id"], present: boolean, weight: number): Guar
 
 function report(checks: GuardrailCheck[]): ReadinessReport {
   return {
+    source: { kind: "remote", branch: "main", sha: "396cdf8112233", refreshed: true },
     applicable: true,
     ecosystem: "js-ts",
     score: 0,

@@ -1,4 +1,4 @@
-import { test, expect, beforeEach, afterEach } from "bun:test";
+import { test, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeApp, type AppDeps } from "../src/server";
@@ -6,6 +6,7 @@ import type { SessionStore } from "../src/store";
 import type { SessionService } from "../src/service";
 import type { EventHub } from "../src/events";
 import { config } from "../src/config";
+import { cloneWithOrigin, git } from "./readiness-harness-fixture";
 
 let tmpRoot: string;
 let repoDir: string;
@@ -116,4 +117,27 @@ test("GET /api/readiness/greenfield re-scans through the service; 503 when unwir
   expect(scanned).toHaveLength(1);
   const bad = `http://localhost/api/readiness/greenfield?repo=${encodeURIComponent("/etc")}`;
   expect((await makeApp(d).fetch(new Request(bad))).status).toBe(400);
+});
+
+test("GET /api/readiness scores the remote default branch and names it", async () => {
+  const { dir, merge } = cloneWithOrigin(tmpRoot, "app", { "package.json": "{}" });
+  const sha = merge({ "eslint.config.js": "export default [];" });
+  const body = await (await makeApp(deps()).fetch(req(dir))).json();
+  expect(body.source).toEqual({ kind: "remote", branch: "main", sha, refreshed: true });
+  expect(body.checks.find((c: { id: string }) => c.id === "linter").present).toBe(true);
+});
+
+test("GET /api/readiness: a local repo says so, unreadable objects are an error, not a score", async () => {
+  writeFileSync(join(repoDir, "package.json"), "{}");
+  const local = await (await makeApp(deps()).fetch(req(repoDir))).json();
+  expect(local.source).toEqual({ kind: "checkout", reason: "no_remote" });
+
+  const { dir } = cloneWithOrigin(tmpRoot, "app", { "package.json": '{"scripts":{}}' });
+  const oid = git(dir, "rev-parse", "origin/main:package.json");
+  rmSync(join(dir, ".git/objects", oid.slice(0, 2), oid.slice(2)));
+  const error = spyOn(console, "error").mockImplementation(() => {});
+  const res = await makeApp(deps()).fetch(req(dir));
+  error.mockRestore();
+  expect(res.status).toBe(500);
+  expect(await res.json()).toEqual({ error: "scan_failed" });
 });

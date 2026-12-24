@@ -27,6 +27,7 @@ const none = { core: [], smaller: [], new: [] };
 function repo(name: string, o: Partial<ScoredRepo> = {}): ScoredRepo {
   return {
     status: "scored",
+    source: { kind: "remote", branch: "main", sha: "396cdf8112233", refreshed: true },
     path: `/r/${name}`,
     name: `acme/${name}`,
     score: 50,
@@ -70,7 +71,12 @@ function overview(): ReadinessOverview {
       repo("web", { autoDrain: true, score: 70 }),
       repo("tools", { missing: { ...none, new: ["check_entrypoint"] }, score: 90, before: 100 }),
       repo("done", { missing: none, score: 100, before: 100 }),
-      { status: "not_scored", path: "/r/notes", name: "acme/notes" },
+      {
+        status: "not_scored",
+        path: "/r/notes",
+        name: "acme/notes",
+        source: { kind: "remote", branch: "main", sha: "396cdf8112233", refreshed: true },
+      },
       { status: "failed", path: "/r/locked", name: "acme/locked" },
     ],
   };
@@ -141,6 +147,20 @@ describe("desktop", () => {
     await expect.element(page.getByRole("alert")).toMatchTextContent(/acme\/locked/);
     await expect.element(page.getByText(m.readiness_ov_unscored({ count: 1 }))).toBeVisible();
     expect(rowNames()).toEqual(["acme/web", "acme/api"]);
+  });
+
+  it("names repos that couldn't be refreshed, and only then", async () => {
+    await open();
+    await expect.element(page.getByRole("heading", { level: 2 })).toBeVisible();
+    await expect.element(page.getByText(/Couldn't refresh/)).not.toBeInTheDocument();
+    document.body.innerHTML = "";
+    const stale = overview();
+    stale.repos[0] = repo("api", {
+      source: { kind: "remote", branch: "main", sha: "a", refreshed: false },
+    });
+    vi.mocked(getReadinessOverview).mockResolvedValue(stale);
+    await open();
+    await expect.element(page.getByText(m.readiness_ov_stale({ repos: "acme/api" }))).toBeVisible();
   });
 
   it("files the selected repos and shows what happens next", async () => {

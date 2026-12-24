@@ -6,6 +6,7 @@ import { basename } from "node:path";
 import type { GitForge } from "./forge/types";
 import { hardenDirective, hardenRows, type HardenFacts } from "./harden-core";
 import { harnessChecks } from "./readiness";
+import { diskFiles, type RepoFiles } from "./repo-files";
 import { forgeReadiness } from "./readiness-forge";
 import { resolveProfile, type SandboxProfile } from "./sandbox";
 import { resolveCheckCommand } from "./stop-gate";
@@ -22,16 +23,18 @@ export type HardenRepoConfig = Pick<
   | "autoLabel"
 >;
 
-/** The hardening directive for `dir`. A failed forge read marks that row unreadable, never throws. */
+/** The hardening directive for `dir`, judged by `files` (default: its checkout). A failed
+ *  forge read marks that row unreadable, never throws. */
 export async function hardenPrompt(
   dir: string,
   cfg: HardenRepoConfig,
   forge: GitForge | null,
   defaultTier: () => SandboxProfile,
+  files: RepoFiles = diskFiles(dir),
 ): Promise<string> {
   const [harness, checkCommand, forgeResult] = await Promise.all([
-    harnessChecks(dir, cfg),
-    resolveCheckCommand(cfg.checkCommand, dir),
+    harnessChecks(dir, cfg, files),
+    resolveCheckCommand(cfg.checkCommand, "", async (rel) => (await files.kind(rel)) !== null),
     forgeReadiness(dir, forge, cfg.autoLabel).catch((e: unknown): "error" => {
       console.warn("[harden] forge read failed:", e);
       return "error";

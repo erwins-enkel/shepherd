@@ -7,6 +7,7 @@ import type { SessionService } from "../src/service";
 import type { EventHub } from "../src/events";
 import type { GitForge } from "../src/forge/types";
 import { config } from "../src/config";
+import { cloneWithOrigin } from "./readiness-harness-fixture";
 
 let tmpRoot: string;
 let repoDir: string;
@@ -70,4 +71,12 @@ test("a failing forge read marks the row unreadable", async () => {
 test("rejects a repo outside the root", async () => {
   const res = await get("/etc");
   expect(res.status).toBe(400);
+});
+
+test("a check script merged on the remote counts before the checkout has it", async () => {
+  const { dir, merge } = cloneWithOrigin(tmpRoot, "app", { f: "1" });
+  merge({ "scripts/check.sh": "#!/bin/sh\n" });
+  const { prompt } = (await (await get(dir)).json()) as { prompt: string };
+  expect(prompt).toContain("| Check entrypoint | have | scripts/check.sh | agent |");
+  expect(prompt).toContain('sh -c "bash scripts/check.sh"');
 });

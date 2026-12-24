@@ -13,6 +13,9 @@ import {
   type ScoredRepo,
 } from "../src/readiness-overview";
 
+import type { FetchBranch } from "../src/readiness-source";
+import { cloneWithOrigin, git } from "./readiness-harness-fixture";
+
 let root: string;
 let quiet: { mockRestore: () => void }[];
 beforeEach(() => {
@@ -325,4 +328,59 @@ test("an author of undeterminable standing keeps the issue: no duplicate is file
   const [res] = await fileReadinessIssues([r], "ci", deps(f.forge));
   expect(res).toMatchObject({ status: "already_open", issues: [{ number: 60 }] });
   expect(f.created).toEqual([]);
+});
+
+test("overview: a merge the checkout lacks counts, a dead remote is marked, a broken one fails", async () => {
+  const app = cloneWithOrigin(root, "app", { "package.json": "{}" });
+  const sha = app.merge({ "eslint.config.js": "export default [];" });
+  const offline = cloneWithOrigin(root, "offline", { "package.json": "{}" });
+  rmSync(offline.origin, { recursive: true });
+  const broken = cloneWithOrigin(root, "broken", { "package.json": "{}" });
+  const tree = git(broken.dir, "rev-parse", "origin/main^{tree}");
+  rmSync(join(broken.dir, ".git/objects", tree.slice(0, 2), tree.slice(2)));
+  const input = (name: string) => ({ path: join(root, name), name, dir: join(root, name) });
+  const res = await readinessOverview(
+    [input("app"), input("offline"), input("broken"), repo("local")],
+    deps(null),
+  );
+  const [a, off, bad, local] = res.repos as ScoredRepo[];
+  expect(a).toMatchObject({ source: { kind: "remote", branch: "main", sha, refreshed: true } });
+  expect(a!.missing.core).not.toContain("linter");
+  expect(off).toMatchObject({ status: "scored", source: { kind: "remote", refreshed: false } });
+  expect(bad!.status).toBe("failed" as never);
+  expect(local).toMatchObject({ source: { kind: "checkout", reason: "no_remote" } });
+});
+
+test("filing: slow forge calls past the refresh deadline refuse no repo, a dead remote only its own", async () => {
+  const names = Array.from({ length: 9 }, (_, i) => `r${i}`);
+  for (const name of names) cloneWithOrigin(root, name, { "package.json": "{}" });
+  const dead = join(root, "r4");
+  const fetch: FetchBranch = async (dir) => {
+    if (dir === dead) throw new Error("timed out");
+  };
+  const forges = new Map(names.map((name) => [join(root, name), fakeForge()]));
+  const resolveForge = (dir: string) => {
+    const { forge } = forges.get(dir)!;
+    return {
+      ...forge,
+      slug: `acme/${dir}`,
+      listOpenIssuesFresh: async () => {
+        await Bun.sleep(400);
+        return { issues: [], complete: true };
+      },
+    } as unknown as GitForge;
+  };
+  const deadlineMs = 700;
+  const start = performance.now();
+  const res = await fileReadinessIssues(
+    names.map((name) => ({ path: name, name, dir: join(root, name) })),
+    null,
+    deps(null, { resolveForge, refresh: { fetch, deadlineMs } }),
+  );
+  expect(performance.now() - start).toBeGreaterThan(deadlineMs);
+  expect(res.filter((r) => r.status === "filed").map((r) => r.path)).toEqual(
+    names.filter((n) => n !== "r4"),
+  );
+  expect(res[4]).toEqual({ path: "r4", status: "failed", reason: "scan_failed" });
+  expect(forges.get(dead)!.created).toEqual([]);
 });

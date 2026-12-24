@@ -8,6 +8,7 @@
     groupCounts,
     minorOf,
     nextRelease,
+    staleRepos,
     unknownIssueCount,
   } from "./readiness-overview-view";
   import { listText } from "./readiness-overview-text";
@@ -19,6 +20,7 @@
   const newCount = $derived(overview?.checks.filter((c) => c.tier === "new").length ?? 0);
   const next = $derived(overview ? nextRelease(overview) : null);
   const failed = $derived(overview?.repos.filter((r) => r.status === "failed") ?? []);
+  const stale = $derived(overview ? staleRepos(overview) : []);
   const unknown = $derived(unknownIssueCount(ov.issues ?? []));
 </script>
 
@@ -54,6 +56,11 @@
     {#if failed.length}
       <p class="error" role="alert">
         {m.readiness_ov_failed({ repos: listText(failed.map((r) => r.name)) })}
+      </p>
+    {/if}
+    {#if stale.length}
+      <p class="warn" role="status">
+        {m.readiness_ov_stale({ repos: listText(stale.map((r) => r.name)) })}
       </p>
     {/if}
     {#if ov.issuesError}

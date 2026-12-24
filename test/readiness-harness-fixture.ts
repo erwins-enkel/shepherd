@@ -53,3 +53,24 @@ export function equipHarness(dir: string): void {
   writeIn(dir, "REVIEW.md", "# Review rules\n");
   commitAll(dir);
 }
+
+/** A clone at `<root>/<name>` of a bare `origin` holding `files` on `main`. `merge` adds a commit to
+ *  origin's main that the clone doesn't have yet, and returns its sha. */
+export function cloneWithOrigin(root: string, name: string, files: Record<string, string>) {
+  const seed = join(root, `${name}-seed`);
+  const origin = join(root, `${name}-origin.git`);
+  const dir = join(root, name);
+  const write = (all: Record<string, string>) => {
+    for (const [rel, body] of Object.entries(all)) writeIn(seed, rel, body);
+    commitAll(seed);
+  };
+  write(files);
+  git(root, "clone", "-q", "--bare", seed, origin);
+  git(root, "clone", "-q", origin, dir);
+  const merge = (more: Record<string, string>): string => {
+    write(more);
+    git(seed, "push", "-q", origin, "main");
+    return git(seed, "rev-parse", "HEAD");
+  };
+  return { dir, origin, merge };
+}

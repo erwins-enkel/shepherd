@@ -412,6 +412,13 @@ import {
   type OverviewDeps,
   type OverviewRepoInput,
 } from "./readiness-overview";
+import {
+  isStaleSource,
+  resolveScanSource,
+  withSourceFiles,
+  type ScanSource,
+} from "./readiness-source";
+import type { RepoFiles } from "./repo-files";
 import { hardenPrompt } from "./harden";
 import { applyForgeCheck, ForgeCheckNotApplicableError, forgeReadiness } from "./readiness-forge";
 import type { GreenfieldService } from "./greenfield";
@@ -15891,14 +15898,34 @@ async function handleShapeBrief({ req, parts }: Ctx): Promise<Response | null> {
   return json({ brief: composeTaskBrief(round.draft, round.block.questions, resolved) });
 }
 
+/** Runs `fn` over the repo's freshly fetched remote default branch (`readiness-source.ts`). */
+async function withScanSource<T>(
+  dir: string,
+  deps: Ctx["deps"],
+  fn: (files: RepoFiles, source: ScanSource) => Promise<T>,
+): Promise<T> {
+  const source = await resolveScanSource(dir, deps.resolveForge?.(dir) ?? null);
+  return withSourceFiles(dir, source, (files) => fn(files, source));
+}
+
 // AI-readiness scorecard for one repo (Backlog "Readiness" mode). Deterministic
-// guardrail scan only — never executes the target repo's code.
+// guardrail scan only — never executes the target repo's code. `source` says what was scored.
 async function handleReadiness({ req, parts, url, deps }: Ctx): Promise<Response | null> {
   if (req.method !== "GET" || parts[0] !== "api" || parts[1] !== "readiness" || parts[2])
     return null;
   const dir = safeRepoDir(url.searchParams.get("repo") ?? "", config.repoRoot);
   if (!dir) return json({ error: "invalid repo" }, 400);
-  return json(await analyzeReadiness(dir, deps.store.getRepoConfig(dir)));
+  try {
+    return json(
+      await withScanSource(dir, deps, async (files, source) => ({
+        ...(await analyzeReadiness(dir, deps.store.getRepoConfig(dir), files)),
+        source,
+      })),
+    );
+  } catch (e) {
+    console.error("[readiness] scan failed:", e);
+    return json({ error: "scan_failed" }, 500);
+  }
 }
 
 // Readiness → greenfield profile (#3107). GET /api/readiness/greenfield?repo= re-scans now (tab open)
@@ -15944,11 +15971,8 @@ async function handleReadinessHarden({ req, parts, url, deps }: Ctx): Promise<Re
   if (!dir) return json({ error: "invalid repo" }, 400);
   const forge = deps.resolveForge?.(dir) ?? null;
   try {
-    const prompt = await hardenPrompt(
-      dir,
-      deps.store.getRepoConfig(dir),
-      forge,
-      cachedDefaultSandboxProfile,
+    const prompt = await withScanSource(dir, deps, (files) =>
+      hardenPrompt(dir, deps.store.getRepoConfig(dir), forge, cachedDefaultSandboxProfile, files),
     );
     return json({ prompt });
   } catch (e) {
@@ -15985,7 +16009,14 @@ async function handleReadinessDrift({ req, parts, url, deps }: Ctx): Promise<Res
   if (!dir) return json({ error: "invalid repo" }, 400);
   const story = route === "story";
   try {
-    return json(await (story ? createUpgradeStory : frameworkDrift)(dir, driftDeps(dir, deps)));
+    return json(
+      await withScanSource<unknown>(dir, deps, (files, source) => {
+        if (!story) return frameworkDrift(dir, driftDeps(dir, deps), files);
+        // It could ask for upgrades that are already merged.
+        if (isStaleSource(source)) throw new Error("the remote default branch could not be read");
+        return createUpgradeStory(dir, driftDeps(dir, deps), files);
+      }),
+    );
   } catch (e) {
     if (e instanceof UpgradeStoryNotApplicableError) return json({ error: e.message }, 409);
     // Generic body — raw gh/stack text never reaches the client.
@@ -18519,9 +18550,23 @@ const MERGE_ROUTE_TIMEOUT_SEC = Math.ceil(MERGE_ASYNC_MAX_WAIT_MS / 1000) + 60;
 const slowGetTimeoutSec = (url: URL): number | null =>
   /^\/api\/sessions\/[^/]+\/playwright\//.test(url.pathname) ? 120 : null;
 
+/** Readiness routes that fetch the repo's remote first (up to SCAN_FETCH_TIMEOUT_MS) and may then
+ *  read the forge or registries. The overview answers once every repo is refreshed (at most
+ *  REFRESH_DEADLINE_MS plus one fetch) and scanned; its issue routes list open issues of every repo,
+ *  or list + file + label for up to MAX_READINESS_REPOS. */
+const READINESS_TIMEOUT_SEC: Record<string, number> = {
+  "GET /api/readiness": 120,
+  "GET /api/readiness/harden": 120,
+  "GET /api/readiness/drift": 120,
+  "POST /api/readiness/drift/story": 120,
+  "GET /api/readiness/overview": 255,
+  "GET /api/readiness/overview/issues": 255,
+  "POST /api/readiness/overview/issues": 255,
+};
+
 export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => {
-  // Lists open issues of every repo, or lists + files + labels for up to MAX_READINESS_REPOS.
-  if (url.pathname === "/api/readiness/overview/issues") return 255;
+  const readinessSec = READINESS_TIMEOUT_SEC[`${req.method} ${url.pathname}`];
+  if (readinessSec) return readinessSec;
   if (req.method === "GET") return slowGetTimeoutSec(url);
   if (req.method !== "POST") return null;
   if (url.pathname === "/api/usage/refresh") return 60;

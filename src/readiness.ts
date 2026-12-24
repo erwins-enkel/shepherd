@@ -20,8 +20,6 @@
 // depths, so adding it never changed the profile of a repo that already had one. `python` —
 // `pyproject.toml` projects (same depth rule) — is tried last, after swift, for the same reason.
 
-import type { Dirent } from "node:fs";
-import { constants, open, readdir, stat, type FileHandle } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { INTENT_ISSUE_TEMPLATE } from "./intent-shape";
 import { SHEPHERD_IGNORE_GLOB } from "./shepherd-exclude";
@@ -36,6 +34,7 @@ import { REVIEW_POLICY_FILES } from "./critic-core";
 import { effectiveProtectedPaths } from "./protected-paths";
 import { globToRegExp } from "./epic-migrations";
 import { resolveDefaultBranch } from "./pull";
+import { diskFiles, readText, type RepoFiles } from "./repo-files";
 import { execGit } from "./safe-git";
 import type { RepoConfig } from "./store";
 
@@ -139,11 +138,11 @@ interface GuardrailDef<Ctx, Id extends GuardrailId = ProfileGuardrailId> {
  */
 interface EcosystemProfile<Ctx extends FileScan> {
   id: Ecosystem;
-  /** Package/crate roots relative to `dir`; `[]` when the repo isn't this ecosystem. `deep`
+  /** Package/crate roots repo-relative; `[]` when the repo isn't this ecosystem. `deep`
    *  searches ONLY the second level (#3107) — callers try it after every profile missed shallow. */
-  detectRoots: (dir: string, deep: boolean) => Promise<string[]>;
+  detectRoots: (files: RepoFiles, deep: boolean) => Promise<string[]>;
   /** Gathers every file probe up front (async), so the detectors run sync over in-memory data. */
-  buildContext: (dir: string, roots: string[]) => Promise<Ctx>;
+  buildContext: (files: RepoFiles, roots: string[]) => Promise<Ctx>;
   guardrails: GuardrailDef<Ctx>[];
   toolingLabel: (id: ProfileGuardrailId) => string;
   churnPlain: (id: ProfileGuardrailId) => string;
@@ -247,7 +246,6 @@ const detectAgentInstructions = (s: FileScan): string[] => {
 
 /** Inspection context built once per JS/TS repo, so each detector is cheap. */
 interface RepoScan extends FileScan {
-  dir: string;
   deps: Set<string>;
   scripts: Record<string, string>;
   /** Detected package manager — drives the install verbs in the prescription. */
@@ -567,7 +565,7 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
 ];
 
 /**
- * Package roots relative to `dir`: `""` when the root has a manifest, else
+ * Repo-relative package roots: `""` when the root has a manifest, else
  * first-level subdirectories with one (mixed-stack repos whose JS/TS lives in
  * a subproject, e.g. `ui/` next to Python). Empty → not a JS/TS repo.
  *
@@ -576,8 +574,8 @@ export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
  * short-circuits the subproject scan — a workspaces-only root whose tooling
  * lives in subpackages is scored from the root manifest alone.
  */
-function findPackageRoots(dir: string, deep: boolean): Promise<string[]> {
-  return findManifestRoots(dir, "package.json", (n) => n !== "node_modules", deep);
+function findPackageRoots(files: RepoFiles, deep: boolean): Promise<string[]> {
+  return findManifestRoots(files, "package.json", (n) => n !== "node_modules", deep);
 }
 
 /**
@@ -641,14 +639,14 @@ function collectManifest(
 
 /** `rel`'s capped text per root that has it, for each ESLint config file — what `readText` serves. */
 async function readEslintConfigs(
-  dir: string,
+  files: RepoFiles,
   probes: ProbeSurface,
 ): Promise<Map<string, string[]>> {
   const entries = await Promise.all(
     ESLINT_CONFIG_FILES.map(async (rel): Promise<[string, string[]]> => {
       const roots = probes.roots.filter((root) => probes.hasIn(root, rel));
       const texts = await Promise.all(
-        roots.map((root) => readRegular(join(dir, root, rel), READ_CAP)),
+        roots.map((root) => readText(files, join(root, rel), READ_CAP)),
       );
       return [rel, texts.filter((t): t is string => t !== null)];
     }),
@@ -661,7 +659,7 @@ const isLintStagedConfig = (n: string) =>
 
 /** The JS command text: manifest commands + lint-staged config files + each root's command corpus. */
 async function readJsCommandText(
-  dir: string,
+  files: RepoFiles,
   probes: ProbeSurface,
   manifestCommands: string[],
 ): Promise<string> {
@@ -669,40 +667,39 @@ async function readJsCommandText(
     probes
       .ls(root, ".")
       .filter(isLintStagedConfig)
-      .map((n) => join(dir, root, n)),
+      .map((n) => join(root, n)),
   );
   const [corpus, configs] = await Promise.all([
     Promise.all(
-      probes.roots.map((root) => commandCorpus(join(dir, root), (sub) => probes.ls(root, sub))),
+      probes.roots.map((root) => commandCorpus(files, root, (sub) => probes.ls(root, sub))),
     ),
-    Promise.all(lintStaged.map((f) => readRegular(f, READ_CAP))),
+    Promise.all(lintStaged.map((f) => readText(files, f, READ_CAP))),
   ]);
   const texts = configs.filter((t): t is string => t !== null);
   return [...manifestCommands, ...texts, ...corpus.flat()].join("\n");
 }
 
-async function buildJsContext(dir: string, pkgRoots: string[]): Promise<RepoScan> {
+async function buildJsContext(files: RepoFiles, pkgRoots: string[]): Promise<RepoScan> {
   const deps = new Set<string>();
   const scripts: Record<string, string> = {};
   const meta: ManifestMeta = { commands: [] };
   const manifests = await Promise.all(
-    pkgRoots.map((root) => readRegular(join(dir, root, "package.json"))),
+    pkgRoots.map((root) => readText(files, join(root, "package.json"))),
   );
   for (const text of manifests) collectManifest(text ?? "", deps, scripts, meta);
 
-  const probes = await probeSurface(dir, pkgRoots);
+  const probes = await probeSurface(files, pkgRoots);
   const { has, glob, roots } = probes;
   const rootConfigs = roots.map((root) => join(root, "tsconfig.json"));
   const [tsconfigs, eslintText, commandText] = await Promise.all([
-    Promise.all(rootConfigs.map((rel) => tsconfigStrictness(dir, rel))),
-    readEslintConfigs(dir, probes),
-    readJsCommandText(dir, probes, meta.commands),
+    Promise.all(rootConfigs.map((rel) => tsconfigStrictness(files, rel))),
+    readEslintConfigs(files, probes),
+    readJsCommandText(files, probes, meta.commands),
   ]);
   const pins: string[] = [];
   if (meta.packageManager) pins.push("packageManager");
   if (meta.engines) pins.push("engines");
   return {
-    dir,
     deps,
     scripts,
     has,
@@ -717,27 +714,6 @@ async function buildJsContext(dir: string, pkgRoots: string[]): Promise<RepoScan
     tsconfigs: mergeTsconfigs(rootConfigs, tsconfigs),
     commandText,
   };
-}
-
-/**
- * `file`'s text — at most `cap` bytes when given, else the whole file — or null when it isn't a
- * readable regular file. Opened non-blocking and gated on `isFile()`, so a FIFO or device in the
- * target repo can't hang the read.
- */
-async function readRegular(file: string, cap?: number): Promise<string | null> {
-  let fh: FileHandle | undefined;
-  try {
-    fh = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
-    if (!(await fh.stat()).isFile()) return null;
-    if (cap === undefined) return await fh.readFile("utf8");
-    const buf = Buffer.alloc(cap);
-    const { bytesRead } = await fh.read(buf, 0, cap, 0);
-    return buf.toString("utf8", 0, bytesRead);
-  } catch {
-    return null; // missing or unreadable — no evidence
-  } finally {
-    await fh?.close();
-  }
 }
 
 const jsProfile: EcosystemProfile<RepoScan> = {
@@ -776,7 +752,6 @@ type RustGuardrailId = Exclude<
  * parse of Cargo.toml's `[dev-dependencies]`, enough to spot cargo-husky.
  */
 interface RustScan extends FileScan {
-  dir: string;
   /** True when the bounded command corpus matches `re`. */
   corpus: (re: RegExp) => boolean;
   devDeps: Set<string>;
@@ -788,8 +763,8 @@ interface RustScan extends FileScan {
  *  `lints…=` key such as a member crate's `lints.workspace = true`. */
 const CARGO_LINTS = /^\s*(?:\[(?:workspace\.)?lints(?:\.[\w-]+)?\]|lints(?:\.[\w-]+)*\s*=)/m;
 
-function findCargoRoots(dir: string, deep: boolean): Promise<string[]> {
-  return findManifestRoots(dir, "Cargo.toml", (n) => n !== "target", deep);
+function findCargoRoots(files: RepoFiles, deep: boolean): Promise<string[]> {
+  return findManifestRoots(files, "Cargo.toml", (n) => n !== "target", deep);
 }
 
 /** Loose parse of a Cargo.toml `[dev-dependencies]` table — dep names only. */
@@ -800,16 +775,20 @@ function cargoDevDeps(toml: string): string[] {
   return names;
 }
 
-/** The whole text of `file`, or `""` when it isn't a readable regular file. */
-async function readFileSafe(file: string): Promise<string> {
-  return (await readRegular(file)) ?? "";
+/** The whole text of `rel`, or `""` when it isn't a readable regular file. */
+async function readFileSafe(files: RepoFiles, rel: string): Promise<string> {
+  return (await readText(files, rel)) ?? "";
 }
 
 /**
  * The stack-independent command corpus of one root, read in a fixed order: hook scripts, CI
  * workflows, Makefile/justfile, lefthook. `ls` is that root's precomputed dir listing.
  */
-function commandCorpus(base: string, ls: (subdir: string) => string[]): Promise<string[]> {
+function commandCorpus(
+  files: RepoFiles,
+  base: string,
+  ls: (subdir: string) => string[],
+): Promise<string[]> {
   const paths: string[] = [];
   for (const hookDir of [".githooks", ".husky"])
     for (const n of ls(hookDir)) paths.push(join(base, hookDir, n));
@@ -817,21 +796,20 @@ function commandCorpus(base: string, ls: (subdir: string) => string[]): Promise<
     if (n.endsWith(".yml") || n.endsWith(".yaml")) paths.push(join(base, ".github/workflows", n));
   for (const f of ["Makefile", "justfile", "lefthook.yml", "lefthook.yaml"])
     paths.push(join(base, f));
-  return Promise.all(paths.map(readFileSafe));
+  return Promise.all(paths.map((p) => readFileSafe(files, p)));
 }
 
-async function buildRustContext(dir: string, crateRoots: string[]): Promise<RustScan> {
-  const probes = await probeSurface(dir, crateRoots);
+async function buildRustContext(files: RepoFiles, crateRoots: string[]): Promise<RustScan> {
+  const probes = await probeSurface(files, crateRoots);
   const { has, glob, roots } = probes;
 
   // Bounded command corpus + Cargo.toml (which also yields the dev-deps), per crate root
   // (+ the repo root). rustfmt/clippy are rustup components, so usage is proven by scanning these.
   const perRoot = await Promise.all(
     roots.map(async (root) => {
-      const base = join(dir, root);
       const [cmds, cargo] = await Promise.all([
-        commandCorpus(base, (sub) => probes.ls(root, sub)),
-        readFileSafe(join(base, "Cargo.toml")),
+        commandCorpus(files, root, (sub) => probes.ls(root, sub)),
+        readFileSafe(files, join(root, "Cargo.toml")),
       ]);
       return { cmds, cargo };
     }),
@@ -845,7 +823,7 @@ async function buildRustContext(dir: string, crateRoots: string[]): Promise<Rust
   const text = chunks.join("\n");
   const corpus = (re: RegExp) => re.test(text);
   const lintsTable = perRoot.some(({ cargo }) => CARGO_LINTS.test(cargo));
-  return { dir, has, glob, corpus, devDeps, lintsTable };
+  return { has, glob, corpus, devDeps, lintsTable };
 }
 
 const detectRustLinter = (s: RustScan): string[] => {
@@ -1011,7 +989,6 @@ type SwiftGuardrailId = Exclude<
  *  usage is proven by the bounded command corpus. `Package.swift` stays out of it: a dependency
  *  named `swift-format` doesn't prove the tool runs. */
 interface SwiftScan extends FileScan {
-  dir: string;
   corpus: (re: RegExp) => boolean;
   /** Text of every root's `.swiftlint.yml`/`.swiftlint.yaml`, capped and joined. */
   swiftlintConfig: string;
@@ -1019,23 +996,28 @@ interface SwiftScan extends FileScan {
 
 const SWIFTLINT_CONFIGS = [".swiftlint.yml", ".swiftlint.yaml"];
 
-function findSwiftRoots(dir: string, deep: boolean): Promise<string[]> {
-  return findManifestRoots(dir, "Package.swift", (n) => n !== "node_modules" && n !== "Pods", deep);
+function findSwiftRoots(files: RepoFiles, deep: boolean): Promise<string[]> {
+  return findManifestRoots(
+    files,
+    "Package.swift",
+    (n) => n !== "node_modules" && n !== "Pods",
+    deep,
+  );
 }
 
-async function buildSwiftContext(dir: string, packageRoots: string[]): Promise<SwiftScan> {
-  const probes = await probeSurface(dir, packageRoots);
+async function buildSwiftContext(files: RepoFiles, packageRoots: string[]): Promise<SwiftScan> {
+  const probes = await probeSurface(files, packageRoots);
   const { has, glob, roots } = probes;
   const swiftlintFiles = roots.flatMap((root) =>
-    SWIFTLINT_CONFIGS.filter((f) => probes.hasIn(root, f)).map((f) => join(dir, root, f)),
+    SWIFTLINT_CONFIGS.filter((f) => probes.hasIn(root, f)).map((f) => join(root, f)),
   );
   const [chunks, swiftlint] = await Promise.all([
-    Promise.all(roots.map((root) => commandCorpus(join(dir, root), (sub) => probes.ls(root, sub)))),
-    Promise.all(swiftlintFiles.map((f) => readRegular(f, READ_CAP))),
+    Promise.all(roots.map((root) => commandCorpus(files, root, (sub) => probes.ls(root, sub)))),
+    Promise.all(swiftlintFiles.map((f) => readText(files, f, READ_CAP))),
   ]);
   const text = chunks.flat().join("\n");
   const swiftlintConfig = swiftlint.filter((t): t is string => t !== null).join("\n");
-  return { dir, has, glob, corpus: (re) => re.test(text), swiftlintConfig };
+  return { has, glob, corpus: (re) => re.test(text), swiftlintConfig };
 }
 
 const detectSwiftLinter = (s: SwiftScan): string[] => {
@@ -1216,28 +1198,26 @@ const PRE_COMMIT_CONFIGS = [".pre-commit-config.yaml", ".pre-commit-config.yml"]
  *  kept apart: a dependency named pytest or vulture doesn't prove it runs, only its `[tool.*]`
  *  tables count as configuration. */
 interface PythonScan extends FileScan {
-  dir: string;
   corpus: (re: RegExp) => boolean;
   /** True when a root's pyproject.toml has the `[tool.<name>]` table (or a sub-table). */
   toolTable: (name: string) => boolean;
 }
 
-function findPyprojectRoots(dir: string, deep: boolean): Promise<string[]> {
+function findPyprojectRoots(files: RepoFiles, deep: boolean): Promise<string[]> {
   const skip = new Set(["node_modules", "venv", "__pycache__"]);
-  return findManifestRoots(dir, "pyproject.toml", (n) => !skip.has(n), deep);
+  return findManifestRoots(files, "pyproject.toml", (n) => !skip.has(n), deep);
 }
 
-async function buildPythonContext(dir: string, projectRoots: string[]): Promise<PythonScan> {
-  const probes = await probeSurface(dir, projectRoots);
+async function buildPythonContext(files: RepoFiles, projectRoots: string[]): Promise<PythonScan> {
+  const probes = await probeSurface(files, projectRoots);
   const { has, glob, roots } = probes;
   const perRoot = await Promise.all(
     roots.map(async (root) => {
-      const base = join(dir, root);
       const hookConfigs = PRE_COMMIT_CONFIGS.filter((f) => probes.hasIn(root, f));
       const [cmds, configs, pyproject] = await Promise.all([
-        commandCorpus(base, (sub) => probes.ls(root, sub)),
-        Promise.all(hookConfigs.map((f) => readFileSafe(join(base, f)))),
-        readFileSafe(join(base, "pyproject.toml")),
+        commandCorpus(files, root, (sub) => probes.ls(root, sub)),
+        Promise.all(hookConfigs.map((f) => readFileSafe(files, join(root, f)))),
+        readFileSafe(files, join(root, "pyproject.toml")),
       ]);
       return { cmds: [...cmds, ...configs], pyproject };
     }),
@@ -1246,7 +1226,7 @@ async function buildPythonContext(dir: string, projectRoots: string[]): Promise<
   const pyproject = perRoot.map((r) => r.pyproject).join("\n");
   const toolTable = (name: string) =>
     new RegExp(`^\\s*\\[tool\\.${name}(?:\\.[\\w.-]+)?\\]`, "m").test(pyproject);
-  return { dir, has, glob, corpus: (re) => re.test(text), toolTable };
+  return { has, glob, corpus: (re) => re.test(text), toolTable };
 }
 
 /** Python guardrails. Weights match the other profiles for the same ids, so scores are comparable. */
@@ -1384,37 +1364,30 @@ const pythonProfile: EcosystemProfile<PythonScan> = {
 
 // ══ Shared detection / scoring plumbing ════════════════════════════════════════════
 
-/** First-level, non-hidden subdirectory names of `dir` that pass `keep`; [] when unreadable. */
-async function childDirs(dir: string, keep: (name: string) => boolean): Promise<string[]> {
-  let entries: Dirent[];
-  try {
-    entries = await readdir(dir, { withFileTypes: true });
-  } catch {
-    return []; // missing or unreadable — no subprojects
-  }
-  return entries
-    .filter((e) => e.isDirectory() && !e.name.startsWith(".") && keep(e.name))
+/** First-level, non-hidden subdirectory names of `rel` that pass `keep`; [] when unreadable. */
+async function childDirs(
+  files: RepoFiles,
+  rel: string,
+  keep: (name: string) => boolean,
+): Promise<string[]> {
+  return (await files.list(rel))
+    .filter((e) => e.isDir && !e.name.startsWith(".") && keep(e.name))
     .map((e) => e.name);
 }
 
-/** True when `path` resolves to something (symlinks followed, like `existsSync`). */
-async function exists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false; // missing or unreachable — absent
-  }
+/** True when `rel` resolves to something (symlinks followed, like `existsSync`). */
+async function exists(files: RepoFiles, rel: string): Promise<boolean> {
+  return (await files.kind(rel)) !== null;
 }
 
-/** `rels` that have `manifest` under `dir`, sorted. */
-async function withManifest(dir: string, rels: string[], manifest: string): Promise<string[]> {
-  const hits = await Promise.all(rels.map((rel) => exists(join(dir, rel, manifest))));
+/** `rels` that have `manifest`, sorted. */
+async function withManifest(files: RepoFiles, rels: string[], manifest: string): Promise<string[]> {
+  const hits = await Promise.all(rels.map((rel) => exists(files, join(rel, manifest))));
   return rels.filter((_, i) => hits[i]).sort();
 }
 
 /**
- * Manifest roots relative to `dir`. Shallow: `""` when the root has `manifest`, else first-level
+ * Repo-relative manifest roots. Shallow: `""` when the root has `manifest`, else first-level
  * subdirectories with one. `deep` (#3107): second-level ones only (`apps/web`) — the caller runs
  * it only after EVERY profile missed shallow, so a repo matched at the root or one level down by
  * any ecosystem keeps exactly the profile and roots it always had (a root Cargo.toml beside
@@ -1422,20 +1395,20 @@ async function withManifest(dir: string, rels: string[], manifest: string): Prom
  * (node_modules, target); hidden dirs are always excluded.
  */
 async function findManifestRoots(
-  dir: string,
+  files: RepoFiles,
   manifest: string,
   keep: (name: string) => boolean,
   deep: boolean,
 ): Promise<string[]> {
   if (!deep) {
-    if (await exists(join(dir, manifest))) return [""];
-    return withManifest(dir, await childDirs(dir, keep), manifest);
+    if (await exists(files, manifest)) return [""];
+    return withManifest(files, await childDirs(files, ".", keep), manifest);
   }
-  const level1 = await childDirs(dir, keep);
+  const level1 = await childDirs(files, ".", keep);
   const level2 = await Promise.all(
-    level1.map(async (n) => (await childDirs(join(dir, n), keep)).map((c) => `${n}/${c}`)),
+    level1.map(async (n) => (await childDirs(files, n, keep)).map((c) => `${n}/${c}`)),
   );
-  return withManifest(dir, level2.flat(), manifest);
+  return withManifest(files, level2.flat(), manifest);
 }
 
 /**
@@ -1463,13 +1436,9 @@ interface ProbeSurface extends FileScan {
   hasIn: (root: string, rel: string) => boolean;
 }
 
-/** Entry names of `dir`, or [] when it is missing, unreadable or not a directory. */
-async function listDir(dir: string): Promise<string[]> {
-  try {
-    return await readdir(dir);
-  } catch {
-    return []; // missing or unreadable — no entries
-  }
+/** Entry names of `rel`, or [] when it is missing, unreadable or not a directory. */
+async function listDir(files: RepoFiles, rel: string): Promise<string[]> {
+  return (await files.list(rel)).map((e) => e.name);
 }
 
 /**
@@ -1477,12 +1446,12 @@ async function listDir(dir: string): Promise<string[]> {
  * the root, so `has`/`glob` span the repo root plus each manifest subdir. Every listing is read
  * here, async; the returned probes are sync lookups. A dangling symlink counts as present.
  */
-async function probeSurface(dir: string, manifestRoots: string[]): Promise<ProbeSurface> {
+async function probeSurface(files: RepoFiles, manifestRoots: string[]): Promise<ProbeSurface> {
   const roots = manifestRoots[0] === "" ? manifestRoots : ["", ...manifestRoots];
   const listings = new Map(
     await Promise.all(
       roots.map(async (root): Promise<[string, Map<string, string[]>]> => {
-        const lists = await Promise.all(PROBE_DIRS.map((sub) => listDir(join(dir, root, sub))));
+        const lists = await Promise.all(PROBE_DIRS.map((sub) => listDir(files, join(root, sub))));
         return [root, new Map(PROBE_DIRS.map((sub, i) => [sub, lists[i] ?? []]))];
       }),
     ),
@@ -1539,26 +1508,24 @@ function isHarnessGuardrail(id: GuardrailId): id is HarnessGuardrailId {
   return HARNESS_IDS.has(id);
 }
 
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false; // missing or unreadable — absent
-  }
-}
-
 /** Skill dirs under `.claude/skills` that hold a SKILL.md. */
-async function skillDirsWithSkill(dir: string): Promise<string[]> {
-  const root = join(dir, ".claude", "skills");
-  const names = await listDir(root);
-  const hits = await Promise.all(names.map((n) => pathExists(join(root, n, "SKILL.md"))));
+async function skillDirsWithSkill(files: RepoFiles): Promise<string[]> {
+  const root = ".claude/skills";
+  const names = await listDir(files, root);
+  const hits = await Promise.all(names.map((n) => exists(files, join(root, n, "SKILL.md"))));
   return names.filter((_, i) => hits[i]);
 }
 
 /** The first non-empty review policy committed on the default branch (the critic reads the base
- *  commit, never the working tree). `origin/<default>` when resolvable, else `HEAD`. Never throws. */
-async function committedReviewPolicy(dir: string): Promise<string | null> {
+ *  commit, never the working tree): from the scanned commit, or for a checkout scan from
+ *  `origin/<default>` when resolvable, else `HEAD`. */
+async function committedReviewPolicy(files: RepoFiles): Promise<string | null> {
+  if (files.ref !== null) {
+    for (const file of REVIEW_POLICY_FILES)
+      if ((await readText(files, file))?.trim()) return `${file} (${files.ref})`;
+    return null;
+  }
+  const { dir } = files;
   const branch = await resolveDefaultBranch(dir, {});
   const ref = branch ? `origin/${branch}` : "HEAD";
   for (const file of REVIEW_POLICY_FILES) {
@@ -1578,8 +1545,8 @@ async function committedReviewPolicy(dir: string): Promise<string | null> {
 }
 
 /** `permissions.deny` strings of the project settings, or null when missing/unparseable. */
-async function settingsDenyRules(dir: string): Promise<string[] | null> {
-  const text = await readRegular(join(dir, ".claude", "settings.json"), READ_CAP);
+async function settingsDenyRules(files: RepoFiles): Promise<string[] | null> {
+  const text = await readText(files, ".claude/settings.json", READ_CAP);
   if (text === null) return null;
   try {
     const deny = (JSON.parse(text) as { permissions?: { deny?: unknown } })?.permissions?.deny;
@@ -1589,12 +1556,12 @@ async function settingsDenyRules(dir: string): Promise<string[] | null> {
   }
 }
 
-async function scanHarness(dir: string, cfg: ReadinessRepoConfig): Promise<HarnessScan> {
+async function scanHarness(files: RepoFiles, cfg: ReadinessRepoConfig): Promise<HarnessScan> {
   const [checkScript, skillDirs, reviewPolicy, settingsDeny] = await Promise.all([
-    pathExists(join(dir, "scripts", "check.sh")),
-    skillDirsWithSkill(dir),
-    committedReviewPolicy(dir),
-    settingsDenyRules(dir),
+    exists(files, "scripts/check.sh"),
+    skillDirsWithSkill(files),
+    committedReviewPolicy(files),
+    settingsDenyRules(files),
   ]);
   const holdOn = cfg.protectedPathsEnabled !== false;
   return {
@@ -1763,8 +1730,9 @@ function runGuardrails<Ctx, Id extends GuardrailId>(
 export async function harnessChecks(
   dir: string,
   cfg?: ReadinessRepoConfig | null,
+  files: RepoFiles = diskFiles(dir),
 ): Promise<GuardrailCheck[]> {
-  return runGuardrails(HARNESS_GUARDRAILS, await scanHarness(dir, cfg ?? {}));
+  return runGuardrails(HARNESS_GUARDRAILS, await scanHarness(files, cfg ?? {}));
 }
 
 /** Every guardrail id any profile or the harness list defines. */
@@ -1789,17 +1757,17 @@ export interface ReadinessScan {
   label: (id: GuardrailId) => string;
 }
 
-/** Runs one profile against `dir`, or null when the repo isn't that ecosystem. */
+/** Runs one profile against `files`, or null when the repo isn't that ecosystem. */
 async function runProfile<Ctx extends FileScan>(
   profile: EcosystemProfile<Ctx>,
-  dir: string,
+  files: RepoFiles,
   deep: boolean,
   checkCommand: string | null,
   harness: () => Promise<HarnessScan>,
 ): Promise<ReadinessScan | null> {
-  const roots = await profile.detectRoots(dir, deep);
+  const roots = await profile.detectRoots(files, deep);
   if (roots.length === 0) return null;
-  const ctx = await profile.buildContext(dir, roots);
+  const ctx = await profile.buildContext(files, roots);
   const checks = [
     ...runGuardrails(profile.guardrails, ctx),
     ...runGuardrails(HARNESS_GUARDRAILS, await harness()),
@@ -1830,52 +1798,55 @@ async function runProfile<Ctx extends FileScan>(
  *  missed, then python (shallow, deep) — so a repo with an older profile keeps it even beside a
  *  nearer `Package.swift` or `pyproject.toml`. */
 async function firstProfile<T>(
-  dir: string,
+  files: RepoFiles,
   run: <Ctx extends FileScan>(
     p: EcosystemProfile<Ctx>,
-    dir: string,
+    files: RepoFiles,
     deep: boolean,
   ) => Promise<T | null>,
 ): Promise<T | null> {
   for (const deep of [false, true]) {
-    const hit = (await run(jsProfile, dir, deep)) ?? (await run(rustProfile, dir, deep));
+    const hit = (await run(jsProfile, files, deep)) ?? (await run(rustProfile, files, deep));
     if (hit) return hit;
   }
   for (const deep of [false, true]) {
-    const hit = await run(swiftProfile, dir, deep);
+    const hit = await run(swiftProfile, files, deep);
     if (hit) return hit;
   }
   for (const deep of [false, true]) {
-    const hit = await run(pythonProfile, dir, deep);
+    const hit = await run(pythonProfile, files, deep);
     if (hit) return hit;
   }
   return null;
 }
 
 /**
- * Selects the ecosystem profile for `dir` (js-ts first, so a mixed repo resolves to js-ts
+ * Selects the repo's ecosystem profile (js-ts first, so a mixed repo resolves to js-ts
  * and every currently-applicable repo is unchanged) and produces its scorecard, or a
- * not-applicable report when the repo matches no supported ecosystem.
+ * not-applicable report when the repo matches no supported ecosystem. Scores the checkout unless
+ * `files` names another source.
  */
 export async function analyzeReadiness(
   dir: string,
   cfg?: ReadinessRepoConfig | null,
+  files: RepoFiles = diskFiles(dir),
 ): Promise<ReadinessReport> {
-  return (await scanReadiness(dir, cfg)).report;
+  return (await scanReadiness(dir, cfg, files)).report;
 }
 
 /** {@link analyzeReadiness} plus per-guardrail metadata and a prescription for chosen checks. */
 export async function scanReadiness(
   dir: string,
   cfg?: ReadinessRepoConfig | null,
+  files: RepoFiles = diskFiles(dir),
 ): Promise<ReadinessScan> {
   // Same source as the stop gate: the repo's `checkCommand`, else `scripts/check.sh` when present.
-  const check = await resolveCheckCommand(cfg?.checkCommand, dir);
+  const check = await resolveCheckCommand(cfg?.checkCommand, "", (rel) => exists(files, rel));
   // Harness facts are gathered once, and only when a profile matches (git spawns are not free).
   let harness: Promise<HarnessScan> | null = null;
-  const lazyHarness = () => (harness ??= scanHarness(dir, cfg ?? {}));
+  const lazyHarness = () => (harness ??= scanHarness(files, cfg ?? {}));
   return (
-    (await firstProfile(dir, (p, d, deep) => runProfile(p, d, deep, check, lazyHarness))) ?? {
+    (await firstProfile(files, (p, f, deep) => runProfile(p, f, deep, check, lazyHarness))) ?? {
       since: new Map(),
       prescribe: () => "",
       label: (id) => id,
@@ -1914,12 +1885,12 @@ export interface EcosystemScan {
 
 async function scanProfile<Ctx extends FileScan>(
   profile: EcosystemProfile<Ctx>,
-  dir: string,
+  files: RepoFiles,
   deep: boolean,
 ): Promise<EcosystemScan | null> {
-  const roots = await profile.detectRoots(dir, deep);
+  const roots = await profile.detectRoots(files, deep);
   if (roots.length === 0) return null;
-  const ctx = await profile.buildContext(dir, roots);
+  const ctx = await profile.buildContext(files, roots);
   return {
     ecosystem: profile.id,
     checks: runGuardrails(profile.guardrails, ctx),
@@ -1930,10 +1901,11 @@ async function scanProfile<Ctx extends FileScan>(
 /** The ecosystem scan behind the greenfield profile — same detection as {@link analyzeReadiness},
  *  plus the stack-agnostic checks for a repo without a manifest. Never executes repo code. */
 export async function scanEcosystem(dir: string): Promise<EcosystemScan> {
+  const files = diskFiles(dir);
   return (
-    (await firstProfile(dir, scanProfile)) ?? {
+    (await firstProfile(files, scanProfile)) ?? {
       ecosystem: null,
-      checks: runGuardrails(AGNOSTIC_GUARDRAILS, await probeSurface(dir, [""])),
+      checks: runGuardrails(AGNOSTIC_GUARDRAILS, await probeSurface(files, [""])),
       toolchainPins: [],
     }
   );
@@ -1969,7 +1941,7 @@ function adoptLine<Ctx extends FileScan>(
 }
 
 /** A scan of a repo that has nothing yet — what a bootstrap (#3109) scaffolds into. */
-const emptyScan = { dir: "", has: () => false, glob: () => [] };
+const emptyScan = { has: () => false, glob: () => [] };
 
 /**
  * The complete guardrail adopt-list for a NEW project of `ecosystem` (#3109): every guardrail of

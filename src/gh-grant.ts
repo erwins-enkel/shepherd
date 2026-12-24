@@ -12,8 +12,7 @@
  * can't be reached, when it expires within 1 h).
  *
  * Requests live in memory on purpose, like Login Requests (src/login-request.ts): one open request
- * per session, gone on restart (which fails the agent's in-flight tool call, so it re-asks). The
- * agent's wait is a bounded long-poll — Claude Code's HTTP MCP transport aborts a call at 60s.
+ * per session, with the wait and steer mechanics of src/held-requests.ts.
  *
  * An answer no waiting call received (the agent stopped polling) is steered into the session after
  * a short grace window, unless the agent's own next call picks it up first; a revoke always steers.
@@ -23,9 +22,17 @@ import {
   GithubAppConfigError,
   type AgentGhAppTokenSource,
   type GhOptInPermission,
+  type ReleaseScope,
 } from "./agent-gh-app";
 import type { GhGrant } from "./agent-gh-env";
 import type { EventHub } from "./events";
+import {
+  HeldRequests,
+  sendRequestSteer,
+  type RequestOutcome,
+  type RequestSteer,
+  type RequestWaitResult,
+} from "./held-requests";
 import type { GhHostsRefresher } from "./membrane-state";
 import type { SessionStore } from "./store";
 
@@ -38,8 +45,8 @@ export interface GhPermissionRequest {
   createdAt: number;
 }
 
-export type GhPermissionOutcome = "granted" | "denied";
-export type GhPermissionWaitResult = GhPermissionOutcome | "pending";
+export type GhPermissionOutcome = RequestOutcome;
+export type GhPermissionWaitResult = RequestWaitResult;
 
 /** Event carrying a session's current request (`null` once resolved or dropped). */
 export const GH_PERMISSION_REQUEST_EVENT = "session:gh-permission-request";
@@ -56,75 +63,48 @@ export const ghDenySteer = (permission: GhOptInPermission): string =>
 export const ghRevokeSteer = (permission: GhOptInPermission): string =>
   `The operator revoked the \`${permission}\` permission for this session. Don't push changes that need it; if one is still needed, report that it needs a manual push.`;
 
-/** Deliver text into a session's live pane (SessionService.reply); false = didn't land. */
-export type GhSteer = (sessionId: string, text: string) => Promise<boolean>;
-
-/** How long an undelivered answer waits for the agent's own next call before it is steered. */
-const UNDELIVERED_STEER_DELAY_MS = 10_000;
-
-/** Send a gh-grant steer; a failure is logged, never thrown. */
-function sendSteer(steer: GhSteer, sessionId: string, text: string): Promise<void> {
-  return steer(sessionId, text).then(
-    (landed) => {
-      if (!landed) console.warn(`[gh-grant] ${sessionId}: steer did not land (pane not live)`);
-    },
-    (err: unknown) => console.warn(`[gh-grant] ${sessionId}: steer failed:`, err),
-  );
-}
-
-interface Entry {
-  request: GhPermissionRequest;
-  waiters: Set<(outcome: GhPermissionOutcome) => void>;
-}
+const TAG = "gh-grant";
 
 export type GhPermissionRequestState =
   { status: "open"; request: GhPermissionRequest } | { status: GhPermissionOutcome };
 
+/** The session's open gh permission request ({@link HeldRequests}, keyed by permission). */
 export class GhPermissionRequestService {
-  readonly #entries = new Map<string, Entry>();
-  /** An outcome no waiting call received (answered between two long-polls), held for the agent's
-   *  next call on the same permission. */
-  readonly #undelivered = new Map<
-    string,
-    { permission: GhOptInPermission; outcome: GhPermissionOutcome }
-  >();
-  readonly #events: Pick<EventHub, "emit">;
+  readonly #held: HeldRequests<GhPermissionRequest>;
   readonly #now: () => number;
-  readonly #steer: GhSteer | undefined;
-  readonly #steerDelayMs: number;
 
   constructor(deps: {
     events: Pick<EventHub, "emit" | "subscribe">;
     now?: () => number;
     /** Steers an answer still undelivered after `steerDelayMs`; absent = no steers. */
-    steer?: GhSteer;
+    steer?: RequestSteer;
     steerDelayMs?: number;
   }) {
-    this.#events = deps.events;
     this.#now = deps.now ?? Date.now;
-    this.#steer = deps.steer;
-    this.#steerDelayMs = deps.steerDelayMs ?? UNDELIVERED_STEER_DELAY_MS;
-    deps.events.subscribe((event, data) => {
-      if (event !== "session:archived") return;
-      const id = (data as { id: string }).id;
-      this.resolve(id, "denied");
-      this.#undelivered.delete(id);
+    this.#held = new HeldRequests({
+      events: deps.events,
+      event: GH_PERMISSION_REQUEST_EVENT,
+      tag: TAG,
+      steer: deps.steer,
+      steerDelayMs: deps.steerDelayMs,
+      steerText: (_key, outcome, { permission }) =>
+        outcome === "granted" ? ghGrantSteer(permission) : ghDenySteer(permission),
     });
   }
 
   get(sessionId: string): GhPermissionRequest | null {
-    return this.#entries.get(sessionId)?.request ?? null;
+    return this.#held.get(sessionId);
   }
 
   /** Every open request, keyed by session id (bootstrap GET). */
   snapshot(): Record<string, GhPermissionRequest> {
-    return Object.fromEntries([...this.#entries].map(([id, e]) => [id, e.request]));
+    return this.#held.snapshot();
   }
 
   /**
    * Open (or re-attach to) the session's request for `permission`. While one is open for the same
-   * permission it is returned unchanged (its reason/files kept); another permission replaces it.
-   * A request for this permission answered while no call waited returns that outcome, once.
+   * permission it is returned unchanged (its reason/files kept). A request for this permission
+   * answered while no call waited returns that outcome, once.
    */
   request(
     sessionId: string,
@@ -132,90 +112,37 @@ export class GhPermissionRequestService {
     reason: string,
     files: string[],
   ): GhPermissionRequestState {
-    const undelivered = this.#undelivered.get(sessionId);
-    this.#undelivered.delete(sessionId);
-    const existing = this.#entries.get(sessionId);
-    if (existing?.request.permission === permission)
-      return { status: "open", request: existing.request };
-    if (!existing && undelivered?.permission === permission) return { status: undelivered.outcome };
-    if (existing) this.#settle(sessionId, existing, "denied", false);
-    const request: GhPermissionRequest = {
+    const state = this.#held.open(sessionId, permission, () => ({
       id: randomUUID(),
       permission,
       reason,
       files,
       createdAt: this.#now(),
-    };
-    this.#entries.set(sessionId, { request, waiters: new Set() });
-    this.#events.emit(GH_PERMISSION_REQUEST_EVENT, { id: sessionId, request });
-    return { status: "open", request };
+    }));
+    // One opt-in permission exists, so an open request always has the same key; were there a
+    // second, the agent would attach to the open one first.
+    return state.status === "busy" ? { status: "open", request: state.request } : state;
   }
 
-  /** Wait up to `ms` for request `requestId` to resolve; `pending` when the window runs out. A
-   *  request no longer open reads `denied`. `signal` ends only the wait, never the request. */
+  /** Wait up to `ms` for request `requestId` to resolve; see {@link HeldRequests.wait}. */
   wait(
     sessionId: string,
     requestId: string,
     ms: number,
     signal?: AbortSignal,
   ): Promise<GhPermissionWaitResult> {
-    const entry = this.#entries.get(sessionId);
-    if (!entry || entry.request.id !== requestId) return Promise.resolve("denied");
-    return new Promise((resolve) => {
-      const finish = (result: GhPermissionWaitResult) => {
-        clearTimeout(timer);
-        entry.waiters.delete(onOutcome);
-        signal?.removeEventListener("abort", onAbort);
-        resolve(result);
-      };
-      const onOutcome = (outcome: GhPermissionOutcome) => finish(outcome);
-      const onAbort = () => finish("pending");
-      const timer = setTimeout(() => finish("pending"), ms);
-      entry.waiters.add(onOutcome);
-      if (signal?.aborted) onAbort();
-      else signal?.addEventListener("abort", onAbort, { once: true });
-    });
+    return this.#held.wait(sessionId, requestId, ms, signal);
   }
 
   /** Drop `permission`'s held outcome so no steer repeats it: the agent learned it another way
    *  (its call hit the already-granted shortcut), or a revoke superseded it. */
   acknowledge(sessionId: string, permission: GhOptInPermission): void {
-    if (this.#undelivered.get(sessionId)?.permission === permission)
-      this.#undelivered.delete(sessionId);
+    this.#held.acknowledge(sessionId, permission);
   }
 
   /** Resolve the session's open request. False when it has none. */
   resolve(sessionId: string, outcome: GhPermissionOutcome): boolean {
-    const entry = this.#entries.get(sessionId);
-    if (!entry) return false;
-    this.#settle(sessionId, entry, outcome, true);
-    return true;
-  }
-
-  #settle(sessionId: string, entry: Entry, outcome: GhPermissionOutcome, announce: boolean): void {
-    this.#entries.delete(sessionId);
-    if (announce && entry.waiters.size === 0) {
-      const held = { permission: entry.request.permission, outcome };
-      this.#undelivered.set(sessionId, held);
-      this.#steerIfStillHeld(sessionId, held);
-    }
-    for (const w of [...entry.waiters]) w(outcome);
-    if (announce) this.#events.emit(GH_PERMISSION_REQUEST_EVENT, { id: sessionId, request: null });
-  }
-
-  /** After the grace window, steer `held` if it is still the session's undelivered outcome (not
-   *  consumed by a call, acknowledged, replaced, or dropped on archive). */
-  #steerIfStillHeld(
-    sessionId: string,
-    held: { permission: GhOptInPermission; outcome: GhPermissionOutcome },
-  ): void {
-    const steer = this.#steer;
-    if (!steer) return;
-    setTimeout(() => {
-      if (this.#undelivered.get(sessionId) !== held) return;
-      const build = held.outcome === "granted" ? ghGrantSteer : ghDenySteer;
-      void sendSteer(steer, sessionId, build(held.permission));
-    }, this.#steerDelayMs);
+    return this.#held.resolve(sessionId, outcome);
   }
 }
 
@@ -246,7 +173,7 @@ export interface GhGrantServiceDeps {
   /** Is GitHub App mode configured? */
   appModeConfigured: () => boolean;
   /** Tells the agent about a revoke; absent = no steer. */
-  steer?: GhSteer;
+  steer?: RequestSteer;
   now?: () => number;
 }
 
@@ -393,7 +320,8 @@ export class GhGrantService {
     }
     // A grant steer still held for this permission would now be wrong: drop it.
     this.deps.requests.acknowledge(sessionId, permission);
-    if (this.deps.steer) void sendSteer(this.deps.steer, sessionId, ghRevokeSteer(permission));
+    if (this.deps.steer)
+      void sendRequestSteer(TAG, this.deps.steer, sessionId, ghRevokeSteer(permission));
     return { ok: true };
   }
 
@@ -406,20 +334,26 @@ export class GhGrantService {
     }
     // Nothing granted and nothing revoked (the common archive) leaves no audit row.
     const permissions = grants.map((g) => g.permission).join(",") || "-";
-    await this.#release(sessionId, permissions, grants.length === 0);
+    // "all": the tokens of the repos shared with the session end here too.
+    await this.#release(sessionId, permissions, "all", grants.length === 0);
   }
 
-  /** Revoke the session's widened tokens at GitHub and audit the outcome (`quietIfNone`: skip
+  /** Revoke the session's own tokens (`which`) at GitHub and audit the outcome (`quietIfNone`: skip
    *  the row when there was nothing to revoke). Never throws. */
-  async #release(sessionId: string, permission: string, quietIfNone = false): Promise<void> {
-    const r = await this.deps.source.releaseSession(sessionId);
+  async #release(
+    sessionId: string,
+    permission: string,
+    which: ReleaseScope = "widened",
+    quietIfNone = false,
+  ): Promise<void> {
+    const r = await this.deps.source.releaseSession(sessionId, which);
     if (r.ok && r.revoked === 0 && quietIfNone) return;
     if (r.ok) {
       this.#log(sessionId, permission, "github-revoke", "shepherd", `${r.revoked} token(s)`);
       return;
     }
     console.warn(
-      `[sandbox] ${sessionId}: widened gh token not revoked at GitHub (expires within 1 h): ${r.failure}`,
+      `[sandbox] ${sessionId}: gh token not revoked at GitHub (expires within 1 h): ${r.failure}`,
     );
     this.#log(sessionId, permission, "github-revoke-failed", "shepherd", r.failure);
   }

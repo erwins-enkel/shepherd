@@ -5,9 +5,11 @@ import "../../app.css";
 import type { GhGrant } from "#lib/types.js";
 
 const revokeGhGrant = vi.fn().mockResolvedValue(undefined);
+const revokeSharedRepo = vi.fn().mockResolvedValue(undefined);
 vi.mock("#lib/api.js", async (orig) => ({
   ...(await orig<typeof import("#lib/api.js")>()),
   revokeGhGrant: (...a: unknown[]) => revokeGhGrant(...a),
+  revokeSharedRepo: (...a: unknown[]) => revokeSharedRepo(...a),
 }));
 
 const { ApiError } = await import("#lib/api.js");
@@ -78,6 +80,20 @@ describe("GhGrantBadge (#4119)", () => {
       .element(page.getByRole("button", { name: "Revoke workflows permission" }))
       .toBeVisible();
     await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector(".ggb-pop")).toBeNull();
+  });
+});
+
+describe("GhGrantBadge shared repos", () => {
+  it("shows the repo and Revoke takes back that repo", async () => {
+    const sharedRepoGrants = [{ repo: "erwins/lib", grantedAt: Date.now(), grantedBy: "operator" }];
+    render(GhGrantBadge, { session: { id: "s1", ghGrants: [GRANT], sharedRepoGrants } });
+    const chip = page.getByRole("button", { name: /Read access to erwins\/lib granted/ });
+    await expect.element(chip).toHaveTextContent("erwins/lib");
+    await chip.click();
+    await page.getByRole("button", { name: "Revoke access to erwins/lib" }).click();
+    expect(revokeSharedRepo).toHaveBeenCalledWith("s1", "erwins/lib");
+    expect(revokeGhGrant).not.toHaveBeenCalled();
     await expect.poll(() => document.querySelector(".ggb-pop")).toBeNull();
   });
 });

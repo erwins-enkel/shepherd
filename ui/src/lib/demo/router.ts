@@ -379,6 +379,7 @@ const ambientGetRoutes: Record<string, GetHandler> = {
   "/api/agent-reports": () => json({}),
   "/api/login-requests": () => json({}),
   "/api/gh-permission-requests": () => json({}),
+  "/api/shared-repo-requests": () => json({}),
   "/api/action-requests": () => json({}),
   // No seeded session has a PR with review feedback waiting (#4126).
   "/api/review-feedback/pending": () => json({}),

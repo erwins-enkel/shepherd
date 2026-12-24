@@ -427,6 +427,10 @@ export interface MembraneInputs {
   /** The `git` wrapper ({@link GIT_CONFIG_SHIM}), bound RO at `<MEMBRANE_TOOL_BIN>/git`. Task
    *  sessions only. Absent → no flags. */
   gitShim?: string | null;
+  /** This session's shared-repos dir (shared-repos.ts), bound RO as a directory at the same path so
+   *  a repo shared later appears live; its gitconfig is included for git, and `gh` goes through
+   *  {@link GH_SHARED_SHIM}. Task sessions in GitHub App mode only. Absent → no flags. */
+  sharedReposDir?: string | null;
 }
 
 // ── codex CLI membrane support ────────────────────────────────────────────────
@@ -683,18 +687,28 @@ export const MEMBRANE_MISE_CONFIG = "/tmp/.shepherd-mise/config.toml";
  *  ({@link gitStoreReadOnlyFlags}). Everything else goes to the real git. */
 export const GIT_CONFIG_SHIM = resolve(import.meta.dir, "..", "scripts", "git-config-shim.sh");
 
+/** `gh` wrapper for sessions with a shared-repos dir: runs the real gh (bound beside it as
+ *  `.gh-real`) with the read-only token of the shared repo a call names. */
+export const GH_SHARED_SHIM = resolve(import.meta.dir, "..", "scripts", "gh-shared-shim.sh");
+
 /** Membrane-only dir holding the resolved tools (`gh` bind, `git` wrapper, `claude`/`codex` launcher
  *  links), first on PATH. Under `/tmp` for the same mountpoint reason as {@link MEMBRANE_MISE_CONFIG}. */
 export const MEMBRANE_TOOL_BIN = "/tmp/.shepherd-bin";
 
 /** RO binds of the resolved real `gh` and the `git` wrapper into {@link MEMBRANE_TOOL_BIN}; each
  *  empty when absent. Must follow `--tmpfs /tmp`. */
-function toolBinFlags(inputs: Pick<MembraneInputs, "ghBin" | "gitShim">): string[] {
+function toolBinFlags(
+  inputs: Pick<MembraneInputs, "ghBin" | "gitShim" | "sharedReposDir">,
+): string[] {
   const bind = (src: string | null | undefined, name: string) =>
     typeof src === "string" && src.length > 0
       ? ["--ro-bind-try", src, `${MEMBRANE_TOOL_BIN}/${name}`]
       : [];
-  return [...bind(inputs.ghBin, "gh"), ...bind(inputs.gitShim, "git")];
+  const gh =
+    inputs.ghBin && inputs.sharedReposDir
+      ? [...bind(inputs.ghBin, ".gh-real"), ...bind(GH_SHARED_SHIM, "gh")]
+      : bind(inputs.ghBin, "gh");
+  return [...gh, ...bind(inputs.gitShim, "git")];
 }
 
 /** Symlinks of the resolved `codex`/`claude` launchers into {@link MEMBRANE_TOOL_BIN}, so they win
@@ -730,6 +744,7 @@ function toolBinHostBacked(inputs: MembraneInputs): boolean {
     ...(inputs.agentSupportPaths ?? []),
     ...(inputs.ingressFiles ?? []),
     inputs.secretEnvDir,
+    inputs.sharedReposDir,
   ].some(covers);
 }
 
@@ -743,6 +758,23 @@ function toolBinMountFlags(inputs: MembraneInputs): string[] {
 /** RO bind of the session's agent secret dir (#4122) at the same path; empty when absent. */
 function secretEnvDirFlags(dir: string | undefined): string[] {
   return dir ? ["--ro-bind", dir, dir] : [];
+}
+
+/** RO bind of the session's shared-repos dir at the same path; empty when absent. */
+function sharedReposFlags(dir: string | null | undefined): string[] {
+  return dir ? ["--ro-bind", dir, dir] : [];
+}
+
+/** What makes git and the gh wrapper use the bound shared-repos dir. Git's include is at command
+ *  scope: at any lower one the host's `helper =` reset would drop the per-repo helpers. */
+function sharedReposEnvFlags(dir: string | null | undefined): string[] {
+  if (!dir) return [];
+  return [
+    ...["--setenv", "SHEPHERD_SHARED_REPOS_DIR", dir],
+    ...["--setenv", "GIT_CONFIG_COUNT", "1"],
+    ...["--setenv", "GIT_CONFIG_KEY_0", "include.path"],
+    ...["--setenv", "GIT_CONFIG_VALUE_0", `${dir}/gitconfig`],
+  ];
 }
 
 /** RO bind of the derived mise config; empty when absent. Must follow `--tmpfs /tmp`. */
@@ -1314,6 +1346,7 @@ export function buildMembraneFlags(inputs: MembraneInputs, deps: PathProbeDeps =
   // ── agent-ingress spawn files (issue #3337) ──────────────────────────────
   f.push(...(inputs.ingressFiles ?? []).flatMap((p) => ["--ro-bind", p, p]));
   f.push(...secretEnvDirFlags(inputs.secretEnvDir));
+  f.push(...sharedReposFlags(inputs.sharedReposDir));
 
   // ── symlinked user skills/commands (+ codex ~/.agents/skills) ────────────
   // After the home tmpfs and every config/toolchain bind (their dests are the "already mounted"
@@ -1345,6 +1378,7 @@ export function buildMembraneFlags(inputs: MembraneInputs, deps: PathProbeDeps =
     .sort(([a], [b]) => a.localeCompare(b))) {
     f.push("--setenv", k, v);
   }
+  f.push(...sharedReposEnvFlags(inputs.sharedReposDir));
   f.push("--setenv", "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE", "1");
   f.push(
     "--die-with-parent",

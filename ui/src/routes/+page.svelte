@@ -55,6 +55,7 @@
     holdStates,
     loginRequestStates,
     ghPermissionRequestStates,
+    sharedRepoRequestStates,
     actionRequestStates,
     getOperatorAssistant,
     subagentStates,
@@ -1348,6 +1349,9 @@
       .catch(() => {});
     ghPermissionRequestStates()
       .then((m) => store.setGhPermissionRequests(m))
+      .catch(() => {});
+    sharedRepoRequestStates()
+      .then((m) => store.setSharedRepoRequests(m))
       .catch(() => {});
     actionRequestStates()
       .then((m) => store.setActionRequests(m))
@@ -3012,6 +3016,9 @@
     ghPermissionRequestStates()
       .then((m) => store.setGhPermissionRequests(m))
       .catch(() => {});
+    sharedRepoRequestStates()
+      .then((m) => store.setSharedRepoRequests(m))
+      .catch(() => {});
     actionRequestStates()
       .then((m) => store.setActionRequests(m))
       .catch(() => {});
@@ -4639,6 +4646,7 @@
             {browserRequest}
             loginRequest={store.loginRequests[selected.id]}
             ghPermissionRequest={store.ghPermissionRequests[selected.id]}
+            sharedRepoRequest={store.sharedRepoRequests[selected.id]}
             {renameRequest}
             buildQueue={store.buildQueues[selected.id] ?? null}
             onSeedBuildQueue={(q) => store.setBuildQueue(q)}
@@ -4897,6 +4905,7 @@
               {browserRequest}
               loginRequest={store.loginRequests[selected.id]}
               ghPermissionRequest={store.ghPermissionRequests[selected.id]}
+              sharedRepoRequest={store.sharedRepoRequests[selected.id]}
               {renameRequest}
               buildQueue={store.buildQueues[selected.id] ?? null}
               onSeedBuildQueue={(q) => store.setBuildQueue(q)}

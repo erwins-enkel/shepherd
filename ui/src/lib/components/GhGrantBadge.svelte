@@ -1,27 +1,36 @@
 <script lang="ts">
   import { fromAction } from "svelte/attachments";
-  import type { GhGrant, Session } from "#lib/types.js";
+  import type { Session } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
   import { statusTip } from "#lib/tooltips/statusTip.svelte.js";
   import type { TooltipExplanation } from "#lib/tooltips/content.js";
   import { anchorPopover } from "#lib/floating-anchor.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
-  import { revokeGhGrant } from "#lib/gh-grant.js";
+  import { revokeGhGrant, revokeSharedRepo, type GhGrantResult } from "#lib/gh-grant.js";
 
-  // #4119: an opt-in gh permission the operator granted this sandboxed session, beside the
-  // plan-gate chip. Hover/focus explains it (statusTip); a click opens a small non-modal
+  // Extra GitHub access the operator granted this sandboxed session, one chip each beside the
+  // plan-gate chip: an opt-in gh permission (#4119) or another repo it may read. Hover/focus explains it (statusTip); a click opens a small non-modal
   // popover with Revoke, so revoking is one deliberate step and never a hover accident.
   let {
     session,
     coach = false,
   }: {
-    session: Pick<Session, "id" | "ghGrants">;
+    session: Pick<Session, "id" | "ghGrants" | "sharedRepoGrants">;
     coach?: boolean;
   } = $props();
 
-  const grants = $derived(session.ghGrants ?? []);
+  interface Grant {
+    key: string;
+    label: string;
+    /** Names the kind of access for assistive tech. */
+    aria: string;
+    menuLabel: string;
+    revokeLabel: string;
+    tip: TooltipExplanation;
+    revoke: () => Promise<GhGrantResult>;
+  }
 
-  let openFor = $state<GhGrant["permission"] | null>(null);
+  let openFor = $state<string | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
   let btnEls = $state<Record<string, HTMLButtonElement | undefined>>({});
@@ -41,24 +50,53 @@
       minute: "2-digit",
     });
 
-  function tip(g: GhGrant): TooltipExplanation {
-    return {
-      title: m.gh_grant_tip_title({ permission: g.permission }),
-      summary: m.gh_grant_tip_summary({
-        time: when(g.grantedAt),
-        who: grantedByLabel(g.grantedBy),
-      }),
-      sections: [
-        { label: m.gh_grant_tip_allows(), text: m.gh_grant_tip_allows_body() },
-        { label: m.gh_grant_tip_revoke(), text: m.gh_grant_tip_revoke_body() },
-      ],
-      footer: [m.gh_grant_tip_click()],
-    };
-  }
+  const permissionGrants = $derived(
+    (session.ghGrants ?? []).map(({ permission, grantedAt, grantedBy }): Grant => ({
+      key: permission,
+      label: permission,
+      aria: m.gh_grant_badge_aria({ permission }),
+      menuLabel: m.gh_grant_menu_label({ permission }),
+      revokeLabel: m.gh_grant_revoke_action({ permission }),
+      tip: {
+        title: m.gh_grant_tip_title({ permission }),
+        summary: m.gh_grant_tip_summary({ time: when(grantedAt), who: grantedByLabel(grantedBy) }),
+        sections: [
+          { label: m.gh_grant_tip_allows(), text: m.gh_grant_tip_allows_body() },
+          { label: m.gh_grant_tip_revoke(), text: m.gh_grant_tip_revoke_body() },
+        ],
+        footer: [m.gh_grant_tip_click()],
+      },
+      revoke: () => revokeGhGrant(session.id, permission),
+    })),
+  );
+  const repoGrants = $derived(
+    (session.sharedRepoGrants ?? []).map(({ repo, grantedAt, grantedBy }): Grant => ({
+      key: `repo:${repo}`,
+      label: repo,
+      aria: m.shared_repo_badge_aria({ repo }),
+      menuLabel: m.shared_repo_menu_label({ repo }),
+      revokeLabel: m.shared_repo_revoke_action({ repo }),
+      tip: {
+        title: m.shared_repo_tip_title({ repo }),
+        summary: m.shared_repo_tip_summary({
+          time: when(grantedAt),
+          who: grantedByLabel(grantedBy),
+        }),
+        sections: [
+          { label: m.gh_grant_tip_allows(), text: m.shared_repo_tip_allows_body() },
+          { label: m.gh_grant_tip_revoke(), text: m.shared_repo_tip_revoke_body() },
+        ],
+        footer: [m.gh_grant_tip_click()],
+      },
+      revoke: () => revokeSharedRepo(session.id, repo),
+    })),
+  );
+  const grants = $derived([...permissionGrants, ...repoGrants]);
+  const open = $derived(grants.find((g) => g.key === openFor));
 
-  function toggle(permission: GhGrant["permission"]) {
+  function toggle(key: string) {
     error = null;
-    openFor = openFor === permission ? null : permission;
+    openFor = openFor === key ? null : key;
   }
 
   function close() {
@@ -68,10 +106,10 @@
     if (opener?.isConnected) opener.focus();
   }
 
-  async function revoke(permission: GhGrant["permission"]) {
+  async function revoke(grant: Grant) {
     busy = true;
     error = null;
-    const r = await revokeGhGrant(session.id, permission);
+    const r = await grant.revoke();
     busy = false;
     if (r.ok) close();
     else error = r.error;
@@ -79,7 +117,7 @@
 
   // The grant went away (revoked elsewhere, archive) → drop a stale popover.
   $effect(() => {
-    if (openFor && !grants.some((g) => g.permission === openFor)) openFor = null;
+    if (openFor && !open) openFor = null;
   });
 
   $effect(() => {
@@ -117,32 +155,34 @@
   });
 </script>
 
-{#each grants as g (g.permission)}
+{#each grants as g (g.key)}
   <button
-    bind:this={btnEls[g.permission]}
+    bind:this={btnEls[g.key]}
     class="gh-grant-chip"
     type="button"
-    aria-label={m.gh_grant_badge_aria({ permission: g.permission })}
+    aria-label={g.aria}
     aria-haspopup="dialog"
-    aria-expanded={openFor === g.permission}
-    aria-controls={openFor === g.permission ? popId : undefined}
-    onclick={() => toggle(g.permission)}
-    {@attach fromAction(statusTip, () => ({ text: tip(g), navigates: true }))}
-    {@attach fromAction(coachTarget, () => (coach ? "gh-workflows-grant" : ""))}
+    aria-expanded={openFor === g.key}
+    aria-controls={openFor === g.key ? popId : undefined}
+    onclick={() => toggle(g.key)}
+    {@attach fromAction(statusTip, () => ({ text: g.tip, navigates: true }))}
+    {@attach fromAction(coachTarget, () =>
+      coach && g.key === "workflows" ? "gh-workflows-grant" : "",
+    )}
   >
-    {g.permission}
+    {g.label}
   </button>
 {/each}
 
-{#if openFor}
-  {const permission = $derived(openFor)}
+{#if open}
+  {const grant = $derived(open)}
   <!-- Small anchored, non-blocking popover (no scrim per the design-system rule). -->
   <div
     bind:this={popEl}
     id={popId}
     class="ggb-pop"
     role="dialog"
-    aria-label={m.gh_grant_menu_label({ permission })}
+    aria-label={grant.menuLabel}
     popover="manual"
   >
     <button
@@ -150,9 +190,9 @@
       type="button"
       disabled={busy}
       aria-busy={busy}
-      onclick={() => revoke(permission)}
+      onclick={() => revoke(grant)}
     >
-      {m.gh_grant_revoke_action({ permission })}
+      {grant.revokeLabel}
     </button>
     {#if error}
       <p class="ggb-error" role="alert">{error}</p>
@@ -175,6 +215,9 @@
     background: transparent;
     color: var(--color-amber);
     white-space: nowrap;
+    max-width: 28ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
     cursor: pointer;
   }
   .gh-grant-chip:hover,

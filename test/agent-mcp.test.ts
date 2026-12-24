@@ -2,6 +2,8 @@
  * The agent control plane as an MCP tool surface (issue #2003): protocol handling, the
  * session-gated tool catalog, and the appliers the REST routes now share.
  */
+import { SharedRepoRequestService } from "../src/shared-repo-grant";
+import type { SharedRepoStatus } from "../src/shared-repos";
 import { describe, test, expect } from "bun:test";
 import {
   agentMcpConfigArg,
@@ -1484,6 +1486,105 @@ describe("ci_rerun", () => {
       ["runs", "abc"],
       ["rerun", 5, true],
     ]);
+  });
+});
+
+// ── gh_request_repo_access (src/shared-repo-grant.ts) ─────────────────────────
+
+describe("gh_request_repo_access", () => {
+  const ARGS = { repo: "Erwins/Lib", reason: "read the API" };
+  const shared = (statuses: SharedRepoStatus[] = []) => {
+    const h = harness({ sandboxApplied: "standard" });
+    const sharedRepoRequests = new SharedRepoRequestService({ events: new EventHub() });
+    const deps = {
+      ...h.deps,
+      ghAppModeConfigured: () => true,
+      sharedRepoRequests,
+      sharedRepoStatus: () => statuses,
+      ownGithubRepo: async () => "o/own",
+      ghPermissionWaitMs: 20,
+    };
+    const ask = async (args: Record<string, unknown> = ARGS) =>
+      toolPayload(await call(deps, h.sessionId, "gh_request_repo_access", args));
+    return { h, deps, sharedRepoRequests, ask };
+  };
+
+  test("offered with the other gh request tool, and only then", () => {
+    const { h, deps } = shared();
+    const names = (d: AgentControlDeps) => agentTools(d, h.sessionId).map((t) => t.name);
+    expect(names(deps)).toContain("gh_request_repo_access");
+    expect(names({ ...deps, ghAppModeConfigured: () => false })).not.toContain(
+      "gh_request_repo_access",
+    );
+  });
+
+  test("raises a request, reports pending, then the operator's answer with the clone URL", async () => {
+    const { h, sharedRepoRequests, ask } = shared();
+    expect((await ask()).payload).toMatchObject({ status: "pending", repo: "Erwins/Lib" });
+    const request = sharedRepoRequests.get(h.sessionId)!;
+    expect(request).toMatchObject({ repo: "Erwins/Lib", reason: "read the API" });
+    const waiting = ask();
+    await Bun.sleep(1);
+    sharedRepoRequests.resolve(h.sessionId, request.id, "granted");
+    const { payload } = await waiting;
+    expect(payload.status).toBe("granted");
+    expect(payload.next).toContain("https://github.com/Erwins/Lib.git");
+  });
+
+  test("a second repo waits for the open request", async () => {
+    const { ask } = shared();
+    await ask();
+    const second = await ask({ repo: "o/other", reason: "x" });
+    expect(second.isError).toBe(true);
+    expect(JSON.stringify(second.payload)).toContain("Erwins/Lib is still open");
+  });
+
+  test("a readable repo is granted at once; an unavailable, own or malformed one is refused", async () => {
+    const { h, sharedRepoRequests, ask } = shared([
+      { repo: "o/ready", source: "repo", status: "ready" },
+      { repo: "o/broken", source: "repo", status: "unavailable", reason: "App not installed" },
+    ]);
+    expect((await ask({ repo: "O/Ready", reason: "x" })).payload.status).toBe("granted");
+    const broken = await ask({ repo: "o/broken", reason: "x" });
+    expect(broken.isError).toBe(true);
+    expect(JSON.stringify(broken.payload)).toContain("App not installed");
+    expect((await ask({ repo: "O/Own", reason: "x" })).isError).toBe(true);
+    expect((await ask({ repo: "nope", reason: "x" })).isError).toBe(true);
+    expect((await ask({ repo: "o/x" })).isError).toBe(true);
+    expect(sharedRepoRequests.get(h.sessionId)).toBeNull();
+  });
+
+  test("a repo that became readable otherwise answers the open request", async () => {
+    const statuses: SharedRepoStatus[] = [];
+    const { h, sharedRepoRequests, ask } = shared(statuses);
+    expect((await ask()).payload.status).toBe("pending");
+    statuses.push({ repo: "erwins/lib", source: "repo", status: "ready" });
+    expect((await ask()).payload.status).toBe("granted");
+    expect(sharedRepoRequests.get(h.sessionId)).toBeNull();
+    // Nothing blocks asking for the next one.
+    expect((await ask({ repo: "o/other", reason: "x" })).payload.status).toBe("pending");
+  });
+
+  test("a held grant for a repo that is no longer shared asks the operator again", async () => {
+    const { h, sharedRepoRequests, ask } = shared();
+    await ask();
+    const { id } = sharedRepoRequests.get(h.sessionId)!;
+    sharedRepoRequests.resolve(h.sessionId, id, "granted");
+    expect((await ask()).payload.status).toBe("pending");
+    expect(sharedRepoRequests.get(h.sessionId)!.id).not.toBe(id);
+  });
+
+  test("self_status lists the shared repos, null for a trusted session", async () => {
+    const list: SharedRepoStatus[] = [{ repo: "o/ready", source: "session", status: "ready" }];
+    const { h, deps } = shared(list);
+    expect(
+      toolPayload(await call(deps, h.sessionId, "self_status", {})).payload.sharedRepos,
+    ).toEqual(list);
+    const trusted = harness({ sandboxApplied: "trusted" });
+    const payload = toolPayload(
+      await call({ ...deps, ...trusted.deps }, trusted.sessionId, "self_status", {}),
+    ).payload;
+    expect(payload.sharedRepos).toBeNull();
   });
 });
 

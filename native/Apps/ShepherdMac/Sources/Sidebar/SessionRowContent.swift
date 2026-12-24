@@ -176,6 +176,9 @@ struct SessionRowContent {
         case .loginRequest:
             if let host = params?.host, !host.isEmpty { return L.t("hold_login_request", host) }
             return L.t("hold_login_request_generic")
+        case .sharedRepoRequest:
+            if let repo = params?.repo, !repo.isEmpty { return L.t("hold_shared_repo_request", repo) }
+            return L.t("hold_shared_repo_request_generic")
         case .automergeHeld: return L.t("hold_automerge_held_generic")
         case nil: return hold.code.rawValue
         }

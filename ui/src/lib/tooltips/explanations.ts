@@ -574,6 +574,19 @@ export function egressExtraHostsExplanation(): TooltipExplanation {
   };
 }
 
+/** Repo settings › Agent › Shared repositories: what sessions get, where it applies, the risk. */
+export function sharedReposExplanation(): TooltipExplanation {
+  return {
+    title: m.tooltip_shared_repos_title(),
+    summary: m.tooltip_shared_repos_summary(),
+    sections: [
+      { label: m.tooltip_shared_repos_applies(), text: m.tooltip_shared_repos_applies_body() },
+      { label: m.tooltip_shared_repos_needs(), text: m.tooltip_shared_repos_needs_body() },
+      { label: m.tooltip_shared_repos_risk(), text: m.tooltip_shared_repos_risk_body() },
+    ],
+  };
+}
+
 /** Repo settings › Agent › Agent secrets (#4122): who gets them, where they're readable, what to
  *  store, when a change applies. */
 export function agentSecretsExplanation(): TooltipExplanation {

@@ -143,6 +143,7 @@
     BuildQueue,
     LoginRequest,
     GhPermissionRequest,
+    SharedRepoRequest,
     PendingAsk,
     PendingPlan,
   } from "#lib/types.js";
@@ -188,6 +189,7 @@
     browserRequest = null,
     loginRequest = null,
     ghPermissionRequest = null,
+    sharedRepoRequest = null,
     renameRequest = null,
     buildQueue = null,
     onSeedBuildQueue,
@@ -267,6 +269,7 @@
     loginRequest?: LoginRequest | null;
     /** This session's open gh permission request (#4119), shown as a Terminal banner. */
     ghPermissionRequest?: GhPermissionRequest | null;
+    sharedRepoRequest?: SharedRepoRequest | null;
     /** Targeted request from a card context-menu Rename action. */
     renameRequest?: { id: string; tick: number } | null;
     /** Current build queue for this session; updated live by WS queue:update events. */
@@ -3486,8 +3489,8 @@
         pulseReady
         labelOverride={planStalled ? m.unitrow_quota_plan() : null}
       />
-      {#if session.ghGrants?.length}
-        <!-- #4119: opt-in gh permissions granted to this sandboxed session; Revoke lives here. -->
+      {#if session.ghGrants?.length || session.sharedRepoGrants?.length}
+        <!-- #4119: extra GitHub access granted to this sandboxed session; Revoke lives here. -->
         <GhGrantBadge {session} coach />
       {/if}
       <!-- Harness problems the agent filed via `report_problem`; Dismiss lives here. -->
@@ -3697,6 +3700,7 @@
       sessionId={session.id}
       {loginRequest}
       {ghPermissionRequest}
+      {sharedRepoRequest}
       openBrowser={hasBrowser ? () => (tab = "browser") : null}
       {scrollToTop}
       {scrollToBottom}
@@ -3793,6 +3797,7 @@
                 sessionId={session.id}
                 {loginRequest}
                 {ghPermissionRequest}
+                {sharedRepoRequest}
                 openBrowser={hasBrowser ? () => (tab = "browser") : null}
               />
             {/snippet}

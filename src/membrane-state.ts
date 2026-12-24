@@ -35,6 +35,11 @@ function membraneStateRoot(): string {
   return shepherdRuntimeDir("membrane");
 }
 
+/** `sessionId`'s own dir under it (0700), removed at archive. */
+export function membraneStateDir(sessionId: string): string {
+  return join(membraneStateRoot(), sessionId);
+}
+
 export interface MembraneStateInputs {
   home: string;
   /** The config dir bound as the membrane's claudeDir. */
@@ -66,7 +71,7 @@ export async function prepareMembraneClaudeState(i: MembraneStateInputs): Promis
 
 /** Write one 0600 file into the session's 0700 state dir and return its path. */
 async function writeStateFile(sessionId: string, name: string, content: string): Promise<string> {
-  const dir = join(membraneStateRoot(), sessionId);
+  const dir = membraneStateDir(sessionId);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   await chmod(dir, 0o700);
   const file = join(dir, name);
@@ -173,7 +178,7 @@ export interface MembraneGhDeps {
  *  App installation tokens are now `ghs_` + base64url segments joined by `.` (~390 chars, with
  *  `-` and `.`). Token text goes into YAML verbatim, so nothing else is accepted: no whitespace,
  *  `:` or `#`, and an alphanumeric first character so it can never open a YAML indicator. */
-const GH_TOKEN_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+export const GH_TOKEN_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 /**
  * The agent token from {@link AGENT_GH_TOKEN_FILE_ENV} — a file with the github.com token task
@@ -330,7 +335,7 @@ async function operatorTokenFor(raw: string, deps: MembraneGhDeps): Promise<stri
 
 /** The per-spawn gh hosts file of `sessionId`'s spawn `key` ({@link prepareMembraneGhHosts}). */
 export function membraneGhHostsPath(sessionId: string, key = "session"): string {
-  return join(membraneStateRoot(), sessionId, `${key}.gh-hosts.yml`);
+  return join(membraneStateDir(sessionId), `${key}.gh-hosts.yml`);
 }
 
 /** The per-spawn 0600 github.com `hosts.yml`, keeping the host file's user/protocol; `token`
@@ -378,6 +383,9 @@ export interface GhHostsRefresherDeps {
   agentGhAppToken?: AgentGhAppTokenFn;
   /** The opt-in permissions currently granted to `sessionId` (#4119); default none. */
   grants?: (sessionId: string) => readonly GhOptInPermission[];
+  /** Keeps the tokens of the repos shared with the session current (shared-repos.ts), on every
+   *  refresh; absent = none. */
+  sharedRepos?: { sync: (t: { sessionId: string; repoPath: string }) => Promise<void> };
   /** default `Date.now`. */
   now?: () => number;
   /** Is GitHub App mode configured? default `agentGhAppConfigured(process.env)`. */
@@ -467,7 +475,7 @@ async function fetchRefresh(
 
 /** After a failed refresh, may the file keep its token? Only through a transient failure, and
  *  only while the token this loop vouched for has more than the safety margin left. */
-function keepTokenThroughFailure(
+export function keepTokenThroughFailure(
   configUnusable: boolean,
   expiresAt: number | null,
   now: number,
@@ -563,6 +571,11 @@ export class GhHostsRefresher {
   }
 
   private async refreshOnce(loop: GhHostsRefreshLoop): Promise<void> {
+    // Independent of each other: neither one's failure holds up the other.
+    await Promise.all([this.refreshOwn(loop), this.deps.sharedRepos?.sync(loop.target)]);
+  }
+
+  private async refreshOwn(loop: GhHostsRefreshLoop): Promise<void> {
     const { sessionId, home } = loop.target;
     const result = await this.fetchFor(loop);
     // Without the host file the refreshed one just omits user/protocol.
@@ -731,7 +744,7 @@ function withTrust(raw: string, cwd: string): string {
  * be single-file bound; lives with the session's membrane state, removed at archive.
  */
 export function previewLogFile(sessionId: string): string {
-  const dir = join(membraneStateRoot(), sessionId);
+  const dir = membraneStateDir(sessionId);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, "preview-start.log");
   closeSync(openSync(file, "a", 0o600));
@@ -741,7 +754,7 @@ export function previewLogFile(sessionId: string): string {
 /** Best-effort removal of one session's copies (session teardown). */
 export function removeMembraneState(sessionId: string): void {
   try {
-    rmSync(join(membraneStateRoot(), sessionId), { recursive: true, force: true });
+    rmSync(membraneStateDir(sessionId), { recursive: true, force: true });
   } catch {
     // best-effort: teardown; a leftover copy must not fail session teardown
   }

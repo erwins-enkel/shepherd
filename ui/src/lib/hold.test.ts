@@ -21,6 +21,7 @@ const EXPECTED: Record<HoldCode, boolean> = {
   "automerge-held": true,
   "login-request": true,
   "gh-permission-request": true,
+  "shared-repo-request": true,
   "misrouted-target": true,
   // Failure / advisory / autonomous / auto-resuming / handed-off / green-complete → no wash.
   "blocked-stall": false,
@@ -49,7 +50,7 @@ describe("holdAwaitsOperator", () => {
     });
   }
 
-  it("washes exactly the thirteen agent-awaits-operator holds", () => {
+  it("washes exactly the fourteen agent-awaits-operator holds", () => {
     const wash = Object.entries(EXPECTED)
       .filter(([, v]) => v)
       .map(([k]) => k)
@@ -69,6 +70,7 @@ describe("holdAwaitsOperator", () => {
         "misrouted-target",
         "plan-question",
         "plan-rework",
+        "shared-repo-request",
       ].sort(),
     );
   });
@@ -86,6 +88,16 @@ describe("holdLine gh-permission-request (#4119)", () => {
     expect(line).toBe(m.hold_gh_permission_request({ permission: "workflows" }));
     expect(line).toContain("workflows");
     expect(holdLine({ code: "gh-permission-request" })).toBe(line);
+  });
+});
+
+describe("holdLine shared-repo-request", () => {
+  it("names the repo when known", () => {
+    const code = "shared-repo-request" as const;
+    expect(holdLine({ code, params: { repo: "o/lib" } })).toBe(
+      m.hold_shared_repo_request({ repo: "o/lib" }),
+    );
+    expect(holdLine({ code })).toBe(m.hold_shared_repo_request_generic());
   });
 });
 
@@ -108,6 +120,7 @@ describe("holdIsOperatorRequest", () => {
   it("is true only for the in-tool-call operator requests", () => {
     expect(holdIsOperatorRequest({ code: "login-request" })).toBe(true);
     expect(holdIsOperatorRequest({ code: "gh-permission-request" })).toBe(true);
+    expect(holdIsOperatorRequest({ code: "shared-repo-request" })).toBe(true);
     for (const code of ["blocked-menu", "ci-red", "plan-rework"] as const)
       expect(holdIsOperatorRequest({ code }), code).toBe(false);
   });

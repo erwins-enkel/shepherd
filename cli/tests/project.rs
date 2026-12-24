@@ -303,7 +303,9 @@ async fn remote_without_owner_is_a_private_personal_repo() {
 
 #[tokio::test]
 async fn flag_rules_refuse_before_sending() {
-    let s = MockServer::start().await;
+    // Not `MockServer::start()`: that reuses servers across tests, and another test's leftover
+    // version check could still arrive on it.
+    let s = MockServer::builder().start().await;
     for args in [
         &["demo", "--owner", "acme"][..],
         &["demo", "--public"],

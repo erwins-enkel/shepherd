@@ -36,6 +36,7 @@ const MOTION_WAKE_EVENTS: ReadonlySet<string> = new Set([
   "session:working-blocked",
   "session:login-request",
   "session:gh-permission-request",
+  "session:shared-repo-request",
   "session:git",
 ]);
 

@@ -38,6 +38,7 @@ import type {
   HoldReason,
   LoginRequest,
   GhPermissionRequest,
+  SharedRepoRequest,
   ActionRequest,
   OperatorAssistantState,
   OperatorAssistantUnavailableReason,
@@ -214,6 +215,8 @@ export class HerdStore {
   loginRequests = $state<Record<string, LoginRequest>>({});
   /** Open gh permission requests of sandboxed sessions (#4119), keyed by session id. */
   ghPermissionRequests = $state<Record<string, GhPermissionRequest>>({});
+  /** sessionId -> its open request to read another GitHub repo. Live via `session:shared-repo-request`. */
+  sharedRepoRequests = $state<Record<string, SharedRepoRequest>>({});
   /** The assistant's open Action Requests (audit F08), keyed by session id. */
   actionRequests = $state<Record<string, ActionRequest>>({});
   /** Live per-session preview-listener port (sessionId → port), pushed by the
@@ -399,6 +402,10 @@ export class HerdStore {
   /** Seed (or replace) the open gh permission requests after the bootstrap GET (#4119). */
   setGhPermissionRequests(map: Record<string, GhPermissionRequest>): void {
     this.ghPermissionRequests = map;
+  }
+  /** Seed (or replace) the open shared-repo requests after the bootstrap GET. */
+  setSharedRepoRequests(map: Record<string, SharedRepoRequest>): void {
+    this.sharedRepoRequests = map;
   }
   /** Seed (or replace) the loaded-plugins list after the bootstrap GET /api/plugins. */
   setPlugins(list: PluginInfo[]): void {
@@ -770,6 +777,7 @@ export class HerdStore {
         this.holds = dropKey(this.holds, ev.data.id);
         this.loginRequests = dropKey(this.loginRequests, ev.data.id);
         this.ghPermissionRequests = dropKey(this.ghPermissionRequests, ev.data.id);
+        this.sharedRepoRequests = dropKey(this.sharedRepoRequests, ev.data.id);
         this.actionRequests = dropKey(this.actionRequests, ev.data.id);
         this.preview = dropKey(this.preview, ev.data.id);
         this.previewServe = dropKey(this.previewServe, ev.data.id);
@@ -1080,12 +1088,20 @@ export class HerdStore {
     }
   }
 
-  /** Per-session access patches — gh grants (#4119) and the on-demand Postgres flag (#4240). Split
+  /** Per-session access — gh grants (#4119), shared repos and the on-demand Postgres flag (#4240). Split
    *  from applySessionCardEvent to keep each switch under the complexity gate. */
   private applySessionAccessEvent(ev: WsEvent): boolean {
     switch (ev.event) {
       case "session:gh-grants":
         this.patchSession(ev.data.id, { ghGrants: ev.data.ghGrants });
+        return true;
+      case "session:shared-repo-grants":
+        this.patchSession(ev.data.id, { sharedRepoGrants: ev.data.sharedRepoGrants });
+        return true;
+      case "session:shared-repo-request":
+        this.sharedRepoRequests = ev.data.request
+          ? setKey(this.sharedRepoRequests, ev.data.id, ev.data.request)
+          : dropKey(this.sharedRepoRequests, ev.data.id);
         return true;
       case "session:postgres":
         this.patchSession(ev.data.id, { postgresDb: ev.data.postgresDb });

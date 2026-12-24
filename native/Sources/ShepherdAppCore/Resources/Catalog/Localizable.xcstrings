@@ -16857,6 +16857,41 @@
         }
       }
     },
+    "hold_shared_repo_request": {
+      "comment": "%1$@ = repo",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bittet um Lesezugriff auf das GitHub-Repository %1$@ — erteilen oder ablehnen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asks to read the GitHub repository %1$@ — grant or deny."
+          }
+        }
+      }
+    },
+    "hold_shared_repo_request_generic": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bittet um Lesezugriff auf ein weiteres GitHub-Repository — erteilen oder ablehnen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asks to read another GitHub repository — grant or deny."
+          }
+        }
+      }
+    },
     "hold_stalled": {
       "extractionState": "manual",
       "localizations": {

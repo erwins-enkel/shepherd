@@ -18,7 +18,9 @@ function fixture(branch?: string) {
 
 test("rules parser accepts partial objects, ignores local and retired keys, rejects malformed values", () => {
   expect(
-    parseRepoRules('{"criticEnabled":false,"sandboxProfile":"trusted","learningsEnabled":true}'),
+    parseRepoRules(
+      '{"criticEnabled":false,"sandboxProfile":"trusted","learningsEnabled":true,"sharedRepos":["o/a"]}',
+    ),
   ).toEqual({ criticEnabled: false });
   expect(parseRepoRules("{}")).toEqual({});
   expect(parseRepoRules('{"defaultModel":"inherit","defaultEffort":"inherit"}')).toEqual({

@@ -9,14 +9,16 @@
  * repo, reused until {@link TOKEN_REFRESH_MARGIN_MS} before expiry). A session the operator granted
  * an opt-in permission ({@link GH_OPT_IN_PERMISSIONS}, #4119) gets a WIDENED token, cached per
  * session — never shared with another session or a default caller — and revoked at GitHub by
- * {@link GithubAppTokenMinter.releaseSession} once the grant ends. Every failure throws; the
+ * {@link GithubAppTokenMinter.releaseSession} once the grant ends. A repo shared with the session
+ * (src/shared-repos.ts) gets its own read-only token ({@link SHARED_REPO_PERMISSIONS}), also cached
+ * and revoked per session: one installation token can't span accounts. Every failure throws; the
  * callers (`prepareMembraneGhHosts`, `GhHostsRefresher`) then give the membrane NO token, never a
  * fallback.
  */
 
 import { createPrivateKey, sign, type KeyObject } from "node:crypto";
 import { OwnerOnlyFileError, readOwnerOnlyFile } from "./owner-only-file";
-import { remoteUrl } from "./forge";
+import { execGit } from "./safe-git";
 import { parseGithubSlug, parseRemote, type GithubRepo } from "./forge/remote";
 import {
   AGENT_GH_APP_ID_ENV,
@@ -51,6 +53,18 @@ export const AGENT_GH_APP_PERMISSIONS = {
   actions: "read",
 } as const;
 
+/** What a session may do in a repo shared with it: read code, issues and PRs. Never a write. */
+const SHARED_REPO_PERMISSIONS = {
+  contents: "read",
+  pull_requests: "read",
+  issues: "read",
+  metadata: "read",
+} as const;
+
+/** Which of a session's own tokens {@link GithubAppTokenMinter.releaseSession} ends: every one, the
+ *  widened ones (#4119), or those of one shared repo. */
+export type ReleaseScope = "all" | "widened" | { shared: GithubRepo };
+
 /** A widened mint (#4119): the opt-in permissions to add, and the session the token belongs to. */
 export interface AgentGhAppTokenOptions {
   extra?: readonly GhOptInPermission[];
@@ -58,7 +72,7 @@ export interface AgentGhAppTokenOptions {
   sessionId?: string;
 }
 
-/** {@link GithubAppTokenMinter.releaseSession}'s outcome: how many widened tokens GitHub revoked,
+/** {@link GithubAppTokenMinter.releaseSession}'s outcome: how many tokens GitHub revoked,
  *  or why one could not be (it then stays valid until it expires, ≤ 1 h). */
 export type ReleaseSessionResult = { ok: true; revoked: number } | { ok: false; failure: string };
 
@@ -94,8 +108,13 @@ const CONFIG_STATUSES = new Set([401, 404, 422]);
  * github.com. `origin` is the clone's push target — in fork mode the fork, not the upstream the
  * forge reads issues/PRs from — because pushing is what the agent's token must always allow.
  */
-export function githubOriginRepo(repoPath: string): GithubRepo | null {
-  const url = remoteUrl(repoPath, "origin");
+export async function githubOriginRepo(repoPath: string): Promise<GithubRepo | null> {
+  const url = await execGit(["-C", repoPath, "remote", "get-url", "origin"], {
+    timeout: 10_000,
+  }).then(
+    (r) => r.stdout.trim(),
+    () => null, // no origin, or not a repo
+  );
   const parsed = url ? parseRemote(url) : null;
   if (parsed?.host.toLowerCase() !== "github.com") return null;
   return parseGithubSlug(parsed.slug);
@@ -193,21 +212,35 @@ function parseMinted(json: unknown): AgentGhAppToken | null {
   return { token: body.token, expiresAt };
 }
 
+/** GitHub names are case-insensitive: one key per repo. */
+const repoKeyOf = (repo: GithubRepo) => `${repo.owner}/${repo.name}`.toLowerCase();
+
+/** What one mint asks for. `prefix` keeps its cache entries apart from every other scope's;
+ *  `owner` marks a session's own token, remembered for revocation. */
+interface MintScope {
+  prefix: string;
+  permissions: Record<string, string>;
+  owner?: { sessionId: string; purpose: string };
+}
+
+const WIDENED = "widened";
+const sharedPurpose = (repo: GithubRepo) => `shared:${repoKeyOf(repo)}`;
+
 /**
  * Mints repo-scoped installation tokens for one App, caching installation IDs per owner/repo and
  * default-set tokens per installation + repo. A widened token (opt-in permissions) is cached per
- * session + repo + permission set instead, and every widened token a session got is remembered
- * until {@link releaseSession} revokes it. Every failure throws with a reason that holds no secret —
+ * session + repo + permission set instead, a shared repo's read-only token per session + repo, and
+ * every such token a session got is remembered until {@link releaseSession} revokes it. Every failure throws with a reason that holds no secret —
  * a {@link GithubAppConfigError} when the App config itself is unusable.
  */
 export class GithubAppTokenMinter {
   private readonly installations = new Map<string, number>();
   private readonly tokens = new Map<string, AgentGhAppToken>();
   private readonly inflight = new Map<string, Promise<AgentGhAppToken>>();
-  /** Every widened token minted per session (cache keys + tokens), for {@link releaseSession}. */
+  /** Every token minted for one session alone, with its cache key, for {@link releaseSession}. */
   private readonly sessionTokens = new Map<
     string,
-    { keys: Set<string>; minted: AgentGhAppToken[] }
+    { key: string; purpose: string; token: AgentGhAppToken }[]
   >();
 
   /** The App's bot user id once resolved; the in-flight lookup while one runs. */
@@ -264,52 +297,96 @@ export class GithubAppTokenMinter {
 
   async token(repo: GithubRepo, opts: AgentGhAppTokenOptions = {}): Promise<AgentGhAppToken> {
     const extra = normalizeExtra(opts.extra);
-    if (extra.length > 0 && !opts.sessionId) {
+    if (extra.length === 0)
+      return this.scoped(repo, { prefix: "", permissions: AGENT_GH_APP_PERMISSIONS });
+    if (!opts.sessionId) {
       throw new Error("a widened GitHub App token needs the session it belongs to");
     }
-    let key: KeyObject;
+    return this.scoped(repo, {
+      // A widened token is its session's own: never served to another session or a default caller.
+      prefix: `s:${opts.sessionId}|${extra.join(",")}|`,
+      permissions: {
+        ...AGENT_GH_APP_PERMISSIONS,
+        ...Object.fromEntries(extra.map((p) => [p, GH_OPT_IN_PERMISSIONS[p]])),
+      },
+      owner: { sessionId: opts.sessionId, purpose: WIDENED },
+    });
+  }
+
+  /** `sessionId`'s own read-only token for `repo`, a repo shared with it. */
+  sharedToken(repo: GithubRepo, sessionId: string): Promise<AgentGhAppToken> {
+    return this.scoped(repo, {
+      prefix: `ro:${sessionId}|`,
+      permissions: SHARED_REPO_PERMISSIONS,
+      owner: { sessionId, purpose: sharedPurpose(repo) },
+    });
+  }
+
+  /** Can the App reach `repo` at all? Resolves when it can; throws like {@link token}. */
+  async checkRepo(repo: GithubRepo): Promise<void> {
+    const jwt = githubAppJwt(this.deps.appId, await this.key(), (this.deps.now ?? Date.now)());
+    const signal = AbortSignal.timeout(this.deps.timeoutMs ?? API_TIMEOUT_MS);
+    await this.lookupInstallation(repo, repoKeyOf(repo), jwt, signal);
+  }
+
+  /** The App key; any failure to load it is a {@link GithubAppConfigError}. */
+  private async key(): Promise<KeyObject> {
     try {
-      key = await this.deps.loadKey();
+      return await this.deps.loadKey();
     } catch (err) {
       if (err instanceof GithubAppConfigError) throw err;
       throw new GithubAppConfigError(err instanceof Error ? err.message : String(err), {
         cause: err,
       });
     }
+  }
+
+  private async scoped(repo: GithubRepo, scope: MintScope): Promise<AgentGhAppToken> {
+    const key = await this.key();
     const now = (this.deps.now ?? Date.now)();
-    const repoKey = `${repo.owner}/${repo.name}`.toLowerCase(); // GitHub names are case-insensitive
-    // A widened token is its session's own: never served to another session or a default caller.
-    const scope = extra.length > 0 ? `s:${opts.sessionId}|${extra.join(",")}|` : "";
+    const repoKey = repoKeyOf(repo);
     const installation = this.installations.get(repoKey);
     const hit =
       installation === undefined
         ? undefined
-        : this.tokens.get(`${scope}${installation}/${repo.name.toLowerCase()}`);
+        : this.tokens.get(`${scope.prefix}${installation}/${repo.name.toLowerCase()}`);
     if (hit && hit.expiresAt - now > TOKEN_REFRESH_MARGIN_MS) return hit;
     // Concurrent callers for one repo + scope (a drain burst, the boot-time refresh) share one mint.
-    const flightKey = `${scope}${repoKey}`;
+    const flightKey = `${scope.prefix}${repoKey}`;
     const pending = this.inflight.get(flightKey);
     if (pending) return pending;
-    const minting = this.mint(repo, repoKey, key, now, extra, opts.sessionId).finally(() =>
+    const minting = this.mint(repo, repoKey, key, now, scope).finally(() =>
       this.inflight.delete(flightKey),
     );
     this.inflight.set(flightKey, minting);
     return minting;
   }
 
+  /** Forget `sessionId`'s own tokens (`which`), here and in the cache; returns them. */
+  private dropSessionTokens(sessionId: string, which: ReleaseScope) {
+    const purpose =
+      which === "all" ? null : which === "widened" ? WIDENED : sharedPurpose(which.shared);
+    const all = this.sessionTokens.get(sessionId) ?? [];
+    const ended = all.filter((t) => purpose === null || t.purpose === purpose);
+    const kept = all.filter((t) => !ended.includes(t));
+    if (kept.length > 0) this.sessionTokens.set(sessionId, kept);
+    else this.sessionTokens.delete(sessionId);
+    for (const t of ended) this.tokens.delete(t.key);
+    return ended.map((t) => t.token);
+  }
+
   /**
-   * End `sessionId`'s widened tokens: evict them from the cache and revoke each still-unexpired one
-   * at GitHub (`DELETE /installation/token`, authenticated with that token). Call it only after the
-   * session's membrane file holds a default token again. Never throws; a failure means the token
-   * stays valid until it expires (≤ 1 h).
+   * End `sessionId`'s own tokens (`which`, default all): evict them from the cache and revoke each
+   * still-unexpired one at GitHub (`DELETE /installation/token`, authenticated with that token).
+   * Call it only after the session's membrane files no longer hold them. Never throws; a failure
+   * means the token stays valid until it expires (≤ 1 h).
    */
-  async releaseSession(sessionId: string): Promise<ReleaseSessionResult> {
-    const entry = this.sessionTokens.get(sessionId);
-    this.sessionTokens.delete(sessionId);
-    if (!entry) return { ok: true, revoked: 0 };
-    for (const k of entry.keys) this.tokens.delete(k);
+  async releaseSession(
+    sessionId: string,
+    which: ReleaseScope = "all",
+  ): Promise<ReleaseSessionResult> {
     const now = (this.deps.now ?? Date.now)();
-    const live = entry.minted.filter((t) => t.expiresAt > now);
+    const live = this.dropSessionTokens(sessionId, which).filter((t) => t.expiresAt > now);
     const failures: string[] = [];
     for (const t of live) {
       const signal = AbortSignal.timeout(this.deps.timeoutMs ?? API_TIMEOUT_MS);
@@ -333,8 +410,7 @@ export class GithubAppTokenMinter {
     repoKey: string,
     key: KeyObject,
     now: number,
-    extra: GhOptInPermission[],
-    sessionId: string | undefined,
+    scope: MintScope,
   ): Promise<AgentGhAppToken> {
     const jwt = githubAppJwt(this.deps.appId, key, now);
     const signal = AbortSignal.timeout(this.deps.timeoutMs ?? API_TIMEOUT_MS);
@@ -347,13 +423,7 @@ export class GithubAppTokenMinter {
       signal,
       "token mint",
       {
-        body: {
-          repositories: [repo.name],
-          permissions: {
-            ...AGENT_GH_APP_PERMISSIONS,
-            ...Object.fromEntries(extra.map((p) => [p, GH_OPT_IN_PERMISSIONS[p]])),
-          },
-        },
+        body: { repositories: [repo.name], permissions: scope.permissions },
       },
     );
     const slug = `${repo.owner}/${repo.name}`;
@@ -364,14 +434,12 @@ export class GithubAppTokenMinter {
     }
     const minted = parseMinted(r.json);
     if (!minted) throw new Error(`GitHub App token mint for ${slug}: malformed response`);
-    const scope = extra.length > 0 ? `s:${sessionId}|${extra.join(",")}|` : "";
-    const cacheKey = `${scope}${installation}/${repo.name.toLowerCase()}`;
+    const cacheKey = `${scope.prefix}${installation}/${repo.name.toLowerCase()}`;
     this.tokens.set(cacheKey, minted);
-    if (sessionId !== undefined && extra.length > 0) {
-      const entry = this.sessionTokens.get(sessionId) ?? { keys: new Set(), minted: [] };
-      entry.keys.add(cacheKey);
-      entry.minted = [...entry.minted.filter((t) => t.expiresAt > now), minted];
-      this.sessionTokens.set(sessionId, entry);
+    if (scope.owner) {
+      const { sessionId, purpose } = scope.owner;
+      const live = (this.sessionTokens.get(sessionId) ?? []).filter((t) => t.token.expiresAt > now);
+      this.sessionTokens.set(sessionId, [...live, { key: cacheKey, purpose, token: minted }]);
     }
     return minted;
   }
@@ -445,16 +513,21 @@ export interface AgentGhAppDeps {
   /** default {@link loadGithubAppKey}. */
   loadKey?: (path: string) => Promise<KeyObject>;
   /** default {@link githubOriginRepo}. */
-  githubRepo?: (repoPath: string) => GithubRepo | null;
+  githubRepo?: (repoPath: string) => GithubRepo | null | Promise<GithubRepo | null>;
 }
 
 /** An App-mode token source ({@link makeAgentGhAppToken}): mint for a repo (optionally widened
- *  for one session), and revoke a session's widened tokens. */
+ *  for one session) or for a repo shared with a session, and revoke a session's own tokens. */
 export type AgentGhAppTokenSource = ((
   repoPath: string,
   opts?: AgentGhAppTokenOptions,
 ) => Promise<AgentGhAppToken | null>) & {
-  releaseSession: (sessionId: string) => Promise<ReleaseSessionResult>;
+  releaseSession: (sessionId: string, which?: ReleaseScope) => Promise<ReleaseSessionResult>;
+  /** `sessionId`'s read-only token for a repo shared with it; null when App mode is off. */
+  sharedToken: (repo: GithubRepo, sessionId: string) => Promise<AgentGhAppToken | null>;
+  /** Throws (a {@link GithubAppConfigError} when definite) if the App can't reach `repo`; a no-op
+   *  when App mode is off. */
+  checkRepo: (repo: GithubRepo) => Promise<void>;
   /** The configured App's bot user id (#4305), or null when App mode is off, misconfigured, or the
    *  lookup failed (then retried after {@link BOT_ID_RETRY_MS}). Never throws. */
   botUserId: () => Promise<number | null>;
@@ -469,7 +542,7 @@ export type AgentGhAppTokenSource = ((
  */
 export function makeAgentGhAppToken(deps: AgentGhAppDeps = {}): AgentGhAppTokenSource {
   let current: { appId: string; keyFile: string; minter: GithubAppTokenMinter } | null = null;
-  /** Minters an App-config change replaced: their widened tokens are still revocable (a revoke
+  /** Minters an App-config change replaced: their session tokens are still revocable (a revoke
    *  authenticates with the token itself, not the App key). */
   const retired: GithubAppTokenMinter[] = [];
   /** The minter for the configured App (replacing it on a config change); null when App mode is
@@ -505,7 +578,7 @@ export function makeAgentGhAppToken(deps: AgentGhAppDeps = {}): AgentGhAppTokenS
   const source = async (repoPath: string, opts?: AgentGhAppTokenOptions) => {
     const minter = minterFor(deps.env ?? process.env);
     if (!minter) return null;
-    const repo = (deps.githubRepo ?? githubOriginRepo)(repoPath);
+    const repo = await (deps.githubRepo ?? githubOriginRepo)(repoPath);
     if (!repo) {
       throw new GithubAppConfigError(
         `${repoPath} has no github.com origin remote (GitHub App mode)`,
@@ -516,9 +589,17 @@ export function makeAgentGhAppToken(deps: AgentGhAppDeps = {}): AgentGhAppTokenS
   /** A failed bot-id lookup: which minter, and when to ask again. */
   let botIdFailure: { minter: GithubAppTokenMinter; retryAt: number } | null = null;
   return Object.assign(source, {
-    releaseSession: async (sessionId: string): Promise<ReleaseSessionResult> => {
+    sharedToken: async (repo: GithubRepo, sessionId: string) =>
+      (await minterFor(deps.env ?? process.env)?.sharedToken(repo, sessionId)) ?? null,
+    checkRepo: async (repo: GithubRepo) => {
+      await minterFor(deps.env ?? process.env)?.checkRepo(repo);
+    },
+    releaseSession: async (
+      sessionId: string,
+      which?: ReleaseScope,
+    ): Promise<ReleaseSessionResult> => {
       const minters = [...retired, ...(current ? [current.minter] : [])];
-      const results = await Promise.all(minters.map((m) => m.releaseSession(sessionId)));
+      const results = await Promise.all(minters.map((m) => m.releaseSession(sessionId, which)));
       const failures = results.flatMap((r) => (r.ok ? [] : [r.failure]));
       if (failures.length > 0) return { ok: false, failure: failures.join("; ") };
       return { ok: true, revoked: results.reduce((n, r) => n + (r.ok ? r.revoked : 0), 0) };

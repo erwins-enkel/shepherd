@@ -133,6 +133,7 @@ import type {
   HoldReason,
   LoginRequest,
   GhPermissionRequest,
+  SharedRepoRequest,
   GhOptInPermission,
   ActionRequest,
   OperatorAssistantState,
@@ -2622,6 +2623,36 @@ export async function revokeGhGrant(
   if (!r.ok) throw await failed(r, "gh grant revoke");
 }
 
+/** Snapshot of the open shared-repo requests keyed by session id (client bootstrap). */
+export async function sharedRepoRequestStates(): Promise<Record<string, SharedRepoRequest>> {
+  const r = await fetch("/api/shared-repo-requests");
+  if (!r.ok) throw await failed(r, "shared repo requests");
+  return r.json();
+}
+
+/** Answer shared-repo request `requestId`. A grant the server can't apply, or a request no longer
+ *  open (`stale-request`), throws an {@link ApiError} with the server's `code`. */
+export async function resolveSharedRepoRequest(
+  sessionId: string,
+  answer: { requestId: string; outcome: "granted" | "denied"; remember?: boolean },
+): Promise<void> {
+  const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/shared-repo-request`, {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(answer),
+  });
+  if (!r.ok) throw await failed(r, "shared repo request");
+}
+
+/** Take back a repo shared with a session; its token is revoked at GitHub. */
+export async function revokeSharedRepo(sessionId: string, repo: string): Promise<void> {
+  const r = await fetch(
+    `/api/sessions/${encodeURIComponent(sessionId)}/shared-repo-grants?repo=${encodeURIComponent(repo)}`,
+    { method: "DELETE" },
+  );
+  if (!r.ok) throw await failed(r, "shared repo revoke");
+}
+
 /** Snapshot of the assistant's open Action Requests keyed by session id (client bootstrap). */
 export async function actionRequestStates(): Promise<Record<string, ActionRequest>> {
   const r = await fetch("/api/action-requests");
@@ -3849,6 +3880,7 @@ export type RepoConfigPatch = Partial<
     | "defaultEffort"
     | "defaultExecutionEffort"
     | "egressExtraHosts"
+    | "sharedRepos"
     | "egressIncludeStandard"
     | "maxAuto"
     | "autoLabel"

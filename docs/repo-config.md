@@ -22,11 +22,11 @@ select its persistent instance ID in the UI; do not put a hostname or a credenti
 
 ## The three settings layers
 
-| Layer                                | Stored in                                     | Effect                                                                      |
-| ------------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------- |
-| Repository rules — for all machines  | `.shepherd/config.json` on the default branch | Shared critic, autopilot, merge, backlog and other rule values              |
-| Lead machine (Leitrechner)           | `leitrechner` in the same file                | Chooses the one machine allowed to start new backlog and all-PR critic work |
-| Machine settings — only this machine | Each machine's local database                 | Limits, sandbox, browser/network permissions and other local values         |
+| Layer                                | Stored in                                     | Effect                                                                                   |
+| ------------------------------------ | --------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Repository rules — for all machines  | `.shepherd/config.json` on the default branch | Shared critic, autopilot, merge, backlog and other rule values                           |
+| Lead machine (Leitrechner)           | `leitrechner` in the same file                | Chooses the one machine allowed to start new backlog and all-PR critic work              |
+| Machine settings — only this machine | Each machine's local database                 | Limits, sandbox, browser/network permissions, shared repositories and other local values |
 
 The lead-machine selection does not move sessions or synchronize machine settings.
 Global settings remain local too. Existing sessions use the repository rules on the

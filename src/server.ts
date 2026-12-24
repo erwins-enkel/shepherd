@@ -119,6 +119,8 @@ import {
   runQuestionAnswer,
 } from "./question-answer";
 import { RepoConfigService } from "./repo-config-service";
+import { GithubAppConfigError, githubOriginRepo } from "./agent-gh-app";
+import { normalizeSharedRepo, sameRepo, sharedRepoSlug } from "./shared-repos";
 import {
   isLeitrechner,
   isRepoRuleKey,
@@ -197,6 +199,7 @@ import {
   parseEpicLanding,
   type EpicRunPatch,
   validateEgressExtraHosts,
+  validateSharedRepos,
   validateEgressMutedHosts,
   validateEgressStandardHosts,
   validateBrowserAllowedHosts,
@@ -1067,6 +1070,26 @@ export interface AppDeps {
   >;
   /** Opt-in gh grants (#4119); absent → the grant/revoke routes answer 503. */
   ghGrants?: Pick<import("./gh-grant").GhGrantService, "grant" | "revoke">;
+  /** Shared-repo requests; absent → `gh_request_repo_access` answers "unavailable". */
+  sharedRepoRequests?: Pick<
+    import("./shared-repo-grant").SharedRepoRequestService,
+    | "settleReady"
+    | "dropGranted"
+    | "request"
+    | "wait"
+    | "acknowledge"
+    | "resolve"
+    | "snapshot"
+    | "get"
+  >;
+  /** Shared-repo grants; absent → the answer/revoke routes answer 503. */
+  sharedRepoGrants?: Pick<import("./shared-repo-grant").SharedRepoGrantService, "grant" | "revoke">;
+  /** What a session may read beyond its own repo, and whether each token is in place. */
+  sharedRepoStatus?: import("./shared-repos").SharedRepoSync["status"];
+  /** Throws when the GitHub App can't reach `owner/name`; absent ⇒ unchecked. */
+  checkSharedRepo?: (repo: string) => Promise<void>;
+  /** Bring a repo's live sessions in line with its changed shared repos. */
+  resyncSharedRepos?: (repoPath: string) => Promise<void>;
   /** Per-repo agent secrets (#4122); absent → the repo-secrets routes answer 503. */
   agentSecrets?: AgentSecretStore;
   /** Operator approvals for the assistant's `ask` actions (audit F08); absent ⇒ those refuse. */
@@ -4269,6 +4292,7 @@ type RepoCfgBody = {
   defaultEffort?: unknown;
   defaultExecutionEffort?: unknown;
   egressExtraHosts?: unknown;
+  sharedRepos?: unknown;
   egressIncludeStandard?: unknown;
   browserAllowedHosts?: unknown;
   pluginAllowlist?: unknown;
@@ -4315,6 +4339,7 @@ type RepoCfgScalars = {
   defaultEffort?: string;
   defaultExecutionEffort?: string;
   egressExtraHosts?: string[];
+  sharedRepos?: string[];
   egressIncludeStandard?: EgressIncludeStandard;
   browserAllowedHosts?: string[];
   pluginAllowlist?: string[] | null;
@@ -4335,6 +4360,11 @@ type RepoCfgScalars = {
  *  return the validated host array, or a { error } object the loop turns into a 400. */
 function parseRepoEgressExtraHosts(v: unknown): unknown {
   const r = validateEgressExtraHosts(v);
+  return r.ok ? r.value : { error: r.error };
+}
+
+function parseRepoSharedRepos(v: unknown): unknown {
+  const r = validateSharedRepos(v);
   return r.ok ? r.value : { error: r.error };
 }
 
@@ -4408,6 +4438,7 @@ const REPO_CFG_SCALAR_PARSERS: readonly [keyof RepoCfgScalars, (v: unknown) => u
   ["defaultEffort", parseRepoDefaultEffort],
   ["defaultExecutionEffort", parseRepoDefaultExecutionEffort],
   ["egressExtraHosts", parseRepoEgressExtraHosts],
+  ["sharedRepos", parseRepoSharedRepos],
   ["egressIncludeStandard", parseRepoEgressIncludeStandard],
   ["browserAllowedHosts", parseRepoBrowserAllowedHosts],
   ["pluginAllowlist", parseRepoPluginAllowlist],
@@ -4480,6 +4511,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
       defaultEffort?: string;
       defaultExecutionEffort?: string;
       egressExtraHosts?: string[];
+      sharedRepos?: string[];
       egressIncludeStandard?: EgressIncludeStandard;
       browserAllowedHosts?: string[];
       pluginAllowlist?: string[] | null;
@@ -4532,6 +4564,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     defaultEffort,
     defaultExecutionEffort,
     egressExtraHosts,
+    sharedRepos,
     egressIncludeStandard,
     browserAllowedHosts,
     pluginAllowlist,
@@ -4556,7 +4589,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     return json(
       {
         error:
-          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
+          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, sharedRepos, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
       },
       400,
     );
@@ -4592,6 +4625,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     defaultEffort,
     defaultExecutionEffort,
     egressExtraHosts,
+    sharedRepos,
     egressIncludeStandard,
     browserAllowedHosts,
     pluginAllowlist,
@@ -4742,7 +4776,49 @@ async function parseRepoLeader(req: Request): Promise<{ leitrechner?: string | n
   return { leitrechner: raw.leitrechner };
 }
 
-async function putLocalRepoConfig({ req, url, deps }: Ctx, dir: string): Promise<Response> {
+/** Why `next` can't become `dir`'s shared repos, or null: only the operator (never a token bound to
+ *  some repos) may open another repo to its sessions, and the GitHub App must reach every repo that
+ *  is new to the list. A transient GitHub failure doesn't block the save; the sync retries. */
+async function sharedReposRefusal(
+  { deps, token }: Pick<Ctx, "deps" | "token">,
+  dir: string,
+  next: string[] | undefined,
+): Promise<Response | null> {
+  if (next === undefined) return null;
+  if (token && token.repoPaths !== null) return json({ error: "insufficient_scope" }, 403);
+  const current = deps.store.getLocalRepoConfig(dir).sharedRepos ?? [];
+  const added = next.filter((repo) => !current.some((c) => sameRepo(c, repo)));
+  const unreachable = await Promise.all(
+    added.map(async (repo) => {
+      try {
+        await deps.checkSharedRepo?.(repo);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (err instanceof GithubAppConfigError) return message;
+        console.warn(`[shared-repos] could not check ${repo}: ${message}`);
+      }
+      return null;
+    }),
+  );
+  const error = unreachable.find((message) => message !== null);
+  return error ? json({ error, code: "repo-unreachable" }, 400) : null;
+}
+
+/** Why a valid patch still can't be saved for `dir` (paths and repos it names), or null. */
+async function repoConfigPatchRefusal(
+  ctx: Pick<Ctx, "deps" | "token">,
+  dir: string,
+  { previewStartScript, sharedRepos }: Pick<RepoCfgScalars, "previewStartScript" | "sharedRepos">,
+): Promise<Response | null> {
+  if (
+    previewStartScript != null &&
+    previewStartScript !== (await resolvePreviewStartScriptPath(dir))
+  )
+    return json({ error: "previewStartScript must use the canonical repo-local path" }, 400);
+  return sharedReposRefusal(ctx, dir, sharedRepos);
+}
+
+async function putLocalRepoConfig({ req, url, deps, token }: Ctx, dir: string): Promise<Response> {
   const leader = await parseRepoLeader(req);
   if (leader instanceof Response) return leader;
   const patch = await parseGatedRepoConfigPatch(req, deps);
@@ -4750,13 +4826,8 @@ async function putLocalRepoConfig({ req, url, deps }: Ctx, dir: string): Promise
   // Load-bearing destructure: the automationConfirmed metadata is applied separately
   // by the service, never merged into the RepoConfig row.
   const { automationConfirmed, ...cfgPatch } = patch;
-  if (
-    cfgPatch.previewStartScript !== undefined &&
-    cfgPatch.previewStartScript !== null &&
-    cfgPatch.previewStartScript !== (await resolvePreviewStartScriptPath(dir))
-  ) {
-    return json({ error: "previewStartScript must use the canonical repo-local path" }, 400);
-  }
+  const refused = await repoConfigPatchRefusal({ deps, token }, dir, cfgPatch);
+  if (refused) return refused;
   const beforeAllowlist = repoEgressAllowlist(deps.store, dir);
   const r = await repoConfigSvc(deps).patch(dir, cfgPatch, {
     automationConfirmed,
@@ -4769,6 +4840,7 @@ async function putLocalRepoConfig({ req, url, deps }: Ctx, dir: string): Promise
   // attached agent socket. Later attaches are refused by the broker's opt-in check.
   if (before.sharedBrowserEnabled && !r.config.sharedBrowserEnabled) deps.sharedBrowser?.stop(dir);
   kickEgressReapply(deps, dir, beforeAllowlist, repoEgressAllowlist(deps.store, dir));
+  if (cfgPatch.sharedRepos !== undefined) kickSharedReposResync(deps, dir);
   const connectorRestart =
     before.claudeAiConnectorsEnabled === r.config.claudeAiConnectorsEnabled
       ? undefined
@@ -5118,6 +5190,13 @@ function kickEgressReapply(
   void Promise.resolve()
     .then(() => deps.service.reapplyEgressAllowlist(dir))
     .catch((err: unknown) => console.warn("[egress] reapply failed:", err));
+}
+
+/** Changed shared repositories reach the repo's running sessions live (fire-and-forget). */
+function kickSharedReposResync(deps: Ctx["deps"], dir: string): void {
+  void deps
+    .resyncSharedRepos?.(dir)
+    .catch((err: unknown) => console.warn("[shared-repos] resync failed:", err));
 }
 
 /** One allowlist choice (#3780): a plugin id or personal skill name, and the CLIs that have it. */
@@ -11027,6 +11106,10 @@ function mcpDeps(deps: AppDeps): AgentControlDeps {
       autopilotStepCap: () => config.autopilotStepCap,
     },
     ciDownloads: ciDownloadsFor(deps),
+    ownGithubRepo: async (dir) => {
+      const own = await githubOriginRepo(dir);
+      return own && sharedRepoSlug(own);
+    },
     forgeFor: (dir) => deps.resolveForge?.(dir) ?? null,
     scheduleNoop: {
       hasLocalWork,
@@ -11425,6 +11508,72 @@ async function handleSessionGhGrantRevoke({
   if (!isGhOptInPermission(permission)) return json({ error: "unknown permission" }, 400);
   if (!deps.ghGrants) return json({ error: "gh grants unavailable" }, 503);
   const r = await deps.ghGrants.revoke(id, permission, grantActor(deps, token));
+  return r.ok ? json({ ok: true }) : json({ error: r.error, code: r.code }, r.status);
+}
+
+// GET /api/shared-repo-requests — every open shared-repo request, keyed by session id (bootstrap).
+function handleSharedRepoRequestsSnapshot({ req, parts, deps, token }: Ctx): Response | null {
+  if (req.method !== "GET" || parts[0] !== "api" || parts[1] !== "shared-repo-requests" || parts[2])
+    return null;
+  return json(tokenMap(token, deps, deps.sharedRepoRequests?.snapshot() ?? {}));
+}
+
+/** A validated `{requestId, outcome, remember?}`, or what is wrong with it. */
+function sharedRepoAnswer(
+  body: unknown,
+): { requestId: string; outcome: "granted" | "denied"; remember: boolean } | string {
+  const { requestId, outcome, remember = false } = (body ?? {}) as Record<string, unknown>;
+  if (typeof requestId !== "string" || !requestId) return "requestId is required";
+  if (outcome !== "granted" && outcome !== "denied") return "outcome must be granted or denied";
+  if (typeof remember !== "boolean") return "remember must be a boolean";
+  return { requestId, outcome, remember };
+}
+
+// POST /api/sessions/:id/shared-repo-request {requestId, outcome, remember?} — the operator answers
+// exactly the request it was shown; any other id grants nothing. Operator app only: deliberately NOT
+// an AGENT_LEAF_ROUTES leaf, and never for a token bound to some repos.
+async function handleSessionSharedRepoRequest({
+  req,
+  parts,
+  deps,
+  token,
+}: Ctx): Promise<Response | null> {
+  if (!(parts[0] === "api" && parts[1] === "sessions" && parts[3] === "shared-repo-request"))
+    return null;
+  const id = parts[2];
+  if (!id || parts[4] || req.method !== "POST") return null;
+  if (token && token.repoPaths !== null) return json({ error: "insufficient_scope" }, 403);
+  const answer = sharedRepoAnswer(await readJsonBody(req));
+  if (typeof answer === "string") return json({ error: answer }, 400);
+  const { requestId, outcome, remember } = answer;
+  if (!deps.sharedRepoRequests || !deps.sharedRepoGrants)
+    return json({ error: "shared repositories unavailable" }, 503);
+  if (outcome === "denied") {
+    return deps.sharedRepoRequests.resolve(id, requestId, "denied")
+      ? json({ ok: true })
+      : json({ error: "this request is no longer open", code: "stale-request" }, 409);
+  }
+  const r = await deps.sharedRepoGrants.grant(id, requestId, remember, grantActor(deps, token));
+  return r.ok ? json({ ok: true }) : json({ error: r.error, code: r.code }, r.status);
+}
+
+// DELETE /api/sessions/:id/shared-repo-grants?repo=owner/name — take back a repo shared with this
+// session. The project's own list is edited through the repo config.
+async function handleSessionSharedRepoRevoke({
+  req,
+  parts,
+  url,
+  deps,
+  token,
+}: Ctx): Promise<Response | null> {
+  if (!(parts[0] === "api" && parts[1] === "sessions" && parts[3] === "shared-repo-grants"))
+    return null;
+  const id = parts[2];
+  if (!id || parts[4] || req.method !== "DELETE") return null;
+  const repo = normalizeSharedRepo(url.searchParams.get("repo") ?? "");
+  if (!repo) return json({ error: "repo must be owner/name" }, 400);
+  if (!deps.sharedRepoGrants) return json({ error: "shared repositories unavailable" }, 503);
+  const r = await deps.sharedRepoGrants.revoke(id, repo, grantActor(deps, token));
   return r.ok ? json({ ok: true }) : json({ error: r.error, code: r.code }, r.status);
 }
 
@@ -17734,10 +17883,13 @@ const ROUTE_HANDLERS = [
   handleSessionLoginRequest,
   handleSessionGhPermissionRequest,
   handleSessionGhGrantRevoke,
+  handleSessionSharedRepoRequest,
+  handleSessionSharedRepoRevoke,
   handleSessionPostgresPromote,
   handleSessionActionRequest,
   handleLoginRequestsSnapshot,
   handleGhPermissionRequestsSnapshot,
+  handleSharedRepoRequestsSnapshot,
   handleActionRequestsSnapshot,
   handleOperatorAssistant,
   handleBuildQueue,

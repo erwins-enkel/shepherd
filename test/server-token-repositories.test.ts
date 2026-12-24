@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { config } from "../src/config";
+import { GithubAppConfigError } from "../src/agent-gh-app";
 import { SessionStore } from "../src/store";
 import { SessionService } from "../src/service";
 import { AccessTokenService } from "../src/access-tokens";
@@ -1021,4 +1022,39 @@ test("agent reports: a repository token reads and dismisses only its own reposit
     404,
   );
   expect(deps.store.listAgentReports(foreign.id).length).toBe(1);
+});
+
+test("shared repos: the App must reach a new entry, and only an unrestricted caller may add one", async () => {
+  const checked: string[] = [];
+  const resynced: string[] = [];
+  deps.checkSharedRepo = async (repo) => {
+    checked.push(repo);
+    if (repo === "o/missing") throw new GithubAppConfigError("App is not installed on o/missing");
+    if (repo === "o/flaky") throw new Error("GitHub 502");
+  };
+  deps.resyncSharedRepos = async (dir) => void resynced.push(dir);
+  const { token } = mint("full", null);
+  const put = (auth: string, sharedRepos: unknown) =>
+    request(auth, `/api/repo-config?repo=${encodeURIComponent(a)}`, "PUT", { sharedRepos });
+  const stored = () => deps.store.getRepoConfig(a).sharedRepos;
+
+  expect((await put(token, ["https://github.com/o/lib.git"])).status).toBe(200);
+  expect(stored()).toEqual(["o/lib"]);
+  expect(resynced).toEqual([a]);
+
+  const missing = await put(token, ["o/lib", "o/missing"]);
+  expect(missing.status).toBe(400);
+  expect((await missing.json()).error).toContain("o/missing");
+  expect(stored()).toEqual(["o/lib"]);
+  // A transient GitHub failure doesn't block the save; entries already listed aren't re-checked.
+  expect((await put(token, ["o/lib", "o/flaky"])).status).toBe(200);
+  expect(checked).toEqual(["o/lib", "o/missing", "o/flaky"]);
+  expect((await put(token, "o/lib")).status).toBe(400);
+
+  const restricted = mint("full", [a]).token;
+  expect((await put(restricted, [])).status).toBe(403);
+  expect(stored()).toEqual(["o/lib", "o/flaky"]);
+  const answer = { requestId: "r", outcome: "granted" };
+  const path = `/api/sessions/${sessions[0]!.id}/shared-repo-request`;
+  expect((await request(restricted, path, "POST", answer)).status).toBe(403);
 });

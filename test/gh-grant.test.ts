@@ -58,6 +58,8 @@ function setup(
         return opts.release ? opts.release() : { ok: true, revoked: 1 };
       },
       botUserId: async () => null,
+      sharedToken: async () => null,
+      checkRepo: async () => {},
     },
   ) as AgentGhAppTokenSource;
   const refresher = {
@@ -303,6 +305,8 @@ describe("GhGrantService", () => {
     const source = Object.assign(async () => ({ token: "ghs_w", expiresAt: 1e15 }), {
       releaseSession: async (): Promise<ReleaseSessionResult> => ({ ok: true, revoked: 1 }),
       botUserId: async () => null,
+      sharedToken: async () => null,
+      checkRepo: async () => {},
     }) as AgentGhAppTokenSource;
     const svc = new GhGrantService({
       store,

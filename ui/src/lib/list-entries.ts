@@ -3,6 +3,7 @@
 //  - browser hosts: the HOSTNAME_RE (src/egress.ts → normalizeHost, used by src/validate.ts →
 //    validateHostList), plus the IP-literal refusal of validateBrowserAllowedHosts.
 //  - egress entries: src/egress.ts → normalizeEgressEntry (`[*.]host[:port]`, `:443` dropped).
+//  - shared repos: src/shared-repos.ts → normalizeSharedRepo (GitHub owner/name, at most 20).
 //  - priority labels: src/server.ts → parsePriorityLabels (trimmed, non-empty).
 //  - review bots: src/server.ts → parseReviewFeedbackBots (normalizeBotLogin from
 //    src/review-feedback-core.ts, then a GitHub login, at most 20).
@@ -68,6 +69,29 @@ export function checkMutedHost(
 /** A wildcard egress entry (`*.host…`): it opens every subdomain, so Settings warns about it. */
 export function isWildcardEgressEntry(entry: string): boolean {
   return entry.startsWith("*.");
+}
+
+/** The server keeps at most this many shared repos per repo (src/shared-repos.ts). */
+export const SHARED_REPOS_MAX = 20;
+const GITHUB_PREFIX_RE = /^(?:[a-z]+:\/\/(?:[^@/]+@)?github\.com(?::\d+)?\/|[^@]+@github\.com:)/i;
+const GITHUB_SLUG_RE = /^[A-Za-z0-9-]+\/(?!\.+$)[A-Za-z0-9._-]+$/;
+
+/** A shared repository (sharedRepos): `owner/name`, or its GitHub URL. */
+export function checkSharedRepo(
+  raw: string,
+  existing: readonly string[],
+): ListEntryCheck<"empty" | "invalid" | "duplicate" | "full"> {
+  const text = raw.trim();
+  if (!text) return { ok: false, reason: "empty" };
+  const slug = text
+    .replace(GITHUB_PREFIX_RE, "")
+    .replace(/\/$/, "")
+    .replace(/\.git$/, "");
+  if (!GITHUB_SLUG_RE.test(slug)) return { ok: false, reason: "invalid" };
+  if (existing.some((r) => r.toLowerCase() === slug.toLowerCase()))
+    return { ok: false, reason: "duplicate" };
+  if (existing.length >= SHARED_REPOS_MAX) return { ok: false, reason: "full" };
+  return { ok: true, value: slug };
 }
 
 /** An extra drain priority label (priorityLabels). Matching is exact and case-sensitive. */

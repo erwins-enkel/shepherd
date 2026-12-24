@@ -405,6 +405,17 @@ describe("login request (#2882)", () => {
   });
 });
 
+describe("shared-repo request", () => {
+  it("any phase: the server line without an inline CTA — it is granted where the repo is shown", () => {
+    const sh = hold("shared-repo-request", { repo: "o/lib" });
+    for (const s of [sess({ planPhase: "executing" }), sess({ planPhase: "planning" })]) {
+      const r = rowHold(s, undefined, false, sh);
+      expect(r.line).toBe(holdLine(sh));
+      expect(r.action).toBeNull();
+    }
+  });
+});
+
 describe("gh permission request (#4119)", () => {
   it("any phase: gh-permission-request hold -> gh-grant state, server line + Grant CTA", () => {
     const sh = hold("gh-permission-request", { permission: "workflows" });

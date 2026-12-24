@@ -1,21 +1,28 @@
 <script lang="ts">
-  import type { GhPermissionRequest, LoginRequest } from "#lib/types.js";
+  import type { GhPermissionRequest, LoginRequest, SharedRepoRequest } from "#lib/types.js";
   import { m } from "#lib/paraglide/messages.js";
-  import { answerGhPermissionRequest } from "#lib/gh-grant.js";
+  import {
+    answerGhPermissionRequest,
+    answerSharedRepoRequest,
+    type SharedRepoAnswer,
+    type SharedRepoAnswerError,
+  } from "#lib/gh-grant.js";
   import { answerLoginRequest } from "#lib/login-request.js";
 
-  // The session's open Login Request (#2897) and gh permission request (#4119), answered from the
-  // Chat. Same store and helpers as the Terminal strips, so answering either place clears both.
+  // The session's open Login Request (#2897), gh permission request (#4119) and shared-repo
+  // request, answered from the Chat. Same store and helpers as the Terminal strips, so answering in one place clears the other.
   // Agent text (url, reason, files) is plain text only. Chrome is ChatView's global `ac-notice`.
   let {
     sessionId,
     loginRequest = null,
     ghPermissionRequest = null,
+    sharedRepoRequest = null,
     openBrowser = null,
   }: {
     sessionId: string;
     loginRequest?: LoginRequest | null;
     ghPermissionRequest?: GhPermissionRequest | null;
+    sharedRepoRequest?: SharedRepoRequest | null;
     /** Switches to the Browser tab; null hides "Open browser". */
     openBrowser?: (() => void) | null;
   } = $props();
@@ -41,6 +48,21 @@
     const r = await answerGhPermissionRequest(sessionId, outcome);
     ghBusy = false;
     if (!r.ok) ghError = { requestId: request.id, text: r.error };
+  }
+
+  let sharedBusy = $state(false);
+  let sharedError = $state<SharedRepoAnswerError | null>(null);
+
+  async function answerShared(request: SharedRepoRequest, answer: SharedRepoAnswer) {
+    sharedBusy = true;
+    sharedError = null;
+    sharedError = await answerSharedRepoRequest(
+      sessionId,
+      request.id,
+      answer,
+      () => sharedRepoRequest?.id,
+    );
+    sharedBusy = false;
   }
 </script>
 
@@ -105,6 +127,46 @@
         class="gbtn"
         disabled={ghBusy}
         onclick={() => answerGh(request, "denied")}
+      >
+        {m.gh_request_deny()}
+      </button>
+    </div>
+  </div>
+{/if}
+{#if sharedRepoRequest}
+  {const request = $derived(sharedRepoRequest)}
+  <div class="ac-notice prc" role="alert">
+    <div class="prc-text">
+      <p class="prc-title">{m.shared_repo_request_title()}</p>
+      <span class="prc-mono">{request.repo}</span>
+      <span class="prc-sub">{request.reason}</span>
+      <span class="prc-sub">{m.shared_repo_request_scope()}</span>
+      {#if sharedError && sharedError.requestId === request.id}
+        <span class="prc-error" role="alert">{sharedError.text}</span>
+      {/if}
+    </div>
+    <div class="ac-actions">
+      <button
+        type="button"
+        class="gbtn primary"
+        disabled={sharedBusy}
+        onclick={() => answerShared(request, "session")}
+      >
+        {m.shared_repo_request_session()}
+      </button>
+      <button
+        type="button"
+        class="gbtn"
+        disabled={sharedBusy}
+        onclick={() => answerShared(request, "always")}
+      >
+        {m.shared_repo_request_always()}
+      </button>
+      <button
+        type="button"
+        class="gbtn"
+        disabled={sharedBusy}
+        onclick={() => answerShared(request, "deny")}
       >
         {m.gh_request_deny()}
       </button>

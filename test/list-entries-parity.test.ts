@@ -3,10 +3,17 @@ import {
   checkBrowserHost,
   checkEgressHost,
   checkReviewBot,
+  checkSharedRepo,
+  SHARED_REPOS_MAX,
   PRIORITY_LABEL as UI_PRIORITY_LABEL,
   REVIEW_FEEDBACK_PRESET_BOTS as UI_REVIEW_FEEDBACK_PRESET_BOTS,
 } from "../ui/src/lib/list-entries";
-import { validateBrowserAllowedHosts, validateEgressExtraHosts } from "../src/validate";
+import { MAX_SHARED_REPOS } from "../src/shared-repos";
+import {
+  validateBrowserAllowedHosts,
+  validateEgressExtraHosts,
+  validateSharedRepos,
+} from "../src/validate";
 import { PRIORITY_LABEL } from "../src/drain-core";
 import { normalizeBotLogin, REVIEW_FEEDBACK_PRESET_BOTS } from "../src/review-feedback-core";
 
@@ -78,3 +85,38 @@ test.each(["Claude", "  CodeRabbitAI[bot] ", "copilot-pull-request-reviewer"])(
     expect(client).toEqual({ ok: true, value: normalizeBotLogin(raw) });
   },
 );
+
+test.each([
+  "owner/name",
+  " Owner/Name.js ",
+  "https://github.com/o/r",
+  "https://github.com/o/r.git",
+  "https://github.com/o/r/",
+  "https://GitHub.com/o/r.git/",
+  "https://user@github.com/o/r",
+  "git@github.com:o/r.git",
+  "ssh://git@github.com/o/r",
+  "https://github.com/o/r/tree/main",
+  "https://gitlab.com/o/r",
+  "git@gitlab.com:o/r",
+  "github.com/o/r",
+  "o",
+  "o/",
+  "/r",
+  "o/r/x",
+  "o/..",
+  "o/.git",
+  "o_x/r",
+  "o/r x",
+  "",
+])("shared repo %j: client and server agree", (raw) => {
+  const client = checkSharedRepo(raw, []);
+  const server = validateSharedRepos([raw]);
+  expect(client.ok).toBe(server.ok);
+  if (client.ok && server.ok) expect([client.value]).toEqual(server.value);
+});
+
+test("shared repos: same cap, and duplicates ignore case", () => {
+  expect(SHARED_REPOS_MAX).toBe(MAX_SHARED_REPOS);
+  expect(checkSharedRepo("O/R", ["o/r"])).toEqual({ ok: false, reason: "duplicate" });
+});

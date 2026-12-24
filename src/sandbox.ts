@@ -36,7 +36,14 @@ import { basename, dirname, join, resolve } from "node:path";
 import { execFileSync } from "./instrument";
 import { CODEX_ROLE_SCHEMA_DIR } from "./codex-role-output-schema";
 import { resolveNodeBin } from "./node-bin";
-import { resolveWorktreePinSync } from "./safe-git";
+import { gitPointerPath } from "./safe-git";
+import {
+  PACKED_REFS_DIR,
+  PACKED_REFS_LINK,
+  STORE_OPTIONAL_DIRS,
+  STORE_WRITABLE_DIRS,
+  verifyGitStore,
+} from "./git-store-prep";
 import type { EgressBackend } from "./egress";
 import { agentGhModeConfigured } from "./agent-gh-env";
 import { secretEnvLauncher } from "./agent-secrets";
@@ -145,22 +152,26 @@ function defaultCredentialMirror(claudeDir: string): string | null {
 }
 
 export interface GitStoreDeps {
-  /** Ensure `<store>/commondir` exists and resolves to the store itself; throws otherwise. */
-  pinCommondir(store: string): void;
-  /** Ensure `<dir>/config.worktree` exists as a regular file (empty when created); throws
+  /** Isolated sessions: throws unless the store is in the layout `prepareGitStore` makes. */
+  verifyStore(store: string): void;
+  /** Non-isolated: ensure `<store>/commondir` exists and resolves to the store itself; throws
    *  otherwise. */
+  pinCommondir(store: string): void;
+  /** Non-isolated: ensure `<dir>/config.worktree` exists as a regular file (empty when created);
+   *  throws otherwise. */
   ensureWorktreeConfig(dir: string): void;
-  /** The worktree's own admin dir under `<store>/worktrees` (trusted backlink match).
-   *  @throws UntrustedGitDirError when none matches. */
-  adminDir(repoPath: string, worktreePath: string): string | null;
 }
 
 /**
- * Git honors a `commondir` file in ANY gitdir and then reads `<target>/config`, so the store's own
- * must exist (to be bound RO) yet stay a no-op: "." names the store itself. An empty one would make
- * host git die, so it is written on the host before the spawn, never stubbed by bwrap.
+ * Host side of the git-store flags. {@link GitStoreDeps.verifyStore} only looks; the async prep ran
+ * before the flags are built. The other two serve the non-isolated carve-outs: git follows a
+ * `commondir` file in ANY git dir, the store's own included, so an absent one is written as `.`
+ * (the store itself, a no-op for git) and a redirected one fails the spawn. It can't be an empty
+ * mount-point stub — git reads an empty `commondir` as fatal. An absent `config.worktree` is created
+ * empty. Both files are written on the host before the spawn, never stubbed by bwrap.
  */
 const hostGitStore: GitStoreDeps = {
+  verifyStore: verifyGitStore,
   pinCommondir(store) {
     const file = join(store, "commondir");
     try {
@@ -168,7 +179,7 @@ const hostGitStore: GitStoreDeps = {
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
     }
-    const target = resolve(store, readFileSync(file, "utf8").trim());
+    const target = gitPointerPath(store, readFileSync(file, "utf8"));
     if (realpathSync(target) !== realpathSync(store)) {
       throw new Error(`git store ${store}: commondir points outside the store`);
     }
@@ -183,8 +194,6 @@ const hostGitStore: GitStoreDeps = {
     }
     if (!lstatSync(file).isFile()) throw new Error(`git dir ${dir}: config.worktree not a file`);
   },
-  adminDir: (repoPath, worktreePath) =>
-    resolveWorktreePinSync(repoPath, worktreePath)?.gitDir ?? null,
 };
 
 export interface SymlinkInfo {
@@ -348,6 +357,9 @@ export interface MembraneInputs {
   /** false => session runs in repoPath (bind repoPath rw) instead of worktree+common. */
   isolated: boolean;
   repoPath: string;
+  /** Isolated, non-reviewer: the worktree's own admin dir under `<gitCommonDir>/worktrees/`, from
+   *  `WorktreeAdmin` (worktree-admin.ts). Required once the store has worktrees. */
+  gitAdminDir?: string | null;
   /** CLAUDE_CONFIG_DIR ?? ~/.claude (caller passes resolved). */
   claudeDir: string;
   home: string;
@@ -684,7 +696,7 @@ export const MEMBRANE_MISE_CONFIG = "/tmp/.shepherd-mise/config.toml";
 
 /** `git` wrapper for task sessions: a `git config <key> <value>` the repo config already holds
  *  succeeds without a write, so husky installs its hooks although the config is RO
- *  ({@link gitStoreReadOnlyFlags}). Everything else goes to the real git. */
+ *  ({@link isolatedStoreFlags}). Everything else goes to the real git. */
 export const GIT_CONFIG_SHIM = resolve(import.meta.dir, "..", "scripts", "git-config-shim.sh");
 
 /** `gh` wrapper for sessions with a shared-repos dir: runs the real gh (bound beside it as
@@ -1051,43 +1063,116 @@ function claudeJsonFlags(target: string, copy: string | null | undefined): strin
     : ["--ro-bind-try", target, target];
 }
 
-/**
- * Audit F05 / run-2 R2-F01 + R2-F06: re-bind the git store's exec-capable state read-only AFTER
- * its rw bind (bwrap applies binds in order), so an agent can't plant config, a commondir
- * redirect, a hook, a submodule git dir or a launcher that unconfined host git / Shepherd later
- * runs, or attributes / legacy remote definitions (`info/`, `remotes/`, `branches/`) it reads.
- * Fail closed — never `-try`: a present path is `--ro-bind`; an absent dir becomes an empty RO
- * tmpfs, so the agent can't create it either (bwrap leaves an empty mount-point stub on the
- * host). `config`, `commondir` and `config.worktree` (the latter two made on the host by
- * {@link hostGitStore}) are required. With config RO, git's own config writes (`push -u`
- * upstream, `git config`) fail with EBUSY; branch/commit/push still succeed. In a task session
- * {@link GIT_CONFIG_SHIM} lets a `git config <key> <value>` that changes nothing succeed.
- * `worktrees/` is the exception: see {@link worktreesFlags}.
- */
-function gitStoreReadOnlyFlags(
-  gitDir: string,
-  probe: StoreProbe,
-  adminDir: string | null,
-): string[] {
-  const { exists } = probe;
-  const p = (sub: string) => `${gitDir}/${sub}`;
-  const dirs = ["hooks", "shepherd", "modules", "info", "remotes", "branches"];
-  const dirFlags = dirs.flatMap((sub) =>
-    exists(p(sub)) ? ["--ro-bind", p(sub), p(sub)] : ["--tmpfs", p(sub), "--remount-ro", p(sub)],
-  );
-  return [
-    ...["--ro-bind", p("config"), p("config")],
-    ...["--ro-bind", p("commondir"), p("commondir")],
-    ...worktreeConfigFlags(gitDir),
-    ...dirFlags,
-    ...worktreesFlags(p("worktrees"), probe.readdir, adminDir),
-  ];
-}
-
-/** Host probes the git-store carve-outs need. */
+/** Host probes the git-store flags need. */
 interface StoreProbe {
   exists: (p: string) => boolean;
   readdir: (p: string) => string[];
+}
+
+/** Live read-only view of the whole shared store, for the links in {@link isolatedStoreFlags}. Under
+ *  `/tmp` for the same mountpoint reason as {@link MEMBRANE_MISE_CONFIG}. */
+export const MEMBRANE_STORE_VIEW = "/tmp/.shepherd-store";
+
+/** Store entries linked into {@link MEMBRANE_STORE_VIEW}. `index` is the main checkout's: gc inside
+ *  the membrane keeps what it stages. Not `commondir`: git dies on a dangling link there, and a valid
+ *  one only names the store itself. */
+const STORE_VIEW_ENTRIES = [
+  "config",
+  "config.worktree",
+  "HEAD",
+  "index",
+  "shallow",
+  "hooks",
+  "shepherd",
+  "modules",
+  "info",
+  "remotes",
+  "branches",
+] as const;
+
+/**
+ * The shared store of an isolated session: a private tmpfs top level with live binds of whole
+ * directories on it. No top-level file is bound: the ones git reads are links into a read-only view of
+ * the store (dangling when the host has none), and `packed-refs` links to its own bound directory
+ * (git-store-prep.ts). Anything else created at the top level stays in the session.
+ *
+ * Consequences inside: git's config writes (`git config`, the `push -u` upstream) fail, except that
+ * {@link GIT_CONFIG_SHIM} lets one that changes nothing succeed in a task session; host changes show
+ * up live. Required binds are never `-try`. The store must be prepared first
+ * ({@link GitStoreDeps.verifyStore} throws otherwise); an absent one fails at its bind.
+ */
+function isolatedStoreFlags(
+  store: string,
+  adminDir: string | null | undefined,
+  probe: StoreProbe,
+  gitStore: GitStoreDeps,
+): string[] {
+  const { exists, readdir } = probe;
+  const p = (sub: string) => `${store}/${sub}`;
+  if (exists(store)) gitStore.verifyStore(store);
+  const reftable = exists(p("reftable"));
+  const dirs = [
+    ...STORE_WRITABLE_DIRS,
+    ...(reftable ? [] : [PACKED_REFS_DIR]),
+    ...STORE_OPTIONAL_DIRS.filter((d) => exists(p(d))),
+  ];
+  const links = [
+    ...STORE_VIEW_ENTRIES,
+    ...readdir(store).filter((name) => name.startsWith("sharedindex.")),
+  ];
+  return [
+    ...["--ro-bind", store, MEMBRANE_STORE_VIEW],
+    ...["--tmpfs", store],
+    ...dirs.flatMap((d) => ["--bind", p(d), p(d)]),
+    ...links.flatMap((name) => ["--symlink", `${MEMBRANE_STORE_VIEW}/${name}`, p(name)]),
+    ...(reftable ? [] : ["--symlink", PACKED_REFS_LINK, p("packed-refs")]),
+    ...worktreesFlags(p("worktrees"), readdir, ownAdminDir(store, adminDir, exists)),
+  ];
+}
+
+/** The own admin dir as a path under `store`. A store with worktrees needs one: without it git
+ *  can't work in the session's worktree. */
+function ownAdminDir(
+  store: string,
+  adminDir: string | null | undefined,
+  exists: StoreProbe["exists"],
+): string | null {
+  if (adminDir) return `${store}/worktrees/${basename(adminDir)}`;
+  if (exists(`${store}/worktrees`)) throw new Error(`git store ${store}: no own admin dir given`);
+  return null;
+}
+
+const STORE_READ_ONLY_FILES = ["config", "commondir", "config.worktree"] as const;
+const STORE_READ_ONLY_DIRS = [
+  "hooks",
+  "shepherd",
+  "modules",
+  "info",
+  "remotes",
+  "branches",
+] as const;
+/** What {@link gitStoreReadOnlyFlags} mounts read-only; membrane-scan.ts checks the same list. */
+export const STORE_READ_ONLY_ENTRIES = [...STORE_READ_ONLY_FILES, ...STORE_READ_ONLY_DIRS];
+
+/**
+ * Carve-outs after the RW self-bind of a non-isolated session's `<repo>/.git`. Its `HEAD` and
+ * `index` live at the store's top level and must stay shared, so it can't take the
+ * {@link isolatedStoreFlags} layout: `config`, `commondir`, `config.worktree`, `hooks/`,
+ * `shepherd/`, `modules/`, `info/`, `remotes/` and `branches/` are bound read-only instead.
+ * Fail closed — never `-try`: an absent dir becomes an empty RO tmpfs, so the agent can't create it
+ * either (bwrap leaves an empty mount-point stub on the host).
+ */
+function gitStoreReadOnlyFlags(gitDir: string, probe: StoreProbe): string[] {
+  const { exists } = probe;
+  const p = (sub: string) => `${gitDir}/${sub}`;
+  const dirFlags = STORE_READ_ONLY_DIRS.flatMap((sub) =>
+    exists(p(sub)) ? ["--ro-bind", p(sub), p(sub)] : ["--tmpfs", p(sub), "--remount-ro", p(sub)],
+  );
+  return [
+    ...STORE_READ_ONLY_FILES.flatMap((f) => ["--ro-bind", p(f), p(f)]),
+    ...dirFlags,
+    ...worktreesFlags(p("worktrees"), probe.readdir, null),
+  ];
 }
 
 /** `worktrees/` as a WRITABLE ephemeral tmpfs, so in-membrane git can add/remove temp worktrees
@@ -1117,7 +1202,8 @@ function worktreeConfigFlags(dir: string): string[] {
 
 /** Under `worktrees/`, only the session's own admin dir (HEAD, index, logs) is RW again —
  *  minus its `commondir`, which host git in that worktree would follow, and its
- *  `config.worktree`. */
+ *  `config.worktree`. WorktreeAdmin creates and checks both; membrane-watch.ts checks that the two
+ *  mounts stay. */
 function ownAdminDirFlags(adminDir: string | null): string[] {
   if (adminDir === null) return [];
   const commondir = `${adminDir}/commondir`;
@@ -1127,25 +1213,18 @@ function ownAdminDirFlags(adminDir: string | null): string[] {
   ];
 }
 
-/** Host prep + carve-outs for a store bound RW at `store`. The prep only runs for a store that is
- *  there (an absent one fails the RW bind anyway), so flag-shape tests stay pure. */
-function writableStoreFlags(
+/** A non-isolated session's store: host prep, self-bind, carve-outs. */
+function sharedCheckoutStoreFlags(
   store: string,
-  inputs: MembraneInputs,
   probe: StoreProbe,
   gitStore: GitStoreDeps,
 ): string[] {
-  const { exists } = probe;
-  if (exists(store)) {
+  // Only for a store that is there: an absent one fails its bind anyway.
+  if (probe.exists(store)) {
     gitStore.pinCommondir(store);
     gitStore.ensureWorktreeConfig(store);
   }
-  const adminDir =
-    inputs.isolated && exists(`${store}/worktrees`)
-      ? gitStore.adminDir(inputs.repoPath, inputs.worktreePath)
-      : null;
-  if (adminDir !== null) gitStore.ensureWorktreeConfig(adminDir);
-  return ["--bind", store, store, ...gitStoreReadOnlyFlags(store, probe, adminDir)];
+  return ["--bind", store, store, ...gitStoreReadOnlyFlags(store, probe)];
 }
 
 /** `~/.gitconfig` + `~/.config/git/config` (commit identity, credential helper — some hosts keep
@@ -1181,10 +1260,9 @@ function forgeIdentityFlags(
   ];
 }
 
-/** Isolated: the worktree (rw) + the ABSOLUTE shared object store (rw; RO for a reviewer, which
- *  needs no carve-outs — and can't take them: no mount point can be made under a RO bind). Else
- *  the whole repo, plus — only when its `.git` is a real store dir (a gitfile `.git` binds no
- *  store) — the same store self-bind + carve-outs. */
+/** Isolated: the worktree (rw) + the ABSOLUTE shared object store ({@link isolatedStoreFlags}; RO
+ *  whole for a reviewer). Else the whole repo, plus — only when its `.git` is a real store dir (a
+ *  gitfile `.git` binds no store) — {@link sharedCheckoutStoreFlags}. */
 function worktreeFlags(
   inputs: MembraneInputs,
   probe: StoreProbe,
@@ -1196,7 +1274,7 @@ function worktreeFlags(
     return [
       ...["--bind", inputs.repoPath, inputs.repoPath],
       // Self-bind pins `.git` as a mount point (no rename/replace from inside), as in isolated.
-      ...(exists(`${gitDir}/config`) ? writableStoreFlags(gitDir, inputs, probe, gitStore) : []),
+      ...(exists(`${gitDir}/config`) ? sharedCheckoutStoreFlags(gitDir, probe, gitStore) : []),
     ];
   }
   const store = inputs.gitCommonDir;
@@ -1204,7 +1282,7 @@ function worktreeFlags(
     ...["--bind", inputs.worktreePath, inputs.worktreePath],
     ...(inputs.reviewer
       ? ["--ro-bind", store, store]
-      : writableStoreFlags(store, inputs, probe, gitStore)),
+      : isolatedStoreFlags(store, inputs.gitAdminDir, probe, gitStore)),
   ];
 }
 
@@ -1216,7 +1294,7 @@ function worktreeFlags(
  * Every host-variable path uses `*-bind-try` so an absent source is SKIPPED, not
  * a hard fail. Only paths guaranteed to exist on any Linux host (/usr, /etc) use
  * a plain `--ro-bind` — plus the git-store carve-outs, which must fail closed
- * ({@link gitStoreReadOnlyFlags}).
+ * ({@link isolatedStoreFlags}, {@link gitStoreReadOnlyFlags}).
  */
 export function buildMembraneFlags(inputs: MembraneInputs, deps: PathProbeDeps = {}): string[] {
   const exists = deps.exists ?? existsSync;

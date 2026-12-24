@@ -1,7 +1,7 @@
 import type { CapacityCheck, CapacityInterruptionCheck } from "./codex-capacity";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename } from "node:path";
+import { basename, dirname } from "node:path";
 import { config } from "./config";
 import { claudeConfigPath, stripProjectSettings } from "./claude-trust";
 import type { MembraneStateInputs } from "./membrane-state";
@@ -9,6 +9,8 @@ import { apiKeyMembraneFields, apiKeyPassthroughEnv } from "./spawn-auth";
 import { PluginSpawnAborted, type SpawnDescriptor, type SpawnPatch } from "./plugins/types";
 import { toolGuardMembranePaths } from "./tool-guard-hook";
 import { agentSkillsMembranePaths } from "./agent-skills";
+import { prepareGitStore } from "./git-store-prep";
+import type { WorktreeAdmin } from "./worktree-admin";
 import {
   detectBackend as realDetectBackend,
   wrapArgv,
@@ -55,6 +57,11 @@ export interface MembraneSeams {
    *  validate-and-skip a plugin's patched credentialDir that does not exist on host (the
    *  wrapped membrane hard `--ro-bind`s it — bwrap would crash on a missing source). */
   pathExists?: (p: string) => boolean;
+  /** Git admin dir checks for a helper with a writable store (doc agent, plugin agents). Absent →
+   *  such a spawn over a real store fails in buildMembraneFlags. */
+  worktreeAdmin?: Pick<WorktreeAdmin, "prepareHelper" | "adminDir">;
+  /** Brings the shared git store into the sandbox layout; defaults to the real one. */
+  prepareGitStore?: (store: string) => Promise<void>;
   /** Pre-accept Claude Code's workspace-trust dialog for an aux spawn's cwd (issue #2112).
    *
    *  Every reviewer-style role runs in a FRESH detached worktree, so its cwd is never in
@@ -137,6 +144,8 @@ export function resolveSpawnMembrane(args: {
   claudeJsonCopy?: string | null;
   /** Narrower reviewer membrane (see {@link reviewerMembraneKind}). */
   reviewer?: boolean;
+  /** The worktree's git admin dir; null for a reviewer membrane. */
+  gitAdminDir?: string | null;
 }): { wrapped: string[]; backend: SandboxBackend } {
   const backend = resolveBackend(args.seams);
   const env = resolveMembraneEnv(args.seams);
@@ -162,6 +171,7 @@ export function resolveSpawnMembrane(args: {
     gitCommonDir: args.worktree.gitCommonDir(args.worktreePath, args.repoPath),
     isolated: true,
     repoPath: args.repoPath,
+    gitAdminDir: args.gitAdminDir ?? null,
     claudeDir: redirecting ? (patchedDir as string) : env.claudeDir,
     home: env.home,
     nodeBinReal: env.nodeBinReal,
@@ -285,6 +295,8 @@ export interface AuxPatch {
   extraArgs: string[];
   /** Narrower reviewer membrane, from the descriptor kind ({@link reviewerMembraneKind}). */
   reviewer: boolean;
+  /** The worktree's git admin dir ({@link prepareHelperGit}); null for a reviewer membrane. */
+  gitAdminDir: string | null;
 }
 
 export interface AuxSpawnArgs {
@@ -400,7 +412,17 @@ export async function resolveAuxPatch(
   }
 
   const claudeJsonCopy = await prepareAuxClaudeState(args, backend, baseEnv, folded.patchEnv);
+  let gitAdminDir: string | null = null;
+  try {
+    if (backend !== null) gitAdminDir = await prepareHelperGit(args);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return {
+      refused: { summaryCode: "membrane-launch", reason: `git store not ready: ${reason}` },
+    };
+  }
   return {
+    gitAdminDir,
     backend,
     claudeJsonCopy,
     baseEnv,
@@ -408,6 +430,18 @@ export async function resolveAuxPatch(
     extraArgs: folded.extraArgs,
     reviewer: reviewerMembraneKind(args.descriptor.kind),
   };
+}
+
+/** Prepare the shared store and the fresh worktree's admin dir for a helper whose membrane has a
+ *  writable store. Reviewer kinds get the store read-only whole and need neither. */
+async function prepareHelperGit(args: AuxSpawnArgs): Promise<string | null> {
+  const admin = args.seams.worktreeAdmin;
+  if (reviewerMembraneKind(args.descriptor.kind) || !admin) return null;
+  await admin.prepareHelper(args.repoPath, args.worktreePath);
+  const adminDir = await admin.adminDir(args.repoPath, args.worktreePath);
+  // `<store>/worktrees/<id>`: names the store without another git call.
+  await (args.seams.prepareGitStore ?? prepareGitStore)(dirname(dirname(adminDir)));
+  return adminDir;
 }
 
 /** The wrapped aux spawn's `.claude.json` copy, for the SAME claudeDir/projects source
@@ -499,6 +533,7 @@ export function assembleAuxSpawn(
     extraEnv: patch.patchEnv,
     claudeJsonCopy: patch.claudeJsonCopy,
     reviewer: patch.reviewer,
+    gitAdminDir: patch.gitAdminDir,
   });
 
   // Merge order lives in mergeAuxEnv — shared with resolveAuxPatch's trust seed.

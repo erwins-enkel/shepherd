@@ -16,11 +16,15 @@ import {
   closeSync,
   constants as fsConstants,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -41,6 +45,8 @@ import {
   sessionPassword,
 } from "../src/postgres-core";
 import type { EgressWatcher } from "../src/egress-watch";
+import { WorktreeAdmin } from "../src/worktree-admin";
+import type { Membrane } from "../src/membrane-scan";
 
 // A herdr stub that records the argv it was started with (the assertion target).
 function herdrStub(record: { argv?: string[] }) {
@@ -99,6 +105,9 @@ function makeService(opts: {
   postgres?: ConstructorParameters<typeof SessionService>[0]["postgres"];
   agentSpawnDir?: string;
   trustAgentSkillsDir?: ConstructorParameters<typeof SessionService>[0]["trustAgentSkillsDir"];
+  worktreeAdmin?: ConstructorParameters<typeof SessionService>[0]["worktreeAdmin"];
+  worktree?: ConstructorParameters<typeof SessionService>[0]["worktree"];
+  herdr?: ConstructorParameters<typeof SessionService>[0]["herdr"];
 }) {
   return new SessionService({
     postgres: opts.postgres,
@@ -106,8 +115,9 @@ function makeService(opts: {
     transcriptExists: () => true, // Fixture conversations exist; filesystem refusal is tested separately.
     store: opts.store,
     namer: async () => "s",
-    worktree: worktreeStub(),
-    herdr: herdrStub(opts.record),
+    worktree: opts.worktree ?? worktreeStub(),
+    worktreeAdmin: opts.worktreeAdmin,
+    herdr: opts.herdr ?? herdrStub(opts.record),
     detectBackend: opts.detectBackend,
     prepareMembraneState: opts.prepareMembraneState,
     trustAgentSkillsDir: opts.trustAgentSkillsDir,
@@ -1541,25 +1551,24 @@ describe("SessionService.previewLaunch (F03)", () => {
         expect(l.argv).not.toContain("--unshare-net");
         expect(l.argv).not.toContain(GIT_CONFIG_SHIM); // task sessions only
         // git common dir = the script's grandparent, bound like the agent's.
-        expect(l.argv.join(" ")).toContain("--bind /repo/.git /repo/.git");
+        expect(l.argv.join(" ")).toContain("--bind /repo/.git/refs /repo/.git/refs");
         expect(l.argv.some((a) => a.endsWith("/.credentials.json"))).toBe(false);
         const wi = l.argv.indexOf("SHEPHERD_WORKTREE_PATH");
         expect(l.argv[wi - 1]).toBe("--setenv");
         expect(l.argv[wi + 1]).toBe("/wt/p");
         expect(JSON.stringify(l)).not.toContain("dummy-not-real");
-        // The script's log must be writable: <common>/shepherd is re-bound RO by the membrane.
+        // The script's log must be writable: <common>/shepherd is in the membrane's RO store view.
         const log = `/run/membrane/${s.id}/preview-start.log`;
         const li = l.argv.indexOf("SHEPHERD_PREVIEW_LOG");
         expect(l.argv[li - 1]).toBe("--setenv");
         expect(l.argv[li + 1]).toBe(log);
         const bi = l.argv.findIndex((x, k) => x === "--bind" && l.argv[k + 1] === log);
         expect(l.argv[bi + 2]).toBe(log);
-        const roShepherd = l.argv.findIndex(
-          // Fail-closed RO carve-out: absent on this host → empty RO tmpfs.
-          (x, k) => x === "--remount-ro" && l.argv[k + 1] === "/repo/.git/shepherd",
-        );
-        expect(roShepherd).toBeGreaterThan(0);
-        expect(bi).toBeGreaterThan(roShepherd);
+        const link = l.argv.indexOf("/repo/.git/shepherd");
+        expect(l.argv.slice(link - 2, link)).toEqual([
+          "--symlink",
+          "/tmp/.shepherd-store/shepherd",
+        ]);
         expect(log.startsWith("/repo/.git/shepherd")).toBe(false);
         expect(Object.keys(l.env)).toEqual(["PATH"]);
       } finally {
@@ -2166,5 +2175,183 @@ describe("agent-skills trust seed (#4329)", () => {
     expect(out).not.toBeNull();
     expect(record.argv).toContain("--resume");
     expect(calls).toEqual([AGENT_SKILLS_DIR]);
+  });
+});
+
+// ── The git admin dir around a session's starts (worktree-admin.ts) ────────────
+
+describe("git admin dir checks around session starts", () => {
+  let root: string;
+  let repo: string;
+  let wt: string;
+  let events: string[];
+  let running: Membrane[];
+  let store: SessionStore;
+  let service: SessionService;
+  let admin: WorktreeAdmin;
+  let argv: string[] | undefined;
+  const git = (cwd: string, ...args: string[]) => {
+    const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+    if (r.status !== 0) throw new Error(r.stderr);
+  };
+  const adminDir = () => join(repo, ".git", "worktrees", "wt");
+  const conf = () => join(adminDir(), "config.worktree");
+  const CHANGED = "[probe]\n\tset = yes\n";
+
+  beforeEach(async () => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), "admin-wiring-")));
+    repo = join(root, "repo");
+    wt = join(root, "wt");
+    mkdirSync(repo);
+    git(repo, "init", "-q");
+    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-mi");
+    events = [];
+    running = [];
+    argv = undefined;
+    admin = new WorktreeAdmin({
+      dir: join(root, "records"),
+      enabled: true,
+      exitGraceMs: 0,
+      find: async () => new Map(running.length > 0 ? [[wt, running]] : []),
+      alive: async (m) => running.includes(m),
+      kill: () => {
+        events.push("kill");
+        running = [];
+      },
+    });
+    store = new SessionStore(":memory:");
+    store.setRepoConfig(repo, { ...defaultRepoConfig(), sandboxProfile: "standard" });
+    const started = async (_name: string, cwd: string, a: string[]) => {
+      argv = a;
+      events.push(`start with ${JSON.stringify(readFileSync(conf(), "utf8"))}`);
+      return { terminalId: "term_x", cwd, agent: "claude", agentStatus: "working" };
+    };
+    service = makeService({
+      store,
+      record: {},
+      detectBackend: () => "bwrap",
+      worktreeAdmin: admin,
+      worktree: {
+        ...worktreeStub(),
+        create: () => {
+          git(repo, "worktree", "add", "-q", "-b", "wt", wt);
+          return { worktreePath: wt, branch: "wt", isolated: true };
+        },
+        gitCommonDir: () => join(repo, ".git"),
+      } as never,
+      herdr: {
+        ...herdrStub({}),
+        start: started,
+        startPlanDecision: started,
+        // The agent writes its settings file on its way out.
+        stop: async () => {
+          events.push("stop");
+          writeFileSync(conf(), CHANGED);
+        },
+      } as never,
+    });
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  const create = () => service.create(baseInput({ repoPath: repo }));
+  const ctx = (s: Session, over: object = {}) => ({
+    sessionId: s.id,
+    name: s.name,
+    worktreePath: wt,
+    repoPath: repo,
+    isolated: true,
+    auto: false,
+    sandboxed: true,
+    ...over,
+  });
+  const startPrepared = (c: object) =>
+    (
+      service as unknown as {
+        startPreparedSpawn(c: object, argv: string[], env: object): Promise<unknown>;
+      }
+    ).startPreparedSpawn(c, ["agent"], {});
+
+  test("create: store prepared, settings file there before the start, record open", async () => {
+    await create();
+    expect(events).toEqual(['start with ""']);
+    expect(readlinkSync(join(repo, ".git", "packed-refs"))).toBe("shepherd-refs/packed-refs");
+    expect(argv!.join(" ")).toContain(`--bind ${adminDir()} ${adminDir()}`);
+    expect((await admin.record(wt))?.state).toBe("open");
+  });
+
+  test("create in a trusted repo: recorded, store untouched", async () => {
+    store.setRepoConfig(repo, { ...defaultRepoConfig(), sandboxProfile: "trusted" });
+    await create();
+    expect((await admin.record(wt))?.state).toBe("clean");
+    expect(existsSync(join(repo, ".git", "shepherd-refs"))).toBe(false);
+  });
+
+  test("create: a store that can't be prepared refuses the spawn", async () => {
+    symlinkSync("elsewhere", join(repo, ".git", "packed-refs"));
+    await expect(create()).rejects.toThrow("git store not ready");
+    expect(events).toEqual([]);
+  });
+
+  test("resume: old agent out, file put back, then the start", async () => {
+    const s = await create();
+    events.length = 0;
+    running = [{ pid: 1, startTime: "1", kind: "agent", mounts: new Map() }];
+    writeFileSync(conf(), CHANGED);
+    expect(await service.resume(s.id, { force: true })).not.toBeNull();
+    expect(events).toEqual(["kill", 'start with ""']);
+    expect((await admin.record(wt))?.baseline).toBe("");
+  });
+
+  test("resume without a record: links and redirects are put back first", async () => {
+    const s = await create();
+    await admin.forget(wt);
+    writeFileSync(join(root, "elsewhere"), CHANGED);
+    rmSync(conf());
+    symlinkSync(join(root, "elsewhere"), conf());
+    writeFileSync(join(adminDir(), "commondir"), `${root}\n`);
+    events.length = 0;
+    expect(await service.resume(s.id, { force: true })).not.toBeNull();
+    expect(events).toEqual(['start with ""']);
+    expect(readFileSync(join(adminDir(), "commondir"), "utf8")).toBe("../..\n");
+  });
+
+  // Codex standard, Codex families and agent replacements stop the old agent only here.
+  test.each([
+    ["a deferred stop", {}],
+    ["a plan decision", { planDecision: { threadId: "t" } }],
+  ])("%s: the file is checked after the stop, before the start", async (_name, over) => {
+    const s = await create();
+    events.length = 0;
+    const stop = () => service["deps"].herdr.stop("term_x");
+    await startPrepared(ctx(s, { beforeStart: stop, ...over }));
+    expect(events).toEqual(["stop", 'start with ""']);
+  });
+
+  test("a failed check means no start", async () => {
+    const s = await create();
+    events.length = 0;
+    rmSync(adminDir(), { recursive: true });
+    await expect(startPrepared(ctx(s))).rejects.toThrow();
+    expect(events).toEqual([]);
+  });
+
+  test("a permission to resume that ends during the wait is respected", async () => {
+    const s = await create();
+    events.length = 0;
+    let asked = 0;
+    const resumeAllowed = () => {
+      if (++asked > 1) throw new Error("canceled");
+    };
+    await expect(startPrepared(ctx(s, { resumeAllowed }))).rejects.toThrow("canceled");
+    expect(events).toEqual([]);
+  });
+
+  test("preview: refused while the agent runs and a file needs replacing", async () => {
+    const s = await create();
+    const script = join(repo, ".git", "shepherd", "preview-start.sh");
+    expect((await service.previewLaunch(s, script))!.argv).toContain("/tmp/.shepherd-store");
+    running = [{ pid: 1, startTime: "1", kind: "agent", mounts: new Map() }];
+    writeFileSync(conf(), CHANGED);
+    await expect(service.previewLaunch(s, script)).rejects.toThrow("needs a check");
   });
 });

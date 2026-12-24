@@ -22,7 +22,7 @@ import {
 } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, normalize, resolve } from "node:path";
 import { promisify } from "node:util";
 import { execFileSync } from "./instrument";
 
@@ -201,43 +201,50 @@ interface AdminEntry {
   dir: string;
   /** realpath of the worktree its `gitdir` file names (the dir holding that `.git`). */
   worktree: string | null;
-  /** realpath of its `commondir`. */
-  common: string | null;
+  /** Its `commondir` has the content git gives it, naming the store it lies in. */
+  linked: boolean;
 }
 
-/** The admin dir whose `gitdir` backlink names `wtReal` and whose `commondir` is `common`.
+/** Whether an admin dir's `commondir` reads as git writes it: `../..`. Compared as text, so the
+ *  answer can't change with what is on disk. */
+export function isStandardCommondir(content: string): boolean {
+  return /^\.\.\/\.\.[\r\n]*$/.test(content);
+}
+
+/** The one admin dir whose `gitdir` backlink names `wtReal`; null when none or several do.
  *  Realpath'd on both sides, so a symlinked path git recorded (macOS `/tmp`) still matches. */
-function matchAdmin(common: string, wtReal: string, entries: AdminEntry[]): string | null {
-  return entries.find((e) => e.worktree === wtReal && e.common === common)?.dir ?? null;
+function matchAdmin(wtReal: string, entries: AdminEntry[]): string | null {
+  const hits = entries.filter((e) => e.worktree === wtReal && e.linked);
+  return hits.length === 1 ? hits[0]!.dir : null;
 }
 
-/** `<admin>/<file>` content resolved against the admin dir; `up` drops the trailing `.git`. */
-function backlinkPath(dir: string, content: string, up: boolean): string {
-  const p = resolve(dir, content.trim());
-  return up ? dirname(p) : p;
+/** The path a git pointer file (`commondir`, `gitdir`) in `dir` names, read the way git reads it:
+ *  only trailing newlines are dropped. Throws unless the path is in normal form, as git writes it. */
+export function gitPointerPath(dir: string, content: string): string {
+  const path = content.replace(/[\r\n]+$/, "");
+  if (path === "" || path !== normalize(path))
+    throw new Error(`unexpected git path file in ${dir}`);
+  return resolve(dir, path);
 }
 
 function adminEntrySync(dir: string): AdminEntry {
-  const real = (file: string, up: boolean): string | null => {
-    try {
-      return realpathSync(backlinkPath(dir, readFileSync(join(dir, file), "utf8"), up));
-    } catch {
-      return null;
-    }
-  };
-  return { dir, worktree: real("gitdir", true), common: real("commondir", false) };
+  const read = (file: string) => readFileSync(join(dir, file), "utf8");
+  try {
+    const worktree = realpathSync(dirname(gitPointerPath(dir, read("gitdir"))));
+    return { dir, worktree, linked: isStandardCommondir(read("commondir")) };
+  } catch {
+    return { dir, worktree: null, linked: false };
+  }
 }
 
 async function adminEntry(dir: string): Promise<AdminEntry> {
-  const real = async (file: string, up: boolean): Promise<string | null> => {
-    try {
-      return await realpath(backlinkPath(dir, await readFile(join(dir, file), "utf8"), up));
-    } catch {
-      return null;
-    }
-  };
-  const [worktree, common] = await Promise.all([real("gitdir", true), real("commondir", false)]);
-  return { dir, worktree, common };
+  const read = (file: string) => readFile(join(dir, file), "utf8");
+  try {
+    const worktree = await realpath(dirname(gitPointerPath(dir, await read("gitdir"))));
+    return { dir, worktree, linked: isStandardCommondir(await read("commondir")) };
+  } catch {
+    return { dir, worktree: null, linked: false };
+  }
 }
 
 /** The repo's git common dir, realpath'd. A `.git` directory is used directly; otherwise
@@ -267,7 +274,7 @@ export function resolveWorktreePinSync(repoPath: string, worktreePath: string): 
   const root = join(common, "worktrees");
   const names = existsSync(root) ? readdirSync(root) : [];
   const entries = names.map((n) => adminEntrySync(join(root, n)));
-  const dir = matchAdmin(common, wtReal, entries);
+  const dir = matchAdmin(wtReal, entries);
   if (!dir) throw new UntrustedGitDirError(worktreePath);
   return { gitDir: dir, workTree: wtReal };
 }
@@ -277,7 +284,7 @@ export function resolveWorktreePinSync(repoPath: string, worktreePath: string): 
  * under `<common>/worktrees/` whose backlink names this worktree and whose `commondir` points
  * back at the repo. The worktree's own `.git` gitfile is never read — an agent can repoint it at
  * a gitdir it owns. `null` when the worktree IS the repo (non-isolated session).
- * @throws UntrustedGitDirError when no admin dir matches.
+ * @throws UntrustedGitDirError when none or several match.
  */
 export async function resolveWorktreePin(
   repoPath: string,
@@ -290,7 +297,7 @@ export async function resolveWorktreePin(
   // best-effort: no worktrees dir ⇒ no match ⇒ UntrustedGitDirError below (fails closed)
   const names = await readdir(root).catch(() => [] as string[]);
   const entries = await Promise.all(names.map((n) => adminEntry(join(root, n))));
-  const dir = matchAdmin(common, wtReal, entries);
+  const dir = matchAdmin(wtReal, entries);
   if (!dir) throw new UntrustedGitDirError(worktreePath);
   return { gitDir: dir, workTree: wtReal };
 }

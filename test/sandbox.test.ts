@@ -27,6 +27,7 @@ import {
   membraneInnerArgv,
   MEMBRANE_MISE_CONFIG,
   GIT_CONFIG_SHIM,
+  MEMBRANE_STORE_VIEW,
   MEMBRANE_TOOL_BIN,
   CLAUDE_DIR_ENTRIES,
   type MembraneInputs,
@@ -52,6 +53,7 @@ function fakeMembrane(over: Partial<MembraneInputs> = {}): MembraneInputs {
     gitCommonDir: "/repos/proj/.git",
     isolated: true,
     repoPath: "/repos/proj",
+    gitAdminDir: "/repos/proj/.git/worktrees/wt-1",
     claudeDir: "/home/me/.claude",
     home: "/home/me",
     nodeBinReal: "/home/linuxbrew/.linuxbrew/Cellar/node/22.0.0/bin/node",
@@ -68,7 +70,11 @@ const detDeps = {
   credentialMirror: () => null,
 };
 // Host git-store prep stubbed out, for seams that claim the (fake) store exists.
-const noGitStore = { pinCommondir: () => {}, ensureWorktreeConfig: () => {}, adminDir: () => null };
+const noGitStore = {
+  verifyStore: () => {},
+  pinCommondir: () => {},
+  ensureWorktreeConfig: () => {},
+};
 
 describe("isSandboxProfile / SANDBOX_PROFILES", () => {
   test("SANDBOX_PROFILES is the three profiles in order", () => {
@@ -590,7 +596,9 @@ describe("buildMembraneFlags", () => {
         "/repos/proj/.shepherd-worktrees/wt-1",
       ),
     ).toBe(true);
-    expect(hasTriple(f, "--bind", "/repos/proj/.git", "/repos/proj/.git")).toBe(true);
+    expect(hasTriple(f, "--bind", "/repos/proj/.git/objects", "/repos/proj/.git/objects")).toBe(
+      true,
+    );
     expect(hasTriple(f, "--bind", "/repos/proj", "/repos/proj")).toBe(false);
   });
 
@@ -611,97 +619,101 @@ describe("buildMembraneFlags", () => {
     const at = (f: string[], ...seq: string[]) =>
       f.findIndex((_, i) => seq.every((x, j) => f[i + j] === x));
     const G = "/repos/proj/.git";
+    const V = MEMBRANE_STORE_VIEW;
     const DIRS = ["hooks", "shepherd", "modules", "info", "remotes", "branches"];
     // Only the store's `config` exists (a real git dir); every carve-out target is absent.
     const storeOnly = { exists: (p: string) => p === `${G}/config` };
     const ADMIN = `${G}/worktrees/wt-1`;
+    const verified: string[] = [];
     const pinned: string[] = [];
     const ensured: string[] = [];
     const gitStore = {
+      verifyStore: (store: string) => void verified.push(store),
       pinCommondir: (store: string) => void pinned.push(store),
       ensureWorktreeConfig: (dir: string) => void ensured.push(dir),
-      adminDir: () => ADMIN,
     };
     const allPresent = { exists: (p: string) => p.startsWith(G), gitStore };
 
-    test("isolated: config + config.worktree RO, absent dirs as RO tmpfs — after the rw bind", () => {
+    test("isolated: private top level, live dir binds, everything else linked into the RO view", () => {
       const f = buildMembraneFlags(fakeMembrane({ isolated: true }), storeOnly);
-      const rw = at(f, "--bind", G, G);
-      expect(rw).toBeGreaterThan(-1);
-      expect(at(f, "--ro-bind", `${G}/config`, `${G}/config`)).toBeGreaterThan(rw);
-      expect(at(f, "--ro-bind", `${G}/commondir`, `${G}/commondir`)).toBeGreaterThan(rw);
-      // Never a /dev/null stub: bwrap binds are nodev, so git couldn't open it.
-      expect(f.includes("/dev/null")).toBe(false);
-      expect(at(f, "--ro-bind", `${G}/config.worktree`, `${G}/config.worktree`)).toBeGreaterThan(
-        rw,
+      const view = at(f, "--ro-bind", G, V);
+      const top = at(f, "--tmpfs", G);
+      expect(view).toBeGreaterThan(at(f, "--tmpfs", "/tmp"));
+      expect(top).toBeGreaterThan(view);
+      for (const d of ["objects", "refs", "logs", "shepherd-refs"])
+        expect(at(f, "--bind", `${G}/${d}`, `${G}/${d}`)).toBeGreaterThan(top);
+      for (const e of [...DIRS, "config", "config.worktree", "HEAD", "index", "shallow"])
+        expect(at(f, "--symlink", `${V}/${e}`, `${G}/${e}`)).toBeGreaterThan(top);
+      expect(at(f, "--symlink", "shepherd-refs/packed-refs", `${G}/packed-refs`)).toBeGreaterThan(
+        top,
       );
-      for (const sub of DIRS) {
-        const p = `${G}/${sub}`;
-        expect(at(f, "--tmpfs", p, "--remount-ro", p)).toBeGreaterThan(rw);
-      }
       // worktrees/ is a WRITABLE ephemeral tmpfs: temp worktrees never reach the host.
       const wts = at(f, "--tmpfs", `${G}/worktrees`);
-      expect(wts).toBeGreaterThan(rw);
+      expect(wts).toBeGreaterThan(top);
       expect(f[wts + 2]).not.toBe("--remount-ro");
+      // Absent optional dirs are not bound.
+      expect(f).not.toContain(`${G}/lfs`);
     });
 
-    test("isolated: present paths are plain --ro-bind", () => {
-      const f = buildMembraneFlags(fakeMembrane({ isolated: true }), allPresent);
-      for (const sub of [...DIRS, "config", "commondir", "config.worktree"]) {
-        expect(at(f, "--ro-bind", `${G}/${sub}`, `${G}/${sub}`)).toBeGreaterThan(-1);
+    test("isolated: the store's top level is never writable and no file in it is a mount", () => {
+      for (const deps of [detDeps, storeOnly, allPresent]) {
+        const f = buildMembraneFlags(fakeMembrane({ isolated: true }), deps);
+        expect(at(f, "--bind", G, G)).toBe(-1);
+        for (const e of ["config", "config.worktree", "commondir", "HEAD", "index", "packed-refs"])
+          for (const flag of ["--bind", "--ro-bind"])
+            expect(at(f, flag, `${G}/${e}`, `${G}/${e}`)).toBe(-1);
       }
     });
 
-    test("isolated: commondir pinned on the host; own admin dir RW, other host ones RO over a tmpfs worktrees/", () => {
-      pinned.length = 0;
-      ensured.length = 0;
+    test("isolated: optional dirs and split-index files follow the host; reftable drops packed-refs", () => {
+      const f = buildMembraneFlags(fakeMembrane({ isolated: true }), {
+        ...allPresent,
+        readdir: (p: string) => (p === G ? ["sharedindex.abc", "stray"] : []),
+      });
+      for (const d of ["reftable", "lfs", "rr-cache"])
+        expect(at(f, "--bind", `${G}/${d}`, `${G}/${d}`)).toBeGreaterThan(-1);
+      expect(at(f, "--symlink", `${V}/sharedindex.abc`, `${G}/sharedindex.abc`)).toBeGreaterThan(
+        -1,
+      );
+      expect(f).not.toContain(`${G}/stray`);
+      expect(f).not.toContain(`${G}/packed-refs`);
+      expect(f).not.toContain(`${G}/shepherd-refs`);
+    });
+
+    test("isolated: store verified, not written; own admin dir RW, other host ones RO", () => {
+      for (const l of [verified, pinned, ensured]) l.length = 0;
       const OTHER = `${G}/worktrees/wt-2`;
       const f = buildMembraneFlags(fakeMembrane({ isolated: true }), {
         ...allPresent,
         readdir: (p: string) => (p === `${G}/worktrees` ? ["wt-1", "wt-2"] : []),
       });
-      expect(pinned).toEqual([G]);
-      // config.worktree made on the host for both the store and the own admin dir.
-      expect(ensured).toEqual([G, ADMIN]);
-      expect(at(f, "--ro-bind", `${G}/worktrees`, `${G}/worktrees`)).toBe(-1);
+      expect(verified).toEqual([G]);
+      expect([...pinned, ...ensured]).toEqual([]);
       const tmp = at(f, "--tmpfs", `${G}/worktrees`);
-      expect(tmp).toBeGreaterThan(at(f, "--bind", G, G));
       // -try: a worktree removed between listing and exec just leaves an absent dir on the tmpfs.
       expect(at(f, "--ro-bind-try", OTHER, OTHER)).toBeGreaterThan(tmp);
       expect(at(f, "--ro-bind-try", ADMIN, ADMIN)).toBe(-1);
       const own = at(f, "--bind", ADMIN, ADMIN);
       expect(own).toBeGreaterThan(tmp);
-      expect(at(f, "--ro-bind", `${ADMIN}/commondir`, `${ADMIN}/commondir`)).toBeGreaterThan(own);
-      expect(
-        at(f, "--ro-bind", `${ADMIN}/config.worktree`, `${ADMIN}/config.worktree`),
-      ).toBeGreaterThan(own);
+      for (const file of ["commondir", "config.worktree"])
+        expect(at(f, "--ro-bind", `${ADMIN}/${file}`, `${ADMIN}/${file}`)).toBeGreaterThan(own);
     });
 
-    test("an unresolvable admin dir or a redirected commondir fails the build", () => {
-      const fail = (over: object) => () =>
+    test("isolated: an unprepared store or a missing admin dir fails the build", () => {
+      expect(() =>
         buildMembraneFlags(fakeMembrane({ isolated: true }), {
           exists: allPresent.exists,
-          gitStore: { ...gitStore, ...over },
-        });
-      expect(
-        fail({
-          adminDir: () => {
-            throw new Error("untrusted");
+          gitStore: {
+            ...gitStore,
+            verifyStore: () => {
+              throw new Error("not prepared");
+            },
           },
         }),
-      ).toThrow("untrusted");
-      expect(
-        fail({
-          pinCommondir: () => {
-            throw new Error("redirect");
-          },
-        }),
-      ).toThrow("redirect");
-    });
-
-    test("isolated: config is bound even when the probe misses it (fails closed)", () => {
-      const f = buildMembraneFlags(fakeMembrane({ isolated: true }), detDeps);
-      expect(at(f, "--ro-bind", `${G}/config`, `${G}/config`)).toBeGreaterThan(-1);
+      ).toThrow("not prepared");
+      expect(() =>
+        buildMembraneFlags(fakeMembrane({ isolated: true, gitAdminDir: null }), allPresent),
+      ).toThrow("no own admin dir");
     });
 
     test("no git-store path uses a -try bind", () => {
@@ -1890,11 +1902,14 @@ describe("buildMembraneFlags reviewer membrane (audit N10)", () => {
     expect(hasTriple(base, "--ro-bind-try", "/home/me/.config/gh", "/home/me/.config/gh")).toBe(
       true,
     );
-    expect(hasTriple(base, "--bind", "/repos/proj/.git", "/repos/proj/.git")).toBe(true);
-    // Exactly the three 3-token gh/gitconfig/XDG git config binds and the git-store carve-outs
-    // are gone (the store is RO whole): config + commondir + config.worktree (3 each), hooks/shepherd/modules/
-    // info/remotes/branches RO tmpfs (4 each), writable worktrees/ tmpfs (2).
-    expect(f.length).toBe(base.length - 9 - 35);
+    expect(hasTriple(base, "--ro-bind", "/repos/proj/.git", MEMBRANE_STORE_VIEW)).toBe(true);
+    // Beyond that, only the store's private layout is gone (the store is RO whole).
+    const store = base.filter((x) => x.startsWith("/repos/proj/.git"));
+    expect(store.length).toBeGreaterThan(1);
+    expect(f.filter((x) => x.startsWith("/repos/proj/.git"))).toEqual([
+      "/repos/proj/.git",
+      "/repos/proj/.git",
+    ]);
   });
 
   test("reviewer: false is byte-identical to absent", () => {

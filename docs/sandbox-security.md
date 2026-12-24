@@ -143,7 +143,8 @@ under the profile the session ran under (`sandboxApplied`); a Codex source's for
 ## R3 — in-membrane token readability (accepted)
 
 The membrane keeps two token surfaces readable to any in-membrane tool call
-(`buildMembraneFlags`, `src/sandbox.ts`):
+(`buildMembraneFlags`, `src/sandbox.ts`), plus the per-session token dir described
+under "Shared repositories" below when GitHub App mode is on:
 
 - `~/.claude/.credentials.json` — bound **RW** so OAuth refresh writes back
   (`--bind-try`). The bind source is a Shepherd-synced mirror of the host file
@@ -304,7 +305,9 @@ membrane's node/bun pinned to their install versions — never `[env]`,
 `[settings]`, `[hooks]` or `[tasks]`; the host `~/.config/mise` is never bound.
 Task sessions also get the host's real `gh` binary (`resolveMembraneGhBin`: the
 first non-script, non-mise-link `gh` on Shepherd's PATH, else `mise which gh`)
-bound RO at `/tmp/.shepherd-bin/gh`, with that dir first on PATH. A
+bound RO at `/tmp/.shepherd-bin/gh`, with that dir first on PATH. With a
+shared-repositories dir (see "Shared repositories" above) the real binary is bound
+as `.gh-real` in that dir instead, and `gh` is the shim that runs it. A
 `~/.local/bin/gh` launcher that runs `mise use -g` (Omarchy) would otherwise
 win and die on EROFS, which a session reads as "not logged in". Task sessions
 also get a `git` wrapper there (`scripts/git-config-shim.sh`; see "Membrane"
@@ -320,7 +323,10 @@ probe binds a private `mkdtemp` dir for that reason, never `/tmp` itself.
 `--clearenv` strips **all** inherited env
 (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `SHEPHERD_TOKEN`,
 …), re-setting only HOME/PATH/TERM + non-secret locale vars — so these two
-**bound files** are the only token surfaces left inside the membrane.
+**bound files** and, in App mode, the shared repositories' token dir are the only
+Claude and GitHub token surfaces Shepherd leaves inside the membrane. Secrets the
+operator adds for a repo are separate; see
+[Repo agent secrets](#repo-agent-secrets-4122).
 
 **Why accepted.** A single-uid `bwrap` membrane has no privilege boundary
 between `claude` and its own tool calls: any file `claude` reads to authenticate,

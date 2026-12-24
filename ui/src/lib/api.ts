@@ -39,6 +39,7 @@ import type {
   UsageRange,
   PromptBudgetRecord,
   SteeringReportSnapshot,
+  Wrapped,
   StuckReportSnapshot,
   GithubRateLimit,
   GithubActionsBilling,
@@ -1789,6 +1790,13 @@ export async function getPromptBudgets(): Promise<PromptBudgetRecord[]> {
 export async function getDeliveryMetrics(range: UsageRange): Promise<DeliveryMetrics> {
   const r = await fetch(`/api/usage/delivery?range=${range}`);
   if (!r.ok) throw await failed(r, "delivery");
+  return r.json();
+}
+
+/** One year of aggregates for Shepherd Wrapped. `year` goes out as typed: the server rejects a bad one. */
+export async function getWrapped(year: string): Promise<Wrapped> {
+  const r = await fetch(`/api/wrapped?year=${encodeURIComponent(year)}`);
+  if (!r.ok) throw await failed(r, "wrapped");
   return r.json();
 }
 

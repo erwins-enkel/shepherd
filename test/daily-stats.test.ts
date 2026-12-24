@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rollupThenPrune } from "../src/daily-stats";
+import { REPLY_WORDS, rollupThenPrune } from "../src/daily-stats";
 import { dayKey } from "../src/judge-spend";
 import { SessionStore } from "../src/store";
 
@@ -30,19 +30,24 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const signal = (kind: string, ts: number, repoPath = REPO) =>
-  db.run(`INSERT INTO signals (id, repoPath, kind, payload, ts) VALUES (?,?,?,'secret text',?)`, [
+const signal = (kind: string, ts: number, repoPath = REPO, payload = "secret text") =>
+  db.run(`INSERT INTO signals (id, repoPath, kind, payload, ts) VALUES (?,?,?,?,?)`, [
     `sig${seq++}`,
     repoPath,
     kind,
+    payload,
     ts,
   ]);
 
-function spawn(kind: "review" | "plan_gate" | "recap", spawnedAt: number): string {
+function spawn(
+  kind: "review" | "plan_gate" | "recap",
+  spawnedAt: number,
+  taskSessionId = "t",
+): string {
   const id = `spawn${seq++}`;
   store.recordReviewerSpawn({
     reviewerSessionId: id,
-    taskSessionId: "t",
+    taskSessionId,
     kind,
     worktreePath: "/wt",
     model: null,
@@ -54,7 +59,7 @@ function spawn(kind: "review" | "plan_gate" | "recap", spawnedAt: number): strin
 const fact = (
   sessionId: string,
   createdAt: number,
-  over: { mergedAt?: number; firstCiConclusion?: "success" | "failure" } = {},
+  over: { mergedAt?: number; firstCiConclusion?: "success" | "failure"; desig?: string } = {},
 ) =>
   store.upsertDeliveryFact({
     sessionId,
@@ -252,4 +257,97 @@ test("a failing rollup logs, writes nothing and prunes none of its sources", () 
   rollupThenPrune(store, NOW);
   expect(Object.keys(cells())).toHaveLength(4);
   expect([count("signals"), count("reviewer_spawns"), count("delivery_facts")]).toEqual([0, 0, 0]);
+});
+
+/** Stored cells of one metric family, as `day metric` → value. */
+const family = (prefix: string) =>
+  Object.fromEntries(
+    Object.entries(cells())
+      .filter(([k]) => k.includes(` ${prefix}`))
+      .map(([k, v]) => [k.replace(/ .* /, " ").replace(/ {2}/, " "), v]),
+  );
+const reply = (payload: string, ts = NOW - DAY) => signal("reply", ts, REPO, payload);
+
+test("one-word replies count only as an exact vocabulary word", () => {
+  for (const text of ["yes", " YES\n", "\tYes ", "ja", "yes please", "yes!", "maybe", ""])
+    reply(text);
+  signal("block", NOW - DAY, REPO, "yes");
+  rollupThenPrune(store, NOW);
+  const d = dayKey(NOW - DAY);
+  expect(family("reply_word:")).toEqual({ [`${d} reply_word:yes`]: 3, [`${d} reply_word:ja`]: 1 });
+  expect(REPLY_WORDS.every((w) => /^[a-z]+$/.test(w))).toBe(true);
+});
+
+test("thank-yous count in short operator replies, not in Shepherd's own steers", () => {
+  for (const text of ["thanks, ship it", "Thank you!", "thx", "Danke dir"]) reply(text);
+  reply("ein Gedanke dazu");
+  reply("thankless work");
+  reply(`${"x".repeat(500)} thanks`);
+  reply("The PR critic reviewed your latest push: thanks for the fix");
+  reply("Shepherd: egress to danke.example.com was blocked");
+  rollupThenPrune(store, NOW);
+  expect(family("reply_thanks")).toEqual({ [`${dayKey(NOW - DAY)} reply_thanks`]: 4 });
+});
+
+test("no reply text reaches daily_stats", () => {
+  reply("zebra-secret");
+  reply("thanks zebra-secret");
+  rollupThenPrune(store, NOW);
+  expect(JSON.stringify(cells())).not.toContain("zebra");
+});
+
+test("reply and review counts survive reruns and a partly pruned day", () => {
+  const morning = NOW - 3 * 60 * MIN;
+  const evening = NOW + 3 * 60 * MIN;
+  fact("s1", NOW);
+  for (const ts of [morning, evening]) {
+    reply("go", ts);
+    reply("danke", ts);
+    spawn("review", ts, "s1");
+  }
+  rollupThenPrune(store, NOW + DAY);
+  const full = cells();
+  const d = dayKey(NOW);
+  expect(full[`${d} ${REPO} reply_word:go`]).toBe(2);
+  expect(full[`${d} ${REPO} reply_thanks`]).toBe(2);
+  expect(full[`${d}  task_reviews:TASK-1`]).toBe(2);
+  for (const days of [1, 60, 60, 90, 90, 200]) rollupThenPrune(store, NOW + days * DAY);
+  expect(cells()).toEqual(full);
+});
+
+test("a task's reviews add up across days, also after its rows are pruned day by day", () => {
+  fact("s1", NOW, { desig: "TASK-7" });
+  for (let i = 0; i < 4; i++) {
+    spawn("plan_gate", NOW + i * DAY, "s1");
+    spawn("review", NOW + i * DAY, "s1");
+    spawn("recap", NOW + i * DAY, "s1");
+  }
+  spawn("review", NOW, "pr:/repos/alpha#12"); // standalone critic: no task
+  for (const days of [4, 91, 92, 93, 120]) rollupThenPrune(store, NOW + days * DAY);
+  const stored = family("task_reviews:");
+  expect(Object.keys(stored)).toHaveLength(4);
+  expect(Object.values(stored)).toEqual([2, 2, 2, 2]);
+  expect(Object.keys(stored).every((k) => k.endsWith("TASK-7"))).toBe(true);
+});
+
+test("only the ten most-reviewed tasks of each year are stored", () => {
+  const newYear = new Date(2027, 0, 1).getTime();
+  const now = newYear + 10 * DAY;
+  for (let i = 1; i <= 12; i++) {
+    fact(`s${i}`, newYear - DAY, { desig: `TASK-${i}` });
+    // TASK-12 leads; 1 and 2 tie for the last place and the lower number wins.
+    for (let n = 0; n < Math.max(i, 2) - (i === 3 ? 1 : 0); n++)
+      spawn("review", newYear - 1, `s${i}`);
+  }
+  spawn("review", newYear, "s1");
+  rollupThenPrune(store, now);
+  const stored = Object.keys(family("task_reviews:"));
+  const of = (year: string) =>
+    stored.filter((k) => k.startsWith(year)).map((k) => k.split(":")[1]!);
+  expect(of("2026")).toHaveLength(10);
+  expect(of("2026")).toContain("TASK-12");
+  expect(of("2026")).toContain("TASK-1");
+  expect(of("2026")).not.toContain("TASK-2");
+  expect(of("2026")).not.toContain("TASK-3");
+  expect(of("2027")).toEqual(["TASK-1"]);
 });

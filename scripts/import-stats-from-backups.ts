@@ -27,13 +27,20 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The tables the rollup counts. `at` dates a row; `changed` are the times it was last touched.
  *  If the rollup ever reads another table, it fails on the union ("no such table") until that
- *  table is listed here. */
+ *  table is listed here, or in LOOKUPS. */
 const SOURCES = [
   { table: "signals", at: "ts", changed: ["ts"] },
   { table: "reviewer_spawns", at: "spawnedAt", changed: ["spawnedAt", "completedAt"] },
   { table: "delivery_facts", at: "createdAt", changed: ["createdAt", "updatedAt"] },
 ] as const;
 type Source = (typeof SOURCES)[number];
+
+/** Where the rollup looks up a task's designation. Only these columns are copied; the rows are not
+ *  counted themselves, so they are no part of the report. */
+const LOOKUPS = [
+  { table: "sessions", key: "id" },
+  { table: "session_usage", key: "sessionId" },
+] as const;
 
 export interface ImportOptions {
   dbPath: string;
@@ -169,6 +176,8 @@ class Union {
         .map((c) => c.name);
       this.keys.set(table, pk.join(", "));
     }
+    for (const { table, key } of LOOKUPS)
+      this.db.run(`CREATE TABLE ${table} (${key} TEXT PRIMARY KEY, desig TEXT NOT NULL)`);
   }
 
   /** Add the rows not held yet; returns them counted by table and month, and absent tables. */
@@ -181,8 +190,21 @@ class Union {
         if (have.length === 0) missingTables.push(source.table);
         else added[source.table] = this.addTable(from, source, have, asOf);
       }
+      for (const lookup of LOOKUPS) this.addDesignations(from, lookup);
     })();
     return { added, missingTables };
+  }
+
+  /** Snapshots older than a lookup table just don't know those designations. */
+  private addDesignations(from: Database, { table, key }: (typeof LOOKUPS)[number]): void {
+    if (!columns(from, table).includes("desig")) return;
+    const insert = this.db.query<unknown, [string, string]>(
+      `INSERT INTO ${table} VALUES (?, ?) ON CONFLICT(${key}) DO NOTHING`,
+    );
+    const rows = from.query<{ id: string; desig: string }, []>(
+      `SELECT ${key} AS id, desig FROM ${table} WHERE desig IS NOT NULL`,
+    );
+    for (const r of rows.iterate()) insert.run(r.id, r.desig);
   }
 
   private addTable(

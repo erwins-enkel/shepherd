@@ -1158,6 +1158,30 @@ appears, with your steers as one ungrouped category. With no steers of your own 
 helper runs. While **Hold new tasks during high usage** is holding, the weekly run waits. Reports
 are kept on the server (the newest 52).
 
+## Shepherd Wrapped
+
+Shepherd Wrapped is a yearly recap: a full-screen story of up to 11 cards with this instance's own
+numbers, from tasks and tokens to the busiest day, review verdicts, merge speed and a "shepherd
+type". From December 1 to January 31 the HUD offers it for the year that is ending or has just ended;
+**Dismiss** hides the offer for that year on that device. The page works all year at `/wrapped`, or
+`/wrapped?year=2026` for a particular year. Tap **Next** or use the arrow keys; Escape goes back to
+the HUD.
+
+- A year is a calendar year in the server's timezone.
+- The task, token, busiest-day, night and streak numbers count archived Claude tasks that have a
+  transcript, scheduled and auto-started ones included. Open tasks are not counted yet, and Codex
+  tasks never are, because Shepherd records no usage for them.
+- A card whose number doesn't cover the whole year says which days it covers. Review, merge, CI and
+  reply numbers come from the [daily rollup](/reference/configuration/), so they start at most 90
+  days before the first Shepherd version that kept it. Older days can be
+  [recovered from backup snapshots](https://github.com/erwins-enkel/shepherd/blob/main/docs/backups.md#recover-old-daily-stats).
+- A card is left out when its data is missing or too thin, and the merge time is a range because
+  Shepherd only keeps a histogram.
+- The recap never shows repository names, session names or reply text. The favourite one-word reply
+  comes from a fixed word list.
+
+The numbers are read from the local database by `GET /api/wrapped?year=YYYY` and go nowhere else.
+
 ## Operator Assistant
 
 The **Operator Assistant** is an interactive Claude or Codex session that Shepherd runs for you and grounds

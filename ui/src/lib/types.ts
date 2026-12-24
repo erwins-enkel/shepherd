@@ -5204,3 +5204,62 @@ export interface ProtectedPathProposal {
 export type ProtectedPathProposals =
   | { status: "ok"; scanned: number; proposals: ProtectedPathProposal[] }
   | { status: "failed"; cause: "unavailable" | "timeout" };
+
+// ── Shepherd Wrapped (mirror of src/wrapped.ts) ──
+
+/** Inclusive calendar days (`YYYY-MM-DD`) in the server's timezone. `full` when they are the whole year. */
+export interface WrappedPeriod {
+  from: string;
+  to: string;
+  full: boolean;
+}
+
+export type ShepherdType =
+  "insomram" | "marathon" | "critic" | "sprinter" | "stampede" | "shepherd";
+
+export interface Wrapped {
+  year: number;
+  /** `byMonth` has 12 entries, January first; `repos` and `activeDays` had at least one task. */
+  tasks: {
+    period: WrappedPeriod;
+    total: number;
+    byMonth: number[];
+    repos: number;
+    activeDays: number;
+  } | null;
+  tokens: { period: WrappedPeriod; total: number; cacheReadShare: number } | null;
+  /** `merged` is null when the merge rollup doesn't cover that day. */
+  busiest: { period: WrappedPeriod; day: string; sessions: number; merged: number | null } | null;
+  /** Sessions started 00:00–04:59; `byHour` has 24 entries over all sessions. */
+  night: {
+    period: WrappedPeriod;
+    sessions: number;
+    byHour: number[];
+    peakHour: number;
+  } | null;
+  /** `sentBack` is over runs that reached a verdict (errored runs have none), null when too few. */
+  reviews: {
+    period: WrappedPeriod;
+    pr: number;
+    plan: number;
+    sentBack: { period: WrappedPeriod; share: number } | null;
+  } | null;
+  /** The median is only known as a histogram bucket; `toMinutes` is null in the open-ended last. */
+  speed: {
+    period: WrappedPeriod;
+    merged: number;
+    median: { fromMinutes: number; toMinutes: number | null };
+    firstTry: { period: WrappedPeriod; share: number } | null;
+  } | null;
+  /** `thanks` is counted from the same replies as the words, so a zero is a measured one. */
+  bleat: {
+    period: WrappedPeriod;
+    top: { word: string; count: number };
+    runnersUp: { word: string; count: number }[];
+    thanks: number;
+  } | null;
+  blackSheep: { period: WrappedPeriod; desig: string; reviews: number } | null;
+  streak: { period: WrappedPeriod; days: number; from: string; to: string } | null;
+  epics: { period: WrappedPeriod; landed: number } | null;
+  type: ShepherdType | null;
+}

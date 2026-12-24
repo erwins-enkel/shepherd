@@ -120,6 +120,8 @@ The system is dense and quiet. Surfaces are flat and square, separated by hairli
 
 This system explicitly rejects four families. It is not a **generic SaaS dashboard** (no rounded-card grids, pastel gradients, hero-metric tiles, or sans-on-white). It is not a **consumer chat app** (no bubbly, emoji-forward, soft coziness). It is not an **enterprise admin panel** (no heavy gray chrome or density-without-elegance). It is not **crypto or gamer neon** (no glow-on-black spectacle, RGB, or glassmorphism for its own sake). If a mark on screen is not telemetry, it does not belong.
 
+**One exception:** Shepherd Wrapped (`/wrapped`), the yearly recap, deliberately drops this look for flat bold grounds, a rounded display face (Bagel Fat One) and cartoon sheep. Its tokens (`--wrapped-*` in `ui/src/lib/components/wrapped/wrapped.css`) and typeface stay on that page; its offer card in the HUD follows this document.
+
 **Key Characteristics:**
 
 - Two typefaces with fixed jobs: Inter for reading, Berkeley Mono for machine text; hierarchy from weight, case, and color, never a third family.

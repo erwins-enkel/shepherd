@@ -57,7 +57,7 @@
     "dompurify": "^3.5.2",
     "marked": "^18.4.2",
     "mermaid": "^13.0.0",
-    "shiki": "^4.6.1",
+    "shiki": "^4.7.0",
     "svelte-dnd-action": "^0.9.82",
     "uqr": "0.1.3"
   },

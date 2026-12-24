@@ -24,13 +24,20 @@ if [ -z "$_gcs_real" ]; then
 fi
 
 if [ "$#" -eq 3 ] && [ "$1" = config ]; then
+  _gcs_nl='
+'
   case $2 in
     -*) ;;
     *.*)
-      # --get-all: a multi-valued key never matches, so git reports it as usual.
-      if _gcs_current=$("$_gcs_real" config --local --get-all "$2" 2>/dev/null) && [ "$_gcs_current" = "$3" ]; then
-        exit 0
-      fi
+      case $3 in
+        *"$_gcs_nl"*) ;; # indistinguishable from several values: let git decide
+        *)
+          # --get-all prints one line per value, so a multi-valued key never matches. The trailing
+          # `.` keeps the final newlines, which the substitution would strip (a last empty value).
+          _gcs_current=$("$_gcs_real" config --local --get-all "$2" 2>/dev/null && echo .)
+          [ "$_gcs_current" = "$3$_gcs_nl." ] && exit 0
+          ;;
+      esac
       ;;
   esac
 fi

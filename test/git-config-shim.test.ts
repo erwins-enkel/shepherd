@@ -71,6 +71,8 @@ beforeEach(() => {
   realConfig("config", "core.hooksPath", ".husky/_");
   realConfig("config", "--add", "x.multi", "a");
   realConfig("config", "--add", "x.multi", "b");
+  realConfig("config", "--add", "x.cleared", "v");
+  realConfig("config", "--add", "x.cleared", "");
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -87,6 +89,7 @@ test.each([
   ["unset key", ["config", "x.unset", "v"]],
   ["unset key, empty value", ["config", "x.unset", ""]],
   ["multi-valued key", ["config", "x.multi", "b"]],
+  ["value then an empty value", ["config", "x.cleared", "v"]],
   ["--get", ["config", "--get", "core.hooksPath"]],
   ["get subcommand", ["config", "get", "core.hooksPath"]],
   ["one-arg read", ["config", "core.hooksPath"]],
@@ -96,6 +99,10 @@ test.each([
   const r = shim(args);
   expect(r.status).toBe(0);
   expect(r.calls).toEqual([args.map((a) => `${a}|`).join("")]);
+});
+
+test("a value with a newline is forwarded, even when it spells out a key's values", () => {
+  expect(shim(["config", "x.multi", "a\nb"]).calls).toEqual(["config|x.multi|a", "b|"]);
 });
 
 test("the real exit code is propagated", () => {

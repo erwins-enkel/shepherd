@@ -819,6 +819,7 @@ describe("#2002 the guard is reachable inside the membrane", () => {
     gitCommonDir: "/home/u/repo/.git",
     isolated: true,
     repoPath: "/home/u/repo",
+    gitAdminDir: "/home/u/repo/.git/worktrees/wt",
     claudeDir: "/home/u/.claude",
     home: "/home/u",
     nodeBinReal: "/usr/lib/node/bin/node",
@@ -826,7 +827,7 @@ describe("#2002 the guard is reachable inside the membrane", () => {
   // Every path "exists"; the host git-store prep is stubbed so nothing touches the real fs.
   const allExist = {
     exists: () => true,
-    gitStore: { pinCommondir: () => {}, ensureWorktreeConfig: () => {}, adminDir: () => null },
+    gitStore: { verifyStore: () => {}, pinCommondir: () => {}, ensureWorktreeConfig: () => {} },
   };
 
   it("binds every support path RO at the same path", () => {

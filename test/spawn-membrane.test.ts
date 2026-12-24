@@ -946,9 +946,58 @@ describe("reviewer membrane for reviewer-style kinds (audit N10)", () => {
       expect(hasTriple(f, "--ro-bind-try", "/stub/home/.config/gh", "/stub/home/.config/gh")).toBe(
         true,
       );
-      expect(hasTriple(f, "--bind", "/wt/task/.git", "/wt/task/.git")).toBe(true);
+      expect(hasTriple(f, "--bind", "/wt/task/.git/refs", "/wt/task/.git/refs")).toBe(true);
     });
   }
+});
+
+describe("git store preparation for helper agents", () => {
+  const run = async (
+    kind: "review" | "plan-gate" | "maintain" | "doc" | "plugin",
+    fail = false,
+  ) => {
+    const calls: string[] = [];
+    const result = await resolveAuxSpawn({
+      argv: ["claude", "-p"],
+      worktreePath: "/wt/task",
+      repoPath: "/repo",
+      worktree: worktreeStub(),
+      seams: {
+        detectBackend: () => "bwrap",
+        membraneEnv: () => stubEnv,
+        membraneLaunch: okLaunch,
+        prepareGitStore: async (store) => {
+          calls.push(`store ${store}`);
+          if (fail) throw new Error("lock held");
+        },
+        worktreeAdmin: {
+          prepareHelper: async (repo, wt) => void calls.push(`admin ${repo} ${wt}`),
+          adminDir: async () => "/wt/task/.git/worktrees/task",
+        },
+      },
+      descriptor: { sessionId: "s-1", kind },
+    });
+    return { calls, result };
+  };
+
+  for (const kind of ["doc", "plugin"] as const) {
+    test(`${kind}: store and admin dir are ready before the spawn`, async () => {
+      const { calls, result } = await run(kind);
+      expect(calls).toEqual(["admin /repo /wt/task", "store /wt/task/.git"]);
+      const own = "/wt/task/.git/worktrees/task";
+      expect("wrapped" in result && hasTriple(result.wrapped, "--bind", own, own)).toBe(true);
+    });
+
+    test(`${kind}: a failed preparation refuses the spawn`, async () => {
+      const { result } = await run(kind, true);
+      expect(result).toMatchObject({ refused: { reason: "git store not ready: lock held" } });
+    });
+  }
+
+  test("reviewer kinds get the store read-only whole and prepare nothing", async () => {
+    for (const kind of ["review", "plan-gate", "maintain"] as const)
+      expect((await run(kind, true)).calls).toEqual([]);
+  });
 });
 
 // ── #4439: reviewer checkouts lose their project settings ──────────────────────

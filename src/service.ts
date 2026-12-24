@@ -284,6 +284,8 @@ import {
   type SandboxBackend,
   type MembraneInputs,
 } from "./sandbox";
+import { prepareGitStore } from "./git-store-prep";
+import type { WorktreeAdmin } from "./worktree-admin";
 import { defaultSandboxProfile } from "./sandbox-default";
 import {
   membraneGhHostsPath,
@@ -609,6 +611,14 @@ export interface ServiceDeps {
    * Best-effort, never throws; a no-op off provisioned Linux hosts. Absent in tests that skip it.
    */
   stopAgentScopes?: (sessionId: string) => Promise<void>;
+  /** Git admin dir checks around sandboxed runs (worktree-admin.ts). Absent in tests that skip it;
+   *  without it an isolated sandboxed spawn over a real store fails in buildMembraneFlags. */
+  worktreeAdmin?: Pick<
+    WorktreeAdmin,
+    "created" | "adminDir" | "start" | "preparePreview" | "forget"
+  >;
+  /** Brings the shared git store into the sandbox layout; defaults to the real one. */
+  prepareGitStore?: (store: string) => Promise<void>;
   /** Live preview service; provides devPortFor for stopPreview. Absent → stopPreview returns not_found. */
   preview?: Pick<PreviewService, "devPortFor">;
   /** Fast-poll one session's PR (= prPoller.pollSession), to nudge merge detection
@@ -4176,7 +4186,8 @@ export class SessionService {
     };
   }
 
-  /** Apply spawn hooks and secrets before resolving the Codex model and speed. */
+  /** Apply spawn hooks and secrets before resolving the Codex model and speed; for a wrapped spawn
+   *  then prepare the git store. */
   private async runSpawnHookAndSecrets(
     innerArgv: string[],
     ctx: Parameters<SessionService["prepareSpawn"]>[1],
@@ -4190,6 +4201,8 @@ export class SessionService {
         codexSpeedLaunch?: CodexSpeedLaunch;
         family?: Awaited<ReturnType<SessionService["prepareFamilyArgv"]>>;
         codexEnv: Record<string, string>;
+        /** Null for an unwrapped spawn. */
+        gitStore: Pick<MembraneInputs, "gitCommonDir" | "gitAdminDir"> | null;
       }
     | Omit<Extract<SpawnOutcome, { ok: false }>, "ok">
   > {
@@ -4222,7 +4235,10 @@ export class SessionService {
       family?.context,
     );
     if ("holdReason" in speed) return speed;
+    const gitStore = envParts.willWrap ? await this.sessionGitStore(ctx) : null;
+    if (gitStore && "holdReason" in gitStore) return gitStore;
     return {
+      gitStore,
       patchEnv: hook.patchEnv,
       finalInnerArgv: speed.argv,
       secrets,
@@ -4768,14 +4784,15 @@ export class SessionService {
       postgresHost,
     );
     if ("holdReason" in hook) return { ...hook, ok: false };
-    const { patchEnv, finalInnerArgv, secrets, codexSpeedLaunch, family, codexEnv } = hook;
+    const { patchEnv, finalInnerArgv, secrets, codexSpeedLaunch, family, codexEnv, gitStore } =
+      hook;
     // Before the membrane literal: the sandboxed spawn's `.claude.json` copy must inherit the seed.
     await this.seedAgentSkillsTrust(finalInnerArgv, { ...apiKeyPassthrough, ...patchEnv });
 
-    const membrane: MembraneInputs = willWrap
+    const membrane: MembraneInputs = gitStore
       ? {
           worktreePath: ctx.worktreePath,
-          gitCommonDir: this.deps.worktree.gitCommonDir(ctx.worktreePath, ctx.repoPath),
+          ...gitStore,
           isolated: ctx.isolated,
           repoPath: ctx.repoPath,
           claudeDir: config.claudeDir,
@@ -4863,7 +4880,13 @@ export class SessionService {
       ...browserEnv,
       ...codexEnv,
     };
-    const agent = await this.startPreparedSpawn(ctx, wrapped, spawnEnv, codexSpeedLaunch, family);
+    const agent = await this.startPreparedSpawn(
+      { ...ctx, sandboxed: willWrap },
+      wrapped,
+      spawnEnv,
+      codexSpeedLaunch,
+      family,
+    );
     this.startGhHostsRefresh(ctx, membrane);
     this.recordAgentSecretInjection(ctx.sessionId, secrets.repoKey, secrets.operatorNames);
     // Start the egress drop-watcher AFTER herdr.start (the agent is now running).
@@ -4888,8 +4911,30 @@ export class SessionService {
     };
   }
 
+  /** The membrane's git inputs, with the shared store prepared for it. Non-isolated sessions bind
+   *  the repo itself and need no preparation. */
+  private async sessionGitStore(s: {
+    worktreePath: string;
+    repoPath: string;
+    isolated: boolean;
+  }): Promise<Pick<MembraneInputs, "gitCommonDir" | "gitAdminDir"> | { holdReason: string }> {
+    const gitCommonDir = this.deps.worktree.gitCommonDir(s.worktreePath, s.repoPath);
+    const admin = this.deps.worktreeAdmin;
+    if (!s.isolated || !admin) return { gitCommonDir };
+    try {
+      await (this.deps.prepareGitStore ?? prepareGitStore)(gitCommonDir);
+      return { gitCommonDir, gitAdminDir: await admin.adminDir(s.repoPath, s.worktreePath) };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      return { holdReason: `git store not ready for the sandbox: ${reason}` };
+    }
+  }
+
+  /** Start the prepared agent. For an isolated session WorktreeAdmin brackets the start: it waits
+   *  for the previous agent's membrane to end and checks the git admin dir first, so nothing may
+   *  come between it and the pane start. */
   private async startPreparedSpawn(
-    ctx: Parameters<SessionService["prepareSpawn"]>[1],
+    ctx: Parameters<SessionService["prepareSpawn"]>[1] & { sandboxed: boolean },
     argv: string[],
     env: Record<string, string>,
     speed?: CodexSpeedLaunch,
@@ -4913,6 +4958,30 @@ export class SessionService {
     if (!family && speed?.applied === "fast") env.CODEX_HOME = codexHome();
     if (speed) speed.startedAt = Date.now();
     const opts = { signal: ctx.signal, ...(family && { unsetEnv: family.context.unsetEnv }) };
+    const admin = this.deps.worktreeAdmin;
+    if (!ctx.isolated || !admin) return this.startPane(ctx, argv, env, opts);
+    const previous = this.deps.store.get(ctx.sessionId);
+    return admin.start(
+      {
+        repoPath: ctx.repoPath,
+        worktreePath: ctx.worktreePath,
+        sandboxed: ctx.sandboxed,
+        wasSandboxed:
+          (previous?.sandboxApplied ?? "trusted") !== "trusted" && !previous?.sandboxDegraded,
+      },
+      () => {
+        ctx.resumeAllowed?.(); // the wait above may have outlasted the permission to resume
+        return this.startPane(ctx, argv, env, opts);
+      },
+    );
+  }
+
+  private async startPane(
+    ctx: Parameters<SessionService["prepareSpawn"]>[1],
+    argv: string[],
+    env: Record<string, string>,
+    opts: NonNullable<Parameters<ServiceDeps["herdr"]["start"]>[4]>,
+  ): Promise<HerdrAgent> {
     if (ctx.planDecision) {
       // An older driver can ignore optional start() fields. Require explicit support.
       if (!this.deps.herdr.startPlanDecision) throw new PlanDecisionStartRefused("manual");
@@ -4969,9 +5038,10 @@ export class SessionService {
     // The script's default log sits in the RO-rebound `<git-common-dir>/shepherd`; point it at a
     // writable per-session file instead, bound RW at the same path.
     const log = (this.deps.previewLogFile ?? previewLogFile)(s.id);
+    const gitStore = await this.previewGitStore(s, dirname(dirname(scriptPath)));
     const flags = buildMembraneFlags({
       worktreePath: s.worktreePath,
-      gitCommonDir: dirname(dirname(scriptPath)),
+      ...gitStore,
       isolated: s.isolated,
       repoPath: s.repoPath,
       claudeDir: config.claudeDir,
@@ -4987,6 +5057,31 @@ export class SessionService {
       argv: ["bwrap", ...flags, "--bind", log, log, "--", ...script],
       env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
     };
+  }
+
+  /** Tell WorktreeAdmin about a worktree just made. A failure is only logged: without the record a
+   *  sandboxed start checks the admin dir as if a session had already used it. */
+  private async recordNewWorktree(
+    repoPath: string,
+    { isolated, worktreePath }: Pick<Session, "isolated" | "worktreePath">,
+  ): Promise<void> {
+    if (!isolated) return;
+    try {
+      await this.deps.worktreeAdmin?.created(repoPath, worktreePath);
+    } catch (err) {
+      console.warn(`[worktree-admin] no record for new worktree ${worktreePath}:`, err);
+    }
+  }
+
+  private async previewGitStore(
+    s: Session,
+    gitCommonDir: string,
+  ): Promise<Pick<MembraneInputs, "gitCommonDir" | "gitAdminDir">> {
+    const admin = this.deps.worktreeAdmin;
+    if (!s.isolated || !admin) return { gitCommonDir };
+    await (this.deps.prepareGitStore ?? prepareGitStore)(gitCommonDir);
+    await admin.preparePreview(s.repoPath, s.worktreePath);
+    return { gitCommonDir, gitAdminDir: await admin.adminDir(s.repoPath, s.worktreePath) };
   }
 
   /** The preview's Postgres env dir (#4238): the session's connection vars only (host = loopback:
@@ -6918,6 +7013,7 @@ export class SessionService {
     // before the store row exists — the store.create() call below receives this id explicitly.
     const sessionId = randomUUID();
     try {
+      await this.recordNewWorktree(input.repoPath, wt);
       const baseCommit = usedBaseCommit(input, wt);
       const claudeSessionId = randomUUID();
 
@@ -9259,6 +9355,17 @@ export class SessionService {
       : { ok: false, code: "resume-refused" };
   }
 
+  /** Bring back an agent Shepherd itself stopped (membrane-watch.ts). `continueTurn`: it was in the
+   *  middle of a turn, so tell it to go on. */
+  async resumeStopped(id: string, continueTurn: boolean): Promise<boolean> {
+    if (!(await this.resume(id, { force: true }))) return false;
+    return continueTurn
+      ? this.reply(id, "Shepherd restarted this session. Continue where you left off.", {
+          automatic: true,
+        })
+      : true;
+  }
+
   /** resume() body; serialized per session by the public resume() guard. */
   private async resumeInner(
     id: string,
@@ -9536,6 +9643,7 @@ export class SessionService {
       // since the worktree either wasn't created or was a stale one we just removed).
       this.deps.worktree.restoreExisting(s.repoPath, s.branch, s.worktreePath);
       worktreeCreated = true;
+      await this.recordNewWorktree(s.repoPath, s);
     }
 
     const trim = await this.trimFor(s.auto, s.worktreePath, s.repoPath);
@@ -11609,7 +11717,12 @@ export class SessionService {
       }
     }
     this.assertArchiveAllowed(id, automatic);
-    if (s.isolated) this.removeArchivedWorktree(s);
+    if (s.isolated) {
+      this.removeArchivedWorktree(s);
+      await this.deps.worktreeAdmin
+        ?.forget(s.worktreePath)
+        .catch((err: unknown) => console.warn(`[archive] ${id}: git admin record kept:`, err));
+    }
     // Stop the drop-watcher before removing the temp dir so it can't read a torn-down path.
     this.deps.egressWatcher?.stop(id);
     // Best-effort: drop this session's egress config dir (incl. dns.log). The agent is

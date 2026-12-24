@@ -1185,43 +1185,72 @@ credential lookup run from `/`).
   Shepherd's own `scripts/json-union-merge.mjs`, by absolute path. The driver
   self-test and the driver registration also run Shepherd's own copies, never
   the branch's.
-- **Membrane.** After the read-write git-store bind, `buildMembraneFlags`
-  re-binds the store's `config`, `commondir`, `config.worktree`, `hooks/`,
-  `shepherd/`, `modules/`, `info/` (attributes, excludes),
-  `remotes/` and `branches/` (legacy remote definitions) read-only
-  (`gitStoreReadOnlyFlags`). `worktrees/` becomes a writable, ephemeral
-  tmpfs (`worktreesFlags`). Every admin dir the host has at spawn is bound
-  read-only on top of it. The session's own (found by its trusted backlink)
-  is read-write, minus its `commondir` and `config.worktree`. Git reads a worktree's
-  `config.worktree` whenever the repo has `extensions.worktreeConfig` set,
-  so it stays read-only whether or not that extension is on. Git follows a
-  `commondir` file in any git dir, so before the spawn the server writes the
-  store's own as `.`, which names the store itself and is a no-op for git. A
-  `commondir` that points anywhere else fails the spawn. This fails closed: there is
-  never a `-try` bind. An absent directory is mounted as an empty read-only
-  tmpfs, so the agent can't create it either. An absent `config.worktree` (the
-  store's and the session's own) is created empty on the host before the
-  spawn. A `/dev/null` stub won't do, because git can't open a device node
-  under bwrap's binds. bwrap leaves empty mount-point stubs on the host. With
-  `config` read-only, git's own config writes inside the membrane fail.
-  Examples are `git config`, `git config --worktree`, `git sparse-checkout`
-  and recording the upstream on `push -u`. Git fails even a write that changes
-  nothing, and husky's install then silently leaves out its hooks. In task
-  sessions a `git` wrapper (`scripts/git-config-shim.sh`, bound first on PATH)
-  therefore lets `git config <key> <value>` succeed, without a write, when the
-  repo config already holds exactly that value. Every other call goes to the
-  real git unchanged. A repo whose host config never got `core.hooksPath` needs
-  one dependency install outside the sandbox before hooks run inside. Branch,
-  commit and push still work. A membrane agent can add and remove temporary
-  worktrees (for example `fallow audit`'s base snapshot), but they live only
-  on the tmpfs and never reach the host. It can't change or prune the host's
-  worktrees. The host list is taken at spawn, so worktrees created later by
-  other sessions aren't visible inside.
-  A reviewer's store is read-only whole, so it gets
-  no carve-outs. A non-isolated session gets the same carve-outs on
-  `<repo>/.git` when that is a real store directory. `.git` is first bound
-  onto itself, so it is a mount point that can't be renamed or replaced from
-  inside.
+- **Membrane.** An isolated session that can write to git gets a git store built
+  from three parts (`isolatedStoreFlags` in `src/sandbox.ts`):
+  - The host's whole store is bound read-only at `/tmp/.shepherd-store`. This
+    view is live, so host changes show up inside right away.
+  - The store path itself is a private tmpfs. Files a tool creates at its top
+    level belong to the session and disappear with it.
+  - `objects/`, `refs/`, `logs/` and `shepherd-refs/` are bound read-write onto
+    it, plus `reftable/`, `lfs/` and `rr-cache/` when the host has them.
+    `config`, `config.worktree`, `HEAD`, `index`, `shallow`, `hooks/`,
+    `shepherd/`, `modules/`, `info/`, `remotes/` and `branches/` are symlinks
+    into the read-only view.
+
+  Fail closed: required binds are never `-try`.
+
+- **`packed-refs`.** Host and sessions both rewrite this file, so it lives in a
+  directory of its own: `<store>/shepherd-refs/packed-refs`, with a symlink at
+  the usual place. Git follows the link when it reads, locks and rewrites the
+  file. `prepareGitStore` (`src/git-store-prep.ts`) moves it before the first
+  sandboxed spawn in a repo, under git's own locks. If another tool later
+  replaces the link with a file, the next spawn repairs it, and refs that only
+  the moved file had become loose refs. Newer versions of `git fsck` report the
+  link as an error, so the repo config gets `fsck.badRefFiletype = ignore` when
+  the host's git knows that key. A repo in the reftable format needs none of
+  this. A store that can't be prepared refuses the spawn.
+- **Admin dirs.** `worktrees/` is a writable, ephemeral tmpfs (`worktreesFlags`).
+  Every admin dir the host has at spawn is bound read-only on top of it. The
+  session's own is read-write, minus its `commondir` and `config.worktree`.
+  `WorktreeAdmin` (`src/worktree-admin.ts`) keeps one record per isolated
+  worktree in `worktree-admin/` beside the database. It holds the admin dir's
+  path and the content `config.worktree` had before the run. Before each start,
+  Shepherd waits until the previous agent's processes have ended, then checks
+  `commondir`, `gitdir` and `config.worktree`. `config.worktree` may match the
+  recorded content or hold only sparse-checkout keys and `core.bare`. Any other
+  change is moved to `worktree-admin/quarantine/`, logged, and the recorded
+  content restored. A missing `config.worktree` is created empty.
+- **Layout check.** Every 10 seconds `src/membrane-watch.ts` compares the mounts
+  of running membranes with the layout they should have (Linux only):
+  - A mount is missing or one of the three admin files changed: every membrane
+    of that worktree is stopped and the files are checked. The session then
+    resumes. If a file had to be restored, it stays stopped for the operator to
+    look at. A non-isolated session always stays stopped.
+  - A session still runs in the layout of an earlier Shepherd version: it is
+    restarted once it is idle. A preview is stopped; start it again.
+  - The last membrane of a worktree has ended: its files are checked once.
+- **What works inside.** Commit, branch, fetch, push, rebase, stash and gc work.
+  Git's own config writes fail: `git config`, `git config --worktree`,
+  `git sparse-checkout` and recording the upstream on `push -u`. `git branch -m`
+  and `-d` change the branch, then report that they couldn't update the config.
+  In a shallow clone, `fetch --deepen` and `--unshallow` fail. Git fails even a
+  config write that changes nothing, and husky's install then silently leaves
+  out its hooks. In task sessions a `git` wrapper (`scripts/git-config-shim.sh`,
+  bound first on PATH) therefore lets `git config <key> <value>` succeed,
+  without a write, when the repo config already holds exactly that value. Every
+  other call goes to the real git unchanged. A repo whose host config never got
+  `core.hooksPath` needs one dependency install outside the sandbox before hooks
+  run inside. An agent can add and remove temporary worktrees (for example
+  `fallow audit`'s base snapshot), but they live only on the tmpfs. It can't
+  change or prune the host's worktrees. The host list is taken at spawn, so
+  worktrees created later by other sessions aren't visible inside.
+- **Other membranes.** A reviewer's store is read-only whole and needs none of
+  this. A non-isolated session binds `<repo>/.git` itself read-write and
+  re-binds `config`, `commondir`, `config.worktree`, `hooks/`, `shepherd/`,
+  `modules/`, `info/`, `remotes/` and `branches/` read-only
+  (`gitStoreReadOnlyFlags`). An absent directory becomes an empty read-only
+  tmpfs, and the server creates an absent `commondir` (naming the store itself)
+  or `config.worktree` (empty) before the spawn.
 
 Server-made commits (doc agent, gitignore adoption, maintenance, plugin agents,
 repo bootstrap) no longer run repo hooks.

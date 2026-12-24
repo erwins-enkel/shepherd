@@ -109,6 +109,8 @@ import { resolveDiffBase } from "./diff-base";
 import { BranchPruner } from "./branch-pruner";
 import { SessionArchiver } from "./session-archiver";
 import { reconcile } from "./reconcile";
+import { MembraneWatch, MEMBRANE_WATCH_INTERVAL_MS } from "./membrane-watch";
+import { WorktreeAdmin } from "./worktree-admin";
 import {
   EMPTY_SESSION_TAB_SCOPE,
   createOrphanTabSweeper,
@@ -1301,7 +1303,10 @@ const postgres = new PostgresService({
 });
 
 const assistantView = new AssistantViewRegistry();
+// Git admin dir records of isolated worktrees: beside the db, in no membrane.
+const worktreeAdmin = new WorktreeAdmin({ dir: join(dirname(config.dbPath), "worktree-admin") });
 const service = new SessionService({
+  worktreeAdmin,
   probeCodexFamily: async (context, family, configOnly) => {
     const client = new CodexAccountClient({
       spawn: () =>
@@ -2069,6 +2074,32 @@ poller.reDrive = (id) =>
     console.warn(`[poller] account re-drive failed for ${id}:`, err);
   });
 
+// Running membranes vs. the git store layout: stop-and-resume, replace after an update, check after
+// the last one ended (membrane-watch.ts).
+const membraneWatch = new MembraneWatch({
+  admin: worktreeAdmin,
+  paused: () => maintenance.active,
+  sessions: () =>
+    store
+      .list({ activeOnly: true })
+      .filter((s) => !s.terminal && !isOperatorAssistant(s))
+      .map((s) => ({
+        id: s.id,
+        repoPath: s.repoPath,
+        worktreePath: s.worktreePath,
+        isolated: s.isolated,
+        sandboxed: (s.sandboxApplied ?? "trusted") !== "trusted" && !s.sandboxDegraded,
+        working: s.status === "running",
+        resting: (s.status === "idle" || s.status === "done") && !poller.isBackgroundBusy(s.id),
+      })),
+  resume: (id, continueTurn) => service.resumeStopped(id, continueTurn),
+  replace: async (id) => (await service.resume(id, { force: true, automatic: true })) !== null,
+});
+deferredStarts.push(() => {
+  void membraneWatch.tick();
+  setInterval(() => void membraneWatch.tick(), MEMBRANE_WATCH_INTERVAL_MS);
+});
+
 // Autonomous auto-revive of a stranded default-account session after a herdr restart (#1630),
 // gated by config.autoReviveEnabled. Resolves "revived" on success, "failed" for a retryable
 // attempt, or "gaveup" once the service's bounded cap is reached (the poller then stops dispatching).
@@ -2435,6 +2466,7 @@ const docAgent = new DocAgentService({
   // Plugin onSpawn hooks fire for the doc-agent spawn too (issue #1205); no-op until loadAll.
   runSpawnHooks: (d) => pluginRegistry.runSpawnHooks(d),
   trustDir: trustAuxDir,
+  worktreeAdmin,
   prepareClaudeState: prepareMembraneState,
   repos: () => listRepos(config.repoRoot).map((r) => r.path),
   store,
@@ -2695,6 +2727,7 @@ const pluginAgents = new PluginAgentService({
   },
   runSpawnHooks: (d) => pluginRegistry.runSpawnHooks(d),
   trustDir: trustAuxDir,
+  worktreeAdmin,
   prepareClaudeState: prepareMembraneState,
 });
 

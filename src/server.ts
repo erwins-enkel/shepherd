@@ -8851,7 +8851,8 @@ async function startStoredPreviewScript(
       script: storedScript,
       probesUnavailable,
     });
-  } catch {
+  } catch (err) {
+    console.warn(`[preview] ${s.id}: stored script not started:`, err);
     return null;
   }
 }

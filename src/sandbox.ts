@@ -388,10 +388,10 @@ export interface MembraneInputs {
    *  under `~/.shepherd/browser-attach/`, which nothing else binds, so each membrane sees only
    *  its own session's token file. Absent → no flag (autonomous / Shared Browser off). */
   browserConfigFile?: string | null;
-  /** This session's scratchpad: host dir bound RW at the path claude derives for it inside the
-   *  membrane (`sandboxScratchpadBind` in tmp-sweep.ts). Absent → no flags (trusted / codex / aux
-   *  roles / disk redirect off), the membrane `/tmp` stays fully ephemeral. */
-  scratchpadBind?: { host: string; dest: string } | null;
+  /** This session's scratchpad, bound RW at its host path (`sandboxScratchpadBind` in
+   *  tmp-sweep.ts). Absent → no flags (trusted / codex / aux roles / disk redirect off): claude's
+   *  tmp root is then the membrane's ephemeral `/tmp`. */
+  scratchpadBind?: ScratchpadBind | null;
   /** api-key mode: present <claudeDir>/.credentials.json as GENUINELY ABSENT
    *  inside the sandbox (not an empty /dev/null overlay) by skipping the rw
    *  credentials bind — matching the credential-less CLAUDE_CONFIG_DIR mirror
@@ -669,19 +669,50 @@ function managerScratch(home: string): Record<string, string[]> {
   return { [`${home}/.local/share/mise`]: ["shims"] };
 }
 
-/** The membrane's private `/tmp` (a `--tmpfs`); with `TMPDIR` cleared, claude's tmp root inside. */
+/** The membrane's private `/tmp` (a `--tmpfs`). Also claude's tmp root inside when no
+ *  {@link ScratchpadBind} moves it. */
 export const MEMBRANE_TMP = "/tmp";
 
+/** How a sandboxed claude session gets its scratchpad at the SAME path the host has it, so a path
+ *  the agent reports works for the operator as is. */
+export interface ScratchpadBind {
+  /** The host scratchpad dir. */
+  host: string;
+  /** Where claude derives it inside: under {@link tmpDir}, equal to `host` in production. */
+  dest: string;
+  /** Claude's tmp base inside (`CLAUDE_CODE_TMPDIR`): the host's agent tmp path, backed by a
+   *  private tmpfs, so everything but the scratchpad stays ephemeral. */
+  tmpDir: string;
+  /** The `/tmp/claude-$uid/…` path earlier membranes used; a symlink keeps it working for resumed
+   *  sessions, whose context still names it. */
+  legacyDest: string;
+}
+
+/** The private tmpfs at {@link ScratchpadBind.tmpDir}. Must precede every other bind: an operator
+ *  may point the agent tmp dir at `/tmp`, where later flags mount the tool bin. */
+function scratchpadTmpfsFlags(bind: ScratchpadBind | null | undefined): string[] {
+  return bind ? ["--perms", "0700", "--tmpfs", bind.tmpDir] : [];
+}
+
+/** Points claude's tmp root at the bind's `tmpDir`. Must follow `--clearenv`. */
+function scratchpadEnvFlags(bind: ScratchpadBind | null | undefined): string[] {
+  return bind ? ["--setenv", "CLAUDE_CODE_TMPDIR", bind.tmpDir] : [];
+}
+
 /**
- * RW bind of the session scratchpad into the membrane tmpfs; empty when absent. Must follow
- * `--tmpfs /tmp`. Each ancestor below {@link MEMBRANE_TMP} is created 0700 first — claude's own
- * tree is 0700, and bwrap would otherwise mkdir the mountpoint's parents 0755.
+ * RW bind of the session scratchpad into its tmpfs plus the legacy symlink; empty when absent.
+ * Must follow {@link scratchpadTmpfsFlags}. Each ancestor below `tmpDir` is created 0700 first —
+ * claude's own tree is 0700, and bwrap would otherwise mkdir the mountpoint's parents 0755.
  */
-function scratchpadBindFlags(bind: { host: string; dest: string } | null | undefined): string[] {
+function scratchpadBindFlags(bind: ScratchpadBind | null | undefined): string[] {
   if (!bind) return [];
   const dirs: string[] = [];
-  for (let d = dirname(bind.dest); d !== MEMBRANE_TMP && d !== "/"; d = dirname(d)) dirs.unshift(d);
-  return [...dirs.flatMap((d) => ["--perms", "0700", "--dir", d]), "--bind", bind.host, bind.dest];
+  for (let d = dirname(bind.dest); d !== bind.tmpDir && d !== "/"; d = dirname(d)) dirs.unshift(d);
+  return [
+    ...dirs.flatMap((d) => ["--perms", "0700", "--dir", d]),
+    ...["--bind", bind.host, bind.dest],
+    ...(bind.legacyDest === bind.dest ? [] : ["--symlink", bind.dest, bind.legacyDest]),
+  ];
 }
 
 /**
@@ -1351,6 +1382,7 @@ export function buildMembraneFlags(inputs: MembraneInputs, deps: PathProbeDeps =
     MEMBRANE_TMP,
     "--tmpfs",
     home,
+    ...scratchpadTmpfsFlags(inputs.scratchpadBind),
     // DNS: /etc/resolv.conf symlinks here on systemd-resolved hosts; no-op elsewhere.
     "--ro-bind-try",
     "/run/systemd/resolve",
@@ -1448,6 +1480,7 @@ export function buildMembraneFlags(inputs: MembraneInputs, deps: PathProbeDeps =
   // default ~/.claude, else claude would fall back to an empty ~/.claude tmpfs (the custom
   // dir IS bound above) and lose auth/onboarding state.
   if (claudeDir !== `${home}/.claude`) f.push("--setenv", "CLAUDE_CONFIG_DIR", claudeDir);
+  f.push(...scratchpadEnvFlags(inputs.scratchpadBind));
   f.push(...codexEnvFlags(home, inputs.codex));
   if (miseConfigFlags(inputs.miseConfigFile).length > 0)
     f.push("--setenv", "MISE_SYSTEM_CONFIG_FILE", MEMBRANE_MISE_CONFIG);

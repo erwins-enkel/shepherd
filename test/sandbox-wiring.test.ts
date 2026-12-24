@@ -1972,11 +1972,12 @@ describe("reapplyEgressAllowlist (live allowlist edits)", () => {
 describe("scratchpad bind (sandboxed claude)", () => {
   const prevSweep = process.env.SHEPHERD_TMP_SWEEP_DIR;
   const prevAgent = process.env.SHEPHERD_AGENT_TMPDIR;
+  const uid = process.getuid?.() ?? 1000;
   let root = "";
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "shepherd-wiring-scratch-"));
-    process.env.SHEPHERD_TMP_SWEEP_DIR = root;
-    delete process.env.SHEPHERD_AGENT_TMPDIR;
+    process.env.SHEPHERD_TMP_SWEEP_DIR = join(root, `claude-${uid}`);
+    process.env.SHEPHERD_AGENT_TMPDIR = root;
   });
   afterEach(() => {
     rmSync(root, { recursive: true, force: true });
@@ -1985,14 +1986,13 @@ describe("scratchpad bind (sandboxed claude)", () => {
     if (prevAgent === undefined) delete process.env.SHEPHERD_AGENT_TMPDIR;
     else process.env.SHEPHERD_AGENT_TMPDIR = prevAgent;
   });
-  const uid = process.getuid?.() ?? 1000;
   const bindOf = (argv: string[], sid: string) => {
     const host = sessionScratchpadDir("/wt/s", sid);
     const i = argv.indexOf(host);
     return i > 0 && argv[i - 1] === "--bind" ? argv[i + 1] : null;
   };
 
-  test("create + standard + bwrap → binds this session's scratchpad at claude's membrane path", async () => {
+  test("create + standard + bwrap → binds this session's scratchpad at its host path", async () => {
     const store = new SessionStore(":memory:");
     store.setRepoConfig("/repo", { ...defaultRepoConfig(), sandboxProfile: "standard" });
     const record: { argv?: string[] } = {};
@@ -2005,7 +2005,7 @@ describe("scratchpad bind (sandboxed claude)", () => {
     const s = await service.create(baseInput());
     expect(s.claudeSessionId).toBeTruthy();
     expect(bindOf(record.argv!, s.claudeSessionId)).toBe(
-      `/tmp/claude-${uid}/-wt-s/${s.claudeSessionId}/scratchpad`,
+      sessionScratchpadDir("/wt/s", s.claudeSessionId),
     );
   });
 
@@ -2037,7 +2037,7 @@ describe("scratchpad bind (sandboxed claude)", () => {
       egressDegraded: false,
     });
     expect(await service.resume(s.id, { force: true })).not.toBeNull();
-    expect(bindOf(record.argv!, sid)).toBe(`/tmp/claude-${uid}/-wt-s/${sid}/scratchpad`);
+    expect(bindOf(record.argv!, sid)).toBe(sessionScratchpadDir("/wt/s", sid));
   });
 
   test("create + trusted → no scratchpad bind (passthrough)", async () => {

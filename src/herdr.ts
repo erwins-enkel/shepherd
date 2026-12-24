@@ -681,7 +681,8 @@ export { posixShellJoin };
  * disabled (`agentTmpDir()===null`); the `TMPDIR=` token is skipped if the caller already set one.
  * NOTE: for a membrane-wrapped (sandboxed) spawn this OUTER `env` shim is wiped by `bwrap --clearenv`
  * (identically to `NODE_COMPILE_CACHE`), so the redirect is a TRUSTED-spawn guarantee — a sandbox's
- * own ephemeral `--tmpfs /tmp` never threatens the host inode table.
+ * temp I/O goes to its own ephemeral tmpfs mounts and never threatens the host inode table; its
+ * `CLAUDE_CODE_TMPDIR` is set inside the membrane (`ScratchpadBind` in sandbox.ts).
  *
  * Pins `DISABLE_AUTOUPDATER=1` for a `claude` inner command WHEN mise owns the claude we run
  * (issue #2052). Claude Code's own updater otherwise keeps writing a native install into

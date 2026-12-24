@@ -5,7 +5,7 @@ import { makeApp, type AppDeps } from "../src/server";
 import { SessionStore } from "../src/store";
 import { EventHub } from "../src/events";
 import { config } from "../src/config";
-import { sandboxScratchpadDest, sessionScratchpadDir } from "../src/tmp-sweep";
+import { legacySandboxScratchpadDest, sessionScratchpadDir } from "../src/tmp-sweep";
 import { locateSessionFile } from "../src/file-locate";
 
 let tmpRoot: string;
@@ -57,12 +57,24 @@ test("maps a worktree file, a worktree dir and the worktree root", async () => {
   expect(await locate(repoDir)).toEqual({ source: "worktree", path: "", type: "dir" });
 });
 
-test("maps a scratchpad file, also via the sandboxed agent's path", async () => {
+test("maps a scratchpad file, also via the old sandbox /tmp path", async () => {
   const want = { source: "scratchpad", path: "reports/run.md", type: "file" } as const;
   expect(await locate(join(scratch, "reports", "run.md"))).toEqual(want);
-  expect(await locate(join(sandboxScratchpadDest(repoDir, SID), "reports", "run.md"))).toEqual(
-    want,
-  );
+  expect(
+    await locate(join(legacySandboxScratchpadDest(repoDir, SID), "reports", "run.md")),
+  ).toEqual(want);
+});
+
+test("maps a file in a short-form scratchpad", async () => {
+  const sid = "989d0f3a-0e3c-4173-8240-c5f743d5f509";
+  const short = join(scratchRoot, "s", "535007066372", "scratchpad");
+  mkdirSync(short, { recursive: true });
+  writeFileSync(join(short, "r.md"), "r");
+  expect(await locate(join(short, "r.md"), sid)).toEqual({
+    source: "scratchpad",
+    path: "r.md",
+    type: "file",
+  });
 });
 
 test("expands ~/ against HOME", async () => {

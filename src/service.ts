@@ -283,6 +283,7 @@ import {
   type RepoSandboxSetting,
   type SandboxBackend,
   type MembraneInputs,
+  type ScratchpadBind,
 } from "./sandbox";
 import { prepareGitStore } from "./git-store-prep";
 import type { WorktreeAdmin } from "./worktree-admin";
@@ -731,7 +732,7 @@ export interface ServiceDeps {
   prepareScratchpadBind?: (
     worktreePath: string,
     claudeSessionId: string,
-  ) => Promise<{ host: string; dest: string } | null>;
+  ) => Promise<ScratchpadBind | null>;
   /** The host's real `gh` binary for a task membrane (#3975). Absent ⇒ none. Wired to
    *  `resolveMembraneGhBin` in index.ts. */
   resolveMembraneGhBin?: () => Promise<string | null>;
@@ -4430,13 +4431,13 @@ export class SessionService {
     }
   }
 
-  /** claude's scratchpad sits in the membrane's private /tmp: bind it from the host so the Files
-   *  tab, uploads and archive cleanup see it. Codex has no scratchpad. */
+  /** The membrane hides the host's tmp dirs: bind claude's scratchpad at its host path, so the paths
+   *  it reports are real and the Files tab, uploads and archive cleanup see it. Codex has no scratchpad. */
   private async membraneScratchpadBind(ctx: {
     agentProvider?: string;
     worktreePath: string;
     claudeSessionId?: string;
-  }): Promise<{ host: string; dest: string } | null> {
+  }): Promise<ScratchpadBind | null> {
     const prepare = this.deps.prepareScratchpadBind;
     if (!prepare || (ctx.agentProvider ?? "claude") !== "claude") return null;
     return prepare(ctx.worktreePath, ctx.claudeSessionId ?? "");

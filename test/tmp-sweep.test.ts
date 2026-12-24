@@ -17,6 +17,7 @@ import {
   worktreeScratchDirCandidates,
   sweepClaudeTmp,
   removeWorktreeScratch,
+  shortScratchDir,
   reapFallowCaches,
   pruneRepoWorktrees,
   reapAbandonedWorktrees,
@@ -81,6 +82,9 @@ function fakeStatfs(files: number, ffree: number) {
       ? R
       : never;
 }
+
+/** A real session id whose short scratch dir was observed on disk: `s/535007066372`. */
+const SHORT_SID = "989d0f3a-0e3c-4173-8240-c5f743d5f509";
 
 describe("worktreeScratchDir", () => {
   test("produces the exact dashified path under the doubled claude root", () => {
@@ -893,11 +897,48 @@ describe("agent tmp dir geometry (#1875)", () => {
     expect(legacyClaudeTmpRoot()).toBe(join(tmpdir(), nested));
   });
 
-  test("sessionScratchpadDirCandidates: dedupes to one with no override, two under an override", () => {
+  test("sessionScratchpadDirCandidates: long before short, roots collapse with no override", () => {
     setEnv("SHEPHERD_TMP_SWEEP_DIR", legacyClaudeTmpRoot()); // primary === legacy
-    expect(sessionScratchpadDirCandidates("/home/u/Work/proj", "sid").length).toBe(1);
-    setEnv("SHEPHERD_TMP_SWEEP_DIR", "/disk/root"); // primary !== legacy
     expect(sessionScratchpadDirCandidates("/home/u/Work/proj", "sid").length).toBe(2);
+    setEnv("SHEPHERD_TMP_SWEEP_DIR", "/disk/root"); // primary !== legacy
+    const legacy = legacyClaudeTmpRoot();
+    expect(sessionScratchpadDirCandidates("/home/u/Work/proj", SHORT_SID)).toEqual([
+      `/disk/root/-home-u-Work-proj/${SHORT_SID}/scratchpad`,
+      "/disk/root/s/535007066372/scratchpad",
+      `${legacy}/-home-u-Work-proj/${SHORT_SID}/scratchpad`,
+      `${legacy}/s/535007066372/scratchpad`,
+    ]);
+  });
+
+  test("existingScratchpadDir + scratchpadHasFiles: short form, unless the long form exists", async () => {
+    const root = mkTmp();
+    setEnv("SHEPHERD_TMP_SWEEP_DIR", root);
+    setEnv("TMPDIR", mkTmp());
+    const wt = "/home/u/Work/proj";
+    const short = join(root, "s", "535007066372", "scratchpad");
+    const long = join(root, "-home-u-Work-proj", SHORT_SID, "scratchpad");
+    expect(await existingScratchpadDir(wt, SHORT_SID)).toBe(long);
+    mkdirSync(short, { recursive: true });
+    expect(await scratchpadHasFiles(wt, SHORT_SID)).toBe(false);
+    writeFileSync(join(short, "r.md"), "x");
+    expect(await existingScratchpadDir(wt, SHORT_SID)).toBe(short);
+    expect(await scratchpadHasFiles(wt, SHORT_SID)).toBe(true);
+    mkdirSync(long, { recursive: true });
+    expect(await existingScratchpadDir(wt, SHORT_SID)).toBe(long);
+  });
+
+  test("a legacy short-form dir counts only when its tree is private to this uid", async () => {
+    setEnv("SHEPHERD_TMP_SWEEP_DIR", mkTmp());
+    const legacyBase = mkTmp();
+    setEnv("TMPDIR", legacyBase);
+    const short = join(legacyBase, nested, "s", "535007066372", "scratchpad");
+    mkdirSync(join(legacyBase, nested), { mode: 0o700 });
+    mkdirSync(short, { recursive: true });
+    writeFileSync(join(short, "r.md"), "x");
+    expect(await existingScratchpadDir("/w", SHORT_SID)).toBe(short);
+    chmodSync(join(legacyBase, nested), 0o755);
+    expect(await existingScratchpadDir("/w", SHORT_SID)).not.toBe(short);
+    expect(await scratchpadHasFiles("/w", SHORT_SID)).toBe(false);
   });
 
   test("existingScratchpadDir + scratchpadHasFiles: fall back to the legacy tmpfs root", async () => {
@@ -1831,6 +1872,24 @@ describe("removeWorktreeScratch: single-base gate (#2304)", () => {
       ...sessionScratchRootCandidates(wt),
     ]);
     expect(calls.length).toBe(4);
+  });
+
+  test("archive removes the worktree's short-form dirs and no other session's", async () => {
+    const root = mkTmp();
+    setEnv("SHEPHERD_TMP_SWEEP_DIR", root);
+    setEnv("TMPDIR", mkTmp());
+    const wt = "/home/u/Work/.shepherd-worktrees/proj-slug";
+    const main = "/home/u/Work/proj";
+    const otherSid = "cf6fda6e-9320-4925-8435-0e8091485089";
+    const own = shortScratchDir(root, SHORT_SID);
+    const other = shortScratchDir(root, otherSid);
+    for (const d of [own, other]) mkdirSync(join(d, "scratchpad"), { recursive: true });
+    mkdirSync(join(root, wt.replace(/[/.]/g, "-"), SHORT_SID, "tasks"), { recursive: true });
+    mkdirSync(join(root, main.replace(/[/.]/g, "-"), otherSid, "tasks"), { recursive: true });
+    await removeWorktreeScratch(wt);
+    await removeWorktreeScratch(main);
+    expect(existsSync(own)).toBe(false);
+    expect(existsSync(other)).toBe(true);
   });
 
   test("a MAIN CHECKOUT path clears only the doubled base — never the operator's own scratch", async () => {

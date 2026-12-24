@@ -418,23 +418,40 @@ describe("buildMembraneFlags", () => {
     ).not.toContain(GIT_CONFIG_SHIM);
   });
 
-  test("scratchpad: 0700 parents then RW bind after --tmpfs /tmp; none when absent", () => {
-    const host = "/home/me/.cache/shepherd/tmp/claude-1000/-wt/sid/scratchpad";
-    const dest = "/tmp/claude-1000/-wt/sid/scratchpad";
-    const f = buildMembraneFlags(fakeMembrane({ scratchpadBind: { host, dest } }), detDeps);
-    const tmpTmpfs = f.findIndex((v, k) => v === "/tmp" && f[k - 1] === "--tmpfs");
-    const at = f.indexOf("--perms");
-    expect(at).toBeGreaterThan(tmpTmpfs);
-    expect(f.slice(at, at + 15)).toEqual([
-      ...["--perms", "0700", "--dir", "/tmp/claude-1000"],
-      ...["--perms", "0700", "--dir", "/tmp/claude-1000/-wt"],
-      ...["--perms", "0700", "--dir", "/tmp/claude-1000/-wt/sid"],
-      ...["--bind", host, dest],
+  test("scratchpad: bound at its host path in a private tmpfs; none when absent", () => {
+    const tmpDir = "/home/me/.cache/shepherd/tmp";
+    const dest = `${tmpDir}/claude-1000/-wt/sid/scratchpad`;
+    const legacyDest = "/tmp/claude-1000/-wt/sid/scratchpad";
+    const scratchpadBind = { host: dest, dest, tmpDir, legacyDest };
+    const f = buildMembraneFlags(fakeMembrane({ scratchpadBind }), detDeps);
+    const homeTmpfs = f.findIndex((v, k) => v === "/home/me" && f[k - 1] === "--tmpfs");
+    expect(f.slice(homeTmpfs + 1, homeTmpfs + 5)).toEqual(["--perms", "0700", "--tmpfs", tmpDir]);
+    const at = f.indexOf(`${tmpDir}/claude-1000`) - 3;
+    expect(f.slice(at, at + 18)).toEqual([
+      ...["--perms", "0700", "--dir", `${tmpDir}/claude-1000`],
+      ...["--perms", "0700", "--dir", `${tmpDir}/claude-1000/-wt`],
+      ...["--perms", "0700", "--dir", `${tmpDir}/claude-1000/-wt/sid`],
+      ...["--bind", dest, dest],
+      ...["--symlink", dest, legacyDest],
     ]);
+    expect(hasTriple(f, "--setenv", "CLAUDE_CODE_TMPDIR", tmpDir)).toBe(true);
+    expect(f).not.toContain("TMPDIR");
     for (const absent of [undefined, null])
       expect(buildMembraneFlags(fakeMembrane({ scratchpadBind: absent }), detDeps)).toEqual(
         buildMembraneFlags(fakeMembrane(), detDeps),
       );
+  });
+
+  test("scratchpad with the agent tmp dir at /tmp: tmpfs precedes the tool bin, no symlink", () => {
+    const dest = "/tmp/claude-1000/-wt/sid/scratchpad";
+    const scratchpadBind = { host: dest, dest, tmpDir: "/tmp", legacyDest: dest };
+    const f = buildMembraneFlags(
+      fakeMembrane({ gitShim: GIT_CONFIG_SHIM, scratchpadBind }),
+      detDeps,
+    );
+    const lastTmpfs = f.findLastIndex((v, k) => v === "/tmp" && f[k - 1] === "--tmpfs");
+    expect(f.indexOf(GIT_CONFIG_SHIM)).toBeGreaterThan(lastTmpfs);
+    expect(f.some((v, k) => v === "--symlink" && f[k + 2] === dest)).toBe(false);
   });
 
   test("XDG git config (~/.config/git/config) bound RO-try for task sessions (#4061)", () => {

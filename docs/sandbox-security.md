@@ -1190,7 +1190,8 @@ credential lookup run from `/`).
   worktrees, the membrane's own git-store bind), the worktree's admin dir is
   found under `<repo>/.git/worktrees/` by its backlink, and `GIT_DIR` and
   `GIT_WORK_TREE` are set explicitly. The worktree's `.git` gitfile is never
-  read. If no admin dir matches, the call fails closed.
+  read. The admin dir's `commondir` must also hold exactly what git writes there
+  (`../..`). If no admin dir or more than one matches, the call fails closed.
 - **Merge driver.** The epic landing rebase pins `merge.i18n-union.driver` to
   Shepherd's own `scripts/json-union-merge.mjs`, by absolute path. The driver
   self-test and the driver registration also run Shepherd's own copies, never

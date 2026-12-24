@@ -283,9 +283,15 @@ test("nine tasks get neither a total nor a type", () => {
 });
 
 test("the type uses the year's own numbers", () => {
-  sessions(17, at(5, 1));
-  sessions(3, at(5, 2, 2));
+  sessions(20, at(5, 1));
+  sessions(5, at(5, 2, 2));
   expect(build().type).toBe("insomram");
+});
+
+test("nights too few for the card don't decide the type either", () => {
+  sessions(8, at(5, 1));
+  sessions(2, at(5, 2, 2));
+  expect(build()).toMatchObject({ night: null, type: "shepherd" });
 });
 
 test("no repo path, session name or title leaves the builder", () => {

@@ -99,7 +99,7 @@ function tokensCopy(s: Section<"tokens">): WrappedCopy {
     figure: value,
     unit: m.wrapped_tokens_unit({ unit }).trim(),
     lines: [m.wrapped_tokens_body({ share: percent(s.cacheReadShare) })],
-    notes: periodNote(s.period),
+    notes: [m.wrapped_claude_note(), ...periodNote(s.period)],
   };
 }
 
@@ -118,7 +118,7 @@ function busiestCopy(s: Section<"busiest">): WrappedCopy {
     title: m.wrapped_busiest_title(),
     figure: dayName(s.day),
     lines: [`${pace} ${merged}`.trim(), m.wrapped_busiest_herd({ count: sessions })],
-    notes: periodNote(s.period),
+    notes: [m.wrapped_claude_note(), ...periodNote(s.period)],
   };
 }
 
@@ -143,7 +143,7 @@ function nightCopy(s: Section<"night">): WrappedCopy {
         highCount: count(most),
       }),
     },
-    notes: [m.wrapped_night_note(), ...periodNote(s.period)],
+    notes: [m.wrapped_claude_note(), m.wrapped_night_note(), ...periodNote(s.period)],
   };
 }
 
@@ -221,7 +221,7 @@ function streakCopy(s: Section<"streak">): WrappedCopy {
     figure: count(s.days),
     unit: m.wrapped_streak_unit(),
     lines: [m.wrapped_streak_body({ from: dayName(s.from), to: dayName(s.to) })],
-    notes: periodNote(s.period),
+    notes: [m.wrapped_claude_note(), ...periodNote(s.period)],
   };
 }
 
@@ -247,7 +247,7 @@ function finaleCopy(w: Wrapped): WrappedCopy {
     lines: type ? [type.body] : [],
     stats: finaleStats(w),
     closing: m.wrapped_finale_close(),
-    notes: [],
+    notes: w.tasks ? [m.wrapped_finale_note()] : [],
   };
 }
 

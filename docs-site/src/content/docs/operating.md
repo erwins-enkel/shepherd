@@ -1168,7 +1168,9 @@ type". From December 1 to January 31 the HUD offers it for the year that is endi
 the HUD.
 
 - A year is a calendar year in the server's timezone.
-- A task counts once it is archived. Scheduled and auto-started tasks are included.
+- The task, token, busiest-day, night and streak numbers count archived Claude tasks that have a
+  transcript, scheduled and auto-started ones included. Open tasks are not counted yet, and Codex
+  tasks never are, because Shepherd records no usage for them.
 - A card whose number doesn't cover the whole year says which days it covers. Review, merge, CI and
   reply numbers come from the [daily rollup](/reference/configuration/), so they start at most 90
   days before the first Shepherd version that kept it. Older days can be

@@ -156,6 +156,11 @@ describe("wrappedCopy", () => {
       expect(wrappedCopy(id, w)?.notes[1]).toContain("Aug 1");
     }
   });
+  it("says on every card built on archived usage that Codex tasks are missing", () => {
+    for (const id of ["tasks", "tokens", "busiest", "night", "streak", "finale"] as const)
+      expect(wrappedCopy(id, full)?.notes.join(" "), id).toContain("Codex");
+    expect(wrappedCopy("finale", { ...full, tasks: null })?.notes).toEqual([]);
+  });
   it("shows a measured zero of thank-yous", () => {
     const w = { ...full, bleat: { ...full.bleat!, thanks: 0 } };
     expect(wrappedCopy("bleat", w)?.rows?.at(-1)).toEqual({ label: "thank ewe", value: "0" });

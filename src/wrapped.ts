@@ -1,8 +1,9 @@
 /**
  * Shepherd Wrapped: one calendar year of aggregates for the yearly recap (`GET /api/wrapped`).
  *
- * Sources are the tables that are never pruned: `session_usage` (one row per ARCHIVED task, so an
- * open task is not counted yet), `epic_completed` and the `daily_stats` rollup.
+ * Sources are the tables that are never pruned: `session_usage`, `epic_completed` and the
+ * `daily_stats` rollup. `session_usage` has one row per ARCHIVED Claude task with a transcript: an
+ * open task is not counted yet, and a Codex task never is. The cards built on it say so.
  *
  * Honest by construction: a section whose data is missing or too thin is null, never a zero, and
  * every other section carries the {@link WrappedPeriod} its number covers. No repo paths, session
@@ -380,7 +381,8 @@ export function shepherdType(i: ShepherdTypeInput): ShepherdType {
 
 function typeOf(s: Sessions, w: Omit<Wrapped, "type">): ShepherdType {
   return shepherdType({
-    nightShare: sum(s.byHour.slice(0, NIGHT_END_HOUR)) / s.total,
+    // From the guarded section, like the others: too few nights for a card are too few for a type.
+    nightShare: (w.night?.sessions ?? 0) / s.total,
     peakRatio: Math.max(...s.byDay.values()) / (s.total / s.byDay.size),
     streakDays: w.streak?.days ?? 0,
     sentBackShare: w.reviews?.sentBack?.share ?? null,

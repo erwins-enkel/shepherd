@@ -436,6 +436,18 @@ same session — a `stranded` session is the revival population and is never aut
 | `SHEPHERD_AUTO_REVIVE`          | `0` (off) | Set `1` to seed autonomous auto-revive on for a fresh DB. When on, only the **default-account** complement of stranded sessions is auto-revived (account panes keep recovering via `reDriveAccount`); each revive is bounded so a persistently-refused session gives up rather than re-firing every sweep. Operators can still trigger a manual **revive all** from the HUD regardless of this flag ([#1630](https://github.com/erwins-enkel/shepherd/issues/1630))                                                                                                                                                                |
 | `SHEPHERD_SESSION_HOUSEKEEPING` | `1` (on)  | Kill switch for the daily **DB housekeeping** sweep, which deletes archived sessions past the retention window or beyond the newest-N cap and cascades their review rows. It only ever touches already-archived history — it cannot tear down a live session the way auto-archive can. UI-configurable + persisted; `0` seeds it off on a fresh DB                                                                                                                                                                                                                                                                                 |
 
+The same daily sweep prunes three event tables on fixed windows, regardless of
+`SHEPHERD_SESSION_HOUSEKEEPING`: `signals` after 60 days, `reviewer_spawns` and `delivery_facts`
+after 90 days. Before pruning, it rolls them up into `daily_stats`, a small table of counts per day
+that is **never pruned**: signals by kind, reviewer runs by kind and outcome, merges, session
+created-to-merged durations as a histogram, and first CI conclusions. It holds counts only, never
+prompts, replies or session names. If the rollup fails, the sweep logs `[daily-stats] rollup failed`
+and leaves those three tables unpruned until a later sweep succeeds.
+
+A day in `daily_stats` is a calendar day in the server's timezone. If that timezone changes, events
+near midnight that are still inside their window can be counted on two days. Merges 88 days or more
+after the session was created are not counted.
+
 ## Push-based hook ingestion
 
 Shepherd injects Claude Code lifecycle **hooks** into each spawned agent that POST to a restricted

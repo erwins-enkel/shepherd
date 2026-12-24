@@ -1322,6 +1322,9 @@ export const SESSION_AUTO_ARCHIVE_MS = SESSION_AUTO_ARCHIVE_DAYS * 24 * 60 * 60 
 // in-app Done lens (read-only recap review). Independent of SESSION_RETENTION_*.
 export const DONE_LENS_WINDOW_MS = 48 * 60 * 60 * 1000; // 48h
 
+// signals rows (block/reply/critic/… events) are kept this long; daily_stats keeps their counts.
+export const SIGNAL_RETENTION_MS = 60 * 24 * 60 * 60 * 1000;
+
 // reviewer_spawns rows (critic/plan-gate cost-attribution records, issue #502) are
 // deliberately decoupled from session lifecycle so they outlive archive/prune — but they
 // still need a ceiling. 90 days > SESSION_RETENTION_DAYS so a cost report can still attribute

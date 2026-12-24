@@ -92,6 +92,9 @@ export interface HeavyListOverride {
 /** The built-in heavy list as data — the single source the settings page shows as "default". */
 export function heavyDefaults(): Array<{ command: string; subcommands: string[] }>;
 
+/** The repo's own check (repo-relative path): the stop gate's fallback, always a heavy check. */
+export const CHECK_SCRIPT: string;
+
 /** Is `command` a heavy check (tests, type checks, builds)? The one detection shared by the guard
  *  and the Codex PATH shims (#3550). `cwd` resolves `bun run <script>` against package.json. */
 export function isHeavyCommand(command: string, cwd?: string, deps?: ToolGuardDeps): boolean;

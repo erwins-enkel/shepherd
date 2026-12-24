@@ -1,5 +1,6 @@
 import { access } from "node:fs/promises";
 import { join } from "node:path";
+import { CHECK_SCRIPT } from "../scripts/tool-guard.mjs";
 import { effectiveAutopilot } from "./effective-autopilot";
 import {
   captureRevision,
@@ -26,8 +27,8 @@ import type { Session } from "./types";
 const STOP_GATE_MAX_FAILURES = 3;
 /** Tail the gate keeps and shows the agent (the script caps it too). */
 export const STOP_GATE_TAIL_MAX = 4000;
-/** The fallback check when the repo sets no `checkCommand`. */
-const CHECK_SCRIPT = "scripts/check.sh";
+/** The fallback check when the repo sets no `checkCommand`; the tool guard routes the agent's own
+ *  runs of the same script through the slot, so a rerun claims the offer the gate queued for. */
 const CHECK_SCRIPT_COMMAND = `bash ${CHECK_SCRIPT}`;
 
 type GateSession = Pick<

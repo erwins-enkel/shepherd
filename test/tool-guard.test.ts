@@ -705,6 +705,38 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
     }
   });
 
+  describe("scripts/check.sh, the stop gate's check", () => {
+    // Its tools run through a shell function, so no command position names a heavy one.
+    const BODY = '#!/bin/sh\nstart() { shift; "$@" & }\nstart unit bunx vitest --run\nwait\n';
+    const repo = join(root, "gated");
+    mkdirSync(join(repo, "scripts"), { recursive: true });
+    writeFileSync(join(repo, "scripts", "check.sh"), BODY);
+    writeFileSync(join(repo, "scripts", "other.sh"), BODY);
+    writeFileSync(join(repo, "scripts", "precheck.sh"), BODY);
+    const at = (command: string, cwd = repo) =>
+      decideToolGuard({ tool_name: "Bash", tool_input: { command }, cwd }, HDEPS);
+
+    it.each([
+      "bash scripts/check.sh",
+      "./scripts/check.sh",
+      `cd ${repo} && bash scripts/check.sh; echo "exit $?"`,
+      "bash scripts/check.sh 2>&1 | tail -40",
+    ])("is always heavy: %s", (cmd) => {
+      expect(at(cmd)).toEqual({ updatedInput: { command: wrapped(cmd) } });
+    });
+
+    it.each(["cat scripts/check.sh", "bash scripts/other.sh", "bash scripts/precheck.sh"])(
+      "leaves %s alone",
+      (cmd) => {
+        expect(at(cmd)).toBeNull();
+      },
+    );
+
+    it("leaves a missing scripts/check.sh alone", () => {
+      expect(at("bash scripts/check.sh", join(root, "ui"))).toBeNull();
+    });
+  });
+
   it("rewrites nothing when the runner is not reachable (e.g. an older membrane)", () => {
     const d = decideToolGuard(
       { tool_name: "Bash", tool_input: { command: "bun run test" }, cwd: root },

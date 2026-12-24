@@ -636,6 +636,8 @@ memory and swap until the host stalled.
      `svelte-check`, `tsc`, `bun test`, `cargo build|check|clippy|test` and
      `swift build|test`.
    - It also catches package scripts and shell scripts that run one of these.
+   - A repo's `scripts/check.sh` always counts as heavy, whatever it runs. It is
+     the check the [stop gate](#stop-gate) falls back to.
    - Edit the list under **Settings → Resources → Counts as heavy**.
 
    Anything not recognized runs unchanged.

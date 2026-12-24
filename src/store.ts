@@ -95,6 +95,7 @@ import type {
   ModelWeekStore,
   WindowKey,
 } from "./usage-limits";
+import { rollupDailyStats } from "./daily-stats";
 import { dominantModel, type ResumeSignal, type SessionUsage } from "./usage";
 import {
   type SandboxProfile,
@@ -2385,6 +2386,11 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       updatedAt   INTEGER NOT NULL)`);
     this.migrateDeliveryFactColumns();
     this.db.run(`CREATE INDEX IF NOT EXISTS delivery_facts_merged ON delivery_facts (mergedAt)`);
+    // Permanent daily counts over signals, reviewer_spawns and delivery_facts (src/daily-stats.ts).
+    // Deliberately never pruned: it exists to outlive those tables' retention windows.
+    this.db.run(`CREATE TABLE IF NOT EXISTS daily_stats (
+      day TEXT NOT NULL, repoPath TEXT NOT NULL, metric TEXT NOT NULL, value INTEGER NOT NULL,
+      PRIMARY KEY (day, repoPath, metric)) WITHOUT ROWID`);
     this.db.run(`CREATE TABLE IF NOT EXISTS reviews (
       sessionId TEXT PRIMARY KEY, headSha TEXT NOT NULL, patchId TEXT NOT NULL DEFAULT '',
       decision TEXT NOT NULL,
@@ -8390,6 +8396,11 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     ).c;
     this.db.run(`DELETE FROM delivery_facts WHERE createdAt < ?`, [beforeTs]);
     return n;
+  }
+
+  /** Raise the permanent `daily_stats` counts from all live source rows (src/daily-stats.ts). */
+  rollupDailyStats(): void {
+    rollupDailyStats(this.db);
   }
 
   // ── prompt A/B enrollment (src/prompt-experiments.ts) ───────────────────────

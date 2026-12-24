@@ -221,6 +221,7 @@ import { classifyStop } from "./autopilot-llm";
 import { createTypeSafeJudge, probeTypeSafeKey } from "./judge-typesafe";
 import { JudgeSettings } from "./judge-settings";
 import { JudgeSpendLedger, dayKeyBefore } from "./judge-spend";
+import { rollupThenPrune } from "./daily-stats";
 import { BlockBackstop } from "./block-backstop";
 import { tailLines } from "./blocked";
 import { recommendPrompt, RECOMMEND_LABEL } from "./prompt-recommend";
@@ -4111,12 +4112,9 @@ const runDailySweep = (opts?: { skipTmpSweep?: boolean }) => {
       maxAgeMs: SESSION_RETENTION_MS,
       keepNewest: SESSION_RETENTION_KEEP,
     });
-  store.pruneSignals(Date.now() - 60 * 24 * 60 * 60 * 1000);
-  // Cost-attribution records (issue #502); pruned on their own 90-day window, independent of
-  // session housekeeping, so they survive an archived task's removal for later usage reports.
-  store.pruneReviewerSpawns(Date.now() - REVIEWER_SPAWN_RETENTION_MS);
-  // Delivery facts (#2151 R1); same window as reviewer_spawns above — they are read together.
-  store.pruneDeliveryFacts(Date.now() - DELIVERY_FACT_RETENTION_MS);
+  // Permanent daily counts, then the prune of the signals, reviewer_spawns and delivery_facts rows
+  // they are taken from. A failed rollup skips that prune.
+  rollupThenPrune(store, Date.now());
   // Prompt A/B enrollments are read with the delivery facts, so they share that window.
   store.prunePromptExperimentArms(Date.now() - DELIVERY_FACT_RETENTION_MS);
   // Maintain-loop diagnosis runs (#2157); same 90-day window. Only COMPLETED rows are eligible —

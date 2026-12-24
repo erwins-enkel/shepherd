@@ -60,6 +60,8 @@ A union keep-set, newest-per-bucket — everything else is pruned each run:
 | Monthly | 12   | newest per UTC month, 12 most-recent months |
 
 ~82 small compacted files; monthlies reach ~1 year, outlasting the 30/60/90-day retention prunes.
+Daily counts from the pruned tables also stay in the live DB for good (`daily_stats`, see
+`src/daily-stats.ts`).
 Counts are tunable constants (`GFS` in `scripts/backup.ts`).
 
 ## Staleness alerting

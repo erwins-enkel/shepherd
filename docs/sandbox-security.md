@@ -268,7 +268,9 @@ Task sessions also get the host's real `gh` binary (`resolveMembraneGhBin`: the
 first non-script, non-mise-link `gh` on Shepherd's PATH, else `mise which gh`)
 bound RO at `/tmp/.shepherd-bin/gh`, with that dir first on PATH. A
 `~/.local/bin/gh` launcher that runs `mise use -g` (Omarchy) would otherwise
-win and die on EROFS, which a session reads as "not logged in". The resolved
+win and die on EROFS, which a session reads as "not logged in". Task sessions
+also get a `git` wrapper there (`scripts/git-config-shim.sh`; see "Membrane"
+under host-side git below). The resolved
 `claude` and `codex` launchers are symlinked into the same dir (#4021) for
 every spawn that runs them, so an Omarchy `~/.local/bin/claude` or
 `~/.local/bin/codex` cannot shadow them and fail the launch probe. A symlink,
@@ -1159,7 +1161,13 @@ credential lookup run from `/`).
   under bwrap's binds. bwrap leaves empty mount-point stubs on the host. With
   `config` read-only, git's own config writes inside the membrane fail.
   Examples are `git config`, `git config --worktree`, `git sparse-checkout`
-  and recording the upstream on `push -u`. Branch,
+  and recording the upstream on `push -u`. Git fails even a write that changes
+  nothing, and husky's install then silently leaves out its hooks. In task
+  sessions a `git` wrapper (`scripts/git-config-shim.sh`, bound first on PATH)
+  therefore lets `git config <key> <value>` succeed, without a write, when the
+  repo config already holds exactly that value. Every other call goes to the
+  real git unchanged. A repo whose host config never got `core.hooksPath` needs
+  one dependency install outside the sandbox before hooks run inside. Branch,
   commit and push still work. A membrane agent can add and remove temporary
   worktrees (for example `fallow audit`'s base snapshot), but they live only
   on the tmpfs and never reach the host. It can't change or prune the host's

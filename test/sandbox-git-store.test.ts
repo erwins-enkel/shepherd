@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildMembraneFlags, type MembraneInputs } from "../src/sandbox";
+import { buildMembraneFlags, GIT_CONFIG_SHIM, type MembraneInputs } from "../src/sandbox";
 import { resolveNodeBin } from "../src/node-bin";
 
 function git(cwd: string, ...args: string[]): void {
@@ -163,6 +163,20 @@ describe.skipIf(!membraneWorks)("membrane git store (real bwrap)", () => {
     expect(run(`mv '${common}' '${repo}/moved'`, opts).status).not.toBe(0);
     expect(run(`git config core.fsmonitor /bin/true`, opts).status).not.toBe(0);
     expect(existsSync(join(repo, "moved"))).toBe(false);
+  });
+
+  test("git wrapper: a config write that changes nothing succeeds, a real one still fails", () => {
+    git(repo, "config", "core.hooksPath", ".husky/_");
+    const before = readFileSync(join(common, "config"), "utf8");
+    const same = "git config core.hooksPath .husky/_";
+    // Control: without the wrapper even the same value fails.
+    expect(run(same).status).not.toBe(0);
+    const r = run(same, { gitShim: GIT_CONFIG_SHIM });
+    expect(r.stderr).toBe("");
+    expect(r.status).toBe(0);
+    expect(run("git config core.hooksPath x", { gitShim: GIT_CONFIG_SHIM }).status).not.toBe(0);
+    expect(readFileSync(join(common, "config"), "utf8")).toBe(before);
+    git(repo, "config", "--unset", "core.hooksPath");
   });
 
   test("ordinary git work in the worktree still succeeds", () => {

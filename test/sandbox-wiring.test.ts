@@ -3,7 +3,12 @@ import { SessionStore } from "../src/store";
 import { SessionService } from "../src/service";
 import { config } from "../src/config";
 import { DrainService } from "../src/drain";
-import { MEMBRANE_MISE_CONFIG, MEMBRANE_TOOL_BIN, type SandboxBackend } from "../src/sandbox";
+import {
+  GIT_CONFIG_SHIM,
+  MEMBRANE_MISE_CONFIG,
+  MEMBRANE_TOOL_BIN,
+  type SandboxBackend,
+} from "../src/sandbox";
 import type { EgressBackend } from "../src/egress";
 import { CLAUDEAI_CONNECTOR_EGRESS_HOST, egressTmpDir } from "../src/egress";
 import {
@@ -265,6 +270,7 @@ test("create + standard + bwrap → binds the derived mise config + gh hosts fil
   expect(ghIn).toMatchObject({ sessionId: s.id, key: "session", repoPath: "/repo" });
   const a = record.argv!;
   expect(a[a.indexOf("/opt/gh/bin/gh") + 1]).toBe(`${MEMBRANE_TOOL_BIN}/gh`);
+  expect(a[a.indexOf(GIT_CONFIG_SHIM) + 1]).toBe(`${MEMBRANE_TOOL_BIN}/git`);
   expect(a[a.indexOf("PATH") + 1]?.startsWith(`${MEMBRANE_TOOL_BIN}:`)).toBe(true);
   expect(a[a.indexOf("/run/membrane/s.mise.toml") + 1]).toBe(MEMBRANE_MISE_CONFIG);
   expect(a[a.indexOf("/run/membrane/s.gh-hosts.yml") + 1]).toMatch(/\/\.config\/gh\/hosts\.yml$/);
@@ -1533,6 +1539,7 @@ describe("SessionService.previewLaunch (F03)", () => {
         expect(l.argv).toContain("--clearenv");
         expect(l.argv).not.toContain("--die-with-parent");
         expect(l.argv).not.toContain("--unshare-net");
+        expect(l.argv).not.toContain(GIT_CONFIG_SHIM); // task sessions only
         // git common dir = the script's grandparent, bound like the agent's.
         expect(l.argv.join(" ")).toContain("--bind /repo/.git /repo/.git");
         expect(l.argv.some((a) => a.endsWith("/.credentials.json"))).toBe(false);

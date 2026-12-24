@@ -1,5 +1,59 @@
 # Changelog
 
+## [2.12.0](https://github.com/erwins-enkel/shepherd/compare/v2.11.0...v2.12.0) (2026-12-24)
+
+
+### Features
+
+* **models:** support Claude Opus 5.6 and Sonnet 5.6 ([#4648](https://github.com/erwins-enkel/shepherd/issues/4648)) ([ed4c7fa](https://github.com/erwins-enkel/shepherd/commit/ed4c7faae1e1df58fa43545e1e09da6b077a8e17))
+* **postgres:** pgvector on Shepherd's Postgres ([#4671](https://github.com/erwins-enkel/shepherd/issues/4671)) ([a17cfa0](https://github.com/erwins-enkel/shepherd/commit/a17cfa032c36d3f6049ff7629cd4bac09a23ec56))
+* **readiness:** cross-repo readiness overview, file issues per repo ([#4669](https://github.com/erwins-enkel/shepherd/issues/4669)) ([76992e4](https://github.com/erwins-enkel/shepherd/commit/76992e4c6abacb96f79e9023162c0dfe86a55f84))
+* **sandbox:** read-only access to shared GitHub repos ([#4680](https://github.com/erwins-enkel/shepherd/issues/4680)) ([dd46c59](https://github.com/erwins-enkel/shepherd/commit/dd46c5971026d33b2d6bc90313c69c53474a623e))
+* **sandbox:** steer session on undelivered gh grant/deny and on revoke ([#4644](https://github.com/erwins-enkel/shepherd/issues/4644)) ([24d851e](https://github.com/erwins-enkel/shepherd/commit/24d851ee74b1aca8a9b5ad75b02a0451ceefdeb3))
+* **security-watch:** file dep groups per lockfile, opt-in false-positive dismissal ([#4663](https://github.com/erwins-enkel/shepherd/issues/4663)) ([10afa0f](https://github.com/erwins-enkel/shepherd/commit/10afa0f95c59defcfb599218edd9a98def46886d))
+* **stats:** import daily stats from backup snapshots ([#4688](https://github.com/erwins-enkel/shepherd/issues/4688)) ([5d92f04](https://github.com/erwins-enkel/shepherd/commit/5d92f0459eb61d701504e24b70f201f94094f6d8))
+* **stats:** offer recovering old daily stats from backups in the UI ([#4691](https://github.com/erwins-enkel/shepherd/issues/4691)) ([5f3c6fe](https://github.com/erwins-enkel/shepherd/commit/5f3c6fe0f1a3bc128852969e53273a94965e3f07))
+* **stats:** permanent daily stats rollup before pruning ([#4685](https://github.com/erwins-enkel/shepherd/issues/4685)) ([16b5a9a](https://github.com/erwins-enkel/shepherd/commit/16b5a9a0d1804a33300c0b4b2fb4584945f66cfe))
+* **stats:** yearly recap "Shepherd Wrapped" ([#4689](https://github.com/erwins-enkel/shepherd/issues/4689)) ([849e44a](https://github.com/erwins-enkel/shepherd/commit/849e44a10f24efd64bc26573c9524c7e314c70bf))
+* **ui:** give every plugin its own settings page ([#4668](https://github.com/erwins-enkel/shepherd/issues/4668)) ([599d258](https://github.com/erwins-enkel/shepherd/commit/599d258644dc629f76f46fd8226f0ad13c2791ef))
+* **ui:** swipe through Shepherd Wrapped, reopen it from the menu ([#4690](https://github.com/erwins-enkel/shepherd/issues/4690)) ([6e2418c](https://github.com/erwins-enkel/shepherd/commit/6e2418c1ff7b9628fdfe52d1b10ab2b3ffea4409))
+* **ui:** tell epic task statuses apart by color and symbol ([#4649](https://github.com/erwins-enkel/shepherd/issues/4649)) ([0ef5903](https://github.com/erwins-enkel/shepherd/commit/0ef5903cdf0c5f6b7c25b67340e36bc445b77337))
+
+
+### Bug Fixes
+
+* **automerge:** merge checks_absent PRs whose workflow filters skip them ([#4654](https://github.com/erwins-enkel/shepherd/issues/4654)) ([0eac6a5](https://github.com/erwins-enkel/shepherd/commit/0eac6a5f461aad8236fc65d95c1981afb287743d)), refs [#4653](https://github.com/erwins-enkel/shepherd/issues/4653)
+* **automerge:** no blank full-auto merge strip, explain it ([#4666](https://github.com/erwins-enkel/shepherd/issues/4666)) ([85f23f1](https://github.com/erwins-enkel/shepherd/commit/85f23f192fcc74659aa155b937753ebb61f0644a))
+* **deps:** bump vulnerable transitive deps in bun.lock ([#4660](https://github.com/erwins-enkel/shepherd/issues/4660)) ([29419f1](https://github.com/erwins-enkel/shepherd/commit/29419f1a1555c22a590d420d1369a0bb0c5b2884))
+* **deps:** bump vulnerable transitive deps in cli/Cargo.lock ([#4662](https://github.com/erwins-enkel/shepherd/issues/4662)) ([42b8428](https://github.com/erwins-enkel/shepherd/commit/42b8428a5e9e4d6f7299d08d9373ef091e411d4d))
+* **deps:** bump vulnerable transitive deps in docs-site/bun.lock ([#4664](https://github.com/erwins-enkel/shepherd/issues/4664)) ([c8b5549](https://github.com/erwins-enkel/shepherd/commit/c8b5549fad86aff72718fc7552f15c8e05e4d866))
+* **deps:** bump vulnerable transitive deps in extension/bun.lock ([#4661](https://github.com/erwins-enkel/shepherd/issues/4661)) ([99a6495](https://github.com/erwins-enkel/shepherd/commit/99a6495dbeaabede2c625e24e76c721c7fdede5f))
+* **deps:** bump vulnerable transitive deps in site/bun.lock ([#4658](https://github.com/erwins-enkel/shepherd/issues/4658)) ([8a7782b](https://github.com/erwins-enkel/shepherd/commit/8a7782b1e35e89507e39bf0c6e14e63086de4093))
+* **deps:** bump vulnerable transitive deps in ui/bun.lock ([#4659](https://github.com/erwins-enkel/shepherd/issues/4659)) ([2d0b4ce](https://github.com/erwins-enkel/shepherd/commit/2d0b4ce2874eec72c070f6c304baf856dc14df99))
+* **deps:** refresh lockfiles ([#4652](https://github.com/erwins-enkel/shepherd/issues/4652)) ([f0de8ec](https://github.com/erwins-enkel/shepherd/commit/f0de8eca0f7b983de64cad482fea1a7fbd43690b))
+* **egress:** spread sandbox DNS queries over a port range ([#4656](https://github.com/erwins-enkel/shepherd/issues/4656)) ([cc6b092](https://github.com/erwins-enkel/shepherd/commit/cc6b09253fb0ed3a805ea69e8a4ae3e32bf6bece)), refs [#4655](https://github.com/erwins-enkel/shepherd/issues/4655)
+* **egress:** standard set always includes trusted package registries ([#4642](https://github.com/erwins-enkel/shepherd/issues/4642)) ([d6d1ead](https://github.com/erwins-enkel/shepherd/commit/d6d1ead72536bb379e1a9f1f8c6dfdad8586bb91))
+* **heavy-slot:** route scripts/check.sh reruns through the slot ([#4679](https://github.com/erwins-enkel/shepherd/issues/4679)) ([2d40378](https://github.com/erwins-enkel/shepherd/commit/2d4037830f3bfc0cd8e51de976026419912de020))
+* **sandbox:** give agents real host scratchpad paths ([#4684](https://github.com/erwins-enkel/shepherd/issues/4684)) ([6f1d0fa](https://github.com/erwins-enkel/shepherd/commit/6f1d0faee65b2b536d5506b092681be293a9759d))
+* **sandbox:** let husky install its hooks in sandboxed sessions ([#4678](https://github.com/erwins-enkel/shepherd/issues/4678)) ([662149c](https://github.com/erwins-enkel/shepherd/commit/662149c056d35b0e550a493dd111067d67990f97))
+* **session:** tell plain sessions they are plain ([#4667](https://github.com/erwins-enkel/shepherd/issues/4667)) ([63dce2c](https://github.com/erwins-enkel/shepherd/commit/63dce2c7b70d4deaab3c44d329f2e50559795fbb))
+* **tmp-sweep:** reclaim leftover short-form Claude scratch dirs ([#4687](https://github.com/erwins-enkel/shepherd/issues/4687)) ([c9cb800](https://github.com/erwins-enkel/shepherd/commit/c9cb8006088976299118ac914866b424f2fe408d)), refs [#4683](https://github.com/erwins-enkel/shepherd/issues/4683)
+* **ui:** herd flow lane count only counts visible sessions ([#4646](https://github.com/erwins-enkel/shepherd/issues/4646)) ([39ce0db](https://github.com/erwins-enkel/shepherd/commit/39ce0db2d51e3393921ee968bf2a5b016aef6371))
+* **ui:** keep password managers out of secret forms ([#4677](https://github.com/erwins-enkel/shepherd/issues/4677)) ([ad14ab4](https://github.com/erwins-enkel/shepherd/commit/ad14ab480aaef4cd5ee2ddff47b982c37dccae7b))
+
+
+### Code Refactoring
+
+* **sandbox:** new git store layout for isolated sessions ([#4681](https://github.com/erwins-enkel/shepherd/issues/4681)) ([fe2370c](https://github.com/erwins-enkel/shepherd/commit/fe2370c13f5e01b17ed85ebfdf8217bdbdaaa905))
+
+
+### Documentation
+
+* sync docs to recent source changes ([#4670](https://github.com/erwins-enkel/shepherd/issues/4670)) ([df1a66b](https://github.com/erwins-enkel/shepherd/commit/df1a66bbe56ac4b49820abf4028840525e768b2e))
+* sync docs to recent source changes ([#4676](https://github.com/erwins-enkel/shepherd/issues/4676)) ([961513d](https://github.com/erwins-enkel/shepherd/commit/961513d0da8c9f5a8127b7a57bb33f507a70116f))
+* sync docs to recent source changes ([#4682](https://github.com/erwins-enkel/shepherd/issues/4682)) ([8d56e22](https://github.com/erwins-enkel/shepherd/commit/8d56e22cf1e9a57fa678c1cb18e75be2c40ffa79))
+* sync docs to recent source changes ([#4686](https://github.com/erwins-enkel/shepherd/issues/4686)) ([4640a47](https://github.com/erwins-enkel/shepherd/commit/4640a47df1476f8f9cc8a2df078fea8543841549))
+
 ## [2.11.0](https://github.com/erwins-enkel/shepherd/compare/v2.10.0...v2.11.0) (2026-12-20)
 
 

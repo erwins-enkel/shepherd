@@ -6,7 +6,11 @@ import { config } from "../src/config";
 import type { EventHub } from "../src/events";
 import type { GitForge, Issue } from "../src/forge/types";
 import { makeApp, slowRequestTimeoutSec, type AppDeps } from "../src/server";
-import { REFRESH_DEADLINE_MS, SCAN_FETCH_TIMEOUT_MS } from "../src/readiness-source";
+import {
+  FORGE_LOOKUP_TIMEOUT_MS,
+  REFRESH_DEADLINE_MS,
+  SCAN_FETCH_TIMEOUT_MS,
+} from "../src/readiness-source";
 import type { SessionService } from "../src/service";
 import type { SessionStore } from "../src/store";
 import { SHEPHERD_VERSION } from "../src/version";
@@ -107,13 +111,14 @@ test("routes that fetch get an idle budget that outlasts the refresh; others kee
     const url = new URL(`http://localhost/api/readiness${path}`);
     return slowRequestTimeoutSec(new Request(url, { method }), url);
   };
+  const oneRepo = SCAN_FETCH_TIMEOUT_MS + FORGE_LOOKUP_TIMEOUT_MS;
   for (const [method, path] of [
     ["GET", "/overview"],
     ["GET", "/overview/issues"],
     ["POST", "/overview/issues"],
   ] as const) {
     expect(sec(method, path)).toBe(255);
-    expect(sec(method, path)! * 1000).toBeGreaterThan(REFRESH_DEADLINE_MS + SCAN_FETCH_TIMEOUT_MS);
+    expect(sec(method, path)! * 1000).toBeGreaterThan(REFRESH_DEADLINE_MS + oneRepo);
   }
   for (const [method, path] of [
     ["GET", ""],
@@ -122,7 +127,7 @@ test("routes that fetch get an idle budget that outlasts the refresh; others kee
     ["POST", "/drift/story"],
   ] as const) {
     expect(sec(method, path)).toBe(120);
-    expect(sec(method, path)! * 1000).toBeGreaterThan(SCAN_FETCH_TIMEOUT_MS);
+    expect(sec(method, path)! * 1000).toBeGreaterThan(oneRepo);
   }
   for (const path of ["/agent-config", "/greenfield", "/forge", "/drift/story"])
     expect(sec("GET", path)).toBeNull();

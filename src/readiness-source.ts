@@ -3,6 +3,7 @@
  * merged work counts whatever the operator has checked out. The checkout is scored only when there is
  * no remote branch to read. Only the remote-tracking ref moves; checkout, index and HEAD stay as is.
  */
+import { withTimeout } from "./async";
 import type { GitForge } from "./forge/types";
 import { mapBounded } from "./map-bounded";
 import { resolveDefaultBranch } from "./pull";
@@ -11,6 +12,8 @@ import { execGit, execGitGroup } from "./safe-git";
 
 /** Longest a scan waits for one repo's remote: default-branch lookup plus fetch. */
 export const SCAN_FETCH_TIMEOUT_MS = 8_000;
+/** Longest a scan then waits for the forge to name the default branch, when the remote didn't. */
+export const FORGE_LOOKUP_TIMEOUT_MS = 3_000;
 /** A multi-repo request starts no fetch later than this after it began refreshing. */
 export const REFRESH_DEADLINE_MS = 60_000;
 /** Repos refreshed at once by a multi-repo request. */
@@ -141,20 +144,28 @@ export interface ScanSourceOptions {
   fetch?: FetchDefault;
   /** False: no network at all — the last fetched state, marked as not refreshed. */
   online?: boolean;
+  forgeTimeoutMs?: number;
 }
 
 /** Decides what to scan in the repo at `dir`, fetching its remote default branch first. */
 export async function resolveScanSource(
   dir: string,
   forge: GitForge | null,
-  { fetch = fetchDefault, online = true }: ScanSourceOptions = {},
+  {
+    fetch = fetchDefault,
+    online = true,
+    forgeTimeoutMs = FORGE_LOOKUP_TIMEOUT_MS,
+  }: ScanSourceOptions = {},
 ): Promise<ScanSource> {
   const unresolved: ScanSource = { kind: "checkout", reason: "unresolved" };
   const origin = forge?.isLightweight ? "none" : await originState(dir);
   if (origin === "none") return { kind: "checkout", reason: "no_remote" };
   if (origin === "unknown") return unresolved;
   const answer = online ? await refresh(dir, fetch) : null;
-  const forgeDefault = forge && online ? () => forge.defaultBranch() : undefined;
+  const forgeDefault =
+    forge && online
+      ? () => withTimeout(forge.defaultBranch(), forgeTimeoutMs, () => null)
+      : undefined;
   const branch = answer ? answer.branch : await resolveDefaultBranch(dir, { forgeDefault });
   if (!branch || !isBranchName(branch)) return unresolved;
   const sha = await trackedSha(dir, branch);

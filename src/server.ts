@@ -18550,9 +18550,10 @@ const MERGE_ROUTE_TIMEOUT_SEC = Math.ceil(MERGE_ASYNC_MAX_WAIT_MS / 1000) + 60;
 const slowGetTimeoutSec = (url: URL): number | null =>
   /^\/api\/sessions\/[^/]+\/playwright\//.test(url.pathname) ? 120 : null;
 
-/** Readiness routes that fetch the repo's remote first (up to SCAN_FETCH_TIMEOUT_MS) and may then
+/** Readiness routes that fetch the repo's remote first (up to SCAN_FETCH_TIMEOUT_MS,
+ *  plus FORGE_LOOKUP_TIMEOUT_MS when it doesn't answer) and may then
  *  read the forge or registries. The overview answers once every repo is refreshed (at most
- *  REFRESH_DEADLINE_MS plus one fetch) and scanned; its issue routes list open issues of every repo,
+ *  REFRESH_DEADLINE_MS plus one such wait) and scanned; its issue routes list open issues of every repo,
  *  or list + file + label for up to MAX_READINESS_REPOS. */
 const READINESS_TIMEOUT_SEC: Record<string, number> = {
   "GET /api/readiness": 120,

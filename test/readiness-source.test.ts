@@ -8,10 +8,8 @@ import type { GitForge } from "../src/forge/types";
 import { analyzeReadiness } from "../src/readiness";
 import {
   isStaleSource,
-  REFRESH_DEADLINE_MS,
   resolveScanSource,
   resolveScanSources,
-  SCAN_FETCH_TIMEOUT_MS,
   withSourceFiles,
   type FetchDefault,
 } from "../src/readiness-source";
@@ -189,10 +187,6 @@ test("one repo that throws doesn't fail the batch", async () => {
   error.mockRestore();
 });
 
-test("the deadline leaves room under the overview's idle budget", () => {
-  expect(REFRESH_DEADLINE_MS + SCAN_FETCH_TIMEOUT_MS).toBeLessThan(255_000);
-});
-
 test("files are closed after use, and a missing commit throws", async () => {
   const { dir } = cloneWithOrigin(root, "app", { f: "1" });
   const source = await resolveScanSource(dir, null);
@@ -325,5 +319,18 @@ describe("the refresh fails and the local origin/HEAD is no help", () => {
     const unresolved = { kind: "checkout", reason: "unresolved" } as const;
     expect(await resolveScanSource(dir, null, { fetch: down })).toEqual(unresolved);
     expect(await resolveScanSource(dir, forge, { online: false })).toEqual(unresolved);
+  });
+
+  test("a forge that never answers doesn't hold up the scan", async () => {
+    const { dir } = cloneWithOrigin(root, "app", { f: "1" });
+    const forge = { defaultBranch: () => new Promise<string>(() => {}) } as unknown as GitForge;
+    const opts = { fetch: down, forgeTimeoutMs: 20 };
+    // The local origin/HEAD answers without the forge.
+    expect(await resolveScanSource(dir, forge, opts)).toMatchObject({ kind: "remote" });
+    git(dir, "remote", "set-head", "origin", "--delete");
+    expect(await resolveScanSource(dir, forge, opts)).toEqual({
+      kind: "checkout",
+      reason: "unresolved",
+    });
   });
 });

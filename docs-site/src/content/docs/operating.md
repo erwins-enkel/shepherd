@@ -1065,15 +1065,15 @@ Startup, resume and a session with no lasting steers are unchanged.
 command bar), shows where every open session is on its way to shipping. It is read-only: nothing
 is dragged, and each session's stage comes from the same rules the herd list uses.
 
-| Column   | A session sits here when                                                                  |
-| -------- | ----------------------------------------------------------------------------------------- |
-| Planning | the plan gate is still planning and no PR is open                                         |
-| Building | the agent is at work, with or without a PR (pre-CI, or back in the loop after a review)   |
-| CI       | its open PR's checks are running or failed                                                |
-| Review   | a critic runs, the agent reworks requested changes, a reviewer blocks, or branch rules do |
-| Ready    | the PR is green and waits to merge (on you, on a named merger, or as a draft sign-off)    |
-| Merging  | a merge train or the merge queue is landing it                                            |
-| Shipped  | its PR merged, and it is not idle, or went idle or was archived as merged in the last 24h |
+| Column         | A session sits here when                                                                  |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| Planning       | the plan gate is still planning and no PR is open                                         |
+| Building       | the agent is at work, with or without a PR (pre-CI, or back in the loop after a review)   |
+| CI             | its open PR's checks are running or failed                                                |
+| Review         | a critic runs, the agent reworks requested changes, a reviewer blocks, or branch rules do |
+| Ready to merge | the PR is green and waits to merge (on you, on a named merger, or as a draft sign-off)    |
+| Merging        | a merge train or the merge queue is landing it                                            |
+| Shipped        | its PR merged, and it is not idle, or went idle or was archived as merged in the last 24h |
 
 - **Board** shows a card per session; **Continuity** puts every session as a dot on one rail per
   lane, with a tick at the lane's centre of mass. On a phone, stage chips pick the column, or
@@ -1088,9 +1088,9 @@ is dragged, and each session's stage comes from the same rules the herd list use
   (100%).
 - There is no record of when a session entered its stage, so a card's age reads the closest real
   clock and its tooltip names it: session start (Planning, Building), CI start or failure (CI),
-  since the agent went idle or the last critic verdict (Review, Ready), the merge-train mark
-  (Merging), or the archive time or since the agent went idle (Shipped). Past 24 hours it turns
-  amber.
+  since the agent went idle or the last critic verdict (Review, Ready to merge), the
+  merge-train mark (Merging), or the archive time or since the agent went idle (Shipped). Past 24
+  hours it turns amber.
 
 Click a card or dot to open its session. An archived shipped session opens in the **Done** lens.
 

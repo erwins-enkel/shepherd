@@ -1099,6 +1099,9 @@ export interface GitForge {
    *  call by call (`readEpicStructureByParts`). */
   getEpicStructure?(parentNumber: number): Promise<EpicStructure>;
   listSubIssues?(parentNumber: number): Promise<SubIssueRef[]>;
+  /** Whether the issue has native sub-issues. Unlike {@link listSubIssues}, REJECTS when they cannot
+   *  be read, for a caller that must not take "unknown" for "none". Absent → the host has none. */
+  hasSubIssues?(issueNumber: number): Promise<boolean>;
   listBlockedBy?(issueNumber: number): Promise<number[]>;
   issueId?(issueNumber: number): Promise<number | null>;
   addSubIssue?(parentNumber: number, childNumber: number): Promise<void>;

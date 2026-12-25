@@ -777,6 +777,7 @@ import {
 import { startSerially } from "./up-next";
 import { parseTargetRepo, resolveTargetRepo, sessionIssue } from "./target-repo";
 import { issueSpawnPrompt } from "./issue-spawn-prompt";
+import { linkPromptIssue, sessionWorksIssue } from "./prompt-issue";
 import { excludeHiddenSections } from "./up-next-core";
 import type { UpNextSnapshot } from "./up-next-core";
 import { prFixPrompt, prsHeldBySessions, type UpNextPr } from "./up-next-prs";
@@ -4028,6 +4029,39 @@ async function routeIssueCreate<T extends StandardCreateInput>(
   return { ...value, repoPath, baseBranch, issueRepoPath: value.repoPath };
 }
 
+interface UpNextStartError {
+  number: number;
+  error: string;
+  /** Set when the issue was skipped, not failed: a live session (`desig`) already works on it. */
+  code?: "already_in_progress";
+  desig?: string;
+}
+
+/** The skip for an issue a live session already works on, or null to start it. */
+function workedIssueError(
+  deps: AppDeps,
+  it: UpNextStartItem,
+  slug: string | null,
+): UpNextStartError | null {
+  const { number } = it.issueRef;
+  const issue = { repoPath: it.dir, number };
+  const busy = deps.store.list().find((s) => sessionWorksIssue(s, issue, slug));
+  if (!busy) return null;
+  return {
+    number,
+    error: `${busy.desig} already works on this issue`,
+    code: "already_in_progress",
+    desig: busy.desig,
+  };
+}
+
+/** 201 when anything started, 200 when the rest was held or skipped as already in progress, 502
+ *  when every item failed. */
+function upNextStartStatus(created: number, held: number, errors: UpNextStartError[]): number {
+  if (created > 0) return 201;
+  return held > 0 || errors.some((e) => e.code === "already_in_progress") ? 200 : 502;
+}
+
 async function handleUpNextStart(req: Request, deps: AppDeps): Promise<Response> {
   const b = firstRunBlock();
   if (b) return b;
@@ -4043,7 +4077,7 @@ async function handleUpNextStart(req: Request, deps: AppDeps): Promise<Response>
     reason: HeldReason;
     reused?: boolean;
   }[] = [];
-  const errors: { number: number; error: string }[] = [];
+  const errors: UpNextStartError[] = [];
   const claims: Promise<void>[] = [];
   const startedRefs: { repoPath: string; issueNumber: number }[] = [];
   // Strictly serial — concurrent `git worktree add` on the same repo would contend.
@@ -4051,6 +4085,12 @@ async function handleUpNextStart(req: Request, deps: AppDeps): Promise<Response>
     const forge = deps.resolveForge?.(it.dir) ?? null;
     if (!forge) {
       errors.push({ number: it.issueRef.number, error: "no forge for repo" });
+      return;
+    }
+    // #4697: the list may be older than the session (or that session holds no claim).
+    const busy = workedIssueError(deps, it, forge.slug);
+    if (busy) {
+      errors.push(busy);
       return;
     }
     try {
@@ -4143,7 +4183,7 @@ async function handleUpNextStart(req: Request, deps: AppDeps): Promise<Response>
       await up.recomputeUntilCleared(startedRefs);
     })().catch((err) => console.warn("[up-next] post-start:", err));
   }
-  return json({ created, held, errors }, created.length > 0 ? 201 : held.length > 0 ? 200 : 502);
+  return json({ created, held, errors }, upNextStartStatus(created.length, held.length, errors));
 }
 
 async function handleDrainClaimResolve({ req, parts, deps }: Ctx): Promise<Response | null> {
@@ -7413,6 +7453,9 @@ async function createValidatedSession(
       return createErrorResponse(e);
     }
   }
+
+  // #4697: a prompt that says "work issue #N" links that issue, so it is claimed below.
+  value = await linkPromptIssue(value, deps);
 
   // #3245: a linked issue naming another `Target repo:` starts there (claim stays here).
   const routed = await routeIssueCreate(value, deps);

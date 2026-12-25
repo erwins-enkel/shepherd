@@ -14,6 +14,7 @@ import {
 } from "./merge-teardown";
 import { isFullAuto } from "./full-auto";
 import { issueSpawnPrompt } from "./issue-spawn-prompt";
+import { promptIssues } from "./prompt-issue";
 import {
   ACTIVE_LABEL,
   buildRunSummary,
@@ -452,6 +453,19 @@ function routedHomeViews(all: Session[], repoPath: string): MappedSessionView[] 
       branch: null,
       archivedAt: s.archivedAt,
     }));
+}
+
+/** #4697: live sessions without a linked issue whose prompt says which issues they work, as dedup
+ *  views. They hold no claim, so they map only while live. */
+function promptIssueViews(repoSessions: Session[], slug: string | null): MappedSessionView[] {
+  return repoSessions.flatMap((s) =>
+    promptIssues(s, slug).map((issueNumber) => ({
+      issueNumber,
+      status: s.status,
+      branch: null,
+      archivedAt: s.archivedAt,
+    })),
+  );
 }
 
 /** One queued backlog issue behind {@link DrainStatus.queued} — the rows the
@@ -1870,10 +1884,7 @@ export class DrainService {
     // summaryCandidates ⊇ candidates: one check covers the decision and runSummary.next.
     const mappedIssueNumbers = await this.mappedIssues(
       repoPath,
-      [
-        ...allRepoSessions.filter((s) => !this.releasedArchive(s)),
-        ...routedHomeViews(allSessions, repoPath),
-      ],
+      this.dedupViews(repoPath, allSessions),
       [...summaryCandidates, ...alongside.candidates],
     );
     const spawnState = await this.spawnState(repoPath, candidates, mappedIssueNumbers, {
@@ -2002,6 +2013,17 @@ export class DrainService {
       leitrechnerHold: this.leitrechnerHold(repoPath, false),
       ...gate,
     };
+  }
+
+  /** Every session that may map an issue of `repoPath`: its own, those routed to another repo, and
+   *  live unlinked ones by the issues their prompt works. */
+  private dedupViews(repoPath: string, allSessions: Session[]): MappedSessionView[] {
+    const own = allSessions.filter((s) => s.repoPath === repoPath);
+    return [
+      ...own.filter((s) => !this.releasedArchive(s)),
+      ...routedHomeViews(allSessions, repoPath),
+      ...promptIssueViews(own, this.deps.resolveForge(repoPath)?.slug ?? null),
+    ];
   }
 
   /** {@link mappedIssueSet}, reading the open-PR snapshot only when a candidate's dedup needs it. */

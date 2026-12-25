@@ -58,6 +58,32 @@ function upNextIssue(it: UpNextItem, body: string): Issue {
   };
 }
 
+/** Toasts for the rows a start did not start: skipped because a session already works on them, and
+ *  failed. */
+function reportStartErrors(
+  errors: Awaited<ReturnType<typeof startUpNext>>["errors"],
+  choice: UpNextStartChoice | undefined,
+) {
+  const skipped = errors.filter((e) => e.code === "already_in_progress");
+  const failed = errors.filter((e) => e.code !== "already_in_progress");
+  if (skipped.length > 0) {
+    const items = skipped.map((e) => `#${e.number} (${e.desig ?? "?"})`).join(", ");
+    toasts.info(m.upnext_already_working({ items }), {
+      key: "upnext-already-working",
+      alert: true,
+    });
+  }
+  if (failed.length > 0) {
+    // Failure surfaced as a 12s alert — tone-namespaced dedupe key so repeats collapse.
+    const detail =
+      failed.length === 1 && isCodexFamilyModel(choice?.model) ? failed[0]?.error : undefined;
+    toasts.info(detail ?? m.upnext_start_failed({ count: failed.length }), {
+      key: "upnext-start-failed",
+      alert: true,
+    });
+  }
+}
+
 /** Starts Up Next rows — from the panel's batch bar or the preview's Start. Owns the in-flight
  *  flag and the anchored CLI picker; each surface holds its own starter and renders the picker
  *  through UpNextStartPicker. Started rows leave the shared selection. */
@@ -185,17 +211,7 @@ export class UpNextStarter {
           key: "upnext-held",
         });
       }
-      if (res.errors.length > 0) {
-        // Failure surfaced as a 12s alert — tone-namespaced dedupe key so repeats collapse.
-        const detail =
-          res.errors.length === 1 && isCodexFamilyModel(choice?.model)
-            ? res.errors[0]?.error
-            : undefined;
-        toasts.info(detail ?? m.upnext_start_failed({ count: res.errors.length }), {
-          key: "upnext-start-failed",
-          alert: true,
-        });
-      }
+      reportStartErrors(res.errors, choice);
       if (res.created.length === 0 && res.held.length === 0 && res.errors.length === 0) {
         toasts.info(m.upnext_start_failed({ count: items.length }), {
           key: "upnext-start-failed",

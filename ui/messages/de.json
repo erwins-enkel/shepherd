@@ -2505,6 +2505,7 @@
   "upnext_show_less": "weniger anzeigen",
   "upnext_started": "{count} Session(s) gestartet",
   "upnext_start_failed": "{count} Eintrag/Einträge konnten nicht gestartet werden",
+  "upnext_already_working": "Übersprungen, wird schon bearbeitet: {items}",
   "feat_upnext_title": "Als Nächstes — was als Nächstes zu starten ist, über alle Repos",
   "feat_upnext_body": "Eine neue oberste Ansicht reiht noch nicht begonnene GitHub-Issues über all deine Repos in eine flache Warteschlange — Priorität zuerst. Sieh das Lohnenswerteste zum Starten und starte eine Session dafür — oder mehrere — mit einem Klick.",
   "feat_upnext_bands_title": "Als Nächstes: nach Label gruppiert, volle Titel",

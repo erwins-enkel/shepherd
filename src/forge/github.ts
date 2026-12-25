@@ -4893,6 +4893,10 @@ export class GithubForge implements GitForge {
     return this.fetchSubIssues(parentNumber).catch(() => []);
   }
 
+  async hasSubIssues(issueNumber: number): Promise<boolean> {
+    return (await this.fetchSubIssues(issueNumber)).length > 0;
+  }
+
   /** {@link listSubIssues} without the error swallowing. */
   private async fetchSubIssues(parentNumber: number): Promise<SubIssueRef[]> {
     const out = await this.run([

@@ -989,6 +989,30 @@ Set the window in **Settings → Workspace → Warm window**. The default is 3 d
 gating off, so every repo is polled. The doc agent's nightly run and plugin schedules (ci-watch,
 security-watch) are explicit opt-ins and still read every repo they are enabled for.
 
+## Tasks that name an issue
+
+A task whose prompt says to work on an issue is linked to that issue, as if you had attached it in
+New Task: the issue gets the `shepherd:active` claim, its text goes to the agent, and the pull
+request closes it. This holds for New Task, `shepherd new` and the API
+([#4697](https://github.com/erwins-enkel/shepherd/issues/4697)).
+
+It takes a work phrase in English or German: "work on issue #12", "fix #12", "bearbeite #12",
+"Issue #12 beheben", or a prompt that is only the reference. `owner/repo#12` and an issue URL count
+too when they name the task's own repo. The sentence must be a plain instruction that starts with the
+phrase, apart from words such as "please", "can you" or "we need to". A mention ("see #12", "fix PR
+#12", "revert the fix #12"), a sentence about someone else's work ("TASK-5 will fix #12"), a statement
+("fix #12 broke login"), a negation, a question about it or a bullet in a list links nothing.
+
+The task starts without a link when the prompt names several issues to work on, or when the issue
+cannot be read, is not open, is already claimed or worked on by a live session, is an epic, or
+targets another repo. The server log says why: `[create] prompt names issue #12, not linked: …`.
+Research, epic-authoring and bootstrap tasks and scheduled runs are never linked this way.
+
+While a session is live, no second one starts on its issue by itself. Up Next skips the issue and
+names the session that works on it, and auto-drain waits until that session is archived. Both also
+see an unlinked session whose prompt names several issues to work on. To start a second session on
+purpose, attach the issue in New Task.
+
 ## Session chat
 
 Every session has a **Chat** tab, first in its tab bar. It shows the session's transcript as a

@@ -938,3 +938,60 @@ test("GET /api/up-next/pr-body returns the PR description and its failure status
   expect((await throwing.app.fetch(prBodyReq())).status).toBe(502);
   expect(scopeAllows("read", "GET", "/api/up-next/pr-body")).toBe(false);
 });
+
+// #4697: the list can be older than the session that already works on one of its issues.
+function liveSession(store: SessionStore, prompt: string, issueNumber: number | null) {
+  return store.create({
+    name: "live",
+    prompt,
+    repoPath: repoDir,
+    baseBranch: "main",
+    branch: "shepherd/live",
+    worktreePath: "/wt",
+    isolated: true,
+    herdrSession: "default",
+    herdrAgentId: "t",
+    auto: false,
+    issueNumber,
+  });
+}
+const startItem = (number: number) => ({
+  repoPath: repoDir,
+  issueRef: { number, url: "u", title: `t${number}`, body: "b" },
+});
+
+test.each<[string, string, number | null]>([
+  ["linked to it", "p", 7],
+  ["naming it in the prompt", "work #7 and #9", null],
+])("POST /api/up-next/start skips an issue a live session is %s", async (_, prompt, linked) => {
+  const { app, store, createCalls, labelCalls } = harness();
+  const live = liveSession(store, prompt, linked);
+  const skipped = {
+    number: 7,
+    error: `${live.desig} already works on this issue`,
+    code: "already_in_progress",
+    desig: live.desig,
+  };
+
+  const alone = await app.fetch(startReq([startItem(7)]));
+  expect(alone.status).toBe(200);
+  expect(await alone.json()).toEqual({ created: [], held: [], errors: [skipped] });
+
+  const batch = await app.fetch(startReq([startItem(7), startItem(8)]));
+  expect(batch.status).toBe(201);
+  expect(((await batch.json()) as { errors: unknown[] }).errors).toEqual([skipped]);
+  expect(createCalls.map((c) => c.number)).toEqual([8]);
+  await new Promise((r) => setTimeout(r, 5));
+  expect(labelCalls).toEqual([8]);
+
+  store.archive(live.id);
+  expect((await app.fetch(startReq([startItem(7)]))).status).toBe(201);
+  expect(createCalls.map((c) => c.number)).toEqual([8, 7]);
+});
+
+test("POST /api/up-next/start ignores a live session that only mentions the issue", async () => {
+  const { app, store, createCalls } = harness();
+  liveSession(store, "refactor the parser, see #7", null);
+  expect((await app.fetch(startReq([startItem(7)]))).status).toBe(201);
+  expect(createCalls.map((c) => c.number)).toEqual([7]);
+});

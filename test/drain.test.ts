@@ -612,6 +612,28 @@ test("dedupe: an existing session mapped to #1 → spawns #2 next, not #1", asyn
   expect(h.creates[0]!.issueRef?.number).toBe(2);
 });
 
+test("dedupe: a live unlinked session whose prompt works #1 holds it until archived (#4697)", async () => {
+  const h = makeHarness({ maxAuto: 1, issues: [issue(1)] });
+  const free = h.store.create({
+    name: "manual",
+    prompt: "work issues #1 and #9",
+    repoPath: REPO,
+    baseBranch: "main",
+    branch: "shepherd/manual",
+    worktreePath: "/wt",
+    isolated: true,
+    herdrSession: "default",
+    herdrAgentId: "t",
+    auto: false,
+    issueNumber: null,
+  });
+  await h.drain.pump(REPO);
+  expect(h.creates).toHaveLength(0);
+  h.store.archive(free.id);
+  await h.drain.pump(REPO);
+  expect(h.creates.map((c) => c.issueRef?.number)).toEqual([1]);
+});
+
 test("spawn prompt: an ordinary title rides bare; a slash-leading title is templated", async () => {
   const h = makeHarness({ maxAuto: 2, issues: [issue(1), issue(2, { title: "/foo bar" })] });
   await h.drain.pump(REPO);

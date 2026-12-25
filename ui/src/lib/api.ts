@@ -3522,7 +3522,8 @@ export async function startUpNext(
     reason?: HeldReason;
     reused?: boolean;
   }[];
-  errors: { number: number; error: string }[];
+  /** `code: "already_in_progress"`: skipped, the live session `desig` already works on it. */
+  errors: { number: number; error: string; code?: string; desig?: string }[];
 }> {
   return postJson("/api/up-next/start", { items, ...(choice ?? {}) }, "start up next");
 }

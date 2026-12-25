@@ -96,6 +96,16 @@ describe("GithubForge epic reads", () => {
     expect(await new GithubForge("o/r", {} as never, run).listBlockedBy!(323)).toEqual([320, 322]);
   });
 
+  test("hasSubIssues → yes/no, and rejects when the read fails", async () => {
+    const key = "repos/o/r/issues/327/sub_issues";
+    const child = { number: 320, title: "EFI", html_url: "u320", state: "open" };
+    const has = (reply: Record<string, string>) =>
+      new GithubForge("o/r", {} as never, fakeRunner(reply).run).hasSubIssues!(327);
+    expect(await has({ [key]: JSON.stringify([child]) })).toBe(true);
+    expect(await has({ [key]: "[]" })).toBe(false);
+    await expect(has({})).rejects.toThrow();
+  });
+
   test("404 → [] (no native links)", async () => {
     expect(await new GithubForge("o/r", {} as never, fakeRunner({}).run).listSubIssues!(1)).toEqual(
       [],

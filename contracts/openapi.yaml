@@ -7057,6 +7057,12 @@ components:
       properties:
         number: { "type": "integer" }
         error: { "type": "string" }
+        code:
+          type: "string"
+          description: "`already_in_progress` when the item was skipped because a live session already works on the issue. Absent when it failed to start."
+        desig:
+          type: "string"
+          description: "The session that already works on the issue, with `already_in_progress`."
     UpNextStartResult:
       type: "object"
       additionalProperties: true
@@ -15979,7 +15985,7 @@ paths:
   /api/up-next/start:
     post:
       operationId: "startUpNext"
-      description: "Status encodes the outcome over one body shape: 201 when at least one session was created, 200 when everything was held instead, 502 when every item errored. A client must read all three arrays regardless of status."
+      description: "Status encodes the outcome over one body shape: 201 when at least one session was created, 200 when none was but an item was held or skipped as already in progress, 502 when every item failed. A client must read all three arrays regardless of status."
       requestBody:
         {
           "required": true,
@@ -15998,7 +16004,7 @@ paths:
                 { "schema": { "$ref": "#/components/schemas/UpNextStartResult" } },
             }
         "200":
-          description: "No sessions created; at least one item held (errors may coexist)."
+          description: "No sessions created; at least one item held or skipped as already in progress (errors may coexist)."
           content:
             {
               "application/json":
@@ -16013,7 +16019,7 @@ paths:
           description: "First-run setup is pending."
           content: { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
         "502":
-          description: "Every item errored; still the same result body."
+          description: "Every item failed; still the same result body."
           content:
             {
               "application/json":

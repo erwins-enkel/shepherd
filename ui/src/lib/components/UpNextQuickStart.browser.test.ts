@@ -159,6 +159,26 @@ describe("UpNextPreview — quick-start chips", () => {
     await expect.poll(() => toasts.items.some((item) => item.text === error)).toBe(true);
   });
 
+  it("names the session already working on a skipped issue instead of a failure (#4697)", async () => {
+    vi.mocked(startUpNext).mockResolvedValueOnce({
+      created: [],
+      held: [],
+      errors: [
+        {
+          number: 7,
+          error: "TASK-5 already works on this issue",
+          code: "already_in_progress",
+          desig: "TASK-5",
+        },
+      ],
+    });
+    await renderAt(1200, ctx());
+    await chip("Codex").click();
+    const texts = () => toasts.items.map((item) => item.text);
+    await expect.poll(texts).toContain(m.upnext_already_working({ items: "#7 (TASK-5)" }));
+    expect(texts()).not.toContain(m.upnext_start_failed({ count: 1 }));
+  });
+
   it("keeps Start… as before: it opens the CLI picker with two CLIs ready", async () => {
     await renderAt(1200, ctx());
     await page.getByRole("button", { name: m.upnext_start_ellipsis() }).click();

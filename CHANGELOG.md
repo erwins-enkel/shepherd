@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.12.1](https://github.com/erwins-enkel/shepherd/compare/v2.12.0...v2.12.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **create:** link + claim issue named in free-text prompt ([#4698](https://github.com/erwins-enkel/shepherd/issues/4698)) ([1e45b30](https://github.com/erwins-enkel/shepherd/commit/1e45b30be993dafb818085705633dbf3ffd9b609)), refs [#4697](https://github.com/erwins-enkel/shepherd/issues/4697)
+* **readiness:** score remote default branch, not local checkout ([#4694](https://github.com/erwins-enkel/shepherd/issues/4694)) ([4ed112b](https://github.com/erwins-enkel/shepherd/commit/4ed112b6a45084436ac3c2130b7dcfb5787d46c1))
+
+
+### Documentation
+
+* sync docs to recent source changes ([#4696](https://github.com/erwins-enkel/shepherd/issues/4696)) ([17993c9](https://github.com/erwins-enkel/shepherd/commit/17993c9cc29358c3866cee041ac5763a73427905))
+* sync docs to recent source changes ([#4702](https://github.com/erwins-enkel/shepherd/issues/4702)) ([8b29bfa](https://github.com/erwins-enkel/shepherd/commit/8b29bfa751d689f0b683c3b262ed46706e452969))
+
 ## [2.12.0](https://github.com/erwins-enkel/shepherd/compare/v2.11.0...v2.12.0) (2026-12-24)
 
 

@@ -147,10 +147,10 @@
     /** Phone only: opens the full-screen host panel from the gear sheet's check-slot row. */
     onhostpanel?: () => void;
     onsettings?: () => void;
-    /** Phone only: opens the Done lens from the gear menu, since its segment left the
+    /** Phone only: opens the Done lens from the Menu sheet, since its segment left the
      *  lens row (D11, docs/design/mobile-herd). */
     ondonelens?: () => void;
-    /** Phone only: opens the Owed lens from the gear menu, since its segment left the
+    /** Phone only: opens the Owed lens from the Menu sheet, since its segment left the
      *  lens row when the bar collapsed to a single rank. */
     onowedlens?: () => void;
     onusage?: () => void;
@@ -1131,8 +1131,6 @@
         {onherdrupdate}
         {oncodexupdate}
         {onwhatsnew}
-        {ondonelens}
-        {onowedlens}
         {haltable}
         {gearPipTier}
         {armed}
@@ -1227,6 +1225,8 @@
     {clickHalt}
     {chooseSettings}
     {chooseUsage}
+    {ondonelens}
+    {onowedlens}
     {onherdflow}
     {ondiagnose}
     {onupdate}

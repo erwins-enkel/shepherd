@@ -1940,6 +1940,12 @@
     doneSelectedId = id;
     if (mobile.current) mobileScreen = "detail";
   }
+  // Phone Menu sheet → Done / Owed. Clears the status filter, as the lens segments do: its chip
+  // would otherwise stay on a list it doesn't apply to.
+  function openLensFromMenu(lens: "done" | "owed") {
+    statusFilter = null;
+    herdFilter = lens;
+  }
   // Phone-only repo surface (D14, docs/design/mobile-herd): the repo filter + the way into the
   // backlog, one tap from REPOS in the bottom navigation. Replaces the top-edge repo rail, which
   // is now desktop/tablet chrome only.
@@ -4348,8 +4354,8 @@
           settingsDeepLink = false;
           showSettings = true;
         }}
-        ondonelens={mobile.current ? () => (herdFilter = "done") : undefined}
-        onowedlens={mobile.current ? () => (herdFilter = "owed") : undefined}
+        ondonelens={mobile.current ? () => openLensFromMenu("done") : undefined}
+        onowedlens={mobile.current ? () => openLensFromMenu("owed") : undefined}
         onusage={() => (showUsage = true)}
         onhalt={haltHerd}
         update={store.update}

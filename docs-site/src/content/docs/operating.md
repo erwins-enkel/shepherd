@@ -1117,6 +1117,8 @@ is dragged, and each session's stage comes from the same rules the herd list use
   hours it turns amber.
 
 Click a card or dot to open its session. An archived shipped session opens in the **Done** lens.
+On a phone, the **Done** and **Owed** lenses are in the menu: **Menu → Finished sessions** and
+**Menu → Post-merge steps owed**.
 
 ## Steering report
 

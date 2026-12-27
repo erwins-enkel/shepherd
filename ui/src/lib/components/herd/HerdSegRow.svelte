@@ -40,7 +40,7 @@
      zone (D10, docs/design/mobile-herd).
 
      THREE equal-width segments, sharing ONE rank with REPOS and "New task". Two lenses
-     deliberately have no segment: Done (D11) and Owed, both reached from the gear menu instead.
+     deliberately have no segment: Done (D11) and Owed, both reached from the Menu sheet instead.
      Owed can give up its seat without losing its "you are here" because that lens renders
      PostMergeStepsPanel, which carries its own title — the screen names itself, unlike an
      unlabeled filtered list, and any segment tap returns.

@@ -613,10 +613,10 @@ test("restoreExisting: branch_gone when the branch no longer exists", () => {
   expect((err as WorktreeRestoreError).code).toBe("branch_gone");
 });
 
-test("restoreOnNewBranch: checks out the base tip on a new branch at the given path", () => {
+test("restoreOnNewBranch: checks out the base tip on a new branch at the given path", async () => {
   const wt = new WorktreeMgr();
   const path = join(dirname(repo), ".shepherd-worktrees/x-restore-new");
-  wt.restoreOnNewBranch(repo, "shepherd/x-abc123", "main", path);
+  await wt.restoreOnNewBranch(repo, "shepherd/x-abc123", "main", path);
   expect(wt.currentBranch(path)).toBe("shepherd/x-abc123");
   const sha = (cwd: string, ref: string) =>
     execFileSync("git", ["rev-parse", ref], { cwd }).toString().trim();
@@ -625,11 +625,11 @@ test("restoreOnNewBranch: checks out the base tip on a new branch at the given p
   expect(wt.branchExists(repo, "shepherd/x-abc123")).toBe(false);
 });
 
-test("restoreOnNewBranch: branch_gone when the base is gone too", () => {
+test("restoreOnNewBranch: branch_gone when the base is gone too", async () => {
   const path = join(dirname(repo), ".shepherd-worktrees/x-restore-nobase");
-  expect(() =>
+  await expect(
     new WorktreeMgr().restoreOnNewBranch(repo, "shepherd/x-1", "epic/1-landed", path),
-  ).toThrow("branch_gone");
+  ).rejects.toThrow("branch_gone");
   expect(existsSync(path)).toBe(false);
 });
 

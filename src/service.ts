@@ -9620,19 +9620,19 @@ export class SessionService {
 
   /** Archived sessions mid-`restore()` (#3370): the agent spawns before `store.unarchive`, so its
    *  startup MCP connect and hooks must pass the ingress's archived-session refusal. */
-  private readonly restoring = new Set<string>();
+  private readonly restoring = new Map<string, Promise<Session | null>>();
 
   isRestoring(id: string): boolean {
     return this.restoring.has(id);
   }
 
-  async restore(id: string): Promise<Session | null> {
-    this.restoring.add(id);
-    try {
-      return await this.restoreArchived(id);
-    } finally {
-      this.restoring.delete(id);
-    }
+  restore(id: string): Promise<Session | null> {
+    // Shared by concurrent calls: a second run would remove the worktree the first is checking out.
+    const inFlight = this.restoring.get(id);
+    if (inFlight) return inFlight;
+    const run = this.restoreArchived(id).finally(() => this.restoring.delete(id));
+    this.restoring.set(id, run);
+    return run;
   }
 
   /** Re-create an archived session's worktree on its branch. A merged session's branch is usually
@@ -9656,7 +9656,7 @@ export class SessionService {
     }
     const { baseRef } = await worktree.ensureBaseRef(s.repoPath, s.baseBranch);
     const fresh = `${branch}-${randomUUID().slice(0, 6)}`;
-    worktree.restoreOnNewBranch(s.repoPath, fresh, baseRef, s.worktreePath);
+    await worktree.restoreOnNewBranch(s.repoPath, fresh, baseRef, s.worktreePath);
     return { branch: fresh, baseBranch: baseRef };
   }
 

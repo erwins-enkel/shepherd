@@ -1080,25 +1080,28 @@ export class WorktreeMgr {
    * `restoreExisting` for a session whose merged branch was deleted: the same worktree path (the
    * conversation is resumed by its cwd) on a NEW `branch` cut from `baseRef`, which already holds
    * the merged work. A base that is gone too leaves nothing to restore onto →
-   * `WorktreeRestoreError("branch_gone")`.
+   * `WorktreeRestoreError("branch_gone")`. Async: the checkout must not block the server loop.
    */
-  restoreOnNewBranch(
+  async restoreOnNewBranch(
     repoPath: string,
     branch: string,
     baseRef: string,
     worktreePath: string,
-  ): void {
+  ): Promise<void> {
     if (![branch, baseRef].every((r) => /^(?!-)[A-Za-z0-9._/-]{1,200}$/.test(r))) {
       throw new Error("invalid branch");
     }
-    if (!this.baseRefResolvesToCommit(repoPath, baseRef)) {
+    try {
+      await timedAsync("git rev-parse", () =>
+        execGit(["rev-parse", "--verify", `${baseRef}^{commit}`], { cwd: repoPath }),
+      );
+    } catch {
       throw new WorktreeRestoreError("branch_gone");
     }
     mkdirSync(dirname(worktreePath), { recursive: true });
-    execGitSync(["worktree", "add", "-b", branch, worktreePath, baseRef], {
-      cwd: repoPath,
-      stdio: "pipe",
-    });
+    await timedAsync("git worktree add", () =>
+      execGit(["worktree", "add", "-b", branch, worktreePath, baseRef], { cwd: repoPath }),
+    );
   }
 
   /** Delete `branch` iff it is fully merged into `baseBranch`; otherwise retain it. */

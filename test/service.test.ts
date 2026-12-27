@@ -3348,7 +3348,7 @@ test("archive without a reaper just closes the session (no leftover handling)", 
       currentBranch: () => null,
       gitCommonDir: () => "/wt/.git",
       restoreExisting: () => "",
-      restoreOnNewBranch: () => {},
+      restoreOnNewBranch: async () => {},
       createOnBranch: async () => ({}) as any,
     },
     herdr: {
@@ -3398,7 +3398,7 @@ test("leftovers proxies to the reaper for the session; [] for unknown id", () =>
       currentBranch: () => null,
       gitCommonDir: () => "/wt/.git",
       restoreExisting: () => "",
-      restoreOnNewBranch: () => {},
+      restoreOnNewBranch: async () => {},
       createOnBranch: async () => ({}) as any,
     },
     herdr: {
@@ -3454,7 +3454,7 @@ test("archive reaps only the selected leftovers, re-detected (no trusting raw cl
       currentBranch: () => null,
       gitCommonDir: () => "/wt/.git",
       restoreExisting: () => "",
-      restoreOnNewBranch: () => {},
+      restoreOnNewBranch: async () => {},
       createOnBranch: async () => ({}) as any,
     },
     herdr: {
@@ -3507,7 +3507,7 @@ test("archive with no reap keys never calls the reaper", async () => {
       currentBranch: () => null,
       gitCommonDir: () => "/wt/.git",
       restoreExisting: () => "",
-      restoreOnNewBranch: () => {},
+      restoreOnNewBranch: async () => {},
       createOnBranch: async () => ({}) as any,
     },
     herdr: {
@@ -4125,7 +4125,7 @@ function makeRestoreSvc(
         calls.remove = args;
       },
       branchExists: () => false,
-      restoreOnNewBranch: (...args: unknown[]) => {
+      restoreOnNewBranch: async (...args: unknown[]) => {
         calls.restoreOnNewBranch = args;
       },
       restoreExisting: (repoPath: string, branch: string, worktreePath: string) => {
@@ -4496,6 +4496,17 @@ for (const by of ["merged", "operator"] as const)
     expect(calls.restoreOnNewBranch).toEqual(["/r", out!.branch, "base-sha", "/wt/x"]);
     expect(calls.start).toContain("--resume");
   });
+
+test("restore: concurrent calls share one run, and a later call starts fresh", async () => {
+  const store = new SessionStore(":memory:");
+  const svc = makeRestoreSvc(store, {}, branchGone());
+  const s = archivedMerged(store, "merged");
+  const [a, b] = await Promise.all([svc.restore(s.id), svc.restore(s.id)]);
+  expect(a?.status).toBe("running");
+  expect(b).toBe(a);
+  expect(svc.isRestoring(s.id)).toBe(false);
+  await expect(svc.restore(s.id)).rejects.toThrow("not_archived");
+});
 
 test("restore: refused spawn on a new branch rolls back worktree and branch", async () => {
   const store = new SessionStore(":memory:");
@@ -12534,7 +12545,7 @@ describe("archive lease (#3016)", () => {
       refused: "busy",
     });
     (service as any).resumeInFlight.delete(s.id);
-    (service as any).restoring.add(s.id);
+    (service as any).restoring.set(s.id, new Promise(() => {}));
     expect(await service.archiveIfSettled(s.id, "merged", () => null)).toEqual({
       refused: "busy",
     });

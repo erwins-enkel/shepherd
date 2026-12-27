@@ -70,6 +70,8 @@
     clickHalt,
     chooseSettings,
     chooseUsage,
+    ondonelens,
+    onowedlens,
     onherdflow = undefined,
     ondiagnose,
     onupdate,
@@ -115,6 +117,10 @@
     clickHalt: () => void;
     chooseSettings: () => void;
     chooseUsage: () => void;
+    /** Open the Done / Owed lens. Neither has a segment in the phone's lens row (D11,
+     *  docs/design/mobile-herd), so these rows are their entry points. */
+    ondonelens?: () => void;
+    onowedlens?: () => void;
     /** Opens the experimental Herd flow view; absent while there are no sessions. */
     onherdflow?: () => void;
     ondiagnose: (() => void) | undefined;
@@ -348,6 +354,14 @@
 
     <!-- Workspace rows -->
     <div class="grp">
+      <!-- Glyphs match lensGlyph (herd/lens-glyphs.ts). No count on Owed: the owed store loads
+           eagerly on desktop only (#1257, +page.svelte), so it would read 0 until opened. -->
+      {#if ondonelens}
+        <GearRow mobile glyph="✓" label={m.gearmenu_done_lens()} onclick={closeAnd(ondonelens)} />
+      {/if}
+      {#if onowedlens}
+        <GearRow mobile glyph="☑" label={m.gearmenu_owed_lens()} onclick={closeAnd(onowedlens)} />
+      {/if}
       {#if onherdflow}
         <GearRow
           mobile

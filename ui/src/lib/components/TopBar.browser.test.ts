@@ -1083,6 +1083,30 @@ describe("TopBar — tallies toggle the status filter", () => {
     await idleRow.click();
     expect(onstatusfilter).toHaveBeenLastCalledWith(null);
   });
+
+  it.each([
+    { prop: "ondonelens", label: m.gearmenu_done_lens },
+    { prop: "onowedlens", label: m.gearmenu_owed_lens },
+  ])("phone: the Menu sheet's $prop row opens the lens and closes the sheet", async (row) => {
+    await page.viewport(390, 800);
+    document.body.style.width = "390px";
+    const open = vi.fn();
+    render(TopBar, { ...behaviorBase, ...FLAGS.mobile, [row.prop]: open, menuOpen: true });
+    const sheet = page.getByRole("dialog", { name: m.topbar_sheet_title() });
+    await sheet.getByRole("button", { name: row.label() }).click();
+    expect(open).toHaveBeenCalledOnce();
+    await expect.element(sheet).not.toBeInTheDocument();
+  });
+
+  it("phone: the Menu sheet has no lens rows without their callbacks", async () => {
+    await page.viewport(390, 800);
+    document.body.style.width = "390px";
+    render(TopBar, { ...behaviorBase, ...FLAGS.mobile, menuOpen: true });
+    const sheet = page.getByRole("dialog", { name: m.topbar_sheet_title() });
+    await expect.element(sheet).toBeInTheDocument();
+    for (const label of [m.gearmenu_done_lens(), m.gearmenu_owed_lens()])
+      expect(sheet.getByRole("button", { name: label }).query()).toBeNull();
+  });
 });
 
 const heldTaskFixture: HeldTask = {

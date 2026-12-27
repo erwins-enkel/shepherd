@@ -465,6 +465,12 @@ test("slowRequestTimeoutSec budgets the known-slow routes and leaves others on t
   // (#2766) first for its attachments' upload to that machine.
   expect(sec("POST", "/api/sessions")).toBe(255);
   expect(sec("GET", "/api/sessions")).toBeNull();
+  // Restore (fetch, checkout, boot) and the owed-steps hand-off (two input-box waits plus a resume):
+  // a cut there reads as a failure for work that goes on.
+  expect(sec("POST", "/api/sessions/abc-123/restore")).toBe(255);
+  expect(sec("POST", "/api/manual-steps/abc-123/handoff")).toBe(255);
+  expect(sec("POST", "/api/manual-steps/abc-123/dismiss")).toBeNull();
+  expect(sec("GET", "/api/manual-steps/abc-123/prompt")).toBeNull();
   expect(sec("GET", "/api/prs/merge")).toBeNull();
   expect(sec("POST", "/api/sessions/abc-123/merge")).toBeNull(); // the real path carries /git/
 });

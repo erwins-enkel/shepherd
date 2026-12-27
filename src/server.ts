@@ -18706,7 +18706,13 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // (#2763) for the upload of its attachments (#2766) and that machine's whole create, up to
   // REMOTE_CREATE_TIMEOUT_MS. Cut at 10s, the answer would be lost for a start that is still
   // running. Bun's maximum: a longer hand-off loses only the answer, never the dispatch.
-  if (/^\/api\/sessions\/?$/.test(url.pathname)) return 255;
+  // A restore waits for a base fetch, a checkout and the boot too. An owed-steps hand-off waits for
+  // the agent's input box twice (SessionService.composerWaitMs), with a resume in between; cut, it
+  // would read as undelivered and the operator would send the steps again.
+  if (
+    /^\/api\/(?:sessions(?:\/[^/]+\/restore)?|manual-steps\/[^/]+\/handoff)\/?$/.test(url.pathname)
+  )
+    return 255;
   if (url.pathname === "/api/uploads") return 120;
   // A create may carry the PRD + design import (#3112) and waits on `gh repo create --push`.
   if (url.pathname === "/api/projects") return 120;

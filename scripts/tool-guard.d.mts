@@ -54,9 +54,9 @@ export function isTmpfsPath(path: string, statfs?: (p: string) => { type: number
  *  [] for an ambiguous line (unterminated quote or heredoc). */
 export function segments(command: string): string[];
 
-/** Injectable environment for the rules. `isTmpfs` defaults to {@link isTmpfsPath}; the run and
- *  branch lookups (consulted only by a literal-id `gh run watch`) default to one `gh` / `git` call
- *  each and return null on any failure. */
+/** Injectable environment for the rules. `isTmpfs` defaults to {@link isTmpfsPath}; the run, PR
+ *  and branch lookups (consulted only by a literal-id `gh run watch` or a `gh event listen` on a PR
+ *  URL) default to one `gh` / `git` call each and return null on any failure. */
 export interface ToolGuardDeps {
   isTmpfs?: (path: string) => boolean;
   /** `gh run view <id> --json event,headBranch`, with `-R <repo>` when given. */
@@ -65,6 +65,8 @@ export interface ToolGuardDeps {
     repo: string | null,
     cwd: string | undefined,
   ) => { event: string; headBranch: string } | null;
+  /** The PR's head branch: `gh pr view <number> -R <repo> --json headRefName`. */
+  prHead?: (number: string, repo: string, cwd: string | undefined) => string | null;
   /** The session's checked-out branch. */
   currentBranch?: (cwd: string | undefined) => string | null;
   /** The repo's default branch (`origin/HEAD`, without `origin/`). */

@@ -23,7 +23,8 @@
 // A fifth stops agents polling CI Shepherd already tracks (#2852): `gh pr checks --watch` and a
 // `gh run watch` of the session's own PR CI are denied, and one-shot CI reads get a hint pointing at
 // `self_status`. A watched run Shepherd does NOT track (a deploy after merge, `workflow_dispatch`, a
-// release) is allowed — the guard looks the run up once to tell the two apart.
+// release) is allowed — the guard looks the run up once to tell the two apart. `gh event listen`,
+// which `gh` itself suggests to agents, gets the same treatment by its PR (#4704).
 //
 // The one REWRITE (#3181): a heavy check — tests, type checks, builds — is routed through the
 // host-wide heavy-check slot by replacing the command with `<node> heavy-slot.mjs -- '<command>'`
@@ -239,6 +240,9 @@ function unquote(word) {
  * ambiguous command (unterminated quote or unterminated heredoc) yields NO segments at all, and
  * therefore no decision.
  *
+ * A backslash at the end of a line outside quotes continues the command on the next line, so a
+ * command wrapped over several lines is ONE segment.
+ *
  * Everything inside `$( … )` / backticks is left in its segment and still read as a command
  * position, which is correct — that IS a command position.
  */
@@ -262,6 +266,7 @@ export function segments(command) {
       if (line.trim() === heredoc) heredoc = null;
       continue;
     }
+    let continued = false;
     for (let i = 0; i < line.length; i++) {
       const c = line[i];
       if (quote === "'") {
@@ -278,8 +283,10 @@ export function segments(command) {
         cur += c;
         continue;
       }
-      if (c === "\\" && i + 1 < line.length) {
-        cur += c + line[++i]; // escaped char is data, never a separator
+      if (c === "\\") {
+        if (i + 1 < line.length)
+          cur += c + line[++i]; // escaped char is data, never a separator
+        else continued = true;
         continue;
       }
       if (c === "'" || c === '"') {
@@ -304,6 +311,7 @@ export function segments(command) {
       }
       cur += c;
     }
+    if (continued) continue; // a heredoc opened on this line starts after the continued command
     // A newline outside quotes ends the command; inside a quote it is part of the string.
     if (quote === null) flush();
     else cur += "\n";
@@ -712,8 +720,9 @@ function heavyRewrite(input, command, eventCwd, deps) {
  *
  * `event` is the raw hook body. `deps` is the ONLY environment this touches — injected so the rules
  * stay pure and testable: `isTmpfs` (default {@link isTmpfsPath}, which asks the kernel), and the
- * `runInfo` / `currentBranch` / `defaultBranch` lookups (default: one `gh` / `git` call each, null on
- * any failure) that only a literal-id `gh run watch` consults.
+ * `runInfo` / `prHead` / `currentBranch` / `defaultBranch` lookups (default: one `gh` / `git` call
+ * each, null on any failure) that only a literal-id `gh run watch` or a `gh event listen` on a PR URL
+ * consults.
  */
 export function decideToolGuard(event, deps = {}) {
   if (!event || typeof event !== "object") return null;
@@ -854,11 +863,37 @@ function isPrCiRun(run, cwd, deps) {
   return base !== null && base !== branch;
 }
 
+/** The PR a `gh event listen --resource <url>` names (web or REST URL), or null when there is none
+ *  to read (`--subscription`, `$URL`, no target, another kind of URL). */
+function listenTarget(w) {
+  let url = "";
+  for (let i = 0; i < w.length; i++) {
+    if (w[i] === "--resource") url = unquote(w[++i] ?? "");
+    else if (w[i].startsWith("--resource=")) url = unquote(w[i].slice("--resource=".length));
+  }
+  const m =
+    /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)(?:[/?#]|$)/i.exec(url) ??
+    /^https:\/\/api\.github\.com\/repos\/([\w.-]+\/[\w.-]+)\/pulls\/(\d+)\/?$/i.exec(url);
+  return m && { repo: `github.com/${m[1]}`, number: m[2] };
+}
+
+/** The decision for `gh event listen` (#4704): denied on the session's own PR and on a target it
+ *  can't tie to a PR, `null` (allowed) on any other PR and in a merge train session. No interval
+ *  hint: a listener doesn't poll. */
+function eventListenDecision(w, cwd, deps) {
+  if (deps.ciWatchAllowed) return null;
+  const pr = listenTarget(w);
+  if (!pr) return CI_WATCH_DENIAL;
+  const headBranch = deps.prHead(pr.number, pr.repo, cwd);
+  const run = headBranch ? { event: "pull_request", headBranch } : null;
+  return isPrCiRun(run, cwd, deps) ? CI_WATCH_DENIAL : null;
+}
+
 /**
  * The decision for a CI watcher (#2852): deny `gh pr checks --watch`, and deny `gh run watch` of the
  * session's own PR CI or of a run it can't name (no id, or `$ID`). A run Shepherd doesn't track (a
  * deploy, a release, `workflow_dispatch`, another branch's PR) is allowed, with a hint unless it
- * already polls ≥ 30 s.
+ * already polls ≥ 30 s. `gh event listen` is decided by {@link eventListenDecision}.
  * Returns `undefined` when `w` is no watcher, `null` for an allowed watch that needs no hint.
  *
  * `deps.ciWatchAllowed` marks a merge train session, which Shepherd doesn't steer about the CI of
@@ -866,6 +901,7 @@ function isPrCiRun(run, cwd, deps) {
  */
 function ciWatchDecision(w, cwd, deps) {
   const sub = ghSubcommand(w);
+  if (sub === "event listen") return eventListenDecision(w, cwd, deps);
   if (sub !== "run watch" && !(sub === "pr checks" && w.some((a) => /^--watch(=|$)/.test(a))))
     return undefined;
   const { id, repo, interval } = runWatchArgs(w);
@@ -905,10 +941,17 @@ function lookupRun(id, repo, cwd) {
   }
 }
 
+/** The head branch of PR `number` in `repo`, or null on any failure. */
+function lookupPrHead(number, repo, cwd) {
+  const args = ["pr", "view", number, "-R", repo, "--json", "headRefName", "--jq", ".headRefName"];
+  return commandText("gh", args, cwd, 5000) || null;
+}
+
 /** The real lookups behind the injectable deps (the hook's budget is 10 s, src/tool-guard-hook.ts). */
 const DEFAULT_DEPS = {
   isTmpfs: (path) => isTmpfsPath(path),
   runInfo: lookupRun,
+  prHead: lookupPrHead,
   currentBranch: (cwd) => commandText("git", ["rev-parse", "--abbrev-ref", "HEAD"], cwd, 2000),
   defaultBranch: (cwd) =>
     commandText("git", ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], cwd, 2000)?.replace(

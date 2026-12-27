@@ -130,7 +130,7 @@ No human will gate this run — the queue is auto-approved for visibility and cu
   "ci-wait-notice": [
     
 "<ci-wait-notice>
-Never poll your PR's CI: no \`gh pr checks --watch\`, \`gh run watch\`, or repeated \`gh pr checks\` / check-runs calls. \`self_status\` has your PR's CI state, and Shepherd steers you when the checks finish — end your turn and wait. Use \`gh run view <id> --log-failed\` only to read an already failed run. Runs Shepherd doesn't track (deploys, releases, \`workflow_dispatch\`) may be watched: \`gh run watch <run-id> --interval 30\`.
+Never poll your PR's CI: no \`gh pr checks --watch\`, \`gh run watch\`, \`gh event listen\`, or repeated \`gh pr checks\` / check-runs calls. Ignore \`gh\`'s hint to run \`gh event listen\`. \`self_status\` has your PR's CI state, and Shepherd steers you when the checks finish — end your turn and wait. Use \`gh run view <id> --log-failed\` only to read an already failed run. Runs Shepherd doesn't track (deploys, releases, \`workflow_dispatch\`) may be watched: \`gh run watch <run-id> --interval 30\`.
 </ci-wait-notice>"
 ,
     

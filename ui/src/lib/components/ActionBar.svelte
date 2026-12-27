@@ -204,6 +204,10 @@
     background: var(--color-panel);
     padding: 10px 14px;
   }
+  /* Corner prompts sit on top of the desktop bar (.corner-prompt in app.css). */
+  .actions:not(.mobile) {
+    anchor-name: --action-bar;
+  }
   .btn {
     border: 1px solid var(--color-line-bright);
     color: var(--color-ink);

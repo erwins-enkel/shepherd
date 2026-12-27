@@ -1164,6 +1164,17 @@ export const demoState = {
     emit({ event: "session:archived", data: { id } });
   },
 
+  /** Bring a Done session back into the herd; null when it isn't there (mirrors the real 404). */
+  restoreSession(id: string): Session | null {
+    const done = world.doneSessions.find((s) => s.id === id);
+    if (!done) return null;
+    world.doneSessions = world.doneSessions.filter((s) => s.id !== id);
+    const s: Session = { ...done, status: "idle", archivedAt: null };
+    world.sessions = [...world.sessions, s];
+    emit({ event: "session:new", data: s });
+    return s;
+  },
+
   /** Apply one settings field (`PUT /api/settings` carries exactly one) and return the body the
    *  real server answers with. The server's `SETTING_PATCHES` handlers each echo only the field
    *  they own — and three of them answer with a different shape, which callers in `api.ts` are

@@ -225,6 +225,11 @@ export function stripInputFooter(tail: string[]): string[] {
   return tail;
 }
 
+/** Whether the screen shows Claude Code's input box, i.e. typed text lands in a prompt. */
+export function hasInputBox(screen: string[]): boolean {
+  return stripInputFooter(screen) !== screen;
+}
+
 /** Lines that are pure box-drawing or punctuation carry no meaning once the surrounding frame is
  *  gone, so they are dropped before the excerpt is taken. */
 const CHROME_ONLY_RE = /^[^\p{L}\p{N}]*$/u;

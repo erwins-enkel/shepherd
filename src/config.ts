@@ -1319,7 +1319,8 @@ const SESSION_AUTO_ARCHIVE_DAYS = 7; // module-local; only the _MS form is consu
 export const SESSION_AUTO_ARCHIVE_MS = SESSION_AUTO_ARCHIVE_DAYS * 24 * 60 * 60 * 1000;
 
 // "Done" lens window: sessions archived within this window are surfaced in the
-// in-app Done lens (read-only recap review). Independent of SESSION_RETENTION_*.
+// in-app Done lens (read-only recap review); one that still owes post-merge steps stays listed
+// past it. Independent of SESSION_RETENTION_*.
 export const DONE_LENS_WINDOW_MS = 48 * 60 * 60 * 1000; // 48h
 
 // signals rows (block/reply/critic/… events) are kept this long; daily_stats keeps their counts.

@@ -73,7 +73,11 @@
   import { isReworkRunning as isReworkRunningSession } from "./rework-running";
   import { reviews, planGates } from "#lib/reviews.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
-  import { postMergeSteps, owedRecordsForRepo } from "#lib/post-merge-steps.svelte.js";
+  import {
+    type OwedActions,
+    postMergeSteps,
+    owedRecordsForRepo,
+  } from "#lib/post-merge-steps.svelte.js";
   import { EMPTY_REPO_FILTER } from "./queue-strip";
   import { byMachine, type MachineFilter } from "#lib/remote-sessions.js";
   import { machines } from "#lib/machines.svelte.js";
@@ -163,6 +167,7 @@
     owedFocusHandledNonce = 0,
     onfocusresolved = undefined,
     onowedback = undefined,
+    owedActions = undefined,
     onbacklog = undefined,
     upNextLaunch = null,
     footer,
@@ -352,6 +357,8 @@
     onfocusresolved?: (nonce: number) => void;
     // phone, Owed entered via a manual-steps chip: swipe right back to the prior lens
     onowedback?: () => void;
+    /** What an Owed card can do next (open its session, hand its steps over, …). */
+    owedActions?: OwedActions;
     // open the Backlog overlay (Up Next empty-state link → page owns showBacklog)
     onbacklog?: () => void;
     // Up Next start needs capacity-aware launch context. Keep it bundled so Herd does not become
@@ -1180,7 +1187,8 @@
       />
     {:else if filter === "owed"}
       <!-- Owed lens: durable post-merge manual steps still owed, across merged sessions (#1061).
-         Panel-only (no session list), persists beyond the Done lens's 48h window. -->
+         Panel-only (no session list); an owed session also stays in the Done lens past its
+         48h window. -->
       <PostMergeStepsPanel
         {repoFilter}
         {filteredRepo}
@@ -1190,6 +1198,8 @@
         focusHandledNonce={owedFocusHandledNonce}
         {onfocusresolved}
         onback={onowedback}
+        actions={owedActions}
+        {touchTarget}
       />
     {:else if filter === "done"}
       <!-- Done lens: archived sessions from the page's lazy doneSessions store (NOT the

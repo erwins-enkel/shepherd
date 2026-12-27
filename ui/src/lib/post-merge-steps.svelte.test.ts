@@ -6,7 +6,7 @@ vi.mock("./api", () => ({
   dismissManualSteps: vi.fn(),
 }));
 
-import { postMergeSteps, owedRecordsForRepo } from "./post-merge-steps.svelte";
+import { postMergeSteps, owedRecordsForRepo, owedSessionState } from "./post-merge-steps.svelte";
 import { getOutstandingManualSteps } from "./api";
 import type { PostMergeSteps } from "./types";
 
@@ -69,4 +69,12 @@ test("owedRecordsForRepo: keeps records across a multi-repo selection", () => {
 test("owedRecordsForRepo: no match yields empty list", () => {
   const records = [rec("a", "/repo/x")];
   expect(owedRecordsForRepo(records, new Set(["/repo/z"]))).toEqual([]);
+});
+
+test("owedSessionState: live wins, then archived; no row (or an older server) is gone", () => {
+  const live = new Set(["a"]);
+  expect(owedSessionState({ sessionId: "a", sessionExists: false }, live)).toBe("live");
+  expect(owedSessionState({ sessionId: "b", sessionExists: true }, live)).toBe("archived");
+  expect(owedSessionState({ sessionId: "b", sessionExists: false }, live)).toBe("gone");
+  expect(owedSessionState({ sessionId: "b" }, live)).toBe("gone");
 });

@@ -3348,6 +3348,7 @@ test("archive without a reaper just closes the session (no leftover handling)", 
       currentBranch: () => null,
       gitCommonDir: () => "/wt/.git",
       restoreExisting: () => "",
+      restoreOnNewBranch: async () => {},
       createOnBranch: async () => ({}) as any,
     },
     herdr: {
@@ -3397,6 +3398,7 @@ test("leftovers proxies to the reaper for the session; [] for unknown id", () =>
       currentBranch: () => null,
       gitCommonDir: () => "/wt/.git",
       restoreExisting: () => "",
+      restoreOnNewBranch: async () => {},
       createOnBranch: async () => ({}) as any,
     },
     herdr: {
@@ -3452,6 +3454,7 @@ test("archive reaps only the selected leftovers, re-detected (no trusting raw cl
       currentBranch: () => null,
       gitCommonDir: () => "/wt/.git",
       restoreExisting: () => "",
+      restoreOnNewBranch: async () => {},
       createOnBranch: async () => ({}) as any,
     },
     herdr: {
@@ -3504,6 +3507,7 @@ test("archive with no reap keys never calls the reaper", async () => {
       currentBranch: () => null,
       gitCommonDir: () => "/wt/.git",
       restoreExisting: () => "",
+      restoreOnNewBranch: async () => {},
       createOnBranch: async () => ({}) as any,
     },
     herdr: {
@@ -4082,6 +4086,7 @@ async function withCodexHome(
 function archivedWithSession(
   store: SessionStore,
   over: Partial<Parameters<SessionStore["create"]>[0]> = {},
+  reason?: Parameters<SessionStore["archive"]>[1],
 ) {
   const s = store.create({
     name: "x",
@@ -4096,7 +4101,7 @@ function archivedWithSession(
     claudeSessionId: "abc-123",
     ...over,
   });
-  store.archive(s.id);
+  store.archive(s.id, reason);
   return store.get(s.id)!;
 }
 
@@ -4115,9 +4120,14 @@ function makeRestoreSvc(
     namer: async () => "x",
     worktree: {
       create: () => ({}) as any,
-      ensureBaseRef: async () => {},
-      remove: () => {},
+      ensureBaseRef: async () => ({ baseRef: "base-sha" }),
+      remove: (...args: unknown[]) => {
+        calls.remove = args;
+      },
       branchExists: () => false,
+      restoreOnNewBranch: async (...args: unknown[]) => {
+        calls.restoreOnNewBranch = args;
+      },
       restoreExisting: (repoPath: string, branch: string, worktreePath: string) => {
         calls.restoreExisting = { repoPath, branch, worktreePath };
         if (opts.restoreExistingThrows) throw opts.restoreExistingThrows;
@@ -4455,6 +4465,59 @@ test("restore: branch_gone error propagates from worktree", async () => {
   expect((err as WorktreeRestoreError).code).toBe("branch_gone");
   // row stays archived — no unarchive happened
   expect(store.get(s.id)?.status).toBe("archived");
+});
+
+const branchGone = () => ({ restoreExistingThrows: new WorktreeRestoreError("branch_gone") });
+
+/** Archived with its PR merged: by the merge itself, or by the operator with an owed record. */
+function archivedMerged(store: SessionStore, by: "merged" | "operator") {
+  const s = archivedWithSession(store, {}, by);
+  if (by === "operator")
+    store.materializePostMergeSteps({
+      sessionId: s.id,
+      desig: s.desig,
+      repoPath: "/r",
+      prNumber: 1,
+      prTitle: "t",
+      steps: [{ id: "ms1", text: "x", postMerge: true, doneAt: null }],
+    });
+  return s;
+}
+
+for (const by of ["merged", "operator"] as const)
+  test(`restore: merged session (archived: ${by}) with a deleted branch resumes on a new one`, async () => {
+    const store = new SessionStore(":memory:");
+    const calls: any = {};
+    const svc = makeRestoreSvc(store, calls, branchGone());
+    const s = archivedMerged(store, by);
+    const out = await svc.restore(s.id);
+    expect(out?.status).toBe("running");
+    expect(out?.branch).toMatch(/^shepherd\/x-[0-9a-f]{6}$/);
+    expect(calls.restoreOnNewBranch).toEqual(["/r", out!.branch, "base-sha", "/wt/x"]);
+    expect(calls.start).toContain("--resume");
+  });
+
+test("restore: concurrent calls share one run, and a later call starts fresh", async () => {
+  const store = new SessionStore(":memory:");
+  const svc = makeRestoreSvc(store, {}, branchGone());
+  const s = archivedMerged(store, "merged");
+  const [a, b] = await Promise.all([svc.restore(s.id), svc.restore(s.id)]);
+  expect(a?.status).toBe("running");
+  expect(b).toBe(a);
+  expect(svc.isRestoring(s.id)).toBe(false);
+  await expect(svc.restore(s.id)).rejects.toThrow("not_archived");
+});
+
+test("restore: refused spawn on a new branch rolls back worktree and branch", async () => {
+  const store = new SessionStore(":memory:");
+  const calls: any = {};
+  const svc = makeRestoreSvc(store, calls, branchGone());
+  (svc as any).prepareResumeSpawn = async () => ({ ok: false, holdReason: "test" });
+  const s = archivedMerged(store, "merged");
+  expect(await svc.restore(s.id)).toBeNull();
+  const fresh = calls.restoreOnNewBranch[1];
+  expect(calls.remove).toEqual(["/wt/x", { branch: fresh, baseBranch: "base-sha" }]);
+  expect(store.get(s.id)).toMatchObject({ status: "archived", branch: "shepherd/x" });
 });
 
 test("restore: non-isolated session skips restoreExisting", async () => {
@@ -11563,6 +11626,8 @@ function interruptHarness(opts: {
   agents: unknown[] | (() => never);
   operatorAssistant?: boolean;
   readAsync?: () => Promise<string>;
+  paneForegroundProcs?: () => Promise<string[]>;
+  transcriptExists?: () => boolean;
   send?: (target: string, text: string) => Promise<void>;
 }) {
   const sent: { target: string; text: string }[] = [];
@@ -11579,9 +11644,11 @@ function interruptHarness(opts: {
     herdrSession: "default",
     herdrAgentId: "term_a",
     operatorAssistant: opts.operatorAssistant,
+    claudeSessionId: "c1",
   });
   const service = new SessionService({
     store,
+    transcriptExists: opts.transcriptExists,
     namer: async () => "x",
     worktree: {
       create: () => ({}) as any,
@@ -11595,6 +11662,7 @@ function interruptHarness(opts: {
       listAsync: async () => (typeof opts.agents === "function" ? opts.agents() : opts.agents),
       stop: async () => {},
       readAsync: opts.readAsync,
+      paneForegroundProcs: opts.paneForegroundProcs,
       send:
         opts.send ??
         (async (target: string, text: string) => {
@@ -11636,6 +11704,47 @@ test("typeKeys writes one key per send and re-checks stillValid AFTER each gap (
   });
   expect(await service.typeKeys(session.id, ["1", "\r"], 1, () => open)).toBe(1); // cut short after 1
   expect(sent).toEqual([{ target: "term_a", text: "1" }]);
+});
+
+const inputBox = ["done.", "─".repeat(40), "❯ ", "─".repeat(40), "  ? for shortcuts"].join("\n");
+
+test("operatorReply awaitComposer: waits out a booting pane instead of typing or resuming", async () => {
+  const pollMs = SessionService.effortSwitchTiming.pollMs;
+  SessionService.effortSwitchTiming.pollMs = 1;
+  try {
+    let reads = 0;
+    const { service, session, sent } = interruptHarness({
+      agents: [{ ...liveAgent("term_a", "idle"), paneId: "p" }],
+      transcriptExists: () => true,
+      readAsync: async () => (++reads > 3 ? inputBox : "$ sh spawn.sh"),
+      // Only the shell runs until the agent has started.
+      paneForegroundProcs: async () => (reads > 3 ? ["claude"] : ["bash"]),
+    });
+    expect(
+      await service.operatorReply(session.id, "go", "go", { resume: true, awaitComposer: true }),
+    ).toBe(true);
+    expect(sent.map((x) => x.text)).toEqual(["\x1b[200~go\x1b[201~", "\r"]);
+  } finally {
+    SessionService.effortSwitchTiming.pollMs = pollMs;
+  }
+});
+
+test("operatorReply awaitComposer: no input box means nothing is typed and false", async () => {
+  const waitMs = SessionService.composerWaitMs;
+  SessionService.composerWaitMs = 0;
+  try {
+    const { service, session, sent } = interruptHarness({
+      agents: [{ ...liveAgent("term_a", "idle"), paneId: "p" }],
+      readAsync: async () => "Do you want to proceed?\n❯ 1. Yes\n  2. No",
+      paneForegroundProcs: async () => ["claude"],
+    });
+    expect(await service.operatorReply(session.id, "go", "go", { awaitComposer: true })).toBe(
+      false,
+    );
+    expect(sent).toEqual([]);
+  } finally {
+    SessionService.composerWaitMs = waitMs;
+  }
 });
 
 test("interrupt records no signal — `reply` carries operator words and ESC has none", async () => {
@@ -12436,7 +12545,7 @@ describe("archive lease (#3016)", () => {
       refused: "busy",
     });
     (service as any).resumeInFlight.delete(s.id);
-    (service as any).restoring.add(s.id);
+    (service as any).restoring.set(s.id, new Promise(() => {}));
     expect(await service.archiveIfSettled(s.id, "merged", () => null)).toEqual({
       refused: "busy",
     });

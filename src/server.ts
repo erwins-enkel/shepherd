@@ -554,6 +554,7 @@ import { DiagnosticsAcceptError, type DiagnosticsService } from "./diagnostics";
 import type { VerifyKeyResult } from "./verify-key";
 import type { StarPromptStatus } from "./star-prompt";
 import type {
+  PostMergeSteps,
   Session,
   AgentProvider,
   SessionPreviewState,
@@ -599,6 +600,7 @@ import type { GithubRateLimitPayload } from "./forge/github-rate-limit";
 import type { GithubActionsBillingPayload } from "./forge/github-actions-billing";
 import { BaseCheckoutBusyError, MergeConflictError } from "./forge/local";
 import { recordEpicIntegrationIfChild, settleMergedSession } from "./merge-teardown";
+import { OWED_HANDOFF_LABEL, owedHandoffPrompt } from "./owed-handoff";
 import type { IntegratedChildSettler } from "./integrated-child-settle";
 import { deadBaseSession } from "./dead-base";
 import { predecessorLanded, resolvePredecessor } from "./task-deps";
@@ -3446,7 +3448,16 @@ function handleAmendments({ req, parts, deps, token }: Ctx): Response | null {
 //   GET  /api/manual-steps/outstanding                     → records still owing steps (Owed lens)
 //   POST /api/manual-steps/:sessionId/steps/:stepId {done} → tick / un-tick one step
 //   POST /api/manual-steps/:sessionId/dismiss              → clear the whole record
-// Mutations emit `post-merge-steps:changed` so every client's Owed lens refreshes.
+//   GET  /api/manual-steps/:sessionId/prompt               → {prompt} for a new task on the open steps
+//   POST /api/manual-steps/:sessionId/handoff              → send that prompt to the live session
+// Records carry `sessionExists`: false once the session row is gone (or never was: an epic's
+// record), so the card knows whether there is a session to open. The last two are operator-only
+// (absent from AGENT_LEAF_ROUTES). Ticking and dismissing emit `post-merge-steps:changed` so every
+// client's Owed lens refreshes.
+function owedRecord(deps: Ctx["deps"], rec: PostMergeSteps) {
+  return { ...rec, sessionExists: deps.store.get(rec.sessionId) != null };
+}
+
 async function manualStepDone(
   req: Request,
   deps: Ctx["deps"],
@@ -3459,27 +3470,75 @@ async function manualStepDone(
   const updated = deps.store.setPostMergeStepDone(sessionId, stepId, body.done);
   if (!updated) return json({ error: "post-merge steps not found" }, 404);
   deps.events?.emit("post-merge-steps:changed", {});
-  return json(updated);
+  return json(owedRecord(deps, updated));
 }
 
 function manualStepsDismiss(deps: Ctx["deps"], sessionId: string): Response {
   const updated = deps.store.dismissPostMergeSteps(sessionId);
   if (!updated) return json({ error: "post-merge steps not found" }, 404);
   deps.events?.emit("post-merge-steps:changed", {});
-  return json(updated);
+  return json(owedRecord(deps, updated));
+}
+
+/** The hand-off prompt of a record's open steps, or the refusal to answer with. */
+function owedPrompt(deps: Ctx["deps"], sessionId: string): string | Response {
+  const rec = deps.store.getPostMergeSteps(sessionId);
+  if (!rec) return json({ error: "post-merge steps not found" }, 404);
+  return (
+    owedHandoffPrompt(rec) ??
+    json({ error: "no post-merge step is open", code: "nothing_open" }, 409)
+  );
+}
+
+function manualStepsPrompt(deps: Ctx["deps"], sessionId: string): Response {
+  const prompt = owedPrompt(deps, sessionId);
+  return typeof prompt === "string" ? json({ prompt }) : prompt;
+}
+
+async function manualStepsHandoff(deps: Ctx["deps"], sessionId: string): Promise<Response> {
+  const prompt = owedPrompt(deps, sessionId);
+  if (typeof prompt !== "string") return prompt;
+  const s = deps.store.get(sessionId);
+  if (!s || s.status === "archived" || deps.service.isClosing?.(sessionId))
+    return json({ error: "the session is not live", code: "session_not_live" }, 409);
+  // Autopilot answers an agent's questions for the operator, and the prompt relies on the operator
+  // answering before a risky step.
+  setSessionAutopilotEnabled(deps, sessionId, false);
+  try {
+    const delivered = await deps.service.operatorReply(sessionId, prompt, OWED_HANDOFF_LABEL, {
+      resume: true,
+      awaitComposer: true,
+    });
+    if (!delivered)
+      return json({ error: "the steps did not reach the agent", code: "not_delivered" }, 409);
+  } catch (error) {
+    if (error instanceof ReplyPastedNotSubmittedError)
+      return json({ error: error.message, code: "reply_pasted_not_submitted" }, 409);
+    throw error;
+  }
+  return json({ ok: true });
 }
 
 async function handleManualSteps({ req, parts, deps }: Ctx): Promise<Response | null> {
   if (!(parts[0] === "api" && parts[1] === "manual-steps")) return null;
   if (req.method === "GET" && parts[2] === "outstanding" && !parts[3])
-    return json(deps.store.listOutstandingPostMergeSteps());
+    return json(deps.store.listOutstandingPostMergeSteps().map((r) => owedRecord(deps, r)));
 
   const sessionId = parts[2];
-  if (!sessionId || req.method !== "POST") return null;
-  if (parts[3] === "steps" && parts[4] && !parts[5])
+  if (!sessionId) return null;
+  if (req.method === "POST" && parts[3] === "steps" && parts[4] && !parts[5])
     return manualStepDone(req, deps, sessionId, parts[4]);
-  if (parts[3] === "dismiss" && !parts[4]) return manualStepsDismiss(deps, sessionId);
-  return null;
+  if (parts[4]) return null;
+  switch (`${req.method} ${parts[3]}`) {
+    case "GET prompt":
+      return manualStepsPrompt(deps, sessionId);
+    case "POST dismiss":
+      return manualStepsDismiss(deps, sessionId);
+    case "POST handoff":
+      return manualStepsHandoff(deps, sessionId);
+    default:
+      return null;
+  }
 }
 
 // GET  /api/up-next          — cached Up Next snapshot; kicks a single-flight recompute (unless
@@ -7666,7 +7725,7 @@ function doneSessionsWithForgeLinks(
   deps: AppDeps,
 ): Array<Session & { issueUrl?: string; prNumber?: number; prUrl?: string }> {
   const sessions = deps.store
-    .listRecentlyArchived(Date.now() - DONE_LENS_WINDOW_MS)
+    .listDoneSessions(Date.now() - DONE_LENS_WINDOW_MS)
     .filter((s) => !isOperatorAssistant(s));
   const repoWebUrl = new Map<string, string | null>();
   for (const path of new Set(sessions.map((s) => s.repoPath)))
@@ -7687,7 +7746,8 @@ function doneSessionsWithForgeLinks(
 // GET reads on /api/sessions[/:id[/usage|/activity|/messages|/diff|/leftovers]].
 /** Literal `GET /api/sessions/<name>` lists. Neither is in the read-scope allowlist (`full`-only). */
 const SESSION_LISTS = new Map<string, (ctx: Ctx) => Response>([
-  // "Done" lens: sessions archived within the last DONE_LENS_WINDOW_MS, newest-first.
+  // "Done" lens: sessions archived within the last DONE_LENS_WINDOW_MS or still owing post-merge
+  // steps, newest-first.
   ["done", ({ req, deps }) => conditionalSnapshot(req, doneSessionsWithForgeLinks(deps))],
   // Every archived session, newest-first (`shepherd sessions list --all`, #2590).
   [
@@ -9802,6 +9862,25 @@ async function putSessionCodexSpeed(
   return json(updated);
 }
 
+/** Store a session's autopilot override and tell every client; returns the updated row. */
+function setSessionAutopilotEnabled(
+  deps: AppDeps,
+  id: string,
+  enabled: boolean | null,
+): Session | null {
+  deps.store.setAutopilotState(id, { enabled });
+  const updated = deps.store.get(id);
+  if (updated)
+    deps.events.emit("session:autopilot", {
+      id,
+      paused: updated.autopilotPaused,
+      complete: updated.autopilotComplete,
+      question: updated.autopilotQuestion,
+      enabled: updated.autopilotEnabled,
+    });
+  return updated;
+}
+
 // PUT /api/sessions/:id/autopilot — set the per-session opt-in override.
 // Body: { enabled: boolean | null }  (null = inherit the repo default)
 async function handleSessionAutopilot({ req, parts, deps }: Ctx): Promise<Response | null> {
@@ -9813,17 +9892,7 @@ async function handleSessionAutopilot({ req, parts, deps }: Ctx): Promise<Respon
   }
   const s = deps.store.get(parts[2]);
   if (!s) return json({ error: "no session" }, 404);
-  deps.store.setAutopilotState(parts[2], { enabled: e });
-  const updated = deps.store.get(parts[2]);
-  if (updated)
-    deps.events.emit("session:autopilot", {
-      id: parts[2],
-      paused: updated.autopilotPaused,
-      complete: updated.autopilotComplete,
-      question: updated.autopilotQuestion,
-      enabled: updated.autopilotEnabled,
-    });
-  return json(updated);
+  return json(setSessionAutopilotEnabled(deps, parts[2], e));
 }
 
 // PUT /api/sessions/:id/automerge — set the per-session full-auto-merge override.
@@ -18637,7 +18706,13 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // (#2763) for the upload of its attachments (#2766) and that machine's whole create, up to
   // REMOTE_CREATE_TIMEOUT_MS. Cut at 10s, the answer would be lost for a start that is still
   // running. Bun's maximum: a longer hand-off loses only the answer, never the dispatch.
-  if (/^\/api\/sessions\/?$/.test(url.pathname)) return 255;
+  // A restore waits for a base fetch, a checkout and the boot too. An owed-steps hand-off waits for
+  // the agent's input box twice (SessionService.composerWaitMs), with a resume in between; cut, it
+  // would read as undelivered and the operator would send the steps again.
+  if (
+    /^\/api\/(?:sessions(?:\/[^/]+\/restore)?|manual-steps\/[^/]+\/handoff)\/?$/.test(url.pathname)
+  )
+    return 255;
   if (url.pathname === "/api/uploads") return 120;
   // A create may carry the PRD + design import (#3112) and waits on `gh repo create --push`.
   if (url.pathname === "/api/projects") return 120;

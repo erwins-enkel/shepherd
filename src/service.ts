@@ -22,6 +22,7 @@ import { readCodexResumeIdentity } from "./codex-activity";
 import { codexHome } from "./codex-usage";
 import { CodexFamilyModelError } from "./codex-account";
 import { codexComposer } from "./codex-question-screen";
+import { hasInputBox } from "./autopilot-classify-core";
 import {
   affectsCodexFamilyContext,
   codexFamilyLaunchContext,
@@ -112,6 +113,7 @@ import { assistantPermissionRules } from "./operator-assistant-permissions";
 import { claudeConfigPath, ensureRepoRootTrusted } from "./claude-trust";
 import { keyedSingleFlight } from "./single-flight";
 import {
+  WorktreeRestoreError,
   worktreePathFor,
   WorktreeMissingBaseError,
   type WorktreeMgr,
@@ -439,6 +441,13 @@ export class OperatorAssistantSessionError extends Error {
   }
 }
 
+/** Whether the visible pane shows the agent's input box, so typed text lands in its prompt. */
+function showsComposer(s: Session, screen: string): boolean {
+  if (s.agentProvider !== "codex") return hasInputBox(screen.split("\n"));
+  const composer = codexComposer(screen);
+  return composer === "empty" || composer === "draft";
+}
+
 /** The Codex composer received the paste, and the reply stopped before Enter. */
 export class ReplyPastedNotSubmittedError extends Error {
   constructor() {
@@ -567,6 +576,7 @@ export interface ServiceDeps {
     | "currentBranch"
     | "gitCommonDir"
     | "restoreExisting"
+    | "restoreOnNewBranch"
     | "createOnBranch"
   > &
     Partial<Pick<WorktreeMgr, "currentHead">>;
@@ -9610,23 +9620,62 @@ export class SessionService {
 
   /** Archived sessions mid-`restore()` (#3370): the agent spawns before `store.unarchive`, so its
    *  startup MCP connect and hooks must pass the ingress's archived-session refusal. */
-  private readonly restoring = new Set<string>();
+  private readonly restoring = new Map<string, Promise<Session | null>>();
 
   isRestoring(id: string): boolean {
     return this.restoring.has(id);
   }
 
-  async restore(id: string): Promise<Session | null> {
-    this.restoring.add(id);
+  restore(id: string): Promise<Session | null> {
+    // Shared by concurrent calls: a second run would remove the worktree the first is checking out.
+    const inFlight = this.restoring.get(id);
+    if (inFlight) return inFlight;
+    const run = this.restoreArchived(id).finally(() => this.restoring.delete(id));
+    this.restoring.set(id, run);
+    return run;
+  }
+
+  /** Re-create an archived session's worktree on its branch. A merged session's branch is usually
+   *  gone (BranchPruner), and its work is in the base, so it gets a new branch there instead — not
+   *  the old name, which still maps to the merged PR. Returns that new branch, or null when the old
+   *  one was used. `WorktreeRestoreError` propagates: a hard stop with nothing to roll back. */
+  private async restoreWorktree(
+    s: Session,
+    branch: string,
+  ): Promise<{ branch: string; baseBranch: string } | null> {
+    const { worktree, store } = this.deps;
     try {
-      return await this.restoreArchived(id);
-    } finally {
-      this.restoring.delete(id);
+      worktree.restoreExisting(s.repoPath, branch, s.worktreePath);
+      return null;
+    } catch (err) {
+      const mergedAway =
+        err instanceof WorktreeRestoreError &&
+        err.code === "branch_gone" &&
+        store.sessionPrMerged(s.id);
+      if (!mergedAway) throw err;
+    }
+    const { baseRef } = await worktree.ensureBaseRef(s.repoPath, s.baseBranch);
+    const fresh = `${branch}-${randomUUID().slice(0, 6)}`;
+    await worktree.restoreOnNewBranch(s.repoPath, fresh, baseRef, s.worktreePath);
+    return { branch: fresh, baseBranch: baseRef };
+  }
+
+  /** Undo {@link restoreWorktree}. The session's own branch is never pruned here (pruneMergedBranch
+   *  would delete a merged branch, making a retry fail with branch_gone); a branch cut for this
+   *  attempt goes with the worktree. */
+  private rollBackRestoredWorktree(
+    worktreePath: string,
+    newBranch: { branch: string; baseBranch: string } | null,
+  ): void {
+    try {
+      this.deps.worktree.remove(worktreePath, newBranch ?? undefined);
+    } catch {
+      /* best-effort: rollback; the caller has already logged the spawn refusal */
     }
   }
 
   private async restoreArchived(id: string): Promise<Session | null> {
-    const s = this.deps.store.get(id);
+    let s = this.deps.store.get(id);
     if (!s) return null;
 
     if (s.status !== "archived") throw new RestoreError("not_archived");
@@ -9641,10 +9690,10 @@ export class SessionService {
     const codexSessionId = this.resolveCodexRestoreId(s, provider);
 
     let worktreeCreated = false;
+    let newBranch: { branch: string; baseBranch: string } | null = null;
     if (s.isolated && s.branch) {
-      // WorktreeRestoreError propagates to the route; it is a hard stop (no rollback needed
-      // since the worktree either wasn't created or was a stale one we just removed).
-      this.deps.worktree.restoreExisting(s.repoPath, s.branch, s.worktreePath);
+      newBranch = await this.restoreWorktree(s, s.branch);
+      if (newBranch) s = { ...s, branch: newBranch.branch };
       worktreeCreated = true;
       await this.recordNewWorktree(s.repoPath, s);
     }
@@ -9657,20 +9706,12 @@ export class SessionService {
     if (!outcome.ok) {
       if (outcome.standardRefused) this.recordStandardRefusal(s.id, true);
       console.warn(`[restore] spawn refused for ${s.id}: ${outcome.holdReason}`);
-      if (worktreeCreated) {
-        try {
-          // No branch opts — rollback must only remove the worktree, never prune
-          // the branch (pruneMergedBranch would delete a merged branch, making a
-          // retry fail with branch_gone).
-          this.deps.worktree.remove(s.worktreePath);
-        } catch {
-          /* best-effort: rollback; the spawn refusal is already logged above */
-        }
-      }
+      if (worktreeCreated) this.rollBackRestoredWorktree(s.worktreePath, newBranch);
       return null;
     }
 
     this.deps.store.unarchive(s.id);
+    if (newBranch) this.deps.store.update(s.id, { branch: newBranch.branch });
     return this.finishResumeSpawn(s, outcome);
   }
 
@@ -10091,12 +10132,17 @@ export class SessionService {
    * record the operator's RAW words in the `reply` signal instead — the same reason the epic notice
    * rides the PTY only: the recorded steer history must never carry Shepherd's own boilerplate.
    * Used by the task-amendment channel (#2225); every other caller omits it.
+   *
+   * `opts.awaitComposer` is for a session that may have been spawned a moment ago (the owed-steps
+   * hand-off right after a restore). Text that reaches the pane before the agent has started is
+   * typed but not submitted, because the terminal still turns the CR into a newline. So wait for
+   * the agent's input box, and answer false if it does not show.
    */
   operatorReply(
     id: string,
     text: string,
     signalPayload: string = text,
-    opts: { resume?: boolean } = {},
+    opts: { resume?: boolean; awaitComposer?: boolean } = {},
   ): Promise<boolean> {
     return this.#steer(id, false, () =>
       this.deps.store.get(id)?.operatorAssistant
@@ -10109,7 +10155,7 @@ export class SessionService {
     id: string,
     text: string,
     signalPayload: string,
-    opts: { resume?: boolean },
+    opts: { resume?: boolean; awaitComposer?: boolean },
   ): Promise<boolean> {
     const submittedAt = Date.now();
     const s = this.deps.store.get(id);
@@ -10121,7 +10167,7 @@ export class SessionService {
     const resumable =
       ((s.agentProvider ?? "claude") === "codex" || isUsagePaused(s) || opts.resume === true) &&
       this.hasConversation(s);
-    const target = await this.operatorReplyTarget(id, resumable);
+    const target = await this.#replyTarget(s, resumable, opts.awaitComposer === true);
     if (!target) return false;
     const paneAlive = !!target.agent && !target.forceResume;
     const current = this.deps.store.get(id);
@@ -10138,7 +10184,8 @@ export class SessionService {
       steer: async () => {
         const current = this.deps.store.get(id);
         if (!current) return false;
-        return this.steerWithEpicNotice(current, text, signalPayload);
+        const ready = !opts.awaitComposer || (await this.#awaitComposer(current));
+        return ready && this.steerWithEpicNotice(current, text, signalPayload);
       },
     });
     if (delivered && isOperatorAssistant(s))
@@ -11221,6 +11268,28 @@ export class SessionService {
       if (screen !== null && countMatches(screen, re) > baseline) return true;
       if (Date.now() >= deadline) return false;
       await sleep(pollMs);
+    }
+  }
+
+  /** {@link operatorReplyTarget}, but with `awaitComposer` a pane whose agent is still starting is
+   *  not taken for a dead one (only the shell runs in either): it is looked at again once up. */
+  async #replyTarget(s: Session, resumable: boolean, awaitComposer: boolean) {
+    const target = await this.operatorReplyTarget(s.id, resumable);
+    if (!target?.forceResume || !awaitComposer || !(await this.#awaitComposer(s))) return target;
+    return this.operatorReplyTarget(s.id, resumable);
+  }
+
+  /** How long {@link #awaitComposer} waits. Tests shorten it. */
+  static composerWaitMs = 10_000;
+
+  /** Poll until the pane shows the agent's input box, or the deadline passes. */
+  async #awaitComposer(s: Session): Promise<boolean> {
+    const deadline = Date.now() + SessionService.composerWaitMs;
+    for (;;) {
+      const screen = await this.#readVisible(s.herdrAgentId);
+      if (screen !== null && showsComposer(s, screen)) return true;
+      if (Date.now() >= deadline) return false;
+      await sleep(SessionService.effortSwitchTiming.pollMs);
     }
   }
 

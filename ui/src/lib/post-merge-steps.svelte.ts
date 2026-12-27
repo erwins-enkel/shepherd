@@ -14,9 +14,31 @@ export function owedRecordsForRepo(
   return records.filter((r) => repoFilter.has(r.repoPath));
 }
 
+/** Where an owed record's session can be found: in the herd, in the Done lens, or nowhere. */
+export type OwedSessionState = "live" | "archived" | "gone";
+
+export function owedSessionState(
+  rec: Pick<PostMergeSteps, "sessionId" | "sessionExists">,
+  liveIds: ReadonlySet<string>,
+): OwedSessionState {
+  if (liveIds.has(rec.sessionId)) return "live";
+  return rec.sessionExists ? "archived" : "gone";
+}
+
+/** What an Owed card can do about its steps; the page supplies the handlers. */
+export interface OwedActions {
+  liveIds: ReadonlySet<string>;
+  openSession: (id: string) => void;
+  openInDone: (rec: PostMergeSteps) => Promise<void>;
+  /** Give the open steps to the session's agent, bringing an archived session back first. */
+  handOff: (rec: PostMergeSteps) => Promise<void>;
+  newTask: (rec: PostMergeSteps) => Promise<void>;
+}
+
 /** Lazy client store of durable post-merge steps still owed across merged sessions (#1061),
  *  populated when the Owed lens opens and refreshed on the `post-merge-steps:changed` WS event
- *  (wired in store.svelte.ts). Independent of the 48h Done window — owed steps persist until done. */
+ *  (wired in store.svelte.ts). Independent of the 48h Done window: owed steps persist until done, and keep their
+ *  session in the Done lens as long. */
 class PostMergeStepsStore {
   records = $state<PostMergeSteps[]>([]);
   loaded = $state(false);

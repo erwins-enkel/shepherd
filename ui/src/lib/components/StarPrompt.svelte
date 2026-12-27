@@ -35,7 +35,7 @@
   }
 </script>
 
-<div class="star-prompt" role="dialog" aria-label={m.star_prompt_title()}>
+<div class="corner-prompt star-prompt" role="dialog" aria-label={m.star_prompt_title()}>
   <p class="sp-title">{m.star_prompt_title()}</p>
   <p class="sp-body">{m.star_prompt_body()}</p>
   {#if errored}
@@ -56,24 +56,6 @@
 </div>
 
 <style>
-  .star-prompt {
-    position: fixed;
-    left: 16px;
-    bottom: 16px;
-    z-index: 55;
-
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 12px 14px;
-    width: min(320px, calc(100vw - 32px));
-
-    background: var(--color-panel);
-    border: 1px solid var(--color-line);
-    border-radius: 2px;
-    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
-  }
-
   .sp-title {
     margin: 0;
     font-size: var(--fs-meta);

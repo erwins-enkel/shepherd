@@ -52,7 +52,7 @@
 </script>
 
 {#if year !== null}
-  <div class="offer" role="dialog" aria-label={m.wrapped_title({ year: String(year) })}>
+  <div class="corner-prompt" role="dialog" aria-label={m.wrapped_title({ year: String(year) })}>
     <p class="title">{m.wrapped_title({ year: String(year) })}</p>
     <p class="text">{m.wrapped_offer_body()}</p>
     {#if olderDays}
@@ -77,20 +77,6 @@
 {/if}
 
 <style>
-  .offer {
-    position: fixed;
-    left: 16px;
-    bottom: 16px;
-    z-index: 55;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    width: min(320px, calc(100vw - 32px));
-    padding: 12px 14px;
-    background: var(--color-panel);
-    border: 1px solid var(--color-line);
-    border-radius: 2px;
-  }
   p {
     margin: 0;
   }
@@ -136,13 +122,6 @@
     color: var(--color-amber);
   }
   @media (max-width: 768px), (max-height: 600px) {
-    /* Above the action bar and the floating Assist/New buttons (MobileFabs), like the toasts. */
-    .offer {
-      bottom: calc(
-        var(--mobile-actionbar-h) + max(var(--mobile-actionbar-pad), env(safe-area-inset-bottom)) +
-          var(--mobile-fab-clear) + 8px
-      );
-    }
     .btn {
       display: grid;
       place-items: center;

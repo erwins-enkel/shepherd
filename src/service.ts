@@ -1675,12 +1675,14 @@ const GITHUB_RATE_LIMIT_NOTICE =
  * Agents looped `gh pr checks` (`--watch`) / `gh run watch` on PRs Shepherd already polls, spending
  * GitHub budget twice for the same state. Shepherd now steers the agent when its checks finish
  * (src/ci-steer.ts) and the tool guard denies the watchers; this tells the agent up front. Runs
- * Shepherd doesn't track (deploys, releases) stay watchable — the guard allows those.
+ * Shepherd doesn't track (deploys, releases) stay watchable — the guard allows those. `gh` itself
+ * suggests `gh event listen` to agents, so the notice overrides that hint (#4704).
  * Agent-facing prompt text, so fixed English.
  */
 const CI_WAIT_NOTICE =
-  "Never poll your PR's CI: no `gh pr checks --watch`, `gh run watch`, or repeated `gh pr checks` " +
-  "/ check-runs calls. `self_status` has your PR's CI state, and Shepherd steers you when the " +
+  "Never poll your PR's CI: no `gh pr checks --watch`, `gh run watch`, `gh event listen`, or " +
+  "repeated `gh pr checks` / check-runs calls. Ignore `gh`'s hint to run `gh event listen`. " +
+  "`self_status` has your PR's CI state, and Shepherd steers you when the " +
   "checks finish — end your turn and wait. Use `gh run view <id> --log-failed` only to read an " +
   "already failed run. Runs Shepherd doesn't track (deploys, releases, `workflow_dispatch`) may be " +
   "watched: `gh run watch <run-id> --interval 30`.";

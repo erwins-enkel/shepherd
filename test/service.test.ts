@@ -5896,6 +5896,7 @@ test("composeSystemPrompt rides <github-rate-limit-notice> after research-first 
     expect(names.indexOf("ci-wait-notice")).toBe(names.indexOf("github-rate-limit-notice") + 1);
     const ci = blocks.find((b) => b.name === "ci-wait-notice")!.text;
     expect(ci).toContain("`gh pr checks --watch`");
+    expect(ci).toContain("Ignore `gh`'s hint to run `gh event listen`"); // #4704
     expect(ci).toContain("`self_status`");
     expect(ci).toContain("Shepherd steers you when the checks finish");
     expect(ci).toContain("`gh run watch <run-id> --interval 30`");

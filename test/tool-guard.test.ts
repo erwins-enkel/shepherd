@@ -4,6 +4,7 @@ import {
   decideToolGuard,
   hookOutput,
   isTmpfsPath,
+  segments,
   BACKGROUND_CONTEXT,
   CI_POLL_CONTEXT,
   CI_WATCH_REASON,
@@ -43,13 +44,15 @@ const bash = (command: string, cwd = "/home/u/repo") => ({
 const AGENT_TMP = "/home/u/.cache/shepherd/tmp/claude-1000/sess/scratchpad";
 /** Host mounts that genuinely are memory-backed — the only thing the rule may deny. */
 const TMPFS = ["/tmp", "/var/tmp", "/dev/shm"];
-/** The run / branch lookups must only happen on a literal-id `gh run watch`: by default they throw. */
+/** The run / PR / branch lookups must only happen on a literal-id `gh run watch` or a `gh event listen`
+ *  on a PR URL: by default they throw. */
 const noLookup = (): never => {
-  throw new Error("unexpected run/branch lookup");
+  throw new Error("unexpected run/PR/branch lookup");
 };
 const DEPS = {
   isTmpfs: (p: string) => TMPFS.some((root) => p === root || p.startsWith(`${root}/`)),
   runInfo: noLookup,
+  prHead: noLookup,
   currentBranch: noLookup,
   defaultBranch: noLookup,
   // The heavy-check rewrite (#3181) has its own describe block; everywhere else it stays off.
@@ -473,6 +476,102 @@ describe("#2852 CI polling rule (Shepherd already tracks the PR's checks)", () =
     ]) {
       expect(`${cmd}: ${decideToolGuard(bash(cmd), DEPS)}`).toBe(`${cmd}: null`);
     }
+  });
+});
+
+describe("segments", () => {
+  it("joins a line continuation outside quotes", () => {
+    expect(segments("git \\\nstash; ls \\\n  -l\npwd")).toEqual(["git stash", "ls   -l", "pwd"]);
+    expect(segments("echo a\\")).toEqual(["echo a"]);
+  });
+
+  it("starts a heredoc body after the continued command", () => {
+    expect(segments("cat <<EOF \\\n  | tee f\ngit stash\nEOF\npwd")).toEqual([
+      "cat",
+      "tee f",
+      "pwd",
+    ]);
+  });
+});
+
+describe("#4704 `gh event listen`", () => {
+  const URL = "https://github.com/o/r/pull/12";
+  /** Deps for a session on `branch` listening to a PR whose head is `head`. */
+  const listenDeps = (head: string | null, branch: string | null = "feat") => ({
+    ...DEPS,
+    prHead: () => head,
+    currentBranch: () => branch,
+  });
+
+  it("denies listening on the session's own PR", () => {
+    for (const cmd of [
+      `gh event listen --resource ${URL} --event com.github.pull_request.review.submitted.v1`,
+      `gh event listen --event x.v1 --follow --timeout 30m --resource ${URL}`,
+      `gh event listen --resource=${URL}/files --event x.v1`,
+      `gh event listen --resource "${URL}" --event x.v1 &`,
+      "gh event listen --resource https://api.github.com/repos/o/r/pulls/12 --event x.v1",
+    ]) {
+      const d = decideToolGuard(bash(cmd), listenDeps("feat")) as ToolGuardDenial | null;
+      expect(`${cmd}: ${d?.permissionDecision}`).toBe(`${cmd}: deny`);
+      expect(d?.permissionDecisionReason).toBe(CI_WATCH_REASON);
+    }
+    const cmd = bash(`gh event listen --resource ${URL} --event x.v1`);
+    const unknown = decideToolGuard(cmd, listenDeps("feat", null)) as ToolGuardDenial | null;
+    expect(unknown?.permissionDecision).toBe("deny");
+  });
+
+  it("denies a target it can't tie to a PR, without a lookup", () => {
+    for (const cmd of [
+      "gh event listen --subscription abc123",
+      "gh event listen --resource $PR_URL --event x.v1",
+      "gh event listen --resource https://github.com/o/r/issues/12 --event x.v1",
+      "gh event listen",
+    ]) {
+      const d = deny(bash(cmd));
+      expect(`${cmd}: ${d?.permissionDecisionReason}`).toBe(`${cmd}: ${CI_WATCH_REASON}`);
+    }
+  });
+
+  it("allows another PR (e.g. the one a repair session pushes to) and a failed lookup", () => {
+    for (const head of ["epic/203-x", null]) {
+      const cmd = bash(`gh event listen --resource ${URL} --event x.v1`);
+      expect(decideToolGuard(cmd, listenDeps(head))).toBeNull();
+    }
+  });
+
+  it("reads a command wrapped with trailing backslashes as one command", () => {
+    const cmd = bash(`gh event listen \\\n  --resource ${URL} \\\n  --event x.v1`);
+    expect(decideToolGuard(cmd, listenDeps("epic/203-x"))).toBeNull();
+    const own = decideToolGuard(cmd, listenDeps("feat")) as ToolGuardDenial | null;
+    expect(own?.permissionDecisionReason).toBe(CI_WATCH_REASON);
+  });
+
+  it("forwards the PR and the effective cwd to the lookup", () => {
+    const seen: unknown[] = [];
+    const prHead = (...args: unknown[]) => {
+      seen.push(args);
+      return null;
+    };
+    for (const url of [URL, "https://api.github.com/repos/o/r/pulls/12"])
+      decideToolGuard(bash(`cd /x && gh event listen --resource ${url}`), { ...DEPS, prHead });
+    expect(seen).toEqual([
+      ["12", "github.com/o/r", "/x"],
+      ["12", "github.com/o/r", "/x"],
+    ]);
+  });
+
+  it("allows it in a merge train session, with no lookup and no interval hint", () => {
+    for (const target of [`--resource ${URL} --event x.v1`, "--subscription abc123"]) {
+      const d = decideToolGuard(bash(`gh event listen ${target}`), {
+        ...DEPS,
+        ciWatchAllowed: true,
+      });
+      expect(d).toBeNull();
+    }
+  });
+
+  it("leaves a mere mention alone", () => {
+    expect(deny(bash(`git commit -m "gh event listen"`))).toBeNull();
   });
 });
 

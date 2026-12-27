@@ -916,9 +916,13 @@ still stand.
   apart with one `gh run view <run-id> --json event,headBranch` lookup. A PR run
   counts as the session's own only when its head is the session's branch: a PR
   repair session pushes to another branch's PR, which Shepherd doesn't link to
-  it, so it may watch that CI (its prompt says so instead of promising a steer). A session
+  it, so it may watch that CI (its prompt says so instead of promising a steer).
+  `gh event listen`, which `gh` suggests to agents, follows the same rule (#4704):
+  denied on the session's own PR and on a target that names no PR (`--subscription`),
+  allowed on any other PR, told apart with one `gh pr view` lookup. A session
   launched as a merge train is exempt from the CI rules, because nothing steers it
-  about the PRs it lands: every watcher is allowed there, with the same 30 s hint. It is a **local `command` hook**, not the fail-open HTTP ingest
+  about the PRs it lands: every watcher is allowed there, with the same 30 s hint
+  (none for `gh event listen`, which doesn't poll). It is a **local `command` hook**, not the fail-open HTTP ingest
   transport, precisely so the deny still holds for unattended sessions whose
   `--clearenv` membrane 401s the restricted ingress. Its script is bound RO into
   the membrane (`agentSupportPaths` → `agentSupportFlags`, `src/sandbox.ts`),

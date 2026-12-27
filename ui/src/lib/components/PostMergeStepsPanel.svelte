@@ -2,7 +2,11 @@
   import { firstSafeHttpUrl } from "#lib/url.js";
   import { onDestroy, tick } from "svelte";
   import type { PostMergeSteps, OwedFocusSnapshot } from "#lib/types.js";
-  import { postMergeSteps, owedRecordsForRepo } from "#lib/post-merge-steps.svelte.js";
+  import {
+    postMergeSteps,
+    owedRecordsForRepo,
+    type OwedActions,
+  } from "#lib/post-merge-steps.svelte.js";
   import { projectIcons } from "#lib/projectIcons.svelte.js";
   import { basename } from "#lib/basename.js";
   import { formatAgo } from "#lib/format.js";
@@ -10,6 +14,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { EMPTY_REPO_FILTER } from "./queue-strip";
   import { swipeBack } from "./swipe-back";
+  import OwedCardActions from "./OwedCardActions.svelte";
 
   let {
     repoFilter = EMPTY_REPO_FILTER,
@@ -20,6 +25,8 @@
     focusHandledNonce = 0,
     onfocusresolved = undefined,
     onback = undefined,
+    actions = undefined,
+    touchTarget = false,
   }: {
     /** Active repo chip filter (selected repo paths; empty = all repos). Scopes the visible card
      *  list and empty state — but NOT the focus/frozen-card resolution, which must see every repo. */
@@ -33,6 +40,9 @@
     onfocusresolved?: (nonce: number) => void;
     /** Phone, entered via a card's manual-steps chip: a rightward swipe returns to that lens. */
     onback?: () => void;
+    /** Ways on from a card: its session, the Done lens, an agent, a new task. */
+    actions?: OwedActions;
+    touchTarget?: boolean;
   } = $props();
 
   let dragX = $state(0); // rubber-banded display offset (px, ≥ 0)
@@ -199,6 +209,15 @@
             </li>
           {/each}
         </ul>
+        {#if actions?.liveIds.has(frozenCard.sessionId)}
+          <button
+            type="button"
+            class={["ow-open", { touch: touchTarget }]}
+            onclick={() => actions.openSession(frozenCard.sessionId)}
+          >
+            {m.ctxmenu_open_session()}
+          </button>
+        {/if}
       </section>
     {/if}
     <div class="ow-list">
@@ -268,6 +287,7 @@
               </li>
             {/each}
           </ul>
+          {#if actions}<OwedCardActions {rec} {actions} {touchTarget} />{/if}
         </section>
       {/each}
     </div>
@@ -417,6 +437,30 @@
   }
   .ow-dismiss.armed {
     color: var(--color-red);
+  }
+  .ow-open {
+    margin-top: 10px;
+    padding: 2px 8px;
+    border: 1px solid var(--color-line);
+    border-radius: 2px;
+    background: transparent;
+    font-family: inherit;
+    font-size: var(--fs-meta);
+    letter-spacing: 0.08em;
+    color: var(--color-muted);
+    cursor: pointer;
+  }
+  .ow-open.touch {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  .ow-open:hover {
+    border-color: var(--color-amber);
+    color: var(--color-amber);
+  }
+  .ow-open:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 1px var(--color-amber);
   }
   .ow-steps {
     list-style: none;

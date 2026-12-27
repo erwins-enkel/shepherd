@@ -1052,6 +1052,10 @@ const COLS = `id, desig, name, prompt, repoPath, baseBranch, branch, worktreePat
   plain, operatorAssistant, baseCommit, assistantRepo, incrementalEpicParent,
   homeIssueRepoPath, homeIssueNumber, misroutedTarget, executionEffort, activeEffort, codexSpeed, codexSpeedLaunchJson`;
 
+/** Predicate on a `sessions` row: post-merge manual steps are still owed for it. */
+const OWES_STEPS_SQL = `EXISTS (SELECT 1 FROM post_merge_steps
+  WHERE post_merge_steps.sessionId = sessions.id AND post_merge_steps.clearedAt IS NULL)`;
+
 /**
  * The SELECT column list: everything {@link COLS} inserts, plus the OBSERVED runtime identity
  * (#1823) and the cold-resume reading (#2042). Neither group is ever part of an INSERT — both are
@@ -5636,13 +5640,15 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     ).map((r) => this.hydrate(r));
   }
 
-  /** Archived sessions retired since `sinceMs`, newest-first — drives the read-only
-   *  "recently done" surface (recaps survive worktree teardown). */
-  listRecentlyArchived(sinceMs: number): Session[] {
+  /** What the Done lens lists, newest-first: sessions archived since `sinceMs`, plus older ones
+   *  whose post-merge steps are still owed, so an Owed card can always open its session there. */
+  listDoneSessions(sinceMs: number): Session[] {
     return (
       this.db
         .query(
-          `SELECT ${READ_COLS} FROM sessions WHERE status = 'archived' AND archivedAt >= ? ORDER BY archivedAt DESC`,
+          `SELECT ${READ_COLS} FROM sessions
+           WHERE status = 'archived' AND (archivedAt >= ? OR ${OWES_STEPS_SQL})
+           ORDER BY archivedAt DESC`,
         )
         .all(sinceMs) as SessionRow[]
     ).map((r) => this.hydrate(r));
@@ -6170,8 +6176,25 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     this.db.run(`DELETE FROM session_git_cache WHERE sessionId = ?`, [sessionId]);
   }
 
+  /** Whether the session's PR is known to have merged: it was archived for that, or it has a
+   *  post-merge record, which is only ever written on a merge (an operator's own archive of a
+   *  merged session is recorded as `operator`). */
+  sessionPrMerged(id: string): boolean {
+    return (
+      this.db
+        .query(
+          `SELECT 1 FROM sessions WHERE id = ? AND (archiveReason = 'merged'
+             OR EXISTS (SELECT 1 FROM post_merge_steps WHERE sessionId = sessions.id))`,
+        )
+        .get(id) != null
+    );
+  }
+
   unarchive(id: string) {
     const now = Date.now();
+    // The drain reaps an auto session as soon as the poller reports its PR merged, so one brought
+    // back after the merge leaves the drain: from here on it is the operator's.
+    if (this.sessionPrMerged(id)) this.db.run(`UPDATE sessions SET auto=0 WHERE id=?`, [id]);
     // settledAt is cleared with the archive flags: a restored session is about to be re-spawned,
     // and carrying the clock from its previous life would let the auto-archive sweep (#1156)
     // re-archive it the moment it settles for a second, however long it then runs. The next
@@ -9057,7 +9080,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
   /**
    * Delete archived sessions beyond the retention window — those older than `maxAgeMs`
    * OR ranked past the newest `keepNewest` (global, union: whichever evicts first). Only
-   * `status = 'archived'` rows are eligible; live sessions are never touched. Each victim's
+   * `status = 'archived'` rows are eligible; live sessions are never touched, and neither is one
+   * that still owes post-merge steps: its Owed card must be able to bring it back. Each victim's
    * `reviews` row is cascaded in the same transaction so it can't orphan. `signals` are left
    * to their own prune. Age and rank both key off COALESCE(archivedAt, updatedAt, createdAt)
    * so legacy archived rows predating the `archivedAt` column still sort/expire correctly.
@@ -9069,7 +9093,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     // Victim set expressed as a predicate (re-used by the count + both deletes) rather
     // than a bound id list — a large first sweep could otherwise exceed SQLite's 32766
     // bound-parameter cap. Each use carries the same two params (cutoff, keepNewest).
-    const victims = `status = 'archived' AND (
+    const victims = `status = 'archived' AND NOT ${OWES_STEPS_SQL} AND (
         ${rank} < ?
         OR id NOT IN (
           SELECT id FROM sessions WHERE status = 'archived' ORDER BY ${rank} DESC LIMIT ?

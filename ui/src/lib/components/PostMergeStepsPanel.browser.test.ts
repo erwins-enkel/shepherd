@@ -456,3 +456,78 @@ describe("PostMergeStepsPanel — phone swipe right back to the prior lens", () 
     expect(owed.style.transform).toBe("");
   });
 });
+
+describe("PostMergeStepsPanel card actions", () => {
+  const mkActions = (live: string[] = []) => ({
+    liveIds: new Set(live),
+    openSession: vi.fn(),
+    openInDone: vi.fn(async () => {}),
+    handOff: vi.fn(async () => {}),
+    newTask: vi.fn(async () => {}),
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+
+  beforeEach(() => {
+    postMergeSteps.records = [];
+    postMergeSteps.loaded = false;
+    postMergeSteps.settled = false;
+  });
+
+  it("live session: opens it", async () => {
+    postMergeSteps.records = [record({ sessionId: "s1", sessionExists: true })];
+    const actions = mkActions(["s1"]);
+    render(PostMergeStepsPanel, { actions });
+    await button(m.ctxmenu_open_session()).click();
+    expect(actions.openSession).toHaveBeenCalledWith("s1");
+    await expect.element(button(m.owed_open_done())).not.toBeInTheDocument();
+  });
+
+  it("archived session: opens in Done; handing off takes a second click", async () => {
+    postMergeSteps.records = [record({ sessionId: "s1", sessionExists: true })];
+    const actions = mkActions();
+    render(PostMergeStepsPanel, { actions });
+    await button(m.owed_open_done()).click();
+    expect(actions.openInDone).toHaveBeenCalledTimes(1);
+    await button(m.owed_handoff()).click();
+    expect(actions.handOff).not.toHaveBeenCalled();
+    await button(m.owed_handoff_confirm()).click();
+    expect(actions.handOff).toHaveBeenCalledWith(expect.objectContaining({ sessionId: "s1" }));
+  });
+
+  it("hand-off in flight: the button is disabled until it settles", async () => {
+    postMergeSteps.records = [record({ sessionId: "s1", sessionExists: true })];
+    let finish = () => {};
+    const actions = {
+      ...mkActions(["s1"]),
+      handOff: vi.fn(() => new Promise<void>((r) => (finish = r))),
+    };
+    render(PostMergeStepsPanel, { actions });
+    await button(m.owed_handoff()).click();
+    await button(m.owed_handoff_confirm()).click();
+    await expect.element(button(m.owed_handoff_busy())).toBeDisabled();
+    finish();
+    await expect.element(button(m.owed_handoff())).toBeEnabled();
+  });
+
+  it("no session: only a new task", async () => {
+    postMergeSteps.records = [record({ sessionId: "s1", sessionExists: false })];
+    const actions = mkActions();
+    render(PostMergeStepsPanel, { actions });
+    await button(m.owed_new_task()).click();
+    expect(actions.newTask).toHaveBeenCalledTimes(1);
+    await expect.element(button(m.owed_handoff())).not.toBeInTheDocument();
+  });
+
+  it("frozen card: opens its live session", async () => {
+    postMergeSteps.settled = true;
+    const actions = mkActions(["s1"]);
+    render(PostMergeStepsPanel, {
+      actions,
+      focusSessionId: "s1",
+      focusSnapshot: snapshot({ sessionId: "s1", merged: false }),
+      focusNonce: 1,
+    });
+    await button(m.ctxmenu_open_session()).click();
+    expect(actions.openSession).toHaveBeenCalledWith("s1");
+  });
+});

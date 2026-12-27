@@ -2667,6 +2667,8 @@ export interface PostMergeSteps {
   createdAt: number;
   updatedAt: number;
   clearedAt: number | null;
+  /** False once the session row is gone, and for an epic's record. Absent on older servers. */
+  sessionExists?: boolean;
 }
 
 /** Snapshot of a session's manual steps captured when its chip is clicked, so the Owed panel can

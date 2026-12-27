@@ -228,7 +228,7 @@ test("session reads omit raw Json fields while preserving persisted metadata and
     check(reopened.get(modern.id), launchMetadata);
     check(reopened.get(legacy.id), null, []);
     reopened.archive(modern.id);
-    for (const sessions of [reopened.listRecentlyArchived(0), reopened.listArchivedSessions()]) {
+    for (const sessions of [reopened.listDoneSessions(0), reopened.listArchivedSessions()]) {
       expect(sessions.map((session) => session.id)).toEqual([modern.id]);
       check(sessions[0]!, launchMetadata);
     }
@@ -1517,6 +1517,60 @@ test("pruneArchivedSessions: recent archived within both limits is kept", () => 
   expect(s.get(a.id)).not.toBeNull();
 });
 
+const owe = (s: SessionStore, sessionId: string) =>
+  s.materializePostMergeSteps({
+    sessionId,
+    desig: "TASK-1",
+    repoPath: "/r",
+    prNumber: 1,
+    prTitle: "t",
+    steps: [{ id: "ms1", text: "do it", postMerge: true, doneAt: null }],
+  });
+
+test("pruneArchivedSessions: keeps a session that owes post-merge steps until they are cleared", async () => {
+  const s = mk();
+  const ticked = s.create({ ...base, herdrAgentId: "ticked" });
+  const dismissed = s.create({ ...base, herdrAgentId: "dismissed" });
+  for (const a of [ticked, dismissed]) {
+    s.archive(a.id);
+    owe(s, a.id);
+  }
+  await sleep(5);
+  const both = { maxAgeMs: 1, keepNewest: 0 };
+  expect(s.pruneArchivedSessions(both)).toBe(0);
+  s.setPostMergeStepDone(ticked.id, "ms1", true);
+  s.dismissPostMergeSteps(dismissed.id);
+  expect(s.pruneArchivedSessions(both)).toBe(2);
+  expect(s.get(ticked.id)).toBeNull();
+});
+
+test("listDoneSessions: an owed session stays listed past the cutoff until cleared", async () => {
+  const s = mk();
+  const a = s.create(base);
+  s.archive(a.id);
+  owe(s, a.id);
+  await sleep(2);
+  expect(s.listDoneSessions(Date.now()).map((x) => x.id)).toEqual([a.id]);
+  s.dismissPostMergeSteps(a.id);
+  expect(s.listDoneSessions(Date.now())).toEqual([]);
+});
+
+test("unarchive: a session whose PR merged leaves the drain, others keep auto", () => {
+  const s = mk();
+  const mkAuto = (name: string) => s.create({ ...base, herdrAgentId: name, auto: true });
+  const merged = mkAuto("merged");
+  s.archive(merged.id, "merged");
+  const byOperator = mkAuto("op-owed");
+  s.archive(byOperator.id, "operator");
+  owe(s, byOperator.id);
+  const unmerged = mkAuto("op");
+  s.archive(unmerged.id, "operator");
+  for (const x of [merged, byOperator, unmerged]) s.unarchive(x.id);
+  expect(s.get(merged.id)?.auto).toBe(false);
+  expect(s.get(byOperator.id)?.auto).toBe(false);
+  expect(s.get(unmerged.id)?.auto).toBe(true);
+});
+
 test("pruneArchivedSessions: never deletes non-archived rows, however aggressive the sweep", () => {
   const s = mk();
   const a = s.create(base); // status 'running', never archived
@@ -1586,7 +1640,7 @@ const recap = (sessionId: string, over: Partial<Recap> = {}): Recap => ({
   ...over,
 });
 
-test("listRecentlyArchived: only archived sessions with archivedAt >= cutoff, newest-first", async () => {
+test("listDoneSessions: only archived sessions with archivedAt >= cutoff, newest-first", async () => {
   const s = mk();
   // a running (never-archived) session must be excluded regardless of cutoff
   s.create({ ...base, herdrAgentId: "live" });
@@ -1601,7 +1655,7 @@ test("listRecentlyArchived: only archived sessions with archivedAt >= cutoff, ne
   const recent = s.create({ ...base, herdrAgentId: "recent" });
   s.archive(recent.id);
 
-  const got = s.listRecentlyArchived(cutoff);
+  const got = s.listDoneSessions(cutoff);
   // old archived (before cutoff) and the live row are both excluded; newest-first ordering
   expect(got.map((x) => x.id)).toEqual([recent.id, mid.id]);
 });

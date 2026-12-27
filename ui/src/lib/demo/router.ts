@@ -483,10 +483,21 @@ function handleIssuePeekGet(path: string, url: URL): Response | null {
   return json({ issue: demoState.issue(repoParam(url), number) });
 }
 
+/** GET /api/manual-steps/:sessionId/prompt — a short stand-in for the server's fenced prompt. */
+function handleOwedPromptGet(path: string): Response | null {
+  if (!/^\/api\/manual-steps\/[^/]+\/prompt$/.test(path)) return null;
+  const rec = demoState.outstandingManualSteps().find((r) => r.sessionId === seg(path, 3));
+  if (!rec) return json({ error: "post-merge steps not found" }, 404);
+  const open = rec.steps.filter((s) => s.doneAt == null).map((s) => `- ${s.text}`);
+  return json({ prompt: `PR #${rec.prNumber} has merged. Open steps:\n${open.join("\n")}` });
+}
+
 function handleGet(path: string, url: URL): Response | null {
   const exact = exactGetRoutes[path];
   if (exact) return exact(url);
-  return handleIssuePeekGet(path, url) ?? handleSessionDetailGet(path, url);
+  return (
+    handleOwedPromptGet(path) ?? handleIssuePeekGet(path, url) ?? handleSessionDetailGet(path, url)
+  );
 }
 
 // ── session mutations ───────────────────────────────────────────────────────
@@ -583,6 +594,15 @@ const sessionIdMutationRoutes: ReadonlyArray<{
     },
   },
   {
+    // POST /api/sessions/:id/restore
+    method: "POST",
+    pattern: /^\/api\/sessions\/[^/]+\/restore$/,
+    handle: (path) => {
+      const s = demoState.restoreSession(seg(path, 3));
+      return s ? json(s) : json({ error: "not found" }, 404);
+    },
+  },
+  {
     // DELETE /api/sessions/:id  (archive)
     method: "DELETE",
     pattern: /^\/api\/sessions\/[^/]+$/,
@@ -667,6 +687,10 @@ function handleManualStepsMutation(method: string, path: string, body: unknown):
   if (method === "POST" && /^\/api\/manual-steps\/[^/]+\/dismiss$/.test(path)) {
     const updated = demoState.dismissManualSteps(seg(path, 3));
     return updated ? json(updated) : new Response(null, { status: 404 });
+  }
+  // POST /api/manual-steps/:sessionId/handoff — the demo's agents take no input, so it only acks.
+  if (method === "POST" && /^\/api\/manual-steps\/[^/]+\/handoff$/.test(path)) {
+    return json({ ok: true });
   }
   return null;
 }

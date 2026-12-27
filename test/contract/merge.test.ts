@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import {
   bearer,
   collectEvents,
@@ -139,8 +139,32 @@ test("owed materialization outlives its session; tick, untick, dismiss and ackno
   });
   const outstanding = (await request("GET", "/api/manual-steps/outstanding", 200)) as {
     sessionId: string;
+    sessionExists: boolean;
   }[];
-  expect(outstanding.map((r) => r.sessionId)).toContain("pruned");
+  expect(outstanding.find((r) => r.sessionId === "pruned")?.sessionExists).toBe(false);
+  const promptOp = "/api/manual-steps/{id}/prompt";
+  const handoffOp = "/api/manual-steps/{id}/handoff";
+  expect(
+    await request("GET", promptOp, 200, undefined, "/api/manual-steps/pruned/prompt"),
+  ).toHaveProperty("prompt");
+  await request("GET", promptOp, 404, undefined, "/api/manual-steps/missing/prompt");
+  await request("POST", handoffOp, 404, undefined, "/api/manual-steps/missing/handoff");
+  expect(
+    await request("POST", handoffOp, 409, undefined, "/api/manual-steps/pruned/handoff"),
+  ).toMatchObject({ code: "session_not_live" });
+  s.deps.store.materializePostMergeSteps({
+    sessionId: id,
+    desig: "TASK-2",
+    repoPath: s.validRepo,
+    prNumber: 8,
+    prTitle: "Ship too",
+    steps: fx.steps.map((x) => ({ ...x, doneAt: null })),
+  });
+  const reply = spyOn(s.deps.service, "operatorReply").mockResolvedValueOnce(true);
+  expect(await request("POST", handoffOp, 200)).toEqual({ ok: true });
+  reply.mockRestore();
+  for (const x of fx.steps) s.deps.store.setPostMergeStepDone(id, x.id, true);
+  expect(await request("GET", promptOp, 409)).toMatchObject({ code: "nothing_open" });
   const p = "/api/manual-steps/{id}/steps/{stepId}";
   const actual = "/api/manual-steps/pruned/steps/one";
   await request("POST", p, 400, { done: 1 }, actual);

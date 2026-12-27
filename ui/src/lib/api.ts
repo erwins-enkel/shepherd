@@ -3430,7 +3430,8 @@ export async function dismissReviewFeedback(id: string, ids: string[]): Promise<
   );
 }
 
-/** Sessions archived within the Done-lens window (last 48h), newest-first. */
+/** Sessions archived within the Done-lens window (last 48h) or still owing post-merge steps,
+ *  newest-first. */
 export async function getDoneSessions(): Promise<Session[]> {
   return getJson("/api/sessions/done", "done sessions");
 }
@@ -4767,6 +4768,24 @@ export async function dismissManualSteps(sessionId: string): Promise<PostMergeSt
     `/api/manual-steps/${encodeURIComponent(sessionId)}/dismiss`,
     {},
     "dismiss manual steps",
+  );
+}
+
+/** The server-built, fenced prompt for a new task on a record's open steps. */
+export async function getOwedPrompt(sessionId: string): Promise<string> {
+  const { prompt } = await getJson<{ prompt: string }>(
+    `/api/manual-steps/${encodeURIComponent(sessionId)}/prompt`,
+    "owed steps prompt",
+  );
+  return prompt;
+}
+
+/** Turn the live session's autopilot off and send it the record's open steps. */
+export async function handOffOwedSteps(sessionId: string): Promise<void> {
+  await postJson(
+    `/api/manual-steps/${encodeURIComponent(sessionId)}/handoff`,
+    {},
+    "hand off owed steps",
   );
 }
 

@@ -5901,6 +5901,16 @@ components:
           type:
             - integer
             - "null"
+        sessionExists:
+          type: boolean
+          description: "Whether the session row still exists (live or archived); false for a pruned session and for an epic's record. Absent on older servers."
+    OwedStepsPrompt:
+      type: object
+      additionalProperties: true
+      required: [prompt]
+      properties:
+        prompt:
+          type: string
     ManualStepToggle:
       type: object
       additionalProperties: false
@@ -15511,6 +15521,68 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           description: Handler refusal; see the verified status matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/manual-steps/{id}/prompt:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: owedStepsPrompt
+      description: "The prompt that hands a record's open steps to an agent, for a new task. The step text is fenced as untrusted."
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OwedStepsPrompt"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No record.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "Conflict code: nothing_open."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/manual-steps/{id}/handoff:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: handOffOwedSteps
+      description: "Turn the live session's autopilot off and send it the record's open steps."
+      responses:
+        "200":
+          description: Success.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ok"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No record.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "Conflict code: nothing_open, session_not_live, not_delivered, or reply_pasted_not_submitted."
           content:
             application/json:
               schema:

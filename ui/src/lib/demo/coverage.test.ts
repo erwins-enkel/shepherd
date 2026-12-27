@@ -166,6 +166,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/commands", `/api/commands?repo=${r}`),
   get("/api/todo", `/api/todo?repo=${r}`),
   get("/api/manual-steps/outstanding"),
+  get("/api/manual-steps/:p/prompt", `/api/manual-steps/${PROBE}/prompt`),
   get("/api/held"),
   get("/api/usage/limits"),
   get("/api/heavy-slot"),
@@ -330,10 +331,12 @@ const INVENTORY: readonly Entry[] = [
   post("/api/sessions/:p/ready", `/api/sessions/${PROBE}/ready`, { ready: true }),
   post("/api/sessions/:p/shelve", `/api/sessions/${PROBE}/shelve`, { shelved: true }),
   post("/api/sessions/:p/ack-manual-steps", `/api/sessions/${PROBE}/ack-manual-steps`),
+  post("/api/sessions/:p/restore", `/api/sessions/${PROBE}/restore`),
   { method: "DELETE", path: "/api/sessions/:p", url: `/api/sessions/${PROBE}` },
   post("/api/held/:p/spawn", `/api/held/${PROBE}/spawn`),
   post("/api/manual-steps/:p/steps/:p", `/api/manual-steps/${PROBE}/steps/s1`, { done: true }),
   post("/api/manual-steps/:p/dismiss", `/api/manual-steps/${PROBE}/dismiss`),
+  post("/api/manual-steps/:p/handoff", `/api/manual-steps/${PROBE}/handoff`),
 ];
 
 /** Endpoints that are CORRECT on the permissive tail, grouped by why.
@@ -380,7 +383,6 @@ const DELIBERATE_TAIL: Readonly<Record<string, readonly string[]>> = {
     // so the Machine field never shows and a move is never sent.
     "/api/sessions/:p/move",
     "/api/sessions/:p/resume",
-    "/api/sessions/:p/restore",
     "/api/sessions/:p/relaunch",
     "/api/sessions/:p/relaunch-uploads",
     "/api/sessions/:p/variant",

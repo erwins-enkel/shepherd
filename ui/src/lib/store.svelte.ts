@@ -634,8 +634,9 @@ export class HerdStore {
       this.assistants = this.assistants.filter((s) => s.id !== id);
   }
 
-  /** Append a session on session:new, ignoring a duplicate id (pushes can race the bootstrap). */
-  private addSession(s: Session) {
+  /** Append a session, ignoring a duplicate id: on session:new (pushes can race the bootstrap), and
+   *  from the page for one it just brought back. */
+  addSession(s: Session) {
     if (!this.byId(s.id)) this.sessions = [...this.sessions, s];
   }
 

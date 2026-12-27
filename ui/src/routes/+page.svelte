@@ -33,6 +33,8 @@
     getLeftovers,
     relaunchSession,
     restoreSession,
+    getOwedPrompt,
+    handOffOwedSteps,
     stageRelaunchImages,
     ApiError,
     getUsageLimits,
@@ -99,6 +101,7 @@
     IssueRef,
     Leftover,
     OwedFocusSnapshot,
+    PostMergeSteps,
     PluginUpdatesStatus,
     PullRequest,
     SandboxProfile,
@@ -156,7 +159,10 @@
     originFilterOffered,
     type SessionOrigin,
   } from "#lib/session-origin.js";
-  import { postMergeSteps as postMergeStepsStore } from "#lib/post-merge-steps.svelte.js";
+  import {
+    postMergeSteps as postMergeStepsStore,
+    type OwedActions,
+  } from "#lib/post-merge-steps.svelte.js";
   import TopBar from "#lib/components/TopBar.svelte";
   import { basename } from "#lib/basename.js";
   import Herd from "#lib/components/Herd.svelte";
@@ -1932,6 +1938,10 @@
   // else the Done lens re-selects its first row instead.
   function openDoneFromHerdFlow(id: string) {
     showHerdFlow = false;
+    showDoneSession(id);
+  }
+  /** Open a session listed in `doneSessions` in the Done lens, clearing the filters that hide it. */
+  function showDoneSession(id: string) {
     statusFilter = null;
     originFilter = null;
     const repoPath = doneSessions.sessions.find((s) => s.id === id)?.repoPath;
@@ -3787,16 +3797,21 @@
     picker = { mode: "compare", experimentId, x: anchor.x, y: anchor.y };
   }
   // Restore an archived session from the Done lens: re-creates the worktree on its
-  // surviving branch and resumes the conversation (recovers committed work only).
+  // surviving branch (a new one if it merged and is gone) and resumes the conversation (recovers
+  // committed work only).
   // The two-step arm lives in DoneRecapPanel, so by the time this fires the operator
   // has already confirmed. The live Herd row arrives via session:new — no manual
-  // store mutation needed beyond dropping the row from the Done list on success.
-  async function onBringBack(id: string) {
+  // store mutation needed beyond dropping the row from the Done list on success; it is added here
+  // too, so a caller can jump to the session without waiting for that push. Null = it failed, and
+  // the toast said why.
+  async function bringBack(id: string): Promise<Session | null> {
     const fail = (text: string) => toasts.info(text, { alert: true, key: `restore-fail:${id}` });
     try {
       const s = await restoreSession(id);
       doneSessions.remove(id);
+      store.addSession(s);
       toasts.info(m.restore_done({ desig: s.desig }));
+      return s;
     } catch (e) {
       if (e instanceof ApiError) {
         if (e.code === "cannot_restore") fail(m.restore_cannot());
@@ -3810,7 +3825,11 @@
       } else {
         fail(m.restore_failed());
       }
+      return null;
     }
+  }
+  function onBringBack(id: string) {
+    void bringBack(id);
   }
 
   // Fleet-wide emergency stop. Interrupting every working agent is consequential, so
@@ -4069,6 +4088,52 @@
     // frozen set (#1478) — the loaded-guarded loads above only fire once.
     void postMergeStepsStore.load();
   }
+
+  function owedAlert(text: string, id: string) {
+    toasts.info(text, { alert: true, key: `owed-action:${id}` });
+  }
+  async function openOwedInDone(rec: PostMergeSteps) {
+    // Before the lens opens: it drops a selection that is not in its list.
+    await doneSessions.load();
+    if (!doneSessions.sessions.some((s) => s.id === rec.sessionId)) {
+      owedAlert(m.owed_open_done_failed({ desig: rec.desig }), rec.sessionId);
+      return;
+    }
+    showDoneSession(rec.sessionId);
+    await tick();
+    rowEl(rec.sessionId)?.scrollIntoView({ block: "nearest" });
+  }
+  async function onOwedNewTask(rec: PostMergeSteps) {
+    try {
+      composePrompt = await getOwedPrompt(rec.sessionId);
+    } catch {
+      owedAlert(m.owed_new_task_failed(), rec.sessionId);
+      return;
+    }
+    composeRepoPath = rec.repoPath;
+    composeIssue = null;
+    // Autopilot would answer the agent's go-ahead question before a risky step.
+    composeAutopilot = false;
+    showNew = true;
+  }
+  // The server turns the session's autopilot off before it sends the steps.
+  async function onOwedHandOff(rec: PostMergeSteps) {
+    const id = rec.sessionId;
+    if (!owedActions.liveIds.has(id) && !(await bringBack(id))) return onOwedNewTask(rec);
+    try {
+      await handOffOwedSteps(id);
+    } catch {
+      owedAlert(m.owed_handoff_failed({ desig: rec.desig }), id);
+    }
+    jumpToSession(id);
+  }
+  const owedActions = $derived<OwedActions>({
+    liveIds: new Set(store.sessions.map((s) => s.id)),
+    openSession: jumpToSession,
+    openInDone: openOwedInDone,
+    handOff: onOwedHandOff,
+    newTask: onOwedNewTask,
+  });
 
   function onOwedBack() {
     if (owedReturnFilter) herdFilter = owedReturnFilter;
@@ -4529,6 +4594,7 @@
             {owedFocusSnapshot}
             {owedFocusNonce}
             {owedFocusHandledNonce}
+            {owedActions}
             onfocusresolved={onOwedFocusResolved}
             onowedback={owedReturnFilter ? onOwedBack : undefined}
             onbacklog={() => (showBacklog = true)}
@@ -4781,6 +4847,7 @@
               {owedFocusSnapshot}
               {owedFocusNonce}
               {owedFocusHandledNonce}
+              {owedActions}
               onfocusresolved={onOwedFocusResolved}
               onbacklog={() => (showBacklog = true)}
               {upNextLaunch}

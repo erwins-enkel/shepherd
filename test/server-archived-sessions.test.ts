@@ -49,6 +49,27 @@ test("GET /api/sessions/archived lists every archived session newest-first, no l
   expect(body.map((s) => s.id)).not.toContain(live.id);
 });
 
+test("GET /api/sessions/done keeps a session that owes steps past the 48h window", async () => {
+  const { app, store, mk } = harness();
+  const owed = mk("owed");
+  const plain = mk("plain");
+  const old = Date.now() - 72 * 60 * 60 * 1000;
+  for (const s of [owed, plain]) {
+    store.archive(s.id);
+    (store as any).db.run(`UPDATE sessions SET archivedAt=? WHERE id=?`, [old, s.id]);
+  }
+  store.materializePostMergeSteps({
+    sessionId: owed.id,
+    desig: owed.desig,
+    repoPath: "/repo",
+    prNumber: 1,
+    prTitle: "t",
+    steps: [{ id: "ms1", text: "x", postMerge: true, doneAt: null }],
+  });
+  const res = await app.fetch(new Request("http://x/api/sessions/done"));
+  expect(((await res.json()) as Session[]).map((s) => s.id)).toEqual([owed.id]);
+});
+
 test("GET /api/sessions/{designation} finds an archived session", async () => {
   const { app, store, mk } = harness();
   const s = mk("gone");

@@ -2791,6 +2791,20 @@ test("ackManualSteps stamps manualStepsAckedAt and is idempotent (first ack wins
   expect(s.get(a.id)!.manualStepsAckedAt).toBe(first);
 });
 
+test("setSessionManualSteps: only a new blocking step clears the ack", () => {
+  const s = mk();
+  const a = s.create(base);
+  const flag = { id: "ms1", text: "Set FLAG", postMerge: false };
+  s.setSessionManualSteps(a.id, [flag]);
+  s.ackManualSteps(a.id);
+  s.setSessionManualSteps(a.id, [flag, { id: "ms2", text: "backfill", postMerge: true }]);
+  expect(s.get(a.id)!.manualStepsAckedAt).not.toBeNull();
+  s.setSessionManualSteps(a.id, []);
+  expect(s.get(a.id)!.manualStepsAckedAt).not.toBeNull();
+  s.setSessionManualSteps(a.id, [{ id: "ms1", text: "Rotate key", postMerge: false }]);
+  expect(s.get(a.id)!.manualStepsAckedAt).toBeNull();
+});
+
 test("listBackfillableCodexSpawns finds only completed codex rows with unknown totals", () => {
   const s = mk();
   const rec = (id: string, provider: string | null) =>

@@ -1019,8 +1019,8 @@ export class HerdStore {
       case "session:manual-steps":
         this.patchSession(ev.data.id, {
           manualSteps: ev.data.manualSteps,
-          // ackedAt rides along on the ack broadcast (#1060) so the CTA clears on every client;
-          // the P1 detection emit omits it (steps changed, ack unchanged) → leave it untouched.
+          // ackedAt rides along: an ack (#1060) sets it, a new blocking step clears it. An older
+          // server's detection emit omits it → leave it untouched.
           ...(ev.data.manualStepsAckedAt !== undefined
             ? { manualStepsAckedAt: ev.data.manualStepsAckedAt }
             : {}),

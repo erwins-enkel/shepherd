@@ -7,6 +7,7 @@ import { SessionStore } from "../src/store";
 
 function harness(reply: () => boolean | Error = () => true) {
   const store = new SessionStore(":memory:");
+  const mirrored: string[] = [];
   const replies: { args: unknown[]; autopilot: boolean | null }[] = [];
   const app = makeApp({
     store,
@@ -19,6 +20,7 @@ function harness(reply: () => boolean | Error = () => true) {
       },
     } as any,
     events: new EventHub(),
+    mirrorManualStepTick: (sessionId, stepId) => mirrored.push(`${sessionId}/${stepId}`),
     usageLimits: { limits: () => ({}) } as any,
   } as AppDeps);
   const s = store.create({
@@ -43,11 +45,12 @@ function harness(reply: () => boolean | Error = () => true) {
       prTitle: "t",
       steps: [{ id: "ms1", text: "reset work_mem", postMerge: true, doneAt: null }],
     });
-  const call = async (method: string, path: string) => {
-    const res = await app.fetch(new Request(`http://x/api/manual-steps/${path}`, { method }));
+  const call = async (method: string, path: string, json?: unknown) => {
+    const init = json === undefined ? { method } : { method, body: JSON.stringify(json) };
+    const res = await app.fetch(new Request(`http://x/api/manual-steps/${path}`, init));
     return { status: res.status, body: (await res.json()) as any };
   };
-  return { store, replies, s, owe, call };
+  return { store, replies, mirrored, s, owe, call };
 }
 
 test("handoff: autopilot is off before the fenced steps go out; history keeps only the label", async () => {
@@ -108,4 +111,15 @@ test("prompt: readable without a session; sessionExists tells the two apart", as
 test("neither route is reachable from an agent", () => {
   expect(isAgentIngressRoute("GET", ["api", "manual-steps", "x", "prompt"])).toBe(false);
   expect(isAgentIngressRoute("POST", ["api", "manual-steps", "x", "handoff"])).toBe(false);
+});
+
+test("a tick is carried to the PR, a dismissal and an unknown record are not", async () => {
+  const t = harness();
+  t.owe(t.s.id);
+  expect((await t.call("POST", "nope/steps/ms1", { done: true })).status).toBe(404);
+  const ticked = await t.call("POST", `${t.s.id}/steps/ms1`, { done: true });
+  expect(ticked.status).toBe(200);
+  expect(ticked.body.clearedAt).not.toBeNull();
+  await t.call("POST", `${t.s.id}/dismiss`);
+  expect(t.mirrored).toEqual([`${t.s.id}/ms1`]);
 });

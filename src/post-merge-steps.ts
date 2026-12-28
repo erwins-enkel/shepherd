@@ -7,31 +7,33 @@
  * Wired to the `session:git` merged event (mirrors the doc-agent merge fast-path in index.ts),
  * and to settleMergedSession for the merge-train / local-merge paths that emit none (#3133).
  *
+ * Up to the merge the PR body is the source of the steps; from then on this record is, and each tick
+ * is carried back to the PR's checkbox ({@link PostMergeStepsService.mirrorTick}).
+ *
  * Three correctness properties this service must hold:
- *  1. Detection-not-yet-run: detection (detectAndPersistManualSteps) is fired `void`-async on the
- *     SAME merged event, so a first-observed/fast merge can leave `session.manualSteps` empty.
- *     onMerged re-derives from the PR body when stored steps are empty (it never reads the worktree,
- *     so archive/teardown imposes no ordering on it).
+ *  1. Stored steps can be stale: a body edited just before the merge may not have been polled, and
+ *     detection fires `void`-async on the SAME merged event. So onMerged re-reads the PR body and
+ *     uses `session.manualSteps` only when that fails (it never reads the worktree, so
+ *     archive/teardown imposes no ordering on it).
  *  2. Event replay: the merged event fires more than once (notably the boot warm-tick). The
  *     `sessionId PRIMARY KEY` insert-or-ignore makes the record idempotent; the `trackingIssueUrl`
  *     null-guard + in-flight set make the single outbound write idempotent AND self-healing (a
  *     transient createIssue failure retries on the next replay, never duplicates once linked).
- *  3. No throw escapes: every re-derive / materialize / issue step is wrapped so a failure logs and
+ *  3. No throw escapes: every re-read / materialize / issue step is wrapped so a failure logs and
  *     recovers on the next replay rather than stranding the (independent) archive flow.
  *
- * Materialization scope (deliberate, flagged): it materializes ALL of `session.manualSteps`, never
- * reading `manualStepsAckedAt`. The ack (epic #1056 P2) is set-level with no per-step done flag, so
- * this service cannot tell a done step from an undone one; and an un-acked non-POST-MERGE step can
- * still land via a manual out-of-band merge that bypassed the ack gate — exactly the highest
- * loss-risk case. Surfacing all of them (the operator ticks off what's done) is the fail-safe. The
- * clean fix (a per-step done flag at ack time) is a follow-up.
+ * Materialization scope: every step the PR body leaves unticked, never reading `manualStepsAckedAt`.
+ * The ack (epic #1056 P2) means "will do", not "done", and an un-acked non-POST-MERGE step can still
+ * land via a manual merge that bypassed the ack gate. Steps ticked in the PR body are done and are
+ * not owed; with every step ticked there is no record.
  */
 import type { SessionStore } from "./store";
 import type { GitForge } from "./forge/types";
-import type { Session } from "./types";
-import { parseManualSteps, type ManualStep } from "./manual-steps";
+import type { PostMergeSteps, Session } from "./types";
+import { normalizeStepText, tickStepsInBody, type ManualStep } from "./manual-steps";
+import { refreshManualSteps, type ManualStepsRefreshDeps } from "./manual-steps-refresh";
 
-export interface PostMergeStepsServiceDeps {
+export interface PostMergeStepsServiceDeps extends ManualStepsRefreshDeps {
   store: Pick<
     SessionStore,
     | "get"
@@ -41,7 +43,6 @@ export interface PostMergeStepsServiceDeps {
     | "getPostMergeSteps"
     | "setPostMergeTrackingIssue"
   >;
-  resolveForge: (repoPath: string) => GitForge | null;
   /** Notify the UI that the outstanding set changed (emits `post-merge-steps:changed`). */
   emitChange: () => void;
 }
@@ -63,12 +64,14 @@ function issueBody(prNumber: number | null, steps: { text: string; postMerge: bo
 export class PostMergeStepsService {
   /** Per-session guard against two near-simultaneous merged events both opening an issue. */
   private issuing = new Set<string>();
+  /** Last queued PR write per record: writes to one body run one at a time. */
+  private mirroring = new Map<string, Promise<void>>();
 
   constructor(private deps: PostMergeStepsServiceDeps) {}
 
   /**
    * Materialize `session`'s manual steps on its PR merge. Never throws.
-   * @param prNumber the merged PR number (from the git event), used for re-derive + PR linkback.
+   * @param prNumber the merged PR number (from the git event), used for the body read + PR linkback.
    * @param prTitle  the merged PR title (from the git event), denormalized onto the record.
    */
   async onMerged(session: Session, prNumber: number | null, prTitle = ""): Promise<void> {
@@ -76,7 +79,10 @@ export class PostMergeStepsService {
     // owns (#3103, src/epic-landing-steps.ts) — materializing here too would list them twice.
     if (session.landingRepair) return;
     const forge = this.deps.resolveForge(session.repoPath);
-    const steps = await this.resolveSteps(session, prNumber, forge);
+    // A replay finds the record, which owns the steps from the merge on: no body read.
+    const steps =
+      this.deps.store.getPostMergeSteps(session.id)?.steps ??
+      (await this.resolveSteps(session, prNumber));
     if (steps.length === 0) return;
 
     // Materialize (idempotent). A re-fire finds the row present → inserted=false, tick-state kept.
@@ -110,25 +116,50 @@ export class PostMergeStepsService {
     await this.maybeOpenTrackingIssue(session, prNumber, steps, forge);
   }
 
-  /** Resolve the steps to materialize, re-deriving from the PR body when detection hasn't persisted
-   *  them yet (a first-observed/fast merge). Returns [] on no-steps OR a re-derive error — both mean
-   *  "materialize nothing"; a transient prReviewMeta failure thus recovers on the merged-event replay. */
-  private async resolveSteps(
-    session: Session,
-    prNumber: number | null,
-    forge: GitForge | null,
-  ): Promise<ManualStep[]> {
-    if (session.manualSteps.length > 0) return session.manualSteps;
-    if (prNumber == null || !forge?.prReviewMeta) return [];
+  /** The steps to materialize: what the PR body leaves open right now, else (no PR-body API, or a
+   *  failed read, which the refresh logs) the steps stored by the last successful read. */
+  private async resolveSteps(session: Session, prNumber: number | null): Promise<ManualStep[]> {
+    const read =
+      prNumber == null ? "unsupported" : await refreshManualSteps(this.deps, session, prNumber);
+    if (typeof read !== "string") return read;
+    return this.deps.store.get(session.id)?.manualSteps ?? session.manualSteps;
+  }
+
+  /**
+   * Carry a ticked / un-ticked step over to its checkbox in the PR body. Best-effort and never
+   * throws: the record is the source of truth after the merge, so a failed write only logs. Writes
+   * for one record run in order, each reading the record's state when it starts.
+   */
+  mirrorTick(sessionId: string, stepId: string): Promise<void> {
+    const run = (this.mirroring.get(sessionId) ?? Promise.resolve()).then(() =>
+      this.writeTick(sessionId, stepId),
+    );
+    this.mirroring.set(sessionId, run);
+    return run.finally(() => {
+      if (this.mirroring.get(sessionId) === run) this.mirroring.delete(sessionId);
+    });
+  }
+
+  private async writeTick(sessionId: string, stepId: string): Promise<void> {
+    let rec: PostMergeSteps | null = null;
     try {
-      const meta = await forge.prReviewMeta(prNumber);
-      const derived = meta ? parseManualSteps(meta.body) : [];
-      // Persist re-derived steps back onto the session so the chip/recap stay consistent.
-      if (derived.length > 0) this.deps.store.setSessionManualSteps(session.id, derived);
-      return derived;
+      rec = this.deps.store.getPostMergeSteps(sessionId);
+      if (rec?.prNumber == null) return;
+      const forge = this.deps.resolveForge(rec.repoPath);
+      if (!forge?.prReviewMeta || !forge.editPr) return;
+      const meta = await forge.prReviewMeta(rec.prNumber);
+      if (!meta) throw new Error("PR body could not be read");
+      // Every done step rides along, which repairs a tick an earlier failed write left behind. Only
+      // the toggled step may be un-ticked, so a box ticked on GitHub by hand stays ticked.
+      const ticks = new Map(
+        rec.steps
+          .filter((s) => s.doneAt != null || s.id === stepId)
+          .map((s) => [normalizeStepText(s.text), s.doneAt != null]),
+      );
+      const body = tickStepsInBody(meta.body, ticks);
+      if (body != null) await forge.editPr(rec.prNumber, { body });
     } catch (err) {
-      console.warn(`[post-merge-steps] re-derive for ${session.id} pr#${prNumber} failed:`, err);
-      return [];
+      console.warn(`[post-merge-steps] tick for ${sessionId} pr#${rec?.prNumber} failed:`, err);
     }
   }
 
@@ -139,7 +170,7 @@ export class PostMergeStepsService {
   private async maybeOpenTrackingIssue(
     session: Session,
     prNumber: number | null,
-    steps: ManualStep[],
+    steps: Pick<ManualStep, "text" | "postMerge">[],
     forge: GitForge | null,
   ): Promise<void> {
     const cfg = this.deps.store.getRepoConfig(session.repoPath);

@@ -6,7 +6,7 @@ import {
   parseLandingManualSteps,
   renderLandingManualSteps,
 } from "../src/epic-landing";
-import { parseManualSteps } from "../src/manual-steps";
+import { parseManualStepChecklist } from "../src/manual-steps";
 
 /** Build a landing title AND assert it clears the `pr title` gate. `.github/workflows/pr-title.yml`
  *  lints the PR title with the repo's commitlint config, whose `subject-case` rule rejects a
@@ -281,7 +281,7 @@ describe("landing manual steps (#3103)", () => {
       "```shepherd:manual-steps\n- [ ] POST-MERGE: Set VERCEL_TOKEN (from #70, #71)\n- [x] Rotate Blob key (from #70)\n```",
     );
     // The landing PR's own carrier parses like any child PR body.
-    expect(parseManualSteps(body).map((s) => s.text)).toEqual([
+    expect(parseManualStepChecklist(body).map((s) => s.text)).toEqual([
       "Set VERCEL_TOKEN (from #70, #71)",
       "Rotate Blob key (from #70)",
     ]);

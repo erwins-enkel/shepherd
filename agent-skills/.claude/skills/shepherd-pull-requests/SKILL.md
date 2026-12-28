@@ -124,3 +124,9 @@ step blocks the PR's auto-merge, so a spurious one strands a PR that was otherwi
 
 If you have already opened the PR when you realize a step is owed, add it with
 `gh pr edit --body` rather than opening a second PR.
+
+Until the merge, the PR body is the source of these steps, and Shepherd re-reads it on every change.
+When a fenced step is done before the merge, tick it (`- [x]`): a ticked step neither blocks
+auto-merge nor shows up as owed. When you edit the body for any other reason, keep the ticks that
+are already there. After the merge, Shepherd ticks a step in the body when the operator ticks it on
+the Owed lens.

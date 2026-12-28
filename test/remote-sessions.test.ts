@@ -1030,7 +1030,11 @@ test("native session state and queue frames keep the owning machine", async () =
     planPhase: "executing",
     gate: { summary: "not a session field" },
   });
-  send(socket, "session:manual-steps", { id: S1, manualSteps: [{ id: "m", text: "check" }] });
+  send(socket, "session:manual-steps", {
+    id: S1,
+    manualSteps: [{ id: "m", text: "check" }],
+    manualStepsAckedAt: 5,
+  });
   expect(t.mirror.session(S1)).toMatchObject({
     runtimeModel: "owner-model",
     readyToMerge: true,
@@ -1039,6 +1043,7 @@ test("native session state and queue frames keep the owning machine", async () =
     autoMergeEnabled: true,
     planPhase: "executing",
     manualSteps: [{ id: "m", text: "check" }],
+    manualStepsAckedAt: 5,
   });
   expect(t.mirror.session(S1)).not.toHaveProperty("gate");
   t.events.length = 0;

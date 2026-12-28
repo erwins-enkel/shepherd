@@ -732,7 +732,9 @@ export class RemoteSessionMirror {
         // A gate verdict is not a Session field; copy only actual session state.
         patch = Object.fromEntries(
           Object.entries(data).filter(([key]) =>
-            ["planPhase", "haltReason", "haltedAt", "manualSteps"].includes(key),
+            ["planPhase", "haltReason", "haltedAt", "manualSteps", "manualStepsAckedAt"].includes(
+              key,
+            ),
           ),
         );
         break;

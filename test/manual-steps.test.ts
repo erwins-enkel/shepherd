@@ -1,5 +1,10 @@
 import { test, expect, describe } from "bun:test";
-import { parseManualSteps, parseManualStepChecklist } from "../src/manual-steps";
+import {
+  addsBlockingStep,
+  parseManualSteps,
+  parseManualStepChecklist,
+  tickStepsInBody,
+} from "../src/manual-steps";
 import { MANUAL_STEPS_NOTICE } from "../src/service";
 
 const block = (lines: string) => "Some PR prose.\n\n```shepherd:manual-steps\n" + lines + "\n```\n";
@@ -12,7 +17,7 @@ describe("parseManualSteps — manual-operator-step carrier parsing (#1059)", ()
 
   test("fenced block: each task line → a step, order preserved", () => {
     const body = block(
-      "- [ ] Set FLOWAGENT_WORKER_CONCURRENCY=4 in prod env\n- [x] Run `bun run backfill` once after deploy",
+      "- [ ] Set FLOWAGENT_WORKER_CONCURRENCY=4 in prod env\n- [ ] Run `bun run backfill` once after deploy",
     );
     expect(parseManualSteps(body)).toEqual([
       { id: "ms1", text: "Set FLOWAGENT_WORKER_CONCURRENCY=4 in prod env", postMerge: false },
@@ -96,7 +101,7 @@ describe("parseManualSteps — manual-operator-step carrier parsing (#1059)", ()
 });
 
 describe("parseManualStepChecklist — keeps checkbox state (#3103)", () => {
-  test("[x] / [X] → done, [ ] and trailers → not done; output otherwise matches parseManualSteps", () => {
+  test("[x] / [X] → done, [ ] and trailers → not done; parseManualSteps keeps only the open ones", () => {
     const body =
       block("- [x] ticked\n- [ ] open\n- [X] POST-MERGE: upper ticked") +
       "\nManual-Step: trailer\n";
@@ -106,9 +111,10 @@ describe("parseManualStepChecklist — keeps checkbox state (#3103)", () => {
       { id: "ms3", text: "upper ticked", postMerge: true, done: true },
       { id: "ms4", text: "trailer", postMerge: false, done: false },
     ]);
-    expect(parseManualSteps(body)).toEqual(
-      parseManualStepChecklist(body).map(({ id, text, postMerge }) => ({ id, text, postMerge })),
-    );
+    expect(parseManualSteps(body)).toEqual([
+      { id: "ms1", text: "open", postMerge: false },
+      { id: "ms2", text: "trailer", postMerge: false },
+    ]);
   });
 
   test("a duplicate ticked anywhere marks the deduped step done", () => {
@@ -117,5 +123,58 @@ describe("parseManualStepChecklist — keeps checkbox state (#3103)", () => {
     expect(parseManualStepChecklist(body)).toEqual([
       { id: "ms1", text: "same step", postMerge: false, done: true },
     ]);
+  });
+});
+
+test("addsBlockingStep: only a new non-POST-MERGE step counts", () => {
+  const step = (text: string, postMerge = false) => ({ id: "x", text, postMerge });
+  expect(addsBlockingStep([step("a")], [step(" A ")])).toBe(false);
+  expect(addsBlockingStep([step("a"), step("b")], [step("b")])).toBe(false);
+  expect(addsBlockingStep([step("a")], [step("a"), step("later", true)])).toBe(false);
+  expect(addsBlockingStep([step("a")], [step("a"), step("b")])).toBe(true);
+  // a step that moved from after to before the merge was never acknowledged as blocking
+  expect(addsBlockingStep([step("a", true)], [step("a")])).toBe(true);
+});
+
+describe("tickStepsInBody", () => {
+  const body = [
+    "Intro",
+    "- [ ] Set FLAG",
+    "```shepherd:manual-steps",
+    "- [ ] Set FLAG",
+    "* [ ] POST-MERGE: Run [x] the backfill",
+    "```",
+    "Manual-Step: Rotate key",
+    "",
+  ].join("\n");
+
+  test("ticks only the fenced checkbox, and un-ticking restores the body", () => {
+    const ticked = tickStepsInBody(body, new Map([["set flag", true]]))!;
+    expect(ticked).toBe(body.replace("steps\n- [ ] Set", "steps\n- [x] Set"));
+    expect(tickStepsInBody(ticked, new Map([["set flag", false]]))).toBe(body);
+  });
+
+  test("matches a POST-MERGE step and leaves brackets in its text alone", () => {
+    const ticked = tickStepsInBody(body, new Map([["run [x] the backfill", true]]));
+    expect(ticked).toBe(body.replace("* [ ]", "* [x]"));
+  });
+
+  test("keeps CRLF line endings", () => {
+    const crlf = body.replaceAll("\n", "\r\n");
+    expect(tickStepsInBody(crlf, new Map([["set flag", true]]))).toBe(
+      crlf.replace("steps\r\n- [ ] Set", "steps\r\n- [x] Set"),
+    );
+  });
+
+  test("sets every duplicate, so un-ticking really reopens the step", () => {
+    const dup = block("- [x] same") + "\n" + block("- [x] Same");
+    const out = tickStepsInBody(dup, new Map([["same", false]]))!;
+    expect(parseManualSteps(out).map((s) => s.text)).toEqual(["same"]);
+  });
+
+  test("null when nothing changes: trailer step, unknown step, already in that state", () => {
+    expect(tickStepsInBody(body, new Map([["rotate key", true]]))).toBeNull();
+    expect(tickStepsInBody(body, new Map([["nope", true]]))).toBeNull();
+    expect(tickStepsInBody(body, new Map([["set flag", false]]))).toBeNull();
   });
 });

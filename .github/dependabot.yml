@@ -11,6 +11,8 @@ updates:
   # fix by the cooldown window. 3 days is the deliberate balance (matches the
   # `minimumReleaseAge` in each bunfig.toml); bump a package manually if a genuine
   # CVE fix can't wait.
+  #
+  # Transitive dependencies are refreshed weekly by .github/workflows/lockfile-refresh.yml.
   - package-ecosystem: "bun"
     directories:
       - "/"

@@ -175,7 +175,7 @@ export class OpenPrSnapshotService {
     const prev = this.transientSeen.get(forge.slug!);
     const seen = new Map<string, number>();
     let live = false;
-    for (const st of entry.value.statuses.values()) {
+    for (const st of [...entry.value.statuses.values(), ...(entry.value.foreign ?? [])]) {
       if (!isTransientPrStatus(st)) continue;
       const id = `${st.number}:${st.headSha}`;
       const since = prev?.get(id) ?? entry.at;
@@ -242,7 +242,10 @@ export class OpenPrSnapshotService {
       if (read) statuses.set(head, read.status);
       else statuses.delete(head);
     }
-    const value = { ...entry.value, prs, statuses };
+    const foreign = entry.value.foreign?.flatMap((st) =>
+      st.number !== number ? [st] : read ? [read.status] : [],
+    );
+    const value = { ...entry.value, prs, statuses, foreign };
     this.cache.set(slug, { ...entry, value });
     if (forge.kind === "github")
       this.readCache?.put("prs", slug, entry.contentKey, value, "", entry.at);

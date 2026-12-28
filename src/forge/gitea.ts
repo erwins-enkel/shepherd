@@ -34,8 +34,9 @@ interface GiteaPr {
   html_url: string;
   user?: { login?: string } | null;
   created_at?: string;
-  head?: { ref?: string; sha: string; repo?: { full_name?: string } | null };
-  base?: { ref?: string };
+  /** `repo_id` is -1 once the head repository is deleted. */
+  head?: { ref?: string; sha: string; repo_id?: number; repo?: { full_name?: string } | null };
+  base?: { ref?: string; repo_id?: number };
   labels?: Array<{ name?: string }>;
 }
 
@@ -50,6 +51,13 @@ const STATUS_FETCH_CONCURRENCY = 6;
 /** Cap on workflows surfaced in the Actions tab (one row per workflow, latest
  *  run). Mirrors github.ts's own MAX_WORKFLOWS — the two packages don't share it. */
 const MAX_WORKFLOWS = 10;
+
+/** Whether the PR's head branch lives outside the repo the PR targets. Compared by id, so a renamed
+ *  or transferred repo still matches itself. */
+function isForeignPr(pr: GiteaPr): boolean {
+  const head = pr.head?.repo_id;
+  return head === undefined || head !== pr.base?.repo_id;
+}
 
 /** Match (case-insensitively) Gitea's empty-diff signal on a failed pull creation. Best-effort:
  *  with no live Gitea to verify against, we match a small set of documented no-changes wordings —
@@ -341,6 +349,7 @@ export class GiteaForge implements GitForge {
         baseRefName: base,
         mergeMethod: this.mergeMethod,
         headPushable: this.headPushable(pr, def),
+        foreignHead: isForeignPr(pr) || undefined,
       } satisfies PullRequest;
     });
   }
@@ -451,10 +460,16 @@ export class GiteaForge implements GitForge {
       "GET",
       `/api/v1/repos/${this.slug}/pulls?state=all&limit=50`,
     )) as GiteaPr[];
-    const pr = (prs ?? []).find((p) => p.head?.ref === headBranch);
+    const pr = (prs ?? []).find((p) => p.head?.ref === headBranch && !isForeignPr(p));
     if (!pr)
       return { state: "none", checks: "none", deployConfigured: Boolean(this.cfg.deployWorkflow) };
     return this.toStatus(pr);
+  }
+
+  async prStatusByNumber(prNumber: number): Promise<PrStatus> {
+    return this.toStatus(
+      (await this.req("GET", `/api/v1/repos/${this.slug}/pulls/${prNumber}`)) as GiteaPr,
+    );
   }
 
   private cachedDefaultBranch?: string;

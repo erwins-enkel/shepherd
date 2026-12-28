@@ -579,6 +579,7 @@ import type {
   LinkedPr,
   MergedPr,
   MergeMethod,
+  OpenPrSnapshot,
   PrStatus,
   PullRequest,
   RepoMergeSettings,
@@ -15260,16 +15261,22 @@ function dedupeReposByForge<T extends { path: string; forge: GitForge }>(
   return [...byRepo.values()];
 }
 
+/** Every open PR's status in a snapshot, contributor PRs included. */
+function snapshotStatuses(snap: OpenPrSnapshot | null | undefined): PrStatus[] {
+  return snap ? [...snap.statuses.values(), ...(snap.foreign ?? [])] : [];
+}
+
 /** Stamp each backlog PR row with the repo's configured responsibility (#2299), so the merge
  *  confirmation can name whose turn it is without a second round-trip. Display-only: the merge
  *  endpoint re-derives the verdict itself and is the authority.
  *
  *  A repo with no `.shepherd/roles.json` returns the rows untouched — which is also the only case
- *  that avoids the `currentUser` call. Per-reviewer states ride the snapshot's PrStatus (the rows
- *  themselves carry only the newest review), so a row without one simply reports no review block. */
+ *  that avoids the `currentUser` call. Per-reviewer states ride the snapshot's PrStatus, matched by
+ *  number (the rows themselves carry only the newest review), so a row without one simply reports
+ *  no review block. */
 async function annotatePrRoles(
   prs: PullRequest[],
-  statuses: Map<string, PrStatus> | null,
+  snap: OpenPrSnapshot | null,
   repoPath: string,
   forge: GitForge,
   deps: AppDeps,
@@ -15277,13 +15284,14 @@ async function annotatePrRoles(
   const roles = (deps.readRoles ?? readRepoRoles)(repoPath);
   if (!roles.reviewer && !roles.merger) return prs;
   const me = (await forge.currentUser?.()) ?? null;
+  const byNumber = new Map(snapshotStatuses(snap).map((st) => [st.number, st]));
   return prs.map((pr) => {
     const mergeGate = mergeResponsibility(
       evaluateMergeGate({
         roles,
         me,
         latestReview: pr.latestReview,
-        reviewerStates: pr.headRefName ? statuses?.get(pr.headRefName)?.reviewerStates : undefined,
+        reviewerStates: byNumber.get(pr.number)?.reviewerStates,
       }),
     );
     return mergeGate ? { ...pr, mergeGate } : pr;
@@ -15304,7 +15312,7 @@ async function handlePrsList({ req, parts, url, deps }: Ctx): Promise<Response |
     return json({
       slug: forge.slug,
       webUrl: forge.webUrl ?? null,
-      prs: await annotatePrRoles(prs, snap?.statuses ?? null, dir, forge, deps),
+      prs: await annotatePrRoles(prs, snap, dir, forge, deps),
     });
   } catch {
     // Keep a failed fetch distinct from a successful empty listing, as in the issues path.
@@ -15487,11 +15495,11 @@ async function handleActionsRunJobs({ req, parts, url, deps }: Ctx): Promise<Res
 /** One backlog PR's live status. Number-keyed, because a backlog row carries no session branch.
  *
  *  The repo's shared open-PR snapshot answers this for free on GitHub, but it cannot always:
- *  Gitea implements no `listOpenPrSnapshot` at all, and the GitHub batch is keyed by head branch,
- *  so a fork collision drops a PR from `statuses` while its row still ships in `prs`. Both cases
- *  would otherwise leave the merge gate with no review data (failing closed on every merge) and no
- *  head to bind the confirmation to — so fall back to a direct read, which is one extra round-trip
- *  on an explicit operator action.
+ *  Gitea implements no `listOpenPrSnapshot` at all, and a snapshot can miss or predate the PR.
+ *  That would otherwise leave the merge gate with no review data (failing closed on every merge)
+ *  and no head to bind the confirmation to — so fall back to a direct read by number, which is one
+ *  extra round-trip on an explicit operator action. A forge without that read is asked by the
+ *  row's head branch, and its answer counts only when it is this PR.
  *
  *  Null only when the PR cannot be located or read at all; the gate treats that as "nothing
  *  known" and fails closed. */
@@ -15502,15 +15510,19 @@ async function manualMergePrStatus(
 ): Promise<PrStatus | null> {
   // best-effort: a missing snapshot falls back to the direct reads below
   const snap = await deps.openPrSnapshot?.get(forge).catch(() => null);
-  for (const status of snap?.statuses.values() ?? []) if (status.number === number) return status;
+  const known = snapshotStatuses(snap).find((status) => status.number === number);
+  if (known) return known;
+  const unreadable = (err: unknown): null => {
+    console.warn(`[merge] PR #${number} status read failed:`, err);
+    return null;
+  };
+  if (forge.prStatusByNumber) return await forge.prStatusByNumber(number).catch(unreadable);
   // best-effort: list failure ⇒ no head ⇒ null status ⇒ merge gate fails closed
   const rows = snap?.prs ?? (await forge.listPullRequests().catch(() => []));
   const head = rows.find((pr) => pr.number === number)?.headRefName;
   if (!head) return null;
-  return await forge.prStatus(head).catch((err: unknown) => {
-    console.warn(`[merge] PR #${number} status read failed:`, err);
-    return null;
-  });
+  const status = await forge.prStatus(head).catch(unreadable);
+  return status?.number === number ? status : null;
 }
 
 /** Resolve + validate a backlog merge request: repo, PR number, forge, and the operator's

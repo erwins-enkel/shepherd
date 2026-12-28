@@ -158,3 +158,9 @@ test("non-fork: isFork false; syncFork throws and never shells out", async () =>
   await expect(forge.syncFork()).rejects.toThrow();
   expect(calls.find((c) => c[0] === "repo" && c[1] === "sync")).toBeUndefined();
 });
+
+test("fork mode prStatus: keeps its 30-row page", async () => {
+  const { run, calls } = fakeRunner({ "pr list": JSON.stringify([prEntry(FORK_OWNER)]) });
+  await new GithubForge(UPSTREAM, {}, run, FORK).prStatus(BRANCH);
+  expect(calls[0]![calls[0]!.indexOf("--limit") + 1]).toBe("30");
+});

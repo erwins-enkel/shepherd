@@ -176,7 +176,7 @@ export class GithubReadCache {
 function encode<K extends GithubCacheKind>(kind: K, value: CacheValues[K]): string {
   if (kind === "prs") {
     const v = value as OpenPrSnapshot;
-    return JSON.stringify({ ...v, statuses: [...v.statuses] });
+    return JSON.stringify({ ...v, statuses: [...v.statuses], foreign: v.foreign ?? [] });
   }
   if (kind === "relations") {
     const v = value as IssueRelations;
@@ -305,6 +305,7 @@ const pull = shape(
     nonDefaultBase: string,
     headRefName: string,
     mergeMethod: oneOf("merge", "squash", "rebase"),
+    foreignHead: boolean,
   },
 );
 const validators: Record<GithubCacheKind, ValueCheck> = {
@@ -325,8 +326,14 @@ const validators: Record<GithubCacheKind, ValueCheck> = {
     ciStatus: nullable(oneOf("success", "failure", "pending")),
     prKinds: nullable(shape({ release: number, dependabot: number, regular: number })),
   }),
+  // `foreign` is required: a row stored before it existed may hold other repos' PRs in `statuses`.
   prs: shape(
-    { prs: array(pull), statuses: map(string, prStatus), capped: boolean },
+    {
+      prs: array(pull),
+      statuses: map(string, prStatus),
+      foreign: array(prStatus),
+      capped: boolean,
+    },
     { source: oneOf("graphql", "rest") },
   ),
   links: map(number, array(shape({ prNumber: number, author: string }))),

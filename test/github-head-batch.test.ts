@@ -255,6 +255,17 @@ describe("GithubForge.prStatusMany", () => {
     });
   });
 
+  test("a head whose newest PR is from another repository is left for prStatus", async () => {
+    const calls: string[][] = [];
+    const foreign = { ...GRAPHQL_NODE, isCrossRepository: true };
+    const forge = new GithubForge("o/r", {}, batchRunner({ "o/r": { topic: foreign } }, calls));
+    const many = await forge.prStatusMany(["topic", "other"]);
+    expect([...many.keys()]).toEqual(["other"]);
+    const query = calls[0]!.find((a) => a.startsWith("query="))!;
+    expect(query).toContain("isCrossRepository");
+    expect(query).toContain("first:1,orderBy");
+  });
+
   test("coalesces forges in one macrotask; chunks at 20 heads", async () => {
     const calls: string[][] = [];
     const run = batchRunner({ "o/a": {}, "o/b": {} }, calls);

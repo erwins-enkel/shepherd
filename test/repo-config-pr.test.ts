@@ -9,6 +9,7 @@ import {
   withRepoConfigLock,
 } from "../src/repo-config-file";
 import { saveRepoConfigRules, REPO_CONFIG_PR_BRANCH } from "../src/repo-config-pr";
+import { foreignPrForge } from "./helpers/foreign-pr-forge";
 import { REVIEW_FEEDBACK_PRESET_BOTS } from "../src/review-feedback-core";
 
 const repos: ReturnType<typeof configRepo>[] = [];
@@ -85,6 +86,18 @@ test("protected default creates one config-only PR; second clone edits reuse it 
   await save(r, r.a, forge, { planGateEnabled: true });
   expect(opened).toHaveLength(1);
   expect(git(r.origin, "rev-parse", REPO_CONFIG_PR_BRANCH)).toBe(tip);
+});
+
+test("a PR from another repository on the same branch name does not stand in for the rules PR", async () => {
+  const { r } = fixture();
+  const { forge, created } = foreignPrForge(REPO_CONFIG_PR_BRANCH);
+  expect(await save(r, r.b, forge, { criticAllPrs: true })).toMatchObject({
+    kind: "pr",
+    pending: { number: 41, url: "https://host/pr/41" },
+  });
+  expect(created()).toBe(1);
+  await save(r, r.b, forge, { planGateEnabled: true });
+  expect(created()).toBe(1);
 });
 
 test("a stale writer cannot replace another machine's proposal", async () => {

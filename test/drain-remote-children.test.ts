@@ -147,6 +147,8 @@ function makeHarness(opts: {
   prBase?: Record<number, string>;
   /** The repo's open PRs, as the open-PR snapshot reads them (absent: no snapshot). */
   openPrs?: () => PrStatus[];
+  /** Open PRs from other repositories in that snapshot. */
+  foreignPrs?: PrStatus[];
   merge?: GitForge["merge"];
   critic?: boolean;
   blockedBy?: Record<number, number[]>;
@@ -313,6 +315,7 @@ function makeHarness(opts: {
         get: async () => ({
           prs: [],
           statuses: new Map(opts.openPrs!().map((pr) => [`head-${pr.number}`, pr])),
+          foreign: opts.foreignPrs ?? [],
           capped: false,
         }),
       },
@@ -861,6 +864,29 @@ describe("an integration epic lands a child it sent to another machine (#3957)",
     } finally {
       warn.mockRestore();
     }
+  });
+
+  test("a PR from another repository is neither merged nor in the way of the child's own PR", async () => {
+    const foreign = openPr({ number: PR + 1, headSha: "foreign-head" });
+    const linked = (...prs: number[]) => ({
+      [CHILD]: prs.map((number) => ({ number, url: "u", state: "open" as const })),
+    });
+    const alone = remote({
+      mirror: "missing",
+      issuePrs: linked(PR + 1),
+      pr: () => [],
+      extra: { foreignPrs: [foreign] },
+    });
+    await alone.h.drain.tick();
+    expect(alone.merges).toEqual([]);
+
+    const both = remote({
+      mirror: "missing",
+      issuePrs: linked(PR + 1, PR),
+      extra: { foreignPrs: [foreign] },
+    });
+    await both.h.drain.tick();
+    expect(both.merges.map((m) => m.pr)).toEqual([PR]);
   });
 
   test("without the mirror, the PR a reference read found stays known until the next read", async () => {

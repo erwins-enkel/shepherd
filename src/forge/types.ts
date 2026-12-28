@@ -292,6 +292,10 @@ export interface PullRequest {
    *  branch. Absent when the forge can't tell this time (no head repo or default branch in the
    *  payload). Up Next offers its push-only fix only on true and locks it while absent. */
   headPushable?: boolean;
+  /** True when the head branch lives in another repository (a contributor's fork, or one deleted
+   *  since), so its name says nothing about this repo's branches. Absent for the repo's own PRs
+   *  and, on GitHub, always in fork mode. */
+  foreignHead?: boolean;
   /** True when a GitHub Actions workflow run on this PR's head is awaiting manual
    *  approval to run (`conclusion=action_required` — the fork/outside-contributor &
    *  Actions-bot flavor; deployment-environment `waiting` gates are NOT detected).
@@ -772,8 +776,12 @@ export interface PostReviewInput {
 export interface OpenPrSnapshot {
   /** Backlog PRs-tab rows (newest-first, as listPullRequests returns today). */
   prs: PullRequest[];
-  /** pr-poller batch keyed by headRefName, as listOpenPrStatuses returns today. */
+  /** pr-poller batch keyed by headRefName, as listOpenPrStatuses returns today. Outside fork mode
+   *  it holds only PRs whose head is in the repo itself; the others are in {@link foreign}. */
   statuses: Map<string, PrStatus>;
+  /** Statuses of the open PRs whose head is in another repository, for readers that key on the PR
+   *  number. Absent on test doubles. */
+  foreign?: PrStatus[];
   /** True when ≥200 open PRs were returned (tail truncated by the --limit 200 cap). */
   capped: boolean;
   /** Transport used to produce this snapshot; absent on older/test doubles. */
@@ -923,7 +931,13 @@ export interface GitForge {
     reason: ForgeAlertDismissReason,
     comment: string,
   ): Promise<ForgeAlertDismissal>;
+  /** The newest PR whose head is `headBranch` in this repo itself (in fork mode: in our fork). A
+   *  PR from another repository with the same branch name is never returned; read that one with
+   *  {@link prStatusByNumber}. */
   prStatus(headBranch: string): Promise<PrStatus>;
+  /** One PR's live status by number, wherever its head lives. Rejects when it can't be read.
+   *  Optional: GitHub and Gitea implement it. */
+  prStatusByNumber?(prNumber: number): Promise<PrStatus>;
   prResearchReportCandidates?(
     headBranch: string,
     knownNumbers: readonly number[],
@@ -1148,9 +1162,8 @@ export interface GitForge {
   /** Open PRs for this repo as full poll-grade PrStatus objects keyed by head
    *  branch name, fetched in ONE `gh pr list --state open` call — the per-repo
    *  batch the PrPoller matches sessions against locally (collapsing N× per-branch
-   *  prStatus to O(repos)). On a headRefName collision the implementation may
-   *  deterministically prefer the repo-owned PR, but it does NOT filter by owner —
-   *  every open PR is returned. Optional: forges without it (Gitea/Local), and
+   *  prStatus to O(repos)). Like {@link prStatus} it leaves out PRs from other
+   *  repositories. Optional: forges without it (Gitea/Local), and
    *  fork-mode repos (which the poller routes around → per-session), fall back to
    *  per-session prStatus. */
   listOpenPrStatuses?(): Promise<Map<string, PrStatus>>;

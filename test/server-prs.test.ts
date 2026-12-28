@@ -681,6 +681,64 @@ test("POST /api/prs/merge reads a PR the head-keyed snapshot batch deduped away"
   expect(merged).toBe(true);
 });
 
+test("POST /api/prs/merge merges a contributor's PR on its own review data", async () => {
+  const snapshot = (foreign: PrStatus[]) => ({
+    prs: [{ ...PR, headRefName: "feat/x", foreignHead: true }],
+    statuses: new Map([["feat/x", { ...GATED_STATUS, number: 5, headSha: "own" }]]),
+    foreign,
+    capped: false,
+  });
+  const merge = async (foreign: PrStatus[], over: Partial<GitForge>, confirm?: object) => {
+    const merged: number[] = [];
+    const forge = fakeForge({
+      currentUser: async () => "patrick",
+      merge: async (n) => void merged.push(n),
+      ...over,
+    });
+    const deps = makeDeps(() => forge);
+    deps.readRoles = () => ({ reviewer: null, merger: "scoop" });
+    deps.openPrSnapshot = { get: async () => snapshot(foreign) };
+    const res = await makeApp(deps).fetch(mergeReq({ repo: repoDir, number: 12, confirm }));
+    return { status: res.status, merged, headSha: (await res.json()).headSha };
+  };
+  const unread = async (): Promise<PrStatus> => {
+    throw new Error("must not be read");
+  };
+  const ok = { status: 200, merged: [12], headSha: undefined };
+  const byNumber = async (n: number) => ({ ...GATED_STATUS, number: n });
+  expect(
+    await merge([GATED_STATUS], { prStatus: unread, prStatusByNumber: unread }, CONFIRM),
+  ).toEqual(ok);
+  expect(await merge([], { prStatus: unread, prStatusByNumber: byNumber }, CONFIRM)).toEqual(ok);
+  // Asked by branch, the host answers with the own PR of that name. Its data is not used: the
+  // status is unknown, so the merge needs a confirmation.
+  const other = async () => ({ ...GATED_STATUS, number: 5, headSha: "own" });
+  expect(await merge([], { prStatus: other })).toEqual({ status: 409, merged: [], headSha: null });
+});
+
+test("GET /api/prs reports a contributor PR's review block from its own status", async () => {
+  const forge = fakeForge({ currentUser: async () => "patrick" });
+  const deps = makeDeps(() => forge);
+  deps.readRoles = () => ({ reviewer: "scoop", merger: null });
+  const reviewed = (number: number, state: "approved" | "changes_requested"): PrStatus => ({
+    ...GATED_STATUS,
+    number,
+    reviewerStates: { scoop: { state, latestAt: 1 } },
+  });
+  deps.openPrSnapshot = {
+    get: async () => ({
+      prs: [{ ...PR, number: 12, headRefName: "feat/x", foreignHead: true }],
+      statuses: new Map([["feat/x", reviewed(5, "approved")]]),
+      foreign: [reviewed(12, "changes_requested")],
+      capped: false,
+    }),
+  };
+  const res = await makeApp(deps).fetch(
+    new Request(`http://localhost/api/prs?repo=${encodeURIComponent(repoDir)}`),
+  );
+  expect((await res.json()).prs[0].mergeGate.reviewBlockBy).toBe("scoop");
+});
+
 test("POST /api/prs/merge leaves an unconfigured repo ungated", async () => {
   let called = false;
   const app = makeApp(

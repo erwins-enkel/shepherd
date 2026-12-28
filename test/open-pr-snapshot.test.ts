@@ -1047,6 +1047,42 @@ test("patchPr: replaces the PR's row and status in place, keeps fetch time, noti
   expect(forge.calls).toBe(1);
 });
 
+test("patchPr and a restart keep PRs from other repositories apart", async () => {
+  const store = new SessionStore(":memory:");
+  const svc = new OpenPrSnapshotService(() => 0, 6, new GithubReadCache(store, { now: () => 0 }));
+  const own = makeForge();
+  const row = (await own.listOpenPrSnapshot!()).prs[0]!;
+  const contributed = { ...row, number: 2, foreignHead: true };
+  const status: PrStatus = { state: "open", number: 2, checks: "none", deployConfigured: false };
+  const forge = {
+    ...own,
+    listOpenPrSnapshot: async () => ({
+      prs: [contributed],
+      statuses: new Map(),
+      foreign: [status],
+      capped: false,
+    }),
+  } as typeof own;
+  await svc.get(forge);
+  const green: PrStatus = { ...status, checks: "success" };
+  svc.patchPr(forge, 2, { pr: contributed, status: green });
+  const reloaded = new GithubReadCache(store).get("prs", "org/repo")!.value;
+  for (const snap of [svc.peek(forge)!, reloaded]) {
+    expect(snap.foreign).toEqual([green]);
+    expect(snap.statuses.size).toBe(0);
+    expect(snap.prs[0]!.foreignHead).toBe(true);
+  }
+  svc.patchPr(forge, 2, null);
+  expect(svc.peek(forge)!.foreign).toEqual([]);
+
+  // A row stored before `foreign` existed is dropped, not served.
+  const stored = store.listGithubReadCache().find((r) => r.kind === "prs")!;
+  const old = JSON.parse(stored.dataJson);
+  delete old.foreign;
+  store.putGithubReadCache({ ...stored, dataJson: JSON.stringify(old) });
+  expect(new GithubReadCache(store).get("prs", "org/repo")).toBeNull();
+});
+
 test("patchPr: a null read drops the PR; no snapshot or another PR is a no-op", async () => {
   const svc = new OpenPrSnapshotService(() => 0);
   const forge = makeForge();

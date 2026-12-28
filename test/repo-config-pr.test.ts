@@ -186,7 +186,8 @@ test("a rules PR gets auto-merge armed; no outcome of that fails the save", asyn
     armed.push(args);
   };
   expect(await save(r, r.b, forge, { criticAllPrs: true })).toMatchObject({ autoMerge: "enabled" });
-  expect(armed).toEqual([[41, "squash"]]);
+  // Pinned to the pushed commit: a fork PR sharing the branch name is refused by the host.
+  expect(armed).toEqual([[41, "squash", git(r.origin, "rev-parse", REPO_CONFIG_PR_BRANCH)]]);
   forge.repoMergeSettings = async () => ({ ...settings, autoMergeAllowed: false });
   expect(await save(r, r.b, forge, { planGateEnabled: true })).toMatchObject({
     autoMerge: "disallowed",

@@ -196,7 +196,12 @@ export async function saveRepoConfigRules(
     return { kind: "pushed" };
   const pr = await publishProposal(forge, context.branch, proposalBody(before, delta));
   const proposed = pending(pr, delta);
-  const autoMerge = await armAutoMerge(forge, proposed.number, await readMergeSettings(forge));
+  const autoMerge = await armAutoMerge(
+    forge,
+    proposed.number,
+    built.commit,
+    await readMergeSettings(forge),
+  );
   return { kind: "pr", pending: proposed, autoMerge };
 }
 

@@ -193,7 +193,8 @@ machine's change. Retrying an identical pending proposal adds no commit. Fork re
 do not use this fallback.
 
 On GitHub, Shepherd arms auto-merge on the rules PR, so it lands once its required checks and
-reviews pass. The pending notice in the web settings says when the repository does not allow
+reviews pass. Arming is tied to the commit Shepherd pushed, so another PR with the same branch
+name is refused. The pending notice in the web settings says when the repository does not allow
 auto-merge or arming it failed: then merge the PR yourself. `pendingRepoConfigAutoMerge` carries
 that state; it is absent after a server restart and for a PR opened by another machine.
 

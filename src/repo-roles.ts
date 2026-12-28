@@ -500,16 +500,18 @@ async function refreshCommittedRoles(repoPath: string, forge: GitForge): Promise
 }
 
 /** Arm host auto-merge on a PR Shepherd opened for a protected default branch: this file's roles PR
- *  and the rules PR (repo-config-pr.ts). Never throws; the outcome says why it is not armed. */
+ *  and the rules PR (repo-config-pr.ts). `headSha` is the commit Shepherd pushed; any other head
+ *  (a fork PR with the same branch name) is refused. Never throws; the outcome says why it is not armed. */
 export async function armAutoMerge(
   forge: GitForge,
   prNumber: number,
+  headSha: string,
   settings: RepoMergeSettings | null,
 ): Promise<RolesAutoMerge> {
   if (!forge.enableAutoMerge) return "unsupported";
   if (settings?.autoMergeAllowed === false) return "disallowed";
   try {
-    await forge.enableAutoMerge(prNumber, forge.mergeMethod);
+    await forge.enableAutoMerge(prNumber, forge.mergeMethod, headSha);
     return "enabled";
   } catch (err) {
     console.warn(`[auto-merge] could not arm PR #${prNumber}:`, err);
@@ -570,7 +572,7 @@ export async function saveRepoRoles(
     });
   }
   if (!pr.number) throw new Error("roles PR could not be resolved after opening it");
-  const autoMerge = await armAutoMerge(forge, pr.number, o.settings);
+  const autoMerge = await armAutoMerge(forge, pr.number, write.commit, o.settings);
   return { kind: "pr", pending: { number: pr.number, url: pr.url ?? null, roles, autoMerge } };
 }
 
@@ -586,8 +588,12 @@ export async function enableRolesAutoMerge(
     readPendingRoles(repoPath, forge),
   ]);
   if (!pending) return { settings, pending };
+  const headSha = await gitAsync(repoPath, ["rev-parse", "--verify", ROLES_PR_MARKER]);
   return {
     settings,
-    pending: { ...pending, autoMerge: await armAutoMerge(forge, pending.number, settings) },
+    pending: {
+      ...pending,
+      autoMerge: await armAutoMerge(forge, pending.number, headSha.trim(), settings),
+    },
   };
 }

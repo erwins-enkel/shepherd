@@ -458,6 +458,8 @@ function remoteWithClone(parent = tmpdir()): { remote: string; clone: string } {
   return { remote, clone };
 }
 
+const remoteSha = (remote: string, ref: string) =>
+  execFileSync("git", ["-C", remote, "rev-parse", ref], { encoding: "utf8" }).trim();
 const remoteRoles = (remote: string, ref = "main") =>
   parseRoles(
     execFileSync("git", ["-C", remote, "show", `${ref}:.shepherd/roles.json`], {
@@ -510,7 +512,7 @@ const SETTINGS_ON = { requiresPr: true, autoMergeAllowed: true, canAdminister: t
 function fakeRolesForge(over: Record<string, unknown> = {}) {
   const calls = {
     openPr: [] as OpenPrInput[],
-    autoMerge: [] as [number, string][],
+    autoMerge: [] as [number, string, string][],
     closed: [] as number[],
     prStatus: 0,
   };
@@ -528,8 +530,8 @@ function fakeRolesForge(over: Record<string, unknown> = {}) {
       pr = { state: "open", number: 41, url: "https://host/pr/41", checks: "pending" } as PrStatus;
       return pr;
     },
-    enableAutoMerge: async (n: number, method: string) => {
-      calls.autoMerge.push([n, method]);
+    enableAutoMerge: async (n: number, method: string, headSha: string) => {
+      calls.autoMerge.push([n, method, headSha]);
     },
     closePr: async (n: number) => {
       calls.closed.push(n);
@@ -569,7 +571,7 @@ test("saveRepoRoles routes a refused default branch through one PR with auto-mer
     base: "main",
     title: "chore(shepherd): set repo roles",
   });
-  expect(calls.autoMerge).toEqual([[41, "squash"]]);
+  expect(calls.autoMerge).toEqual([[41, "squash", remoteSha(remote, ROLES_PR_BRANCH)]]);
 });
 
 test("saveRepoRoles reports auto-merge as disallowed instead of trying it where the repo forbids it", async () => {
@@ -768,7 +770,7 @@ test("POST /api/repo-roles/auto-merge turns the setting on and arms the open rol
   const body = await res.json();
   expect(body.mergeSettings.autoMergeAllowed).toBe(true);
   expect(body.pending).toMatchObject({ number: 41, autoMerge: "enabled" });
-  expect(calls.autoMerge).toEqual([[41, "squash"]]);
+  expect(calls.autoMerge).toEqual([[41, "squash", remoteSha(remote, ROLES_PR_BRANCH)]]);
 });
 
 test("POST /api/repo-roles/auto-merge: a host that ignores the write reports it still off", async () => {

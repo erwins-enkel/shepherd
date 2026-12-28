@@ -3648,7 +3648,7 @@ export class GithubForge implements GitForge {
     };
   }
 
-  async enableAutoMerge(prNumber: number, method: MergeMethod): Promise<void> {
+  async enableAutoMerge(prNumber: number, method: MergeMethod, headSha: string): Promise<void> {
     await this.run([
       "pr",
       "merge",
@@ -3657,6 +3657,8 @@ export class GithubForge implements GitForge {
       this.slug,
       "--auto",
       `--${method}`,
+      "--match-head-commit",
+      headSha,
     ]).finally(() => this.invalidatePrs());
   }
 

@@ -78,6 +78,7 @@ jobs:
     # Skip release-please's generated PR, mirroring ci.yml's jobs.
     if: ${{ !(startsWith(github.head_ref, 'release-please--') && (github.event.pull_request.user.login == 'shepherd-release-please[bot]' || github.event.pull_request.user.login == 'github-actions[bot]')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -156,7 +157,7 @@ jobs:
             exit 0
           fi
 
-          flags=""
+          flags=()
           if [ "$EVENT" = "schedule" ]; then
             # The scheduled leg is the MEASUREMENT — it must be able to finish, and with the default
             # $5 ceiling it never could: measured per-trial costs put a full critic set near $14,
@@ -168,7 +169,7 @@ jobs:
             # still stops. MEASURED 2026-09-09: $2.25 plan-gate + $5.35 critic over the gating sets;
             # the full sets this leg runs are ~$8.30 a run, so ~$17 a month at this cadence. Depth
             # and cadence are the levers if that needs to come down further.
-            flags="$flags --trials 3 --max-spend 15"
+            flags+=(--trials 3 --max-spend 15)
           fi
           if [ "$EVENT" = "pull_request" ]; then
             # The PR leg is a SMOKE gate, not the measurement. It answers "does this prompt still
@@ -189,15 +190,15 @@ jobs:
             # gating set is therefore ~$3.00 / ~$0.90 / ~$0.02. $6 clears the largest with room
             # while still stopping a genuine runaway (a prompt that burns its full turn budget on
             # every fixture costs several times that).
-            flags="$flags --gating-only --smoke --trials 1 --max-spend 6"
+            flags+=(--gating-only --smoke --trials 1 --max-spend 6)
           elif [ "${GATING_ONLY:-false}" = "true" ]; then
-            flags="$flags --gating-only"
+            flags+=(--gating-only)
           fi
           if [ -n "${TRIALS:-}" ]; then
             # Digits only — another caller-controlled dispatch input reaching a command line.
             case "$TRIALS" in
               '' | *[!0-9]*) echo "::error title=Bad trials input::'$TRIALS' is not a positive integer."; exit 1 ;;
-              *) flags="$flags --trials $TRIALS" ;;
+              *) flags+=(--trials "$TRIALS") ;;
             esac
           fi
 
@@ -219,13 +220,13 @@ jobs:
             # Ids are [a-z0-9-]; validate before it reaches a command line (caller-controlled input).
             case "$FILTER" in
               *[!a-zA-Z0-9-]*) echo "::error title=Bad filter::'$FILTER' must be [A-Za-z0-9-]."; exit 1 ;;
-              *) flags="$flags --filter $FILTER" ;;
+              *) flags+=(--filter "$FILTER") ;;
             esac
           fi
           if [ -n "${MAX_SPEND:-}" ]; then
             case "$MAX_SPEND" in
               '' | *[!0-9.]*) echo "::error title=Bad max_spend::'$MAX_SPEND' is not a number."; exit 1 ;;
-              *) flags="$flags --max-spend $MAX_SPEND" ;;
+              *) flags+=(--max-spend "$MAX_SPEND") ;;
             esac
           fi
 
@@ -241,7 +242,7 @@ jobs:
             # kills the shell before the next line, and the job fails on the very code that is
             # supposed to mean "green with a warning". A command on the left of `||` is exempt.
             code=0
-            bun run "eval:$name" $flags --json || code=$?
+            bun run "eval:$name" "${flags[@]}" --json || code=$?
             echo "::endgroup::"
             case $code in
               0) ;;

@@ -49,6 +49,7 @@ jobs:
     name: Changed since the last upload?
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read

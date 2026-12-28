@@ -30,16 +30,18 @@ concurrency:
   group: issue-triage-${{ github.event.issue.number || github.event.inputs.issue_number }}
   cancel-in-progress: false
 
-# Least privilege. `issues: write` covers reading current labels (idempotency
-# pre-check) and applying labels/comments via the fallback token; the branded
-# App installation token (when configured) carries its own down-scoped grant.
-permissions:
-  contents: read
-  issues: write
+permissions: {}
 
 jobs:
   triage:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Least privilege. `issues: write` covers reading current labels (idempotency
+    # pre-check) and applying labels/comments via the fallback token; the branded
+    # App installation token (when configured) carries its own down-scoped grant.
+    permissions:
+      contents: read
+      issues: write
     # Skip maintainers on the real path — only triage non-maintainer authors.
     # A manual dispatch bypasses this gate (it is forced dry-run, so it can't post).
     if: >-

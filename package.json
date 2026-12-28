@@ -31,6 +31,7 @@
     "check:announcement-versions": "node scripts/check-announcement-versions.mjs",
     "check:model-mirror": "node scripts/check-model-mirror.mjs",
     "check:fallow-pin": "node scripts/check-fallow-pin.mjs",
+    "check:workflows": "bun scripts/check-workflows.ts",
     "check:bun-version": "bun scripts/check-bun-version.ts",
     "check:env-schema": "VARLOCK_TELEMETRY_DISABLED=1 varlock audit src scripts deploy",
     "check:env-schema-docs": "node scripts/check-env-schema-docs.mjs",

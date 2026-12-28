@@ -8,7 +8,8 @@
 #
 # Success: one stdout line. Failure: exit 1, stderr ends with the failing step's name and
 # the tail of its output. Offline and worktree-only (no fallow download, no git fetch), so
-# it runs inside a standard-tier membrane.
+# it runs inside a standard-tier membrane. Exception: the first run that lints `.github/`
+# downloads the pinned arbitre into node_modules/.cache.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"

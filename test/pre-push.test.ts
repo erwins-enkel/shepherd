@@ -100,7 +100,7 @@ const laneCases: [boolean, string[], boolean, number][] = [
 
 test("plannedLaneCount: equals the local check lanes for every inclusion case", () => {
   for (const [delta, changed, codeChecks, count] of laneCases) {
-    const lanes = buildLanes("/repo", { delta, changed, codeChecks });
+    const lanes = buildLanes("/repo", { delta, changed, allChanged: changed, codeChecks });
     expect(plannedLaneCount(delta, changed, codeChecks)).toBe(count);
     expect(lanes).toHaveLength(count);
   }
@@ -108,7 +108,7 @@ test("plannedLaneCount: equals the local check lanes for every inclusion case", 
 
 test("buildLanes: never launches suites, browser installation or the full CLI gate", () => {
   for (const [delta, changed, codeChecks] of laneCases) {
-    const lanes = buildLanes("/repo", { delta, changed, codeChecks });
+    const lanes = buildLanes("/repo", { delta, changed, allChanged: changed, codeChecks });
     expect(lanes.map((lane) => lane.name)).not.toContain("root-tests");
     expect(lanes.map((lane) => lane.name)).not.toContain("cli");
     for (const step of lanes.flatMap((lane) => lane.steps)) {
@@ -125,6 +125,7 @@ test("buildLanes: docs-only keeps docs-reading gates and skips code checks", () 
   const lanes = buildLanes("/repo", {
     delta: true,
     changed: ["docs/research/x.md"],
+    allChanged: ["docs/research/x.md"],
     codeChecks: false,
   });
   expect(lanes.map((l) => l.name)).toEqual(["gates", "prettier"]);
@@ -135,6 +136,7 @@ test("buildLanes: code changes keep type checks, i18n checks and builds", () => 
   const lanes = buildLanes("/repo", {
     delta: true,
     changed: ["src/server.ts"],
+    allChanged: ["src/server.ts"],
     codeChecks: true,
   });
   expect(lanes.map((l) => l.name)).toEqual(["gates", "prettier", "eslint", "tsc", "ui", "ext"]);
@@ -146,6 +148,20 @@ test("buildLanes: code changes keep type checks, i18n checks and builds", () => 
       "build",
     ]);
   }
+});
+
+test("buildLanes: lints workflows for a .github/ delta, deletions included, and whole-repo", () => {
+  const hasStep = (delta: boolean, allChanged: string[] | null, changed: string[] = []) =>
+    buildLanes("/repo", { delta, changed, allChanged, codeChecks: true })
+      .find((l) => l.name === "gates")!
+      .steps.some((s) => s.label === "workflows");
+  expect(hasStep(true, [".github/workflows/ci.yml"], [".github/workflows/ci.yml"])).toBe(true);
+  // A deleted file is in `allChanged` only: it can leave a dangling `uses:` or a stale ignore.
+  expect(hasStep(true, [".github/workflows/gone.yml"])).toBe(true);
+  expect(hasStep(true, ["scripts/check-workflows.ts"])).toBe(true);
+  expect(hasStep(true, null)).toBe(true);
+  expect(hasStep(false, null)).toBe(true);
+  expect(hasStep(true, ["src/server.ts"], ["src/server.ts"])).toBe(false);
 });
 
 // ── Check mode (scripts/check.sh) ────────────────────────────────────────────
@@ -180,6 +196,7 @@ test("buildLanes: codeLanes selects code lanes individually", () => {
   const lanes = buildLanes("/repo", {
     delta: true,
     changed: ["ui/src/a.ts"],
+    allChanged: ["ui/src/a.ts"],
     codeChecks: true,
     codeLanes: { tsc: false, ui: true, ext: false },
   });

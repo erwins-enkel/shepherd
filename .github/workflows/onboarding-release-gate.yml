@@ -24,12 +24,18 @@ permissions:
   contents: read
   statuses: read
 
+# Cancel superseded runs of the same PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   onboarding-release-gate:
     # Gate the release-please PR; also allow manual dispatch for on-demand testing.
     # Every other PR is unaffected.
     if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # The Actions GITHUB_TOKEN cannot read this repo's issues even with
       # `issues: read` granted — every call 403s "Resource not accessible by

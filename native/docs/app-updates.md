@@ -35,7 +35,7 @@ SPARKLE_PRIVATE_KEY < /secure/path/key`. Do not commit it or paste it in logs. K
    signing request (CSR), then the certificate and matching private key were exported as the
    password-protected PKCS#12. Keep the originals in secure storage; renew **before September
    2031** and replace the PKCS#12 secrets. Keep the Sparkle key unchanged during renewal.
-   The reusable release workflow receives secrets through `secrets: inherit`.
+   The reusable release workflow receives secrets through an explicit `secrets:` list; add a new secret there and under its `workflow_call.secrets`.
 
 6. Merge the updater and workflow before publishing a release tag containing them.
    The release-please workflow calls `Publish macOS update` after creating a release;

@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded runs of the same PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   branch-hygiene:
     name: branch hygiene
@@ -30,6 +35,7 @@ jobs:
     if: ${{ !(startsWith(github.head_ref, 'release-please--') && (github.event.pull_request.user.login == 'shepherd-release-please[bot]' || github.event.pull_request.user.login == 'github-actions[bot]')) }}
     # Pinned to GitHub-hosted — public repo, no CI_RUNNER toggle (see ci.yml).
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Scope the range-based checks (branch-hygiene, feature-catalog, announcement-
     # versions — all honour $BASE_REF, default origin/main) to the PR's ACTUAL base.
     # For a PR targeting main this is origin/main (unchanged). For an epic-child PR
@@ -69,6 +75,7 @@ jobs:
     # Fix = a PR on main renaming them to the release version; release-please regenerates.
     if: ${{ startsWith(github.head_ref, 'release-please--') && (github.event.pull_request.user.login == 'shepherd-release-please[bot]' || github.event.pull_request.user.login == 'github-actions[bot]') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       BASE_REF: origin/${{ github.base_ref }}
     steps:

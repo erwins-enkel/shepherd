@@ -539,6 +539,50 @@ test("manual_steps gate: otherwise-ready PR with an un-acked step → emitStatus
   expect(held?.[0]?.detail).toBe("TASK-01");
 });
 
+test("the PR body is re-read before the merge: a late blocking step or a failed read holds it", async () => {
+  const lateStep = [{ id: "ms1", text: "flip the flag", postMerge: false }];
+  for (const [read, merges] of [
+    [lateStep, 0],
+    ["failed", 0],
+    ["unsupported", 1],
+    [[], 1],
+  ] as const) {
+    const merge = mock(async () => {});
+    const session = baseSession({});
+    const svc = new AutoMergeService(
+      deps({
+        store: {
+          get: () => session as any,
+          list: () => [session as any],
+          getRepoConfig: () =>
+            ({ autoMergeEnabled: true, criticEnabled: false, autopilotEnabled: true }) as any,
+          getReview: () => null,
+          setAutoMergeState: mock(() => {}),
+          setAutopilotState: mock(() => {}),
+          isEpicIntegratedChild: () => false,
+          getEpicRun: () => null,
+          getEpicIntegrationBranch: () => null,
+          recordEpicIntegrated: mock(() => {}),
+        } as any,
+        resolveForge: () =>
+          ({
+            kind: "github",
+            mergeMethod: "squash",
+            merge,
+            closeIssue: mock(async () => {}),
+          }) as any,
+        refreshManualSteps: async () => {
+          if (typeof read !== "string") (session as any).manualSteps = read;
+          return read as any;
+        },
+      }),
+    );
+    await svc.pump("/r");
+    expect(merge.mock.calls.length).toBe(merges);
+    expect((svc as any).mergeFail.size).toBe(0);
+  }
+});
+
 // ── rebase counter reset on progress ──────────────────────────────────────────
 
 test("reset-on-progress: behind=false + mergeable=true → rebaseCount reset to 0 then merged", async () => {

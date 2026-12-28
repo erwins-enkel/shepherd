@@ -12,9 +12,11 @@ import {
 import type { ReviewVerdict, Session, SessionArchiveReason } from "./types";
 import type { WorktreeMgr } from "./worktree";
 import type { PrCache } from "./pr-poller";
+import type { ManualStepsRefresh } from "./manual-steps-refresh";
 import {
   CHECKS_ABSENT_MS,
   computeMerge,
+  hasBlockingManualSteps,
   mergeWaitReason,
   type MergeDecision,
   type MergeHoldReason,
@@ -150,6 +152,9 @@ export interface AutoMergeDeps {
     prNumber: number;
     headSha: string | null;
   }) => void;
+  /** Re-read the PR body's manual steps right before merging: a step added after the last poll must
+   *  still hold the PR. */
+  refreshManualSteps?: (s: Session, prNumber: number) => Promise<ManualStepsRefresh>;
   /** #3133: freeze the merged session's manual steps into the Owed lens — a train merge emits
    *  no session:git merged event, so the poller-driven materialization never fires for it. */
   materializeManualSteps?: (s: Session, prNumber: number, prTitle: string) => void;
@@ -856,6 +861,18 @@ export class AutoMergeService {
     return false;
   }
 
+  /** False when the live PR body holds the merge: a blocking step the last poll had not seen (the
+   *  next pump reports it as `manual_steps`), or a body that could not be read. */
+  private async manualStepsStillClear(s: Session, prNumber: number): Promise<boolean> {
+    const read = await this.deps.refreshManualSteps?.(s, prNumber);
+    if (read === "failed") {
+      console.warn(`[automerge] pr#${prNumber} manual steps unreadable; retrying later`);
+      return false;
+    }
+    const fresh = this.deps.store.get(s.id);
+    return fresh != null && !hasBlockingManualSteps(fresh);
+  }
+
   /** Land a ready PR. Returns true on success (session settled), "enqueued" when a merge queue
    *  took it (#3223), false on a fail-closed error. */
   private async doMerge(
@@ -876,6 +893,7 @@ export class AutoMergeService {
       return false; // no hold: the next pump re-reads
     }
     if (stacked === null) return false;
+    if (!(await this.manualStepsStillClear(s, prNumber))) return false;
     this.emitStatus(this.status(repoPath, true, "merging", s.desig, s.id));
     try {
       // `allowStacked` ONLY for the confirmed bottom-most unmerged layer of an incremental epic's

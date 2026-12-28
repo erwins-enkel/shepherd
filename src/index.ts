@@ -137,7 +137,7 @@ import { resolveDefaultBranch } from "./pull";
 import { PluginRegistry } from "./plugins/loader";
 import { makeProductionForgeResolver } from "./forge/resolve";
 import { EmptyDiffError, type GitState } from "./forge/types";
-import { parseManualSteps } from "./manual-steps";
+import { refreshManualSteps, type ManualStepsRefreshDeps } from "./manual-steps-refresh";
 import { annotateHandoff } from "./repo-roles";
 import { AccountUsageIndex, SessionUsageRollup } from "./usage";
 import { UsageLimitsService } from "./usage-limits";
@@ -2374,35 +2374,27 @@ events.subscribe((event, data) => {
   buildQueueReminder.markRan(id);
 });
 
-// Manual operator steps (#1059): when a session's PR body is (re)fetched, parse any
-// shepherd:manual-steps carrier + `Manual-Step:` trailers and persist them on the session, so the
-// backlog chip + Done recap surface them. Throttled on head SHA so we don't re-`gh pr view` on
-// every CI/review transition (`session:git` fires on each one) — mirrors drain.ts's
-// ≤1/child/~60s prReviewMeta throttle. In-memory marker → at most one re-fetch per session after
-// a restart. Persist + push only when the parsed steps differ from what's stored.
-const manualStepsHeadSeen = new Map<string, string>();
-const detectAndPersistManualSteps = async (id: string, prNumber: number): Promise<void> => {
-  const s = store.get(id);
-  if (!s) return;
-  const forge = resolveForge(s.repoPath);
-  if (!forge?.prReviewMeta) return; // no forge / host without a PR-body API (e.g. Gitea) — skip
-  try {
-    const meta = await forge.prReviewMeta(prNumber);
-    if (!meta) return;
-    const steps = parseManualSteps(meta.body);
-    if (JSON.stringify(steps) === JSON.stringify(s.manualSteps)) return;
-    store.setSessionManualSteps(id, steps);
-    events.emit("session:manual-steps", { id, manualSteps: steps });
-  } catch (err) {
-    console.warn(`[manual-steps] detection for ${id} pr#${prNumber} failed:`, err);
-  }
+// Manual operator steps (#1059): until the merge the PR body is their source, so re-read it whenever
+// the PR moves and persist the steps it leaves open; the backlog chip, the auto-merge gate and the
+// Done recap read them from the session. Keyed on the PR's `updatedAt` as well as the head, because
+// `gh pr edit` changes the body without a push. `session:git` also fires on every CI transition,
+// which moves neither, so those cost no `gh pr view`. A failed read is not marked as seen.
+const manualStepsRefreshDeps: ManualStepsRefreshDeps = {
+  store,
+  resolveForge,
+  emitSteps: (e) => events.emit("session:manual-steps", e),
 };
+const manualStepsSeen = new Map<string, string>();
 onSessionGit(({ id, git }) => {
   if (git.number == null || (git.state !== "open" && git.state !== "merged")) return;
-  const headSha = git.headSha ?? "";
-  if (manualStepsHeadSeen.get(id) === headSha) return; // unchanged head — skip the fetch
-  manualStepsHeadSeen.set(id, headSha);
-  void detectAndPersistManualSteps(id, git.number);
+  const key = `${git.number}:${git.headSha ?? ""}:${git.updatedAt ?? ""}`;
+  if (manualStepsSeen.get(id) === key) return; // PR unchanged — skip the fetch
+  const s = store.get(id);
+  if (!s) return;
+  manualStepsSeen.set(id, key);
+  void refreshManualSteps(manualStepsRefreshDeps, s, git.number).then((r) => {
+    if (r === "failed" && manualStepsSeen.get(id) === key) manualStepsSeen.delete(id);
+  });
 });
 
 // Drive tailscale serve mappings: register when a preview port binds, unregister
@@ -3111,13 +3103,13 @@ events.subscribe((event, data) => {
 // Manual operator steps — durable post-merge materialization (#1061, epic #1056 P3). On a managed
 // session's PR merging, freeze its manual steps into the archive-decoupled post_merge_steps table
 // (so the Owed lens + recap keep them after teardown) and, behind a per-repo opt-in, open a GitHub
-// tracking issue linked back to the PR. onMerged is internally defensive (re-derives steps when
-// detection hasn't run, never throws); this subscriber's .catch is the backstop so a failure can
+// tracking issue linked back to the PR. onMerged is internally defensive (re-reads the PR body,
+// falls back to the stored steps, never throws); this subscriber's .catch is the backstop so a failure can
 // never strand the independent archive flow, and every failure mode recovers on the merged-event
 // warm-tick replay (idempotent on the sessionId PK + the tracking-issue null-URL guard).
 const postMergeSteps = new PostMergeStepsService({
+  ...manualStepsRefreshDeps,
   store,
-  resolveForge,
   emitChange: () => events.emit("post-merge-steps:changed", {}),
 });
 onSessionGit(({ id, git }) => {
@@ -3894,6 +3886,7 @@ const autoMerge = new AutoMergeService({
     autoMergedRecapEvidence.set(sessionId, { prNumber, headSha });
   },
   retainClaim: (id) => drain.retainClaim(id),
+  refreshManualSteps: (s, prNumber) => refreshManualSteps(manualStepsRefreshDeps, s, prNumber),
   materializeManualSteps,
   rebaseCap: config.autoMergeRebaseCap,
 });
@@ -5086,6 +5079,7 @@ const appDeps: AppDeps = {
   ciStartupFailure,
   ciRestart: { holds: ciRestartHolds, refreshPr: (id) => prPoller.pollSession(id) },
   materializeManualSteps,
+  mirrorManualStepTick: (sessionId, stepId) => void postMergeSteps.mirrorTick(sessionId, stepId),
   // #3016: the leading machine of an epic settles a child that ran here through this.
   integratedChildSettler: new IntegratedChildSettler({
     store,

@@ -1146,6 +1146,8 @@ export interface AppDeps {
   /** #3133: freeze a merged session's manual steps into the Owed lens. The local-merge route
    *  settles in-tree with no session:git merged event, so it calls this directly. */
   materializeManualSteps?: (s: Session, prNumber: number, prTitle: string) => void;
+  /** Carry a ticked / un-ticked Owed step over to its PR's checkbox, in the background. */
+  mirrorManualStepTick?: (sessionId: string, stepId: string) => void;
   /** #3016: settles an epic child this machine ran once the epic's leading machine merged it
    *  (`POST /api/sessions/:id/settle-integrated`). Absent in tests that don't exercise it. */
   integratedChildSettler?: Pick<IntegratedChildSettler, "settle">;
@@ -3453,7 +3455,8 @@ function handleAmendments({ req, parts, deps, token }: Ctx): Response | null {
 // Records carry `sessionExists`: false once the session row is gone (or never was: an epic's
 // record), so the card knows whether there is a session to open. The last two are operator-only
 // (absent from AGENT_LEAF_ROUTES). Ticking and dismissing emit `post-merge-steps:changed` so every
-// client's Owed lens refreshes.
+// client's Owed lens refreshes. A tick is also carried over to the merged PR's checkbox, in the
+// background; a dismissal is not, since dismissed steps were not done.
 function owedRecord(deps: Ctx["deps"], rec: PostMergeSteps) {
   return { ...rec, sessionExists: deps.store.get(rec.sessionId) != null };
 }
@@ -3470,6 +3473,7 @@ async function manualStepDone(
   const updated = deps.store.setPostMergeStepDone(sessionId, stepId, body.done);
   if (!updated) return json({ error: "post-merge steps not found" }, 404);
   deps.events?.emit("post-merge-steps:changed", {});
+  deps.mirrorManualStepTick?.(sessionId, stepId);
   return json(owedRecord(deps, updated));
 }
 

@@ -107,20 +107,21 @@ export interface ManualStepWithState extends ManualStep {
 }
 
 /**
- * Parse manual operator steps from a PR body. Block steps first (primary), then trailer steps
- * (additive). Merge + dedupe in normalized space: first occurrence wins for display text;
- * `postMerge` is true if ANY source marks it. Pure; no I/O. Empty / malformed body → [].
+ * Parse the manual operator steps a PR body still leaves open: a ticked `- [x]` step is done, so it
+ * neither gates auto-merge nor is owed after the merge. Pure; no I/O. Empty / malformed body → [].
  */
 export function parseManualSteps(prBody: string): ManualStep[] {
-  return parseManualStepChecklist(prBody).map(({ id, text, postMerge }) => ({
-    id,
-    text,
-    postMerge,
-  }));
+  return parseManualStepChecklist(prBody)
+    .filter((s) => !s.done)
+    .map(({ text, postMerge }, i) => ({ id: `ms${i + 1}`, text, postMerge }));
 }
 
-/** {@link parseManualSteps}, keeping each step's checkbox state — `done` is true if ANY duplicate
- *  is ticked. Used by the epic landing PR (#3103) so already-done child steps stay done. */
+/**
+ * Every declared step with its checkbox state. Block steps first (primary), then trailer steps
+ * (additive). Merge + dedupe in normalized space: first occurrence wins for display text;
+ * `postMerge` / `done` are true if ANY source marks them. Used by the epic landing PR (#3103) so
+ * already-done child steps stay done.
+ */
 export function parseManualStepChecklist(prBody: string): ManualStepWithState[] {
   if (!prBody) return [];
   const { steps: blockSteps, bodyWithoutFences } = extractBlockSteps(prBody);
@@ -147,4 +148,40 @@ export function parseManualStepChecklist(prBody: string): ManualStepWithState[] 
     postMerge: s.postMerge,
     done: s.done,
   }));
+}
+
+/** True when `next` has a blocking (non-`POST-MERGE`) step that `prev` did not — one an earlier
+ *  acknowledgement cannot have covered. Compared in normalized space, so a reworded step is new. */
+export function addsBlockingStep(prev: ManualStep[], next: ManualStep[]): boolean {
+  const known = new Set(prev.filter((s) => !s.postMerge).map((s) => normalizeStepText(s.text)));
+  return next.some((s) => !s.postMerge && !known.has(normalizeStepText(s.text)));
+}
+
+/**
+ * Set the checkbox of each fenced step named in `ticks` (keyed by {@link normalizeStepText}),
+ * changing nothing but the character inside `[ ]`. Every duplicate of a step is set, because the
+ * parser reads a step as done when any of them is ticked. Returns null when nothing changes:
+ * already in that state, or no checkbox (a `Manual-Step:` trailer).
+ */
+export function tickStepsInBody(body: string, ticks: ReadonlyMap<string, boolean>): string | null {
+  let inFence = false;
+  const next = body
+    .split("\n")
+    .map((raw) => {
+      const line = raw.replace(/\r$/, "");
+      if (!inFence) {
+        inFence = FENCE_OPEN.test(line);
+        return raw;
+      }
+      if (FENCE_CLOSE.test(line)) {
+        inFence = false;
+        return raw;
+      }
+      const m = TASK_LINE.exec(line);
+      const done = m && ticks.get(normalizeStepText(splitPostMerge(m[2]!.trim()).text));
+      if (!m || done == null || done === (m[1] !== " ")) return raw;
+      return raw.replace(/\[[ xX]\]/, done ? "[x]" : "[ ]");
+    })
+    .join("\n");
+  return next === body ? null : next;
 }

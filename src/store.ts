@@ -76,7 +76,7 @@ import type {
 import type { VisualBlock } from "./visual-blocks";
 import type { SteeringReport } from "./steering-core";
 import type { StuckReport, StuckSignalRow } from "./stuck-report-core";
-import type { ManualStep } from "./manual-steps";
+import { addsBlockingStep, type ManualStep } from "./manual-steps";
 import type { SessionArtifact } from "./session-artifacts";
 import type { PromptBlockMeasure } from "./prompt-budget";
 import type {
@@ -7959,13 +7959,15 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
 
   /** Persist the manual operator steps detected in a session's PR body (#1059). Stored as a JSON
    *  array; an empty array clears any prior detection. Dedicated setter (the generic update()
-   *  whitelist would silently drop it), mirroring {@link setHaltReason}'s direct-UPDATE style. */
+   *  whitelist would silently drop it), mirroring {@link setHaltReason}'s direct-UPDATE style.
+   *  A blocking step the stored set did not have clears `manualStepsAckedAt`: the operator's
+   *  acknowledgement ({@link ackManualSteps}) covered only the steps known at the time. */
   setSessionManualSteps(id: string, steps: ManualStep[]): void {
-    this.db.run(`UPDATE sessions SET manualStepsJson = ?, updatedAt = ? WHERE id = ?`, [
-      JSON.stringify(steps),
-      Date.now(),
-      id,
-    ]);
+    const clearAck = addsBlockingStep(this.get(id)?.manualSteps ?? [], steps);
+    this.db.run(
+      `UPDATE sessions SET manualStepsJson = ?, updatedAt = ?${clearAck ? ", manualStepsAckedAt = NULL" : ""} WHERE id = ?`,
+      [JSON.stringify(steps), Date.now(), id],
+    );
   }
 
   /** Replace a session's active opt-in gh grants (#4119); [] clears them. Callers audit the change

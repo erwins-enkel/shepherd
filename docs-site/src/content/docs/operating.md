@@ -1120,6 +1120,13 @@ Click a card or dot to open its session. An archived shipped session opens in th
 On a phone, the **Done** and **Owed** lenses are in the menu: **Menu → Finished sessions** and
 **Menu → Post-merge steps owed**.
 
+**Owed** lists the manual steps a merged PR left open, and stays in sync with the PR description.
+Until the merge, the description is the source: Shepherd re-reads it whenever the PR changes and
+right before an auto-merge. A step ticked there (`- [x]`) is done, so it neither holds the merge nor
+shows up under **Owed**. A new step that has to happen before the merge holds auto-merge until you
+confirm again, even if you confirmed the earlier steps. After the merge, ticking a step under
+**Owed** also ticks it in the PR description on GitHub. Dismissing a card leaves the PR unchanged.
+
 ## Steering report
 
 **Usage → Steering** shows how well your prompts steered your agents. Click **Run now** to read

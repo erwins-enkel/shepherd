@@ -31,7 +31,10 @@ const STEPS: ManualStep[] = [
   { id: "ms2", text: "rotate the webhook secret", postMerge: true },
 ];
 
-/** Minimal fake forge; only the methods the service touches are real. Spies record calls. */
+const fence = (...lines: string[]) => ["```shepherd:manual-steps", ...lines, "```"].join("\n");
+const STEPS_BODY = fence("- [ ] Set FLAG=1 in prod", "- [ ] POST-MERGE: rotate the webhook secret");
+
+/** Minimal fake forge (its PR body declares STEPS unless overridden); only the methods the service touches are real. Spies record calls. */
 function fakeForge(
   over: Partial<{
     prBody: string;
@@ -47,7 +50,7 @@ function fakeForge(
     prReviewMeta:
       over.prReviewMeta ??
       (async () => ({
-        body: over.prBody ?? "",
+        body: over.prBody ?? STEPS_BODY,
         baseRefName: "main",
         isCrossRepository: false,
         state: "merged" as const,
@@ -90,7 +93,8 @@ test("POST-MERGE-only PR still materializes", async () => {
   const s = newSession(store);
   store.setSessionManualSteps(s.id, [{ id: "ms1", text: "rotate secret", postMerge: true }]);
 
-  await makeService(store, fakeForge()).onMerged(store.get(s.id)!, 1, "t");
+  const forge = fakeForge({ prBody: fence("- [ ] POST-MERGE: rotate secret") });
+  await makeService(store, forge).onMerged(store.get(s.id)!, 1, "t");
   expect(store.listOutstandingPostMergeSteps().length).toBe(1);
 });
 
@@ -133,11 +137,20 @@ test("idempotent across merged-event replay: one record, tick-state preserved", 
   const store = newStore();
   const s = newSession(store);
   store.setSessionManualSteps(s.id, STEPS);
-  const svc = makeService(store, fakeForge());
+  let reads = 0;
+  const base = fakeForge();
+  const forge = fakeForge({
+    prReviewMeta: async (n) => {
+      reads++;
+      return base.prReviewMeta!(n);
+    },
+  });
+  const svc = makeService(store, forge);
 
   await svc.onMerged(store.get(s.id)!, 7, "t");
   store.setPostMergeStepDone(s.id, "ms1", true); // operator ticks one
   await svc.onMerged(store.get(s.id)!, 7, "t"); // replay (boot warm-tick)
+  expect(reads).toBe(1); // the record owns the steps now
 
   const list = store.listOutstandingPostMergeSteps();
   expect(list.length).toBe(1);
@@ -255,4 +268,104 @@ test("skips a landing-repair session — the epic landing record owns its PR's s
   store.setSessionManualSteps(s.id, STEPS);
   await makeService(store, fakeForge()).onMerged(store.get(s.id)!, 75, "Land epic");
   expect(store.listOutstandingPostMergeSteps()).toEqual([]);
+});
+
+test("the PR body at merge beats the stored steps: late step in, ticked step out", async () => {
+  const store = newStore();
+  const s = newSession(store);
+  store.setSessionManualSteps(s.id, STEPS);
+  const prBody = fence("- [x] Set FLAG=1 in prod", "- [ ] POST-MERGE: warm the cache");
+  await makeService(store, fakeForge({ prBody })).onMerged(store.get(s.id)!, 7, "t");
+  expect(store.getPostMergeSteps(s.id)!.steps.map((x) => x.text)).toEqual(["warm the cache"]);
+});
+
+test("every step ticked in the PR body → nothing is owed", async () => {
+  const store = newStore();
+  const s = newSession(store);
+  store.setSessionManualSteps(s.id, STEPS);
+  const prBody = STEPS_BODY.replaceAll("[ ]", "[x]");
+  await makeService(store, fakeForge({ prBody })).onMerged(store.get(s.id)!, 7, "t");
+  expect(store.getPostMergeSteps(s.id)).toBeNull();
+});
+
+test("an unreadable PR body falls back to the stored steps", async () => {
+  for (const prReviewMeta of [
+    async () => null,
+    async () => {
+      throw new Error("offline");
+    },
+  ]) {
+    const store = newStore();
+    const s = newSession(store);
+    store.setSessionManualSteps(s.id, STEPS);
+    await makeService(store, fakeForge({ prReviewMeta })).onMerged(store.get(s.id)!, 7, "t");
+    expect(store.getPostMergeSteps(s.id)!.steps.length).toBe(2);
+  }
+});
+
+/** An owed record plus a forge whose PR body the write-back edits. */
+function mirrorHarness(body = STEPS_BODY, sessionId = "s1", texts = STEPS.map((x) => x.text)) {
+  const store = newStore();
+  store.materializePostMergeSteps({
+    sessionId,
+    desig: "TASK-1",
+    repoPath: "/r",
+    prNumber: 7,
+    prTitle: "t",
+    steps: texts.map((text, i) => ({ id: `ms${i + 1}`, text, postMerge: false, doneAt: null })),
+  });
+  const pr = { body, edits: 0, fail: false };
+  const forge = {
+    prReviewMeta: async () => ({ body: pr.body }),
+    editPr: async (n: number, o: { body?: string }) => {
+      expect(n).toBe(7);
+      if (pr.fail) throw new Error("offline");
+      pr.edits++;
+      pr.body = o.body!;
+    },
+  } as unknown as GitForge;
+  const svc = makeService(store, forge);
+  const set = (stepId: string, done: boolean) => {
+    store.setPostMergeStepDone(sessionId, stepId, done);
+    return svc.mirrorTick(sessionId, stepId);
+  };
+  return { pr, set };
+}
+
+test("mirrorTick: ticks and un-ticks the step's checkbox in the PR body", async () => {
+  const { pr, set } = mirrorHarness();
+  await set("ms1", true);
+  expect(pr.body).toBe(STEPS_BODY.replace("- [ ] Set", "- [x] Set"));
+  await set("ms1", false);
+  expect(pr.body).toBe(STEPS_BODY);
+  expect(pr.edits).toBe(2);
+});
+
+test("mirrorTick: quick toggles end on the record's state", async () => {
+  const { pr, set } = mirrorHarness();
+  await Promise.all([set("ms1", true), set("ms1", false), set("ms2", true)]);
+  expect(pr.body).toBe(STEPS_BODY.replace("- [ ] POST", "- [x] POST"));
+});
+
+test("mirrorTick: a failed write never throws, and the next tick repairs it", async () => {
+  const { pr, set } = mirrorHarness();
+  pr.fail = true;
+  await set("ms1", true);
+  expect(pr.body).toBe(STEPS_BODY);
+  pr.fail = false;
+  await set("ms2", true);
+  expect(pr.body).toBe(STEPS_BODY.replaceAll("[ ]", "[x]"));
+});
+
+test("mirrorTick: leaves a box ticked on GitHub alone", async () => {
+  const { pr, set } = mirrorHarness(STEPS_BODY.replace("- [ ] Set", "- [x] Set"));
+  await set("ms2", true);
+  expect(pr.body).toBe(STEPS_BODY.replaceAll("[ ]", "[x]"));
+});
+
+test("mirrorTick: an epic record ticks the landing PR's step", async () => {
+  const body = fence("- [ ] POST-MERGE: Set TOKEN (from #70, #71)");
+  const { pr, set } = mirrorHarness(body, "epic-landing-5-abc", ["Set TOKEN (from #70, #71)"]);
+  await set("ms1", true);
+  expect(pr.body).toBe(body.replace("[ ]", "[x]"));
 });

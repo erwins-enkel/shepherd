@@ -476,3 +476,33 @@ it("a first share the default branch refuses reports its PR, not an unshared rep
   await bar().getByRole("button", { name: m.automation_layers_dismiss(), exact: true }).click();
   await expect.element(bar()).not.toBeInTheDocument();
 });
+
+it("stages the effective level against an open proposal", async () => {
+  prFallback = true;
+  setup();
+  await expect.element(page.getByText("abc123", { exact: true })).toBeVisible();
+  await open("autonomy");
+  const full = page.getByRole("radio", { name: m.reposettings_autonomy_full(), exact: true });
+  const custom = page.getByText(m.reposettings_autonomy_custom_note());
+  await expect.element(custom).toBeVisible();
+  await full.click();
+  await bar().getByRole("button", { name: m.automation_layers_review(), exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: m.automation_layers_save(), exact: true })
+    .click();
+  // Saved as a PR: the pick stays, and the mix still in effect is named.
+  await expect
+    .element(
+      page.getByText(
+        m.reposettings_autonomy_waiting({ number: 77, level: m.reposettings_autonomy_custom() }),
+      ),
+    )
+    .toBeVisible();
+  await expect.element(full).toBeChecked();
+  await page.getByRole("radio", { name: m.reposettings_autonomy_oncall(), exact: true }).click();
+  await expect
+    .element(page.getByRole("radio", { name: m.reposettings_autonomy_oncall(), exact: true }))
+    .toBeChecked();
+  await expect.element(bar()).toBeVisible();
+});

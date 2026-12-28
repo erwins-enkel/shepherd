@@ -15,6 +15,7 @@ import {
   type RepoConfigFile,
 } from "./repo-config-file";
 import type { GitForge } from "./forge/types";
+import type { RolesAutoMerge } from "./repo-roles";
 import {
   saveRepoConfigRules,
   readRepoConfigProposal,
@@ -46,6 +47,8 @@ export type RepoConfigView = RepoConfig & {
   leitrechner: string | null;
   leitrechnerStatus: RepoLeitrechnerStatus;
   pendingRepoConfig?: PendingRepoConfig | null;
+  /** Whether the save armed auto-merge on the pending PR; absent when this process did not try. */
+  pendingRepoConfigAutoMerge?: RolesAutoMerge;
 };
 
 /** A partial repo-config edit. Every field is a RepoConfig field (the route's
@@ -70,9 +73,25 @@ type PatchOptions = {
 type ProposalCache = {
   dir: string;
   pending: PendingRepoConfig | null;
+  autoMerge?: RolesAutoMerge;
   checkedAt: number;
   failed?: true;
 };
+
+/** A checked proposal's cache entry; the auto-merge state only carries over to the same PR. */
+function recheckedProposal(
+  dir: string,
+  pending: PendingRepoConfig | null,
+  cached: ProposalCache | undefined,
+): ProposalCache {
+  const samePr = !!pending && pending.number === cached?.pending?.number;
+  return {
+    dir,
+    pending,
+    autoMerge: samePr ? cached?.autoMerge : undefined,
+    checkedAt: Date.now(),
+  };
+}
 
 /** Narrow store interface this service needs — the seam, kept small. */
 type RepoConfigStore = Pick<
@@ -126,7 +145,7 @@ export class RepoConfigService {
           forge,
           cached?.pending ?? null,
         );
-        this.proposals.set(key, { dir, pending, checkedAt: Date.now() });
+        this.proposals.set(key, recheckedProposal(dir, pending, cached));
         return (
           before !== readRepoConfigFile(dir)?.commit ||
           (merged && (!cached || cached.failed || !!cached.pending))
@@ -134,9 +153,7 @@ export class RepoConfigService {
       } catch {
         // Failed checks consume the same freshness window without discarding verified state.
         this.proposals.set(key, {
-          dir,
-          pending: cached?.pending ?? null,
-          checkedAt: Date.now(),
+          ...recheckedProposal(dir, cached?.pending ?? null, cached),
           failed: true,
         });
         return false;
@@ -207,6 +224,7 @@ export class RepoConfigService {
     this.proposals.set(this.proposalKey(dir), {
       dir,
       pending: saved.kind === "pr" ? saved.pending : null,
+      autoMerge: saved.kind === "pr" ? saved.autoMerge : undefined,
       checkedAt: Date.now(),
     });
     return saved.kind === "pushed";
@@ -235,6 +253,8 @@ export class RepoConfigService {
       // Unknown metadata must block rule edits until retry, never imply local-only persistence.
       repoConfigBranch = undefined;
     }
+    const proposal =
+      local.repoMode === "lightweight" ? undefined : this.proposals.get(this.proposalKey(dir));
     return {
       ...config,
       leitrechnerStatus: this.leitrechner?.status(dir) ?? {
@@ -249,10 +269,8 @@ export class RepoConfigService {
       repoConfigCommit: file?.commit ?? null,
       repoConfigBranch,
       leitrechner: file?.leitrechner ?? null,
-      pendingRepoConfig:
-        local.repoMode === "lightweight"
-          ? null
-          : (this.proposals.get(this.proposalKey(dir))?.pending ?? null),
+      pendingRepoConfig: proposal?.pending ?? null,
+      ...(proposal?.autoMerge ? { pendingRepoConfigAutoMerge: proposal.autoMerge } : {}),
       automationConfirmed: this.store.isAutomationConfirmed(dir),
       automationRowExists: this.store.automationRowExists(dir),
       sandboxDefaultProfile: this.defaultProfile(),

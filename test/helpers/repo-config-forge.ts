@@ -17,6 +17,7 @@ export function configForge(headExists?: () => boolean) {
     kind: "github",
     slug: "acme/project",
     isFork: false,
+    mergeMethod: "squash",
     prStatus: async () => status(),
     openPr: async (input: OpenPrInput) => {
       opened.push(input);

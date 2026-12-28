@@ -1,13 +1,15 @@
 <script lang="ts">
   import { m } from "#lib/paraglide/messages.js";
-  import { useRepoConfig } from "./repo-config-editor.svelte.js";
+  import { useRepoConfig, useRepoEditor } from "./repo-config-editor.svelte.js";
   const repoConfig = useRepoConfig();
+  const editor = useRepoEditor();
   import { epicAutoFix } from "#lib/epic-auto-fix.svelte.js";
   import { DOCS_URL } from "#lib/build-info.js";
   import {
     AUTONOMY_LEVELS,
     autonomyLevelOf,
     levelNeedsForge,
+    proposedFlags,
     type AutonomyLevel,
   } from "#lib/autonomy.js";
   import { autonomyLevelName } from "./sections";
@@ -15,15 +17,40 @@
 
   // The autonomy level choice (#3445): one click sets Critic, Auto-Address, Autopilot, Auto-Drain
   // and the merge mode in one patch. The checked level is derived from the config, so a switch
-  // flipped anywhere moves it — or leaves none checked: a custom mix. The repo settings' Autonomy
-  // section and the first-task confirm show it.
+  // flipped anywhere moves it — or leaves none checked: a custom mix. A pick stays checked while it
+  // saves and while its rules PR waits for merge; the level still in effect is then marked. The
+  // repo settings' Autonomy section and the first-task confirm show it.
   let { repoPath }: { repoPath: string } = $props();
 
   $effect(() => void repoConfig.ensure(repoPath));
 
   const groupName = $props.id();
   const lightweight = $derived(repoConfig.repoModeFor(repoPath) === "lightweight");
-  const level = $derived(autonomyLevelOf(repoConfig.flags(repoPath), lightweight));
+  const current = $derived(autonomyLevelOf(repoConfig.flags(repoPath), lightweight));
+  const proposal = $derived(repoConfig.pendingRules[repoPath] ?? null);
+  // An edit staged in the Backlog's settings replaces what the open proposal says about that rule.
+  const proposed = $derived(
+    autonomyLevelOf(
+      proposedFlags(repoConfig.flags(repoPath), { ...proposal?.changes, ...editor?.draft }),
+      lightweight,
+    ),
+  );
+  let saving = $state<AutonomyLevel | null>(null);
+  let failed = $state(false);
+  const level = $derived(saving ?? proposed);
+  // With staged edits `current` is no longer what is in effect, so nothing is claimed about it.
+  const waiting = $derived(!!proposal && !saving && !editor?.dirty && proposed !== current);
+
+  let picks = 0;
+  async function pick(id: AutonomyLevel) {
+    const mine = ++picks;
+    saving = id;
+    failed = false;
+    const saved = await repoConfig.setAutonomyLevel(repoPath, id);
+    if (mine !== picks) return; // a newer pick owns the state
+    saving = null;
+    failed = !saved;
+  }
   // Standard is interactive-only: the drain these levels turn on halts at its first start.
   const sandboxStandard = $derived(repoConfig.effectiveSandboxProfileFor(repoPath) === "standard");
   // Until the config is in, the defaults would read as a custom mix.
@@ -65,12 +92,14 @@
         aria-labelledby={id}
         aria-describedby={[
           `${id}-desc`,
+          waiting && level === opt.id ? `${id}-waiting` : "",
+          waiting && current === opt.id ? `${id}-current` : "",
           opt.sandbox ? `${id}-sandbox` : "",
           opt.locked ? `${id}-lock` : "",
         ]
           .filter(Boolean)
           .join(" ")}
-        onchange={() => repoConfig.setAutonomyLevel(repoPath, opt.id)}
+        onchange={() => pick(opt.id)}
       />
       <span class="rs-choice-text">
         <span class="rs-choice-name" {id}>{opt.label}</span>
@@ -89,8 +118,18 @@
             <!-- eslint-enable svelte/no-navigation-without-resolve -->
           {/if}
         </span>
+        {#if waiting && level === opt.id}
+          <span class="note" id="{id}-waiting">
+            {m.reposettings_autonomy_waiting({
+              number: proposal!.number,
+              level: autonomyLevelName(current),
+            })}
+          </span>
+        {:else if waiting && current === opt.id}
+          <span class="note" id="{id}-current">{m.reposettings_autonomy_in_effect()}</span>
+        {/if}
         {#if opt.sandbox}
-          <span class="halt" id="{id}-sandbox">
+          <span class="note" id="{id}-sandbox">
             ⚠ {m.reposettings_autonomy_sandbox_halt()}
             {haltNoted
               ? m.reposettings_autonomy_sandbox_see_hint()
@@ -102,6 +141,9 @@
     </label>
   {/each}
 </div>
+{#if failed}
+  <p class="failed" role="alert">{m.reposettings_autonomy_save_failed()}</p>
+{/if}
 {#if settled && level === "custom"}
   <p class="custom" role="status">{m.reposettings_autonomy_custom_note()}</p>
 {/if}
@@ -116,9 +158,14 @@
   .guide:focus-visible {
     text-decoration: underline;
   }
-  .halt {
+  .note {
     font-size: var(--fs-meta);
     color: var(--color-amber);
+  }
+  .failed {
+    margin: 6px 0 0;
+    font-size: var(--fs-meta);
+    color: var(--color-red);
   }
   .custom {
     margin: 6px 0 0;

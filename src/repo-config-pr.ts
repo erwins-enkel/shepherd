@@ -1,4 +1,5 @@
 import type { GitForge, PrStatus } from "./forge/types";
+import { armAutoMerge, readMergeSettings, type RolesAutoMerge } from "./repo-roles";
 import {
   buildRepoConfigCommit,
   fetchRepoConfigBase,
@@ -78,8 +79,12 @@ async function cancelProposal(dir: string, forge: GitForge, commit: string): Pro
     {},
     30_000,
   );
-  if ((await forge.prStatus(REPO_CONFIG_PR_BRANCH)).state === "open")
+  const { state } = await forge.prStatus(REPO_CONFIG_PR_BRANCH);
+  if (state === "open")
     throw new Error("Could not close the repository rules PR. Retry before saving again.");
+  // Auto-merge can land it meanwhile: the withdrawn rules are then in effect after all.
+  if (state === "merged")
+    throw new Error("The repository rules PR merged before it was withdrawn. Retry the save.");
 }
 
 async function publishProposal(forge: GitForge, base: string, body: string): Promise<PrStatus> {
@@ -153,7 +158,8 @@ function updatedRules(
 }
 
 export type RepoRulesSave =
-  { kind: "pushed" | "unchanged" } | { kind: "pr"; pending: PendingRepoConfig };
+  | { kind: "pushed" | "unchanged" }
+  | { kind: "pr"; pending: PendingRepoConfig; autoMerge: RolesAutoMerge };
 
 /** Builds only the config diff, with an explicit ref lease across independent machines.
  * The callback validates against fresh effective rules plus any existing proposal delta. */
@@ -189,7 +195,9 @@ export async function saveRepoConfigRules(
   )
     return { kind: "pushed" };
   const pr = await publishProposal(forge, context.branch, proposalBody(before, delta));
-  return { kind: "pr", pending: pending(pr, delta) };
+  const proposed = pending(pr, delta);
+  const autoMerge = await armAutoMerge(forge, proposed.number, await readMergeSettings(forge));
+  return { kind: "pr", pending: proposed, autoMerge };
 }
 
 /** Replay only the proposal's intentional fields onto today's effective default. */

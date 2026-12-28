@@ -249,3 +249,18 @@ test("unknown rule target blocks toggles until retry restores staged writes", as
   await editor.save();
   expect(puts).toEqual([{ criticEnabled: false }]);
 });
+
+test("the effective value can be staged against an open proposal and withdraws it", async () => {
+  config.pendingRepoConfig = {
+    number: 41,
+    url: "https://host/pr/41",
+    changes: { criticEnabled: false },
+  };
+  const editor = new RepoConfigEditor(repo);
+  await editor.ensure(repo);
+  await editor.write(repo, { criticEnabled: true, autoDrainEnabled: false });
+  expect(editor.draft).toEqual({ criticEnabled: true });
+  expect(editor.changes).toEqual([{ key: "criticEnabled", before: false, after: true }]);
+  await editor.save();
+  expect(puts).toEqual([{ criticEnabled: true }]);
+});

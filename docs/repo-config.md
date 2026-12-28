@@ -192,7 +192,17 @@ branch use an explicit ref lease; a competing save can fail rather than overwrit
 machine's change. Retrying an identical pending proposal adds no commit. Fork repositories
 do not use this fallback.
 
-Review and merge the linked PR through the forge's normal process. Then refresh the
+On GitHub, Shepherd arms auto-merge on the rules PR, so it lands once its required checks and
+reviews pass. The pending notice in the web settings says when the repository does not allow
+auto-merge or arming it failed: then merge the PR yourself. `pendingRepoConfigAutoMerge` carries
+that state; it is absent after a server restart and for a PR opened by another machine.
+
+While the PR waits, the web UI keeps the picked autonomy level selected with the PR number and
+marks the level that is still in effect. Picking the effective level again withdraws the change;
+a proposal without remaining changes is closed. If the PR merged in the meantime, the save fails
+with an error: retry it.
+
+If auto-merge is off, merge the linked PR through the forge's normal process. Then refresh the
 participating machines and verify their effective commit and rule values. A PR save does
 not notify peers to adopt unmerged values. Closing a proposal without merging does not
 apply its rules. Do not repeat Save merely because a successful save's follow-up read or

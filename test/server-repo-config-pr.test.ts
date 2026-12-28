@@ -115,6 +115,26 @@ test("failed fallback leaves mixed local patch intact; a no-forge writer reports
   });
 });
 
+test("the auto-merge state follows its PR through refreshes and leaves with it", async () => {
+  const { r, svc, forge, setState } = fixture();
+  forge.enableAutoMerge = async () => {};
+  expect(await svc.patch(r.b, { criticEnabled: false })).toMatchObject({
+    config: { pendingRepoConfigAutoMerge: "enabled" },
+  });
+  await svc.refreshPending(r.b, true);
+  expect(svc.read(r.b).pendingRepoConfigAutoMerge).toBe("enabled");
+  const lookup = forge.prStatus;
+  forge.prStatus = async () => {
+    throw new Error("offline");
+  };
+  await svc.refreshPending(r.b, true);
+  expect(svc.read(r.b).pendingRepoConfigAutoMerge).toBe("enabled");
+  forge.prStatus = lookup;
+  setState("closed");
+  await svc.refreshPending(r.b, true);
+  expect(svc.read(r.b)).not.toHaveProperty("pendingRepoConfigAutoMerge");
+});
+
 test("transient forge lookup and failed merge fetch retain last known pending state", async () => {
   const { r, svc, forge, setState } = fixture();
   await svc.patch(r.b, { criticEnabled: false });

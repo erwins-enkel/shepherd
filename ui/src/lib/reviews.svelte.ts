@@ -797,15 +797,16 @@ export class RepoConfigStore {
    *  window, the Backlog tab and the first-task confirm all land here. Optimistically overlays each
    *  patched field, PUTs the patch, then reconciles from the server's answer — or, when the PUT
    *  fails, puts back exactly the fields it overlaid. `rethrow` surfaces the failure to callers that
-   *  must not proceed on it (the hands-off apply, the first-task confirm); everyone else gets null. */
+   *  must not proceed on it (the hands-off apply, the first-task confirm); everyone else gets null.
+   *  `optimistic: false` skips the overlay, for a caller that shows its pending value itself. */
   async write(
     repoPath: string,
     patch: RepoConfigPatch,
-    opts: { rethrow?: boolean; machineOnly?: boolean } = {},
+    opts: { rethrow?: boolean; machineOnly?: boolean; optimistic?: boolean } = {},
   ): Promise<RepoConfigResponse | null> {
     const maps = this as unknown as Record<OverlayMap, Record<string, unknown>>;
     const startingCommit = this.responses[repoPath]?.repoConfigCommit;
-    const prev = this.overlay(repoPath, patch);
+    const prev = opts.optimistic === false ? [] : this.overlay(repoPath, patch);
     try {
       const res = await putRepoConfig(repoPath, patch);
       const current = this.responses[repoPath];
@@ -909,9 +910,11 @@ export class RepoConfigStore {
   }
 
   /** Set an autonomy level (#3445): exactly its five values — Critic, Auto-Address, Autopilot,
-   *  Auto-Drain and the merge mode — in one patch; every other setting stays. */
-  async setAutonomyLevel(repoPath: string, level: AutonomyLevel) {
-    await this.write(repoPath, autonomyPatch(level));
+   *  Auto-Drain and the merge mode — in one patch; every other setting stays. Not optimistic: on a
+   *  protected default branch the level only takes effect once its rules PR merges, so the caller
+   *  shows the pick. Resolves null when the save failed. */
+  setAutonomyLevel(repoPath: string, level: AutonomyLevel): Promise<RepoConfigResponse | null> {
+    return this.write(repoPath, autonomyPatch(level), { optimistic: false });
   }
 
   /** Apply the recommended "hands-off epic" repo defaults in one atomic PUT: Autopilot on,

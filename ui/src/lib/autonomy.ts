@@ -97,6 +97,29 @@ export function autonomyPatch(
   };
 }
 
+/** The flag each rule a level sets shows as. */
+const RULE_FLAGS = {
+  criticEnabled: "critic",
+  autoAddressEnabled: "autoAddress",
+  autopilotEnabled: "autopilot",
+  autoDrainEnabled: "autoDrain",
+  draftMode: "draftMode",
+  autoMergeEnabled: "autoMerge",
+} as const satisfies Record<keyof ReturnType<typeof autonomyPatch>, keyof AutonomyFlags>;
+
+/** The flags as a rules proposal would leave them: its autonomy values over the effective ones. */
+export function proposedFlags(
+  flags: AutonomyFlags,
+  changes: Partial<Record<string, unknown>>,
+): AutonomyFlags {
+  const out = { ...flags };
+  for (const [rule, flag] of Object.entries(RULE_FLAGS)) {
+    const value = changes[rule];
+    if (typeof value === "boolean") out[flag] = value;
+  }
+  return out;
+}
+
 /** Levels that need Auto-Drain, which a local-only repo doesn't have. */
 export function levelNeedsForge(level: AutonomyLevel): boolean {
   return LEVELS[level].autoDrain;

@@ -15,7 +15,8 @@
  * `.husky/pre-push` scrubs git's local-env-vars before executing this script.
  *
  * `--check [--all]` is `scripts/check.sh` (#4582): the same lanes, scoped per package, quiet,
- * offline (no fallow, no `git fetch`). See `checkMain` and docs/development.md.
+ * offline (no fallow, no `git fetch`; only the first workflow lint downloads arbitre). See
+ * `checkMain` and docs/development.md.
  */
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -342,6 +343,15 @@ function changedFiles(repoRoot: string): string[] {
     .filter((f) => isSafePath(f) && existsSync(join(repoRoot, f)));
 }
 
+/** Every path the push changes, deletions included; null when the diff fails. */
+function allChangedPaths(): string[] | null {
+  try {
+    return changedPaths("origin/main");
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Whether the push needs the tsc/ui/ext lanes, by CI's own path rules (#2915):
  * `classify` from scripts/ci-changes.mjs over the same diff the `changes` job reads, so there
@@ -351,13 +361,8 @@ function changedFiles(repoRoot: string): string[] {
  * should a .ts file ever turn up under docs/). Event `pull_request` because main takes changes
  * only through PRs. Fails open: without origin/main, or when the diff fails, every lane runs.
  */
-function needsCodeChecks(delta: boolean): boolean {
-  if (!delta) return true;
-  try {
-    return classify(changedPaths("origin/main"), { event: "pull_request" }).test;
-  } catch {
-    return true;
-  }
+function needsCodeChecks(allChanged: string[] | null): boolean {
+  return !allChanged || classify(allChanged, { event: "pull_request" }).test;
 }
 
 // ── Check mode: affected packages + failure report (pure) ────────────────────
@@ -445,11 +450,19 @@ export function plannedLaneCount(delta: boolean, changed: string[], codeChecks: 
   return n;
 }
 
+/** Whether the delta (deletions included) can change what `scripts/check-workflows.ts` reports. */
+function touchesWorkflows(paths: string[]): boolean {
+  return paths.some((f) => f.startsWith(".github/") || f === "scripts/check-workflows.ts");
+}
+
 export function buildLanes(
   repoRoot: string,
   opts: {
     delta: boolean;
+    /** Changed files that still exist: what the linters are given. */
     changed: string[];
+    /** Every changed path, deletions included; null when unknown (then workflows are linted). */
+    allChanged: string[] | null;
     codeChecks: boolean;
     /** Per-lane selection (check mode); when set it replaces `codeChecks` for tsc/ui/ext. */
     codeLanes?: CodeLanes;
@@ -513,6 +526,10 @@ export function buildLanes(
         args: ["scripts/check-env-schema-docs.mjs"],
         cwd: repoRoot,
       },
+      // Downloads the pinned arbitre once per checkout, hence only for deltas it can judge.
+      ...(!opts.delta || !opts.allChanged || touchesWorkflows(opts.allChanged)
+        ? [{ label: "workflows", cmd: "bun", args: ["run", "check:workflows"], cwd: repoRoot }]
+        : []),
       // Reads docs/*.md headings, so it must also run on a docs-only push — hence here, not
       // in the ui lane that `needsCodeChecks` drops.
       {
@@ -731,7 +748,8 @@ async function main(): Promise<void> {
   const cores = (availableParallelism?.() ?? cpus().length) || 4;
   const delta = hasOriginMain();
   const changed = delta ? changedFiles(repoRoot) : [];
-  const codeChecks = needsCodeChecks(delta);
+  const allChanged = delta ? allChangedPaths() : null;
+  const codeChecks = needsCodeChecks(allChanged);
 
   const laneOverride = Number(process.env.SHEPHERD_PREPUSH_LANES) || undefined;
   const laneTimeoutOverride = Number(process.env.SHEPHERD_PREPUSH_LANE_TIMEOUT_MS) || undefined;
@@ -744,7 +762,13 @@ async function main(): Promise<void> {
   // Size concurrency from the lane count before assembling the local checks.
   const numLanes = plannedLaneCount(delta, changed, codeChecks);
   const { laneCap } = computeConcurrency(cores, numLanes, laneOverride);
-  const lanes = buildLanes(repoRoot, { delta, changed, codeChecks, laneTimeoutOverride });
+  const lanes = buildLanes(repoRoot, {
+    delta,
+    changed,
+    allChanged,
+    codeChecks,
+    laneTimeoutOverride,
+  });
 
   console.log(
     `▶ pre-push: ${lanes.length} lanes · laneCap ${laneCap} · ${cores} cores` +
@@ -847,6 +871,7 @@ function checkLanes(repoRoot: string, full: boolean): { lanes: LaneSpec[]; scope
     const lanes = buildLanes(repoRoot, {
       delta: false,
       changed: [],
+      allChanged: null,
       codeChecks: true,
       laneTimeoutOverride,
     });
@@ -855,6 +880,7 @@ function checkLanes(repoRoot: string, full: boolean): { lanes: LaneSpec[]; scope
   const lanes = buildLanes(repoRoot, {
     delta: true,
     changed: delta.lint,
+    allChanged: delta.all,
     codeChecks: true,
     codeLanes: affectedCodeLanes(delta.all),
     laneTimeoutOverride,
@@ -874,7 +900,8 @@ function readTail(logPath: string | undefined): string {
 /**
  * `scripts/check.sh [--all]`: the same lanes as the hook, quiet. Success → one stdout line.
  * Failure → per failed lane, the step name and its log tail on stderr; exit 1. No fallow
- * (a `bunx` download) and no `git fetch`, so it runs offline inside the membrane.
+ * (a `bunx` download) and no `git fetch`, so it runs offline inside the membrane. Exception:
+ * the first run that lints `.github/` downloads arbitre (scripts/check-workflows.ts).
  */
 async function checkMain(args: string[]): Promise<void> {
   const unknown = args.filter((a) => a !== "--all");

@@ -57,6 +57,7 @@ jobs:
       group: doc-automerge
       cancel-in-progress: false
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # Give the job git context: `gh repo view` (and gh's repo auto-detection generally) falls back
       # to the local git remote, so without a checkout it dies with "fatal: not a git repository".

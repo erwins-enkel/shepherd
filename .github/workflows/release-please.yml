@@ -4,10 +4,7 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+permissions: {}
 
 # Avoid two release runs racing on the manifest.
 concurrency:
@@ -17,6 +14,11 @@ concurrency:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
@@ -78,6 +80,9 @@ jobs:
   cli-release:
     needs: release-please
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    # A called workflow cannot hold more than its caller grants.
+    permissions:
+      contents: write
     uses: ./.github/workflows/cli-release.yml
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
@@ -85,7 +90,16 @@ jobs:
   macos-update:
     needs: release-please
     if: ${{ needs.release-please.outputs.release_created == 'true' && vars.SPARKLE_PUBLIC_KEY != '' }}
+    # A called workflow cannot hold more than its caller grants.
+    permissions:
+      contents: write
     uses: ./.github/workflows/native-release.yml
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
-    secrets: inherit
+    secrets:
+      MACOS_DEVELOPER_ID_P12: ${{ secrets.MACOS_DEVELOPER_ID_P12 }}
+      MACOS_DEVELOPER_ID_P12_PASSWORD: ${{ secrets.MACOS_DEVELOPER_ID_P12_PASSWORD }}
+      ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}

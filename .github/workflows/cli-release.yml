@@ -21,8 +21,7 @@ on:
         required: true
         type: string
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: cli-release-${{ inputs.tag }}
@@ -43,6 +42,7 @@ jobs:
           - target: aarch64-apple-darwin
             os: macos-latest
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
@@ -67,7 +67,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          got="$(cli/target/$TARGET/release/shepherd --version)"
+          got="$("cli/target/$TARGET/release/shepherd" --version)"
           want="shepherd ${RELEASE_TAG#v}"
           [ "$got" = "$want" ] || { echo "::error::binary reports '$got', expected '$want'"; exit 1; }
       - name: Stage binary + checksum
@@ -87,6 +87,9 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -105,7 +108,7 @@ jobs:
           # Only for a real, published source release.
           gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' | grep -qx false
           ls -l dist
-          test "$(ls dist | wc -l)" -eq 6
+          test "$(find dist -type f | wc -l)" -eq 6
           # Drafts have no tag yet, so look the CLI release up by listing (not `release view`).
           state="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
             --jq ".[] | select(.tag_name == \"$CLI_TAG\") | .draft")"

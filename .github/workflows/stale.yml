@@ -27,10 +27,8 @@ on:
   issue_comment:
     types: [created]
 
-# Least privilege: label + comment + close issues. Nothing else.
-permissions:
-  issues: write
-  contents: read
+# Least privilege: each job gets label + comment + close on issues. Nothing else.
+permissions: {}
 
 # Never run two sweeps at once; let an in-flight sweep finish rather than cancelling it.
 concurrency:
@@ -43,6 +41,10 @@ jobs:
     if: github.event_name != 'issue_comment'
     name: ping + close stale awaiting-response issues
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      contents: read
     steps:
       - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
         with:
@@ -72,6 +74,10 @@ jobs:
       github.event.comment.user.login == github.event.issue.user.login
     name: clear awaiting-response when the reporter replies
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+      contents: read
     steps:
       - name: Remove awaiting-response (and any stale marker)
         env:

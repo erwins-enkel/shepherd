@@ -1513,7 +1513,7 @@ test("every workflow leg's spend ceiling clears what that leg is expected to cos
     "utf8",
   );
   // Each leg assembles its own flags line; pull the trials/ceiling pair out of each.
-  const legs = [...workflow.matchAll(/flags="\$flags ([^"]*--max-spend \d+(?:\.\d+)?)"/g)].map(
+  const legs = [...workflow.matchAll(/flags\+=\(([^)]*--max-spend \d+(?:\.\d+)?)\)/g)].map(
     (m) => m[1]!,
   );
   expect(legs.length).toBeGreaterThanOrEqual(2);

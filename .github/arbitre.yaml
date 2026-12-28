@@ -1,0 +1,31 @@
+# arbitre config, read by scripts/check-workflows.ts (`bun run check:workflows`, #4712).
+# Accept a finding only here, never with an inline comment, and always with a `reason`.
+rules:
+  # An entry below that no longer suppresses anything fails the check.
+  unused-ignore: error
+  dependabot-cooldown:
+    level: error
+    # Repo policy: the same 3 days as `minimumReleaseAge` in each bunfig.toml.
+    days: 3
+
+ignores:
+  - rule: [dangerous-triggers, excessive-permissions]
+    file: .github/workflows/doc-automerge.yml
+    reason: >-
+      The merge job needs both write scopes. It checks out only the default branch and merges a PR
+      only after checking its author, same-repo head, doc-only paths and pinned head SHA.
+  - rule: dangerous-triggers
+    file: .github/workflows/stale.yml
+    reason: >-
+      No checkout. The issue_comment job runs only when the issue author comments, and only the
+      issue number reaches the shell, through env.
+  - rule: github-env
+    file: .github/workflows/issue-triage.yml
+    job: triage
+    step: Resolve target issue
+    reason: Title and body are written between random heredoc delimiters an author cannot guess.
+  - rule: concurrency-limits
+    file: .github/workflows/pr-title.yml
+    reason: >-
+      A 20-second job that `edited` re-runs on the same SHA. Cancelling a run would leave a
+      cancelled check on the current head.

@@ -62,7 +62,19 @@ command. It runs no tests: run the affected test files explicitly.
 - **Membrane-safe:** it fetches nothing and writes only the worktree and `TMPDIR`, so it runs in
   a standard-tier membrane. That is why it leaves out the pre-push hook's fallow audit
   (`bunx fallow@3.59.1` downloads the tool) and sets `SHEPHERD_CHECK_NO_FETCH=1` so the gate
-  scripts skip `git fetch`.
+  scripts skip `git fetch`. One exception: the first run in a checkout that lints `.github/`
+  downloads arbitre (below) into `node_modules/.cache`.
+
+**Workflow lint.** `bun run check:workflows` runs a pinned
+[arbitre](https://github.com/jdx/arbitre) over the workflows, composite actions and
+`dependabot.yml`. CI's `static` job always runs it; `check.sh` and the hook run it when `.github/`
+changes. Any finding fails, and so does a failed download. Install `shellcheck` to get the
+findings in `run:` scripts locally too; CI requires it.
+
+- **Accept a finding** with an entry under `ignores:` in `.github/arbitre.yaml`, with a `reason`.
+  Inline ignore comments fail a test, and an entry that no longer matches anything fails the lint.
+- **Bump arbitre** by changing the version and the four hashes in `scripts/check-workflows.ts`;
+  its header has the steps.
 
 **Relation to the pre-push hook.** `check.sh` runs `bun scripts/pre-push.ts --check`, so the
 hook's lane list (`buildLanes`) stays the only step list. The hook still runs every code lane on

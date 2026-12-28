@@ -52,6 +52,7 @@ concurrency:
 jobs:
   eval:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -112,6 +113,7 @@ jobs:
   jev:
     name: eval-jev
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,25 +144,25 @@ jobs:
             exit 0
           fi
 
-          flags=""
+          flags=()
           if [ -n "${TRIALS:-}" ]; then
             case "$TRIALS" in
               '' | *[!0-9]*) echo "::error title=Bad trials input::'$TRIALS' is not a positive integer."; exit 1 ;;
-              *) flags="$flags --trials $TRIALS" ;;
+              *) flags+=(--trials "$TRIALS") ;;
             esac
           fi
           # VERBATIM is what production asks (#2364 measured the authored framing losing, in the
           # dangerous direction). The switch exists to re-measure that, not to change the nightly.
           case "${FRAMING:-verbatim}" in
             '' | verbatim) ;;
-            authored) flags="$flags --jev-authored" ;;
+            authored) flags+=(--jev-authored) ;;
             *) echo "::error title=Bad framing input::'$FRAMING' is not verbatim or authored."; exit 1 ;;
           esac
 
           # Both streams to files. `|| code=$?` because GitHub runs the step under `bash -e`, so a
           # non-zero exit would kill the shell before the case below can read it.
           code=0
-          bun run eval:stop-classifier --backend jev --json $flags > report.json 2> eval.log || code=$?
+          bun run eval:stop-classifier --backend jev --json "${flags[@]}" > report.json 2> eval.log || code=$?
 
           # Exit codes (EXIT in scripts/eval-core.ts): 0 pass · 1 the eval ran and missed ·
           # 2 it could not run · 3 the harness broke.

@@ -60,7 +60,8 @@ export interface UpNextPr {
   /** null = CI still running or mergeability still computing: the button is disabled. */
   action: UpNextPrAction | null;
   blockReason?: UpNextPrBlockReason;
-  /** Head branch — a fix session cuts its scratch branch from it and pushes back to it. */
+  /** Head branch in this repo — a fix session cuts its scratch branch from it and pushes back to
+   *  it. Absent when the head is in another repository: clients match sessions by this name. */
   headRefName?: string;
   /** Head commit the merge confirmation binds to. */
   headSha?: string;
@@ -181,7 +182,9 @@ function filterSubject(pr: PullRequest, viewer: string | null): IssueFilterSubje
 
 function inFlight(pr: PullRequest, held: UpNextPrsInFlight | undefined): boolean {
   if (!held) return false;
-  return held.numbers.has(pr.number) || (!!pr.headRefName && held.heads.has(pr.headRefName));
+  // A PR from another repository only shares the branch name with a session.
+  const head = pr.foreignHead ? undefined : pr.headRefName;
+  return held.numbers.has(pr.number) || (!!head && held.heads.has(head));
 }
 
 function toRow(repo: UpNextPrRepo, pr: PullRequest, cls: UpNextPrClass): UpNextPr {
@@ -205,7 +208,7 @@ function toRow(repo: UpNextPrRepo, pr: PullRequest, cls: UpNextPrClass): UpNextP
     allowedMergeMethods: repo.allowedMergeMethods ?? undefined,
     closesIssue: repo.closingIssueByPr?.[pr.number],
     ...cls,
-    headRefName: pr.headRefName,
+    headRefName: pr.foreignHead ? undefined : pr.headRefName,
     headSha: pr.headSha,
     jobs: pr.jobs,
   };

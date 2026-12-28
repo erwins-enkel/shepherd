@@ -298,6 +298,17 @@ describe("buildUpNextPrs", () => {
       "/r/b#2",
     ]);
   });
+  test("a contributor PR that only shares a session's branch name stays listed", () => {
+    const held = () => ({ heads: new Set(["b1", "b2"]), numbers: new Set<number>() });
+    const openPrs = [
+      pr(1, { author: "other", foreignHead: true, headPushable: false }),
+      pr(2, { headPushable: false }),
+    ];
+    const rows = build([repo({ openPrs })], {}, held);
+    expect(numbers(rows)).toEqual([1]);
+    // Clients match a row to a session by this name, so the foreign one is not sent.
+    expect(rows[0]!.headRefName).toBeUndefined();
+  });
   test("scope `mine` keeps own and Dependabot PRs and hides foreign ones", () => {
     const openPrs = [pr(1), pr(2, { author: "other" }), pr(3, { ...DEP })];
     expect(numbers(build([repo({ openPrs })], { scope: "mine" })).sort()).toEqual([1, 3]);

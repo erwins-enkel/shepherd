@@ -368,7 +368,11 @@ const EPIC_STRUCTURE_RETRY_MS = 30_000;
 /** `gh pr` JSON fields of an open-PR snapshot row — the listing and the single-PR re-read
  *  ({@link GithubForge.openPullRequest}) read the same ones, so a patched row matches. */
 const OPEN_PR_FIELDS =
-  "number,url,title,state,author,createdAt,isDraft,mergeable,mergeStateStatus,statusCheckRollup,reviews,reviewRequests,headRefName,headRefOid,baseRefName,labels,headRepositoryOwner,updatedAt";
+  "number,url,title,state,author,createdAt,isDraft,mergeable,mergeStateStatus,statusCheckRollup,reviews,reviewRequests,headRefName,headRefOid,baseRefName,labels,headRepositoryOwner,isCrossRepository,updatedAt";
+
+/** Page size of the by-head PR lookup outside fork mode. Up to 20 costs the same GraphQL point as 1
+ *  (dry-run, 2026-12-28); 30 costs 2. */
+const HEAD_LOOKUP_LIMIT = 20;
 
 /** Issue fields of the GraphQL single-issue reads ({@link GithubForge.getIssue}, the epic
  *  parent). Carries the author's authorAssociation and numeric id for the autonomous-spawn author
@@ -1187,6 +1191,8 @@ export interface GhPr {
   reviews?: GhReview[];
   reviewRequests?: { login?: string }[];
   headRepositoryOwner?: { login?: string };
+  /** The head branch lives in another repository; also true once that repository is deleted. */
+  isCrossRepository?: boolean;
   updatedAt?: string;
   labels?: Array<{ name?: string }>;
 }
@@ -1214,6 +1220,13 @@ interface RestPull {
     repo?: { full_name?: string | null; default_branch?: string | null } | null;
   } | null;
   requested_reviewers?: Array<{ login?: string | null }> | null;
+}
+
+/** REST twin of {@link GhPr.isCrossRepository}. Both names come from the payload, so a renamed or
+ *  transferred repo still matches itself; a deleted head repo (null) is foreign. */
+function isForeignRestPull(pr: RestPull): boolean {
+  const head = pr.head?.repo?.full_name;
+  return !head || head !== pr.base?.repo?.full_name;
 }
 
 interface RestIssue {
@@ -1670,6 +1683,7 @@ export class GithubForge implements GitForge {
         headRefName,
         pr.base?.repo?.default_branch,
       ),
+      foreignHead: (!this.forkOwner && isForeignRestPull(pr)) || undefined,
     };
   }
 
@@ -2164,6 +2178,7 @@ export class GithubForge implements GitForge {
       baseRefName: p.baseRefName,
       mergeMethod: this.mergeMethod,
       headPushable: this.headPushable(p.headRepositoryOwner?.login, p.headRefName, defaultBranch),
+      foreignHead: (!this.forkOwner && p.isCrossRepository) || undefined,
       // Undefined (not false) when not awaiting, matching the "absent ⇒ false"
       // convention the field documents and keeping it out of golden equality checks.
       awaitingWorkflowApproval:
@@ -2925,30 +2940,45 @@ export class GithubForge implements GitForge {
     }
     const checks = await this.restChecksForPulls(prs);
     const pullRequests = prs.map((pr, i) => this.mapRestPullToPullRequest(pr, checks[i]!));
-    const expectedOwner = this.forkOwner ?? this.slug.split("/")[0];
-    const statuses = new Map<string, PrStatus>();
-
-    for (let i = 0; i < prs.length; i++) {
-      const pr = prs[i]!;
-      const key = pr.head?.ref;
-      if (!key) continue;
-      const status = this.mapRestPull(pr, deployConfigured, checks[i]!);
-      const existing = statuses.get(key);
-      if (!existing) {
-        statuses.set(key, status);
-      } else if (pr.head?.repo?.owner?.login === expectedOwner) {
-        statuses.set(key, status);
-      }
-    }
+    const { statuses, foreign } = this.splitOpenStatuses(
+      prs.map((pr, i) => ({
+        head: pr.head?.ref,
+        owner: pr.head?.repo?.owner?.login,
+        isForeign: isForeignRestPull(pr),
+        status: this.mapRestPull(pr, deployConfigured, checks[i]!),
+      })),
+    );
 
     const updatedAt = new Map(prs.map((pr) => [pr.number, pr.updated_at]));
-    await mapBounded([...statuses.values()], 6, async (status) => {
+    await mapBounded([...statuses.values(), ...foreign], 6, async (status) => {
       Object.assign(
         status,
         await this.restReviewStatus(status.number!, status.headSha, updatedAt.get(status.number!)),
       );
     });
-    return { prs: pullRequests, statuses, capped, source: "rest" };
+    return { prs: pullRequests, statuses, foreign, capped, source: "rest" };
+  }
+
+  /** Split an open-PR listing (newest first) into the head-keyed statuses of this repo's own PRs
+   *  and the PRs from other repositories. In fork mode every head comes from a fork, so nothing is
+   *  split off: on a shared head name our fork's PR wins, else the first one seen. */
+  private splitOpenStatuses(
+    rows: Array<{
+      head: string | undefined;
+      owner: string | null | undefined;
+      isForeign: boolean;
+      status: PrStatus;
+    }>,
+  ): { statuses: Map<string, PrStatus>; foreign: PrStatus[] } {
+    const statuses = new Map<string, PrStatus>();
+    const foreign: PrStatus[] = [];
+    for (const { head, owner, isForeign, status } of rows) {
+      if (!head) continue;
+      if (!this.forkOwner && isForeign) foreign.push(status);
+      else if (!statuses.has(head) || (this.forkOwner && owner === this.forkOwner))
+        statuses.set(head, status);
+    }
+    return { statuses, foreign };
   }
 
   /** REST fallback for the herd's per-session PR status when GitHub's GraphQL
@@ -2961,7 +2991,7 @@ export class GithubForge implements GitForge {
     assertRestReserve();
     const owner = this.forkOwner ?? this.slug.split("/")[0];
     const find = (prs: RestPull[]) =>
-      prs.find((p) => p.head?.ref === headBranch && p.head?.repo?.owner?.login === owner);
+      prs.find((p) => p.head?.ref === headBranch && this.isOwnRestPull(p));
     let hit = find((await this.listOpenPullsRest()).prs);
     const cached = this.restBranchCache.get(headBranch);
     const terminal = cached && Date.now() - cached.at < REST_TERMINAL_BRANCH_TTL_MS;
@@ -2979,7 +3009,13 @@ export class GithubForge implements GitForge {
     return status;
   }
 
-  /** The newest PR from `owner:headBranch` in any state, over REST. */
+  /** The PR's head lives where Shepherd pushes: our fork in fork mode, else this repo itself. */
+  private isOwnRestPull(pr: RestPull): boolean {
+    return this.forkOwner ? pr.head?.repo?.owner?.login === this.forkOwner : !isForeignRestPull(pr);
+  }
+
+  /** The newest own PR from `owner:headBranch` in any state, over REST. One owner can hold both
+   *  the repo and a fork of it, so the owner filter alone doesn't settle it. */
   private async lookupBranchPrRest(
     headBranch: string,
     owner: string,
@@ -2999,15 +3035,13 @@ export class GithubForge implements GitForge {
       "-f",
       "direction=desc",
       "-f",
-      `per_page=${this.forkOwner ? "30" : "1"}`,
+      "per_page=30",
       "-i",
     ]);
     const { headers, body } = splitHttpResponse(out);
     noteReserveHeaders(headers);
     const prs = JSON.parse(body || "[]") as RestPull[];
-    const pr = this.forkOwner
-      ? prs.find((p) => p.head?.repo?.owner?.login === this.forkOwner)
-      : prs[0];
+    const pr = prs.find((p) => this.isOwnRestPull(p));
     if (!pr) return { state: "none", checks: "none", deployConfigured };
     return this.restPullStatus(pr, deployConfigured);
   }
@@ -3040,6 +3074,10 @@ export class GithubForge implements GitForge {
     // are `shepherd/<session>`, so this is effectively impossible. If it ever bites,
     // prStatus returns state:none and a duplicate PR could be opened — acceptable vs.
     // unbounded paging on a hot path.
+    //
+    // Outside fork mode only a PR from this repo itself counts (`isCrossRepository`). A full
+    // page without one proves nothing, so the owner-qualified REST lookup settles it.
+    const limit = this.forkOwner ? 30 : HEAD_LOOKUP_LIMIT;
     let out: string;
     try {
       out = await this.run([
@@ -3052,9 +3090,9 @@ export class GithubForge implements GitForge {
         "--state",
         "all",
         "--json",
-        "number,url,title,state,author,createdAt,mergeable,mergeStateStatus,isDraft,statusCheckRollup,headRefOid,baseRefName,reviews,reviewRequests,headRepositoryOwner,updatedAt,labels",
+        "number,url,title,state,author,createdAt,mergeable,mergeStateStatus,isDraft,statusCheckRollup,headRefOid,baseRefName,reviews,reviewRequests,headRepositoryOwner,isCrossRepository,updatedAt,labels",
         "--limit",
-        this.forkOwner ? "30" : "1",
+        String(limit),
       ]);
     } catch (err) {
       if (isRateLimitError(err)) return this.prStatusRest(headBranch, deployConfigured);
@@ -3063,7 +3101,11 @@ export class GithubForge implements GitForge {
     const prs = JSON.parse(out || "[]") as GhPr[];
     const pr = this.forkOwner
       ? prs.find((p) => p.headRepositoryOwner?.login === this.forkOwner)
-      : prs[0];
+      : prs.find((p) => !p.isCrossRepository);
+    if (!pr && !this.forkOwner && prs.length >= limit) {
+      assertRestReserve();
+      return this.lookupBranchPrRest(headBranch, this.slug.split("/")[0]!, deployConfigured);
+    }
     this.restBranchCache.delete(headBranch); // GraphQL answered: the REST lookup is superseded
     if (!pr) return { state: "none", checks: "none", deployConfigured };
     return this.mapGhPr(pr, deployConfigured);
@@ -3143,7 +3185,8 @@ export class GithubForge implements GitForge {
   /** {@link prStatus} for many heads through the shared {@link headBatcherFor} (#2743): lookups
    *  from every forge in the same macrotask share one aliased query per 20 heads. Empty in fork
    *  mode (the batch can't pick our fork's PR out of same-named heads) and under the GraphQL
-   *  backoff (prStatus's REST fallback covers it). */
+   *  backoff (prStatus's REST fallback covers it). A head whose newest PR comes from another
+   *  repository is left out, so the caller's `prStatus` finds the own one. */
   async prStatusMany(headBranches: string[]): Promise<Map<string, PrStatus>> {
     const out = new Map<string, PrStatus>();
     if (this.forkOwner || graphRateLimit.blocked()) return out;
@@ -3155,6 +3198,7 @@ export class GithubForge implements GitForge {
       const key = headKey(this.slug, head);
       if (!found.has(key)) continue;
       const pr = found.get(key);
+      if (pr?.isCrossRepository) continue;
       out.set(
         head,
         pr
@@ -3199,29 +3243,49 @@ export class GithubForge implements GitForge {
     // Build PRs-tab rows (newest-first as gh returns).
     const pullRequests = prs.map((p) => this.mapGhPrToPullRequest(p, def, awaitingShas));
 
-    // Build headRefName-keyed statuses with deterministic fork-collision dedup.
-    // The expectedOwner-owned entry always wins regardless of array order; if no
-    // entry matches, first-seen wins (mirrors prStatus's prs[0] no-match fallback).
-    const expectedOwner = this.forkOwner ?? this.slug.split("/")[0];
-    const statuses = new Map<string, PrStatus>();
+    const { statuses, foreign } = this.splitOpenStatuses(
+      prs.map((pr) => ({
+        head: pr.headRefName,
+        owner: pr.headRepositoryOwner?.login,
+        isForeign: !!pr.isCrossRepository,
+        // All nodes come from --state open; default state to "OPEN" when the raw
+        // payload omits the field (e.g. older test fixtures or minimal gh responses).
+        status: this.mapGhPr({ ...pr, state: pr.state ?? "OPEN" }, deployConfigured),
+      })),
+    );
 
-    for (const pr of prs) {
-      if (!pr.headRefName) continue;
-      const key = pr.headRefName;
-      // All nodes come from --state open; default state to "OPEN" when the raw
-      // payload omits the field (e.g. older test fixtures or minimal gh responses).
-      const prForStatus: GhPr = { ...pr, state: pr.state ?? "OPEN" };
-      const existing = statuses.get(key);
-      if (!existing) {
-        statuses.set(key, this.mapGhPr(prForStatus, deployConfigured));
-      } else if (pr.headRepositoryOwner?.login === expectedOwner) {
-        // Current entry's owner matches: overwrite whatever was first-seen
-        statuses.set(key, this.mapGhPr(prForStatus, deployConfigured));
-      }
-      // else: existing is already the right entry — keep it
+    return { prs: pullRequests, statuses, foreign, capped: prs.length >= 200, source: "graphql" };
+  }
+
+  /** {@link GitForge.prStatusByNumber} via `gh pr view`, or REST while GraphQL is limited. */
+  async prStatusByNumber(prNumber: number): Promise<PrStatus> {
+    const deployConfigured = Boolean(this.cfg.deployWorkflow);
+    if (graphRateLimit.blocked()) return this.prStatusByNumberRest(prNumber, deployConfigured);
+    let out: string;
+    try {
+      out = await this.run([
+        "pr",
+        "view",
+        String(prNumber),
+        "--repo",
+        this.slug,
+        "--json",
+        OPEN_PR_FIELDS,
+      ]);
+    } catch (err) {
+      if (isRateLimitError(err)) return this.prStatusByNumberRest(prNumber, deployConfigured);
+      throw err;
     }
+    return this.mapGhPr(JSON.parse(out) as GhPr, deployConfigured);
+  }
 
-    return { prs: pullRequests, statuses, capped: prs.length >= 200, source: "graphql" };
+  private async prStatusByNumberRest(
+    prNumber: number,
+    deployConfigured: boolean,
+  ): Promise<PrStatus> {
+    assertRestReserve();
+    const out = await this.run(this.restGetArgs(`repos/${this.slug}/pulls/${prNumber}`));
+    return this.restPullStatus(JSON.parse(out) as RestPull, deployConfigured);
   }
 
   /** One PR by number (`gh pr view`), mapped like a {@link listOpenPrSnapshot} row. Null when it
@@ -3253,13 +3317,9 @@ export class GithubForge implements GitForge {
   /** Open PRs for this repo as full poll-grade PrStatus objects keyed by head
    *  branch name, fetched in a `gh pr list --state open` batch — the per-repo
    *  batch the PrPoller matches sessions against locally (collapsing N× per-branch
-   *  prStatus to O(repos)). When two open PRs share a headRefName (e.g. an
-   *  internal-branch PR and a fork PR for the same name) the entry owned by
-   *  `forkOwner ?? owner(slug)` wins regardless of array order — a deterministic
-   *  collision dedup, NOT a fork filter (all open PRs are returned). The poller
-   *  does not call this in fork mode (`batchForRepo` skips `isFork` repos →
-   *  per-session `prStatus`); the `forkOwner` arm of the dedup key is just
-   *  defensive. */
+   *  prStatus to O(repos)). Outside fork mode only PRs from this repo itself are
+   *  returned, newest first per head, like `prStatus`. The poller does not call this
+   *  in fork mode (`batchForRepo` skips `isFork` repos → per-session `prStatus`). */
   async listOpenPrStatuses(): Promise<Map<string, PrStatus>> {
     return (await this.listOpenPrSnapshot()).statuses;
   }

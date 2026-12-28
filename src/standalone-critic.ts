@@ -361,7 +361,8 @@ export class StandalonePrCriticService {
       return false;
     // The session critic already owns this branch — only defer to it when it's actually running
     // (criticEnabled). With the session critic off, we are the sole reviewer and must cover it.
-    if (criticEnabled && managed.has(pr.headRefName)) return false;
+    // A PR from another repository only shares the branch name; no session covers it.
+    if (criticEnabled && !pr.foreignHead && managed.has(pr.headRefName)) return false;
     const key = this.key(repoPath, pr.number);
     if (this.inFlight.has(key) || this.starting.has(key)) return false; // already running / mid-spawn
     // Already reviewed at this exact head — the per-head dedup (a new push moves headSha and
@@ -542,9 +543,12 @@ export class StandalonePrCriticService {
       //
       // Session-less by design, so the identity fact (#2067) is read by head branch: a PR with no
       // Shepherd session (or a legacy one) resolves to null and falls back to the base-branch test
-      // inside the predicate — the answer this site gave before the fact existed.
+      // inside the predicate — the answer this site gave before the fact existed. A PR from another
+      // repository only shares the branch name, so no session's fact applies to it.
       const epic: EpicContext | null = isEpicChild({
-        epicParent: this.deps.store.getEpicParentByBranch(repoPath, pr.headRefName!),
+        epicParent: pr.foreignHead
+          ? null
+          : this.deps.store.getEpicParentByBranch(repoPath, pr.headRefName!),
         baseBranch: meta.baseRefName,
       })
         ? {

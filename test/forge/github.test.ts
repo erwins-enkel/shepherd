@@ -7,6 +7,9 @@ import { CRITIC_REVIEW_MARKER, EmptyDiffError } from "../../src/forge/types";
 import type { PullRequest, PrReviewerState, PrStatus } from "../../src/forge/types";
 import type { GhReview } from "../../src/forge/github";
 
+/** `head.repo` / `base.repo` of an own PR in a REST pulls payload. */
+const OWN_REPO = { full_name: "o/r", owner: { login: "o" } };
+
 // A recording fake `gh` runner. Returns canned stdout keyed by the subcommand.
 function fakeRunner(responses: Record<string, string>) {
   const calls: string[][] = [];
@@ -1254,8 +1257,8 @@ test("GithubForge.prStatus: GraphQL rate limit falls back to REST PR status", as
           updated_at: "2024-01-02T03:04:05Z",
           mergeable: true,
           mergeable_state: "clean",
-          head: { ref: "feature", sha: "abc123", repo: { owner: { login: "o" } } },
-          base: { ref: "main" },
+          head: { ref: "feature", sha: "abc123", repo: OWN_REPO },
+          base: { ref: "main", repo: OWN_REPO },
           requested_reviewers: [{ login: "reviewer" }],
         },
       ]);
@@ -1297,7 +1300,8 @@ function restPrRunner(o: { head: () => string; check: () => string }) {
         {
           number: 7,
           state: "open",
-          head: { ref: "feature", sha, repo: { owner: { login: "o" } } },
+          head: { ref: "feature", sha, repo: OWN_REPO },
+          base: { repo: OWN_REPO },
         },
       ]);
     if (args.includes(`repos/o/r/commits/${sha}/status`))
@@ -1474,7 +1478,8 @@ function etagRestFake(o: {
           number: 900,
           state: "closed",
           merged_at: "2026-01-01T00:00:00Z",
-          head: { ref, sha: "m" },
+          head: { ref, sha: "m", repo: OWN_REPO },
+          base: { repo: OWN_REPO },
         },
       ]);
     }
@@ -1487,7 +1492,8 @@ function etagRestFake(o: {
         number: p.number,
         state: "open",
         updated_at: p.updated ?? "2026-10-01T00:00:00Z",
-        head: { ref: p.ref, sha: p.sha, repo: { owner: { login: "o" } } },
+        head: { ref: p.ref, sha: p.sha, repo: OWN_REPO },
+        base: { repo: OWN_REPO },
       }));
       return http(rows, etag);
     }
@@ -1567,7 +1573,8 @@ test("GithubForge.prStatus: a cached terminal branch is dropped once a new PR sh
       number: 60,
       state: "closed",
       merged_at: null,
-      head: { ref: "feature", sha: "a" },
+      head: { ref: "feature", sha: "a", repo: OWN_REPO },
+      base: { repo: OWN_REPO },
     };
     const { run } = etagRestFake({
       open: () => open,
@@ -1588,7 +1595,8 @@ test("GithubForge.prStatus: a cached terminal branch is dropped once a new PR sh
       number: 61,
       state: "closed",
       merged_at: "2026-10-01T12:01:30Z",
-      head: { ref: "feature", sha: "b" },
+      head: { ref: "feature", sha: "b", repo: OWN_REPO },
+      base: { repo: OWN_REPO },
     } as never;
     setSystemTime(new Date("2026-10-01T12:02:02Z"));
     const st = await forge.prStatus("feature");
@@ -1615,7 +1623,14 @@ test("GithubForge.prStatus: a branch with no PR is re-looked up, so an agent's n
     const forge = new GithubForge("o/r", {}, run);
     expect((await forge.prStatus("feature")).state).toBe("none");
     // `gh pr create` by the agent; the open-pulls list is still inside its 60s cache.
-    found = [{ number: 62, state: "open", head: { ref: "feature", sha: "c" } }];
+    found = [
+      {
+        number: 62,
+        state: "open",
+        head: { ref: "feature", sha: "c", repo: OWN_REPO },
+        base: { repo: OWN_REPO },
+      },
+    ];
     setSystemTime(new Date("2026-10-01T12:00:10Z"));
     expect(await forge.prStatus("feature")).toMatchObject({ state: "open", number: 62 });
   } finally {
@@ -1638,7 +1653,13 @@ test("GithubForge.prStatus: a reopened PR shows despite a cached closed branch (
       remaining: () => 4000,
       version: () => ver,
       lookup: () => [
-        { number: 60, state: "closed", merged_at: null, head: { ref: "feature", sha: "a" } },
+        {
+          number: 60,
+          state: "closed",
+          merged_at: null,
+          head: { ref: "feature", sha: "a", repo: OWN_REPO },
+          base: { repo: OWN_REPO },
+        },
       ],
     });
     const forge = new GithubForge("o/r", {}, run);
@@ -3013,6 +3034,7 @@ test("listOpenPrStatuses: non-fork selects expected-owner PR regardless of array
     state: "OPEN",
     headRefName: "feat/shared",
     headRepositoryOwner: { login: "someforker" },
+    isCrossRepository: true,
   };
 
   // Sub-case A: internal PR first in array
@@ -3349,6 +3371,7 @@ test("listOpenPrSnapshot: fork-collision dedup — expectedOwner wins regardless
     createdAt: "2026-01-01T00:00:00Z",
     headRefName: "feat/shared",
     headRepositoryOwner: { login: "someforker" },
+    isCrossRepository: true,
   };
 
   // fork-owner first → owned PR should still win
@@ -3398,8 +3421,8 @@ test("listOpenPrSnapshot: REST fallback reads headPushable from the pulls payloa
     state: "open",
     created_at: "2026-01-04T00:00:00Z",
     user: { login: "alice" },
-    head: { ref, sha: `sha${number}`, repo: { owner: { login: owner } } },
-    base: { ref: "release", repo: { default_branch: "main" } },
+    head: { ref, sha: `sha${number}`, repo: { full_name: `${owner}/r`, owner: { login: owner } } },
+    base: { ref: "release", repo: { full_name: "o/r", default_branch: "main" } },
   });
   const run = async (args: string[]): Promise<string> => {
     if (args[0] === "pr" || args[0] === "repo" || args[0] === "run")
@@ -3482,8 +3505,8 @@ test("listOpenPrSnapshot: REST fallback during GraphQL backoff maps PRs and avoi
           mergeable: false,
           mergeable_state: "dirty",
           user: { login: "alice" },
-          head: { ref: "feat/rest", sha: "sha9", repo: { owner: { login: "o" } } },
-          base: { ref: "main" },
+          head: { ref: "feat/rest", sha: "sha9", repo: OWN_REPO },
+          base: { ref: "main", repo: OWN_REPO },
           requested_reviewers: [{ login: "bob" }],
         },
       ]);
@@ -3557,7 +3580,8 @@ test("listOpenPrSnapshot: gh pr list rate-limit fallback does not start defaultB
           title: "feat",
           state: "open",
           user: { login: "alice" },
-          head: { ref: "feat/x", sha: "sha10", repo: { owner: { login: "o" } } },
+          head: { ref: "feat/x", sha: "sha10", repo: OWN_REPO },
+          base: { repo: OWN_REPO },
         },
       ]);
     }
@@ -3583,7 +3607,8 @@ test("listOpenPrSnapshot: REST check lookup failure maps repo-wide checks to pen
           title: "feat",
           state: "open",
           user: { login: "alice" },
-          head: { ref: "feat/pending", sha: "sha11", repo: { owner: { login: "o" } } },
+          head: { ref: "feat/pending", sha: "sha11", repo: OWN_REPO },
+          base: { repo: OWN_REPO },
         },
       ]);
     }
@@ -3612,7 +3637,8 @@ test("listOpenPrSnapshot: malformed REST status JSON maps that PR to pending", a
           title: "feat",
           state: "open",
           user: { login: "alice" },
-          head: { ref: "feat/bad-status", sha: "sha15", repo: { owner: { login: "o" } } },
+          head: { ref: "feat/bad-status", sha: "sha15", repo: OWN_REPO },
+          base: { repo: OWN_REPO },
         },
       ]);
     }
@@ -3646,7 +3672,8 @@ test("listOpenPrSnapshot: REST check enrichment reuses cached head checks", asyn
           title: "feat",
           state: "open",
           user: { login: "alice" },
-          head: { ref: "feat/cache", sha: "sha16", repo: { owner: { login: "o" } } },
+          head: { ref: "feat/cache", sha: "sha16", repo: OWN_REPO },
+          base: { repo: OWN_REPO },
         },
       ]);
     }
@@ -3682,7 +3709,8 @@ test("listOpenPrSnapshot: REST check enrichment budget maps overflow PRs to pend
           title: "feat",
           state: "open",
           user: { login: "alice" },
-          head: { ref: `feat/${i + 1}`, sha: `sha${i + 1}`, repo: { owner: { login: "o" } } },
+          head: { ref: `feat/${i + 1}`, sha: `sha${i + 1}`, repo: OWN_REPO },
+          base: { repo: OWN_REPO },
         })),
       );
     }
@@ -3717,7 +3745,8 @@ test("listOpenPrSnapshot: REST ignores combined-status pending sentinel when no 
           title: "feat",
           state: "open",
           user: { login: "alice" },
-          head: { ref: "feat/actions", sha: "sha14", repo: { owner: { login: "o" } } },
+          head: { ref: "feat/actions", sha: "sha14", repo: OWN_REPO },
+          base: { repo: OWN_REPO },
         },
       ]);
     }
@@ -3752,7 +3781,8 @@ test("listOpenPrSnapshot: incomplete REST check-runs pagination maps falsely-gre
           title: "feat",
           state: "open",
           user: { login: "alice" },
-          head: { ref: "feat/truncated", sha: "sha12", repo: { owner: { login: "o" } } },
+          head: { ref: "feat/truncated", sha: "sha12", repo: OWN_REPO },
+          base: { repo: OWN_REPO },
         },
       ]);
     }
@@ -3791,7 +3821,8 @@ test("listOpenPrSnapshot: REST check-runs pagination reads later failure", async
           title: "feat",
           state: "open",
           user: { login: "alice" },
-          head: { ref: "feat/page2", sha: "sha13", repo: { owner: { login: "o" } } },
+          head: { ref: "feat/page2", sha: "sha13", repo: OWN_REPO },
+          base: { repo: OWN_REPO },
         },
       ]);
     }
@@ -3834,7 +3865,12 @@ test("listOpenPrSnapshot: REST fallback same-head collision keeps expected owner
           title: "fork",
           state: "open",
           user: { login: "forker" },
-          head: { ref: "feat/shared", sha: "sha20", repo: { owner: { login: "forker" } } },
+          head: {
+            ref: "feat/shared",
+            sha: "sha20",
+            repo: { full_name: "forker/r", owner: { login: "forker" } },
+          },
+          base: { repo: OWN_REPO },
         },
         {
           number: 10,
@@ -3842,7 +3878,8 @@ test("listOpenPrSnapshot: REST fallback same-head collision keeps expected owner
           title: "owned",
           state: "open",
           user: { login: "alice" },
-          head: { ref: "feat/shared", sha: "sha10", repo: { owner: { login: "o" } } },
+          head: { ref: "feat/shared", sha: "sha10", repo: OWN_REPO },
+          base: { repo: OWN_REPO },
         },
       ]);
     }
@@ -5313,4 +5350,180 @@ test("GithubForge.listMergedPrs: one gh pr list call, paths deduped, junk rows d
     "--json",
     "number,title,files",
   ]);
+});
+
+// ── branch lookups return this repo's own PRs only ───────────────────────────
+
+const headRow = (number: number, over: Record<string, unknown> = {}) => ({
+  number,
+  url: `u${number}`,
+  title: "t",
+  state: "OPEN",
+  headRefName: "topic",
+  headRefOid: `sha${number}`,
+  headRepositoryOwner: { login: "o" },
+  isCrossRepository: false,
+  ...over,
+});
+const foreignRow = (number: number, over: Record<string, unknown> = {}) =>
+  headRow(number, { headRepositoryOwner: { login: "other" }, isCrossRepository: true, ...over });
+const restRow = (number: number, repo: object | null = OWN_REPO) => ({
+  number,
+  html_url: `u${number}`,
+  title: "t",
+  state: "open",
+  head: { ref: "topic", sha: `sha${number}`, repo },
+  base: { ref: "main", repo: OWN_REPO },
+});
+const FORK_REPO = { full_name: "other/r", owner: { login: "other" } };
+/** A fork held by the same owner: the owner alone can't tell it from the repo. */
+const SIBLING_FORK = { full_name: "o/r-fork", owner: { login: "o" } };
+
+/** REST-only runner: `pulls` answers both the open list and the by-head lookup. */
+function restRunner(pulls: unknown[]) {
+  const calls: string[][] = [];
+  const run = async (args: string[]): Promise<string> => {
+    calls.push(args);
+    if (args[0] !== "api") throw new Error(`unexpected gh ${args.join(" ")}`);
+    if (args.includes("repos/o/r/pulls")) return JSON.stringify(pulls);
+    const one = args.find((a) => /^repos\/o\/r\/pulls\/\d+$/.test(a));
+    if (one)
+      return JSON.stringify(
+        (pulls as { number: number }[]).find((p) => one.endsWith(`/${p.number}`)),
+      );
+    if (args.some((a) => a.endsWith("/status"))) return JSON.stringify({ state: "success" });
+    if (args.some((a) => a.includes("/check-runs")))
+      return JSON.stringify({ total_count: 0, check_runs: [] });
+    return "[]";
+  };
+  return { run, calls };
+}
+
+test("GithubForge.prStatus: skips PRs from other repositories", async () => {
+  const lookup = async (rows: unknown[]) => {
+    const { run, calls } = fakeRunner({ "pr list": JSON.stringify(rows) });
+    const st = await new GithubForge("o/r", {}, run).prStatus("topic");
+    expect(calls).toHaveLength(1);
+    const args = calls[0]!;
+    expect(args[args.indexOf("--json") + 1]).toContain("isCrossRepository");
+    expect(Number(args[args.indexOf("--limit") + 1])).toBe(20);
+    return st;
+  };
+  expect((await lookup([foreignRow(9)])).state).toBe("none");
+  expect((await lookup([foreignRow(9), headRow(5)])).number).toBe(5);
+  // A deleted head repository has no owner login left; gh still flags it cross-repository.
+  expect((await lookup([foreignRow(9, { headRepositoryOwner: { login: "" } })])).state).toBe(
+    "none",
+  );
+  // The repo moved to another owner since the remote URL was written: still its own PR.
+  expect((await lookup([headRow(5, { headRepositoryOwner: { login: "new-owner" } })])).number).toBe(
+    5,
+  );
+});
+
+test("GithubForge.prStatus: a full page of foreign PRs is settled by the owner-qualified REST lookup", async () => {
+  const page = JSON.stringify(Array.from({ length: 20 }, (_, i) => foreignRow(100 + i)));
+  const rest = restRunner([restRow(30, SIBLING_FORK), restRow(5)]);
+  const run = async (args: string[]) => (args[0] === "pr" ? page : rest.run(args));
+  expect((await new GithubForge("o/r", {}, run).prStatus("topic")).number).toBe(5);
+  expect(rest.calls[0]).toContain("head=o:topic");
+
+  const failing = async (args: string[]) => {
+    if (args[0] === "pr") return page;
+    throw new Error("boom");
+  };
+  await expect(new GithubForge("o/r", {}, failing).prStatus("topic")).rejects.toThrow("boom");
+});
+
+test("GithubForge.prStatus: the REST fallback skips PRs from other repositories", async () => {
+  blockGraphql();
+  try {
+    const lookup = (rows: unknown[]) =>
+      new GithubForge("o/r", {}, restRunner(rows).run).prStatus("topic");
+    for (const repo of [FORK_REPO, SIBLING_FORK, null]) {
+      expect((await lookup([restRow(9, repo)])).state).toBe("none");
+      expect((await lookup([restRow(9, repo), restRow(5)])).number).toBe(5);
+    }
+  } finally {
+    unblockGraphql();
+  }
+});
+
+test("listOpenPrSnapshot: foreign PRs are split off the head-keyed statuses, in both sources", async () => {
+  const graphql = await new GithubForge(
+    "o/r",
+    {},
+    fakeRunner({
+      "pr list": JSON.stringify([
+        foreignRow(9),
+        headRow(5, { headRepositoryOwner: { login: "new-owner" } }),
+        foreignRow(4, { headRefName: "patch-1" }),
+      ]),
+    }).run,
+  ).listOpenPrSnapshot();
+  blockGraphql();
+  let rest;
+  try {
+    const moved = { full_name: "new-owner/r", owner: { login: "new-owner" } };
+    const pull = (n: number, ref: string, repo: object | null) => {
+      const row = restRow(n, repo);
+      return { ...row, head: { ...row.head, ref }, base: { ref: "main", repo: moved } };
+    };
+    rest = await new GithubForge(
+      "o/r",
+      {},
+      restRunner([pull(9, "topic", FORK_REPO), pull(5, "topic", moved), pull(4, "patch-1", null)])
+        .run,
+    ).listOpenPrSnapshot();
+  } finally {
+    unblockGraphql();
+  }
+  expect([graphql.source, rest.source]).toEqual(["graphql", "rest"]);
+  for (const snap of [graphql, rest]) {
+    expect([...snap.statuses].map(([head, st]) => [head, st.number])).toEqual([["topic", 5]]);
+    expect(snap.foreign!.map((st) => st.number)).toEqual([9, 4]);
+    expect(snap.prs.map((p) => [p.number, p.foreignHead])).toEqual([
+      [9, true],
+      [5, undefined],
+      [4, true],
+    ]);
+  }
+});
+
+test("listOpenPrSnapshot: fork mode splits nothing off", async () => {
+  const { run } = fakeRunner({
+    "pr list": JSON.stringify([
+      foreignRow(9),
+      foreignRow(5, { headRepositoryOwner: { login: "me" } }),
+    ]),
+  });
+  const snap = await new GithubForge("o/r", {}, run, "me/r").listOpenPrSnapshot();
+  expect(snap.statuses.get("topic")!.number).toBe(5);
+  expect(snap.foreign).toEqual([]);
+  expect(snap.prs.map((p) => p.foreignHead)).toEqual([undefined, undefined]);
+});
+
+test("GithubForge.prStatusByNumber: reads a contributor's PR over GraphQL and REST", async () => {
+  const { run, calls } = fakeRunner({ "pr view": JSON.stringify(foreignRow(9)) });
+  expect(await new GithubForge("o/r", {}, run).prStatusByNumber(9)).toMatchObject({
+    state: "open",
+    number: 9,
+    headSha: "sha9",
+  });
+  expect(calls[0]!.slice(0, 3)).toEqual(["pr", "view", "9"]);
+
+  const rest = restRunner([restRow(9, FORK_REPO)]);
+  const limited = async (args: string[]) => {
+    if (args[0] === "pr") throw { stderr: "API rate limit exceeded for graphql resource" };
+    return rest.run(args);
+  };
+  try {
+    expect(await new GithubForge("o/r", {}, limited).prStatusByNumber(9)).toMatchObject({
+      state: "open",
+      number: 9,
+      checks: "success",
+    });
+  } finally {
+    unblockGraphql();
+  }
 });

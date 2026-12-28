@@ -732,6 +732,24 @@ test("skips a session-managed branch when criticEnabled is ON", async () => {
   expect(spies.started).toHaveLength(0);
 });
 
+test("a contributor PR that only shares a session's branch name is reviewed", async () => {
+  const sweep = async (over: Partial<PullRequest>) => {
+    const { deps, spies } = makeDeps(
+      {},
+      {
+        criticEnabled: true,
+        managed: () => new Set(["feat/x"]),
+        forge: () => makeForge(spies, { prs: [pr(over)] }),
+      },
+    );
+    await new StandalonePrCriticService(deps as any).sweep();
+    return spies.started.length;
+  };
+  expect(await sweep({ foreignHead: true, headPushable: false })).toBe(1);
+  // An own PR stays the session critic's, whatever its head owner reads as.
+  expect(await sweep({ headPushable: false })).toBe(0);
+});
+
 test("REVIEWS a session-managed branch when criticEnabled is OFF (coverage hole)", async () => {
   const { deps, spies } = makeDeps(
     {},
@@ -1371,6 +1389,19 @@ test("#2067 epic child whose base is NOT an epic branch: the stamp still yields 
   const prompt = spies.started[0]!.argv.at(-1)!;
   expect(prompt).toContain("EPIC CONTEXT");
   expect(prompt).toContain("shepherd/task-7-predecessor");
+});
+
+test("a contributor PR sharing an epic child's branch name gets no EPIC CONTEXT block", async () => {
+  const { deps, spies } = makeDeps(
+    {},
+    {
+      epicParentByBranch: { "/r#feat/x": 1757 },
+      forge: () => makeForge(spies, { prs: [pr({ foreignHead: true })] }),
+    },
+  );
+  await new StandalonePrCriticService(deps as any).sweep();
+  expect(spies.started).toHaveLength(1);
+  expect(spies.started[0]!.argv.at(-1)!).not.toContain("EPIC CONTEXT");
 });
 
 // ── #1761 epic LANDING PR (head = integration branch, base = main) ────────────────────────────────

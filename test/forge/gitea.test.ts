@@ -56,7 +56,8 @@ test("GiteaForge.listPullRequests: maps open PRs and fans out per-PR checks", as
           html_url: "https://git.example.com/team/proj/pulls/9",
           user: { login: "carol" },
           created_at: "2024-03-03T00:00:00Z",
-          head: { ref: "feature", sha: "deadbeef" },
+          head: { ref: "feature", sha: "deadbeef", repo_id: 1 },
+          base: { repo_id: 1 },
         },
       ],
     },
@@ -459,7 +460,8 @@ test("GiteaForge.prStatus: open PR + success status → mapped", async () => {
           merged: false,
           mergeable: true,
           html_url: "https://git.example.com/team/proj/pulls/9",
-          head: { ref: "feature", sha: "abc123" },
+          head: { ref: "feature", sha: "abc123", repo_id: 1 },
+          base: { repo_id: 1 },
         },
       ],
     },
@@ -485,7 +487,8 @@ test("GiteaForge.prStatus: merged PR", async () => {
           number: 9,
           state: "closed",
           merged: true,
-          head: { ref: "feature", sha: "z" },
+          head: { ref: "feature", sha: "z", repo_id: 1 },
+          base: { repo_id: 1 },
           html_url: "u",
         },
       ],
@@ -1098,7 +1101,8 @@ test("GiteaForge.prStatus: surfaces head SHA from PR head.sha", async () => {
           merged: false,
           mergeable: true,
           html_url: "https://git.example.com/team/proj/pulls/9",
-          head: { ref: "feature", sha: "def456" },
+          head: { ref: "feature", sha: "def456", repo_id: 1 },
+          base: { repo_id: 1 },
         },
       ],
     },
@@ -1168,7 +1172,8 @@ test("GiteaForge.prStatus: WIP-prefixed title → isDraft true", async () => {
           merged: false,
           mergeable: true,
           html_url: "u9",
-          head: { ref: "feature", sha: "abc123" },
+          head: { ref: "feature", sha: "abc123", repo_id: 1 },
+          base: { repo_id: 1 },
         },
       ],
     },
@@ -1189,7 +1194,8 @@ test("GiteaForge.prStatus: non-WIP title → isDraft false", async () => {
           merged: false,
           mergeable: true,
           html_url: "u9",
-          head: { ref: "feature", sha: "abc123" },
+          head: { ref: "feature", sha: "abc123", repo_id: 1 },
+          base: { repo_id: 1 },
         },
       ],
     },
@@ -1420,4 +1426,36 @@ test("GiteaForge.prChangedPaths: pages until a short page, includes a rename's o
 test("GiteaForge.prChangedPaths: a failing page throws (callers fail closed)", async () => {
   const { fn } = fakeFetch({});
   await expect(new GiteaForge("team/proj", CFG, fn).prChangedPaths(7)).rejects.toThrow();
+});
+
+test("GiteaForge: branch lookups skip PRs from other repositories; by number they read", async () => {
+  const pull = (number: number, repoId: number) => ({
+    number,
+    title: "t",
+    state: "open",
+    html_url: `u${number}`,
+    // A repo renamed since: its full name no longer matches the slug, its id still does.
+    head: { ref: "topic", sha: `s${number}`, repo_id: repoId, repo: { full_name: "new/name" } },
+    base: { ref: "main", repo_id: 1 },
+  });
+  const forgeWith = (rows: ReturnType<typeof pull>[]) => {
+    const ok = { json: { state: "success" } };
+    const { fn } = fakeFetch({
+      "GET /api/v1/repos/team/proj/pulls?state=all&limit=50": { json: rows },
+      "GET /api/v1/repos/team/proj/pulls?state=open&limit=200": { json: rows },
+      "GET /api/v1/repos/team/proj/pulls/9": { json: rows[0] },
+      "GET /api/v1/repos/team/proj/commits/s9/status": ok,
+      "GET /api/v1/repos/team/proj/commits/s5/status": ok,
+      "GET /api/v1/repos/team/proj": { json: { default_branch: "main" } },
+    });
+    return new GiteaForge("team/proj", CFG, fn);
+  };
+  // 2: a fork; -1: a head repository deleted since.
+  for (const foreignId of [2, -1]) {
+    expect((await forgeWith([pull(9, foreignId)]).prStatus("topic")).state).toBe("none");
+    const both = forgeWith([pull(9, foreignId), pull(5, 1)]);
+    expect((await both.prStatus("topic")).number).toBe(5);
+    expect((await both.prStatusByNumber(9)).number).toBe(9);
+    expect((await both.listPullRequests()).map((p) => p.foreignHead)).toEqual([true, undefined]);
+  }
 });

@@ -2,6 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { GithubForge } from "../../src/forge/github";
 import { graphRateLimit } from "../../src/forge/rate-limit";
 
+/** `head.repo` / `base.repo` of an own PR in a REST pulls payload. */
+const OWN_REPO = { full_name: "o/r", owner: { login: "o" } };
+
 afterEach(() => graphRateLimit.noteSuccess());
 
 const ci = {
@@ -95,8 +98,8 @@ function restForge(runs: unknown[]) {
           state: "open",
           mergeable: true,
           mergeable_state: "blocked",
-          head: { ref: "feature", sha: "sha9", repo: { owner: { login: "o" } } },
-          base: { ref: "main" },
+          head: { ref: "feature", sha: "sha9", repo: OWN_REPO },
+          base: { ref: "main", repo: OWN_REPO },
         },
       ]);
     if (args.includes("repos/o/r/commits/sha9/status")) return JSON.stringify({ statuses: [] });

@@ -1,3 +1,4 @@
+import { foreignPrForge } from "./helpers/foreign-pr-forge";
 import { afterEach, test, expect } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -572,6 +573,17 @@ test("saveRepoRoles routes a refused default branch through one PR with auto-mer
     title: "chore(shepherd): set repo roles",
   });
   expect(calls.autoMerge).toEqual([[41, "squash", remoteSha(remote, ROLES_PR_BRANCH)]]);
+});
+
+test("saveRepoRoles opens its own PR although another repository's PR uses the branch name", async () => {
+  const { remote, clone } = remoteWithClone();
+  protectMain(remote);
+  const { forge, created } = foreignPrForge(ROLES_PR_BRANCH);
+  const roles = { reviewer: "kai", merger: null };
+  const saved = await saveRepoRoles(clone, roles, forge, { pending: null, settings: null });
+  expect(saved).toMatchObject({ kind: "pr", pending: { number: 41, url: "https://host/pr/41" } });
+  expect(created()).toBe(1);
+  expect(await readPendingRoles(clone, forge)).toMatchObject({ number: 41, roles });
 });
 
 test("saveRepoRoles reports auto-merge as disallowed instead of trying it where the repo forbids it", async () => {

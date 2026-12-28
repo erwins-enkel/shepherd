@@ -1020,8 +1020,10 @@ export interface GitForge {
   /** Create a repo label (needs push). Optional, same gating. */
   createRepoLabel?(name: string): Promise<void>;
   /** Arm the host's auto-merge on a PR so it lands once its required checks pass
-   *  (`gh pr merge --auto`). Optional: hosts without auto-merge omit it. */
-  enableAutoMerge?(prNumber: number, method: MergeMethod): Promise<void>;
+   *  (`gh pr merge --auto`). The host refuses when the PR's head is not `headSha`: PRs are looked
+   *  up by branch name, which a stranger's fork PR can share. Optional: hosts without auto-merge
+   *  omit it. */
+  enableAutoMerge?(prNumber: number, method: MergeMethod, headSha: string): Promise<void>;
   /** Turn on the repo setting that permits auto-merge at all (needs admin). Optional,
    *  same host gating as {@link enableAutoMerge}. */
   enableRepoAutoMerge?(): Promise<void>;

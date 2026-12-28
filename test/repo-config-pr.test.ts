@@ -173,6 +173,49 @@ test("explicit null clears a pending leader change", async () => {
   expect(await save(r, r.b, forge, { leitrechner: null })).toMatchObject({ kind: "unchanged" });
 });
 
+test("a rules PR gets auto-merge armed; no outcome of that fails the save", async () => {
+  const { r, forge } = fixture();
+  const armed: unknown[][] = [];
+  const settings = { requiresPr: true, autoMergeAllowed: true, canAdminister: true };
+  expect(await save(r, r.b, forge, { criticEnabled: false })).toMatchObject({
+    kind: "pr",
+    autoMerge: "unsupported",
+  });
+  forge.repoMergeSettings = async () => settings;
+  forge.enableAutoMerge = async (...args) => {
+    armed.push(args);
+  };
+  expect(await save(r, r.b, forge, { criticAllPrs: true })).toMatchObject({ autoMerge: "enabled" });
+  // Pinned to the pushed commit: a fork PR sharing the branch name is refused by the host.
+  expect(armed).toEqual([[41, "squash", git(r.origin, "rev-parse", REPO_CONFIG_PR_BRANCH)]]);
+  forge.repoMergeSettings = async () => ({ ...settings, autoMergeAllowed: false });
+  expect(await save(r, r.b, forge, { planGateEnabled: true })).toMatchObject({
+    autoMerge: "disallowed",
+  });
+  expect(armed).toHaveLength(1);
+  forge.repoMergeSettings = async () => settings;
+  forge.enableAutoMerge = async () => {
+    throw new Error("refused");
+  };
+  expect(await save(r, r.b, forge, { draftMode: true })).toMatchObject({
+    kind: "pr",
+    autoMerge: "failed",
+    pending: { changes: { draftMode: true } },
+  });
+});
+
+test("a proposal that merged while it was withdrawn is an error, not unchanged", async () => {
+  const { r, forge } = fixture();
+  await save(r, r.b, forge, { criticEnabled: false });
+  const lookup = forge.prStatus;
+  let calls = 0;
+  forge.prStatus = async (head) => {
+    const status = await lookup(head);
+    return calls++ ? { ...status, state: "merged" } : status;
+  };
+  await expect(save(r, r.b, forge, { criticEnabled: true })).rejects.toThrow("merged before");
+});
+
 test("cancelling a stale draft cannot close a successfully updated proposal", async () => {
   const { r, forge } = fixture();
   await save(r, r.b, forge, { criticAllPrs: true });

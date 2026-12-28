@@ -94,6 +94,20 @@
     return () => clearInterval(timer);
   });
 
+  function autoMergeText(): string {
+    switch (repoConfig.responses[repoPath]?.pendingRepoConfigAutoMerge) {
+      case "enabled":
+        return m.roles_automerge_on();
+      case "failed":
+        return m.roles_automerge_failed();
+      case "disallowed":
+      case "unsupported":
+        return m.roles_automerge_off();
+      default:
+        return "";
+    }
+  }
+
   const panelId = $props.id();
   const repoName = $derived(repos.nameFor(repoPath) ?? basename(repoPath));
   const lightweight = $derived(repoConfig.repoModeFor(repoPath) === "lightweight");
@@ -302,6 +316,7 @@
                   })}
                 </a>
                 <!-- eslint-enable svelte/no-navigation-without-resolve -->
+                {autoMergeText()}
                 {#if Object.hasOwn(repoConfig.pendingRules[repoPath]!.changes, "leitrechner")}
                   <span>
                     {m.reposettings_pending_leader({

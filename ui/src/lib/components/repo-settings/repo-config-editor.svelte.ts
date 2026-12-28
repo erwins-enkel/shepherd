@@ -7,7 +7,12 @@ import {
 } from "#lib/api.js";
 import { repoConfig, RepoConfigStore } from "#lib/reviews.svelte.js";
 
-import { RULE_FIELDS, isRuleField, sameRuleValue } from "#lib/repo-config-fields.js";
+import {
+  RULE_FIELDS,
+  isRuleField,
+  sameRuleValue,
+  type RuleField,
+} from "#lib/repo-config-fields.js";
 
 export type SettingsLayer = "repo" | "rechner";
 const EDITOR = Symbol("repo-config-editor");
@@ -78,12 +83,23 @@ export class RepoConfigEditor extends RepoConfigStore {
     const staged = { ...this.draft };
     for (const [key, value] of Object.entries(patch)) {
       if (isRuleField(key) && this.shareable) {
-        if (sameRuleValue(value, this.view![key])) delete staged[key];
+        // Under an open proposal the effective value is an edit too: it withdraws the proposed one.
+        if (sameRuleValue(value, this.view![key]) && !this.proposes(key)) delete staged[key];
         else Object.assign(staged, { [key]: value });
       } else Object.assign(local, { [key]: value });
     }
     this.draft = staged;
     return local;
+  }
+  private proposes(key: string): boolean {
+    return Object.hasOwn(this.view?.pendingRepoConfig?.changes ?? {}, key);
+  }
+  /** What an edit replaces: the effective value, or the proposed one when it restores that. */
+  private valueBefore(key: RuleField) {
+    const effective = this.view![key];
+    return key in this.draft && this.proposes(key) && sameRuleValue(this.draft[key], effective)
+      ? this.view!.pendingRepoConfig!.changes[key]
+      : effective;
   }
   async setLeader(value: string | null) {
     return this.write(this.repoPath, { leitrechner: value });
@@ -103,7 +119,7 @@ export class RepoConfigEditor extends RepoConfigStore {
       (key) => this.view?.repoConfigCommit == null || key in this.draft,
     ).map((key) => ({
       key,
-      before: this.view![key],
+      before: this.valueBefore(key),
       after: key in this.draft ? this.draft[key] : this.view![key],
     }));
   }

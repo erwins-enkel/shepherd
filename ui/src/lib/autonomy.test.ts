@@ -5,6 +5,7 @@ import {
   autonomyLevelOf,
   autonomyPatch,
   levelNeedsForge,
+  proposedFlags,
   type AutonomyLevel,
 } from "./autonomy";
 import type { AutomationFlags } from "./components/git-rail-automation";
@@ -153,5 +154,20 @@ describe("autonomyChain", () => {
     expect(autonomyChain({ ...OFF, autoAddress: true }, false).fix).toBe("you");
     expect(autonomyChain(flagsAfter("full"), true).pickup).toBe("you");
     expect(autonomyChain({ ...OFF, draftMode: true }, false).merge).toBe("you");
+  });
+});
+
+describe("proposedFlags", () => {
+  it("lays a proposal's autonomy rules over the effective flags and ignores the others", () => {
+    const full = flagsAfter("full");
+    const next = proposedFlags(full, {
+      autoDrainEnabled: false,
+      autoMergeEnabled: false,
+      autoLabel: "x",
+      leitrechner: null,
+    });
+    expect(autonomyLevelOf(next, false)).toBe("review");
+    expect(autonomyLevelOf(full, false)).toBe("full");
+    expect(proposedFlags(full, {})).toEqual(full);
   });
 });

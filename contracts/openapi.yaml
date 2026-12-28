@@ -9106,6 +9106,10 @@ components:
           oneOf:
             - $ref: "#/components/schemas/PendingRepoConfig"
             - type: "null"
+        pendingRepoConfigAutoMerge:
+          type: string
+          enum: [enabled, disallowed, failed, unsupported]
+          description: Whether the save armed the host's auto-merge on the pending PR. Absent without a pending PR, or when unknown (after a restart, or a PR another machine opened).
         fieldSources:
           type: object
           description: Source of every configuration field (excludes response metadata). Repo defaults and inherit values have source repo when a valid file is active.

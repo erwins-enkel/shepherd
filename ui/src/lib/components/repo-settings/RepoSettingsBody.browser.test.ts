@@ -1050,6 +1050,141 @@ describe("RepoSettingsBody — the autonomy chain follows the switches (#3445)",
   });
 });
 
+describe("RepoSettingsBody — a level waiting for its rules PR", () => {
+  // One path per test: a body still mounted from the last one may refetch its own repo.
+  let REPO = "";
+  let count = 0;
+  const RULES = {
+    criticEnabled: true,
+    autoAddressEnabled: true,
+    autopilotEnabled: true,
+    autoDrainEnabled: true,
+    autoMergeEnabled: true,
+    draftMode: false,
+  };
+  const PROPOSAL = {
+    number: 41,
+    url: "https://host/pr/41",
+    changes: { autoDrainEnabled: false, autoMergeEnabled: false },
+  };
+  let config: Record<string, unknown>;
+  let puts: Record<string, unknown>[];
+  /** Answers the open PUT; until then the save is in flight. */
+  let answer: (next: Record<string, unknown> | null) => void;
+
+  function protectedRepo(extra: Record<string, unknown> = {}) {
+    REPO = `/tmp/repo-protected-${++count}`;
+    puts = [];
+    config = {
+      ...RULES,
+      signoffAuthority: "human",
+      repoMode: "forge",
+      repoConfigBranch: "main",
+      repoConfigCommit: "abc",
+      sandboxProfile: "autonomous",
+      ...extra,
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (!String(input).startsWith("/api/repo-config")) return new Response("{}", { status: 404 });
+      if (init?.method !== "PUT") return Response.json(config);
+      puts.push(JSON.parse(String(init.body)));
+      return new Promise<Response>((resolve) => {
+        answer = (next) => {
+          if (!next) return resolve(new Response("{}", { status: 502 }));
+          config = { ...config, ...next };
+          resolve(Response.json(config));
+        };
+      });
+    });
+  }
+  const level = (name: string) => page.getByRole("radio", { name, exact: true });
+  const review = () => level(m.reposettings_autonomy_review());
+  const full = () => level(m.reposettings_autonomy_full());
+  const step = (s: string) => document.querySelector(`[data-step="${s}"]`)!.textContent!;
+  const waiting = () =>
+    page.getByText(
+      m.reposettings_autonomy_waiting({ number: 41, level: m.reposettings_autonomy_full() }),
+    );
+  const inEffect = () => page.getByText(m.reposettings_autonomy_in_effect());
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("keeps the pick selected and names what is still in effect", async () => {
+    protectedRepo();
+    await mount("autonomy", { repoPath: REPO });
+    await expect.element(full()).toBeChecked();
+    await review().click();
+    await vi.waitFor(() => expect(puts).toHaveLength(1));
+    await expect.element(review()).toBeChecked();
+    // Nothing is in effect yet: the chain never claims the operator already has these steps.
+    expect(step("pickup")).toContain(m.reposettings_chain_shepherd());
+    expect(step("merge")).toContain(m.reposettings_chain_shepherd());
+
+    answer({ pendingRepoConfig: PROPOSAL, pendingRepoConfigAutoMerge: "enabled" });
+    await expect.element(waiting()).toBeVisible();
+    await expect.element(review()).toBeChecked();
+    await expect.element(inEffect()).toBeVisible();
+    await expect.element(page.getByText(m.roles_automerge_on())).toBeVisible();
+    expect(step("pickup")).toContain(m.reposettings_chain_shepherd());
+
+    // The PR merges.
+    config = {
+      ...config,
+      autoDrainEnabled: false,
+      autoMergeEnabled: false,
+      pendingRepoConfig: null,
+      pendingRepoConfigAutoMerge: undefined,
+    };
+    await repoConfig.reload(REPO);
+    await expect.element(waiting()).not.toBeInTheDocument();
+    await expect.element(inEffect()).not.toBeInTheDocument();
+    await expect.element(review()).toBeChecked();
+    expect(step("pickup")).toContain(m.guardtl_marker_you());
+  });
+
+  it("opens on the proposed level, and picking the effective one withdraws it", async () => {
+    protectedRepo({ pendingRepoConfig: PROPOSAL, pendingRepoConfigAutoMerge: "disallowed" });
+    await mount("autonomy", { repoPath: REPO });
+    await expect.element(waiting()).toBeVisible();
+    await expect.element(review()).toBeChecked();
+    await expect.element(page.getByText(m.roles_automerge_off())).toBeVisible();
+    await full().click();
+    await vi.waitFor(() =>
+      expect(puts).toEqual([
+        expect.objectContaining({ autoDrainEnabled: true, autoMergeEnabled: true }),
+      ]),
+    );
+    answer({ pendingRepoConfig: null, pendingRepoConfigAutoMerge: undefined });
+    await expect.element(waiting()).not.toBeInTheDocument();
+    await expect.element(full()).toBeChecked();
+  });
+
+  it("a failed save restores the selection and says so", async () => {
+    protectedRepo();
+    await mount("autonomy", { repoPath: REPO });
+    await expect.element(full()).toBeChecked();
+    await review().click();
+    await vi.waitFor(() => expect(puts).toHaveLength(1));
+    answer(null);
+    await expect
+      .element(page.getByRole("alert"))
+      .toHaveTextContent(m.reposettings_autonomy_save_failed());
+    await expect.element(full()).toBeChecked();
+  });
+
+  it("an unprotected repo saves without markers", async () => {
+    protectedRepo();
+    await mount("autonomy", { repoPath: REPO });
+    await expect.element(full()).toBeChecked();
+    await review().click();
+    await vi.waitFor(() => expect(puts).toHaveLength(1));
+    answer({ autoDrainEnabled: false, autoMergeEnabled: false });
+    await vi.waitFor(() => expect(step("pickup")).toContain(m.guardtl_marker_you()));
+    await expect.element(review()).toBeChecked();
+    await expect.element(inEffect()).not.toBeInTheDocument();
+  });
+});
+
 describe("RepoSettingsBody — search", () => {
   it("finds settings in unmounted sections and opens their controls", async () => {
     await mount("autonomy");

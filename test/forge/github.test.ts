@@ -2678,10 +2678,10 @@ test("GithubForge.allowedMergeMethods: flags withheld (no push access) → unkno
   expect(await new GithubForge("o/r", {}, run).allowedMergeMethods!()).toBeNull();
 });
 
-test("GithubForge.enableAutoMerge: arms gh pr merge --auto with the merge method", async () => {
+test("GithubForge.enableAutoMerge: arms gh pr merge --auto, pinned to the head commit", async () => {
   const { run, calls } = fakeRunner({});
-  await new GithubForge("o/r", {}, run).enableAutoMerge!(7, "squash");
-  expect(calls[0]).toEqual(["pr", "merge", "7", "--repo", "o/r", "--auto", "--squash"]);
+  await new GithubForge("o/r", {}, run).enableAutoMerge!(7, "squash", "abc");
+  expect(calls[0]!.join(" ")).toBe("pr merge 7 --repo o/r --auto --squash --match-head-commit abc");
 });
 
 test("GithubForge.enableRepoAutoMerge: PATCHes allow_auto_merge on the repo", async () => {

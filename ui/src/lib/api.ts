@@ -3833,6 +3833,8 @@ export interface RepoLeitrechnerStatus {
 
 export type RepoConfigResponse = RepoConfig & {
   pendingRepoConfig?: PendingRepoConfig | null;
+  /** Whether the save armed auto-merge on the pending PR; absent when unknown. */
+  pendingRepoConfigAutoMerge?: "enabled" | "disallowed" | "failed" | "unsupported";
   fieldSources?: Partial<Record<keyof RepoConfig | "leitrechner", "repo" | "rechner">>;
   repoConfigCommit?: string | null;
   repoConfigBranch?: string | null;

@@ -81,6 +81,15 @@ for iOS apps built using Xcode 26 or later; see
 reports its actual Xcode version; the job summary records the archive/export
 identity and profile name/UUID. A simulator run proves neither.
 
+The job runs on GitHub's `xcode-27` image, because from April 2027 App Store Connect
+accepts only builds made with the iOS 27 SDK or later (ITMS-90725). `macos-latest` has
+only Xcode 26. The simulator tests in `native-ios.yml` still run there.
+
+App Store Connect can accept an upload and still attach warnings, which often announce a
+future rejection. `report-upload-warnings.py` shows each one as a warning annotation on
+the run and in the job summary, and also warns when it cannot read altool's output. The
+run stays green, so check its annotations after an upload.
+
 ### Renewal before 2027-10-01
 
 The current identity is **Apple Distribution: Erwins Enkel GmbH (3WSC8JG6J4)**;

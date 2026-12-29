@@ -414,6 +414,73 @@ exit 23
     expect(steps[ipad - 1]!.run).toContain("xcrun simctl shutdown all");
     expect(steps[ipad - 1]!.if).toBe(full);
   });
+  describe("App Store Connect upload warnings", () => {
+    const sdkText =
+      "SDK version issue. This app was built with the iOS 26.5 SDK. Starting April 2027, iOS and iPadOS apps must be built with the iOS 27 SDK or later, included in Xcode 27 or later, in order to be uploaded to App Store Connect or submitted for distribution.";
+    // Trimmed from the real upload in run 52514601980.
+    const altoolLog = (count: string) => `UPLOAD SUCCEEDED with no errors, ${count}
+Delivery UUID: c33038cd-3458-4725-ac5b-d121c0cbe516
+==========================================
+2026-12-29 12:05:31.719  WARN: [altool.C56C703C0] ${sdkText} (90725)
+   server_warning : 
+      code : 90725
+      description : ${sdkText}
+`;
+    const sdkAnnotation = `::warning title=App Store Connect 90725::${sdkText}`;
+    function report(log: string) {
+      const path = join(directory, "upload.log");
+      const summary = join(directory, "summary.md");
+      writeFileSync(path, log);
+      writeFileSync(summary, "");
+      const result = Bun.spawnSync(
+        ["python3", resolve("native/scripts/report-upload-warnings.py"), path],
+        { env: { PATH: process.env.PATH!, GITHUB_STEP_SUMMARY: summary } },
+      );
+      expect(result.exitCode).toBe(0);
+      const lines = (text: string) => text.split("\n").filter(Boolean);
+      return {
+        annotations: lines(result.stdout.toString()),
+        summary: lines(readFileSync(summary, "utf8")),
+      };
+    }
+    test("annotates each warning once and adds it to the summary", () => {
+      const log = `${altoolLog("1 warning")}No errors, 1 warnings, uploading archive at 'Shepherd.ipa'.\n`;
+      expect(report(log)).toEqual({
+        annotations: [sdkAnnotation],
+        summary: [`- ⚠️ **App Store Connect 90725**: ${sdkText}`],
+      });
+    });
+    test("stays quiet only when altool states there are no warnings", () => {
+      for (const count of ["0 warnings", "no warnings"]) {
+        expect(report(`UPLOAD SUCCEEDED with no errors, ${count}\n`).annotations).toEqual([]);
+      }
+    });
+    test("flags warnings it could not parse", () => {
+      const { annotations } = report(altoolLog("2 warnings"));
+      expect(annotations).toHaveLength(2);
+      expect(annotations[0]).toBe(sdkAnnotation);
+      expect(annotations[1]).toContain("altool reported 2, parsed 1");
+    });
+    test("flags a log without a warning count", () => {
+      const { annotations } = report("upload finished\n");
+      expect(annotations).toHaveLength(1);
+      expect(annotations[0]).toContain("altool reported no count, parsed 0");
+    });
+    test("the TestFlight job builds with Xcode 27 and reports real uploads only", () => {
+      const workflow = Bun.YAML.parse(
+        readFileSync(".github/workflows/native-ios-testflight.yml", "utf8"),
+      ) as {
+        jobs: { testflight: { "runs-on": string; steps: { if?: string; run?: string }[] } };
+      };
+      const { testflight } = workflow.jobs;
+      expect(testflight["runs-on"]).toBe("xcode-27");
+      const reports = testflight.steps.filter((step) =>
+        step.run?.includes("report-upload-warnings.py"),
+      );
+      expect(reports).toHaveLength(1);
+      expect(reports[0]!.if).toBe("env.SHEPHERD_IOS_DRY_RUN == 'false'");
+    });
+  });
   test("rejects unsigned release export inputs before invoking Xcode", () => {
     const result = Bun.spawnSync(
       ["bash", resolve("native/scripts/archive-ios-app.sh"), "Release"],

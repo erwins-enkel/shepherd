@@ -22,6 +22,7 @@ import {
 } from "../scripts/tool-guard.mjs";
 import { buildToolGuardFragment, toolGuardMembranePaths } from "../src/tool-guard-hook";
 import { buildMembraneFlags } from "../src/sandbox";
+import { AGENT_MERGE_DENY } from "../src/service";
 import {
   chmodSync,
   existsSync,
@@ -699,6 +700,10 @@ describe("#2002 hook envelope", () => {
   });
 });
 
+it("every merge deny rule is one the slot rewrite steps aside for", () => {
+  for (const rule of AGENT_MERGE_DENY) expect(rule).toMatch(/\bgh\b.*(merge|review)/i);
+});
+
 describe("#3181 heavy checks are routed through the host-wide slot", () => {
   const root = mkdtempSync(join(tmpdir(), "heavy-guard-"));
   mkdirSync(join(root, "ui"));
@@ -904,6 +909,12 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
         "git push && gh pr merge 1",
         "bun run gate && gh api -X PUT repos/o/r/pulls/1/merge",
         "bun run gate; gh pr review 1 --approve",
+        "bun run gate && timeout 60 gh pr merge 1",
+        "bun run gate && (gh pr merge 1)",
+        "bun run gate && { gh pr merge 1; }",
+        "bun run gate && env X=1 gh pr merge 1",
+        "bun run gate && gh pr 'merge' 1",
+        "bun run gate && gh api graphql -f query='mutation { enablePullRequestAutoMerge }'",
       ])
         expect(push(cmd), cmd).not.toHaveProperty("updatedInput");
       const probe = (command: string) =>

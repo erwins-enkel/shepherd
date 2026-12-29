@@ -650,8 +650,8 @@ memory and swap until the host stalled.
      check. Shepherd reads the hook git would run, including husky's. A push with
      `--no-verify`, or with a hook Shepherd can't read, runs unchanged. In a Codex
      session the checks the hook starts ask for the slot, not the push itself.
-   - A line that also merges, reviews or calls `gh api` is never rewritten, so
-     permission deny rules still see it as typed.
+   - A line that mentions `gh` together with a merge or review is never
+     rewritten, so permission deny rules still see it as typed.
    - Edit the list under **Settings → Resources → Counts as heavy**.
 
    Anything not recognized runs unchanged.

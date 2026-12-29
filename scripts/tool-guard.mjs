@@ -776,13 +776,12 @@ export function runsTestSuite(text, cwd, readText) {
 }
 
 /** Could a permission deny rule (AGENT_MERGE_DENY, PROBE_DENY) match part of this line? Those rules
- *  read the command text, which a rewrite hides inside a quoted runner argument. A probe may use
- *  neither git to publish nor gh, so there any mention of either counts. */
+ *  read the command text, which a rewrite hides inside a quoted runner argument. A plain text test
+ *  on purpose: a parse could miss a shape the rules match, and a false hit only skips the slot.
+ *  Every merge rule names `gh` plus merge or review; a probe's rules name git or gh. */
 function mayBeDenied(command, probe) {
   if (probe) return /\b(?:git|gh)\b/.test(command);
-  return segments(command).some((segment) =>
-    ghWords(segment)?.some((a) => a === "merge" || a === "review" || a === "api"),
-  );
+  return /\bgh\b/.test(command) && /merge|review/i.test(command);
 }
 
 /**

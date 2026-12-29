@@ -31,7 +31,8 @@
   });
 </script>
 
-<div class="select-sheet" role="dialog" aria-label={m.viewport_select_text()}>
+<!-- data-swipe-ignore: a sideways drag here selects text; it must not page or go back. -->
+<div class="select-sheet" role="dialog" aria-label={m.viewport_select_text()} data-swipe-ignore>
   <div class="head">
     <span class="hint">{m.viewport_select_text_hint()}</span>
     <button type="button" class="done" onclick={onclose}>{m.viewport_select_text_done()}</button>

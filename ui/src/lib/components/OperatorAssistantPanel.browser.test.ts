@@ -392,3 +392,141 @@ describe("OperatorAssistantPanel chat session scope", () => {
     open.mockRestore();
   });
 });
+
+// ── phone: swipe right goes back, like the header's Back ────────────────────
+describe("OperatorAssistantPanel phone swipe back", () => {
+  // Synthetic touches, each 500ms after the last so back-to-back dispatches never read as a flick.
+  let clock = 0;
+  function touch(el: Element, type: string, x: number, y: number) {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "touches", {
+      value: type === "touchend" ? [] : [{ clientX: x, clientY: y }],
+    });
+    Object.defineProperty(e, "timeStamp", { value: (clock += 500) });
+    el.dispatchEvent(e);
+  }
+  function swipe(el: Element, from: [number, number], to: [number, number]) {
+    touch(el, "touchstart", ...from);
+    touch(el, "touchmove", ...to);
+    touch(el, "touchend", ...to);
+  }
+  const panel = (root: Element) => root.querySelector<HTMLElement>(".oap")!;
+
+  beforeEach(() => {
+    localStorage.removeItem("shepherd:operator-assistant-view");
+  });
+
+  it("the conversation follows the finger; only a long rightward drag goes back", async () => {
+    await page.viewport(390, 844);
+    const onclose = vi.fn();
+    const { container } = await mount({
+      mobile: true,
+      touch: true,
+      session: assistantRow,
+      onclose,
+    });
+    const thread = container.querySelector(".ac-thread")!;
+    touch(thread, "touchstart", 10, 300);
+    touch(thread, "touchmove", 60, 300);
+    await expect.poll(() => panel(container).style.transform).toBe("translateX(50px)");
+    touch(thread, "touchend", 60, 300);
+    await expect.poll(() => panel(container).style.transform).toBe("");
+    swipe(thread, [300, 300], [10, 300]);
+    swipe(thread, [100, 100], [110, 500]);
+    expect(onclose).not.toHaveBeenCalled();
+    swipe(thread, [10, 300], [300, 300]);
+    expect(onclose).toHaveBeenCalledOnce();
+  });
+
+  it("the terminal goes back without scrolling; a vertical drag still scrolls it", async () => {
+    await page.viewport(390, 844);
+    localStorage.setItem("shepherd:operator-assistant-view", "term");
+    const onclose = vi.fn();
+    const { container } = await mount({
+      mobile: true,
+      touch: true,
+      session: assistantRow,
+      onclose,
+    });
+    await vi.waitFor(() => expect(container.querySelector(".xterm-screen")).not.toBeNull());
+    const term = container.querySelector(".term-mount")!;
+    const onwheel = vi.fn();
+    term.addEventListener("wheel", onwheel, true);
+    swipe(term, [10, 300], [300, 340]);
+    expect(onclose).toHaveBeenCalledOnce();
+    expect(onwheel).not.toHaveBeenCalled();
+    swipe(term, [100, 300], [105, 400]);
+    expect(onwheel).toHaveBeenCalled();
+    expect(onclose).toHaveBeenCalledOnce();
+  });
+
+  it("goes back when no conversation is live", async () => {
+    await page.viewport(390, 844);
+    const onclose = vi.fn();
+    const { container } = await mount({
+      mobile: true,
+      onclose,
+      available: false,
+      reason: "herdr_unreachable",
+    });
+    swipe(container.querySelector(".oap-state")!, [10, 300], [300, 300]);
+    expect(onclose).toHaveBeenCalledOnce();
+  });
+
+  it("leaves a drag in the composer to the text field", async () => {
+    await page.viewport(390, 844);
+    const onclose = vi.fn();
+    const { container } = await mount({
+      mobile: true,
+      touch: true,
+      session: assistantRow,
+      onclose,
+    });
+    swipe(container.querySelector(".oap-pane:not(.oap-term) textarea")!, [10, 800], [300, 800]);
+    expect(onclose).not.toHaveBeenCalled();
+  });
+
+  it("the terminal's compose and select sheets keep their own drags", async () => {
+    await page.viewport(390, 844);
+    localStorage.setItem("shepherd:operator-assistant-view", "term");
+    const onclose = vi.fn();
+    const { container } = await mount({
+      mobile: true,
+      touch: true,
+      session: assistantRow,
+      onclose,
+    });
+    await vi.waitFor(() => expect(container.querySelector(".xterm-screen")).not.toBeNull());
+
+    // a swipe up from the key row summons the compose sheet
+    swipe(container.querySelector(".ctrl-row")!, [100, 800], [100, 700]);
+    const compose = page.getByRole("dialog", { name: m.composebar_overlay_aria() });
+    await expect.element(compose).toBeInTheDocument();
+    const draft = page.getByRole("textbox", { name: m.composebar_input_aria() });
+    await draft.fill("half a prompt");
+    swipe(compose.element().querySelector(".actions")!, [10, 700], [300, 700]);
+    expect.soft(onclose).not.toHaveBeenCalled();
+    await expect.element(draft).toHaveValue("half a prompt");
+    compose
+      .element()
+      .querySelector(".close")!
+      .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+    await expect.poll(() => compose.query()).toBeNull();
+
+    // a stationary long-press opens the text-select sheet
+    onclose.mockClear();
+    touch(container.querySelector(".term-mount")!, "touchstart", 100, 300);
+    const select = page.getByRole("dialog", { name: m.viewport_select_text() });
+    await expect.element(select).toBeInTheDocument();
+    swipe(select.element().querySelector("pre")!, [10, 300], [300, 300]);
+    expect(onclose).not.toHaveBeenCalled();
+  });
+
+  it("desktop: no swipe", async () => {
+    const onclose = vi.fn();
+    const { container } = await mount({ onclose, session: assistantRow });
+    swipe(container.querySelector(".ac-thread")!, [10, 300], [300, 300]);
+    expect(onclose).not.toHaveBeenCalled();
+    expect(panel(container).dataset.swipeBack).toBeUndefined();
+  });
+});

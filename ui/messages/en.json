@@ -465,6 +465,8 @@
   "feat_swipe_back_repo_settings_body": "On your phone, swipe right across a repo's details to return to the repo list, on every tab: Issues, PRs, Actions, Readiness and Automation. An open issue goes back to the issue list first. In Settings, the same swipe takes a section back to the section list, and from the list it closes Settings.",
   "feat_swipe_back_backlog_title": "Swipe right to leave the Backlog",
   "feat_swipe_back_backlog_body": "On your phone, swipe right across the Backlog repo list to go back to the session list. An open repo or issue goes back one level first, so repeated swipes walk you all the way out.",
+  "feat_swipe_back_assistant_title": "Swipe right to leave the assistant",
+  "feat_swipe_back_assistant_body": "On your phone, swipe right across the Operator Assistant to go back to where you opened it: the session list or the session you were in. It works in the conversation and in the terminal, for every assistant.",
   "viewport_back_button": "‹ Herd",
   "viewport_queue_prev_aria": "Previous waiting session",
   "viewport_queue_next_aria": "Next waiting session",

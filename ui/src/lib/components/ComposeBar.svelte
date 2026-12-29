@@ -303,6 +303,7 @@
   }
 </script>
 
+<!-- data-swipe-ignore: a page swipe from this modal would unmount it and lose the draft. -->
 <div
   class="overlay"
   bind:this={overlayEl}
@@ -310,6 +311,7 @@
   aria-modal="true"
   aria-label={m.composebar_overlay_aria()}
   tabindex="-1"
+  data-swipe-ignore
   {@attach fromAction(dialog, () => ({ onclose: cancel }))}
   onpointerdown={tapBackdrop}
 >

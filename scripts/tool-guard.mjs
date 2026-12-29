@@ -617,7 +617,10 @@ function nearestPackageJson(dir, deps) {
 
 /** Is package script `name` (looked up from `dir`) a heavy check? Follows its body. */
 function heavyScript(name, dir, deps, depth, seen) {
-  if (typeof dir !== "string" || !isAbsolute(dir)) return false;
+  if (typeof dir !== "string" || !isAbsolute(dir)) {
+    deps.onUnknownPath?.();
+    return false;
+  }
   const found = nearestPackageJson(dir, deps);
   const body = found?.pkg?.scripts?.[name];
   if (typeof body !== "string") return false;
@@ -644,7 +647,7 @@ function heavyText(text, cwd, deps, depth, seen) {
       const inRoot = deps.root && CD_TOPLEVEL.exec(segment);
       if (inRoot) dir = resolve(deps.root, `.${inRoot[1] ?? ""}`);
       else dir = target ? (resolvePath(target, dir) ?? undefined) : undefined;
-      if (dir === undefined) deps.onUnknownDir?.();
+      if (dir === undefined) deps.onUnknownPath?.();
       continue;
     }
     if (heavySegment(segment, dir, deps, depth, seen)) return true;
@@ -760,7 +763,12 @@ function heavyWords(w, cwd, deps, depth, seen) {
   const file = shell ? args.find((a) => !a.startsWith("-")) : head.includes("/") ? head : undefined;
   if (file === undefined) return false;
   const path = resolvePath(file, cwd);
-  if (!path || seen.has(path)) return false;
+  if (!path) {
+    // A glob in command position is a `case` pattern (`refs/heads/*)`), not a script.
+    if (shell || !/[*?]/.test(file)) deps.onUnknownPath?.();
+    return false;
+  }
+  if (seen.has(path)) return false;
   seen.add(path);
   const text = deps.readText(path);
   if (text === null) return false;
@@ -780,21 +788,21 @@ export function isHeavyCommand(command, cwd, deps = {}) {
  * Does hook script `text`, run from the worktree root `cwd`, start a test suite — directly, or through package scripts
  * and shell scripts? Readiness asks this of a repo's pre-push hook. Judged by content alone: the
  * by-name rules and the operator's heavy-list edits don't apply. Null: none found, but the script
- * moves to a directory this parse can't name, so what runs there stayed unread.
+ * moves to a directory or starts a script this parse can't name, so what runs there stayed unread.
  */
 export function runsTestSuite(text, cwd, readText) {
-  let unknownDir = false;
+  let unknownPath = false;
   const deps = {
     readText,
     pushHook: () => null,
     heavy: TEST_SUITES,
     root: cwd,
-    onUnknownDir: () => {
-      unknownDir = true;
+    onUnknownPath: () => {
+      unknownPath = true;
     },
   };
   if (heavyText(withoutComments(text), cwd, deps, 0, new Set())) return true;
-  return unknownDir ? null : false;
+  return unknownPath ? null : false;
 }
 
 /** The settings files Claude Code loads for `cwd`: managed (with its drop-ins), user, and a
@@ -837,10 +845,10 @@ function bashRules(file) {
 
 /** Can Bash rule `rule` match text inside this line? Only if the line holds every literal word of the
  *  rule, each ending where the rule's word does (`--force *` is not about `--force-with-lease`);
- *  a side touching `*` or `:` is open. A rule with an escape counts as a match, unread. */
+ *  a side touching `*` or `:` is open. A word with an escape is not compared: that only adds matches. */
 function ruleMayMatch(rule, command) {
-  if (rule.includes("\\")) return true;
   return [...rule.matchAll(/[^\s*:]+/g)].every(({ 0: word, index }) => {
+    if (word.includes("\\")) return true;
     const open = (c) => c === "*" || c === ":";
     const before = open(rule[index - 1]) ? "" : "(?<![\\w-])";
     const after = open(rule[index + word.length]) ? "" : "(?![\\w-])";

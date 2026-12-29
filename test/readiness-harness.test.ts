@@ -246,6 +246,12 @@ test("light_pre_push: a hook that first moves to the repo root is judged there",
   expect((await lightPrePush())?.present).toBe(true);
 });
 
+test("light_pre_push: a case pattern is not a computed script", async () => {
+  write(CI_FILE, "on: push\n");
+  write(".husky/pre-push", 'case "$ref" in\n  refs/heads/*) eslint . ;;\nesac\n');
+  expect((await lightPrePush())?.present).toBe(true);
+});
+
 test("light_pre_push: a script name shared by root and package resolves in the package", async () => {
   write(CI_FILE, "on: push\n");
   write(
@@ -279,6 +285,19 @@ test.each([
     [CI_FILE],
     ".husky/pre-push",
     'cd "$SOMEWHERE"\nbun run gate\n',
+  ],
+  [
+    "a hook that computes a script's path",
+    [CI_FILE],
+    ".husky/pre-push",
+    'bash "$ROOT/scripts/test.sh"\n',
+  ],
+  ["a hook that starts a computed path", [CI_FILE], ".husky/pre-push", '"$ROOT/scripts/test.sh"\n'],
+  [
+    "a hook that computes a package's directory",
+    [CI_FILE],
+    ".husky/pre-push",
+    'bun --cwd "$ROOT/ui" run test\n',
   ],
   [
     "a hook that leads through too many files",

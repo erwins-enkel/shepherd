@@ -1574,7 +1574,7 @@ const PRE_PUSH_HOOKS = [".husky/pre-push", ".githooks/pre-push"];
 const HOOK_FILE_BUDGET = 40;
 
 /** Whether hook `text` starts a test suite, following package and shell scripts; null when that
- *  takes more than {@link HOOK_FILE_BUDGET} files or a script moves to a directory it computes. The classifier reads files synchronously, so each
+ *  takes more than {@link HOOK_FILE_BUDGET} files or a script computes a directory or script path. The classifier reads files synchronously, so each
  *  pass notes the files it lacked and the next one has them. Only a pass that lacked nothing counts:
  *  without a package's own package.json, its scripts resolve against the parent's. */
 async function hookRunsTests(files: RepoFiles, text: string): Promise<boolean | null> {

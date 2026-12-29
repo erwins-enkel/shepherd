@@ -110,7 +110,7 @@ export function isHeavyCommand(command: string, cwd?: string, deps?: ToolGuardDe
 
 /** Does hook script `text`, run from the absolute worktree root `cwd`, start a test suite, directly or
  *  through package and shell scripts? `readText` supplies those files (null: not available). Null:
- *  none found, but the script moves to a directory that can't be told from its text. */
+ *  none found, but the script uses a directory or script path that can't be told from its text. */
 export function runsTestSuite(
   text: string,
   cwd: string,

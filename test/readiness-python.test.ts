@@ -202,6 +202,10 @@ test("the bootstrap checklist covers every Python guardrail and the verify chain
   const list = bootstrapGuardrailChecklist("python", "npm");
   expect(list.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(PYTHON_GUARDRAILS.length);
   for (const step of PYTHON_VERIFY_STEPS) expect(list).toContain(`\`${step}\``);
+  const line = (marker: string) => list.split("\n").find((l) => l.includes(marker));
+  expect(line("stages: [pre-push]")).toContain("`uv run vulture`");
+  expect(line("stages: [pre-push]")).not.toContain("pytest");
+  expect(line("ci.yml")).toContain("`uv run pytest`");
   expect(list).toContain("pytest exits 5 when it collects no tests");
   expect(list).toContain("`pass_filenames: false`");
   expect(list).toContain("`always_run: true`");

@@ -2,8 +2,8 @@
 //
 // Scores how well a target repo's *deterministic guardrails* coach an AI agent
 // so a human is not pulled in to re-explain mechanical defects. The baseline is
-// exactly what Shepherd dogfoods in `.husky/pre-push` — we recommend outward what
-// we enforce inward. Detection is cheap, deterministic file/script inspection;
+// exactly what Shepherd dogfoods — static checks in `.husky/pre-push`, tests in CI —
+// so we recommend outward what we enforce inward. Detection is cheap, deterministic file/script inspection;
 // it never executes the target repo's code.
 //
 // Scope: three ecosystem profiles, selected per repo. `js-ts` — the JS/TS baseline we
@@ -35,6 +35,7 @@ import { effectiveProtectedPaths } from "./protected-paths";
 import { globToRegExp } from "./epic-migrations";
 import { resolveDefaultBranch } from "./pull";
 import { diskFiles, readText, type RepoFiles } from "./repo-files";
+import { runsTestSuite } from "../scripts/tool-guard.mjs";
 import { execGit } from "./safe-git";
 import type { RepoConfig } from "./store";
 
@@ -61,7 +62,12 @@ export type ProfileGuardrailId =
 
 /** File/config-level harness guardrails (#4594): stack-independent, scored beside every profile. */
 export type HarnessGuardrailId =
-  "check_entrypoint" | "protected_paths" | "verify_skill" | "review_md" | "secret_read_deny";
+  | "check_entrypoint"
+  | "protected_paths"
+  | "verify_skill"
+  | "review_md"
+  | "secret_read_deny"
+  | "light_pre_push";
 
 export type GuardrailId = ProfileGuardrailId | HarnessGuardrailId;
 
@@ -386,7 +392,7 @@ const detectLintStrictness = (s: RepoScan): string[] => {
  */
 export const GUARDRAILS: GuardrailDef<RepoScan>[] = [
   {
-    // The CI-mirror that lets the agent self-correct before a human ever sees it.
+    // CI's static checks, run locally: the agent self-corrects before a human ever sees it.
     id: "pre_push_ci",
     weight: 10,
     since: "baseline",
@@ -1181,7 +1187,7 @@ type PythonGuardrailId = Exclude<
   | "lint_strictness"
 >;
 
-/** The checks a Python project's CI `quality` job and pre-push hook run, in order (#4415). */
+/** The checks a Python project's CI `quality` job runs, in order (#4415). */
 export const PYTHON_VERIFY_STEPS = [
   "uv sync --locked",
   "uv run ruff check",
@@ -1190,6 +1196,8 @@ export const PYTHON_VERIFY_STEPS = [
   "uv run pytest",
   "uv run vulture",
 ] as const;
+/** The same checks without the test suite: what the pre-push hook runs. */
+export const PYTHON_PRE_PUSH_STEPS = PYTHON_VERIFY_STEPS.filter((c) => c !== "uv run pytest");
 
 const PRE_COMMIT_CONFIGS = [".pre-commit-config.yaml", ".pre-commit-config.yml"];
 
@@ -1494,6 +1502,8 @@ interface HarnessScan {
   reviewPolicy: string | null;
   /** `permissions.deny` of the project `.claude/settings.json`; null when missing or unparseable. */
   settingsDeny: string[] | null;
+  /** The committed shell pre-push hook; null when there is none to judge or no CI beside it. */
+  prePush: { path: string; runsTests: boolean } | null;
 }
 
 const HARNESS_IDS: ReadonlySet<GuardrailId> = new Set<HarnessGuardrailId>([
@@ -1502,6 +1512,7 @@ const HARNESS_IDS: ReadonlySet<GuardrailId> = new Set<HarnessGuardrailId>([
   "verify_skill",
   "review_md",
   "secret_read_deny",
+  "light_pre_push",
 ]);
 
 function isHarnessGuardrail(id: GuardrailId): id is HarnessGuardrailId {
@@ -1556,12 +1567,55 @@ async function settingsDenyRules(files: RepoFiles): Promise<string[] | null> {
   }
 }
 
+/** Shell hooks the repo commits, in the order they are looked for. */
+const PRE_PUSH_HOOKS = [".husky/pre-push", ".githooks/pre-push"];
+
+/** Whether hook `text` starts a test suite, following package and shell scripts. The classifier
+ *  reads files synchronously, so each pass notes the files it lacked and the next one has them. */
+async function hookRunsTests(files: RepoFiles, text: string): Promise<boolean> {
+  const root = "/repo"; // stands for the repo root: the files may come from a commit, not a disk
+  const texts = new Map<string, string | null>();
+  for (;;) {
+    const missing = new Set<string>();
+    const runs = runsTestSuite(text, root, (path) => {
+      if (!path.startsWith(`${root}/`)) return null;
+      const known = texts.get(path);
+      if (known === undefined) missing.add(path);
+      return known ?? null;
+    });
+    if (runs || missing.size === 0) return runs;
+    await Promise.all(
+      [...missing].map(async (path) => {
+        texts.set(path, await readText(files, path.slice(root.length + 1), READ_CAP));
+      }),
+    );
+  }
+}
+
+/** The pre-push hook `light_pre_push` judges. Null without a CI config, where the hook is the only
+ *  gate, and without a shell hook (lefthook and prek configs, or another interpreter's script). */
+async function scanPrePush(files: RepoFiles): Promise<HarnessScan["prePush"]> {
+  const [workflows, gitlab, ...texts] = await Promise.all([
+    listDir(files, ".github/workflows"),
+    exists(files, ".gitlab-ci.yml"),
+    ...PRE_PUSH_HOOKS.map((h) => readText(files, h, READ_CAP)),
+  ]);
+  if (!gitlab && !workflows.some((n) => /\.ya?ml$/.test(n))) return null;
+  const i = texts.findIndex((t) => t !== null);
+  const path = PRE_PUSH_HOOKS[i];
+  const text = texts[i];
+  if (path === undefined || text == null) return null;
+  if (text.startsWith("#!") && !/^#!.*\b(?:ba|z|da|k)?sh\b/.test(text)) return null;
+  return { path, runsTests: await hookRunsTests(files, text) };
+}
+
 async function scanHarness(files: RepoFiles, cfg: ReadinessRepoConfig): Promise<HarnessScan> {
-  const [checkScript, skillDirs, reviewPolicy, settingsDeny] = await Promise.all([
+  const [checkScript, skillDirs, reviewPolicy, settingsDeny, prePush] = await Promise.all([
     exists(files, "scripts/check.sh"),
     skillDirsWithSkill(files),
     committedReviewPolicy(files),
     settingsDenyRules(files),
+    scanPrePush(files),
   ]);
   const holdOn = cfg.protectedPathsEnabled !== false;
   return {
@@ -1576,6 +1630,7 @@ async function scanHarness(files: RepoFiles, cfg: ReadinessRepoConfig): Promise<
     skillDirs,
     reviewPolicy,
     settingsDeny,
+    prePush,
   };
 }
 
@@ -1649,6 +1704,15 @@ export const HARNESS_GUARDRAILS: GuardrailDef<HarnessScan, HarnessGuardrailId>[]
     since: "2.11.0",
     detect: (s) => (s.reviewPolicy ? [s.reviewPolicy] : []),
   },
+  {
+    // The anti-pattern: a hook that repeats CI's test suites on every push. Absent = it does.
+    id: "light_pre_push",
+    weight: 6,
+    since: "2.13.0",
+    applies: (s) => s.prePush !== null,
+    detect: (s) =>
+      s.prePush && !s.prePush.runsTests ? [`${s.prePush.path} runs no test suite`] : [],
+  },
 ];
 
 /** Short name per harness guardrail, used in the generated prescription (verbatim artifact). */
@@ -1658,6 +1722,7 @@ const HARNESS_TOOLING_LABEL: Record<HarnessGuardrailId, string> = {
   verify_skill: "A project verify skill (`.claude/skills/verify/SKILL.md`)",
   review_md: "A committed review policy (`REVIEW.md`)",
   secret_read_deny: "A secret-read deny in `.claude/settings.json`",
+  light_pre_push: "A pre-push hook without test suites",
 };
 
 /** Plain-text "back-and-forth this removes" per harness guardrail (verbatim artifact). */
@@ -1672,6 +1737,8 @@ export const HARNESS_CHURN_PLAIN: Record<HarnessGuardrailId, string> = {
     "without it the critic reviews against generic taste, and you repeat the same review comments on every PR.",
   secret_read_deny:
     "without it an agent can read `.env` or key files into its context, and from there into logs, prompts or a commit.",
+  light_pre_push:
+    "without it every push repeats the test suites CI runs anyway, and parallel sessions wait on each other or overload the machine.",
 };
 
 const VERIFY_SKILL_TEMPLATE_URL =
@@ -1696,6 +1763,9 @@ const HARNESS_NOTE: Record<HarnessGuardrailId, string[]> = {
   secret_read_deny: [
     "Add to `.claude/settings.json` (merge with any existing deny list, and add the repo's own secret paths):",
     '  "permissions": { "deny": ["Read(./.env)", "Read(./.env.*)", "Read(./secrets/**)"] }',
+  ],
+  light_pre_push: [
+    "Take test, database and end-to-end suites out of the pre-push hook, after checking that CI runs each of them; keep lint, type checks and consistency checks.",
   ],
 };
 
@@ -2030,14 +2100,14 @@ function generatePrescription<Ctx extends FileScan>(
 
 /** Short tool name per guardrail, used in the generated prescription (verbatim artifact). */
 const TOOLING_LABEL: Record<ProfileGuardrailId, string> = {
-  pre_push_ci: "A pre-push hook that mirrors CI (husky/lefthook)",
+  pre_push_ci: "A pre-push hook with CI's static checks (husky/lefthook)",
   git_hooks: "A git-hook manager (husky/lefthook/pre-commit)",
   type_checker: "A type-checker (tsc/mypy) in the hook",
   ts_strict: 'TypeScript strict mode (`"strict": true` in tsconfig.json)',
   linter: "A linter (eslint/ruff)",
   lint_strictness: "Strict lint: warnings fail the gate + house-specific rules",
   formatter: "A formatter (prettier/ruff fmt) + lint-staged",
-  test_runner: "A test runner wired into the hook",
+  test_runner: "A test runner wired into CI",
   agent_instructions: "A CLAUDE.md/AGENTS.md house-rules file",
   ci: "A CI workflow",
   dependency_automation: "Dependency automation (Dependabot/Renovate)",
@@ -2068,7 +2138,7 @@ const CHURN_PLAIN: Record<ProfileGuardrailId, string> = {
     "without it agents scroll past warnings and house conventions live only in review comments; every bug class a rule bans is one the critic never has to catch.",
   formatter: "without it you hand-fix style in review; adopt prettier + lint-staged.",
   test_runner:
-    "without tests in the hook, regressions reach you instead of failing the agent first.",
+    "without tests in CI, regressions reach you instead of coming back to the agent as a red check.",
   agent_instructions: "without house rules, you re-explain the same posture in chat every task.",
   ci: "without CI, nothing independently re-checks what the agent self-reported.",
   dependency_automation:
@@ -2136,6 +2206,9 @@ const LINT_STRICTNESS_NOTE = [
  * only bun has a dedicated one).
  */
 const PRESCRIPTION_NOTE: Partial<Record<ProfileGuardrailId, (s: RepoScan) => string[]>> = {
+  pre_push_ci: () => [
+    "Run lint, type checks and consistency checks in `.husky/pre-push`; leave test, database and end-to-end suites to CI.",
+  ],
   dependency_automation: (s) => {
     if (s.pm === "bun") {
       const lines = [
@@ -2208,12 +2281,12 @@ export const INSTALL_STEPS: Record<
 
 /** Short tool name per Rust guardrail, used in the generated prescription (verbatim artifact). */
 const RUST_TOOLING_LABEL: Record<RustGuardrailId, string> = {
-  pre_push_ci: "A pre-push hook that mirrors CI (fmt + clippy + test)",
+  pre_push_ci: "A pre-push hook with CI's static checks (fmt + clippy)",
   git_hooks: "A git-hook manager (core.hooksPath/.githooks)",
   linter: "A linter (clippy) with -D warnings",
   lint_strictness: "Strict clippy (-D warnings or a [lints] table)",
   formatter: "A formatter (rustfmt)",
-  test_runner: "cargo test wired into the hook",
+  test_runner: "cargo test wired into CI",
   agent_instructions: "A CLAUDE.md/AGENTS.md house-rules file",
   ci: "A CI workflow",
   dependency_automation: "Dependency automation (Dependabot/Renovate)",
@@ -2233,7 +2306,7 @@ const RUST_CHURN_PLAIN: Record<RustGuardrailId, string> = {
     "without it clippy warnings scroll past the agent and land in your review; every lint you deny is one the critic never has to catch.",
   formatter: "without it you hand-fix style in review; adopt rustfmt.",
   test_runner:
-    "without tests in the hook, regressions reach you instead of failing the agent first.",
+    "without tests in CI, regressions reach you instead of coming back to the agent as a red check.",
   agent_instructions: "without house rules, you re-explain the same posture in chat every task.",
   ci: "without CI, nothing independently re-checks what the agent self-reported.",
   dependency_automation:
@@ -2252,13 +2325,13 @@ const RUST_CHURN_PLAIN: Record<RustGuardrailId, string> = {
  */
 const RUST_PRESCRIPTION_NOTE: Partial<Record<RustGuardrailId, () => string[]>> = {
   pre_push_ci: () => [
-    "Add `.githooks/pre-push` running `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test` (the CI mirror), then point Git at it with `git config core.hooksPath .githooks`.",
+    "Add `.githooks/pre-push` running `cargo fmt --check && cargo clippy --all-targets -- -D warnings` (CI's static checks; tests stay in CI), then point Git at it with `git config core.hooksPath .githooks`.",
   ],
   git_hooks: () => [
     "Use a committed hooks dir — `git config core.hooksPath .githooks` — the zero-dependency Rust idiom (no husky).",
   ],
   test_runner: () => [
-    "Wire `cargo test` into the pre-push hook and CI so regressions fail the agent, not you.",
+    "Run `cargo test` in CI, not in the pre-push hook; the agent runs the tests its change affects before pushing.",
   ],
   ci: () => [
     "Create `.github/workflows/ci.yml` running `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`.",
@@ -2304,12 +2377,12 @@ const RUST_INSTALL_STEPS: Record<RustGuardrailId, () => string[]> = {
 
 /** Short tool name per Swift guardrail, used in the generated prescription (verbatim artifact). */
 const SWIFT_TOOLING_LABEL: Record<SwiftGuardrailId, string> = {
-  pre_push_ci: "A pre-push hook that mirrors CI (format lint + build + test)",
+  pre_push_ci: "A pre-push hook with CI's static checks (format lint + build)",
   git_hooks: "A git-hook manager (core.hooksPath/.githooks)",
   linter: "A linter (swift format lint or SwiftLint)",
   lint_strictness: "Strict lint (warnings fail the gate)",
   formatter: "A formatter (swift format)",
-  test_runner: "swift test wired into the hook",
+  test_runner: "swift test wired into CI",
   agent_instructions: "A CLAUDE.md/AGENTS.md house-rules file",
   ci: "A CI workflow",
   dependency_automation: "Dependency automation (Dependabot/Renovate)",
@@ -2329,7 +2402,7 @@ const SWIFT_CHURN_PLAIN: Record<SwiftGuardrailId, string> = {
     "without it lint warnings scroll past the agent and land in your review; every rule that fails the gate is one the critic never has to catch.",
   formatter: "without it you hand-fix style in review; adopt swift format.",
   test_runner:
-    "without tests in the hook, regressions reach you instead of failing the agent first.",
+    "without tests in CI, regressions reach you instead of coming back to the agent as a red check.",
   agent_instructions: "without house rules, you re-explain the same posture in chat every task.",
   ci: "without CI, nothing independently re-checks what the agent self-reported.",
   dependency_automation:
@@ -2345,7 +2418,7 @@ const SWIFT_CHURN_PLAIN: Record<SwiftGuardrailId, string> = {
  *  otherwise guess wrong — there is no package to install for hooks or CI. */
 const SWIFT_PRESCRIPTION_NOTE: Partial<Record<SwiftGuardrailId, () => string[]>> = {
   pre_push_ci: () => [
-    "Add `.githooks/pre-push` running `swift format lint --strict -r Sources Tests && swift build && swift test` (the CI mirror), then point Git at it with `git config core.hooksPath .githooks`.",
+    "Add `.githooks/pre-push` running `swift format lint --strict -r Sources Tests && swift build` (CI's static checks; tests stay in CI), then point Git at it with `git config core.hooksPath .githooks`.",
   ],
   git_hooks: () => [
     "Use a committed hooks dir — `git config core.hooksPath .githooks` — no extra dependency needed.",
@@ -2360,7 +2433,7 @@ const SWIFT_PRESCRIPTION_NOTE: Partial<Record<SwiftGuardrailId, () => string[]>>
     "`swift format` ships in the toolchain since Swift 6; commit a `.swift-format`.",
   ],
   test_runner: () => [
-    "Wire `swift test` into the pre-push hook and CI so regressions fail the agent, not you.",
+    "Run `swift test` in CI, not in the pre-push hook; the agent runs the tests its change affects before pushing.",
   ],
   ci: () => [
     "Create `.github/workflows/ci.yml` running `swift format lint --strict -r Sources Tests`, `swift build` and `swift test` — on a macOS runner when the package targets Apple platforms.",
@@ -2397,15 +2470,16 @@ const SWIFT_INSTALL_STEPS: Record<SwiftGuardrailId, () => string[]> = {
 // ── Python prescription tables (consumed by the python profile) ─────────────────────
 
 const PYTHON_VERIFY_CHAIN = PYTHON_VERIFY_STEPS.map((c) => `\`${c}\``).join(", ");
+const PYTHON_PRE_PUSH_CHAIN = PYTHON_PRE_PUSH_STEPS.map((c) => `\`${c}\``).join(", ");
 
 /** Short tool name per Python guardrail, used in the generated prescription (verbatim artifact). */
 const PYTHON_TOOLING_LABEL: Record<PythonGuardrailId, string> = {
-  pre_push_ci: "A pre-push hook that mirrors CI (prek pre-push stage)",
+  pre_push_ci: "A pre-push hook with CI's static checks (prek pre-push stage)",
   git_hooks: "A git-hook manager (prek)",
   type_checker: "A type-checker (ty) in the hook",
   linter: "A linter (ruff check)",
   formatter: "A formatter (ruff format)",
-  test_runner: "pytest wired into the hook",
+  test_runner: "pytest wired into CI",
   agent_instructions: "A CLAUDE.md/AGENTS.md house-rules file",
   ci: "A CI workflow",
   dependency_automation: "Dependency automation (Dependabot/Renovate)",
@@ -2424,7 +2498,7 @@ const PYTHON_CHURN_PLAIN: Record<PythonGuardrailId, string> = {
   linter: "without it you flag lint nits by hand instead of letting the gate do it.",
   formatter: "without it you hand-fix style in review; adopt ruff format.",
   test_runner:
-    "without tests in the hook, regressions reach you instead of failing the agent first.",
+    "without tests in CI, regressions reach you instead of coming back to the agent as a red check.",
   agent_instructions: "without house rules, you re-explain the same posture in chat every task.",
   ci: "without CI, nothing independently re-checks what the agent self-reported.",
   dependency_automation:
@@ -2439,16 +2513,16 @@ const PYTHON_CHURN_PLAIN: Record<PythonGuardrailId, string> = {
  *  would otherwise guess, and the exit-5 rule that keeps an empty test suite red. */
 const PYTHON_PRESCRIPTION_NOTE: Partial<Record<PythonGuardrailId, () => string[]>> = {
   pre_push_ci: () => [
-    `In \`.pre-commit-config.yaml\`, add \`local\` hooks (\`language: system\`, \`pass_filenames: false\`, \`always_run: true\` — the chain takes no file arguments and runs on every push) with \`stages: [pre-push]\` running ${PYTHON_VERIFY_CHAIN} — the CI mirror — and set \`default_install_hook_types: [pre-commit, pre-push]\`.`,
+    `In \`.pre-commit-config.yaml\`, add \`local\` hooks (\`language: system\`, \`pass_filenames: false\`, \`always_run: true\` — the chain takes no file arguments and runs on every push) with \`stages: [pre-push]\` running ${PYTHON_PRE_PUSH_CHAIN} — CI's static checks; tests stay in CI — and set \`default_install_hook_types: [pre-commit, pre-push]\`.`,
   ],
   git_hooks: () => [
-    "prek reads `.pre-commit-config.yaml`; run ruff on the pre-commit stage and the full chain on pre-push.",
+    "prek reads `.pre-commit-config.yaml`; run ruff on the pre-commit stage and the static checks on pre-push.",
   ],
   type_checker: () => ["Run `uv run ty check` in the hook and CI."],
   linter: () => ["Run `uv run ruff check` in the hook and CI; configure rules in `[tool.ruff]`."],
   formatter: () => ["Run `uv run ruff format --check` in the hook and CI."],
   test_runner: () => [
-    "Wire `uv run pytest` into the pre-push hook and CI with at least one real test: pytest exits 5 when it collects no tests, and that is a failure, never green.",
+    "Run `uv run pytest` in CI, not in the pre-push hook, with at least one real test: pytest exits 5 when it collects no tests, and that is a failure, never green.",
   ],
   ci: () => [
     `Create \`.github/workflows/ci.yml\` with a \`quality\` job (astral-sh/setup-uv) running ${PYTHON_VERIFY_CHAIN}.`,

@@ -44,7 +44,7 @@ test.each([
   ["rust", "Cargo.toml", '[package]\nname = "x"\n'],
   ["swift", "Package.swift", "// swift-tools-version:5.9\n"],
   ["python", "pyproject.toml", '[project]\nname = "x"\n'],
-] as const)("%s scores all five harness guardrails", async (ecosystem, manifest, body) => {
+] as const)("%s scores the unconditional harness guardrails", async (ecosystem, manifest, body) => {
   rmSync(join(dir, "package.json"));
   write(manifest, body);
   const r = await analyzeReadiness(dir, NO_HOLD);
@@ -212,4 +212,56 @@ test("secret_read_deny: allow instead of deny, malformed JSON or no file fails",
   const r = await analyzeReadiness(dir);
   expect(check(r, "secret_read_deny").present).toBe(false);
   expect(r.prescription).toContain('"Read(./.env)", "Read(./.env.*)", "Read(./secrets/**)"');
+});
+
+// ── light_pre_push ─────────────────────────────────────────────────────────────
+
+const CI_FILE = ".github/workflows/ci.yml";
+const lightPrePush = async () =>
+  (await analyzeReadiness(dir)).checks.find((c) => c.id === "light_pre_push");
+
+test("light_pre_push: a hook that runs a test suite fails, is prescribed and costs score", async () => {
+  write(CI_FILE, "on: push\n");
+  write(
+    "package.json",
+    JSON.stringify({ scripts: { lint: "eslint .", gate: "bun run lint && vitest run" } }),
+  );
+  write(".husky/pre-push", "bun run lint\n");
+  const light = await analyzeReadiness(dir);
+  expect(check(light, "light_pre_push").evidence).toEqual([".husky/pre-push runs no test suite"]);
+  write(".husky/pre-push", "bun run gate\n");
+  const heavy = await analyzeReadiness(dir);
+  expect(check(heavy, "light_pre_push").present).toBe(false);
+  expect(heavy.prescription).toContain("A pre-push hook without test suites");
+  expect(heavy.score).toBeLessThan(light.score);
+  expect(check(heavy, "pre_push_ci").present).toBe(true);
+});
+
+test("light_pre_push: follows a shell script into another package's scripts", async () => {
+  write(CI_FILE, "on: push\n");
+  write("ui/package.json", JSON.stringify({ scripts: { e2e: "playwright test" } }));
+  write("scripts/gate.sh", "# CI's twin\ncd ui && bun run e2e\n");
+  write(".githooks/pre-push", "#!/usr/bin/env bash\nset -e\nscripts/gate.sh\n");
+  expect((await lightPrePush())?.present).toBe(false);
+});
+
+test.each([
+  ["no hook", [CI_FILE], undefined, undefined],
+  ["no CI: the hook is the only gate", [], ".husky/pre-push", "bun test\n"],
+  [
+    "lefthook only",
+    [CI_FILE],
+    "lefthook.yml",
+    "pre-push:\n  commands:\n    t:\n      run: bun test\n",
+  ],
+  ["a hook in another language", [CI_FILE], ".githooks/pre-push", "#!/usr/bin/env python3\n"],
+])("light_pre_push is left out: %s", async (_name, ci, hook, body) => {
+  for (const f of ci) write(f, "on: push\n");
+  if (hook) write(hook, body);
+  expect(await lightPrePush()).toBeUndefined();
+});
+
+test("light_pre_push: Shepherd's own hook passes", async () => {
+  const r = await analyzeReadiness(join(import.meta.dir, ".."));
+  expect(check(r, "light_pre_push").present).toBe(true);
 });

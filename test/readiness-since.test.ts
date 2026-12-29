@@ -102,5 +102,6 @@ test("known introductions", () => {
   for (const id of ["ts_strict", "swallowed_errors", "lint_strictness"])
     expect(since(id)).toEqual(["2.9.0"]);
   expect(since("dependency_vuln_scan")).toEqual(["2.10.0"]);
-  for (const g of HARNESS_GUARDRAILS) expect(g.since).toBe("2.11.0");
+  for (const g of HARNESS_GUARDRAILS)
+    expect(g.since).toBe(g.id === "light_pre_push" ? "2.13.0" : "2.11.0");
 });

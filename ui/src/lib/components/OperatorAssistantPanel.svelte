@@ -27,6 +27,7 @@
   import AssistantRuntimeStatus from "./AssistantRuntimeStatus.svelte";
   import AssistantMark from "./AssistantMark.svelte";
   import Viewport from "./Viewport.svelte";
+  import { swipeBack } from "./swipe-back";
 
   // The Operator Assistant panel (#1446). Non-modal: docked beside the selected session on
   // desktop, a full-screen phone screen with Back. Never the `drawer` / `overlay` classes — the
@@ -265,10 +266,16 @@
     if (shown === "chat") chat?.focus();
     else viewport?.focusTerminal();
   }
+
+  // Phone: a rightward swipe anywhere on the screen does what Back does (see swipeBack).
+  let dragX = $state(0); // rubber-banded display offset (px, ≥ 0)
+  const backSwipe = swipeBack({ onback: () => onclose(), onoffset: (px) => (dragX = px) });
 </script>
 
 <aside
-  class={["oap", { phone: mobile }]}
+  class={["oap", { phone: mobile, swiping: dragX > 0 }]}
+  {@attach mobile ? backSwipe : undefined}
+  style:transform={dragX > 0 ? `translateX(${dragX}px)` : undefined}
   aria-label={repo ? m.operator_assistant_repo_aria({ repo: title }) : m.operator_assistant_title()}
 >
   <header class="oap-head">
@@ -704,6 +711,12 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
+    transition: transform 0.18s ease-out;
+  }
+  /* Mid swipe-back: follows the finger 1:1, edge shadow over the uncovered page. */
+  .oap.phone.swiping {
+    transition: none;
+    box-shadow: var(--shadow-popover);
   }
   .oap.phone .oap-term :global(.viewport.phone) {
     margin-inline: 0;

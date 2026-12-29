@@ -2560,6 +2560,12 @@
       dragged = false;
     };
     const onTouchMove = (e: TouchEvent) => {
+      // An ancestor's swipe-back claimed this drag: no scroll, and nothing to coast on release.
+      if (e.defaultPrevented) {
+        lastY = null;
+        trail = [];
+        return;
+      }
       if (lastY === null || e.touches.length !== 1) return;
       const y = e.touches[0].clientY;
       const dy = lastY - y; // drag down → wheel up (reveal older), natural scroll

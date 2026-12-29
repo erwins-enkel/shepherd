@@ -9653,7 +9653,7 @@
   "diagnostics_label_postgres": "On-demand Postgres",
   "diagnostics_hint_postgres_docker": "Docker is not reachable, so agents cannot get a database. Check that Docker runs for this user.",
   "diagnostics_hint_postgres_unhealthy": "The Postgres container runs but does not accept connections. Check its logs with docker logs shepherd-postgres-18.",
-  "diagnostics_hint_postgres_drift": "Port or image changed. The container is recreated on the next request; data is kept.",
+  "diagnostics_hint_postgres_drift": "Port, image or connection limit changed. The container is recreated on the next request; data is kept.",
   "diagnostics_hint_postgres_running": "Running and ready.",
   "diagnostics_hint_postgres_stopped": "Stopped. It starts when an agent asks for a database.",
   "diagnostics_hint_postgres_image": "Stopped. The image is pulled when an agent first asks for a database.",

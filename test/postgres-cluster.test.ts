@@ -9,6 +9,7 @@ import {
   DEFAULT_POSTGRES_SETTINGS,
   TRUST_PGVECTOR_SH,
   HARDEN_SQL,
+  POSTGRES_SERVER_ARGS,
   RECLAIM_SQL,
   REVOKE_PUBLIC_SQL,
   UNTEMPLATE_SQL,
@@ -180,6 +181,7 @@ describe.skipIf(!AVAILABLE)("login guard on a real Postgres 18 (#4270)", () => {
       "-e",
       `POSTGRES_PASSWORD=${pw()}`,
       IMAGE,
+      ...POSTGRES_SERVER_ARGS,
     ]);
     if (!run.ok) throw new Error(`docker run failed: ${run.err}`);
     // The image's init runs a socket-only server first; TCP answers only once the real one is up.
@@ -203,6 +205,10 @@ describe.skipIf(!AVAILABLE)("login guard on a real Postgres 18 (#4270)", () => {
   });
 
   const appPw = pw();
+
+  it("runs with the raised connection limit", () => {
+    expect(su("SHOW max_connections;")).toBe("500");
+  });
 
   it("(a) a session creates a role + database; it and its role connect", () => {
     expect(as(A.db, A.pw, A.db).ok).toBe(true);

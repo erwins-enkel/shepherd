@@ -33,6 +33,10 @@ get it.
      version.
    Changing the port or image recreates the container on the next request; the
    data volume is kept.
+
+   The server accepts up to 500 connections, shared by all sessions. A container
+   created with a lower limit by an earlier Shepherd version is recreated the
+   same way, once; open connections drop for a few seconds.
 2. **Pick the repos.** Under **Repos with Postgres** in the same block, type a
    repo's name and pick it to switch it on; **✕** switches a repo off again. You
    can pick repos before turning the server on: they get the tool once it is on.

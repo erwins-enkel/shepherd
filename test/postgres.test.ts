@@ -9,6 +9,7 @@ import {
   TRUST_PGVECTOR_SH,
   GUARD_SQL,
   GUARD_SWEEP_DBS_SQL,
+  POSTGRES_MAX_CONNECTIONS,
   POSTGRES_SETTING,
   RECLAIM_SQL,
   REVOKE_PUBLIC_SQL,
@@ -32,6 +33,7 @@ class FakeDocker {
   running = false;
   image = "";
   port = "";
+  maxConnections = String(POSTGRES_MAX_CONNECTIONS);
   imagePresent = true;
   dockerDown = false;
   failRun = false;
@@ -55,7 +57,7 @@ class FakeDocker {
     const [cmd, sub] = args;
     if (cmd === "ps")
       return this.exists
-        ? `${this.running ? "running" : "exited"}\t${this.image}\t${this.port}\n`
+        ? `${this.running ? "running" : "exited"}\t${this.image}\t${this.port}\t${this.maxConnections}\n`
         : "";
     if (cmd === "image") {
       if (!this.imagePresent) throw new Error("no such image");
@@ -95,6 +97,7 @@ class FakeDocker {
     this.exists = this.running = true;
     this.image = label("run.shepherd.image");
     this.port = label("run.shepherd.port");
+    this.maxConnections = label("run.shepherd.max-connections");
     return "cid\n";
   }
 
@@ -201,10 +204,11 @@ describe("ensureRunning", () => {
       expect.arrayContaining([
         "run.shepherd.managed=true",
         "run.shepherd.kind=postgres",
+        "run.shepherd.max-connections=500",
         "shepherd-postgres-18:/var/lib/postgresql",
       ]),
     );
-    expect(run.at(-1)).toBe(IMAGE);
+    expect(run.slice(-3)).toEqual([IMAGE, "-c", "max_connections=500"]);
     const envFile = run[run.indexOf("--env-file") + 1]!;
     expect(statSync(envFile).mode & 0o777).toBe(0o600);
     expect(statSync(join(dir, "pg")).mode & 0o777).toBe(0o700);
@@ -271,6 +275,21 @@ describe("ensureRunning", () => {
       "shepherd-postgres-18",
     ]);
     expect(docker.count("run")).toBe(1);
+  });
+
+  it("recreates a container from before the connection limit once, keeping the volume", async () => {
+    Object.assign(docker, { exists: true, running: true, image: IMAGE, port: "54318" });
+    docker.maxConnections = "";
+    const pg = svc();
+    expect(await pg.status()).toMatchObject({ drift: true });
+    await pg.ensureRunning();
+    await pg.ensureRunning();
+    expect(docker.count("rm")).toBe(1);
+    expect(docker.count("run")).toBe(1);
+    expect(docker.calls.find((c) => c.args[0] === "run")!.args).toContain(
+      "shepherd-postgres-18:/var/lib/postgresql",
+    );
+    expect(await pg.status()).toMatchObject({ drift: false });
   });
 
   it("pulls a changed image before removing the old container", async () => {

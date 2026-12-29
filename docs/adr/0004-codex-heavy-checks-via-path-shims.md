@@ -12,6 +12,7 @@ Codex has since gained a default-on PreToolUse hook that can rewrite Bash and `e
 
 - Two enforcement mechanisms share one classifier. A change to what counts as heavy lands in `scripts/tool-guard.mjs` and applies to both providers.
 - A command invoked by absolute path, or a binary not in the shim list, bypasses the slot in a Codex session.
+- A Claude session's `git push` waits for the slot as a whole when its pre-push hook runs heavy checks. `git` has no shim, so in a Codex session each heavy tool the hook starts asks for the slot itself, and a push whose hook finds no free slot fails with that tool's exit 75.
 - Names that would shadow `sh`, `bash`, `node` or `env` are never shimmed, even from the operator's custom heavy list.
 - If the shim script is not reachable, nothing is shimmed and the session runs unmanaged rather than broken.
 - Revisit this decision when Codex's hook is documented to cover every shell and exec path.

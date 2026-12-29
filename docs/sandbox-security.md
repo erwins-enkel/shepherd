@@ -928,7 +928,8 @@ still stand.
   the membrane (`agentSupportPaths` → `agentSupportFlags`, `src/sandbox.ts`),
   because the decision to drop the equivalent prompt notices is taken host-side —
   a guard missing inside the sandbox would leave that session with neither. The
-  guard's one rewrite routes heavy checks (tests, type checks, builds) through the
+  guard's one rewrite routes heavy checks (tests, type checks, builds, and a
+  `git push` whose pre-push hook runs them) through the
   host-wide check slot (#3181): it replaces the command with
   `node scripts/heavy-slot.mjs -- '<command>'`. That runner is bound RO beside the
   guard, together with the operator's heavy-list directory. It asks the server for

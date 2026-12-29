@@ -626,7 +626,8 @@ function placeAndNext(
   return [
     `Nothing runs by itself: you ${out.repeat ? "still " : ""}hold ${place} in the heavy-check ` +
       `queue, ${rest}`,
-    "Do not retry, poll, or skip this check. Continue with other work, or end your turn if nothing " +
+    "Do not retry, poll, or skip this check, and do not push with `--no-verify` to get around it. " +
+      "Continue with other work, or end your turn if nothing " +
       "else is left. Shepherd will message you when the slot is yours; then rerun the command " +
       "yourself.",
   ];
@@ -666,8 +667,8 @@ export function queuedMessage(
     out.reason === "pressure" ? " The host is under memory pressure; starts are on hold." : "";
   const [place, next] = placeAndNext(out, `${wait}.${heldBy(out.holders, out.now)}${pressure}`);
   return [
-    `Shepherd: NOT RUN. \`${command}\` is a heavy check (tests, type checks, builds), and this host ` +
-      "runs those one at a time so it stays responsive.",
+    `Shepherd: NOT RUN. \`${command}\` is a heavy check (tests, type checks, builds, or a push whose ` +
+      "pre-push hook runs them), and this host runs those one at a time so it stays responsive.",
     ...(out.compound ? [COMPOUND_NOTE] : []),
     place,
     next,

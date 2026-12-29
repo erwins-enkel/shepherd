@@ -27,7 +27,7 @@ export interface ToolGuardContext {
  *  `command` replaced by the runner invocation. No permission decision — the normal flow applies. */
 export interface ToolGuardRewrite {
   updatedInput: { command: string; [k: string]: unknown };
-  /** The backgrounding note, when the rewritten call was backgrounded. */
+  /** The note the call would have got without the rewrite (push, PR create, backgrounding, …). */
   additionalContext?: string;
 }
 
@@ -74,6 +74,11 @@ export interface ToolGuardDeps {
   /** A package.json or shell script's text (null: missing, too big, unreadable) — read to tell
    *  whether `bun run X` / `./script.sh` is a heavy check (#3181). */
   readText?: (path: string) => string | null;
+  /** The pre-push hook a push from `dir` runs, and the worktree root it runs in; null when none. */
+  pushHook?: (dir: string) => { path: string; root: string } | null;
+  /** Whether a Bash deny or ask rule in the settings Claude Code loads for `cwd` may be about a
+   *  command in this line, which is then never rewritten, so the rule sees it as typed. */
+  settingsRule?: (command: string, cwd: string | undefined) => boolean;
   /** The heavy-check runner to wrap heavy commands with, or null to rewrite nothing (#3181). */
   heavyRunner?: () => { node: string; script: string } | null;
   /** The operator's edits to the built-in heavy list (#3552), or null. Default: the JSON file
@@ -81,6 +86,8 @@ export interface ToolGuardDeps {
   heavyList?: () => HeavyListOverride | null;
   /** A merge train session (`--ci-watch-allowed`): CI watchers are allowed, one-shot reads unhinted. */
   ciWatchAllowed?: boolean;
+  /** A dry-run probe (`--probe`): lines with git or gh are never rewritten, so its deny rules match. */
+  probe?: boolean;
 }
 
 /** Operator edits to the built-in "counts as heavy" list (Settings → Resources). */
@@ -97,9 +104,18 @@ export function heavyDefaults(): Array<{ command: string; subcommands: string[] 
 /** The repo's own check (repo-relative path): the stop gate's fallback, always a heavy check. */
 export const CHECK_SCRIPT: string;
 
-/** Is `command` a heavy check (tests, type checks, builds)? The one detection shared by the guard
+/** Is `command` a heavy check (tests, type checks, builds, a push whose hook runs them)? The one detection shared by the guard
  *  and the Codex PATH shims (#3550). `cwd` resolves `bun run <script>` against package.json. */
 export function isHeavyCommand(command: string, cwd?: string, deps?: ToolGuardDeps): boolean;
+
+/** Does hook script `text`, run from the absolute worktree root `cwd`, start a test suite, directly or
+ *  through package and shell scripts? `readText` supplies those files (null: not available). Null:
+ *  none found, but the script uses a directory or script path that can't be told from its text. */
+export function runsTestSuite(
+  text: string,
+  cwd: string,
+  readText: (path: string) => string | null,
+): boolean | null;
 
 /** Decide one event: `null` = no opinion (normal permission flow). */
 export function decideToolGuard(

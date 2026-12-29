@@ -3766,7 +3766,8 @@ export type GuardrailId =
   | "protected_paths"
   | "verify_skill"
   | "review_md"
-  | "secret_read_deny";
+  | "secret_read_deny"
+  | "light_pre_push";
 export interface GuardrailCheck {
   id: GuardrailId;
   present: boolean;

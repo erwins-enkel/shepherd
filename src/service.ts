@@ -1169,12 +1169,16 @@ export function spawnSettingsOverlay(
  */
 function overlayHooks(opts: {
   ciWatchAllowed?: boolean;
+  probe?: boolean;
   hooks?: HookTarget;
   assistantView?: HookTarget;
   stopGate?: boolean;
   compactContext?: boolean;
 }): Record<string, unknown> {
-  const guard = buildToolGuardFragment({ ciWatchAllowed: opts.ciWatchAllowed });
+  const guard = buildToolGuardFragment({
+    ciWatchAllowed: opts.ciWatchAllowed,
+    probe: opts.probe,
+  });
   const ingest = config.hooksIngest && opts.hooks ? buildHooksFragment(opts.hooks) : {};
   const hooks: Record<string, unknown> = {
     ...guard,

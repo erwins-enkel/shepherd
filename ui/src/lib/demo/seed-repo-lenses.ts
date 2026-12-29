@@ -304,9 +304,10 @@ const STOREFRONT_PRESCRIPTION = `- Conventional-commit lint (commitlint) — wit
     $ bun add -d fallow`;
 
 const API_PRESCRIPTION = `- A CI workflow — without CI, nothing independently re-checks what the agent self-reported.
-- A pre-push hook that mirrors CI (husky/lefthook) — without it the agent pushes red and waits on a human CI round-trip to learn what broke.
+- A pre-push hook with CI's static checks (husky/lefthook) — without it the agent pushes red and waits on a human CI round-trip to learn what broke.
     $ bun add -d husky
     $ bunx husky init
+    Run lint, type checks and consistency checks in \`.husky/pre-push\`; leave test, database and end-to-end suites to CI.
 - lint-staged on staged files — without it the whole tree is re-checked or skipped; staged-only keeps the hook fast.
     $ bun add -d lint-staged`;
 

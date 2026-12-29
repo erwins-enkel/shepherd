@@ -646,6 +646,14 @@ memory and swap until the host stalled.
    - It also catches package scripts and shell scripts that run one of these.
    - A repo's `scripts/check.sh` always counts as heavy, whatever it runs. It is
      the check the [stop gate](#stop-gate) falls back to.
+   - A `git push` counts as heavy when the repo's pre-push hook runs a heavy
+     check. Shepherd reads the hook git would run, including husky's. A push with
+     `--no-verify`, or with a hook Shepherd can't read, runs unchanged. In a Codex
+     session the checks the hook starts ask for the slot, not the push itself.
+   - A line that mentions `gh` together with a merge or review is never
+     rewritten, so permission deny rules still see it as typed. The same goes for
+     a line that holds every word of a `Bash` deny or ask rule in the project's, your
+     own or managed Claude settings: it runs without waiting for the slot.
    - Edit the list under **Settings → Resources → Counts as heavy**.
 
    Anything not recognized runs unchanged.

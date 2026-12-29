@@ -269,6 +269,7 @@ test("bootstrapDirective: workflows are actionlinted and CI must really run (#34
   expect(text).toContain(
     "actionlint on `.github/workflows/` in the `quality` job AND the pre-push",
   );
+  expect(text).toContain("end-to-end suites run in CI, never in the hook");
   expect(text).toContain("fix every finding before you push");
   expect(text).toContain("A run with 0 jobs");
   expect(text).toContain('"workflow file issue"');
@@ -406,7 +407,7 @@ test("bootstrapDirective: a Swift stack carries its pins, .swift-version and che
   expect(text).toContain("Use Swift package `apple/swift-nio`");
   expect(text).toContain("Use Swift toolchain `6.4.2`");
   expect(text).toContain("write `.swift-version`:\n    6.4.2");
-  expect(text).toContain("Swift:\n    - A pre-push hook that mirrors CI");
+  expect(text).toContain("Swift:\n    - A pre-push hook with CI's static checks");
   expect(text).toContain("git ls-remote --tags --refs");
 });
 

@@ -470,6 +470,8 @@ describe("text and keys", () => {
     );
     expect(text).toContain("memory pressure");
     expect(text).toContain("Do not retry, poll, or skip this check");
+    expect(text).toContain("a push whose pre-push hook runs them");
+    expect(text).toContain("do not push with `--no-verify`");
     expect(text).toContain("then rerun the command yourself.");
     expect(text).not.toContain("non-heavy parts");
     expect(

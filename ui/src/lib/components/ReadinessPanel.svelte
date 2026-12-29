@@ -99,6 +99,7 @@
     verify_skill: m.readiness_g_verify_skill_removes,
     review_md: m.readiness_g_review_md_removes,
     secret_read_deny: m.readiness_g_secret_read_deny_removes,
+    light_pre_push: m.readiness_g_light_pre_push_removes,
   };
   const guardrailRemoves = (id: GuardrailId): string => GUARDRAIL_REMOVES[id]();
 

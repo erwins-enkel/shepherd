@@ -1250,3 +1250,18 @@ test("Shepherd's own repo scores lint_strictness present", async () => {
 test("bootstrap checklist prescribes strict lint", () => {
   expect(bootstrapGuardrailChecklist("js-ts", "bun")).toContain("Strict lint");
 });
+
+test("no stack's pre-push advice asks for a test suite; its CI advice does", () => {
+  for (const [eco, test] of [
+    ["rust", "cargo test"],
+    ["swift", "swift test"],
+    ["python", "uv run pytest"],
+  ] as const) {
+    const lines = bootstrapGuardrailChecklist(eco, "bun").split("\n");
+    const hook = lines.filter((l) => /Add `\.githooks\/pre-push`|stages: \[pre-push\]/.test(l));
+    expect(hook).toHaveLength(1);
+    expect(hook[0]).not.toContain(test);
+    expect(lines.find((l) => l.includes("workflows/ci.yml"))).toContain(test);
+  }
+  expect(bootstrapGuardrailChecklist("js-ts", "bun")).toContain("end-to-end suites to CI");
+});

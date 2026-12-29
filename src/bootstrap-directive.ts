@@ -19,6 +19,7 @@ import {
 import {
   bootstrapGuardrailChecklist,
   GUARDRAIL_BLIND_SPOTS,
+  PYTHON_PRE_PUSH_STEPS,
   PYTHON_VERIFY_STEPS,
   type PackageManager,
 } from "./readiness";
@@ -107,8 +108,9 @@ function checklistSection(stack: ResolvedHouseStack): string {
  *  empty test suite is red. Only a Python project gets them — no other stack has a pytest duty. */
 const PYTHON_VERIFY = [
   "- When the project uses Python, a uv project (pyproject.toml + committed uv.lock) whose CI " +
-    "`quality` job AND prek pre-push stage run, in this order:",
+    "`quality` job runs, in this order:",
   ...PYTHON_VERIFY_STEPS.map((c) => `    $ ${c}`),
+  `  The prek pre-push stage runs the same without the tests: ${PYTHON_PRE_PUSH_STEPS.map((c) => `\`${c}\``).join(", ")}.`,
   "  Ship at least one real test: pytest exits 5 when it collects no tests, and exit 5 is red — " +
     "never green, never skipped.",
 ].join("\n");
@@ -189,6 +191,8 @@ export function bootstrapDirective(args: {
     "- i18n catalog per P1 plus a drift gate (catalog key parity) in CI and the pre-push hook.",
     "- A CI workflow with a `quality` job (lint, typecheck, test, dead-code audit) and, when there " +
       "is a database, a `db` job on the P1 service container.",
+    "- A pre-push hook with the static checks only (lint, typecheck, consistency gates). Test, " +
+      "database and end-to-end suites run in CI, never in the hook: every push would repeat them.",
     "- actionlint on `.github/workflows/` in the `quality` job AND the pre-push hook, on its " +
       "latest release (query it, never a version from memory). GitHub silently runs 0 jobs for " +
       "an invalid workflow (e.g. a `job` context in a job-level `env:`), so run actionlint on " +

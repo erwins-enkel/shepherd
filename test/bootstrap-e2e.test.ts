@@ -11,7 +11,7 @@ import { config } from "../src/config";
 import { EventHub } from "../src/events";
 import type { ForgeRun, GitForge } from "../src/forge/types";
 import { GreenfieldService } from "../src/greenfield";
-import { PYTHON_VERIFY_STEPS } from "../src/readiness";
+import { PYTHON_PRE_PUSH_STEPS, PYTHON_VERIFY_STEPS } from "../src/readiness";
 import { makeApp, type AppDeps } from "../src/server";
 import { SessionStore } from "../src/store";
 
@@ -174,9 +174,7 @@ function landPythonScaffold() {
   write("CLAUDE.md", "# Rules\n\n## Pinned stack\n\n- Use CPython `3.14.2`\n");
   write(
     ".pre-commit-config.yaml",
-    `default_install_hook_types: [pre-commit, pre-push]\nrepos:\n  - repo: local\n    hooks:\n${steps
-      .map((c, i) => `      - id: s${i}\n        entry: ${c}\n        stages: [pre-push]`)
-      .join("\n")}\n`,
+    `default_install_hook_types: [pre-commit, pre-push]\nrepos:\n  - repo: local\n    hooks:\n${PYTHON_PRE_PUSH_STEPS.map((c, i) => `      - id: s${i}\n        entry: ${c}\n        stages: [pre-push]`).join("\n")}\n`,
   );
   write(
     ".github/workflows/ci.yml",

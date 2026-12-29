@@ -29,19 +29,24 @@
 // The one REWRITE (#3181): a heavy check — tests, type checks, builds — is routed through the
 // host-wide heavy-check slot by replacing the command with `<node> heavy-slot.mjs -- '<command>'`
 // (`updatedInput`, no permission decision). The runner asks Shepherd for the slot before anything
-// starts. Recognition fails open like every rule here: an unknown shape runs unchanged.
+// starts. A `git push` counts as heavy when the repo's pre-push hook runs heavy checks. Recognition
+// fails open like every rule here: an unknown shape runs unchanged.
 
 import { spawnSync } from "node:child_process";
 import {
+  accessSync,
   closeSync,
+  constants as fsConstants,
   existsSync,
   fstatSync,
   openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   statfsSync,
 } from "node:fs";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 /** Reason attached to a denied `git stash` — the content of the retired worktree-stash notice. */
@@ -404,6 +409,9 @@ const MAX_HEAVY_DEPTH = 4;
 /** The repo's own check, which the stop gate (src/stop-gate.ts) always runs through the slot. Heavy
  *  by name: it may start its tools through a shell function, which reading it does not see. */
 export const CHECK_SCRIPT = "scripts/check.sh";
+/** Shepherd's own pre-push orchestrator. Heavy by name too: its type and build lanes live in
+ *  TypeScript, which this shell parse cannot read. */
+const PRE_PUSH_SCRIPT = "scripts/pre-push.ts";
 
 /** Binaries that are heavy whatever their arguments (apart from --help / --version). */
 const HEAVY_BINARIES = new Set(["vitest", "jest", "svelte-check", "tsc", "vue-tsc", "xcodebuild"]);
@@ -413,6 +421,17 @@ const HEAVY_SUBCOMMANDS = new Map([
   ["swift", new Set(["build", "test"])],
   ["playwright", new Set(["test"])],
 ]);
+
+/** What {@link runsTestSuite} looks for: test runners only — no lint, types or builds. */
+const TEST_SUITES = {
+  binaries: new Set(["vitest", "jest"]),
+  subs: new Map([
+    ["cargo", new Set(["test", "t", "nextest"])],
+    ["swift", new Set(["test"])],
+    ["playwright", new Set(["test"])],
+  ]),
+  byName: false,
+};
 
 /**
  * The built-in "counts as heavy" list as plain data — the ONE list (#3552). Settings → Resources
@@ -448,7 +467,7 @@ function readHeavyListOverride() {
 function effectiveHeavy(override) {
   const binaries = new Set(HEAVY_BINARIES);
   const subs = new Map([...HEAVY_SUBCOMMANDS].map(([k, v]) => [k, new Set(v)]));
-  if (!override || typeof override !== "object") return { binaries, subs };
+  if (!override || typeof override !== "object") return { binaries, subs, byName: true };
   const names = (list) =>
     Array.isArray(list) ? list.filter((x) => typeof x === "string" && HEAVY_NAME.test(x)) : [];
   const custom = Array.isArray(override.custom) ? override.custom : [];
@@ -467,7 +486,7 @@ function effectiveHeavy(override) {
     binaries.delete(command);
     subs.delete(command);
   }
-  return { binaries, subs };
+  return { binaries, subs, byName: true };
 }
 
 /** Package-manager flags that take a value; the cwd-moving ones relocate the script lookup. */
@@ -559,6 +578,23 @@ function stripPrefixes(w) {
   }
 }
 
+/** The pre-push hook git would run for a push from `dir`, with the worktree root it runs in — or
+ *  null (none, not executable, not a repo). husky's generated `.husky/_/pre-push` only starts the
+ *  committed `.husky/pre-push`, so that one is named. */
+function lookupPushHook(dir) {
+  const args = ["rev-parse", "--show-toplevel", "--git-path", "hooks/pre-push"];
+  const [root, hook] = commandText("git", args, dir, 2000)?.split("\n") ?? [];
+  if (!root || !hook) return null;
+  const path = resolve(dir, hook);
+  try {
+    accessSync(path, fsConstants.X_OK);
+  } catch {
+    return null; // git runs no hook here
+  }
+  const stub = basename(dirname(path)) === "_";
+  return { path: stub ? resolve(dirname(path), "..", "pre-push") : path, root };
+}
+
 /** The nearest package.json at or above `dir`, parsed, with its directory — or null. */
 function nearestPackageJson(dir, deps) {
   let d = dir;
@@ -581,7 +617,10 @@ function nearestPackageJson(dir, deps) {
 
 /** Is package script `name` (looked up from `dir`) a heavy check? Follows its body. */
 function heavyScript(name, dir, deps, depth, seen) {
-  if (typeof dir !== "string" || !isAbsolute(dir)) return false;
+  if (typeof dir !== "string" || !isAbsolute(dir)) {
+    deps.onUnknownPath?.();
+    return false;
+  }
   const found = nearestPackageJson(dir, deps);
   const body = found?.pkg?.scripts?.[name];
   if (typeof body !== "string") return false;
@@ -590,6 +629,11 @@ function heavyScript(name, dir, deps, depth, seen) {
   seen.add(key);
   return heavyText(body, found.dir, deps, depth + 1, seen);
 }
+
+/** `cd "$(git rev-parse --show-toplevel)"`, optionally with a literal path below it. In a hook that
+ *  is `deps.root`, where git starts it. */
+const CD_TOPLEVEL =
+  /^cd\s+(?:--\s+)?"?(?:\$\(git rev-parse --show-toplevel\)|`git rev-parse --show-toplevel`)"?(\/[\w./-]*)?"?$/;
 
 /** Does any command position in `text` (a command line, script body or file) run a heavy check?
  *  Tracks `cd` like the deny rules do, so `cd ui && bun run check` resolves against `ui/`. */
@@ -600,7 +644,10 @@ function heavyText(text, cwd, deps, depth, seen) {
     const w = words(segment);
     if (w[0] === "cd") {
       const target = w.slice(1).find((a) => !a.startsWith("-"));
-      dir = target ? (resolvePath(target, dir) ?? undefined) : undefined;
+      const inRoot = deps.root && CD_TOPLEVEL.exec(segment);
+      if (inRoot) dir = resolve(deps.root, `.${inRoot[1] ?? ""}`);
+      else dir = target ? (resolvePath(target, dir) ?? undefined) : undefined;
+      if (dir === undefined) deps.onUnknownPath?.();
       continue;
     }
     if (heavySegment(segment, dir, deps, depth, seen)) return true;
@@ -613,6 +660,37 @@ function heavySegment(segment, cwd, deps, depth, seen) {
   const script = inlineShellScript(segment);
   if (script !== null) return heavyText(script, cwd, deps, depth + 1, seen);
   return heavyWords(words(segment), cwd, deps, depth, seen);
+}
+
+/** A script file's text without its full-line comments: an apostrophe in one (`CI's`) would
+ *  otherwise read as an open quote and make the whole script unparseable. */
+function withoutComments(text) {
+  return text.replace(/^[ \t]*#.*$/gm, "");
+}
+
+/** Does this `git` invocation push through a pre-push hook that runs a heavy check? The hook is its
+ *  own entry point, so it keeps the caller's depth; `seen` stops a hook that pushes again. */
+function heavyPush(args, cwd, deps, depth, seen) {
+  let dir = cwd;
+  let i = 0;
+  for (; args[i]?.startsWith("-"); i++) {
+    const flag = args[i];
+    // Another repository or another hooks directory than the lookup below would find.
+    if (/^--(git-dir|work-tree)(=|$)/.test(flag)) return false;
+    if (!GIT_GLOBAL_VALUE_FLAGS.has(flag)) continue;
+    const value = args[++i];
+    if (value === undefined) return false;
+    if (flag === "-C") dir = resolvePath(value, dir) ?? undefined;
+    if (flag === "-c" && /^core\.hookspath=/i.test(value)) return false;
+  }
+  if (args[i] !== "push" || args.includes("--no-verify", i)) return false;
+  if (typeof dir !== "string" || !isAbsolute(dir)) return false;
+  const hook = deps.pushHook(dir);
+  if (!hook || seen.has(hook.path)) return false;
+  seen.add(hook.path);
+  const text = deps.readText(hook.path);
+  const inHook = { ...deps, root: hook.root };
+  return text !== null && heavyText(withoutComments(text), hook.root, inHook, depth, seen);
 }
 
 /** The script a package manager invocation runs, the command it executes, and where. */
@@ -655,6 +733,7 @@ function heavyWords(w, cwd, deps, depth, seen) {
     const sub = args.find((a) => !a.startsWith("-") && !a.startsWith("+"));
     return sub !== undefined && subs.has(sub);
   }
+  if (cmd === "git") return heavyPush(args, cwd, deps, depth, seen);
   if (cmd === "npx" || cmd === "bunx" || cmd === "pnpx") {
     return heavyWords(
       args.filter((a) => !a.startsWith("-")),
@@ -672,6 +751,8 @@ function heavyWords(w, cwd, deps, depth, seen) {
       const rest = target.exec.filter((a) => !a.startsWith("-"));
       return heavyWords(rest, target.dir, deps, depth + 1, seen);
     }
+    const file = deps.heavy.byName ? resolvePath(target.script, target.dir) : null;
+    if (cmd === "bun" && file?.endsWith(`/${PRE_PUSH_SCRIPT}`)) return true;
     return heavyScript(target.script, target.dir, deps, depth, seen);
   }
   // A shell script, run through a shell or by path: heavy when it is the repo's check or its own
@@ -682,15 +763,21 @@ function heavyWords(w, cwd, deps, depth, seen) {
   const file = shell ? args.find((a) => !a.startsWith("-")) : head.includes("/") ? head : undefined;
   if (file === undefined) return false;
   const path = resolvePath(file, cwd);
-  if (!path || seen.has(path)) return false;
+  if (!path) {
+    // A glob in command position is a `case` pattern (`refs/heads/*)`), not a script.
+    if (shell || !/[*?]/.test(file)) deps.onUnknownPath?.();
+    return false;
+  }
+  if (seen.has(path)) return false;
   seen.add(path);
   const text = deps.readText(path);
   if (text === null) return false;
-  return path.endsWith(`/${CHECK_SCRIPT}`) || heavyText(text, cwd, deps, depth + 1, seen);
+  if (deps.heavy.byName && path.endsWith(`/${CHECK_SCRIPT}`)) return true;
+  return heavyText(withoutComments(text), cwd, deps, depth + 1, seen);
 }
 
 /**
- * Is `command` a heavy check — tests, type checks, builds? The single source of that decision:
+ * Is `command` a heavy check — tests, type checks, builds, or a push whose hook runs them? The single source of that decision:
  * the PreToolUse guard (Claude) and the PATH shims (Codex, scripts/slot-shim.mjs) both ask it.
  */
 export function isHeavyCommand(command, cwd, deps = {}) {
@@ -698,14 +785,109 @@ export function isHeavyCommand(command, cwd, deps = {}) {
 }
 
 /**
+ * Does hook script `text`, run from the worktree root `cwd`, start a test suite — directly, or through package scripts
+ * and shell scripts? Readiness asks this of a repo's pre-push hook. Judged by content alone: the
+ * by-name rules and the operator's heavy-list edits don't apply. Null: none found, but the script
+ * moves to a directory or starts a script this parse can't name, so what runs there stayed unread.
+ */
+export function runsTestSuite(text, cwd, readText) {
+  let unknownPath = false;
+  const deps = {
+    readText,
+    pushHook: () => null,
+    heavy: TEST_SUITES,
+    root: cwd,
+    onUnknownPath: () => {
+      unknownPath = true;
+    },
+  };
+  if (heavyText(withoutComments(text), cwd, deps, 0, new Set())) return true;
+  return unknownPath ? null : false;
+}
+
+/** The settings files Claude Code loads for `cwd`: managed (with its drop-ins), user, and a
+ *  project's own at or above it. Policy delivered another way (MDM, server) is not visible here. */
+function settingsFiles(cwd) {
+  const files = [
+    resolve(process.env.CLAUDE_CONFIG_DIR || resolve(homedir(), ".claude"), "settings.json"),
+  ];
+  for (const dir of ["/etc/claude-code", "/Library/Application Support/ClaudeCode"]) {
+    files.push(resolve(dir, "managed-settings.json"));
+    const dropIns = resolve(dir, "managed-settings.d");
+    if (existsSync(dropIns))
+      for (const name of readdirSync(dropIns))
+        if (name.endsWith(".json")) files.push(resolve(dropIns, name));
+  }
+  for (const start of [process.env.CLAUDE_PROJECT_DIR, cwd]) {
+    if (!start || !isAbsolute(start)) continue;
+    for (let dir = resolve(start); ; dir = dirname(dir)) {
+      for (const name of ["settings.json", "settings.local.json"])
+        files.push(resolve(dir, ".claude", name));
+      if (dir === dirname(dir)) break;
+    }
+  }
+  return files;
+}
+
+/** The Bash deny and ask patterns in one settings file; [] when there is no such file. Throws when
+ *  it exists but can't be read or parsed. */
+function bashRules(file) {
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (err) {
+    if (err?.code === "ENOENT" || err?.code === "ENOTDIR") return [];
+    throw err;
+  }
+  const { deny, ask } = JSON.parse(text)?.permissions ?? {};
+  return [deny, ask].flat().flatMap((r) => /^Bash\((.*)\)$/s.exec(r)?.[1] ?? []);
+}
+
+/** Can Bash rule `rule` match text inside this line? Only if the line holds every literal word of the
+ *  rule, each ending where the rule's word does (`--force *` is not about `--force-with-lease`);
+ *  a side touching `*` or `:` is open. A word with an escape is not compared: that only adds matches. */
+function ruleMayMatch(rule, command) {
+  return [...rule.matchAll(/[^\s*:]+/g)].every(({ 0: word, index }) => {
+    if (word.includes("\\")) return true;
+    const open = (c) => c === "*" || c === ":";
+    const before = open(rule[index - 1]) ? "" : "(?<![\\w-])";
+    const after = open(rule[index + word.length]) ? "" : "(?![\\w-])";
+    const literal = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(before + literal + after).test(command);
+  });
+}
+
+/** May a deny or ask rule from the loaded settings be about a command in this line? Also yes when a
+ *  settings file can't be read: a false hit only skips the slot. */
+function lookupSettingsRule(command, cwd) {
+  try {
+    return settingsFiles(cwd)
+      .flatMap(bashRules)
+      .some((rule) => ruleMayMatch(rule, command));
+  } catch {
+    return true;
+  }
+}
+
+/** Could a permission deny rule (AGENT_MERGE_DENY, PROBE_DENY) match part of this line? Those rules
+ *  read the command text, which a rewrite hides inside a quoted runner argument. A plain text test
+ *  on purpose: a parse could miss a shape the rules match, and a false hit only skips the slot.
+ *  Every merge rule names `gh` plus merge or review; a probe's rules name git or gh. */
+function mayBeDenied(command, probe) {
+  if (probe) return /\b(?:git|gh)\b/.test(command);
+  return /\bgh\b/.test(command) && /merge|review/i.test(command);
+}
+
+/**
  * The rewrite that routes a heavy check through the host-wide slot (#3181), or null. The whole
  * command line is wrapped (one compound command holds the slot as one job); an already-wrapped
- * command, or one with no reachable runner, is left alone.
+ * command, one with no reachable runner, or one a deny rule may match is left alone.
  */
 function heavyRewrite(input, command, eventCwd, deps) {
-  if (command.includes("heavy-slot.mjs")) return null;
+  if (command.includes("heavy-slot.mjs") || mayBeDenied(command, deps.probe)) return null;
   const cwd = typeof eventCwd === "string" ? eventCwd : undefined;
   if (!isHeavyCommand(command, cwd, deps)) return null;
+  if (deps.settingsRule(command, cwd)) return null;
   const runner = deps.heavyRunner();
   if (!runner) return null;
   const q = (x) => `'${x.replaceAll("'", `'\\''`)}'`;
@@ -738,12 +920,13 @@ export function decideToolGuard(event, deps = {}) {
     return { permissionDecision: "deny", permissionDecisionReason: INLINE_SHELL_REASON };
   }
   const heavy = heavyRewrite(input, command, event.cwd, { ...DEFAULT_DEPS, ...deps });
-  if (heavy) {
-    return isBackgrounded(input, command)
-      ? { ...heavy, additionalContext: BACKGROUND_CONTEXT }
-      : heavy;
-  }
-  if (decided) return decided;
+  // The one note the call earns also rides on a rewrite: `git push && gh pr create` may be both.
+  const note = decided ?? contextFor(input, command, deps);
+  return heavy ? { ...heavy, ...note } : note;
+}
+
+/** The guidance to inject for a call no rule denied, or null. At most one note, first match wins. */
+function contextFor(input, command, deps) {
   if (opensPullRequest(command)) return { additionalContext: PR_CREATE_CONTEXT };
   if (pushesBranch(command)) return { additionalContext: PUSH_CONTEXT };
   if (!deps.ciWatchAllowed && readsCi(command)) return { additionalContext: CI_POLL_CONTEXT };
@@ -959,6 +1142,8 @@ const DEFAULT_DEPS = {
       "",
     ) ?? null,
   readText: readSmallText,
+  pushHook: lookupPushHook,
+  settingsRule: lookupSettingsRule,
   heavyRunner: defaultHeavyRunner,
   heavyList: readHeavyListOverride,
 };
@@ -1121,7 +1306,8 @@ async function main() {
   let out = null;
   try {
     const ciWatchAllowed = process.argv.includes("--ci-watch-allowed");
-    out = hookOutput(decideToolGuard(JSON.parse(await readStdin()), { ciWatchAllowed }));
+    const probe = process.argv.includes("--probe");
+    out = hookOutput(decideToolGuard(JSON.parse(await readStdin()), { ciWatchAllowed, probe }));
   } catch {
     out = null; // fail open on malformed input — never block on a parse error
   }

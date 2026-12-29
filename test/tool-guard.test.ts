@@ -3,13 +3,16 @@ import { execFileSync } from "node:child_process";
 import {
   decideToolGuard,
   hookOutput,
+  isHeavyCommand,
   isTmpfsPath,
+  runsTestSuite,
   segments,
   BACKGROUND_CONTEXT,
   CI_POLL_CONTEXT,
   CI_WATCH_REASON,
   DEPLOY_WATCH_CONTEXT,
   PR_CREATE_CONTEXT,
+  PUSH_CONTEXT,
   RATE_LIMIT_REASON,
   TRAIN_WATCH_CONTEXT,
   type ToolGuardContext,
@@ -19,7 +22,9 @@ import {
 } from "../scripts/tool-guard.mjs";
 import { buildToolGuardFragment, toolGuardMembranePaths } from "../src/tool-guard-hook";
 import { buildMembraneFlags } from "../src/sandbox";
+import { AGENT_MERGE_DENY } from "../src/service";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -30,6 +35,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { git } from "./readiness-harness-fixture";
 
 /** A `PreToolUse` body for a Bash call. */
 const bash = (command: string, cwd = "/home/u/repo") => ({
@@ -57,6 +63,8 @@ const DEPS = {
   defaultBranch: noLookup,
   // The heavy-check rewrite (#3181) has its own describe block; everywhere else it stays off.
   readText: () => null,
+  pushHook: () => null,
+  settingsRule: () => false,
   heavyRunner: () => null,
 };
 
@@ -693,6 +701,10 @@ describe("#2002 hook envelope", () => {
   });
 });
 
+it("every merge deny rule is one the slot rewrite steps aside for", () => {
+  for (const rule of AGENT_MERGE_DENY) expect(rule).toMatch(/\bgh\b.*(merge|review)/i);
+});
+
 describe("#3181 heavy checks are routed through the host-wide slot", () => {
   const root = mkdtempSync(join(tmpdir(), "heavy-guard-"));
   mkdirSync(join(root, "ui"));
@@ -836,6 +848,233 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
     });
   });
 
+  describe("a git push runs its pre-push hook", () => {
+    const repo = join(root, "pushed");
+    mkdirSync(join(repo, "scripts"), { recursive: true });
+    writeFileSync(join(repo, "package.json"), JSON.stringify({ scripts: { gate: "vitest run" } }));
+    const hookPath = join(repo, ".husky-pre-push");
+    const push = (command: string, hook: string | null = "bun run gate\n", cwd = repo) => {
+      if (hook !== null) writeFileSync(hookPath, hook);
+      return decideToolGuard(
+        { tool_name: "Bash", tool_input: { command }, cwd },
+        {
+          ...HDEPS,
+          pushHook: (dir: string) =>
+            hook !== null && dir.startsWith(repo) ? { path: hookPath, root: repo } : null,
+        },
+      ) as (Partial<ToolGuardRewrite> & ToolGuardContext) | null;
+    };
+
+    it("routes the push through the slot and keeps the rebase note", () => {
+      for (const [cmd, cwd] of [
+        ["git push", repo],
+        ["git push --force-with-lease -u origin HEAD 2>&1 | tail -5", repo],
+        ["git push", join(repo, "scripts")],
+        [`git -C ${repo} push`, root],
+        [`cd ${repo} && git push`, root],
+        ["git -c user.name=x push origin HEAD", repo],
+        ["git add -A && git commit -m x && git push", repo],
+      ] as const)
+        expect(push(cmd, undefined, cwd), cmd).toEqual({
+          updatedInput: { command: wrapped(cmd) },
+          additionalContext: PUSH_CONTEXT,
+        });
+    });
+
+    it("keeps the PR rules on a push that also opens the PR", () => {
+      expect(push("git push && gh pr create --fill")?.additionalContext).toBe(PR_CREATE_CONTEXT);
+    });
+
+    it.each([
+      ["an apostrophe in a comment", "# CI's twin: don't skip\nset -e\nbun run gate\n"],
+      ["a condition around the check", 'if [ -n "$X" ]; then\n  bun run gate\nfi\n'],
+      ["a move to the root", 'cd "$(git rev-parse --show-toplevel)"\nbun run gate\n'],
+      ["a move below the root", "cd `git rev-parse --show-toplevel`/scripts\nbun run gate\n"],
+      ["Shepherd's own orchestrator", "set -e\nexec bun scripts/pre-push.ts\n"],
+      ["a hook that pushes again first", "git push mirror\nbun run gate\n"],
+    ])("reads a hook with %s", (_name, hook) => {
+      expect(push("git push", hook)?.updatedInput).toEqual({ command: wrapped("git push") });
+    });
+
+    it.each([
+      ["a light hook", "git push", "# vitest runs in CI\nbun run lint\n"],
+      ["no hook", "git push", null],
+      ["--no-verify", "git push --no-verify", undefined],
+      ["another hooks path", "git -c core.hooksPath=/dev/null push", undefined],
+      ["another repository", "git --git-dir /x/.git push", undefined],
+      ["an unknown directory", 'cd "$DIR" && git push', undefined],
+    ])("leaves the push alone: %s", (_name, cmd, hook) => {
+      expect(push(cmd, hook)).toEqual({ additionalContext: PUSH_CONTEXT });
+    });
+
+    it("never rewrites a line a permission deny rule may match", () => {
+      for (const cmd of [
+        "git push && gh pr merge 1",
+        "bun run gate && gh api -X PUT repos/o/r/pulls/1/merge",
+        "bun run gate; gh pr review 1 --approve",
+        "bun run gate && timeout 60 gh pr merge 1",
+        "bun run gate && (gh pr merge 1)",
+        "bun run gate && { gh pr merge 1; }",
+        "bun run gate && env X=1 gh pr merge 1",
+        "bun run gate && gh pr 'merge' 1",
+        "bun run gate && gh api graphql -f query='mutation { enablePullRequestAutoMerge }'",
+      ])
+        expect(push(cmd), cmd).not.toHaveProperty("updatedInput");
+      const probe = (command: string) =>
+        decideToolGuard(
+          { tool_name: "Bash", tool_input: { command }, cwd: repo },
+          { ...HDEPS, probe: true, pushHook: () => ({ path: hookPath, root: repo }) },
+        );
+      expect(probe("git push")).toEqual({ additionalContext: PUSH_CONTEXT });
+      expect(probe("bun run gate && git commit -m x")).toBeNull();
+      expect(probe("bun run gate")).toHaveProperty("updatedInput");
+      const hook = (p?: boolean) =>
+        JSON.stringify(buildToolGuardFragment({ enabled: true, probe: p }));
+      expect(hook(true)).toContain(" --probe");
+      expect(hook()).not.toContain("--probe");
+    });
+
+    it("leaves a line alone when a deny or ask rule in the loaded settings may match it", () => {
+      const env = { ...process.env };
+      const home = join(root, "claude-home");
+      const project = join(root, "ruled");
+      const sub = join(project, "sub");
+      for (const d of [home, sub, join(project, ".claude")]) mkdirSync(d, { recursive: true });
+      const deps: Partial<typeof HDEPS> = { ...HDEPS };
+      delete deps.settingsRule; // the real settings lookup
+      const rewritten = (command = "git push") =>
+        "updatedInput" in
+        (decideToolGuard(
+          { tool_name: "Bash", tool_input: { command }, cwd: sub },
+          { ...deps, pushHook: () => ({ path: hookPath, root: repo }) },
+        ) ?? {});
+      const user = join(home, "settings.json");
+      const shared = join(project, ".claude", "settings.json");
+      const local = join(project, ".claude", "settings.local.json");
+      writeFileSync(hookPath, "bun run gate\n");
+      try {
+        process.env.CLAUDE_CONFIG_DIR = home;
+        delete process.env.CLAUDE_PROJECT_DIR;
+        expect(rewritten()).toBe(true);
+        for (const file of [user, shared, local])
+          for (const kind of ["deny", "ask"]) {
+            const rules = (rule: string) =>
+              writeFileSync(file, JSON.stringify({ permissions: { [kind]: [rule] } }));
+            rules("Bash(git push origin main*)");
+            expect(rewritten(), `${file} ${kind}`).toBe(true);
+            expect(rewritten("git push origin main"), `${file} ${kind}`).toBe(false);
+            expect(rewritten("cargo test"), "other checks still wait").toBe(true);
+            rules("Bash(rm:*)");
+            expect(rewritten(), `${file} ${kind}`).toBe(true);
+            expect(rewritten("cargo test && rm -rf x"), `${file} ${kind}`).toBe(false);
+            expect(rewritten("git push && rm x"), `${file} ${kind}`).toBe(false);
+            rules("Bash(* --no-verify*)");
+            expect(rewritten(), `${file} ${kind}`).toBe(true);
+            expect(rewritten("cargo test && git commit --no-verify"), file).toBe(false);
+            rules("Read(./.env)");
+            expect(rewritten(), `${file} ${kind}`).toBe(true);
+          }
+        writeFileSync(local, "{ broken");
+        expect(rewritten()).toBe(false);
+        rmSync(local);
+        mkdirSync(local); // exists, but can't be read
+        expect(rewritten()).toBe(false);
+        rmSync(local, { recursive: true });
+        expect(rewritten()).toBe(true);
+        // Every literal word of the rule has to be there, as the word the rule means.
+        for (const [rule, command, waits] of [
+          ["git push --force *", "git push --force origin x", false],
+          ["git push --force *", "git push --force", false],
+          ["git push --force *", "git push --force-with-lease origin x", true],
+          ["git push --force*", "git push --force-with-lease origin x", false],
+          ["bun publish*", "bun run gate && git push", true],
+          ["rm:*", "cargo test --message-format=json", true],
+          ["dd *", "git add -A && cargo test", true],
+          ["dd *", "cargo test; dd if=a of=b", false],
+          ["npm run test:unit", "cargo test && npm run test:unit", false],
+          ["*", "cargo test", false],
+          ["rm -rf \\*", "cargo test; rm -rf *", false],
+          ["rm -rf \\*", "cargo test", true],
+          ["find * -exec rm {} \\;", "cargo test", true],
+          ["find * -exec rm {} \\;", "git push", true],
+          ["find * -exec rm {} \\;", "cargo test && find . -exec rm {} \\;", false],
+        ] as const) {
+          writeFileSync(local, JSON.stringify({ permissions: { deny: [`Bash(${rule})`] } }));
+          expect(rewritten(command), `${rule} / ${command}`).toBe(waits);
+        }
+        rmSync(local);
+        // The session's project, when the command runs elsewhere.
+        const other = join(root, "ruled-project");
+        mkdirSync(join(other, ".claude"), { recursive: true });
+        writeFileSync(
+          join(other, ".claude", "settings.json"),
+          JSON.stringify({ permissions: { deny: ["Bash(git push --force *)"] } }),
+        );
+        process.env.CLAUDE_PROJECT_DIR = other;
+        expect(rewritten("git push --force x")).toBe(false);
+      } finally {
+        for (const k of ["CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR"])
+          if (env[k] === undefined) delete process.env[k];
+          else process.env[k] = env[k];
+      }
+    });
+
+    it("ignores a push that is only mentioned, and other git commands", () => {
+      for (const cmd of ["git commit -m 'git push'", "git log push", "git pull"])
+        expect(push(cmd), cmd).toBeNull();
+    });
+
+    it("finds the hook git really runs", () => {
+      const real = join(root, "real");
+      mkdirSync(join(real, ".husky", "_"), { recursive: true });
+      mkdirSync(join(real, "sub"));
+      git(real, "init", "-q");
+      const heavy = (cwd = real) => isHeavyCommand("git push", cwd);
+      expect(heavy()).toBe(false);
+
+      // husky: git runs the generated stub, the checks are in the committed file.
+      git(real, "config", "core.hooksPath", ".husky/_");
+      writeFileSync(join(real, ".husky", "pre-push"), "bun test\n");
+      expect(heavy()).toBe(false); // no stub yet: husky is not installed
+      const stub = join(real, ".husky", "_", "pre-push");
+      writeFileSync(stub, '#!/usr/bin/env sh\n. "$(dirname "$0")/h"\n');
+      expect(heavy()).toBe(false); // git skips a hook that is not executable
+      chmodSync(stub, 0o755);
+      expect(heavy()).toBe(true);
+      expect(heavy(join(real, "sub"))).toBe(true);
+
+      mkdirSync(join(real, ".githooks"));
+      writeFileSync(join(real, ".githooks", "pre-push"), "#!/bin/sh\ncargo test\n", {
+        mode: 0o755,
+      });
+      git(real, "config", "core.hooksPath", ".githooks");
+      expect(heavy()).toBe(true);
+    });
+  });
+
+  it("reads a shell script whose comment holds an apostrophe", () => {
+    writeFileSync(join(root, "scripts", "quoted.sh"), "# CI's twin\ncargo test\n");
+    expect(decide("bash scripts/quoted.sh")).toEqual({
+      updatedInput: { command: wrapped("bash scripts/quoted.sh") },
+    });
+  });
+
+  it("runsTestSuite finds tests only, and judges scripts by content", () => {
+    const runs = (text: string) => runsTestSuite(text, root, HDEPS.readText);
+    for (const text of ["bun run test", "cd ui && bun run test", "cargo nextest run", "bun test"])
+      expect(runs(text), text).toBe(true);
+    for (const text of [
+      "bun run verify", // svelte-check
+      "tsc --noEmit",
+      "cargo clippy",
+      "swift build",
+      "bun scripts/pre-push.ts",
+      "bash gated/scripts/check.sh",
+      "# bun test",
+    ])
+      expect(runs(text), text).toBe(false);
+  });
+
   it("rewrites nothing when the runner is not reachable (e.g. an older membrane)", () => {
     const d = decideToolGuard(
       { tool_name: "Bash", tool_input: { command: "bun run test" }, cwd: root },
@@ -865,6 +1104,7 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
         runInfo: noLookup,
         currentBranch: noLookup,
         defaultBranch: noLookup,
+        settingsRule: () => false,
       },
     ) as ToolGuardRewrite;
     const runner = join(import.meta.dir, "..", "scripts", "heavy-slot.mjs");

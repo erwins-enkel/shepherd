@@ -775,13 +775,23 @@ export function runsTestSuite(text, cwd, readText) {
   return heavyText(withoutComments(text), cwd, deps, 0, new Set());
 }
 
+/** Could a permission deny rule (AGENT_MERGE_DENY, PROBE_DENY) match part of this line? Those rules
+ *  read the command text, which a rewrite hides inside a quoted runner argument. A probe may use
+ *  neither git to publish nor gh, so there any mention of either counts. */
+function mayBeDenied(command, probe) {
+  if (probe) return /\b(?:git|gh)\b/.test(command);
+  return segments(command).some((segment) =>
+    ghWords(segment)?.some((a) => a === "merge" || a === "review" || a === "api"),
+  );
+}
+
 /**
  * The rewrite that routes a heavy check through the host-wide slot (#3181), or null. The whole
  * command line is wrapped (one compound command holds the slot as one job); an already-wrapped
- * command, or one with no reachable runner, is left alone.
+ * command, one with no reachable runner, or one a deny rule may match is left alone.
  */
 function heavyRewrite(input, command, eventCwd, deps) {
-  if (command.includes("heavy-slot.mjs")) return null;
+  if (command.includes("heavy-slot.mjs") || mayBeDenied(command, deps.probe)) return null;
   const cwd = typeof eventCwd === "string" ? eventCwd : undefined;
   if (!isHeavyCommand(command, cwd, deps)) return null;
   const runner = deps.heavyRunner();
@@ -1201,7 +1211,8 @@ async function main() {
   let out = null;
   try {
     const ciWatchAllowed = process.argv.includes("--ci-watch-allowed");
-    out = hookOutput(decideToolGuard(JSON.parse(await readStdin()), { ciWatchAllowed }));
+    const probe = process.argv.includes("--probe");
+    out = hookOutput(decideToolGuard(JSON.parse(await readStdin()), { ciWatchAllowed, probe }));
   } catch {
     out = null; // fail open on malformed input — never block on a parse error
   }

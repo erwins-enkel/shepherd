@@ -254,6 +254,12 @@ test.each([
     "lefthook.yml",
     "pre-push:\n  commands:\n    t:\n      run: bun test\n",
   ],
+  [
+    "a hook that leads through too many files",
+    [CI_FILE],
+    ".husky/pre-push",
+    Array.from({ length: 60 }, (_, i) => `sh s${i}.sh\n`).join(""),
+  ],
   ["a hook in another language", [CI_FILE], ".githooks/pre-push", "#!/usr/bin/env python3\n"],
 ])("light_pre_push is left out: %s", async (_name, ci, hook, body) => {
   for (const f of ci) write(f, "on: push\n");

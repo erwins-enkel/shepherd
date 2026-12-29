@@ -1570,9 +1570,13 @@ async function settingsDenyRules(files: RepoFiles): Promise<string[] | null> {
 /** Shell hooks the repo commits, in the order they are looked for. */
 const PRE_PUSH_HOOKS = [".husky/pre-push", ".githooks/pre-push"];
 
-/** Whether hook `text` starts a test suite, following package and shell scripts. The classifier
- *  reads files synchronously, so each pass notes the files it lacked and the next one has them. */
-async function hookRunsTests(files: RepoFiles, text: string): Promise<boolean> {
+/** Files one hook may lead through before the scan gives up on judging it. */
+const HOOK_FILE_BUDGET = 40;
+
+/** Whether hook `text` starts a test suite, following package and shell scripts; null when that
+ *  takes more than {@link HOOK_FILE_BUDGET} files. The classifier reads files synchronously, so each
+ *  pass notes the files it lacked and the next one has them. */
+async function hookRunsTests(files: RepoFiles, text: string): Promise<boolean | null> {
   const root = "/repo"; // stands for the repo root: the files may come from a commit, not a disk
   const texts = new Map<string, string | null>();
   for (;;) {
@@ -1584,6 +1588,7 @@ async function hookRunsTests(files: RepoFiles, text: string): Promise<boolean> {
       return known ?? null;
     });
     if (runs || missing.size === 0) return runs;
+    if (texts.size + missing.size > HOOK_FILE_BUDGET) return null;
     await Promise.all(
       [...missing].map(async (path) => {
         texts.set(path, await readText(files, path.slice(root.length + 1), READ_CAP));
@@ -1593,7 +1598,8 @@ async function hookRunsTests(files: RepoFiles, text: string): Promise<boolean> {
 }
 
 /** The pre-push hook `light_pre_push` judges. Null without a CI config, where the hook is the only
- *  gate, and without a shell hook (lefthook and prek configs, or another interpreter's script). */
+ *  gate, without a shell hook (lefthook and prek configs, or another interpreter's script), and
+ *  when the hook leads through too many files to judge. */
 async function scanPrePush(files: RepoFiles): Promise<HarnessScan["prePush"]> {
   const [workflows, gitlab, ...texts] = await Promise.all([
     listDir(files, ".github/workflows"),
@@ -1606,7 +1612,8 @@ async function scanPrePush(files: RepoFiles): Promise<HarnessScan["prePush"]> {
   const text = texts[i];
   if (path === undefined || text == null) return null;
   if (text.startsWith("#!") && !/^#!.*\b(?:ba|z|da|k)?sh\b/.test(text)) return null;
-  return { path, runsTests: await hookRunsTests(files, text) };
+  const runsTests = await hookRunsTests(files, text);
+  return runsTests === null ? null : { path, runsTests };
 }
 
 async function scanHarness(files: RepoFiles, cfg: ReadinessRepoConfig): Promise<HarnessScan> {

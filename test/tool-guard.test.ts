@@ -899,6 +899,27 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
       expect(push(cmd, hook)).toEqual({ additionalContext: PUSH_CONTEXT });
     });
 
+    it("never rewrites a line a permission deny rule may match", () => {
+      for (const cmd of [
+        "git push && gh pr merge 1",
+        "bun run gate && gh api -X PUT repos/o/r/pulls/1/merge",
+        "bun run gate; gh pr review 1 --approve",
+      ])
+        expect(push(cmd), cmd).not.toHaveProperty("updatedInput");
+      const probe = (command: string) =>
+        decideToolGuard(
+          { tool_name: "Bash", tool_input: { command }, cwd: repo },
+          { ...HDEPS, probe: true, pushHook: () => ({ path: hookPath, root: repo }) },
+        );
+      expect(probe("git push")).toEqual({ additionalContext: PUSH_CONTEXT });
+      expect(probe("bun run gate && git commit -m x")).toBeNull();
+      expect(probe("bun run gate")).toHaveProperty("updatedInput");
+      const hook = (p?: boolean) =>
+        JSON.stringify(buildToolGuardFragment({ enabled: true, probe: p }));
+      expect(hook(true)).toContain(" --probe");
+      expect(hook()).not.toContain("--probe");
+    });
+
     it("ignores a push that is only mentioned, and other git commands", () => {
       for (const cmd of ["git commit -m 'git push'", "git log push", "git pull"])
         expect(push(cmd), cmd).toBeNull();

@@ -83,6 +83,8 @@ export interface ToolGuardDeps {
   heavyList?: () => HeavyListOverride | null;
   /** A merge train session (`--ci-watch-allowed`): CI watchers are allowed, one-shot reads unhinted. */
   ciWatchAllowed?: boolean;
+  /** A dry-run probe (`--probe`): lines with git or gh are never rewritten, so its deny rules match. */
+  probe?: boolean;
 }
 
 /** Operator edits to the built-in "counts as heavy" list (Settings → Resources). */

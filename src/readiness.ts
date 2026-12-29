@@ -1575,7 +1575,8 @@ const HOOK_FILE_BUDGET = 40;
 
 /** Whether hook `text` starts a test suite, following package and shell scripts; null when that
  *  takes more than {@link HOOK_FILE_BUDGET} files. The classifier reads files synchronously, so each
- *  pass notes the files it lacked and the next one has them. */
+ *  pass notes the files it lacked and the next one has them. Only a pass that lacked nothing counts:
+ *  without a package's own package.json, its scripts resolve against the parent's. */
 async function hookRunsTests(files: RepoFiles, text: string): Promise<boolean | null> {
   const root = "/repo"; // stands for the repo root: the files may come from a commit, not a disk
   const texts = new Map<string, string | null>();
@@ -1587,7 +1588,7 @@ async function hookRunsTests(files: RepoFiles, text: string): Promise<boolean | 
       if (known === undefined) missing.add(path);
       return known ?? null;
     });
-    if (runs || missing.size === 0) return runs;
+    if (missing.size === 0) return runs;
     if (texts.size + missing.size > HOOK_FILE_BUDGET) return null;
     await Promise.all(
       [...missing].map(async (path) => {

@@ -651,7 +651,9 @@ memory and swap until the host stalled.
      `--no-verify`, or with a hook Shepherd can't read, runs unchanged. In a Codex
      session the checks the hook starts ask for the slot, not the push itself.
    - A line that mentions `gh` together with a merge or review is never
-     rewritten, so permission deny rules still see it as typed.
+     rewritten, so permission deny rules still see it as typed. The same goes for
+     a push when the project's, your own or managed Claude settings hold a `Bash`
+     deny or ask rule about git: that push doesn't wait for the slot.
    - Edit the list under **Settings → Resources → Counts as heavy**.
 
    Anything not recognized runs unchanged.

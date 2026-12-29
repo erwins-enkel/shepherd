@@ -64,6 +64,7 @@ const DEPS = {
   // The heavy-check rewrite (#3181) has its own describe block; everywhere else it stays off.
   readText: () => null,
   pushHook: () => null,
+  gitRule: () => false,
   heavyRunner: () => null,
 };
 
@@ -929,6 +930,57 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
         JSON.stringify(buildToolGuardFragment({ enabled: true, probe: p }));
       expect(hook(true)).toContain(" --probe");
       expect(hook()).not.toContain("--probe");
+    });
+
+    it("leaves a push alone when loaded settings carry a git deny or ask rule", () => {
+      const env = { ...process.env };
+      const home = join(root, "claude-home");
+      const project = join(root, "ruled");
+      const sub = join(project, "sub");
+      for (const d of [home, sub, join(project, ".claude")]) mkdirSync(d, { recursive: true });
+      const deps: Partial<typeof HDEPS> = { ...HDEPS };
+      delete deps.gitRule; // the real settings lookup
+      const rewritten = (command = "git push") =>
+        "updatedInput" in
+        (decideToolGuard(
+          { tool_name: "Bash", tool_input: { command }, cwd: sub },
+          { ...deps, pushHook: () => ({ path: hookPath, root: repo }) },
+        ) ?? {});
+      const user = join(home, "settings.json");
+      const shared = join(project, ".claude", "settings.json");
+      const local = join(project, ".claude", "settings.local.json");
+      writeFileSync(hookPath, "bun run gate\n");
+      try {
+        process.env.CLAUDE_CONFIG_DIR = home;
+        delete process.env.CLAUDE_PROJECT_DIR;
+        expect(rewritten()).toBe(true);
+        for (const file of [user, shared, local])
+          for (const kind of ["deny", "ask"]) {
+            const rules = (rule: string) =>
+              writeFileSync(file, JSON.stringify({ permissions: { [kind]: [rule] } }));
+            rules("Bash(git push origin main*)");
+            expect(rewritten(), `${file} ${kind}`).toBe(false);
+            expect(rewritten("cargo test"), "other checks still wait").toBe(true);
+            rules("Bash(rm *)");
+            expect(rewritten(), `${file} ${kind}`).toBe(true);
+          }
+        writeFileSync(local, "{ broken");
+        expect(rewritten()).toBe(false);
+        rmSync(local);
+        // The session's project, when the command runs elsewhere.
+        const other = join(root, "ruled-project");
+        mkdirSync(join(other, ".claude"), { recursive: true });
+        writeFileSync(
+          join(other, ".claude", "settings.json"),
+          JSON.stringify({ permissions: { deny: ["Bash(git push --force *)"] } }),
+        );
+        process.env.CLAUDE_PROJECT_DIR = other;
+        expect(rewritten()).toBe(false);
+      } finally {
+        for (const k of ["CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR"])
+          if (env[k] === undefined) delete process.env[k];
+          else process.env[k] = env[k];
+      }
     });
 
     it("ignores a push that is only mentioned, and other git commands", () => {

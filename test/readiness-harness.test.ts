@@ -237,6 +237,17 @@ test("light_pre_push: a hook that runs a test suite fails, is prescribed and cos
   expect(check(heavy, "pre_push_ci").present).toBe(true);
 });
 
+test("light_pre_push: a script name shared by root and package resolves in the package", async () => {
+  write(CI_FILE, "on: push\n");
+  write(
+    "package.json",
+    JSON.stringify({ scripts: { verify: "cd ui && bun run check", check: "vitest run" } }),
+  );
+  write("ui/package.json", JSON.stringify({ scripts: { check: "svelte-check" } }));
+  write(".husky/pre-push", "bun run verify\n");
+  expect((await lightPrePush())?.present).toBe(true);
+});
+
 test("light_pre_push: follows a shell script into another package's scripts", async () => {
   write(CI_FILE, "on: push\n");
   write("ui/package.json", JSON.stringify({ scripts: { e2e: "playwright test" } }));

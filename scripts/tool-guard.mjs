@@ -45,6 +45,7 @@ import {
   statfsSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 /** Reason attached to a denied `git stash` — the content of the retired worktree-stash notice. */
@@ -775,6 +776,35 @@ export function runsTestSuite(text, cwd, readText) {
   return heavyText(withoutComments(text), cwd, deps, 0, new Set());
 }
 
+/** Does a settings file Claude Code loads for `cwd` — managed, user, or a project's own at or above
+ *  it — carry a Bash deny or ask rule naming git? An unparseable file counts as yes. */
+function lookupGitRule(cwd) {
+  const user = process.env.CLAUDE_CONFIG_DIR || resolve(homedir(), ".claude");
+  const files = [
+    "/etc/claude-code/managed-settings.json",
+    "/Library/Application Support/ClaudeCode/managed-settings.json",
+    resolve(user, "settings.json"),
+  ];
+  for (const start of [process.env.CLAUDE_PROJECT_DIR, cwd]) {
+    if (!start || !isAbsolute(start)) continue;
+    for (let dir = resolve(start); ; dir = dirname(dir)) {
+      for (const name of ["settings.json", "settings.local.json"])
+        files.push(resolve(dir, ".claude", name));
+      if (dir === dirname(dir)) break;
+    }
+  }
+  return files.some((file) => {
+    const text = readSmallText(file);
+    if (text === null) return false;
+    try {
+      const { deny, ask } = JSON.parse(text)?.permissions ?? {};
+      return [deny, ask].flat().some((r) => typeof r === "string" && /^Bash\(.*\bgit\b/.test(r));
+    } catch {
+      return true;
+    }
+  });
+}
+
 /** Could a permission deny rule (AGENT_MERGE_DENY, PROBE_DENY) match part of this line? Those rules
  *  read the command text, which a rewrite hides inside a quoted runner argument. A plain text test
  *  on purpose: a parse could miss a shape the rules match, and a false hit only skips the slot.
@@ -787,12 +817,14 @@ function mayBeDenied(command, probe) {
 /**
  * The rewrite that routes a heavy check through the host-wide slot (#3181), or null. The whole
  * command line is wrapped (one compound command holds the slot as one job); an already-wrapped
- * command, one with no reachable runner, or one a deny rule may match is left alone.
+ * command, one with no reachable runner, or one a deny rule may match is left alone. So is a push
+ * where the repo's or the operator's own settings carry a rule about git.
  */
 function heavyRewrite(input, command, eventCwd, deps) {
   if (command.includes("heavy-slot.mjs") || mayBeDenied(command, deps.probe)) return null;
   const cwd = typeof eventCwd === "string" ? eventCwd : undefined;
   if (!isHeavyCommand(command, cwd, deps)) return null;
+  if (/\bgit\b/.test(command) && /\bpush\b/.test(command) && deps.gitRule(cwd)) return null;
   const runner = deps.heavyRunner();
   if (!runner) return null;
   const q = (x) => `'${x.replaceAll("'", `'\\''`)}'`;
@@ -1048,6 +1080,7 @@ const DEFAULT_DEPS = {
     ) ?? null,
   readText: readSmallText,
   pushHook: lookupPushHook,
+  gitRule: lookupGitRule,
   heavyRunner: defaultHeavyRunner,
   heavyList: readHeavyListOverride,
 };

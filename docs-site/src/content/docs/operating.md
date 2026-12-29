@@ -1279,7 +1279,7 @@ until you ask.
   → _Open Operator Assistant_ does the same, and on desktop ⌘J / Ctrl+J opens or closes it
   from anywhere, even a focused terminal. The session terminal keeps working next to
   it. On a phone the assistant is its own screen, opened from the floating Assist button
-  above the bottom bar; **Back** returns to where you were.
+  above the bottom bar; **Back** or a swipe to the right returns to where you were.
 - **Ask the assistant** in a herd row's right-click / long-press menu opens it with
   "What's going on with TASK-31, and is anything stuck?" typed into its prompt.
 - **Ask the assistant** on a finished session under **Done**, in its right-click /

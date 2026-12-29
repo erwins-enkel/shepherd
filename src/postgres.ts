@@ -26,7 +26,10 @@ import {
   POSTGRES_LABEL_IMAGE,
   POSTGRES_LABEL_KIND,
   POSTGRES_LABEL_MANAGED,
+  POSTGRES_LABEL_MAX_CONNECTIONS,
   POSTGRES_LABEL_PORT,
+  POSTGRES_MAX_CONNECTIONS,
+  POSTGRES_SERVER_ARGS,
   POSTGRES_SETTING,
   TRUST_PGVECTOR_SH,
   adoptScript,
@@ -133,6 +136,8 @@ interface ContainerState {
   running: boolean;
   image: string;
   port: string;
+  /** "" on containers created before the limit was set. */
+  maxConnections: string;
 }
 
 const PROBE_MS = 10_000;
@@ -258,18 +263,22 @@ export class PostgresService {
         "--filter",
         `name=^${this.container}$`,
         "--format",
-        `{{.State}}\t{{.Label "${POSTGRES_LABEL_IMAGE}"}}\t{{.Label "${POSTGRES_LABEL_PORT}"}}`,
+        `{{.State}}\t{{.Label "${POSTGRES_LABEL_IMAGE}"}}\t{{.Label "${POSTGRES_LABEL_PORT}"}}\t{{.Label "${POSTGRES_LABEL_MAX_CONNECTIONS}"}}`,
       ],
       { timeoutMs: PROBE_MS },
     );
     const line = out.trim().split("\n")[0];
     if (!line) return null;
-    const [state, image = "", port = ""] = line.split("\t");
-    return { running: state === "running", image, port };
+    const [state, image = "", port = "", maxConnections = ""] = line.split("\t");
+    return { running: state === "running", image, port, maxConnections };
   }
 
   private drifted(c: ContainerState, s: PostgresSettings): boolean {
-    return c.image !== s.image || c.port !== String(s.port);
+    return (
+      c.image !== s.image ||
+      c.port !== String(s.port) ||
+      c.maxConnections !== String(POSTGRES_MAX_CONNECTIONS)
+    );
   }
 
   private async imagePresent(image: string): Promise<boolean> {
@@ -303,6 +312,8 @@ export class PostgresService {
         `${POSTGRES_LABEL_IMAGE}=${s.image}`,
         "--label",
         `${POSTGRES_LABEL_PORT}=${s.port}`,
+        "--label",
+        `${POSTGRES_LABEL_MAX_CONNECTIONS}=${POSTGRES_MAX_CONNECTIONS}`,
         "--restart",
         "no",
         "--shm-size",
@@ -314,6 +325,7 @@ export class PostgresService {
         "--env-file",
         envFile,
         s.image,
+        ...POSTGRES_SERVER_ARGS,
       ],
       { timeoutMs: RUN_MS },
     );
@@ -357,7 +369,7 @@ export class PostgresService {
       // Before the old container goes: a failed pull must not take a working server down.
       if (!c || drifted) await this.pullIfMissing(s.image);
       if (drifted) {
-        this.log("settings changed; recreating the container (data volume kept)");
+        this.log("container settings changed; recreating the container (data volume kept)");
         await this.docker(["rm", "-f", this.container], { timeoutMs: STOP_MS });
         c = null;
       }

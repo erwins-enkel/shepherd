@@ -11,6 +11,13 @@ export const POSTGRES_LABEL_MANAGED = "run.shepherd.managed";
 export const POSTGRES_LABEL_KIND = "run.shepherd.kind";
 export const POSTGRES_LABEL_IMAGE = "run.shepherd.image";
 export const POSTGRES_LABEL_PORT = "run.shepherd.port";
+export const POSTGRES_LABEL_MAX_CONNECTIONS = "run.shepherd.max-connections";
+
+/** Shared by every session on the server; test harnesses open dozens each, so Postgres' default
+ *  of 100 runs out with a few sessions. Changing it recreates existing containers once. */
+export const POSTGRES_MAX_CONNECTIONS = 500;
+/** Server arguments after the image; they win over the data volume's postgresql.conf. */
+export const POSTGRES_SERVER_ARGS = ["-c", `max_connections=${POSTGRES_MAX_CONNECTIONS}`];
 
 /** `on-request`: a session gets a clone when it calls `postgres_request`. `auto` (#4238): every
  *  task session gets one at spawn, with the connection injected into its env (Codex too). */

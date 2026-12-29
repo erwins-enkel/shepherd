@@ -1127,6 +1127,17 @@ shows up under **Owed**. A new step that has to happen before the merge holds au
 confirm again, even if you confirmed the earlier steps. After the merge, ticking a step under
 **Owed** also ticks it in the PR description on GitHub. Dismissing a card leaves the PR unchanged.
 
+Each card also leads on to the work itself:
+
+- **Open session** opens a live session. **Open in Done** opens an archived one, which stays listed
+  under **Done** for as long as it still owes steps.
+- **Have agent do them** (click twice to confirm) sends the open steps to the session's agent and
+  brings an archived session back first. If the merged branch is gone, the session continues on a
+  new branch cut from its base. The agent is told to ask you before it changes production or does
+  anything that cannot be undone, so the hand-off turns the session's autopilot off.
+- **Start new task** replaces both when the session no longer exists: New Task opens with the steps
+  filled in and autopilot off.
+
 ## Steering report
 
 **Usage → Steering** shows how well your prompts steered your agents. Click **Run now** to read

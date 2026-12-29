@@ -237,6 +237,15 @@ test("light_pre_push: a hook that runs a test suite fails, is prescribed and cos
   expect(check(heavy, "pre_push_ci").present).toBe(true);
 });
 
+test("light_pre_push: a hook that first moves to the repo root is judged there", async () => {
+  write(CI_FILE, "on: push\n");
+  write("package.json", JSON.stringify({ scripts: { gate: "vitest run", lint: "eslint ." } }));
+  write(".husky/pre-push", 'cd "$(git rev-parse --show-toplevel)" || exit 1\nbun run gate\n');
+  expect((await lightPrePush())?.present).toBe(false);
+  write(".husky/pre-push", 'cd "$(git rev-parse --show-toplevel)"\nbun run lint\n');
+  expect((await lightPrePush())?.present).toBe(true);
+});
+
 test("light_pre_push: a script name shared by root and package resolves in the package", async () => {
   write(CI_FILE, "on: push\n");
   write(
@@ -264,6 +273,12 @@ test.each([
     [CI_FILE],
     "lefthook.yml",
     "pre-push:\n  commands:\n    t:\n      run: bun test\n",
+  ],
+  [
+    "a hook that computes where it runs",
+    [CI_FILE],
+    ".husky/pre-push",
+    'cd "$SOMEWHERE"\nbun run gate\n',
   ],
   [
     "a hook that leads through too many files",

@@ -652,8 +652,8 @@ memory and swap until the host stalled.
      session the checks the hook starts ask for the slot, not the push itself.
    - A line that mentions `gh` together with a merge or review is never
      rewritten, so permission deny rules still see it as typed. The same goes for
-     a line using a command that a `Bash` deny or ask rule in the project's, your
-     own or managed Claude settings names: it runs without waiting for the slot.
+     a line that holds every word of a `Bash` deny or ask rule in the project's, your
+     own or managed Claude settings: it runs without waiting for the slot.
    - Edit the list under **Settings → Resources → Counts as heavy**.
 
    Anything not recognized runs unchanged.

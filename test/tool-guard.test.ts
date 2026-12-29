@@ -888,6 +888,8 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
     it.each([
       ["an apostrophe in a comment", "# CI's twin: don't skip\nset -e\nbun run gate\n"],
       ["a condition around the check", 'if [ -n "$X" ]; then\n  bun run gate\nfi\n'],
+      ["a move to the root", 'cd "$(git rev-parse --show-toplevel)"\nbun run gate\n'],
+      ["a move below the root", "cd `git rev-parse --show-toplevel`/scripts\nbun run gate\n"],
       ["Shepherd's own orchestrator", "set -e\nexec bun scripts/pre-push.ts\n"],
       ["a hook that pushes again first", "git push mirror\nbun run gate\n"],
     ])("reads a hook with %s", (_name, hook) => {
@@ -959,7 +961,8 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
             const rules = (rule: string) =>
               writeFileSync(file, JSON.stringify({ permissions: { [kind]: [rule] } }));
             rules("Bash(git push origin main*)");
-            expect(rewritten(), `${file} ${kind}`).toBe(false);
+            expect(rewritten(), `${file} ${kind}`).toBe(true);
+            expect(rewritten("git push origin main"), `${file} ${kind}`).toBe(false);
             expect(rewritten("cargo test"), "other checks still wait").toBe(true);
             rules("Bash(rm:*)");
             expect(rewritten(), `${file} ${kind}`).toBe(true);
@@ -978,6 +981,23 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
         expect(rewritten()).toBe(false);
         rmSync(local, { recursive: true });
         expect(rewritten()).toBe(true);
+        // Every literal word of the rule has to be there, as the word the rule means.
+        for (const [rule, command, waits] of [
+          ["git push --force *", "git push --force origin x", false],
+          ["git push --force *", "git push --force", false],
+          ["git push --force *", "git push --force-with-lease origin x", true],
+          ["git push --force*", "git push --force-with-lease origin x", false],
+          ["bun publish*", "bun run gate && git push", true],
+          ["rm:*", "cargo test --message-format=json", true],
+          ["dd *", "git add -A && cargo test", true],
+          ["dd *", "cargo test; dd if=a of=b", false],
+          ["npm run test:unit", "cargo test && npm run test:unit", false],
+          ["*", "cargo test", false],
+        ] as const) {
+          writeFileSync(local, JSON.stringify({ permissions: { deny: [`Bash(${rule})`] } }));
+          expect(rewritten(command), `${rule} / ${command}`).toBe(waits);
+        }
+        rmSync(local);
         // The session's project, when the command runs elsewhere.
         const other = join(root, "ruled-project");
         mkdirSync(join(other, ".claude"), { recursive: true });
@@ -986,7 +1006,7 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
           JSON.stringify({ permissions: { deny: ["Bash(git push --force *)"] } }),
         );
         process.env.CLAUDE_PROJECT_DIR = other;
-        expect(rewritten()).toBe(false);
+        expect(rewritten("git push --force x")).toBe(false);
       } finally {
         for (const k of ["CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR"])
           if (env[k] === undefined) delete process.env[k];

@@ -627,6 +627,11 @@ function heavyScript(name, dir, deps, depth, seen) {
   return heavyText(body, found.dir, deps, depth + 1, seen);
 }
 
+/** `cd "$(git rev-parse --show-toplevel)"`, optionally with a literal path below it. In a hook that
+ *  is `deps.root`, where git starts it. */
+const CD_TOPLEVEL =
+  /^cd\s+(?:--\s+)?"?(?:\$\(git rev-parse --show-toplevel\)|`git rev-parse --show-toplevel`)"?(\/[\w./-]*)?"?$/;
+
 /** Does any command position in `text` (a command line, script body or file) run a heavy check?
  *  Tracks `cd` like the deny rules do, so `cd ui && bun run check` resolves against `ui/`. */
 function heavyText(text, cwd, deps, depth, seen) {
@@ -636,7 +641,10 @@ function heavyText(text, cwd, deps, depth, seen) {
     const w = words(segment);
     if (w[0] === "cd") {
       const target = w.slice(1).find((a) => !a.startsWith("-"));
-      dir = target ? (resolvePath(target, dir) ?? undefined) : undefined;
+      const inRoot = deps.root && CD_TOPLEVEL.exec(segment);
+      if (inRoot) dir = resolve(deps.root, `.${inRoot[1] ?? ""}`);
+      else dir = target ? (resolvePath(target, dir) ?? undefined) : undefined;
+      if (dir === undefined) deps.onUnknownDir?.();
       continue;
     }
     if (heavySegment(segment, dir, deps, depth, seen)) return true;
@@ -678,7 +686,8 @@ function heavyPush(args, cwd, deps, depth, seen) {
   if (!hook || seen.has(hook.path)) return false;
   seen.add(hook.path);
   const text = deps.readText(hook.path);
-  return text !== null && heavyText(withoutComments(text), hook.root, deps, depth, seen);
+  const inHook = { ...deps, root: hook.root };
+  return text !== null && heavyText(withoutComments(text), hook.root, inHook, depth, seen);
 }
 
 /** The script a package manager invocation runs, the command it executes, and where. */
@@ -768,13 +777,24 @@ export function isHeavyCommand(command, cwd, deps = {}) {
 }
 
 /**
- * Does shell script `text`, run from `cwd`, start a test suite — directly, or through package scripts
+ * Does hook script `text`, run from the worktree root `cwd`, start a test suite — directly, or through package scripts
  * and shell scripts? Readiness asks this of a repo's pre-push hook. Judged by content alone: the
- * by-name rules and the operator's heavy-list edits don't apply.
+ * by-name rules and the operator's heavy-list edits don't apply. Null: none found, but the script
+ * moves to a directory this parse can't name, so what runs there stayed unread.
  */
 export function runsTestSuite(text, cwd, readText) {
-  const deps = { readText, pushHook: () => null, heavy: TEST_SUITES };
-  return heavyText(withoutComments(text), cwd, deps, 0, new Set());
+  let unknownDir = false;
+  const deps = {
+    readText,
+    pushHook: () => null,
+    heavy: TEST_SUITES,
+    root: cwd,
+    onUnknownDir: () => {
+      unknownDir = true;
+    },
+  };
+  if (heavyText(withoutComments(text), cwd, deps, 0, new Set())) return true;
+  return unknownDir ? null : false;
 }
 
 /** The settings files Claude Code loads for `cwd`: managed (with its drop-ins), user, and a
@@ -815,14 +835,26 @@ function bashRules(file) {
   return [deny, ask].flat().flatMap((r) => /^Bash\((.*)\)$/s.exec(r)?.[1] ?? []);
 }
 
-/** May a deny or ask rule from the loaded settings be about a command in this line? Yes when the
- *  rule's first literal word occurs anywhere in it (a rule can only match text holding all of them),
- *  and when a settings file can't be read: a false hit only skips the slot. */
+/** Can Bash rule `rule` match text inside this line? Only if the line holds every literal word of the
+ *  rule, each ending where the rule's word does (`--force *` is not about `--force-with-lease`);
+ *  a side touching `*` or `:` is open. */
+function ruleMayMatch(rule, command) {
+  return [...rule.matchAll(/[^\s*:]+/g)].every(({ 0: word, index }) => {
+    const open = (c) => c === "*" || c === ":";
+    const before = open(rule[index - 1]) ? "" : "(?<![\\w-])";
+    const after = open(rule[index + word.length]) ? "" : "(?![\\w-])";
+    const literal = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(before + literal + after).test(command);
+  });
+}
+
+/** May a deny or ask rule from the loaded settings be about a command in this line? Also yes when a
+ *  settings file can't be read: a false hit only skips the slot. */
 function lookupSettingsRule(command, cwd) {
   try {
     return settingsFiles(cwd)
       .flatMap(bashRules)
-      .some((rule) => command.includes(rule.split(/[\s:*]+/).find(Boolean) ?? ""));
+      .some((rule) => ruleMayMatch(rule, command));
   } catch {
     return true;
   }

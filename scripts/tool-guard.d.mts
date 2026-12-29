@@ -108,13 +108,14 @@ export const CHECK_SCRIPT: string;
  *  and the Codex PATH shims (#3550). `cwd` resolves `bun run <script>` against package.json. */
 export function isHeavyCommand(command: string, cwd?: string, deps?: ToolGuardDeps): boolean;
 
-/** Does shell script `text`, run from the absolute `cwd`, start a test suite, directly or through
- *  package and shell scripts? `readText` supplies those files (null: not available). */
+/** Does hook script `text`, run from the absolute worktree root `cwd`, start a test suite, directly or
+ *  through package and shell scripts? `readText` supplies those files (null: not available). Null:
+ *  none found, but the script moves to a directory that can't be told from its text. */
 export function runsTestSuite(
   text: string,
   cwd: string,
   readText: (path: string) => string | null,
-): boolean;
+): boolean | null;
 
 /** Decide one event: `null` = no opinion (normal permission flow). */
 export function decideToolGuard(

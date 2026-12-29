@@ -96,7 +96,9 @@ jobs:
     if: >-
       !cancelled() && (github.event_name == 'workflow_dispatch'
       || needs.changes.outputs.build == 'true')
-    runs-on: macos-latest
+    # Not macos-latest: that image has only Xcode 26, and from April 2027 App Store Connect
+    # rejects uploads built without the iOS 27 SDK (ITMS-90725).
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
@@ -250,6 +252,9 @@ jobs:
           set -euo pipefail
           native/scripts/uitest-lock.sh native/scripts/archive-ios-app.sh Release 2>&1 | tee "$RUNNER_TEMP/ios-signing.log"
           grep -E 'Authority=|TeamIdentifier=|profile:|Validated|upload completed' "$RUNNER_TEMP/ios-signing.log" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report App Store Connect upload warnings
+        if: env.SHEPHERD_IOS_DRY_RUN == 'false'
+        run: python3 native/scripts/report-upload-warnings.py "$RUNNER_TEMP/ios-signing.log"
       - name: Remove signing material and restore keychain search list
         if: always()
         run: |

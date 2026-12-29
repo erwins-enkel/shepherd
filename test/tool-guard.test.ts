@@ -993,6 +993,7 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
           ["dd *", "cargo test; dd if=a of=b", false],
           ["npm run test:unit", "cargo test && npm run test:unit", false],
           ["*", "cargo test", false],
+          ["rm -rf \\*", "cargo test; rm -rf *", false],
         ] as const) {
           writeFileSync(local, JSON.stringify({ permissions: { deny: [`Bash(${rule})`] } }));
           expect(rewritten(command), `${rule} / ${command}`).toBe(waits);

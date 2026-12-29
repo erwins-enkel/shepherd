@@ -837,8 +837,9 @@ function bashRules(file) {
 
 /** Can Bash rule `rule` match text inside this line? Only if the line holds every literal word of the
  *  rule, each ending where the rule's word does (`--force *` is not about `--force-with-lease`);
- *  a side touching `*` or `:` is open. */
+ *  a side touching `*` or `:` is open. A rule with an escape counts as a match, unread. */
 function ruleMayMatch(rule, command) {
+  if (rule.includes("\\")) return true;
   return [...rule.matchAll(/[^\s*:]+/g)].every(({ 0: word, index }) => {
     const open = (c) => c === "*" || c === ":";
     const before = open(rule[index - 1]) ? "" : "(?<![\\w-])";

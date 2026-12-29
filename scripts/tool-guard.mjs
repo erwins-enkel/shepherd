@@ -40,6 +40,7 @@ import {
   existsSync,
   fstatSync,
   openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   statfsSync,
@@ -776,15 +777,19 @@ export function runsTestSuite(text, cwd, readText) {
   return heavyText(withoutComments(text), cwd, deps, 0, new Set());
 }
 
-/** Does a settings file Claude Code loads for `cwd` — managed, user, or a project's own at or above
- *  it — carry a Bash deny or ask rule naming git? An unparseable file counts as yes. */
-function lookupGitRule(cwd) {
-  const user = process.env.CLAUDE_CONFIG_DIR || resolve(homedir(), ".claude");
+/** The settings files Claude Code loads for `cwd`: managed (with its drop-ins), user, and a
+ *  project's own at or above it. Policy delivered another way (MDM, server) is not visible here. */
+function settingsFiles(cwd) {
   const files = [
-    "/etc/claude-code/managed-settings.json",
-    "/Library/Application Support/ClaudeCode/managed-settings.json",
-    resolve(user, "settings.json"),
+    resolve(process.env.CLAUDE_CONFIG_DIR || resolve(homedir(), ".claude"), "settings.json"),
   ];
+  for (const dir of ["/etc/claude-code", "/Library/Application Support/ClaudeCode"]) {
+    files.push(resolve(dir, "managed-settings.json"));
+    const dropIns = resolve(dir, "managed-settings.d");
+    if (existsSync(dropIns))
+      for (const name of readdirSync(dropIns))
+        if (name.endsWith(".json")) files.push(resolve(dropIns, name));
+  }
   for (const start of [process.env.CLAUDE_PROJECT_DIR, cwd]) {
     if (!start || !isAbsolute(start)) continue;
     for (let dir = resolve(start); ; dir = dirname(dir)) {
@@ -793,16 +798,34 @@ function lookupGitRule(cwd) {
       if (dir === dirname(dir)) break;
     }
   }
-  return files.some((file) => {
-    const text = readSmallText(file);
-    if (text === null) return false;
-    try {
-      const { deny, ask } = JSON.parse(text)?.permissions ?? {};
-      return [deny, ask].flat().some((r) => typeof r === "string" && /^Bash\(.*\bgit\b/.test(r));
-    } catch {
-      return true;
-    }
-  });
+  return files;
+}
+
+/** The Bash deny and ask patterns in one settings file; [] when there is no such file. Throws when
+ *  it exists but can't be read or parsed. */
+function bashRules(file) {
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (err) {
+    if (err?.code === "ENOENT" || err?.code === "ENOTDIR") return [];
+    throw err;
+  }
+  const { deny, ask } = JSON.parse(text)?.permissions ?? {};
+  return [deny, ask].flat().flatMap((r) => /^Bash\((.*)\)$/s.exec(r)?.[1] ?? []);
+}
+
+/** May a deny or ask rule from the loaded settings be about a command in this line? Yes when the
+ *  rule's first literal word occurs anywhere in it (a rule can only match text holding all of them),
+ *  and when a settings file can't be read: a false hit only skips the slot. */
+function lookupSettingsRule(command, cwd) {
+  try {
+    return settingsFiles(cwd)
+      .flatMap(bashRules)
+      .some((rule) => command.includes(rule.split(/[\s:*]+/).find(Boolean) ?? ""));
+  } catch {
+    return true;
+  }
 }
 
 /** Could a permission deny rule (AGENT_MERGE_DENY, PROBE_DENY) match part of this line? Those rules
@@ -817,14 +840,13 @@ function mayBeDenied(command, probe) {
 /**
  * The rewrite that routes a heavy check through the host-wide slot (#3181), or null. The whole
  * command line is wrapped (one compound command holds the slot as one job); an already-wrapped
- * command, one with no reachable runner, or one a deny rule may match is left alone. So is a push
- * where the repo's or the operator's own settings carry a rule about git.
+ * command, one with no reachable runner, or one a deny rule may match is left alone.
  */
 function heavyRewrite(input, command, eventCwd, deps) {
   if (command.includes("heavy-slot.mjs") || mayBeDenied(command, deps.probe)) return null;
   const cwd = typeof eventCwd === "string" ? eventCwd : undefined;
   if (!isHeavyCommand(command, cwd, deps)) return null;
-  if (/\bgit\b/.test(command) && /\bpush\b/.test(command) && deps.gitRule(cwd)) return null;
+  if (deps.settingsRule(command, cwd)) return null;
   const runner = deps.heavyRunner();
   if (!runner) return null;
   const q = (x) => `'${x.replaceAll("'", `'\\''`)}'`;
@@ -1080,7 +1102,7 @@ const DEFAULT_DEPS = {
     ) ?? null,
   readText: readSmallText,
   pushHook: lookupPushHook,
-  gitRule: lookupGitRule,
+  settingsRule: lookupSettingsRule,
   heavyRunner: defaultHeavyRunner,
   heavyList: readHeavyListOverride,
 };

@@ -76,9 +76,9 @@ export interface ToolGuardDeps {
   readText?: (path: string) => string | null;
   /** The pre-push hook a push from `dir` runs, and the worktree root it runs in; null when none. */
   pushHook?: (dir: string) => { path: string; root: string } | null;
-  /** Whether the settings Claude Code loads for `cwd` hold a Bash deny or ask rule naming git; a push
-   *  is then never rewritten, so the rule sees it as typed. */
-  gitRule?: (cwd: string | undefined) => boolean;
+  /** Whether a Bash deny or ask rule in the settings Claude Code loads for `cwd` may be about a
+   *  command in this line, which is then never rewritten, so the rule sees it as typed. */
+  settingsRule?: (command: string, cwd: string | undefined) => boolean;
   /** The heavy-check runner to wrap heavy commands with, or null to rewrite nothing (#3181). */
   heavyRunner?: () => { node: string; script: string } | null;
   /** The operator's edits to the built-in heavy list (#3552), or null. Default: the JSON file

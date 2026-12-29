@@ -64,7 +64,7 @@ const DEPS = {
   // The heavy-check rewrite (#3181) has its own describe block; everywhere else it stays off.
   readText: () => null,
   pushHook: () => null,
-  gitRule: () => false,
+  settingsRule: () => false,
   heavyRunner: () => null,
 };
 
@@ -932,14 +932,14 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
       expect(hook()).not.toContain("--probe");
     });
 
-    it("leaves a push alone when loaded settings carry a git deny or ask rule", () => {
+    it("leaves a line alone when a deny or ask rule in the loaded settings may match it", () => {
       const env = { ...process.env };
       const home = join(root, "claude-home");
       const project = join(root, "ruled");
       const sub = join(project, "sub");
       for (const d of [home, sub, join(project, ".claude")]) mkdirSync(d, { recursive: true });
       const deps: Partial<typeof HDEPS> = { ...HDEPS };
-      delete deps.gitRule; // the real settings lookup
+      delete deps.settingsRule; // the real settings lookup
       const rewritten = (command = "git push") =>
         "updatedInput" in
         (decideToolGuard(
@@ -961,12 +961,23 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
             rules("Bash(git push origin main*)");
             expect(rewritten(), `${file} ${kind}`).toBe(false);
             expect(rewritten("cargo test"), "other checks still wait").toBe(true);
-            rules("Bash(rm *)");
+            rules("Bash(rm:*)");
+            expect(rewritten(), `${file} ${kind}`).toBe(true);
+            expect(rewritten("cargo test && rm -rf x"), `${file} ${kind}`).toBe(false);
+            expect(rewritten("git push && rm x"), `${file} ${kind}`).toBe(false);
+            rules("Bash(* --no-verify*)");
+            expect(rewritten(), `${file} ${kind}`).toBe(true);
+            expect(rewritten("cargo test && git commit --no-verify"), file).toBe(false);
+            rules("Read(./.env)");
             expect(rewritten(), `${file} ${kind}`).toBe(true);
           }
         writeFileSync(local, "{ broken");
         expect(rewritten()).toBe(false);
         rmSync(local);
+        mkdirSync(local); // exists, but can't be read
+        expect(rewritten()).toBe(false);
+        rmSync(local, { recursive: true });
+        expect(rewritten()).toBe(true);
         // The session's project, when the command runs elsewhere.
         const other = join(root, "ruled-project");
         mkdirSync(join(other, ".claude"), { recursive: true });
@@ -1068,6 +1079,7 @@ describe("#3181 heavy checks are routed through the host-wide slot", () => {
         runInfo: noLookup,
         currentBranch: noLookup,
         defaultBranch: noLookup,
+        settingsRule: () => false,
       },
     ) as ToolGuardRewrite;
     const runner = join(import.meta.dir, "..", "scripts", "heavy-slot.mjs");

@@ -1,5 +1,5 @@
-import { test, expect } from "bun:test";
-import { HerdrUsageProbe, PROBE_NAME, awaitUsageFrame } from "../src/usage-probe";
+import { test, expect, spyOn } from "bun:test";
+import { HerdrUsageProbe, PROBE_NAME, appendScreen, awaitUsageFrame } from "../src/usage-probe";
 import { parseUsageFrame } from "../src/usage-limits";
 import type { HerdrAgent, HerdrTab } from "../src/herdr";
 import { config } from "../src/config";
@@ -36,6 +36,7 @@ test("scrape returns null without calling herdr.start in api-key mode", async ()
     let startCalled = false;
     const herdr = {
       listAsync: async () => [] as HerdrAgent[],
+      readAsync: async () => "",
       tabsAsync: async () => [] as HerdrTab[],
       start: async () => {
         startCalled = true;
@@ -69,6 +70,7 @@ test("scrape reaps leftover probe tabs and never touches real sessions", async (
   ];
   const herdr = {
     listAsync: async () => agents,
+    readAsync: async () => "",
     tabsAsync: async () => tabs,
     start: async () => {
       throw new Error("agent start failed after tab create");
@@ -101,6 +103,7 @@ test("scrape reaps leftover probe tabs and never touches real sessions", async (
 function throwingHerdr() {
   return {
     listAsync: async () => [] as HerdrAgent[],
+    readAsync: async () => "",
     tabsAsync: async () => [] as HerdrTab[],
     start: async () => {
       throw new Error("start stubbed — return null after pre-seed");
@@ -235,4 +238,30 @@ test("awaitUsageFrame returns null and skips the grace when the week never rende
   expect(out).toBeNull(); // scrape failed — week absent
   expect(sleeps).toBe(12); // waited out the week budget…
   // …but no credits grace ran (week falsy) — 12, not 12+6
+});
+
+// herdr's attach stream only re-sends changed cells: after a scroll the Fable header arrives as a
+// bare "Fable)" and the gauge is unreadable from the stream alone.
+const TRUNCATED_STREAM = WEEK_ONLY + "Fable) 0% used\n";
+
+test("appendScreen recovers a gauge whose header the diff stream truncated", async () => {
+  expect(parseUsageFrame(TRUNCATED_STREAM, 0).perModelWeek).toEqual([]);
+  const out = await appendScreen(
+    TRUNCATED_STREAM,
+    async () => WEEK_ONLY + "Current week (Fable)\n 7% used\nResets Jun 7 (Europe/Berlin)\n",
+  );
+  expect(parseUsageFrame(out, 0).perModelWeek.map((w) => [w.model, w.pct])).toEqual([["fable", 7]]);
+});
+
+test("appendScreen keeps the stream and warns when the screen read fails", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const out = await appendScreen(TRUNCATED_STREAM, async () => {
+      throw new Error("pane gone");
+    });
+    expect(out).toBe(TRUNCATED_STREAM);
+    expect(warn).toHaveBeenCalledTimes(1);
+  } finally {
+    warn.mockRestore();
+  }
 });

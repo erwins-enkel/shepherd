@@ -55,6 +55,24 @@ export async function awaitUsageFrame(
 }
 
 /**
+ * Append herdr's fully rendered screen to the streamed capture. The attach stream only re-sends
+ * changed cells, so after a scroll a section header can arrive truncated ("Fable)") and its gauge
+ * be lost; the parser prefers later renders, so the intact screen wins. Appended rather than
+ * substituted: the viewport can clip the top of the panel, which the stream still carries.
+ */
+export async function appendScreen(
+  stream: string,
+  readScreen: () => Promise<string>,
+): Promise<string> {
+  try {
+    return `${stream}\n${await readScreen()}`;
+  } catch (err) {
+    console.warn("[usage-probe] screen read failed; using the stream alone", err);
+    return stream;
+  }
+}
+
+/**
  * Drives an ephemeral interactive `claude`, sends `/usage`, and captures the rendered panel.
  *
  * herdr owns the agent (lifecycle + cleanup), but the panel only renders legibly when a PTY of a
@@ -67,7 +85,7 @@ export class HerdrUsageProbe implements UsageProbe {
   private trust: () => Promise<void>;
 
   constructor(
-    private herdr: Pick<HerdrDriver, "start" | "stop" | "listAsync" | "tabsAsync">,
+    private herdr: Pick<HerdrDriver, "start" | "stop" | "listAsync" | "tabsAsync" | "readAsync">,
     private cwd: string = config.repoRoot,
     private helperPath = new URL("./pty-attach.mjs", import.meta.url).pathname,
     // Trust pre-seed, injectable for tests. Defaults resolve the SAME `.claude.json`
@@ -195,7 +213,9 @@ export class HerdrUsageProbe implements UsageProbe {
       await sleep(900);
       await proc.stdin.write("\r");
       await proc.stdin.flush();
-      return await awaitUsageFrame(() => buf, sleep);
+      const stream = await awaitUsageFrame(() => buf, sleep);
+      if (stream === null) return null;
+      return await appendScreen(stream, () => this.herdr.readAsync(terminalId, "visible"));
     } catch {
       return null;
     } finally {

@@ -20,7 +20,7 @@ import {
 } from "../src/service";
 import type { TaskAmendment } from "../src/task-amendments";
 
-/** The self-review sentence stays out of the bake-in (#4581): it keeps its "BEFORE", which the
+/** The self-review sentence (Codex only) stays out of the bake-in (#4581): it keeps its "BEFORE", which the
  *  treatment lowered. The only difference the golden allows. */
 const SELF_REVIEW_LIVE =
   "fix what you find BEFORE opening the PR; keep this to the code you changed";
@@ -82,10 +82,9 @@ function systemScenarios(): [boolean, ComposeSystemPromptOptions][] {
     ];
     for (const autopilot of [false, true])
       for (const auto of [false, true])
-        for (const selfReviewAblated of [false, true])
-          for (const planGate of [undefined, "interactive", "auto"] as const)
-            for (const single of singles)
-              out.push([autopilot, { ...pinned, auto, selfReviewAblated, planGate, ...single }]);
+        for (const planGate of [undefined, "interactive", "auto"] as const)
+          for (const single of singles)
+            out.push([autopilot, { ...pinned, auto, planGate, ...single }]);
   }
   return out;
 }

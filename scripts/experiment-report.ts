@@ -2,9 +2,9 @@
  * Prompt A/B experiment report (src/prompt-experiments.ts): control vs treatment for one
  * experiment, on cost, critic, CI, plan-gate and delivery metrics.
  *
- *   bun run experiment-report self-review
- *   bun run experiment-report self-review --since 2026-12-10
- *   bun run experiment-report self-review --md      # GitHub-flavoured markdown tables
+ *   bun run experiment-report superpowers-off-attended
+ *   bun run experiment-report superpowers-off-attended --since 2026-12-10
+ *   bun run experiment-report superpowers-off-attended --md      # GitHub-flavoured markdown tables
  *
  * Opens the live DB READ-ONLY (`SHEPHERD_DB` overrides the path), so it can never migrate or write
  * to a database a running server owns. Execution-phase cost comes from the Claude transcripts

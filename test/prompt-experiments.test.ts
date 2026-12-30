@@ -18,11 +18,11 @@ const ids = Array.from(
 
 test("armFor is deterministic per session", () => {
   for (const id of ids.slice(0, 50))
-    expect(armFor(id, "self-review")).toBe(armFor(id, "self-review"));
+    expect(armFor(id, "superpowers-off-attended")).toBe(armFor(id, "superpowers-off-attended"));
 });
 
 test("armFor splits roughly 50/50", () => {
-  const treated = ids.filter((id) => armFor(id, "self-review") === "treatment").length;
+  const treated = ids.filter((id) => armFor(id, "superpowers-off-attended") === "treatment").length;
   expect(treated / ids.length).toBeGreaterThanOrEqual(0.45);
   expect(treated / ids.length).toBeLessThanOrEqual(0.55);
 });
@@ -30,67 +30,71 @@ test("armFor splits roughly 50/50", () => {
 test("parseEnabledExperiments drops unknown ids and junk", () => {
   expect(parseEnabledExperiments(null)).toEqual([]);
   expect(parseEnabledExperiments("not json")).toEqual([]);
-  expect(parseEnabledExperiments('{"self-review":true}')).toEqual([]);
-  expect(parseEnabledExperiments('["nope","self-review"]')).toEqual(["self-review"]);
+  expect(parseEnabledExperiments('{"superpowers-off-attended":true}')).toEqual([]);
+  expect(parseEnabledExperiments('["nope","superpowers-off-attended"]')).toEqual([
+    "superpowers-off-attended",
+  ]);
 });
 
 test("toggleExperiment round-trips through the view", () => {
-  const sp = { id: "superpowers-off-attended" as const, enabled: false };
-  const on = toggleExperiment(null, "self-review", true);
-  expect(promptExperimentsView(on)).toEqual([{ id: "self-review", enabled: true }, sp]);
-  expect(toggleExperiment(on, "self-review", true)).toBe(on);
-  const off = toggleExperiment(on, "self-review", false);
-  expect(promptExperimentsView(off)).toEqual([{ id: "self-review", enabled: false }, sp]);
+  const on = toggleExperiment(null, "superpowers-off-attended", true);
+  expect(promptExperimentsView(on)).toEqual([{ id: "superpowers-off-attended", enabled: true }]);
+  expect(toggleExperiment(on, "superpowers-off-attended", true)).toBe(on);
+  const off = toggleExperiment(on, "superpowers-off-attended", false);
+  expect(promptExperimentsView(off)).toEqual([{ id: "superpowers-off-attended", enabled: false }]);
 });
 
 test("store: first enrollment wins and prune honours the horizon", () => {
   const store = new SessionStore(":memory:");
-  expect(store.getPromptExperimentArm("s1", "self-review")).toBeNull();
+  expect(store.getPromptExperimentArm("s1", "superpowers-off-attended")).toBeNull();
   store.enrollPromptExperiment({
     sessionId: "s1",
-    experiment: "self-review",
+    experiment: "superpowers-off-attended",
     arm: "treatment",
     path: "autopilot",
     enrolledAt: 100,
   });
   store.enrollPromptExperiment({
     sessionId: "s1",
-    experiment: "self-review",
+    experiment: "superpowers-off-attended",
     arm: "control",
     path: "attended",
     enrolledAt: 500,
   });
-  expect(store.getPromptExperimentArm("s1", "self-review")).toBe("treatment");
+  expect(store.getPromptExperimentArm("s1", "superpowers-off-attended")).toBe("treatment");
   store.enrollPromptExperiment({
     sessionId: "s2",
-    experiment: "self-review",
+    experiment: "superpowers-off-attended",
     arm: "control",
     path: "plan-gate",
     enrolledAt: 1000,
   });
   store.prunePromptExperimentArms(500);
-  expect(store.getPromptExperimentArm("s1", "self-review")).toBeNull();
-  expect(store.getPromptExperimentArm("s2", "self-review")).toBe("control");
+  expect(store.getPromptExperimentArm("s1", "superpowers-off-attended")).toBeNull();
+  expect(store.getPromptExperimentArm("s2", "superpowers-off-attended")).toBe("control");
 });
 
-test("a retired experiment's stored arms survive a reopen (#4581: boosters)", () => {
+test.each(["boosters", "self-review"])("retired %s: stored arms survive a reopen", (retired) => {
   const dir = mkdtempSync(join(tmpdir(), "prompt-experiments-"));
   try {
     const path = join(dir, "shepherd.db");
     new SessionStore(path);
     const raw = new Database(path);
     raw.run(
-      "INSERT INTO prompt_experiment_arms (sessionId, experiment, arm, path, enrolledAt) VALUES ('s1', 'boosters', 'treatment', 'plan-gate', 1)",
+      "INSERT INTO prompt_experiment_arms (sessionId, experiment, arm, path, enrolledAt) VALUES ('s1', ?, 'treatment', 'plan-gate', 1)",
+      [retired],
     );
     raw.close();
     new SessionStore(path);
     const reread = new Database(path, { readonly: true });
     const n = reread
-      .query("SELECT COUNT(*) AS n FROM prompt_experiment_arms WHERE experiment = 'boosters'")
-      .get() as { n: number };
+      .query("SELECT COUNT(*) AS n FROM prompt_experiment_arms WHERE experiment = ?")
+      .get(retired) as { n: number };
     reread.close();
     expect(n.n).toBe(1);
-    expect(parseEnabledExperiments('["boosters","self-review"]')).toEqual(["self-review"]);
+    expect(parseEnabledExperiments(JSON.stringify([retired, "superpowers-off-attended"]))).toEqual([
+      "superpowers-off-attended",
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

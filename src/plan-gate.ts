@@ -1726,11 +1726,7 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
       demotionActive,
       startedAt: spawnedAt,
     });
-    this.deps.onReviewing?.(session.id, true, {
-      provider: reviewerEnv.provider,
-      model: reviewerEnv.model,
-      effort: reviewerEffort,
-    });
+    this.deps.onReviewing?.(session.id, true, this.runEnv(this.inflight.get(session.id)!));
     return startedStatus(prior, this.cap);
   }
 
@@ -1856,11 +1852,7 @@ export class PlanGateService extends ReviewerRuns<PlanInFlight> {
       return;
     }
     this.inflight.set(s.id, adopted);
-    this.deps.onReviewing?.(s.id, true, {
-      provider: adopted.reviewerProvider,
-      model: adopted.reviewerModel,
-      effort: adopted.reviewerEffort,
-    });
+    this.deps.onReviewing?.(s.id, true, this.runEnv(adopted));
   }
 
   /** Boot recovery, called once at boot: adopt restart-orphaned reviews, then reap ownerless review

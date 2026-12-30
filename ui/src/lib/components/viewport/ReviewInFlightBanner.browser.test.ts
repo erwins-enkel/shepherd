@@ -216,6 +216,92 @@ describe("ReviewInFlightBanner preview — in-flight tier", () => {
   });
 });
 
+describe("ReviewInFlightBanner — ticking elapsed time", () => {
+  const T0 = 1_800_000_000_000;
+  const env = (startedAt?: number) => ({
+    provider: "codex" as const,
+    model: "gpt-5.5",
+    effort: "high",
+    ...(startedAt === undefined ? {} : { startedAt }),
+  });
+  const wait = () => document.querySelector(".rb-pv-wait")?.textContent;
+  const timer = () => document.querySelector(".rb-pv-timer")?.textContent;
+  const starting = (elapsed: string) => m.reviewbanner_preview_waiting_elapsed({ elapsed });
+  const height = () => banner()!.getBoundingClientRect().height;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now: T0 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("counts up every second before the first activity, from the server's start time", async () => {
+    planGates.applyReviewing(ID, true, env(T0 - 134_000));
+    render(ReviewInFlightBanner, props() as never);
+    await expect.poll(wait).toBe(starting("02:14"));
+    const h = height();
+    const headline = document.querySelector(".rb-head")!.textContent;
+    vi.advanceTimersByTime(1000);
+    await expect.poll(wait).toBe(starting("02:15"));
+    expect(height()).toBe(h); // no xterm refit per tick
+    // never announced: the timer lives in the aria-hidden preview, the live headline is untouched
+    expect(document.querySelector(".rb-pv-wait")!.closest("[aria-hidden='true']")).not.toBeNull();
+    expect(document.querySelector(".rb-head")!.textContent).toBe(headline);
+  });
+
+  it("keeps counting beside the newest feed line, at the same banner height", async () => {
+    reviews.setReviewing(ID, true, env(T0 - 5000));
+    render(ReviewInFlightBanner, props() as never);
+    await expect.poll(wait).toBe(starting("00:05"));
+    const h = height();
+    for (const l of ["read review.ts", "$ git diff ".repeat(80)]) reviews.setActivity(ID, l);
+    await expect.poll(timer).toBe("00:05");
+    vi.advanceTimersByTime(2000);
+    await expect.poll(timer).toBe("00:07");
+    expect(height()).toBe(h);
+    const row = document.querySelector(".rb-pv-newest")!;
+    expect(row.querySelector(".rb-pv-line")!.textContent).toContain("$ git diff");
+    // a long line ellipsizes instead of pushing the timer out of the banner
+    expect(row.querySelector(".rb-pv-timer")!.getBoundingClientRect().right).toBeLessThanOrEqual(
+      banner()!.getBoundingClientRect().right,
+    );
+  });
+
+  it("shows 00:00 when the client clock lags behind the server", async () => {
+    planGates.applyReviewing(ID, true, env(T0 + 3000));
+    render(ReviewInFlightBanner, props() as never);
+    await expect.poll(wait).toBe(starting("00:00"));
+  });
+
+  it("shows no timer and runs no interval without a start time", async () => {
+    planGates.applyReviewing(ID, true, env());
+    render(ReviewInFlightBanner, props() as never);
+    await expect.poll(wait).toBe(m.reviewbanner_preview_waiting());
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("stops the interval on hold, run end and unmount", async () => {
+    planGates.applyReviewing(ID, true, env(T0));
+    const { unmount } = await render(ReviewInFlightBanner, props() as never);
+    await expect.poll(() => vi.getTimerCount()).toBe(1);
+
+    planGates.held.set(ID, true);
+    await expect.poll(() => vi.getTimerCount()).toBe(0);
+    expect(wait()).toBe(m.reviewbanner_preview_waiting());
+
+    planGates.held.set(ID, false);
+    await expect.poll(() => vi.getTimerCount()).toBe(1);
+    planGates.applyReviewing(ID, false);
+    await expect.poll(() => vi.getTimerCount()).toBe(0);
+
+    planGates.applyReviewing(ID, true, env(T0));
+    await expect.poll(() => vi.getTimerCount()).toBe(1);
+    await unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 // Auto-address off: the critic's result is never pasted into this session, but the operator
 // still needs to see that it runs — otherwise the idle terminal reads as "stuck".
 describe("ReviewInFlightBanner — critic that cannot paste (watch tier)", () => {

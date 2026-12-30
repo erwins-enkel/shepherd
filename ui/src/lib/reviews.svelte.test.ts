@@ -1,5 +1,5 @@
 import { test, expect, vi, beforeEach } from "vitest";
-import type { ReviewVerdict, PlanGate, RepoConfig } from "./types";
+import type { ReviewVerdict, PlanGate, RepoConfig, ReviewerEnv } from "./types";
 
 vi.mock("./api", () => ({
   getReviews: vi.fn(),
@@ -1049,6 +1049,30 @@ test("inflight bootstrap keeps the critic run clock, so a reload mid-run still s
     timeoutMs: 600_000,
   });
   expect(reviews.reviewerEnvFor("s2")).toEqual({ provider: "claude", model: null, effort: null });
+});
+
+test("run start time: restored by bootstrap, server-driven while running, dropped at the end", async () => {
+  const row = { id: "s1", provider: "claude" as const, model: null, effort: null, startedAt: 1000 };
+  const { id, ...env } = row;
+  vi.mocked(getReviews).mockResolvedValue({});
+  vi.mocked(getReviewingIds).mockResolvedValue([row]);
+  await reviews.load();
+  planGates.bootstrap({}, [row]);
+
+  for (const store of [reviews, planGates] as const) {
+    const on = (v: boolean, e?: ReviewerEnv) =>
+      store === reviews ? reviews.setReviewing(id, v, e) : planGates.applyReviewing(id, v, e);
+    const start = () => store.reviewerEnvFor(id)?.startedAt;
+    expect(start()).toBe(1000); // a reload mid-run resumes the real elapsed time
+    on(true); // a repeat without env keeps it
+    expect(start()).toBe(1000);
+    on(true, env); // bootstrap-then-WS repeat of the same run: unchanged
+    expect(start()).toBe(1000);
+    on(true, { ...env, startedAt: 4000 }); // hold release: the server moved it past the held time
+    expect(start()).toBe(4000);
+    on(false);
+    expect(start()).toBeUndefined();
+  }
 });
 
 test("held flags ignore a non-session-id key", () => {

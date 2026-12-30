@@ -917,6 +917,7 @@ export const demoState = {
           provider: s?.agentProvider ?? "claude",
           model: s?.model ?? "opus",
           effort: s?.effort ?? "high",
+          startedAt: Date.now(),
         },
       },
     });

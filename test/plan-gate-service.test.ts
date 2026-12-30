@@ -736,27 +736,17 @@ test("answered Codex planning question resumes through a readable plan into auto
 test("begin carries the reviewer env on the reviewing:true signal + reviewingInflight()", async () => {
   const reviewingEvents: any[] = [];
   const h = harness({
+    now: () => 5000,
     env: () => ({ provider: "codex", model: "gpt-5.5", effort: null }),
     onReviewing: (id: string, r: boolean, env?: unknown) => reviewingEvents.push([id, r, env]),
   });
   await h.svc.consider({ ...planningSession(), effort: "high" } as any);
   // The start signal carries CLI + model + the resolved effort (env.effort null → session.effort).
-  expect(reviewingEvents).toContainEqual([
-    "s1",
-    true,
-    { provider: "codex", model: "gpt-5.5", effort: "high" },
-  ]);
+  // startedAt lets the review banner tick its elapsed time from the first moment.
+  const env = { provider: "codex" as const, model: "gpt-5.5", effort: "high", startedAt: 5000 };
+  expect(reviewingEvents).toContainEqual(["s1", true, env]);
   // The inflight bootstrap snapshot exposes the same env for a mid-review reload.
-  expect(h.svc.reviewingInflight()).toEqual([
-    {
-      id: "s1",
-      provider: "codex",
-      model: "gpt-5.5",
-      effort: "high",
-      startedAt: expect.any(Number),
-      held: false,
-    },
-  ]);
+  expect(h.svc.reviewingInflight()).toEqual([{ id: "s1", ...env, held: false }]);
   expect(h.started[0]!.argv.slice(h.started[0]!.argv.indexOf("--output-schema"), -1)).toEqual([
     "--output-schema",
     CODEX_ROLE_OUTPUT_SCHEMAS.planReview,
@@ -1900,6 +1890,21 @@ test("adoptOrphans restores durable reviewer environment metadata", async () => 
     reviewerModel: "gpt-5.5",
     reviewerEffort: "high",
   });
+});
+
+test("adoptOrphans re-announces the review with its original start time", async () => {
+  const events: unknown[][] = [];
+  const h = harness({
+    now: () => 9000,
+    store: {
+      get: () => ({ id: "s1", repoPath: "/r", worktreePath: "/wt", planPhase: "planning" }),
+      listReviewerSpawns: () => [orphanSpawn({ spawnedAt: 4000 })],
+    },
+    readVerdict: () => null,
+    onReviewing: (id: string, r: boolean, env?: unknown) => events.push([id, r, env]),
+  });
+  await h.svc.adoptOrphans();
+  expect(events).toEqual([["s1", true, expect.objectContaining({ startedAt: 4000 })]]);
 });
 
 test("adoptOrphans reconstructs legacy reviewer environment from durable model and session effort", async () => {

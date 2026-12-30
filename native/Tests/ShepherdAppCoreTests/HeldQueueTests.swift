@@ -48,11 +48,13 @@ struct HeldQueueTests {
         let bundle = try #require(Bundle(path: path))
         let expected = language == "en"
             ? ["Held because usage is high.", "Held because no account has capacity.",
-               "Held because of memory pressure. Starts in order once it eases.", "Held — reason unavailable."]
+               "Held because of memory pressure. Starts in order once it eases.",
+               "Queued. Starts in order once fewer agents are working.", "Held — reason unavailable."]
             : ["Zurückgehalten, weil die Nutzung hoch ist.", "Zurückgehalten, weil kein Konto Kapazität hat.",
                "Zurückgehalten wegen Speicherdruck. Startet der Reihe nach, sobald er nachlässt.",
+               "Eingereiht. Startet der Reihe nach, sobald weniger Agenten arbeiten.",
                "Zurückgehalten — Grund nicht verfügbar."]
-        for (index, reason) in ["usage", "capacity", "memory", "future-reason"].enumerated() {
+        for (index, reason) in ["usage", "capacity", "memory", "queued", "future-reason"].enumerated() {
             var row = try entry()
             row.reason = try JSONDecoder().decode(HeldReason.self, from: JSONEncoder().encode(reason))
             let key = HeldQueuePresentation.reasonKey(row.reason)

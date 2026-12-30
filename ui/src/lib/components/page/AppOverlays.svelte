@@ -712,6 +712,8 @@
             defaultCodexEffort={newTaskDefaultCodexEffort}
             defaultExecutionEffort={newTaskDefaultExecutionEffort}
             {holdLikely}
+            sessions={[...store.sessions, ...store.remoteSessions]}
+            git={store.git}
             onclose={onnewclose}
             onclone={onnewclone}
             onfork={onnewfork}

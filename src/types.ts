@@ -461,6 +461,11 @@ export interface StandardCreateInput {
   /** Predecessor session id (#2589): the task stays held until that session's PR has landed.
    *  Resolved from the request's `afterSession` (id or desig) at create. */
   afterSessionId?: string;
+  /** Wait until the host has room (src/start-room.ts) before starting; absent → start now. Stays in
+   *  a held task's stored input, so the release sweep gates on it whatever the shown reason. */
+  queue?: boolean;
+  /** The issue claim an Up Next hold stamped. Server-set ONLY: a discard releases exactly it. */
+  heldClaim?: { repoPath: string; number: number };
   prompt: string;
   agentProvider?: AgentProvider;
   model: string | null; // null = provider default (no --model flag)
@@ -1878,11 +1883,12 @@ export interface HeldTask {
   createdAt: number;
   /** Hold reason: `'usage'` = usage-gate hold; `'capacity'` = plugin-refused (no account);
    *  `'after'` = waiting for `input.afterSessionId`'s PR to land (#2589); `'memory'` = the
-   *  heavy-slot pressure brake held the start (src/start-queue-core.ts). */
+   *  heavy-slot pressure brake held the start (src/start-queue-core.ts); `'queued'` = the operator
+   *  queued it and too many agents are working (src/start-room.ts). */
   reason: HeldReason;
 }
 
-export type HeldReason = "usage" | "capacity" | "after" | "memory";
+export type HeldReason = "usage" | "capacity" | "after" | "memory" | "queued";
 
 /** Outcome states of a keyed submission (#2761, `src/dispatch.ts`). */
 export const DISPATCH_STATES = ["pending", "started", "held", "failed"] as const;

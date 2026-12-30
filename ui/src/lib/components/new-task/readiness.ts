@@ -4,6 +4,7 @@ export type ReadinessBlocker =
   | "choosing_machine"
   | "no_machine"
   | "empty_prompt"
+  | "no_predecessor"
   | "no_repo"
   | "base_missing"
   | "repairing"
@@ -18,6 +19,8 @@ export interface ReadinessInput {
   choosingMachine?: boolean;
   noMachine?: boolean;
   promptEmpty: boolean;
+  /** "After a task merges" is chosen but no task is. */
+  noPredecessor?: boolean;
   /** Repo-aware: true only while the attached issue still belongs to the selected repo
    *  (`issueRef != null && repoPath === attachedRepoPath`). */
   issueSeeded: boolean;
@@ -57,6 +60,7 @@ function deriveBlocker(i: ReadinessInput): ReadinessBlocker | null {
   if (!i.repoResolved) return "no_repo";
   if (i.baseMissing) return "base_missing";
   if (i.promptEmpty && !i.issueSeeded) return "empty_prompt";
+  if (i.noPredecessor) return "no_predecessor";
   if (i.choosingMachine) return "choosing_machine";
   if (i.noMachine) return "no_machine";
   if (i.requirementsUnclear) return "requirements_unclear";

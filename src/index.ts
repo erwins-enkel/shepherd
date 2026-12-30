@@ -358,6 +358,7 @@ import { readTranscriptTail, readTranscriptTailAsync } from "./activity";
 import { ApiErrorRetry } from "./api-error-retry";
 import { verifyApiKey, VERIFY_KEY_LABEL } from "./verify-key";
 import { releaseHeldTasks } from "./held-release";
+import { hasStartRoom, isQueueMaxWorking } from "./start-room";
 import { BASE_DRIFT_INTERVAL_MS, BaseDriftService } from "./base-drift";
 import {
   PROVIDER_FAILOVER_FROM_KEY,
@@ -708,6 +709,8 @@ if (savedUhp !== null) {
 }
 const savedUhar = store.getSetting("usageHoldAutoRelease");
 if (savedUhar !== null) config.usageHoldAutoRelease = savedUhar === "1";
+const savedQmw = Number(store.getSetting("queueMaxWorking"));
+if (isQueueMaxWorking(savedQmw)) config.queueMaxWorking = savedQmw;
 
 // Usage-aware model downgrade: restore persisted operator overrides on restart.
 const savedUde = store.getSetting("usageDowngradeEnabled");
@@ -4257,6 +4260,12 @@ deferredStarts.push(() => {
             codexCapacity: codexReady,
             taskDeps: { store, prGit: (id) => prPoller.get(id) },
             startGate: heavySlot,
+            hasRoom: () =>
+              hasStartRoom({
+                store,
+                backgroundBusy: { snapshot: () => poller.backgroundBusySnapshot() },
+                workingBlocked: { snapshot: () => poller.workingBlockedSnapshot() },
+              }),
           },
           {
             enabled: config.usageHoldEnabled,

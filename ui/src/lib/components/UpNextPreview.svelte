@@ -208,6 +208,15 @@
             </button>
           {/if}
         </span>
+        <button
+          type="button"
+          class="gbtn unp-queue"
+          title={m.upnext_queue_hint()}
+          disabled={starter.starting}
+          onclick={(e) => starter.request([item], e.currentTarget, true)}
+        >
+          {m.upnext_queue()}
+        </button>
         {#if chips.length > 0}
           <div
             class="unp-fit unp-chips"
@@ -387,14 +396,19 @@
     visibility: hidden;
   }
 
-  /* Phone: Start spans the row and chips sit two to a row (so none is clipped). Steers that
+  /* Phone: Start and Queue share the row and chips sit two to a row (so none is clipped). Steers that
      don't fit still fold into the ▾, as before. */
   @media (max-width: 768px), (pointer: coarse) {
     .unp-line {
       flex-wrap: wrap;
     }
     .unp-line > :global(.unp-start) {
-      flex: 1 0 100%;
+      flex: 1 0 60%;
+    }
+    /* Fills the row exactly, so the steers (zero basis) wrap below instead of squeezing in. */
+    .unp-queue {
+      flex: 1 0 calc(40% - 10px);
+      min-height: 44px;
     }
     .unp-line > :global(.unp-start > :first-child) {
       flex: 1;

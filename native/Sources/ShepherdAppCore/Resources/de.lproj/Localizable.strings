@@ -1492,6 +1492,7 @@
 "native_held_reason_after" = "Zurückgehalten, bis der PR der Vorgänger-Aufgabe gemergt ist.";
 "native_held_reason_capacity" = "Zurückgehalten, weil kein Konto Kapazität hat.";
 "native_held_reason_memory" = "Zurückgehalten wegen Speicherdruck. Startet der Reihe nach, sobald er nachlässt.";
+"native_held_reason_queued" = "Eingereiht. Startet der Reihe nach, sobald weniger Agenten arbeiten.";
 "native_held_reason_unknown" = "Zurückgehalten — Grund nicht verfügbar.";
 "native_held_reason_usage" = "Zurückgehalten, weil die Nutzung hoch ist.";
 "native_herd_counter_active" = "Aktiv";

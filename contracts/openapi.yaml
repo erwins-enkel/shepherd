@@ -426,6 +426,15 @@ components:
           type: boolean
         usageHoldAutoRelease:
           type: boolean
+        queueMaxWorking:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 64
+          description: >-
+            Working agents before a queued start waits; null = the hardware default.
+        queueMaxWorkingDefault:
+          type: integer
+          description: Read-only. The hardware default a null queueMaxWorking resolves to.
         usageDowngradeEnabled:
           type: boolean
         mythosAvailable:
@@ -1124,6 +1133,13 @@ components:
             freshening baseBranch to its upstream tip. Fetched from origin when missing; 422 when
             it cannot be used. baseBranch stays the PR target. null or absent = resolve from
             baseBranch.
+        queue:
+          type: boolean
+          description: >-
+            Wait for room: while too many agents are working on this machine (setting
+            queueMaxWorking), or an older queued task is still waiting, the task is held (200
+            HeldTask with reason `queued`) and starts in order once fewer are working. With room it
+            starts now. `force` overrides it; with afterSession → 400.
         afterSession:
           type: [string, "null"]
           pattern: "^[A-Za-z0-9-]{1,64}$"
@@ -6496,7 +6512,7 @@ components:
     # Why this task is held (src/types.ts:1537-1545). usage is the usage gate; capacity is a plugin refusing for want of an account; after waits for a predecessor's PR; memory waits for the heavy-slot pressure brake to let go and then starts in order. The list is ordered ORDER BY (reason = 'capacity'), createdAt ASC — capacity holds sort last, everything else is FIFO.
     HeldReason:
       type: "string"
-      enum: ["usage", "capacity", "after", "memory"]
+      enum: ["usage", "capacity", "after", "memory", "queued"]
       x-shepherd-open-enum: true
     HeldQueueInput:
       type: "object"
@@ -6505,6 +6521,13 @@ components:
       properties:
         repoPath: { "type": "string" }
         baseBranch: { "type": "string" }
+        queue:
+          type: boolean
+          description: >-
+            Wait for room: while too many agents are working on this machine (setting
+            queueMaxWorking), or an older queued task is still waiting, the task is held (200
+            HeldTask with reason `queued`) and starts in order once fewer are working. With room it
+            starts now. `force` overrides it; with afterSession → 400.
         afterSession:
           type: [string, "null"]
           pattern: "^[A-Za-z0-9-]{1,64}$"
@@ -6517,6 +6540,15 @@ components:
             on that machine (HeldTask with `host`) and waits on the predecessor by session id. A
             designation matching more than one task (here and on a machine, or on several
             machines) → 409 after_ambiguous; pass the session id.
+        heldClaim:
+          type: object
+          additionalProperties: true
+          description: >-
+            Server-owned: the issue claim an Up Next hold stamped. Discarding the task releases it.
+          required: [repoPath, number]
+          properties:
+            repoPath: { type: string }
+            number: { type: integer }
         afterSessionId:
           type: string
           description: >-
@@ -7056,6 +7088,9 @@ components:
             "minItems": 1,
           }
         agentProvider: { "$ref": "#/components/schemas/AgentProvider" }
+        queue:
+          type: boolean
+          description: Hold each item as `queued` while too many agents are working, as `queue` on POST /api/sessions.
         model: { "type": ["string", "null"] }
         effort: { "type": ["string", "null"] }
       description: "agentProvider is required when model or effort is supplied."
@@ -8444,6 +8479,12 @@ components:
           type: boolean
         usageHoldAutoRelease:
           type: boolean
+        queueMaxWorking:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 64
+          description: >-
+            Working agents before a queued start waits; null = the hardware default.
         usageDowngradeEnabled:
           type: boolean
         judgeEnabled:
@@ -8572,6 +8613,12 @@ components:
           type: boolean
         usageHoldAutoRelease:
           type: boolean
+        queueMaxWorking:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 64
+          description: >-
+            Working agents before a queued start waits; null = the hardware default.
         usageDowngradeEnabled:
           type: boolean
         judgeEnabled:

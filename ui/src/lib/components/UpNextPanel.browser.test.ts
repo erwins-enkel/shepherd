@@ -648,6 +648,23 @@ describe("UpNextPanel provider picker", () => {
     expect(vi.mocked(startUpNext).mock.calls[0]?.[0]).toHaveLength(4);
   });
 
+  it("queues a large selection without the confirmation and keeps queueing through the picker", async () => {
+    render(UpNextPanel, { launchContext: launchContext() });
+    await expect.element(page.getByText("#1")).toBeInTheDocument();
+    const boxes = [...document.querySelectorAll<HTMLInputElement>(".un-row input[type=checkbox]")];
+    for (const box of boxes.slice(0, 4)) box.click();
+    await page.getByRole("button", { name: m.upnext_queue_selected({ count: 4 }) }).click();
+    await expect.element(page.getByText(m.upnext_picker_title())).toBeInTheDocument();
+    expect(page.getByText(m.upnext_confirm({ count: 4 })).query()).toBeNull();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: m.upnext_queue(), exact: true })
+      .click();
+    await expect.poll(() => vi.mocked(startUpNext).mock.calls.length).toBe(1);
+    expect(vi.mocked(startUpNext).mock.calls[0]?.[0]).toHaveLength(4);
+    expect(vi.mocked(startUpNext).mock.calls[0]?.[2]).toBe(true);
+  });
+
   it("does not open a second picker while one is already open", async () => {
     render(UpNextPanel, { launchContext: launchContext() });
     await expect.element(page.getByText("#1")).toBeInTheDocument();

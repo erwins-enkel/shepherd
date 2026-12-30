@@ -102,6 +102,8 @@
   import { selectedProviderCapacity } from "#lib/components/usage-gauges.js";
   import { elapsed } from "#lib/format.js";
   import { deriveReadiness } from "./new-task/readiness";
+  import { predecessorOptions, type StartWhen } from "./new-task/start-when";
+  import StartWhenField from "./new-task/StartWhen.svelte";
   import {
     hintApplies,
     shapeBlocker,
@@ -125,7 +127,7 @@
   import { IssueData } from "./new-task/issue-data.svelte";
   import VideoBriefNotice from "./new-task/VideoBriefNotice.svelte";
   import { hasVideoAttachment, VideoSkillInventory } from "./new-task/video-skill.svelte";
-  import type { UsageLimits } from "#lib/types.js";
+  import type { GitState, Session, UsageLimits } from "#lib/types.js";
   import { stashDraft, takeDraft } from "./new-task/draft-stash";
   import {
     configuredTaskMachines,
@@ -186,6 +188,8 @@
     initialBootstrap = false,
     usageLimits = null,
     holdLikely = false,
+    sessions = [],
+    git = {},
     spawnProgress = null,
     restoreDraft = false,
     ondiscarddraft,
@@ -222,6 +226,10 @@
       target?: { instanceId: string };
       /** Capabilities the machine that runs it must have (#2770, #2772). */
       requirements?: string[];
+      /** Wait until fewer agents are working. */
+      queue?: boolean;
+      /** Wait until this session's PR has merged. */
+      afterSession?: string;
       /** Transport, like `spawnId`: the Idempotency-Key of a create while machines are connected. */
       dispatchKey?: string;
     }) => Promise<void> | void;
@@ -264,6 +272,10 @@
     initialBootstrap?: boolean;
     usageLimits?: UsageLimits | null;
     holdLikely?: boolean;
+    /** This machine's and connected machines' sessions with their PR state: the tasks a new one
+     *  can wait for. */
+    sessions?: readonly Session[];
+    git?: Record<string, GitState>;
     /** Live phase of the spawn this dialog is waiting on, from the `spawn:progress` WS event.
      *  Passed in rather than read off the store so this component stays store-free. */
     spawnProgress?: SpawnProgress | null;
@@ -643,9 +655,19 @@
     ]),
   );
   const answer = $derived(preview?.key === previewKey ? preview.value : null);
+  // When the task starts. Not part of a dismissed draft: every open begins at "now".
+  let startWhen = $state<StartWhen>("now");
+  let afterId = $state<string | null>(null);
+  const startWhenShown = $derived(!editHeld && !relaunch && !autostart);
+  const predecessors = $derived(predecessorOptions(sessions, git, repoPath.trim()));
+  // A picked task that merged or was archived meanwhile is no longer on offer.
+  const predecessor = $derived(predecessors.find((p) => p.id === afterId)?.id ?? null);
+  /** Waits for another task, so it runs on that task's machine: the machine choice doesn't apply. */
+  const followsTask = $derived(startWhen === "after");
   const runOnAvailable = $derived(
     !editHeld && !relaunch && (manualId !== null || (hasMachines && answer?.active !== false)),
   );
+  const runOnShown = $derived(runOnAvailable && !followsTask);
   // Before the task has been read, a generic ranking must not displace a live default.
   const currentPreview = $derived(
     followsDefault && preferredOnline && !taskChecked ? null : answer,
@@ -671,7 +693,7 @@
    *  preview chose — elsewhere when it is not the Shepherd that decided (`by`). Null while it
    *  starts here, or while nothing is known yet. */
   const remoteTarget = $derived.by((): { instanceId: string; name: string } | null => {
-    if (!runOnAvailable) return null;
+    if (!runOnShown) return null;
     if (runOn) return runOn;
     const placement = pickedId === null ? currentPreview?.placement : undefined;
     return placement && placement.target.instanceId !== placement.by.instanceId
@@ -1465,7 +1487,8 @@
   // ── readiness: the footer line + CTA disabled-state + submit guard all derive from
   //    this single presentation-layer model (new-task/readiness.ts) ──
   const choosingMachine = $derived(
-    !editHeld &&
+    !followsTask &&
+      !editHeld &&
       !relaunch &&
       !!repoPath &&
       ((hasMachines && !repoConfig.isConfigSettled(repoPath)) ||
@@ -1478,7 +1501,9 @@
       issueSeeded: activeIssue != null,
       repoResolved: !!repoPath.trim(),
       choosingMachine,
-      noMachine: manualUnavailable || (followsDefault && !!currentPreview?.refusal),
+      noMachine:
+        !followsTask && (manualUnavailable || (followsDefault && !!currentPreview?.refusal)),
+      noPredecessor: followsTask && predecessor === null,
       baseMissing,
       repairing: repairingBase,
       uploading: hasOutstandingUploads,
@@ -1488,13 +1513,28 @@
       // A machine judges its own usage hold (#2763); this one's forecast says nothing about it.
       holdLikely: holdLikely && remoteTarget === null,
       provider: agentProvider,
-      requirementsPending: requirementsPending && earlyStart === null,
-      requirementsUnclear: requirementsUnclear && earlyStart === null,
+      requirementsPending: requirementsPending && earlyStart === null && !followsTask,
+      requirementsUnclear: requirementsUnclear && earlyStart === null && !followsTask,
     }),
   );
   /** The start on offer is the early one: every other gate passed, only the read is open. */
-  const startsEarly = $derived(readiness.blocker === null ? earlyStart : null);
-  const showDualCta = $derived(readiness.advisories.includes("hold_likely"));
+  const startsEarly = $derived(readiness.blocker === null && !followsTask ? earlyStart : null);
+  /** What the start button says: the action under way, a wait, or where the task starts. */
+  const submitLabel = $derived.by(() => {
+    if (submitting) return editHeld ? m.newtask_edit_held_saving() : m.newtask_spawning();
+    if (startWhen !== "now") return m.newtask_submit_queue();
+    if (startsEarly && earlyMachine) {
+      const machine = earlyMachine.name;
+      return startsEarly === "unclear"
+        ? m.newtask_submit_here_anyway({ machine })
+        : m.newtask_submit_here_now({ machine });
+    }
+    if (editHeld) return m.newtask_edit_held_submit();
+    if (followsDefault && earlyMachine) return m.newtask_submit_on({ machine: earlyMachine.name });
+    if (selectedRepoName && !mobile) return m.newtask_submit_in_repo({ repo: selectedRepoName });
+    return m.newtask_submit();
+  });
+  const showDualCta = $derived(startWhen === "now" && readiness.advisories.includes("hold_likely"));
 
   // New Project's "Create & start": the seeded composer submits itself once the repo's branches
   // and base status are in and nothing blocks a submit. submit() keeps every gate a click passes,
@@ -1665,6 +1705,8 @@
     switch (blocker) {
       case "empty_prompt":
         return m.newtask_readiness_empty_prompt();
+      case "no_predecessor":
+        return m.newtask_readiness_no_predecessor();
       case "choosing_machine":
         return m.placement_choosing();
       case "no_machine":
@@ -2299,7 +2341,9 @@
       plain,
       bootstrap,
       force: force || undefined,
-      target: runOnAvailable && pickedId !== null ? { instanceId: pickedId } : undefined,
+      queue: startWhen === "room" || undefined,
+      afterSession: followsTask ? (predecessor ?? undefined) : undefined,
+      target: runOnShown && pickedId !== null ? { instanceId: pickedId } : undefined,
       requirements: runOnAvailable && requirements.length > 0 ? [...requirements] : undefined,
     };
   }
@@ -2321,7 +2365,7 @@
   async function doSpawn(force = false, expectedUploadRevision = uploadQueueRevision) {
     if (suspended || !uploadsSettledSince(expectedUploadRevision)) return;
     // A disconnect during confirmation or an unanswered send must never turn a retry into Automatic.
-    if (manualUnavailable) {
+    if (manualUnavailable && !followsTask) {
       error = m.newtask_target_disconnected();
       return;
     }
@@ -2770,6 +2814,7 @@
                 {/if}
               </span>
             </div>
+            {@render startWhenRow()}
           {/if}
 
           <!-- Notices column: the ONLY scrollable region on mobile (see the mobile
@@ -2801,7 +2846,7 @@
                 {m.newtask_machine_disconnected({ machine: preferred.name })}
               </span>
             {/if}
-            {#if runOnAvailable}
+            {#if runOnShown}
               <!-- The machine choice (#2772): what the task needs, and where it will run and why. -->
               <PlacementStrip
                 {requirements}
@@ -3533,21 +3578,7 @@
             title={coarse.current ? undefined : isMac ? "⌘ + Enter" : "Ctrl + Enter"}
           >
             <span>
-              {startsEarly && earlyMachine
-                ? startsEarly === "unclear"
-                  ? m.newtask_submit_here_anyway({ machine: earlyMachine.name })
-                  : m.newtask_submit_here_now({ machine: earlyMachine.name })
-                : editHeld
-                  ? submitting
-                    ? m.newtask_edit_held_saving()
-                    : m.newtask_edit_held_submit()
-                  : submitting
-                    ? m.newtask_spawning()
-                    : followsDefault && earlyMachine
-                      ? m.newtask_submit_on({ machine: earlyMachine.name })
-                      : selectedRepoName && !mobile
-                        ? m.newtask_submit_in_repo({ repo: selectedRepoName })
-                        : m.newtask_submit()}
+              {submitLabel}
             </span>
             {#if held}
               <Keycap id="submit" ctx={keymapCtx} flash={hold.flash === "submit"} />
@@ -3611,7 +3642,8 @@
               placeholder={m.newtask_branch_placeholder()}
             />
           {/if}
-          {#if runOnAvailable}
+          {@render startWhenRow()}
+          {#if runOnShown}
             <span class="field-label">{m.newtask_runon_label()}</span>
             {@render runOnSelect("ctx-branch-select")}
           {/if}
@@ -3669,6 +3701,18 @@
     releaseLabel={m.newtask_release_repo()}
   />
 {/if}
+
+{#snippet startWhenRow()}
+  {#if startWhenShown}
+    <StartWhenField
+      when={startWhen}
+      afterId={predecessor}
+      tasks={predecessors}
+      onwhen={(w) => (startWhen = w)}
+      onafter={(id) => (afterId = id)}
+    />
+  {/if}
+{/snippet}
 
 {#snippet settingsGroups()}
   <!-- One prop/callback wiring for the single settings owner; rendered in exactly

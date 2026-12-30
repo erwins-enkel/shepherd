@@ -765,3 +765,86 @@ test("schedule bypass skips only Claude usage, preserving memory and Codex gates
     }
   }
 });
+
+// ── queued starts (src/start-room.ts) ─────────────────────────────────────────
+
+/** Report `n` running sessions, with the limit set to `limit`. */
+function busyHost(store: SessionStore, n: number, limit: number) {
+  config.usageHoldEnabled = false;
+  config.queueMaxWorking = limit;
+  store.list = () =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `r${i}`,
+      status: "running",
+      prompt: "x",
+      repoPath: repoDir,
+    })) as ReturnType<SessionStore["list"]>;
+}
+
+afterEach(() => {
+  config.queueMaxWorking = null;
+});
+
+test("queue starts now while there is room", async () => {
+  const { app, store, creates } = harness();
+  busyHost(store, 1, 2);
+  expect((await postSession(app, { queue: true })).status).toBe(201);
+  expect(creates).toHaveLength(1);
+});
+
+test("queue holds at the limit; a plain or forced start doesn't", async () => {
+  const { app, store, creates } = harness();
+  busyHost(store, 2, 2);
+  const res = await postSession(app, { queue: true });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ held: true, reason: "queued" });
+  expect(store.listHeldTasks()[0]!.input.queue).toBe(true);
+  expect((await postSession(app)).status).toBe(201);
+  expect((await postSession(app, { queue: true, force: true })).status).toBe(201);
+  expect(creates).toHaveLength(2);
+});
+
+test("queue waits behind an older queued task even with room", async () => {
+  const { app, store } = harness();
+  busyHost(store, 1, 1);
+  await postSession(app, { queue: true });
+  config.queueMaxWorking = 5;
+  expect((await postSession(app, { queue: true })).status).toBe(200);
+  expect(store.countHeldTasks()).toBe(2);
+});
+
+test("queue refuses a predecessor and a non-boolean; the claim record can't be sent", async () => {
+  const { app } = harness();
+  for (const bad of [
+    { queue: true, afterSession: "TASK-1" },
+    { queue: "yes" },
+    { heldClaim: { repoPath: repoDir, number: 1 } },
+  ])
+    expect((await postSession(app, bad)).status).toBe(400);
+});
+
+test("editing a queued task keeps the queue flag", async () => {
+  const { app, store } = harness();
+  const base = { repoPath: repoDir, baseBranch: "main", prompt: "old", model: null, images: [] };
+  const input = { ...base, queue: true };
+  store.addHeldTask({ id: "q", repoPath: repoDir, input, createdAt: 1, reason: "queued" });
+  expect((await patchHeld(app, "q", { ...base, prompt: "new" })).status).toBe(200);
+  expect(store.getHeldTask("q")!.input).toMatchObject({ prompt: "new", queue: true });
+});
+
+test("queueMaxWorking: settings round-trip, null resets, out of range is refused", async () => {
+  const { app, store } = harness();
+  const put = (queueMaxWorking: unknown) =>
+    app.fetch(
+      new Request("http://x/api/settings", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ queueMaxWorking }),
+      }),
+    );
+  expect(await (await put(7)).json()).toMatchObject({ queueMaxWorking: 7 });
+  expect(store.getSetting("queueMaxWorking")).toBe("7");
+  for (const bad of [0, 65, 1.5, "3"]) expect((await put(bad)).status).toBe(400);
+  expect(config.queueMaxWorking).toBe(7);
+  expect(await (await put(null)).json()).toMatchObject({ queueMaxWorking: null });
+});

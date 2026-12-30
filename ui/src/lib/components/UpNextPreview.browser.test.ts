@@ -136,6 +136,14 @@ describe("UpNextPreview", () => {
     ]);
   });
 
+  it("queues just this issue", async () => {
+    upNextUi.previewKey = key(7);
+    render(UpNextPreview, {});
+    await page.getByRole("button", { name: m.upnext_queue(), exact: true }).click();
+    await expect.poll(() => vi.mocked(startUpNext).mock.calls.length).toBe(1);
+    expect(vi.mocked(startUpNext).mock.calls[0]?.[2]).toBe(true);
+  });
+
   it("ticks the same batch selection as the list", async () => {
     upNextUi.previewKey = key(7);
     render(UpNextPreview, {});

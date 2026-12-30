@@ -1285,6 +1285,8 @@ function buildSettings(): Settings {
     usageHoldEnabled: true,
     usageHoldPct: 90,
     usageHoldAutoRelease: true,
+    queueMaxWorking: null,
+    queueMaxWorkingDefault: 4,
     usageDowngradeEnabled: false,
     usageDowngradePct: 80,
     usageDowngradeModel: "auto",

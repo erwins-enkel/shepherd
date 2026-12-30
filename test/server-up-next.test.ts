@@ -1,5 +1,5 @@
-import { test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { makeApp, type AppDeps } from "../src/server";
 import { DISABLED_HEAVY_SLOT } from "../src/heavy-slot-snapshot";
@@ -87,6 +87,8 @@ function harness(
     issueRepoPath?: string;
   }> = [];
   const labelCalls: number[] = [];
+  const labelRepos: string[] = [];
+  const unlabelCalls: number[] = [];
   const recomputeCalls: Array<Array<{ repoPath: string; issueNumber: number }>> = [];
   let refreshCalls = 0;
   let liveRefreshCalls = 0;
@@ -125,6 +127,10 @@ function harness(
             defaultBranch: opts.defaultBranch ?? (async () => "main"),
             addIssueLabel: async (num: number) => {
               labelCalls.push(num);
+              labelRepos.push(repoPath);
+            },
+            removeIssueLabel: async (num: number) => {
+              unlabelCalls.push(num);
             },
           } as unknown as ReturnType<NonNullable<AppDeps["resolveForge"]>>),
     upNext: {
@@ -155,6 +161,8 @@ function harness(
     store,
     createCalls,
     labelCalls,
+    labelRepos,
+    unlabelCalls,
     refreshCalls: () => refreshCalls,
     liveRefreshCalls: () => liveRefreshCalls,
     refilterCalls: () => refilterCalls,
@@ -994,4 +1002,202 @@ test("POST /api/up-next/start ignores a live session that only mentions the issu
   liveSession(store, "refactor the parser, see #7", null);
   expect((await app.fetch(startReq([startItem(7)]))).status).toBe(201);
   expect(createCalls.map((c) => c.number)).toEqual([7]);
+});
+
+// ── queued starts and discarding them ─────────────────────────────────────────
+
+const issueItem = (repoPath: string, number: number) => ({
+  repoPath,
+  issueRef: { number, url: "u", title: `t${number}`, body: "b" },
+});
+
+const sessionStub = (id: string, over: Partial<Session> = {}) =>
+  ({
+    id,
+    status: "running",
+    prompt: "x",
+    repoPath: tmpRoot,
+    issueNumber: null,
+    ...over,
+  }) as Session;
+
+/** A harness whose creates show up as running sessions; the limit is 2 working agents. */
+function queueHarness() {
+  config.usageHoldEnabled = false;
+  config.queueMaxWorking = 2;
+  const running: Session[] = [];
+  const h = harness({
+    create: async ({ repoPath, issueRef }) => {
+      const s = sessionStub(`r${running.length}`, { repoPath, issueNumber: issueRef?.number });
+      running.push(s);
+      return s;
+    },
+  });
+  h.store.list = () => running;
+  return { ...h, running };
+}
+
+afterEach(() => {
+  config.queueMaxWorking = null;
+});
+
+test("queue starts what there is room for and holds the rest, across repos", async () => {
+  const other = join(tmpRoot, "other");
+  mkdirSync(other);
+  const items = [1, 2, 3, 4, 5].map((n) => issueItem(n % 2 ? repoDir : other, n));
+  const { app, store, running } = queueHarness();
+  const res = await app.fetch(startReq(items, { queue: true }));
+  expect(res.status).toBe(201);
+  const body = (await res.json()) as { created: unknown[]; held: { reason: string }[] };
+  expect(body.created).toHaveLength(2);
+  expect(body.held.map((h) => h.reason)).toEqual(["queued", "queued", "queued"]);
+  expect(running.map((s) => s.issueNumber)).toEqual([1, 2]);
+  expect(store.listHeldTasks().map((h) => h.input.issueRef!.number)).toEqual([3, 4, 5]);
+
+  const plain = queueHarness();
+  await plain.app.fetch(startReq(items));
+  expect(plain.running).toHaveLength(5);
+});
+
+test("queue must be a boolean", async () => {
+  const { app } = harness();
+  expect((await app.fetch(startReq([issueItem(repoDir, 1)], { queue: 1 }))).status).toBe(400);
+});
+
+const discard = async (h: ReturnType<typeof queueHarness>, id: string) => {
+  const req = new Request(`http://x/api/held/${id}`, { method: "DELETE" });
+  expect((await h.app.fetch(req)).status).toBe(200);
+  await new Promise((r) => setTimeout(r, 0));
+};
+
+/** Issue 7 queued on a full host; answers its held row. */
+async function queueIssue7(h: ReturnType<typeof queueHarness>) {
+  h.running.push(sessionStub("a"), sessionStub("b"));
+  await h.app.fetch(startReq([issueItem(repoDir, 7)], { queue: true }));
+  const row = h.store.listHeldTasks()[0]!;
+  expect(row.reason).toBe("queued");
+  return row;
+}
+
+test("discarding a held Next issue releases the claim it stamped", async () => {
+  const h = queueHarness();
+  await discard(h, (await queueIssue7(h)).id);
+  expect(h.unlabelCalls).toEqual([7]);
+});
+
+test("queueing an already held issue from Next records its claim for the discard", async () => {
+  const h = queueHarness();
+  h.running.push(sessionStub("a"), sessionStub("b"));
+  const { issueRef } = issueItem(repoDir, 7);
+  const base = { baseBranch: "main", prompt: "p", model: null, images: [], issueRef };
+  const add = (id: string, repoPath: string, issueRepoPath?: string) =>
+    h.store.addHeldTask({
+      ...{ id, repoPath, createdAt: 1, reason: "queued" as const },
+      input: { ...base, repoPath, issueRepoPath },
+    });
+  // Same number, but the issue lives in another tracker: not this one.
+  add("foreign", repoDir, "/other/home");
+  add("new-task", repoDir);
+  const res = await h.app.fetch(startReq([issueItem(repoDir, 7)], { queue: true }));
+  expect(((await res.json()) as { held: unknown[] }).held).toEqual([
+    expect.objectContaining({ id: "new-task", reused: true }),
+  ]);
+  expect(h.store.getHeldTask("foreign")!.input.heldClaim).toBeUndefined();
+  await discard(h, "new-task");
+  expect(h.unlabelCalls).toEqual([7]);
+});
+
+describe("editing a held routed issue", () => {
+  /** Home issue 7, routed to a target repo and held with its claim. */
+  function heldRouted() {
+    const h = queueHarness();
+    // Routing stores the repo as listed; an edit resolves it.
+    const target = join(tmpRoot, "target-link");
+    if (!existsSync(target)) symlinkSync(repoDir, target);
+    const home = join(tmpRoot, "home");
+    mkdirSync(home, { recursive: true });
+    const issueRef = { number: 7, url: "https://example.test/7", title: "t7", body: "b" };
+    const base = { baseBranch: "main", model: null, images: [] };
+    const heldClaim = { repoPath: home, number: 7 };
+    const routed = { repoPath: target, issueRepoPath: home, issueRef, heldClaim };
+    h.store.addHeldTask({
+      ...{ id: "h", repoPath: target, createdAt: 1, reason: "queued" },
+      input: { ...base, ...routed, prompt: "old" },
+    });
+    const edit = async (body: object) => {
+      const res = await h.app.fetch(
+        new Request("http://x/api/held/h", {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...base, repoPath: repoDir, prompt: "new", ...body }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      await new Promise((r) => setTimeout(r, 0));
+      return h.store.getHeldTask("h")!.input;
+    };
+    return { h, home, issueRef, heldClaim, edit };
+  }
+
+  test("keeps the issue's own repo and claim", async () => {
+    const { h, home, issueRef, heldClaim, edit } = heldRouted();
+    expect(await edit({ issueRef })).toMatchObject({
+      prompt: "new",
+      issueRepoPath: home,
+      heldClaim,
+    });
+    expect(h.unlabelCalls).toEqual([]);
+  });
+
+  test("gives the claim back when the issue is swapped", async () => {
+    const { h, issueRef, edit } = heldRouted();
+    const input = await edit({ issueRef: { ...issueRef, number: 8 } });
+    expect(input.issueRepoPath).toBeUndefined();
+    expect(input.heldClaim).toBeUndefined();
+    expect(h.unlabelCalls).toEqual([7]);
+  });
+
+  test("moved to the issue's own repo, keeps the claim until the discard", async () => {
+    const { h, home, issueRef, heldClaim, edit } = heldRouted();
+    const input = await edit({ repoPath: home, issueRef });
+    expect(input.issueRepoPath).toBeUndefined();
+    expect(input.heldClaim).toEqual(heldClaim);
+    expect(h.unlabelCalls).toEqual([]);
+    await discard(h, "h");
+    expect(h.unlabelCalls).toEqual([7]);
+  });
+});
+
+test("starting a held routed issue by hand claims it in its own repo", async () => {
+  const h = queueHarness();
+  const { issueRef } = issueItem(repoDir, 7);
+  const input = { repoPath: "/target", issueRepoPath: repoDir, issueRef };
+  h.store.addHeldTask({
+    ...{ id: "h", repoPath: "/target", createdAt: 1, reason: "queued" },
+    input: { ...input, baseBranch: "main", prompt: "p", model: null, images: [] },
+  });
+  const res = await h.app.fetch(new Request("http://x/api/held/h/spawn", { method: "POST" }));
+  expect(res.status).toBe(201);
+  await new Promise((r) => setTimeout(r, 5));
+  expect(h.labelRepos).toEqual([repoDir]);
+});
+
+test("discard keeps the claim while a live session works on the issue", async () => {
+  const h = queueHarness();
+  const row = await queueIssue7(h);
+  h.running.push(sessionStub("s", { repoPath: repoDir, issueNumber: 7, status: "idle" }));
+  await discard(h, row.id);
+  expect(h.unlabelCalls).toEqual([]);
+});
+
+test("discard keeps the claim for another held task, and one without a record releases none", async () => {
+  const h = queueHarness();
+  const row = await queueIssue7(h);
+  h.store.addHeldTask({
+    ...{ id: "h2", repoPath: repoDir, createdAt: 2, reason: "usage" },
+    input: { ...row.input, heldClaim: undefined },
+  });
+  await discard(h, row.id);
+  await discard(h, "h2");
+  expect(h.unlabelCalls).toEqual([]);
 });

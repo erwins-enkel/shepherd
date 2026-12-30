@@ -581,6 +581,10 @@ export interface Settings {
   /** Whether held tasks auto-start once usage drops below the threshold. When false, held
    *  tasks stay queued until the operator starts (or discards) each one manually. */
   usageHoldAutoRelease: boolean;
+  /** Working agents before a queued start waits; null = `queueMaxWorkingDefault`. */
+  queueMaxWorking: number | null;
+  /** The hardware default for `queueMaxWorking` (read-only). */
+  queueMaxWorkingDefault: number;
   /** Whether usage-aware model downgrade is enabled: at/above usageDowngradePct, every spawn
    *  (main + role agents) runs on usageDowngradeModel instead of its configured model. */
   usageDowngradeEnabled: boolean;
@@ -4746,9 +4750,13 @@ export interface StandardCreateInput {
   target?: { instanceId: string };
   /** Capabilities the machine that runs it must have (#2770); the choice honours them (#2772). */
   requirements?: string[];
+  /** Start only while fewer agents are working than the queue limit; excludes `afterSession`. */
+  queue?: boolean;
+  /** Start once this session's PR has merged (#2589): its id or designation. */
+  afterSession?: string;
 }
 
-/** A task that was held (not immediately spawned) because usage was too high.
+/** A task that was held (not immediately spawned) for the reason in `reason`.
  *  Returned by GET /api/held and the POST /api/sessions held-path. */
 export interface HeldTask {
   id: string;
@@ -4756,14 +4764,15 @@ export interface HeldTask {
   input: StandardCreateInput;
   createdAt: number;
   /** `after` = waiting for a predecessor's PR to land (#2589); `memory` = waiting for the
-   *  heavy-slot pressure brake to let go, then starting in order. */
+   *  heavy-slot pressure brake to let go, then starting in order; `queued` = the operator queued
+   *  it, waiting until fewer agents are working. */
   reason?: HeldReason;
   /** The predecessor's designation for an `after` hold; null once it is gone. */
   afterDesig?: string | null;
 }
 
 /** Why a task is held. Mirrors `HeldReason` in contracts/openapi.yaml. */
-export type HeldReason = "usage" | "capacity" | "after" | "memory";
+export type HeldReason = "usage" | "capacity" | "after" | "memory" | "queued";
 
 /** Returned by POST /api/sessions when the task is held instead of spawned immediately. */
 export interface HeldResult {

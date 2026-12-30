@@ -149,6 +149,7 @@ import {
   type ExecutionHold,
   type MaintainBlock,
   type HeldReason,
+  type HeldTask,
   type StandardCreateInput,
   type UsageJudgeSpend,
 } from "./types";
@@ -387,6 +388,7 @@ import {
   forkRepo,
   type GhRunner,
   type GhOutRunner,
+  realpathOrRaw,
 } from "./repos";
 import {
   diagnoseGithubAccess,
@@ -651,6 +653,7 @@ import type { SessionActivity } from "./activity-signal";
 import type { DrainStatus, QueuedItem } from "./drain";
 import { ACTIVE_LABEL, PRIORITY_LABEL } from "./drain-core";
 import { logClaim } from "./drain-claims";
+import { defaultQueueMaxWorking, hasStartRoom, isQueueMaxWorking } from "./start-room";
 import {
   applyIssueDrainLabels,
   issueDrainState,
@@ -3802,6 +3805,8 @@ interface UpNextStartChoice {
 interface UpNextStartPayload {
   items: UpNextStartItem[];
   choice: UpNextStartChoice | null;
+  /** Wait for room (src/start-room.ts) instead of starting now. */
+  queue: boolean;
 }
 
 /** Cap on how long the backgrounded post-start recompute waits for the claim label writes
@@ -3857,11 +3862,14 @@ function parseUpNextStartPayload(body: unknown): UpNextStartPayload | Response {
     return json({ error: "items required" }, 400);
   const items = itemsRaw.map(parseUpNextStartItem);
   if (items.some((it) => it === null)) return json({ error: "items required" }, 400);
+  const { queue = false } = body as { queue?: unknown };
+  if (typeof queue !== "boolean") return json({ error: "queue must be a boolean or absent" }, 400);
   const choice = parseUpNextStartChoice(body as Record<string, unknown>);
   if (choice instanceof Response) return choice;
   return {
     items: items as UpNextStartItem[],
     choice,
+    queue,
   };
 }
 
@@ -4017,23 +4025,41 @@ async function usageHoldApplies(value: StandardCreateInput, deps: AppDeps): Prom
   });
 }
 
-function findHeldIssue(deps: AppDeps, repoPath: string, issueNumber: number) {
+/** The held task for an issue, by the issue's own tracker: tasks from two trackers can be routed to
+ *  one repo with the same number. */
+function findHeldIssue(deps: AppDeps, issue: { repoPath: string; number: number }) {
   return deps.store
     .listHeldTasks()
-    .find((h) => h.repoPath === repoPath && h.input.issueRef?.number === issueNumber);
+    .find(
+      ({ input }) =>
+        (input.issueRepoPath ?? input.repoPath) === issue.repoPath &&
+        input.issueRef?.number === issue.number,
+    );
 }
 
-/** Hold an Up Next start: for usage, or — with `pressureId` from {@link startHeldByPressure} — for
- *  memory, under that id. An issue already held keeps its row; the new waiter is withdrawn. */
+/** Whether a queued start has to wait: too many agents are working, or an older queued task is
+ *  still ahead of it. Always false for a start that wasn't queued. */
+function queuedMustWait(value: StandardCreateInput, deps: AppDeps): boolean {
+  if (!value.queue) return false;
+  return deps.store.listHeldTasks().some((h) => h.reason === "queued") || !hasStartRoom(deps);
+}
+
+/** Hold an Up Next start for `reason`; a memory hold brings its `pressureId` from
+ *  {@link startHeldByPressure} and is held under it. An issue already held keeps its row; the new
+ *  waiter is withdrawn. The caller stamps the issue's claim, recorded here for a discard. */
 function holdUpNextIssue(
   deps: AppDeps,
   input: StandardCreateInput,
-  pressureId: string | null,
+  reason: HeldReason,
+  pressureId: string | null = null,
 ): { id: string; repoPath: string; number: number; reason: HeldReason; reused?: boolean } {
   const number = input.issueRef?.number;
   if (number == null) throw new Error("held Up Next item missing issueRef");
-  const existing = findHeldIssue(deps, input.repoPath, number);
+  const heldClaim = { repoPath: input.issueRepoPath ?? input.repoPath, number };
+  const existing = findHeldIssue(deps, heldClaim);
   if (existing) {
+    // Held from New Task, the row has no claim yet; the caller stamps one now.
+    deps.store.updateHeldTask(existing.id, { ...existing.input, heldClaim });
     if (pressureId) deps.heavySlot?.forgetStart?.(`task:${pressureId}`);
     return {
       id: existing.id,
@@ -4044,12 +4070,12 @@ function holdUpNextIssue(
     };
   }
   const id = pressureId ?? randomUUID();
-  const reason: HeldReason = pressureId ? "memory" : "usage";
   deps.store.addHeldTask({
     id,
     repoPath: input.repoPath,
     input: {
       ...input,
+      heldClaim,
       agentProvider: spawnProvider(deps.store.getRepoConfig(input.repoPath), input.agentProvider),
     },
     createdAt: Date.now(),
@@ -4060,14 +4086,15 @@ function holdUpNextIssue(
   return { id, repoPath: input.repoPath, number, reason };
 }
 
-/** Up Next's hold gates, usage first, then memory pressure: the held item, or null to start now. */
+/** Up Next's hold gates — room for a queued start, usage, then memory pressure: the held item, or null to start now. */
 async function holdUpNextIfDue(
   deps: AppDeps,
   input: StandardCreateInput,
 ): Promise<ReturnType<typeof holdUpNextIssue> | null> {
-  if (await usageHoldApplies(input, deps)) return holdUpNextIssue(deps, input, null);
+  if (queuedMustWait(input, deps)) return holdUpNextIssue(deps, input, "queued");
+  if (await usageHoldApplies(input, deps)) return holdUpNextIssue(deps, input, "usage");
   const pressureId = await startHeldByPressure(input, deps);
-  return pressureId ? holdUpNextIssue(deps, input, pressureId) : null;
+  return pressureId ? holdUpNextIssue(deps, input, "memory", pressureId) : null;
 }
 
 /** #3245: route a create whose linked issue names another `Target repo:` to that registered repo,
@@ -4137,7 +4164,8 @@ async function handleUpNextStart(req: Request, deps: AppDeps): Promise<Response>
   if (b) return b;
   const payload = parseUpNextStartPayload(await readJsonBody(req));
   if (payload instanceof Response) return payload;
-  const { items, choice } = payload;
+  const { items, choice, queue } = payload;
+  const queued = queue ? { queue } : {};
 
   const created: Session[] = [];
   const held: {
@@ -4207,6 +4235,7 @@ async function handleUpNextStart(req: Request, deps: AppDeps): Promise<Response>
         images: [],
         auto: false,
         issueRef,
+        ...queued,
       };
       const input = await routeIssueCreate(draft, deps);
       if (input instanceof Response) {
@@ -6697,13 +6726,14 @@ async function startHeldByPressure(
   return admitted ? null : id;
 }
 
-/** Usage/capacity/memory hold gate: parks the task and returns its ref, or null to proceed. */
+/** Queue/usage/capacity/memory hold gate: parks the task and returns its ref, or null to proceed. */
 async function tryHoldNewTask(
   force: boolean,
   value: StandardCreateInput,
   deps: AppDeps,
   skipUsageHold = false,
 ): Promise<HeldTaskRef | null> {
+  if (!force && queuedMustWait(value, deps)) return holdTask(value, deps, "queued");
   const provider = spawnProvider(deps.store.getRepoConfig(value.repoPath), value.agentProvider);
   if (provider === "codex") {
     if (deps.codexCapacity && !(await deps.codexCapacity()))
@@ -13757,6 +13787,9 @@ async function handleSettings({ req, parts, deps }: Ctx): Promise<Response | nul
       usageHoldEnabled: config.usageHoldEnabled,
       usageHoldPct: config.usageHoldPct,
       usageHoldAutoRelease: config.usageHoldAutoRelease,
+      // working agents before a queued start waits; null = the (read-only) hardware default.
+      queueMaxWorking: config.queueMaxWorking,
+      queueMaxWorkingDefault: defaultQueueMaxWorking(),
       // usage-aware model downgrade (companion to the hold): at/above downgradePct every spawn
       // runs on usageDowngradeModel instead of its configured model.
       usageDowngradeEnabled: config.usageDowngradeEnabled,
@@ -13862,6 +13895,7 @@ const SETTING_PATCHES: [
   ["usageHoldEnabled", putUsageHoldEnabled],
   ["usageHoldPct", putUsageHoldPct],
   ["usageHoldAutoRelease", putUsageHoldAutoRelease],
+  ["queueMaxWorking", putQueueMaxWorking],
   ["usageDowngradeEnabled", putUsageDowngradeEnabled],
   ["usageDowngradePct", putUsageDowngradePct],
   ["usageDowngradeModel", putUsageDowngradeModel],
@@ -14427,6 +14461,15 @@ function putUsageHoldAutoRelease(value: unknown, deps: Ctx["deps"]): Response {
   return json({ usageHoldAutoRelease: config.usageHoldAutoRelease });
 }
 
+function putQueueMaxWorking(value: unknown, deps: Ctx["deps"]): Response {
+  if (value !== null && !isQueueMaxWorking(value)) {
+    return json({ error: "queueMaxWorking must be an integer from 1 to 64, or null" }, 400);
+  }
+  config.queueMaxWorking = value;
+  deps.store.setSetting("queueMaxWorking", value === null ? "" : String(value));
+  return json({ queueMaxWorking: config.queueMaxWorking });
+}
+
 function putUsageDowngradeEnabled(value: unknown, deps: Ctx["deps"]): Response {
   if (typeof value !== "boolean") {
     return json({ error: "usageDowngradeEnabled must be a boolean" }, 400);
@@ -14650,7 +14693,8 @@ async function heldSpawn(
   // drain won't double-spawn it. Deferred (macrotask) + best-effort: addIssueLabel shells out
   // synchronously, so setTimeout(0) lets json(s, 201) flush first.
   if (h.input.issueRef) {
-    const { repoPath, issueRef } = h.input;
+    const { issueRef } = h.input;
+    const repoPath = h.input.issueRepoPath ?? h.input.repoPath; // #3245: the issue's tracker
     const log = { repoPath, via: "held", desig: s.desig };
     setTimeout(
       () => void claimLinkedIssue(deps.resolveForge?.(repoPath) ?? null, issueRef.number, log),
@@ -14660,12 +14704,71 @@ async function heldSpawn(
   return json(s, 201);
 }
 
-function heldDiscard(id: string, deps: AppDeps): Response {
+/** Take back the claim a hold stamped on its issue once it is discarded or edited off that issue, so Up Next offers it again — unless a
+ *  live session or another held task works on it. Best-effort: a failure leaves the claim, logged. */
+async function releaseHeldClaim(
+  claim: HeldTask["input"]["heldClaim"],
+  deps: AppDeps,
+  token?: VerifiedToken | null,
+) {
+  if (!claim) return;
+  const { repoPath, number } = claim;
+  // The gate checked the task's repo; a routed issue's claim can sit in another one.
+  if (!tokenRepoAllowed(token, repoPath)) {
+    console.warn(`[held] claim on issue #${number} kept: token has no access to its repo`);
+    return;
+  }
+  const forge = deps.resolveForge?.(repoPath) ?? null;
+  if (!forge?.removeIssueLabel) return;
+  const slug = forge.slug;
+  const wanted =
+    deps.store.list().some((s) => sessionWorksIssue(s, { repoPath, number }, slug)) ||
+    deps.store
+      .listHeldTasks()
+      .some(
+        ({ input }) =>
+          input.issueRef?.number === number && (input.issueRepoPath ?? input.repoPath) === repoPath,
+      );
+  if (wanted) return;
+  try {
+    await forge.removeIssueLabel(number, ACTIVE_LABEL);
+    logClaim("release", repoPath, number, { via: "held" });
+    await deps.upNext?.refresh();
+  } catch (err) {
+    console.warn(`[held] releasing the claim on issue #${number} failed:`, err);
+  }
+}
+
+function heldDiscard(id: string, deps: AppDeps, token?: VerifiedToken | null): Response {
+  const claim = deps.store.getHeldTask(id)?.input.heldClaim;
   deps.store.removeHeldTask(id);
   deps.store.markHeldDispatchDiscarded(id);
+  void releaseHeldClaim(claim, deps, token);
   deps.heavySlot?.forgetStart?.(`task:${id}`);
   deps.events.emit("held:changed", { count: deps.store.countHeldTasks() });
   return json({ ok: true });
+}
+
+/** Whether an edit leaves a held task on its issue: same number, same repo. Compared by real path —
+ *  a routed task stores the repo as listed, an edit sends it resolved. */
+function keepsHeldIssue(before: StandardCreateInput, after: StandardCreateInput): boolean {
+  return (
+    before.issueRef !== undefined &&
+    before.issueRef.number === after.issueRef?.number &&
+    realpathOrRaw(before.repoPath) === realpathOrRaw(after.repoPath)
+  );
+}
+
+/** Whether a held input still works on the issue its hold claimed, wherever the task itself runs. */
+function matchesHeldClaim(
+  input: StandardCreateInput,
+  claim: HeldTask["input"]["heldClaim"],
+): boolean {
+  return (
+    claim !== undefined &&
+    input.issueRef?.number === claim.number &&
+    realpathOrRaw(input.issueRepoPath ?? input.repoPath) === realpathOrRaw(claim.repoPath)
+  );
 }
 
 // PATCH /api/held/:id — replace a held task's input while it stays held. Reuses the
@@ -14698,6 +14801,15 @@ async function heldUpdate(
   value.baseCommit ??= existing.input.baseCommit;
   // Nor for the predecessor (#2589): an edit keeps the dependency it was held on.
   value.afterSessionId = existing.input.afterSessionId;
+  // Nor for the wait for room.
+  value.queue = existing.input.queue;
+  // Nor for the issue's own repo when the task was routed (#3245), or the claim the hold stamped
+  // (both server-set only). The claim follows the issue, also when the task moves to the issue's
+  // own repo; an edit that leaves the issue gives it back.
+  if (keepsHeldIssue(existing.input, value)) value.issueRepoPath = existing.input.issueRepoPath;
+  const claim = existing.input.heldClaim;
+  const keepsClaim = matchesHeldClaim(value, claim);
+  if (keepsClaim) value.heldClaim = claim;
   // The record of the machine choice (#2772) is the placer's, never an edit's: carried forward.
   value.placement = existing.input.placement;
   // Nor the schedule it fired for (#3469, server-set only): the overlap skip and link follow it.
@@ -14706,6 +14818,7 @@ async function heldUpdate(
   const profileErr = tokenProfileError(token, value, deps);
   if (profileErr) return profileErr;
   deps.store.updateHeldTask(id, value);
+  if (!keepsClaim) void releaseHeldClaim(claim, deps, token);
   deps.events.emit("held:changed", { count: deps.store.countHeldTasks() });
   return json(deps.store.getHeldTask(id), 200);
 }
@@ -14733,7 +14846,7 @@ async function handleHeld({ req, parts, deps, token }: Ctx): Promise<Response | 
   }
 
   // DELETE /api/held/:id — discard a held task
-  if (req.method === "DELETE" && parts[2] && !parts[3]) return heldDiscard(parts[2], deps);
+  if (req.method === "DELETE" && parts[2] && !parts[3]) return heldDiscard(parts[2], deps, token);
 
   return null;
 }

@@ -11,6 +11,7 @@ public enum HeldQueuePresentation {
         case .capacity: "native_held_reason_capacity"
         case .after: "native_held_reason_after"
         case .memory: "native_held_reason_memory"
+        case .queued: "native_held_reason_queued"
         case nil: "native_held_reason_unknown"
         }
     }

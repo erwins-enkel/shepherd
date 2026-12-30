@@ -706,6 +706,10 @@ memory and swap until the host stalled.
    - **Spawn now** on a held task starts it at once.
    - The master switch in Settings → Resources turns this off together with
      the slot.
+   - To hold a task back yourself, press **Queue** in Next, or choose **When
+     there's room** under **When** in New Task. It starts once fewer agents are
+     working than **Working agents before queued tasks wait** in Settings →
+     Resources allows. This works with the master switch off, too.
 6. **Own memory limit (Linux).** On a host with agent scopes (see [Agent sessions run in their own slice](#agent-sessions-run-in-their-own-slice)), each
    check runs in its own systemd scope,
    `shepherd-heavy-<job>.scope` under `shepherd_agents-heavy.slice`

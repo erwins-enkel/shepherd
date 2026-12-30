@@ -165,6 +165,7 @@ const HELD_REASONS = Object.keys({
   capacity: true,
   after: true,
   memory: true,
+  queued: true,
 } satisfies Record<HeldReason, true>) as HeldReason[];
 
 /** A dispatch's `summary` is a one-line label, not the task. */

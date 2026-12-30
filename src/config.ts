@@ -1178,6 +1178,9 @@ export const config = {
   usageHoldAutoRelease: !["0", "false"].includes(
     (process.env.SHEPHERD_USAGE_HOLD_AUTO_RELEASE ?? "").toLowerCase(),
   ),
+  // How many agents may be working before a queued start waits (src/start-room.ts); null = the
+  // hardware default. Operator setting only, restored from the store at boot.
+  queueMaxWorking: null as number | null,
   // Usage-aware model downgrade (companion to the hold above): when usage is at or above
   // downgradePct, every newly spawned agent (main task agents AND the role agents) runs on
   // usageDowngradeModel instead of its configured model — work keeps flowing, just cheaper.

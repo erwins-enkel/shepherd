@@ -14,7 +14,7 @@ import { resolveSpawnAgentProvider } from "./agent-provider";
 import type { GitForge } from "./forge/types";
 import { claimLinkedIssue } from "./server";
 import type { SessionStore } from "./store";
-import type { CreateSessionInput, Session } from "./types";
+import type { CreateSessionInput, HeldReason, HeldTask, Session } from "./types";
 import type { UsageLimits } from "./usage-limits";
 import { afterGateOpen, type PrSnapshot, type TaskDepsStore } from "./task-deps";
 import { taskStartEntry, type StartEntry } from "./start-queue-core";
@@ -36,8 +36,16 @@ export interface HeldReleaseDeps {
    *  so an `after` task only leaves via the operator's spawn/discard. */
   taskDeps?: { store: TaskDepsStore; prGit: PrSnapshot };
   /** The memory-pressure start gate (HeavySlotService); absent → never holds. */
-  startGate?: { admitStart(entry: StartEntry, queued?: boolean): Promise<boolean> };
+  startGate?: {
+    admitStart(entry: StartEntry, queued?: boolean): Promise<boolean>;
+    forgetStart?(key: string): void;
+  };
+  /** Whether fewer agents are working than the queue limit (src/start-room.ts). Absent → a queued
+   *  task only leaves via the operator's spawn/discard. */
+  hasRoom?: () => boolean;
 }
+
+const SELF_RELEASING: ReadonlySet<HeldReason> = new Set(["after", "memory", "queued"]);
 
 async function heldCapacityAvailable(
   deps: HeldReleaseDeps,
@@ -52,9 +60,9 @@ async function heldCapacityAvailable(
   );
   if (provider === "codex") return deps.codexCapacity?.(task.id) ?? true;
   if (!cfg.enabled) return true;
-  // A dependency or memory hold is not the operator's manual-release queue: once its predecessor
-  // landed or the pressure eased it only waits for usage headroom.
-  if (!cfg.autoRelease && task.reason !== "after" && task.reason !== "memory") return false;
+  // Only usage and capacity holds are the operator's manual-release queue. The others wait on their
+  // own condition, and once it is met only on usage headroom.
+  if (!cfg.autoRelease && !SELF_RELEASING.has(task.reason)) return false;
   const lim = deps.usageLimits.limits(now);
   return Math.max(lim.session5h?.pct ?? 0, lim.week?.pct ?? 0) < cfg.holdPct;
 }
@@ -69,6 +77,15 @@ async function startAdmitted(
   return deps.startGate.admitStart(taskStartEntry(task.id, task.input), task.reason === "memory");
 }
 
+/** What the task itself waits for: its predecessor, or room for a queued start. A queued task that
+ *  has to wait again gives up its place in the start queue, or it would block the starts there. */
+function ownGateOpen(deps: HeldReleaseDeps, task: HeldTask): boolean {
+  if (task.reason === "after") return predecessorReady(deps, task.input.afterSessionId);
+  if (!task.input.queue || deps.hasRoom?.()) return true;
+  deps.startGate?.forgetStart?.(`task:${task.id}`);
+  return false;
+}
+
 function predecessorReady(deps: HeldReleaseDeps, afterSessionId: string | undefined): boolean {
   const t = deps.taskDeps;
   return t ? afterGateOpen(t.store, t.prGit, afterSessionId) : false;
@@ -77,8 +94,8 @@ function predecessorReady(deps: HeldReleaseDeps, afterSessionId: string | undefi
 /**
  * Releases held tasks FIFO when usage has dropped below holdPct. Bounded per call.
  *
- * When `cfg.enabled` is false the threshold is ignored and held tasks are released
- * unconditionally — the operator turned the gate off, so nothing should remain blocked.
+ * When `cfg.enabled` is false the threshold is ignored — the operator turned the gate off, so no
+ * task stays blocked on usage. `after` and `queue` conditions still apply.
  *
  * When `cfg.autoRelease` is false (and the gate is still enabled) automatic release is
  * suppressed for usage holds: they stay queued until the operator starts or discards each one
@@ -88,6 +105,10 @@ function predecessorReady(deps: HeldReleaseDeps, afterSessionId: string | undefi
  * `after` holds (#2589) are a dependency, not that manual queue: each is skipped until its
  * predecessor's PR has landed, then released once usage is below holdPct — whatever
  * `autoRelease` says. `memory` holds likewise ignore `autoRelease`: the start gate decides.
+ *
+ * A task submitted with `queue` waits, in order, until fewer agents are working than the queue
+ * limit, also while the usage gate is disabled. Checked per task, so one call never releases more
+ * than there is room for.
  */
 export async function releaseHeldTasks(
   deps: HeldReleaseDeps,
@@ -100,8 +121,8 @@ export async function releaseHeldTasks(
 
   for (const task of tasks) {
     if (released >= maxPerTick) break;
-    // Waiting on a predecessor: skip, never block the tasks behind it.
-    if (task.reason === "after" && !predecessorReady(deps, task.input.afterSessionId)) continue;
+    // Waiting on a predecessor or for room: skip, never block the tasks behind it.
+    if (!ownGateOpen(deps, task)) continue;
     if (!(await heldCapacityAvailable(deps, task, cfg, now))) continue;
     if (!(await startAdmitted(deps, task))) continue;
     try {
@@ -118,7 +139,7 @@ export async function releaseHeldTasks(
       // addIssueLabel shells out synchronously, so setTimeout(0) keeps it off this sweep tick.
       const issueRef = task.input.issueRef;
       if (issueRef) {
-        const { repoPath } = task.input;
+        const repoPath = task.input.issueRepoPath ?? task.input.repoPath; // #3245: the issue's tracker
         const log = { repoPath, via: "held", desig: s.desig };
         setTimeout(
           () => void claimLinkedIssue(deps.resolveForge?.(repoPath) ?? null, issueRef.number, log),

@@ -70,9 +70,10 @@ vi.mock("#lib/api.js", async (original) => ({
 }));
 
 // store is only read by overlay blocks that are not shown in these tests (update,
-// herdr-update, broadcast, retry, backlog, star-prompt); the NewTask path never
-// touches it. A bare stub avoids HerdStore construction side-effects.
-const store = {} as unknown as HerdStore;
+// herdr-update, broadcast, retry, backlog, star-prompt); the NewTask path reads only the
+// session lists. A bare stub avoids HerdStore construction side-effects.
+const sessionLists = { sessions: [], remoteSessions: [], git: {} };
+const store = { ...sessionLists } as unknown as HerdStore;
 
 type Props = Parameters<typeof AppOverlays>[1];
 
@@ -368,6 +369,7 @@ describe("AppOverlays — NewTask provider capacity default", () => {
     props.holdLikely = true;
     props.settings = { defaultAgentProvider: "claude" } as Props["settings"];
     props.store = {
+      ...sessionLists,
       diagnostics: diagnostics({ claude: "ok", codex: "ok" }),
     } as unknown as HerdStore;
 
@@ -384,6 +386,7 @@ describe("AppOverlays — NewTask provider capacity default", () => {
     props.holdLikely = true;
     props.settings = { defaultAgentProvider: "claude" } as Props["settings"];
     props.store = {
+      ...sessionLists,
       diagnostics: diagnostics({ claude: "ok", codex: "optional" }),
     } as unknown as HerdStore;
 

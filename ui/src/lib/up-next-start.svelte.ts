@@ -84,13 +84,27 @@ function reportStartErrors(
   }
 }
 
+/** The toast for held rows: by reason when they share one, else the usage text. */
+function heldText(held: Awaited<ReturnType<typeof startUpNext>>["held"]): string {
+  const count = held.length;
+  if (held.every((h) => h.reason === "queued")) return m.upnext_queued({ count });
+  if (held.every((h) => h.reason === "memory")) return m.upnext_held_memory({ count });
+  return m.upnext_held({ count });
+}
+
 /** Starts Up Next rows — from the panel's batch bar or the preview's Start. Owns the in-flight
  *  flag and the anchored CLI picker; each surface holds its own starter and renders the picker
  *  through UpNextStartPicker. Started rows leave the shared selection. */
 export class UpNextStarter {
   #ctx: () => UpNextLaunchContext | null;
   starting = $state(false);
-  picker = $state<{ items: UpNextItem[]; x: number; y: number; opener: HTMLElement } | null>(null);
+  picker = $state<{
+    items: UpNextItem[];
+    queue: boolean;
+    x: number;
+    y: number;
+    opener: HTMLElement;
+  } | null>(null);
 
   constructor(ctx: () => UpNextLaunchContext | null) {
     this.#ctx = ctx;
@@ -131,24 +145,24 @@ export class UpNextStarter {
     );
   }
 
-  /** Start now, or open the CLI picker first when more than one provider is ready. */
-  request(items: UpNextItem[], opener: HTMLElement) {
+  /** Start (or `queue`), opening the CLI picker first when more than one provider is ready. */
+  request(items: UpNextItem[], opener: HTMLElement, queue = false) {
     if (this.starting || this.picker || items.length === 0) return;
     const ready = readyAgentProviders(this.#ctx()?.store.diagnostics ?? null);
     if (ready.length >= 2) {
       if (this.#ctx()?.upnextSkipCliPicker ?? false) {
-        void this.start(items, { agentProvider: this.suggestedProvider });
+        void this.start(items, { agentProvider: this.suggestedProvider }, queue);
         return;
       }
       const r = opener.getBoundingClientRect();
-      this.picker = { items, x: r.left, y: r.bottom + 4, opener };
+      this.picker = { items, queue, x: r.left, y: r.bottom + 4, opener };
       return;
     }
     if (ready.length === 1) {
-      void this.start(items, { agentProvider: ready[0]! });
+      void this.start(items, { agentProvider: ready[0]! }, queue);
       return;
     }
-    void this.start(items);
+    void this.start(items, undefined, queue);
   }
 
   /** Start one row with a CLI's quick-start preset: no picker, whatever `upnextSkipCliPicker`
@@ -190,26 +204,23 @@ export class UpNextStarter {
     const p = this.picker;
     this.picker = null;
     if (!p) return;
-    void this.start(p.items, choice);
+    void this.start(p.items, choice, p.queue);
   }
 
-  async start(items: UpNextItem[], choice?: UpNextStartChoice) {
+  async start(items: UpNextItem[], choice?: UpNextStartChoice, queue = false) {
     if (this.starting || items.length === 0) return;
     this.starting = true;
     try {
       const res = await startUpNext(
         items.map((it) => ({ repoPath: it.repoPath, issueRef: it.issueRef })),
         choice,
+        queue,
       );
       if (res.created.length > 0) {
         toasts.info(m.upnext_started({ count: res.created.length }), { key: "upnext-started" });
       }
       if (res.held.length > 0) {
-        const count = res.held.length;
-        const memory = res.held.every((h) => h.reason === "memory");
-        toasts.info(memory ? m.upnext_held_memory({ count }) : m.upnext_held({ count }), {
-          key: "upnext-held",
-        });
+        toasts.info(heldText(res.held), { key: "upnext-held" });
       }
       reportStartErrors(res.errors, choice);
       if (res.created.length === 0 && res.held.length === 0 && res.errors.length === 0) {

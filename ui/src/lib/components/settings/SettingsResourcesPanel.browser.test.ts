@@ -3,7 +3,7 @@ import { render } from "vitest-browser-svelte";
 import { page } from "vitest/browser";
 import "../../../app.css";
 import { m } from "#lib/paraglide/messages.js";
-import { getSettings, getHeavySlot, putHeavyResources } from "#lib/api.js";
+import { getSettings, getHeavySlot, putHeavyResources, putQueueMaxWorking } from "#lib/api.js";
 import type { HeavyResourceSettings, HeavySlotSnapshot, Settings } from "#lib/types.js";
 import SettingsResourcesPanel from "./SettingsResourcesPanel.svelte";
 
@@ -12,6 +12,7 @@ vi.mock("#lib/api.js", async (original) => ({
   getSettings: vi.fn(),
   getHeavySlot: vi.fn(),
   putHeavyResources: vi.fn(),
+  putQueueMaxWorking: vi.fn(),
 }));
 let settings: HeavyResourceSettings;
 let snapshot: HeavySlotSnapshot;
@@ -61,6 +62,28 @@ beforeEach(() => {
     settings = { ...settings, ...patch };
     return { heavySlot: structuredClone(settings) };
   });
+});
+
+it("saves and clears the queue limit, also with the check slot off", async () => {
+  vi.mocked(getSettings).mockResolvedValue({
+    heavySlot: { ...settings, enabled: false },
+    queueMaxWorking: null,
+    queueMaxWorkingDefault: 5,
+  } as Settings);
+  vi.mocked(putQueueMaxWorking).mockImplementation(async (queueMaxWorking) => ({
+    queueMaxWorking,
+  }));
+  render(SettingsResourcesPanel);
+  const limit = page.getByRole("spinbutton", { name: m.resources_queue_limit() });
+  await expect.element(limit).toBeEnabled();
+  await expect.element(limit).toHaveAttribute("placeholder", "5");
+  await limit.fill("3");
+  await page.getByRole("heading", { name: m.resources_now(), exact: true }).click();
+  await expect.poll(() => vi.mocked(putQueueMaxWorking).mock.lastCall).toEqual([3]);
+  await expect.element(limit).toBeEnabled();
+  await limit.fill("");
+  await page.getByRole("heading", { name: m.resources_now(), exact: true }).click();
+  await expect.poll(() => vi.mocked(putQueueMaxWorking).mock.lastCall).toEqual([null]);
 });
 
 it("warns before disabling queued work and retains disabled settings", async () => {

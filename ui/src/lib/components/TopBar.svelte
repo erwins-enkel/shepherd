@@ -622,6 +622,7 @@
       heldAutoRelease = s.usageHoldAutoRelease;
       holdEnabled = s.usageHoldEnabled;
       holdPct = s.usageHoldPct;
+      queueLimit = s.queueMaxWorking ?? s.queueMaxWorkingDefault ?? null;
     } catch {
       // best-effort; leave the last known values
     }
@@ -664,6 +665,8 @@
   // override) rather than a possibly-stale value.
   let heldAutoRelease = $state(true);
   let heldAutoReleaseBusy = $state(false);
+  // Working agents at which queued tasks wait; null until settings load.
+  let queueLimit = $state<number | null>(null);
   // The hold limit, read with the same settings: null until loaded, so no tick is drawn on a guess.
   let holdEnabled = $state<boolean | null>(null);
   let holdPct = $state<number | null>(null);
@@ -985,6 +988,7 @@
     {heldPending}
     {heldAutoRelease}
     {heldAutoReleaseBusy}
+    {queueLimit}
     {toggleHeldAutoRelease}
     {providerPct}
     {doSpawnHeld}

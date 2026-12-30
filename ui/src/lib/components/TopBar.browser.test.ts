@@ -1515,6 +1515,22 @@ describe("Usage panel — held tasks and what the limit holds back", () => {
   });
 });
 
+describe("CapacityWait — queued tasks", () => {
+  const queued: HeldTask = { ...heldTaskFixture, id: "held-q", reason: "queued" };
+
+  it("names the limit and leaves out the usage explanation", async () => {
+    render(CapacityWait, waitProps({ heldItems: [queued], queueLimit: 4 }));
+    await expect.element(page.getByText(m.topbar_held_queued({ limit: 4 }))).toBeVisible();
+    expect(document.querySelector("input[type=checkbox], [role=switch]")).toBeNull();
+  });
+
+  it("keeps the usage explanation beside a usage hold", async () => {
+    render(CapacityWait, waitProps({ heldItems: [queued, heldTaskFixture], heldCount: 2 }));
+    await expect.element(page.getByText(m.topbar_held_queued_unknown())).toBeVisible();
+    expect(document.querySelector("input[type=checkbox], [role=switch]")).not.toBeNull();
+  });
+});
+
 describe("CapacityWait — readable prompts and action bars", () => {
   const issuePrompt =
     "Bearbeite Issue #2871 (https://github.com/erwins-enkel/shepherd/issues/2871): Landing-PR-Titel länger als 100 Zeichen vollständig anzeigen";

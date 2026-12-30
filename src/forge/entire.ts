@@ -19,6 +19,7 @@ import { classifyPr } from "./pr-kind";
 import {
   CRITIC_REVIEW_MARKER,
   EmptyDiffError,
+  DraftsUnsupportedError,
   MergeNotReadyError,
   MergePendingError,
   StackedMergeRefusedError,
@@ -113,9 +114,6 @@ class EntireApiError extends Error {
     this.name = "EntireApiError";
   }
 }
-
-const NO_DRAFTS =
-  "Entire keeps no draft state on this repo: turn on its approvals gate, or turn off draft mode in Shepherd";
 
 const NOT_READY_CODES = new Set([
   "merge_gates_failed",
@@ -423,7 +421,7 @@ export class EntireForge implements GitForge {
     // not stay open for merging, and a service account can't read the gate settings beforehand.
     if (o.draft && !status.isDraft) {
       await this.closePr(change.number);
-      throw new Error(NO_DRAFTS);
+      throw new DraftsUnsupportedError();
     }
     return status;
   }
@@ -486,7 +484,7 @@ export class EntireForge implements GitForge {
     const result = await this.patchChange(prNumber, { ready_for_review: false });
     // Without the approvals gate the answer is a 200 that changed nothing.
     if (result?.trail?.ready_for_review !== false || !isDraft(await this.detail(prNumber)))
-      throw new Error(NO_DRAFTS);
+      throw new DraftsUnsupportedError();
   }
 
   /** As of API 0.1.0 Entire answers a service account's discussion with a 500, so this throws there;

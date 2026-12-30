@@ -2523,6 +2523,8 @@ export async function setPrDraftState(id: string, draft: boolean): Promise<GitSt
     if (!draft && body?.code === "draft_awaiting_signoff") {
       throw new Error(m.prbadge_ready_needs_signoff());
     }
+    if (body?.code === "drafts_unsupported")
+      throw new Error(m.prbadge_drafts_need_approvals_gate());
     throw apiError(
       r.status,
       body,

@@ -2731,6 +2731,7 @@
   "prbadge_marked_ready": "PR auf Ready for Review gesetzt",
   "prbadge_marked_draft": "PR auf Draft zurückgesetzt",
   "prbadge_ready_needs_signoff": "Der Entwurfsmodus wartet auf Freigabe. Reiche eine genehmigende PR-Review ein oder ändere die Freigabe-Einstellung, bevor du ihn auf Ready for Review setzt.",
+  "prbadge_drafts_need_approvals_gate": "Entire speichert für dieses Repo keinen Draft-Status. Schalte in den Repo-Einstellungen auf Entire das Approvals-Gate ein.",
   "prbadge_draft_toggle_failed": "PR-Zustand konnte nicht geändert werden: {reason}",
   "prbadge_merge": "PR mergen",
   "prbadge_merged_toast": "PR #{number} gemergt",

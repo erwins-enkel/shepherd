@@ -686,6 +686,17 @@ export class MergeNotReadyError extends MergeNotCompletedError {
   }
 }
 
+/** The repo keeps no draft state (Entire without its approvals gate), so the PR cannot be a draft. */
+export class DraftsUnsupportedError extends Error {
+  readonly code = "drafts_unsupported" as const;
+  constructor() {
+    super(
+      "Entire keeps no draft state on this repo: turn on its approvals gate, or turn off draft mode in Shepherd",
+    );
+    this.name = "DraftsUnsupportedError";
+  }
+}
+
 /** A stacked merge outside a merge queue whose head does not contain the trunk's current tip
  *  (#3192): the combination merge-async would land was never tested, since GitHub restacks onto
  *  the moved trunk at merge time and runs no CI on the result. Also thrown when that could not be

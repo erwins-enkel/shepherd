@@ -587,6 +587,7 @@ import {
   EmptyDiffError,
   MergeEnqueuedError,
   MergeNotCompletedError,
+  DraftsUnsupportedError,
   MergeNotReadyError,
   StackUntestedError,
 } from "./forge/types";
@@ -12454,6 +12455,7 @@ async function handleSessionGit(ctx: Ctx): Promise<Response | null> {
   try {
     return await dispatchForgeAction(forge, session, ctx);
   } catch (e) {
+    if (e instanceof DraftsUnsupportedError) return json({ error: e.message, code: e.code }, 409);
     // Mutations only: a failed merge/close is an operator action worth tracing, while the GET
     // state reads fail routinely under a rate limit and would flood the log.
     if (ctx.req.method === "POST") {

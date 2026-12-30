@@ -5,6 +5,7 @@ import { MergeConflictError } from "../../src/forge/local";
 import {
   CRITIC_REVIEW_MARKER,
   EmptyDiffError,
+  DraftsUnsupportedError,
   MergeNotReadyError,
   MergePendingError,
   StackedMergeRefusedError,
@@ -204,10 +205,12 @@ describe("openPr", () => {
   test("without the approvals gate nothing is a draft, and asking for one is refused", async () => {
     const fake = new FakeEntire();
     fake.approvalsGate = false;
-    await expect(fake.forge().openPr({ ...input, draft: true })).rejects.toThrow("approvals gate");
+    await expect(fake.forge().openPr({ ...input, draft: true })).rejects.toBeInstanceOf(
+      DraftsUnsupportedError,
+    );
     expect(fake.changes[0]!.status).toBe("closed");
     expect((await fake.forge().openPr(input)).isDraft).toBe(false);
-    await expect(fake.forge().convertToDraft(2)).rejects.toThrow("approvals gate");
+    await expect(fake.forge().convertToDraft(2)).rejects.toBeInstanceOf(DraftsUnsupportedError);
   });
 
   test("returns an open change instead of a second one", async () => {

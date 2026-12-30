@@ -5,7 +5,12 @@ import type { SessionService } from "../src/service";
 import type { EventHub } from "../src/events";
 import type { Session } from "../src/types";
 import type { GitForge, GitState, MergeMethod, PrStatus } from "../src/forge/types";
-import { EMPTY_BACKLOG_COUNTS, MergeEnqueuedError, MergeNotReadyError } from "../src/forge/types";
+import {
+  DraftsUnsupportedError,
+  EMPTY_BACKLOG_COUNTS,
+  MergeEnqueuedError,
+  MergeNotReadyError,
+} from "../src/forge/types";
 import { PrPoller, type PrCache } from "../src/pr-poller";
 import type { RepoRoles } from "../src/repo-roles";
 
@@ -547,6 +552,20 @@ test("POST git/ready rejects unsigned draft-mode PR before reconciler flips it b
   });
   expect(deps.cacheWrites).toEqual([]);
   expect(deps.emitted.find((e) => e.event === "session:git")).toBeUndefined();
+});
+
+test("draft toggle and open answer a coded 409 when the host keeps no draft state", async () => {
+  const refuse = async () => {
+    throw new DraftsUnsupportedError();
+  };
+  const open = { state: "open", number: 5, checks: "none", deployConfigured: false } as PrStatus;
+  const f = fakeForge({ prStatus: async () => open, convertToDraft: refuse, openPr: refuse });
+  const app = makeApp(makeDeps(f, SESSION, { draftMode: true }));
+  for (const action of ["draft", "pr"]) {
+    const res = await app.fetch(post(`/api/sessions/s1/git/${action}`, {}));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "drafts_unsupported" });
+  }
 });
 
 test("POST git/ready allows signed draft-mode PR", async () => {

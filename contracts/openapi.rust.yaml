@@ -16404,7 +16404,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: No commits to merge.
+          description: "No commits to merge, or draft mode is on and the host keeps no draft state for this repo (`code: drafts_unsupported`)."
           content:
             application/json:
               schema:
@@ -16533,7 +16533,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: No open PR.
+          description: "No open PR, or the host keeps no draft state for this repo (`code: drafts_unsupported`)."
           content:
             application/json:
               schema:

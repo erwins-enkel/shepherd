@@ -2731,6 +2731,7 @@
   "prbadge_marked_ready": "PR marked Ready for Review",
   "prbadge_marked_draft": "PR marked as Draft",
   "prbadge_ready_needs_signoff": "Draft mode is waiting for sign-off. Submit an approving PR review or change the sign-off setting before marking it Ready for Review.",
+  "prbadge_drafts_need_approvals_gate": "Entire keeps no draft state on this repo. Turn on the approvals gate in the repo's settings on Entire.",
   "prbadge_draft_toggle_failed": "Couldn't change PR state: {reason}",
   "prbadge_merge": "Merge PR",
   "prbadge_merged_toast": "PR #{number} merged",

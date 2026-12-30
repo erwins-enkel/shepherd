@@ -5,7 +5,10 @@ import { isAgentIngressRoute, makeApp, type AppDeps } from "../src/server";
 import { ReplyPastedNotSubmittedError } from "../src/service";
 import { SessionStore } from "../src/store";
 
-function harness(reply: () => boolean | Error = () => true) {
+function harness(
+  reply: () => boolean | Error = () => true,
+  resolveForge?: AppDeps["resolveForge"],
+) {
   const store = new SessionStore(":memory:");
   const mirrored: string[] = [];
   const replies: { args: unknown[]; autopilot: boolean | null }[] = [];
@@ -21,6 +24,7 @@ function harness(reply: () => boolean | Error = () => true) {
     } as any,
     events: new EventHub(),
     mirrorManualStepTick: (sessionId, stepId) => mirrored.push(`${sessionId}/${stepId}`),
+    resolveForge,
     usageLimits: { limits: () => ({}) } as any,
   } as AppDeps);
   const s = store.create({
@@ -122,4 +126,20 @@ test("a tick is carried to the PR, a dismissal and an unknown record are not", a
   expect(ticked.body.clearedAt).not.toBeNull();
   await t.call("POST", `${t.s.id}/dismiss`);
   expect(t.mirrored).toEqual([`${t.s.id}/ms1`]);
+});
+
+test("prUrl: on every record response, left out without a web forge", async () => {
+  const forge = { kind: "github", webUrl: "https://github.com/o/r" } as any;
+  const t = harness(undefined, () => forge);
+  t.owe(t.s.id);
+  const url = "https://github.com/o/r/pull/7";
+  expect((await t.call("GET", "outstanding")).body[0].prUrl).toBe(url);
+  expect((await t.call("POST", `${t.s.id}/steps/ms1`, { done: true })).body.prUrl).toBe(url);
+  expect((await t.call("POST", `${t.s.id}/dismiss`)).body.prUrl).toBe(url);
+
+  for (const none of [null, { kind: "local", webUrl: null } as any]) {
+    const l = harness(undefined, () => none);
+    l.owe(l.s.id);
+    expect((await l.call("GET", "outstanding")).body[0]).not.toHaveProperty("prUrl");
+  }
 });

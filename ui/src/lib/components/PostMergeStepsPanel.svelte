@@ -155,6 +155,27 @@
   const doneCount = (rec: PostMergeSteps) => rec.steps.filter((s) => s.doneAt != null).length;
 </script>
 
+{#snippet prRef({ prNumber, prUrl }: Pick<PostMergeSteps, "prNumber" | "prUrl">)}
+  {const href = $derived(firstSafeHttpUrl(prUrl))}
+  {#if prNumber != null}
+    {#if href}
+      <!-- eslint-disable svelte/no-navigation-without-resolve -- external forge URL, not an app route -->
+      <a
+        class={["ow-pr", { touch: touchTarget }]}
+        {href}
+        target="_blank"
+        rel="noopener"
+        aria-label={m.notice_open_pr({ number: prNumber })}
+      >
+        #{prNumber}
+      </a>
+      <!-- eslint-enable svelte/no-navigation-without-resolve -->
+    {:else}
+      <span class="ow-pr">#{prNumber}</span>
+    {/if}
+  {/if}
+{/snippet}
+
 <div
   class={["owed", { swiping: dragX > 0 }]}
   bind:this={listEl}
@@ -187,7 +208,7 @@
                 </span>{/if}{basename(frozenCard.repoPath)}
             </span>
             <span class="ow-desig">{frozenCard.desig}</span>
-            {#if frozenCard.prNumber != null}<span class="ow-pr">#{frozenCard.prNumber}</span>{/if}
+            {@render prRef(frozenCard)}
           </div>
           <div class="ow-card-meta">
             <span class="ow-frozen-note">
@@ -235,7 +256,7 @@
                   </span>{/if}{basename(rec.repoPath)}
               </span>
               <span class="ow-desig">{rec.desig}</span>
-              {#if rec.prNumber != null}<span class="ow-pr">#{rec.prNumber}</span>{/if}
+              {@render prRef(rec)}
               <span class="ow-count">
                 {m.owed_steps_count({ done: doneCount(rec), total: rec.steps.length })}
               </span>
@@ -393,6 +414,30 @@
     font-family: var(--font-mono);
     font-size: var(--fs-meta);
     color: var(--color-faint);
+  }
+  a.ow-pr {
+    position: relative;
+    text-decoration: none;
+    transition: color 0.12s;
+  }
+  a.ow-pr:hover,
+  a.ow-pr:focus-visible {
+    color: var(--color-ink-bright);
+    text-decoration: underline;
+  }
+  a.ow-pr:focus-visible {
+    outline: 2px solid var(--color-line-bright);
+    outline-offset: 2px;
+  }
+  /* 44px tap area around the small number, without growing the row. */
+  a.ow-pr.touch::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    transform: translate(-50%, -50%);
   }
   .ow-count {
     margin-left: auto;

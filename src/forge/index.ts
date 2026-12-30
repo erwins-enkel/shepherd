@@ -36,6 +36,16 @@ export function buildIssueUrl(
   return `${webUrl}/issues/${issueNumber}`;
 }
 
+/** Web URL of a pull request, or null when the repo has no web base (LocalForge) or there is no
+ *  PR number. GitHub serves PRs under /pull/{n}, Gitea under /pulls/{n}. */
+export function buildPrUrl(
+  forge: Pick<GitForge, "kind" | "webUrl"> | null | undefined,
+  prNumber: number | null | undefined,
+): string | null {
+  if (!forge?.webUrl || prNumber == null) return null;
+  return `${forge.webUrl}/${forge.kind === "gitea" ? "pulls" : "pull"}/${prNumber}`;
+}
+
 /** Build a GitForge from a remote URL + forge config map, or null if unsupported.
  *  `deps` optionally supplies the adapter's I/O clients (see {@link ForgeDeps}). The URL is the
  *  clone's `origin` (see `detectForge`), so its host is the forge's `originHost`. */

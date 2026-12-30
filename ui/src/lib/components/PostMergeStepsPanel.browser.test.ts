@@ -153,6 +153,36 @@ describe("PostMergeStepsPanel", () => {
     await expect.element(link).toHaveAttribute("href", "https://example.test/issues/9");
   });
 
+  it("the PR number links to the PR, on live and frozen cards", async () => {
+    const prUrl = "https://github.com/o/r/pull/12";
+    postMergeSteps.records = [record({ sessionId: "a", prUrl })];
+    postMergeSteps.loaded = postMergeSteps.settled = true;
+    render(PostMergeStepsPanel, {
+      focusSessionId: "b",
+      focusSnapshot: snapshot({ sessionId: "b", prUrl }),
+      focusNonce: 1,
+      touchTarget: true,
+    });
+    await expect.poll(() => document.querySelectorAll("a.ow-pr").length).toBe(2);
+    for (const a of document.querySelectorAll<HTMLAnchorElement>("a.ow-pr")) {
+      expect(a.textContent).toBe("#12");
+      expect(a.getAttribute("href")).toBe(prUrl);
+      expect(a.target).toBe("_blank");
+      expect(a.getAttribute("aria-label")).toBe(m.notice_open_pr({ number: 12 }));
+      expect(getComputedStyle(a, "::after").height).toBe("44px");
+    }
+  });
+
+  it("the PR number is plain text without a safe URL", async () => {
+    postMergeSteps.records = [
+      record({ sessionId: "a" }),
+      record({ sessionId: "b", prUrl: "javascript:alert(1)" }),
+    ];
+    render(PostMergeStepsPanel, {});
+    await expect.poll(() => document.querySelectorAll("span.ow-pr").length).toBe(2);
+    expect(document.querySelector("a.ow-pr")).toBeNull();
+  });
+
   it("ticking a step calls the api with done=true", async () => {
     postMergeSteps.records = [record({ sessionId: "s1" })];
     render(PostMergeStepsPanel);

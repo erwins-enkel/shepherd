@@ -9,7 +9,9 @@ export type ChatEntry =
   /** Harness traffic logged as user input (a background task's notice): not the operator's words. */
   | { kind: "event"; text: string; ts: number }
   /** A steer Shepherd typed into the session (CI fix, rebase, critic findings…). */
-  | { kind: "steer"; steer: SteerKind; text: string; ts: number };
+  | { kind: "steer"; steer: SteerKind; text: string; ts: number }
+  /** The summary Claude Code wrote when it compacted the conversation. */
+  | { kind: "compaction"; text: string; ts: number };
 
 /** Tags Claude Code wraps its own user-role records in. Operator text starting with any other
  *  `<tag>` is the operator's and stays a message. */
@@ -47,6 +49,16 @@ export function unwrapPasted(text: string): string {
   return text.replace(PASTED_RE, (_, _id: string, body: string) => body).trim();
 }
 
+/** What Claude Code puts ahead of a compaction summary: a notice about others' artifact content
+ *  (sometimes), its opening paragraph, the tools used so far and a `Summary:` line. */
+const COMPACTION_PREAMBLE_RE =
+  /^(?:<artifact-content-authored-by-others\/>\n[^\n]*\n+)?This session is being continued from a previous conversation[^\n]*\n+(?:<system-reminder>[\s\S]*?<\/system-reminder>\s*)?(?:Summary:[ \t]*(?:\n+|$))?/;
+
+/** The compaction summary itself, without the preamble; all of the text when it opens otherwise. */
+function compactionSummary(text: string): string {
+  return text.replace(COMPACTION_PREAMBLE_RE, "").trim() || text;
+}
+
 function tagText(text: string, tag: string): string | null {
   const m = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text);
   return m ? m[1].trim() : null;
@@ -57,12 +69,14 @@ function tagText(text: string, tag: string): string | null {
  * records too: a background task's `<task-notification>` becomes a quiet event row (its summary),
  * a slash command the `/name args` line the operator typed, and any other harness record (command
  * output, caveats) is dropped — the Terminal view still shows all of it verbatim. A pasted message
- * shows its body, a steer Shepherd typed (server-tagged `steer`) becomes a steer row, and the
+ * shows its body, a steer Shepherd typed (server-tagged `steer`) becomes a steer row, a compaction
+ * summary (server-tagged `compaction`) becomes a compaction row without its preamble, and the
  * session's initial prompt (server-tagged `initial`) loses its fence-marker lines.
  */
 export function chatEntries(messages: AgentMessage[]): ChatEntry[] {
-  return messages.flatMap(({ role, text, ts, steer, initial }) => {
+  return messages.flatMap(({ role, text, ts, steer, initial, compaction }) => {
     if (role === "assistant") return [{ kind: role, text, ts }];
+    if (compaction) return [{ kind: "compaction", text: compactionSummary(text), ts }];
     const body = unwrapPasted(text);
     if (steer) return [{ kind: "steer", steer, text: body, ts }];
     return userEntry(body, ts, initial);

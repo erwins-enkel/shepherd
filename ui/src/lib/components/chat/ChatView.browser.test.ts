@@ -326,6 +326,82 @@ describe("ChatView copy-on-select", () => {
   });
 });
 
+describe("ChatView compaction", () => {
+  const lines = (n: number) =>
+    Array.from({ length: n }, (_, i) => `Paragraph ${i + 1}.`).join("\n\n");
+  const show = (...messages: Awaited<ReturnType<typeof getSessionMessages>>["messages"]) => {
+    mockMessages.mockResolvedValue({
+      messages,
+      awaitingInput: false,
+      pendingQuestion: null,
+      unavailable: null,
+    });
+    return render(ChatView, props({ status: "idle" }));
+  };
+  const compaction = (text: string) =>
+    ({ role: "user", text, ts: 2000, compaction: true }) as const;
+  const more = () => page.getByRole("button", { name: m.session_chat_show_more() });
+  const less = () => page.getByRole("button", { name: m.session_chat_show_less() });
+  const body = () => document.querySelector<HTMLElement>(".cr-body")!;
+
+  it("previews a long summary and toggles the rest", async () => {
+    show(compaction(lines(60)));
+    await expect.element(page.getByText(m.session_chat_compacted())).toBeVisible();
+    await expect.element(more()).toBeVisible();
+    expect(document.querySelector(".ac-mine")).toBeNull();
+    expect(body().clientHeight).toBeLessThan(100);
+    await more().click();
+    await expect.element(less()).toHaveAttribute("aria-expanded", "true");
+    expect(body().clientHeight).toBeGreaterThan(1000);
+    await less().click();
+    await expect.element(more()).toBeInViewport();
+    expect(body().clientHeight).toBeLessThan(100);
+  });
+
+  it("the clipped part adds nothing to the thread's scroll area", async () => {
+    show(compaction(`${lines(60)}\n\n[report](/home/u/report.md)`));
+    await expect.element(more()).toBeVisible();
+    await expect.poll(() => document.querySelector(".cr-body .sr-only")).not.toBeNull();
+    const thread = document.querySelector<HTMLElement>(".ac-thread")!;
+    const stack = document.querySelector<HTMLElement>(".ac-stack")!;
+    expect(thread.scrollHeight).toBeLessThan(
+      Math.max(stack.offsetHeight, thread.clientHeight) + 100,
+    );
+  });
+
+  it("a short summary has no toggle", async () => {
+    show(compaction("Nothing much."));
+    await expect.element(page.getByText("Nothing much.")).toBeVisible();
+    expect(more().query()).toBeNull();
+  });
+
+  it("opening it at the thread's end keeps its start in view", async () => {
+    const view = await show(
+      { role: "assistant", text: lines(40), ts: 1000 },
+      compaction(lines(60)),
+    );
+    view.container.style.cssText = "display:flex;flex-direction:column;height:500px";
+    const thread = document.querySelector<HTMLElement>(".ac-thread")!;
+    await expect.element(more()).toBeVisible();
+    await expect
+      .poll(
+        () => thread.scrollTop > 0 && thread.scrollHeight - thread.scrollTop - thread.clientHeight,
+      )
+      .toBeLessThan(2);
+    await more().click();
+    await expect.element(less()).toBeInTheDocument();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await expect.element(page.getByText(m.session_chat_compacted())).toBeInViewport();
+  });
+
+  it("the operator's own long message stays whole", async () => {
+    show({ role: "user", text: lines(60), ts: 1000 });
+    await expect.element(page.getByText("Paragraph 60.", { exact: false })).toBeInTheDocument();
+    expect(more().query()).toBeNull();
+    expect(document.querySelector(".ac-bubble")!.clientHeight).toBeGreaterThan(1000);
+  });
+});
+
 describe("ChatView steers", () => {
   const critic =
     "The PR critic reviewed your latest push. These are the BLOCKING points:\n\n1. fix it";

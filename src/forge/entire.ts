@@ -531,19 +531,27 @@ export class EntireForge implements GitForge {
   // ── critic verdicts ────────────────────────────────────────────────────────
 
   /** A blocking verdict is a high finding on the whole change, which can be resolved later.
-   *  `request_changes` is never used: Entire offers no way to withdraw it. */
+   *  `request_changes` is never used: Entire offers no way to withdraw it. Any other verdict is a
+   *  review summary without findings, which blocks nothing. */
   async postReview(prNumber: number, o: PostReviewInput): Promise<{ url?: string }> {
     if (o.event === "REQUEST_CHANGES") await this.postFinding(prNumber, o.body);
-    else await this.comment(prNumber, o.body);
+    else await this.submitReview(prNumber, { summary: o.body, comments: [] });
     return { url: (await this.detail(prNumber)).url ?? undefined };
   }
 
-  private async postFinding(prNumber: number, body: string): Promise<void> {
+  private async submitReview(
+    prNumber: number,
+    review: { summary?: string; comments: unknown[] },
+  ): Promise<{
+    results?: Array<{ comment?: { id?: string }; error?: { message?: string } | null }>;
+  }> {
     const reviews = `/changes/${prNumber}/reviews`;
     const { review_id } = await this.repoCall<{ review_id: string }>("POST", reviews, {});
-    const { results } = await this.repoCall<{
-      results?: Array<{ comment?: { id?: string }; error?: { message?: string } | null }>;
-    }>("POST", `${reviews}/${review_id}/comments`, {
+    return this.repoCall("POST", `${reviews}/${review_id}/comments`, review);
+  }
+
+  private async postFinding(prNumber: number, body: string): Promise<void> {
+    const { results } = await this.submitReview(prNumber, {
       comments: [
         {
           client_id: randomUUID(),

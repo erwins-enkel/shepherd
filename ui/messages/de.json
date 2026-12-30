@@ -6687,7 +6687,7 @@
   "gitrail_merge_failed_base_merged": "Merge blockiert: Der Base-Branch des PRs ist bereits gemergt. PR auf den Branch umstellen, in den er gemergt wurde, dann erneut versuchen.",
   "prspanel_merge_failed_base_merged": "Merge blockiert: Base-Branch bereits gemergt — PR umstellen",
   "automation_merge_without_ci_name": "Ohne CI mergen",
-  "automation_merge_without_ci_desc": "Betrifft nur GitHub-Repos, in denen kein Workflow bei Pull Requests läuft (z. B. nur zeitgesteuerte oder manuelle). Aus: Merge-Train und Epic-Auto-Landing halten PRs an, die keine CI geprüft hat. An: Sie mergen, sobald die übrigen Prüfungen bestanden sind.",
+  "automation_merge_without_ci_desc": "Betrifft nur GitHub-Repos, in denen kein Workflow bei Pull Requests läuft (z. B. nur zeitgesteuerte oder manuelle), und Entire-Repos, die keine Checks melden. Aus: Merge-Train und Epic-Auto-Landing halten PRs an, die keine CI geprüft hat. An: Sie mergen, sobald die übrigen Prüfungen bestanden sind.",
   "automergebanner_no_ci": "in diesem Repo läuft kein Workflow bei Pull Requests, also hat niemand den PR geprüft. Richte CI ein, schalte „Ohne CI mergen“ ein oder merge selbst",
   "automergebanner_checks_absent": "seit 10 Minuten keine Checks — CI läuft für diesen PR offenbar nicht. Ohne CI mergen oder einen Commit pushen, der sie auslöst",
   "automergebanner_merge_without_ci": "Ohne CI mergen",

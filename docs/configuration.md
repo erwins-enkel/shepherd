@@ -155,6 +155,9 @@ tasks with a prompt.
    draft mode, also switch on the **approvals gate**: Entire keeps no draft state without it, and
    Shepherd then refuses to open a draft.
 5. Leave Entire's own auto-merge off, so Shepherd's merge rules decide.
+6. If you use Shepherd's auto-merge, turn on **Merge without CI** in the repo's automation settings
+   for repos where Entire reports no checks. It is off by default, and auto-merge then holds every
+   such change because nothing checked it.
 
 Good to know:
 
@@ -165,10 +168,11 @@ Good to know:
   which carries all the service account's rights, including resolving findings and merging. Entire has
   no git-only token for service accounts, so keep its access narrow. All repos on one host share
   it, so a session in one repo can reach every other repo you granted that account.
-- A repo without a CI plugin counts as having no checks to wait for.
+- When Entire reports no checks for a change, the critic starts without waiting for any, and you can
+  merge by hand. Auto-merge holds the change unless **Merge without CI** is on (step 6).
 - As of API 0.1.0, Entire answers a service account's comments with a server error. So the critic's
-  blocking findings reach the change, but its clean summaries and other comments don't: read those in
-  Shepherd.
+  findings and review summaries reach the change, but plain comments don't, such as findings from a
+  review that ended after the merge: read those in Shepherd.
 
 ### Forking a repo to contribute upstream
 

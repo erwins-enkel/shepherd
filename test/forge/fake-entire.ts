@@ -66,6 +66,8 @@ export class FakeEntire {
   idleGate = false;
   /** Draft state exists only while this gate is on; without it `ready_for_review` is always false. */
   approvalsGate = true;
+  /** Review summaries posted without or alongside findings. */
+  summaries: string[] = [];
   trails = new Map<string, { etag: string; status: string }>();
   exchanges = 0;
   /** `METHOD path-suffix` → a canned reply, checked first; consumed once unless `sticky`. */
@@ -260,7 +262,8 @@ export class FakeEntire {
       return { body: { trail: this.detail(change) } };
     }
     if (rest === "/merge") return this.mergeCall(c, change);
-    if (rest === "/discussions") return { status: 201, body: {} };
+    // What the real API answers a service account.
+    if (rest === "/discussions") return problem(500, "internal_error");
     if (rest === "/reviews") return { status: 201, body: { review_id: "review-1" } };
     const findings = this.findings.get(change.number)!;
     if (rest === "/reviews/comments") {
@@ -273,6 +276,8 @@ export class FakeEntire {
       );
     }
     if (rest === "/reviews/review-1/comments") {
+      if (c.body.summary) this.summaries.push(c.body.summary);
+      if (c.body.comments.length === 0) return { body: { results: [] } };
       const finding: FakeFinding = {
         id: `finding-${findings.length + 1}`,
         review_id: "review-1",

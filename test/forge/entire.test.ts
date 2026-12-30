@@ -342,14 +342,21 @@ describe("critic findings", () => {
     );
   });
 
-  test("a comment verdict is a discussion and blocks nothing", async () => {
+  test("a comment verdict is a review summary without findings and blocks nothing", async () => {
     const fake = new FakeEntire();
     fake.addChange({ branch: "feat" });
     const { url } = await fake.forge().postReview(1, { event: "COMMENT", body });
     expect(url).toBe(fake.changes[0]!.url);
-    expect(fake.regionCalls()).toContain(`POST /repos/${REPO_ID}/changes/1/discussions`);
+    expect(fake.summaries).toEqual([body]);
+    expect(fake.openFindings(1)).toEqual([]);
     expect((await fake.forge().prStatus("feat")).criticBlock).toBeUndefined();
   });
+});
+
+test("a comment Entire refuses is an error, not a success", async () => {
+  const fake = new FakeEntire();
+  fake.addChange();
+  await expect(fake.forge().comment(1, "hi")).rejects.toThrow("internal_error");
 });
 
 test("changed paths include a rename's old path; a cut-off list throws", async () => {

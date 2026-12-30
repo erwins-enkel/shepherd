@@ -6687,7 +6687,7 @@
   "gitrail_merge_failed_base_merged": "Merge blocked: the PR's base branch already merged. Re-target the PR onto the branch it merged into, then retry.",
   "prspanel_merge_failed_base_merged": "merge blocked: base branch already merged — re-target the PR",
   "automation_merge_without_ci_name": "Merge without CI",
-  "automation_merge_without_ci_desc": "Only matters for GitHub repos where no workflow runs on pull requests (e.g. only scheduled or manual ones). Off: the merge train and epic auto-land hold PRs that no CI checked. On: they merge once the other checks pass.",
+  "automation_merge_without_ci_desc": "Only matters for GitHub repos where no workflow runs on pull requests (e.g. only scheduled or manual ones) and for Entire repos that report no checks. Off: the merge train and epic auto-land hold PRs that no CI checked. On: they merge once the other checks pass.",
   "automergebanner_no_ci": "no workflow in this repo runs on pull requests, so nothing checked the PR. Add CI, turn on “Merge without CI”, or merge yourself",
   "automergebanner_checks_absent": "no checks reported for 10 minutes — CI apparently doesn't run for this PR. Merge without CI or push a commit that triggers it",
   "automergebanner_merge_without_ci": "Merge without CI",

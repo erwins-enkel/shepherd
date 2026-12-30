@@ -3772,7 +3772,8 @@ export type GuardrailId =
   | "verify_skill"
   | "review_md"
   | "secret_read_deny"
-  | "light_pre_push";
+  | "light_pre_push"
+  | "pr_supersede";
 export interface GuardrailCheck {
   id: GuardrailId;
   present: boolean;
@@ -3780,6 +3781,8 @@ export interface GuardrailCheck {
   weight: number;
   /** Matched markers (file names / package fields) — verbatim, not translated. */
   evidence: string[];
+  /** The files that break it, on a missing check that can name them — verbatim. */
+  offenders?: string[];
 }
 /** Which stack the repo matched, or null when it matches no supported ecosystem. */
 export type Ecosystem = "js-ts" | "rust" | "swift" | "python";
@@ -3934,7 +3937,7 @@ export type ForgeCheckId =
 export type ForgeCheckGroup = "settings" | "hardening";
 /** ok = matches; fix = Apply offered; hint = mismatch without Apply; unknown = host withheld it. */
 export type ForgeCheckState = "ok" | "fix" | "hint" | "unknown";
-export type ForgeCheckReason = "no_admin" | "no_push" | "no_ci" | "plan";
+export type ForgeCheckReason = "no_admin" | "no_push" | "no_ci" | "no_stable_job" | "plan";
 export interface ForgeCheck {
   id: ForgeCheckId;
   group: ForgeCheckGroup;

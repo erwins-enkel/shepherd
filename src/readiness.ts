@@ -36,6 +36,7 @@ import { globToRegExp } from "./epic-migrations";
 import { resolveDefaultBranch } from "./pull";
 import { diskFiles, readText, type RepoFiles } from "./repo-files";
 import { runsTestSuite } from "../scripts/tool-guard.mjs";
+import { cancelsOlderPrRun } from "./readiness-supersede";
 import { execGit } from "./safe-git";
 import type { RepoConfig } from "./store";
 
@@ -67,7 +68,8 @@ export type HarnessGuardrailId =
   | "verify_skill"
   | "review_md"
   | "secret_read_deny"
-  | "light_pre_push";
+  | "light_pre_push"
+  | "pr_supersede";
 
 export type GuardrailId = ProfileGuardrailId | HarnessGuardrailId;
 
@@ -87,6 +89,8 @@ export interface GuardrailCheck {
   weight: number;
   /** Matched markers (file names / package fields). Verbatim data — not translated. */
   evidence: string[];
+  /** The files that break it, on a missing check that can name them. Verbatim data. */
+  offenders?: string[];
 }
 
 export interface ReadinessReport {
@@ -131,6 +135,8 @@ interface GuardrailDef<Ctx, Id extends GuardrailId = ProfileGuardrailId> {
    *  It counts as new until the next minor/major after that (`readiness-overview-core.ts`). */
   since: GuardrailSince;
   detect: (s: Ctx) => string[];
+  /** Files to name when the check is missing. */
+  offenders?: (s: Ctx) => string[];
   /** Conditional guardrail: when this returns false the check is omitted entirely (not scored,
    *  not prescribed). Absent ⇒ always applies. */
   applies?: (s: Ctx) => boolean;
@@ -1504,6 +1510,8 @@ interface HarnessScan {
   settingsDeny: string[] | null;
   /** The committed shell pre-push hook; null when there is none to judge or no CI beside it. */
   prePush: { path: string; runsTests: boolean } | null;
+  /** Judged PR workflows, by whether a new push cancels the older run; null when none is judged. */
+  prRuns: { superseding: string[]; piling: string[] } | null;
 }
 
 const HARNESS_IDS: ReadonlySet<GuardrailId> = new Set<HarnessGuardrailId>([
@@ -1513,6 +1521,7 @@ const HARNESS_IDS: ReadonlySet<GuardrailId> = new Set<HarnessGuardrailId>([
   "review_md",
   "secret_read_deny",
   "light_pre_push",
+  "pr_supersede",
 ]);
 
 function isHarnessGuardrail(id: GuardrailId): id is HarnessGuardrailId {
@@ -1617,13 +1626,39 @@ async function scanPrePush(files: RepoFiles): Promise<HarnessScan["prePush"]> {
   return runsTests === null ? null : { path, runsTests };
 }
 
+/** Cap on one workflow file. A longer one isn't judged: the cut could hide its `concurrency`. */
+const WORKFLOW_CAP = 256 * 1024;
+
+/** File names the check may name. They end up in an agent's prompt, so nothing that could read as
+ *  text or markup gets through. */
+const WORKFLOW_NAME = /^[\w.-]+\.ya?ml$/;
+
+/** Sorts the repo's PR workflows by {@link cancelsOlderPrRun}; the ones it leaves out are dropped. */
+async function scanPrRuns(files: RepoFiles): Promise<HarnessScan["prRuns"]> {
+  const dir = ".github/workflows";
+  const names = (await listDir(files, dir)).filter((n) => WORKFLOW_NAME.test(n));
+  const superseding: string[] = [];
+  const piling: string[] = [];
+  await Promise.all(
+    names.map(async (n) => {
+      const raw = await files.read(`${dir}/${n}`, WORKFLOW_CAP + 1);
+      if (!raw || raw.length > WORKFLOW_CAP) return;
+      const verdict = cancelsOlderPrRun(raw.toString("utf8"));
+      if (verdict !== null) (verdict ? superseding : piling).push(`${dir}/${n}`);
+    }),
+  );
+  if (!superseding.length && !piling.length) return null;
+  return { superseding: superseding.sort(), piling: piling.sort() };
+}
+
 async function scanHarness(files: RepoFiles, cfg: ReadinessRepoConfig): Promise<HarnessScan> {
-  const [checkScript, skillDirs, reviewPolicy, settingsDeny, prePush] = await Promise.all([
+  const [checkScript, skillDirs, reviewPolicy, settingsDeny, prePush, prRuns] = await Promise.all([
     exists(files, "scripts/check.sh"),
     skillDirsWithSkill(files),
     committedReviewPolicy(files),
     settingsDenyRules(files),
     scanPrePush(files),
+    scanPrRuns(files),
   ]);
   const holdOn = cfg.protectedPathsEnabled !== false;
   return {
@@ -1639,6 +1674,7 @@ async function scanHarness(files: RepoFiles, cfg: ReadinessRepoConfig): Promise<
     reviewPolicy,
     settingsDeny,
     prePush,
+    prRuns,
   };
 }
 
@@ -1721,6 +1757,15 @@ export const HARNESS_GUARDRAILS: GuardrailDef<HarnessScan, HarnessGuardrailId>[]
     detect: (s) =>
       s.prePush && !s.prePush.runsTests ? [`${s.prePush.path} runs no test suite`] : [],
   },
+  {
+    // Saves runner time, protects no code: the lowest weight.
+    id: "pr_supersede",
+    weight: 3,
+    since: "2.13.0",
+    applies: (s) => s.prRuns !== null,
+    detect: (s) => (s.prRuns && !s.prRuns.piling.length ? s.prRuns.superseding : []),
+    offenders: (s) => s.prRuns?.piling ?? [],
+  },
 ];
 
 /** Short name per harness guardrail, used in the generated prescription (verbatim artifact). */
@@ -1731,6 +1776,7 @@ const HARNESS_TOOLING_LABEL: Record<HarnessGuardrailId, string> = {
   review_md: "A committed review policy (`REVIEW.md`)",
   secret_read_deny: "A secret-read deny in `.claude/settings.json`",
   light_pre_push: "A pre-push hook without test suites",
+  pr_supersede: "PR workflows that cancel the older run on a new push",
 };
 
 /** Plain-text "back-and-forth this removes" per harness guardrail (verbatim artifact). */
@@ -1747,6 +1793,8 @@ export const HARNESS_CHURN_PLAIN: Record<HarnessGuardrailId, string> = {
     "without it an agent can read `.env` or key files into its context, and from there into logs, prompts or a commit.",
   light_pre_push:
     "without it every push repeats the test suites CI runs anyway, and parallel sessions wait on each other or overload the machine.",
+  pr_supersede:
+    "without it every push to a PR leaves the older run going, which costs runner time and delays the run that counts.",
 };
 
 const VERIFY_SKILL_TEMPLATE_URL =
@@ -1775,11 +1823,19 @@ const HARNESS_NOTE: Record<HarnessGuardrailId, string[]> = {
   light_pre_push: [
     "Take test, database and end-to-end suites out of the pre-push hook, after checking that CI runs each of them; keep lint, type checks and consistency checks.",
   ],
+  pr_supersede: [
+    "Add at the top level of each workflow below (runs outside PRs are never cancelled):",
+    "  concurrency:",
+    "    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",
+    "    cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+    "Leave a workflow alone where cancelling midway is unsafe, such as one that deploys.",
+  ],
 };
 
 /** One adopt-list entry for a harness guardrail, shaped like {@link adoptLine}'s. */
-function harnessAdoptLine(id: HarnessGuardrailId): string {
-  const notes = HARNESS_NOTE[id].map((l) => `    ${l}`).join("\n");
+function harnessAdoptLine(id: HarnessGuardrailId, offenders: string[] = []): string {
+  const named = offenders.length ? [`Files: ${offenders.map((f) => `\`${f}\``).join(", ")}`] : [];
+  const notes = [...HARNESS_NOTE[id], ...named].map((l) => `    ${l}`).join("\n");
   return `- ${HARNESS_TOOLING_LABEL[id]} — ${HARNESS_CHURN_PLAIN[id]}\n${notes}`;
 }
 
@@ -1799,7 +1855,10 @@ function runGuardrails<Ctx, Id extends GuardrailId>(
     .filter((g) => g.applies?.(ctx) ?? true)
     .map((g) => {
       const evidence = g.detect(ctx);
-      return { id: g.id, present: evidence.length > 0, weight: g.weight, evidence };
+      const present = evidence.length > 0;
+      const offenders = present ? [] : (g.offenders?.(ctx) ?? []);
+      const check = { id: g.id, present, weight: g.weight, evidence };
+      return offenders.length ? { ...check, offenders } : check;
     });
 }
 
@@ -2097,7 +2156,11 @@ function generatePrescription<Ctx extends FileScan>(
     .filter((c) => !c.present && (only?.has(c.id) ?? true))
     .sort((a, b) => b.weight - a.weight);
   const lines = missing
-    .map((c) => (isHarnessGuardrail(c.id) ? harnessAdoptLine(c.id) : adoptLine(profile, ctx, c.id)))
+    .map((c) =>
+      isHarnessGuardrail(c.id)
+        ? harnessAdoptLine(c.id, c.offenders)
+        : adoptLine(profile, ctx, c.id),
+    )
     .join("\n");
   // The trailing note is about the formatter, so a narrowed list carries it only with that check.
   const note = !only || missing.some((c) => c.id === "formatter") ? profile.trailingNote(ctx) : "";

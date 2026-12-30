@@ -51,6 +51,9 @@ ${PYTHON_VERIFY_STEPS.map(
 
 const CI = `name: ci
 on: [push, pull_request]
+concurrency:
+  group: ci-\${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   quality:
     runs-on: ubuntu-latest

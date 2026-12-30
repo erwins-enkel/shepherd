@@ -27,8 +27,9 @@ export type ForgeCheckId = (typeof FORGE_CHECK_IDS)[number];
 /** ok = matches; fix = Apply offered; hint = mismatch without Apply; unknown = host withheld it. */
 export type ForgeCheckState = "ok" | "fix" | "hint" | "unknown";
 /** Why a mismatch is only a hint. `plan`: the repo's plan lacks the feature (private repo on
- *  GitHub Free). */
-export type ForgeCheckReason = "no_admin" | "no_push" | "no_ci" | "plan";
+ *  GitHub Free). `no_ci`: no workflow runs on PRs; `no_stable_job`: some do, but none has a job
+ *  that is safe to require. */
+export type ForgeCheckReason = "no_admin" | "no_push" | "no_ci" | "no_stable_job" | "plan";
 
 /** `settings`: what the drain needs (Apply where possible); `hardening`: branch rules and
  *  workflow safety, hint-only. */
@@ -128,26 +129,17 @@ function jobContext(id: string, job: unknown): string | null {
 
 /** Required-check contexts derived from the repo's workflow files: every predictable job of a
  *  workflow that runs on every pull request into `defaultBranch` (path-filtered, branch-excluded
- *  or type-restricted PR triggers are skipped). Deduped, sorted; unparseable files are skipped. */
+ *  or type-restricted PR triggers are skipped), minus those a skipped job can report: GitHub counts
+ *  them as passed, so requiring them protects nothing. Deduped, sorted; unparseable files are
+ *  skipped. */
 export function deriveRequiredChecks(workflowTexts: string[], defaultBranch: string): string[] {
-  const out = new Set<string>();
-  for (const text of workflowTexts) {
-    let doc: unknown;
-    try {
-      doc = Bun.YAML.parse(text);
-    } catch {
-      continue;
-    }
-    if (!doc || typeof doc !== "object") continue;
-    const wf = doc as { on?: unknown; jobs?: unknown };
-    if (!triggersOnEveryPr(wf.on, defaultBranch) || !wf.jobs || typeof wf.jobs !== "object")
-      continue;
-    for (const [id, job] of Object.entries(wf.jobs)) {
-      const ctx = jobContext(id, job);
-      if (ctx) out.add(ctx);
-    }
-  }
-  return [...out].sort();
+  const wfs = parseWorkflows(workflowTexts.map((text) => ({ file: "", text })));
+  const unsafe = skippableContexts(wfs);
+  const contexts = wfs
+    .filter((w) => triggersOnEveryPr(w.on, defaultBranch))
+    .flatMap((w) => w.jobs.flatMap((j) => j.context ?? []))
+    .filter((c) => !unsafe.has(c));
+  return [...new Set(contexts)].sort();
 }
 
 const METHODS: MergeMethod[] = ["merge", "squash", "rebase"];
@@ -180,15 +172,22 @@ function mergeMethodsCheck(s: RepoForgeSettings, mergeMethod: MergeMethod): Chec
     : { id: "merge_methods", state: "hint", current, target, reason: "no_admin" };
 }
 
-function requiredChecksCheck(s: RepoForgeSettings, derived: string[]): Check {
+function requiredChecksCheck(
+  s: RepoForgeSettings,
+  derived: string[],
+  wfs: ParsedWorkflow[],
+): Check {
   if (s.planLimited)
     return { id: "required_checks", state: "hint", current: [], target: derived, reason: "plan" };
   const current = s.requiredChecks;
   if (current === null)
     return { id: "required_checks", state: "unknown", current, target: derived };
   if (current.length) return { id: "required_checks", state: "ok", current, target: current };
-  if (!derived.length)
-    return { id: "required_checks", state: "hint", current, target: derived, reason: "no_ci" };
+  if (!derived.length) {
+    const onPrs = wfs.some((w) => w.triggers.some((t) => PR_EVENTS.has(t)));
+    const reason = onPrs ? "no_stable_job" : "no_ci";
+    return { id: "required_checks", state: "hint", current, target: derived, reason };
+  }
   return s.canAdminister
     ? { id: "required_checks", state: "fix", current, target: derived }
     : { id: "required_checks", state: "hint", current, target: derived, reason: "no_admin" };
@@ -227,6 +226,8 @@ interface ParsedWorkflow {
   file: string;
   /** `name:`, else the file path (what GitHub shows). */
   name: string;
+  /** Raw `on:` value. */
+  on: unknown;
   triggers: string[];
   /** Secrets in the workflow-level `env:` — exposed to every job. */
   envSecrets: string[];
@@ -292,7 +293,7 @@ function parseJob(id: string, job: unknown, jobs: Record<string, unknown>): Pars
   };
 }
 
-function triggerNames(on: unknown): string[] {
+export function triggerNames(on: unknown): string[] {
   if (typeof on === "string") return [on];
   if (Array.isArray(on)) return on.filter((e): e is string => typeof e === "string");
   return on && typeof on === "object" ? Object.keys(on) : [];
@@ -312,6 +313,7 @@ function parseWorkflow(w: WorkflowFile): ParsedWorkflow | null {
   return {
     file: w.file,
     name: typeof d.name === "string" ? d.name : `.github/workflows/${w.file}`,
+    on: d.on,
     triggers: triggerNames(d.on),
     envSecrets: secretRefs(d.env),
     secrets: [...secretRefs(doc), ...parsed.flatMap((j) => j.secrets)],
@@ -322,6 +324,12 @@ function parseWorkflow(w: WorkflowFile): ParsedWorkflow | null {
 /** Parse workflow files; unparseable ones are skipped. */
 function parseWorkflows(files: WorkflowFile[]): ParsedWorkflow[] {
   return files.flatMap((f) => parseWorkflow(f) ?? []);
+}
+
+/** Contexts a skippable job reports in any of the workflows — also when another file has an
+ *  always-running job of the same name, since the two can't be told apart by context. */
+function skippableContexts(wfs: ParsedWorkflow[]): Set<string> {
+  return new Set(wfs.flatMap((w) => w.jobs.flatMap((j) => (j.skippable && j.context) || [])));
 }
 
 /** A list check: ok with no offenders, else a hint naming them (sorted). */
@@ -380,12 +388,10 @@ function requiredCheckUnconditional(s: RepoForgeSettings, wfs: ParsedWorkflow[])
   const id = "required_check_unconditional";
   const gate = rulesGate(id, s, s.requiredChecks, []);
   if (gate) return gate;
-  const skippableCtx = new Set(
-    wfs.flatMap((w) => w.jobs.filter((j) => j.skippable && j.context).map((j) => j.context!)),
-  );
+  const unsafe = skippableContexts(wfs);
   return listCheck(
     id,
-    s.requiredChecks!.filter((c) => skippableCtx.has(c)),
+    s.requiredChecks!.filter((c) => unsafe.has(c)),
   );
 }
 
@@ -470,7 +476,7 @@ export function forgeChecks(
     mergeMethodsCheck(s, o.mergeMethod),
     autoMergeCheck(s),
     adminCheck("delete_branch_on_merge", s.deleteBranchOnMerge, s.canAdminister),
-    requiredChecksCheck(s, o.derivedChecks),
+    requiredChecksCheck(s, o.derivedChecks, wfs),
     labelCheck(s),
   ];
   const hardening: Check[] = [

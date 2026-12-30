@@ -100,6 +100,7 @@
     review_md: m.readiness_g_review_md_removes,
     secret_read_deny: m.readiness_g_secret_read_deny_removes,
     light_pre_push: m.readiness_g_light_pre_push_removes,
+    pr_supersede: m.readiness_g_pr_supersede_removes,
   };
   const guardrailRemoves = (id: GuardrailId): string => GUARDRAIL_REMOVES[id]();
 
@@ -273,6 +274,9 @@
                 <div class="row-body">
                   <div class="row-title">{guardrailTitle(g.id)}</div>
                   <div class="row-removes">{guardrailRemoves(g.id)}</div>
+                  {#if g.offenders?.length}
+                    <div class="row-evidence">{g.offenders.join(" · ")}</div>
+                  {/if}
                 </div>
               </li>
             {/each}

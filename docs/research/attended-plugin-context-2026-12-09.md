@@ -2,6 +2,9 @@
 
 **Measured:** 2026-12-09, window 2026-11-09 → 2026-12-09 · **Claude Code:** as installed on the host
 
+**Status (2026-12-30):** the experiment below is decided. Superpowers is off by default in attended
+sessions; see [the result](superpowers-off-attended.md).
+
 **Result.** Attended spawns carry the operator's full global plugin set, which drain spawns have
 not carried since #499. On this machine that set adds **≈ 8.5k tokens of resident context per
 turn**. That is ≈ 5% of all attended tokens and ≈ 8–9% of attended cost, a lower bound because

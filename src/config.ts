@@ -1084,6 +1084,10 @@ export const config = {
   // applies to newly spawned/resumed sessions only; also disables mouse capture — coupling lives in
   // the spawn wiring). Persisted + UI-configurable; default off.
   tuiFullscreen: process.env.SHEPHERD_TUI_FULLSCREEN === "1",
+  // Keep the operator's superpowers plugin on in non-drain Claude sessions of repos without a plugin
+  // allowlist (see trimDecision in src/service.ts). Persisted + UI-configurable, no env seed; default
+  // off, docs/research/superpowers-off-attended.md.
+  attendedSuperpowers: false,
   // When true, Up Next quick-start launches with the operator's default coding CLI instead of
   // opening the "Choose coding CLI" picker, even when more than one CLI is ready. Persisted +
   // UI-configurable; default off (preserves today's picker behavior).

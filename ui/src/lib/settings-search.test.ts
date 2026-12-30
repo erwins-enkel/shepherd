@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { decisionModelRows, matchCount, sectionSearchRows } from "./settings-search";
-import { PROMPT_EXPERIMENT_COPY } from "./prompt-experiments";
 
 // `sessionRows()` is a hand-maintained mirror of the Session panel's rows, and nothing structural
 // keeps the two in step: a row added to the panel alone still renders and still highlights, but it
@@ -10,8 +9,7 @@ import { PROMPT_EXPERIMENT_COPY } from "./prompt-experiments";
 // looking perfectly fine on screen — and undercounts the desktop rail badge. That is what these
 // assert.
 
-// The section renders its rows across the panel and its egress block, plus one prompt-experiment
-// row per PROMPT_EXPERIMENT_COPY entry (SettingsPromptExperimentsBlock, a loop over that map).
+// The section renders its rows across the panel and its egress block.
 const PANEL = ["SettingsSessionPanel.svelte", "SettingsEgressBlock.svelte"]
   .map((f) => readFileSync(new URL(`./components/settings/${f}`, import.meta.url), "utf8"))
   .join("\n");
@@ -21,7 +19,7 @@ const sessionRows = (): string[][] => sectionSearchRows({}).session;
 describe("the Session section's searchable rows mirror the panel", () => {
   it("registers exactly as many rows as the panel renders", () => {
     // The first entry of the section's rows is its own tab label, not a row.
-    const registered = sessionRows().length - 1 - Object.keys(PROMPT_EXPERIMENT_COPY).length;
+    const registered = sessionRows().length - 1;
     const rendered = PANEL.match(/<SettingRow\b/g)?.length ?? 0;
     expect(rendered).toBeGreaterThan(0);
     expect(registered).toBe(rendered);

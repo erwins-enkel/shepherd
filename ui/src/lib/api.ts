@@ -142,7 +142,6 @@ import type {
   OperatorAssistantUnavailableReason,
   AgentProvider,
   UpNextQuickStart,
-  PromptExperiment,
   UpNextQuickStarts,
   UpNextSnapshot,
   UpNextItem,
@@ -543,13 +542,6 @@ export const putBlockJudgeMode = (
 export const putUpNextReadiness = (enabled: boolean): Promise<{ upNextReadiness: boolean }> =>
   patchSettings({ upNextReadiness: enabled });
 
-/** Toggle one prompt A/B experiment; answers with the full list. */
-export const putPromptExperiment = (
-  id: string,
-  enabled: boolean,
-): Promise<{ promptExperiments: PromptExperiment[] }> =>
-  patchSettings({ promptExperiments: { id, enabled } });
-
 // Toggle the global reduced-notifications mode (only ready-after-5s + cost alerts when on).
 export const putReducedPushMode = (enabled: boolean): Promise<{ reducedPushMode: boolean }> =>
   patchSettings({ reducedPushMode: enabled });
@@ -557,6 +549,10 @@ export const putReducedPushMode = (enabled: boolean): Promise<{ reducedPushMode:
 // Opt the main session into Claude Code's fullscreen renderer (applies to new/resumed sessions).
 export const putTuiFullscreen = (value: boolean): Promise<{ tuiFullscreen: boolean }> =>
   patchSettings<{ tuiFullscreen: boolean }>({ tuiFullscreen: value });
+
+// Keep superpowers on in Claude sessions drain didn't start (applies to new/resumed sessions).
+export const putAttendedSuperpowers = (value: boolean): Promise<{ attendedSuperpowers: boolean }> =>
+  patchSettings({ attendedSuperpowers: value });
 
 // Toggle whether Up Next quick-start skips the "Choose coding CLI" picker and launches
 // directly with the operator's default coding CLI.

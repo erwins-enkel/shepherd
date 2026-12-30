@@ -79,11 +79,6 @@ import type { StuckReport, StuckSignalRow } from "./stuck-report-core";
 import { addsBlockingStep, type ManualStep } from "./manual-steps";
 import type { SessionArtifact } from "./session-artifacts";
 import type { PromptBlockMeasure } from "./prompt-budget";
-import type {
-  PromptExperimentArm,
-  PromptExperimentId,
-  PromptExperimentPath,
-} from "./prompt-experiments";
 import type { TaskAmendment } from "./task-amendments";
 import { LASTING_MAX_ITEMS, type LastingConstraint } from "./lasting-constraints";
 import type {
@@ -843,7 +838,8 @@ export interface RepoConfig {
   /** Preferred remote for New Task on this Shepherd. */
   defaultTaskInstanceId?: string | null;
   /** #3780: operator plugin ids this repo's non-drain Claude spawns keep; every other installed
-   *  plugin is switched off per spawn. `null`/absent (default) → plugins untouched. */
+   *  plugin is switched off per spawn. `null`/absent (default) → no list: all stay on, except
+   *  superpowers unless `config.attendedSuperpowers` is on. */
   pluginAllowlist?: string[] | null;
   /** #3780: personal (~/.claude/skills) skill names this repo's non-drain Claude spawns keep;
    *  every other personal skill is switched off. `null`/absent (default) → skills untouched. */
@@ -1698,7 +1694,7 @@ function parseStringListJson(raw: string | null | undefined): string[] {
   }
 }
 
-/** An allowlist column (#3780): SQL NULL — or anything unparseable — reads as `null` ("untouched"),
+/** An allowlist column (#3780): SQL NULL — or anything unparseable — reads as `null` ("no list"),
  *  never as `[]`, which would switch every plugin/skill off. */
 function parseNullableStringListJson(raw: string | null | undefined): string[] | null {
   if (raw === null || raw === undefined) return null;
@@ -2803,15 +2799,6 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
       sessionId TEXT PRIMARY KEY, delivery TEXT NOT NULL,
       totalChars INTEGER NOT NULL, totalBytes INTEGER NOT NULL, totalTokens INTEGER NOT NULL,
       blocks TEXT NOT NULL, createdAt INTEGER NOT NULL)`);
-    // Prompt A/B enrollment (src/prompt-experiments.ts): which arm a session's spawn prompt was
-    // assembled under. Written at assembly, before the sessions row exists — so no foreign key, the
-    // session_prompt_budget reasoning above. Outlives the session on purpose: the report joins it
-    // with the archive-time usage snapshot, delivery facts and reviewer spawns, and it is pruned on
-    // their retention window instead.
-    this.db.run(`CREATE TABLE IF NOT EXISTS prompt_experiment_arms (
-      sessionId TEXT NOT NULL, experiment TEXT NOT NULL, arm TEXT NOT NULL,
-      path TEXT NOT NULL, enrolledAt INTEGER NOT NULL,
-      PRIMARY KEY (sessionId, experiment))`);
     this.db.run(`CREATE TABLE IF NOT EXISTS push_subscriptions (
       endpoint TEXT PRIMARY KEY, p256dh TEXT NOT NULL, auth TEXT NOT NULL,
       ua TEXT NOT NULL DEFAULT '', locale TEXT NOT NULL DEFAULT 'en',
@@ -8447,38 +8434,6 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     return buildWrapped(this.db, year, now);
   }
 
-  // ── prompt A/B enrollment (src/prompt-experiments.ts) ───────────────────────
-  /** Record a session's arm. First write wins: a relaunch never re-rolls or re-dates it. */
-  enrollPromptExperiment(r: {
-    sessionId: string;
-    experiment: PromptExperimentId;
-    arm: PromptExperimentArm;
-    path: PromptExperimentPath;
-    enrolledAt: number;
-  }): void {
-    this.db.run(
-      `INSERT OR IGNORE INTO prompt_experiment_arms (sessionId, experiment, arm, path, enrolledAt)
-       VALUES (?,?,?,?,?)`,
-      [r.sessionId, r.experiment, r.arm, r.path, r.enrolledAt],
-    );
-  }
-
-  /** The arm a session was enrolled under, or null when it never was. */
-  getPromptExperimentArm(
-    sessionId: string,
-    experiment: PromptExperimentId,
-  ): PromptExperimentArm | null {
-    const row = this.db
-      .query(`SELECT arm FROM prompt_experiment_arms WHERE sessionId = ? AND experiment = ?`)
-      .get(sessionId, experiment) as { arm: string } | null;
-    return row?.arm === "treatment" || row?.arm === "control" ? row.arm : null;
-  }
-
-  /** Drop enrollments older than `beforeTs` (delivery facts' window — they are read together). */
-  prunePromptExperimentArms(beforeTs: number): void {
-    this.db.run(`DELETE FROM prompt_experiment_arms WHERE enrolledAt < ?`, [beforeTs]);
-  }
-
   // ── judge spend (issue #2369) ────────────────────────────────────────────────
   /** Today's (or any day's) judge spend, or null when nothing was spent that day. */
   getJudgeSpend(day: string): { calls: number; usd: number } | null {
@@ -9561,7 +9516,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("protectedPaths", `protectedPaths TEXT`);
     add("defaultTaskInstanceId", "defaultTaskInstanceId TEXT");
     add("previewOpenMode", `previewOpenMode TEXT NOT NULL DEFAULT 'ask'`);
-    // #3780: plugin / personal-skill allowlists; JSON string array, NULL = untouched.
+    // #3780: plugin / personal-skill allowlists; JSON string array, NULL = no list.
     add("pluginAllowlist", `pluginAllowlist TEXT`);
     add("skillAllowlist", `skillAllowlist TEXT`);
     // #4126: review-feedback steer mode + bot allowlist (JSON string array, NULL = preset).

@@ -9,7 +9,7 @@
   import "./automation-fields.css";
 
   // #3780: per-repo plugin / personal-skill allowlists. `null` = no limit (every installed one
-  // loads); a list = only those load in this repo's Claude and Codex sessions. One list serves
+  // loads, except superpowers unless `attendedSuperpowers` is on); a list = only those load in this repo's Claude and Codex sessions. One list serves
   // every CLI, so each entry carries the CLIs that have it installed.
   let { repoPath }: { repoPath: string } = $props();
 

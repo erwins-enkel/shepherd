@@ -597,6 +597,8 @@ export interface Settings {
   mythosAvailable: boolean;
   /** Opt the main session into Claude Code's fullscreen renderer (research preview). */
   tuiFullscreen: boolean;
+  /** Superpowers stays on in Claude sessions drain didn't start (repos without a plugin allowlist). */
+  attendedSuperpowers: boolean;
   /** Global reduced-notifications mode: when on, only the ready-after-5s push (+ usage/credit alerts) is sent. */
   reducedPushMode: boolean;
   /** Whether the PR-gated doc agent feature is enabled. */
@@ -619,14 +621,6 @@ export interface Settings {
   /** Up Next readiness rerank (#2535): reorders the Recommended sort within each group by a judge
    *  readiness band. Priority and repo groups never move. Inert unless the judge is armed. */
   upNextReadiness: boolean;
-  /** Prompt A/B experiments (src/prompt-experiments.ts): every registered one and whether it's on.
-   *  Turning one on enrolls new Claude sessions from their next fresh spawn. */
-  promptExperiments?: PromptExperiment[];
-}
-
-export interface PromptExperiment {
-  id: string;
-  enabled: boolean;
 }
 
 export interface DirEntry {
@@ -1629,7 +1623,8 @@ export interface RepoConfig {
    *  Drive, Notion …). Default off. Flipping it restarts the repo's live Claude sessions. */
   claudeAiConnectorsEnabled: boolean;
   /** Operator plugin ids this repo's non-drain Claude sessions keep (#3780); every other installed
-   *  plugin is off. `null`/absent = untouched; `[]` = all off. */
+   *  plugin is off. `null`/absent = no list: all stay on, except superpowers unless
+   *  `attendedSuperpowers` is on; `[]` = all off. */
   pluginAllowlist?: string[] | null;
   /** Personal skill names this repo's non-drain Claude sessions keep (#3780); every other personal
    *  skill is off. `null`/absent = untouched; `[]` = all off. */

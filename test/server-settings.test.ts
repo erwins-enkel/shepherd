@@ -1607,37 +1607,32 @@ test("PUT upNextReadiness accepts a boolean, persists, kicks an Up Next refresh;
   }
 });
 
-test("PATCH promptExperiments toggles one experiment, persists it, and GET lists every one", async () => {
+test("PUT attendedSuperpowers accepts a boolean and persists it; GET echoes, default off", async () => {
   const { app, store } = harness();
+  const prev = config.attendedSuperpowers;
   const get = async () =>
-    (await (await app.fetch(new Request("http://x/api/settings"))).json()).promptExperiments;
-  expect(await get()).toEqual([{ id: "superpowers-off-attended", enabled: false }]);
-  for (const enabled of [true, false]) {
-    const res = await put(app, { promptExperiments: { id: "superpowers-off-attended", enabled } });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({
-      promptExperiments: [{ id: "superpowers-off-attended", enabled }],
-    });
-    expect(store.getSetting("promptExperiments")).toBe(
-      JSON.stringify(enabled ? ["superpowers-off-attended"] : []),
-    );
-    expect(await get()).toEqual([{ id: "superpowers-off-attended", enabled }]);
+    (await (await app.fetch(new Request("http://x/api/settings"))).json()).attendedSuperpowers;
+  try {
+    expect(await get()).toBe(false);
+    for (const v of [true, false]) {
+      const res = await put(app, { attendedSuperpowers: v });
+      expect(await res.json()).toEqual({ attendedSuperpowers: v });
+      expect(config.attendedSuperpowers).toBe(v);
+      expect(store.getSetting("attendedSuperpowers")).toBe(v ? "1" : "0");
+      expect(await get()).toBe(v);
+    }
+  } finally {
+    config.attendedSuperpowers = prev;
   }
 });
 
-test("PATCH promptExperiments rejects unknown ids and non-boolean flags", async () => {
+test("PUT attendedSuperpowers rejects non-booleans; the retired promptExperiments is refused", async () => {
   const { app, store } = harness();
-  for (const bad of [
-    null,
-    true,
-    { id: "nope", enabled: true },
-    { id: "superpowers-off-attended", enabled: "true" },
-    { id: "superpowers-off-attended" },
-    { id: "self-review", enabled: true }, // retired
-  ]) {
-    expect((await put(app, { promptExperiments: bad })).status).toBe(400);
-  }
-  expect(store.getSetting("promptExperiments")).toBeNull();
+  for (const bad of ["yes", 1, null])
+    expect((await put(app, { attendedSuperpowers: bad })).status).toBe(400);
+  expect(store.getSetting("attendedSuperpowers")).toBeNull();
+  const retired = { promptExperiments: { id: "superpowers-off-attended", enabled: true } };
+  expect((await put(app, retired)).status).toBe(400);
 });
 
 test("PUT upNextReadiness rejects non-booleans", async () => {

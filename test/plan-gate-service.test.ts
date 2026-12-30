@@ -82,7 +82,6 @@ function harness(over: any = {}) {
     getPlanWindow: () => null,
     listPlanFormClarifications: () => [],
     listActiveTaskAmendments: () => [],
-    getPromptExperimentArm: () => null,
     putPlanGate(g: any, approvalRunId?: string) {
       (store as any).gate = g;
       (store as any).approvalRunId = approvalRunId;

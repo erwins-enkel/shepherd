@@ -461,6 +461,9 @@ components:
           type: boolean
         tuiFullscreen:
           type: boolean
+        attendedSuperpowers:
+          description: "Keep the superpowers plugin on in Claude sessions drain did not start, in repos without a pluginAllowlist. Default false. Applies at the next start or resume."
+          type: boolean
         prReviewCyclesCap:
           type: number
         planReviewCyclesCap:
@@ -8506,15 +8509,10 @@ components:
             type: string
         upNextReadiness:
           type: boolean
-        promptExperiments:
-          description: "Toggle one prompt A/B experiment; it applies from the next fresh spawn, and enrolled sessions keep their arm."
-          type: object
-          additionalProperties: false
-          required: [id, enabled]
-          properties:
-            id: { type: string }
-            enabled: { type: boolean }
         tuiFullscreen:
+          type: boolean
+        attendedSuperpowers:
+          description: "Keep the superpowers plugin on in Claude sessions drain did not start, in repos without a pluginAllowlist. Default false. Applies at the next start or resume."
           type: boolean
         prReviewCyclesCap:
           type: number
@@ -8641,6 +8639,9 @@ components:
         upNextReadiness:
           type: boolean
         tuiFullscreen:
+          type: boolean
+        attendedSuperpowers:
+          description: "Keep the superpowers plugin on in Claude sessions drain did not start, in repos without a pluginAllowlist. Default false. Applies at the next start or resume."
           type: boolean
         prReviewCyclesCap:
           type: number
@@ -9337,7 +9338,7 @@ components:
           items:
             type: string
           description: >-
-            Operator plugin ids (keys of enabledPlugins in ~/.claude/settings.json) this repo's non-drain Claude task sessions keep; every other installed plugin is switched off per spawn. null = untouched (default); [] = every plugin off. Applies at the next spawn or resume.
+            Operator plugin ids (keys of enabledPlugins in ~/.claude/settings.json) this repo's non-drain Claude task sessions keep; every other installed plugin is switched off per spawn. null (default) = no list, so every plugin stays on except superpowers, which needs the attendedSuperpowers setting; [] = every plugin off. Applies at the next spawn or resume.
         skillAllowlist:
           type:
             - array
@@ -9672,7 +9673,7 @@ components:
           items:
             type: string
           description: >-
-            Operator plugin ids (keys of enabledPlugins in ~/.claude/settings.json) this repo's non-drain Claude task sessions keep; every other installed plugin is switched off per spawn. null = untouched (default); [] = every plugin off. Applies at the next spawn or resume.
+            Operator plugin ids (keys of enabledPlugins in ~/.claude/settings.json) this repo's non-drain Claude task sessions keep; every other installed plugin is switched off per spawn. null (default) = no list, so every plugin stays on except superpowers, which needs the attendedSuperpowers setting; [] = every plugin off. Applies at the next spawn or resume.
         skillAllowlist:
           type:
             - array
@@ -11053,7 +11054,7 @@ components:
           description:
             Operator plugin ids (keys of enabledPlugins in ~/.claude/settings.json) this repo's
             non-drain Claude task sessions keep; every other installed plugin is switched off per spawn.
-            null = untouched (default); [] = every plugin off. Applies at the next spawn or resume.
+            null (default) = no list, so every plugin stays on except superpowers, which needs the attendedSuperpowers setting; [] = every plugin off. Applies at the next spawn or resume.
         skillAllowlist:
           type:
             - array

@@ -369,40 +369,29 @@ spawned/resumed sessions only and is also configurable from the Settings panel
 | ---------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SHEPHERD_TUI_FULLSCREEN`    | `0` (off) | Set `1` to opt the main agent session into Claude Code's fullscreen renderer (research preview). Also disables mouse capture so escape sequences don't leak into the web terminal. |
 
-## Prompt experiments (A/B)
+## Superpowers in attended sessions
 
-Opt-in, default-off, no env var: toggle each experiment under **Settings → Session**
-(persisted in the SQLite `settings` table as `promptExperiments`). While one is on,
-every fresh Claude spawn it applies to is enrolled: a hash of the experiment id and session id
-puts it in `control` (today's prompt, byte-identical) or `treatment` (the variant), 50/50. The arm
-is stored in `prompt_experiment_arms` and kept for the session's whole life, across resumes. Codex
-sessions, and sessions spawned before the toggle went on, are never enrolled. Turning an experiment off stops new enrollments only.
+Default: off. If you have the superpowers plugin enabled, Shepherd starts Claude sessions without it,
+unless drain started them (drain has its own trim, `SHEPHERD_TRIM_AUTO_CONTEXT`). That drops the
+plugin's "you must invoke a skill" start prompt and its skills. Plan-gated, autopilot and scheduled
+sessions are included. Codex sessions, the Operator Assistant and the reviewer agents are not.
 
-| Experiment    | Treatment changes |
-| ------------- | ----------------- |
-| `superpowers-off-attended` | Switches the operator's superpowers plugin (its SessionStart "you must invoke a skill" prompt and its skills) off in the spawn's settings overlay. Enrolls only attended Claude spawns where that plugin would load: not drain-trimmed spawns, and not repos whose plugin allowlist already excludes it. Baseline: `docs/research/attended-plugin-context-2026-12-09.md`. |
+- **Turn it back on** under **Settings → Session → Superpowers in attended sessions** (persisted in
+  the SQLite `settings` table as `attendedSuperpowers`; no env var).
+- **Keep it for one repo**: a repo that limits its plugins (see
+  [Plugins and skills](#plugins-and-skills-per-repo)) follows its own list, whatever this setting
+  says. Superpowers stays on there if it is ticked.
+- **When it applies**: at a session's next start or resume.
+- **What it touches**: only the settings Shepherd passes to the session it starts. Your
+  `~/.claude/settings.json` and Claude Code outside Shepherd stay as they are.
 
-A retired experiment's toggle disappears, but its stored arms stay in the database:
+If a `CLAUDE.md` tells agents to use a superpowers skill, they won't find it while this is off.
 
-- `boosters` (lower-case instead of ALL-CAPS emphasis in the agent prompts) was retired in favour of
-  its treatment wording, which is now the only wording. See
-  [the analysis](https://github.com/erwins-enkel/shepherd/blob/main/docs/research/boosters-merged-dip.md).
-- `self-review` (no "self-review the diff before opening the PR" sentence and no "never declare work
-  done before verifying" clause) was retired in favour of its treatment for Claude sessions. Codex
-  sessions were never enrolled and keep both. See
-  [the result](https://github.com/erwins-enkel/shepherd/blob/main/docs/research/self-review-ablation.md).
-
-Compare the arms with `bun run experiment-report <experiment> [--since YYYY-MM-DD] [--md]`.
-It opens the live DB read-only and reports, per arm: task cost-units, post-Go execution
-cost from the transcripts still on disk, reviewer tokens, critic and plan-review runs ending in
-error, critic rounds and verdicts, first CI result, plan-gate rounds, time to PR and merge rate, each with a 95% interval for the
-difference, plus a breakdown by enrollment path (plan-gate, autopilot, attended).
-Enrollments are pruned on the delivery-facts retention window.
-
-To add an experiment: add its id to `PROMPT_EXPERIMENTS` in `src/prompt-experiments.ts`, give
-it UI copy in `ui/src/lib/prompt-experiments.ts` (EN + DE), and enroll and
-branch at the spawn site it changes (`superpowersExperimentTrim()` in `src/service.ts` is the
-example). Later spawns must read the stored arm, never the live toggle.
+The default comes from an A/B test over about 800 sessions that found no benefit from the plugin; see
+[the result](https://github.com/erwins-enkel/shepherd/blob/main/docs/research/superpowers-off-attended.md).
+Two earlier prompt experiments are decided as well:
+[`boosters`](https://github.com/erwins-enkel/shepherd/blob/main/docs/research/boosters-merged-dip.md) and
+[`self-review`](https://github.com/erwins-enkel/shepherd/blob/main/docs/research/self-review-ablation.md).
 
 ## Up Next quick-start
 
@@ -938,7 +927,9 @@ entry in the picker shows which CLI has it installed, and a skill both CLIs have
 - **Personal skills**: tick the skills this repo keeps, from `~/.claude/skills` (Claude) and
   `~/.agents/skills` (Codex). Every other personal skill is switched off.
 - **All** and **None** tick or clear a whole group at once. They show while the group's limit is on.
-- The two lists are independent. Leaving a list's limit off (`null`, the default) changes nothing.
+- The two lists are independent. Leaving a list's limit off (`null`, the default) switches nothing
+  off, except superpowers in Claude sessions
+  ([on or off in Settings](#superpowers-in-attended-sessions)).
   An empty list (`[]`) switches every plugin or personal skill off. Plugins or skills you install
   later stay off in a limited repo until you tick them.
 - The skills bundled with Claude Code and Codex always stay, and so do the repo's own

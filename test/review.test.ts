@@ -244,7 +244,6 @@ function makeDeps(
       // #2225: the operator's standing task amendments. Default none — an un-amended session is
       // the ordinary case and keeps every prompt assertion here byte-identical.
       listActiveTaskAmendments: () => opts.amendments ?? [],
-      getPromptExperimentArm: () => null,
       // #3518: no operator plan edits by default.
       listPlanRevisions: () => opts.planRevisions ?? [],
       getReview: (id: string) => reviews[id] ?? null,

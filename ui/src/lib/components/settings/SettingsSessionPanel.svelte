@@ -13,9 +13,11 @@
     putUsageDowngradePct,
     putUsageDowngradeModel,
     putTuiFullscreen,
+    putAttendedSuperpowers,
     logout,
   } from "#lib/api.js";
   import type { Settings } from "#lib/types.js";
+  import { attendedSuperpowersExplanation } from "#lib/tooltips/explanations.js";
   import { modelOptionLabel } from "#lib/model-guidance.js";
   import { pickerModels } from "#lib/provider-models.js";
   import ModelGuidance from "#lib/components/ModelGuidance.svelte";
@@ -24,7 +26,6 @@
   import SettingToggle from "./SettingToggle.svelte";
   import SettingsEgressBlock from "./SettingsEgressBlock.svelte";
   import SettingsTrustedReposBlock from "./SettingsTrustedReposBlock.svelte";
-  import SettingsPromptExperimentsBlock from "./SettingsPromptExperimentsBlock.svelte";
   import "./settings-controls.css";
   import { toasts } from "#lib/toasts.svelte.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -79,6 +80,8 @@
   let usageDowngradeModelBusy = $state(false);
   let tuiFullscreen = $state(false);
   let tuiFullscreenBusy = $state(false);
+  let attendedSuperpowers = $state(false);
+  let attendedSuperpowersBusy = $state(false);
 
   // Seed once from the parent's single getSettings() payload; server-seed
   // fallbacks keep controls sensible against an older backend.
@@ -112,6 +115,7 @@
       usageDowngradeModel = s.usageDowngradeModel ?? "haiku";
       usageDowngradeModelSaved = usageDowngradeModel;
       tuiFullscreen = s.tuiFullscreen;
+      attendedSuperpowers = s.attendedSuperpowers ?? false;
     });
   });
 
@@ -336,6 +340,22 @@
       });
     } finally {
       tuiFullscreenBusy = false;
+    }
+  }
+
+  async function toggleAttendedSuperpowers() {
+    if (attendedSuperpowersBusy) return;
+    attendedSuperpowersBusy = true;
+    try {
+      const r = await putAttendedSuperpowers(!attendedSuperpowers);
+      attendedSuperpowers = r.attendedSuperpowers;
+    } catch {
+      toasts.info(m.settings_attended_superpowers_save_failed(), {
+        key: "attended-superpowers",
+        alert: true,
+      });
+    } finally {
+      attendedSuperpowersBusy = false;
     }
   }
 </script>
@@ -600,7 +620,23 @@
   {/snippet}
 </SettingRow>
 
-<SettingsPromptExperimentsBlock {payload} {query} />
+<SettingRow
+  title={m.settings_attended_superpowers_label()}
+  description={m.settings_attended_superpowers_hint()}
+  explanation={attendedSuperpowersExplanation()}
+  {query}
+  inlineOnMobile
+  onrowclick={toggleAttendedSuperpowers}
+>
+  {#snippet control()}
+    <SettingToggle
+      checked={attendedSuperpowers}
+      disabled={attendedSuperpowersBusy}
+      label={m.settings_attended_superpowers_label()}
+      onchange={toggleAttendedSuperpowers}
+    />
+  {/snippet}
+</SettingRow>
 
 {#if restartOpen}
   <RestartShepherdDialog onclose={() => (restartOpen = false)} />

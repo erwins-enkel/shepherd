@@ -13,12 +13,6 @@ import { PostgresError, type PostgresService } from "./postgres";
 import { handoffPage, providerHandoffStatus, ProviderHandoffError } from "./provider-handoff";
 import { RepoLeitrechnerService } from "./repo-leitrechner";
 import {
-  isPromptExperimentId,
-  PROMPT_EXPERIMENTS_SETTING,
-  promptExperimentsView,
-  toggleExperiment,
-} from "./prompt-experiments";
-import {
   AgentSecretError,
   type AgentSecretStore,
   MAX_SECRET_VALUE_BYTES,
@@ -13799,6 +13793,7 @@ async function handleSettings({ req, parts, deps }: Ctx): Promise<Response | nul
       mythosAvailable: mythosAvailable(deps),
       // TUI renderer opt-in (research preview); applies to new/resumed sessions.
       tuiFullscreen: config.tuiFullscreen,
+      attendedSuperpowers: config.attendedSuperpowers,
       // doc-agent soak flags (read-only; env-driven; no PUT patch).
       docAgentEnabled: config.docAgentEnabled,
       docAgentAct: config.docAgentAct,
@@ -13813,8 +13808,6 @@ async function handleSettings({ req, parts, deps }: Ctx): Promise<Response | nul
       blockJudgeMode: config.blockJudgeMode,
       // Up Next readiness rerank (#2535). Same inertness rule as above.
       upNextReadiness: config.upNextReadiness,
-      // Prompt A/B experiments (src/prompt-experiments.ts): every registered one + whether it's on.
-      promptExperiments: promptExperimentsView(deps.store.getSetting(PROMPT_EXPERIMENTS_SETTING)),
     });
   }
   if (req.method === "PATCH") return patchSetting(req, deps);
@@ -13903,8 +13896,8 @@ const SETTING_PATCHES: [
   ["judgeDailyUsd", putJudgeDailyUsd],
   ["blockJudgeMode", putBlockJudgeMode],
   ["upNextReadiness", putUpNextReadiness],
-  ["promptExperiments", putPromptExperiment],
   ["tuiFullscreen", putTuiFullscreen],
+  ["attendedSuperpowers", putAttendedSuperpowers],
   ["machinePlatformOrder", putMachinePlatformOrder],
   ["houseStack", putHouseStack],
   ["issueFilter", putIssueFilter],
@@ -14422,26 +14415,6 @@ function putUpNextReadiness(value: unknown, deps: Ctx["deps"]): Response {
   return json({ upNextReadiness: config.upNextReadiness });
 }
 
-/** Toggle ONE prompt experiment (`{id, enabled}`), so two toggles never overwrite each other. Takes
- *  effect at the next fresh spawn; enrolled sessions keep their arm (src/prompt-experiments.ts). */
-function putPromptExperiment(value: unknown, deps: Ctx["deps"]): Response {
-  const v = value as { id?: unknown; enabled?: unknown } | null;
-  if (
-    !v ||
-    typeof v !== "object" ||
-    !isPromptExperimentId(v.id) ||
-    typeof v.enabled !== "boolean"
-  ) {
-    return json(
-      { error: "promptExperiments must be {id: <known experiment>, enabled: boolean}" },
-      400,
-    );
-  }
-  const next = toggleExperiment(deps.store.getSetting(PROMPT_EXPERIMENTS_SETTING), v.id, v.enabled);
-  deps.store.setSetting(PROMPT_EXPERIMENTS_SETTING, next);
-  return json({ promptExperiments: promptExperimentsView(next) });
-}
-
 function putUsageHoldPct(value: unknown, deps: Ctx["deps"]): Response {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return json({ error: "usageHoldPct must be a number" }, 400);
@@ -14508,6 +14481,16 @@ function putTuiFullscreen(value: unknown, deps: Ctx["deps"]): Response {
   config.tuiFullscreen = value; // live: next spawn/resume picks it up (renderer is fixed at process start)
   deps.store.setSetting("tuiFullscreen", value ? "1" : "0"); // persist
   return json({ tuiFullscreen: config.tuiFullscreen });
+}
+
+/** Keep superpowers on in attended Claude sessions; the next spawn/resume picks it up. */
+function putAttendedSuperpowers(value: unknown, deps: Ctx["deps"]): Response {
+  if (typeof value !== "boolean") {
+    return json({ error: "attendedSuperpowers must be a boolean" }, 400);
+  }
+  config.attendedSuperpowers = value;
+  deps.store.setSetting("attendedSuperpowers", value ? "1" : "0");
+  return json({ attendedSuperpowers: config.attendedSuperpowers });
 }
 
 function putRepoRoot(value: unknown, deps: Ctx["deps"]): Response {

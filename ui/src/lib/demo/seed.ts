@@ -1292,6 +1292,7 @@ function buildSettings(): Settings {
     usageDowngradeModel: "auto",
     mythosAvailable: false,
     tuiFullscreen: false,
+    attendedSuperpowers: false,
     reducedPushMode: false,
     docAgentEnabled: false,
     docAgentAct: false,
@@ -1300,7 +1301,6 @@ function buildSettings(): Settings {
     judgeDailyUsd: 1,
     blockJudgeMode: "off",
     upNextReadiness: false,
-    promptExperiments: [{ id: "superpowers-off-attended", enabled: false }],
   };
 }
 

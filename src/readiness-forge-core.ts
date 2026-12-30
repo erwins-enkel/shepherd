@@ -129,17 +129,22 @@ function jobContext(id: string, job: unknown): string | null {
 
 /** Required-check contexts derived from the repo's workflow files: every predictable job of a
  *  workflow that runs on every pull request into `defaultBranch` (path-filtered, branch-excluded
- *  or type-restricted PR triggers are skipped), minus those a skipped job can report: GitHub counts
- *  them as passed, so requiring them protects nothing. Deduped, sorted; unparseable files are
- *  skipped. */
+ *  or type-restricted PR triggers are skipped), minus those `required_check_unconditional` would
+ *  flag if exactly this set were required (see `unsafeContexts`). Deduped, sorted; unparseable
+ *  files are skipped. */
 export function deriveRequiredChecks(workflowTexts: string[], defaultBranch: string): string[] {
   const wfs = parseWorkflows(workflowTexts.map((text) => ({ file: "", text })));
-  const unsafe = skippableContexts(wfs);
-  const contexts = wfs
-    .filter((w) => triggersOnEveryPr(w.on, defaultBranch))
-    .flatMap((w) => w.jobs.flatMap((j) => j.context ?? []))
-    .filter((c) => !unsafe.has(c));
-  return [...new Set(contexts)].sort();
+  let contexts = new Set(
+    wfs
+      .filter((w) => triggersOnEveryPr(w.on, defaultBranch))
+      .flatMap((w) => w.jobs.flatMap((j) => j.context ?? [])),
+  );
+  // Dropping a context can uncover the jobs that need it, so repeat until nothing drops.
+  for (let before = -1; before !== contexts.size;) {
+    before = contexts.size;
+    contexts = contexts.difference(unsafeContexts(wfs, contexts));
+  }
+  return [...contexts].sort();
 }
 
 const METHODS: MergeMethod[] = ["merge", "squash", "rebase"];
@@ -216,6 +221,12 @@ interface ParsedJob {
   context: string | null;
   /** A skipped run reports success: an `if:` that may be false, or a skippable `needs`. */
   skippable: boolean;
+  /** Runs even when a job it needs failed: `if:` is `always()` or `!cancelled()`. */
+  runsAfterFailure: boolean;
+  /** Ids of every job it needs, directly or transitively. */
+  needs: string[];
+  /** How this job's check names start when `context` can't be predicted; else empty. */
+  checkPrefixes: string[];
   /** Secret references in the job body, `inherit` for `secrets: inherit`. */
   secrets: string[];
   /** `environment` name; null when templated, undefined when absent. */
@@ -246,14 +257,21 @@ function secretRefs(v: unknown): string[] {
   return out;
 }
 
-const ALWAYS_RUN = new Set(["always()", "!cancelled()", "true"]);
+/** An `if:` that also runs the job after a failed need. Any `if:` without a status function,
+ *  `true` included, keeps GitHub's implicit `success()`. */
+const RUNS_AFTER_FAILURE = new Set(["always()", "!cancelled()"]);
 
-/** An `if:` that never skips the job. */
+/** An `if:` value without its `${{ }}` wrapper and whitespace. */
+function ifExpr(cond: unknown): string {
+  return String(cond)
+    .replace(/^\s*\$\{\{([\s\S]*)\}\}\s*$/, "$1")
+    .replace(/\s+/g, "");
+}
+
+/** An `if:` that is never false by itself. */
 function isAlwaysRun(cond: unknown): boolean {
-  if (cond === true) return true;
-  if (typeof cond !== "string") return false;
-  const expr = cond.replace(/^\s*\$\{\{([\s\S]*)\}\}\s*$/, "$1").replace(/\s+/g, "");
-  return ALWAYS_RUN.has(expr);
+  const expr = ifExpr(cond);
+  return expr === "true" || RUNS_AFTER_FAILURE.has(expr);
 }
 
 function asList(v: unknown): unknown[] {
@@ -273,6 +291,29 @@ function skippable(id: string, jobs: Record<string, unknown>, seen: Set<string>)
   return asList(j.needs).some((n) => typeof n === "string" && skippable(n, jobs, seen));
 }
 
+/** Every job `id` needs, directly or transitively; ids the workflow doesn't define are left out. */
+function transitiveNeeds(id: string, jobs: Record<string, unknown>): string[] {
+  const seen = new Set<string>();
+  const queue = [id];
+  for (let cur = queue.pop(); cur !== undefined; cur = queue.pop()) {
+    const job = jobs[cur] as { needs?: unknown } | null | undefined;
+    for (const n of asList(job?.needs)) {
+      if (typeof n !== "string" || seen.has(n) || !Object.hasOwn(jobs, n)) continue;
+      seen.add(n);
+      queue.push(n);
+    }
+  }
+  return [...seen];
+}
+
+/** What the check names of a job without a predictable context start with: `name (cell)` for a
+ *  matrix, `name / callee` for a reusable workflow, the literal part of a templated name. */
+function checkPrefixes(id: string, name: unknown): string[] {
+  const label = typeof name === "string" && name.trim() ? name : id;
+  const template = label.indexOf("${{");
+  return template >= 0 ? [label.slice(0, template)] : [`${label} (`, `${label} / `];
+}
+
 function environmentName(v: unknown): string | null | undefined {
   const name = v && typeof v === "object" ? (v as { name?: unknown }).name : v;
   if (typeof name !== "string" || !name.trim()) return undefined;
@@ -283,11 +324,15 @@ function parseJob(id: string, job: unknown, jobs: Record<string, unknown>): Pars
   const j = (job && typeof job === "object" ? job : {}) as Record<string, unknown>;
   const secrets = secretRefs(j);
   if (j.secrets === "inherit") secrets.push("inherit");
+  const context = jobContext(id, job);
   return {
     id,
     names: typeof j.name === "string" ? [id, j.name] : [id],
-    context: jobContext(id, job),
+    context,
     skippable: skippable(id, jobs, new Set()),
+    runsAfterFailure: RUNS_AFTER_FAILURE.has(ifExpr(j.if)),
+    needs: transitiveNeeds(id, jobs),
+    checkPrefixes: context === null ? checkPrefixes(id, j.name) : [],
     secrets,
     environment: environmentName(j.environment),
   };
@@ -330,6 +375,33 @@ function parseWorkflows(files: WorkflowFile[]): ParsedWorkflow[] {
  *  always-running job of the same name, since the two can't be told apart by context. */
 function skippableContexts(wfs: ParsedWorkflow[]): Set<string> {
   return new Set(wfs.flatMap((w) => w.jobs.flatMap((j) => (j.skippable && j.context) || [])));
+}
+
+/** Contexts of PR-workflow jobs that are skipped when a needed job fails, although nothing in
+ *  `required` blocks the merge for that failure. */
+function uncoveredContexts(wfs: ParsedWorkflow[], required: Set<string>): string[] {
+  // Required names no predictable job reports: matrix cells, reusable callees, external checks.
+  const known = new Set(wfs.flatMap((w) => w.jobs.flatMap((j) => j.context ?? [])));
+  const others = [...required.difference(known)];
+  // One matching name counts for the whole matrix or call: its full list isn't in the file.
+  const covered = (j: ParsedJob) =>
+    j.context === null
+      ? others.some((c) => j.checkPrefixes.some((p) => c.startsWith(p)))
+      : required.has(j.context);
+  return wfs
+    .filter((w) => w.triggers.some((t) => PR_EVENTS.has(t)))
+    .flatMap((w) => {
+      const uncovered = new Set(w.jobs.filter((j) => !covered(j)).map((j) => j.id));
+      return w.jobs.flatMap((j) =>
+        !j.runsAfterFailure && j.needs.some((n) => uncovered.has(n)) ? (j.context ?? []) : [],
+      );
+    });
+}
+
+/** Contexts that can pass without their job running, given the `required` ones: GitHub counts a
+ *  skipped job as passed. The suggestion and `required_check_unconditional` share this rule. */
+function unsafeContexts(wfs: ParsedWorkflow[], required: Set<string>): Set<string> {
+  return skippableContexts(wfs).union(new Set(uncoveredContexts(wfs, required)));
 }
 
 /** A list check: ok with no offenders, else a hint naming them (sorted). */
@@ -383,12 +455,13 @@ function requiredCheckApp(s: RepoForgeSettings, wfs: ParsedWorkflow[]): Check {
   );
 }
 
-/** A skipped required job reports success, so the check passes without running. */
+/** A skipped required job reports success, so the check passes without running — by its own `if:`,
+ *  or because a job it needs was skipped or failed without being required itself. */
 function requiredCheckUnconditional(s: RepoForgeSettings, wfs: ParsedWorkflow[]): Check {
   const id = "required_check_unconditional";
   const gate = rulesGate(id, s, s.requiredChecks, []);
   if (gate) return gate;
-  const unsafe = skippableContexts(wfs);
+  const unsafe = unsafeContexts(wfs, new Set(s.requiredChecks!));
   return listCheck(
     id,
     s.requiredChecks!.filter((c) => unsafe.has(c)),

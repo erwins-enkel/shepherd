@@ -72,11 +72,18 @@ interface CheckRun {
   details_url?: string | null;
 }
 
+interface Gate {
+  gate_type?: string;
+  blocking?: boolean;
+  status?: string;
+  state?: string;
+}
+
 interface Mergeability {
   mergeable: boolean;
   behind_by?: number | null;
   conflict_status?: string | null;
-  gates?: Array<{ blocking?: boolean; status?: string }> | null;
+  gates?: Gate[] | null;
   checks?: { availability?: string; runs?: CheckRun[] | null } | null;
 }
 
@@ -107,6 +114,9 @@ class EntireApiError extends Error {
   }
 }
 
+const NO_DRAFTS =
+  "Entire keeps no draft state on this repo: turn on its approvals gate, or turn off draft mode in Shepherd";
+
 const NOT_READY_CODES = new Set([
   "merge_gates_failed",
   "merge_gates_pending",
@@ -125,6 +135,10 @@ function mergeError(err: unknown, prNumber: number, change: ChangeDetail): unkno
   return err;
 }
 
+/** Entire evaluates the findings gate only once a review or a merge attempt asks for it. Until then
+ *  it reads as pending although nothing is wrong, and waiting for it would never end. */
+const isIdleFindingsGate = (g: Gate) => g.gate_type === "findings" && g.state === "not_run";
+
 const isOpen = (c: Change) => c.status === "open" || c.status === "draft";
 
 function stateOf(c: Change): "open" | "merged" | "closed" {
@@ -142,11 +156,13 @@ export function entireMergeState(m: Mergeability | null | undefined): {
   if (m?.conflict_status === "conflicting") return { mergeable: false, mergeStateStatus: "dirty" };
   if (m?.conflict_status !== "clean") return { mergeable: null, mergeStateStatus: "unknown" };
   if (m.mergeable) return { mergeable: true, mergeStateStatus: "clean" };
-  const gated = (m.gates ?? []).some(
+  const held = (m.gates ?? []).filter(
     (g) => g.blocking && (g.status === "failed" || g.status === "pending"),
   );
-  const behind = !gated && (m.behind_by ?? 0) > 0;
-  return { mergeable: true, mergeStateStatus: behind ? "behind" : "blocked" };
+  if (held.some((g) => !isIdleFindingsGate(g)))
+    return { mergeable: true, mergeStateStatus: "blocked" };
+  if ((m.behind_by ?? 0) > 0) return { mergeable: true, mergeStateStatus: "behind" };
+  return { mergeable: true, mergeStateStatus: held.length > 0 ? "clean" : "blocked" };
 }
 
 function runState(run: CheckRun): ChecksState {
@@ -158,12 +174,14 @@ function runState(run: CheckRun): ChecksState {
   return state === "none" ? "pending" : state;
 }
 
-/** The head's CI. `none` only on a complete read that lists no run; an unfinished or failed read
- *  is `pending`, so nothing mistakes it for a repo without CI. */
+/** The head's CI. `none` when Entire has no checks for the repo (`not_applicable`) or a complete read
+ *  lists no run; an unfinished or failed read is `pending`, so nothing mistakes it for a repo
+ *  without CI. */
 export function entireChecks(m: Mergeability | null | undefined): {
   checks: ChecksState;
   jobs: WorkflowJob[];
 } {
+  if (m?.checks?.availability === "not_applicable") return { checks: "none", jobs: [] };
   if (m?.checks?.availability !== "available") return { checks: "pending", jobs: [] };
   const jobs = (m.checks.runs ?? []).map((run) => ({
     name: run.name,
@@ -398,9 +416,16 @@ export class EntireForge implements GitForge {
     if (!change || !isOpen(change))
       throw new Error(`entire: opened a change for ${o.head}, but it is not listed`);
     // Linking a branch Entire already tracks keeps that change's own base and draft state.
-    if (change.base !== o.base || isDraft(change) !== Boolean(o.draft))
+    if (change.base !== o.base || change.ready_for_review === Boolean(o.draft))
       await this.patchChange(change.number, { base: o.base, ready_for_review: !o.draft });
-    return this.prStatusByNumber(change.number);
+    const status = await this.prStatusByNumber(change.number);
+    // Entire ignores a draft request while the approvals gate is off. A change meant to wait must
+    // not stay open for merging, and a service account can't read the gate settings beforehand.
+    if (o.draft && !status.isDraft) {
+      await this.closePr(change.number);
+      throw new Error(NO_DRAFTS);
+    }
+    return status;
   }
 
   /** Create the trail, then link the pushed branch to it. A trail whose link failed is closed. */
@@ -438,8 +463,11 @@ export class EntireForge implements GitForge {
     }
   }
 
-  private async patchChange(prNumber: number, patch: Record<string, unknown>): Promise<void> {
-    await this.repoCall("PATCH", `/changes/${prNumber}`, patch);
+  private patchChange(
+    prNumber: number,
+    patch: Record<string, unknown>,
+  ): Promise<{ trail?: Change } | null> {
+    return this.repoCall("PATCH", `/changes/${prNumber}`, patch);
   }
 
   async closePr(prNumber: number): Promise<void> {
@@ -455,9 +483,14 @@ export class EntireForge implements GitForge {
   }
 
   async convertToDraft(prNumber: number): Promise<void> {
-    await this.patchChange(prNumber, { ready_for_review: false });
+    const result = await this.patchChange(prNumber, { ready_for_review: false });
+    // Without the approvals gate the answer is a 200 that changed nothing.
+    if (result?.trail?.ready_for_review !== false || !isDraft(await this.detail(prNumber)))
+      throw new Error(NO_DRAFTS);
   }
 
+  /** As of API 0.1.0 Entire answers a service account's discussion with a 500, so this throws there;
+   *  the same call works for a person. */
   async comment(prNumber: number, body: string): Promise<void> {
     await this.repoCall("POST", `/changes/${prNumber}/discussions`, { body });
   }
@@ -471,11 +504,19 @@ export class EntireForge implements GitForge {
       const below = await this.findChange(change.base);
       if (below && isOpen(below)) throw new StackedMergeRefusedError(prNumber);
     }
-    let result: { ok?: boolean } | null;
-    try {
-      result = await this.repoCall("POST", `/changes/${prNumber}/merge`, {
+    const attempt = () =>
+      this.repoCall<{ ok?: boolean } | null>("POST", `/changes/${prNumber}/merge`, {
         deleteBranch: o.deleteBranch,
         ...(o.expectedHeadSha ? { expectedHeadSha: o.expectedHeadSha } : {}),
+      });
+    const idleGate = (change.mergeability?.gates ?? []).some(isIdleFindingsGate);
+    let result: { ok?: boolean } | null;
+    try {
+      result = await attempt().catch((err: unknown) => {
+        // The refused attempt is what evaluates an idle findings gate, so the second one counts.
+        if (idleGate && err instanceof EntireApiError && err.code === "merge_gates_pending")
+          return attempt();
+        throw err;
       });
     } catch (err) {
       throw mergeError(err, prNumber, change);
@@ -583,8 +624,15 @@ export class EntireForge implements GitForge {
   }
 }
 
-function isDraft(c: Change): boolean {
-  return isOpen(c) && (c.status === "draft" || !c.ready_for_review);
+/** `ready_for_review` means something only while the approvals gate is on; without it Entire always
+ *  answers false. Unreadable gates count as a draft, which holds the change. */
+function isDraft(c: ChangeDetail): boolean {
+  if (!isOpen(c)) return false;
+  if (c.status === "draft") return true;
+  const gates = c.mergeability?.gates;
+  const tracked =
+    !gates || gates.some((g) => g.gate_type === "approvals" && g.state !== "disabled");
+  return tracked && !c.ready_for_review;
 }
 
 function apiError(method: string, path: string, status: number, text: string): EntireApiError {

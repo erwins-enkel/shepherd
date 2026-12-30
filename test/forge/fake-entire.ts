@@ -62,6 +62,10 @@ export class FakeEntire {
   pageSize = 100;
   /** The Findings gate: a merge is refused while a high finding is open. */
   findingsGate = true;
+  /** The findings gate starts unevaluated; the first merge attempt evaluates it. */
+  idleGate = false;
+  /** Draft state exists only while this gate is on; without it `ready_for_review` is always false. */
+  approvalsGate = true;
   trails = new Map<string, { etag: string; status: string }>();
   exchanges = 0;
   /** `METHOD path-suffix` → a canned reply, checked first; consumed once unless `sticky`. */
@@ -251,8 +255,9 @@ export class FakeEntire {
 
   private changeCall(c: Call, change: FakeChange, rest: string): Reply {
     if (rest === "") {
-      if (c.method === "PATCH") Object.assign(change, c.body);
-      return { body: this.detail(change) };
+      if (c.method !== "PATCH") return { body: this.detail(change) };
+      Object.assign(change, c.body);
+      return { body: { trail: this.detail(change) } };
     }
     if (rest === "/merge") return this.mergeCall(c, change);
     if (rest === "/discussions") return { status: 201, body: {} };
@@ -296,15 +301,38 @@ export class FakeEntire {
   }
 
   private detail(change: FakeChange): FakeChange {
-    if (!this.gated(change)) return change;
-    const gates = [{ gate_key: "findings", blocking: true, status: "failed" }];
-    return { ...change, mergeability: { ...change.mergeability, mergeable: false, gates } };
+    const failed = this.gated(change);
+    const status = failed ? "failed" : this.idleGate ? "pending" : "passed";
+    const state = !failed && this.idleGate ? "not_run" : "evaluated";
+    const gates = [
+      {
+        gate_type: "approvals",
+        blocking: true,
+        status: this.approvalsGate ? "passed" : "skipped",
+        state: this.approvalsGate ? "evaluated" : "disabled",
+      },
+      { gate_type: "findings", blocking: true, status, state },
+    ];
+    const ok = status === "passed";
+    return {
+      ...change,
+      ready_for_review: this.approvalsGate && change.ready_for_review,
+      mergeability: {
+        ...change.mergeability,
+        gates,
+        ...(ok ? {} : { mergeable: false }),
+      },
+    };
   }
 
   private mergeCall(c: Call, change: FakeChange): Reply {
     if (c.body.expectedHeadSha && c.body.expectedHeadSha !== change.head_sha)
       return problem(409, "merge_head_mismatch");
     if (this.gated(change)) return problem(422, "merge_gates_failed");
+    if (this.idleGate) {
+      this.idleGate = false;
+      return problem(422, "merge_gates_pending");
+    }
     change.status = "merged";
     if (c.body.deleteBranch) change.branch = null;
     return { body: { ok: true, mergeCommitSha: "c".repeat(40), branchDeleted: true } };

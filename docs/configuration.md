@@ -126,8 +126,10 @@ until you add an entry. There is no issue list, drain, epic or CI log view for t
 tasks with a prompt.
 
 1. In the Entire project, open **Settings → Service accounts**, create a service account, give it
-   `writer` on just the repos Shepherd should work in, and create a secret. A secret lasts at most
-   365 days; renew it before it expires.
+   `writer` on just the repos Shepherd should work in. Then create its secret with the
+   [Entire CLI](https://docs.entire.com), since the website can't yet:
+   `entire service-account secret create et/<project>/<name>`. It lasts 90 days unless you pass
+   `--expires-in-days` (365 at most); renew it before it expires.
 2. Add the repo's git host to `~/.shepherd/forges.json` (`chmod 600`) and restart Shepherd. The
    host is the one in the clone URL:
 
@@ -149,7 +151,9 @@ tasks with a prompt.
 
 4. In the repo's settings on Entire, switch on the **findings gate** with minimum severity `high`.
    The critic posts a blocking verdict as a `high` finding and resolves it after a clean re-review.
-   Without the gate the finding is only a note, and Entire won't hold a merge for it.
+   Without the gate the finding is only a note, and Entire won't hold a merge for it. For Shepherd's
+   draft mode, also switch on the **approvals gate**: Entire keeps no draft state without it, and
+   Shepherd then refuses to open a draft.
 5. Leave Entire's own auto-merge off, so Shepherd's merge rules decide.
 
 Good to know:
@@ -162,6 +166,9 @@ Good to know:
   no git-only token for service accounts, so keep its access narrow. All repos on one host share
   it, so a session in one repo can reach every other repo you granted that account.
 - A repo without a CI plugin counts as having no checks to wait for.
+- As of API 0.1.0, Entire answers a service account's comments with a server error. So the critic's
+  blocking findings reach the change, but its clean summaries and other comments don't: read those in
+  Shepherd.
 
 ### Forking a repo to contribute upstream
 

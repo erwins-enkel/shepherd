@@ -43,6 +43,7 @@ describe("resolution", () => {
 
 describe("mergeability", () => {
   const failed = [{ blocking: true, status: "failed" }];
+  const idle = { gate_type: "findings", blocking: true, status: "pending", state: "not_run" };
   const rows: Array<[object | null, boolean | null, string]> = [
     [{ conflict_status: "conflicting", mergeable: false }, false, "dirty"],
     [{ conflict_status: "pending", mergeable: false }, null, "unknown"],
@@ -70,6 +71,9 @@ describe("mergeability", () => {
       "behind",
     ],
     [{ conflict_status: "clean", mergeable: false, behind_by: 0 }, true, "blocked"],
+    [{ conflict_status: "clean", mergeable: false, gates: [idle] }, true, "clean"],
+    [{ conflict_status: "clean", mergeable: false, gates: [idle], behind_by: 1 }, true, "behind"],
+    [{ conflict_status: "clean", mergeable: false, gates: [idle, ...failed] }, true, "blocked"],
     [{ conflict_status: "clean", mergeable: true, behind_by: 4 }, true, "clean"],
   ];
   test.each(rows)("%j → %p / %s", (m, mergeable, mergeStateStatus) => {
@@ -87,6 +91,7 @@ describe("checks", () => {
   test("only a complete, empty read means no checks", () => {
     expect(read("available", [])).toBe("none");
     expect(read("available", null)).toBe("none");
+    expect(read("not_applicable", [])).toBe("none");
     for (const a of ["pending", "unavailable", "something"]) expect(read(a, [])).toBe("pending");
     expect(entireChecks(null).checks).toBe("pending");
   });
@@ -196,6 +201,15 @@ describe("openPr", () => {
     });
   });
 
+  test("without the approvals gate nothing is a draft, and asking for one is refused", async () => {
+    const fake = new FakeEntire();
+    fake.approvalsGate = false;
+    await expect(fake.forge().openPr({ ...input, draft: true })).rejects.toThrow("approvals gate");
+    expect(fake.changes[0]!.status).toBe("closed");
+    expect((await fake.forge().openPr(input)).isDraft).toBe(false);
+    await expect(fake.forge().convertToDraft(2)).rejects.toThrow("approvals gate");
+  });
+
   test("returns an open change instead of a second one", async () => {
     const fake = new FakeEntire();
     fake.addChange({ branch: "feat" });
@@ -227,6 +241,15 @@ describe("merge", () => {
     await expect(
       fake.forge().merge(1, { ...opts, expectedHeadSha: "d".repeat(40) }),
     ).rejects.toThrow("merge_head_mismatch");
+    await fake.forge().merge(1, opts);
+    expect(fake.changes[0]!.status).toBe("merged");
+  });
+
+  test("the first attempt evaluates an idle findings gate, the second merges", async () => {
+    const fake = new FakeEntire();
+    fake.addChange();
+    fake.idleGate = true;
+    expect((await fake.forge().prStatusByNumber(1)).mergeStateStatus).toBe("clean");
     await fake.forge().merge(1, opts);
     expect(fake.changes[0]!.status).toBe("merged");
   });

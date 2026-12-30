@@ -75,10 +75,31 @@ function to24h(h: number, ampm?: string): number {
   return pm ? h + 12 : h;
 }
 
-/** Parse a `/usage` reset label ("9:30pm", "Jun 6, 5pm", "Jun 11 at 11pm") to a ms epoch in local time. */
+/** The month/day forms of a reset label, already lower-cased and whitespace-collapsed. */
+function parseDatedReset(s: string, now: number): number | null {
+  const m = s.match(
+    /^([a-z]{3})(\d{1,2})(?:,(\d{4}))?(?:(?:,|at)(0?[1-9]|1[0-2])(?::([0-5]\d))?(am|pm))?$/,
+  );
+  const mon = MONTHS.indexOf(m?.[1] ?? "");
+  if (!m || mon < 0) return null;
+  const d = new Date(now);
+  d.setFullYear(+(m[3] ?? d.getFullYear()), mon, +m[2]!);
+  d.setHours(to24h(+(m[4] ?? 0), m[6]), +(m[5] ?? 0), 0, 0);
+  if (d.getTime() >= now) return d.getTime();
+  if (m[3]) return null;
+  // a month/day already past means next year (Dec scrape, Jan reset)
+  d.setFullYear(d.getFullYear() + 1);
+  return d.getTime();
+}
+
+/**
+ * Parse a `/usage` reset label ("9:30pm", "Jun 6, 5pm", "Jun 11 at 11pm") to a ms epoch in local
+ * time. Claude adds the year when the reset falls in another one ("Jan 2, 2027, 4pm"); such an
+ * explicit date is taken as is, and is null when already past.
+ */
 export function parseResetLabel(label: string, now: number): number | null {
   const s = label.replace(/\s+/g, "").toLowerCase();
-  let m = s.match(/^(0?[1-9]|1[0-2])(?::([0-5]\d))?(am|pm)$/);
+  const m = s.match(/^(0?[1-9]|1[0-2])(?::([0-5]\d))?(am|pm)$/);
   if (m) {
     const d = new Date(now);
     d.setHours(to24h(+m[1]!, m[3]), m[2] ? +m[2] : 0, 0, 0);
@@ -86,34 +107,28 @@ export function parseResetLabel(label: string, now: number): number | null {
     if (d.getTime() < now) d.setDate(d.getDate() + 1);
     return d.getTime();
   }
-  m = s.match(/^([a-z]{3})(\d{1,2})(?:(?:,|at)(0?[1-9]|1[0-2])(?::([0-5]\d))?(am|pm))?$/);
-  if (m) {
-    const mon = MONTHS.indexOf(m[1]!);
-    if (mon < 0) return null;
-    const d = new Date(now);
-    d.setMonth(mon, +m[2]!);
-    d.setHours(m[3] ? to24h(+m[3], m[5]) : 0, m[4] ? +m[4] : 0, 0, 0);
-    // a month/day already past means next year (Dec scrape, Jan reset)
-    if (d.getTime() < now) d.setFullYear(d.getFullYear() + 1);
-    return d.getTime();
-  }
-  return null;
+  return parseDatedReset(s, now);
 }
 
 /**
  * Parse a credits-cycle reset label (month-name + day, e.g. "Jun1" / "Jun 1") to a ms epoch at
  * local midnight. Unlike `parseResetLabel`, a date already past rolls forward ONE MONTH (the
- * credits budget is monthly), not one year — carrying the year on a Dec→Jan wrap.
+ * credits budget is monthly), not one year — carrying the year on a Dec→Jan wrap. A label with an
+ * explicit year ("Jan 1, 2027") is taken as is, and is null when already past.
  */
 export function parseMonthlyReset(label: string, now: number): number | null {
   const m = label
     .replace(/\s+/g, "")
     .toLowerCase()
-    .match(/^([a-z]{3})(\d{1,2})$/);
+    .match(/^([a-z]{3})(\d{1,2})(?:,(\d{4}))?$/);
   if (!m) return null;
   const mon = MONTHS.indexOf(m[1]!);
   if (mon < 0) return null;
   const day = +m[2]!;
+  if (m[3]) {
+    const explicit = new Date(+m[3], mon, day).getTime();
+    return explicit < now ? null : explicit;
+  }
   const d = new Date(now);
   // day-safe: pin to the 1st before setting the month so a short target month can't overflow
   // (e.g. setting month while on day 31 spills "Feb 31" into March), then clamp the labeled day
@@ -258,7 +273,9 @@ export function parseUsageFrame(raw: string, now: number): ScrapedUsage {
   // so a window's pct/reset can only be read from its OWN section — a truncated redraw must
   // not let one window steal the next section's (or the next frame's) values. Per-model gauges
   // are deduped by model slug (Map upsert) so partial redraws don't emit one bar per redraw.
-  const anchors = [...c.matchAll(/Currentsession|Currentweek/gi)];
+  // Case-sensitive: the slash menu, captured too, lists skills described as "… in the current
+  // session", which must not pass for the panel's own `Current session` header.
+  const anchors = [...c.matchAll(/Currentsession|Currentweek/g)];
   const best: ScrapedUsage = {
     session5h: null,
     week: null,

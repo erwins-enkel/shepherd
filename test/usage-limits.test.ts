@@ -62,6 +62,16 @@ test("parseResetLabel: labels always point forward", () => {
   expect(y.getMonth()).toBe(0);
 });
 
+test("parseResetLabel: explicit year (reset falls in the next calendar year)", () => {
+  const dec = new Date(2026, 11, 30, 13, 0, 0, 0).getTime();
+  for (const label of ["Jan 2, 2027, 4pm", "Jan2,2027at4pm"]) {
+    expect(parseResetLabel(label, dec)).toBe(new Date(2027, 0, 2, 16, 0, 0, 0).getTime());
+  }
+  expect(parseResetLabel("Jan2,2027", dec)).toBe(new Date(2027, 0, 2).getTime());
+  // an explicit date is taken as is: a past one is never rolled forward into a fake reset
+  expect(parseResetLabel("Jan2,2026,4pm", dec)).toBeNull();
+});
+
 test("parseUsageFrame extracts both windows from the captured fixture", () => {
   const raw = readFileSync(join(import.meta.dir, "fixtures", "usage-frame.txt"), "utf8");
   const p = parseUsageFrame(raw, NOW);
@@ -236,6 +246,12 @@ test("parseMonthlyReset rolls a past day forward ONE MONTH, not one year", () =>
   expect(jul1.getMonth()).toBe(6); // July
   expect(jul1.getDate()).toBe(1);
   expect(jul1.getHours()).toBe(0); // midnight local
+});
+
+test("parseMonthlyReset accepts an explicit year and rejects a past one", () => {
+  const dec = new Date(2026, 11, 30, 13, 0, 0, 0).getTime();
+  expect(parseMonthlyReset("Jan 1, 2027", dec)).toBe(new Date(2027, 0, 1).getTime());
+  expect(parseMonthlyReset("Jan1,2026", dec)).toBeNull();
 });
 
 test("parseMonthlyReset keeps a future day this month", () => {
@@ -1023,6 +1039,40 @@ test("the real Ultra render (no session section) retires the 5h window and compl
   expect(l.refresh?.failed).toBe(false);
   expect(l.perModelWeek.map((w) => [w.model, w.pct])).toEqual([["fable", 5]]);
   expect(l.credits).toBeNull();
+});
+
+// Transcribed from a live Ultra capture (Claude Code 2.1.358): the slash menu precedes the panel and
+// carries "current session" in a skill description; the reset label carries a year.
+const ULTRA_YEAR_FRAME = [
+  "/executing-plans Use when executing an implementation plan in the current session",
+  "Current week (all models) · 2x",
+  "████████████████████████▌██┃████████████ 80% used",
+  "Resets Jan 2, 2027, 4pm (Europe/Berlin) · day 4 of 7",
+  "Up to 2x usage until Jan 3, 4pm PT · Terms apply: clau.de/2x-terms",
+  "",
+  "Current week (Fable)",
+  "┃ 0% used",
+  "Resets Jan 2, 2027, 4pm (Europe/Berlin)",
+  "",
+  "What's contributing to your usage?",
+].join("\n");
+
+test("an Ultra render with a year label and session-like menu text completes", async () => {
+  const dec = new Date(2026, 11, 30, 13, 0, 0, 0).getTime();
+  const resetAt = new Date(2027, 0, 2, 16, 0, 0, 0).getTime();
+  const svc = new UsageLimitsService(
+    fakeIndex(100),
+    new MemCaps(),
+    new StubProbe(ULTRA_YEAR_FRAME),
+    new MemCredits(),
+    new MemModelWeek(),
+  );
+  await svc.calibrate(dec);
+  const l = svc.limits(dec);
+  expect(l.observed?.week).toEqual({ pct: 80, resetAt, scrapedAt: dec });
+  expect(l.observed?.session5hAbsent).toBe(true);
+  expect(l.refresh?.failed).toBe(false);
+  expect(l.perModelWeek.map((w) => [w.model, w.pct, w.resetAt])).toEqual([["fable", 0, resetAt]]);
 });
 
 test("a session header without a pct is a partial redraw, not a missing 5h window", async () => {

@@ -514,7 +514,7 @@ export class RepoConfigStore {
   egressIncludeStandard = $state<Record<string, EgressIncludeStandard>>({}); // standard hosts on/off (default "inherit")
   egressStandard = $state<Record<string, { defaultOn: boolean; hosts: string[] }>>({}); // global standard hosts + default (server-derived)
   claudeAiConnectors = $state<Record<string, boolean>>({}); // claude.ai account connectors for this repo's Claude sessions (default off)
-  pluginAllowlist = $state<Record<string, string[] | null>>({}); // plugins this repo's spawns keep (null = all, #3780)
+  pluginAllowlist = $state<Record<string, string[] | null>>({}); // plugins this repo's spawns keep (null = no list, #3780)
   skillAllowlist = $state<Record<string, string[] | null>>({}); // personal skills this repo's spawns keep (null = all, #3780)
   hidden = $state<Record<string, boolean>>({}); // hidden from the Backlog repos panel (optimistic overlay over payload; default off)
   pinned = $state<Record<string, boolean>>({}); // pinned to the top of the Backlog repos panel (optimistic overlay over payload; default off)

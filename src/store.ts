@@ -838,7 +838,8 @@ export interface RepoConfig {
   /** Preferred remote for New Task on this Shepherd. */
   defaultTaskInstanceId?: string | null;
   /** #3780: operator plugin ids this repo's non-drain Claude spawns keep; every other installed
-   *  plugin is switched off per spawn. `null`/absent (default) → plugins untouched. */
+   *  plugin is switched off per spawn. `null`/absent (default) → no list: all stay on, except
+   *  superpowers unless `config.attendedSuperpowers` is on. */
   pluginAllowlist?: string[] | null;
   /** #3780: personal (~/.claude/skills) skill names this repo's non-drain Claude spawns keep;
    *  every other personal skill is switched off. `null`/absent (default) → skills untouched. */
@@ -1693,7 +1694,7 @@ function parseStringListJson(raw: string | null | undefined): string[] {
   }
 }
 
-/** An allowlist column (#3780): SQL NULL — or anything unparseable — reads as `null` ("untouched"),
+/** An allowlist column (#3780): SQL NULL — or anything unparseable — reads as `null` ("no list"),
  *  never as `[]`, which would switch every plugin/skill off. */
 function parseNullableStringListJson(raw: string | null | undefined): string[] | null {
   if (raw === null || raw === undefined) return null;
@@ -9515,7 +9516,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("protectedPaths", `protectedPaths TEXT`);
     add("defaultTaskInstanceId", "defaultTaskInstanceId TEXT");
     add("previewOpenMode", `previewOpenMode TEXT NOT NULL DEFAULT 'ask'`);
-    // #3780: plugin / personal-skill allowlists; JSON string array, NULL = untouched.
+    // #3780: plugin / personal-skill allowlists; JSON string array, NULL = no list.
     add("pluginAllowlist", `pluginAllowlist TEXT`);
     add("skillAllowlist", `skillAllowlist TEXT`);
     // #4126: review-feedback steer mode + bot allowlist (JSON string array, NULL = preset).

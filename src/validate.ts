@@ -1319,7 +1319,7 @@ export function validateBrowserAllowedHosts(value: unknown): Field<string[]> {
 
 /**
  * pluginAllowlist / skillAllowlist (#3780) — the plugin ids / personal skill names a repo's spawns
- * keep. `null` → no allowlist (untouched); otherwise an array of non-empty strings, trimmed and
+ * keep. `null` → no allowlist; otherwise an array of non-empty strings, trimmed and
  * deduped, bounded so a bad client cannot bloat every spawn's `--settings` overlay.
  */
 export function validateNameAllowlist(name: string, value: unknown): Field<string[] | null> {

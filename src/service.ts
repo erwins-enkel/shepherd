@@ -1279,8 +1279,9 @@ export interface SpawnTrimOverlay {
   disableBundledSkills?: boolean;
 }
 
-/** A repo's plugin / personal-skill allowlists (#3780): `null` leaves that catalog untouched, a
- *  list keeps only its entries (see trimDecision; Codex spawns: codexAllowlistArgs). */
+/** A repo's plugin / personal-skill allowlists (#3780): a list keeps only its entries, `null`
+ *  is no list. Without a plugin list, attended Claude spawns still drop superpowers by default
+ *  (see trimDecision; Codex spawns: codexAllowlistArgs). */
 interface TrimAllowlists {
   plugins: string[] | null;
   skills: string[] | null;

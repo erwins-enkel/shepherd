@@ -11887,7 +11887,7 @@ components:
           nullable: true
           items:
             type: string
-          description: Operator plugin ids (keys of enabledPlugins in ~/.claude/settings.json) this repo's non-drain Claude task sessions keep; every other installed plugin is switched off per spawn. null = untouched (default); [] = every plugin off. Applies at the next spawn or resume.
+          description: Operator plugin ids (keys of enabledPlugins in ~/.claude/settings.json) this repo's non-drain Claude task sessions keep; every other installed plugin is switched off per spawn. null (default) = no list, so every plugin stays on except superpowers, which needs the attendedSuperpowers setting; [] = every plugin off. Applies at the next spawn or resume.
         skillAllowlist:
           type: array
           nullable: true
@@ -12217,7 +12217,7 @@ components:
           nullable: true
           items:
             type: string
-          description: Operator plugin ids (keys of enabledPlugins in ~/.claude/settings.json) this repo's non-drain Claude task sessions keep; every other installed plugin is switched off per spawn. null = untouched (default); [] = every plugin off. Applies at the next spawn or resume.
+          description: Operator plugin ids (keys of enabledPlugins in ~/.claude/settings.json) this repo's non-drain Claude task sessions keep; every other installed plugin is switched off per spawn. null (default) = no list, so every plugin stays on except superpowers, which needs the attendedSuperpowers setting; [] = every plugin off. Applies at the next spawn or resume.
         skillAllowlist:
           type: array
           nullable: true
@@ -13633,7 +13633,7 @@ components:
           nullable: true
           items:
             type: string
-          description: Operator plugin ids (keys of enabledPlugins in ~/.claude/settings.json) this repo's non-drain Claude task sessions keep; every other installed plugin is switched off per spawn. null = untouched (default); [] = every plugin off. Applies at the next spawn or resume.
+          description: Operator plugin ids (keys of enabledPlugins in ~/.claude/settings.json) this repo's non-drain Claude task sessions keep; every other installed plugin is switched off per spawn. null (default) = no list, so every plugin stays on except superpowers, which needs the attendedSuperpowers setting; [] = every plugin off. Applies at the next spawn or resume.
         skillAllowlist:
           type: array
           nullable: true

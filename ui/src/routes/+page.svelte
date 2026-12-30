@@ -722,6 +722,7 @@
         ),
       workingBlocked: store.workingBlocked,
       backgroundBusy: store.backgroundBusy,
+      operatorRequests: store.operatorRequestIds,
       now: nowMs,
     };
   }
@@ -2534,6 +2535,7 @@
       nowMs,
       store.backgroundBusy,
       slotWaiting,
+      store.operatorRequestIds,
     );
     const remote = shownMirrored(herdScopedRemoteSessions, lens, inReview, nowMs, slotWaiting);
     return originCounts([...byMachine(local, machineFilter), ...byMachine(remote, machineFilter)]);
@@ -2637,6 +2639,7 @@
       mirrored,
       herdRepoLayout ? collapsedRepoKeys : null,
       slotWaiting,
+      store.operatorRequestIds,
     );
   }
 
@@ -4441,6 +4444,7 @@
         onoriginfilter={(o) => (originFilter = o)}
         workingBlocked={store.workingBlocked}
         backgroundBusy={store.backgroundBusy}
+        operatorRequests={store.operatorRequestIds}
         diagnostics={store.diagnostics}
         diagnosticsOverall={store.diagnosticsOverall}
         ondiagnose={openDiagnose}
@@ -4575,6 +4579,7 @@
             bind:machineFilter
             workingBlocked={store.workingBlocked}
             backgroundBusy={store.backgroundBusy}
+            operatorRequests={store.operatorRequestIds}
             liveness={store.claudeAlive}
             blocks={store.blocks}
             holds={store.holds}
@@ -4825,6 +4830,7 @@
               bind:machineFilter
               workingBlocked={store.workingBlocked}
               backgroundBusy={store.backgroundBusy}
+              operatorRequests={store.operatorRequestIds}
               liveness={store.claudeAlive}
               blocks={store.blocks}
               holds={store.holds}

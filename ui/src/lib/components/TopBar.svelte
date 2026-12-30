@@ -104,6 +104,7 @@
     onoriginfilter,
     workingBlocked = {},
     backgroundBusy = {},
+    operatorRequests = new Set(),
     diagnostics = null,
     diagnosticsOverall = "ok",
     ondiagnose,
@@ -179,6 +180,8 @@
     // background-busy display flags (store map) — a resting session still running a
     // background shell tallies as working
     backgroundBusy?: Record<string, boolean>;
+    // sessions with an open operator request (store.operatorRequestIds) — tally as blocked
+    operatorRequests?: ReadonlySet<string>;
     /** Full diagnostics snapshot; capacity failover needs per-CLI readiness, not just worst-of. */
     diagnostics?: DiagnosticsSnapshot | null;
     /** Worst-of diagnostics state; hidden when "ok". */
@@ -257,6 +260,7 @@
         ),
       workingBlocked,
       backgroundBusy,
+      operatorRequests,
       now: nowMs,
     }),
   );

@@ -1,7 +1,8 @@
 // DRIFT: keep in sync with src/ready-stage.ts (isReadyForNotify ≙ shownSessions "ready";
 // stageOf/terminalStage; both display flags — workingBlocked + backgroundBusy — fold in via
 // displayStatus). Intentional delta: the server also excludes `merged` from notify. Second delta:
-// the "ready" lens always lists a clean terminal, which the server never notifies about.
+// the "ready" lens always lists a clean terminal, which the server never notifies about. Third
+// delta: the "ready" lens lists a session with an open operator request; the server does not notify.
 import type { Session, GitState } from "#lib/types.js";
 import { displayStatus } from "#lib/display-status.js";
 import { checksCleared } from "#lib/checks-cleared.js";
@@ -102,7 +103,9 @@ const NOT_YOUR_TURN: ReadonlySet<Stage> = new Set([
  *  NOT awaiting the operator), and so is a background-busy one (resting but its claude still
  *  runs a non-server background shell, e.g. a `git push` in its pre-push gates). A session in
  *  `slotWaiting` (queued or offered a heavy-check slot, see `slotWaitingIds`) is dropped too:
- *  Shepherd steers it when its turn comes. `git`/`now` drive the stage check for the not-your-turn
+ *  Shepherd steers it when its turn comes. A session in `operatorRequests` (its agent waits on
+ *  the operator's answer, see store.operatorRequestIds) is kept over all of that unless shelved.
+ *  `git`/`now` drive the stage check for the not-your-turn
  *  exclusion; both default empty/now so legacy 4-arg callers keep today's behavior (no git
  *  → no CI checks, no handoff, `mergingSince: null` → no session resolves to an excluded
  *  stage). */
@@ -115,11 +118,13 @@ export function shownSessions(
   now: number = Date.now(),
   backgroundBusy: Record<string, boolean> = {},
   slotWaiting: ReadonlySet<string> = new Set(),
+  operatorRequests: ReadonlySet<string> = new Set(),
 ): Session[] {
   if (filter === "ready")
     return sessions.filter(
       (s) =>
         s.terminal === true ||
+        (operatorRequests.has(s.id) && !s.shelved) ||
         (displayStatus(s, workingBlocked, backgroundBusy) !== "running" &&
           !inReview(s.id) &&
           !slotWaiting.has(s.id) &&

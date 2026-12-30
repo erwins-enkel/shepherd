@@ -191,6 +191,7 @@ function baseProps(): Props {
       isReworkRunning: () => false,
       workingBlocked: {},
       backgroundBusy: {},
+      operatorRequests: new Set(),
       now: 0,
       verdicts: {},
       epics: {},

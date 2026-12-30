@@ -117,6 +117,11 @@ export function dropKey<T>(rec: Record<string, T>, id: string): Record<string, T
   return Object.fromEntries(Object.entries(rec).filter(([k]) => k !== id)) as Record<string, T>;
 }
 
+/** Every key of the given records, as one set. */
+export function keySet(...recs: Record<string, unknown>[]): ReadonlySet<string> {
+  return new Set(recs.flatMap((rec) => Object.keys(rec)));
+}
+
 /** Strip prototype-polluting own keys from a payload before an `Object.assign`.
  *
  *  Needed because `Object.assign` uses `[[Set]]`: an own `__proto__` key — which `JSON.parse`

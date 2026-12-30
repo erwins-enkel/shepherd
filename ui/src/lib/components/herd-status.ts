@@ -14,15 +14,17 @@ export const HERD_STATUS_ORDER = [
   "merge",
 ] as const satisfies readonly HerdStatus[];
 
-/** What classifying a session needs beyond the session itself. `git`, `workingBlocked` and
- *  `backgroundBusy` are this Shepherd's store maps; a mirrored session (#3055) reads its own
- *  `s.git` and no display flags instead. */
+/** What classifying a session needs beyond the session itself. `git`, `workingBlocked`,
+ *  `backgroundBusy` and `operatorRequests` are this Shepherd's store maps; a mirrored session
+ *  (#3055) reads its own `s.git` and no display flags or requests instead. */
 export type HerdStatusCtx = {
   git: Record<string, GitState>;
   isReviewing: (id: string) => boolean;
   isReworkRunning: (session: Session) => boolean;
   workingBlocked: Record<string, boolean>;
   backgroundBusy: Record<string, boolean>;
+  /** Sessions whose agent waits on an operator request (store.operatorRequestIds). */
+  operatorRequests: ReadonlySet<string>;
   now: number;
 };
 
@@ -30,7 +32,7 @@ const NO_FLAGS: Record<string, boolean> = {};
 
 /** The session's global status, or null when no tally counts it:
  *  - running: display status running (a shelved session too — it is still working)
- *  - blocked: display status blocked
+ *  - blocked: display status blocked, an open operator request included
  *  - merge: resting (idle, or herdr's finished-turn `done`) on a green PR waiting for the
  *    operator's merge (stage awaitingMerge / ready)
  *  - idle: display status idle and not Merge
@@ -40,7 +42,7 @@ export function herdStatusOf(s: Session, ctx: HerdStatusCtx): HerdStatus | null 
   const mirrored = s.host != null;
   const status = mirrored
     ? displayStatus(s, NO_FLAGS, NO_FLAGS)
-    : displayStatus(s, ctx.workingBlocked, ctx.backgroundBusy);
+    : displayStatus(s, ctx.workingBlocked, ctx.backgroundBusy, ctx.operatorRequests);
   if (status === "running") return "running";
   if (s.shelved) return null;
   if (status === "blocked") return "blocked";

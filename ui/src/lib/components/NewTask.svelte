@@ -2814,7 +2814,6 @@
                 {/if}
               </span>
             </div>
-            {@render startWhenRow()}
           {/if}
 
           <!-- Notices column: the ONLY scrollable region on mobile (see the mobile
@@ -3452,7 +3451,7 @@
         </div>
       {/if}
 
-      <!-- Footer: readiness line + always-visible CTA. -->
+      <!-- Footer: readiness line, when to start (desktop) + always-visible CTA. -->
       <div class="cfoot">
         {#if held}
           <!-- The reveal owns the status slot while it is up; the upload line
@@ -3525,9 +3524,12 @@
               {/if}
             {/if}
           </span>
-          {#if !coarse.current}
+          {#if !coarse.current && !showDualCta && !followsTask}
             <span class="keymap-idle">{m.keymap_footer_idle({ mod: modLabel(isMac) })}</span>
           {/if}
+        {/if}
+        {#if !mobile}
+          {@render startWhenField(true)}
         {/if}
         {#if hasOutstandingUploads}
           <button class="run" type="button" disabled>
@@ -3642,7 +3644,7 @@
               placeholder={m.newtask_branch_placeholder()}
             />
           {/if}
-          {@render startWhenRow()}
+          {@render startWhenField(false)}
           {#if runOnShown}
             <span class="field-label">{m.newtask_runon_label()}</span>
             {@render runOnSelect("ctx-branch-select")}
@@ -3702,12 +3704,13 @@
   />
 {/if}
 
-{#snippet startWhenRow()}
+{#snippet startWhenField(footer: boolean)}
   {#if startWhenShown}
     <StartWhenField
       when={startWhen}
       afterId={predecessor}
       tasks={predecessors}
+      {footer}
       onwhen={(w) => (startWhen = w)}
       onafter={(id) => (afterId = id)}
     />
@@ -4034,11 +4037,24 @@
 
   /* The one line of chrome the feature costs at rest. */
   .keymap-idle {
+    /* First to go when the footer runs out of room, and whole: too narrow for its text, that text
+       wraps below the ::before spacer, out of the one visible line. */
+    display: flex;
+    flex-wrap: wrap;
+    flex: 0 1e9 auto;
+    min-width: 0;
+    height: 1lh;
+    overflow: hidden;
     margin-left: 14px;
     font-size: var(--fs-micro);
     letter-spacing: 0.06em;
     color: var(--color-faint);
     white-space: nowrap;
+  }
+  .keymap-idle::before {
+    content: "";
+    width: 1px;
+    height: 1lh;
   }
   .keymap-held {
     font-size: var(--fs-meta);
@@ -4728,6 +4744,22 @@
   .run-dual .run {
     margin-left: 0;
     flex-shrink: 1;
+  }
+  /* "When" sits right before the button it changes. Short of room, the readiness line gives way
+     first, then a long repo name in the button. */
+  .cfoot > :global(.start-when) {
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+  .cfoot > :global(.start-when + .run),
+  .cfoot > :global(.start-when + .run-dual) {
+    flex-shrink: 1;
+    min-width: 0;
+    margin-left: 0;
+  }
+  .cfoot:has(> :global(.start-when)) > .readiness {
+    /* Orders of magnitude apart, so the next in line loses not even a pixel before its turn. */
+    flex-shrink: 1e5;
   }
   .run-anyway {
     border-color: var(--color-line-bright);

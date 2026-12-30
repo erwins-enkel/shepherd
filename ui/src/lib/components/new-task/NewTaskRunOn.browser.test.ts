@@ -793,6 +793,67 @@ describe("New Task start time", () => {
     expect(send.mock.calls[0]?.[0].queue).toBeUndefined();
   });
 
+  const footer = () => document.querySelector<HTMLElement>(".cfoot")!;
+  const expectFooterFits = () => {
+    expect(footer().scrollWidth).toBeLessThanOrEqual(footer().clientWidth);
+    const right = footer().getBoundingClientRect().right;
+    for (const el of footer().querySelectorAll("button, select"))
+      expect(el.getBoundingClientRect().right).toBeLessThanOrEqual(right);
+  };
+
+  it("sits in the footer, right before the submit button it changes", async () => {
+    await page.viewport(1280, 900);
+    open();
+    await expect.poll(() => when()).not.toBeNull();
+    expect(document.querySelector(".left .start-when")).toBeNull();
+    expect(footer().contains(when())).toBe(true);
+    const run = footer().querySelector("button.run")!;
+    expect(when()!.closest(".start-when")!.nextElementSibling).toBe(run);
+  });
+
+  it("gives the task picker its own line in a narrow footer", async () => {
+    await page.viewport(769, 900);
+    open({ sessions: [session("mine", { name: "a task with a rather long descriptive name" })] });
+    await expect.poll(() => when()).not.toBeNull();
+    choose(when()!, "after");
+    await expect.poll(() => field(m.newtask_when_task_label())).not.toBeNull();
+    const task = field(m.newtask_when_task_label())!.getBoundingClientRect();
+    expect(task.top).toBeGreaterThanOrEqual(when()!.getBoundingClientRect().bottom);
+    expect(task.width).toBeGreaterThanOrEqual(200);
+    expectFooterFits();
+  });
+
+  it("leaves room for both buttons when a hold is likely", async () => {
+    await page.viewport(769, 900);
+    open({ holdLikely: true });
+    await typePrompt("Build something");
+    await expect.poll(() => footer().querySelector("button.run-hold")).not.toBeNull();
+    for (const run of footer().querySelectorAll(".run-dual .run"))
+      await expect.element(run as HTMLElement).toBeVisible();
+    expect(footer().contains(when())).toBe(true);
+    expectFooterFits();
+  });
+
+  it("does not let a long repo name push the footer wider", async () => {
+    await page.viewport(769, 900);
+    const name = "a".repeat(40);
+    vi.mocked(listRepos).mockResolvedValue({ repos: [{ ...repo, name }], recentWindowDays: 30 });
+    open();
+    await expect.poll(() => footer().querySelector("button.run")?.textContent).toContain(name);
+    expect(footer().contains(when())).toBe(true);
+    expectFooterFits();
+  });
+
+  it("stays in the repo and branch sheet on a phone", async () => {
+    await page.viewport(390, 844);
+    open();
+    await expect.poll(() => document.querySelector(".ctx-chip")).not.toBeNull();
+    expect(when()).toBeNull();
+    document.querySelector<HTMLButtonElement>(".ctx-chip")!.click();
+    await expect.poll(() => when()?.closest(".ctx-sheet") ?? null).not.toBeNull();
+    expect(footer().contains(when())).toBe(false);
+  });
+
   it("is not offered when editing a held task", async () => {
     open({ editHeld: true, initialPrompt: "x" });
     await expect.poll(() => document.querySelector("button.run")).not.toBeNull();

@@ -920,7 +920,9 @@ const NSSWITCH_CONF = "/etc/nsswitch.conf";
 const SYSTEMD_RESOLVE_DIR = "/run/systemd/resolve";
 
 /**
- * Returns ADDITIVE bwrap flags to append AFTER the membrane flags.
+ * Returns ADDITIVE bwrap flags to pass as `MembraneInputs.extraMounts`. Never append them to the
+ * built membrane flags: those end by sealing the root read-only, so bwrap could no longer create
+ * a missing mountpoint such as `/run/systemd/resolve`.
  *
  * - `--unshare-user --uid <host uid> --gid <host gid>` — egress-runner execs bwrap inside
  *   `unshare --map-root-user`, i.e. as uid 0. A nested user namespace maps the agent back to the

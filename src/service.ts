@@ -138,12 +138,6 @@ import {
   type OperatorLanguage,
 } from "./operator-language";
 import { joinPromptBlocks, measurePromptBlocks, type PromptBlock } from "./prompt-budget";
-import {
-  armFor,
-  parseEnabledExperiments,
-  PROMPT_EXPERIMENTS_SETTING,
-  type PromptExperimentPath,
-} from "./prompt-experiments";
 import { readCodexExtensions, skillNameFrom, type CodexExtensions } from "./commands";
 import { buildToolGuardFragment, toolGuardMembranePaths } from "./tool-guard-hook";
 import { isMergeTrainDriver, resolveCheckCommand } from "./stop-gate";
@@ -642,8 +636,8 @@ export interface ServiceDeps {
   /** Plugin ids to disable on trimmed auto spawns; defaults to the memoized read of
    *  ~/.claude/settings.json `enabledPlugins` (installedPluginIds). Inject point for tests. */
   pluginIds?: () => Promise<string[]>;
-  /** Plugin ids switched ON in ~/.claude/settings.json, for the `superpowers-off-attended` prompt
-   *  experiment's eligibility; defaults to readEnabledPluginIds. Inject point for tests. */
+  /** Plugin ids switched ON in ~/.claude/settings.json, from which the attended superpowers default
+   *  (trimDecision) picks; defaults to readEnabledPluginIds. Inject point for tests. */
   enabledPluginIds?: () => Promise<string[]>;
   /** Skill names installed under one `.claude/skills` root — the session repo's, for the trim's
    *  collision guard; defaults to the real readSkillNames. Inject point for tests. */
@@ -802,8 +796,9 @@ export async function readInstalledPluginIds(
 }
 
 /** The plugin ids the operator has switched ON (`enabledPlugins` value `true`) — what the repo
- *  allowlist picker offers (#3780). Unlike readInstalledPluginIds it never needs to tell an error
- *  from an empty config: either way there is nothing to pick, so both yield `[]`. */
+ *  allowlist picker offers (#3780) and the attended superpowers default looks through. Unlike
+ *  readInstalledPluginIds it never needs to tell an error from an empty config: either way there is
+ *  nothing to pick or switch off, so both yield `[]`. */
 export async function readEnabledPluginIds(
   read: (path: string) => Promise<string> = (p) => readFile(p, "utf8"),
 ): Promise<string[]> {
@@ -819,20 +814,10 @@ export async function readEnabledPluginIds(
   }
 }
 
-/** The enabled superpowers plugin ids (`superpowers@<marketplace>`) a spawn's overlay doesn't
- *  already switch off: what the `superpowers-off-attended` prompt experiment's treatment arm
- *  disables. `[]` means the spawn is not eligible: the plugin is off or not installed, or the repo's
- *  plugin allowlist (#3780) already excludes it, so both arms would get the same spawn. */
-export function superpowersPluginIds(enabled: string[], alreadyOff: readonly string[]): string[] {
-  return enabled.filter((id) => id.split("@")[0] === "superpowers" && !alreadyOff.includes(id));
-}
-
-/** The spawn shape a prompt-experiment enrollment is recorded under (the report stratifies by it). */
-function experimentPath(
-  planGateOn: boolean | undefined,
-  autopilotActive: boolean,
-): PromptExperimentPath {
-  return planGateOn === true ? "plan-gate" : autopilotActive ? "autopilot" : "attended";
+/** The superpowers plugin ids (`superpowers@<marketplace>`) among the enabled ones: what an attended
+ *  spawn switches off by default (see trimDecision). */
+export function superpowersPluginIds(enabled: string[]): string[] {
+  return enabled.filter((id) => id.split("@")[0] === "superpowers");
 }
 
 let pluginIdsCache: Promise<string[]> | null = null;
@@ -1371,8 +1356,13 @@ export function codexAllowlistArgs(allow: TrimAllowlists, ext: CodexExtensions):
  * {@link TrimAllowlists}): a set plugin allowlist disables every operator plugin outside it, a set
  * skill allowlist every personal skill outside it — through the same project-skill guard as the
  * drain trim. Bundled skills stay, and there is no trim notice: the operator chose what this repo
- * keeps. Neither set → no overlay keys at all, so the spawn is unchanged. Codex spawns take the
- * same lists, auto included, through {@link codexAllowlistArgs}.
+ * keeps. Codex spawns take the same lists, auto included, through {@link codexAllowlistArgs}.
+ *
+ * With no plugin allowlist, a non-auto spawn switches off the operator's superpowers plugin unless
+ * `config.attendedSuperpowers` is on: an A/B test found no benefit from it
+ * (docs/research/superpowers-off-attended.md). A set allowlist decides alone, so a repo whose list
+ * contains superpowers keeps it. The setting is read per spawn/resume, never stored per session.
+ * Nothing set and no superpowers installed → no overlay keys at all, so the spawn is unchanged.
  */
 async function trimDecision(
   auto: boolean,
@@ -1381,6 +1371,7 @@ async function trimDecision(
   pluginIds: () => Promise<string[]>,
   skillNames: (dir: string) => Promise<string[] | null>,
   userSkills: () => Promise<string[]>,
+  enabledPluginIds: () => Promise<string[]>,
 ): Promise<{ overlayOpts: SpawnTrimOverlay; trimmed: boolean }> {
   if (auto && config.trimAutoContext) {
     return {
@@ -1394,8 +1385,12 @@ async function trimDecision(
   }
   const overlayOpts: SpawnTrimOverlay = {};
   const { plugins, skills } = allow;
-  if (plugins)
+  if (plugins) {
     overlayOpts.disablePlugins = (await pluginIds()).filter((id) => !plugins.includes(id));
+  } else if (!auto && !config.attendedSuperpowers) {
+    const superpowers = superpowersPluginIds(await enabledPluginIds());
+    if (superpowers.length > 0) overlayOpts.disablePlugins = superpowers;
+  }
   if (skills) {
     const names = await disableableSkillNames(worktreePath, skillNames, userSkills);
     overlayOpts.disableSkills = names.filter((name) => !skills.includes(name));
@@ -3896,6 +3891,7 @@ export class SessionService {
       this.deps.pluginIds ?? installedPluginIds,
       this.deps.skillNames ?? ((dir) => readSkillNames(dir)),
       this.deps.userSkills ?? (() => userSkillNames()),
+      this.deps.enabledPluginIds ?? (() => readEnabledPluginIds()),
     );
   }
 
@@ -5755,58 +5751,6 @@ export class SessionService {
     };
   }
 
-  /**
-   * The `superpowers-off-attended` prompt experiment applied to one Claude spawn's trim overlay: the
-   * treatment arm adds the superpowers plugin ids to `disablePlugins`. Control, or no enrollment,
-   * returns the overlay untouched, so the spawn is byte-identical to one without the experiment.
-   *
-   * `enrollPath` set (a fresh create): enroll, but only while the experiment is enabled and the
-   * spawn is eligible ({@link superpowersPluginIds}; never a drain-trimmed spawn, whose overlay has
-   * every plugin off already). `null` (resume, restore): read the stored arm only, so flipping the
-   * toggle never changes a running session's plugins. An instrument, not a gate:
-   * a failure logs and the spawn proceeds with the overlay it would have had.
-   */
-  private async superpowersExperimentTrim(
-    sessionId: string,
-    trim: TrimDecision,
-    enrollPath: PromptExperimentPath | null,
-  ): Promise<SpawnTrimOverlay> {
-    const opts = trim.overlayOpts;
-    if (trim.trimmed) return opts;
-    const experiment = "superpowers-off-attended";
-    try {
-      const { store } = this.deps;
-      const stored = store.getPromptExperimentArm(sessionId, experiment);
-      if (stored === "control") return opts;
-      const enrollAs =
-        stored === null &&
-        parseEnabledExperiments(store.getSetting(PROMPT_EXPERIMENTS_SETTING)).includes(experiment)
-          ? enrollPath
-          : null;
-      if (stored === null && enrollAs === null) return opts;
-      const ids = superpowersPluginIds(
-        await (this.deps.enabledPluginIds ?? readEnabledPluginIds)(),
-        opts.disablePlugins ?? [],
-      );
-      if (ids.length === 0) return opts;
-      if (enrollAs !== null) {
-        const arm = armFor(sessionId, experiment);
-        store.enrollPromptExperiment({
-          sessionId,
-          experiment,
-          arm,
-          path: enrollAs,
-          enrolledAt: Date.now(),
-        });
-        if (arm === "control") return opts;
-      }
-      return { ...opts, disablePlugins: [...(opts.disablePlugins ?? []), ...ids] };
-    } catch (e) {
-      console.warn(`[prompt-experiments] superpowers arm failed: ${String(e)}`);
-      return opts;
-    }
-  }
-
   /** Persist the per-block accounting for one spawn's assembled prompt (issue #1999). Never lets a
    *  measurement failure take down a spawn: this is an instrument, not a gate. */
   private recordPromptBudget(
@@ -5897,20 +5841,13 @@ export class SessionService {
       { autopilotEnabled: input.autopilotEnabled ?? null },
       repoConfig.autopilotEnabled,
     );
-    // A fresh create enrolls; a provider replacement reuses the row and only reads its arm.
-    const fresh = !this.deps.store.get(sessionId);
-    const trimOverlay = await this.superpowersExperimentTrim(
-      sessionId,
-      trim,
-      fresh ? experimentPath(planGateOn, autopilotActive) : null,
-    );
     // #3337: `--settings` / `--mcp-config` as 0600 file paths carrying the ingress key.
     argv.push(
       ...(await this.sessionSpawnFileArgs(
         sessionId,
         baseUrl,
         {
-          ...trimOverlay,
+          ...trim.overlayOpts,
           claudeAiConnectors: repoConfig.claudeAiConnectorsEnabled,
           pauseAtUsageStop:
             !!input.scheduleId &&
@@ -6070,7 +6007,7 @@ export class SessionService {
         s.id,
         baseUrl,
         {
-          ...(await this.superpowersExperimentTrim(s.id, trim, null)),
+          ...trim.overlayOpts,
           claudeAiConnectors: connectors,
           pauseAtUsageStop:
             !!s.usagePause ||

@@ -56,7 +56,6 @@ function world(over: any = {}) {
     getPlanWindow: () => null,
     listPlanFormClarifications: () => [],
     listActiveTaskAmendments: () => [],
-    getPromptExperimentArm: () => null,
     recordReviewerSpawn: (r: any) =>
       state.spawns.push({ ...r, planSnapshot: JSON.stringify(r.planSnapshot), completedAt: null }),
     completeReviewerSpawn: (id: string, _u: unknown, at: number) => {

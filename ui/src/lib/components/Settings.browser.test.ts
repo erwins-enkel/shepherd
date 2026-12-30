@@ -170,6 +170,7 @@ function settings(over: Partial<SettingsPayload> = {}): SettingsPayload {
     usageDowngradeModel: "haiku",
     mythosAvailable: false,
     tuiFullscreen: false,
+    attendedSuperpowers: false,
     reducedPushMode: false,
     docAgentEnabled: false,
     judgeEnabled: false,

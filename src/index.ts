@@ -51,7 +51,6 @@ import {
   SESSION_RETENTION_MS,
   SESSION_RETENTION_KEEP,
   REVIEWER_SPAWN_RETENTION_MS,
-  DELIVERY_FACT_RETENTION_MS,
   USAGE_HISTORY_RETENTION_MS,
   clampCap,
   PR_REVIEW_CYCLES_MIN,
@@ -640,6 +639,9 @@ config.providerFailoverFrom = normalizeAgentProvider(store.getSetting(PROVIDER_F
 // the config default (off). Stored as "1"/"0".
 const savedTuiFs = store.getSetting("tuiFullscreen");
 if (savedTuiFs !== null) config.tuiFullscreen = savedTuiFs === "1";
+const savedAttendedSuperpowers = store.getSetting("attendedSuperpowers");
+if (savedAttendedSuperpowers !== null)
+  config.attendedSuperpowers = savedAttendedSuperpowers === "1";
 // Judge (#2369): a UI-set enable flag and daily ceiling (persisted) override the env seed. The env
 // var seeds a FRESH DB only, matching every other persisted role knob — so flipping the toggle off
 // in Settings stays off across restarts even with SHEPHERD_JUDGE=1 still exported.
@@ -4144,8 +4146,6 @@ const runDailySweep = (opts?: { skipTmpSweep?: boolean }) => {
   // Permanent daily counts, then the prune of the signals, reviewer_spawns and delivery_facts rows
   // they are taken from. A failed rollup skips that prune.
   rollupThenPrune(store, Date.now());
-  // Prompt A/B enrollments are read with the delivery facts, so they share that window.
-  store.prunePromptExperimentArms(Date.now() - DELIVERY_FACT_RETENTION_MS);
   // Maintain-loop diagnosis runs (#2157); same 90-day window. Only COMPLETED rows are eligible —
   // an in-flight row is the boot-adoption set, and dropping one would strand its worktree.
   store.pruneMaintainRuns(Date.now() - REVIEWER_SPAWN_RETENTION_MS);

@@ -3833,3 +3833,25 @@ test("an artifact with a malformed hiddenAt or toolUseIds is dropped (#3877)", (
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a reopen keeps the retired prompt_experiment_arms rows of an upgraded DB", () => {
+  const dir = mkdtempSync(join(tmpdir(), "retired-arms-"));
+  try {
+    const path = join(dir, "shepherd.db");
+    const raw = new Database(path);
+    raw.run(`CREATE TABLE prompt_experiment_arms (
+      sessionId TEXT NOT NULL, experiment TEXT NOT NULL, arm TEXT NOT NULL,
+      path TEXT NOT NULL, enrolledAt INTEGER NOT NULL, PRIMARY KEY (sessionId, experiment))`);
+    raw.run(
+      "INSERT INTO prompt_experiment_arms VALUES ('s1', 'boosters', 'treatment', 'attended', 1)",
+    );
+    raw.close();
+    new SessionStore(path);
+    const reread = new Database(path, { readonly: true });
+    const row = reread.query("SELECT COUNT(*) AS n FROM prompt_experiment_arms").get();
+    reread.close();
+    expect(row).toEqual({ n: 1 });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

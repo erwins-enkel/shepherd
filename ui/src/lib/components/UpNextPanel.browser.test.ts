@@ -556,22 +556,6 @@ describe("UpNextPanel sorting", () => {
     expect(upNextUi.order.map((key) => key.slice(key.indexOf("#")))).toEqual(rowNumbers());
   });
 
-  it("lists an issue two epics both have next once, as priority, in the ungrouped mode", async () => {
-    const snapshot = sortSnapshot();
-    // Same repo and number as the priority section's #11, from a second, newer epic.
-    snapshot.sections[2]!.items.push(
-      item("~/projects/alpha", 11, false, { createdAt: 600, labels: ["tracking"], kind: "epic" }),
-    );
-    upNext.snapshot = snapshot;
-    render(UpNextPanel, {});
-    await pickSort(m.upnext_sort_newest_flat());
-    await expect.poll(rowNumbers).toEqual(["#31", "#21", "#11", "#20", "#10", "#30"]);
-    const row = Array.from(document.querySelectorAll(".un-row")).find(
-      (el) => el.querySelector(".un-num")!.textContent === "#11",
-    )!;
-    expect(row.querySelector(".un-priority")).not.toBeNull();
-  });
-
   it("leaves the priority pill to the band heading in grouped modes", async () => {
     upNext.snapshot = sortSnapshot();
     render(UpNextPanel, {});

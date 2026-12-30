@@ -32,6 +32,7 @@
   import { planStallStatus } from "#lib/plan-status.js";
   import { addressStallStatus } from "#lib/review-status.js";
   import { clock } from "#lib/now.svelte.js";
+  import { elapsed } from "#lib/format.js";
   import { environmentLabel } from "#lib/reviewer-env.js";
   import { showsBottomStrip } from "#lib/bottom-strip.js";
 
@@ -372,6 +373,24 @@
       : [reviewerIdentity, runClock].filter(Boolean).join(" · ") || null,
   );
 
+  // Ticking elapsed time in the preview: proof of life while the reviewer is silent (before its
+  // first tool call, or mid-run). Its own 1 s interval, not the shared 30 s `clock`, and only while
+  // it shows. Hidden while held (like runClock) and when an older server sent no start time.
+  const timerStart = $derived(
+    view.show && view.phase === "in-flight" && !isHeldView
+      ? (reviewerEnv?.startedAt ?? null)
+      : null,
+  );
+  let now = $state(Date.now());
+  $effect(() => {
+    if (timerStart == null) return;
+    now = Date.now();
+    const id = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(id);
+  });
+  // startedAt is server time: elapsed() floors at 00:00 when this client's clock lags behind it.
+  const timer = $derived(timerStart == null ? null : elapsed(timerStart, now));
+
   // While a review is running or the task agent is actively addressing REWORK,
   // lead with a rotating gear ("work is happening") instead of the static ⚠. The
   // brief conclusion tiers keep the static icon above — nothing is running there.
@@ -556,14 +575,22 @@
            (a fixed flex-basis) so the banner keeps a stable height across the whole in-flight phase
            as lines fill progressively → one xterm refit on enter/exit, not one per line; it only
            gives way when the banner's height cap bites in a short pane. aria-hidden: the polite
-           headline is the announcement; a fast-updating feed would spam a screen reader. -->
+           headline is the announcement; a fast-updating feed or timer would spam a screen reader. -->
       <div class="rb-preview" style:--rb-pv-rows={MAX_ACTIVITY_LINES} aria-hidden="true">
         {#if feed.length === 0}
-          <span class="rb-pv-wait">{m.reviewbanner_preview_waiting()}</span>
+          <span class="rb-pv-wait">
+            {timer
+              ? m.reviewbanner_preview_waiting_elapsed({ elapsed: timer })
+              : m.reviewbanner_preview_waiting()}
+          </span>
         {:else}
-          {#each feed as line, i (i)}
+          {#each feed.slice(0, -1) as line, i (i)}
             <span class="rb-pv-line">{line}</span>
           {/each}
+          <div class="rb-pv-newest">
+            <span class="rb-pv-line">{feed.at(-1)}</span>
+            {#if timer}<span class="rb-pv-timer">{timer}</span>{/if}
+          </div>
         {/if}
       </div>
     {/if}
@@ -728,6 +755,7 @@
     font-family: var(--font-mono);
     font-size: var(--fs-meta);
     color: var(--color-ink);
+    font-variant-numeric: tabular-nums; /* the ticking timer must not shift its row */
   }
   .rb-pv-line {
     line-height: 1.5;
@@ -736,12 +764,26 @@
     text-overflow: ellipsis;
   }
   /* Older lines recede so the newest (bottom) reads as "happening now". */
-  .rb-pv-line:not(:last-child) {
+  .rb-preview > .rb-pv-line {
     color: var(--color-faint);
+  }
+  /* Bottom row: the newest line ellipsizes, the timer keeps its width at the right edge. */
+  .rb-pv-newest {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .rb-pv-newest .rb-pv-line {
+    min-width: 0;
+  }
+  .rb-pv-timer {
+    flex-shrink: 0;
+    line-height: 1.5;
+    color: var(--color-muted);
   }
   .rb-pv-wait {
     line-height: 1.5;
-    color: var(--color-faint);
+    color: var(--color-muted);
     font-style: italic;
   }
   .rb-icon {

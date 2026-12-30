@@ -6,12 +6,14 @@ import type { EventHub } from "../src/events";
 import type { Session } from "../src/types";
 import type { GitForge, GitState, MergeMethod, PrStatus } from "../src/forge/types";
 import {
+  CRITIC_REVIEW_MARKER,
   DraftsUnsupportedError,
   EMPTY_BACKLOG_COUNTS,
   MergeEnqueuedError,
   MergeNotReadyError,
 } from "../src/forge/types";
 import { PrPoller, type PrCache } from "../src/pr-poller";
+import { FakeEntire } from "./forge/fake-entire";
 import type { RepoRoles } from "../src/repo-roles";
 
 const ORIGIN = "http://localhost";
@@ -403,6 +405,51 @@ test("POST git/merge refused by the host's gates → 409 merge_not_ready, nothin
   expect(res.status).toBe(409);
   expect((await res.json()).code).toBe("merge_not_ready");
   expect(deps.store.get("s1")?.archivedAt ?? null).toBeNull();
+});
+
+test("POST git/merge on Entire waits for the re-review after a push over a finding (#4762)", async () => {
+  const fake = new FakeEntire();
+  const change = fake.addChange({ branch: SESSION.branch! });
+  const forge = fake.forge();
+  await forge.postReview(1, { event: "REQUEST_CHANGES", body: CRITIC_REVIEW_MARKER });
+  fake.push(change, "e".repeat(40));
+  const app = makeApp(makeDeps(forge));
+  const res = await app.fetch(post("/api/sessions/s1/git/merge", {}));
+  expect(res.status).toBe(409);
+  expect((await res.json()).code).toBe("merge_not_ready");
+  expect(change.status).toBe("open");
+  await forge.dismissCriticReviews(1, "fixed");
+  expect((await app.fetch(post("/api/sessions/s1/git/merge", {}))).status).toBe(200);
+  expect(change.status).toBe("merged");
+});
+
+test("an agent's edit_pr edits its open change and refreshes the cached PR (#4762)", async () => {
+  const fake = new FakeEntire();
+  const deps = makeDeps(fake.forge());
+  Object.assign(deps.store, new SessionStore(":memory:"), { get: () => SESSION });
+  (deps.service as any).spawningAgentCapabilities = () => null;
+  const editPr = async (args: unknown) => {
+    const res = await makeApp(deps).fetch(
+      post("/api/sessions/s1/mcp", {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "edit_pr", arguments: args },
+      }),
+    );
+    return ((await res.json()) as any).result;
+  };
+  const none = await editPr({ title: "Too early" });
+  expect(none.isError).toBe(true);
+  expect(none.content[0].text).toContain("open_pr");
+
+  await fake
+    .forge()
+    .openPr({ head: SESSION.branch!, base: "main", title: "Add", body: "No tests" });
+  expect((await editPr({ title: "Add, tested", body: "Tests" })).isError).toBeUndefined();
+  expect(fake.trails.get("trail-1")).toMatchObject({ title: "Add, tested", intent: "Tests" });
+  expect(deps.snap["s1"]).toMatchObject({ number: 1, title: "Add, tested" });
+  expect(gitEvents(deps)).toHaveLength(1);
 });
 
 test("POST git/merge honors explicit method override", async () => {

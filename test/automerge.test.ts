@@ -2484,7 +2484,11 @@ describe("train status never leaks internal codes", () => {
 
 describe("Entire (#4758)", () => {
   /** A train whose session's PR is the fake's only change, as the poller would cache it. */
-  async function entireTrain(fake: FakeEntire, over: Record<string, unknown> = {}) {
+  async function entireTrain(
+    fake: FakeEntire,
+    over: Record<string, unknown> = {},
+    review: Record<string, unknown> | null = null,
+  ) {
     const forge = fake.forge();
     const reply = mock(() => true);
     const archive = mock(() => 1);
@@ -2496,10 +2500,11 @@ describe("Entire (#4758)", () => {
           ...deps().store,
           getRepoConfig: () => ({
             autoMergeEnabled: true,
-            criticEnabled: false,
+            criticEnabled: review !== null,
             autopilotEnabled: true,
             mergeWithoutCi: true,
           }),
+          getReview: () => review,
         } as any,
         resolveForge: () => forge,
         prCache: { snapshot: () => ({ s1: git }) } as any,
@@ -2533,16 +2538,36 @@ describe("Entire (#4758)", () => {
     const fake = new FakeEntire();
     const change = fake.addChange({ branch: "feat" });
     const t = await entireTrain(fake); // cached while still mergeable
+    // Another reviewer's finding: only Entire's gate knows about it.
     await fake.forge().postReview(1, { event: "REQUEST_CHANGES", body: CRITIC_REVIEW_MARKER });
+    const finding = fake.openFindings(1)[0]!;
+    finding.actor_id = "svc_someone";
     for (let i = 0; i < 6; i++) await t.svc.pump("/r"); // well past MERGE_ERROR_CAP
     expect(fake.regionCalls().filter((c) => c.endsWith("/merge"))).toHaveLength(6);
     expect(t.waits()).toEqual([{ sessionId: "s1", code: "not_mergeable" }]);
     expect(t.states().at(-1)).toBeNull(); // not stuck on "merging"
     expect(t.states()).not.toContain("merge_error");
     expect(t.archive.mock.calls.length).toBe(0);
-    await fake.forge().dismissCriticReviews(1, "fixed");
+    finding.status = "resolved";
     await t.svc.pump("/r");
     expect(change.status).toBe("merged");
     expect(t.archive.mock.calls.length).toBe(1);
+  });
+
+  test("a push that made the finding stale waits for the re-review (#4762)", async () => {
+    const fake = new FakeEntire();
+    const change = fake.addChange({ branch: "feat" });
+    await fake.forge().postReview(1, { event: "REQUEST_CHANGES", body: CRITIC_REVIEW_MARKER });
+    const reviewed = change.head_sha;
+    fake.push(change, "e".repeat(40));
+    const verdict = { decision: "changes_requested", headSha: reviewed, findings: ["fix it"] };
+    // `clean` is Entire's own word for it, and what a repo without the findings gate reports.
+    for (const over of [{}, { mergeStateStatus: "clean" }]) {
+      const t = await entireTrain(fake, over, verdict);
+      await t.svc.pump("/r");
+      expect(t.waits()).toEqual([{ sessionId: "s1", code: "critic_pending" }]);
+    }
+    expect(fake.regionCalls().some((c) => c.endsWith("/merge"))).toBe(false);
+    expect(change.status).toBe("open");
   });
 });

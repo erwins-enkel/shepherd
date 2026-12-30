@@ -161,18 +161,27 @@ tasks with a prompt.
 
 Good to know:
 
-- Agents open the change with Shepherd's `open_pr` tool, since `gh` can't reach Entire. Codex sessions
-  don't have that tool: they push the branch and ask you to open the change on Entire. Shepherd then
-  finds it by branch.
+- Agents open the change with Shepherd's `open_pr` tool, since `gh` can't reach Entire, and change its
+  title or description with `edit_pr`. The description is the **Intent** of the change's trail; a
+  trail that Shepherd's service account didn't create is never edited. Codex sessions don't have
+  these tools: they push the branch and ask you to open the change on Entire. Shepherd then finds it
+  by branch.
+- **Don't merge on entire.com while a re-review is running.** As of API 0.1.0, any push makes Entire's
+  findings gate pass, even if it fixed nothing: the critic's finding is still open, but entire.com
+  shows "No open findings" and lets you merge. Shepherd refuses the merge, by hand or automatic,
+  until the critic has reviewed the new commit and resolved its finding. With the findings gate off,
+  you can still merge by hand in Shepherd.
 - The secret stays in `forges.json`. Agents can read the short-lived token (at most 10 minutes),
   which carries all the service account's rights, including resolving findings and merging. Entire has
   no git-only token for service accounts, so keep its access narrow. All repos on one host share
   it, so a session in one repo can reach every other repo you granted that account.
 - When Entire reports no checks for a change, the critic starts without waiting for any, and you can
   merge by hand. Auto-merge holds the change unless **Merge without CI** is on (step 6).
-- As of API 0.1.0, Entire answers a service account's comments with a server error. So the critic's
-  findings and review summaries reach the change, but plain comments don't, such as findings from a
-  review that ended after the merge: read those in Shepherd.
+- Read clean verdicts in Shepherd. Entire stores the critic's summary, but as of API 0.1.0 shows it
+  neither on entire.com nor in the change's timeline. Only reviews with findings appear there.
+- As of API 0.1.0, Entire answers a service account's comments with a server error. So plain comments
+  don't reach the change, such as findings from a review that ended after the merge: read those in
+  Shepherd.
 
 ### Forking a repo to contribute upstream
 

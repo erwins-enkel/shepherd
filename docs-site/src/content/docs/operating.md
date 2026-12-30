@@ -923,7 +923,9 @@ isn't on the list.
 
 On Entire (experimental), a blocking verdict is a `high` finding instead of a review, and it blocks
 the merge only while the repo's findings gate is on. After a clean re-review Shepherd resolves its
-own findings, with the same retries. On Gitea, Shepherd withdraws no critic verdicts.
+own findings, with the same retries. Any push makes Entire's own gate pass before that re-review;
+Shepherd still refuses the merge until the finding is resolved, but entire.com doesn't. On Gitea,
+Shepherd withdraws no critic verdicts.
 
 ## Review feedback from people and bots
 

@@ -45,6 +45,7 @@ import {
   MERGE_STALE_MS,
   TRAIN_TRACKER_MAX_MS,
   DRAFT_PR_NOTE,
+  entireForgeNote,
   planGoSteer,
   PREVIEW_START_STEER,
   PREVIEW_SETUP_STEER,
@@ -13293,6 +13294,8 @@ test("Entire repos: planGoSteer and the system prompt say how to open the change
   });
   expect(steer.startsWith(planGoSteer(false))).toBe(true);
   expect(steer).toContain("`open_pr` tool");
+  expect(steer).toContain("`edit_pr`");
+  expect(entireForgeNote("codex")).not.toContain("edit_pr"); // Codex has no Shepherd tools
   const names = (o: Parameters<typeof composeSystemPromptBlocks>[1]) =>
     composeSystemPromptBlocks(true, o).map((b) => b.name);
   expect(names({ entireForge: true })).toContain("entire-forge-notice");

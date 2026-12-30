@@ -6395,11 +6395,11 @@ describe("critic block dismissal", () => {
     expect(blocked).toMatchObject({ criticBlock: true, mergeStateStatus: "blocked" });
     await expect(merge()).rejects.toBeInstanceOf(MergeNotReadyError);
 
-    // The agent pushes a fix: a new head, and Entire marks the open finding stale.
-    change.head_sha = "e".repeat(40);
-    fake.openFindings(1)[0]!.stale = true;
+    // The agent pushes a fix: a new head, and Entire's gate passes before the re-review.
+    fake.push(change, "e".repeat(40));
     read = clean;
     expect(await svc.consider(session(), await poll())).toBe("started");
+    await expect(merge()).rejects.toBeInstanceOf(MergeNotReadyError);
     await svc.tick();
     expect(fake.openFindings(1)).toEqual([]);
     expect((await poll()).criticBlock).toBeUndefined();

@@ -91,6 +91,8 @@ interface Mergeability {
 interface ChangeDetail extends Change {
   head_sha: string | null;
   mergeability?: Mergeability | null;
+  /** The trail it belongs to. */
+  parent?: { id: string } | null;
 }
 
 interface Finding {
@@ -136,6 +138,11 @@ function mergeError(err: unknown, prNumber: number, change: ChangeDetail): unkno
 /** Entire evaluates the findings gate only once a review or a merge attempt asks for it. Until then
  *  it reads as pending although nothing is wrong, and waiting for it would never end. */
 const isIdleFindingsGate = (g: Gate) => g.gate_type === "findings" && g.state === "not_run";
+
+/** Whether the repo wants open findings to hold a merge. Gates Entire didn't report count as on. */
+const findingsGateOn = (m: Mergeability | null | undefined) =>
+  !m?.gates ||
+  m.gates.some((g) => g.gate_type === "findings" && g.blocking && g.state !== "disabled");
 
 const isOpen = (c: Change) => c.status === "open" || c.status === "draft";
 
@@ -295,13 +302,17 @@ export class EntireForge implements GitForge {
     const { checks, jobs } = entireChecks(d.mergeability);
     const running = jobs.filter((j) => j.state === "pending").map((j) => j.name);
     const blocked = state === "open" && (await this.ownOpenFindings(d.number)).length > 0;
+    const merge = entireMergeState(d.mergeability);
+    // Entire passes a stale finding, but merge() refuses it.
+    if (blocked && merge.mergeable && findingsGateOn(d.mergeability))
+      merge.mergeStateStatus = "blocked";
     return {
       state,
       number: d.number,
       url: d.url ?? this.webUrl,
       title: d.title,
       createdAt: epoch(d.created_at),
-      ...entireMergeState(d.mergeability),
+      ...merge,
       checks,
       jobs,
       ...(running.length > 0 ? { runningChecks: running } : {}),
@@ -468,6 +479,35 @@ export class EntireForge implements GitForge {
     return this.repoCall("PATCH", `/changes/${prNumber}`, patch);
   }
 
+  /** The description is the intent of the change's trail; the change's own `body` shows up on
+   *  entire.com only as a "legacy description". A trail someone else created is left alone. */
+  async editPr(prNumber: number, o: { title?: string; body?: string }): Promise<void> {
+    const { parent } = await this.detail(prNumber);
+    const trail = parent ? await this.ownTrail(parent.id) : null;
+    if (o.body !== undefined && !trail)
+      throw new Error(
+        `entire: change #${prNumber} has no trail created by Shepherd's account, so its description can't be edited`,
+      );
+    if (trail)
+      await this.send(
+        "PATCH",
+        () => trail.path,
+        { title: o.title, intent: o.body },
+        { "If-Match": trail.etag },
+      );
+    if (o.title !== undefined) await this.patchChange(prNumber, { title: o.title });
+  }
+
+  /** Where to edit the trail `id`, or null when another account created it. */
+  private async ownTrail(id: string): Promise<{ path: string; etag: string } | null> {
+    const path = `/et/${this.project}/trails/${id}`;
+    const { data, etag } = await this.send("GET", () => path);
+    if (!this.isOwnAccount((data as { authorAccountId?: string | null }).authorAccountId))
+      return null;
+    if (!etag) throw new Error("entire: a trail came without an ETag");
+    return { path, etag };
+  }
+
   async closePr(prNumber: number): Promise<void> {
     await this.patchChange(prNumber, { status: "closed" });
   }
@@ -495,6 +535,8 @@ export class EntireForge implements GitForge {
 
   // ── merging ────────────────────────────────────────────────────────────────
 
+  /** Refuses while a finding of the critic is open and the findings gate is on: any push makes
+   *  Entire's own gate pass, before the critic has seen the new head (#4762). */
   async merge(prNumber: number, o: MergeInput): Promise<void> {
     const change = await this.detail(prNumber);
     // Merging a change also lands every open change below it, which nothing here gated.
@@ -502,6 +544,8 @@ export class EntireForge implements GitForge {
       const below = await this.findChange(change.base);
       if (below && isOpen(below)) throw new StackedMergeRefusedError(prNumber);
     }
+    if (findingsGateOn(change.mergeability) && (await this.ownOpenFindings(prNumber)).length > 0)
+      throw new MergeNotReadyError(prNumber, "open_finding");
     const attempt = () =>
       this.repoCall<{ ok?: boolean } | null>("POST", `/changes/${prNumber}/merge`, {
         deleteBranch: o.deleteBranch,
@@ -565,8 +609,8 @@ export class EntireForge implements GitForge {
       throw new Error(`entire: finding refused: ${posted?.error?.message ?? "no result"}`);
   }
 
-  /** The critic's own open findings. `stale=any`: a push marks a finding stale, but it stays open
-   *  and keeps blocking. */
+  /** The critic's own open findings. `stale=any`: any push marks a finding stale, whatever it
+   *  changed. It stays open, but Entire's findings gate stops counting it (API 0.1.0). */
   private async ownOpenFindings(prNumber: number): Promise<Finding[]> {
     const out: Finding[] = [];
     let cursor = "";
@@ -584,11 +628,12 @@ export class EntireForge implements GitForge {
     throw new Error(`entire: more than ${MAX_PAGES} pages of findings`);
   }
 
+  private isOwnAccount(id: string | null | undefined): boolean {
+    return (id ?? "").replace(/^svc_/, "") === this.tokens.accountId;
+  }
+
   private isOwnFinding(f: Finding): boolean {
-    return (
-      (f.actor_id ?? "").replace(/^svc_/, "") === this.tokens.accountId &&
-      (f.body ?? "").includes(CRITIC_REVIEW_MARKER)
-    );
+    return this.isOwnAccount(f.actor_id) && (f.body ?? "").includes(CRITIC_REVIEW_MARKER);
   }
 
   async dismissCriticReviews(prNumber: number, message: string): Promise<number> {

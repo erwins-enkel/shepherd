@@ -162,6 +162,8 @@ export interface AgentControlDeps {
   /** Open the pull request of a session's branch, base and draft mode from the session (`open_pr`);
    *  absent ⇒ the tool answers "unavailable". */
   openPr?: (session: Session, pr: { title: string; body: string }) => Promise<PrStatus>;
+  /** Edit the open pull request of a session's branch (`edit_pr`); null when none is open. */
+  editPr?: (session: Session, pr: { title?: string; body?: string }) => Promise<PrStatus | null>;
   /** Review feedback (#4139); absent ⇒ `review_feedback_addressed` answers "unavailable". */
   reviewFeedback?: Pick<ReviewFeedbackService, "markAddressed">;
   /** On-demand Postgres (#4232); absent ⇒ `postgres_request` answers "unavailable" and the
@@ -1374,7 +1376,7 @@ const OPEN_PR: McpTool = {
     "Open this session's pull request (a change on Entire). Commit and push your branch first. " +
     "Shepherd sets the branch, base and draft state, so pass only a title and a Markdown body. " +
     "Use it instead of `gh pr create`, which can't reach Entire. If the branch already has an " +
-    "open pull request, you get that one back unchanged.",
+    "open pull request, you get that one back unchanged: use `edit_pr` to change it.",
   inputSchema: {
     type: "object",
     properties: {
@@ -1382,6 +1384,22 @@ const OPEN_PR: McpTool = {
       body: { type: "string", description: "The description, in Markdown." },
     },
     required: ["title", "body"],
+    additionalProperties: false,
+  },
+};
+
+const EDIT_PR: McpTool = {
+  name: "edit_pr",
+  description:
+    "Change the title and/or description of this session's open pull request (a change on Entire). " +
+    "Use it instead of `gh pr edit`, which can't reach Entire, when the description no longer " +
+    "matches the code. The body replaces the whole description. What you leave out stays as it is.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      title: { type: "string", description: "The new title." },
+      body: { type: "string", description: "The whole new description, in Markdown." },
+    },
     additionalProperties: false,
   },
 };
@@ -1425,7 +1443,7 @@ export interface AgentCapabilities {
   ghPermissionRequest?: boolean;
   /** `ci_rerun` — see {@link ciRerunAllowed}. */
   ciRerun?: boolean;
-  /** `open_pr` (#4758) — see {@link openPrAllowed}. */
+  /** `open_pr` (#4758) and `edit_pr` (#4762) — see {@link openPrAllowed}. */
   openPr?: boolean;
   /** `review_feedback_addressed` (#4139) — a non-plain session in a forge repo that opted into
    *  resolving addressed review threads. */
@@ -1493,7 +1511,7 @@ function toolsFor(caps: AgentCapabilities): McpTool[] {
   if (caps.ciDownload) tools.push(CI_DOWNLOAD);
   if (caps.ghPermissionRequest) tools.push(GH_REQUEST_PERMISSION, GH_REQUEST_REPO_ACCESS);
   if (caps.ciRerun) tools.push(CI_RERUN);
-  if (caps.openPr) tools.push(OPEN_PR);
+  if (caps.openPr) tools.push(OPEN_PR, EDIT_PR);
   if (caps.reviewFeedbackResolve) tools.push(REVIEW_FEEDBACK_ADDRESSED);
   if (caps.postgresRequest) tools.push(POSTGRES_REQUEST, POSTGRES_RESET, POSTGRES_STATUS);
   if (caps.operatorDiag) tools.push(...OPERATOR_DIAG_TOOLS);
@@ -1813,6 +1831,39 @@ async function applyOpenPr(
   }
 }
 
+async function applyEditPr(
+  deps: AgentControlDeps,
+  sessionId: string,
+  args: Record<string, unknown>,
+): Promise<ApplyResult<unknown>> {
+  const session = deps.store.get(sessionId);
+  if (!session) return { ok: false, status: 404, error: "unknown session" };
+  if (!deps.editPr) return { ok: false, status: 503, error: "edit_pr is unavailable" };
+  const edit: { title?: string; body?: string } = {};
+  for (const key of ["title", "body"] as const) {
+    const value = args[key];
+    if (value === undefined) continue;
+    if (typeof value !== "string" || !value.trim())
+      return { ok: false, status: 400, error: `\`${key}\` must be a non-empty string` };
+    edit[key] = value.trim();
+  }
+  if (Object.keys(edit).length === 0)
+    return { ok: false, status: 400, error: "pass a `title`, a `body` or both" };
+  if (!session.branch) return { ok: false, status: 409, error: "this session has no branch" };
+  try {
+    const pr = await deps.editPr(session, edit);
+    if (!pr)
+      return {
+        ok: false,
+        status: 409,
+        error: "your branch has no open pull request: open one with `open_pr`",
+      };
+    return { ok: true, data: { number: pr.number, url: pr.url, state: pr.state } };
+  } catch (e) {
+    return { ok: false, status: 502, error: e instanceof Error ? e.message : "edit_pr failed" };
+  }
+}
+
 type ToolHandler = (
   deps: AgentControlDeps,
   sessionId: string,
@@ -1857,6 +1908,7 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
   ci_download: (deps, id, args, signal) => applyCiDownload(deps, id, args, signal),
   ci_rerun: (deps, id) => applyCiRerun(deps, id),
   open_pr: (deps, id, args) => applyOpenPr(deps, id, args),
+  edit_pr: (deps, id, args) => applyEditPr(deps, id, args),
   gh_request_permission: (deps, id, args, signal) =>
     applyGhRequestPermission(deps, id, args, signal),
   gh_request_repo_access: (deps, id, args, signal) =>

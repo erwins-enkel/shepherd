@@ -2240,9 +2240,9 @@ describe("report_problem", () => {
   });
 });
 
-// ── open_pr (#4758) ──────────────────────────────────────────────────────────
+// ── open_pr (#4758), edit_pr (#4762) ──────────────────────────────────────────────────────────
 
-describe("open_pr", () => {
+describe("open_pr and edit_pr", () => {
   const names = (deps: AgentControlDeps, id: string) => agentTools(deps, id).map((t) => t.name);
   const on = (h: ReturnType<typeof harness>, kind: string): AgentControlDeps => ({
     ...h.deps,
@@ -2252,13 +2252,16 @@ describe("open_pr", () => {
 
   test("offered only to code sessions of an Entire repo", () => {
     const h = harness();
-    expect(names(on(h, "entire"), h.sessionId)).toContain("open_pr");
+    const PR_TOOLS = ["open_pr", "edit_pr"];
+    const offered = (deps: AgentControlDeps, id: string) =>
+      names(deps, id).filter((n) => PR_TOOLS.includes(n));
+    expect(offered(on(h, "entire"), h.sessionId)).toEqual(PR_TOOLS);
     for (const kind of ["github", "gitea", "local"])
-      expect(names(on(h, kind), h.sessionId)).not.toContain("open_pr");
-    expect(names(h.deps, h.sessionId)).not.toContain("open_pr");
+      expect(offered(on(h, kind), h.sessionId)).toEqual([]);
+    expect(offered(h.deps, h.sessionId)).toEqual([]);
     for (const mode of [{ plain: true }, { research: true }, { agentProvider: "codex" as const }]) {
       const other = harness(mode);
-      expect(names(on(other, "entire"), other.sessionId)).not.toContain("open_pr");
+      expect(offered(on(other, "entire"), other.sessionId)).toEqual([]);
     }
   });
 
@@ -2297,6 +2300,48 @@ describe("open_pr", () => {
       [ARGS, new Error("HTTP 500"), "HTTP 500"],
     ] as const) {
       const r = toolPayload(await call(failing(err), h.sessionId, "open_pr", args));
+      expect(r.isError).toBe(true);
+      expect(r.payload.error).toContain(text);
+    }
+  });
+
+  test("edit_pr passes only the given fields of the calling session's pull request", async () => {
+    const h = harness();
+    const seen: unknown[] = [];
+    const deps: AgentControlDeps = {
+      ...on(h, "entire"),
+      editPr: async (s, pr) => {
+        seen.push([s.id, pr]);
+        return {
+          state: "open",
+          number: 4,
+          url: "https://entire.com/x",
+          checks: "none",
+        } as PrStatus;
+      },
+    };
+    const { isError, payload } = toolPayload(
+      await call(deps, h.sessionId, "edit_pr", { body: " Now with tests " }),
+    );
+    expect(isError).toBe(false);
+    expect(payload).toMatchObject({ number: 4, url: "https://entire.com/x", state: "open" });
+    expect(seen).toEqual([[h.sessionId, { body: "Now with tests" }]]);
+  });
+
+  test("edit_pr reports empty input, no open pull request and a host error as failures", async () => {
+    const h = harness();
+    const none = async () => null;
+    const broken = async () => {
+      throw new Error("HTTP 412");
+    };
+    for (const [args, editPr, text] of [
+      [{}, none, "title"],
+      [{ title: "Fine", body: " " }, none, "`body` must be"],
+      [{ title: "Fine" }, none, "open_pr"],
+      [{ title: "Fine" }, broken, "HTTP 412"],
+    ] as const) {
+      const deps = { ...on(h, "entire"), editPr };
+      const r = toolPayload(await call(deps, h.sessionId, "edit_pr", args));
       expect(r.isError).toBe(true);
       expect(r.payload.error).toContain(text);
     }

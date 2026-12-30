@@ -91,7 +91,7 @@ function renderedLevel(hud: HTMLElement): number {
   return hud.querySelector(".gauge-wrap") ? 2 : 3;
 }
 
-// The ladder walks one level per frame; wait until the bar fits AND the level holds still.
+// The ladder finishes before paint, but grown content is re-checked a frame later; wait until the bar fits AND the level holds still.
 async function settle(hud: HTMLElement) {
   await vi.waitFor(
     () => {

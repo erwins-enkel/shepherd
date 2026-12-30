@@ -688,9 +688,10 @@ describe("TopBar — async gauge arrival re-measures (reactivity gap)", () => {
   // desktop window the FIRST render (no gauges, 1113 < 1250) fits, so
   // desktopCompact=false — then the gauges land and the bar would overflow (1353 >
   // 1250). In production that arrival changes NEITHER mode/badgeCount NOR the
-  // .shell-capped box width (only inner content grows, going to scrollWidth), so unless
-  // the MEASURE EFFECT itself tracks the gauges, nothing re-fires and the bar silently
-  // overflows. This asserts the bar re-measures on null→populated and ends NON-overflowing.
+  // .shell-capped box width (only inner content grows, going to scrollWidth). The content
+  // observer would catch it a frame later; the MEASURE EFFECT tracks the gauges so that no
+  // overflowing frame is painted. This asserts that the effect alone re-measures on
+  // null→populated and the bar ends NON-overflowing.
   //
   // Two test-rig details make this faithful AND able to catch the bug:
   //
@@ -700,12 +701,10 @@ describe("TopBar — async gauge arrival re-measures (reactivity gap)", () => {
   //    masking the bug. TopBarLimitsHarness flips ONLY its internal `limits` $state
   //    (via setLimits), so null→populated is the sole change, matching the live store.
   //
-  // 2. ResizeObserver stubbed to a no-op for this case: in production the bar's box is
-  //    width-capped by .shell and the gauges fit within the existing row height, so the
-  //    RO does NOT fire on gauge arrival. In this unconstrained test mount the gauges
-  //    would jitter the .hud box and the RO would fire and self-heal, hiding the
-  //    effect-level gap. Disabling it isolates the effect as the sole recompaction path
-  //    — exactly the path the fix lives on.
+  // 2. ResizeObserver stubbed to a no-op for this case: the observer on the bar's content
+  //    fires on gauge arrival and re-measures a frame later, which would hide a missing
+  //    dependency. Disabling it isolates the effect as the sole recompaction path — the one
+  //    that avoids painting an overflowing frame.
   //
   // Mutation check (verified): with `void gauges.length` removed from the measure
   // effect in TopBar.svelte, this test FAILS — with the RO disabled nothing re-measures
@@ -832,8 +831,9 @@ describe("TopBar — fine-pointer desktop tallies ALSO collapse under measured o
 describe("TopBar — async held-task arrival re-measures (touch-desktop reactivity gap)", () => {
   // The held badge (added in #1089) appears via the held:changed WS event AFTER first paint.
   // Like the gauge-arrival case above, its arrival changes NEITHER mode NOR the .shell-capped
-  // box width — only inner content grows, going to scrollWidth — so unless the measure effect
-  // tracks held state, nothing re-fires and the bar silently overflows. Held is folded into
+  // box width — only inner content grows, going to scrollWidth. The content observer would catch
+  // it a frame later; the measure effect tracks held state so that no overflowing frame is
+  // painted. Held is folded into
   // ChromeState/badgeCount so the effect's `void badgeCount(chrome)` read covers it. On
   // touch-desktop the recompaction also collapses the tallies (the fix), which is what lets
   // the bar fit at this narrow fold width once held arrives.
@@ -841,9 +841,8 @@ describe("TopBar — async held-task arrival re-measures (touch-desktop reactivi
   // Same two rig details as the gauge test make it faithful AND able to catch the bug:
   //   1. Harness flips ONLY heldCount (setHeld), not the whole prop bag (rerender would
   //      re-read every prop and spuriously re-fire the effect, masking the gap).
-  //   2. ResizeObserver stubbed to a no-op so the effect is the SOLE recompaction path —
-  //      in production the RO doesn't fire on held arrival (the box stays put), but an
-  //      unconstrained test mount would jitter the box and self-heal, hiding the gap.
+  //   2. ResizeObserver stubbed to a no-op so the effect is the SOLE recompaction path — the
+  //      observer on the bar's content would re-measure a frame later and hide the gap.
   //
   // Mutation check (verified): removing `held` from badgeCount (top-bar-layout.ts) OR from
   // the `chrome` object (TopBar.svelte) makes this FAIL — with the RO stubbed nothing

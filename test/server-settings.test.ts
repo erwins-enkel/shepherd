@@ -1611,18 +1611,17 @@ test("PATCH promptExperiments toggles one experiment, persists it, and GET lists
   const { app, store } = harness();
   const get = async () =>
     (await (await app.fetch(new Request("http://x/api/settings"))).json()).promptExperiments;
-  const sp = { id: "superpowers-off-attended", enabled: false };
-  expect(await get()).toEqual([{ id: "self-review", enabled: false }, sp]);
+  expect(await get()).toEqual([{ id: "superpowers-off-attended", enabled: false }]);
   for (const enabled of [true, false]) {
-    const res = await put(app, { promptExperiments: { id: "self-review", enabled } });
+    const res = await put(app, { promptExperiments: { id: "superpowers-off-attended", enabled } });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      promptExperiments: [{ id: "self-review", enabled }, sp],
+      promptExperiments: [{ id: "superpowers-off-attended", enabled }],
     });
     expect(store.getSetting("promptExperiments")).toBe(
-      JSON.stringify(enabled ? ["self-review"] : []),
+      JSON.stringify(enabled ? ["superpowers-off-attended"] : []),
     );
-    expect(await get()).toEqual([{ id: "self-review", enabled }, sp]);
+    expect(await get()).toEqual([{ id: "superpowers-off-attended", enabled }]);
   }
 });
 
@@ -1632,8 +1631,9 @@ test("PATCH promptExperiments rejects unknown ids and non-boolean flags", async 
     null,
     true,
     { id: "nope", enabled: true },
-    { id: "self-review", enabled: "true" },
-    { id: "self-review" },
+    { id: "superpowers-off-attended", enabled: "true" },
+    { id: "superpowers-off-attended" },
+    { id: "self-review", enabled: true }, // retired
   ]) {
     expect((await put(app, { promptExperiments: bad })).status).toBe(400);
   }

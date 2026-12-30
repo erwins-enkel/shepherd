@@ -1300,10 +1300,7 @@ function buildSettings(): Settings {
     judgeDailyUsd: 1,
     blockJudgeMode: "off",
     upNextReadiness: false,
-    promptExperiments: [
-      { id: "self-review", enabled: false },
-      { id: "superpowers-off-attended", enabled: false },
-    ],
+    promptExperiments: [{ id: "superpowers-off-attended", enabled: false }],
   };
 }
 

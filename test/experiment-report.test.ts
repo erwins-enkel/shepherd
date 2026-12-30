@@ -27,11 +27,14 @@ const user = (content: string) =>
   JSON.stringify({ type: "user", isSidechain: false, message: { role: "user", content } });
 
 async function report(dbPath: string, projects: string): Promise<string> {
-  const proc = Bun.spawn(["bun", "scripts/experiment-report.ts", "self-review", "--md"], {
-    env: { ...process.env, SHEPHERD_DB: dbPath, CLAUDE_PROJECTS_DIR: projects },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const proc = Bun.spawn(
+    ["bun", "scripts/experiment-report.ts", "superpowers-off-attended", "--md"],
+    {
+      env: { ...process.env, SHEPHERD_DB: dbPath, CLAUDE_PROJECTS_DIR: projects },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
   const out = await new Response(proc.stdout).text();
   expect(await proc.exited).toBe(0);
   return out;
@@ -50,7 +53,7 @@ test("reports per-arm metrics from enrollments, usage, delivery facts, reviews a
   for (const s of sessions) {
     db.run(
       `INSERT INTO prompt_experiment_arms (sessionId, experiment, arm, path, enrolledAt)
-       VALUES (?, 'self-review', ?, 'plan-gate', 1000)`,
+       VALUES (?, 'superpowers-off-attended', ?, 'plan-gate', 1000)`,
       [s.id, s.arm],
     );
     db.run(
@@ -98,6 +101,6 @@ test("a database without enrollments prints the empty state", async () => {
   const dbPath = join(root, "legacy.db");
   new Database(dbPath).close();
   expect(await report(dbPath, join(root, "none"))).toContain(
-    'No sessions enrolled in "self-review" yet.',
+    'No sessions enrolled in "superpowers-off-attended" yet.',
   );
 });

@@ -373,21 +373,24 @@ spawned/resumed sessions only and is also configurable from the Settings panel
 
 Opt-in, default-off, no env var: toggle each experiment under **Settings → Session**
 (persisted in the SQLite `settings` table as `promptExperiments`). While one is on,
-every fresh Claude spawn is enrolled: a hash of the experiment id and session id puts it in
-`control` (today's prompt, byte-identical) or `treatment` (the variant), 50/50. The arm is
-stored in `prompt_experiment_arms` and kept for the session's whole life, across resumes and
-the plan's Go message. Codex sessions, and sessions spawned before the toggle went on, are
-never enrolled. Turning an experiment off stops new enrollments only.
+every fresh Claude spawn it applies to is enrolled: a hash of the experiment id and session id
+puts it in `control` (today's prompt, byte-identical) or `treatment` (the variant), 50/50. The arm
+is stored in `prompt_experiment_arms` and kept for the session's whole life, across resumes. Codex
+sessions, and sessions spawned before the toggle went on, are never enrolled. Turning an experiment off stops new enrollments only.
 
 | Experiment    | Treatment changes |
 | ------------- | ----------------- |
-| `self-review` | Drops the "self-review the diff before opening the PR" sentence (autopilot directive and plan-gate Go message) and the posture's "never declare work done before verifying" clause. The lint/check/test instruction stays. |
 | `superpowers-off-attended` | Switches the operator's superpowers plugin (its SessionStart "you must invoke a skill" prompt and its skills) off in the spawn's settings overlay. Enrolls only attended Claude spawns where that plugin would load: not drain-trimmed spawns, and not repos whose plugin allowlist already excludes it. Baseline: `docs/research/attended-plugin-context-2026-12-09.md`. |
 
-A retired experiment's toggle disappears, but its stored arms stay in the database. `boosters`
-(lower-case instead of ALL-CAPS emphasis in the agent prompts) was retired in favour of its
-treatment wording, which is now the only wording. See
-[the analysis](https://github.com/erwins-enkel/shepherd/blob/main/docs/research/boosters-merged-dip.md).
+A retired experiment's toggle disappears, but its stored arms stay in the database:
+
+- `boosters` (lower-case instead of ALL-CAPS emphasis in the agent prompts) was retired in favour of
+  its treatment wording, which is now the only wording. See
+  [the analysis](https://github.com/erwins-enkel/shepherd/blob/main/docs/research/boosters-merged-dip.md).
+- `self-review` (no "self-review the diff before opening the PR" sentence and no "never declare work
+  done before verifying" clause) was retired in favour of its treatment for Claude sessions. Codex
+  sessions were never enrolled and keep both. See
+  [the result](https://github.com/erwins-enkel/shepherd/blob/main/docs/research/self-review-ablation.md).
 
 Compare the arms with `bun run experiment-report <experiment> [--since YYYY-MM-DD] [--md]`.
 It opens the live DB read-only and reports, per arm: task cost-units, post-Go execution
@@ -397,8 +400,9 @@ difference, plus a breakdown by enrollment path (plan-gate, autopilot, attended)
 Enrollments are pruned on the delivery-facts retention window.
 
 To add an experiment: add its id to `PROMPT_EXPERIMENTS` in `src/prompt-experiments.ts`, give
-it UI copy in `ui/src/lib/prompt-experiments.ts` (EN + DE), and branch on the session's stored
-arm at the prompt site it changes (`storedTreatment()` reads it).
+it UI copy in `ui/src/lib/prompt-experiments.ts` (EN + DE), and enroll and
+branch at the spawn site it changes (`superpowersExperimentTrim()` in `src/service.ts` is the
+example). Later spawns must read the stored arm, never the live toggle.
 
 ## Up Next quick-start
 

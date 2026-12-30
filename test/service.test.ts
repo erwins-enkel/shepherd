@@ -5636,9 +5636,6 @@ test("composeSystemPrompt adds the autopilot directive only when active", () => 
   expect(on).toContain("Shepherd autopilot");
   expect(on).toContain("verified local changes");
   expect(on).toContain("lint/check/test");
-  // #1812 finding G: diff-scoped self-review before the PR (NOT "improve the code" → no scope creep)
-  expect(on).toContain("self-review the diff");
-  expect(on).toContain("do not expand scope");
   expect(on).toContain("Before every push");
   expect(on).toContain("--force-with-lease");
   // #2002: the branch-rename notice rides only where a rename can land, so it is opt-gated now.
@@ -5699,163 +5696,34 @@ test("create seeds the autopilot directive when the repo has autopilot on", asyn
   expect(captured.argv!.at(-1)).toBe("do the thing");
 });
 
-// ── self-review prompt experiment (src/prompt-experiments.ts) ───────────────────────────────────
+// ── self-review clauses: Codex only (docs/research/self-review-ablation.md) ─────────────────────
 
-const VERIFY_CLAUSE = "never declare work done before verifying";
+const VERIFY_CLAUSE = " — never declare work done before verifying against them.";
+const AUTOPILOT_SELF_REVIEW =
+  "Then self-review the diff you produced — read your own changes for bugs, security issues, " +
+  "and quality defects and fix what you find BEFORE opening the PR; keep this to the code you " +
+  "changed, do not expand scope or add unrequested improvements. ";
+const PLAN_GO_SELF_REVIEW =
+  "Then self-review the diff you produced — read your own changes for bugs, security issues, " +
+  "and quality defects and fix what you find before opening the PR; keep this to the code you " +
+  "changed, do not expand scope. ";
 
-test("composeSystemPrompt: the self-review treatment drops both ritual clauses, keeps lint/check/test", () => {
-  const control = composeSystemPrompt(true);
-  expect(control).toContain(VERIFY_CLAUSE);
-  expect(control).toContain("self-review the diff");
-  const treated = composeSystemPrompt(true, { selfReviewAblated: true });
-  expect(treated).not.toContain(VERIFY_CLAUSE);
-  expect(treated).not.toContain("self-review");
-  expect(treated).toContain("lint/check/test");
-  expect(treated).toContain("loop until they actually pass.");
-  expect(treated).toContain("fix failures before proceeding. Before every push");
-  expect(composeSystemPrompt(true, { selfReviewAblated: false })).toBe(control);
+test("composeSystemPrompt: claude carries no self-review clause, keeps lint/check/test", () => {
+  const claude = composeSystemPrompt(true);
+  expect(claude).not.toContain("never declare work done");
+  expect(claude).not.toContain("self-review");
+  expect(claude).toContain("lint/check/test");
+  expect(claude).toContain("loop until they actually pass.");
+  expect(claude).toContain("fix failures before proceeding. Before every push");
+  expect(composeSystemPrompt(true, { agentProvider: "claude" })).toBe(claude);
 });
 
-// #4581: the boosters bake-in left the self-review experiment alone — its sentences and its arm
-// split stay byte-identical.
-test("self-review: the experiment's sentences and arm assignment are pinned", () => {
-  const autopilotSentence =
-    "Then self-review the diff you produced — read your own changes for bugs, security issues, " +
-    "and quality defects and fix what you find BEFORE opening the PR; keep this to the code you " +
-    "changed, do not expand scope or add unrequested improvements. ";
-  const planGoSentence =
-    "Then self-review the diff you produced — read your own changes for bugs, security issues, " +
-    "and quality defects and fix what you find before opening the PR; keep this to the code you " +
-    "changed, do not expand scope. ";
-  expect(composeSystemPrompt(true)).toContain(autopilotSentence);
-  expect(composeSystemPrompt(true, { selfReviewAblated: true })).not.toContain(autopilotSentence);
-  expect(planGoSteer(false)).toContain(planGoSentence);
-  expect(planGoSteer(false, undefined, undefined, { selfReviewAblated: true })).not.toContain(
-    planGoSentence,
+test("composeSystemPrompt: codex keeps both self-review clauses", () => {
+  const codex = composeSystemPrompt(true, { agentProvider: "codex" });
+  expect(codex).toContain(`loop until they actually pass${VERIFY_CLAUSE}`);
+  expect(codex).toContain(
+    `fix failures before proceeding. ${AUTOPILOT_SELF_REVIEW}Before every push`,
   );
-  expect(["pin-a", "pin-b", "pin-c", "pin-d"].map((id) => armFor(id, "self-review"))).toEqual([
-    "control",
-    "control",
-    "treatment",
-    "control",
-  ]);
-});
-
-test("create enrolls a fresh claude spawn and assembles the prompt for its arm", async () => {
-  const store = new SessionStore(":memory:");
-  store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify(["self-review"]));
-  const captured: { argv?: string[] } = {};
-  const svc = new SessionService(injectDeps(store, captured) as any);
-  const seen = new Set<string>();
-  for (let i = 0; i < 24 && seen.size < 2; i++) {
-    const s = await svc.create({
-      repoPath: "/repo",
-      baseBranch: "main",
-      prompt: "do the thing",
-      model: null,
-      images: [],
-    });
-    const arm = store.getPromptExperimentArm(s.id, "self-review");
-    expect(arm).toBe(armFor(s.id, "self-review"));
-    seen.add(arm!);
-    expect(sysPrompt(captured.argv!).includes(VERIFY_CLAUSE)).toBe(arm === "control");
-  }
-  expect([...seen].sort()).toEqual(["control", "treatment"]);
-});
-
-test("create enrolls nothing while the experiment is off", async () => {
-  const store = new SessionStore(":memory:");
-  const captured: { argv?: string[] } = {};
-  const svc = new SessionService(injectDeps(store, captured) as any);
-  const s = await svc.create({
-    repoPath: "/repo",
-    baseBranch: "main",
-    prompt: "do the thing",
-    model: null,
-    images: [],
-  });
-  expect(store.getPromptExperimentArm(s.id, "self-review")).toBeNull();
-  expect(sysPrompt(captured.argv!)).toContain(VERIFY_CLAUSE);
-});
-
-test("a failed enrollment falls back to the control prompt and the spawn proceeds", async () => {
-  const store = new SessionStore(":memory:");
-  store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify(["self-review"]));
-  store.enrollPromptExperiment = () => {
-    throw new Error("disk full");
-  };
-  const warn = spyOn(console, "warn").mockImplementation(() => {});
-  try {
-    const captured: { argv?: string[] } = {};
-    const svc = new SessionService(injectDeps(store, captured) as any);
-    const s = await svc.create({
-      repoPath: "/repo",
-      baseBranch: "main",
-      prompt: "do the thing",
-      model: null,
-      images: [],
-    });
-    expect(store.get(s.id)).not.toBeNull();
-    expect(sysPrompt(captured.argv!)).toContain(VERIFY_CLAUSE);
-  } finally {
-    warn.mockRestore();
-  }
-});
-
-test("a codex spawn is never enrolled", async () => {
-  const { store, service } = codexHarness(true);
-  store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify(["self-review"]));
-  const s = await service.create({
-    repoPath: "/repo",
-    baseBranch: "main",
-    prompt: "flatten it",
-    agentProvider: "codex",
-    model: null,
-    images: [],
-  });
-  expect(store.get(s.id)?.agentProvider).toBe("codex");
-  expect(store.getPromptExperimentArm(s.id, "self-review")).toBeNull();
-});
-
-test("resume keeps the stored arm and never enrolls a session mid-life", async () => {
-  const store = new SessionStore(":memory:");
-  store.setSetting(PROMPT_EXPERIMENTS_SETTING, JSON.stringify(["self-review"]));
-  const calls: { argv?: string[] } = {};
-  const svc = new SessionService({
-    transcriptExists: () => true,
-    store,
-    namer: async () => "x",
-    worktree: {
-      create: () => ({}) as any,
-      ensureBaseRef: async () => {},
-      remove: () => {},
-      branchExists: () => false,
-    } as any,
-    herdr: {
-      start: async (_n: string, cwd: string, argv: string[]) => {
-        calls.argv = inlineSpawnFiles(argv);
-        return { terminalId: "term_new", cwd, agentStatus: "working" } as any;
-      },
-      listAsync: async () => [],
-      stop: async () => {},
-      send: () => {},
-    } as any,
-  });
-  const treated = resumable(store);
-  store.enrollPromptExperiment({
-    sessionId: treated.id,
-    experiment: "self-review",
-    arm: "treatment",
-    path: "attended",
-    enrolledAt: 1,
-  });
-  await svc.resume(treated.id);
-  expect(sysPrompt(calls.argv!)).not.toContain(VERIFY_CLAUSE);
-
-  const unenrolled = resumable(store);
-  await svc.resume(unenrolled.id);
-  expect(store.getPromptExperimentArm(unenrolled.id, "self-review")).toBeNull();
-  expect(sysPrompt(calls.argv!)).toContain(VERIFY_CLAUSE);
 });
 
 test("create omits the autopilot directive when the repo has autopilot off", async () => {
@@ -7431,20 +7299,18 @@ test("planGoSteer(false) matches the base text exactly (no draft note)", () => {
   const steer = planGoSteer(false);
   expect(steer).toContain("gh pr create");
   expect(steer).toContain("lint/check/test");
-  // #1812 finding G: diff-scoped self-review before opening the PR
-  expect(steer).toContain("self-review the diff");
-  expect(steer).toContain("do not expand scope");
+  expect(steer).not.toContain("self-review");
   expect(steer).toContain("Before every push");
   expect(steer).not.toContain(DRAFT_PR_NOTE);
 });
 
-test("planGoSteer for a self-review treatment session drops only the self-review sentence", () => {
-  const steer = planGoSteer(false, undefined, undefined, { selfReviewAblated: true });
-  expect(steer).not.toContain("self-review");
-  expect(steer).toContain("lint/check/test");
-  expect(steer).toContain("fix failures before proceeding. Before every push");
-  expect(planGoSteer(false, undefined, undefined, { selfReviewAblated: false })).toBe(
-    planGoSteer(false),
+test("planGoSteer: only codex gets the self-review sentence", () => {
+  const steer = (agentProvider: "claude" | "codex") =>
+    planGoSteer(false, undefined, undefined, { agentProvider });
+  expect(steer("claude")).toBe(planGoSteer(false));
+  expect(steer("claude")).toContain("fix failures before proceeding. Before every push");
+  expect(steer("codex")).toContain(
+    `fix failures before proceeding. ${PLAN_GO_SELF_REVIEW}Before every push`,
   );
 });
 

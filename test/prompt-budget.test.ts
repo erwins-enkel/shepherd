@@ -140,11 +140,13 @@ test("#1999 reproduces the epic's measured spawn-payload baseline (chars)", () =
   // shapes the problem-report notice on top (`self_status.resources` / `report_problem`).
   // Every shape then gained 64 chars / 64 bytes when the CI-wait notice named `gh event listen` and
   // told agents to ignore `gh`'s hint to run it (#4704).
+  // Every Claude shape then lost 56 chars / 58 bytes, and autopilot 299 / 303 in all, when the
+  // self-review clauses became Codex-only (docs/research/self-review-ablation.md).
   const baseline: [string, number, string][] = [
-    ["attended Claude", 4827, "4873"],
-    ["+ autopilot", 6206, "6260"],
-    ["plan-gate interactive", 10423, "10517"],
-    ["research", 6204, "6254"],
+    ["attended Claude", 4771, "4815"],
+    ["+ autopilot", 5907, "5957"],
+    ["plan-gate interactive", 10367, "10459"],
+    ["research", 6148, "6196"],
   ];
   const payloads = [
     composeSystemPrompt(false),
@@ -191,8 +193,9 @@ test("#1999 kitchen sink: build queue + preview + draft + trim", () => {
   // steer-provenance notice; +552 for the GitHub rate-limit notice (#2860); +209 for the
   // research-first notice's framework-major clause (#3108); -64 for the retired house-rules block
   // (#3139); +324 for the CI-wait notice (#2852), +134 when it said deploy runs stay watchable;
-  // +410 for the resource-signals notice; +64 for `gh event listen` in the CI-wait notice (#4704).
-  expect(measured.totalChars).toBe(6428);
+  // +410 for the resource-signals notice; +64 for `gh event listen` in the CI-wait notice (#4704);
+  // -56 when the posture's verify clause became Codex-only (docs/research/self-review-ablation.md).
+  expect(measured.totalChars).toBe(6372);
   expect(measured.totalChars).toBe(
     composeSystemPrompt(false, {
       buildQueue,

@@ -15,11 +15,6 @@ export interface PromptExperimentCopy {
 }
 
 export const PROMPT_EXPERIMENT_COPY: Record<string, PromptExperimentCopy> = {
-  "self-review": {
-    label: () => m.settings_prompt_experiment_self_review_label(),
-    hint: () => m.settings_prompt_experiment_self_review_hint(),
-    changes: () => m.settings_prompt_experiment_self_review_changes(),
-  },
   "superpowers-off-attended": {
     label: () => m.settings_prompt_experiment_superpowers_label(),
     hint: () => m.settings_prompt_experiment_superpowers_hint(),

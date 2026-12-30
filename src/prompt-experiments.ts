@@ -3,37 +3,29 @@
  *
  * Each experiment splits enrolled sessions 50/50 into `control` (today's prompt, byte-identical) and
  * `treatment` (the variant under test). The arm is a pure function of the experiment id and the
- * session id, so the spawn, every resume and the plan-Go steer agree on it without coordination,
- * and two experiments split independently of each other (they stack factorially).
+ * session id, so two experiments split independently of each other (they stack factorially).
  *
  * Enrollment itself is a STORED fact (`prompt_experiment_arms`), written once at a fresh spawn
- * while the experiment is enabled. Later prompt sites read that row rather than the live toggle,
+ * while the experiment is enabled. Later spawns read that row rather than the live toggle,
  * so flipping the setting never changes a running session's prompt mid-life, and the analysis
  * (`scripts/experiment-report.ts`) knows exactly which sessions were exposed.
  *
- * To add an experiment: add its id below, a label in the Settings block's message map, and branch
- * on the session's arm at the prompt site it changes.
+ * To add an experiment: add its id below, a label in the Settings block's message map, and enroll
+ * and branch at the spawn site it changes (see `superpowersExperimentTrim` in src/service.ts).
  */
 import { createHash } from "node:crypto";
 
-/** Every experiment Shepherd knows. `self-review`: drop the self-review sentence from the
- *  autopilot directive and the plan-Go steer, and the "never declare work done before verifying"
- *  clause from the engineering posture. `superpowers-off-attended`: switch the operator's superpowers plugin (its SessionStart
- *  "you MUST invoke a skill" booster and its skills) off in an attended Claude spawn; see
- *  docs/research/attended-plugin-context-2026-12-09.md. `boosters` (ALL-CAPS emphasis lowered) was
- *  retired and its treatment wording baked in (docs/research/boosters-merged-dip.md); its stored
- *  arms stay in the DB. */
-export const PROMPT_EXPERIMENTS = ["self-review", "superpowers-off-attended"] as const;
+/** Every experiment Shepherd knows. `superpowers-off-attended`: switch the operator's superpowers
+ *  plugin (its SessionStart "you MUST invoke a skill" booster and its skills) off in an attended
+ *  Claude spawn; see docs/research/attended-plugin-context-2026-12-09.md. It enrolls only spawns
+ *  where the plugin would otherwise load, so neither arm holds sessions it cannot change.
+ *
+ *  Retired, stored arms stay in the DB: `boosters` (ALL-CAPS emphasis lowered), treatment wording
+ *  baked in (docs/research/boosters-merged-dip.md); `self-review` (self-review clauses dropped),
+ *  treatment baked in for Claude only (docs/research/self-review-ablation.md). */
+export const PROMPT_EXPERIMENTS = ["superpowers-off-attended"] as const;
 
 export type PromptExperimentId = (typeof PROMPT_EXPERIMENTS)[number];
-
-/** Experiments that enroll at their own spawn site, behind an eligibility check, instead of in the
- *  generic every-fresh-Claude-spawn enrollment. `superpowers-off-attended` only applies where the
- *  plugin would otherwise load (an untrimmed spawn with superpowers on), so enrolling every spawn
- *  would put sessions it cannot change into both arms. */
-export const SITE_ENROLLED_EXPERIMENTS: readonly PromptExperimentId[] = [
-  "superpowers-off-attended",
-];
 
 export type PromptExperimentArm = "control" | "treatment";
 
@@ -51,30 +43,6 @@ export function isPromptExperimentId(v: unknown): v is PromptExperimentId {
 export function armFor(sessionId: string, experiment: PromptExperimentId): PromptExperimentArm {
   const digest = createHash("sha256").update(`${experiment}:${sessionId}`).digest();
   return (digest[0]! & 1) === 1 ? "treatment" : "control";
-}
-
-/** The one store read every prompt site needs. */
-export interface PromptArmReader {
-  getPromptExperimentArm(
-    sessionId: string,
-    experiment: PromptExperimentId,
-  ): PromptExperimentArm | null;
-}
-
-/** Whether `sessionId` was enrolled in `experiment`'s treatment arm. Reads the stored arm, never the
- *  live toggle. A lookup failure reads as control (with a warning): the arm is an instrument, never a
- *  reason to fail a prompt. */
-export function storedTreatment(
-  store: PromptArmReader,
-  sessionId: string,
-  experiment: PromptExperimentId,
-): boolean {
-  try {
-    return store.getPromptExperimentArm(sessionId, experiment) === "treatment";
-  } catch (e) {
-    console.warn(`[prompt-experiments] arm lookup failed: ${String(e)}`);
-    return false;
-  }
 }
 
 /** The enabled ids from the stored setting. Unknown ids and malformed JSON read as "none". */

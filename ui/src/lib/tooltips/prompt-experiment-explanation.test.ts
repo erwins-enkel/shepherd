@@ -20,10 +20,7 @@ describe("promptExperimentExplanation", () => {
       expect(results?.text).toContain(`bun run experiment-report ${id} `);
       expect(e.sections[0]!.text).toBe(copy.changes());
     }
-    expect(Object.keys(PROMPT_EXPERIMENT_COPY)).toEqual([
-      "self-review",
-      "superpowers-off-attended",
-    ]);
+    expect(Object.keys(PROMPT_EXPERIMENT_COPY)).toEqual(["superpowers-off-attended"]);
   });
 
   it("superpowers-off-attended explains its own enrollment and readout", () => {
@@ -34,10 +31,8 @@ describe("promptExperimentExplanation", () => {
   });
 
   it("an experiment without its own text keeps the generic sections", () => {
-    const texts = tooltipFor("self-review").sections.map((s) => s.text);
+    const texts = promptExperimentExplanation("next", "changes", {}).sections.map((s) => s.text);
     expect(texts).toContain(m.tooltip_prompt_experiment_arms_body());
-    expect(texts).toContain(
-      m.tooltip_prompt_experiment_results_body({ experiment: "self-review" }),
-    );
+    expect(texts).toContain(m.tooltip_prompt_experiment_results_body({ experiment: "next" }));
   });
 });

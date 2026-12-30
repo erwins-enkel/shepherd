@@ -195,7 +195,7 @@ export interface DiagnosticsDeps {
   readPostgres?: () => Promise<PostgresStatus>;
   /** The configured Entire hosts with their secret's expiry (#4763) for the conditional
    *  `entire_secret` row; absent or no host ⇒ no row. Rejects when `forges.json` can't be read. */
-  readEntireHosts?: () => Promise<Array<Pick<EntireHostStatus, "host" | "expiry" | "daysLeft">>>;
+  readEntireHosts?: () => Promise<EntireSecretFacts[]>;
   /** Read temp-filesystem inode facts for the `tmp_inodes` check (#1862). Default statfs's
    *  `tmpdir()` and pairs the result with the live bands; injected in tests so band boundaries are
    *  asserted without touching a real filesystem. Reject ⇒ the probe falls back to
@@ -1075,9 +1075,20 @@ export function classifyPostgres(s: PostgresStatus): DiagnosticCheck | null {
   return row("ok", s.image ? "stopped" : "image");
 }
 
+/** What the `entire_secret` row classifies, per configured Entire host. */
+type EntireSecretFacts = Pick<EntireHostStatus, "host" | "secretValid" | "expiry" | "daysLeft">;
+/** `malformed`: the stored secret doesn't parse, so no login works whatever its date says. */
+type EntireSecretVerdict = EntireExpiry | "malformed";
 /** Most urgent first; an unknown date outranks a good one, so it isn't hidden by another host. */
-const ENTIRE_EXPIRY_ORDER: EntireExpiry[] = ["expired", "soon", "unknown", "ok"];
-const ENTIRE_EXPIRY_STATE: Record<EntireExpiry, DiagnosticState> = {
+const ENTIRE_SECRET_ORDER: EntireSecretVerdict[] = [
+  "malformed",
+  "expired",
+  "soon",
+  "unknown",
+  "ok",
+];
+const ENTIRE_SECRET_STATE: Record<EntireSecretVerdict, DiagnosticState> = {
+  malformed: "error",
   expired: "error",
   soon: "warning",
   unknown: "optional",
@@ -1085,19 +1096,19 @@ const ENTIRE_EXPIRY_STATE: Record<EntireExpiry, DiagnosticState> = {
 };
 
 /** entire_secret (#4763): the Entire host whose secret needs attention first, or null (row
- *  omitted) without one. Entire can't be asked, so this rests on the date entered in Settings. */
-export function classifyEntireSecret(
-  hosts: Array<Pick<EntireHostStatus, "host" | "expiry" | "daysLeft">>,
-): DiagnosticCheck | null {
-  const rank = (e: EntireExpiry) => ENTIRE_EXPIRY_ORDER.indexOf(e);
+ *  omitted) without one. Entire can't be asked, so this rests on the secret's form and the date
+ *  entered in Settings. */
+export function classifyEntireSecret(hosts: EntireSecretFacts[]): DiagnosticCheck | null {
+  const verdict = (h: EntireSecretFacts) => (h.secretValid ? h.expiry : "malformed");
+  const rank = (h: EntireSecretFacts) => ENTIRE_SECRET_ORDER.indexOf(verdict(h));
   const [first] = [...hosts].sort(
-    (a, b) => rank(a.expiry) - rank(b.expiry) || (a.daysLeft ?? 0) - (b.daysLeft ?? 0),
+    (a, b) => rank(a) - rank(b) || (a.daysLeft ?? 0) - (b.daysLeft ?? 0),
   );
   if (!first) return null;
   return {
     id: "entire_secret",
-    state: ENTIRE_EXPIRY_STATE[first.expiry],
-    hintKey: `diagnostics_hint_entire_secret_${first.expiry}`,
+    state: ENTIRE_SECRET_STATE[verdict(first)],
+    hintKey: `diagnostics_hint_entire_secret_${verdict(first)}`,
     hintParams: {
       host: first.host,
       ...(first.daysLeft === null ? {} : { days: String(first.daysLeft) }),

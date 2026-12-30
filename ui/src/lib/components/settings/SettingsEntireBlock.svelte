@@ -61,12 +61,16 @@
 
   function adopt(next: EntireStatus) {
     status = next;
-    editing = null;
     error = null;
     leftovers = null;
   }
 
-  /** Run one change; true when it went through. */
+  function saved(next: EntireStatus) {
+    adopt(next);
+    editing = null;
+  }
+
+  /** Run one change and adopt its status; null when it failed or another one is running. */
   async function change<T extends EntireStatus>(work: () => Promise<T | EntireError>) {
     if (busy) return null;
     busy = true;
@@ -89,6 +93,7 @@
   async function disconnect(host: string) {
     const r = await change(() => deleteEntireConnection(host));
     confirming = null;
+    if (r) editing = null;
     if (r && (r.cleanup.token === "failed" || r.cleanup.gitInclude === "failed"))
       leftovers = r.cleanup;
   }
@@ -167,7 +172,7 @@
             <EntireSetupSteps accountId={h.accountId} />
             <EntireConnectForm
               fixedHost={h.host}
-              onsaved={adopt}
+              onsaved={saved}
               oncancel={() => (editing = null)}
             />
           {/if}
@@ -228,7 +233,7 @@
       {#if active && (status.hosts.length === 0 || editing === "")}
         <EntireSetupSteps />
         <EntireConnectForm
-          onsaved={adopt}
+          onsaved={saved}
           oncancel={editing === "" ? () => (editing = null) : undefined}
         />
       {:else if editing === null}

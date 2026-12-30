@@ -126,6 +126,9 @@ export class EntireConnection {
   private readonly now: () => number;
   /** Changes run one at a time: two saves, or two include clicks, never interleave. */
   private changes: Promise<unknown> = Promise.resolve();
+  /** Hosts disconnected since boot, lowercase: only a restart serves them to git again, even when
+   *  the same secret is saved again. */
+  private readonly forgotten = new Set<string>();
 
   constructor(private readonly deps: EntireConnectionDeps) {
     this.includePath = entireGitConfigPath(deps.gitDir);
@@ -211,6 +214,7 @@ export class EntireConnection {
       const next = { ...map };
       delete next[key];
       if (!(await this.write(next))) return { error: "write_failed" };
+      this.forgotten.add(key.toLowerCase());
       const token = await cleanup("token", () => this.deps.forget(key));
       const gitInclude =
         entireEntries(next).length > 0
@@ -274,7 +278,9 @@ export class EntireConnection {
     }
     return {
       hosts: this.hostsOf(map),
-      restartRequired: loadedShape(map) !== loadedShape(this.deps.running),
+      restartRequired:
+        loadedShape(map) !== loadedShape(this.deps.running) ||
+        entireEntries(map).some(([host]) => this.forgotten.has(host.toLowerCase())),
       gitInclude: { path: this.includePath, present },
       forgesPath: this.deps.forgesPath,
     };

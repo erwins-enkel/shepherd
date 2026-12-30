@@ -830,6 +830,7 @@ describe("DiagnosticsService probes", () => {
 describe("entire_secret (#4763)", () => {
   const h = (expiry: EntireExpiry, daysLeft: number | null, host = "a.entire.io") => ({
     host,
+    secretValid: true,
     expiry,
     daysLeft,
   });
@@ -866,6 +867,15 @@ describe("entire_secret (#4763)", () => {
       hintParams: { host: "c.entire.io" },
     });
     expect(classifyEntireSecret(mixed.slice(0, 2))?.hintParams?.host).toBe("b.entire.io");
+  });
+
+  it("reports a malformed secret as an error, whatever its date says", async () => {
+    const broken = { ...h("ok", 80, "b.entire.io"), secretValid: false };
+    expect(await row(async () => [h("expired", 0), broken])).toMatchObject({
+      state: "error",
+      hintKey: "diagnostics_hint_entire_secret_malformed",
+      hintParams: { host: "b.entire.io" },
+    });
   });
 });
 

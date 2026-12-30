@@ -33,7 +33,7 @@ import type { Judge } from "../../src/judge";
 import { EntireConnection } from "../../src/entire-connection";
 import { execGit } from "../../src/safe-git";
 import { FAKE_SECRET, FAKE_SECRET_CREATED_AT, FakeEntire } from "../forge/fake-entire";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { AgentSecretStore } from "../../src/agent-secrets";
 let s: ContractServer, token: string, cookie: string;
@@ -1468,7 +1468,7 @@ test("Entire hosts are cookie-admin only and never return the secret", async () 
     s.deps.entireConnection = make(forgesPath);
     for (const [method, route, body] of routes)
       await request(method, route, 403, body, route.replace("{host}", host));
-    expect(existsSync(forgesPath)).toBe(false);
+    expect(readdirSync(dir)).not.toContain("forges.json");
 
     await call("PUT", path, 400, { host, secret: FAKE_SECRET });
     await call("POST", probe, 400, { host });

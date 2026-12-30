@@ -297,3 +297,15 @@ test("no answer contains the secret", async () => {
   ];
   expect(JSON.stringify(answers)).not.toContain("ent_svc_");
 });
+
+test("a disconnected host needs a restart again, even when saved with the same secret", async () => {
+  const running: ForgeMap = { [HOST]: { type: "entire", token: FAKE_SECRET } };
+  put(running);
+  const { conn } = connection({ running });
+  expect(ok(await conn.status()).restartRequired).toBe(false);
+  expect(ok(await conn.disconnect(HOST)).restartRequired).toBe(true);
+  expect(ok(await conn.save(save)).restartRequired).toBe(true);
+  expect(ok(await conn.status()).restartRequired).toBe(true);
+  // The restarted server.
+  expect(ok(await connection({ running: file() }).conn.status()).restartRequired).toBe(false);
+});

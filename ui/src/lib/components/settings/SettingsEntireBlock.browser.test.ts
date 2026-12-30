@@ -171,6 +171,18 @@ describe("SettingsEntireBlock", () => {
     await expect.element(text(m.settings_entire_git_present())).toBeVisible();
   });
 
+  it("keeps an open form and its secret when the git line is added", async () => {
+    const missing = { path: "/s/entire-git/gitconfig", present: false };
+    vi.mocked(addEntireGitInclude).mockResolvedValue(status({ hosts: [connected()] }));
+    await openWith(status({ hosts: [connected()], gitInclude: missing }));
+    await userEvent.click(button(m.settings_entire_replace()));
+    await userEvent.fill(field(m.settings_entire_secret_label()), SECRET);
+    await userEvent.click(button(m.settings_entire_git_add()));
+    await userEvent.click(button(m.settings_entire_git_add_yes()));
+    await expect.element(text(m.settings_entire_git_present())).toBeVisible();
+    await expect.element(field(m.settings_entire_secret_label())).toHaveValue(SECRET);
+  });
+
   it("drops a typed secret when the section is left", async () => {
     const view = await openWith(status());
     await fillIn();

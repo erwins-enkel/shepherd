@@ -97,6 +97,8 @@
         return m.readiness_forge_hint_no_push();
       case "no_ci":
         return m.readiness_forge_hint_no_ci();
+      case "no_stable_job":
+        return m.readiness_forge_hint_no_stable_job();
       case "plan":
         return m.readiness_forge_hint_plan();
       default:

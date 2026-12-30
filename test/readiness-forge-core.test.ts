@@ -88,6 +88,41 @@ jobs:
     const a = "on: pull_request\njobs:\n  lint: {}\n";
     expect(deriveRequiredChecks([a, a], "main")).toEqual(["lint"]);
   });
+
+  // Path gate: `changes`/`reuse` decide, small always-running jobs report the required checks.
+  const GATED = `
+on: {pull_request: null, push: {branches: [main]}}
+jobs:
+  lint: {}
+  reuse: {if: "github.event_name == 'push'"}
+  conditional: {if: "needs.changes.outputs.x == 'true'"}
+  dependent: {needs: [lint, reuse]}
+  transitive: {needs: dependent}
+  aggregator: {if: always(), needs: [reuse, dependent]}
+  scheduled-report: {if: "always() && github.event_name == 'schedule'", needs: lint}
+`;
+
+  test("skips jobs that can be skipped; keeps an always-running aggregator", () => {
+    expect(deriveRequiredChecks([GATED], "main")).toEqual(["aggregator", "lint"]);
+  });
+
+  test("drops a context that another workflow reports from a skippable job", () => {
+    const other = "on: push\njobs:\n  lint: {if: github.actor == 'x'}\n";
+    expect(deriveRequiredChecks([GATED, other], "main")).toEqual(["aggregator"]);
+  });
+
+  test("requiring the derived checks never trips the hardening check", () => {
+    const derived = deriveRequiredChecks([GATED], "main");
+    const checks = forgeChecks(
+      { ...OK, requiredChecks: derived },
+      {
+        mergeMethod: "squash",
+        derivedChecks: derived,
+        workflows: [{ file: "ci.yml", text: GATED }],
+      },
+    );
+    expect(checks.find((c) => c.id === "required_check_unconditional")?.state).toBe("ok");
+  });
 });
 
 describe("forgeChecks", () => {
@@ -187,6 +222,27 @@ describe("forgeChecks", () => {
       state: "hint",
       reason: "no_ci",
     });
+  });
+
+  test("PR workflows without a job safe to require → no_stable_job, no fix", () => {
+    const required = (text: string, requiredChecks: string[] = []) =>
+      forgeChecks(
+        { ...OK, requiredChecks },
+        {
+          mergeMethod: "squash",
+          derivedChecks: deriveRequiredChecks([text], "main"),
+          workflows: [{ file: "ci.yml", text }],
+        },
+      ).find((c) => c.id === "required_checks");
+    const skippable = "on: pull_request\njobs:\n  t: {if: github.actor == 'x'}\n";
+    expect(required(skippable)).toMatchObject({
+      state: "hint",
+      target: [],
+      reason: "no_stable_job",
+    });
+    expect(required("on: push\njobs:\n  t: {}\n")).toMatchObject({ reason: "no_ci" });
+    // Already has required checks: untouched.
+    expect(required(skippable, ["t"])).toMatchObject({ state: "ok", current: ["t"] });
   });
 
   test("withheld fields → unknown", () => {

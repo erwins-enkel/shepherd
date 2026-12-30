@@ -29,6 +29,7 @@ const GUARDRAIL_TITLE: Record<GuardrailId, () => string> = {
   review_md: m.readiness_g_review_md_title,
   secret_read_deny: m.readiness_g_secret_read_deny_title,
   light_pre_push: m.readiness_g_light_pre_push_title,
+  pr_supersede: m.readiness_g_pr_supersede_title,
 };
 export const guardrailTitle = (id: GuardrailId): string => GUARDRAIL_TITLE[id]();
 

@@ -146,6 +146,8 @@ as per-repo automation:
 
 - **Readiness** — Shepherd scores a JS/TS, Rust, Swift or Python repo's guardrails (typecheck, lint, tests,
   CI, house rules) before you point agents at it, and prescribes the gaps as setup tasks you seed with a click.
+  It also names PR workflows whose older run keeps going after a new push; short workflows and ones
+  that may deploy or publish are left out.
   A repo with no manifest yet gets a greenfield bootstrap checklist instead; its must-haves are the
   exit gate of project-bootstrap mode. A **Bootstrap** task (New Task → Bootstrap) builds that
   scaffold: one attended session pins the House Stack versions resolved from the registries, asks

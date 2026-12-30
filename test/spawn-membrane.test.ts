@@ -66,11 +66,11 @@ async function withAuth<T>(
   }
 }
 
-/** Assert `flags` contains the contiguous triple [flag, a, b]. */
 function hasPair(flags: string[], flag: string, a: string): boolean {
   return flags.some((f, i) => f === flag && flags[i + 1] === a);
 }
 
+/** Assert `flags` contains the contiguous triple [flag, a, b]. */
 function hasTriple(flags: string[], flag: string, a: string, b: string): boolean {
   for (let i = 0; i + 2 < flags.length; i++) {
     if (flags[i] === flag && flags[i + 1] === a && flags[i + 2] === b) return true;

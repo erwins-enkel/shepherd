@@ -275,8 +275,6 @@ import {
   wrapArgv,
   buildMembraneFlags,
   GIT_CONFIG_SHIM,
-  membraneForArgv,
-  membraneInnerArgv,
   safeRealpath,
   collectPassthroughEnv,
   SandboxAutoRefused,
@@ -5351,9 +5349,9 @@ export class SessionService {
       return { wrapped: wrapArgv(innerArgv, { profile, backend, membrane }) };
     }
     // Egress path: write the per-session config artefacts, build the bwrap argv WITH the
-    // egress override binds (as `extraMounts`), then wrap that in the
-    // egress-runner (netns + nft + dnsmasq). wrapArgv can't inject the override flags, so
-    // this case bypasses it.
+    // egress override binds (as `extraMounts`), then wrap that in the egress-runner
+    // (netns + nft + dnsmasq). egressOn implies autonomous + a backend (willEgressConfine), so
+    // wrapArgv never passes through unwrapped here.
     const tmp = egressTmpDir(args.sessionId);
     const allowlist = this.egressAllowlistFor(args.repoPath, args.connectorHosts);
     // Open exactly the restricted agent-ingress listener (host 127.0.0.1:<ingressPort> via the
@@ -5374,17 +5372,11 @@ export class SessionService {
       connectorHosts: args.connectorHosts,
       allowlist,
     });
-    const bwrapArgv = [
-      "bwrap",
-      // membraneForArgv folds the codex binds in for a codex inner argv (this branch
-      // bypasses wrapArgv, which does the same fold — keep the two in lockstep).
-      ...buildMembraneFlags({
-        ...membraneForArgv(innerArgv, membrane),
-        extraMounts: egressMembraneOverrideFlags(tmp),
-      }),
-      "--",
-      ...membraneInnerArgv(innerArgv, membrane),
-    ];
+    const bwrapArgv = wrapArgv(innerArgv, {
+      profile,
+      backend,
+      membrane: { ...membrane, extraMounts: egressMembraneOverrideFlags(tmp) },
+    });
     return {
       wrapped: wrapEgress(bwrapArgv, tmp),
       egressAllowlist: allowlist,

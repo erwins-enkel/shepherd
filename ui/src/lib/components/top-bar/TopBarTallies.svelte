@@ -9,6 +9,7 @@
   export type TallyStatus = HerdStatus;
 
   let {
+    el = $bindable(null),
     mobile,
     compact = false,
     total,
@@ -25,6 +26,8 @@
     onoriginfilter,
     touch = false,
   }: {
+    /** The rendered tallies element; the compact and full forms are different elements. */
+    el?: HTMLElement | null;
     mobile: boolean;
     /** Collapse to the dot+digit form under measured overflow (desktop AND touch-desktop /
      *  the unfolded fold) — the same compact form phones get from `mobile`. Matches the
@@ -66,7 +69,7 @@
 </script>
 
 {#if mobile || compact}
-  <div class="tallies compact">
+  <div class="tallies compact" bind:this={el}>
     <!-- aria-labels carry the COUNT alongside the action (the visible text is a
          bare digit, and an action-only label would hide the tally from screen
          readers — the desktop buttons get this for free from their text content) -->
@@ -135,7 +138,7 @@
     </button>
   </div>
 {:else}
-  <div class="tallies" {@attach fromAction(coachTarget, () => "tally-filter")}>
+  <div class="tallies" bind:this={el} {@attach fromAction(coachTarget, () => "tally-filter")}>
     <!-- the total CLEARS an active status filter; without one it opens the origin popover
          (when offered), else it's a no-op and renders disabled (no hover/click affordance) -->
     <button
@@ -225,7 +228,7 @@
     /* was 18px between static divs: the tally buttons now carry 4px side padding
        each, so 10px gap keeps the content-to-content rhythm (4+10+4) and the bar's
        intrinsic width ~stable — the measured desktop compaction threshold
-       (hudEl.scrollWidth) must not drift */
+       (contentWidth in TopBar) must not drift */
     gap: 10px;
     align-items: center;
   }

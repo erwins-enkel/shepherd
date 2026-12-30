@@ -91,7 +91,7 @@ function renderedLevel(hud: HTMLElement): number {
   return hud.querySelector(".gauge-wrap") ? 2 : 3;
 }
 
-// The ladder walks one level per frame; wait until the bar fits AND the level holds still.
+// The ladder finishes before paint, but grown content is re-checked a frame later; wait until the bar fits AND the level holds still.
 async function settle(hud: HTMLElement) {
   await vi.waitFor(
     () => {
@@ -196,5 +196,19 @@ describe("TopBar — coarse-pointer unfolded fold keeps every control in the bar
       timeout: 2000,
     });
     expect(hud.querySelector(".gauge-wrap .gauge-btn.held"), "held usage trigger").not.toBeNull();
+  });
+
+  it("floor level with an active origin filter: the chip gives up width, not the controls", async () => {
+    await page.viewport(740, 820);
+    const hud = renderFold(740, {
+      originFilter: "scheduled",
+      originCounts: { scheduled: 1, drain: 2, manual: 3 },
+      originOffered: true,
+      onoriginfilter: () => {},
+    });
+    expect(await settle(hud)).toBe(3);
+    expect(hud.querySelector(".origin-chip"), "origin chip shown").not.toBeNull();
+    expect(hud.scrollWidth).toBeLessThanOrEqual(hud.clientWidth + 1);
+    expectControlsInside(hud);
   });
 });

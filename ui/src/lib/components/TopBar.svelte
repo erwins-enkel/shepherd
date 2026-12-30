@@ -290,35 +290,46 @@
   // when the bar would ACTUALLY overflow its container, measured at runtime. (Mobile
   // WRAPS to a second row instead — handled by the `mobile` flag, never measured.)
   let hudEl = $state<HTMLElement | null>(null);
+  // The two content-sized parts of the bar, watched for growth (see checkContent).
+  let talliesEl = $state<HTMLElement | null>(null);
+  let rightEl = $state<HTMLElement | null>(null);
   // The compaction level the bar renders at — a ladder, one step per measured overflow
   // (FitLevel in top-bar-layout.ts): 0 full · 1 icon-only · 2 fold (attention badges into the
   // gear menu, tighter gaps, usage window label dropped) · 3 squeeze (inline usage trigger
   // hidden; the gear's usage block opens the usage panel instead). A narrow unfolded fold with a
   // busy bar reaches 2 or 3.
   let level = $state<FitLevel>(0);
-  // Cached content width (scrollWidth) of each level's render; 0/missing = unknown. That content
-  // is RESIZE-INVARIANT — nothing inside the bar wraps or reflows on container width — so each
+  // Cached content width (contentWidth) of each level's render; 0/missing = unknown. That content
+  // is RESIZE-INVARIANT — nothing inside the bar wraps or reflows on container width, except the
+  // origin chip, which shrinks before the bar overflows — so each
   // level is measured ONCE per content change and a pure resize just re-decides from the cache
   // against the new clientWidth (fitLevel) — no reset-to-full, so no per-frame flicker during a
   // window drag. Non-reactive: changing it must not re-run effects.
   let widths: number[] = [];
-  // Bumped by every measurement start and reset: a queued frame from an older generation drops
-  // out, so a content change mid-ladder restarts it cleanly.
+  // Bumped by every measurement start and reset: a queued measurement from an older generation
+  // drops out, so a content change mid-ladder restarts it cleanly.
   let measureGen = 0;
   let measurePending = false;
 
-  // Render level `n` so scrollWidth IS its content width, then next frame cache it and decide —
-  // which may step to the next level's measurement. The brief render of a less-compact level only
-  // happens on content changes (and the first walk down the ladder), not on resize ticks.
+  // Width the bar's content needs. scrollWidth alone never reads below clientWidth, so take off
+  // the free space, which the right side's auto margin holds.
+  function contentWidth(el: HTMLElement): number {
+    const free = rightEl ? parseFloat(getComputedStyle(rightEl).marginLeft) : 0;
+    return el.scrollWidth - free;
+  }
+
+  // Render level `n`, then cache its content width and decide — which may step to the next
+  // level's measurement. tick() rather than a frame: the whole ladder runs before the next paint,
+  // so a less-compact level is never seen while it is being measured.
   function measureFrom(n: FitLevel) {
     const gen = ++measureGen;
     measurePending = true;
     level = n;
-    requestAnimationFrame(() => {
+    void tick().then(() => {
       if (gen !== measureGen) return;
       measurePending = false;
       if (!hudEl || mode === "mobile") return resetMeasure();
-      widths[n] = hudEl.scrollWidth;
+      widths[n] = contentWidth(hudEl);
       decide(hudEl);
     });
   }
@@ -329,7 +340,7 @@
     else level = fit.level;
   }
 
-  // Mobile wraps instead: drop the level, the caches and any queued frame so re-entry
+  // Mobile wraps instead: drop the level, the caches and any queued measurement so re-entry
   // re-measures fresh.
   function resetMeasure() {
     measureGen++;
@@ -339,21 +350,36 @@
   }
 
   // Resize path: re-decide from the CACHED widths. A measurement in flight decides itself
-  // against the clientWidth of its own frame, so it is left alone.
+  // against the clientWidth it finds, so it is left alone.
   function decideFromCache() {
     if (mode === "mobile" || !hudEl) return resetMeasure();
     if (!measurePending) decide(hudEl);
   }
 
+  // Content path: start over when the rendered level no longer has the width it was measured at.
+  // Changes up to 2px are rounding (scrollWidth is an integer). The last level is chosen without
+  // being measured, so its first check just records the width.
+  function checkContent() {
+    if (mode === "mobile" || !hudEl || measurePending) return;
+    const now = contentWidth(hudEl);
+    const measured = widths[level];
+    if (measured === undefined) {
+      widths[level] = now;
+    } else if (Math.abs(now - measured) > 2) {
+      widths = [];
+      measureFrom(0);
+    }
+  }
+
   // Re-measure when what's-in-the-bar (badge count), the layout mode, or the gauges
   // change. These are the CONTENT changes that alter the full-label width, so they
-  // INVALIDATE the cache and force a fresh full measurement.
+  // INVALIDATE the cache and force a fresh full measurement. Changes not listed here are caught
+  // a frame later by checkContent; the listed ones re-measure before the grown bar is painted.
   //
   // Every dependency is a deduped primitive ($derived of a number/bool/string). Reading the
   // `gauges` array or the `chrome` object directly would subscribe to the derived itself and
-  // re-fire on every usage update (a fresh `limits` object even at the same %). Each re-measure
-  // renders the full-label bar for a frame: the bar flashes, and on an unfolded fold that frame
-  // widens the document, so Chrome Android grows the fixed-position viewport and open dialogs jump.
+  // re-fire on every usage update (a fresh `limits` object even at the same %), and each
+  // re-measure walks the ladder again from full labels, one forced layout per level.
   const chromeBadgeCount = $derived(badgeCount(chrome));
   const diagnosticsShown = $derived(diagnosticsOverall !== "ok");
   $effect(() => {
@@ -361,12 +387,14 @@
     void chromeBadgeCount;
     // The held count's digits widen the held segment; badgeCount only counts its presence.
     void heldCount;
-    // Gauges MUST be a tracked dependency: `limits` (store.usageLimits) starts null
+    // The origin chip sits outside both parts checkContent watches; its width depends only on
+    // the filter.
+    void originFilter;
+    // Gauges are tracked: `limits` (store.usageLimits) starts null
     // and is filled ASYNCHRONOUSLY (snapshot/SSE land after first paint), then ~110px
     // of inline gauges render inside .hud. That arrival changes NEITHER mode/badgeCount
-    // NOR the .shell-capped box width (only inner content grows), so without this read
-    // neither this effect nor the ResizeObserver would re-fire — the bar would stay
-    // un-compacted and overflow until an unrelated resize/badge change self-healed it.
+    // NOR the .shell-capped box width (only inner content grows), so without this read the
+    // overflowing bar would be painted until checkContent notices.
     void gaugeCount;
     // The inline usage value text (9%→10%, before-reset, a longer credit amount or token
     // label) changes width without any other dependency moving.
@@ -395,6 +423,23 @@
     const ro = new ResizeObserver(() => decideFromCache());
     ro.observe(hudEl);
     return () => ro.disconnect();
+  });
+  // Check the content whenever the tallies or the right side change size: a check-slot chip, an
+  // offline chip or a longer count grows them without resizing the bar's own box. Deferred to the
+  // next frame, because compacting resizes the observed elements from inside their own callback.
+  $effect(() => {
+    if (!talliesEl || !rightEl) return;
+    let frame = 0;
+    const ro = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(checkContent);
+    });
+    ro.observe(talliesEl);
+    ro.observe(rightEl);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
   });
 
   // The measured overflow result drives the flags the markup keys off, for every
@@ -1028,6 +1073,7 @@
     {/if}
     <div class="sep"></div>
     <TopBarTallies
+      bind:el={talliesEl}
       mobile={false}
       compact={compactBadges}
       total={everySession.length}
@@ -1044,7 +1090,7 @@
       {onoriginfilter}
       {touch}
     />
-    <div class="rightside">
+    <div class="rightside" bind:this={rightEl}>
       <!-- A phone has no room for it: the Menu sheet carries the check slot instead. -->
       <HeavySlotChip
         {heavySlot}

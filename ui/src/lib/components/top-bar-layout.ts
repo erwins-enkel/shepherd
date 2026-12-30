@@ -3,7 +3,7 @@
 // "touch-desktop" = a coarse-pointer device wider than 768px (an unfolded foldable, a
 // tablet). It is NOT a fixed ~1000px layout — its width varies as widely as desktop —
 // so right-cluster compaction for both desktop AND touch-desktop is decided by RUNTIME
-// MEASUREMENT in TopBar.svelte (measureFull + decideFromCache), which this pure layer
+// MEASUREMENT in TopBar.svelte (measureFrom + decideFromCache), which this pure layer
 // can't do (it has no pixel widths). Mobile WRAPS instead, via the component's `mobile`
 // flag. This module therefore only derives the layout mode and the content-change signals
 // the measure-effect tracks (badge count, usage-text width key), plus `fitLevel`, the pure

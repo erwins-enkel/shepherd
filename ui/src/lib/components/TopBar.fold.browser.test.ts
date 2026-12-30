@@ -197,4 +197,18 @@ describe("TopBar — coarse-pointer unfolded fold keeps every control in the bar
     });
     expect(hud.querySelector(".gauge-wrap .gauge-btn.held"), "held usage trigger").not.toBeNull();
   });
+
+  it("floor level with an active origin filter: the chip gives up width, not the controls", async () => {
+    await page.viewport(740, 820);
+    const hud = renderFold(740, {
+      originFilter: "scheduled",
+      originCounts: { scheduled: 1, drain: 2, manual: 3 },
+      originOffered: true,
+      onoriginfilter: () => {},
+    });
+    expect(await settle(hud)).toBe(3);
+    expect(hud.querySelector(".origin-chip"), "origin chip shown").not.toBeNull();
+    expect(hud.scrollWidth).toBeLessThanOrEqual(hud.clientWidth + 1);
+    expectControlsInside(hud);
+  });
 });

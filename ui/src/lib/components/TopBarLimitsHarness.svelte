@@ -12,10 +12,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import TopBar from "./TopBar.svelte";
-  import type { Session, UsageLimits, UpdateStatus } from "#lib/types.js";
+  import type { HeavySlotSnapshot, Session, UsageLimits, UpdateStatus } from "#lib/types.js";
+  import type { OriginCounts, SessionOrigin } from "#lib/session-origin.js";
 
   let {
-    sessions,
+    sessions: initialSessions,
     nowMs,
     connected = false,
     mobile = false,
@@ -23,6 +24,7 @@
     update = null,
     initialLimits = null,
     initialHeldCount = 0,
+    originCounts = null,
   }: {
     sessions: Session[];
     nowMs: number;
@@ -36,6 +38,8 @@
     initialLimits?: UsageLimits | null;
     /** Seed for the internal `heldCount` $state, flipped later via setHeld(). */
     initialHeldCount?: number;
+    /** Set to offer the origin filter, whose chip setOriginFilter() shows. */
+    originCounts?: OriginCounts | null;
   } = $props();
 
   // Starts at the seed (null by default → no gauges) — the production first-paint state.
@@ -56,6 +60,29 @@
   export function setHeld(next: number) {
     heldCount = next;
   }
+
+  // The remaining content that grows or appears after first paint, each flipped on its own.
+  let sessions = $state.raw(untrack(() => initialSessions));
+  let heavySlot = $state.raw<HeavySlotSnapshot | null>(null);
+  let offline = $state(false);
+  let assist = $state(false);
+  let originFilter = $state<SessionOrigin | null>(null);
+
+  export function setSessions(next: Session[]) {
+    sessions = next;
+  }
+  export function setHeavySlot(next: HeavySlotSnapshot | null) {
+    heavySlot = next;
+  }
+  export function setOffline(next: boolean) {
+    offline = next;
+  }
+  export function setAssist(next: boolean) {
+    assist = next;
+  }
+  export function setOriginFilter(next: SessionOrigin | null) {
+    originFilter = next;
+  }
 </script>
 
 <!--
@@ -68,7 +95,23 @@
   The host width is set by the test via document.body.style.width on this wrapper.
 -->
 <div class="shell-cap">
-  <TopBar {sessions} {nowMs} {connected} {mobile} {touch} {limits} {update} {heldCount} />
+  <TopBar
+    {sessions}
+    {nowMs}
+    {connected}
+    {mobile}
+    {touch}
+    {limits}
+    {update}
+    {heldCount}
+    {heavySlot}
+    {offline}
+    onassistant={assist ? () => {} : undefined}
+    {originFilter}
+    {originCounts}
+    originOffered={originCounts !== null}
+    onoriginfilter={originCounts ? () => {} : undefined}
+  />
 </div>
 
 <style>

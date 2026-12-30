@@ -226,11 +226,11 @@ const SCENARIOS: Scenario[] = [
   // bar's full-label content is ~1700px (with gauges: base 1055 + per-badge deltas;
   // the halt e-stop lives in the gear menu, not the bar) and had NO fallback — desktop never
   // compacted, so it overflowed 1436 on every monitor. Desktop compaction is now
-  // MEASUREMENT-DRIVEN in TopBar.svelte (measureFull + decideFromCache): the bar
+  // MEASUREMENT-DRIVEN in TopBar.svelte (measureFrom + decideFromCache): the bar
   // compacts (labels → icons, Mission-Control label hides) iff it
   // would actually overflow its container at the current width. These scenarios
-  // assert the crunched form fits — strict, no skip. The measurement happens in a
-  // requestAnimationFrame, so the runner waits for it to settle before asserting.
+  // assert the crunched form fits — strict, no skip. The measurement runs just after
+  // the render, so the runner waits for it to settle before asserting.
   {
     name: "desktop 1280 — all badges",
     mode: "desktop",
@@ -322,16 +322,16 @@ function assertNoOverflow(el: HTMLElement) {
   expect(el.scrollWidth, `${el.className} overflows`).toBeLessThanOrEqual(el.clientWidth + 1);
 }
 
-// Compaction is decided in a requestAnimationFrame after render (desktop AND
-// touch-desktop now — both are measurement-driven), so the no-overflow check has to wait
-// for that frame to land. vi.waitFor re-runs the assertion until it passes OR the timeout
+// Compaction is decided after render (desktop AND touch-desktop — both are
+// measurement-driven), and grown content is noticed a frame later, so the no-overflow check
+// has to wait for that to land. vi.waitFor re-runs the assertion until it passes OR the timeout
 // fires (then it surfaces the last failure) — so a render that genuinely keeps
 // overflowing still FAILS the test; it can't be masked by polling. (Only MOBILE settles
 // on the first tick — it wraps synchronously via the `mobile` flag — so the wait is a
 // no-op there.)
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
-// Drain pending rAF-deferred measurement work: spin frames until the measured
+// Drain pending measurement work: spin frames until the measured
 // compaction class stops changing across two consecutive frames (quiescent), so no
 // stale measuring frame remains queued. Bounded so a genuinely oscillating bar can't
 // hang the test.
@@ -565,7 +565,7 @@ describe("TopBar — wide desktop keeps full labels (measurement does NOT over-c
   // 1480 - 2x22 padding) a wide 2-badge selection (learnings + update ~1354px
   // incl. both usage gauges) STILL FITS, so the measured path must leave it FULL —
   // proving compaction triggers on real overflow, not merely on badge presence.
-  // Settle the rAF first (the measurement might briefly flip), then assert it stays
+  // Settle the measurement first, then assert it stays
   // non-compact. Plus a no-gauge variant. Both keep full labels AND fit 1436.
   //
   // Asserts: (a) the update + herdr-update badges and the search pill are present and
@@ -598,7 +598,7 @@ describe("TopBar — wide desktop keeps full labels (measurement does NOT over-c
       const hud = document.querySelector<HTMLElement>(".hud");
       expect(hud, "TopBar .hud mounted").not.toBeNull();
 
-      // Let the rAF-driven measurement settle (two frames), then assert it left the
+      // Let the measurement settle (two frames), then assert it left the
       // bar FULL — at this width it fits, so it must not have compacted.
       await nextFrame();
       await nextFrame();
@@ -742,8 +742,8 @@ describe("TopBar — async gauge arrival re-measures (reactivity gap)", () => {
       // Settle the initial measurement: no gauges yet, fits, stays full (not compacted).
       await waitNoOverflow(hud!);
       // Fully drain initial-mount measurement churn: the bar settles through several
-      // measure passes, each scheduling a requestAnimationFrame. Wait until no further
-      // rAF-deferred work lands, so NO stale measuring frame is left pending — otherwise
+      // measure passes. Wait until no further
+      // deferred work lands, so NO stale measurement is left pending — otherwise
       // one could fire after the gauges render and self-heal the bar, masking the bug.
       await drainFrames(hud!);
       expect(hud!.querySelector(".gauges"), "no gauges before limits arrive").toBeNull();
@@ -760,7 +760,7 @@ describe("TopBar — async gauge arrival re-measures (reactivity gap)", () => {
       expect(hud!.querySelector(".gauges"), "gauges render after limits arrive").not.toBeNull();
 
       // The re-measure (driven by the tracked gauge read) must compact the bar back to
-      // a fitting form. waitNoOverflow re-runs until the rAF lands OR times out into a
+      // a fitting form. waitNoOverflow re-runs until the bar fits OR times out into a
       // real failure — a bar that genuinely keeps overflowing still fails here.
       await waitNoOverflow(hud!);
       assertControlsHittable(hud!);
@@ -908,6 +908,118 @@ describe("TopBar — async held-task arrival re-measures (touch-desktop reactivi
     } finally {
       globalThis.ResizeObserver = RealResizeObserver;
     }
+  });
+});
+
+describe("TopBar — content that grows after first paint re-compacts the bar", () => {
+  // These parts are not in the measure effect's dependency list (the origin chip aside): the bar
+  // notices them by watching its content's size. The harness flips one piece of state at a time,
+  // as the live store does; rerender() would re-read every prop and hide a gap.
+  const GIB = 1024 ** 3;
+  const slot: HeavySlotSnapshot = {
+    enabled: true,
+    capacity: 3,
+    holders: [{ sessionId: "s0", command: "vitest run", startedAt: 0, rssBytes: GIB }],
+    waiters: [],
+    brake: { active: false, reason: null },
+    pressure: {
+      ramAvailableBytes: 40 * GIB,
+      ramTotalBytes: 64 * GIB,
+      swapUsedBytes: 0,
+      swapTotalBytes: 0,
+      memFullAvg10: 1,
+      memBrakeThreshold: 20,
+      cpuSomeAvg10: 2,
+    },
+    memoryBySource: { agentsBytes: GIB, foreignBytes: GIB, foreignTop: [] },
+    lastResults: [],
+  };
+  const props = {
+    nowMs: 1_700_000_000_000,
+    connected: true,
+    ...FLAGS.desktop,
+    ...sessionsProp(2),
+    initialLimits: fullLimits,
+    originCounts: { scheduled: 1, drain: 2, manual: 3 },
+  };
+  const WIDE = 2300;
+  const isCompact = (hud: HTMLElement) =>
+    hud.querySelector(".search")!.classList.contains("compact");
+
+  async function mountAt(width: number) {
+    document.body.style.width = `${width}px`;
+    const { component, unmount } = await render(TopBarLimitsHarness, props);
+    const hud = document.querySelector<HTMLElement>(".hud")!;
+    await waitNoOverflow(hud);
+    await drainFrames(hud);
+    return { component, unmount, hud };
+  }
+
+  /** The full-label width, measured rather than pinned, so CI's fonts can't make a case vacuous. */
+  async function fullLabelWidth() {
+    const { hud, unmount } = await mountAt(WIDE);
+    expect(isCompact(hud), "full labels at the wide width").toBe(false);
+    const free = parseFloat(getComputedStyle(hud.querySelector(".rightside")!).marginLeft);
+    const width = Math.ceil(hud.getBoundingClientRect().width - free);
+    await unmount();
+    return width;
+  }
+
+  type Harness = Awaited<ReturnType<typeof mountAt>>["component"];
+  const cases: { name: string; grow: (c: Harness) => void; undo: (c: Harness) => void }[] = [
+    {
+      name: "check-slot chip",
+      grow: (c) => c.setHeavySlot(slot),
+      undo: (c) => c.setHeavySlot(null),
+    },
+    {
+      name: "tallies",
+      grow: (c) => c.setSessions(sessions(1400)),
+      undo: (c) => c.setSessions(sessions(2)),
+    },
+    { name: "offline chip", grow: (c) => c.setOffline(true), undo: (c) => c.setOffline(false) },
+    { name: "Assist button", grow: (c) => c.setAssist(true), undo: (c) => c.setAssist(false) },
+    {
+      name: "origin chip",
+      grow: (c) => c.setOriginFilter("scheduled"),
+      undo: (c) => c.setOriginFilter(null),
+    },
+  ];
+
+  for (const { name, grow, undo } of cases) {
+    it(`${name}: compacts when it grows, full labels return when it shrinks`, async () => {
+      await page.viewport(WIDE, 900);
+      const { component, hud } = await mountAt((await fullLabelWidth()) + 4);
+      expect(isCompact(hud), "full labels before").toBe(false);
+
+      grow(component);
+      await nextFrame();
+      await waitNoOverflow(hud);
+      await vi.waitFor(() => expect(isCompact(hud), "compact after").toBe(true));
+      for (let i = 0; i < 5; i++) {
+        await nextFrame();
+        expect(isCompact(hud), `level holds still (frame ${i})`).toBe(true);
+      }
+      assertNoOverflow(hud);
+      assertControlsHittable(hud);
+
+      undo(component);
+      await vi.waitFor(() => expect(isCompact(hud), "full labels after undo").toBe(false));
+      await drainFrames(hud);
+      expect(isCompact(hud), "full labels hold").toBe(false);
+      assertNoOverflow(hud);
+    });
+  }
+
+  it("a narrower window that still has room keeps full labels", async () => {
+    await page.viewport(WIDE, 900);
+    const full = await fullLabelWidth();
+    const { hud } = await mountAt(WIDE);
+    document.body.style.width = `${full + 40}px`;
+    await nextFrame();
+    await drainFrames(hud);
+    expect(isCompact(hud)).toBe(false);
+    assertNoOverflow(hud);
   });
 });
 
@@ -4130,10 +4242,10 @@ describe("TopBar — herdr entry points require an available update (#3516)", ()
 });
 
 describe("TopBar — usage updates re-measure only on a width change (fold flicker)", () => {
-  // Every usage update hands TopBar a fresh `limits` object. Re-measuring on each one renders
-  // the full-label bar for a frame before compacting again: the bar visibly flashes, and on an
-  // unfolded fold that frame widens the document, so Chrome Android grows the fixed-position
-  // viewport and every open dialog jumps. The measure effect therefore tracks deduped
+  // Every usage update hands TopBar a fresh `limits` object. Re-measuring on each one
+  // walks the bar through its full-label form again. If that form were painted, the bar would
+  // flash, and on an unfolded fold it would widen the document, so Chrome Android would grow the
+  // fixed-position viewport and every open dialog would jump. The measure effect therefore tracks deduped
   // primitives — a same-width tick must leave the measured classes untouched, while text that
   // really grows (a longer credit amount) must still re-measure.
   const FOLD_WIDTH = 791;

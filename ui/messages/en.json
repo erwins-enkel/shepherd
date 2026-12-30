@@ -2501,6 +2501,8 @@
   "upnext_sort_by": "Sort by {mode}",
   "upnext_sort_recommended": "Recommended",
   "upnext_sort_newest": "Newest",
+  "upnext_sort_newest_flat": "Newest, no groups",
+  "upnext_flat_prs_hidden": "Pull requests hidden by this sort: {count}",
   "upnext_sort_oldest": "Oldest",
   "upnext_sort_title_asc": "Title A-Z",
   "upnext_sort_title_desc": "Title Z-A",
@@ -10633,5 +10635,7 @@
   "resources_queue_limit": "Working agents before queued tasks wait",
   "resources_queue_limit_hint": "A queued task starts once fewer agents than this are working on this machine, across all repos. Tasks you start directly don't wait. Default: {value}. Leave empty to reset.",
   "feat_queue_starts_title": "Queue tasks until there's room",
-  "feat_queue_starts_body": "When enough agents are already working, choose Queue instead of Start in Next, for one issue or a whole selection across repos. Queued tasks start in order as agents finish. New Task has the same choice under When, and can also wait until another task's PR has merged. Set the limit in Settings → Resources; waiting tasks are listed in the usage panel."
+  "feat_queue_starts_body": "When enough agents are already working, choose Queue instead of Start in Next, for one issue or a whole selection across repos. Queued tasks start in order as agents finish. New Task has the same choice under When, and can also wait until another task's PR has merged. Set the limit in Settings → Resources; waiting tasks are listed in the usage panel.",
+  "feat_upnext_flat_newest_title": "Up Next: newest issues in one list",
+  "feat_upnext_flat_newest_body": "Pick Newest, no groups in Up Next's sort menu to see every issue you can start in one list, most recently created first. Label and priority groups and pull requests are hidden in this view; priority issues carry a tag instead. Your choice is remembered."
 }

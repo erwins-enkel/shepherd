@@ -541,6 +541,59 @@ describe("UpNextPanel sorting", () => {
     await expect.poll(rowNumbers).toEqual(["#11", "#10", "#31", "#21", "#20", "#30"]);
   });
 
+  it("shows one heading-free list, newest first, in the ungrouped mode", async () => {
+    upNext.snapshot = sortSnapshot();
+    render(UpNextPanel, {});
+    await pickSort(m.upnext_sort_newest_flat());
+    await expect.poll(rowNumbers).toEqual(["#31", "#21", "#11", "#20", "#10", "#30"]);
+    expect(document.querySelector(".un-section-head")).toBeNull();
+    // No band names the priority work, so its rows do.
+    const flagged = Array.from(document.querySelectorAll(".un-row"))
+      .filter((row) => row.querySelector(".un-priority")?.textContent === m.upnext_pill_priority())
+      .map((row) => row.querySelector(".un-num")!.textContent);
+    expect(flagged).toEqual(["#11", "#10"]);
+    // The preview's ‹ › follow the same order.
+    expect(upNextUi.order.map((key) => key.slice(key.indexOf("#")))).toEqual(rowNumbers());
+  });
+
+  it("lists an issue two epics both have next once, as priority, in the ungrouped mode", async () => {
+    const snapshot = sortSnapshot();
+    // Same repo and number as the priority section's #11, from a second, newer epic.
+    snapshot.sections[2]!.items.push(
+      item("~/projects/alpha", 11, false, { createdAt: 600, labels: ["tracking"], kind: "epic" }),
+    );
+    upNext.snapshot = snapshot;
+    render(UpNextPanel, {});
+    await pickSort(m.upnext_sort_newest_flat());
+    await expect.poll(rowNumbers).toEqual(["#31", "#21", "#11", "#20", "#10", "#30"]);
+    const row = Array.from(document.querySelectorAll(".un-row")).find(
+      (el) => el.querySelector(".un-num")!.textContent === "#11",
+    )!;
+    expect(row.querySelector(".un-priority")).not.toBeNull();
+  });
+
+  it("leaves the priority pill to the band heading in grouped modes", async () => {
+    upNext.snapshot = sortSnapshot();
+    render(UpNextPanel, {});
+    await expect.element(page.getByText("#11")).toBeInTheDocument();
+    expect(document.querySelector(".un-priority")).toBeNull();
+  });
+
+  it("restores the ungrouped mode and caps it at 25 rows until expanded", async () => {
+    localStorage.setItem("shepherd.upnext.sort", "newest-flat");
+    const snapshot = sortSnapshot();
+    const items = Array.from({ length: 26 }, (_, i) =>
+      item("~/projects/zeta", i + 1, false, { createdAt: i + 1 }),
+    );
+    snapshot.sections = [{ ...snapshot.sections[1]!, items, totalCount: items.length }];
+    upNext.snapshot = snapshot;
+    render(UpNextPanel, {});
+    await expect.poll(() => rowNumbers().length).toBe(25);
+    expect(rowNumbers()[0]).toBe("#26");
+    await page.getByRole("button", { name: m.upnext_show_all({ count: 26 }) }).click();
+    await expect.poll(() => rowNumbers().length).toBe(26);
+  });
+
   it("submits selected batch starts in the current sorted render order", async () => {
     upNext.snapshot = sortSnapshot();
     render(UpNextPanel, {
@@ -1423,6 +1476,41 @@ describe("UpNextPanel pull requests", () => {
     await page.getByRole("button", { name: m.upnext_batch_start_issues({ count: 1 }) }).click();
     await expect.poll(() => vi.mocked(startUpNext).mock.calls.length).toBe(1);
     expect(vi.mocked(startUpNext).mock.calls[0]![0].map((it) => it.issueRef.number)).toEqual([2]);
+  });
+
+  it("hides PRs, ticked ones included, in the ungrouped mode", async () => {
+    upNext.snapshot = withPrs();
+    render(UpNextPanel, {});
+    await expect.element(page.getByText("#911")).toBeInTheDocument();
+    tick(911);
+    await expect
+      .element(page.getByText(m.upnext_pr_selected_count({ count: 1 })))
+      .toBeInTheDocument();
+    await pickSort(m.upnext_sort_newest_flat());
+    await expect.poll(() => document.querySelector(".un-row-pr")).toBeNull();
+    expect(rowNumbers().length).toBe(4);
+    await expect
+      .element(page.getByText(m.upnext_pr_selected_count({ count: 1 })))
+      .not.toBeInTheDocument();
+    await pickSort(m.upnext_sort_recommended());
+    await expect.element(page.getByText("#911")).toBeInTheDocument();
+  });
+
+  it("names the PRs the ungrouped mode hides when no issue is left", async () => {
+    localStorage.setItem("shepherd.upnext.sort", "newest-flat");
+    upNext.snapshot = { ...withPrs(), sections: [] };
+    render(UpNextPanel, {});
+    await expect
+      .element(page.getByText(m.upnext_flat_prs_hidden({ count: PRS.length })))
+      .toBeInTheDocument();
+  });
+
+  it("reports a failed issue load in the ungrouped mode even when PRs loaded", async () => {
+    localStorage.setItem("shepherd.upnext.sort", "newest-flat");
+    upNext.snapshot = { ...withPrs(), sections: [], failedRepoCount: 1 };
+    render(UpNextPanel, {});
+    await expect.element(page.getByText(m.common_issues_load_failed())).toBeInTheDocument();
+    await expect.element(page.getByText(m.upnext_empty())).not.toBeInTheDocument();
   });
 
   it("opens a PR title in the PR preview", async () => {

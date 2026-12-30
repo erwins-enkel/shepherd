@@ -709,7 +709,8 @@ memory and swap until the host stalled.
    - To hold a task back yourself, press **Queue** in Next, or choose **When
      there's room** under **When** in New Task. It starts once fewer agents are
      working than **Working agents before queued tasks wait** in Settings →
-     Resources allows. This works with the master switch off, too.
+     Resources allows. This works with the master switch off, too. **After a
+     task merges**, also under **When**, waits for another task's PR instead.
 6. **Own memory limit (Linux).** On a host with agent scopes (see [Agent sessions run in their own slice](#agent-sessions-run-in-their-own-slice)), each
    check runs in its own systemd scope,
    `shepherd-heavy-<job>.scope` under `shepherd_agents-heavy.slice`

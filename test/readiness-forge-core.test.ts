@@ -125,6 +125,100 @@ jobs:
   });
 });
 
+// #4741: GitHub skips a job when any job up its `needs` chain fails, and counts it as passed.
+describe("jobs skipped by a failed dependency", () => {
+  const pr = (jobs: string) => `on: pull_request\njobs:\n${jobs}`;
+  const MATRIX = "  lint: {strategy: {matrix: {os: [a, b]}}}\n";
+  const REUSABLE = "  call: {uses: ./.github/workflows/x.yml}\n";
+
+  const SUGGESTED: [string, string[], string[]][] = [
+    ["matrix need", [pr(`${MATRIX}  test: {needs: lint}\n`)], []],
+    ["reusable-workflow need", [pr(`${REUSABLE}  test: {needs: [call]}\n`)], []],
+    ["transitive need", [pr(`${MATRIX}  build: {needs: lint}\n  test: {needs: build}\n`)], []],
+    [
+      "all needs suggested",
+      [pr("  lint: {}\n  build: {needs: lint}\n  test: {needs: [lint, build]}\n")],
+      ["build", "lint", "test"],
+    ],
+    [
+      "always-running aggregator stays, a job behind it doesn't",
+      [
+        pr(
+          `${MATRIX}  gate: {if: always(), needs: lint}\n` +
+            `  gate2: {if: "\${{ !cancelled() }}", needs: lint}\n  deploy: {needs: gate}\n`,
+        ),
+      ],
+      ["gate", "gate2"],
+    ],
+    [
+      "if: true keeps the implicit success()",
+      [pr(`${MATRIX}  test: {if: true, needs: lint}\n`)],
+      [],
+    ],
+    [
+      "templated matrix name",
+      [
+        pr(
+          '  other: {}\n  lint: {name: "${{ matrix.n }}", strategy: {matrix: {n: [a]}}}\n' +
+            "  test: {needs: lint}\n",
+        ),
+      ],
+      ["other"],
+    ],
+    [
+      "same-named job in a release workflow",
+      [pr("  build: {}\n"), `on: {push: {tags: ["v*"]}}\njobs:\n${MATRIX}  build: {needs: lint}\n`],
+      ["build"],
+    ],
+    [
+      "same-named job in another PR workflow",
+      [pr("  test: {}\n  e2e: {needs: test}\n"), pr(`${MATRIX}  test: {needs: lint}\n`)],
+      [],
+    ],
+    ["needs cycle", [pr("  a: {needs: b}\n  b: {needs: a}\n")], ["a", "b"]],
+  ];
+
+  const unconditional = (texts: string[], requiredChecks: string[]) =>
+    byId(
+      { ...OK, requiredChecks },
+      [],
+      texts.map((text, i) => ({ file: `${i}.yml`, text })),
+    ).required_check_unconditional;
+
+  test.each(SUGGESTED)("suggestion: %s", (_name, texts, expected) => {
+    const derived = deriveRequiredChecks(texts, "main");
+    expect(derived).toEqual(expected);
+    // Requiring exactly the suggestion never trips the hardening check.
+    expect(unconditional(texts, derived)).toMatchObject({ state: "ok", current: [] });
+  });
+
+  const PLAIN = pr("  lint: {}\n  test: {needs: lint}\n");
+  const CELLS = pr(`${MATRIX}  test: {needs: lint}\n`);
+  const CALLED = pr(`${REUSABLE}  test: {needs: call}\n`);
+  const NAMED = pr(
+    '  lint: {name: "Lint ${{ matrix.n }}", strategy: {matrix: {n: [a]}}}\n  test: {needs: lint}\n',
+  );
+  const HARDENING: [string, string, string[], string[]][] = [
+    ["plain need not required", PLAIN, ["test"], ["test"]],
+    ["plain need required", PLAIN, ["test", "lint"], []],
+    ["matrix need, no cell required", CELLS, ["test"], ["test"]],
+    ["matrix need, a cell required", CELLS, ["test", "lint (a)"], []],
+    ["matrix need, lookalike required", CELLS, ["test", "lint-docs"], ["test"]],
+    ["reusable need, callee required", CALLED, ["test", "call / job"], []],
+    ["reusable need, callee not required", CALLED, ["test"], ["test"]],
+    ["templated need, cell required", NAMED, ["test", "Lint a"], []],
+    ["templated need, no cell required", NAMED, ["test"], ["test"]],
+    ["aggregator", pr(`${MATRIX}  gate: {if: always(), needs: lint}\n`), ["gate"], []],
+  ];
+
+  test.each(HARDENING)("hardening: %s", (_name, text, required, current) => {
+    expect(unconditional([text], required)).toMatchObject({
+      state: current.length ? "hint" : "ok",
+      current,
+    });
+  });
+});
+
 describe("forgeChecks", () => {
   test("all ok", () => {
     expect(

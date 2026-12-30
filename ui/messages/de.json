@@ -2501,6 +2501,8 @@
   "upnext_sort_by": "Sortieren nach {mode}",
   "upnext_sort_recommended": "Empfohlen",
   "upnext_sort_newest": "Neueste",
+  "upnext_sort_newest_flat": "Neueste, ohne Gruppen",
+  "upnext_flat_prs_hidden": "Durch diese Sortierung ausgeblendete Pull Requests: {count}",
   "upnext_sort_oldest": "Älteste",
   "upnext_sort_title_asc": "Titel A-Z",
   "upnext_sort_title_desc": "Titel Z-A",
@@ -10633,5 +10635,7 @@
   "resources_queue_limit": "Arbeitende Agenten, ab denen eingereihte Aufgaben warten",
   "resources_queue_limit_hint": "Eine eingereihte Aufgabe startet, sobald auf dieser Maschine über alle Repos weniger Agenten arbeiten. Direkt gestartete Aufgaben warten nicht. Standard: {value}. Zum Zurücksetzen leer lassen.",
   "feat_queue_starts_title": "Aufgaben einreihen, bis Platz ist",
-  "feat_queue_starts_body": "Wenn schon genug Agenten arbeiten, wähle in Als Nächstes „Einreihen“ statt „Starten“, für ein Issue oder eine ganze Auswahl über mehrere Repos. Eingereihte Aufgaben starten der Reihe nach, sobald Agenten fertig werden. Neue Aufgabe bietet dieselbe Wahl unter „Wann“ und kann auch warten, bis der PR einer anderen Aufgabe gemergt ist. Das Limit stellst du unter Einstellungen → Ressourcen ein; wartende Aufgaben stehen im Nutzungs-Panel."
+  "feat_queue_starts_body": "Wenn schon genug Agenten arbeiten, wähle in Als Nächstes „Einreihen“ statt „Starten“, für ein Issue oder eine ganze Auswahl über mehrere Repos. Eingereihte Aufgaben starten der Reihe nach, sobald Agenten fertig werden. Neue Aufgabe bietet dieselbe Wahl unter „Wann“ und kann auch warten, bis der PR einer anderen Aufgabe gemergt ist. Das Limit stellst du unter Einstellungen → Ressourcen ein; wartende Aufgaben stehen im Nutzungs-Panel.",
+  "feat_upnext_flat_newest_title": "Als Nächstes: neueste Issues in einer Liste",
+  "feat_upnext_flat_newest_body": "Wähle im Sortiermenü von Als Nächstes „Neueste, ohne Gruppen“, um alle startbaren Issues in einer Liste zu sehen, zuletzt erstellte zuerst. Label- und Prioritätsgruppen sowie Pull Requests sind in dieser Ansicht ausgeblendet; priorisierte Issues tragen stattdessen eine Markierung. Deine Auswahl wird gemerkt."
 }

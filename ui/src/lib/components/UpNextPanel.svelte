@@ -25,6 +25,7 @@
   import UpNextStartPicker from "./UpNextStartPicker.svelte";
   import UpNextFilterFlyout from "./UpNextFilterFlyout.svelte";
   import UpNextFilterChips from "./UpNextFilterChips.svelte";
+  import UpNextEmpty from "./UpNextEmpty.svelte";
   import UpNextFilteredEmpty from "./UpNextFilteredEmpty.svelte";
   import { issueFilterSettings } from "#lib/issue-filter-settings.svelte.js";
   import { coachTarget } from "#lib/actions/coachTarget.svelte.js";
@@ -36,7 +37,8 @@
     labelOptions,
   } from "./up-next-filter";
 
-  type SortMode = "recommended" | "newest" | "oldest" | "title-asc" | "title-desc";
+  // "newest-flat" is the ungrouped mode: one newest-first issue list, no bands, no PRs.
+  type SortMode = "recommended" | "newest" | "newest-flat" | "oldest" | "title-asc" | "title-desc";
   type RenderGroup = UpNextBandGroup;
 
   // Open the Backlog overlay from the empty state (threaded up through Herd to +page).
@@ -75,6 +77,7 @@
   // ranked list and we reveal the rest in place via "show all N".
   const PRIORITY_CAP = 10;
   const LABEL_CAP = 5;
+  const FLAT_CAP = 25;
   const BUG_LABEL = "bug";
   const LABEL_ID_PREFIX = "label:";
   // Label bands are series, not status: categorical data hues in first-appearance order.
@@ -86,15 +89,24 @@
   // unintentionally — confirm above this many selected (issue #1169 tunable).
   const CONFIRM_THRESHOLD = 3;
   const PRIORITY_LABEL = "shepherd:priority";
-  const SORT_MODES: SortMode[] = ["recommended", "newest", "oldest", "title-asc", "title-desc"];
+  const SORT_MODES: SortMode[] = [
+    "recommended",
+    "newest",
+    "newest-flat",
+    "oldest",
+    "title-asc",
+    "title-desc",
+  ];
   const SORT_LABELS: Record<SortMode, () => string> = {
     recommended: m.upnext_sort_recommended,
     newest: m.upnext_sort_newest,
+    "newest-flat": m.upnext_sort_newest_flat,
     oldest: m.upnext_sort_oldest,
     "title-asc": m.upnext_sort_title_asc,
     "title-desc": m.upnext_sort_title_desc,
   };
   let sortMode = $state<SortMode>("newest");
+  const flat = $derived(sortMode === "newest-flat");
 
   function validSortMode(value: string | null): SortMode {
     return SORT_MODES.includes(value as SortMode) ? (value as SortMode) : "newest";
@@ -192,11 +204,13 @@
   //     lens-open after a successful app-load peek keeps painting the cached queue, not the error.
   // Waiting PRs (server-classified), scoped by the repo chips like the issues. A PR just merged
   // or handed to a fix session stays hidden until the server's next snapshot drops it.
-  const prs = $derived(
+  const waitingPrs = $derived(
     prsInRepos(snap?.pullRequests ?? [], repoFilter).filter(
       (pr) => !upNextUi.hidesActed(upNextPrKey(pr), clock.current),
     ),
   );
+  // The ungrouped mode lists issues only; its empty state still names the PRs it hides.
+  const prs = $derived(flat ? [] : waitingPrs);
   const prGroups = $derived(
     prBandGroups(prs).map((g): UpNextPrBandGroup => ({
       kind: "pr",
@@ -212,7 +226,7 @@
     (computed &&
       (snap?.failedRepoCount ?? 0) > 0 &&
       (snap?.sections.length ?? 0) === 0 &&
-      (snap?.pullRequests?.length ?? 0) === 0) ||
+      (flat || (snap?.pullRequests?.length ?? 0) === 0)) ||
       (upNext.loadError && sections.length === 0 && prs.length === 0),
   );
   const isEmpty = $derived(computed && !loadFailed && sections.length === 0 && prs.length === 0);
@@ -257,7 +271,7 @@
     );
   }
   function compareItems(a: UpNextItem, b: UpNextItem): number {
-    if (sortMode === "newest") return b.createdAt - a.createdAt || stableCompare(a, b);
+    if (sortMode === "newest" || flat) return b.createdAt - a.createdAt || stableCompare(a, b);
     if (sortMode === "oldest") return a.createdAt - b.createdAt || stableCompare(a, b);
     if (sortMode === "title-asc") return a.title.localeCompare(b.title) || stableCompare(a, b);
     if (sortMode === "title-desc") return b.title.localeCompare(a.title) || stableCompare(a, b);
@@ -266,19 +280,44 @@
   function sortItems(items: UpNextItem[]): UpNextItem[] {
     return sortMode === "recommended" ? items : [...items].sort(compareItems);
   }
+  // Two epics can share their next child, so one key can arrive twice. The grouped modes band such
+  // rows apart; a single list needs one row per key, and keeps the priority one.
+  function uniqueItems(items: UpNextItem[]): UpNextItem[] {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch map
+    const byKey = new Map<string, UpNextItem>();
+    for (const it of items) {
+      const kept = byKey.get(keyOf(it));
+      if (!kept || (it.priority && !kept.priority)) byKey.set(keyOf(it), it);
+    }
+    return [...byKey.values()];
+  }
   // The label a non-priority row is banded under: bug wins, else its first remaining label.
   function bandLabel(it: UpNextItem): string | null {
     const labels = displayLabels(it);
     return labels.find((label) => label.toLowerCase() === BUG_LABEL) ?? labels[0] ?? null;
   }
 
-  // Bands: priority first, then one per label — bug leading, the rest in first-appearance
+  // Ungrouped: one heading-free band. Otherwise bands: priority first, then one per label — bug leading, the rest in first-appearance
   // order of the sorted queue, unlabeled work last. "Recommended" keeps the server rank
   // (priority tier, then repos in warm order) inside each band; the other modes sort it.
   // Epic rows are aged by their parent epic's createdAt in src/up-next-core.ts,
   // even though the displayed title/number is the next actionable child.
   const renderGroups = $derived.by((): RenderGroup[] => {
     const all = sections.flatMap((s) => s.items);
+    if (flat && all.length > 0) {
+      const items = sortItems(uniqueItems(all));
+      return [
+        {
+          id: "flat",
+          title: null,
+          label: null,
+          tone: "var(--color-muted)",
+          items,
+          totalCount: items.length,
+          cap: FLAT_CAP,
+        },
+      ];
+    }
     const groups: RenderGroup[] = [];
     const priority = sortItems(all.filter((it) => it.priority));
     if (priority.length > 0) {
@@ -480,28 +519,15 @@
       {:else if !computed}
         <!-- No server snapshot yet (first compute in flight) → loading, never the all-clear. -->
         <p class="un-muted">{m.common_loading()}</p>
-      {:else if isEmpty && hidden > 0}
-        <UpNextFilteredEmpty
+      {:else if isEmpty}
+        <UpNextEmpty
           {hidden}
           {hiddenBy}
+          hiddenPrs={waitingPrs.length - prs.length}
+          {filteredRepo}
           onadjust={filter ? () => (filterOpen = true) : undefined}
           {onbacklog}
         />
-      {:else if isEmpty}
-        <div class="un-empty">
-          <p class="un-muted">
-            {#if filteredRepo}
-              {m.upnext_repo_filter_empty({ repo: filteredRepo })}
-            {:else}
-              {m.upnext_empty()}
-            {/if}
-          </p>
-          {#if onbacklog}
-            <button type="button" class="un-backlog-link" onclick={() => onbacklog?.()}>
-              {m.upnext_open_backlog()}
-            </button>
-          {/if}
-        </div>
       {:else}
         <!-- PRs waiting on the operator lead; the issues follow under their own header. -->
         {#if prGroups.length > 0}
@@ -732,8 +758,7 @@
     display: flex;
     flex-direction: column;
   }
-  .un-body > .un-muted,
-  .un-body > .un-empty {
+  .un-body > .un-muted {
     padding: 14px;
   }
 
@@ -749,33 +774,5 @@
     margin: 0;
     font-size: var(--fs-meta);
     color: var(--color-muted);
-  }
-  .un-empty {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
-  .un-empty .un-muted {
-    padding: 0;
-  }
-
-  .un-backlog-link {
-    background: none;
-    border: 0;
-    padding: 0;
-    font: inherit;
-    font-size: var(--fs-meta);
-    color: var(--color-amber);
-    cursor: pointer;
-    text-decoration: underline;
-  }
-  .un-backlog-link:hover {
-    color: var(--color-amber);
-    text-decoration: none;
-  }
-  .un-backlog-link:focus-visible {
-    outline: none;
-    box-shadow: inset 0 0 0 1px var(--color-amber);
   }
 </style>

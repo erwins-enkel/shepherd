@@ -3,17 +3,19 @@
 
   type BandFrame = {
     id: string;
-    title: string;
+    /** Null for the ungrouped list: no heading, so nothing to fold. */
+    title: string | null;
     /** The CSS color the band and its heading are tinted with. */
     tone: string;
     totalCount: number;
     cap: number;
   };
-  /** One tinted band: the cross-repo priority tier, or one label (bug, enhancement, …, none).
+  /** One tinted band: the cross-repo priority tier, or one label (bug, enhancement, …, none) —
+   *  or, without a title, the whole ungrouped list.
    *  tone is the CSS color the band and its heading are tinted with. */
   export type UpNextBandGroup = BandFrame & {
     kind?: "issue";
-    /** The label this band groups by; its rows omit it from their chips. Null for priority/unlabeled. */
+    /** The label this band groups by; its rows omit it from their chips. Null for priority/unlabeled/ungrouped. */
     label: string | null;
     items: UpNextItem[];
   };
@@ -31,12 +33,12 @@
   import IssueLabelChips from "./IssueLabelChips.svelte";
   import UpNextPrRowStatus from "./UpNextPrRowStatus.svelte";
 
-  // One Up Next band: its fold-toggle heading and its rows. A row's checkbox ticks it for the
+  // One Up Next band: its fold-toggle heading (if titled) and its rows. A row's checkbox ticks it for the
   // batch bar; its title opens the issue or PR in the preview (upNextUi.previewKey). A PR row
   // also carries its one next action on the right.
   let {
     group,
-    open,
+    open: unfolded,
     expanded,
     showRepo,
     labelsOf = () => [],
@@ -61,6 +63,7 @@
   } = $props();
 
   const selected = upNextUi.selected;
+  const open = $derived(group.title === null || unfolded);
   const prs = $derived(group.kind === "pr" ? group.items : []);
   const issues = $derived(group.kind === "pr" ? [] : group.items);
   const keys = $derived(group.kind === "pr" ? prs.map(upNextPrKey) : issues.map(upNextKey));
@@ -126,14 +129,16 @@
 {/snippet}
 
 <div class="un-section" style:--band={group.tone}>
-  <button type="button" class="un-section-head" aria-expanded={open} onclick={onfold}>
-    <span class="un-chevron" aria-hidden="true">{open ? "▾" : "▸"}</span>
-    <span class="un-section-title">{group.title}</span>
-    {#if hidden > 0}
-      <span class="un-section-hidden">{m.upnext_selected_count({ count: hidden })}</span>
-    {/if}
-    <span class="un-section-count">{group.totalCount}</span>
-  </button>
+  {#if group.title !== null}
+    <button type="button" class="un-section-head" aria-expanded={open} onclick={onfold}>
+      <span class="un-chevron" aria-hidden="true">{open ? "▾" : "▸"}</span>
+      <span class="un-section-title">{group.title}</span>
+      {#if hidden > 0}
+        <span class="un-section-hidden">{m.upnext_selected_count({ count: hidden })}</span>
+      {/if}
+      <span class="un-section-count">{group.totalCount}</span>
+    </button>
+  {/if}
   {#if open}
     <ul class="un-list">
       {#each shownPrs as pr (upNextPrKey(pr))}
@@ -145,6 +150,8 @@
           labelsOf(it).filter((label) => label.toLowerCase() !== groupLabel?.toLowerCase()),
         )}
         {const current = $derived(upNextUi.previewKey === key)}
+        <!-- Without a band heading the row itself says it is priority work. -->
+        {const flagged = $derived(group.title === null && it.priority)}
         <li class={["un-row", { "un-row-selected": selected.has(key), "un-row-current": current }]}>
           {@render tickBox(key, m.upnext_select_aria({ number: it.number, title: it.title }), () =>
             ontick?.(it),
@@ -159,8 +166,11 @@
             >
               {it.title}
             </button>
-            {#if showRepo || it.kind === "epic" || it.fromFork || it.asOf !== undefined || labels.length > 0}
+            {#if flagged || showRepo || it.kind === "epic" || it.fromFork || it.asOf !== undefined || labels.length > 0}
               <span class="un-sub">
+                {#if flagged}<span class="un-pill un-priority">
+                    {m.upnext_pill_priority()}
+                  </span>{/if}
                 {#if it.kind === "epic"}<span class="un-pill">{m.upnext_pill_epic()}</span>{/if}
                 {#if it.fromFork}<span class="un-pill un-fork">
                     {it.mine ? m.upnext_filter_tag_fork() : m.upnext_filter_tag_upstream()}
@@ -335,6 +345,10 @@
     border-radius: 2px;
     padding: 0 4px;
     color: var(--color-ink-bright);
+  }
+  .un-priority {
+    border-color: currentColor;
+    color: var(--color-amber);
   }
   /* Fork origin is context, not a call to action — quieter than the epic pill. */
   .un-fork {

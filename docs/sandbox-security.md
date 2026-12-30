@@ -145,7 +145,8 @@ under the profile the session ran under (`sandboxApplied`); a Codex source's for
 
 The membrane keeps two token surfaces readable to any in-membrane tool call
 (`buildMembraneFlags`, `src/sandbox.ts`), plus the per-session token dir described
-under "Shared repositories" below when GitHub App mode is on:
+under "Shared repositories" below when GitHub App mode is on, and the host's
+token dir described under "Entire repos" in a task session of an Entire repo:
 
 - `~/.claude/.credentials.json` — bound **RW** so OAuth refresh writes back
   (`--bind-try`). The bind source is a Shepherd-synced mirror of the host file
@@ -1099,8 +1100,8 @@ process to reach.
   (`SHEPHERD_BROWSER_CONFIG`): the spawn env reaches argv (bwrap `--setenv`,
   herdr's env shim), which any local user can read from `/proc/<pid>/cmdline`.
   A sandboxed session gets exactly its own file through a single-file read-only
-  bind; `~/.shepherd` is otherwise not bound, so no session can read another
-  session's token. An autonomous session gets a file only when it reaches
+  bind; the rest of `browser-attach/` is not bound, so no session can read another
+  session's attach token. An autonomous session gets a file only when it reaches
   Shepherd through the slirp ingress gateway (`10.0.2.2`). **Residual:**
   processes running as the operator's own uid outside the sandbox can read the
   file (they can read the broker key too); other local users cannot.

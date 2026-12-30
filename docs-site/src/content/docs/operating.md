@@ -842,6 +842,11 @@ parse counts as CI.
   merge confirmation), or turn on **Merge without CI** in the automation pane. The setting covers
   every PR in the repo and is off by default.
 
+On Entire (experimental), Shepherd can't tell per repo whether CI is set up, so the warning in the
+automation pane and the **No PR CI** mark don't appear. When Entire reports no checks for a change,
+the merge train holds it the same way until you use **Merge without CI**, and you can merge it by
+hand.
+
 **CI skips this PR.** A CI repo's workflow can skip a PR through a `paths` or `branches` filter. If
 the PR's latest commit has no checks for 10 minutes and GitHub reports it mergeable, Shepherd
 checks the workflows' filters against the PR's branches and changed files:
@@ -914,7 +919,11 @@ come from someone else.
 A failed dismissal is retried about once a minute, up to three failures per commit. After that the
 merge train reports the PR as blocked by branch protection, and you dismiss the review on GitHub
 yourself. This happens when a protected branch limits who may dismiss reviews and Shepherd's account
-isn't on the list. GitHub only.
+isn't on the list.
+
+On Entire (experimental), a blocking verdict is a `high` finding instead of a review, and it blocks
+the merge only while the repo's findings gate is on. After a clean re-review Shepherd resolves its
+own findings, with the same retries. On Gitea, Shepherd withdraws no critic verdicts.
 
 ## Review feedback from people and bots
 

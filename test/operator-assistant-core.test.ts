@@ -106,6 +106,7 @@ test("permissions: exact shape — the read tools by name the only allow, edits 
       "Read(~/.shepherd/*.key)",
       "Read(~/.shepherd/*.db*)",
       "Read(~/.shepherd/forges.json)",
+      "Read(~/.shepherd/entire-git/**)",
       "Read(~/.shepherd/backups/**)",
       "Read(~/.shepherd/plugins/**)",
       "Read(~/.shepherd/assistant-spawn/**)",

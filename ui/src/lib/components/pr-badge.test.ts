@@ -60,6 +60,11 @@ describe("prMergeAvailable", () => {
   it("is available for a gitea PR without mergeStateStatus when checks pass", () => {
     expect(prMergeAvailable(git({ ...open, kind: "gitea" }))).toBe(true);
   });
+  it("follows the host's merge state on Entire", () => {
+    const entire = { ...open, kind: "entire" as const };
+    expect(prMergeAvailable(git({ ...entire, mergeStateStatus: "clean" }))).toBe(true);
+    expect(prMergeAvailable(git({ ...entire, mergeStateStatus: "blocked" }))).toBe(false);
+  });
   it("returns false for a local-forge session", () => {
     expect(prMergeAvailable(git({ ...open, kind: "local" }))).toBe(false);
   });

@@ -288,7 +288,7 @@ function epicRunCeilingColumn(r: EpicRun): 0 | 1 {
   return r.status === "running" && r.ignoreUsageCeiling ? 1 : 0;
 }
 
-const PERSISTED_GIT_KINDS = new Set<unknown>(["github", "gitea", "local"]);
+const PERSISTED_GIT_KINDS = new Set<unknown>(["github", "gitea", "local", "entire"]);
 const PERSISTED_PR_STATES = new Set<unknown>(["none", "open", "merged", "closed"]);
 const PERSISTED_CHECK_STATES = new Set<unknown>(["none", "pending", "success", "failure"]);
 const PERSISTED_MERGE_STATES = new Set<unknown>([

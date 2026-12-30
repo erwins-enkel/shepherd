@@ -2731,6 +2731,7 @@
   "prbadge_marked_ready": "PR auf Ready for Review gesetzt",
   "prbadge_marked_draft": "PR auf Draft zurückgesetzt",
   "prbadge_ready_needs_signoff": "Der Entwurfsmodus wartet auf Freigabe. Reiche eine genehmigende PR-Review ein oder ändere die Freigabe-Einstellung, bevor du ihn auf Ready for Review setzt.",
+  "prbadge_drafts_need_approvals_gate": "Entire speichert für dieses Repo keinen Draft-Status. Schalte in den Repo-Einstellungen auf Entire das Approvals-Gate ein.",
   "prbadge_draft_toggle_failed": "PR-Zustand konnte nicht geändert werden: {reason}",
   "prbadge_merge": "PR mergen",
   "prbadge_merged_toast": "PR #{number} gemergt",
@@ -6687,7 +6688,7 @@
   "gitrail_merge_failed_base_merged": "Merge blockiert: Der Base-Branch des PRs ist bereits gemergt. PR auf den Branch umstellen, in den er gemergt wurde, dann erneut versuchen.",
   "prspanel_merge_failed_base_merged": "Merge blockiert: Base-Branch bereits gemergt — PR umstellen",
   "automation_merge_without_ci_name": "Ohne CI mergen",
-  "automation_merge_without_ci_desc": "Betrifft nur GitHub-Repos, in denen kein Workflow bei Pull Requests läuft (z. B. nur zeitgesteuerte oder manuelle). Aus: Merge-Train und Epic-Auto-Landing halten PRs an, die keine CI geprüft hat. An: Sie mergen, sobald die übrigen Prüfungen bestanden sind.",
+  "automation_merge_without_ci_desc": "Betrifft nur GitHub-Repos, in denen kein Workflow bei Pull Requests läuft (z. B. nur zeitgesteuerte oder manuelle), und Entire-Repos, die keine Checks melden. Aus: Merge-Train und Epic-Auto-Landing halten PRs an, die keine CI geprüft hat. An: Sie mergen, sobald die übrigen Prüfungen bestanden sind.",
   "automergebanner_no_ci": "in diesem Repo läuft kein Workflow bei Pull Requests, also hat niemand den PR geprüft. Richte CI ein, schalte „Ohne CI mergen“ ein oder merge selbst",
   "automergebanner_checks_absent": "seit 10 Minuten keine Checks — CI läuft für diesen PR offenbar nicht. Ohne CI mergen oder einen Commit pushen, der sie auslöst",
   "automergebanner_merge_without_ci": "Ohne CI mergen",
@@ -10632,5 +10633,12 @@
   "tooltip_attended_superpowers_when_body": "Beim nächsten Start oder Fortsetzen einer Session. Bis dahin behalten laufende Sessions, womit sie gestartet sind.",
   "tooltip_attended_superpowers_risk_body": "Verweist CLAUDE.md auf einen superpowers-Skill, suchen die Agents danach und finden ihn nicht, solange das hier aus ist.",
   "feat_attended_superpowers_title": "Superpowers in begleiteten Sessions jetzt aus",
-  "feat_attended_superpowers_body": "Claude-Sessions, die du in Shepherd startest, laufen jetzt ohne das superpowers-Plugin. Ein A/B-Test mit rund 800 Sessions fand keinen Vorteil. Zurück holst du es unter Einstellungen → Session → Superpowers in begleiteten Sessions oder per Haken in der Plugin-Liste eines Repos."
+  "feat_attended_superpowers_body": "Claude-Sessions, die du in Shepherd startest, laufen jetzt ohne das superpowers-Plugin. Ein A/B-Test mit rund 800 Sessions fand keinen Vorteil. Zurück holst du es unter Einstellungen → Session → Superpowers in begleiteten Sessions oder per Haken in der Plugin-Liste eines Repos.",
+  "common_issues_entire": "Dieses Repo liegt auf Entire. Shepherd verwaltet dort nur Pull Requests, daher gibt es hier keine Issues. Starte eine Aufgabe stattdessen mit einem Prompt.",
+  "projectrow_entire_experimental": "Entire · experimentell",
+  "projectrow_entire_experimental_title": "Liegt auf Entire. Die Unterstützung ist experimentell und umfasst nur Pull Requests.",
+  "gitrail_merge_failed_not_ready": "Merge blockiert: Die Merge-Anforderungen des Hosts sind noch nicht erfüllt, etwa ein offenes Finding, eine fehlende Freigabe oder ein Check. Am PR klären, dann erneut versuchen.",
+  "prspanel_merge_failed_not_ready": "Merge blockiert: Merge-Anforderungen des Hosts nicht erfüllt — siehe PR",
+  "feat_entire_forge_title": "Experimentell: Repos auf Entire",
+  "feat_entire_forge_body": "Füge ein Entire-Repo zu Shepherd hinzu, und die Agenten können dort Changes öffnen, prüfen, korrigieren und mergen. Der Kritiker hinterlegt sein Urteil als Finding, das den Merge bis zu einer sauberen erneuten Prüfung blockiert. Entire-Issues werden nicht unterstützt, starte Aufgaben also mit einem Prompt. Die Einrichtung steht in der Konfigurationsdoku unter Git host integration."
 }

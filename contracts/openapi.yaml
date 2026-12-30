@@ -3946,7 +3946,7 @@ components:
         path: { type: string, description: "Absolute host path of the scratchpad root." }
     ForgeKind:
       type: string
-      enum: [github, gitea, local]
+      enum: [github, gitea, local, entire]
       x-shepherd-open-enum: true
     PrState:
       type: string
@@ -6481,14 +6481,15 @@ components:
         A 409 from a manual merge. With code merge_confirm_required / merge_confirm_stale it is the
         responsibility gate (mergeGateRefusal): gate, headSha and baseRefName are the freshly read
         values to show and echo back as MergeConfirmation. With code stack_untested (#3192) the
-        stack's head does not contain its trunk's current tip; restack first. A merge conflict or a
+        stack's head does not contain its trunk's current tip; restack first. With code
+        merge_not_ready (#4758) the host's own merge requirements are not met. A merge conflict or a
         busy base checkout answers only error.
       required: [error]
       properties:
         error: { type: string }
         code:
           type: string
-          enum: [merge_confirm_required, merge_confirm_stale, stack_untested]
+          enum: [merge_confirm_required, merge_confirm_stale, stack_untested, merge_not_ready]
           x-shepherd-open-enum: true
         gate:
           $ref: "#/components/schemas/MergeResponsibility"
@@ -7456,6 +7457,10 @@ components:
             type: boolean,
             description: "Repo is in local-only mode — no forge by configuration. Not a failure; test with === true.",
           }
+        forgeKind:
+          $ref: "#/components/schemas/ForgeKind"
+          description: >-
+            The repo's git host. `entire` lists no issues by design. Absent on a failed listing.
         attempts:
           type: array
           items: { $ref: "#/components/schemas/IssueFetchAttempt" }
@@ -9238,7 +9243,7 @@ components:
         mergeWithoutCi:
           type: boolean
           description: >-
-            Let the merge train and epic auto-land merge into the default branch in a GitHub repo where no workflow runs on pull requests. Off by default: without CI those autonomous merges hold with the `no_ci` wait code.
+            Let the merge train and epic auto-land merge into the default branch in a GitHub repo where no workflow runs on pull requests, or for an Entire change that reports no checks. Off by default: without CI those autonomous merges hold with the `no_ci` wait code.
         noPrCi:
           type: boolean
           description: >-
@@ -9595,7 +9600,7 @@ components:
         mergeWithoutCi:
           type: boolean
           description: >-
-            Let the merge train and epic auto-land merge into the default branch in a GitHub repo where no workflow runs on pull requests. Off by default: without CI those autonomous merges hold with the `no_ci` wait code.
+            Let the merge train and epic auto-land merge into the default branch in a GitHub repo where no workflow runs on pull requests, or for an Entire change that reports no checks. Off by default: without CI those autonomous merges hold with the `no_ci` wait code.
         epicStacksEnabled:
           type: boolean
         labelDrainAlongsideEpics:
@@ -13535,7 +13540,7 @@ paths:
           description: Unknown id, or no forge for this repo.
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "409":
-          description: No commits to merge.
+          description: "No commits to merge, or draft mode is on and the host keeps no draft state for this repo (`code: drafts_unsupported`)."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "502":
           description: The forge failed.
@@ -13558,7 +13563,7 @@ paths:
           description: Unknown id, or no forge for this repo.
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "409":
-          description: No open PR (code pr_already_merged/pr_already_closed/pr_not_found), a merge conflict, a busy base checkout, missing/stale takeover confirmation (code merge_confirm_required/merge_confirm_stale), or a stack untested against its trunk's current tip (code stack_untested).
+          description: No open PR (code pr_already_merged/pr_already_closed/pr_not_found), a merge conflict, a busy base checkout, missing/stale takeover confirmation (code merge_confirm_required/merge_confirm_stale), a stack untested against its trunk's current tip (code stack_untested), or the host's merge requirements not met (code merge_not_ready).
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "502":
           description: The forge failed, or the host only enqueued the merge (see `code`).
@@ -13604,7 +13609,7 @@ paths:
           description: Unknown id, or no forge for this repo.
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "409":
-          description: No open PR.
+          description: "No open PR, or the host keeps no draft state for this repo (`code: drafts_unsupported`)."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "502":
           description: The forge failed.
@@ -15296,7 +15301,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
-          description: The takeover confirmation is missing or stale (code set), a stack untested against its trunk's current tip (code stack_untested), a merge conflict, or a busy base checkout.
+          description: The takeover confirmation is missing or stale (code set), a stack untested against its trunk's current tip (code stack_untested), the host's merge requirements not met (code merge_not_ready), a merge conflict, or a busy base checkout.
           content:
             application/json:
               schema:

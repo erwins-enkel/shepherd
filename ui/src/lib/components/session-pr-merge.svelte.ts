@@ -29,6 +29,8 @@ function mergeFailureText(e: unknown, git: GitState | null | undefined): string 
     return m.gitrail_merge_failed_base_merged();
   if (e instanceof ApiError && e.code === "stack_untested")
     return m.gitrail_merge_failed_stack_untested();
+  if (e instanceof ApiError && e.code === "merge_not_ready")
+    return m.gitrail_merge_failed_not_ready();
   if (git?.checks === "failure") return m.gitrail_merge_failed_checks();
   if (git && isConflicting(git)) return m.gitrail_merge_failed_unmergeable();
   return m.gitrail_merge_failed({ reason: reason(e, m.gitrail_merge()) });

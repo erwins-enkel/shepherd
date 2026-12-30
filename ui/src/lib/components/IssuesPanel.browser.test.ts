@@ -216,6 +216,25 @@ describe("IssuesPanel empty vs fetch-failed", () => {
     );
   });
 
+  it("says a repo on Entire has no issues here, not that none are open", async () => {
+    mockListIssues.mockResolvedValue({
+      slug: "et/acme/web",
+      webUrl: null,
+      issues: [],
+      viewer: null,
+      forgeKind: "entire",
+    });
+    mockGetEpics.mockResolvedValue({ epics: [], subIssues: [] });
+    render(IssuesPanel, { repoPath: "/repo", onnewtask: noop });
+
+    await expect
+      .poll(() => document.querySelector(".issues-list")?.textContent)
+      .toContain(m.common_issues_entire());
+    expect(document.querySelector(".issues-list")?.textContent).not.toContain(
+      m.common_no_open_issues(),
+    );
+  });
+
   it("names lightweight mode instead of reporting a missing git host", async () => {
     // LocalForge reports a null slug too, so without the flag this lands on the
     // "no git host configured" branch — a GitHub problem the operator does not have.

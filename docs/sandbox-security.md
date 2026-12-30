@@ -19,7 +19,8 @@ and a persistent per-repo dismiss (`GET /api/sandbox/trusted-repos`).
 The egress firewall (slirp4netns + nftables + dnsmasq, shipped in **PR #601**,
 closed **#551** — `src/egress.ts`) confines outbound traffic to
 `api.anthropic.com` + `statsig.anthropic.com` + `*.claudeusercontent.com`
-(Claude artifacts) + the GitHub hosts, and watches
+(Claude artifacts) + the GitHub hosts (and the hosts of every `forges.json` entry; for
+Entire (#4758) its git, region API and login host), and watches
 for DNS drops. Each allowlist entry opens exactly the named host on TCP 443
 only (#3923, `parseEgressEntry`): `*.host` covers its subdomains (not `host`
 itself), `host:port` opens that port instead; subdomains of a plain entry no
@@ -257,6 +258,14 @@ update workflow … without workflows permission`. A workflow edit on a branch
   an agent change code or scripts that existing workflows run. What the default
   blocks is new triggers, wider `permissions:` and new secret references, not
   every CI-side effect.
+
+  **Entire repos** (#4758, `src/entire-git-auth.ts`). A task session of an Entire repo gets a git
+  config and its own host's token dir from `~/.shepherd/entire-git` bound RO, and no other host's
+  token. The token lasts at most 10 minutes and Shepherd renews it in place. The service account
+  secret stays in `forges.json` and never enters a membrane. Reviewers and other repos' sessions
+  get none of it. The token is **not git-only**: Entire has no narrower one for service accounts, so
+  a session could use it to resolve a critic finding or merge through the API. The findings gate
+  therefore guards against mistakes, not against a hostile agent.
 
   **Shared repositories.** The session token covers only the session's own repo,
   so any other private repo answers 404. In App mode a sandboxed Claude task

@@ -16,6 +16,7 @@ import type { RepoRoles } from "../src/repo-roles";
 import {
   DEPENDABOT_REBASE_COMMAND,
   EMPTY_BACKLOG_COUNTS,
+  MergeNotReadyError,
   StackUntestedError,
 } from "../src/forge/types";
 import { OpenPrSnapshotService } from "../src/open-pr-snapshot";
@@ -312,6 +313,21 @@ test("POST /api/prs/merge of a stack untested against its trunk → 409 stack_un
   const res = await app.fetch(mergeReq({ repo: repoDir, number: 12 }));
   expect(res.status).toBe(409);
   expect((await res.json()).code).toBe("stack_untested");
+});
+
+test("POST /api/prs/merge refused by the host's gates → 409 merge_not_ready (#4758)", async () => {
+  const app = makeApp(
+    makeDeps(() =>
+      fakeForge({
+        merge: async () => {
+          throw new MergeNotReadyError(12, "merge_gates_failed");
+        },
+      }),
+    ),
+  );
+  const res = await app.fetch(mergeReq({ repo: repoDir, number: 12 }));
+  expect(res.status).toBe(409);
+  expect((await res.json()).code).toBe("merge_not_ready");
 });
 
 test("POST /api/prs/dependabot-rebase posts @dependabot rebase by number", async () => {

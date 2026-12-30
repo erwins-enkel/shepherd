@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isPrHost } from "../pr-badge";
   import { fromAction } from "svelte/attachments";
   import { untrack } from "svelte";
   import { replySession, reviewPr, setPrDraftState, setReadyToMerge } from "#lib/api.js";
@@ -333,8 +334,8 @@
   const prOpen = $derived(git?.state === "open");
   const showRequestReview = $derived(prOpen && git?.kind === "github" && !!git.number);
   const draftLabel = $derived(
-    prOpen && (git?.kind === "github" || git?.kind === "gitea")
-      ? git.isDraft === true
+    prOpen && isPrHost(git?.kind)
+      ? git?.isDraft === true
         ? m.prbadge_mark_ready()
         : m.prbadge_mark_draft()
       : null,

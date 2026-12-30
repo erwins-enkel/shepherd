@@ -54,7 +54,13 @@ import { rerunFailedCi } from "./ci-rerun";
 import { egressApplies, isSandboxProfile } from "./sandbox";
 import { pinnedVersionError, validateEpicDraft } from "./epic-author";
 import type { RateLimitSnapshot } from "./forge/rate-limit";
-import type { GitForge, GitState } from "./forge/types";
+import {
+  EmptyDiffError,
+  type ForgeKind,
+  type GitForge,
+  type GitState,
+  type PrStatus,
+} from "./forge/types";
 import type { LoginRequestService } from "./login-request";
 import { agentGhAppConfigured, agentGhModeConfigured, isGhOptInPermission } from "./agent-gh-env";
 import type { RequestWaitResult } from "./held-requests";
@@ -153,6 +159,9 @@ export interface AgentControlDeps {
   ghAgentModeConfigured?: () => boolean;
   /** The forge of a repo dir (`ci_rerun`); absent ⇒ the tool answers "unavailable". */
   forgeFor?: (dir: string) => GitForge | null;
+  /** Open the pull request of a session's branch, base and draft mode from the session (`open_pr`);
+   *  absent ⇒ the tool answers "unavailable". */
+  openPr?: (session: Session, pr: { title: string; body: string }) => Promise<PrStatus>;
   /** Review feedback (#4139); absent ⇒ `review_feedback_addressed` answers "unavailable". */
   reviewFeedback?: Pick<ReviewFeedbackService, "markAddressed">;
   /** On-demand Postgres (#4232); absent ⇒ `postgres_request` answers "unavailable" and the
@@ -1359,6 +1368,24 @@ const CI_DOWNLOAD: McpTool = {
   },
 };
 
+const OPEN_PR: McpTool = {
+  name: "open_pr",
+  description:
+    "Open this session's pull request (a change on Entire). Commit and push your branch first. " +
+    "Shepherd sets the branch, base and draft state, so pass only a title and a Markdown body. " +
+    "Use it instead of `gh pr create`, which can't reach Entire. If the branch already has an " +
+    "open pull request, you get that one back unchanged.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      title: { type: "string", description: "The pull request title." },
+      body: { type: "string", description: "The description, in Markdown." },
+    },
+    required: ["title", "body"],
+    additionalProperties: false,
+  },
+};
+
 const CI_RERUN: McpTool = {
   name: "ci_rerun",
   description:
@@ -1398,6 +1425,8 @@ export interface AgentCapabilities {
   ghPermissionRequest?: boolean;
   /** `ci_rerun` — see {@link ciRerunAllowed}. */
   ciRerun?: boolean;
+  /** `open_pr` (#4758) — see {@link openPrAllowed}. */
+  openPr?: boolean;
   /** `review_feedback_addressed` (#4139) — a non-plain session in a forge repo that opted into
    *  resolving addressed review threads. */
   reviewFeedbackResolve?: boolean;
@@ -1464,6 +1493,7 @@ function toolsFor(caps: AgentCapabilities): McpTool[] {
   if (caps.ciDownload) tools.push(CI_DOWNLOAD);
   if (caps.ghPermissionRequest) tools.push(GH_REQUEST_PERMISSION, GH_REQUEST_REPO_ACCESS);
   if (caps.ciRerun) tools.push(CI_RERUN);
+  if (caps.openPr) tools.push(OPEN_PR);
   if (caps.reviewFeedbackResolve) tools.push(REVIEW_FEEDBACK_ADDRESSED);
   if (caps.postgresRequest) tools.push(POSTGRES_REQUEST, POSTGRES_RESET, POSTGRES_STATUS);
   if (caps.operatorDiag) tools.push(...OPERATOR_DIAG_TOOLS);
@@ -1558,6 +1588,23 @@ export function ciRerunAllowed(o: {
   );
 }
 
+/** The `openPr` rule (#4758), shared by the spawn path and the row path: a session that ships code
+ *  in an Entire repo, where no CLI an agent has can open the change. Codex sessions get no MCP
+ *  control plane. */
+export function openPrAllowed(o: {
+  modes: Parameters<typeof isNonCodeMode>[0];
+  repoMode: string;
+  agentProvider?: string | null;
+  forgeKind: ForgeKind | null | undefined;
+}): boolean {
+  return (
+    o.forgeKind === "entire" &&
+    !isNonCodeMode(o.modes) &&
+    o.repoMode !== "lightweight" &&
+    o.agentProvider !== "codex"
+  );
+}
+
 /** The `reviewFeedbackResolve` rule (#4139), shared by the spawn path and the row path: the repo
  *  opted in with review feedback on, and it has a forge with review threads. */
 export function reviewFeedbackResolveAllowed(o: {
@@ -1619,6 +1666,12 @@ export function sessionCapabilities(deps: AgentControlDeps, sessionId: string): 
       repoMode: repoConfig.repoMode,
       agentProvider: session.agentProvider,
       agentGhMode: (deps.ghAgentModeConfigured ?? agentGhModeConfigured)(),
+    }),
+    openPr: openPrAllowed({
+      modes: session,
+      repoMode: repoConfig.repoMode,
+      agentProvider: session.agentProvider,
+      forgeKind: deps.forgeFor?.(session.repoPath)?.kind,
     }),
     reviewFeedbackResolve: reviewFeedbackResolveAllowed({ plain: session.plain, repoConfig }),
     postgresRequest: postgresRequestAllowed({
@@ -1737,6 +1790,29 @@ async function applyCiRerun(
   }
 }
 
+async function applyOpenPr(
+  deps: AgentControlDeps,
+  sessionId: string,
+  args: Record<string, unknown>,
+): Promise<ApplyResult<unknown>> {
+  const session = deps.store.get(sessionId);
+  if (!session) return { ok: false, status: 404, error: "unknown session" };
+  if (!deps.openPr) return { ok: false, status: 503, error: "open_pr is unavailable" };
+  const title = typeof args.title === "string" ? args.title.trim() : "";
+  const body = typeof args.body === "string" ? args.body.trim() : "";
+  if (!title || !body)
+    return { ok: false, status: 400, error: "`title` and `body` must be non-empty strings" };
+  if (!session.branch) return { ok: false, status: 409, error: "this session has no branch" };
+  try {
+    const pr = await deps.openPr(session, { title, body });
+    return { ok: true, data: { number: pr.number, url: pr.url, state: pr.state } };
+  } catch (e) {
+    if (e instanceof EmptyDiffError)
+      return { ok: false, status: 409, error: "no commits to merge: commit and push first" };
+    return { ok: false, status: 502, error: e instanceof Error ? e.message : "open_pr failed" };
+  }
+}
+
 type ToolHandler = (
   deps: AgentControlDeps,
   sessionId: string,
@@ -1780,6 +1856,7 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
   schedule_noop: (deps, id, args) => applyScheduleNoop(deps, id, args),
   ci_download: (deps, id, args, signal) => applyCiDownload(deps, id, args, signal),
   ci_rerun: (deps, id) => applyCiRerun(deps, id),
+  open_pr: (deps, id, args) => applyOpenPr(deps, id, args),
   gh_request_permission: (deps, id, args, signal) =>
     applyGhRequestPermission(deps, id, args, signal),
   gh_request_repo_access: (deps, id, args, signal) =>

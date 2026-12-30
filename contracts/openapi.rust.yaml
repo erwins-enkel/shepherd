@@ -8144,7 +8144,7 @@ components:
     MergeConfirmRefusal:
       type: object
       additionalProperties: true
-      description: "A 409 from a manual merge. With code merge_confirm_required / merge_confirm_stale it is the responsibility gate (mergeGateRefusal): gate, headSha and baseRefName are the freshly read values to show and echo back as MergeConfirmation. With code stack_untested (#3192) the stack's head does not contain its trunk's current tip; restack first. A merge conflict or a busy base checkout answers only error."
+      description: "A 409 from a manual merge. With code merge_confirm_required / merge_confirm_stale it is the responsibility gate (mergeGateRefusal): gate, headSha and baseRefName are the freshly read values to show and echo back as MergeConfirmation. With code stack_untested (#3192) the stack's head does not contain its trunk's current tip; restack first. With code merge_not_ready (#4758) the host's own merge requirements are not met. A merge conflict or a busy base checkout answers only error."
       required:
         - error
       properties:
@@ -9532,6 +9532,9 @@ components:
         lightweight:
           type: boolean
           description: Repo is in local-only mode — no forge by configuration. Not a failure; test with === true.
+        forgeKind:
+          $ref: "#/components/schemas/ForgeKind"
+          description: The repo's git host. `entire` lists no issues by design. Absent on a failed listing.
         attempts:
           type: array
           items:
@@ -11795,7 +11798,7 @@ components:
           description: "Release an orphaned `shepherd:active` claim once it has blocked the running epic's next child for 30 minutes (no session, no open PR). Off by default: a person may hold the label by hand."
         mergeWithoutCi:
           type: boolean
-          description: "Let the merge train and epic auto-land merge into the default branch in a GitHub repo where no workflow runs on pull requests. Off by default: without CI those autonomous merges hold with the `no_ci` wait code."
+          description: "Let the merge train and epic auto-land merge into the default branch in a GitHub repo where no workflow runs on pull requests, or for an Entire change that reports no checks. Off by default: without CI those autonomous merges hold with the `no_ci` wait code."
         noPrCi:
           type: boolean
           description: "Derived, read-only (responses only): the repo is on GitHub and none of its workflows runs on pull requests, so its PRs carry no checks."
@@ -12145,7 +12148,7 @@ components:
           description: "Release an orphaned `shepherd:active` claim once it has blocked the running epic's next child for 30 minutes (no session, no open PR). Off by default: a person may hold the label by hand."
         mergeWithoutCi:
           type: boolean
-          description: "Let the merge train and epic auto-land merge into the default branch in a GitHub repo where no workflow runs on pull requests. Off by default: without CI those autonomous merges hold with the `no_ci` wait code."
+          description: "Let the merge train and epic auto-land merge into the default branch in a GitHub repo where no workflow runs on pull requests, or for an Entire change that reports no checks. Off by default: without CI those autonomous merges hold with the `no_ci` wait code."
         epicStacksEnabled:
           type: boolean
         labelDrainAlongsideEpics:
@@ -16401,7 +16404,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: No commits to merge.
+          description: "No commits to merge, or draft mode is on and the host keeps no draft state for this repo (`code: drafts_unsupported`)."
           content:
             application/json:
               schema:
@@ -16444,7 +16447,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: No open PR (code pr_already_merged/pr_already_closed/pr_not_found), a merge conflict, a busy base checkout, missing/stale takeover confirmation (code merge_confirm_required/merge_confirm_stale), or a stack untested against its trunk's current tip (code stack_untested).
+          description: No open PR (code pr_already_merged/pr_already_closed/pr_not_found), a merge conflict, a busy base checkout, missing/stale takeover confirmation (code merge_confirm_required/merge_confirm_stale), a stack untested against its trunk's current tip (code stack_untested), or the host's merge requirements not met (code merge_not_ready).
           content:
             application/json:
               schema:
@@ -16530,7 +16533,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: No open PR.
+          description: "No open PR, or the host keeps no draft state for this repo (`code: drafts_unsupported`)."
           content:
             application/json:
               schema:
@@ -18511,7 +18514,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/MergeBacklogPrError"
         "409":
-          description: The takeover confirmation is missing or stale (code set), a stack untested against its trunk's current tip (code stack_untested), a merge conflict, or a busy base checkout.
+          description: The takeover confirmation is missing or stale (code set), a stack untested against its trunk's current tip (code stack_untested), the host's merge requirements not met (code merge_not_ready), a merge conflict, or a busy base checkout.
           content:
             application/json:
               schema:

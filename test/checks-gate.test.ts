@@ -12,7 +12,12 @@ test("repoHasNoCi: github + ≥1 workflow → false", () => {
   expect(repoHasNoCi("github", 1)).toBe(false);
 });
 
-test("repoHasNoCi: non-github → false even with zero workflows", () => {
+test("repoHasNoCi: entire → true, its checks:none is always terminal", () => {
+  expect(repoHasNoCi("entire", 0)).toBe(true);
+  expect(repoHasNoCiCached("entire", "/no/such/repo")).toBe(true);
+});
+
+test("repoHasNoCi: gitea/local → false even with zero workflows", () => {
   expect(repoHasNoCi("gitea", 0)).toBe(false);
   expect(repoHasNoCi("local", 0)).toBe(false);
 });
@@ -90,6 +95,7 @@ test("noPrCiHold: a forge-mode GitHub repo with no PR CI holds unless Merge with
   expect(noPrCiHold({ ...forge, mergeWithoutCi: true }, "github", repo)).toBe(false);
   expect(noPrCiHold({ ...forge, repoMode: "lightweight" }, "github", repo)).toBe(false);
   expect(noPrCiHold(forge, "gitea", repo)).toBe(false);
+  expect(noPrCiHold(forge, "entire", repo)).toBe(false);
   expect(noPrCiHold(forge, undefined, repo)).toBe(false);
 });
 

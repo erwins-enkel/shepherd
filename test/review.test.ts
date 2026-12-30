@@ -22,7 +22,9 @@ import {
   CRITIC_REVIEW_MARKER,
   AUTHOR_RESPONSE_MARKER,
   EMPTY_BACKLOG_COUNTS,
+  MergeNotReadyError,
 } from "../src/forge/types";
+import { FakeEntire } from "./forge/fake-entire";
 import { config, clampCap, REVIEW_TIMEOUT_MS_MIN, REVIEW_TIMEOUT_MS_MAX } from "../src/config";
 import { STARTUP_GRACE_MS } from "../src/json-tolerant";
 import { __setApiKeyConfigDirProvisionForTest } from "../src/spawn-auth";
@@ -6362,6 +6364,47 @@ describe("critic block dismissal", () => {
       { n: 7, message: "Resolved: the critic's re-review of abc found nothing blocking." },
     ]);
     expect(order).toEqual(["refresh", "verdict"]);
+  });
+
+  test("Entire: finding posted, fixed head re-reviewed with auto-merge on, resolved, merged (#4758)", async () => {
+    const fake = new FakeEntire();
+    const change = fake.addChange({ branch: "shepherd/x", head_sha: "a".repeat(40) });
+    change.mergeability!.behind_by = 2;
+    const forge = fake.forge();
+    let read: () => any = () => ({
+      decision: "request-changes",
+      summary: "bug",
+      body: "bug",
+      findings: ["fix the bug"],
+    });
+    const t = makeDeps({ readVerdict: () => read(), rebasesWhenBehind: () => true });
+    t.deps.resolveForge = () => forge as any;
+    const svc = new ReviewService(t.deps as any);
+    const poll = async (): Promise<GitState> => ({
+      kind: "entire",
+      noCi: true,
+      ...(await forge.prStatus("shepherd/x")),
+    });
+    const merge = () =>
+      forge.merge(1, { method: "merge", deleteBranch: true, expectedHeadSha: change.head_sha! });
+
+    expect(await svc.consider(session(), await poll())).toBe("started");
+    await svc.tick();
+    expect(t.reviews["s1"]?.decision).toBe("changes_requested");
+    const blocked = await poll();
+    expect(blocked).toMatchObject({ criticBlock: true, mergeStateStatus: "blocked" });
+    await expect(merge()).rejects.toBeInstanceOf(MergeNotReadyError);
+
+    // The agent pushes a fix: a new head, and Entire marks the open finding stale.
+    change.head_sha = "e".repeat(40);
+    fake.openFindings(1)[0]!.stale = true;
+    read = clean;
+    expect(await svc.consider(session(), await poll())).toBe("started");
+    await svc.tick();
+    expect(fake.openFindings(1)).toEqual([]);
+    expect((await poll()).criticBlock).toBeUndefined();
+    await merge();
+    expect(change.status).toBe("merged");
   });
 
   test("no dismissal after a blocking or error verdict, without a block, or on a merged PR", async () => {

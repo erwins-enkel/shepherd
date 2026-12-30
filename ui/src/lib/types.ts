@@ -941,7 +941,7 @@ export interface HoldReason {
   params?: HoldParams;
 }
 
-export type ForgeKind = "github" | "gitea" | "local";
+export type ForgeKind = "github" | "gitea" | "local" | "entire";
 export type MergeMethod = "merge" | "squash" | "rebase";
 export type ChecksState = "none" | "pending" | "success" | "failure";
 /** GitHub's mergeStateStatus (mirrors server `MergeStateStatus`); absent for Gitea. */
@@ -1604,7 +1604,8 @@ export interface RepoConfig {
   /** While Claude Ship's PR Steward watches a PR (label `claude-pr-steward-watching`), send no
    *  rebase, CI-fix or base-moved steer for it so only one agent pushes (#4146). Default off. */
   claudeShipStewardDefer: boolean;
-  /** Let the merge train and epic auto-land merge in a GitHub repo where no workflow runs on PRs (#3104).
+  /** Let the merge train and epic auto-land merge in a GitHub repo where no workflow runs on PRs (#3104),
+   *  or for an Entire change that reports no checks.
    *  Default off — without CI those autonomous merges hold. */
   mergeWithoutCi: boolean;
   /** Stack epic children onto their chain predecessor's PR branch instead of waiting for it to

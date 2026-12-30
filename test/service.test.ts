@@ -13285,3 +13285,17 @@ test.each([
     expect(calls.started[0]!.argv.join(" ")).not.toContain("request_user_input_async");
   },
 );
+
+test("Entire repos: planGoSteer and the system prompt say how to open the change (#4758)", () => {
+  const steer = planGoSteer(false, undefined, undefined, {
+    agentProvider: "claude",
+    entireForge: true,
+  });
+  expect(steer.startsWith(planGoSteer(false))).toBe(true);
+  expect(steer).toContain("`open_pr` tool");
+  const names = (o: Parameters<typeof composeSystemPromptBlocks>[1]) =>
+    composeSystemPromptBlocks(true, o).map((b) => b.name);
+  expect(names({ entireForge: true })).toContain("entire-forge-notice");
+  expect(names({})).not.toContain("entire-forge-notice");
+  expect(names({ entireForge: true, research: true })).not.toContain("entire-forge-notice");
+});

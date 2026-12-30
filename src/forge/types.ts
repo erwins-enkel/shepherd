@@ -102,7 +102,8 @@ export interface LinkedPr {
   author: string;
 }
 
-export type ForgeKind = "github" | "gitea" | "local";
+/** `entire` is experimental and covers pull requests only (#4758). */
+export type ForgeKind = "github" | "gitea" | "local" | "entire";
 export type MergeMethod = "merge" | "squash" | "rebase";
 
 /** Default-branch CI rollup state, or null when unknown / no CI / non-GitHub. */
@@ -353,7 +354,8 @@ export interface PrStatus {
    *  Unscoped forge data; server role annotation turns this into `reviewBlock`. */
   reviewerStates?: Record<string, PrReviewerState>;
   /** True while a critic-marked "changes requested" review stands on the PR: GitHub keeps blocking
-   *  the merge on it until it is dismissed. GitHub only; absent when none stands. */
+   *  the merge on it until it is dismissed. On Entire: one of our own findings is open. GitHub and
+   *  Entire only; absent when none stands. */
   criticBlock?: boolean;
   /** GitHub logins with a pending review request on the PR (teams/bots without a
    *  login are dropped). Drives handoff inference when the repo has no
@@ -665,7 +667,34 @@ export interface MergeInput {
  *  NOT count a merge failure against it. Discriminate on {@link code}, not the message. */
 export abstract class MergeNotCompletedError extends Error {
   /** Stable discriminator, safe to surface to the client and to branch on. */
-  abstract readonly code: "stacked_refused" | "stack_untested" | "merge_enqueued" | "merge_pending";
+  abstract readonly code:
+    "stacked_refused" | "stack_untested" | "merge_enqueued" | "merge_pending" | "merge_not_ready";
+}
+
+/** The host's own merge gates refused the merge (Entire: a finding, a required check, a branch
+ *  behind its base). Nothing merged, and it can clear without a new head, so it is not a failure:
+ *  the PR's reported mergeability just had not caught up with the gate yet. */
+export class MergeNotReadyError extends MergeNotCompletedError {
+  readonly code = "merge_not_ready" as const;
+  constructor(
+    readonly prNumber: number,
+    /** The host's reason code or sentence. */
+    readonly reason: string,
+  ) {
+    super(`pull request #${prNumber} is not ready to merge: ${reason}`);
+    this.name = "MergeNotReadyError";
+  }
+}
+
+/** The repo keeps no draft state (Entire without its approvals gate), so the PR cannot be a draft. */
+export class DraftsUnsupportedError extends Error {
+  readonly code = "drafts_unsupported" as const;
+  constructor() {
+    super(
+      "Entire keeps no draft state on this repo: turn on its approvals gate, or turn off draft mode in Shepherd",
+    );
+    this.name = "DraftsUnsupportedError";
+  }
 }
 
 /** A stacked merge outside a merge queue whose head does not contain the trunk's current tip
@@ -939,7 +968,7 @@ export interface GitForge {
    *  {@link prStatusByNumber}. */
   prStatus(headBranch: string): Promise<PrStatus>;
   /** One PR's live status by number, wherever its head lives. Rejects when it can't be read.
-   *  Optional: GitHub and Gitea implement it. */
+   *  Optional: GitHub, Gitea and Entire implement it. */
   prStatusByNumber?(prNumber: number): Promise<PrStatus>;
   prResearchReportCandidates?(
     headBranch: string,
@@ -1050,7 +1079,8 @@ export interface GitForge {
   postReview(prNumber: number, o: PostReviewInput): Promise<{ url?: string }>;
   /** Dismiss every standing "changes requested" review the critic itself posted on the PR
    *  (critic-marked and authored by {@link currentUser}); returns how many. Throws when the login is
-   *  unknown or a dismissal fails. Optional: GitHub only. */
+   *  unknown or a dismissal fails. On Entire this resolves the critic's own open findings.
+   *  Optional: GitHub and Entire only. */
   dismissCriticReviews?(prNumber: number, message: string): Promise<number>;
   /** Issue comments on a PR (oldest first), used to read back the author's
    *  responses to earlier review rounds. Optional: only hosts with a comments API
@@ -1058,7 +1088,7 @@ export interface GitForge {
   listPrComments?(prNumber: number): Promise<PrComment[]>;
   /** The changed file paths of a PR, a rename's old path included. Used by the epic-landing
    *  migration-awareness check (#645) and the protected-path hold (#4587, which fails closed
-   *  without it). GitHub, Gitea and the local forge implement it. */
+   *  without it). GitHub, Gitea, Entire and the local forge implement it. */
   prChangedPaths?(prNumber: number): Promise<string[]>;
   /** #4653: the top-level `.github/workflows` entries at commit `sha`, read from the host (never
    *  the local object store agents share). [] when the commit has no workflows dir. Throws on a
@@ -1213,7 +1243,7 @@ export interface GitForge {
    *  linked, host-side). Mutation — errors propagate. */
   unstack?(stackNumber: number): Promise<void>;
   /** Re-point an open pull request at another base branch (#3102: a stacked child whose
-   *  predecessor already landed). Mutation — errors propagate. GitHub only. */
+   *  predecessor already landed). Mutation — errors propagate. GitHub and Entire only. */
   retargetPr?(prNumber: number, base: string): Promise<void>;
   /** Does commit `headSha` contain the tip of branch `ref` (i.e. is that tip an ancestor of it, or
    *  the same commit)? #3102: decides whether a stacked child may move off a landed predecessor's
@@ -1225,6 +1255,8 @@ export interface GitForge {
 export interface ForgeConfig {
   type?: ForgeKind;
   baseUrl?: string;
+  /** API token; for `entire` the service account secret (`ent_svc_…`), which is never sent as a
+   *  bearer but exchanged for a short-lived token. */
   token?: string;
   deployWorkflow?: string;
   mergeMethod?: MergeMethod;

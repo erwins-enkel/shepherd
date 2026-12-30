@@ -1,5 +1,7 @@
 import { execGitSync } from "../safe-git";
 import { GithubForge, type GhRunner } from "./github";
+import { ENTIRE_WEB, EntireForge, isEntireSlug } from "./entire";
+import { isEntireHost } from "./entire-auth";
 import { GiteaForge } from "./gitea";
 import { parseRemote } from "./remote";
 import type { ForgeKind, ForgeMap, GitForge } from "./types";
@@ -16,9 +18,12 @@ export interface ForgeDeps {
   githubCache?: GithubReadCache;
 }
 
-/** Decide the forge kind for a host: explicit config wins, else github.com is github. */
+/** Decide the forge kind for a host: explicit config wins, else github.com is github. Entire is
+ *  opt-in (#4758): its hosts need `type: "entire"`, and that type fits no other host. */
 function kindFor(host: string, map: ForgeMap): ForgeKind | null {
   const cfg = map[host];
+  if (isEntireHost(host) || cfg?.type === "entire")
+    return isEntireHost(host) && cfg?.type === "entire" ? "entire" : null;
   if (cfg?.type) return cfg.type;
   if (host === "github.com") return "github";
   if (cfg) return "gitea"; // configured host with a baseUrl/token but no explicit type
@@ -32,17 +37,18 @@ export function buildIssueUrl(
   webUrl: string | null | undefined,
   issueNumber: number | null | undefined,
 ): string | null {
-  if (!webUrl || issueNumber == null) return null;
+  if (!webUrl || issueNumber == null || webUrl.startsWith(`${ENTIRE_WEB}/`)) return null;
   return `${webUrl}/issues/${issueNumber}`;
 }
 
 /** Web URL of a pull request, or null when the repo has no web base (LocalForge) or there is no
- *  PR number. GitHub serves PRs under /pull/{n}, Gitea under /pulls/{n}. */
+ *  PR number. GitHub serves PRs under /pull/{n}, Gitea under /pulls/{n}. Entire's come from its
+ *  API (`PrStatus.url`), so there is nothing to build. */
 export function buildPrUrl(
   forge: Pick<GitForge, "kind" | "webUrl"> | null | undefined,
   prNumber: number | null | undefined,
 ): string | null {
-  if (!forge?.webUrl || prNumber == null) return null;
+  if (!forge?.webUrl || prNumber == null || forge.kind === "entire") return null;
   return `${forge.webUrl}/${forge.kind === "gitea" ? "pulls" : "pull"}/${prNumber}`;
 }
 
@@ -67,6 +73,11 @@ export function forgeFor(remoteUrl: string, map: ForgeMap, deps?: ForgeDeps): Gi
       parsed.host,
     );
   if (kind === "local") return null; // local repos have no remote forge
+  if (kind === "entire") {
+    // Native repos only: a `/gh/` mirror is someone else's GitHub repo.
+    if (!isEntireSlug(parsed.slug)) return null;
+    return new EntireForge(parsed.slug, cfg, parsed.host, deps?.fetchFn);
+  }
   return new GiteaForge(parsed.slug, cfg, deps?.fetchFn, parsed.host);
 }
 

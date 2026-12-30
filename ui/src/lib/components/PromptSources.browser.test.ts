@@ -199,6 +199,29 @@ describe("PromptSources filter bar (popover + sticky coverage)", () => {
     );
   });
 
+  it("says a repo on Entire has no issues here, not that none are open", async () => {
+    mockListIssues.mockResolvedValue({
+      slug: "et/acme/web",
+      webUrl: null,
+      issues: [],
+      viewer: null,
+      forgeKind: "entire",
+    });
+    render(PromptSources, {
+      repoPath: "/repo",
+      issueData: makeIssueData("/repo"),
+      onpick: noop,
+      onpickissue: noop,
+    });
+
+    await expect
+      .poll(() => document.querySelector(".ps-body")?.textContent)
+      .toContain(m.common_issues_entire());
+    expect(document.querySelector(".ps-body")?.textContent).not.toContain(
+      m.common_no_open_issues(),
+    );
+  });
+
   it("Issues tab: a lightweight repo names the mode instead of blaming a missing upstream", async () => {
     // LocalForge reports a null slug too, so without the flag this lands on the
     // "no GitHub upstream" branch and sends the operator hunting on GitHub for a

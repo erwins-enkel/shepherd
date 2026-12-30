@@ -219,6 +219,7 @@
   const viewer = $derived(issueData.viewer);
   const loadError = $derived(issueData.loadError);
   const lightweight = $derived(issueData.lightweight);
+  const entire = $derived(issueData.entire);
   let commandsLoading = $state(false);
   // Collapsed by default: the first 3 rows + a "N more" expander (mock's bounded panel).
   let expanded = $state(false);
@@ -514,6 +515,8 @@
              that branch would otherwise swallow the deliberate lightweight state and
              blame a missing GitHub upstream the operator never configured away. -->
         <div class="muted">{m.common_issues_lightweight()}</div>
+      {:else if entire}
+        <div class="muted">{m.common_issues_entire()}</div>
       {:else if slug === null}
         <div class="muted">{m.promptsources_no_github()}</div>
       {:else if issues.length === 0}

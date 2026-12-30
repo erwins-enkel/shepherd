@@ -605,7 +605,7 @@ function pkgRootOf(p: string, real: string): string {
 /**
  * The membrane for an inner argv: a `codex` or `claude` spawn gets the resolved launcher
  * inputs folded in (unless the caller already did); anything else passes through untouched.
- * SINGLE source for the detection so wrapArgv and service.ts's egress branch (which
+ * SINGLE source for the detection so wrapArgv and the launch probe (membrane-launch.ts, which
  * calls buildMembraneFlags directly) can never drift.
  */
 export function membraneForArgv(

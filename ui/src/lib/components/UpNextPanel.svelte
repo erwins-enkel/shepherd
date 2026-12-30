@@ -280,17 +280,6 @@
   function sortItems(items: UpNextItem[]): UpNextItem[] {
     return sortMode === "recommended" ? items : [...items].sort(compareItems);
   }
-  // Two epics can share their next child, so one key can arrive twice. The grouped modes band such
-  // rows apart; a single list needs one row per key, and keeps the priority one.
-  function uniqueItems(items: UpNextItem[]): UpNextItem[] {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local scratch map
-    const byKey = new Map<string, UpNextItem>();
-    for (const it of items) {
-      const kept = byKey.get(keyOf(it));
-      if (!kept || (it.priority && !kept.priority)) byKey.set(keyOf(it), it);
-    }
-    return [...byKey.values()];
-  }
   // The label a non-priority row is banded under: bug wins, else its first remaining label.
   function bandLabel(it: UpNextItem): string | null {
     const labels = displayLabels(it);
@@ -305,7 +294,7 @@
   const renderGroups = $derived.by((): RenderGroup[] => {
     const all = sections.flatMap((s) => s.items);
     if (flat && all.length > 0) {
-      const items = sortItems(uniqueItems(all));
+      const items = sortItems(all);
       return [
         {
           id: "flat",

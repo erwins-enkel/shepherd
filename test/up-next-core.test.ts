@@ -358,6 +358,109 @@ describe("epics as one unit", () => {
   });
 });
 
+describe("epics sharing their next child (#4751)", () => {
+  const ME = "me";
+  // #7 is next in both epics; the newer one is listed first so input order can't pick the winner.
+  const shared = (newer: Partial<EpicUnitInput> = {}, older: Partial<EpicUnitInput> = {}) =>
+    repo({
+      viewer: ME,
+      openIssues: [issue(1), issue(7)],
+      epics: [
+        epic({
+          parentNumber: 200,
+          parentTitle: "newer",
+          parentCreatedAt: 200,
+          parentLabels: ["tracking", "newer"],
+          memberNumbers: [7],
+          candidate: issue(7),
+          ...newer,
+        }),
+        epic({
+          parentNumber: 100,
+          parentTitle: "older",
+          parentCreatedAt: 100,
+          parentLabels: ["tracking"],
+          memberNumbers: [7],
+          candidate: issue(7),
+          ...older,
+        }),
+      ],
+    });
+  const build = (r: RepoInput[], filter: Partial<IssueFilterSettings> = {}) =>
+    buildSnapshot(r, NOW, null, 0, { ...DEFAULT_ISSUE_FILTER, ...filter });
+  const rows = (snap: UpNextSnapshot) => snap.sections.flatMap((s) => s.items);
+
+  test("same band: one row, carrying the older epic's labels, age and parent", () => {
+    const section = repoSection([shared()], "/r/a")!;
+    expect(section.items.map((i) => i.number)).toEqual([7, 1]);
+    expect(section.totalCount).toBe(2);
+    expect(section.items[0]).toMatchObject({
+      labels: ["tracking"],
+      createdAt: 100,
+      epicParent: { number: 100, title: "older" },
+    });
+  });
+
+  test("equal age: the lower parent number wins", () => {
+    const [row] = rows(build([shared({ parentCreatedAt: 100 })]));
+    expect(row!.epicParent!.number).toBe(100);
+  });
+
+  test("both priority: the priority section holds one row", () => {
+    const labels = { parentLabels: ["shepherd:priority"] };
+    const snap = build([shared(labels, labels)]);
+    expect(snap.sections[0]!.items.map((i) => i.epicParent!.number)).toEqual([100]);
+    expect(rows(snap).map((i) => i.number)).toEqual([7, 1]);
+  });
+
+  test("the priority epic wins over an older non-priority one", () => {
+    const snap = build([shared({ parentLabels: ["shepherd:priority"] })]);
+    expect(snap.sections.map((s) => [s.kind, s.items.map((i) => i.number)])).toEqual([
+      ["priority", [7]],
+      ["repo", [1]],
+    ]);
+  });
+
+  test("an epic the filter hides never swallows one it shows", () => {
+    const snap = build([
+      shared({ parentLabels: ["shepherd:priority"], parentAssignees: ["other"] }),
+    ]);
+    expect(rows(snap).map((i) => [i.number, i.epicParent?.number])).toEqual([
+      [7, 100],
+      [1, undefined],
+    ]);
+    expect(snap.filter.hiddenCount).toBe(0);
+    expect(snap.filter.hiddenByRepo).toEqual({});
+  });
+
+  test("hidden under both epics counts as one hidden issue", () => {
+    const other = { parentAssignees: ["other"] };
+    const snap = build([shared(other, other)]);
+    expect(rows(snap).map((i) => i.number)).toEqual([1]);
+    expect(snap.filter.hiddenCount).toBe(1);
+    expect(snap.filter.hiddenBy).toEqual({ scope: 1, forks: 0, labels: 0, repo: 0 });
+    expect(snap.filter.hiddenByRepo).toEqual({ "/r/a": 1 });
+  });
+
+  test("optionCounts count the issue once, matching what each option lists", () => {
+    const r = [shared({ parentAssignees: [ME] }, { parentAssignees: ["other"] })];
+    const { optionCounts } = build(r).filter;
+    expect(optionCounts.scope).toEqual({ all: 2, mine_unassigned: 2, mine: 1 });
+    for (const scope of ["all", "mine_unassigned", "mine"] as const)
+      expect(rows(build(r, { scope })).length).toBe(optionCounts.scope[scope]);
+  });
+
+  test("the same number in two repos keeps both rows", () => {
+    const snap = build([shared(), { ...shared(), repoPath: "/r/b", repoLabel: "b" }]);
+    expect(rows(snap).map((i) => `${i.repoPath}#${i.number}`)).toEqual([
+      "/r/a#7",
+      "/r/a#1",
+      "/r/b#7",
+      "/r/b#1",
+    ]);
+  });
+});
+
 describe("ranking", () => {
   test("priority section: warm-first across repos, then oldest age", () => {
     const warm = repo({

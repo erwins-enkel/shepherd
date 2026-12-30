@@ -8,6 +8,7 @@
 // Epics collapse to ONE unit keyed by their next-actionable child; the unit is AGED BY THE
 // PARENT'S createdAt (the child carries none — SubIssueRef has no createdAt and
 // selectEpicCandidates hard-codes createdAt:0, so child-age would tie all epics at 0).
+// An issue that is next in several epics lists once — see onePerIssue.
 import type { Issue, MergeMethod, PullRequest } from "./forge/types";
 import type { UpNextPr } from "./up-next-prs";
 import { PRIORITY_LABEL, ACTIVE_LABEL } from "./drain-core";
@@ -350,8 +351,41 @@ function overriddenCandidates(repo: RepoInput, filter: RuleFilter): Candidate[] 
   return override ? out.map((c) => ({ ...c, ctx: { ...c.ctx, override } })) : out;
 }
 
+function issueKey(item: UpNextItem): string {
+  return `${item.repoPath}#${item.number}`;
+}
+
+/** Issues shown under `filter`: one offered by several epics counts once, if any of them shows it. */
 function visibleCount(candidates: Candidate[], filter: RuleFilter): number {
-  return candidates.filter((c) => hiddenByRule(c.subject, c.ctx, filter) === null).length;
+  const visible = candidates.filter((c) => hiddenByRule(c.subject, c.ctx, filter) === null);
+  return new Set(visible.map((c) => issueKey(c.item))).size;
+}
+
+/** A candidate with the filter rule that hides it (null = shown). */
+type RuledCandidate = Candidate & { rule: IssueFilterRule | null };
+
+/** Which of an issue's candidates to keep: shown over hidden, then priority, then the oldest epic,
+ *  then the lowest parent number. */
+function comparePreferred(a: RuledCandidate, b: RuledCandidate): number {
+  return (
+    Number(a.rule !== null) - Number(b.rule !== null) ||
+    Number(b.item.priority) - Number(a.item.priority) ||
+    a.item.createdAt - b.item.createdAt ||
+    (a.item.epicParent?.number ?? 0) - (b.item.epicParent?.number ?? 0)
+  );
+}
+
+/** One candidate per issue: epics can share their next child, and clients key rows and selection
+ *  by repo + number (#4751). The kept row stays its own epic's; nothing is merged. */
+function onePerIssue(candidates: Candidate[], filter: RuleFilter): RuledCandidate[] {
+  const byKey = new Map<string, RuledCandidate>();
+  for (const c of candidates) {
+    const ruled = { ...c, rule: hiddenByRule(c.subject, c.ctx, filter) };
+    const key = issueKey(c.item);
+    const kept = byKey.get(key);
+    if (!kept || comparePreferred(ruled, kept) < 0) byKey.set(key, ruled);
+  }
+  return [...byKey.values()];
 }
 
 function optionCounts(
@@ -365,7 +399,8 @@ function optionCounts(
   return { scope: count(ISSUE_FILTER_SCOPES, "scope"), forks: count(ISSUE_FILTER_FORKS, "forks") };
 }
 
-/** Split the startable candidates into the visible items and the stats of what the filter hides. */
+/** Split the startable candidates into the visible items, one per issue, and the stats of what the
+ *  filter hides. */
 function applyFilter(
   candidates: Candidate[],
   filter: RuleFilter,
@@ -373,17 +408,17 @@ function applyFilter(
   const visible: UpNextItem[] = [];
   const hiddenBy: Record<IssueFilterRule, number> = { scope: 0, forks: 0, labels: 0, repo: 0 };
   const hiddenByRepo: Record<string, number> = {};
-  for (const c of candidates) {
-    const rule = hiddenByRule(c.subject, c.ctx, filter);
+  const issues = onePerIssue(candidates, filter);
+  for (const { item, rule } of issues) {
     if (rule === null) {
-      visible.push(c.item);
+      visible.push(item);
       continue;
     }
     hiddenBy[rule]++;
-    hiddenByRepo[c.item.repoPath] = (hiddenByRepo[c.item.repoPath] ?? 0) + 1;
+    hiddenByRepo[item.repoPath] = (hiddenByRepo[item.repoPath] ?? 0) + 1;
   }
   const stats: UpNextFilterStats = {
-    hiddenCount: candidates.length - visible.length,
+    hiddenCount: issues.length - visible.length,
     hiddenBy,
     hiddenByRepo,
     optionCounts: optionCounts(candidates, filter),

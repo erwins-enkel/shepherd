@@ -1,4 +1,8 @@
-import { entireSecretChecksum, EntireTokenSource } from "../../src/forge/entire-auth";
+import {
+  entireSecretChecksum,
+  EntireTokenSource,
+  parseEntireSecret,
+} from "../../src/forge/entire-auth";
 import { EntireForge } from "../../src/forge/entire";
 
 const ACCOUNT = "01HZZZZZZZZZZZZZZZZZZZZZZA";
@@ -6,6 +10,8 @@ const SECRET_BODY = `ent_svc_us_${ACCOUNT}_01HZZZZZZZZZZZZZZZZZZZZZZB_${"a".repe
 export const FAKE_ACCOUNT = ACCOUNT;
 /** Well-formed, but names no real account. */
 export const FAKE_SECRET = SECRET_BODY + entireSecretChecksum(SECRET_BODY);
+/** The time in the fake secret's own ULID (`01HZZZZZZZ…`). */
+export const FAKE_SECRET_CREATED_AT = parseEntireSecret(FAKE_SECRET)!.secretCreatedAt;
 export const LOGIN = "https://us.auth.entire.io";
 export const REGION = "https://test-region.api.entire.io";
 export const REPO_ID = "01HZZZZZZZZZZZZZZZZZZZZZZR";
@@ -198,9 +204,15 @@ export class FakeEntire {
           repos: [
             {
               full_name: "Acme/web",
+              provider: "entire",
+              permission: "write",
               placements: [
-                { id: "other", apiBaseUrl: "https://elsewhere.api.entire.io" },
-                { id: REPO_ID, apiBaseUrl: REGION },
+                {
+                  id: "other",
+                  apiBaseUrl: "https://elsewhere.api.entire.io",
+                  clusterSlug: "elsewhere",
+                },
+                { id: REPO_ID, apiBaseUrl: REGION, clusterSlug: "test-region" },
               ],
               primaries: { processing: REPO_ID },
             },

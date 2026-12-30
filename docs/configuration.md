@@ -122,32 +122,27 @@ Notes:
 
 [Entire](https://entire.com) support covers **pull requests only** (Entire calls them changes), and
 only for repos hosted there (`/et/<project>/<repo>`), not for GitHub mirrors (`/gh/…`). It is off
-until you add an entry. There is no issue list, drain, epic or CI log view for these repos: start
+until you connect a host. There is no issue list, drain, epic or CI log view for these repos: start
 tasks with a prompt.
 
-1. In the Entire project, open **Settings → Service accounts**, create a service account, give it
-   `writer` on just the repos Shepherd should work in. Then create its secret with the
-   [Entire CLI](https://docs.entire.com), since the website can't yet:
-   `entire service-account secret create et/<project>/<name>`. It lasts 90 days unless you pass
-   `--expires-in-days` (365 at most); renew it before it expires.
-2. Add the repo's git host to `~/.shepherd/forges.json` (`chmod 600`) and restart Shepherd. The
-   host is the one in the clone URL:
-
-   ```jsonc
-   {
-     "<region>.entire.io": { "type": "entire", "token": "ent_svc_…" },
-   }
-   ```
-
-3. Let git sign in with Shepherd's short-lived token. Shepherd writes the config beside its
-   database and logs this command until it is set:
+1. Open **Settings → Workspace → Entire (experimental)** in Shepherd. Under **Set up the service
+   account on Entire** it shows the [Entire CLI](https://docs.entire.com) commands that create a
+   service account, give it `writer` on a repo and create its secret. Run them yourself: Shepherd
+   never runs the Entire CLI, which would act with your full account. Grant only the repos Shepherd
+   should work in. A secret lasts 90 days unless you pass `--expires-in-days` (365 at most).
+2. Enter the git host (the one in the clone URL, `<region>.entire.io`), the secret and the lifetime
+   you gave it, then select **Test**. Shepherd logs in and lists the repos the account reaches.
+   **Save** tests again and stores the secret; restart Shepherd to apply it. A new service account
+   or grant takes a few seconds before it works.
+3. Let git sign in with Shepherd's short-lived token: **Add the line** in the same place adds the
+   config Shepherd writes beside its database to your global git config. By hand:
 
    ```sh
    git config --global --add include.path ~/.shepherd/entire-git/gitconfig
    ```
 
    This also applies to your own clones: git signs in to that host as the service account, and
-   `entire://` remotes on it go over HTTPS. The Entire CLI is not needed.
+   `entire://` remotes on it go over HTTPS. The Entire CLI is not needed for that.
 
 4. In the repo's settings on Entire, switch on the **findings gate** with minimum severity `high`.
    The critic posts a blocking verdict as a `high` finding and resolves it after a clean re-review.
@@ -158,6 +153,28 @@ tasks with a prompt.
 6. If you use Shepherd's auto-merge, turn on **Merge without CI** in the repo's automation settings
    for repos where Entire reports no checks. It is off by default, and auto-merge then holds every
    such change because nothing checked it.
+
+**Renew:** Diagnose and the Entire settings warn 14 days before the secret expires, counted from the
+lifetime you entered, since a service account can't read it from Entire. Create a second secret (an
+account can have two), select **Replace secret**, restart, then delete the old one on Entire.
+
+**Disconnect** removes the host from Shepherd and deletes its short-lived token; with the last host it
+also removes the line from your global git config. The secret stays valid until you delete it on
+Entire.
+
+**By hand:** the settings write `~/.shepherd/forges.json` (or the file in `SHEPHERD_FORGES`), mode
+`0600`, and leave other hosts in it alone. You can edit it yourself and restart. `tokenExpiresAt` (an
+ISO date) is optional; without it Shepherd can't warn you:
+
+```jsonc
+{
+  "<region>.entire.io": {
+    "type": "entire",
+    "token": "ent_svc_…",
+    "tokenExpiresAt": "2027-03-30T00:00:00.000Z",
+  },
+}
+```
 
 Good to know:
 

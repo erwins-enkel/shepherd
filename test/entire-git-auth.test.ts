@@ -134,3 +134,42 @@ test("a sandbox gets the config and only its own host's token", async () => {
   expect(a.sandboxPaths(HOST)).toEqual([join(dir, "gitconfig"), join(dir, HOST)]);
   expect(a.sandboxPaths("unknown.entire.io")).toEqual([]);
 });
+
+test("a forgotten host loses its token and config block; the others keep theirs", async () => {
+  const dir = entireGitDir(join(root, "shepherd.db"));
+  const entry = { type: "entire" as const, token: FAKE_SECRET };
+  let release = () => {};
+  let calls = 0;
+  const a = new EntireGitAuth({
+    dir,
+    forges: { [HOST]: entry, "other.entire.io": entry },
+    sourceFor: () => ({
+      token: async () => {
+        // The third call onwards is a renewal that hangs until released.
+        if (++calls > 2) await new Promise<void>((r) => (release = chain(release, r)));
+        return { token: `tok-${calls}`, expiresAt: 1000 };
+      },
+    }),
+    readIncludes: async () => [join(dir, "gitconfig")],
+    now: () => 0,
+  });
+  await a.start();
+  a.stop();
+  const renewal = a.refresh();
+  await a.forget(HOST);
+  release();
+  await renewal;
+  expect(existsSync(join(dir, HOST))).toBe(false);
+  expect(existsSync(join(dir, "other.entire.io", "token"))).toBe(true);
+  const config = readFileSync(join(dir, "gitconfig"), "utf8");
+  expect(config).not.toContain(HOST);
+  expect(config).toContain("other.entire.io");
+  expect(a.sandboxPaths(HOST)).toEqual([]);
+  await a.forget("other.entire.io");
+  expect(existsSync(dir)).toBe(false);
+});
+
+const chain = (a: () => void, b: () => void) => () => {
+  a();
+  b();
+};

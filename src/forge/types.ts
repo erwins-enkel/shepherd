@@ -1258,6 +1258,9 @@ export interface ForgeConfig {
   /** API token; for `entire` the service account secret (`ent_svc_…`), which is never sent as a
    *  bearer but exchanged for a short-lived token. */
   token?: string;
+  /** When an `entire` secret stops working (ISO 8601), as entered in Settings (#4763): Entire
+   *  doesn't let a service account read it. */
+  tokenExpiresAt?: string;
   deployWorkflow?: string;
   mergeMethod?: MergeMethod;
 }

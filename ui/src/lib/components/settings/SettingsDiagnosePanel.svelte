@@ -27,8 +27,8 @@
     onherdrupdate,
     onaskassistant,
   }: {
-    /** Pre-seeded diagnostics checks from the store; loaded fresh on tab open if absent. */
     claimTarget?: import("#lib/components/repo-switcher/drain-notice.js").ClaimTarget | null;
+    /** The store's latest checks, followed live; loaded fresh on tab open if absent. */
     initialDiagnostics?: DiagnosticCheck[] | null;
     /** Active settings-search query — highlights the panel\'s indexed labels. */
     query?: string;
@@ -47,8 +47,11 @@
   );
 
   // Diagnose tab — local checks + re-run state.
-  // untrack: initialDiagnostics is intentionally only read once as the seed value.
   let diagChecks = $state<DiagnosticCheck[] | null>(untrack(() => initialDiagnostics ?? null));
+  // Follow later pushes while Settings is open: a change in another section re-checks (#4763).
+  $effect(() => {
+    if (initialDiagnostics) diagChecks = initialDiagnostics;
+  });
   let diagBusy = $state(false);
   let claimRefreshToken = $state(0);
   let diagError = $state<string | null>(null);

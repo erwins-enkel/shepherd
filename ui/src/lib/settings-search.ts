@@ -267,6 +267,14 @@ export function decisionModelRows(): {
   };
 }
 
+/** The Entire group's rows (#4763); the block opens itself when one matches the search. */
+export function entireRows(): string[][] {
+  return [
+    [m.settings_entire_title(), m.settings_entire_intro()],
+    [m.settings_entire_secret_label(), m.settings_entire_git_title()],
+  ];
+}
+
 /** Searchable rows per section. Rebuilt sections (Coding CLI, Session) list
  *  every row; sections whose panels keep bespoke internals (workspace,
  *  plugins, device, diagnostics) contribute their primary labels only — a
@@ -288,6 +296,7 @@ export function sectionSearchRows(ctx: {
       [m.upnext_filter_forks_heading(), m.settings_issue_filter_forks_desc()],
       [m.upnext_filter_labels_heading(), m.settings_issue_filter_labels_desc()],
       [m.settings_repo_overrides_title(), m.settings_repo_overrides_summary()],
+      ...entireRows(),
     ],
     codingAgents: [
       [m.settings_tab_coding_agents()],

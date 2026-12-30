@@ -194,6 +194,54 @@ export interface JudgeConnectionStatus {
   lastOkAt: number | null;
   today: { day: string; calls: number; usd: number; ceilingUsd: number } | null;
 }
+/** Settings → Workspace → Entire (#4763). Mirrors src/entire-connection.ts; never carries a secret. */
+export interface EntireHost {
+  host: string;
+  secretValid: boolean;
+  accountId: string | null;
+  secretCreatedAt: number | null;
+  expiresAt: number | null;
+  expiry: "ok" | "soon" | "expired" | "unknown";
+  daysLeft: number | null;
+}
+export interface EntireStatus {
+  hosts: EntireHost[];
+  restartRequired: boolean;
+  /** `present` is null when the global git config could not be read. */
+  gitInclude: { path: string; present: boolean | null };
+  forgesPath: string;
+}
+export type EntireCleanupState = "done" | "kept" | "failed";
+export interface EntireDisconnected extends EntireStatus {
+  cleanup: { token: EntireCleanupState; gitInclude: EntireCleanupState };
+}
+export interface EntireRepo {
+  slug: string;
+  host: string | null;
+  permission: "read" | "write" | "admin" | null;
+}
+export interface EntireTestResult {
+  accountId: string;
+  secretCreatedAt: number;
+  repos: EntireRepo[];
+  truncated: boolean;
+}
+export interface EntireError {
+  error:
+    | "host_invalid"
+    | "secret_invalid"
+    | "validity_invalid"
+    | "login_refused"
+    | "unreachable"
+    | "repos_failed"
+    | "forges_unreadable"
+    | "write_failed"
+    | "git_config_failed"
+    | "not_found";
+  /** Entire's own explanation of a refused login. */
+  reason?: string | null;
+}
+
 export interface JudgeConnectionError {
   error:
     | "env_locked"

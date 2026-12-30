@@ -265,7 +265,9 @@ update workflow … without workflows permission`. A workflow edit on a branch
   secret stays in `forges.json` and never enters a membrane. Reviewers and other repos' sessions
   get none of it. The token is **not git-only**: Entire has no narrower one for service accounts, so
   a session could use it to resolve a critic finding or merge through the API. The findings gate
-  therefore guards against mistakes, not against a hostile agent.
+  therefore guards against mistakes, not against a hostile agent. Connecting, replacing and
+  disconnecting a host in Settings (`/api/entire/*`, #4763) needs the operator's login cookie; agents,
+  the Operator Assistant and access tokens are refused, and no response carries the secret.
 
   **Shared repositories.** The session token covers only the session's own repo,
   so any other private repo answers 404. In App mode a sandboxed Claude task

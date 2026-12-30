@@ -159,7 +159,8 @@ Good to know:
   finds it by branch.
 - The secret stays in `forges.json`. Agents can read the short-lived token (at most 10 minutes),
   which carries all the service account's rights, including resolving findings and merging. Entire has
-  no git-only token for service accounts, so keep its access narrow.
+  no git-only token for service accounts, so keep its access narrow. All repos on one host share
+  it, so a session in one repo can reach every other repo you granted that account.
 - A repo without a CI plugin counts as having no checks to wait for.
 
 ### Forking a repo to contribute upstream

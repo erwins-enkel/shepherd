@@ -1152,3 +1152,17 @@ test("#3223: a merged PR with a stale queued flag waits on nothing", () => {
   const q = sess({ queued: true, state: "merged" });
   expect(mergeWaitReason(q, state([q]))).toBeNull();
 });
+
+test("mergeWaitReason: blocked by the critic's own review → the critic's code, not protection", () => {
+  const blocked = { mergeStateStatus: "blocked" as const, criticBlock: true };
+  const changes = { reviewDecision: "changes_requested" as const };
+  expect(wait({ ...blocked, ...changes, reviewHeadSha: "h1" })).toBe("changes_requested");
+  expect(wait({ ...blocked, ...changes, reviewHeadSha: "h0" })).toBe("critic_pending");
+  // Clean yet still blocked: the dismissal didn't work, so the operator has to see it.
+  expect(wait({ ...blocked, reviewDecision: "commented", reviewHeadSha: "h1" })).toBe(
+    "protection_blocked",
+  );
+  expect(
+    wait({ mergeStateStatus: "blocked", ...changes, reviewHeadSha: "h1", criticBlock: false }),
+  ).toBe("protection_blocked");
+});

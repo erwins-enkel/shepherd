@@ -5527,3 +5527,88 @@ test("GithubForge.prStatusByNumber: reads a contributor's PR over GraphQL and RE
     unblockGraphql();
   }
 });
+
+// ── The critic's own standing change request ─────────────────────────────────
+
+const CRITIC_BODY = "findings\n\n<!-- shepherd-critic -->";
+const restReview = (id: number, login: string, state: string, body = CRITIC_BODY) => ({
+  id,
+  user: { login },
+  state,
+  body,
+  submitted_at: "2026-01-01T00:00:00Z",
+});
+
+function dismissRunner(reviews: unknown[], login: string | null = "op") {
+  const calls: string[][] = [];
+  const run = async (args: string[]): Promise<string> => {
+    calls.push(args);
+    const line = args.join(" ");
+    if (line.includes("/dismissals")) return "{}";
+    if (line.includes("/pulls/7/reviews")) return JSON.stringify([reviews]);
+    if (login && args[1] === "user")
+      return line.includes("--jq") ? login : JSON.stringify({ login });
+    throw new Error(`unexpected gh ${line}`);
+  };
+  const dismissals = () => calls.filter((c) => c.join(" ").includes("/dismissals"));
+  return { run, dismissals };
+}
+
+test("GithubForge.dismissCriticReviews: dismisses only the critic's own standing change requests", async () => {
+  const { run, dismissals } = dismissRunner([
+    restReview(1, "op", "CHANGES_REQUESTED"),
+    restReview(2, "op", "CHANGES_REQUESTED", "my own human review"),
+    restReview(3, "stranger", "CHANGES_REQUESTED"),
+    restReview(4, "op", "DISMISSED"),
+    restReview(5, "op", "COMMENTED"),
+    restReview(6, "OP", "CHANGES_REQUESTED"),
+  ]);
+  const forge = new GithubForge("o/r", {}, run);
+  expect(await forge.dismissCriticReviews(7, "resolved")).toBe(2);
+  expect(dismissals()).toEqual(
+    [1, 6].map((id) => [
+      "api",
+      "-X",
+      "PUT",
+      `repos/o/r/pulls/7/reviews/${id}/dismissals`,
+      "-f",
+      "message=resolved",
+    ]),
+  );
+});
+
+test("GithubForge.dismissCriticReviews: unknown login throws and dismisses nothing", async () => {
+  const { run, dismissals } = dismissRunner([restReview(1, "op", "CHANGES_REQUESTED")], null);
+  const forge = new GithubForge("o/r", {}, run);
+  await expect(forge.dismissCriticReviews(7, "resolved")).rejects.toThrow();
+  expect(dismissals()).toEqual([]);
+});
+
+test("GithubForge.prStatus: criticBlock only while a critic change request stands", async () => {
+  const statusWith = async (state: string, body: string) => {
+    const { run } = fakeRunner({
+      "pr list": JSON.stringify([
+        {
+          number: 7,
+          url: "u",
+          title: "t",
+          state: "OPEN",
+          headRefOid: "abc",
+          reviews: [
+            { author: { login: "op" }, state, body, submittedAt: "2026-01-01T00:00:00Z" },
+            {
+              author: { login: "op" },
+              state: "COMMENTED",
+              body: CRITIC_BODY,
+              submittedAt: "2026-01-02T00:00:00Z",
+            },
+          ],
+        },
+      ]),
+    });
+    return (await new GithubForge("o/r", {}, run).prStatus("feature")).criticBlock;
+  };
+  expect(await statusWith("CHANGES_REQUESTED", CRITIC_BODY)).toBe(true);
+  expect(await statusWith("DISMISSED", CRITIC_BODY)).toBeUndefined();
+  expect(await statusWith("CHANGES_REQUESTED", "human")).toBeUndefined();
+});

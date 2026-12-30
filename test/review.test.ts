@@ -6304,3 +6304,153 @@ test("#4172: without bootRecovery, consider() is not deferred", async () => {
   expect(await svc.consider(session(), OPEN_GREEN)).toBe("started");
   expect(w.started).toHaveLength(1);
 });
+
+// ── Clearing the critic's own GitHub change request after a clean re-review ──────────────────────
+describe("critic block dismissal", () => {
+  const BLOCKED: GitState = { ...OPEN_GREEN, criticBlock: true };
+  const clean = () => ({ decision: "comment", summary: "ok", body: "ok", findings: [] });
+
+  /** makeDeps with a forge that records dismissals; `fail` makes them throw. */
+  function blockDeps(over: any = {}, live: Partial<PrStatus> = {}, returns = 1) {
+    const dismissed: { n: number; message: string }[] = [];
+    const refreshed: string[] = [];
+    const fail: { with?: Error } = {};
+    const made = makeDeps(
+      { refreshPr: async (id: string) => void refreshed.push(id), ...over },
+      { prStatus: async () => ({ ...BLOCKED, ...live }) as PrStatus },
+    );
+    const forgeOf = made.deps.resolveForge;
+    made.deps.resolveForge = () => ({
+      ...forgeOf(),
+      dismissCriticReviews: async (n: number, message: string) => {
+        dismissed.push({ n, message });
+        if (fail.with) throw fail.with;
+        return returns;
+      },
+    });
+    return { ...made, dismissed, refreshed, fail };
+  }
+
+  async function runReview(d: any) {
+    const svc = new ReviewService(d);
+    await svc.consider(session(), BLOCKED);
+    await svc.tick();
+    return svc;
+  }
+
+  const quietly = async (fn: () => Promise<void>) => {
+    const orig = console.warn;
+    const lines: string[] = [];
+    console.warn = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
+    try {
+      await fn();
+    } finally {
+      console.warn = orig;
+    }
+    return lines;
+  };
+
+  test("clean verdict dismisses once and refreshes before the verdict is stored", async () => {
+    const order: string[] = [];
+    const t = blockDeps({
+      readVerdict: clean,
+      refreshPr: async () => void order.push("refresh"),
+      onChange: () => void order.push("verdict"),
+    });
+    await runReview(t.deps);
+    expect(t.rec.event).toBe("COMMENT");
+    expect(t.dismissed).toEqual([
+      { n: 7, message: "Resolved: the critic's re-review of abc found nothing blocking." },
+    ]);
+    expect(order).toEqual(["refresh", "verdict"]);
+  });
+
+  test("no dismissal after a blocking or error verdict, without a block, or on a merged PR", async () => {
+    await quietly(async () => {
+      for (const t of [
+        blockDeps(),
+        blockDeps({ readVerdict: () => ({ decision: "junk", summary: "", body: "" }) }),
+        blockDeps({ readVerdict: clean }, { criticBlock: undefined }),
+        // A comment that still carries findings to fix is rework, not a clean re-review.
+        blockDeps({ readVerdict: () => ({ ...clean(), findings: ["fix the leak"] }) }),
+      ]) {
+        await runReview(t.deps);
+        expect(t.reviews["s1"]).toBeDefined();
+        expect(t.dismissed).toEqual([]);
+      }
+      const merged = blockDeps({ readVerdict: clean });
+      const svc = new ReviewService(merged.deps as any);
+      await svc.consider(session(), BLOCKED);
+      const forgeOf = merged.deps.resolveForge;
+      merged.deps.resolveForge = () => ({
+        ...forgeOf(),
+        prStatus: async () => ({ ...BLOCKED, state: "merged" }) as PrStatus,
+      });
+      await svc.tick();
+      expect(merged.dismissed).toEqual([]);
+    });
+  });
+
+  test("a failed dismissal keeps the verdict; the sweep retries and stops after 3 failures", async () => {
+    const t = blockDeps({ readVerdict: clean });
+    t.fail.with = new Error("HTTP 403");
+    const lines = await quietly(async () => {
+      const svc = await runReview(t.deps);
+      expect(t.reviews["s1"]?.decision).toBe("commented");
+      for (let i = 0; i < 5; i++)
+        await svc.clearStaleCriticBlocks([{ session: session(), git: BLOCKED }]);
+    });
+    expect(t.dismissed).toHaveLength(3);
+    expect(lines.filter((l) => l.includes("dismiss it by hand"))).toHaveLength(1);
+  });
+
+  test("rate-limit errors don't use up attempts", async () => {
+    const t = blockDeps();
+    t.reviews["s1"] = verdict({ decision: "commented", findings: [] });
+    t.fail.with = Object.assign(new Error("x"), { stderr: "API rate limit exceeded" });
+    const svc = new ReviewService(t.deps as any);
+    await quietly(async () => {
+      for (let i = 0; i < 5; i++)
+        await svc.clearStaleCriticBlocks([{ session: session(), git: BLOCKED }]);
+    });
+    expect(t.dismissed).toHaveLength(5);
+  });
+
+  test("the sweep clears an already stuck PR without a critic run", async () => {
+    const t = blockDeps();
+    t.reviews["s1"] = verdict({ decision: "commented", findings: [] });
+    const svc = new ReviewService(t.deps as any);
+    await svc.clearStaleCriticBlocks([{ session: session(), git: BLOCKED }]);
+    expect(t.dismissed).toHaveLength(1);
+    expect(t.refreshed).toEqual(["s1"]);
+    expect(t.started).toEqual([]);
+  });
+
+  test("the sweep skips an older-head or blocking verdict, no block, and a running critic", async () => {
+    const t = blockDeps();
+    const svc = new ReviewService(t.deps as any);
+    const sweep = (git: GitState = BLOCKED) =>
+      svc.clearStaleCriticBlocks([{ session: session(), git }]);
+    t.reviews["s1"] = verdict({ decision: "commented", findings: [], headSha: "old" });
+    await sweep();
+    t.reviews["s1"] = verdict();
+    await sweep();
+    t.reviews["s1"] = verdict({ decision: "commented", findings: ["fix the leak"] });
+    await sweep();
+    t.reviews["s1"] = verdict({ decision: "commented", findings: [] });
+    await sweep(OPEN_GREEN);
+    await svc.forceReview(session(), BLOCKED);
+    expect(t.started).toHaveLength(1);
+    await sweep();
+    expect(t.dismissed).toEqual([]);
+  });
+
+  test("nothing left to dismiss ends the attempts for that head", async () => {
+    const t = blockDeps({}, {}, 0);
+    t.reviews["s1"] = verdict({ decision: "commented", findings: [] });
+    const svc = new ReviewService(t.deps as any);
+    for (let i = 0; i < 3; i++)
+      await svc.clearStaleCriticBlocks([{ session: session(), git: BLOCKED }]);
+    expect(t.dismissed).toHaveLength(1);
+  });
+});

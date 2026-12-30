@@ -88,6 +88,9 @@ export interface MergeSessionView {
   mergeable: boolean | null;
   /** GitHub branch-protection merge state; absent on forges that do not supply it. */
   mergeStateStatus?: MergeStateStatus;
+  /** The critic's own "changes requested" review stands on the PR (`PrStatus.criticBlock`), which
+   *  by itself makes GitHub report `blocked`. Absent = false. */
+  criticBlock?: boolean;
   number: number | null;
   headSha: string | null;
   /** false = up-to-date; true = behind main (rebase); null = unknown (never merge). */
@@ -287,7 +290,7 @@ function readyGateFailure(
   if (s.mergeBlocked) return "merge_backoff"; // backed off after repeated merge failures → skip, try siblings
   if (s.state !== "open" || !s.number) return "not_open";
   if (s.queued) return "queued"; // in flight in the merge queue — nothing to land (#3223)
-  const forge = forgeGateFailure(s);
+  const forge = forgeGateFailure(s, criticEnabled);
   if (forge) return forge;
   if (s.behind !== false) return "behind"; // true=stale, null=unknown → not now
   if (draftMode && !signedOff(authority, signoffView(s))) return "signoff"; // backstop: never merge an unsigned draft
@@ -300,16 +303,22 @@ function readyGateFailure(
 }
 
 /** The forge half of the gate: green CI, host-mergeable, not branch-protection blocked. */
-function forgeGateFailure(s: MergeSessionView): MergeWaitCode | null {
+function forgeGateFailure(s: MergeSessionView, criticEnabled: boolean): MergeWaitCode | null {
   const cleared = prChecksCleared(s);
   const approval = approvalsHolding(s.claudeApprovals) ? "approval_pending" : null;
   if (cleared && s.mergeable === true && s.mergeStateStatus !== "blocked") return approval;
   if (isDefiniteConflict(s)) return "conflict";
   if (!cleared && s.checks === "none" && s.checksAbsent) return "checks_absent";
   if (!cleared) return s.checks === "failure" ? "checks_failed" : "checks_pending";
-  // Green CI yet blocked: branch protection wants something only a human gives (an approval).
-  if (s.mergeStateStatus === "blocked") return approval ?? "protection_blocked";
+  if (s.mergeStateStatus === "blocked") return approval ?? blockedReason(s, criticEnabled);
   return "not_mergeable";
+}
+
+/** Green CI yet blocked. While the critic's own change request stands, the open verdict is what
+ *  holds the PR. Otherwise branch protection wants something only a human gives — an approval, or
+ *  dismissing a critic review Shepherd failed to dismiss after a clean verdict. */
+function blockedReason(s: MergeSessionView, criticEnabled: boolean): MergeWaitCode {
+  return (s.criticBlock ? verdictGateFailure(s, criticEnabled) : null) ?? "protection_blocked";
 }
 
 /** #4653: a filter-skipped head clears the forge gate, but a critic that waits for cleared CI

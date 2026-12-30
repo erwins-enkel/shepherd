@@ -4914,3 +4914,10 @@ test("research report does not write evidence from a lookup that outlives archiv
   await pending;
   expect(store.getResearchResultState(session.id)?.url).toBeNull();
 });
+
+test("gitStateChanged: true when only the critic's standing block changes", () => {
+  expect(gitStateChanged(openGit({ criticBlock: true }), openGit())).toBe(true);
+  expect(gitStateChanged(openGit({ criticBlock: true }), openGit({ criticBlock: true }))).toBe(
+    false,
+  );
+});

@@ -2565,6 +2565,7 @@ const reviewService = new ReviewService({
     autopilot.noteCiSteered(id, headSha);
     ciSteer.noteCriticSteered(id, headSha);
   },
+  refreshPr: (id) => prPoller.pollNow(id),
   // auto-address: steer critic findings straight into the task agent's PTY (same path
   // as a human "send review to agent"). Gated per-repo by autoAddressEnabled; the
   // round cap below stops it ping-ponging forever.
@@ -3265,6 +3266,9 @@ deferredStarts.push(() => {
     void reviewService
       .retryErroredReviews(candidates)
       .catch((err) => console.warn("[review] auto-retry sweep failed:", err));
+    void reviewService
+      .clearStaleCriticBlocks(candidates)
+      .catch((err) => console.warn("[review] critic-block sweep failed:", err));
   }, 60_000);
 });
 // The standalone critic's enumeration runs on its OWN 60s timer, separate from the 15s

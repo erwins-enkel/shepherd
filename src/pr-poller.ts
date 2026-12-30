@@ -236,6 +236,7 @@ function reviewStateChanged(prev: GitState, git: GitState): boolean {
   return (
     prev.latestReview?.submittedAt !== git.latestReview?.submittedAt ||
     stableJson(prev.reviewerStates) !== stableJson(git.reviewerStates) ||
+    prev.criticBlock !== git.criticBlock ||
     prev.handoff !== git.handoff ||
     prev.handoffWho !== git.handoffWho ||
     stableJson(prev.reviewBlock) !== stableJson(git.reviewBlock) ||

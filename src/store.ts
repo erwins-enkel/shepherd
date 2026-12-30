@@ -393,6 +393,7 @@ const FLAT_OPTIONAL_GIT_FIELDS = {
   authorLogin: (value: unknown) => typeof value === "string",
   mergeStateStatus: (value: unknown) => PERSISTED_MERGE_STATES.has(value),
   baseRefName: (value: unknown) => typeof value === "string",
+  criticBlock: (value: unknown) => typeof value === "boolean",
   noCi: (value: unknown) => typeof value === "boolean",
   inMergeQueue: (value: unknown) => typeof value === "boolean",
   handoff: (value: unknown) => value === "reviewer" || value === "merger",

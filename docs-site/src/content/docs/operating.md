@@ -902,6 +902,20 @@ list doesn't cover yet, with the PRs it came from. **Accept** adds the path to t
 or leaving a suggestion alone, changes nothing. If the classifier's answer can't be read, you get no
 suggestions instead of an error.
 
+## When the critic's change request is resolved
+
+If the PR's author and the GitHub account Shepherd uses are different, for example when agents run
+as a GitHub App, a blocking critic verdict is a real "changes requested" review, and GitHub can
+block the merge on it. Once the agent has pushed a fix and the critic finds nothing blocking on the
+new commit, Shepherd dismisses its own earlier review with a short note, so full auto-merge can go
+on. It never approves a PR and never dismisses a person's review; a required approval still has to
+come from someone else.
+
+A failed dismissal is retried about once a minute, up to three failures per commit. After that the
+merge train reports the PR as blocked by branch protection, and you dismiss the review on GitHub
+yourself. This happens when a protected branch limits who may dismiss reviews and Shepherd's account
+isn't on the list. GitHub only.
+
 ## Review feedback from people and bots
 
 Shepherd forwards review feedback on a session's PR to its task agent, so a person's

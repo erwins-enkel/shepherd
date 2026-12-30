@@ -1140,6 +1140,16 @@ function latestHumanReview(reviews: GhReview[] | undefined): PrStatus["latestRev
   return best;
 }
 
+/** A "changes requested" review the critic posted and nobody has dismissed yet. */
+function isStandingCriticBlock(r: Pick<GhReview, "state" | "body">): boolean {
+  return r.state === "CHANGES_REQUESTED" && (r.body ?? "").includes(CRITIC_REVIEW_MARKER);
+}
+
+/** The {@link PrStatus.criticBlock} field for these reviews; empty when no critic block stands. */
+function criticBlockField(reviews: GhReview[] | undefined): Pick<PrStatus, "criticBlock"> {
+  return reviews?.some(isStandingCriticBlock) ? { criticBlock: true } : {};
+}
+
 /** Latest terminal human review state per reviewer. Unlike latestHumanReview(),
  *  this replay treats DISMISSED as a clearing event and keeps COMMENTED neutral. */
 export function reviewerStatesFromReviews(
@@ -1267,11 +1277,15 @@ function restRunStates(runs: RestCheckRun[]): ChecksState[] {
 }
 
 interface RestReview {
+  id?: number;
   user?: { login?: string } | null;
   state?: string;
   body?: string | null;
   submitted_at?: string | null;
 }
+
+/** The review-derived half of a {@link PrStatus}, as the REST path reads it. */
+type RestReviewStatus = Pick<PrStatus, "latestReview" | "reviewerStates" | "criticBlock">;
 
 interface RestCheckRunsPage {
   total_count?: number;
@@ -1518,7 +1532,7 @@ export class GithubForge implements GitForge {
   private readonly restBranchCache = new Map<string, { at: number; status: PrStatus }>();
   private readonly restReviewCache = new Map<
     string,
-    { at: number; keyed: boolean; value: Pick<PrStatus, "latestReview" | "reviewerStates"> }
+    { at: number; keyed: boolean; value: RestReviewStatus }
   >();
   /** {@link hasWriteAccess} answers per lowercased login. */
   private readonly writeAccessCache = new Map<string, { at: number; value: boolean }>();
@@ -2729,6 +2743,7 @@ export class GithubForge implements GitForge {
       baseRefName: pr.baseRefName,
       latestReview: latestHumanReview(pr.reviews),
       reviewerStates: reviewerStatesFromReviews(pr.reviews),
+      ...criticBlockField(pr.reviews),
       requestedReviewers: (pr.reviewRequests ?? [])
         .map((r) => r.login)
         .filter((l): l is string => !!l),
@@ -2839,7 +2854,7 @@ export class GithubForge implements GitForge {
     prNumber: number,
     headSha?: string,
     updatedAt?: string,
-  ): Promise<Pick<PrStatus, "latestReview" | "reviewerStates">> {
+  ): Promise<RestReviewStatus> {
     const key = headSha ? `${prNumber}@${headSha}${updatedAt ? `@${updatedAt}` : ""}` : null;
     const ttl = (e: { keyed: boolean }) =>
       e.keyed ? REST_REVIEW_KEYED_IDLE_MS : REST_REVIEW_CACHE_TTL_MS;
@@ -2858,17 +2873,18 @@ export class GithubForge implements GitForge {
     return value;
   }
 
-  private async fetchRestReviewStatus(
-    prNumber: number,
-  ): Promise<Pick<PrStatus, "latestReview" | "reviewerStates">> {
+  private async fetchRestReviews(prNumber: number): Promise<RestReview[]> {
     const out = await this.run([
       "api",
       "--paginate",
       "--slurp",
       `repos/${this.slug}/pulls/${prNumber}/reviews`,
     ]);
-    const pages = JSON.parse(out || "[]") as RestReview[][];
-    const reviews: GhReview[] = pages.flat().map((review) => ({
+    return (JSON.parse(out || "[]") as RestReview[][]).flat();
+  }
+
+  private async fetchRestReviewStatus(prNumber: number): Promise<RestReviewStatus> {
+    const reviews: GhReview[] = (await this.fetchRestReviews(prNumber)).map((review) => ({
       author: review.user ?? undefined,
       state: review.state,
       body: review.body ?? undefined,
@@ -2877,6 +2893,7 @@ export class GithubForge implements GitForge {
     return {
       latestReview: latestHumanReview(reviews),
       reviewerStates: reviewerStatesFromReviews(reviews),
+      ...criticBlockField(reviews),
     };
   }
 
@@ -4621,6 +4638,30 @@ export class GithubForge implements GitForge {
       this.invalidateRestReviews(prNumber);
     });
     return {}; // gh pr review prints no machine-readable URL
+  }
+
+  async dismissCriticReviews(prNumber: number, message: string): Promise<number> {
+    const me = (await this.currentUser())?.toLowerCase();
+    if (!me) throw new Error("own GitHub login unknown; cannot tell the critic's reviews apart");
+    const standing = (await this.fetchRestReviews(prNumber)).filter(
+      (r) => r.id !== undefined && isStandingCriticBlock(r) && r.user?.login?.toLowerCase() === me,
+    );
+    try {
+      for (const { id } of standing) {
+        await this.run([
+          "api",
+          "-X",
+          "PUT",
+          `repos/${this.slug}/pulls/${prNumber}/reviews/${id}/dismissals`,
+          "-f",
+          `message=${message}`,
+        ]);
+      }
+    } finally {
+      this.invalidatePrs();
+      this.invalidateRestReviews(prNumber);
+    }
+    return standing.length;
   }
 
   async listPrComments(prNumber: number): Promise<PrComment[]> {

@@ -32,6 +32,7 @@ import {
 import { checksCleared } from "./checks-gate";
 import { failingChecks } from "./ci-steer";
 import { stewardDefers } from "./forge/claude-ship";
+import { isRateLimitError } from "./forge/rate-limit";
 import { isDefiniteConflict } from "./pr-conflict";
 import { stuckOnPrompt } from "./critic-stuck";
 import type { BlockShape } from "./blocked";
@@ -180,6 +181,16 @@ const DEFAULT_FINAL_ROUND_TIMEOUT_MS = 15 * 60_000;
 // unparseable, exited, wedged, a start that never happened) on an unchanged head. Doubles per
 // failure on that head: 2 min, then 4 min, … until the error budget (the live cap) is spent.
 const ERROR_RETRY_BASE_MS = 2 * 60_000;
+
+/** Failed dismissals of the critic's own GitHub block per head before Shepherd leaves it to the
+ *  operator. */
+const MAX_BLOCK_DISMISSALS = 3;
+
+/** The verdict leaves the author nothing to fix, so the critic's earlier change request is resolved.
+ *  A `commented` verdict can still carry findings that go back to the agent; that one doesn't. */
+function resolvesCriticBlock(v: ReviewVerdict | null): boolean {
+  return v?.decision === "commented" && v.findings.length === 0;
+}
 
 /**
  * THE retry rule for a technical critic failure — the only place that decides both whether the auto
@@ -441,6 +452,9 @@ export interface ReviewServiceDeps extends MembraneSeams {
   /** #3426: a findings steer just carried this head's CI failure too (one combined steer), so
    *  the CI-fix steerers must treat that head's red CI as delivered. */
   onCiSteered?: (sessionId: string, headSha: string) => void;
+  /** Re-read the session's PR now: the critic's old change request was just dismissed, so the
+   *  cached merge state is out of date. */
+  refreshPr?: (sessionId: string) => Promise<void>;
   /**
    * Fired each tick a critic is still running, with its latest *meaningful* tool-use
    * summary (e.g. "$ git diff", "read review.ts") — surfaced live in the UI badge
@@ -570,6 +584,9 @@ export class ReviewService extends ReviewerRuns<InFlight> {
   // stays skipped (headAlreadySettled) so the cancelled review doesn't auto-restart; a new head or a
   // force re-runs it.
   private cancelledHeads = new Map<string, string>();
+  // Dismissal attempts for the critic's own GitHub block, per session and head. In memory only: a
+  // restart grants a fresh budget.
+  private blockDismissals = new Map<string, { head: string; failures: number; done: boolean }>();
   // Sessions whose `starting` claim belongs to an operator-forced run (see operatorForced).
   private forcedStarting = new Set<string>();
   // retryErroredReviews() re-entrancy guard: a slow begin() must not let the next minute's sweep
@@ -2037,7 +2054,8 @@ export class ReviewService extends ReviewerRuns<InFlight> {
    * still be in flight when the PR merges (the CI-green backstop trigger even coincides with the
    * merge gate), so the critic can finish AFTER the PR merged/closed. `live` is finalize()'s live
    * read (not the poller's cached snapshot, which can lag the merge by a full sweep).
-   *  - open   → full effects: post the review, steer findings to the agent, record the critic
+   *  - open   → full effects: post the review, dismiss the critic's earlier change request when
+   *             the verdict is clean, steer findings to the agent, record the critic
    *             signal, set finalRoundPending. (Unchanged.)
    *  - merged → the critic lost the race. We can't request-changes on a merged PR, so when there
    *             are findings we record them as a best-effort post-merge ISSUE COMMENT (for a
@@ -2081,6 +2099,8 @@ export class ReviewService extends ReviewerRuns<InFlight> {
     } catch (err) {
       console.warn(`[review] postReview failed for ${f.sessionId}:`, err);
     }
+    if (live?.criticBlock && resolvesCriticBlock(verdict))
+      await this.dismissCriticBlock(f.sessionId, f.repoPath, f.prNumber, f.headSha);
     verdict.addressRound = await this.runAutoAddress(f, verdict, live); // reached only when the PR is open
     // The cap-th steer was just delivered when the round ADVANCES into the cap
     // (priorRound < cap → addressRound === cap). The agent is now addressing that
@@ -2099,6 +2119,59 @@ export class ReviewService extends ReviewerRuns<InFlight> {
         kind: "critic",
         payload: `${verdict.summary}\n\n${verdict.body}`,
       });
+    }
+  }
+
+  /** Dismiss the critic's earlier "changes requested" reviews after a clean verdict for
+   *  `headSha`: a later comment doesn't clear them, so GitHub would block the merge for good. Never
+   *  throws. A failure is counted per head (rate limits aren't) and left to
+   *  {@link clearStaleCriticBlocks}. */
+  private async dismissCriticBlock(
+    sessionId: string,
+    repoPath: string,
+    prNumber: number,
+    headSha: string,
+  ): Promise<void> {
+    const forge = this.deps.resolveForge(repoPath);
+    if (!forge?.dismissCriticReviews) return;
+    const prior = this.blockDismissals.get(sessionId);
+    const failures = prior?.head === headSha ? prior.failures : 0;
+    try {
+      await forge.dismissCriticReviews(
+        prNumber,
+        `Resolved: the critic's re-review of ${headSha.slice(0, 7)} found nothing blocking.`,
+      );
+    } catch (err) {
+      const spent = isRateLimitError(err) ? failures : failures + 1;
+      this.blockDismissals.set(sessionId, { head: headSha, failures: spent, done: false });
+      console.warn(
+        `[review] dismissing the critic's change request failed for ${sessionId} PR #${prNumber} (${spent}/${MAX_BLOCK_DISMISSALS})` +
+          (spent >= MAX_BLOCK_DISMISSALS ? " — giving up on this head; dismiss it by hand:" : ":"),
+        err,
+      );
+      return;
+    }
+    this.blockDismissals.set(sessionId, { head: headSha, failures, done: true });
+    try {
+      await this.deps.refreshPr?.(sessionId);
+    } catch (err) {
+      console.warn(`[review] PR refresh after dismissal failed for ${sessionId}:`, err);
+    }
+  }
+
+  /** Dismiss critic change requests still standing although the stored verdict for the current head
+   *  is clean: an earlier dismissal failed, or a restart cut it off (driven every minute
+   *  from index.ts). */
+  async clearStaleCriticBlocks(candidates: { session: Session; git: GitState }[]): Promise<void> {
+    for (const { session, git } of candidates) {
+      if (git.state !== "open" || !git.criticBlock || !git.number || !git.headSha) continue;
+      if (this.inflight.has(session.id) || this.starting.has(session.id)) continue;
+      const verdict = this.deps.store.getReview(session.id);
+      if (verdict?.headSha !== git.headSha || !resolvesCriticBlock(verdict)) continue;
+      const tried = this.blockDismissals.get(session.id);
+      if (tried?.head === git.headSha && (tried.done || tried.failures >= MAX_BLOCK_DISMISSALS))
+        continue;
+      await this.dismissCriticBlock(session.id, session.repoPath, git.number, git.headSha);
     }
   }
 
@@ -2692,6 +2765,7 @@ export class ReviewService extends ReviewerRuns<InFlight> {
     }
     this.deps.store.dropReview(sessionId);
     this.cancelledHeads.delete(sessionId);
+    this.blockDismissals.delete(sessionId);
   }
 
   /** Drop an in-flight critic AND release its resolver entry. The two must stay coupled: the

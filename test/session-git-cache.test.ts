@@ -46,6 +46,7 @@ test("session git cache round-trips open and none states", () => {
       headSha: "abc123",
       isFork: true,
       authorLogin: "author",
+      criticBlock: true,
     };
     const none: GitState = {
       kind: "github",

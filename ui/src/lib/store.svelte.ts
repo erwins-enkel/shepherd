@@ -67,7 +67,7 @@ import { m } from "#lib/paraglide/messages.js";
 import { buildQueues as buildQueuesStore } from "./buildQueues.svelte";
 import { epicDrafts as epicDraftsStore } from "./epic-draft.svelte";
 import { postMergeSteps as postMergeStepsStore } from "./post-merge-steps.svelte";
-import { SAFE_ID, dropKey, safeMerge, setKey, setPathKey } from "./safe-keys";
+import { SAFE_ID, dropKey, keySet, safeMerge, setKey, setPathKey } from "./safe-keys";
 import {
   mirroredBlockChange,
   mirroredPreviewChange,
@@ -217,6 +217,11 @@ export class HerdStore {
   ghPermissionRequests = $state<Record<string, GhPermissionRequest>>({});
   /** sessionId -> its open request to read another GitHub repo. Live via `session:shared-repo-request`. */
   sharedRepoRequests = $state<Record<string, SharedRepoRequest>>({});
+  /** Sessions whose agent waits on the operator's answer to any of the three requests above. This
+   *  server's sessions only: mirrored request frames never reach these maps. */
+  readonly operatorRequestIds: ReadonlySet<string> = $derived(
+    keySet(this.loginRequests, this.ghPermissionRequests, this.sharedRepoRequests),
+  );
   /** The assistant's open Action Requests (audit F08), keyed by session id. */
   actionRequests = $state<Record<string, ActionRequest>>({});
   /** Live per-session preview-listener port (sessionId → port), pushed by the

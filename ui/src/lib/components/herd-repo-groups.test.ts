@@ -75,6 +75,7 @@ test("repo heading counts add up to the top-bar tally under every status filter"
     isReworkRunning: () => false,
     workingBlocked: { latched: true },
     backgroundBusy: {},
+    operatorRequests: new Set(),
     now: 0,
   };
   const all = [

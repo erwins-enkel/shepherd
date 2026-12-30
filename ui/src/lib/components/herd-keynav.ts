@@ -73,6 +73,8 @@ export function railOrder(
   collapsedRepoKeys: ReadonlySet<string> | null = null,
   /** Sessions waiting for a check slot (`slotWaitingIds`): the Ready lens drops them. */
   slotWaiting: ReadonlySet<string> = new Set(),
+  /** Sessions with an open operator request: the Ready lens keeps them. */
+  operatorRequests: ReadonlySet<string> = new Set(),
 ): string[] {
   const shown = shownSessions(
     sessions,
@@ -83,6 +85,7 @@ export function railOrder(
     now,
     backgroundBusy,
     slotWaiting,
+    operatorRequests,
   );
   const experimentGrouped = groupSessionsByExperiment(shown);
   const grouped = groupSessionsByEpic(

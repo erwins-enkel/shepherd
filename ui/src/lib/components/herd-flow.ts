@@ -145,7 +145,7 @@ function inFlow(s: Session, g: GitState | undefined): boolean {
 }
 
 function statusOf(s: Session, ctx: FlowCtx): FlowStatus | null {
-  const d = displayStatus(s, ctx.workingBlocked, ctx.backgroundBusy);
+  const d = displayStatus(s, ctx.workingBlocked, ctx.backgroundBusy, ctx.operatorRequests);
   if (d === "running" || d === "blocked") return d;
   return d === "idle" || d === "done" ? "idle" : null;
 }

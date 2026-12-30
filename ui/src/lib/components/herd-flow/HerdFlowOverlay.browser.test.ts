@@ -47,6 +47,7 @@ function ctx(git: Record<string, GitState> = {}): FlowCtx {
     isReworkRunning: () => false,
     workingBlocked: {},
     backgroundBusy: {},
+    operatorRequests: new Set(),
     now: NOW,
     verdicts: {},
     epics: {},

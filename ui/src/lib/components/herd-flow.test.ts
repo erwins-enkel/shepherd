@@ -86,6 +86,7 @@ function ctx(over: Partial<FlowCtx> = {}): FlowCtx {
     isReworkRunning: () => false,
     workingBlocked: {},
     backgroundBusy: {},
+    operatorRequests: new Set(),
     now: NOW,
     verdicts: {},
     epics: {},
@@ -537,4 +538,9 @@ describe("lanes", () => {
     expect(flowLanes(cards, "none", {}, ["shelved", ...noShipped])[0].shown).toBe(2);
     expect(flowLanes(cards, "none", {}, ["shelved", ...FLOW_STAGES])[0].shown).toBe(3);
   });
+});
+
+test("a running session with an open operator request shows a blocked dot and needs me", () => {
+  const card = only(session("1", { status: "running" }), { operatorRequests: new Set(["1"]) });
+  expect(card).toMatchObject({ status: "blocked", needsMe: true });
 });

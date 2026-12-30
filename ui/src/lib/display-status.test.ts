@@ -36,3 +36,11 @@ test("background-busy flag is inert on blocked/running/archived (and when false)
   // backgroundBusy doesn't leak into the blocked upgrade, and vice versa
   expect(displayStatus(s("s1", "idle"), { s1: true }, {})).toBe("idle");
 });
+
+test("an open operator request reads blocked, over running and both working flags", () => {
+  const asks = new Set(["s1"]);
+  expect(displayStatus(s("s1", "running"), {}, {}, asks)).toBe("blocked");
+  expect(displayStatus(s("s1", "blocked"), { s1: true }, {}, asks)).toBe("blocked");
+  expect(displayStatus(s("s1", "idle"), {}, { s1: true }, asks)).toBe("blocked");
+  expect(displayStatus(s("s2", "running"), {}, {}, asks)).toBe("running");
+});

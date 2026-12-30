@@ -581,6 +581,32 @@ test('"ready" filter drops a session waiting for the check slot', () => {
   );
 });
 
+test('"ready" filter keeps a running session with an open operator request, whatever else is in flight', () => {
+  const list = [
+    session("run"), // no request → dropped
+    session("ask"),
+    session("ask-ci"),
+    session("ask-review"),
+    session("ask-slot"),
+    { ...session("ask-shelved"), shelved: true }, // out of play → dropped
+  ];
+  const asks = new Set(list.map((s) => s.id).filter((id) => id !== "run"));
+  const show = (filter: "ready" | "all") =>
+    shownSessions(
+      list,
+      filter,
+      (id) => id === "ask-review",
+      {},
+      { "ask-ci": git("open", "pending") },
+      Date.now(),
+      {},
+      new Set(["ask-slot"]),
+      asks,
+    ).map((s) => s.id);
+  expect(show("ready")).toEqual(["ask", "ask-ci", "ask-review", "ask-slot"]);
+  expect(show("all")).toHaveLength(6);
+});
+
 test('"ready" filter drops a working-while-blocked session like a running one', () => {
   const list = [
     session("run"), // running → dropped

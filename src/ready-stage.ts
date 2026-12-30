@@ -3,6 +3,8 @@
 // Intentional delta vs the UI: `merged` is also excluded from isReadyForNotify (terminal ≠ your turn).
 // Second delta: the UI's Ready lens always lists a clean terminal (`s.terminal`), but it never
 // notifies — ReadyNotifier filters clean terminals out before this predicate runs.
+// Third delta: the UI's Ready lens and displayStatus treat a running session with an open operator
+// request (login, gh permission, shared repo) as the operator's turn; here it stays "running".
 import type { Session, SessionStatus } from "./types";
 import type { GitState } from "./forge/types";
 import { inMergeQueue, isMerging } from "./attention-core";

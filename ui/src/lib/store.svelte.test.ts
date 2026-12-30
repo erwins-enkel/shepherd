@@ -2781,3 +2781,19 @@ test("owner frames beat late snapshots and stay out of local plan and queue maps
     vi.unstubAllGlobals();
   }
 });
+
+test("operatorRequestIds holds every session with an open request until it is answered or archived", () => {
+  const s = new HerdStore();
+  const login = { id: "r1", url: "https://x.test", reason: "r", createdAt: 1 };
+  const gh = { id: "r2", permission: "workflows" as const, reason: "r", files: [], createdAt: 1 };
+  const repo = { id: "r3", repo: "o/n", reason: "r", createdAt: 1 };
+  s.apply({ event: "session:login-request", data: { id: "a", request: login } });
+  s.apply({ event: "session:gh-permission-request", data: { id: "b", request: gh } });
+  s.apply({ event: "session:shared-repo-request", data: { id: "c", request: repo } });
+  expect([...s.operatorRequestIds].sort()).toEqual(["a", "b", "c"]);
+  s.apply({ event: "session:gh-permission-request", data: { id: "b", request: null } });
+  expect([...s.operatorRequestIds].sort()).toEqual(["a", "c"]);
+  s.apply({ event: "session:archived", data: { id: "a" } });
+  s.apply({ event: "session:archived", data: { id: "c" } });
+  expect(s.operatorRequestIds.size).toBe(0);
+});

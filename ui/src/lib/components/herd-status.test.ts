@@ -68,6 +68,7 @@ function ctx(over: Partial<HerdStatusCtx> = {}): HerdStatusCtx {
     isReworkRunning: () => false,
     workingBlocked: {},
     backgroundBusy: {},
+    operatorRequests: new Set(),
     now: 0,
     ...over,
   };
@@ -119,6 +120,13 @@ test("display flags upgrade to Running before the Merge check", () => {
   expect(of(session("d", "done"), { git: { d: green }, backgroundBusy: { d: true } })).toBe(
     "running",
   );
+});
+
+test("an open operator request counts as Blocked, not Running; a shelved one counts nowhere", () => {
+  const operatorRequests = new Set(["a"]);
+  expect(of(session("a", "running"), { operatorRequests })).toBe("blocked");
+  expect(of(session("b", "running"), { operatorRequests })).toBe("running");
+  expect(of(session("a", "running", { shelved: true }), { operatorRequests })).toBeNull();
 });
 
 test("a mirrored session reads its own PR state and no display flags", () => {

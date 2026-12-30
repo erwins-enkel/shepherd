@@ -874,3 +874,26 @@ test("railOrder/railLocationsOf: a mirrored epic child sits in its epic group, n
   expect(where.get("rc")).toEqual({ kind: "epic", key: epicKey("/r", 100) });
   expect(where.get("rl")?.kind).toBe("stage");
 });
+
+test("railOrder under Ready walks a running session with an open operator request", () => {
+  const list = [session("run"), session("ask")];
+  const order = railOrderRaw(
+    list,
+    {},
+    () => false,
+    () => false,
+    1000,
+    "ready",
+    {},
+    {},
+    new Set(),
+    new Set(),
+    new Set(),
+    {},
+    [],
+    null,
+    new Set(),
+    new Set(["ask"]),
+  );
+  expect(order).toEqual(["ask"]);
+});

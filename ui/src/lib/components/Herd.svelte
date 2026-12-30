@@ -137,6 +137,7 @@
     originBarRevealed = false,
     workingBlocked = {},
     backgroundBusy = {},
+    operatorRequests = new Set(),
     liveness = {},
     blocks = {},
     holds = {},
@@ -290,6 +291,9 @@
     // background-busy display flags (store map) — resting sessions whose claude still runs a
     // non-server background shell; same threading, keeps them out of the "ready" filter
     backgroundBusy?: Record<string, boolean>;
+    // sessions with an open operator request (store.operatorRequestIds) — kept in the "ready"
+    // filter and counted as blocked although herdr reports them running
+    operatorRequests?: ReadonlySet<string>;
     // per-session agent liveness (store.claudeAlive) — drives the distinct stranded card framing (#1630)
     liveness?: Record<string, LivenessState>;
     // live quota blocks map (store.blocks); only "quota"-shape entries surface a badge
@@ -406,7 +410,8 @@
 
   // sidebar list filter (bindable prop): "all" or "ready" (only sessions not actively
   // working — anything but a running agent: idle, blocked, done → awaiting the operator;
-  // in-review sessions are excluded too, since a reviewer is actively working them).
+  // in-review sessions are excluded too, since a reviewer is actively working them — plus a
+  // running agent that waits on an operator request).
   // shownSessions is the shared single source of truth with herd-keynav's railOrder.
   // one filter at a time: an active page-level status filter short-circuits the
   // local all/ready filter ENTIRELY — a "ready" remnant would drop running sessions
@@ -426,6 +431,7 @@
           nowMs,
           backgroundBusy,
           slotWaiting,
+          operatorRequests,
         ),
   );
   // Mirrored sessions (#3055) take the same lens with the PR state their machine reports; they
@@ -641,7 +647,7 @@
       branchProtectionBlocked: p?.branchProtectionBlocked.length ?? 0,
       ready: p?.ready.length ?? 0,
       blocked: g.sessions.filter(
-        (s) => displayStatus(s, workingBlocked, backgroundBusy) === "blocked",
+        (s) => displayStatus(s, workingBlocked, backgroundBusy, operatorRequests) === "blocked",
       ).length,
     };
   }
@@ -688,6 +694,7 @@
     isReworkRunning,
     workingBlocked,
     backgroundBusy,
+    operatorRequests,
     now: nowMs,
   });
   // Every listed session, epic/experiment members included, by repo: the section set, the

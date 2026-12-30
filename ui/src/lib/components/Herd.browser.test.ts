@@ -120,6 +120,23 @@ describe("Herd scroll containment (#3794)", () => {
   });
 });
 
+describe("Herd Ready lens", () => {
+  it("lists a running session waiting on an operator request, not a plain running one", async () => {
+    render(Herd, {
+      ...base,
+      sessions: [
+        session({ id: "ask", name: "asks for grant", status: "running" }),
+        session({ id: "run", name: "just working", status: "running" }),
+      ],
+      git: {},
+      filter: "ready",
+      operatorRequests: new Set(["ask"]),
+    });
+    await expect.poll(() => document.querySelector('[data-unit-id="ask"]')).not.toBeNull();
+    expect(document.querySelector('[data-unit-id="run"]')).toBeNull();
+  });
+});
+
 describe("Herd merging group", () => {
   it("renders a Merging group for in-train sessions", async () => {
     const merging = session({

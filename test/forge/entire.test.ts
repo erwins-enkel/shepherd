@@ -235,6 +235,58 @@ describe("openPr", () => {
   });
 });
 
+describe("editPr", () => {
+  const input = { head: "feat", base: "main", title: "Add it", body: "No tests" };
+  async function opened(trail: { authorAccountId?: string } = {}) {
+    const fake = new FakeEntire();
+    const forge = fake.forge();
+    await forge.openPr(input);
+    Object.assign(fake.trails.get("trail-1")!, trail);
+    return { fake, forge, change: fake.changes[0]!, trail: fake.trails.get("trail-1")! };
+  }
+
+  test("changes what is given and keeps the rest", async () => {
+    const { forge, change, trail } = await opened();
+    await forge.editPr(1, { body: "Now with tests" });
+    expect(trail).toMatchObject({ title: "Add it", intent: "Now with tests" });
+    expect(change.title).toBe("Add it");
+    await forge.editPr(1, { title: "Add it, tested" });
+    expect(trail).toMatchObject({ title: "Add it, tested", intent: "Now with tests" });
+    expect(change.title).toBe("Add it, tested");
+    await forge.editPr(1, { title: "Both", body: "At once" });
+    expect(trail).toMatchObject({ title: "Both", intent: "At once" });
+    expect(change.title).toBe("Both");
+  });
+
+  test("someone else's trail is never written; only the change's title can change", async () => {
+    const { forge, change, trail } = await opened({ authorAccountId: "svc_someone" });
+    await expect(forge.editPr(1, { title: "Mine", body: "Mine" })).rejects.toThrow("description");
+    expect(change.title).toBe("Add it"); // refused before anything was written
+    await forge.editPr(1, { title: "Mine" });
+    expect(change.title).toBe("Mine");
+    expect(trail).toMatchObject({ title: "Add it", intent: "No tests" });
+  });
+
+  test("a change without a known trail refuses a description", async () => {
+    const fake = new FakeEntire();
+    fake.addChange();
+    await expect(fake.forge().editPr(1, { body: "x" })).rejects.toThrow("description");
+    await fake.forge().editPr(1, { title: "New" });
+    expect(fake.changes[0]!.title).toBe("New");
+  });
+
+  test("a trail edited in between is not overwritten", async () => {
+    const { fake, forge, change, trail } = await opened();
+    fake.override("GET", "/trails/trail-1", {
+      body: { ...trail },
+      headers: { etag: 'W/"older"' },
+    });
+    await expect(forge.editPr(1, { title: "Late", body: "Late" })).rejects.toThrow("412");
+    expect(trail.intent).toBe("No tests");
+    expect(change.title).toBe("Add it");
+  });
+});
+
 describe("merge", () => {
   const opts = { method: "merge" as const, deleteBranch: true, expectedHeadSha: HEAD };
 
@@ -293,7 +345,19 @@ describe("merge", () => {
 describe("critic findings", () => {
   const body = `Broken.\n\n${CRITIC_REVIEW_MARKER}`;
 
-  test("a blocking verdict blocks until resolved, also once a push made it stale", async () => {
+  const opts = { method: "merge" as const, deleteBranch: true };
+  const merges = (fake: FakeEntire) =>
+    fake.regionCalls().filter((c) => c.endsWith("/merge")).length;
+  /** A change whose blocking finding went stale by a push, which passes Entire's own gate. */
+  async function pushedOver(fake = new FakeEntire()) {
+    const change = fake.addChange({ branch: "feat" });
+    const forge = fake.forge();
+    await forge.postReview(1, { event: "REQUEST_CHANGES", body });
+    fake.push(change, "e".repeat(40));
+    return { fake, change, forge };
+  }
+
+  test("a blocking verdict blocks until resolved", async () => {
     const fake = new FakeEntire();
     fake.addChange({ branch: "feat" });
     const forge = fake.forge();
@@ -303,18 +367,63 @@ describe("critic findings", () => {
       severity: "high",
       location: { granularity: "whole_change" },
     });
-    fake.openFindings(1)[0]!.stale = true;
     expect(await forge.prStatus("feat")).toMatchObject({
       criticBlock: true,
       mergeable: true,
       mergeStateStatus: "blocked",
     });
-    await expect(forge.merge(1, { method: "merge", deleteBranch: true })).rejects.toBeInstanceOf(
-      MergeNotReadyError,
-    );
+    await expect(forge.merge(1, opts)).rejects.toBeInstanceOf(MergeNotReadyError);
     expect(await forge.dismissCriticReviews(1, "fixed")).toBe(1);
     expect((await forge.prStatus("feat")).criticBlock).toBeUndefined();
-    await forge.merge(1, { method: "merge", deleteBranch: true });
+    await forge.merge(1, opts);
+  });
+
+  test("a push that made the finding stale does not clear it for our merges", async () => {
+    const { fake, change, forge } = await pushedOver();
+    expect(await forge.prStatus("feat")).toMatchObject({
+      criticBlock: true,
+      mergeable: true,
+      mergeStateStatus: "blocked",
+    });
+    await expect(forge.merge(1, opts)).rejects.toBeInstanceOf(MergeNotReadyError);
+    expect(merges(fake)).toBe(0); // Entire would have merged it
+    await forge.dismissCriticReviews(1, "fixed");
+    expect((await forge.prStatus("feat")).mergeStateStatus).toBe("clean");
+    await forge.merge(1, opts);
+    expect(change.status).toBe("merged");
+  });
+
+  test.each(["findingsGate", "findingsBlocking"] as const)(
+    "without %s the finding is only a note",
+    async (gate) => {
+      const fake = new FakeEntire();
+      fake[gate] = false;
+      const { change, forge } = await pushedOver(fake);
+      expect(await forge.prStatus("feat")).toMatchObject({
+        criticBlock: true,
+        mergeStateStatus: "clean",
+      });
+      await forge.merge(1, opts);
+      expect(change.status).toBe("merged");
+    },
+  );
+
+  test("gates Entire doesn't report count as on", async () => {
+    const { fake, change, forge } = await pushedOver();
+    const mergeability = { ...change.mergeability, gates: null };
+    fake.override("GET", "/changes/1", { body: { ...change, mergeability } });
+    await expect(forge.merge(1, opts)).rejects.toBeInstanceOf(MergeNotReadyError);
+    expect(merges(fake)).toBe(0);
+  });
+
+  test("a stale finding of someone else holds nothing; a conflict stays a conflict", async () => {
+    const { fake, change, forge } = await pushedOver();
+    change.mergeability!.conflict_status = "conflicting";
+    expect((await forge.prStatus("feat")).mergeStateStatus).toBe("dirty");
+    change.mergeability!.conflict_status = "clean";
+    fake.findings.get(1)![0]!.actor_id = "svc_someone";
+    await forge.merge(1, opts);
+    expect(change.status).toBe("merged");
   });
 
   test("only our own marked findings count, on every page", async () => {

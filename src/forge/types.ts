@@ -671,9 +671,9 @@ export abstract class MergeNotCompletedError extends Error {
     "stacked_refused" | "stack_untested" | "merge_enqueued" | "merge_pending" | "merge_not_ready";
 }
 
-/** The host's own merge gates refused the merge (Entire: a finding, a required check, a branch
- *  behind its base). Nothing merged, and it can clear without a new head, so it is not a failure:
- *  the PR's reported mergeability just had not caught up with the gate yet. */
+/** The host's merge gates hold the merge (Entire: a finding, a required check, a branch behind its
+ *  base), or Shepherd does because Entire's passed over a finding that is still open (#4762).
+ *  Nothing merged, and it can clear without a new head, so it is not a failure. */
 export class MergeNotReadyError extends MergeNotCompletedError {
   readonly code = "merge_not_ready" as const;
   constructor(
@@ -1037,9 +1037,9 @@ export interface GitForge {
    *  dependabot-rebase endpoint 400s. */
   comment?(prNumber: number, body: string): Promise<void>;
   /** Edit an open PR's title and/or body (`gh pr edit`). Used to refresh a rolled-up
-   *  docs PR's body so it matches the force-pushed diff (doc agent). Optional: only hosts
-   *  with a PR-edit API (GitHub) implement it; others omit it and the caller logs that the
-   *  body may be stale. */
+   *  docs PR's body so it matches the force-pushed diff (doc agent), and by an agent's
+   *  `edit_pr`. Optional: only hosts with a PR-edit API (GitHub, Entire) implement it; others
+   *  omit it and the caller logs that the body may be stale. */
   editPr?(prNumber: number, o: { title?: string; body?: string }): Promise<void>;
   /** Flip an open draft PR to ready-for-review (`gh pr ready <n>`). Optional: only
    *  hosts with a draft API implement it; the draft-reconcile service treats absence

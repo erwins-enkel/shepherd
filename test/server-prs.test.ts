@@ -14,6 +14,7 @@ import type {
 } from "../src/forge/types";
 import type { RepoRoles } from "../src/repo-roles";
 import {
+  CRITIC_REVIEW_MARKER,
   DEPENDABOT_REBASE_COMMAND,
   EMPTY_BACKLOG_COUNTS,
   MergeNotReadyError,
@@ -21,6 +22,7 @@ import {
 } from "../src/forge/types";
 import { OpenPrSnapshotService } from "../src/open-pr-snapshot";
 import { config } from "../src/config";
+import { FakeEntire } from "./forge/fake-entire";
 
 let tmpRoot: string;
 let repoDir: string;
@@ -328,6 +330,19 @@ test("POST /api/prs/merge refused by the host's gates → 409 merge_not_ready (#
   const res = await app.fetch(mergeReq({ repo: repoDir, number: 12 }));
   expect(res.status).toBe(409);
   expect((await res.json()).code).toBe("merge_not_ready");
+});
+
+test("POST /api/prs/merge on Entire waits for the re-review after a push over a finding (#4762)", async () => {
+  const fake = new FakeEntire();
+  const change = fake.addChange();
+  await fake.forge().postReview(1, { event: "REQUEST_CHANGES", body: CRITIC_REVIEW_MARKER });
+  fake.push(change, "e".repeat(40));
+  const res = await makeApp(makeDeps(() => fake.forge())).fetch(
+    mergeReq({ repo: repoDir, number: 1 }),
+  );
+  expect(res.status).toBe(409);
+  expect((await res.json()).code).toBe("merge_not_ready");
+  expect(change.status).toBe("open");
 });
 
 test("POST /api/prs/dependabot-rebase posts @dependabot rebase by number", async () => {

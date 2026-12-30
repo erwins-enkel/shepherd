@@ -2487,7 +2487,7 @@ export function entireForgeNote(agentProvider: AgentProvider | null | undefined)
   const open =
     agentProvider === "codex"
       ? "ask the operator to open the change for your branch on Entire, and stop. Shepherd picks it up by branch."
-      : "call the `open_pr` tool with a title and body. Shepherd sets branch, base and draft state.";
+      : "call the `open_pr` tool with a title and body. Shepherd sets branch, base and draft state. Instead of `gh pr edit`, call `edit_pr`.";
   return (
     "This repository is hosted on Entire, not GitHub: `gh` does not work here, and a pull request " +
     `is called a change. Wherever you are told to run \`gh pr create\`, push your branch and ${open} ` +

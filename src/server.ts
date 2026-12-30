@@ -11335,6 +11335,11 @@ function mcpDeps(deps: AppDeps): AgentControlDeps {
       if (!forge) throw new Error("this repo has no git host");
       return openSessionPr(deps, forge, session, pr);
     },
+    editPr: async (session, pr) => {
+      const forge = deps.resolveForge?.(session.repoPath);
+      if (!forge) throw new Error("this repo has no git host");
+      return editSessionPr(deps, forge, session, pr);
+    },
     scheduleNoop: {
       hasLocalWork,
       archive: (id) => archiveAndAnnounce(deps, id, undefined, "noop"),
@@ -11927,6 +11932,35 @@ async function openSessionPr(
     body: pr.body,
     draft: deps.store.getRepoConfig(session.repoPath).draftMode,
   });
+  await publishSessionPr(deps, forge, session, status);
+  return status;
+}
+
+/** Edit the open PR of `session`'s branch and publish its fresh git state: an agent's `edit_pr`
+ *  tool. Null when no PR is open; throws what `forge.editPr` throws. */
+async function editSessionPr(
+  deps: AppDeps,
+  forge: GitForge,
+  session: Session,
+  edit: { title?: string; body?: string },
+): Promise<PrStatus | null> {
+  if (!forge.editPr) throw new Error("Shepherd can't edit pull requests on this git host");
+  const head = session.branch ?? "";
+  const current = await forge.prStatus(head);
+  if (current.state !== "open" || !current.number) return null;
+  await forge.editPr(current.number, edit);
+  const status = await forge.prStatus(head);
+  await publishSessionPr(deps, forge, session, status);
+  return status;
+}
+
+/** Cache and broadcast a session's PR status as just read. */
+async function publishSessionPr(
+  deps: AppDeps,
+  forge: GitForge,
+  session: Session,
+  status: PrStatus,
+): Promise<void> {
   const me = (await forge.currentUser?.()) ?? null;
   const prev = deps.prCache?.get(session.id);
   const git: GitState = withIssueUrl(
@@ -11936,7 +11970,6 @@ async function openSessionPr(
   );
   deps.prCache?.set(session.id, git);
   deps.events.emit("session:git", { id: session.id, git });
-  return status;
 }
 
 async function forgeOpenPr(

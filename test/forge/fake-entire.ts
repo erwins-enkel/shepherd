@@ -25,6 +25,16 @@ export interface FakeChange {
   url: string;
   head_sha: string | null;
   mergeability: Record<string, unknown> | null;
+  /** The trail the change belongs to; absent when Entire doesn't name it. */
+  parent?: { id: string };
+}
+
+export interface FakeTrail {
+  etag: string;
+  status: string;
+  title: string;
+  intent: string;
+  authorAccountId: string;
 }
 
 export interface FakeFinding {
@@ -60,15 +70,17 @@ export class FakeEntire {
   files: Array<Record<string, unknown>> = [{ filename: "src/a.ts", status: "modified" }];
   truncated = false;
   pageSize = 100;
-  /** The Findings gate: a merge is refused while a high finding is open. */
+  /** The Findings gate: a merge is refused while a high finding is open and not stale. */
   findingsGate = true;
+  /** Off: the findings gate is evaluated, but holds no merge. */
+  findingsBlocking = true;
   /** The findings gate starts unevaluated; the first merge attempt evaluates it. */
   idleGate = false;
   /** Draft state exists only while this gate is on; without it `ready_for_review` is always false. */
   approvalsGate = true;
   /** Review summaries posted without or alongside findings. */
   summaries: string[] = [];
-  trails = new Map<string, { etag: string; status: string }>();
+  trails = new Map<string, FakeTrail>();
   exchanges = 0;
   /** `METHOD path-suffix` → a canned reply, checked first; consumed once unless `sticky`. */
   overrides: Array<{ match: (c: Call) => boolean; reply: Reply; sticky?: boolean }> = [];
@@ -109,6 +121,26 @@ export class FakeEntire {
     this.changes.push(change);
     this.findings.set(number, []);
     return change;
+  }
+
+  addTrail(over: Partial<FakeTrail> = {}): string {
+    const id = `trail-${this.trails.size + 1}`;
+    this.trails.set(id, {
+      etag: `W/"${id}"`,
+      status: "open",
+      title: "",
+      intent: "",
+      authorAccountId: `svc_${ACCOUNT}`,
+      ...over,
+    });
+    return id;
+  }
+
+  /** A push: whatever it changed, Entire marks the open findings stale. They stay open, but the
+   *  findings gate stops counting them. */
+  push(change: FakeChange, sha: string): void {
+    change.head_sha = sha;
+    for (const f of this.openFindings(change.number)) f.stale = true;
   }
 
   openFindings(number: number): FakeFinding[] {
@@ -233,15 +265,18 @@ export class FakeEntire {
 
   private trailCall(c: Call, path: string): Reply {
     if (path === "/et/acme/trails") {
-      const id = `trail-${this.trails.size + 1}`;
-      this.trails.set(id, { etag: `W/"${id}"`, status: "open" });
-      return { status: 201, body: { id }, headers: { etag: `W/"${id}"` } };
+      const id = this.addTrail({ title: c.body.title, intent: c.body.intent });
+      return { status: 201, body: { id }, headers: { etag: this.trails.get(id)!.etag } };
     }
     const [, , , , id, rest] = path.split("/") as string[];
     const trail = this.trails.get(id!)!;
+    if (!rest && c.method === "GET")
+      return { body: { id, ...trail }, headers: { etag: trail.etag } };
     if (c.method === "PATCH") {
-      trail.status = c.body.status;
-      return { body: { id } };
+      const match = c.headers.get("if-match");
+      if (match && match !== trail.etag) return problem(412, "etag_mismatch");
+      Object.assign(trail, c.body, { etag: `${trail.etag}+` });
+      return { body: { id, ...trail } };
     }
     if (rest !== "changes") throw new Error(`unexpected trail request ${path}`);
     if (c.headers.get("if-match") !== trail.etag) return problem(412, "etag_mismatch");
@@ -251,6 +286,7 @@ export class FakeEntire {
       branch: c.body.branchName,
       base: c.body.base,
       ready_for_review: c.body.readyForReview,
+      parent: { id: id! },
     });
     return { status: 201, body: { id: change.id, trailId: id, repositoryId: REPO_ID } };
   }
@@ -301,14 +337,18 @@ export class FakeEntire {
     return { body: finding };
   }
 
+  /** Whether the findings gate fails. */
   private gated(change: FakeChange): boolean {
-    return this.findingsGate && this.openFindings(change.number).length > 0;
+    return this.findingsGate && this.openFindings(change.number).some((f) => !f.stale);
   }
 
   private detail(change: FakeChange): FakeChange {
     const failed = this.gated(change);
     const status = failed ? "failed" : this.idleGate ? "pending" : "passed";
     const state = !failed && this.idleGate ? "not_run" : "evaluated";
+    const findings = this.findingsGate
+      ? { status, state }
+      : { status: "skipped", state: "disabled" };
     const gates = [
       {
         gate_type: "approvals",
@@ -316,9 +356,9 @@ export class FakeEntire {
         status: this.approvalsGate ? "passed" : "skipped",
         state: this.approvalsGate ? "evaluated" : "disabled",
       },
-      { gate_type: "findings", blocking: true, status, state },
+      { gate_type: "findings", blocking: this.findingsBlocking, ...findings },
     ];
-    const ok = status === "passed";
+    const ok = !this.findingsBlocking || status === "passed";
     return {
       ...change,
       ready_for_review: this.approvalsGate && change.ready_for_review,
@@ -333,7 +373,7 @@ export class FakeEntire {
   private mergeCall(c: Call, change: FakeChange): Reply {
     if (c.body.expectedHeadSha && c.body.expectedHeadSha !== change.head_sha)
       return problem(409, "merge_head_mismatch");
-    if (this.gated(change)) return problem(422, "merge_gates_failed");
+    if (this.findingsBlocking && this.gated(change)) return problem(422, "merge_gates_failed");
     if (this.idleGate) {
       this.idleGate = false;
       return problem(422, "merge_gates_pending");

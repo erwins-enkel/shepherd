@@ -91,6 +91,7 @@ Also needed: the git, API and login hosts in the egress allowlist, `git-remote-e
 - "No labels, so no drain": too strong. `metadata` can hold them. Safe claims across machines still need a drain change.
 - "Post the verdict as a change request": wrong for Entire. It can't be cleared.
 - "Squash is a gap": confirmed, with a workaround that loses the merged status.
+- "A finding stayed after a push" (this report, corrected in #4762): it stays open, but any push marks it stale, and Entire's findings gate then passes. Shepherd has to hold the merge itself.
 
 ## Sources
 

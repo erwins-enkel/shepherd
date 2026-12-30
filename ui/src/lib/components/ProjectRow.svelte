@@ -141,6 +141,11 @@
   <div class="row-main">
     <RepoMark path={project.path} name={displayName} favicon={project.faviconUrl} />
     <span class="row-name">{displayName}</span>
+    {#if project.kind === "entire"}
+      <span class="exp" title={m.projectrow_entire_experimental_title()}>
+        {m.projectrow_entire_experimental()}
+      </span>
+    {/if}
     {#if pinned && !hidden}
       <span class="pin-icon" role="img" aria-label={m.backlog_pinned_label()}>
         {@render pinGlyph()}
@@ -384,6 +389,12 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  .exp {
+    flex-shrink: 0;
+    color: var(--color-muted);
+    font-size: var(--fs-micro);
   }
 
   .pin-icon {

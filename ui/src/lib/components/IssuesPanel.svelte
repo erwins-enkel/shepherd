@@ -162,6 +162,8 @@
   // null slug are deliberate. Mirrors PromptSources: without it the panel blames a
   // missing git host for a mode the operator switched on in Shepherd.
   let lightweight = $state(false);
+  // A repo on Entire (#4758): no issues Shepherd reads, by design.
+  let entire = $state(false);
   let filter = $state("");
   // Repo-scoped author + label filters. Selection is local (not the server-side default
   // filter) because the option sets are repo-specific; reset on repo change and pruned on
@@ -335,6 +337,7 @@
     loadError = false;
     loadAttempts = [];
     lightweight = false;
+    entire = false;
     filter = "";
     selectedAuthor = null;
     selectedLabels.clear();
@@ -366,6 +369,7 @@
         loadError = r.error != null;
         loadAttempts = r.attempts ?? [];
         lightweight = r.lightweight === true;
+        entire = r.forgeKind === "entire";
         loading = false;
       })
       .catch(() => {
@@ -448,6 +452,7 @@
         loadError = false;
         loadAttempts = [];
         lightweight = r.lightweight === true;
+        entire = r.forgeKind === "entire";
         // This result is now the newest state — display it even if the (superseded)
         // mount fetch never settled; otherwise fresh data hides behind the skeleton.
         loading = false;
@@ -1239,6 +1244,8 @@
              that branch would otherwise swallow the deliberate lightweight state and
              report a missing git host the operator never configured away. -->
         <div class="muted">{m.common_issues_lightweight()}</div>
+      {:else if entire}
+        <div class="muted">{m.common_issues_entire()}</div>
       {:else if slug === null}
         <div class="muted">{m.issuespanel_no_host()}</div>
       {:else if issues.length === 0 && revealed.length === 0}

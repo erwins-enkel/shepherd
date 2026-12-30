@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isPrHost } from "../pr-badge";
   import "./rail-action.css";
   import PlanReviewButton from "./PlanReviewButton.svelte";
   import { firstSafeHttpUrl } from "#lib/url.js";
@@ -66,7 +67,7 @@
     return c === "success" ? "pass" : c === "pending" ? "pend" : c === "failure" ? "fail" : "";
   }
 
-  const canToggleDraft = $derived(git.kind === "github" || git.kind === "gitea");
+  const canToggleDraft = $derived(isPrHost(git.kind));
   const canRequestReview = $derived(git.kind === "github");
   const prLabel = $derived(m.prbadge_open({ number: git.number ?? 0 }));
   let prButton = $state<HTMLButtonElement>();

@@ -2,7 +2,7 @@ import { CodexCapacityWait } from "./codex-capacity";
 import type { SessionStore } from "./store";
 import type { Session, AutopilotVerdict, ReviewVerdict } from "./types";
 import { looksLikeDemotedMenu, type BlockReason } from "./blocked";
-import type { GitState } from "./forge/types";
+import type { ForgeKind, GitState } from "./forge/types";
 import type { SessionStateChange } from "./session-snapshot";
 import { effectiveAutopilot, hasTaskConversation } from "./effective-autopilot";
 import { signedOff } from "./signoff";
@@ -13,7 +13,7 @@ import { OWNERSHIP_TTL_MS } from "./automerge-core";
 import { stewardDefers } from "./forge/claude-ship";
 import { ciStartupSteer } from "./ci-startup-failure";
 import { checksInFlight } from "./ci-steer";
-import { DRAFT_PR_NOTE } from "./service";
+import { DRAFT_PR_NOTE, entireForgeNote } from "./service";
 import { resumeThenSteer } from "./resume-then-steer";
 import { isOperatorAssistant } from "./operator-assistant-core";
 import { isShelved } from "./shelve";
@@ -96,8 +96,12 @@ export function epicStackedBaseDirective(stackBase: string, trunk: string): stri
  *  draft-mode note when `draftMode` is true. The explicit `--base` keeps a session that opens
  *  its PR from the steer (rather than proactively) targeting the right branch — load-bearing for
  *  epic children whose base is the integration branch, harmless/correct for regular sessions
- *  (base = default branch). */
-export function openPrSteer(draftMode: boolean, baseBranch: string): string {
+ *  (base = default branch). `entire` (#4758) appends how to open the change there. */
+export function openPrSteer(
+  draftMode: boolean,
+  baseBranch: string,
+  entire?: { agentProvider: Session["agentProvider"] },
+): string {
   const steer = [
     "You're in autopilot and you've stopped, but there's no pull request yet. Commit your",
     `work, push the branch, and open a PR (gh pr create --base ${baseBranch}). Before committing,`,
@@ -106,7 +110,11 @@ export function openPrSteer(draftMode: boolean, baseBranch: string): string {
     `fetch origin and rebase onto origin/${baseBranch} (never merge it in). If something`,
     "genuinely blocks that, say specifically what you need.",
   ].join("\n");
-  return draftMode ? `${steer} ${DRAFT_PR_NOTE}` : steer;
+  const notes = [
+    ...(draftMode ? [DRAFT_PR_NOTE] : []),
+    ...(entire ? [entireForgeNote(entire.agentProvider)] : []),
+  ];
+  return [steer, ...notes].join(" ");
 }
 
 /** Why an open+red PR was not steered this time — the `reason=` in a `ci-red skip` log line. */
@@ -247,6 +255,8 @@ export interface AutopilotDeps {
     SessionStore,
     "get" | "list" | "getRepoConfig" | "setAutopilotState" | "setAutoMergeState" | "getBuildQueue"
   >;
+  /** The kind of a repo's git host; absent ⇒ unknown. */
+  forgeKind?: (repoPath: string) => ForgeKind | null;
   /** Classify why an agent stopped (src/autopilot-llm.classifyStop, pre-bound to herdr+model). */
   classify: (
     tail: string[],
@@ -671,7 +681,13 @@ export class AutopilotService {
     if (!cur) return;
     await this.nudge(
       cur,
-      openPrSteer(this.deps.store.getRepoConfig(cur.repoPath).draftMode, cur.baseBranch),
+      openPrSteer(
+        this.deps.store.getRepoConfig(cur.repoPath).draftMode,
+        cur.baseBranch,
+        this.deps.forgeKind?.(cur.repoPath) === "entire"
+          ? { agentProvider: cur.agentProvider }
+          : undefined,
+      ),
     );
     return;
   }

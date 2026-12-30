@@ -2295,6 +2295,9 @@ export async function listIssues(repoPath: string): Promise<{
    *  `GitForge.isLightweight` — absent ⇒ falsy ⇒ not lightweight — so callers must
    *  test it as `=== true`. The server always sends an explicit boolean. */
   lightweight?: boolean;
+  /** The repo's git host. Entire (#4758) has no issues Shepherd reads, so its empty list is by
+   *  design. Absent from older servers. */
+  forgeKind?: ForgeKind;
   /** The gh transports that ran and failed, in the order they ran — so the retry
    *  state can name the path that gave up instead of guessing at a rate limit.
    *  GitHub listings only, and only alongside `error`; absent everywhere else. */

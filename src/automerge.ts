@@ -6,6 +6,7 @@ import type { GitForge, GitState } from "./forge/types";
 import {
   MergeEnqueuedError,
   MergeNotCompletedError,
+  MergeNotReadyError,
   StackedMergeRefusedError,
   StackUntestedError,
 } from "./forge/types";
@@ -849,6 +850,16 @@ export class AutoMergeService {
       this.enqueued.set(sessionId, { head: headSha ?? "", at: this.now() });
       this.deps.prCache.noteEnqueued?.(sessionId, headSha);
       return "enqueued";
+    }
+    if (err instanceof MergeNotReadyError) {
+      // The host's gates refused, ahead of the mergeability the last poll read. Nothing merged and
+      // it can clear on this same head, so the session waits as `not_mergeable` (until the next
+      // state build) without a counted failure, and the next pump re-checks.
+      console.warn(`[automerge] pr#${prNumber} not ready; holding ${sessionId}:`, err.message);
+      const others = (this.waiting.get(repoPath) ?? []).filter((w) => w.sessionId !== sessionId);
+      this.waiting.set(repoPath, [...others, { sessionId, code: "not_mergeable" }]);
+      this.emitStatus(this.status(repoPath, true, null, null, null));
+      return false;
     }
     if (err instanceof MergeNotCompletedError) {
       // The merge is in flight host-side (a poll that outlived its budget).

@@ -107,6 +107,17 @@ afterEach(async () => {
 });
 
 describe("ReposGrid tiles", () => {
+  it("marks repos on Entire as experimental, on both tile sizes (#4758)", async () => {
+    const alpha = project("alpha", { kind: "entire", recentAgentCount: 3 });
+    const list = [alpha, project("bravo", { kind: "entire" }), project("charlie")];
+    render(ReposGrid, props({ projects: list }));
+    await tick();
+    const marked = qa(".rg-tile").map((t) =>
+      t.textContent!.includes(m.projectrow_entire_experimental()),
+    );
+    expect(marked).toEqual([true, true, false]);
+  });
+
   it("puts pinned repos in a Pinned group of big tiles above Recently edited", async () => {
     const ps = projects().map((p) => (p.path === "/r/delta" ? { ...p, pinned: true } : p));
     await render(ReposGrid, props({ projects: ps }));

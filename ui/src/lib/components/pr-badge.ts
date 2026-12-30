@@ -1,5 +1,5 @@
 import { prReadinessBlock } from "#lib/pr-ready.js";
-import type { GitState } from "../types";
+import type { ForgeKind, GitState } from "../types";
 import { m } from "#lib/paraglide/messages.js";
 
 /** Badge text for a session's PR state, or null when there is nothing to show.
@@ -26,6 +26,11 @@ export function prBadgeIsDraft(git: GitState | undefined): boolean {
   return git?.state === "open" && !!git.isDraft;
 }
 
+/** A git host Shepherd can merge on and flip a PR's draft state on (not a local-only repo). */
+export function isPrHost(kind: ForgeKind | undefined): boolean {
+  return kind === "github" || kind === "gitea" || kind === "entire";
+}
+
 /** Whether the badge menu offers the Merge action. Mirrors GitRail's mergeBlocked
  *  gate (minus `busy`, which is component state): real-forge open PR, not a draft,
  *  no conflicts, and mergeStateStatus not blocked/behind — falling back to
@@ -37,7 +42,7 @@ export function prBadgeIsDraft(git: GitState | undefined): boolean {
  *  disagree about what "ready" means. The truth table is unchanged — pr-ready.test.ts
  *  pins it against a copy of the pre-#1551 implementation. */
 export function prMergeAvailable(git: GitState | undefined): boolean {
-  if (!git || (git.kind !== "github" && git.kind !== "gitea")) return false;
+  if (!git || !isPrHost(git.kind)) return false;
   if (git.state !== "open" || !git.number) return false;
   // Note prReadinessBlock reads conflicts via isConflicting, not `mergeable === false`: the
   // mergeStateStatus terms cover only blocked/behind, so a `dirty` PR whose mergeable is still

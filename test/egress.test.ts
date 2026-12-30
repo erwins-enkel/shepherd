@@ -1,4 +1,5 @@
 import { test, expect, describe, beforeEach } from "bun:test";
+import { FAKE_SECRET } from "./forge/fake-entire";
 import {
   ANTHROPIC_EGRESS_HOSTS,
   CLAUDE_ARTIFACT_EGRESS_HOSTS,
@@ -137,6 +138,24 @@ describe("buildEgressAllowlist", () => {
     expect(list).toContain("codeload.github.com");
     expect(list).toContain("objects.githubusercontent.com");
     expect(list).toContain("uploads.github.com");
+  });
+
+  test("an entire entry adds its git, API and login hosts and keeps GitHub's (#4758)", () => {
+    const entire: ForgeMap = { "test-region.entire.io": { type: "entire", token: FAKE_SECRET } };
+    const list = buildEgressAllowlist({ forges: entire });
+    for (const h of [
+      "test-region.entire.io",
+      "test-region.api.entire.io",
+      "us.auth.entire.io",
+      ...GITHUB_HOSTS,
+    ])
+      expect(list).toContain(h);
+    // Next to another forge the default does not apply, as before.
+    const mixed = buildEgressAllowlist({
+      forges: { ...entire, "git.corp.example": { type: "gitea" } },
+    });
+    expect(mixed).toContain("test-region.api.entire.io");
+    expect(mixed).not.toContain("api.github.com");
   });
 
   test("github.com explicitly typed gitea is NOT treated as github (explicit type wins)", () => {

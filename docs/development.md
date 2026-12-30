@@ -124,6 +124,7 @@ src/                backend (Bun/TS)
   forge/            platform-agnostic git host layer (issues, PR, merge, redeploy)
     index.ts          detectForge factory (origin remote + forges.json → GitForge)
     github.ts         GithubForge (gh CLI) · gitea.ts  GiteaForge (Gitea/Forgejo REST)
+    entire.ts         EntireForge (experimental, PRs only) · entire-auth.ts  its login
     remote.ts         remote-URL parser · checks.ts  worst-of CI rollup
     load-config.ts    reads ~/.shepherd/forges.json
   pty-bridge.ts     PTY ↔ WebSocket bridge

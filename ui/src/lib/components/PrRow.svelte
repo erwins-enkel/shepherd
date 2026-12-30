@@ -16,6 +16,7 @@
   import { isConflicting } from "#lib/pr-conflict.js";
   import { relativeAge } from "#lib/format.js";
   import { clock } from "#lib/now.svelte.js";
+  import { mergeFailure } from "#lib/up-next-pr-actions.svelte.js";
 
   let {
     repoPath,
@@ -48,11 +49,8 @@
   const mergeFlow = new MergeConfirmFlow();
   let mergeBusy = $state(false);
   let failed = $state(false);
-  // #3102: the merge was refused because the PR's base branch already merged — say so, since a
-  // plain retry can never succeed.
-  let baseMerged = $state(false);
-  // #3192: refused because the stack was not tested against its trunk's tip — restack first.
-  let stackUntested = $state(false);
+  // The failure's reason, set together with `failed`.
+  let failedText = $state("");
   // #2059: a stacked PR goes through GitHub's async merge API, which can return "in flight"
   // (queued, or still merging when we stopped waiting) rather than a result. That is NOT a
   // failure — the merge is happening — so it gets its own neutral line instead of the red one.
@@ -118,8 +116,7 @@
           mergeInFlight = true;
         } else {
           failed = true;
-          baseMerged = e instanceof ApiError && e.code === "base_already_merged";
-          stackUntested = e instanceof ApiError && e.code === "stack_untested";
+          failedText = mergeFailure(e);
         }
         mergeBusy = false;
       }
@@ -274,13 +271,7 @@
          stay flush-left as a group instead of fighting over the free space. -->
       {#if failed || mergeInFlight || rebaseFailed || requested}
         <div class="pr-status">
-          {#if failed}<span class="merge-err">
-              {baseMerged
-                ? m.prspanel_merge_failed_base_merged()
-                : stackUntested
-                  ? m.prspanel_merge_failed_stack_untested()
-                  : m.prspanel_merge_failed()}
-            </span>{/if}
+          {#if failed}<span class="merge-err">{failedText}</span>{/if}
           {#if mergeInFlight}
             <span class="rebase-note" role="status">{m.prspanel_merge_in_progress()}</span>
           {/if}

@@ -10632,5 +10632,12 @@
   "tooltip_attended_superpowers_when_body": "Beim nächsten Start oder Fortsetzen einer Session. Bis dahin behalten laufende Sessions, womit sie gestartet sind.",
   "tooltip_attended_superpowers_risk_body": "Verweist CLAUDE.md auf einen superpowers-Skill, suchen die Agents danach und finden ihn nicht, solange das hier aus ist.",
   "feat_attended_superpowers_title": "Superpowers in begleiteten Sessions jetzt aus",
-  "feat_attended_superpowers_body": "Claude-Sessions, die du in Shepherd startest, laufen jetzt ohne das superpowers-Plugin. Ein A/B-Test mit rund 800 Sessions fand keinen Vorteil. Zurück holst du es unter Einstellungen → Session → Superpowers in begleiteten Sessions oder per Haken in der Plugin-Liste eines Repos."
+  "feat_attended_superpowers_body": "Claude-Sessions, die du in Shepherd startest, laufen jetzt ohne das superpowers-Plugin. Ein A/B-Test mit rund 800 Sessions fand keinen Vorteil. Zurück holst du es unter Einstellungen → Session → Superpowers in begleiteten Sessions oder per Haken in der Plugin-Liste eines Repos.",
+  "common_issues_entire": "Dieses Repo liegt auf Entire. Shepherd verwaltet dort nur Pull Requests, daher gibt es hier keine Issues. Starte eine Aufgabe stattdessen mit einem Prompt.",
+  "projectrow_entire_experimental": "Entire · experimentell",
+  "projectrow_entire_experimental_title": "Liegt auf Entire. Die Unterstützung ist experimentell und umfasst nur Pull Requests.",
+  "gitrail_merge_failed_not_ready": "Merge blockiert: Die Merge-Anforderungen des Hosts sind noch nicht erfüllt, etwa ein offenes Finding, eine fehlende Freigabe oder ein Check. Am PR klären, dann erneut versuchen.",
+  "prspanel_merge_failed_not_ready": "Merge blockiert: Merge-Anforderungen des Hosts nicht erfüllt — siehe PR",
+  "feat_entire_forge_title": "Experimentell: Repos auf Entire",
+  "feat_entire_forge_body": "Füge ein Entire-Repo zu Shepherd hinzu, und die Agenten können dort Changes öffnen, prüfen, korrigieren und mergen. Der Kritiker hinterlegt sein Urteil als Finding, das den Merge bis zu einer sauberen erneuten Prüfung blockiert. Entire-Issues werden nicht unterstützt, starte Aufgaben also mit einem Prompt. Die Einrichtung steht in der Konfigurationsdoku unter Git host integration."
 }

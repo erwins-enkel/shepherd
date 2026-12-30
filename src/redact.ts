@@ -44,5 +44,6 @@ export function redactSecretText(s: string): string {
       "<redacted>",
     )
     .replace(/\bgithub_pat_[A-Za-z0-9_]{20,}/g, "<redacted>")
+    .replace(/\bent_svc_[A-Za-z0-9_]{8,}/g, "<redacted>")
     .replace(/:\/\/([^\s/:@]+):([^\s/@]+)@/g, "://$1:<redacted>@");
 }

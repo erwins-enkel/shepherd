@@ -16,10 +16,12 @@ import type { MergeMethod, Steer, UpNextPr, UpNextPrAction } from "./types";
 import type { UpNextLaunchContext } from "./up-next-start.svelte";
 import { upNextPrKey, upNextUi } from "./up-next-ui.svelte";
 
-function mergeFailure(e: unknown): string {
+/** Short reason a PR-list merge failed, shared with the Backlog PRs tab. */
+export function mergeFailure(e: unknown): string {
   const code = e instanceof ApiError ? e.code : undefined;
   if (code === "base_already_merged") return m.prspanel_merge_failed_base_merged();
   if (code === "stack_untested") return m.prspanel_merge_failed_stack_untested();
+  if (code === "merge_not_ready") return m.prspanel_merge_failed_not_ready();
   return m.prspanel_merge_failed();
 }
 

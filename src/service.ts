@@ -89,6 +89,7 @@ import {
   ciRerunAllowed,
   ghPermissionRequestAllowed,
   postgresRequestAllowed,
+  openPrAllowed,
   reviewFeedbackResolveAllowed,
   hasAgentTools,
   isNonCodeMode,
@@ -717,6 +718,9 @@ export interface ServiceDeps {
   /** Create and fill a task membrane's shared-repos dir (src/shared-repos.ts); null outside GitHub
    *  App mode. Absent ⇒ none. Wired to `SharedRepoSync.prepare` in index.ts. */
   prepareSharedRepos?: (t: SharedRepoTarget) => Promise<string | null>;
+  /** The git credential paths a membrane of `repoPath` needs (src/entire-git-auth.ts); [] unless
+   *  the repo is on Entire. Absent ⇒ none. */
+  entireGitPathsFor?: (repoPath: string) => string[];
   /** Per-repo agent secrets (#4122) handed to TASK spawns via a 0700 dir + launcher. Absent ⇒
    *  none. Wired to the `AgentSecretStore` built in index.ts. */
   agentSecrets?: Pick<AgentSecretStore, "entries">;
@@ -2477,6 +2481,20 @@ export const DRAFT_PR_NOTE =
   "Shepherd promotes it to ready-for-review automatically once it's signed off (a human approval and/or the " +
   "critic, per repo config) — do not run `gh pr ready` yourself.";
 
+/** How a session opens its change on Entire (#4758), where `gh` can't: the resident
+ *  `<entire-forge-notice>`, and appended to the steers that ask for `gh pr create`. */
+export function entireForgeNote(agentProvider: AgentProvider | null | undefined): string {
+  const open =
+    agentProvider === "codex"
+      ? "ask the operator to open the change for your branch on Entire, and stop. Shepherd picks it up by branch."
+      : "call the `open_pr` tool with a title and body. Shepherd sets branch, base and draft state.";
+  return (
+    "This repository is hosted on Entire, not GitHub: `gh` does not work here, and a pull request " +
+    `is called a change. Wherever you are told to run \`gh pr create\`, push your branch and ${open} ` +
+    "Entire has no issues here, so skip steps that read or file GitHub issues."
+  );
+}
+
 /**
  * Build the steer text sent to an agent to start its dev server in the background.
  * Must instruct the agent to run the command in an agent-appropriate background
@@ -2669,13 +2687,14 @@ export function replacedEffortFields(
 }
 
 /** Returns the plan-go steer: base text, then the build-queue clause when `queue` is given (the
- *  session has a queue), then the draft-mode note when `draftMode` is true, then the edits the
+ *  session has a queue), then the draft-mode note when `draftMode` is true, then how to open the
+ *  change on Entire when `release.entireForge` is set, then the edits the
  *  operator released the plan with (#3518) when `operatorEdits` is given. */
 export function planGoSteer(
   draftMode: boolean,
   queue?: { agentProvider: AgentProvider },
   operatorEdits?: string,
-  release?: { agentProvider?: AgentProvider; automatic?: boolean },
+  release?: { agentProvider?: AgentProvider; automatic?: boolean; entireForge?: boolean },
 ): string {
   const decision =
     release?.agentProvider === "codex" && release.automatic
@@ -2686,6 +2705,7 @@ export function planGoSteer(
   if (queue)
     parts.push(queue.agentProvider === "codex" ? PLAN_GO_QUEUE_CODEX : PLAN_GO_QUEUE_CLAUDE);
   if (draftMode) parts.push(DRAFT_PR_NOTE);
+  if (release?.entireForge) parts.push(entireForgeNote(release.agentProvider));
   const steer = parts.join(" ");
   return operatorEdits ? `${steer}\n\n${operatorEdits}` : steer;
 }
@@ -2844,6 +2864,8 @@ function trailingBlocks(
     blocks.push(taggedBlock("preview-hint-notice", PREVIEW_HINT_NOTICE));
   // Draft-mode block rides independently (orthogonal repo config; harmless during planning phase).
   if (opts.draftMode) blocks.push(taggedBlock("draft-mode", DRAFT_PR_NOTE));
+  if (opts.entireForge && !nonCodeMode)
+    blocks.push(taggedBlock("entire-forge-notice", entireForgeNote(opts.agentProvider)));
   // Context-trim notice: only trimmed auto spawns (bundled + personal skills / plugins off).
   if (opts.trimmed) blocks.push(taggedBlock("context-trim-notice", CONTEXT_TRIM_NOTICE));
   // Scheduled-run notice (#3469): only where `schedule_noop` exists — no Codex MCP, no plain tools.
@@ -3017,6 +3039,8 @@ export interface ComposeSystemPromptOptions {
   postgres?: PostgresNoticeMode;
   /** The session has `gh_request_repo_access`; absent/false → no `<shared-repos-notice>`. */
   sharedRepos?: boolean;
+  /** The session's repo is on Entire (#4758); absent/false → no `<entire-forge-notice>`. */
+  entireForge?: boolean;
   /** The session has `postgres_request` — the `injected` notice names it only then (#4238). */
   postgresTool?: boolean;
 }
@@ -5252,6 +5276,7 @@ export class SessionService {
     ghHostsFile: string | null;
     ghBin: string | null;
     sharedReposDir: string | null;
+    entireGitPaths: string[];
   }> {
     const base = { home: homedir(), sessionId, key: "session" };
     const attempt = async (label: string, fn: (() => Promise<string | null>) | null) => {
@@ -5288,6 +5313,7 @@ export class SessionService {
         shared ? () => shared({ sessionId, repoPath }) : null,
       ),
       ghBin: await attempt("gh binary", this.deps.resolveMembraneGhBin ?? null),
+      entireGitPaths: this.deps.entireGitPathsFor?.(repoPath) ?? [],
     };
   }
 
@@ -5728,6 +5754,7 @@ export class SessionService {
       postgres: postgresNoticeMode(postgres, ctx.isolated),
       postgresTool: postgres.tool,
       sharedRepos: ctx.sharedRepos,
+      entireForge: this.#onEntire(input.repoPath),
       // The ONE place the live config value enters — never defaulted at any module-level
       // constant (see PLAN_GATE_DIRECTIVE_INTERACTIVE/_AUTO, computed at import time with the
       // literal "en" default).
@@ -5829,6 +5856,11 @@ export class SessionService {
         profile,
         repoMode: repoConfig.repoMode,
         agentGhMode: agentGhModeConfigured(),
+      }),
+      openPr: openPrAllowed({
+        modes: input,
+        repoMode: repoConfig.repoMode,
+        forgeKind: this.deps.resolveForge?.(input.repoPath)?.kind,
       }),
       reviewFeedbackResolve: reviewFeedbackResolveAllowed({ plain: input.plain, repoConfig }),
       postgresRequest: postgresRequestAllowed({
@@ -10812,6 +10844,11 @@ export class SessionService {
     return release;
   }
 
+  /** Is the repo hosted on Entire (#4758)? */
+  #onEntire(repoPath: string): boolean {
+    return this.deps.resolveForge?.(repoPath)?.kind === "entire";
+  }
+
   private async releasePlanGateInner(
     id: string,
     approval: PlanApprovalIdentity,
@@ -10829,6 +10866,7 @@ export class SessionService {
     const steer = planGoSteer(draftMode, queue, this.#releasedPlanEdits(gate), {
       agentProvider: s.agentProvider,
       automatic: opts.automatic,
+      entireForge: this.#onEntire(s.repoPath),
     });
     const effortSwitch = this.#goEffortSwitch(s);
     if (!samePlanApproval(this.deps.store.getPlanGateApproval(id), approval)) return false;

@@ -587,6 +587,7 @@ import {
   EmptyDiffError,
   MergeEnqueuedError,
   MergeNotCompletedError,
+  MergeNotReadyError,
   StackUntestedError,
 } from "./forge/types";
 import { buildIssueUrl, buildPrUrl, remoteUrl } from "./forge";
@@ -5536,7 +5537,8 @@ async function handleSandboxTrustedRepos({
   return json({ ok: true });
 }
 
-/** #3221: derived, read-only — the repo is on GitHub and no workflow runs on a PR head, so its
+/** #3221: derived, read-only — the repo is on GitHub (the only host where that can be told per
+ *  repo) and no workflow runs on a PR head, so its
  *  PRs carry no checks. The automation pane warns next to `mergeWithoutCi`. Also #4587's derived
  *  `protectedPathsDefault`: the list the protected-path hold uses while none is stored. */
 function withNoPrCi<T extends Pick<RepoConfig, "checkCommand">>(
@@ -5547,7 +5549,7 @@ function withNoPrCi<T extends Pick<RepoConfig, "checkCommand">>(
   const forge = deps.resolveForge?.(dir) ?? null;
   return {
     ...view,
-    noPrCi: !!forge && repoHasNoCiCached(forge.kind, dir),
+    noPrCi: forge?.kind === "github" && repoHasNoCiCached(forge.kind, dir),
     protectedPathsDefault: defaultProtectedPaths(view.checkCommand),
   };
 }
@@ -11327,6 +11329,11 @@ function mcpDeps(deps: AppDeps): AgentControlDeps {
       return own && sharedRepoSlug(own);
     },
     forgeFor: (dir) => deps.resolveForge?.(dir) ?? null,
+    openPr: async (session, pr) => {
+      const forge = deps.resolveForge?.(session.repoPath);
+      if (!forge) throw new Error("this repo has no git host");
+      return openSessionPr(deps, forge, session, pr);
+    },
     scheduleNoop: {
       hasLocalWork,
       archive: (id) => archiveAndAnnounce(deps, id, undefined, "noop"),
@@ -11904,33 +11911,21 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
 }
 
 // ── git host (forge) actions: /api/sessions/:id/git[/pr|/merge|/redeploy] ──
-async function forgeOpenPr(
+/** Open the PR of `session`'s branch and publish its fresh git state: the operator's route and an
+ *  agent's `open_pr` tool. Throws what `forge.openPr` throws. */
+async function openSessionPr(
+  deps: AppDeps,
   forge: GitForge,
   session: Session,
-  req: Request,
-  deps: AppDeps,
-): Promise<Response> {
-  const head = session.branch ?? "";
-  const body = ((await readJsonBody(req)) ?? {}) as { title?: string; body?: string };
-  const description = body.body ?? session.prompt;
-  const cfg = deps.store.getRepoConfig(session.repoPath);
-  let status: PrStatus;
-  try {
-    status = await forge.openPr({
-      head,
-      base: session.baseBranch,
-      title: body.title?.trim() || session.name,
-      // Also covers the UI's unchanged task prefill. Edited descriptions remain operator-authored.
-      // Bound UTF-8 bytes below both host body and argv limits, including an elision marker.
-      body:
-        description === session.prompt ? clampBlock(description, 60_000, "head-tail") : description,
-      draft: cfg.draftMode,
-    });
-  } catch (err) {
-    // Nothing to open a PR for (no net diff vs base) → a clean 409, not a 500.
-    if (err instanceof EmptyDiffError) return json({ error: "no commits to merge" }, 409);
-    throw err;
-  }
+  pr: { title: string; body: string },
+): Promise<PrStatus> {
+  const status = await forge.openPr({
+    head: session.branch ?? "",
+    base: session.baseBranch,
+    title: pr.title,
+    body: pr.body,
+    draft: deps.store.getRepoConfig(session.repoPath).draftMode,
+  });
   const me = (await forge.currentUser?.()) ?? null;
   const prev = deps.prCache?.get(session.id);
   const git: GitState = withIssueUrl(
@@ -11940,7 +11935,31 @@ async function forgeOpenPr(
   );
   deps.prCache?.set(session.id, git);
   deps.events.emit("session:git", { id: session.id, git });
-  return json(status);
+  return status;
+}
+
+async function forgeOpenPr(
+  forge: GitForge,
+  session: Session,
+  req: Request,
+  deps: AppDeps,
+): Promise<Response> {
+  const body = ((await readJsonBody(req)) ?? {}) as { title?: string; body?: string };
+  const description = body.body ?? session.prompt;
+  try {
+    const status = await openSessionPr(deps, forge, session, {
+      title: body.title?.trim() || session.name,
+      // Also covers the UI's unchanged task prefill. Edited descriptions remain operator-authored.
+      // Bound UTF-8 bytes below both host body and argv limits, including an elision marker.
+      body:
+        description === session.prompt ? clampBlock(description, 60_000, "head-tail") : description,
+    });
+    return json(status);
+  } catch (err) {
+    // Nothing to open a PR for (no net diff vs base) → a clean 409, not a 500.
+    if (err instanceof EmptyDiffError) return json({ error: "no commits to merge" }, 409);
+    throw err;
+  }
 }
 
 /** The manual-merge responsibility gate (#2299), shared by the session and backlog endpoints.
@@ -11993,7 +12012,9 @@ function manualMergeFailure(err: unknown): Response | null {
   // #2059: refused (stacked — but both manual paths opt in, so it cannot occur), enqueued, or
   // still pending. None of them merged, so the caller must skip its post-merge work.
   // #3192: an untested stack is client-correctable (restack first), hence 409 not 502.
-  if (err instanceof StackUntestedError) return json({ error: err.message, code: err.code }, 409);
+  // The host's merge gates refused: the operator clears those on the host or with a fix, hence 409.
+  if (err instanceof StackUntestedError || err instanceof MergeNotReadyError)
+    return json({ error: err.message, code: err.code }, 409);
   if (err instanceof MergeNotCompletedError)
     return json({ error: err.message, code: err.code }, 502);
   if (err instanceof MergeConflictError)
@@ -15056,6 +15077,7 @@ async function issuesResponse(forge: GitForge): Promise<Response> {
       // the first call. null when the host can't resolve it (fail open → show all).
       viewer: (await forge.currentUser?.()) ?? null,
       lightweight,
+      forgeKind: forge.kind,
     });
   } catch (err) {
     // missing/un-authed CLI, network error, or a rate-limited forge (both gh

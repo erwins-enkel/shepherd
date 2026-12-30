@@ -5,7 +5,7 @@ import type { SessionService } from "../src/service";
 import type { EventHub } from "../src/events";
 import type { Session } from "../src/types";
 import type { GitForge, GitState, MergeMethod, PrStatus } from "../src/forge/types";
-import { EMPTY_BACKLOG_COUNTS, MergeEnqueuedError } from "../src/forge/types";
+import { EMPTY_BACKLOG_COUNTS, MergeEnqueuedError, MergeNotReadyError } from "../src/forge/types";
 import { PrPoller, type PrCache } from "../src/pr-poller";
 import type { RepoRoles } from "../src/repo-roles";
 
@@ -383,6 +383,21 @@ test("POST git/merge that a merge queue took marks the session's PR enqueued, no
   expect(res.status).toBe(502);
   expect((await res.json()).code).toBe("merge_enqueued");
   expect(noted).toEqual([["s1", "h5"]]);
+});
+
+test("POST git/merge refused by the host's gates → 409 merge_not_ready, nothing settled (#4758)", async () => {
+  const f = fakeForge({
+    prStatus: async () =>
+      ({ state: "open", number: 5, checks: "success", headSha: "h5" }) as PrStatus,
+    merge: async () => {
+      throw new MergeNotReadyError(5, "merge_gates_failed");
+    },
+  });
+  const deps = makeDeps(f);
+  const res = await makeApp(deps).fetch(post("/api/sessions/s1/git/merge", {}));
+  expect(res.status).toBe(409);
+  expect((await res.json()).code).toBe("merge_not_ready");
+  expect(deps.store.get("s1")?.archivedAt ?? null).toBeNull();
 });
 
 test("POST git/merge honors explicit method override", async () => {

@@ -199,6 +199,12 @@
 {/snippet}
 
 <!-- Cold leads the age line, not the title row: in the title it squeezed the repo name out. -->
+{#snippet entireLine()}
+  <span class="rg-asof" title={m.projectrow_entire_experimental_title()}>
+    {m.projectrow_entire_experimental()}
+  </span>
+{/snippet}
+
 {#snippet coldLine(project: BacklogProject)}
   {const age = $derived(asOf(project))}
   <span class="rg-cold-line">
@@ -217,6 +223,7 @@
     </span>
     {#if id.owner}<span class="rg-owner">{id.owner}</span>{/if}
     <span class="rg-counts">{counts(project)}</span>
+    {#if project.kind === "entire"}{@render entireLine()}{/if}
     {#if cold(project)}{@render coldLine(project)}{/if}
     {#if run}
       <span class={["rg-run", { paused: run.paused }]}>
@@ -334,6 +341,7 @@
                 {/if}
               </span>
             </span>
+            {#if project.kind === "entire"}{@render entireLine()}{/if}
             {#if cold(project)}{@render coldLine(project)}{/if}
             <span class="rg-size" aria-hidden="true">
               <span

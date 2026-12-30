@@ -443,6 +443,10 @@ export interface MembraneInputs {
    *  a repo shared later appears live; its gitconfig is included for git, and `gh` goes through
    *  {@link GH_SHARED_SHIM}. Task sessions in GitHub App mode only. Absent → no flags. */
   sharedReposDir?: string | null;
+  /** The Entire git config and the token dir of this repo's host (`EntireGitAuth.sandboxPaths`),
+   *  bound RO at the same paths; the operator's global git config includes the former. Task sessions
+   *  of Entire repos only. Empty/absent → no flags. */
+  entireGitPaths?: string[];
   /** Launch-specific mount flags (egress overrides, preview log), emitted after every other mount.
    *  Never append mounts to the built flags instead: the root is read-only by then, so bwrap can't
    *  create a missing mountpoint. */
@@ -792,6 +796,7 @@ function toolBinHostBacked(inputs: MembraneInputs): boolean {
     ...(inputs.ingressFiles ?? []),
     inputs.secretEnvDir,
     inputs.sharedReposDir,
+    ...(inputs.entireGitPaths ?? []),
   ].some(covers);
 }
 
@@ -810,6 +815,12 @@ function secretEnvDirFlags(dir: string | undefined): string[] {
 /** RO bind of the session's shared-repos dir at the same path; empty when absent. */
 function sharedReposFlags(dir: string | null | undefined): string[] {
   return dir ? ["--ro-bind", dir, dir] : [];
+}
+
+/** RO binds of the Entire git credentials at the same paths. A reviewer-style role never pushes or
+ *  fetches, so it gets none. */
+function entireGitFlags(i: Pick<MembraneInputs, "entireGitPaths" | "reviewer">): string[] {
+  return i.reviewer ? [] : (i.entireGitPaths ?? []).flatMap((p) => ["--ro-bind", p, p]);
 }
 
 /** What makes git and the gh wrapper use the bound shared-repos dir. Git's include is at command
@@ -1471,6 +1482,7 @@ export function buildMembraneFlags(inputs: MembraneInputs, deps: PathProbeDeps =
   f.push(...(inputs.ingressFiles ?? []).flatMap((p) => ["--ro-bind", p, p]));
   f.push(...secretEnvDirFlags(inputs.secretEnvDir));
   f.push(...sharedReposFlags(inputs.sharedReposDir));
+  f.push(...entireGitFlags(inputs));
 
   // ── symlinked user skills/commands (+ codex ~/.agents/skills) ────────────
   // After the home tmpfs and every config/toolchain bind (their dests are the "already mounted"

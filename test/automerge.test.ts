@@ -1,7 +1,9 @@
 import { describe, test, expect, mock, spyOn } from "bun:test";
 import { AutoMergeService, type AutoMergeDeps } from "../src/automerge";
 import { CHECKS_ABSENT_MS } from "../src/automerge-core";
+import { FakeEntire } from "./forge/fake-entire";
 import {
+  CRITIC_REVIEW_MARKER,
   MergeEnqueuedError,
   StackedMergeRefusedError,
   StackUntestedError,
@@ -2477,5 +2479,70 @@ describe("train status never leaks internal codes", () => {
     const count = emitted.length;
     await svc.tick(); // nothing left to clear
     expect(emitted.length).toBe(count);
+  });
+});
+
+describe("Entire (#4758)", () => {
+  /** A train whose session's PR is the fake's only change, as the poller would cache it. */
+  async function entireTrain(fake: FakeEntire, over: Record<string, unknown> = {}) {
+    const forge = fake.forge();
+    const reply = mock(() => true);
+    const archive = mock(() => 1);
+    const emitStatus = mock(() => {});
+    const git = { kind: "entire", noCi: true, ...(await forge.prStatus("feat")), ...over };
+    const svc = new AutoMergeService(
+      deps({
+        store: {
+          ...deps().store,
+          getRepoConfig: () => ({
+            autoMergeEnabled: true,
+            criticEnabled: false,
+            autopilotEnabled: true,
+            mergeWithoutCi: true,
+          }),
+        } as any,
+        resolveForge: () => forge,
+        prCache: { snapshot: () => ({ s1: git }) } as any,
+        service: {
+          archive,
+          reply,
+          resume: mock(() => true),
+          resolveMerging: mock(() => {}),
+        } as any,
+        emitStatus,
+      }),
+    );
+    const states = () => (emitStatus as any).mock.calls.map((c: any[]) => c[0]?.state);
+    const waits = () => (emitStatus as any).mock.calls.at(-1)[0].waiting;
+    return { svc, reply, archive, states, waits };
+  }
+
+  test("an open critic finding holds as blocked, not as a conflict, also when behind", async () => {
+    const fake = new FakeEntire();
+    const change = fake.addChange({ branch: "feat" });
+    change.mergeability!.behind_by = 3;
+    await fake.forge().postReview(1, { event: "REQUEST_CHANGES", body: CRITIC_REVIEW_MARKER });
+    const t = await entireTrain(fake);
+    await t.svc.pump("/r");
+    expect(t.waits()).toEqual([{ sessionId: "s1", code: "protection_blocked" }]);
+    expect(t.reply.mock.calls.length).toBe(0); // no rebase steer
+    expect(change.status).toBe("open");
+  });
+
+  test("a merge its gates refuse is held and retried, never counted as a failure", async () => {
+    const fake = new FakeEntire();
+    const change = fake.addChange({ branch: "feat" });
+    const t = await entireTrain(fake); // cached while still mergeable
+    await fake.forge().postReview(1, { event: "REQUEST_CHANGES", body: CRITIC_REVIEW_MARKER });
+    for (let i = 0; i < 6; i++) await t.svc.pump("/r"); // well past MERGE_ERROR_CAP
+    expect(fake.regionCalls().filter((c) => c.endsWith("/merge"))).toHaveLength(6);
+    expect(t.waits()).toEqual([{ sessionId: "s1", code: "not_mergeable" }]);
+    expect(t.states().at(-1)).toBeNull(); // not stuck on "merging"
+    expect(t.states()).not.toContain("merge_error");
+    expect(t.archive.mock.calls.length).toBe(0);
+    await fake.forge().dismissCriticReviews(1, "fixed");
+    await t.svc.pump("/r");
+    expect(change.status).toBe("merged");
+    expect(t.archive.mock.calls.length).toBe(1);
   });
 });

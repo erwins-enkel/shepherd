@@ -28,7 +28,13 @@ import { ASSISTANT_ACTION_GROUPS } from "../src/operator-assistant-permissions";
 import { SessionStore, type RepoConfig } from "../src/store";
 import type { MarkAddressedOutcome } from "../src/review-feedback";
 import type { RateLimitSnapshot } from "../src/forge/rate-limit";
-import type { ForgeRun, GitForge, GitState } from "../src/forge/types";
+import {
+  EmptyDiffError,
+  type ForgeRun,
+  type GitForge,
+  type GitState,
+  type PrStatus,
+} from "../src/forge/types";
 import { EventHub } from "../src/events";
 import { LoginRequestService } from "../src/login-request";
 import { GhPermissionRequestService } from "../src/gh-grant";
@@ -52,6 +58,7 @@ function harness(
     operatorAssistant?: boolean;
     assistantRepo?: string;
     scheduleId?: string;
+    agentProvider?: "codex";
   } = {},
 ): {
   deps: AgentControlDeps;
@@ -87,6 +94,7 @@ function harness(
     operatorAssistant: opts.operatorAssistant,
     assistantRepo: opts.assistantRepo,
     scheduleId: opts.scheduleId,
+    agentProvider: opts.agentProvider,
   });
   return {
     deps: { store, events: { emit: (event, data) => emitted.push({ event, data }) } },
@@ -1482,6 +1490,7 @@ describe("ci_rerun", () => {
     expect(isError).toBe(false);
     expect(payload.rerun).toEqual([{ runId: 5, workflow: "CI", attempt: 2 }]);
     expect(seen).toEqual([
+      ["forge", "/repo"], // the open_pr entitlement check
       ["forge", "/repo"],
       ["runs", "abc"],
       ["rerun", 5, true],
@@ -2228,5 +2237,68 @@ describe("report_problem", () => {
       await call(deps, sessionId, "report_problem", { category: "other", message: "x" })
     ).body as { error?: { code: number } };
     expect(body.error?.code).toBe(-32602);
+  });
+});
+
+// ── open_pr (#4758) ──────────────────────────────────────────────────────────
+
+describe("open_pr", () => {
+  const names = (deps: AgentControlDeps, id: string) => agentTools(deps, id).map((t) => t.name);
+  const on = (h: ReturnType<typeof harness>, kind: string): AgentControlDeps => ({
+    ...h.deps,
+    forgeFor: () => ({ kind }) as unknown as GitForge,
+  });
+  const ARGS = { title: " Add it ", body: "Why and how" };
+
+  test("offered only to code sessions of an Entire repo", () => {
+    const h = harness();
+    expect(names(on(h, "entire"), h.sessionId)).toContain("open_pr");
+    for (const kind of ["github", "gitea", "local"])
+      expect(names(on(h, kind), h.sessionId)).not.toContain("open_pr");
+    expect(names(h.deps, h.sessionId)).not.toContain("open_pr");
+    for (const mode of [{ plain: true }, { research: true }, { agentProvider: "codex" as const }]) {
+      const other = harness(mode);
+      expect(names(on(other, "entire"), other.sessionId)).not.toContain("open_pr");
+    }
+  });
+
+  test("opens the calling session's pull request and reports where it is", async () => {
+    const h = harness();
+    const seen: unknown[] = [];
+    const deps: AgentControlDeps = {
+      ...on(h, "entire"),
+      openPr: async (s, pr) => {
+        seen.push([s.id, pr]);
+        return {
+          state: "open",
+          number: 4,
+          url: "https://entire.com/x",
+          checks: "none",
+        } as PrStatus;
+      },
+    };
+    const { isError, payload } = toolPayload(await call(deps, h.sessionId, "open_pr", ARGS));
+    expect(isError).toBe(false);
+    expect(payload).toMatchObject({ number: 4, url: "https://entire.com/x", state: "open" });
+    expect(seen).toEqual([[h.sessionId, { title: "Add it", body: "Why and how" }]]);
+  });
+
+  test("an empty title, no commits and a host error are all reported as failures", async () => {
+    const h = harness();
+    const failing = (err: Error): AgentControlDeps => ({
+      ...on(h, "entire"),
+      openPr: async () => {
+        throw err;
+      },
+    });
+    for (const [args, err, text] of [
+      [{ ...ARGS, title: " " }, new Error("unused"), "non-empty"],
+      [ARGS, new EmptyDiffError("feat", "main"), "no commits"],
+      [ARGS, new Error("HTTP 500"), "HTTP 500"],
+    ] as const) {
+      const r = toolPayload(await call(failing(err), h.sessionId, "open_pr", args));
+      expect(r.isError).toBe(true);
+      expect(r.payload.error).toContain(text);
+    }
   });
 });

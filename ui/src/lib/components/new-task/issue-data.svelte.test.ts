@@ -121,6 +121,17 @@ describe("IssueData error semantics", () => {
 });
 
 describe("IssueData lightweight mode", () => {
+  it("knows a repo on Entire, and forgets it on the next repo", async () => {
+    listIssuesMock.mockResolvedValueOnce(ok({ issues: [], forgeKind: "entire" }));
+    const d = new IssueData();
+    d.load("A");
+    await Promise.resolve();
+    expect(d.entire).toBe(true);
+    listIssuesMock.mockResolvedValueOnce(ok({ issues: [], forgeKind: "github" }));
+    d.load("B");
+    expect(d.entire).toBe(false);
+  });
+
   it("carries the server's lightweight flag through a successful load", async () => {
     listIssuesMock.mockResolvedValueOnce(ok({ slug: null, issues: [], lightweight: true }));
     const d = new IssueData();

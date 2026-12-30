@@ -4198,3 +4198,13 @@ test("check-pass gate: PR exists → checkPass never consulted, completes", asyn
   expect(calls).toEqual([]);
   expect(h.events).toContainEqual({ complete: "s1", summary: "PR already open." });
 });
+
+test("openPrSteer for an Entire repo appends how to open the change there (#4758)", () => {
+  const plain = openPrSteer(false, "main");
+  const steer = openPrSteer(false, "main", { agentProvider: "claude" });
+  expect(steer.startsWith(`${plain} `)).toBe(true);
+  expect(steer).toContain("`open_pr` tool");
+  const codex = openPrSteer(false, "main", { agentProvider: "codex" });
+  expect(codex).not.toContain("open_pr");
+  expect(codex).toContain("ask the operator");
+});

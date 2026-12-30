@@ -4,7 +4,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import { setPrDraftState, mergePr, MergeRefusedError } from "#lib/api.js";
   import { toasts } from "#lib/toasts.svelte.js";
-  import { prBadgeLabel, prBadgeIsDraft, prMergeAvailable } from "./pr-badge";
+  import { prBadgeLabel, prBadgeIsDraft, prMergeAvailable, isPrHost } from "./pr-badge";
   import { mergeConfirmFromGit } from "./merge-confirm";
   import { MergeConfirmFlow } from "./merge-confirm-flow.svelte";
   import MergeConfirmHost from "./MergeConfirmHost.svelte";
@@ -37,7 +37,7 @@
         ? m.prbadge_merged_open_label({ number: git.number })
         : m.prbadge_closed_open_label({ number: git.number }),
   );
-  const canToggleDraft = $derived(git?.kind === "github" || git?.kind === "gitea");
+  const canToggleDraft = $derived(isPrHost(git?.kind));
   const canRequestReview = $derived(git?.kind === "github");
   // CI only matters on an open PR; `none` means no checks reported.
   const showCi = $derived(git?.state === "open" && git.checks !== "none");

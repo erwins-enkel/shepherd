@@ -10632,5 +10632,12 @@
   "tooltip_attended_superpowers_when_body": "At a session's next start or resume. Until then, running sessions keep what they started with.",
   "tooltip_attended_superpowers_risk_body": "If CLAUDE.md tells agents to use a superpowers skill, they look for it and don't find it while this is off.",
   "feat_attended_superpowers_title": "Superpowers now off in attended sessions",
-  "feat_attended_superpowers_body": "Claude sessions you start in Shepherd now run without the superpowers plugin. An A/B test over about 800 sessions found no benefit from it. To bring it back, turn on Settings → Session → Superpowers in attended sessions, or tick it in a repo's plugin list."
+  "feat_attended_superpowers_body": "Claude sessions you start in Shepherd now run without the superpowers plugin. An A/B test over about 800 sessions found no benefit from it. To bring it back, turn on Settings → Session → Superpowers in attended sessions, or tick it in a repo's plugin list.",
+  "common_issues_entire": "This repo is on Entire. Shepherd handles its pull requests only, so there are no issues to list here. Start a task with a prompt instead.",
+  "projectrow_entire_experimental": "Entire · experimental",
+  "projectrow_entire_experimental_title": "Hosted on Entire. Support is experimental and covers pull requests only.",
+  "gitrail_merge_failed_not_ready": "Merge blocked: the host's merge requirements aren't met yet, such as an open finding, a missing approval or a check. Clear them on the PR, then retry.",
+  "prspanel_merge_failed_not_ready": "merge blocked: the host's merge requirements aren't met — see the PR",
+  "feat_entire_forge_title": "Experimental: repos hosted on Entire",
+  "feat_entire_forge_body": "Add an Entire repo to Shepherd and its agents can open, review, fix and merge changes there. The critic posts its verdict as a finding that blocks the merge until a clean re-review. Entire issues aren't supported, so start tasks with a prompt. Setup is in the configuration docs under Git host integration."
 }

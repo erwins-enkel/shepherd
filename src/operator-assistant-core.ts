@@ -56,7 +56,15 @@ const CREDENTIAL_PATHS = [
  *  the database (settings, token hashes), forge config, backups and plugins. Its logs stay
  *  readable behind a prompt; the redacted `logs_tail` is the intended path. Not the whole dir: a
  *  default install lives in it (`~/.shepherd/app`), and that is the assistant's grounding. */
-const STATE_SECRETS = ["env", "*.key", "*.db*", "forges.json", "backups/**", "plugins/**"];
+const STATE_SECRETS = [
+  "env",
+  "*.key",
+  "*.db*",
+  "forges.json",
+  "entire-git/**",
+  "backups/**",
+  "plugins/**",
+];
 
 /** `dir` as a rule prefix: home-relative when under `home`, else the absolute `//` form. */
 function rulePrefix(dir: string, home: string): string {

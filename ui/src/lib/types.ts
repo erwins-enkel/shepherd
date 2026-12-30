@@ -941,7 +941,7 @@ export interface HoldReason {
   params?: HoldParams;
 }
 
-export type ForgeKind = "github" | "gitea" | "local";
+export type ForgeKind = "github" | "gitea" | "local" | "entire";
 export type MergeMethod = "merge" | "squash" | "rebase";
 export type ChecksState = "none" | "pending" | "success" | "failure";
 /** GitHub's mergeStateStatus (mirrors server `MergeStateStatus`); absent for Gitea. */

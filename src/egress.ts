@@ -37,6 +37,7 @@ import {
   defaultRun,
   safeRealpath,
 } from "./sandbox";
+import { isEntireHost, parseEntireSecret } from "./forge/entire-auth";
 import type { ForgeMap } from "./forge/types";
 import { sleep as defaultSleep } from "./async";
 
@@ -564,6 +565,15 @@ export function normalizeEgressEntry(raw: string): string | null {
 
 // ── allowlist builder ─────────────────────────────────────────────────────────
 
+/** Besides the git host (the entry's key): Entire's region API and the service account's login host. */
+function entireApiHosts(host: string, cfg: ForgeMap[string]): string[] {
+  const login = parseEntireSecret(cfg.token)?.loginUrl;
+  return [
+    host.toLowerCase().replace(/\.entire\.io$/, ".api.entire.io"),
+    ...(login ? [new URL(login).hostname] : []),
+  ];
+}
+
 /** Collect all raw hosts for one forge entry (map key + github set + baseUrl hostname). */
 function collectForgeEntryHosts(host: string, cfg: ForgeMap[string]): string[] {
   const hosts: string[] = [host];
@@ -577,6 +587,7 @@ function collectForgeEntryHosts(host: string, cfg: ForgeMap[string]): string[] {
     const entry = urlEgressEntry(cfg.baseUrl);
     if (entry) hosts.push(entry);
   }
+  if (cfg.type === "entire" && isEntireHost(host)) hosts.push(...entireApiHosts(host, cfg));
   return hosts;
 }
 
@@ -618,8 +629,9 @@ function normalizeDedupeSort(raw: string[]): string[] {
  *   - Claude artifact hosts ({@link CLAUDE_ARTIFACT_EGRESS_HOSTS}): always included.
  *   - Forge hosts: every map KEY (the host); for `type === "github"` entries the
  *     GitHub well-known set is also added; for a `baseUrl`, its host (with a non-443 port).
- *     When `forges` is EMPTY (no entries), the GitHub well-known set is added as the
- *     default forge (Shepherd defaults to github.com via the `gh` CLI).
+ *     With no entry besides `entire` ones, the GitHub well-known set is added as the default forge
+ *     (Shepherd defaults to github.com via the `gh` CLI): an Entire entry adds a host, it doesn't
+ *     say GitHub is unused.
  *   - `extraHosts`: operator additions, appended verbatim (after normalization).
  *
  * Invalid entries (empty, non-hostname characters, no dot, bad port) are silently dropped.
@@ -629,13 +641,12 @@ export function buildEgressAllowlist(opts: { forges: ForgeMap; extraHosts?: stri
   const raw: string[] = [...ANTHROPIC_EGRESS_HOSTS, ...CLAUDE_ARTIFACT_EGRESS_HOSTS];
 
   const entries = Object.entries(forges);
-  if (entries.length === 0) {
+  if (entries.every(([, cfg]) => cfg.type === "entire")) {
     // Default forge: Shepherd uses github.com via the `gh` CLI.
     raw.push(...GITHUB_EGRESS_HOSTS);
-  } else {
-    for (const [host, cfg] of entries) {
-      raw.push(...collectForgeEntryHosts(host, cfg));
-    }
+  }
+  for (const [host, cfg] of entries) {
+    raw.push(...collectForgeEntryHosts(host, cfg));
   }
 
   raw.push(...extraHosts);

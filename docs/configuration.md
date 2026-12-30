@@ -118,6 +118,50 @@ Notes:
   branch and requires `deployWorkflow` (the host's CI must support
   `workflow_dispatch`).
 
+#### Entire (experimental)
+
+[Entire](https://entire.com) support covers **pull requests only** (Entire calls them changes), and
+only for repos hosted there (`/et/<project>/<repo>`), not for GitHub mirrors (`/gh/…`). It is off
+until you add an entry. There is no issue list, drain, epic or CI log view for these repos: start
+tasks with a prompt.
+
+1. In the Entire project, open **Settings → Service accounts**, create a service account, give it
+   `writer` on just the repos Shepherd should work in, and create a secret. A secret lasts at most
+   365 days; renew it before it expires.
+2. Add the repo's git host to `~/.shepherd/forges.json` (`chmod 600`) and restart Shepherd. The
+   host is the one in the clone URL:
+
+   ```jsonc
+   {
+     "<region>.entire.io": { "type": "entire", "token": "ent_svc_…" },
+   }
+   ```
+
+3. Let git sign in with Shepherd's short-lived token. Shepherd writes the config beside its
+   database and logs this command until it is set:
+
+   ```sh
+   git config --global --add include.path ~/.shepherd/entire-git/gitconfig
+   ```
+
+   This also applies to your own clones: git signs in to that host as the service account, and
+   `entire://` remotes on it go over HTTPS. The Entire CLI is not needed.
+
+4. In the repo's settings on Entire, switch on the **findings gate** with minimum severity `high`.
+   The critic posts a blocking verdict as a `high` finding and resolves it after a clean re-review.
+   Without the gate the finding is only a note, and Entire won't hold a merge for it.
+5. Leave Entire's own auto-merge off, so Shepherd's merge rules decide.
+
+Good to know:
+
+- Agents open the change with Shepherd's `open_pr` tool, since `gh` can't reach Entire. Codex sessions
+  don't have that tool: they push the branch and ask you to open the change on Entire. Shepherd then
+  finds it by branch.
+- The secret stays in `forges.json`. Agents can read the short-lived token (at most 10 minutes),
+  which carries all the service account's rights, including resolving findings and merging. Entire has
+  no git-only token for service accounts, so keep its access narrow.
+- A repo without a CI plugin counts as having no checks to wait for.
+
 ### Forking a repo to contribute upstream
 
 To contribute to a GitHub project you don't have write access to, use **Fork a

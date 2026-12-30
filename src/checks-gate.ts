@@ -8,16 +8,19 @@
  * repo whose checks haven't registered yet (a transient pre-CI race — keep waiting). We resolve it
  * with the repo's count of workflows that run on a PR head (#3221: `pull_request`, `push`, … —
  * a `schedule`/`workflow_dispatch`-only file never reports a check, see workflow-triggers.ts): a
- * CI repo has at least one, a no-CI repo has none. Scoped to GitHub on purpose — the workflow glob is `.github/workflows`-only (Gitea uses
- * `.gitea/workflows`), and LocalForge already auto-greens its pseudo-PRs, so other forges keep the
- * strict green gate.
+ * CI repo has at least one, a no-CI repo has none. That count is GitHub-only — the workflow glob is `.github/workflows` (Gitea uses
+ * `.gitea/workflows`), and LocalForge already auto-greens its pseudo-PRs, so both keep the strict
+ * green gate. Entire has no workflow files either, but no ambiguity: its adapter reports `none` only
+ * after a complete read that lists no check, and `pending` while the checks are unread, so its
+ * `none` is terminal.
  */
 import type { ChecksState, ForgeKind } from "./forge/types";
 import { countPrCiWorkflows } from "./workflow-triggers";
 
-/** True when `forgeKind` is GitHub AND no workflow runs on a PR head ⇒ no CI to wait on. */
+/** True when a PR's `checks:"none"` is terminal: on GitHub when no workflow runs on a PR head, on
+ *  Entire always (see the module comment). There it does NOT mean the repo has no CI. */
 export function repoHasNoCi(forgeKind: ForgeKind, prCiWorkflows: number): boolean {
-  return forgeKind === "github" && prCiWorkflows === 0;
+  return forgeKind === "entire" || (forgeKind === "github" && prCiWorkflows === 0);
 }
 
 /** Whether a PR's CI is "cleared" for an autonomous action (review / merge / surface): green CI
@@ -50,7 +53,7 @@ export function repoHasNoCiCached(
   repoPath: string,
   now: () => number = Date.now,
 ): boolean {
-  if (forgeKind !== "github") return false;
+  if (forgeKind !== "github") return repoHasNoCi(forgeKind, 0);
   const t = now();
   const hit = countCache.get(repoPath);
   if (hit && t - hit.at < CACHE_TTL_MS) return hit.count === 0;
@@ -67,6 +70,7 @@ export function noPrCiHold(
   forgeKind: ForgeKind | undefined,
   repoPath: string,
 ): boolean {
-  if (cfg.repoMode !== "forge" || cfg.mergeWithoutCi || !forgeKind) return false;
+  // GitHub only: whether an Entire repo has a CI plugin can't be told per repo.
+  if (cfg.repoMode !== "forge" || cfg.mergeWithoutCi || forgeKind !== "github") return false;
   return repoHasNoCiCached(forgeKind, repoPath);
 }

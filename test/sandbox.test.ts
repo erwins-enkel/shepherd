@@ -463,6 +463,17 @@ describe("buildMembraneFlags", () => {
     expect(r.includes(xdg)).toBe(false);
   });
 
+  test("Entire git credentials: RO binds at their own paths; task sessions only (#4758)", () => {
+    const paths = ["/home/me/.shepherd/entire-git/gitconfig", "/home/me/.shepherd/entire-git/h"];
+    const f = buildMembraneFlags(fakeMembrane({ entireGitPaths: paths }), detDeps);
+    for (const p of paths) expect(hasTriple(f, "--ro-bind", p, p)).toBe(true);
+    const r = buildMembraneFlags(fakeMembrane({ entireGitPaths: paths, reviewer: true }), detDeps);
+    for (const p of paths) expect(r.includes(p)).toBe(false);
+    expect(buildMembraneFlags(fakeMembrane({ entireGitPaths: [] }), detDeps)).toEqual(
+      buildMembraneFlags(fakeMembrane(), detDeps),
+    );
+  });
+
   test("gh hosts file: RO bind over hosts.yml after the ~/.config/gh bind; task sessions only", () => {
     const file = "/run/shepherd/membrane/s1/session.gh-hosts.yml";
     const hosts = "/home/me/.config/gh/hosts.yml";

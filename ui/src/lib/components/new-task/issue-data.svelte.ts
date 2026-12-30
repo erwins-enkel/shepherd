@@ -27,6 +27,8 @@ export class IssueData {
    *  and null slug are deliberate, so the UI names the mode instead of blaming a
    *  missing GitHub upstream. False whenever the fetch didn't settle cleanly. */
   lightweight = $state(false);
+  /** True for a repo on Entire (#4758) — it has no issues Shepherd reads, by design. */
+  entire = $state(false);
   /** The gh transports that ran and failed, in the order they ran (GitHub repos only).
    *  Empty when the server sent none — including when the request itself failed, where
    *  the server never got to say anything. */
@@ -41,6 +43,7 @@ export class IssueData {
     this.viewer = null;
     this.loadError = false;
     this.lightweight = false;
+    this.entire = false;
     this.attempts = [];
     if (!repoPath) {
       this.loading = false;
@@ -56,6 +59,7 @@ export class IssueData {
         viewerCache.set(repoPath, r.viewer);
         this.loadError = r.error != null;
         this.lightweight = r.lightweight === true;
+        this.entire = r.forgeKind === "entire";
         this.attempts = r.attempts ?? [];
         this.loading = false;
       })
@@ -66,6 +70,7 @@ export class IssueData {
         this.viewer = null;
         this.loadError = true;
         this.lightweight = false;
+        this.entire = false;
         this.attempts = [];
         this.loading = false;
       });

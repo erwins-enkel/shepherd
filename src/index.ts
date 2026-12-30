@@ -287,6 +287,8 @@ import {
   resolveMembraneGhBin,
 } from "./membrane-state";
 import { CredentialMirror } from "./credential-mirror";
+import { EntireGitAuth, entireGitDir } from "./entire-git-auth";
+import { EntireForge } from "./forge/entire";
 import { GitignoreAdopter } from "./gitignore-adopt";
 import { attachSignalCapture, HOST_SIGNAL_REPO } from "./signals";
 import { HookIngest, toolUseSince, type HookEvent } from "./hooks-ingest";
@@ -1163,6 +1165,15 @@ const sharedRepoSync = new SharedRepoSync({
     return effectiveSharedRepos(own, configured, granted);
   },
 });
+// #4758: git credentials for Entire repos; idle without an `entire` entry in forges.json.
+const entireGitAuth = new EntireGitAuth({
+  dir: entireGitDir(config.dbPath),
+  forges: config.forges,
+});
+void entireGitAuth
+  .start()
+  .catch((err: unknown) => console.warn("[entire] git credentials unavailable:", err));
+
 // #4119: opt-in gh permission grants. The refresher mints each live membrane's App token widened
 // by that session's grants; the grant service shares the same token source (minter + caches).
 const ghHostsRefresher = new GhHostsRefresher({
@@ -1360,6 +1371,10 @@ const service = new SessionService({
   sharedRepoGrants,
   prepareSharedRepos: (t) =>
     agentGhAppConfigured() ? sharedRepoSync.prepare(t) : Promise.resolve(null),
+  entireGitPathsFor: (repoPath) => {
+    const forge = resolveForge(repoPath);
+    return forge instanceof EntireForge ? entireGitAuth.sandboxPaths(forge.originHost) : [];
+  },
   agentSecrets,
   postgres,
   prepareScratchpadBind: sandboxScratchpadBind,
@@ -3438,6 +3453,7 @@ const autopilot = new AutopilotService({
   store,
   heavySlotWaiting: (id) => heavySlot.waiting(id),
   hasConversation: (s) => service.hasConversation(s),
+  forgeKind: (repoPath) => resolveForge(repoPath)?.kind ?? null,
   classify: (tail, taskPrompt, label, taskSessionId) => {
     const env = roleEnv(config.autopilotCli, config.autopilotModel, config.autopilotEffort);
     return classifyStop(

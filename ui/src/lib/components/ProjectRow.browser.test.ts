@@ -38,6 +38,15 @@ function renderRow(p: BacklogProject) {
 }
 
 describe("ProjectRow compact counts", () => {
+  it("marks only a repo on Entire as experimental (#4758)", () => {
+    const marker = () => document.body.querySelector(".project-row .exp")?.textContent?.trim();
+    renderRow(project({ kind: "entire" }));
+    expect(marker()).toBe(m.projectrow_entire_experimental());
+    document.body.innerHTML = "";
+    renderRow(project());
+    expect(marker()).toBeUndefined();
+  });
+
   it("shows issues · code PRs with Dependabot and release notes", () => {
     const row = renderRow(
       project({ openIssues: 7, openPRs: 4, prKinds: { regular: 2, dependabot: 1, release: 1 } }),

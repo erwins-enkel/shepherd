@@ -484,15 +484,21 @@ Two independent stages, each an env override on a code default:
 ## Tool guard (PreToolUse deny)
 
 Separate from the ingest hooks above: a **local** `PreToolUse` hook on the `Bash` tool that
-**denies** two hazards at the call site instead of warning about them in every agent's standing
-prompt — a bare `git stash` (the stash stack is shared across worktrees) and a worktree-add or
-dependency install under a tmpfs root. The refusal carries the explanation, so the agent learns why
-only when it matters. It runs as a local `command` hook (not the fail-open HTTP ingest transport)
+**denies** hazards at the call site instead of warning about them in every agent's standing
+prompt — chiefly a bare `git stash` (the stash stack is shared across worktrees) and a worktree-add
+or dependency install under a tmpfs root. It also denies `gh api rate_limit`, which misreports the
+GitHub budget, and watching the session's own PR CI (`gh pr checks --watch`, `gh run watch`,
+`gh event listen`), which Shepherd already tracks; merge train sessions may watch CI. The refusal
+carries the explanation, so the agent learns why only when it matters. It runs as a local `command` hook (not the fail-open HTTP ingest transport)
 so the deny still holds for unattended, sandboxed sessions, and it is bound into the bwrap membrane
 so it exists inside the sandbox too. It also injects non-blocking reminders: the one-PR and
 manual-steps rules plus the four PR-body sections (testing, decisions, risk, revert) on
 `gh pr create`, and "rebase onto the PR's base before every push" on `git push`. Claude spawns only — Codex spawns have no such mechanism and
 keep the equivalent prompt notices resident.
+
+The guard also routes heavy checks through the host-wide check slot (`SHEPHERD_HEAVY_SLOT` below).
+A `git push` whose pre-push hook runs a heavy check counts as one; see
+[Heavy checks take turns](/operating/#heavy-checks-take-turns) for what is recognized.
 
 | Variable               | Default             | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

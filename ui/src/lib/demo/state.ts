@@ -54,6 +54,7 @@ import type {
   ClearMergedPreview,
   ClearMergedResult,
   ApnsStatus,
+  EntireStatus,
   JudgeConnectionStatus,
   PushDevice,
   PluginUpdatesStatus,
@@ -445,6 +446,14 @@ export const demoState = {
     authFailure: null,
     lastOkAt: null,
     today: { day: new Date().toISOString().slice(0, 10), calls: 0, usd: 0, ceilingUsd: 1 },
+  }),
+
+  /** GET /api/entire/connections — the demo has no Entire host. */
+  entireStatus: (): EntireStatus => ({
+    hosts: [],
+    restartRequired: false,
+    gitInclude: { path: "~/.shepherd/entire-git/gitconfig", present: false },
+    forgesPath: "~/.shepherd/forges.json",
   }),
 
   /** GET /api/push/devices — no device registers against the demo. `{ devices: [] }`, never `{}`. */

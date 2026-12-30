@@ -9,6 +9,7 @@
   import StatsImportRow from "#lib/components/stats-import/StatsImportRow.svelte";
   import HighlightText from "./HighlightText.svelte";
   import SettingRow from "./SettingRow.svelte";
+  import SettingsEntireBlock from "./SettingsEntireBlock.svelte";
   import "./settings-controls.css";
   import SettingsHouseStackBlock from "./SettingsHouseStackBlock.svelte";
   import SettingsIssueFilterBlock from "./SettingsIssueFilterBlock.svelte";
@@ -23,6 +24,7 @@
     query = "",
     payload = null,
     focusWorkspace = null,
+    active = true,
   }: {
     // resolved by the parent's single getSettings() call (no second fetch here):
     // repoRoot drives the initial browse, repoRootDisplay is the current-root label.
@@ -38,6 +40,8 @@
     payload?: Settings | null;
     /** Group to expand + scroll into view on open (the Up Next flyout's link, #3020). */
     focusWorkspace?: "repo-overrides" | null;
+    /** The section is on screen; the Entire block drops a typed secret when it is not. */
+    active?: boolean;
   } = $props();
 
   // the persisted root (display form), authoritative from the parent
@@ -154,6 +158,7 @@
 <div class="stack">
   <SettingsRepoOverridesBlock focus={focusWorkspace === "repo-overrides"} />
 </div>
+<div class="stack"><SettingsEntireBlock {query} {active} /></div>
 <StatsImportRow />
 
 <style>

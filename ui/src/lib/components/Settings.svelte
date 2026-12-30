@@ -508,6 +508,7 @@
           {query}
           {payload}
           {focusWorkspace}
+          active={active === "workspace"}
         />
       </div>
 

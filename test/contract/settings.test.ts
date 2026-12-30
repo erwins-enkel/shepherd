@@ -30,7 +30,10 @@ import { ApnsSettings } from "../../src/apns-settings";
 import { JudgeSettings } from "../../src/judge-settings";
 import type { TypeSafeProbeResult } from "../../src/judge-typesafe";
 import type { Judge } from "../../src/judge";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { EntireConnection } from "../../src/entire-connection";
+import { execGit } from "../../src/safe-git";
+import { FAKE_SECRET, FAKE_SECRET_CREATED_AT, FakeEntire } from "../forge/fake-entire";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { AgentSecretStore } from "../../src/agent-secrets";
 let s: ContractServer, token: string, cookie: string;
@@ -1423,6 +1426,94 @@ test("the decision-model connection is cookie-admin only and never returns the k
     expect(removed.keySource).toBe("none");
   } finally {
     s.deps.judgeSettings = saved;
+  }
+});
+
+test("Entire hosts are cookie-admin only and never return the secret", async () => {
+  const admin = { cookie };
+  const dir = mkdtempSync(join(tmpdir(), "contract-entire-"));
+  const forgesPath = join(dir, "forges.json");
+  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: join(dir, "gitconfig") };
+  const fake = new FakeEntire();
+  fake.now = FAKE_SECRET_CREATED_AT;
+  const make = (path: string) =>
+    new EntireConnection({
+      forgesPath: path,
+      running: {},
+      gitDir: join(dir, "entire-git"),
+      forget: async () => {},
+      fetchFn: fake.fetch,
+      git: ((args: readonly string[]) => execGit(args, { env })) as typeof execGit,
+      now: () => fake.now,
+    });
+  const saved = s.deps.entireConnection;
+  const path = "/api/entire/connections";
+  const probe = `${path}/test`;
+  const include = "/api/entire/git-include";
+  const host = "test-region.entire.io";
+  const input = { host, secret: FAKE_SECRET, validDays: 90 };
+  const one = `${path}/{host}`;
+  const routes = [
+    ["GET", path, undefined],
+    ["PUT", path, input],
+    ["POST", probe, input],
+    ["DELETE", one, undefined],
+    ["POST", include, undefined],
+  ] as const;
+  const call = (method: string, route: string, status: number, body?: unknown, headers = admin) =>
+    request(method, route, status, body, route.replace("{host}", host), headers);
+  try {
+    s.deps.entireConnection = undefined;
+    for (const [method, route, body] of routes) await call(method, route, 503, body);
+    s.deps.entireConnection = make(forgesPath);
+    for (const [method, route, body] of routes)
+      await request(method, route, 403, body, route.replace("{host}", host));
+    expect(readdirSync(dir)).not.toContain("forges.json");
+
+    await call("PUT", path, 400, { host, secret: FAKE_SECRET });
+    await call("POST", probe, 400, { host });
+    await call("PUT", path, 422, { ...input, validDays: 0 });
+    fake.override("POST", "/oauth/token", {
+      status: 400,
+      body: { error_description: "service account not found" },
+    });
+    expect(await call("POST", probe, 422, input)).toEqual({
+      error: "login_refused",
+      reason: "service account not found",
+    });
+    fake.override("POST", "/oauth/token", { status: 503 });
+    await call("POST", probe, 502, input);
+    fake.override("GET", "/api/v1/repos", { status: 500 });
+    await call("PUT", path, 502, input);
+
+    const answers = [
+      await call("POST", probe, 200, input),
+      await call("PUT", path, 200, input),
+      await call("GET", path, 200),
+      await call("POST", include, 200),
+      await call("DELETE", one, 200),
+    ];
+    expect(JSON.stringify(answers)).not.toContain("ent_svc_");
+    expect(answers[0]).toMatchObject({ repos: [{ slug: "et/acme/web", host }] });
+    expect(answers[4]).toMatchObject({ hosts: [], cleanup: { token: "done" } });
+    await call("DELETE", one, 404);
+
+    writeFileSync(env.GIT_CONFIG_GLOBAL, "[broken\n");
+    await call("POST", include, 500);
+    writeFileSync(forgesPath, "{ nope");
+    for (const [method, route, body] of routes)
+      if (route !== probe) await call(method, route, 409, body);
+
+    // A directory where the temporary file goes: the entry is read, but can't be written back.
+    const blocked = join(dir, "blocked.json");
+    writeFileSync(blocked, JSON.stringify({ [host]: { type: "entire" } }));
+    mkdirSync(`${blocked}.tmp`);
+    s.deps.entireConnection = make(blocked);
+    await call("DELETE", one, 500);
+    await call("PUT", path, 500, input);
+  } finally {
+    s.deps.entireConnection = saved;
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

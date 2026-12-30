@@ -13014,6 +13014,212 @@ components:
           type: integer
           nullable: true
           description: The backend's HTTP status for key_rejected / unreachable, when it answered.
+    EntireHost:
+      type: object
+      additionalProperties: true
+      description: One Entire host in `forges.json`. Never carries the secret.
+      required:
+        - host
+        - secretValid
+        - accountId
+        - secretCreatedAt
+        - expiresAt
+        - expiry
+        - daysLeft
+      properties:
+        host:
+          type: string
+        secretValid:
+          type: boolean
+          description: The stored secret is well-formed. Whether Entire accepts it is not checked here.
+        accountId:
+          type: string
+          nullable: true
+        secretCreatedAt:
+          type: integer
+          nullable: true
+        expiresAt:
+          type: integer
+          nullable: true
+          description: From the lifetime entered when saving; null for an entry written by hand without one.
+        expiry:
+          type: string
+          enum:
+            - ok
+            - soon
+            - expired
+            - unknown
+        daysLeft:
+          type: integer
+          nullable: true
+    EntireConnectionsStatus:
+      type: object
+      additionalProperties: true
+      required:
+        - hosts
+        - restartRequired
+        - gitInclude
+        - forgesPath
+      properties:
+        hosts:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntireHost"
+        restartRequired:
+          type: boolean
+          description: The file's Entire hosts differ from those the running server loaded.
+        gitInclude:
+          type: object
+          additionalProperties: false
+          required:
+            - path
+            - present
+          properties:
+            path:
+              type: string
+            present:
+              type: boolean
+              nullable: true
+              description: Whether the global git config includes `path`; null when it could not be read.
+        forgesPath:
+          type: string
+    EntireConnectionRemoved:
+      type: object
+      additionalProperties: true
+      required:
+        - hosts
+        - restartRequired
+        - gitInclude
+        - forgesPath
+        - cleanup
+      properties:
+        hosts:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntireHost"
+        restartRequired:
+          type: boolean
+        gitInclude:
+          type: object
+          additionalProperties: false
+          required:
+            - path
+            - present
+          properties:
+            path:
+              type: string
+            present:
+              type: boolean
+              nullable: true
+        forgesPath:
+          type: string
+        cleanup:
+          type: object
+          additionalProperties: false
+          required:
+            - token
+            - gitInclude
+          properties:
+            token:
+              $ref: "#/components/schemas/EntireCleanupState"
+            gitInclude:
+              $ref: "#/components/schemas/EntireCleanupState"
+    EntireCleanupState:
+      type: string
+      enum:
+        - done
+        - kept
+        - failed
+    EntireConnectionTestRequest:
+      type: object
+      additionalProperties: true
+      required:
+        - host
+        - secret
+      properties:
+        host:
+          type: string
+        secret:
+          type: string
+    EntireConnectionRequest:
+      type: object
+      additionalProperties: true
+      required:
+        - host
+        - secret
+        - validDays
+      properties:
+        host:
+          type: string
+        secret:
+          type: string
+        validDays:
+          type: integer
+          minimum: 1
+          maximum: 365
+          description: The lifetime chosen when the secret was created. A service account can't read it.
+    EntireRepo:
+      type: object
+      additionalProperties: true
+      required:
+        - slug
+        - host
+        - permission
+      properties:
+        slug:
+          type: string
+        host:
+          type: string
+          nullable: true
+        permission:
+          type: string
+          nullable: true
+          enum:
+            - read
+            - write
+            - admin
+    EntireConnectionTest:
+      type: object
+      additionalProperties: true
+      required:
+        - accountId
+        - secretCreatedAt
+        - repos
+        - truncated
+      properties:
+        accountId:
+          type: string
+        secretCreatedAt:
+          type: integer
+        repos:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntireRepo"
+        truncated:
+          type: boolean
+    EntireConnectionError:
+      type: object
+      additionalProperties: true
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          enum:
+            - host_invalid
+            - secret_invalid
+            - validity_invalid
+            - login_refused
+            - unreachable
+            - repos_failed
+            - forges_unreadable
+            - write_failed
+            - git_config_failed
+            - not_found
+        reason:
+          type: string
+          nullable: true
+          description: Entire's own explanation for login_refused, when it gave one.
     PushCategories:
       type: object
       additionalProperties: false
@@ -14099,6 +14305,31 @@ components:
       description: "Rust-only: every error body putJudgeConnection can answer (statuses 400, 401, 403, 409, 422, 502, 503)."
       oneOf:
         - $ref: "#/components/schemas/JudgeConnectionError"
+        - $ref: "#/components/schemas/Error"
+    GetEntireConnectionsError:
+      description: "Rust-only: every error body getEntireConnections can answer (statuses 401, 403, 409, 503)."
+      oneOf:
+        - $ref: "#/components/schemas/EntireConnectionError"
+        - $ref: "#/components/schemas/Error"
+    PutEntireConnectionError:
+      description: "Rust-only: every error body putEntireConnection can answer (statuses 400, 401, 403, 409, 422, 500, 502, 503)."
+      oneOf:
+        - $ref: "#/components/schemas/EntireConnectionError"
+        - $ref: "#/components/schemas/Error"
+    TestEntireConnectionError:
+      description: "Rust-only: every error body testEntireConnection can answer (statuses 400, 401, 403, 422, 502, 503)."
+      oneOf:
+        - $ref: "#/components/schemas/EntireConnectionError"
+        - $ref: "#/components/schemas/Error"
+    DeleteEntireConnectionError:
+      description: "Rust-only: every error body deleteEntireConnection can answer (statuses 401, 403, 404, 409, 500, 503)."
+      oneOf:
+        - $ref: "#/components/schemas/EntireConnectionError"
+        - $ref: "#/components/schemas/Error"
+    AddEntireGitIncludeError:
+      description: "Rust-only: every error body addEntireGitInclude can answer (statuses 401, 403, 409, 500, 503)."
+      oneOf:
+        - $ref: "#/components/schemas/EntireConnectionError"
         - $ref: "#/components/schemas/Error"
     ApplyUpdateError:
       description: "Rust-only: every error body applyUpdate can answer (statuses 400, 401, 403, 409, 503)."
@@ -22088,6 +22319,262 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/entire/connections:
+    get:
+      operationId: getEntireConnections
+      description: "The Entire hosts in `forges.json` (Settings → Workspace, #4763). Operator session only."
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The hosts, without their secrets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntireConnectionsStatus"
+        "401":
+          description: Missing or invalid credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetEntireConnectionsError"
+        "403":
+          description: Caller is not an operator session (a bearer token cannot manage Entire hosts).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetEntireConnectionsError"
+        "409":
+          description: "`forges.json` exists but is not a readable JSON object. It is left untouched."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetEntireConnectionsError"
+        "503":
+          description: Entire settings are not available on this server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GetEntireConnectionsError"
+    put:
+      operationId: putEntireConnection
+      description: Tests the secret as `testEntireConnection` does, then stores it for the host with its expiry date. Other hosts in the file stay as they are. A restart applies it. Operator session only.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntireConnectionRequest"
+      responses:
+        "200":
+          description: Stored. The hosts, without their secrets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntireConnectionsStatus"
+        "400":
+          description: Malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutEntireConnectionError"
+        "401":
+          description: Missing or invalid credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutEntireConnectionError"
+        "403":
+          description: Caller is not an operator session (a bearer token cannot manage Entire hosts).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutEntireConnectionError"
+        "409":
+          description: "`forges.json` exists but is not a readable JSON object. It is left untouched."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutEntireConnectionError"
+        "422":
+          description: Validation failed, or Entire refused the login. Nothing was stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutEntireConnectionError"
+        "500":
+          description: The file could not be written.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutEntireConnectionError"
+        "502":
+          description: Entire could not be reached, or did not list the repos. Nothing was stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutEntireConnectionError"
+        "503":
+          description: Entire settings are not available on this server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PutEntireConnectionError"
+  /api/entire/connections/test:
+    post:
+      operationId: testEntireConnection
+      description: Logs in with the secret and lists the repos the service account reaches. Stores nothing. Operator session only.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntireConnectionTestRequest"
+      responses:
+        "200":
+          description: The login worked.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntireConnectionTest"
+        "400":
+          description: Malformed body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestEntireConnectionError"
+        "401":
+          description: Missing or invalid credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestEntireConnectionError"
+        "403":
+          description: Caller is not an operator session (a bearer token cannot manage Entire hosts).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestEntireConnectionError"
+        "422":
+          description: Validation failed, or Entire refused the login (`login_refused`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestEntireConnectionError"
+        "502":
+          description: Entire could not be reached, or did not list the repos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestEntireConnectionError"
+        "503":
+          description: Entire settings are not available on this server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestEntireConnectionError"
+  /api/entire/connections/{host}:
+    parameters:
+      - name: host
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: deleteEntireConnection
+      description: Removes the host from `forges.json`, its stored short-lived token and, with the last Entire host, the line in the global git config. A restart applies it. Operator session only.
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The entry is gone; `cleanup` says how the rest went.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntireConnectionRemoved"
+        "401":
+          description: Missing or invalid credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteEntireConnectionError"
+        "403":
+          description: Caller is not an operator session (a bearer token cannot manage Entire hosts).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteEntireConnectionError"
+        "404":
+          description: No such Entire host.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteEntireConnectionError"
+        "409":
+          description: "`forges.json` exists but is not a readable JSON object. It is left untouched."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteEntireConnectionError"
+        "500":
+          description: The file could not be written.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteEntireConnectionError"
+        "503":
+          description: Entire settings are not available on this server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteEntireConnectionError"
+  /api/entire/git-include:
+    post:
+      operationId: addEntireGitInclude
+      description: Adds `include.path` for the generated Entire git config to the global git config, unless it is there. Operator session only.
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The line is there.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntireConnectionsStatus"
+        "401":
+          description: Missing or invalid credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddEntireGitIncludeError"
+        "403":
+          description: Caller is not an operator session (a bearer token cannot manage Entire hosts).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddEntireGitIncludeError"
+        "409":
+          description: "`forges.json` exists but is not a readable JSON object. It is left untouched."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddEntireGitIncludeError"
+        "500":
+          description: The global git config could not be changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddEntireGitIncludeError"
+        "503":
+          description: Entire settings are not available on this server.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddEntireGitIncludeError"
   /api/push/devices:
     get:
       operationId: listPushDevices

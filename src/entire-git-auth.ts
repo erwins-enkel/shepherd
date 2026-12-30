@@ -28,13 +28,20 @@ export function entireGitDir(dbPath: string): string {
   return join(dirname(resolve(dbPath)), "entire-git");
 }
 
+/** The generated git config the operator includes in their global one. */
+export function entireGitConfigPath(dir: string): string {
+  return join(dir, "gitconfig");
+}
+
+/** A host name that is safe as a directory name and in the git config. */
+function isServableHost(host: string): boolean {
+  return isEntireHost(host) && /^[A-Za-z0-9.-]+$/.test(host);
+}
+
 /** The configured Entire hosts with a usable secret. */
 function entireHosts(forges: ForgeMap): Array<{ host: string; secret: string }> {
   return Object.entries(forges).flatMap(([host, cfg]) =>
-    cfg.type === "entire" &&
-    isEntireHost(host) &&
-    /^[A-Za-z0-9.-]+$/.test(host) &&
-    parseEntireSecret(cfg.token)
+    cfg.type === "entire" && isServableHost(host) && parseEntireSecret(cfg.token)
       ? [{ host, secret: cfg.token! }]
       : [],
   );
@@ -69,14 +76,19 @@ async function writeAtomic(file: string, content: string): Promise<void> {
 }
 
 /** The `include.path` values of the operator's global git config; [] when there are none. */
-async function globalIncludes(): Promise<string[]> {
+export async function globalIncludes(git: typeof execGit = execGit): Promise<string[]> {
   try {
-    const { stdout } = await execGit(["config", "--global", "--get-all", "include.path"]);
+    const { stdout } = await git(["config", "--global", "--get-all", "include.path"]);
     return stdout.split("\n").filter(Boolean);
   } catch (err) {
     if ((err as { code?: unknown }).code === 1) return []; // git's "no such key"
     throw err;
   }
+}
+
+/** Those of `includes` that name `path`, as spelled (git allows `~/`). */
+export function includesOf(includes: readonly string[], path: string): string[] {
+  return includes.filter((p) => (p.startsWith("~/") ? join(homedir(), p.slice(2)) : p) === path);
 }
 
 export interface EntireGitAuthDeps {
@@ -89,12 +101,14 @@ export interface EntireGitAuthDeps {
 
 export class EntireGitAuth {
   readonly dir: string;
-  private readonly hosts: Array<{ host: string; source: Pick<EntireTokenSource, "token"> }>;
+  private hosts: Array<{ host: string; source: Pick<EntireTokenSource, "token"> }>;
   /** What each host's token file holds, as far as this process wrote it. */
   private readonly written = new Map<string, { token: string; expiresAt: number }>();
   private readonly failing = new Set<string>();
   /** The config and token dirs exist, so a sandbox can bind them. */
   private ready = false;
+  /** Runs file changes one at a time, so {@link forget} can't race a renewal's write. */
+  private fileWork: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private readonly deps: EntireGitAuthDeps) {
@@ -114,11 +128,7 @@ export class EntireGitAuth {
     await Promise.all(
       this.hosts.map((h) => mkdir(tokenDir(this.dir, h.host), { recursive: true, mode: 0o700 })),
     );
-    const config = entireGitConfig(
-      this.dir,
-      this.hosts.map((h) => h.host),
-    );
-    await writeAtomic(join(this.dir, "gitconfig"), config);
+    await this.writeGitConfig();
     this.ready = true;
     await this.refresh();
     this.timer = setInterval(() => void this.refresh(), REFRESH_INTERVAL_MS);
@@ -129,7 +139,34 @@ export class EntireGitAuth {
   /** What a sandboxed session of a repo on `host` needs bound; [] when there is nothing to bind. */
   sandboxPaths(host: string): string[] {
     const known = this.hosts.some((h) => h.host.toLowerCase() === host.toLowerCase());
-    return this.ready && known ? [join(this.dir, "gitconfig"), tokenDir(this.dir, host)] : [];
+    return this.ready && known ? [entireGitConfigPath(this.dir), tokenDir(this.dir, host)] : [];
+  }
+
+  /** Stop serving `host` for good: no more renewals, its token file gone, its block out of the git
+   *  config. A renewal already under way can't bring the token back. */
+  async forget(host: string): Promise<void> {
+    if (!isServableHost(host)) return; // never had a token
+    const same = (h: string) => h.toLowerCase() === host.toLowerCase();
+    this.hosts = this.hosts.filter((h) => !same(h.host));
+    await this.exclusive(async () => {
+      for (const h of this.written.keys()) if (same(h)) this.written.delete(h);
+      if (this.hosts.length === 0) await rm(this.dir, { recursive: true, force: true });
+      else {
+        await rm(tokenDir(this.dir, host), { recursive: true, force: true });
+        await this.writeGitConfig();
+      }
+    });
+  }
+
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.fileWork.then(work);
+    this.fileWork = run.catch(() => {}); // best-effort: the caller gets the failure through `run`
+    return run;
+  }
+
+  private writeGitConfig(): Promise<void> {
+    const hosts = this.hosts.map((h) => h.host);
+    return writeAtomic(entireGitConfigPath(this.dir), entireGitConfig(this.dir, hosts));
   }
 
   stop(): void {
@@ -146,8 +183,11 @@ export class EntireGitAuth {
     const file = tokenFile(this.dir, host);
     try {
       const next = await source.token(MIN_VALIDITY_MS);
-      if (next.token !== this.written.get(host)?.token) await writeAtomic(file, next.token);
-      this.written.set(host, next);
+      await this.exclusive(async () => {
+        if (!this.hosts.some((h) => h.host === host)) return; // forgotten meanwhile
+        if (next.token !== this.written.get(host)?.token) await writeAtomic(file, next.token);
+        this.written.set(host, next);
+      });
       this.failing.delete(host);
     } catch (err) {
       if (!this.failing.has(host))
@@ -167,16 +207,15 @@ export class EntireGitAuth {
   }
 
   private async warnUnlessIncluded(): Promise<void> {
-    const wanted = join(this.dir, "gitconfig");
+    const wanted = entireGitConfigPath(this.dir);
     let includes: string[];
     try {
-      includes = await (this.deps.readIncludes ?? globalIncludes)();
+      includes = await (this.deps.readIncludes ?? (() => globalIncludes()))();
     } catch (err) {
       console.warn("[entire] could not read the global git config:", err);
       return;
     }
-    const expanded = includes.map((p) => (p.startsWith("~/") ? join(homedir(), p.slice(2)) : p));
-    if (!expanded.includes(wanted))
+    if (includesOf(includes, wanted).length === 0)
       console.warn(
         `[entire] git can't sign in to Entire yet. Run: git config --global --add include.path "${wanted}"`,
       );

@@ -287,6 +287,7 @@ import {
   resolveMembraneGhBin,
 } from "./membrane-state";
 import { CredentialMirror } from "./credential-mirror";
+import { EntireConnection } from "./entire-connection";
 import { EntireGitAuth, entireGitDir } from "./entire-git-auth";
 import { EntireForge } from "./forge/entire";
 import { GitignoreAdopter } from "./gitignore-adopt";
@@ -1173,6 +1174,13 @@ const entireGitAuth = new EntireGitAuth({
 void entireGitAuth
   .start()
   .catch((err: unknown) => console.warn("[entire] git credentials unavailable:", err));
+// #4763: Settings → Workspace → Entire. Edits forges.json; `config.forges` stays as loaded.
+const entireConnection = new EntireConnection({
+  forgesPath: config.forgesPath,
+  running: config.forges,
+  gitDir: entireGitAuth.dir,
+  forget: (host) => entireGitAuth.forget(host),
+});
 
 // #4119: opt-in gh permission grants. The refresher mints each live membrane's App token widened
 // by that session's grants; the grant service shares the same token source (minter + caches).
@@ -4672,6 +4680,7 @@ const diagnostics = new DiagnosticsService({
     store.setSetting(DIAGNOSTICS_ACCEPTED_SETTING, JSON.stringify(accepted)),
   readComposeOrphans: () => composeCleanup.countOrphans(),
   readPostgres: () => postgres.status(),
+  readEntireHosts: () => entireConnection.expiries(),
   // Live snapshot-cell health for `preview_probes` — the SHARED reaper, so the
   // Diagnose row reflects the same cell the sweeps read (a fresh ProcessReaper
   // would carry an always-cold cell). Pure read, no spawn.
@@ -5078,6 +5087,7 @@ const appDeps: AppDeps = {
   // #2369: the server decides whether the lens shows the block (see judgeSpendForLens).
   judgeSpend,
   judgeSettings,
+  entireConnection,
   refreshUsage,
   codexReset,
   codexCapacity: codexReady,

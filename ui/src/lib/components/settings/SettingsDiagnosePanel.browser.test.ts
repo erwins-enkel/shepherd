@@ -33,3 +33,23 @@ describe("SettingsDiagnosePanel — Ask the assistant (#1446)", () => {
     expect(page.getByRole("button", { name: m.operator_assistant_ask() }).query()).toBeNull();
   });
 });
+
+describe("SettingsDiagnosePanel — later snapshots (#4763)", () => {
+  it("shows a row pushed while the panel is open", async () => {
+    const view = await render(SettingsDiagnosePanel, { initialDiagnostics: [herdrDown] });
+    await view.rerender({
+      initialDiagnostics: [
+        herdrDown,
+        {
+          id: "entire_secret",
+          state: "warning",
+          hintKey: "diagnostics_hint_entire_secret_soon",
+          hintParams: { host: "a.entire.io", days: "9" },
+        },
+      ],
+    });
+    await expect
+      .element(page.getByText(m.diagnostics_label_entire_secret(), { exact: true }))
+      .toBeVisible();
+  });
+});

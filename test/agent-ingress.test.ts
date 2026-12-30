@@ -148,6 +148,10 @@ test("isAgentIngressRoute: DENIES everything else (containment property)", () =>
   // Missing session id.
   expect(isAgentIngressRoute("POST", parts(`/api/sessions`))).toBe(false);
   expect(isAgentIngressRoute("PUT", parts(`/api/sessions//queue`))).toBe(false);
+  // Entire hosts (#4763): storing a credential or changing the global git config is the operator's.
+  expect(isAgentIngressRoute("GET", parts(`/api/entire/connections`))).toBe(false);
+  expect(isAgentIngressRoute("PUT", parts(`/api/entire/connections`))).toBe(false);
+  expect(isAgentIngressRoute("POST", parts(`/api/entire/git-include`))).toBe(false);
   // Roots + non-/api/sessions paths.
   expect(isAgentIngressRoute("GET", parts(`/`))).toBe(false);
   expect(isAgentIngressRoute("GET", parts(`/api/sessions`))).toBe(false);

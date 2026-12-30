@@ -276,6 +276,7 @@ const settingsGetRoutes: Record<string, GetHandler> = {
   "/api/push/devices": () => json(demoState.pushDevices()),
   // Settings → Decision model (#3071) reads it on mount and dereferences `env` / `defaults`.
   "/api/judge/connection": () => json(demoState.judgeConnection()),
+  "/api/entire/connections": () => json(demoState.entireStatus()),
 };
 
 // ── repo-scoped lenses (#2295) ───────────────────────────────────────────────
@@ -740,6 +741,16 @@ function handleJudgeConnectionMutation(
   return json(demoState.judgeConnection());
 }
 
+/** Settings → Workspace → Entire writes (#4763). The demo reaches no Entire host and changes no git
+ *  config, and says so; the generic success stub would be adopted as a status. */
+function handleEntireMutation(method: string, path: string): Response | null {
+  if (method === "GET" || !path.startsWith("/api/entire/")) return null;
+  if (path === "/api/entire/git-include") return json({ error: "git_config_failed" }, 500);
+  return method === "DELETE"
+    ? json({ error: "not_found" }, 404)
+    : json({ error: "unreachable" }, 502);
+}
+
 // ── repo mutations (#2295) ───────────────────────────────────────────────────
 /** The two mutations that reach a surface this change made live.
  *
@@ -827,6 +838,7 @@ function handleMutation(method: string, path: string, url: URL, body: unknown): 
     handleSettingsMutation(method, path, body) ??
     handleSettingsSourceMutation(method, path, body) ??
     handleJudgeConnectionMutation(method, path, body) ??
+    handleEntireMutation(method, path) ??
     handleRepoMutation(method, path, body) ??
     handleRepoBootstrapMutation(method, path) ??
     handleSessionMutation(method, path, url, body) ??

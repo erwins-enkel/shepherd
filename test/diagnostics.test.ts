@@ -8,6 +8,7 @@ import {
   classifyPreviewProbes,
   classifySandboxEgress,
   classifyPostgres,
+  classifyEntireSecret,
   classifyTmpInodes,
   defaultReadHerdrFleet,
   resolveChromiumBinary,
@@ -34,6 +35,7 @@ import {
   parsePsiAvg10,
   parseSystemctlShow,
 } from "../src/host-parse";
+import type { EntireExpiry } from "../src/entire-connection";
 import type { HerdrAgent } from "../src/herdr";
 import type { MiseClaudeState } from "../src/mise-claude";
 import {
@@ -822,6 +824,58 @@ describe("DiagnosticsService probes", () => {
     expect(c.state).toBe("ok");
     expect(c.hintKey).toBe("diagnostics_hint_tailscale_ok");
     assertPure(c);
+  });
+});
+
+describe("entire_secret (#4763)", () => {
+  const h = (expiry: EntireExpiry, daysLeft: number | null, host = "a.entire.io") => ({
+    host,
+    secretValid: true,
+    expiry,
+    daysLeft,
+  });
+  const row = async (readEntireHosts?: DiagnosticsDeps["readEntireHosts"]) => {
+    const snap = await new DiagnosticsService({ ...healthyDeps(), readEntireHosts }).check(1);
+    return snap.checks.find((c) => c.id === "entire_secret");
+  };
+
+  it("is omitted without an Entire host, and never a false ok when the file is unreadable", async () => {
+    expect(await row()).toBeUndefined();
+    expect(await row(async () => [])).toBeUndefined();
+    const unreadable = await row(async () => {
+      throw new Error("unreadable");
+    });
+    expect(unreadable).toMatchObject({
+      state: "optional",
+      hintKey: "diagnostics_hint_entire_secret_uninspectable",
+    });
+  });
+
+  it("grades by expiry and names the most urgent host", async () => {
+    expect(await row(async () => [h("ok", 15)])).toMatchObject({ state: "ok" });
+    expect(await row(async () => [h("soon", 14)])).toMatchObject({
+      state: "warning",
+      hintParams: { host: "a.entire.io", days: "14" },
+    });
+    expect(await row(async () => [h("ok", 80), h("unknown", null, "b.entire.io")])).toMatchObject({
+      state: "optional",
+      hintParams: { host: "b.entire.io" },
+    });
+    const mixed = [h("soon", 9), h("soon", 2, "b.entire.io"), h("expired", 0, "c.entire.io")];
+    expect(await row(async () => mixed)).toMatchObject({
+      state: "error",
+      hintParams: { host: "c.entire.io" },
+    });
+    expect(classifyEntireSecret(mixed.slice(0, 2))?.hintParams?.host).toBe("b.entire.io");
+  });
+
+  it("reports a malformed secret as an error, whatever its date says", async () => {
+    const broken = { ...h("ok", 80, "b.entire.io"), secretValid: false };
+    expect(await row(async () => [h("expired", 0), broken])).toMatchObject({
+      state: "error",
+      hintKey: "diagnostics_hint_entire_secret_malformed",
+      hintParams: { host: "b.entire.io" },
+    });
   });
 });
 

@@ -546,6 +546,7 @@ import type { HerdrUpdateService } from "./herdr-update";
 import type { CodexUpdateService } from "./codex-update";
 import type { PluginUpdateService } from "./plugin-update";
 import type { RestartService } from "./restart";
+import type { EntireConnection, EntireError, EntireErrorCode } from "./entire-connection";
 import { DiagnosticsAcceptError, type DiagnosticsService } from "./diagnostics";
 import type { VerifyKeyResult } from "./verify-key";
 import type { StarPromptStatus } from "./star-prompt";
@@ -1013,6 +1014,11 @@ export interface AppDeps {
   /** The decision model's connection behind Settings → Decision model (#3071); absent in tests
    *  that skip it. */
   judgeSettings?: Pick<JudgeSettings, "hasKey" | "status" | "save" | "verify" | "remove">;
+  /** The Entire hosts behind Settings → Workspace (#4763); absent in tests that skip it. */
+  entireConnection?: Pick<
+    EntireConnection,
+    "status" | "test" | "save" | "disconnect" | "addGitInclude"
+  >;
   /** Incremental per-session rollup; absent in tests → breakdown falls back to re-parsing JSONL. */
   usageRollup?: SessionUsageRollup;
   /** Range-filtered Codex raw tokens by model; absent in tests → empty Codex model block. */
@@ -6512,6 +6518,95 @@ async function handleJudgeConnection({ req, parts, deps }: Ctx): Promise<Respons
   if (req.method === "PUT") return putJudgeConnection(req, deps, settings);
   await settings.remove();
   return json(judgeConnectionView(deps, settings));
+}
+
+// ── Entire hosts: Settings → Workspace → Entire (#4763) ──────────────────────
+// Like the decision model, every route requires an INTERACTIVE operator session: an agent or a
+// bearer token must not store a credential or change the global git config. No response carries
+// the secret.
+
+type EntireSettings = NonNullable<AppDeps["entireConnection"]>;
+
+const ENTIRE_ERROR_STATUS: Record<EntireErrorCode, number> = {
+  host_invalid: 422,
+  secret_invalid: 422,
+  validity_invalid: 422,
+  login_refused: 422,
+  unreachable: 502,
+  repos_failed: 502,
+  forges_unreadable: 409,
+  write_failed: 500,
+  git_config_failed: 500,
+  not_found: 404,
+};
+
+const entireReply = (r: object | EntireError): Response =>
+  json(r, "error" in r ? ENTIRE_ERROR_STATUS[r.error] : 200);
+
+/** The expiry row follows a change at once instead of at the next 6 h run. Not awaited: the save
+ *  is done, and the probes take seconds. */
+function recheckDiagnostics(deps: AppDeps): void {
+  void deps.diagnostics
+    ?.check(Date.now())
+    .then((snapshot) => deps.events.emit("diagnostics:status", snapshot))
+    .catch((err: unknown) => console.warn("[diagnostics] re-check failed:", err));
+}
+
+/** `{host, secret}`, plus `validDays` for a save; or the 400 naming the first wrong field. */
+async function entireInput(
+  req: Request,
+  withDays: boolean,
+): Promise<{ host: string; secret: string; validDays: number } | Response> {
+  const body = await readJsonObject(req);
+  if (body instanceof Response) return body;
+  const { host, secret, validDays } = body;
+  if (typeof host !== "string") return json({ error: "host must be a string" }, 400);
+  if (typeof secret !== "string") return json({ error: "secret must be a string" }, 400);
+  if (withDays && typeof validDays !== "number")
+    return json({ error: "validDays must be a number" }, 400);
+  return { host, secret, validDays: validDays as number };
+}
+
+async function testEntire({ req }: Ctx, settings: EntireSettings): Promise<Response> {
+  const input = await entireInput(req, false);
+  return input instanceof Response ? input : entireReply(await settings.test(input));
+}
+
+async function saveEntire({ req, deps }: Ctx, settings: EntireSettings): Promise<Response> {
+  const input = await entireInput(req, true);
+  if (input instanceof Response) return input;
+  const result = await settings.save(input);
+  if (!("error" in result)) recheckDiagnostics(deps);
+  return entireReply(result);
+}
+
+async function disconnectEntire({ parts, deps }: Ctx, settings: EntireSettings): Promise<Response> {
+  const result = await settings.disconnect(parts[3]!);
+  if (!("error" in result)) recheckDiagnostics(deps);
+  return entireReply(result);
+}
+
+/** `METHOD path-below-/api/entire` → handler; `{host}` stands for one path segment. */
+const ENTIRE_ROUTES: Record<string, (ctx: Ctx, settings: EntireSettings) => Promise<Response>> = {
+  "GET connections": async (_ctx, settings) => entireReply(await settings.status()),
+  "PUT connections": saveEntire,
+  "POST connections/test": testEntire,
+  "DELETE connections/{host}": disconnectEntire,
+  "POST git-include": async (_ctx, settings) => entireReply(await settings.addGitInclude()),
+};
+
+async function handleEntireConnection(ctx: Ctx): Promise<Response | null> {
+  const { req, parts, deps } = ctx;
+  if (parts[0] !== "api" || parts[1] !== "entire") return null;
+  const rest = parts.slice(2);
+  if (req.method === "DELETE" && rest.length === 2) rest[1] = "{host}";
+  // An unmatched method falls through so it 404s at the tail instead of revealing the route.
+  const route = ENTIRE_ROUTES[`${req.method} ${rest.join("/")}`];
+  if (!route) return null;
+  const sessErr = requireOperatorSession(req);
+  if (sessErr) return sessErr;
+  if (!deps.entireConnection) return json({ error: "Entire settings are not available" }, 503);
+  return route(ctx, deps.entireConnection);
 }
 
 // Table-driven so adding a push route doesn't grow handlePush's branch count.
@@ -18269,6 +18364,7 @@ const ROUTE_HANDLERS = [
   handleDocAgentRuns,
   handlePushAdmin,
   handleJudgeConnection,
+  handleEntireConnection,
   handlePush,
   handleSessionHooks,
   handleAssistantViewHook,

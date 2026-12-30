@@ -227,6 +227,7 @@ const INVENTORY: readonly Entry[] = [
   get("/api/push/apns/config"),
   get("/api/push/devices"),
   get("/api/judge/connection"),
+  get("/api/entire/connections"),
 
   // repo-scoped lenses (#2295)
   get("/api/prs", `/api/prs?repo=${r}`),
@@ -305,6 +306,18 @@ const INVENTORY: readonly Entry[] = [
   { method: "PUT", path: "/api/judge/connection", body: { key: "jev_demo_0123456789" } },
   { method: "PUT", path: "/api/settings-source", body: { instanceId: null } },
   post("/api/judge/connection/verify"),
+  {
+    method: "PUT",
+    path: "/api/entire/connections",
+    body: { host: "x.entire.io", secret: "ent_svc_demo", validDays: 90 },
+  },
+  post("/api/entire/connections/test"),
+  post("/api/entire/git-include"),
+  {
+    method: "DELETE",
+    path: "/api/entire/connections/:p",
+    url: "/api/entire/connections/x.entire.io",
+  },
   {
     method: "PUT",
     path: "/api/repo-bootstrap",

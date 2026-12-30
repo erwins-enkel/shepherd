@@ -57,6 +57,7 @@ import type { SandboxBackend } from "./sandbox";
 import { AGENT_SLICE, agentScopeEnabled } from "./agent-scope";
 import { execFileAsync } from "./instrument";
 import { sleep } from "./async";
+import type { EntireExpiry, EntireHostStatus } from "./entire-connection";
 import type { PostgresStatus } from "./postgres";
 
 /** Reused from herdr-update.ts's parsing discipline — a (major.minor.patch)
@@ -192,6 +193,9 @@ export interface DiagnosticsDeps {
   /** On-demand Postgres status (#4232) for the conditional `postgres` row; absent ⇒ no row.
    *  Wired to `PostgresService.status` in index.ts; never starts Docker in unit tests. */
   readPostgres?: () => Promise<PostgresStatus>;
+  /** The configured Entire hosts with their secret's expiry (#4763) for the conditional
+   *  `entire_secret` row; absent or no host ⇒ no row. Rejects when `forges.json` can't be read. */
+  readEntireHosts?: () => Promise<EntireSecretFacts[]>;
   /** Read temp-filesystem inode facts for the `tmp_inodes` check (#1862). Default statfs's
    *  `tmpdir()` and pairs the result with the live bands; injected in tests so band boundaries are
    *  asserted without touching a real filesystem. Reject ⇒ the probe falls back to
@@ -1071,6 +1075,47 @@ export function classifyPostgres(s: PostgresStatus): DiagnosticCheck | null {
   return row("ok", s.image ? "stopped" : "image");
 }
 
+/** What the `entire_secret` row classifies, per configured Entire host. */
+type EntireSecretFacts = Pick<EntireHostStatus, "host" | "secretValid" | "expiry" | "daysLeft">;
+/** `malformed`: the stored secret doesn't parse, so no login works whatever its date says. */
+type EntireSecretVerdict = EntireExpiry | "malformed";
+/** Most urgent first; an unknown date outranks a good one, so it isn't hidden by another host. */
+const ENTIRE_SECRET_ORDER: EntireSecretVerdict[] = [
+  "malformed",
+  "expired",
+  "soon",
+  "unknown",
+  "ok",
+];
+const ENTIRE_SECRET_STATE: Record<EntireSecretVerdict, DiagnosticState> = {
+  malformed: "error",
+  expired: "error",
+  soon: "warning",
+  unknown: "optional",
+  ok: "ok",
+};
+
+/** entire_secret (#4763): the Entire host whose secret needs attention first, or null (row
+ *  omitted) without one. Entire can't be asked, so this rests on the secret's form and the date
+ *  entered in Settings. */
+export function classifyEntireSecret(hosts: EntireSecretFacts[]): DiagnosticCheck | null {
+  const verdict = (h: EntireSecretFacts) => (h.secretValid ? h.expiry : "malformed");
+  const rank = (h: EntireSecretFacts) => ENTIRE_SECRET_ORDER.indexOf(verdict(h));
+  const [first] = [...hosts].sort(
+    (a, b) => rank(a) - rank(b) || (a.daysLeft ?? 0) - (b.daysLeft ?? 0),
+  );
+  if (!first) return null;
+  return {
+    id: "entire_secret",
+    state: ENTIRE_SECRET_STATE[verdict(first)],
+    hintKey: `diagnostics_hint_entire_secret_${verdict(first)}`,
+    hintParams: {
+      host: first.host,
+      ...(first.daysLeft === null ? {} : { days: String(first.daysLeft) }),
+    },
+  };
+}
+
 // ── sandbox_egress check (#3459) ─────────────────────────────────────────────
 
 /** What the `sandbox_egress` row classifies. `egress` is null when `sandboxBackend` is null — no
@@ -1368,6 +1413,7 @@ export class DiagnosticsService {
   private readHerdrFleet: () => Promise<HerdrFleetFacts>;
   private readComposeOrphans: () => Promise<number | null>;
   private readPostgres: (() => Promise<PostgresStatus>) | undefined;
+  private readEntireHosts: DiagnosticsDeps["readEntireHosts"];
   private readTmpInodes: () => Promise<TmpInodeFacts>;
   private readMembraneLaunch: () => Promise<MembraneLaunchFacts>;
   private readSandboxEgress: () => Promise<SandboxEgressFacts>;
@@ -1443,6 +1489,7 @@ export class DiagnosticsService {
     this.readHerdrFleet = reads.readHerdrFleet;
     this.readComposeOrphans = reads.readComposeOrphans;
     this.readPostgres = deps.readPostgres;
+    this.readEntireHosts = deps.readEntireHosts;
     this.readMembraneLaunch = reads.readMembraneLaunch;
     this.readSandboxEgress = reads.readSandboxEgress;
     this.applyHostLimits = deps.applyHostLimits ?? defaultApplyHostLimits;
@@ -1831,6 +1878,13 @@ export class DiagnosticsService {
     return check ? [check] : [];
   };
 
+  /** entire_secret (#4763): conditional row, omitted without an Entire host or unwired. */
+  private entireSecretProbe = async (): Promise<DiagnosticCheck[]> => {
+    if (!this.readEntireHosts) return [];
+    const check = classifyEntireSecret(await this.readEntireHosts());
+    return check ? [check] : [];
+  };
+
   /** preview_probes (#1912): does process/port detection work on this host?
    *  Classifies from BOTH the standalone backend probe AND the live snapshot-cell
    *  health (`probeHealth` is a pure read, so this adds no sync spawn). A probe
@@ -1977,7 +2031,7 @@ export class DiagnosticsService {
   /** Force a fresh run of all probes; sets the TTL cache. A probe that throws /
    *  times out resolves to its defined non-OK fallback — the batch never rejects. */
   async check(now: number): Promise<DiagnosticsSnapshot> {
-    const [checks, agentCliChecks, membraneChecks, egressChecks, postgresChecks] =
+    const [checks, agentCliChecks, membraneChecks, egressChecks, postgresChecks, entireChecks] =
       await Promise.all([
         Promise.all(this.probes().map(({ run, onTimeout }) => run().catch(() => onTimeout))),
         this.agentCliProbes().catch((): DiagnosticCheck[] => [
@@ -2009,9 +2063,16 @@ export class DiagnosticsService {
         this.postgresProbe().catch((): DiagnosticCheck[] => [
           { id: "postgres", state: "optional", hintKey: "diagnostics_hint_postgres_uninspectable" },
         ]),
+        this.entireSecretProbe().catch((): DiagnosticCheck[] => [
+          {
+            id: "entire_secret",
+            state: "optional",
+            hintKey: "diagnostics_hint_entire_secret_uninspectable",
+          },
+        ]),
       ]);
     checks.splice(4, 0, ...agentCliChecks, ...membraneChecks, ...egressChecks);
-    checks.push(...postgresChecks);
+    checks.push(...postgresChecks, ...entireChecks);
     // Annotate each non-ok, auto-fixable check with its verbatim Fix command. Only
     // attach the key when a command exists (guidance-only / ok stay absent), so
     // payload-purity expectations hold.

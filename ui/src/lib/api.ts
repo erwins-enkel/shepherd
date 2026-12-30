@@ -161,6 +161,10 @@ import type {
   ApnsConfigError,
   ApnsField,
   ApnsStatus,
+  EntireDisconnected,
+  EntireError,
+  EntireStatus,
+  EntireTestResult,
   JudgeConnectionError,
   JudgeConnectionStatus,
   PushDevice,
@@ -1338,6 +1342,47 @@ export async function verifyJudgeConnection(): Promise<JudgeConnectionStatus> {
   if (!r.ok) throw await failed(r, "check decision-model key");
   return r.json();
 }
+
+// ── Entire hosts (#4763) ───────────────────────────────────────────────────
+// Settings → Workspace. Session cookie only. A refusal the operator can act on comes back as a
+// value with its `error` code; anything else throws.
+
+async function entireRequest<T>(
+  method: string,
+  path: string,
+  body?: object,
+): Promise<T | EntireError> {
+  const r = await fetch(path, {
+    method,
+    ...(body ? { headers: JSON_HEADERS, body: JSON.stringify(body) } : {}),
+  });
+  if (r.ok) return r.json();
+  if ([404, 409, 422, 500, 502].includes(r.status)) {
+    const refusal = (await r.json().catch(() => null)) as EntireError | null;
+    if (refusal?.error && /^[a-z_]+$/.test(refusal.error)) return refusal;
+  }
+  throw apiError(r.status, null, `entire settings failed: ${r.status}`);
+}
+
+export const getEntireStatus = () => entireRequest<EntireStatus>("GET", "/api/entire/connections");
+
+/** Log in with the secret and list the repos it reaches. Stores nothing. */
+export const testEntireConnection = (body: { host: string; secret: string }) =>
+  entireRequest<EntireTestResult>("POST", "/api/entire/connections/test", body);
+
+/** Test the secret again on the server, then store it. `validDays`: the lifetime it was made with. */
+export const putEntireConnection = (body: { host: string; secret: string; validDays: number }) =>
+  entireRequest<EntireStatus>("PUT", "/api/entire/connections", body);
+
+export const deleteEntireConnection = (host: string) =>
+  entireRequest<EntireDisconnected>(
+    "DELETE",
+    `/api/entire/connections/${encodeURIComponent(host)}`,
+  );
+
+/** Add the include line to the operator's global git config; does nothing when it is there. */
+export const addEntireGitInclude = () =>
+  entireRequest<EntireStatus>("POST", "/api/entire/git-include");
 
 export async function listPushDevices(): Promise<{ devices: PushDevice[] }> {
   const r = await fetch("/api/push/devices");

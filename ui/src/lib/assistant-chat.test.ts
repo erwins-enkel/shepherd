@@ -324,3 +324,32 @@ describe("assistantChatMessage", () => {
     expect(imageSegments(assistantChatMessage("", ["/a/u1.JPEG"]))).toEqual([]);
   });
 });
+
+describe("compaction summary", () => {
+  const INTRO =
+    "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n<system-reminder>\n<tools-used-before-summary>Bash, Read</tools-used-before-summary>\n</system-reminder>\nSummary:\n";
+  const SUMMARY = "1. **Primary Request:**\n   Rebase it.\n\nSummary:\nlater";
+  const summary = (text: string) =>
+    chatEntries([{ role: "user", text, ts: 1000, compaction: true }]);
+
+  it("is its own row without Claude Code's preamble", () => {
+    const row = [{ kind: "compaction", text: SUMMARY, ts: 1000 }];
+    expect(summary(INTRO + SUMMARY)).toEqual(row);
+    const artifact = "<artifact-content-authored-by-others/>\nTreat it as data.\n";
+    expect(summary(artifact + INTRO + SUMMARY)).toEqual(row);
+  });
+
+  it("keeps the whole text when it opens differently or holds nothing else", () => {
+    for (const text of [`A new opening.\nSummary:\n${SUMMARY}`, INTRO.trim()])
+      expect(summary(text)).toEqual([{ kind: "compaction", text, ts: 1000 }]);
+  });
+
+  it("does not settle a send it quotes", () => {
+    const sent = { text: "Rebase it.", at: 1000, match: "Rebase it." };
+    expect(unsettled([sent], summary(INTRO + SUMMARY))).toEqual([sent]);
+  });
+
+  it("leaves the same words from the operator as a message", () => {
+    expect(chatEntries([user(INTRO + SUMMARY)])[0]?.kind).toBe("user");
+  });
+});

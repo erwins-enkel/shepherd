@@ -4673,6 +4673,9 @@ components:
         initial:
           type: boolean
           description: True on the transcript's first message when it is the operator's (the session's initial prompt) and the read window reached the file's start. Absent otherwise.
+        compaction:
+          type: boolean
+          description: True on the summary Claude Code logs as a user message when it compacts the conversation; nobody typed it. Absent otherwise.
     SessionMessages:
       type: object
       additionalProperties: true

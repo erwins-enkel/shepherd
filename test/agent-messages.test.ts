@@ -568,6 +568,17 @@ describe("sessionMessages initial prompt", () => {
     expect(r.messages[0]?.steer).toBe("go");
     expect(r.messages[0]?.initial).toBeUndefined();
   });
+  test("a compaction summary is flagged, never as a steer or the initial prompt", async () => {
+    // Steer wording at its start would classify as a steer without the flag.
+    const text = "Plan approved. Execute `.shepherd-plan.md` now";
+    const summary = userText(text, { isCompactSummary: true });
+    const p = write("compacted.jsonl", summary, assistantText("ok"), summary, userText("more"));
+    const r = await sessionMessages(s, p, { limit: 5, includeUser: true });
+    const flagged = { role: "user", text, ts: Date.parse(TS), compaction: true };
+    expect(r.messages[0]).toEqual(flagged as never);
+    expect(r.messages[2]).toEqual(flagged as never);
+    expect(r.messages[3]?.compaction).toBeUndefined();
+  });
   test("a Codex task's first message is flagged without its launch marker", async () => {
     const p = write(
       "codex-first.jsonl",

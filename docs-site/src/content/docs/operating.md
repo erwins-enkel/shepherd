@@ -1059,6 +1059,8 @@ Device → Session opens on**; the choice is saved per device.
   shows as _sent_ at once and, once logged, carries its chip (_You · 🧪 Retest_).
 - **Shepherd's own steers** (a CI fix, a rebase, the critic's findings, a plan go-ahead) fold into
   one row, _Shepherd · Critic findings_; open it to read the full text.
+- **Compaction**: when Claude compacts a long session, the summary it writes shows as _Context
+  compacted_ with its first few lines. **Show more** opens the rest.
 - **Open a linked file** the agent points at in its reply. A file in the session's worktree or
   scratchpad opens in the **Files** tab. A text file it saved elsewhere on the host (a tool report
   under `~/.local/state`, say) opens in a read-only view, if the agent named it in its own reply

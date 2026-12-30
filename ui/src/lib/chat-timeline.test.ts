@@ -180,6 +180,14 @@ describe("ledger", () => {
     expect(marks.map((m) => m.turn)).toEqual([false, false, false, false, true, true]);
   });
 
+  it("opens a turn at a compaction, with its time", () => {
+    const marks = ledger([
+      { kind: "assistant", ts: at(8, 9) },
+      { kind: "compaction", ts: at(8, 9) },
+    ]);
+    expect(marks[1]).toEqual({ time: clock(at(8, 9)), turn: true });
+  });
+
   it("re-shows the time at a turn and leaves unstamped rows blank", () => {
     const marks = ledger([
       { kind: "assistant", ts: at(8, 13) },

@@ -68,6 +68,7 @@
   import BlockAnswer from "./BlockAnswer.svelte";
   import ChatCommandMenu from "./ChatCommandMenu.svelte";
   import ToolRun from "./ToolRun.svelte";
+  import CompactionRow from "./CompactionRow.svelte";
   import NoteRow from "./NoteRow.svelte";
   import QuickReplies from "./QuickReplies.svelte";
   import ActivityFuse from "../ActivityFuse.svelte";
@@ -908,8 +909,8 @@
         <p class="ac-empty">{copy.empty()}</p>
       {/if}
       {#each rows as e, i (e.key)}
-        <!-- The operator and Shepherd are set apart from the agent's column, their time by their name. -->
-        {const aside = $derived(e.kind === "user" || e.kind === "steer")}
+        <!-- The operator, Shepherd and a compaction are set apart from the agent's column, their time by their name. -->
+        {const aside = $derived(e.kind === "user" || e.kind === "steer" || e.kind === "compaction")}
         {#each slots.before[i] as p, j (p.at)}
           {@render sent(p, i + j > 0)}
         {/each}
@@ -960,6 +961,17 @@
                 {/if}
               </div>
             </div>
+          {:else if e.kind === "compaction"}
+            <CompactionRow time={marks[i].time} onopen={() => (stick = false)}>
+              <MarkdownBody
+                source={e.text}
+                sessionDesigs={herdDesigs}
+                onSessionLink={onnavigate}
+                copyCode
+                {resolveLocalPath}
+                onOpenFile={onopenfile}
+              />
+            </CompactionRow>
           {:else if e.kind === "answered-question"}
             <div class="ac-msg ac-recorded-answer">
               <strong>{e.question}</strong>

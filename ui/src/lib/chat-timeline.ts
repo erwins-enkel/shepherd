@@ -72,17 +72,19 @@ export function waitingSlots<T extends Pick<PendingSend, "after">>(
 }
 
 /** A row's place in the Chat's ledger: the gutter time it shows (null: same minute as the time
- *  above, or no stamp) and whether it opens a turn (the operator's message or a Shepherd steer,
- *  never the first row). A turn always shows its time, so each one stays anchored. */
+ *  above, or no stamp) and whether it opens a turn (the operator's message, a Shepherd steer or a
+ *  compaction, never the first row). A turn always shows its time, so each one stays anchored. */
 export interface LedgerMark {
   time: string | null;
   turn: boolean;
 }
 
+const TURN_KINDS: ReadonlySet<TimelineRow["kind"]> = new Set(["user", "steer", "compaction"]);
+
 export function ledger(rows: readonly Pick<TimelineRow, "kind" | "ts">[]): LedgerMark[] {
   let shown: string | null = null;
   return rows.map((row, i) => {
-    const turn = i > 0 && (row.kind === "user" || row.kind === "steer");
+    const turn = i > 0 && TURN_KINDS.has(row.kind);
     const label = row.ts > 0 ? clock(row.ts) : null;
     const time = label && (turn || label !== shown) ? label : null;
     if (time) shown = time;

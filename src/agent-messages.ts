@@ -34,6 +34,9 @@ export interface AgentMessage {
   /** On the transcript's first message, when it is the operator's (the session's initial prompt)
    *  and the read window reached the file's start. Absent otherwise. */
   initial?: true;
+  /** On the summary Claude Code logs as a user record when it compacts the conversation: nobody
+   *  typed it, so it never carries `steer` or `initial`. Absent otherwise. */
+  compaction?: true;
 }
 
 /** Why no transcript could be read. `no-transcript`: nothing to resolve (no pinned agent session
@@ -110,6 +113,7 @@ interface ClaudeRecord {
   timestamp?: unknown;
   isMeta?: unknown;
   isSidechain?: unknown;
+  isCompactSummary?: unknown;
   toolUseResult?: { answers?: unknown };
   isApiErrorMessage?: unknown;
   message?: { id?: unknown; content?: unknown };
@@ -193,7 +197,12 @@ function scanUser(scan: ClaudeScan, rec: ClaudeRecord): void {
   if (rec.isMeta === true) return;
   const text = stripEpicNotice(userTextOf(content));
   if (!text) return;
-  scan.messages.push({ role: "user", text, ts: tsOf(rec) });
+  scan.messages.push({
+    role: "user",
+    text,
+    ts: tsOf(rec),
+    ...(rec.isCompactSummary === true && { compaction: true }),
+  });
   scan.lastAssistantId = undefined;
   scan.endsOnText = false;
 }
@@ -371,7 +380,7 @@ export async function awaitingInput(
 }
 
 function withSteer(m: AgentMessage): AgentMessage {
-  const steer = m.role === "user" ? transcriptSteer(m.text) : null;
+  const steer = m.role === "user" && !m.compaction ? transcriptSteer(m.text) : null;
   return steer ? { ...m, steer } : m;
 }
 
@@ -790,7 +799,7 @@ function visibleMessages(kept: AgentMessage[], limit: number, whole: boolean): A
   const messages = kept.slice(-limit).map(withSteer);
   // Mark the initial operator prompt when the transcript's start is still in view.
   const first = messages[0];
-  if (whole && kept.length <= limit && first?.role === "user" && !first.steer)
+  if (whole && kept.length <= limit && first?.role === "user" && !first.steer && !first.compaction)
     messages[0] = { ...first, initial: true };
   return messages;
 }

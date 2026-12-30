@@ -2720,6 +2720,8 @@ export interface AgentMessage {
   steer?: SteerKind;
   /** On the session's initial prompt (the transcript's first message, the operator's). */
   initial?: true;
+  /** On the summary Claude Code logs as a user message when it compacts the conversation. */
+  compaction?: true;
 }
 
 /** A recorded native question and its verified transcript reply. */

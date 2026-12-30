@@ -82,6 +82,7 @@ const ALLOWED_KEYS = new Set([
   "mergeTrainPrs",
   "baseCommit",
   "afterSession",
+  "queue",
   "requirements",
   "placement",
   "continuation",
@@ -934,6 +935,7 @@ function validateOptions(obj: Record<string, unknown>): Field<{
   mergeTrainPrs: number[] | undefined;
   baseCommit: string | undefined;
   afterSessionId: string | undefined;
+  queue: boolean | undefined;
   requirements: Capability[] | undefined;
   placement: Placement | undefined;
 }> {
@@ -965,6 +967,8 @@ function validateOptions(obj: Record<string, unknown>): Field<{
   if (!baseCommit.ok) return baseCommit;
   const afterSessionId = validateAfterSession(obj.afterSession);
   if (!afterSessionId.ok) return afterSessionId;
+  const queue = validateQueue(obj.queue, afterSessionId.value);
+  if (!queue.ok) return queue;
   const requirements = parseRequirements(obj.requirements);
   if (requirements && "error" in requirements) return err(requirements.error);
   const placement = parsePlacementRecord(obj.placement);
@@ -981,6 +985,7 @@ function validateOptions(obj: Record<string, unknown>): Field<{
     mergeTrainPrs: mergeTrainPrs.value,
     baseCommit: baseCommit.value,
     afterSessionId: afterSessionId.value,
+    queue: queue.value,
     requirements,
     placement,
   });
@@ -1004,6 +1009,15 @@ function validateAfterSession(value: unknown): Field<string | undefined> {
   if (typeof value !== "string" || !/^[A-Za-z0-9-]{1,64}$/.test(value))
     return err("afterSession must be a session id or designation");
   return field(value);
+}
+
+/** queue — optional: hold the task until the host has room. A predecessor is the other way to wait,
+ *  so the two exclude each other. false is the same as absent. */
+function validateQueue(value: unknown, after: string | undefined): Field<boolean | undefined> {
+  if (value === undefined || value === false) return field(undefined);
+  if (value !== true) return err("queue must be a boolean or absent");
+  if (after) return err("queue cannot be combined with afterSession");
+  return field(true);
 }
 
 /** planGateEnabled — optional per-task override; absent/null → inherit the repo default. */

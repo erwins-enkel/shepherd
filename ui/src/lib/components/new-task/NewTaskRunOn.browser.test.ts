@@ -9,6 +9,7 @@ import type {
   RemoteInstance,
   RepoConfig,
   RepoEntry,
+  Session,
 } from "#lib/types.js";
 import { machines } from "#lib/machines.svelte.js";
 import { m } from "#lib/paraglide/messages.js";
@@ -727,4 +728,74 @@ describe("host load in New Task", () => {
       expect(onsubmit.mock.calls[0]![0].target).toBeUndefined();
     },
   );
+});
+
+describe("New Task start time", () => {
+  const session = (id: string, over: Partial<Session> = {}) =>
+    ({
+      id,
+      desig: `TASK-${id}`,
+      name: `task ${id}`,
+      repoPath: repo.path,
+      status: "running",
+      createdAt: 1,
+      ...over,
+    }) as Session;
+  const field = (label: string) =>
+    document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
+  const when = () => document.querySelector<HTMLSelectElement>(".start-when label select");
+  const choose = (select: HTMLSelectElement, value: string) => {
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const open = (props = {}) => {
+    const onsubmit = vi.fn().mockResolvedValue(undefined);
+    render(NewTask, { props: { onsubmit, initialRepoPath: repo.path, ...props } });
+    return onsubmit;
+  };
+
+  it('sends nothing extra by default and `queue` for "when there\'s room"', async () => {
+    const send = open({ holdLikely: true });
+    await typePrompt("Build something");
+    await expect.poll(() => when()?.value).toBe("now");
+    choose(when()!, "room");
+    await expect
+      .poll(() => document.querySelector("button.run")?.textContent)
+      .toContain(m.newtask_submit_queue());
+    await submit();
+    await expect.poll(() => send.mock.calls[0]?.[0].queue).toBe(true);
+    expect(send.mock.calls[0]?.[0].afterSession).toBeUndefined();
+  });
+
+  it("waits for a picked task, without a machine choice", async () => {
+    vi.mocked(listRemoteInstances).mockResolvedValue({ incoming: [], instances: [machine()] });
+    const send = open({
+      sessions: [
+        session("other", { repoPath: "/repo/other", createdAt: 9 }),
+        session("mine"),
+        session("merged"),
+        session("gone", { status: "archived" }),
+      ],
+      git: { merged: { state: "merged" } },
+    });
+    await typePrompt("Build something");
+    await pickMachine("mac-1");
+    choose(when()!, "after");
+    await expect.poll(() => field(m.newtask_when_task_label())).not.toBeNull();
+    expect(runOnSelect()).toBeNull();
+    const task = field(m.newtask_when_task_label())!;
+    expect([...task.options].map((o) => o.value)).toEqual(["", "mine", "other"]);
+    expect(document.querySelector<HTMLButtonElement>("button.run")!.disabled).toBe(true);
+    choose(task, "other");
+    await submit();
+    await expect.poll(() => send.mock.calls[0]?.[0].afterSession).toBe("other");
+    expect(send.mock.calls[0]?.[0].target).toBeUndefined();
+    expect(send.mock.calls[0]?.[0].queue).toBeUndefined();
+  });
+
+  it("is not offered when editing a held task", async () => {
+    open({ editHeld: true, initialPrompt: "x" });
+    await expect.poll(() => document.querySelector("button.run")).not.toBeNull();
+    expect(when()).toBeNull();
+  });
 });

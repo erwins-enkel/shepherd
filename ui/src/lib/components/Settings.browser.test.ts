@@ -163,6 +163,8 @@ function settings(over: Partial<SettingsPayload> = {}): SettingsPayload {
     usageHoldEnabled: true,
     usageHoldPct: 90,
     usageHoldAutoRelease: true,
+    queueMaxWorking: null,
+    queueMaxWorkingDefault: 4,
     usageDowngradeEnabled: false,
     usageDowngradePct: 80,
     usageDowngradeModel: "haiku",

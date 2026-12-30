@@ -242,6 +242,20 @@ test("disabled + tasks present → releases them (below-threshold behavior)", as
   expect(deps.store.countHeldTasks()).toBe(0);
 });
 
+test("released task routed from another repo's issue claims it in that issue's repo", async () => {
+  const deps = makeDeps([
+    { id: "t1", input: { ...makeInput("routed", 42), issueRepoPath: "/tmp/home" } },
+  ]);
+  const claimed: string[] = [];
+  deps.resolveForge = (repoPath) =>
+    ({
+      addIssueLabel: async (n: number) => void claimed.push(`${repoPath}#${n}`),
+    }) as unknown as import("../src/forge/types").GitForge;
+  await releaseHeldTasks(deps, { enabled: true, holdPct: 80, autoRelease: true }, Date.now());
+  await flush();
+  expect(claimed).toEqual(["/tmp/home#42"]);
+});
+
 test("released task with linked issue → re-stamps the drain claim", async () => {
   const deps = makeDeps(
     [
@@ -532,5 +546,53 @@ test("a memory hold ignores autoRelease off but still waits for usage headroom",
   const manual = { enabled: true, holdPct: 80, autoRelease: false };
   expect((await releaseHeldTasks(makeDeps(task), manual, 0)).released).toBe(1);
   const hot = makeDeps(task, { session5h: { pct: 90, resetAt: 0 } });
+  expect((await releaseHeldTasks(hot, manual, 0)).released).toBe(0);
+});
+
+// ── queued starts (src/start-room.ts) ─────────────────────────────────────────
+
+const auto = { enabled: true, holdPct: 80, autoRelease: true };
+const queuedTask = (id: string) => ({
+  id,
+  input: { ...makeInput(id), queue: true },
+  reason: "queued" as HeldReason,
+});
+
+test("queued tasks wait without room, never blocking the tasks behind them", async () => {
+  const deps = makeDeps([queuedTask("q1"), { id: "t2", input: makeInput("plain") }]);
+  const forgot: string[] = [];
+  deps.hasRoom = () => false;
+  deps.startGate = { admitStart: async () => true, forgetStart: (key) => void forgot.push(key) };
+  expect((await releaseHeldTasks(deps, auto, 0)).released).toBe(1);
+  expect(deps.creates.map((c) => c.prompt)).toEqual(["plain"]);
+  expect(forgot).toEqual(["task:q1"]); // its place in the start queue is given up
+});
+
+test("queued tasks start in order and only as many as there is room for", async () => {
+  const deps = makeDeps([queuedTask("q1"), queuedTask("q2"), queuedTask("q3")]);
+  deps.hasRoom = () => deps.creates.length < 2;
+  expect((await releaseHeldTasks(deps, auto, 0)).released).toBe(2);
+  expect(deps.creates.map((c) => c.prompt)).toEqual(["q1", "q2"]);
+});
+
+test("a disabled usage gate doesn't flush queued tasks", async () => {
+  const deps = makeDeps([queuedTask("q1")]);
+  deps.hasRoom = () => false;
+  expect((await releaseHeldTasks(deps, { ...auto, enabled: false }, 0)).released).toBe(0);
+});
+
+test("the queue flag gates a task that was first held for usage", async () => {
+  const deps = makeDeps([{ ...queuedTask("q1"), reason: "usage" }]);
+  deps.hasRoom = () => false;
+  expect((await releaseHeldTasks(deps, auto, 0)).released).toBe(0);
+});
+
+test("queued tasks ignore autoRelease off but still wait for usage headroom", async () => {
+  const manual = { ...auto, autoRelease: false };
+  const cool = makeDeps([queuedTask("q1")]);
+  cool.hasRoom = () => true;
+  expect((await releaseHeldTasks(cool, manual, 0)).released).toBe(1);
+  const hot = makeDeps([queuedTask("q1")], { session5h: { pct: 90, resetAt: 0 } });
+  hot.hasRoom = () => true;
   expect((await releaseHeldTasks(hot, manual, 0)).released).toBe(0);
 });

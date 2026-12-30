@@ -25679,6 +25679,23 @@
         }
       }
     },
+    "native_held_reason_queued": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingereiht. Startet der Reihe nach, sobald weniger Agenten arbeiten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued. Starts in order once fewer agents are working."
+          }
+        }
+      }
+    },
     "native_held_reason_unknown": {
       "extractionState": "manual",
       "localizations": {

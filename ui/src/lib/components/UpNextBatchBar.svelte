@@ -2,7 +2,7 @@
   import { m } from "#lib/paraglide/messages.js";
 
   // Up Next's batch bar, shown while rows are ticked: it counts them, clears them, and starts
-  // them. Ticked issues start as sessions (above a few, after one confirmation — Manual starts
+  // or queues them. Ticked issues start as sessions (above a few, after one confirmation — Manual starts
   // bypass the per-repo drain cap); ticked PRs launch a merge train. With both kinds ticked it
   // shows two buttons, and each takes only its own kind of selection.
   let {
@@ -14,6 +14,7 @@
     canTrain,
     onclear,
     onstart,
+    onqueue,
     oncancelconfirm,
     ontrain,
   }: {
@@ -31,6 +32,8 @@
     onclear: () => void;
     /** Gets the click: the CLI picker anchors to the button that started it. */
     onstart: (e: MouseEvent) => void;
+    /** Queue the ticked issues: no confirmation, the queue limit bounds what starts. */
+    onqueue: (e: MouseEvent) => void;
     oncancelconfirm: () => void;
     ontrain: () => void;
   } = $props();
@@ -70,6 +73,15 @@
       </button>
     {/if}
     {#if issues > 0}
+      <button
+        type="button"
+        class="un-batch-alt"
+        title={m.upnext_queue_hint()}
+        disabled={starting}
+        onclick={onqueue}
+      >
+        {m.upnext_queue_selected({ count: issues })}
+      </button>
       <button type="button" class="un-batch-go" disabled={starting} onclick={onstart}>
         {prs > 0
           ? m.upnext_batch_start_issues({ count: issues })
@@ -139,7 +151,7 @@
   .un-batch-alt:disabled {
     opacity: 0.4;
     cursor: not-allowed;
-  } /* Mixed selection: the merge train is the secondary of the two batch actions. */
+  } /* The secondary actions: Queue, and the merge train in a mixed selection. */
   .un-batch-alt {
     min-height: 32px;
     background: transparent;

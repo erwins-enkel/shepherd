@@ -165,6 +165,7 @@
   } from "#lib/post-merge-steps.svelte.js";
   import TopBar from "#lib/components/TopBar.svelte";
   import { basename } from "#lib/basename.js";
+  import { heldToastText } from "#lib/held-toast.js";
   import Herd from "#lib/components/Herd.svelte";
   import { epicChildSessionMatcher, withRemoteEpics } from "#lib/components/epic-grouping.js";
   import {
@@ -3392,6 +3393,8 @@
     spawnId?: string;
     target?: { instanceId: string };
     requirements?: string[];
+    queue?: boolean;
+    afterSession?: string;
     dispatchKey?: string;
   }) {
     // The spawn id is TRANSPORT, not task data: it rides a header on create and must never reach
@@ -3416,8 +3419,7 @@
     if ("held" in r) {
       // Held tasks are queued (visible via the TopBar badge); close the composer like a
       // normal submit so the populated prompt can't be re-clicked into a duplicate hold.
-      const memory = "reason" in r && r.reason === "memory";
-      toasts.info(memory ? m.toast_task_held_memory() : m.toast_task_held());
+      toasts.info(heldToastText(r));
       showNew = false;
       resetCompose();
       return;
@@ -3452,17 +3454,9 @@
     });
     if (r === null) {
       toasts.info(m.toast_dispatch_unknown());
-    } else if ("held" in r && r.waiting && r.host) {
-      // The machine it is meant for is out of reach (#2775): it waits in that machine's group.
-      toasts.info(m.toast_task_waiting_for({ machine: r.host.name }));
     } else if ("held" in r) {
-      toasts.info(
-        r.host
-          ? m.toast_task_held_on({ machine: r.host.name })
-          : r.reason === "memory"
-            ? m.toast_task_held_memory()
-            : m.toast_task_held(),
-      );
+      // Held here or on its machine, or waiting for one out of reach (#2775) in that one's group.
+      toasts.info(heldToastText(r));
     } else if ("host" in r && r.host) {
       store.apply({ event: "session:new", data: r });
       selectedId = r.id;

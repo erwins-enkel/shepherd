@@ -88,6 +88,7 @@
     heldAutoRelease,
     heldAutoReleaseBusy,
     toggleHeldAutoRelease,
+    queueLimit = null,
     providerPct = {},
     doSpawnHeld,
     doDiscardHeld,
@@ -111,12 +112,21 @@
     heldAutoRelease: boolean;
     heldAutoReleaseBusy: boolean;
     toggleHeldAutoRelease: () => void;
+    /** Working agents at which queued tasks wait; null while unknown. */
+    queueLimit?: number | null;
     /** Each provider's hottest window (%), shown in the start-with picker. */
     providerPct?: Partial<Record<AgentProvider, number>>;
     doSpawnHeld: (id: string, agentProvider?: AgentProvider) => void;
     doDiscardHeld: (id: string) => void;
     onEditHeld: (task: HeldTask) => void;
   } = $props();
+
+  // The usage explanation and its auto-start switch only speak for these holds; the others name
+  // what they wait on in their own row. True until the list is in, as most holds are usage holds.
+  const usageHeld = $derived(
+    heldItems.length === 0 ||
+      heldItems.some((t) => !t.reason || t.reason === "usage" || t.reason === "capacity"),
+  );
 </script>
 
 {#snippet heldWhy()}
@@ -153,7 +163,7 @@
   </span>
   <div class="held-row-meta">
     <span class="held-row-repo">{task.repoPath.split("/").at(-1) ?? task.repoPath}</span>
-    <HeldReasonLabel {task} />
+    <HeldReasonLabel {task} {queueLimit} />
     {#if clippedPrompts[task.id]}
       <button
         type="button"
@@ -166,6 +176,18 @@
       </button>
     {/if}
   </div>
+{/snippet}
+
+{#snippet heldError(id: string)}
+  {#if heldErrors[id]}
+    {const err = $derived(heldErrors[id])}
+    <p class="held-row-error" role="alert">
+      {err.kind === "spawn" ? m.topbar_held_spawn_failed() : m.topbar_held_discard_failed()}
+      {#if err.detail}
+        <span class="held-row-error-detail">{err.detail}</span>
+      {/if}
+    </p>
+  {/if}
 {/snippet}
 
 {#snippet heldRows()}
@@ -236,15 +258,7 @@
             {pending === "discard" ? m.topbar_held_discarding() : m.topbar_held_discard()}
           </button>
         </div>
-        {#if heldErrors[task.id]}
-          {const err = $derived(heldErrors[task.id])}
-          <p class="held-row-error" role="alert">
-            {err.kind === "spawn" ? m.topbar_held_spawn_failed() : m.topbar_held_discard_failed()}
-            {#if err.detail}
-              <span class="held-row-error-detail">{err.detail}</span>
-            {/if}
-          </p>
-        {/if}
+        {@render heldError(task.id)}
       </div>
     {/each}
   {/if}
@@ -278,7 +292,7 @@
   {#if heldCount > 0}
     <section class="wait-block">
       <h3 class="wait-head">{m.capacity_held_title({ count: heldCount })}</h3>
-      {@render heldWhy()}
+      {#if usageHeld}{@render heldWhy()}{/if}
       {@render heldRows()}
     </section>
   {:else if drains.length === 0}

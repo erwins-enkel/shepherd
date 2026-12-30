@@ -503,6 +503,11 @@ export const putUsageHoldAutoRelease = (
   enabled: boolean,
 ): Promise<{ usageHoldAutoRelease: boolean }> => patchSettings({ usageHoldAutoRelease: enabled });
 
+// How many agents may be working before a queued start waits; null = the hardware default.
+export const putQueueMaxWorking = (
+  limit: number | null,
+): Promise<{ queueMaxWorking: number | null }> => patchSettings({ queueMaxWorking: limit });
+
 // Toggle usage-aware model downgrade (spawn every agent on the cheap model once usage is high).
 export const putUsageDowngradeEnabled = (
   enabled: boolean,
@@ -3514,6 +3519,8 @@ export type UpNextStartChoice = {
 export async function startUpNext(
   items: { repoPath: string; issueRef: UpNextItem["issueRef"] }[],
   choice?: UpNextStartChoice,
+  /** Hold what there is no room for instead of starting everything now. */
+  queue = false,
 ): Promise<{
   created: Session[];
   held: {
@@ -3526,7 +3533,11 @@ export async function startUpNext(
   /** `code: "already_in_progress"`: skipped, the live session `desig` already works on it. */
   errors: { number: number; error: string; code?: string; desig?: string }[];
 }> {
-  return postJson("/api/up-next/start", { items, ...(choice ?? {}) }, "start up next");
+  return postJson(
+    "/api/up-next/start",
+    { items, ...(choice ?? {}), ...(queue && { queue }) },
+    "start up next",
+  );
 }
 
 /** Trigger a recap regeneration for a session. Returns `{status}` from the server. */

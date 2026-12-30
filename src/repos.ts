@@ -51,7 +51,7 @@ export interface RepoEntry {
 }
 
 /** realpathSync with a fallback to the raw path on throw (broken symlink / vanished entry). */
-function realpathOrRaw(p: string): string {
+export function realpathOrRaw(p: string): string {
   try {
     return realpathSync(p);
   } catch {

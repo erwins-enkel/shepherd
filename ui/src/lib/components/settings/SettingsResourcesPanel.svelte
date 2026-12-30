@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getSettings, getHeavySlot, putHeavyResources } from "#lib/api.js";
+  import { getSettings, getHeavySlot, putHeavyResources, putQueueMaxWorking } from "#lib/api.js";
   import type { HeavyResourceSettings, HeavySlotSnapshot } from "#lib/types.js";
   import { formatBytes } from "#lib/components/heavy-slot/heavy-slot.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -12,6 +12,8 @@
 
   let { query = "" }: { query?: string } = $props();
   let settings = $state<HeavyResourceSettings | null>(null);
+  let queue = $state<{ limit: number | null; fallback: number } | null>(null);
+  let queueError = $state(false);
   let snapshot = $state<HeavySlotSnapshot | null>(null);
   let loading = $state(true);
   let busy = $state(false);
@@ -46,7 +48,10 @@
     }
     void getSettings()
       .then((s) => {
-        if (!disposed) settings = s.heavySlot ?? null;
+        if (disposed) return;
+        settings = s.heavySlot ?? null;
+        if (s.queueMaxWorkingDefault !== undefined)
+          queue = { limit: s.queueMaxWorking, fallback: s.queueMaxWorkingDefault };
       })
       .catch(() => {})
       .finally(() => {
@@ -77,6 +82,22 @@
       error = m.resources_save_failed();
     } finally {
       busy = false;
+    }
+  }
+
+  async function queueChange(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    if (!queue || busy || !input.reportValidity()) return;
+    busy = true;
+    queueError = false;
+    try {
+      const value = input.value === "" ? null : input.valueAsNumber;
+      queue.limit = (await putQueueMaxWorking(value)).queueMaxWorking;
+    } catch {
+      queueError = true;
+    } finally {
+      busy = false;
+      input.value = String(queue.limit ?? "");
     }
   }
 
@@ -125,6 +146,27 @@
   }
 </script>
 
+{#if queue}
+  <SettingRow
+    title={m.resources_queue_limit()}
+    description={m.resources_queue_limit_hint({ value: queue.fallback })}
+    {query}
+  >
+    {#snippet control()}<input
+        class="set-num"
+        type="number"
+        min="1"
+        max="64"
+        step="1"
+        aria-label={m.resources_queue_limit()}
+        disabled={busy}
+        value={queue!.limit ?? ""}
+        placeholder={String(queue!.fallback)}
+        onchange={queueChange}
+      />{/snippet}
+  </SettingRow>
+  {#if queueError}<p role="alert">{m.resources_save_failed()}</p>{/if}
+{/if}
 <p class="hint">{m.resources_scope()}</p>
 {#if loading}
   <p>{m.common_loading()}</p>

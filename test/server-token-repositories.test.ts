@@ -738,6 +738,32 @@ test("repo boundary: submit creates work in each granted repo and gates held mov
   expect(deps.store.getHeldTask("held-a")).toBeNull();
 });
 
+test("repo boundary: discarding a held task leaves a claim in another repository alone", async () => {
+  const removeIssueLabel = mock(async () => {});
+  deps.resolveForge = (() => ({ slug: null, removeIssueLabel })) as never;
+  const { token } = mint("submit", [a]);
+  const full = mint("submit", [a, b]).token;
+  for (const [id, by, calls] of [
+    ["routed-1", token, 0],
+    ["routed-2", full, 1],
+  ] as const) {
+    deps.store.addHeldTask({
+      id,
+      repoPath: a,
+      createdAt: 1,
+      reason: "queued",
+      input: {
+        ...{ repoPath: a, baseBranch: "main", prompt: "task", model: null, images: [] },
+        heldClaim: { repoPath: b, number: 7 },
+      } as never,
+    });
+    expect((await request(by, `/api/held/${id}`, "DELETE")).status).toBe(200);
+    expect(deps.store.getHeldTask(id)).toBeNull();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(removeIssueLabel).toHaveBeenCalledTimes(calls);
+  }
+});
+
 test("repo boundary: a dispatch is visible only in its own repository (#2761)", async () => {
   for (const [id, repoPath] of [
     ["k-a", a],

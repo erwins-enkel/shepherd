@@ -385,6 +385,11 @@
     starter.request(selectedItems, e.currentTarget as HTMLElement);
   }
 
+  function queueSelected(e: MouseEvent) {
+    confirmPending = false;
+    starter.request(selectedItems, e.currentTarget as HTMLElement, true);
+  }
+
   // On the phone the preview takes the list's place (see `flow`).
   const flowPreview = $derived(flow && upNextUi.previewKey !== null);
 
@@ -558,6 +563,7 @@
         canTrain={!!launchContext?.onlaunchtrain}
         onclear={() => selected.clear()}
         onstart={startSelected}
+        onqueue={queueSelected}
         oncancelconfirm={() => (confirmPending = false)}
         ontrain={launchTrain}
       />

@@ -12,7 +12,7 @@
     x={starter.picker.x}
     y={starter.picker.y}
     title={m.upnext_picker_title()}
-    confirmLabel={m.upnext_picker_confirm()}
+    confirmLabel={starter.picker.queue ? m.upnext_queue() : m.upnext_picker_confirm()}
     initialProvider={starter.suggestedProvider}
     usageLimits={starter.usageLimits}
     nowMs={starter.nowMs}

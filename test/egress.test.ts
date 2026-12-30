@@ -922,11 +922,16 @@ describe("egress membrane resolver surface", () => {
     nodeBinReal: "/usr/bin/node",
   };
   const flags = [
-    ...buildMembraneFlags(membrane, { exists: () => false, readdir: () => [] }),
-    ...egressMembraneOverrideFlags(tmpDir, {
-      isSymlink: () => true,
-      realpath: () => "/run/systemd/resolve/stub-resolv.conf",
-    }),
+    ...buildMembraneFlags(
+      {
+        ...membrane,
+        extraMounts: egressMembraneOverrideFlags(tmpDir, {
+          isSymlink: () => true,
+          realpath: () => "/run/systemd/resolve/stub-resolv.conf",
+        }),
+      },
+      { exists: () => false, readdir: () => [] },
+    ),
   ];
   const MOUNTS = new Set(["--ro-bind", "--ro-bind-try", "--bind", "--bind-try", "--tmpfs"]);
   const mountDest = (i: number) => (flags[i] === "--tmpfs" ? flags[i + 1] : flags[i + 2]);

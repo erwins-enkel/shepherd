@@ -435,7 +435,8 @@ describe("buildMembraneFlags", () => {
       ...["--symlink", dest, legacyDest],
     ]);
     expect(hasTriple(f, "--setenv", "CLAUDE_CODE_TMPDIR", tmpDir)).toBe(true);
-    expect(f).not.toContain("TMPDIR");
+    // Other tools stay on the private /tmp, not on the agent tmp dir.
+    expect(hasTriple(f, "--setenv", "TMPDIR", "/tmp")).toBe(true);
     for (const absent of [undefined, null])
       expect(buildMembraneFlags(fakeMembrane({ scratchpadBind: absent }), detDeps)).toEqual(
         buildMembraneFlags(fakeMembrane(), detDeps),
@@ -513,6 +514,25 @@ describe("buildMembraneFlags", () => {
     }
   });
 
+  test("root is remounted read-only after every mount, extraMounts included", () => {
+    const extraMounts = ["--bind", "/run/x.log", "/run/x.log"];
+    const f = buildMembraneFlags(fakeMembrane({ extraMounts }), detDeps);
+    const ro = f.lastIndexOf("--remount-ro");
+    expect(f[ro + 1]).toBe("/");
+    const extra = f.indexOf("/run/x.log") - 1;
+    expect(f.slice(extra, extra + 3)).toEqual(extraMounts);
+    const mountFlags = /^--(ro-bind|bind|tmpfs|dir|symlink|proc|dev|perms)(-try)?$/;
+    expect(f.findLastIndex((x) => mountFlags.test(x))).toBeLessThan(ro);
+  });
+
+  test("TMPDIR is the private /tmp unless the caller sets one", () => {
+    expect(
+      hasTriple(buildMembraneFlags(fakeMembrane(), detDeps), "--setenv", "TMPDIR", "/tmp"),
+    ).toBe(true);
+    const f = buildMembraneFlags(fakeMembrane({ extraEnv: { TMPDIR: "/t" } }), detDeps);
+    expect(f[f.lastIndexOf("TMPDIR") + 1]).toBe("/t");
+  });
+
   test("has hardened process isolation flags", () => {
     const f = buildMembraneFlags(fakeMembrane(), detDeps);
     expect(f).toContain("--die-with-parent");
@@ -543,7 +563,7 @@ describe("buildMembraneFlags", () => {
         ...detDeps,
         readdir: () => ["history.jsonl", "file-history", "ide", "projects", "settings.json"],
       });
-      expect(hasPair(f, "--dir", cd)).toBe(true);
+      expect(hasPair(f, "--tmpfs", cd)).toBe(true);
       expect(hasTriple(f, "--ro-bind", cd, cd)).toBe(false);
       for (const e of CLAUDE_DIR_ENTRIES)
         expect(hasTriple(f, "--ro-bind-try", `${cd}/${e}`, `${cd}/${e}`)).toBe(true);
@@ -1012,10 +1032,8 @@ describe("buildMembraneFlags", () => {
     );
     // NO whole-dir RO bind of claudeDir (replaced by per-child binds).
     expect(hasTriple(f, "--ro-bind", "/home/me/.claude", "/home/me/.claude")).toBe(false);
-    // The mount point still exists via --dir.
-    const di = f.indexOf("--dir");
-    expect(di).toBeGreaterThanOrEqual(0);
-    expect(f[di + 1]).toBe("/home/me/.claude");
+    // The mount point still exists via --tmpfs.
+    expect(hasPair(f, "--tmpfs", "/home/me/.claude")).toBe(true);
     // NO bind of .credentials.json of ANY kind — the file is absent.
     expect(hasTriple(f, "--ro-bind", "/dev/null", "/home/me/.claude/.credentials.json")).toBe(
       false,
@@ -1094,10 +1112,9 @@ describe("buildMembraneFlags", () => {
         readdir: () => [".credentials.json", "projects", "settings.json", ".claude.json"],
       },
     );
-    // The POOL dir is masked per-child (no whole-dir RO bind); its mount point exists via --dir.
+    // The POOL dir is masked per-child (no whole-dir RO bind); its mount point exists via --tmpfs.
     expect(hasTriple(f, "--ro-bind", "/pool/x", "/pool/x")).toBe(false);
-    const di = f.indexOf("--dir");
-    expect(f[di + 1]).toBe("/pool/x");
+    expect(hasPair(f, "--tmpfs", "/pool/x")).toBe(true);
     // Per-child RO bind for a non-credential child of the POOL dir.
     expect(hasTriple(f, "--ro-bind-try", "/pool/x/settings.json", "/pool/x/settings.json")).toBe(
       true,
@@ -1128,10 +1145,10 @@ describe("buildMembraneFlags", () => {
     expect(found).toBe(true);
   });
 
-  test("session-env tmpfs appears AFTER the claudeDir --dir", () => {
+  test("session-env tmpfs appears AFTER the claudeDir --tmpfs", () => {
     const f = buildMembraneFlags(fakeMembrane(), detDeps);
     const claudeDir = "/home/me/.claude";
-    const baseBindIdx = f.findIndex((x, i) => x === "--dir" && f[i + 1] === claudeDir);
+    const baseBindIdx = f.findIndex((x, i) => x === "--tmpfs" && f[i + 1] === claudeDir);
     expect(baseBindIdx).toBeGreaterThanOrEqual(0);
     // find index of the session-env tmpfs
     let sessionEnvIdx = -1;
@@ -1144,7 +1161,7 @@ describe("buildMembraneFlags", () => {
     expect(sessionEnvIdx).toBeGreaterThan(baseBindIdx);
   });
 
-  test("maskCredentials: session-env tmpfs present after the claudeDir --dir; never host-bound", () => {
+  test("maskCredentials: session-env tmpfs present after the claudeDir --tmpfs; never host-bound", () => {
     const f = buildMembraneFlags(fakeMembrane({ maskCredentials: true }), {
       ...detDeps,
       readdir: () => [
@@ -1165,7 +1182,9 @@ describe("buildMembraneFlags", () => {
         break;
       }
     }
-    expect(tmpfsIdx).toBeGreaterThan(f.indexOf("--dir"));
+    expect(tmpfsIdx).toBeGreaterThan(
+      f.findIndex((x, i) => x === "--tmpfs" && f[i + 1] === claudeDir),
+    );
     expect(
       hasTriple(f, "--ro-bind-try", `${claudeDir}/session-env`, `${claudeDir}/session-env`),
     ).toBe(false);

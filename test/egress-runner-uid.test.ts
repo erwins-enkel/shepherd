@@ -77,6 +77,7 @@ test.skipIf(!hostCapable())("inner agent runs as the host uid, not root", () => 
     claudeDir: join(home, ".claude"),
     home,
     nodeBinReal: safeRealpath(resolveNodeBin()),
+    extraMounts: egressMembraneOverrideFlags(tmp),
   });
   const runner = [
     SCRIPT,
@@ -85,7 +86,6 @@ test.skipIf(!hostCapable())("inner agent runs as the host uid, not root", () => 
     "--",
     "bwrap",
     ...membrane,
-    ...egressMembraneOverrideFlags(tmp),
     "--",
     "/bin/sh",
     "-c",

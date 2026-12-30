@@ -328,11 +328,20 @@ it, and sets `CLAUDE_CODE_TMPDIR` to that dir (`sandboxScratchpadBind`,
 `src/tmp-sweep.ts`). Other sessions' files there stay hidden, and everything the
 agent writes beside its scratchpad is discarded on exit. The former
 `/tmp/claude-<uid>/…/scratchpad` path is a symlink to it, for resumed sessions.
-Other tools keep using the private `/tmp`.
+Other tools keep using the private `/tmp`, which `TMPDIR` names.
+
+The membrane's root is read-only: `buildMembraneFlags` ends its mounts with
+`--remount-ro /`. bwrap's `/` is a throwaway tmpfs the agent owns, so an empty
+variable (`> "$UNSET/x"`) used to create `/x` silently, and the agent's later
+`rm /x` hit Claude Code's critical-path prompt. Now the write fails with
+"Read-only file system". `/tmp`, `$HOME`, `/dev/shm` and the worktree are mounts
+of their own and stay writable; anything else outside them, such as `/var/tmp` or
+`/run/user/<uid>`, can't be created. A launch that needs more mounts passes them
+as `extraMounts`, because bwrap can't create a mountpoint once the root is sealed.
 
 `--clearenv` strips **all** inherited env
 (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `GH_TOKEN`, `SHEPHERD_TOKEN`,
-…), re-setting only HOME/PATH/TERM + non-secret locale vars — so these two
+…), re-setting only HOME/PATH/TERM/TMPDIR + non-secret locale vars — so these two
 **bound files** and, in App mode, the shared repositories' token dir are the only
 Claude and GitHub token surfaces Shepherd leaves inside the membrane. Secrets the
 operator adds for a repo are separate; see
@@ -718,7 +727,7 @@ profile, the operator's own `claude`) execute or read as instructions writable
   the host `.claude.json` the spawn reads (before the per-spawn copy is taken).
   Only that exact dir is trusted: Claude looks for trust from the added dir
   upward, so the install repo root and its other subdirectories stay untrusted.
-- **The config dir itself** — an empty per-membrane dir (`--dir`) holding only an
+- **The config dir itself** — an empty per-membrane tmpfs holding only an
   allowlist bound **RO** (`CLAUDE_DIR_ENTRIES`: settings, `CLAUDE.md`, `rules/`,
   `commands/`, `skills/`, `agents/`, `output-styles/`, `plugins/`, `hooks/`,
   keybindings, themes, the status-line script), plus the OAuth token (RW,

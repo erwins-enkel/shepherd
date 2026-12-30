@@ -66,6 +66,10 @@ async function withAuth<T>(
   }
 }
 
+function hasPair(flags: string[], flag: string, a: string): boolean {
+  return flags.some((f, i) => f === flag && flags[i + 1] === a);
+}
+
 /** Assert `flags` contains the contiguous triple [flag, a, b]. */
 function hasTriple(flags: string[], flag: string, a: string, b: string): boolean {
   for (let i = 0; i + 2 < flags.length; i++) {
@@ -364,7 +368,7 @@ describe("resolveAuxSpawn", () => {
     const f = result.wrapped;
     expect(f[0]).toBe("bwrap");
     // The pool dir is actually BOUND (the bug: previously only --setenv, never mounted).
-    expect(f[f.indexOf("--dir") + 1]).toBe("/pool/acct-3");
+    expect(hasPair(f, "--tmpfs", "/pool/acct-3")).toBe(true);
     expect(
       hasTriple(f, "--ro-bind-try", "/pool/acct-3/settings.json", "/pool/acct-3/settings.json"),
     ).toBe(true);
@@ -404,10 +408,9 @@ describe("resolveAuxSpawn", () => {
     expect("aborted" in result || "refused" in result).toBe(false);
     if ("aborted" in result || "refused" in result) throw new Error("unexpected abort/refusal");
     const f = result.wrapped;
-    // maskCredentials path: NO whole-dir RO bind of the pool dir; masked mount point via --dir.
+    // maskCredentials path: NO whole-dir RO bind of the pool dir; masked mount point via --tmpfs.
     expect(hasTriple(f, "--ro-bind", "/pool/acct-5", "/pool/acct-5")).toBe(false);
-    const di = f.indexOf("--dir");
-    expect(f[di + 1]).toBe("/pool/acct-5");
+    expect(hasPair(f, "--tmpfs", "/pool/acct-5")).toBe(true);
     // No rw credential bind of the pool dir (creds masked absent).
     expect(
       hasTriple(
@@ -479,7 +482,7 @@ describe("resolveAuxSpawn", () => {
     const f = result.wrapped;
     // NOT redirected: the missing pool dir is never referenced; the active dir is bound instead.
     expect(f.some((x) => x.includes("/pool/missing"))).toBe(false);
-    expect(f[f.indexOf("--dir") + 1]).toBe("/stub/.claude");
+    expect(hasPair(f, "--tmpfs", "/stub/.claude")).toBe(true);
     expect(warned).toContain("/pool/missing");
   });
 
@@ -508,7 +511,7 @@ describe("resolveAuxSpawn", () => {
     if ("aborted" in result || "refused" in result) throw new Error("unexpected abort/refusal");
     const f = result.wrapped;
     // pool (== ~/.claude) is bound; own transcript source = active projects dir.
-    expect(f[f.indexOf("--dir") + 1]).toBe("/stub/home/.claude");
+    expect(hasPair(f, "--tmpfs", "/stub/home/.claude")).toBe(true);
     expect(
       hasTriple(f, "--bind", `${env.projectsDir}/-wt-task`, "/stub/home/.claude/projects/-wt-task"),
     ).toBe(true);

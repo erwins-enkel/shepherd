@@ -19,6 +19,7 @@ import {
 import {
   bootstrapGuardrailChecklist,
   GUARDRAIL_BLIND_SPOTS,
+  PR_SUPERSEDE_CONCURRENCY,
   PYTHON_PRE_PUSH_STEPS,
   PYTHON_VERIFY_STEPS,
   type PackageManager,
@@ -190,7 +191,9 @@ export function bootstrapDirective(args: {
       "be an absolute URL, so add a public-origin variable (e.g. `PUBLIC_ORIGIN`) to the env schema.",
     "- i18n catalog per P1 plus a drift gate (catalog key parity) in CI and the pre-push hook.",
     "- A CI workflow with a `quality` job (lint, typecheck, test, dead-code audit) and, when there " +
-      "is a database, a `db` job on the P1 service container.",
+      "is a database, a `db` job on the P1 service container. Put this block at the workflow's top " +
+      "level, so a new push cancels the PR's older run and runs on `main` are never cancelled:",
+    indent(PR_SUPERSEDE_CONCURRENCY.join("\n")),
     "- A pre-push hook with the static checks only (lint, typecheck, consistency gates). Test, " +
       "database and end-to-end suites run in CI, never in the hook: every push would repeat them.",
     "- actionlint on `.github/workflows/` in the `quality` job AND the pre-push hook, on its " +

@@ -1800,6 +1800,14 @@ export const HARNESS_CHURN_PLAIN: Record<HarnessGuardrailId, string> = {
 const VERIFY_SKILL_TEMPLATE_URL =
   "https://github.com/erwins-enkel/shepherd/blob/main/agent-skills/.claude/skills/shepherd-onboarding/references/verify-skill.md";
 
+/** The workflow-level block that satisfies `pr_supersede` — shared with the bootstrap directive
+ *  (#4742). Outside PRs the group is per commit and nothing is cancelled. */
+export const PR_SUPERSEDE_CONCURRENCY = [
+  "concurrency:",
+  "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",
+  "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+];
+
 /** Prose guidance per harness guardrail (no install steps — all file or setting changes). */
 const HARNESS_NOTE: Record<HarnessGuardrailId, string[]> = {
   check_entrypoint: [
@@ -1825,9 +1833,7 @@ const HARNESS_NOTE: Record<HarnessGuardrailId, string[]> = {
   ],
   pr_supersede: [
     "Add at the top level of each workflow below (runs outside PRs are never cancelled):",
-    "  concurrency:",
-    "    group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",
-    "    cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+    ...PR_SUPERSEDE_CONCURRENCY.map((l) => `  ${l}`),
     "Leave a workflow alone where cancelling midway is unsafe, such as one that deploys.",
   ],
 };

@@ -4,6 +4,7 @@ import { test, expect } from "bun:test";
 import { SessionStore } from "../src/store";
 import { SessionService, composeSystemPrompt } from "../src/service";
 import { bootstrapDirective, bootstrapP3Directive } from "../src/bootstrap-directive";
+import { cancelsOlderPrRun } from "../src/readiness-supersede";
 import { HouseStackUnresolvedError, type HouseStackResolution } from "../src/house-stack";
 import { POSTGRES_APP_CONTRACT } from "../src/postgres-contract";
 
@@ -275,6 +276,23 @@ test("bootstrapDirective: workflows are actionlinted and CI must really run (#34
   expect(text).toContain('"workflow file issue"');
   expect(text).toContain("is NOT green");
   expect(text).toContain("`self_status` shows no checks for your pushed head");
+});
+
+test("bootstrapDirective: the CI workflow's concurrency block passes pr_supersede (#4742)", () => {
+  const lines = bootstrapDirective({
+    stack: RESOLVED as Extract<HouseStackResolution, { ok: true }>,
+    agentProvider: "claude",
+  }).split("\n");
+  const at = lines.findIndex((l) => l.trim() === "concurrency:");
+  const block = lines.slice(at, at + 3).map((l) => l.slice(4));
+  // Outside PRs the group is per commit and nothing is cancelled, so runs on main finish.
+  expect(block).toEqual([
+    "concurrency:",
+    "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",
+    "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+  ]);
+  const job = "jobs:\n  t:\n    steps:\n      - uses: actions/checkout@v7\n";
+  expect(cancelsOlderPrRun(`on: [push, pull_request]\n${block.join("\n")}\n${job}`)).toBe(true);
 });
 
 test("bootstrapDirective: web-UI scaffolds ship head metadata, not as a must-have", () => {

@@ -8328,6 +8328,9 @@ components:
         sessionExists:
           type: boolean
           description: Whether the session row still exists (live or archived); false for a pruned session and for an epic's record. Absent on older servers.
+        prUrl:
+          type: string
+          description: Web page of the merged PR. Absent when the repo has no web forge, the record has no PR number, or on older servers.
     OwedStepsPrompt:
       type: object
       additionalProperties: true

@@ -2669,6 +2669,8 @@ export interface PostMergeSteps {
   clearedAt: number | null;
   /** False once the session row is gone, and for an epic's record. Absent on older servers. */
   sessionExists?: boolean;
+  /** The merged PR's web page. Absent without a web forge or PR number, and on older servers. */
+  prUrl?: string;
 }
 
 /** Snapshot of a session's manual steps captured when its chip is clicked, so the Owed panel can
@@ -2679,6 +2681,7 @@ export interface OwedFocusSnapshot {
   desig: string;
   repoPath: string; // session.repoPath — feeds the frozen card's repo reference (keys projectIcons)
   prNumber: number | null;
+  prUrl?: string; // the PR's web page, when the git state carried one
   steps: ManualStep[]; // frozen from session.manualSteps at click time
   merged: boolean; // git state === "merged" at click time
 }

@@ -1139,6 +1139,8 @@ confirm again, even if you confirmed the earlier steps. After the merge, ticking
 
 Each card also leads on to the work itself:
 
+- The **PR number** opens the pull request in a new tab. In a repo without GitHub or Gitea it is
+  plain text.
 - **Open session** opens a live session. **Open in Done** opens an archived one, which stays listed
   under **Done** for as long as it still owes steps.
 - **Have agent do them** (click twice to confirm) sends the open steps to the session's agent and

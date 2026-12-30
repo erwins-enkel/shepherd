@@ -593,7 +593,7 @@ import {
   MergeNotCompletedError,
   StackUntestedError,
 } from "./forge/types";
-import { buildIssueUrl, remoteUrl } from "./forge";
+import { buildIssueUrl, buildPrUrl, remoteUrl } from "./forge";
 import { parseRemote } from "./forge/remote";
 import { MERGE_ASYNC_MAX_WAIT_MS } from "./forge/github";
 import { attemptsOf } from "./forge/gh-attempt";
@@ -3454,12 +3454,18 @@ function handleAmendments({ req, parts, deps, token }: Ctx): Response | null {
 //   GET  /api/manual-steps/:sessionId/prompt               → {prompt} for a new task on the open steps
 //   POST /api/manual-steps/:sessionId/handoff              → send that prompt to the live session
 // Records carry `sessionExists`: false once the session row is gone (or never was: an epic's
-// record), so the card knows whether there is a session to open. The last two are operator-only
+// record), so the card knows whether there is a session to open. They also carry `prUrl`, the merged
+// PR's web page, left out when the repo has no web forge. The last two routes are operator-only
 // (absent from AGENT_LEAF_ROUTES). Ticking and dismissing emit `post-merge-steps:changed` so every
 // client's Owed lens refreshes. A tick is also carried over to the merged PR's checkbox, in the
 // background; a dismissal is not, since dismissed steps were not done.
 function owedRecord(deps: Ctx["deps"], rec: PostMergeSteps) {
-  return { ...rec, sessionExists: deps.store.get(rec.sessionId) != null };
+  const prUrl = buildPrUrl(deps.resolveForge?.(rec.repoPath), rec.prNumber);
+  return {
+    ...rec,
+    sessionExists: deps.store.get(rec.sessionId) != null,
+    ...(prUrl ? { prUrl } : {}),
+  };
 }
 
 async function manualStepDone(

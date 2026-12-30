@@ -4083,6 +4083,7 @@
         desig: s.desig,
         repoPath: s.repoPath,
         prNumber: store.git[id]?.number ?? null,
+        prUrl: store.git[id]?.url,
         steps: s.manualSteps,
         merged: store.git[id]?.state === "merged",
       };

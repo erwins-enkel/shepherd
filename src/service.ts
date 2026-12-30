@@ -5069,9 +5069,10 @@ export class SessionService {
       extraEnv: { ...extraEnv, SHEPHERD_PREVIEW_LOG: log },
       maskCredentials: true,
       secretEnvDir: pgDir ?? undefined,
+      extraMounts: ["--bind", log, log],
     }).filter((f) => f !== "--die-with-parent"); // detached: must outlive a server restart
     return {
-      argv: ["bwrap", ...flags, "--bind", log, log, "--", ...script],
+      argv: ["bwrap", ...flags, "--", ...script],
       env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
     };
   }
@@ -5350,7 +5351,7 @@ export class SessionService {
       return { wrapped: wrapArgv(innerArgv, { profile, backend, membrane }) };
     }
     // Egress path: write the per-session config artefacts, build the bwrap argv WITH the
-    // egress override binds (between the membrane flags and `--`), then wrap that in the
+    // egress override binds (as `extraMounts`), then wrap that in the
     // egress-runner (netns + nft + dnsmasq). wrapArgv can't inject the override flags, so
     // this case bypasses it.
     const tmp = egressTmpDir(args.sessionId);
@@ -5377,8 +5378,10 @@ export class SessionService {
       "bwrap",
       // membraneForArgv folds the codex binds in for a codex inner argv (this branch
       // bypasses wrapArgv, which does the same fold — keep the two in lockstep).
-      ...buildMembraneFlags(membraneForArgv(innerArgv, membrane)),
-      ...egressMembraneOverrideFlags(tmp),
+      ...buildMembraneFlags({
+        ...membraneForArgv(innerArgv, membrane),
+        extraMounts: egressMembraneOverrideFlags(tmp),
+      }),
       "--",
       ...membraneInnerArgv(innerArgv, membrane),
     ];

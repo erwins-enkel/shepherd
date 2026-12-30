@@ -153,12 +153,14 @@ function buildProbeInnerArgv(tmpDir: string, deps: EgressBackendProbeDeps): stri
   writeFile(join(tmpDir, "nsswitch.conf"), cfg.nsswitchConf);
 
   const probeMembrane = buildProbeMembrane(tmpDir, deps);
-  const membraneFlags = buildMembraneFlags(probeMembrane, deps);
-  const overrideFlags = egressMembraneOverrideFlags(tmpDir, deps);
-  // Inner argv: bwrap <membrane flags> <egress override flags> -- /bin/sh -c <uid check>
+  const membraneFlags = buildMembraneFlags(
+    { ...probeMembrane, extraMounts: egressMembraneOverrideFlags(tmpDir, deps) },
+    deps,
+  );
+  // Inner argv: bwrap <membrane flags incl. egress overrides> -- /bin/sh -c <uid check>
   // This exercises userns-in-userns + egress override binds; exit 0 proves the stack AND that the
   // agent would not run as root (claude refuses to launch as root).
-  return ["bwrap", ...membraneFlags, ...overrideFlags, "--", "/bin/sh", "-c", PROBE_UID_CHECK];
+  return ["bwrap", ...membraneFlags, "--", "/bin/sh", "-c", PROBE_UID_CHECK];
 }
 
 /**

@@ -304,6 +304,27 @@ describe.skipIf(!membraneWorks)("membrane git store (real bwrap)", () => {
     expect(r.stdout.replace(/\s+/g, " ").trim()).toBe("origin/base origin/pushed");
   });
 
+  test("root is read-only; TMPDIR, HOME, /dev/shm and the worktree are writable", () => {
+    const r = run(
+      `for d in "$TMPDIR" "$HOME" /dev/shm .; do touch "$d/rw-probe" || exit 1; done; rm rw-probe; ` +
+        `echo "$TMPDIR"; touch /x; mkdir /out; touch /home/x; ls -d /x /out /home/x 2>/dev/null`,
+    );
+    expect(r.stdout.trim()).toBe("/tmp");
+    expect(r.stderr.match(/Read-only file system/g)?.length).toBe(3);
+  });
+
+  test("a claude config dir and an extra bind on the root tmpfs stay writable", () => {
+    const log = join(root, "extra.log");
+    writeFileSync(log, "");
+    const r = run(`touch /cfg/history.jsonl && echo hi >> /logs/extra.log`, {
+      claudeDir: "/cfg",
+      extraMounts: ["--bind", log, "/logs/extra.log"],
+    });
+    expect(r.stderr).toBe("");
+    expect(r.status).toBe(0);
+    expect(readFileSync(log, "utf8")).toBe("hi\n");
+  });
+
   test("scratchpad: same path inside and outside, old /tmp path linked, siblings ephemeral", () => {
     const tmpDir = join(root, "home", ".cache", "agent-tmp");
     const dest = join(tmpDir, "claude-1", "-wt", "sid", "scratchpad");

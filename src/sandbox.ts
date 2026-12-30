@@ -443,6 +443,10 @@ export interface MembraneInputs {
    *  a repo shared later appears live; its gitconfig is included for git, and `gh` goes through
    *  {@link GH_SHARED_SHIM}. Task sessions in GitHub App mode only. Absent → no flags. */
   sharedReposDir?: string | null;
+  /** Launch-specific mount flags (egress overrides, preview log), emitted after every other mount.
+   *  Never append mounts to the built flags instead: the root is read-only by then, so bwrap can't
+   *  create a missing mountpoint. */
+  extraMounts?: string[];
 }
 
 // ── codex CLI membrane support ────────────────────────────────────────────────
@@ -622,7 +626,7 @@ export function membraneForArgv(
  * Env vars allowed through the `--clearenv` membrane: locale/display only, never
  * credentials. The membrane clears ALL inherited env (so GH_TOKEN, SHEPHERD_TOKEN,
  * ANTHROPIC_*, AWS_*, etc. cannot leak into a hijacked agent) and re-sets only
- * HOME/PATH/TERM plus whichever of these are present on the host.
+ * HOME/PATH/TERM/TMPDIR plus whichever of these are present on the host.
  */
 const SANDBOX_ENV_PASSTHROUGH = [
   "LANG",
@@ -1049,14 +1053,14 @@ export const CLAUDE_DIR_ENTRIES = [
 ] as const;
 
 /**
- * Base binds for the claude config dir: `--dir` makes it an empty per-membrane dir (on the
- * `$HOME` tmpfs, or bwrap's own root for a dir elsewhere), then each {@link CLAUDE_DIR_ENTRIES}
+ * Base binds for the claude config dir: its own `--tmpfs` makes it an empty per-membrane dir that
+ * stays writable outside `$HOME` too, where the root is read-only, then each {@link CLAUDE_DIR_ENTRIES}
  * entry is bound RO on top — `-try`, so an absent one is simply skipped. Claude's own writes to
  * anything else land in that throwaway dir, never on the host. The OAuth token, the `.claude.json`
  * copy and the spawn's own transcript dir are bound separately by the caller.
  */
 function claudeDirBinds(claudeDir: string): string[] {
-  const flags = ["--dir", claudeDir];
+  const flags = ["--tmpfs", claudeDir];
   for (const entry of CLAUDE_DIR_ENTRIES) {
     flags.push("--ro-bind-try", `${claudeDir}/${entry}`, `${claudeDir}/${entry}`);
   }
@@ -1318,6 +1322,16 @@ function worktreeFlags(
 }
 
 /**
+ * The caller's extra mounts, then a read-only `/`. That root is bwrap's own tmpfs: left writable,
+ * `> "$UNSET/x"` silently creates `/x`, and the agent's later `rm /x` hits Claude Code's
+ * critical-path prompt. Must follow EVERY other mount (bwrap creates mountpoints in order); it
+ * covers only the root mount, not the ones on top of it.
+ */
+function sealRootFlags(extraMounts: string[] = []): string[] {
+  return [...extraMounts, "--remount-ro", "/"];
+}
+
+/**
  * The frozen, host-derived membrane flag list (validated against real claude
  * 2.1.173 on the reference host). Returns the bwrap argv PREFIX flags only —
  * `wrapArgv` appends `-- <innerArgv>`.
@@ -1466,6 +1480,9 @@ export function buildMembraneFlags(inputs: MembraneInputs, deps: PathProbeDeps =
   // ── worktree / git store ─────────────────────────────────────────────────
   f.push(...worktreeFlags(inputs, { exists, readdir }, deps.gitStore ?? hostGitStore));
 
+  // ── launch-specific mounts, then seal the root ────────────────────────────
+  f.push(...sealRootFlags(inputs.extraMounts));
+
   // ── env + process hardening ──────────────────────────────────────────────
   // Clear ALL inherited env first, then re-set only what a compliant session needs.
   // This is what keeps env-resident secrets (GH_TOKEN, SHEPHERD_TOKEN, ANTHROPIC_*,
@@ -1476,6 +1493,8 @@ export function buildMembraneFlags(inputs: MembraneInputs, deps: PathProbeDeps =
   const bunBinDir = inputs.bunBinReal ? dirname(inputs.bunBinReal) : null;
   f.push("--setenv", "PATH", sandboxPath(home, nodeBinDir, bunBinDir, inputs, toolBin.length > 0));
   f.push("--setenv", "TERM", term);
+  // Prompts and scripts use `$TMPDIR`; unset, `"$TMPDIR/x"` would mean `/x`.
+  f.push("--setenv", "TMPDIR", MEMBRANE_TMP);
   // --clearenv strips CLAUDE_CONFIG_DIR; re-set it when the bound config dir is NOT the
   // default ~/.claude, else claude would fall back to an empty ~/.claude tmpfs (the custom
   // dir IS bound above) and lose auth/onboarding state.

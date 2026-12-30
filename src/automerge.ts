@@ -356,6 +356,7 @@ export class AutoMergeService {
       noCi: git?.noCi ?? false,
       mergeable: git?.mergeable ?? null,
       mergeStateStatus: git?.mergeStateStatus,
+      criticBlock: git?.criticBlock,
       claudeApprovals: git?.claudeShip?.approvals,
       codeReviewGate: codeReviewGate(cfg, git?.claudeShip),
       number: git?.number ?? null,

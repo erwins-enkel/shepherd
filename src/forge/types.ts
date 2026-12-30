@@ -352,6 +352,9 @@ export interface PrStatus {
   /** Latest terminal human review state per reviewer, critic-marked reviews excluded.
    *  Unscoped forge data; server role annotation turns this into `reviewBlock`. */
   reviewerStates?: Record<string, PrReviewerState>;
+  /** True while a critic-marked "changes requested" review stands on the PR: GitHub keeps blocking
+   *  the merge on it until it is dismissed. GitHub only; absent when none stands. */
+  criticBlock?: boolean;
   /** GitHub logins with a pending review request on the PR (teams/bots without a
    *  login are dropped). Drives handoff inference when the repo has no
    *  `.shepherd/roles.json`. Optional: a cached payload predating the field ⇒ treat as `[]`. */
@@ -1045,6 +1048,10 @@ export interface GitForge {
   /** Post a critic review (request-changes / comment) on a PR. Returns the
    *  review's URL when the host provides one. */
   postReview(prNumber: number, o: PostReviewInput): Promise<{ url?: string }>;
+  /** Dismiss every standing "changes requested" review the critic itself posted on the PR
+   *  (critic-marked and authored by {@link currentUser}); returns how many. Throws when the login is
+   *  unknown or a dismissal fails. Optional: GitHub only. */
+  dismissCriticReviews?(prNumber: number, message: string): Promise<number>;
   /** Issue comments on a PR (oldest first), used to read back the author's
    *  responses to earlier review rounds. Optional: only hosts with a comments API
    *  implement it (GitHub); others omit it and no author notes are surfaced. */

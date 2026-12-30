@@ -275,6 +275,7 @@ const prOptional = {
   headSha: string,
   latestReview: review,
   reviewerStates: record(shape({ state: reviewState, latestAt: nullable(number) })),
+  criticBlock: boolean,
   requestedReviewers: array(string),
   authorLogin: string,
   isFork: boolean,

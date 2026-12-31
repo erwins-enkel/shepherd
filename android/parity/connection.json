@@ -31,7 +31,8 @@
       "id": "reconnect",
       "feature": "Reconnect with a countdown after a lost connection",
       "ios": ["Connection/IOSReconnectState.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "Reconnects by itself and says since when the list is out of date, but shows no countdown."
     },
     {
       "id": "latency",

@@ -4,7 +4,7 @@ description: Documentation for Shepherd — interactive mission control for Clau
 template: splash
 banner:
   content: |
-    <strong>Shepherd 2.11 is here</strong>: agents pass your check before they stop, guardrail files wait for your sign-off, and any repo can be hardened for unattended runs. <a href="/releases/2-11/">What's new →</a>
+    <strong>Shepherd 2.13 is here</strong>: queue tasks until there's room, hand leftover post-merge steps back to the agent, and look back on your year with Shepherd Wrapped. <a href="/releases/2-13/">What's new →</a>
 hero:
   tagline: Interactive mission control for fleets of Claude Code agents.
   actions:
@@ -23,6 +23,9 @@ agents.
 
 ## Start here
 
+- **[What's new in 2.13](/releases/2-13/)**: queued starts, post-merge steps that go back to the
+  agent, issues in other repositories and experimental support for Entire (pull requests only) —
+  plus Shepherd Wrapped and the rest of 2.12.
 - **[What's new in 2.11](/releases/2-11/)**: the stop gate, protected paths, agents that never
   merge, and Readiness that hardens any repo for unattended runs — plus the highlights since 2.6.
 - **[What's new in 2.6](/releases/2-6/)**: schedules, a chat for every session, pull requests

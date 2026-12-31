@@ -202,6 +202,12 @@ export const DOCS_PAGES: readonly DocsPage[] = [
       "agents pass your check before they stop, guardrail files wait for your sign-off, agents never merge, and any repo can be hardened for unattended runs — the highlights of shepherd 2.11, plus what landed since 2.6. agents pass your check before they stop protected paths wait for you agents never merge harden any repo for unattended runs also new also since 2.6 upgrading",
   },
   {
+    title: "What's new in 2.13",
+    path: "/releases/2-13/",
+    keywords:
+      "queue tasks until there's room, hand leftover post-merge steps back to the agent, file issues in other repositories, and try repos hosted on entire (experimental, pull requests only) — the highlights of shepherd 2.13, plus shepherd wrapped and what else landed in 2.12. queue tasks until there's room follow through after the merge your year in shepherd wrapped issues in other repositories repos hosted on entire (experimental) readiness finds wasted ci also new also in 2.12 upgrading",
+  },
+  {
     title: "What's new since 2.0",
     path: "/releases/2-5/",
     keywords:

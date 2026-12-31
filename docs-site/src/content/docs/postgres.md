@@ -115,8 +115,8 @@ ask how the app reaches its database:
   variables (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`) work too.
   Nothing hardcodes a host, port or password.
 - **No Compose file or container for Postgres.** `DATABASE_URL` is set by
-  Shepherd (or comes from `postgres_request`) in an agent session, from the `db` job's service container
-  in CI, and from the deployment's environment in production.
+  Shepherd (or comes from `postgres_request`) in an agent session, from the CI workflow's Postgres
+  service container in CI, and from the deployment's environment in production.
 - **Schema and seed data come from migrations**, run by one command against
   `DATABASE_URL`. It turns an empty database into the current schema and is safe
   to run again. A session's database starts as a copy of the repo template, which
@@ -151,8 +151,8 @@ superusers, so Shepherd marks pgvector as a trusted extension in the container.
 Other extensions follow Postgres' own rules: trusted ones such as `pgcrypto`
 work, ones that need a superuser are refused.
 
-- **CI and production** need pgvector too. In CI, give the `db` job's service
-  container a pgvector image.
+- **CI and production** need pgvector too. In CI, give the workflow's Postgres
+  service container a pgvector image.
 - **Installs that used the earlier default, `postgres:18`,** switch to the new
   image once, at the next database request. The data is kept; open connections
   drop for a few seconds. A custom image is never changed. It gets pgvector

@@ -1,0 +1,18 @@
+## CI cost rules
+
+GitHub bills every job as at least one full minute, and a skipped job counts as passed.
+
+- Add checks and tests as steps of the `quality` job in `.github/workflows/ci.yml`. Never give that
+  job an `if` or `needs`. Static steps keep `if: steps.plan.outputs.static != 'skip'`, tests keep
+  `if: steps.plan.outputs.tests != 'skip'`.
+- Give a suite its own job only when it takes more than 5 minutes or needs another operating system.
+  Below that, the extra setup and gate cost more than they save. Use the `#suite#` lines in
+  `ci.yml`: the suite may be skipped, its gate always runs, and only the gate is a required check.
+- Shard a suite only above 10 minutes, as a matrix in the suite's job. The gate stays the same.
+- An expensive suite (browser, mobile, container image, second system) may be skipped when its inputs
+  did not change. List what is EXCLUDED, or read the real dependency graph, so that a new file runs it.
+  Decide it in a step of `quality`, and let the gate accept the skip only when `quality` succeeded and
+  its output says so. Then add a nightly run of everything.
+- Every job has `timeout-minutes` and the fewest permissions. Jobs with secrets or deployments run on
+  `ubuntu-latest`, never on `vars.TEST_RUNNER`, and never for pull request code.
+- `scripts/ci-plan.sh` is copied from Shepherd. Do not edit it.

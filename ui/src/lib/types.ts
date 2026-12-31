@@ -259,6 +259,8 @@ export interface JudgeConnectionError {
 export interface PushDevice {
   id: string;
   kind: "ios" | "web";
+  /** The app a "web" device belongs to; absent for browsers and on older servers. */
+  platform?: string;
   environment: "sandbox" | "production" | null;
   userAgent: string;
   locale: string;

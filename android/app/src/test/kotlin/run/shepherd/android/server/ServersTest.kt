@@ -22,6 +22,11 @@ import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.MemoryChats
 import run.shepherd.android.chat.SavedChat
+import run.shepherd.android.push.FakePhone
+import run.shepherd.android.push.MemoryPush
+import run.shepherd.android.push.PushAddress
+import run.shepherd.android.push.PushNote
+import run.shepherd.android.push.PushState
 import run.shepherd.android.task.MemoryDrafts
 import run.shepherd.android.task.TaskDraft
 import org.junit.Rule
@@ -55,10 +60,12 @@ class ServersTest {
     /** What a start of the app builds. */
     private val chats = MemoryChats()
     private val drafts = MemoryDrafts()
+    private val phone = FakePhone()
+    private val pushes = MemoryPush()
 
     private fun start(): Servers {
         val http = OkHttpClient()
-        val servers = Servers(profiles, credentials, chats, drafts, SignIn(http, "Pixel 9"), http, scope, Dispatchers.IO)
+        val servers = Servers(profiles, credentials, chats, drafts, phone, pushes, SignIn(http, "Pixel 9"), http, scope, Dispatchers.IO)
         servers.await { it.restored }
         return servers
     }
@@ -237,5 +244,63 @@ class ServersTest {
         assertEquals(SignInProblem.NotStored, runBlocking { servers.signIn(server.url, "hunter2") })
         assertTrue(servers.state.value.connections.isEmpty())
         assertEquals("DELETE /api/access-tokens/tok_1", server.requests().last().first)
+    }
+
+    private fun registered(): Servers {
+        server.acceptPush()
+        val servers = signedIn()
+        val push = servers.connection().push
+        phone.onRegister = { _, _ -> push.arrived(PushAddress("https://fcm.example/e1", "pub", "auth")) }
+        push.refresh()
+        runBlocking { withTimeout(5_000) { push.state.first { it is PushState.Active } } }
+        push.show(PushNote("waiting", sessionId = "s1", tag = "s1"))
+        server.requests()
+        return servers
+    }
+
+    @Test
+    fun `signing out ends push before the token`() {
+        val servers = registered()
+        val connection = servers.connection()
+        assertNull(runBlocking { servers.signOut(connection) })
+        assertEquals(
+            listOf("POST /api/push/unsubscribe", "DELETE /api/access-tokens/tok_1"),
+            server.requests().map { it.first }.filterNot { it.startsWith("GET") },
+        )
+        connection.push.show(PushNote("late", sessionId = "s1", tag = "s1"))
+        assertTrue(phone.shown.isEmpty())
+        assertNull(runBlocking { servers.connection(connection.profile.id) })
+    }
+
+    @Test
+    fun `without the server, or with a dead token, push ends on the phone`() {
+        for (end in listOf<(Servers) -> Unit>(
+            {
+                server.on("POST /api/push/unsubscribe", 500)
+                server.on("DELETE /api/access-tokens/tok_1", 500)
+                runBlocking { it.signOut(it.connection()) }
+            },
+            {
+                server.on("GET /api/me", 401, refusal("unauthorized"))
+                it.connection().check()
+                it.await { state -> state.connections.isEmpty() }
+            },
+        )) {
+            val servers = registered()
+            val profile = servers.connection().profile.id
+            end(servers)
+            assertEquals("unregister", phone.calls.last())
+            assertTrue(phone.shown.isEmpty())
+            assertTrue(pushes.endpoints(profile).isEmpty())
+        }
+    }
+
+    @Test
+    fun `a failed sign-out registers for push again`() {
+        val servers = registered()
+        credentials.refuseDelete = true
+        server.on("DELETE /api/access-tokens/tok_1", 500)
+        assertEquals(SignInProblem.NotStored, runBlocking { servers.signOut(servers.connection()) })
+        assertTrue("e1" in server.awaitRequest("POST /api/push/subscribe"))
     }
 }

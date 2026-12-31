@@ -10,6 +10,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -18,6 +22,9 @@ import run.shepherd.android.chat.SessionChats
 import run.shepherd.android.client.shepherdApi
 import run.shepherd.android.plan.ServerPlans
 import run.shepherd.android.prompts.ServerPrompts
+import run.shepherd.android.push.PushPhone
+import run.shepherd.android.push.PushRegistration
+import run.shepherd.android.push.PushStore
 import run.shepherd.android.task.DraftStore
 import run.shepherd.android.task.NewTask
 
@@ -44,6 +51,8 @@ class ServerConnection(
     http: OkHttpClient,
     chatStore: ChatStore,
     draftStore: DraftStore,
+    phone: PushPhone,
+    pushStore: PushStore,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -60,6 +69,8 @@ class ServerConnection(
     private val once = shepherdApi(profile.baseUrl, signedIn.sendingOnce(REPLY_LIMIT))
 
     val sessions = SessionApi(api, once) { signInExpired() }
+
+    val push = PushRegistration(profile.id, api, phone, pushStore, scope) { signInExpired() }
 
     private val mainScope by lazy { CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate) }
 
@@ -101,8 +112,17 @@ class ServerConnection(
     fun webAddress(session: String): String =
         profile.baseUrl.newBuilder().addQueryParameter("session", session).build().toString()
 
-    /** Keeps the session list current while the app is visible. */
-    fun follow(phase: StateFlow<AppPhase>) = feed.follow(phase)
+    /** Keeps the session list current and the push registration alive while the app is visible. */
+    fun follow(phase: StateFlow<AppPhase>) {
+        feed.follow(phase)
+        scope.launch {
+            // A check that failed before the network was up is out of date once the list gets through.
+            feed.state.map { it.live }.distinctUntilChanged().collectLatest { live ->
+                if (live && state.first { it != ServerState.Checking } is ServerState.Failed) check()
+            }
+        }
+        push.follow(phase.map { it != AppPhase.Background }, state.map { it is ServerState.Reachable })
+    }
 
     @Synchronized
     private fun signInExpired() {

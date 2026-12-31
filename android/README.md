@@ -4,7 +4,9 @@ A native app for running Shepherd from an Android phone, modelled on the iPhone 
 (`native/Apps/ShepherdIOS`). It is chat only: it has no terminal and never opens a `/pty`
 connection. Today it signs in to a server by QR code or password, stays signed in, and shows its
 sessions live, grouped and marked as on the iPhone. A session opens with its chat, activity and info,
-and takes replies and answers. A new task starts with a prompt, options and attachments. What else exists is in the [parity table](#parity-with-the-iphone-app).
+and takes replies and answers. A new task starts with a prompt, options and attachments. Push
+notifications tell when a session needs the operator. What else exists is in the
+[parity table](#parity-with-the-iphone-app).
 
 ## Requirements
 
@@ -16,12 +18,12 @@ Bun is not needed to build the app.
 
 ## Layout
 
-| Path           | Contents                                                                                                                                                                                                                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `prompts/` questions and terminal prompts, `task/` the new task with its draft and attachments, `ui/` the screens |
-| `client/`      | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                                                                         |
-| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                                                             |
-| `parity/`      | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                                                                         |
+| Path           | Contents                                                                                                                                                                                                                                                                                                              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `prompts/` questions and terminal prompts, `task/` the new task with its draft and attachments, `push/` the notifications, `ui/` the screens |
+| `client/`      | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                                                                                                    |
+| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                                                                                        |
+| `parity/`      | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                                                                                                    |
 
 ## Build and test
 
@@ -143,6 +145,28 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
 - **Queue changes** apply to the newest queue by step id, and the whole list is saved. The answer to a
   save shows only until the server says anything about that queue (`queueNews`), even if it is the same again.
 - **`plan/` is ported from Swift**, test cases included. Change a rule on both sides.
+
+## Push notifications
+
+- **Web Push, no Firebase.** The phone's Google services take a server's own Web Push key, so the server
+  sends to the phone as it does to a browser. There is no Google account, project or key anywhere, and
+  Google only passes on encrypted messages. The libraries are UnifiedPush's `connector` and
+  `embedded-fcm-distributor`. A phone without Google services gets no push, and the settings say so.
+- **`PushRegistration`** belongs to the server connection. It registers while the app is visible, and
+  saves every endpoint before it hands it over, so that signing out finds all of them. The server keeps
+  the categories per endpoint, so a new one gets the choice of the one it replaces.
+- **Signing out** removes the endpoints from the server before the token is revoked, then ends the
+  registration at Google. Without an answer from the server, the phone still drops everything later.
+- **Notifications** replace each other by the server's `tag`, are grouped by session and go away when
+  the session opens. The session on the screen makes none.
+- **The permission** is asked for once, after the first connection that works.
+- **Force-stopping the app** in Android's settings stops push until it is opened again. That is
+  Android's rule for every app.
+- **Try it** on an emulator image with Google Play. The server sends nothing while any client is in use,
+  so put the app in the background, or use "Send test" in the web settings (Notifications → Devices).
+- **Licences:** both libraries are published on Maven Central under Apache-2.0. The distributor's source
+  tag 3.1.0 still carries the LGPL-2.1 text; its repository moved to Apache-2.0 afterwards to match. Used
+  unmodified, either is fine here. Look again before changing or copying its code.
 
 ## The client
 

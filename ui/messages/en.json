@@ -2049,8 +2049,8 @@
   "settings_notify_session_required": "Push can only be managed after signing in with the operator password, not with an access token.",
   "settings_notify_load_failed": "Couldn't load the push settings.",
   "settings_notify_devices_title": "Devices",
-  "settings_notify_devices_hint": "Every iPhone and browser that gets notifications from this server. Categories apply per device.",
-  "settings_notify_devices_empty": "No device has registered yet. Open the iPhone app, or turn on notifications for this browser below.",
+  "settings_notify_devices_hint": "Every iPhone, Android phone and browser that gets notifications from this server. Categories apply per device.",
+  "settings_notify_devices_empty": "No device has registered yet. Open the iPhone or Android app, or turn on notifications for this browser below.",
   "settings_notify_kind_ios": "iPhone app",
   "settings_notify_kind_web": "Browser",
   "settings_notify_this_browser": "this browser",
@@ -10788,5 +10788,13 @@
   "android_plan_block_broken": "A part of the plan couldn't be shown here. Open the plan in the browser to see all of it.",
   "android_plan_steer_waiting": "The agent is waiting for an answer in the chat. Answer it first.",
   "android_queue_load_failed": "The build queue couldn't be loaded.",
-  "android_queue_not_saved": "The change wasn't saved. Try again."
+  "android_queue_not_saved": "The change wasn't saved. Try again.",
+  "settings_notify_kind_android": "Android app",
+  "android_push_channel": "Sessions that need you",
+  "android_push_no_google": "Notifications aren't available: this phone has no Google services.",
+  "android_push_server_without": "This server can't send notifications to this phone.",
+  "android_push_blocked": "Android blocks Shepherd's notifications.",
+  "android_push_open_settings": "Open Android settings",
+  "android_push_no_address": "Google's services didn't register this phone. Check the internet connection and try again.",
+  "android_push_not_saved": "Your choice wasn't saved."
 }

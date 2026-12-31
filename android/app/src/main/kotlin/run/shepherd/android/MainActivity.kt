@@ -10,8 +10,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import run.shepherd.android.push.NoteTarget
 import run.shepherd.android.ui.ConnectViewModel
 import run.shepherd.android.ui.HerdViewModel
+import run.shepherd.android.ui.NoteTargetViewModel
 import run.shepherd.android.ui.RootScreen
 import run.shepherd.android.ui.SavedHerdLayouts
 import run.shepherd.android.ui.SettingsViewModel
@@ -26,6 +28,7 @@ class MainActivity : ComponentActivity() {
                 initializer { HerdViewModel(servers, SavedHerdLayouts(getSharedPreferences("herd", MODE_PRIVATE))) }
             }
         }
+    private val noteTarget by viewModels<NoteTargetViewModel>()
     private val settings by viewModels<SettingsViewModel> { viewModelFactory { initializer { SettingsViewModel(servers) } } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,7 +38,7 @@ class MainActivity : ComponentActivity() {
         // Recreating the activity or reopening it from recents delivers an old link again.
         val replayed = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (!replayed) openLink(intent)
-        setContent { ShepherdTheme { RootScreen(servers, connect, herd, settings) } }
+        setContent { ShepherdTheme { RootScreen(servers, (application as ShepherdApp).pushes, noteTarget, connect, herd, settings) } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -43,10 +46,11 @@ class MainActivity : ComponentActivity() {
         openLink(intent)
     }
 
-    /** A pairing link from the system camera. Its code is not kept in the activity's intent. */
+    /** A tapped notification, or a pairing link from the system camera. Its code is not kept in the activity's intent. */
     private fun openLink(intent: Intent) {
         val link = intent.dataString
         setIntent(Intent())
+        NoteTarget.of(intent)?.let { noteTarget.target.value = it }
         if (intent.action == Intent.ACTION_VIEW && link != null) connect.openLink(link)
     }
 }

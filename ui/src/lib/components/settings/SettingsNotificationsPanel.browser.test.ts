@@ -195,6 +195,19 @@ describe("SettingsNotificationsPanel iOS push setup", () => {
 });
 
 describe("SettingsNotificationsPanel devices", () => {
+  it("names the Android app and sends it a test", async () => {
+    const android: PushDevice = { ...iphone, kind: "web", platform: "android", environment: null };
+    vi.mocked(listPushDevices).mockResolvedValue({ devices: [android] });
+    vi.mocked(testPushDevice).mockResolvedValue({ delivered: true, status: 201, reason: null });
+    render(Panel, {});
+    await expect
+      .element(page.getByText(m.settings_notify_kind_android(), { exact: true }))
+      .toBeInTheDocument();
+    await page.getByRole("button", { name: m.settings_notify_test(), exact: true }).click();
+    expect(testPushDevice).toHaveBeenCalledWith(android.id);
+    await expect.element(page.getByText(m.settings_notify_test_delivered())).toBeInTheDocument();
+  });
+
   it("lists a device, edits its categories, tests it and removes it", async () => {
     vi.mocked(listPushDevices).mockResolvedValue({ devices: [iphone] });
     vi.mocked(testPushDevice).mockResolvedValue({

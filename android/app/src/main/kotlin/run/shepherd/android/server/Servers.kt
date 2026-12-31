@@ -1,5 +1,6 @@
 package run.shepherd.android.server
 
+import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -15,6 +16,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.ChatStore
+import run.shepherd.android.push.PushPhone
+import run.shepherd.android.push.PushStore
 import run.shepherd.android.task.DraftStore
 
 /** Something the operator must hear although they are signed out. */
@@ -51,6 +54,8 @@ class Servers(
     private val credentials: CredentialStore,
     private val chats: ChatStore,
     private val drafts: DraftStore,
+    private val phone: PushPhone,
+    private val pushes: PushStore,
     private val signIn: SignIn,
     private val http: OkHttpClient,
     private val scope: CoroutineScope,
@@ -142,9 +147,14 @@ class Servers(
      */
     suspend fun signOut(connection: ServerConnection): SignInProblem? = change {
         if (connection !in state.value.connections) return@change null
+        // While the token still works.
+        connection.push.leave()
         val problem = signIn.revoke(connection.profile.baseUrl, connection.credential)
         val deleted = forget(connection)
-        if (!deleted && problem != null) return@change SignInProblem.NotStored
+        if (!deleted && problem != null) {
+            connection.push.stay()
+            return@change SignInProblem.NotStored
+        }
         // A revoked token that couldn't be deleted is refused at the next start and dropped then.
         disconnect(connection, problem?.let { ServersNotice.NotRevoked(it) })
         chats.forget(connection.profile.id)
@@ -153,7 +163,7 @@ class Servers(
     }
 
     private fun connect(profile: ServerProfile, credential: StoredCredential): ServerConnection {
-        val connection = ServerConnection(profile, credential, http, chats, drafts)
+        val connection = ServerConnection(profile, credential, http, chats, drafts, phone, pushes)
         connection.check()
         connection.follow(phase)
         connection.scope.launch {
@@ -172,6 +182,10 @@ class Servers(
         return connection
     }
 
+    /** The connection to the server of a push message, or null when signed out there. */
+    suspend fun connection(profile: UUID): ServerConnection? =
+        state.first { it.restored }.connections.firstOrNull { it.profile.id == profile }
+
     private suspend fun forget(connection: ServerConnection): Boolean =
         withContext(io) {
             try {
@@ -185,6 +199,7 @@ class Servers(
     /** The profile stays, so its address needn't be typed again. */
     private fun disconnect(connection: ServerConnection, notice: ServersNotice?) {
         connection.close()
+        connection.push.end()
         mutableState.update { it.copy(connections = it.connections - connection, notice = notice) }
     }
 

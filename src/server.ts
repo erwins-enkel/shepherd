@@ -6332,12 +6332,17 @@ async function pushPrefsWrite(req: Request, deps: AppDeps): Promise<Response> {
 // APNs setup and the device list. Every route requires an INTERACTIVE operator session, like the
 // access-token routes: a bearer token neither installs the push key nor reads who gets pushes.
 
+/** How the Android app's User-Agent starts (android/…/ShepherdApp.kt). */
+const ANDROID_APP_UA = "ShepherdAndroid/";
+
 /** One registered device as the settings list shows it — never its endpoint or keys. */
 function pushDeviceView(row: StoredPushSub) {
   const apns = parseApnsEndpoint(row.endpoint);
   return {
     id: pushDeviceId(row.endpoint),
+    // Released Mac apps know only these two; the Android app is told apart by `platform`.
     kind: apns ? ("ios" as const) : ("web" as const),
+    ...(!apns && row.ua.startsWith(ANDROID_APP_UA) ? { platform: "android" as const } : {}),
     environment: apns?.environment ?? null,
     userAgent: row.ua,
     locale: row.locale,

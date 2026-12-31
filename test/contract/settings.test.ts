@@ -862,6 +862,65 @@ test("native iOS registration: 503 without an APNs key, 400 on a bad token, 200 
     s.deps.push = saved;
   }
 });
+test("Web Push registration by access token, as the Android app does it", async () => {
+  const saved = { push: s.deps.push, lookup: s.deps.pushLookup };
+  const endpoint = "https://push.example/android";
+  const keys = { p256dh: "p", auth: "a" };
+  const prefs = `/api/push/prefs?endpoint=${encodeURIComponent(endpoint)}`;
+  const muted = { agent: true, reviews: false, ci: true };
+  // Other tests leave iOS devices behind.
+  const devices = async () =>
+    (
+      (await request("GET", "/api/push/devices", 200, undefined, undefined, { cookie })) as {
+        devices: { kind: string; platform?: string }[];
+      }
+    ).devices.filter((d) => d.kind === "web");
+  try {
+    s.deps.pushLookup = async () => [{ address: "93.184.216.34", family: 4 }];
+    s.deps.push = undefined;
+    expect(await request("GET", "/api/push/vapid", 200)).toEqual({ publicKey: null });
+    s.deps.push = new PushService(
+      s.deps.store,
+      async () => ({ statusCode: 201 }),
+      () => ({ publicKey: "PUB", privateKey: "PRIV" }),
+    );
+    await request("GET", "/api/push/vapid", 200);
+
+    await request("POST", "/api/push/subscribe", 400, { endpoint });
+    await request("POST", "/api/push/subscribe", 400, { endpoint: "http://push.example/e", keys });
+    const app = { ...bearer(token), "user-agent": "ShepherdAndroid/0.1.0 (Pixel 9; Android 16)" };
+    const body = { endpoint, keys, locale: "de" };
+    await request("POST", "/api/push/subscribe", 200, body, undefined, app);
+    expect(await devices()).toMatchObject([{ kind: "web", platform: "android", locale: "de" }]);
+
+    await request("GET", "/api/push/prefs", 400);
+    await request("POST", "/api/push/prefs", 400, { endpoint });
+    await request("POST", "/api/push/prefs", 404, {
+      endpoint: "https://x.example",
+      categories: muted,
+    });
+    await request("POST", "/api/push/prefs", 200, { endpoint, categories: muted });
+    // Registering again must not undo the choice.
+    await request("POST", "/api/push/subscribe", 200, body, undefined, app);
+    expect(await request("GET", "/api/push/prefs", 200, undefined, prefs)).toEqual({
+      categories: muted,
+    });
+
+    await request("POST", "/api/push/subscribe", 200, body, undefined, {
+      ...bearer(token),
+      "user-agent": "Mozilla/5.0 (Linux; Android 16) Chrome/140",
+    });
+    expect((await devices())[0]).not.toHaveProperty("platform");
+
+    await request("POST", "/api/push/unsubscribe", 400, {});
+    await request("POST", "/api/push/unsubscribe", 200, { endpoint });
+    expect(await devices()).toEqual([]);
+  } finally {
+    s.deps.push = saved.push;
+    s.deps.pushLookup = saved.lookup;
+    s.deps.store.deletePushSub(endpoint);
+  }
+});
 test("push administration is cookie-admin only and never returns the key", async () => {
   const admin = { cookie };
   const p256 = () =>

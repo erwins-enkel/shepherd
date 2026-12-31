@@ -53,6 +53,13 @@ tasks.withType<Test>().configureEach {
     systemProperty("shepherd.design", design.path)
 }
 
+// The push connector asks for the server edition of Tink; Android has its own.
+configurations.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("com.google.crypto.tink:tink")).using(module(libs.tink.android.get().toString()))
+    }
+}
+
 dependencies {
     implementation(project(":client"))
     implementation(platform(libs.compose.bom))
@@ -69,6 +76,8 @@ dependencies {
     implementation(libs.commonmark.strikethrough)
     implementation(libs.commonmark.tables)
     implementation(libs.coroutines.android)
+    implementation(libs.push.connector)
+    implementation(libs.push.google)
     implementation(libs.zxing.core)
 
     testImplementation(libs.kotlin.test.junit)

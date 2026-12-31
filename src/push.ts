@@ -194,8 +194,11 @@ const REDUCED_ALLOWED = new Set<NotifyInput["kind"]>([
   "onboarding_stale",
 ]);
 
+/** High urgency: a sleeping Android phone holds normal messages back until it next wakes up. */
 const defaultSend: SendFn = (sub, payload) =>
-  webpush.sendNotification(sub as webpush.PushSubscription, payload) as Promise<SendResult>;
+  webpush.sendNotification(sub as webpush.PushSubscription, payload, {
+    urgency: "high",
+  }) as Promise<SendResult>;
 
 // Notification copy lives server-side (the UI's Paraglide catalog isn't reachable
 // from the server package). Keep EN+DE in sync with ui/messages by hand — it's a

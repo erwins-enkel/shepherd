@@ -10773,5 +10773,8 @@
   "diagnostics_hint_entire_secret_unknown": "Shepherd doesn't know when the secret for {host} expires. Replace it under Settings → Workspace → Entire to be warned in time.",
   "diagnostics_hint_entire_secret_uninspectable": "Shepherd's git host file (forges.json) can't be read or isn't valid JSON, so the Entire secret couldn't be checked.",
   "feat_entire_connect_title": "Connect Entire in Settings",
-  "feat_entire_connect_body": "Under Settings → Workspace → Entire you enter the host and the service account secret. Shepherd tests the login first, shows which repos it reaches, and warns you 14 days before the secret expires."
+  "feat_entire_connect_body": "Under Settings → Workspace → Entire you enter the host and the service account secret. Shepherd tests the login first, shows which repos it reaches, and warns you 14 days before the secret expires.",
+  "android_prompt_partial": "The start of this prompt may be missing here. The browser shows all of it.",
+  "android_prompt_unreachable": "The server can't reach this session's terminal right now. Check in the browser whether your answer arrived.",
+  "android_prompt_update_server": "This server is too old to take the answer from the app. Update Shepherd on the server, or answer in the browser."
 }

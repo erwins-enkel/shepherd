@@ -10773,5 +10773,8 @@
   "diagnostics_hint_entire_secret_unknown": "Shepherd weiß nicht, wann das Secret für {host} abläuft. Ersetze es unter Einstellungen → Arbeitsbereich → Entire, damit du rechtzeitig gewarnt wirst.",
   "diagnostics_hint_entire_secret_uninspectable": "Shepherds Datei mit den Git-Hosts (forges.json) ist nicht lesbar oder kein gültiges JSON. Das Entire-Secret konnte deshalb nicht geprüft werden.",
   "feat_entire_connect_title": "Entire in den Einstellungen verbinden",
-  "feat_entire_connect_body": "Unter Einstellungen → Arbeitsbereich → Entire gibst du Host und Secret des Service-Kontos ein. Shepherd testet zuerst die Anmeldung, zeigt die erreichbaren Repos und warnt dich 14 Tage, bevor das Secret abläuft."
+  "feat_entire_connect_body": "Unter Einstellungen → Arbeitsbereich → Entire gibst du Host und Secret des Service-Kontos ein. Shepherd testet zuerst die Anmeldung, zeigt die erreichbaren Repos und warnt dich 14 Tage, bevor das Secret abläuft.",
+  "android_prompt_partial": "Der Anfang dieser Abfrage fehlt hier vielleicht. Der Browser zeigt sie ganz.",
+  "android_prompt_unreachable": "Der Server erreicht das Terminal dieser Session gerade nicht. Prüfe im Browser, ob deine Antwort angekommen ist.",
+  "android_prompt_update_server": "Dieser Server ist zu alt, um die Antwort aus der App anzunehmen. Aktualisiere Shepherd auf dem Server oder antworte im Browser."
 }

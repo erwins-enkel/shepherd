@@ -4,7 +4,7 @@ A native app for running Shepherd from an Android phone, modelled on the iPhone 
 (`native/Apps/ShepherdIOS`). It is chat only: it has no terminal and never opens a `/pty`
 connection. Today it signs in to a server by QR code or password, stays signed in, and shows its
 sessions live, grouped and marked as on the iPhone. A session opens with its chat, activity and info,
-and takes replies. A new task starts with a prompt, options and attachments. What else exists is in the [parity table](#parity-with-the-iphone-app).
+and takes replies and answers. A new task starts with a prompt, options and attachments. What else exists is in the [parity table](#parity-with-the-iphone-app).
 
 ## Requirements
 
@@ -16,12 +16,12 @@ Bun is not needed to build the app.
 
 ## Layout
 
-| Path           | Contents                                                                                                                                                                                                                                        |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `task/` the new task with its draft and attachments, `ui/` the screens |
-| `client/`      | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                              |
-| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                  |
-| `parity/`      | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                              |
+| Path           | Contents                                                                                                                                                                                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `prompts/` questions and terminal prompts, `task/` the new task with its draft and attachments, `ui/` the screens |
+| `client/`      | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                                                                         |
+| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                                                             |
+| `parity/`      | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                                                                         |
 
 ## Build and test
 
@@ -110,6 +110,19 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   server is removed.
 - **Models and efforts** in `RunConfig` mirror the server's lists. `bun run check:model-mirror` compares
   them.
+
+## Questions and terminal prompts
+
+- **Questions** have a form and go to `answer-ask`. `QuestionForm` and `AskAnswerFlow` are ported from
+  Swift, test cases included. The plan gate's own question form is not built yet.
+- **Menus and yes/no prompts** are answered by prompt id and option index through `answer-prompt`,
+  never with keys. The server types only while that prompt is still open.
+- **A block without `prompt`** comes from a server that is too old for the route. `PromptCard` then
+  shows the text, the browser link and the update hint.
+- **The reply field is off** while a question, a menu or an open yes/no prompt waits: a reply ends with
+  Enter, which would confirm the selected option.
+- **`AnswerOutcome`** keeps "nothing was typed" and "may have arrived" apart. No answer is repeated by
+  itself.
 
 ## The client
 

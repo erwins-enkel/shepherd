@@ -7,6 +7,7 @@ import run.shepherd.android.R
 import run.shepherd.android.api.models.HeldReason
 import run.shepherd.android.api.models.HeldTask
 import run.shepherd.android.server.AddressError
+import run.shepherd.android.server.AnswerOutcome
 import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServersNotice
@@ -111,6 +112,23 @@ fun heldText(task: HeldTask): String {
             )
     }
 }
+
+@StringRes
+fun outcomeText(outcome: AnswerOutcome): Int =
+    when (outcome) {
+        AnswerOutcome.Delivered -> R.string.ask_result_verified
+        AnswerOutcome.Mismatch -> R.string.ask_result_mismatch
+        AnswerOutcome.Unverified -> R.string.ask_result_unverified
+        AnswerOutcome.Stale -> R.string.ask_result_stale
+        AnswerOutcome.InFlight -> R.string.ask_result_in_flight
+        AnswerOutcome.Interrupted -> R.string.ask_result_interrupted
+        AnswerOutcome.Invalid -> R.string.ask_result_invalid
+        AnswerOutcome.SessionGone -> R.string.ask_result_gone
+        AnswerOutcome.Refused -> R.string.ask_result_refused
+        AnswerOutcome.TerminalUnreachable -> R.string.android_prompt_unreachable
+        AnswerOutcome.Offline -> R.string.native_error_offline
+        AnswerOutcome.Lost -> R.string.ask_result_unknown
+    }
 
 @Composable
 fun messageText(message: Message): String = stringResource(message.text, *message.arguments.toTypedArray())

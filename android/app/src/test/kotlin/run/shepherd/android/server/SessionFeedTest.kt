@@ -18,6 +18,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
+import run.shepherd.android.chat.MemoryChats
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.herd.sessionJson
@@ -26,7 +27,7 @@ class SessionFeedTest {
     private val server = FakeShepherd()
     private val phase = MutableStateFlow(AppPhase.Active)
     private val connection =
-        ServerConnection(ServerProfile(server.url), StoredCredential(TOKEN, "tok_1"), OkHttpClient())
+        ServerConnection(ServerProfile(server.url), StoredCredential(TOKEN, "tok_1"), OkHttpClient(), MemoryChats())
     private val feed = connection.feed
 
     private val maps =
@@ -269,7 +270,7 @@ class SessionFeedTest {
     @Test
     fun `a refused token ends the sign-in, from a read or the socket`() {
         for (route in listOf("GET /api/sessions", "GET /api/git", "GET /events")) {
-            val other = ServerConnection(connection.profile, connection.credential, OkHttpClient())
+            val other = ServerConnection(connection.profile, connection.credential, OkHttpClient(), MemoryChats())
             setUp()
             server.on(route, 401, refusal("unauthorized"))
             other.follow(phase)

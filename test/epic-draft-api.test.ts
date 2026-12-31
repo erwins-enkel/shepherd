@@ -469,6 +469,8 @@ test("slowRequestTimeoutSec budgets the known-slow routes and leaves others on t
   // a cut there reads as a failure for work that goes on.
   expect(sec("POST", "/api/sessions/abc-123/restore")).toBe(255);
   expect(sec("POST", "/api/manual-steps/abc-123/handoff")).toBe(255);
+  // A reply may resume a stopped session first.
+  expect(sec("POST", "/api/sessions/abc-123/reply")).toBe(255);
   expect(sec("POST", "/api/manual-steps/abc-123/dismiss")).toBeNull();
   expect(sec("GET", "/api/manual-steps/abc-123/prompt")).toBeNull();
   expect(sec("GET", "/api/prs/merge")).toBeNull();

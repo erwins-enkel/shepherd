@@ -39,15 +39,10 @@ private fun <T> part(
     request: suspend DefaultApi.() -> Response<T>,
     install: HerdData.(T) -> HerdData,
 ): suspend (DefaultApi) -> Install = { api ->
-    val response = answer { api.request() }
-    if (response.code() == 401 && response.shepherdError() != null) throw SignInExpiredException()
-    val value =
-        response.body()?.takeIf { response.isSuccessful } ?: throw ServerProblemException(ServerProblem.NotShepherd)
+    val value = read { api.request() }
     val installed: Install = { it.install(value) }
     installed
 }
-
-private class SignInExpiredException : Exception()
 
 /**
  * Keeps one server's session list current while the app is visible.

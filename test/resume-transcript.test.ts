@@ -16,6 +16,8 @@ afterEach(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
+const INPUT_BOX = ["─".repeat(40), "❯ ", "─".repeat(40), "  ? for shortcuts"].join("\n");
+
 function fixture(
   provider: "claude" | "codex" = "claude",
   live = false,
@@ -46,6 +48,7 @@ function fixture(
   const sent: string[] = [];
   let terminalId = "old";
   let foregroundProcs = ["claude"];
+  let screen = () => INPUT_BOX;
   const events = new EventHub();
   const service = new SessionService({
     store,
@@ -58,6 +61,7 @@ function fixture(
     herdr: {
       listAsync: async () => (live ? [{ terminalId, cwd: s.worktreePath, name: s.name }] : []),
       paneForegroundProcs: async () => foregroundProcs,
+      readAsync: async () => screen(),
       send: async (_target: string, text: string) => {
         sent.push(text);
       },
@@ -84,6 +88,9 @@ function fixture(
     stops: () => stops,
     argv: () => argv,
     sent,
+    setScreen: (value: () => string) => {
+      screen = value;
+    },
     setForegroundProcs: (value: string[]) => {
       foregroundProcs = value;
     },
@@ -372,6 +379,71 @@ test("reply route: resume:true revives an exited Claude session; a bare reply st
   expect(res.status).toBe(200);
   expect(f.starts()).toBe(1);
   expect(f.sent.join("")).toContain("rebase");
+});
+
+/** An exited Claude session whose resume brings up a pane showing `screen`. */
+function stopped(screen: () => string) {
+  const f: ReturnType<typeof fixture> = fixture("claude", false, undefined, {
+    runSpawnHooks: async () => {
+      f.setLive(true);
+      f.setTerminalId("new");
+      return {};
+    },
+  });
+  mkdirSync(dirname(f.path), { recursive: true });
+  writeFileSync(f.path, '{"type":"user"}\n');
+  f.setScreen(screen);
+  return f;
+}
+
+test("a reply that resumed the session types only once the input box shows", async () => {
+  const pollMs = SessionService.effortSwitchTiming.pollMs;
+  SessionService.effortSwitchTiming.pollMs = 1;
+  try {
+    let reads = 0;
+    const f = stopped(() => {
+      expect(f.sent).toEqual([]);
+      return ++reads > 3 ? INPUT_BOX : "starting";
+    });
+    expect(await f.service.operatorReply(f.session.id, "go", "go", { resume: true })).toBe(true);
+    expect(reads).toBe(4);
+    expect(f.sent).toEqual(["\x1b[200~go\x1b[201~", "\r"]);
+  } finally {
+    SessionService.effortSwitchTiming.pollMs = pollMs;
+  }
+});
+
+test("reply route: a resumed agent without an input box gets nothing typed and is 404", async () => {
+  const waitMs = SessionService.composerWaitMs;
+  SessionService.composerWaitMs = 0;
+  try {
+    const f = stopped(() => "Resume from summary?\n❯ 1. Yes\n  2. No");
+    const app = makeApp({
+      store: f.store,
+      service: f.service,
+      events: f.events,
+      usageLimits: { limits: () => ({}) as never, projections: () => [] },
+    });
+    const res = await app.fetch(
+      new Request(`http://x/api/sessions/${f.session.id}/reply`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: "go", resume: true }),
+      }),
+    );
+    expect(res.status).toBe(404);
+    expect(f.starts()).toBe(1);
+    expect(f.sent).toEqual([]);
+  } finally {
+    SessionService.composerWaitMs = waitMs;
+  }
+});
+
+test("a live agent without an input box is still steered at once", async () => {
+  const f = fixture("claude", true);
+  f.setScreen(() => "Do you want to proceed?");
+  expect(await f.service.operatorReply(f.session.id, "go", "go", { resume: true })).toBe(true);
+  expect(f.sent.join("")).toContain("go");
 });
 
 test("usage pause resumes a Codex shell husk before sending its continue prompt", async () => {

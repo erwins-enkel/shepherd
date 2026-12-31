@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +47,7 @@ import run.shepherd.android.server.ServerConnection
 
 /** The home screen: the sessions of the server this phone is signed in to. */
 @Composable
-fun HerdScreen(connection: ServerConnection, model: HerdViewModel, onSettings: () -> Unit) {
+fun HerdScreen(connection: ServerConnection, model: HerdViewModel, onOpen: (String) -> Unit, onSettings: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     var pickingRepo by rememberSaveable { mutableStateOf(false) }
     val refresh = connection.feed::refresh
@@ -81,7 +80,7 @@ fun HerdScreen(connection: ServerConnection, model: HerdViewModel, onSettings: (
                     }
                     if (state.incomplete)
                         item("incomplete") { Notice(stringResource(R.string.android_details_missing)) }
-                    content(state, refresh, onToggle = { section ->
+                    content(state, refresh, onOpen, onToggle = { section ->
                         when (section) {
                             is HerdSection.Stage -> model.toggle(section.stage)
                             is HerdSection.Repo -> model.toggleRepo(connection, section.name)
@@ -109,7 +108,7 @@ private fun Notice(text: String) =
 
 /** Says when the list isn't live. Read out when that changes. */
 @Composable
-private fun ConnectionLine(server: String, freshness: Freshness) {
+fun ConnectionLine(server: String, freshness: Freshness) {
     val text =
         when (freshness) {
             Freshness.Live -> return
@@ -182,21 +181,18 @@ private fun Pick(text: String, selected: Boolean, description: String, onClick: 
             ),
     )
 
-private fun LazyListScope.content(state: HerdUiState, onRefresh: () -> Unit, onToggle: (HerdSection) -> Unit) {
+private fun LazyListScope.content(
+    state: HerdUiState,
+    onRefresh: () -> Unit,
+    onOpen: (String) -> Unit,
+    onToggle: (HerdSection) -> Unit,
+) {
     when (val content = state.content) {
         HerdContent.Loading ->
-            item("loading") {
-                val loading = stringResource(R.string.settings_loading)
-                Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(Modifier.semantics { contentDescription = loading })
-                }
-            }
+            item("loading") { Loading() }
         is HerdContent.Failed ->
             item("failed") {
-                Column(Modifier.padding(4.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    StatusLine(messageText(message(content.problem)), Palette.Red)
-                    WideButton(stringResource(R.string.common_retry), enabled = !state.refreshing, onClick = onRefresh)
-                }
+                Failure(content.problem, Modifier.padding(4.dp), retry = onRefresh.takeUnless { state.refreshing })
             }
         is HerdContent.Empty ->
             item("empty") { Text(text(content.why), Modifier.padding(4.dp, 24.dp), color = Palette.Muted) }
@@ -212,7 +208,7 @@ private fun LazyListScope.content(state: HerdUiState, onRefresh: () -> Unit, onT
                     items(section.rows, key = { "session ${it.card.id}" }, contentType = { "card" }) { row ->
                         // Still readable, but visibly not current.
                         val dim = if (state.freshness == Freshness.Live) 1f else 0.8f
-                        SessionCardView(row, Modifier.alpha(dim), onRefresh)
+                        SessionCardView(row, Modifier.alpha(dim), onRefresh) { onOpen(row.card.id) }
                     }
             }
     }

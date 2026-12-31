@@ -16250,7 +16250,7 @@ paths:
           type: string
     post:
       operationId: replySession
-      description: Steer a running session with operator free text. The text is delivered to the session's live agent pane; with `resume`, a stopped session that has a conversation is resumed first. An unknown id, an unreachable herdr, or a dead pane that is not (or cannot be) resumed is 404 — a normal outcome for a caller whose session list is a tick stale.
+      description: Steer a running session with operator free text. The text is delivered to the session's live agent pane; with `resume`, a stopped session that has a conversation is resumed first and gets the text once its input box shows, which can take longer than 30 s. An unknown id, an unreachable herdr, a dead pane that is not (or cannot be) resumed, or a resumed agent that shows no input box is 404 — a normal outcome for a caller whose session list is a tick stale.
       requestBody:
         required: true
         content:
@@ -16279,7 +16279,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: Unknown id, or the session has no live agent pane and was not resumed.
+          description: Unknown id, the session has no live agent pane and was not resumed, or the resumed agent showed no input box. Nothing was sent.
           content:
             application/json:
               schema:

@@ -29,6 +29,7 @@ export const AGENT_SKILLS_DIR = resolve(import.meta.dir, "..", "agent-skills");
 export const AGENT_SKILL_NAMES = [
   "shepherd-pull-requests",
   "shepherd-preview",
+  "shepherd-android",
   "shared-browser",
   "shepherd-onboarding",
   "shepherd-cli",

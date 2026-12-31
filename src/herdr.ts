@@ -20,6 +20,7 @@ import type { RequestPaneAgentState } from "./generated/herdr-protocol";
 import { execFileAsync } from "./instrument";
 import { sleep as defaultSleep } from "./async";
 import { secretLauncherSkip } from "./agent-secrets";
+import { hostAdbGuardSkip } from "./host-adb-guard";
 
 export interface HerdrAgent {
   agent: string;
@@ -758,10 +759,11 @@ export function winchRelayPath(): string {
 }
 
 /** Index of the actual command in a (possibly membrane-wrapped) argv: `bwrap … -- claude …`
- *  hides it behind the `--` separator, a trusted spawn starts with it. The per-repo secret
+ *  hides it behind the `--` separator (the host adb guard may precede `bwrap`), a trusted spawn
+ *  starts with it. The per-repo secret
  *  launcher (#4122) that may follow is skipped too. */
 function innerCommandStart(argv: string[]): number {
-  const start = argv[0] === "bwrap" ? argv.indexOf("--") + 1 : 0;
+  const start = argv[hostAdbGuardSkip(argv)] === "bwrap" ? argv.indexOf("--") + 1 : 0;
   return start + secretLauncherSkip(argv, start);
 }
 

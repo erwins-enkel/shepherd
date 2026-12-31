@@ -68,6 +68,12 @@ export function repoSettingsSearchEntries(showTaskMachine = false): RepoSettings
     },
     {
       section: "agent",
+      field: "androidSdkEnabled",
+      name: m.automation_android_sdk_name(),
+      description: m.automation_android_sdk_desc(),
+    },
+    {
+      section: "agent",
       field: "egressExtraHosts",
       name: m.automation_egress_hosts_label(),
       description: "",

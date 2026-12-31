@@ -380,6 +380,10 @@
 "diagnostics_fix_unresolved_tmp_inodes" = "Shepherd swept the caches it can reclaim, but usage is still high — the rest is most likely a package-manager store or a leftover worktree an agent left in the temporary filesystem, which Shepherd doesn't reclaim yet.";
 "diagnostics_herdr_downgrade" = "Downgrade herdr…";
 "diagnostics_herdr_repair" = "Repair herdr";
+"diagnostics_hint_android_sdk_missing" = "Missing or incomplete on this host: %1$@. Sandboxed sessions don't start in: %2$@. The SDK needs platforms, build-tools, platform-tools, emulator, cmdline-tools/latest and a system image for this host's CPU; the user Shepherd runs as needs read and write access to /dev/kvm. Install what is missing, or turn Android SDK in the sandbox off for these repos.";
+"diagnostics_hint_android_sdk_ok_seeded" = "The SDK, a JDK and /dev/kvm are available. The shared Gradle cache is filled.";
+"diagnostics_hint_android_sdk_ok_unseeded" = "The SDK, a JDK and /dev/kvm are available. The shared Gradle cache is empty, so each session downloads its own dependencies. To fill it, run scripts/seed-gradle-ro-cache.sh in the Shepherd folder.";
+"diagnostics_hint_android_sdk_uninspectable" = "Shepherd could not check the Android SDK on this host. Re-run the checks to try again.";
 "diagnostics_hint_bun_missing" = "bun not found in PATH — install it from bun.sh.";
 "diagnostics_hint_bun_ok" = "bun is up to date.";
 "diagnostics_hint_bun_outdated" = "Your bun version is below the supported floor — run bun upgrade.";
@@ -418,6 +422,12 @@
 "diagnostics_hint_herdr_restart" = "The installed herdr and its running server do not match. Finish the server update with a confirmed restart.";
 "diagnostics_hint_herdr_unknown" = "The herdr server state could not be verified. Open the update dialog to check the connection.";
 "diagnostics_hint_herdr_unsupported" = "This herdr version is newer than Shepherd supports — agent spawning would fail on it. Use Downgrade herdr to return to the highest supported version in one click, or pin herdr manually (https://herdr.dev), then re-run Diagnose.";
+"diagnostics_hint_host_adb_guard_failed" = "Sandboxed sessions can reach this host's adb server, because the self-test failed. The exact error is in Shepherd's log; restart Shepherd after fixing it.";
+"diagnostics_hint_host_adb_guard_kernel" = "Sandboxed sessions can reach this host's adb server: blocking it needs Landlock network rules (Linux 6.7 or newer) on x86_64 or arm64. Stop the server with adb kill-server when you don't need it.";
+"diagnostics_hint_host_adb_guard_ok" = "Sandboxed sessions cannot reach this host's adb server.";
+"diagnostics_hint_host_adb_guard_open" = "Sandboxed sessions can reach this host's adb server, because the self-test found these still open: %1$@. Stop the server with adb kill-server when you don't need it.";
+"diagnostics_hint_host_adb_guard_perl" = "Sandboxed sessions can reach this host's adb server, because perl is not installed. Install perl and restart Shepherd.";
+"diagnostics_hint_host_adb_guard_uninspectable" = "Shepherd could not check whether sandboxed sessions can reach this host's adb server. Re-run the checks to try again.";
 "diagnostics_hint_host_capacity_herdr_unbounded" = "Shepherd's own service is bounded, but the herdr service that runs your agent sessions has no memory or CPU ceiling — a runaway session could still starve the host. Add a [[host-capacity|host capacity]] limit to herdr too.";
 "diagnostics_hint_host_capacity_ok" = "Host resource guardrails are configured.";
 "diagnostics_hint_host_capacity_pressure" = "The host is under memory or IO pressure right now — pause or reduce active agent sessions until it recovers. How to fix covers adding limits so it can't recur.";
@@ -457,6 +467,7 @@
 "diagnostics_hint_tmp_inodes_high" = "The temporary filesystem is running low on [[inode|inodes]] — it can run out while still showing free space, and agent sessions then fail with confusing \"no space\" errors. Fix sweeps the caches Shepherd can reclaim.";
 "diagnostics_hint_tmp_inodes_ok" = "The temporary filesystem has plenty of [[inode|inodes]] free.";
 "diagnostics_hint_tmp_inodes_uninspectable" = "Shepherd can't read [[inode|inode]] usage for the temporary filesystem on this deployment.";
+"diagnostics_label_android_sdk" = "Android SDK for sandboxed sessions";
 "diagnostics_label_bun" = "bun";
 "diagnostics_label_chromium" = "Chromium (shared browser)";
 "diagnostics_label_claude" = "claude";
@@ -468,6 +479,7 @@
 "diagnostics_label_git_mergetree" = "git merge-tree";
 "diagnostics_label_herdr" = "herdr";
 "diagnostics_label_herdr_health" = "Herdr runtime hygiene";
+"diagnostics_label_host_adb_guard" = "Host adb server and the sandbox";
 "diagnostics_label_host_capacity" = "Host capacity";
 "diagnostics_label_node" = "node";
 "diagnostics_label_preview_probes" = "Preview detection";

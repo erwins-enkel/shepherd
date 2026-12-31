@@ -380,6 +380,10 @@
 "diagnostics_fix_unresolved_tmp_inodes" = "Shepherd hat die freigebbaren Caches aufgeräumt, aber die Auslastung ist weiterhin hoch — der Rest ist höchstwahrscheinlich ein Paketmanager-Store oder ein zurückgelassener Worktree im temporären Dateisystem, den Shepherd noch nicht freigibt.";
 "diagnostics_herdr_downgrade" = "herdr downgraden…";
 "diagnostics_herdr_repair" = "herdr reparieren";
+"diagnostics_hint_android_sdk_missing" = "Fehlt oder ist unvollständig auf diesem Host: %1$@. In diesen Repos starten Sitzungen in der Sandbox nicht: %2$@. Das SDK braucht platforms, build-tools, platform-tools, emulator, cmdline-tools/latest und ein System-Image für die CPU dieses Hosts; der Benutzer, unter dem Shepherd läuft, braucht Lese- und Schreibzugriff auf /dev/kvm. Installiere das Fehlende oder schalte „Android-SDK in der Sandbox“ für diese Repos aus.";
+"diagnostics_hint_android_sdk_ok_seeded" = "SDK, JDK und /dev/kvm sind verfügbar. Der gemeinsame Gradle-Cache ist gefüllt.";
+"diagnostics_hint_android_sdk_ok_unseeded" = "SDK, JDK und /dev/kvm sind verfügbar. Der gemeinsame Gradle-Cache ist leer, deshalb lädt jede Sitzung ihre Abhängigkeiten selbst. Zum Füllen im Shepherd-Ordner scripts/seed-gradle-ro-cache.sh ausführen.";
+"diagnostics_hint_android_sdk_uninspectable" = "Shepherd konnte das Android-SDK auf diesem Host nicht prüfen. Checks neu prüfen, um es erneut zu versuchen.";
 "diagnostics_hint_bun_missing" = "bun nicht im PATH gefunden — installiere es von bun.sh.";
 "diagnostics_hint_bun_ok" = "bun ist aktuell.";
 "diagnostics_hint_bun_outdated" = "Deine bun-Version liegt unter dem unterstützten Minimum — führe bun upgrade aus.";
@@ -418,6 +422,12 @@
 "diagnostics_hint_herdr_restart" = "Die installierte herdr-Version und ihr laufender Server passen nicht zusammen. Schließe den Serverwechsel mit einem bestätigten Neustart ab.";
 "diagnostics_hint_herdr_unknown" = "Der herdr-Serverzustand konnte nicht geprüft werden. Öffne den Update-Dialog, um die Verbindung zu prüfen.";
 "diagnostics_hint_herdr_unsupported" = "Diese herdr-Version ist neuer als von Shepherd unterstützt — das Starten von Agenten würde damit fehlschlagen. Nutze „herdr downgraden“, um mit einem Klick zur höchsten unterstützten Version zurückzukehren, oder fixiere herdr manuell (https://herdr.dev) und führe die Diagnose erneut aus.";
+"diagnostics_hint_host_adb_guard_failed" = "Sitzungen in der Sandbox können den adb-Server dieses Hosts erreichen, weil der Selbsttest fehlgeschlagen ist. Der genaue Fehler steht in Shepherds Log; starte Shepherd nach der Behebung neu.";
+"diagnostics_hint_host_adb_guard_kernel" = "Sitzungen in der Sandbox können den adb-Server dieses Hosts erreichen: Die Sperre braucht Landlock-Netzwerkregeln (Linux 6.7 oder neuer) auf x86_64 oder arm64. Beende den Server mit adb kill-server, wenn du ihn nicht brauchst.";
+"diagnostics_hint_host_adb_guard_ok" = "Sitzungen in der Sandbox erreichen den adb-Server dieses Hosts nicht.";
+"diagnostics_hint_host_adb_guard_open" = "Sitzungen in der Sandbox können den adb-Server dieses Hosts erreichen, weil laut Selbsttest noch offen ist: %1$@. Beende den Server mit adb kill-server, wenn du ihn nicht brauchst.";
+"diagnostics_hint_host_adb_guard_perl" = "Sitzungen in der Sandbox können den adb-Server dieses Hosts erreichen, weil perl nicht installiert ist. Installiere perl und starte Shepherd neu.";
+"diagnostics_hint_host_adb_guard_uninspectable" = "Shepherd konnte nicht prüfen, ob Sitzungen in der Sandbox den adb-Server dieses Hosts erreichen. Checks neu prüfen, um es erneut zu versuchen.";
 "diagnostics_hint_host_capacity_herdr_unbounded" = "Shepherds eigener Dienst ist begrenzt, aber der herdr-Dienst, der deine Agent-Sessions ausführt, hat keine Speicher- oder CPU-Obergrenze — eine außer Kontrolle geratene Session könnte den Host trotzdem auslasten. Setze auch für herdr ein [[host-capacity|Host-Kapazität]]-Limit.";
 "diagnostics_hint_host_capacity_ok" = "Host-Ressourcenlimits sind konfiguriert.";
 "diagnostics_hint_host_capacity_pressure" = "Der Host steht gerade unter Speicher- oder IO-Last — pausiere oder reduziere aktive Agent-Sessions, bis er sich erholt. „So behebst du das“ erklärt, wie du Limits setzt, damit das nicht erneut passiert.";
@@ -457,6 +467,7 @@
 "diagnostics_hint_tmp_inodes_high" = "Im temporären Dateisystem werden die [[inode|Inodes]] knapp — es kann volllaufen, obwohl noch Speicherplatz frei ist, und Agent-Sessions scheitern dann mit irreführenden „kein Speicherplatz“-Fehlern. „Beheben“ räumt die Caches auf, die Shepherd freigeben kann.";
 "diagnostics_hint_tmp_inodes_ok" = "Das temporäre Dateisystem hat reichlich freie [[inode|Inodes]].";
 "diagnostics_hint_tmp_inodes_uninspectable" = "Shepherd kann die [[inode|Inode]]-Auslastung des temporären Dateisystems auf diesem System nicht auslesen.";
+"diagnostics_label_android_sdk" = "Android-SDK für Sitzungen in der Sandbox";
 "diagnostics_label_bun" = "bun";
 "diagnostics_label_chromium" = "Chromium (geteilter Browser)";
 "diagnostics_label_claude" = "claude";
@@ -468,6 +479,7 @@
 "diagnostics_label_git_mergetree" = "git merge-tree";
 "diagnostics_label_herdr" = "herdr";
 "diagnostics_label_herdr_health" = "Herdr-Laufzeithygiene";
+"diagnostics_label_host_adb_guard" = "adb-Server des Hosts und die Sandbox";
 "diagnostics_label_host_capacity" = "Host-Kapazität";
 "diagnostics_label_node" = "node";
 "diagnostics_label_preview_probes" = "Preview-Erkennung";

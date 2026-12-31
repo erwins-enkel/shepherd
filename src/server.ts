@@ -445,6 +445,7 @@ import {
   EGRESS_STANDARD_DEFAULT_SETTING,
   EGRESS_STANDARD_HOSTS_SETTING,
   isEgressIncludeStandard,
+  androidHostsFor,
   isEgressMuted,
   readEgressGlobals,
   standardHostsFor,
@@ -4467,6 +4468,7 @@ const REPO_CFG_BOOL_FIELDS = [
   "labelDrainAlongsideEpics",
   "sharedBrowserEnabled",
   "claudeAiConnectorsEnabled",
+  "androidSdkEnabled",
   "hidden",
   "pinned",
   "reviewFeedbackResolve",
@@ -4495,6 +4497,7 @@ type RepoCfgBody = {
   labelDrainAlongsideEpics?: unknown;
   sharedBrowserEnabled?: unknown;
   claudeAiConnectorsEnabled?: unknown;
+  androidSdkEnabled?: unknown;
   hidden?: unknown;
   pinned?: unknown;
   signoffAuthority?: unknown;
@@ -4714,6 +4717,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
       labelDrainAlongsideEpics?: boolean;
       sharedBrowserEnabled?: boolean;
       claudeAiConnectorsEnabled?: boolean;
+      androidSdkEnabled?: boolean;
       hidden?: boolean;
       pinned?: boolean;
       signoffAuthority?: "human" | "critic" | "either";
@@ -4801,7 +4805,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     return json(
       {
         error:
-          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, sharedRepos, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
+          "body must set at least one of: criticEnabled, autoAddressEnabled, autopilotEnabled, autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, sharedBrowserEnabled, claudeAiConnectorsEnabled, androidSdkEnabled, hidden, pinned, signoffAuthority, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, sharedRepos, egressIncludeStandard, browserAllowedHosts, pluginAllowlist, skillAllowlist, maxAuto, autoLabel, priorityLabels, usageCeilingPct, repoMode, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, automationConfirmed, leitrechner",
       },
       400,
     );
@@ -4828,6 +4832,7 @@ async function parseRepoConfigPatch(req: Request): Promise<
     labelDrainAlongsideEpics: body.labelDrainAlongsideEpics as boolean | undefined,
     sharedBrowserEnabled: body.sharedBrowserEnabled as boolean | undefined,
     claudeAiConnectorsEnabled: body.claudeAiConnectorsEnabled as boolean | undefined,
+    androidSdkEnabled: body.androidSdkEnabled as boolean | undefined,
     hidden: body.hidden as boolean | undefined,
     pinned: body.pinned as boolean | undefined,
     signoffAuthority,
@@ -6024,6 +6029,7 @@ function repoEgressAllowlist(store: SessionStore, dir: string): string[] {
     extraHosts: [
       ...config.sandboxEgressExtraHosts,
       ...standardHostsFor(repo.egressIncludeStandard, readEgressGlobals(store)),
+      ...androidHostsFor(repo.androidSdkEnabled),
       ...repo.egressExtraHosts,
       ...connectorEgressHosts(repo.claudeAiConnectorsEnabled, {}),
     ],

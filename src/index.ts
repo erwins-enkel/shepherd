@@ -339,6 +339,9 @@ import { normalizeAuthModeSetting } from "./auth-mode";
 import { normalizeOperatorLanguage } from "./operator-language";
 import { normalizeStoredAssistantPermissions } from "./operator-assistant-permissions";
 import { isEgressMuted, readEgressGlobals } from "./egress-settings";
+import { resolveAndroidToolchain, seededGradleCache } from "./android-sdk";
+import { ANDROID_SWEEP_INTERVAL_MS, AndroidState, androidSessionStatus } from "./android-state";
+import { hostAdbGuardStatus, hostAdbPorts, startHostAdbGuard } from "./host-adb-guard";
 import { EgressWatcher } from "./egress-watch";
 import { NetnsDevForwarder } from "./netns-dev-forward";
 import { detectEgressHostLoopback, refreshEgressBackend } from "./egress";
@@ -1336,6 +1339,15 @@ const postgres = new PostgresService({
 
 const assistantView = new AssistantViewRegistry();
 // Git admin dir records of isolated worktrees: beside the db, in no membrane.
+// Before anything spawns, so every spawn waits for the result.
+startHostAdbGuard();
+// Beside the DB, so a second instance never sweeps this one's sessions.
+const androidState: AndroidState = new AndroidState({
+  root: join(dirname(config.dbPath), "android"),
+  status: (id) => androidSessionStatus(store.get(id), service.isRestoring(id)),
+  reservedPorts: hostAdbPorts(),
+});
+const gradleRoCache = () => seededGradleCache(join(dirname(config.dbPath), "gradle-ro-cache"));
 const worktreeAdmin = new WorktreeAdmin({ dir: join(dirname(config.dbPath), "worktree-admin") });
 const service = new SessionService({
   worktreeAdmin,
@@ -1391,6 +1403,7 @@ const service = new SessionService({
   postgres,
   prepareScratchpadBind: sandboxScratchpadBind,
   resolveMembraneGhBin: () => resolveMembraneGhBin(),
+  android: { state: androidState, toolchain: () => resolveAndroidToolchain(), gradleRoCache },
   readCodexAuthMode,
   worktree,
   herdr,
@@ -1613,6 +1626,16 @@ deferredStarts.push(() => {
   } catch (err) {
     console.warn("[egress] startup temp-dir sweep failed:", err);
   }
+});
+
+// Android SDK switch: state of archived sessions, and AVDs of ones whose membrane ended.
+const sweepAndroidState = () =>
+  void androidState
+    .sweep()
+    .catch((err: unknown) => console.warn("[android] sweep removed nothing or not all:", err));
+deferredStarts.push(() => {
+  sweepAndroidState();
+  setInterval(sweepAndroidState, ANDROID_SWEEP_INTERVAL_MS);
 });
 
 // Remove per-repo agent secret dirs of sessions that no longer exist or are archived (a teardown
@@ -4685,6 +4708,21 @@ const diagnostics = new DiagnosticsService({
   readComposeOrphans: () => composeCleanup.countOrphans(),
   readPostgres: () => postgres.status(),
   readEntireHosts: () => entireConnection.expiries(),
+  readAndroidSdk: async () => ({
+    repos: listRepos(config.repoRoot)
+      .filter((r) => store.getRepoConfig(r.path).androidSdkEnabled)
+      .map((r) => r.name),
+    readiness: await resolveAndroidToolchain(),
+    gradleCacheSeeded: (await gradleRoCache()) !== null,
+  }),
+  readHostAdbGuard: async () =>
+    detectBackend({
+      claudeDir: config.claudeDir,
+      home: homedir(),
+      nodeBinReal: safeRealpath(config.nodeBin),
+    }) === null
+      ? null
+      : hostAdbGuardStatus(),
   // Live snapshot-cell health for `preview_probes` — the SHARED reaper, so the
   // Diagnose row reflects the same cell the sweeps read (a fresh ProcessReaper
   // would carry an always-cold cell). Pure read, no spawn.

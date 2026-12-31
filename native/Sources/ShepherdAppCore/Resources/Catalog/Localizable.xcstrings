@@ -6547,6 +6547,75 @@
         }
       }
     },
+    "diagnostics_hint_android_sdk_missing": {
+      "comment": "%1$@ = parts, %2$@ = repos",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlt oder ist unvollständig auf diesem Host: %1$@. In diesen Repos starten Sitzungen in der Sandbox nicht: %2$@. Das SDK braucht platforms, build-tools, platform-tools, emulator, cmdline-tools/latest und ein System-Image für die CPU dieses Hosts; der Benutzer, unter dem Shepherd läuft, braucht Lese- und Schreibzugriff auf /dev/kvm. Installiere das Fehlende oder schalte „Android-SDK in der Sandbox“ für diese Repos aus."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing or incomplete on this host: %1$@. Sandboxed sessions don't start in: %2$@. The SDK needs platforms, build-tools, platform-tools, emulator, cmdline-tools/latest and a system image for this host's CPU; the user Shepherd runs as needs read and write access to /dev/kvm. Install what is missing, or turn Android SDK in the sandbox off for these repos."
+          }
+        }
+      }
+    },
+    "diagnostics_hint_android_sdk_ok_seeded": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SDK, JDK und /dev/kvm sind verfügbar. Der gemeinsame Gradle-Cache ist gefüllt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The SDK, a JDK and /dev/kvm are available. The shared Gradle cache is filled."
+          }
+        }
+      }
+    },
+    "diagnostics_hint_android_sdk_ok_unseeded": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SDK, JDK und /dev/kvm sind verfügbar. Der gemeinsame Gradle-Cache ist leer, deshalb lädt jede Sitzung ihre Abhängigkeiten selbst. Zum Füllen im Shepherd-Ordner scripts/seed-gradle-ro-cache.sh ausführen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The SDK, a JDK and /dev/kvm are available. The shared Gradle cache is empty, so each session downloads its own dependencies. To fill it, run scripts/seed-gradle-ro-cache.sh in the Shepherd folder."
+          }
+        }
+      }
+    },
+    "diagnostics_hint_android_sdk_uninspectable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd konnte das Android-SDK auf diesem Host nicht prüfen. Checks neu prüfen, um es erneut zu versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd could not check the Android SDK on this host. Re-run the checks to try again."
+          }
+        }
+      }
+    },
     "diagnostics_hint_bun_missing": {
       "extractionState": "manual",
       "localizations": {
@@ -7192,6 +7261,109 @@
           "stringUnit": {
             "state": "translated",
             "value": "This herdr version is newer than Shepherd supports — agent spawning would fail on it. Use Downgrade herdr to return to the highest supported version in one click, or pin herdr manually (https://herdr.dev), then re-run Diagnose."
+          }
+        }
+      }
+    },
+    "diagnostics_hint_host_adb_guard_failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzungen in der Sandbox können den adb-Server dieses Hosts erreichen, weil der Selbsttest fehlgeschlagen ist. Der genaue Fehler steht in Shepherds Log; starte Shepherd nach der Behebung neu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandboxed sessions can reach this host's adb server, because the self-test failed. The exact error is in Shepherd's log; restart Shepherd after fixing it."
+          }
+        }
+      }
+    },
+    "diagnostics_hint_host_adb_guard_kernel": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzungen in der Sandbox können den adb-Server dieses Hosts erreichen: Die Sperre braucht Landlock-Netzwerkregeln (Linux 6.7 oder neuer) auf x86_64 oder arm64. Beende den Server mit adb kill-server, wenn du ihn nicht brauchst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandboxed sessions can reach this host's adb server: blocking it needs Landlock network rules (Linux 6.7 or newer) on x86_64 or arm64. Stop the server with adb kill-server when you don't need it."
+          }
+        }
+      }
+    },
+    "diagnostics_hint_host_adb_guard_ok": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzungen in der Sandbox erreichen den adb-Server dieses Hosts nicht."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandboxed sessions cannot reach this host's adb server."
+          }
+        }
+      }
+    },
+    "diagnostics_hint_host_adb_guard_open": {
+      "comment": "%1$@ = routes",
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzungen in der Sandbox können den adb-Server dieses Hosts erreichen, weil laut Selbsttest noch offen ist: %1$@. Beende den Server mit adb kill-server, wenn du ihn nicht brauchst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandboxed sessions can reach this host's adb server, because the self-test found these still open: %1$@. Stop the server with adb kill-server when you don't need it."
+          }
+        }
+      }
+    },
+    "diagnostics_hint_host_adb_guard_perl": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sitzungen in der Sandbox können den adb-Server dieses Hosts erreichen, weil perl nicht installiert ist. Installiere perl und starte Shepherd neu."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandboxed sessions can reach this host's adb server, because perl is not installed. Install perl and restart Shepherd."
+          }
+        }
+      }
+    },
+    "diagnostics_hint_host_adb_guard_uninspectable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd konnte nicht prüfen, ob Sitzungen in der Sandbox den adb-Server dieses Hosts erreichen. Checks neu prüfen, um es erneut zu versuchen."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shepherd could not check whether sandboxed sessions can reach this host's adb server. Re-run the checks to try again."
           }
         }
       }
@@ -7863,6 +8035,23 @@
         }
       }
     },
+    "diagnostics_label_android_sdk": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android-SDK für Sitzungen in der Sandbox"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android SDK for sandboxed sessions"
+          }
+        }
+      }
+    },
     "diagnostics_label_bun": {
       "extractionState": "manual",
       "localizations": {
@@ -8046,6 +8235,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Herdr runtime hygiene"
+          }
+        }
+      }
+    },
+    "diagnostics_label_host_adb_guard": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "adb-Server des Hosts und die Sandbox"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Host adb server and the sandbox"
           }
         }
       }

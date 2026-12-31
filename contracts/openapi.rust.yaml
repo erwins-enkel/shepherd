@@ -11835,6 +11835,9 @@ components:
         claudeAiConnectorsEnabled:
           type: boolean
           description: Let this repo's Claude task sessions load the operator's claude.ai account connectors (Claude Docs, Gmail, Drive, Notion …). Off by default. Flipping it restarts the repo's live Claude sessions once each is idle, and under the autonomous sandbox profile it allowlists the connector proxy host.
+        androidSdkEnabled:
+          type: boolean
+          description: Give this repo's sandboxed task sessions (standard and autonomous) the host's Android SDK read-only, a JDK, /dev/kvm and private emulator and Gradle storage. A session is refused when the host lacks one of them. Under autonomous it also allowlists the Gradle and Android Maven hosts. Applies from the next start of a session. Off by default.
         hidden:
           type: boolean
         pinned:
@@ -12177,6 +12180,9 @@ components:
         claudeAiConnectorsEnabled:
           type: boolean
           description: Let this repo's Claude task sessions load the operator's claude.ai account connectors (Claude Docs, Gmail, Drive, Notion …). Off by default. Flipping it restarts the repo's live Claude sessions once each is idle, and under the autonomous sandbox profile it allowlists the connector proxy host.
+        androidSdkEnabled:
+          type: boolean
+          description: Give this repo's sandboxed task sessions (standard and autonomous) the host's Android SDK read-only, a JDK, /dev/kvm and private emulator and Gradle storage. A session is refused when the host lacks one of them. Under autonomous it also allowlists the Gradle and Android Maven hosts. Applies from the next start of a session. Off by default.
         hidden:
           type: boolean
         pinned:
@@ -13804,6 +13810,9 @@ components:
         claudeAiConnectorsEnabled:
           type: boolean
           description: Let this repo's Claude task sessions load the operator's claude.ai account connectors (Claude Docs, Gmail, Drive, Notion …). Off by default. Flipping it restarts the repo's live Claude sessions once each is idle, and under the autonomous sandbox profile it allowlists the connector proxy host.
+        androidSdkEnabled:
+          type: boolean
+          description: Android SDK in this repo's sandboxed sessions (see RepoConfig.androidSdkEnabled).
         hidden:
           type: boolean
         pinned:

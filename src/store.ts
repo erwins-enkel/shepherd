@@ -814,6 +814,10 @@ export interface RepoConfig {
    *  Gmail, Drive, Notion …). Default OFF — every spawn pins `ENABLE_CLAUDEAI_MCP_SERVERS=false`
    *  unless the repo opts in (see spawnSettingsOverlay). */
   claudeAiConnectorsEnabled: boolean;
+  /** Give this repo's sandboxed task sessions the host's Android SDK, a JDK and `/dev/kvm`
+   *  (src/android-sdk.ts). Default OFF. Machine-local, never replicated. Optional so full-config
+   *  literals stay valid; reads always fill it. */
+  androidSdkEnabled?: boolean;
   /** Hidden from the Backlog repos panel (list-only declutter; never affects sessions/drain).
    *  Default OFF. */
   hidden: boolean;
@@ -1445,6 +1449,7 @@ type RepoCfgRow = {
   sharedBrowserEnabled: number;
   browserAllowedHosts: string | null;
   claudeAiConnectorsEnabled: number;
+  androidSdkEnabled: number;
   hidden: number;
   pinned: number;
   previewStartScript: string | null;
@@ -1771,6 +1776,7 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
       sharedBrowserEnabled: false,
       browserAllowedHosts: [],
       claudeAiConnectorsEnabled: false,
+      androidSdkEnabled: false,
       hidden: false,
       pinned: false,
       previewStartScript: null,
@@ -1830,6 +1836,7 @@ function repoConfigFromRow(r: RepoCfgRow | null): RepoConfig {
     sharedBrowserEnabled: !!r.sharedBrowserEnabled,
     browserAllowedHosts: parseStringListJson(r.browserAllowedHosts),
     claudeAiConnectorsEnabled: !!r.claudeAiConnectorsEnabled,
+    androidSdkEnabled: !!r.androidSdkEnabled,
     hidden: !!r.hidden,
     pinned: !!r.pinned,
     previewStartScript: r.previewStartScript ?? null,
@@ -1889,6 +1896,7 @@ function repoConfigParams(repoPath: string, cfg: RepoConfig): SQLQueryBindings[]
     Number(Boolean(cfg.sharedBrowserEnabled)),
     JSON.stringify(cfg.browserAllowedHosts ?? []),
     Number(Boolean(cfg.claudeAiConnectorsEnabled)),
+    Number(Boolean(cfg.androidSdkEnabled)),
     Number(Boolean(cfg.hidden)),
     Number(Boolean(cfg.pinned)),
     cfg.previewStartScript ?? null,
@@ -3415,7 +3423,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
         `SELECT criticEnabled, criticAllPrs, criticSmellLensEnabled, claudeReviewSkipsCritic, autoAddressEnabled, autopilotEnabled, planGateEnabled,
                 autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, signoffAuthority,
                 maxAuto, autoLabel, priorityLabels, usageCeilingPct, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, repoMode,
-                manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId,
+                manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, androidSdkEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId,
                 pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, sharedRepos
          FROM repo_config WHERE repoPath = ?`,
       )
@@ -3433,8 +3441,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          (repoPath, criticEnabled, criticAllPrs, criticSmellLensEnabled, claudeReviewSkipsCritic, autoAddressEnabled, autopilotEnabled, planGateEnabled,
           autoDrainEnabled, autoMergeEnabled, buildQueueEnabled, draftMode, signoffAuthority,
           maxAuto, autoLabel, priorityLabels, usageCeilingPct, sandboxProfile, agentProvider, defaultModel, defaultEffort, defaultExecutionEffort, egressExtraHosts, egressIncludeStandard, repoMode,
-          manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, sharedRepos, updatedAt)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          manualStepsIssueEnabled, preWarmEpicLandingCi, epicClaimAutoRelease, claudeShipStewardDefer, mergeWithoutCi, epicStacksEnabled, labelDrainAlongsideEpics, sharedBrowserEnabled, browserAllowedHosts, claudeAiConnectorsEnabled, androidSdkEnabled, hidden, pinned, previewStartScript, previewStartCommand, checkCommand, protectedPathsEnabled, protectedPaths, previewOpenMode, defaultTaskInstanceId, pluginAllowlist, skillAllowlist, reviewFeedbackMode, reviewFeedbackBots, reviewFeedbackResolve, postgresMode, postgresBypassRls, sharedRepos, updatedAt)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(repoPath) DO UPDATE SET criticEnabled = excluded.criticEnabled,
          criticAllPrs = excluded.criticAllPrs,
          criticSmellLensEnabled = excluded.criticSmellLensEnabled,
@@ -3469,6 +3477,7 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
          sharedBrowserEnabled = excluded.sharedBrowserEnabled,
          browserAllowedHosts = excluded.browserAllowedHosts,
          claudeAiConnectorsEnabled = excluded.claudeAiConnectorsEnabled,
+         androidSdkEnabled = excluded.androidSdkEnabled,
          hidden = excluded.hidden,
          pinned = excluded.pinned,
          previewStartScript = excluded.previewStartScript,
@@ -9510,6 +9519,8 @@ export class SessionStore implements CapStore, CreditStore, ModelWeekStore {
     add("browserAllowedHosts", `browserAllowedHosts TEXT`);
     // default OFF — opt-in; let this repo's Claude sessions load the claude.ai account connectors
     add("claudeAiConnectorsEnabled", `claudeAiConnectorsEnabled INTEGER NOT NULL DEFAULT 0`);
+    // default OFF — opt-in; Android SDK, JDK and /dev/kvm in this repo's sandboxed sessions
+    add("androidSdkEnabled", `androidSdkEnabled INTEGER NOT NULL DEFAULT 0`);
     // Hidden from the Backlog repos panel (list-only declutter). Default OFF.
     add("hidden", `hidden INTEGER NOT NULL DEFAULT 0`);
     // Pinned to the top of the Backlog repos panel (list-only ordering). Default OFF.

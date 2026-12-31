@@ -111,6 +111,7 @@ private val changes: Map<String, Change> =
                     autopilotEnabled = it.read("enabled", autopilotEnabled),
                 )
             },
+        "session:automerge" to patch { copy(autoMergeEnabled = it.read("enabled", autoMergeEnabled)) },
         "session:manual-steps" to patch { copy(manualSteps = it.read("manualSteps", manualSteps)) },
         "session:goal" to
             patch { copy(goalCondition = it.read("goalCondition", goalCondition), goalState = it.read("goalState", goalState)) },

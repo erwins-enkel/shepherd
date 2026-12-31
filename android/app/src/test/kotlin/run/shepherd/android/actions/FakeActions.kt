@@ -1,0 +1,160 @@
+package run.shepherd.android.actions
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import run.shepherd.android.api.models.AgentProvider
+import run.shepherd.android.api.models.ClearMergedPreview
+import run.shepherd.android.api.models.ClearMergedResult
+import run.shepherd.android.api.models.ComposeLeftover
+import run.shepherd.android.api.models.ComposeLeftovers
+import run.shepherd.android.api.models.ComposeReplaceRequest
+import run.shepherd.android.api.models.ForgeKind
+import run.shepherd.android.api.models.GitState
+import run.shepherd.android.api.models.MergeConfirmation
+import run.shepherd.android.api.models.MergeStateStatus
+import run.shepherd.android.api.models.PrState
+import run.shepherd.android.api.models.RelaunchRequest
+import run.shepherd.android.api.models.RelaunchResult
+import run.shepherd.android.api.models.RenameResult
+import run.shepherd.android.api.models.Repo
+import run.shepherd.android.api.models.RepoConfig
+import run.shepherd.android.api.models.Session
+import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.api.models.WorktreeStatus
+import run.shepherd.android.herd.NOW
+import run.shepherd.android.herd.git
+import run.shepherd.android.herd.session
+import run.shepherd.android.server.ActionServer
+import run.shepherd.android.server.MergeStep
+import run.shepherd.android.server.ServerProblem
+import run.shepherd.android.server.ServerProblemException
+import run.shepherd.android.server.Written
+
+fun situation(
+    session: Session = session(),
+    git: GitState? = null,
+    shown: SessionStatus = session.status,
+    live: Boolean = true,
+) = ActionSituation(session, git, shown, live, NOW)
+
+/** An open pull request that GitHub would merge. */
+fun openPr(number: Long = 42, head: String = "head") =
+    git().copy(number = number, kind = ForgeKind.github, mergeStateStatus = MergeStateStatus.clean, headSha = head)
+
+fun worktree(dirty: Boolean? = false, ahead: Long? = 0, head: String? = "head") =
+    WorktreeStatus("main", "origin/main", false, "b", head, "m", "b", 0, ahead, null, ahead, emptyList(), dirty)
+
+fun leftovers(vararg keys: String, unavailable: Boolean = false) =
+    ComposeLeftovers(keys.map { ComposeLeftover(ComposeLeftover.Kind.process, it, null, it) }, unavailable)
+
+/** A server that records what was written. While [hold] is set, no write gets an answer. */
+class FakeActions : ActionServer {
+    val calls = mutableListOf<String>()
+    var hold: CompletableDeferred<Unit>? = null
+
+    /** What every plain write answers. */
+    var plain: Written<Unit> = Written.Done(Unit)
+    var renamed: Written<RenameResult>? = null
+    var steered: Written<Boolean> = Written.Done(true)
+    var relaunched: Written<RelaunchResult> = Written.Done(RelaunchResult(session("s2"), archived = true))
+    var replaced: Written<Session> = Written.Done(session())
+    var merged: Written<MergeStep> = Written.Done(MergeStep.Merged)
+    var closed: Written<Unit> = Written.Done(Unit)
+    var archived: Written<Unit> = Written.Done(Unit)
+    var cleared: Written<ClearMergedResult> = Written.Done(ClearMergedResult(emptyList(), 0))
+
+    /** A null here fails the read. */
+    var leftovers: ComposeLeftovers? = leftovers()
+    var worktree: WorktreeStatus? = worktree()
+    var preview: ClearMergedPreview? = null
+    var config: RepoConfig? = null
+    var gitFails = false
+    var git: GitState? = git(PrState.none)
+
+    /** What [git] becomes once a pull request step was asked for. */
+    var gitAfter: (() -> Unit)? = null
+    var relaunch: RelaunchRequest? = null
+    val replacements = mutableListOf<ComposeReplaceRequest>()
+    val merges = mutableListOf<MergeConfirmation>()
+
+    private suspend fun <T> write(call: String, result: () -> T): T {
+        calls += call
+        hold?.await()
+        return result()
+    }
+
+    private fun <T> read(value: T?): T = value ?: throw ServerProblemException(ServerProblem.Unreachable)
+
+    override suspend fun stop(id: String) = write("stop") { plain }
+
+    override suspend fun resume(id: String) = write("resume") { plain }
+
+    override suspend fun ready(id: String, ready: Boolean) = write("ready $ready") { plain }
+
+    override suspend fun recap(id: String) = write("recap") { plain }
+
+    override suspend fun rename(id: String, name: String) =
+        write("rename $name") { renamed ?: Written.Done(RenameResult(session().copy(name = name), true)) }
+
+    override suspend fun amend(id: String, text: String, steer: Boolean) = write("amend $steer $text") { steered }
+
+    override suspend fun relaunch(id: String, changes: RelaunchRequest) =
+        write("relaunch") { relaunched.also { relaunch = changes } }
+
+    override suspend fun replace(id: String, choice: ComposeReplaceRequest) =
+        write("replace") { replaced.also { replacements += choice } }
+
+    override suspend fun autopilot(id: String, on: Boolean) = write("autopilot $on") { plain }
+
+    override suspend fun autoMerge(id: String, on: Boolean) = write("automerge $on") { plain }
+
+    override suspend fun merge(id: String, confirmed: MergeConfirmation) =
+        write("merge") {
+            merges += confirmed
+            merged.also { gitAfter?.invoke() }
+        }
+
+    override suspend fun close(id: String) = write("close") { closed.also { gitAfter?.invoke() } }
+
+    override suspend fun archive(id: String, reap: List<String>?) =
+        write("archive" + reap?.joinToString(",", " ").orEmpty()) { archived }
+
+    override suspend fun clearMerged(ids: List<String>) = write("clear ${ids.joinToString(",")}") { cleared }
+
+    override suspend fun mergedPreview() = read(preview)
+
+    override suspend fun leftovers(id: String) = read(leftovers)
+
+    override suspend fun git(id: String) = if (gitFails) read(null) else git
+
+    override suspend fun worktree(id: String) = read(worktree)
+
+    override suspend fun repoConfig(repo: String) = read(config)
+
+    override suspend fun repos(): List<Repo> = read(null)
+
+    override suspend fun mythosAvailable() = false
+}
+
+/** One session's actions against [server], with a situation the test changes. */
+class Bench(scope: CoroutineScope, var now: ActionSituation? = situation(), val server: FakeActions = FakeActions()) {
+    var refreshes = 0
+    var ids = 0
+    val listed = mutableListOf<Pair<String, Feedback>>()
+    val actions =
+        SessionActions(
+            "s1",
+            server,
+            { now },
+            { refreshes++ },
+            { session, done -> listed += session.id to done },
+            scope,
+            { "request ${++ids}" },
+        )
+
+    init {
+        actions.enter()
+    }
+}
+
+val codex = AgentProvider.codex

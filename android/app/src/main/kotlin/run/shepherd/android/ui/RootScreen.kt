@@ -67,8 +67,10 @@ fun RootScreen(
                     }
                     BackHandler(onBack = back)
                     screens.SaveableStateProvider(session) {
-                        SessionScreen(connection, session, back) { next ->
-                            sessions = sessions.takeWhile { it != next } + next
+                        val open = { next: String -> sessions = sessions.takeWhile { it != next } + next }
+                        SessionScreen(connection, session, back, open) { replacement ->
+                            back()
+                            open(replacement)
                         }
                     }
                 }

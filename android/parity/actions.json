@@ -9,19 +9,20 @@
         "Actions/IOSSessionActionBar.swift",
         "Actions/IOSActionEditorSheet.swift"
       ],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "decommission",
       "feature": "Decommission a session with a confirmation",
       "ios": ["Actions/IOSDecommissionSheet.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "continue-with",
       "feature": "Continue with another agent or in a new session",
       "ios": ["Actions/IOSContinueWithSheet.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "Another CLI, model and effort work. Moving to another machine comes with the paired machines (#4792, #4793)."
     },
     {
       "id": "pulse",

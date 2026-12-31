@@ -40,7 +40,7 @@ internal fun HerdData.after(frame: StreamEvent.Frame): HerdData {
 
 private typealias Change = HerdData.(id: String, data: JsonObject) -> HerdData
 
-private inline fun <reified T> decode(element: JsonElement): T =
+internal inline fun <reified T> decode(element: JsonElement): T =
     try {
         ShepherdJson.decodeFromJsonElement(element)
     } catch (_: IndexOutOfBoundsException) {

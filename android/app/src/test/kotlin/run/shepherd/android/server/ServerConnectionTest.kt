@@ -9,6 +9,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.MemoryChats
+import run.shepherd.android.task.MemoryDrafts
 
 class ServerConnectionTest {
     private val server = FakeShepherd()
@@ -17,7 +18,7 @@ class ServerConnectionTest {
     @AfterTest fun stop() = server.close()
 
     private fun check(): ServerState = runBlocking {
-        val connection = ServerConnection(ServerProfile(server.url), StoredCredential(TOKEN, "tok_1"), http, MemoryChats())
+        val connection = ServerConnection(ServerProfile(server.url), StoredCredential(TOKEN, "tok_1"), http, MemoryChats(), MemoryDrafts())
         connection.check().join()
         connection.close()
         connection.state.value

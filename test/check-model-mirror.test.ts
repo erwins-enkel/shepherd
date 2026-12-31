@@ -15,9 +15,11 @@ import { join } from "node:path";
 import {
   MIRRORED_CONSTANTS,
   NATIVE_MIRRORED,
+  compareAndroidMirror,
   compareMirror,
   compareNativeMirror,
   extractArrayLiteral,
+  extractKotlinListLiteral,
   extractSwiftArrayLiteral,
 } from "../scripts/check-model-mirror.mjs";
 
@@ -34,6 +36,11 @@ function src(name: string, elements: string[]): string {
 /** A minimal Swift `static let name = [...]` source, the ComposeRunConfig.swift shape. */
 function swift(name: string, elements: string[]): string {
   return `    static let ${name} = [${elements.map((e) => `"${e}"`).join(", ")}]\n`;
+}
+
+/** A minimal Kotlin `val name = listOf(...)` source, the RunConfig.kt shape. */
+function kotlin(name: string, elements: string[]): string {
+  return `    val ${name} =\n        listOf(\n${elements.map((e) => `            "${e}",\n`).join("")}        )\n`;
 }
 
 // ── extractArrayLiteral ──────────────────────────────────────────────────────
@@ -244,6 +251,29 @@ test("native mirror: unparseable Swift side fails closed with missingIn native",
   expect(deltas[0]!.missingIn).toEqual(["native"]);
 });
 
+// ── Kotlin Android mirror ────────────────────────────────────────────────────
+
+test("extractKotlinListLiteral keeps brackets inside elements; absent, unterminated, empty → null", () => {
+  const elements = ["opus[1m]", "odd)", "haiku"];
+  expect(extractKotlinListLiteral(kotlin("claudeModels", elements), "claudeModels")).toEqual(
+    elements,
+  );
+  expect(extractKotlinListLiteral(kotlin("claudeModelsExtra", ["x"]), "claudeModels")).toBeNull();
+  expect(extractKotlinListLiteral(`val efforts = listOf("low",\n`, "efforts")).toBeNull();
+  expect(extractKotlinListLiteral(`val efforts = listOf()\n`, "efforts")).toBeNull();
+});
+
+test("android mirror: missing, extra and reordered models are reported", () => {
+  const server = `${src("CLAUDE_MODELS", ["opus", "haiku"])}${src("EFFORTS", ["low", "high"])}`;
+  const app = `${kotlin("claudeModels", ["opus", "o3"])}${kotlin("efforts", ["high", "low"])}`;
+  const names = { CLAUDE_MODELS: "claudeModels", EFFORTS: "efforts" };
+  const { ok, deltas } = compareAndroidMirror(server, app, names);
+  expect(ok).toBe(false);
+  expect(deltas[0]).toMatchObject({ onlyInServer: ["haiku"], onlyInAndroid: ["o3"] });
+  expect(deltas[1]!.orderMismatch).toBe(true);
+  expect(compareAndroidMirror(server, "", names).deltas[0]!.missingIn).toEqual(["android"]);
+});
+
 // ── the CLI entry point ──────────────────────────────────────────────────────
 //
 // Both cases below exercise the main guard, whose two failure modes are
@@ -258,7 +288,8 @@ test("native mirror: unparseable Swift side fails closed with missingIn native",
 /** Build a throwaway checkout at `dir` with a copy of the gate + divergent halves. */
 function fakeCheckout(dir: string): string {
   const nativeDir = join("native", "Sources", "ShepherdAppCore", "Compose");
-  for (const d of ["scripts", "src", join("ui", "src", "lib"), nativeDir]) {
+  const androidDir = join("android/app/src/main/kotlin/run/shepherd/android/task");
+  for (const d of ["scripts", "src", join("ui", "src", "lib"), nativeDir, androidDir]) {
     mkdirSync(join(dir, d), { recursive: true });
   }
   const script = join(dir, "scripts", "check-model-mirror.mjs");
@@ -270,6 +301,12 @@ function fakeCheckout(dir: string): string {
   writeFileSync(
     join(dir, nativeDir, "ComposeRunConfig.swift"),
     swift("claudeModels", ["opus"]) + swift("codexModels", ["gpt-5"]) + swift("efforts", ["low"]),
+  );
+  writeFileSync(
+    join(dir, androidDir, "RunConfig.kt"),
+    kotlin("claudeModels", ["opus"]) +
+      kotlin("codexModels", ["gpt-5"]) +
+      kotlin("efforts", ["low"]),
   );
   return script;
 }
@@ -343,4 +380,13 @@ test("the real src/types.ts and native ComposeRunConfig.swift are in sync", () =
     expect(extractSwiftArrayLiteral(native, name)?.length).toBeGreaterThan(0);
   }
   expect(compareNativeMirror(server, native)).toEqual({ ok: true, deltas: [] });
+});
+
+test("the real src/types.ts and Android RunConfig.kt are in sync", () => {
+  const server = readFileSync(join(ROOT, "src", "types.ts"), "utf8");
+  const app = readFileSync(
+    join(ROOT, "android/app/src/main/kotlin/run/shepherd/android/task/RunConfig.kt"),
+    "utf8",
+  );
+  expect(compareAndroidMirror(server, app)).toEqual({ ok: true, deltas: [] });
 });

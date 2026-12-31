@@ -1,5 +1,6 @@
 package run.shepherd.android.server
 
+import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,10 +11,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.ChatStore
 import run.shepherd.android.chat.SessionChats
 import run.shepherd.android.client.shepherdApi
+import run.shepherd.android.task.DraftStore
+import run.shepherd.android.task.NewTask
 
 /** What the app knows about a server it is signed in to. */
 sealed interface ServerState {
@@ -37,6 +41,7 @@ class ServerConnection(
     internal val credential: StoredCredential,
     http: OkHttpClient,
     chatStore: ChatStore,
+    draftStore: DraftStore,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -49,11 +54,36 @@ class ServerConnection(
     /** Its session list. Stays empty until [follow]. */
     val feed = SessionFeed(api, EventStream(profile.baseUrl, signedIn), scope) { signInExpired() }
 
-    val sessions = SessionApi(api, shepherdApi(profile.baseUrl, signedIn.forReplies())) { signInExpired() }
+    val sessions = SessionApi(api, shepherdApi(profile.baseUrl, signedIn.sendingOnce(REPLY_LIMIT))) { signInExpired() }
+
+    private val mainScope by lazy { CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate) }
 
     /** Used from the main thread only. */
-    val chats by lazy {
-        SessionChats(profile.id, sessions, chatStore, CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate))
+    val chats by lazy { SessionChats(profile.id, sessions, chatStore, mainScope) }
+
+    /** The task being written. Used from the main thread only. */
+    val newTask by lazy {
+        NewTask(
+            server =
+                TaskApi(
+                    api,
+                    shepherdApi(profile.baseUrl, signedIn.sendingOnce(CREATE_LIMIT)),
+                    shepherdApi(profile.baseUrl, signedIn.forUploads()),
+                ) {
+                    signInExpired()
+                },
+            saved = draftStore.load(profile.id),
+            save = { draftStore.save(profile.id, it) },
+            saveDurably = { withContext(Dispatchers.IO) { draftStore.save(profile.id, it, durable = true) } },
+            files = draftStore.files(profile.id),
+            sessions = { feed.state.value.herd.sessions },
+            list = feed::add,
+            spawns = feed.spawns,
+            scope = mainScope,
+            io = Dispatchers.IO,
+            now = System::currentTimeMillis,
+            newId = { UUID.randomUUID().toString() },
+        )
     }
 
     /** Where the web app shows a session. */

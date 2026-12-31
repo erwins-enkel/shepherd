@@ -19,10 +19,10 @@ class SessionApiTest {
 
     @AfterTest fun stop() = server.close()
 
-    private fun api(replies: OkHttpClient = http.forReplies()) =
+    private fun api(replies: OkHttpClient = http.sendingOnce(REPLY_LIMIT)) =
         SessionApi(shepherdApi(server.url, http), shepherdApi(server.url, replies)) { expired++ }
 
-    private fun reply(replies: OkHttpClient = http.forReplies()) = runBlocking { api(replies).reply("s1", "go on") }
+    private fun reply(replies: OkHttpClient = http.sendingOnce(REPLY_LIMIT)) = runBlocking { api(replies).reply("s1", "go on") }
 
     private val route = "POST /api/sessions/s1/reply"
 
@@ -58,7 +58,7 @@ class SessionApiTest {
 
     @Test
     fun `an answer that gets lost is not a failure, and nothing is sent twice`() {
-        val short = http.forReplies().newBuilder().callTimeout(500, TimeUnit.MILLISECONDS).build()
+        val short = http.sendingOnce(REPLY_LIMIT).newBuilder().callTimeout(500, TimeUnit.MILLISECONDS).build()
         for (effect in listOf(SocketEffect.Stall, SocketEffect.CloseSocket())) {
             server.on(route) { MockResponse.Builder().onResponseStart(effect).build() }
             assertEquals(SendProblem.Unconfirmed, reply(short), "$effect")
@@ -82,7 +82,7 @@ class SessionApiTest {
             MockResponse.Builder().body("""{"ok":true}""").headersDelay(11, TimeUnit.SECONDS).build()
         }
         // The app's own client, with OkHttp's default read timeout of 10 seconds.
-        assertNull(reply(OkHttpClient.Builder().callTimeout(10, TimeUnit.SECONDS).build().forReplies()))
+        assertNull(reply(OkHttpClient.Builder().callTimeout(10, TimeUnit.SECONDS).build().sendingOnce(REPLY_LIMIT)))
     }
 
     @Test

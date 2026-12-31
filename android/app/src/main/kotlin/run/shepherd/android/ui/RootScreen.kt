@@ -18,7 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.server.Servers
 
-/** Signed out: the form or the scanner. Signed in: the session list, and over it a session or the settings. */
+/** Signed out: the form or the scanner. Signed in: the session list, and over it a session, a new task or the settings. */
 @Composable
 fun RootScreen(servers: Servers, connect: ConnectViewModel, herd: HerdViewModel, settings: SettingsViewModel) {
     val known by servers.state.collectAsStateWithLifecycle()
@@ -29,6 +29,7 @@ fun RootScreen(servers: Servers, connect: ConnectViewModel, herd: HerdViewModel,
         !known.restored -> Surface(Modifier.fillMaxSize()) {}
         connection != null -> {
             var inSettings by rememberSaveable(connection.profile.id.toString()) { mutableStateOf(false) }
+            var composing by rememberSaveable(connection.profile.id.toString()) { mutableStateOf(false) }
             // The open session last, below it those it was reached from.
             var sessions by rememberSaveable(connection.profile.id.toString()) { mutableStateOf(listOf<String>()) }
             val session = sessions.lastOrNull()
@@ -51,9 +52,18 @@ fun RootScreen(servers: Servers, connect: ConnectViewModel, herd: HerdViewModel,
                         }
                     }
                 }
+                composing -> {
+                    BackHandler { composing = false }
+                    NewTaskScreen(connection, { composing = false }) {
+                        composing = false
+                        sessions = listOf(it)
+                    }
+                }
                 else ->
                     screens.SaveableStateProvider("list") {
-                        HerdScreen(connection, herd, onOpen = { sessions = listOf(it) }) { inSettings = true }
+                        HerdScreen(connection, herd, { sessions = listOf(it) }, onNew = { composing = true }) {
+                            inSettings = true
+                        }
                     }
             }
             // A link was opened although the app is signed in.

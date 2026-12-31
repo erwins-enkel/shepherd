@@ -11,6 +11,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -19,15 +22,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.MemoryChats
+import run.shepherd.android.task.MemoryDrafts
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.SessionStatus
+import run.shepherd.android.api.models.SpawnPhase
+import run.shepherd.android.herd.session
 import run.shepherd.android.herd.sessionJson
 
 class SessionFeedTest {
     private val server = FakeShepherd()
     private val phase = MutableStateFlow(AppPhase.Active)
     private val connection =
-        ServerConnection(ServerProfile(server.url), StoredCredential(TOKEN, "tok_1"), OkHttpClient(), MemoryChats())
+        ServerConnection(ServerProfile(server.url), StoredCredential(TOKEN, "tok_1"), OkHttpClient(), MemoryChats(), MemoryDrafts())
     private val feed = connection.feed
 
     private val maps =
@@ -93,6 +99,30 @@ class SessionFeedTest {
         await("blocked") { it.herd.sessions.last().status == SessionStatus.blocked }
         socket.send("session:archived", """{"id":"s1"}""")
         await("archived") { it.ids() == listOf("s2", "s3") }
+    }
+
+    @Test
+    fun `a session this phone created is listed at once, and once`() = runBlocking {
+        val (socket, _) = live()
+        feed.add(session("s3"))
+        assertEquals(listOf("s1", "s2", "s3"), feed.state.value.ids())
+        socket.send("session:new", sessionJson("s3"))
+        socket.send("session:status", """{"id":"s3","status":"blocked"}""")
+        await("announced") { it.herd.sessions.last().status == SessionStatus.blocked }
+        assertEquals(listOf("s1", "s2", "s3"), feed.state.value.ids())
+    }
+
+    @Test
+    fun `the progress of a start is passed on, and nonsense isn't`() = runBlocking {
+        val (socket, _) = live()
+        val seen = async(Dispatchers.Default) { withTimeout(5_000) { feed.spawns.first() } }
+        while (!seen.isCompleted) {
+            socket.send("spawn:progress", """{"spawnId":7}""")
+            socket.send("spawn:progress", """{"spawnId":"a","phase":"worktree","startedAt":1,"completed":[]}""")
+            delay(20)
+        }
+        assertEquals("a" to SpawnPhase.worktree, seen.await().run { spawnId to phase })
+        assertTrue(feed.state.value.live)
     }
 
     @Test
@@ -270,7 +300,7 @@ class SessionFeedTest {
     @Test
     fun `a refused token ends the sign-in, from a read or the socket`() {
         for (route in listOf("GET /api/sessions", "GET /api/git", "GET /events")) {
-            val other = ServerConnection(connection.profile, connection.credential, OkHttpClient(), MemoryChats())
+            val other = ServerConnection(connection.profile, connection.credential, OkHttpClient(), MemoryChats(), MemoryDrafts())
             setUp()
             server.on(route, 401, refusal("unauthorized"))
             other.follow(phase)

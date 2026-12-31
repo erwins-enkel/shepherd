@@ -176,6 +176,19 @@ test("approving a plan clears its block, although the hook ends the plan before 
   expect(r.prompt()?.id).not.toBe(id);
 });
 
+test("a question asked while an answer settles keeps its form", async () => {
+  const r = rig(menu("ls"));
+  await r.tick();
+  const { id } = r.prompt()!;
+  r.poller.ingestAsk(r.id, ASK);
+  r.poller.settlePrompt(r.id, id, true);
+  expect(r.blocks.at(-1)).toBeNull();
+  r.show("Proceed?\n❯ 1. Yes\n  2. No\nEnter to select · Esc to cancel");
+  await r.tick();
+  expect(r.blocks.at(-1)?.ask).toEqual(ASK);
+  expect(r.prompt()?.answerable).toBe(false);
+});
+
 test("a stall or an ended prompt carries none", async () => {
   const r = rig("just waiting");
   await r.tick();

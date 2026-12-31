@@ -2656,9 +2656,18 @@ export class StatusPoller {
    */
   settlePrompt(id: string, promptId: string, gone: boolean): void {
     if (this.prompts.get(id)?.id !== promptId) return;
-    if (gone) return this.clearBlock(id);
-    this.prompts.delete(id);
     const announced = this.lastBlockReason.get(id);
+    if (gone) {
+      // A block with a question takes no answer here, so this one came after the answer. Detach it, or
+      // clearing the old block would drop it before its own dialog is announced.
+      if (announced?.ask) {
+        const rest = { ...announced };
+        delete rest.ask;
+        this.lastBlockReason.set(id, rest);
+      }
+      return this.clearBlock(id);
+    }
+    this.prompts.delete(id);
     if (announced) this.emitBlock(id, announced);
   }
 

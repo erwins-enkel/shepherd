@@ -117,6 +117,11 @@ pub enum Command {
         /// File relative to the worktree root
         path: String,
     },
+    /// Print a session's current plan and its hash, for `go --plan-hash` (needs a `full` token)
+    Plan {
+        /// Session id or designation (TASK-07)
+        session: String,
+    },
     /// Critic reviews running right now
     Reviews,
     /// An agent's last messages, and whether it waits on a question (needs a `full` token)
@@ -189,6 +194,9 @@ pub enum Command {
     Go {
         /// Session id or designation (TASK-07)
         session: String,
+        /// Start only this version of the plan: the hash `shepherd plan` printed
+        #[arg(long, value_name = "HASH")]
+        plan_hash: Option<String>,
     },
     /// Interrupt every live working agent (needs --yes)
     Halt {

@@ -1080,3 +1080,42 @@ async fn error_printer_strips_terminal_sequences() {
     );
     h.assert_clean();
 }
+
+#[tokio::test]
+async fn plan_prints_the_hash_and_the_text() {
+    let s = server().await;
+    with_sessions(&s).await;
+    let body = json!({"plan": "# Plan\n\u{1b}[1mStep\n", "planHash": "abc", "revision": null});
+    Mock::given(method("GET"))
+        .and(path("/api/sessions/id-2/plan"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body.clone()))
+        .mount(&s)
+        .await;
+    let uri = s.uri();
+    let h = Harness::new();
+    assert_eq!(h.run(&["--url", &uri, "plan", "task-2"]).await, 0);
+    assert_eq!(h.json(), body);
+    let mut t = Harness::new();
+    t.tty = true;
+    assert_eq!(t.run(&["--url", &uri, "plan", "task-2"]).await, 0);
+    let text = t.out.text();
+    assert!(text.starts_with("plan hash: abc\n\n# Plan\n"), "{text}");
+    assert!(!text.contains('\u{1b}'), "{text}");
+}
+
+#[tokio::test]
+async fn plan_not_written_yet_is_not_found() {
+    let s = server().await;
+    with_sessions(&s).await;
+    Mock::given(method("GET"))
+        .and(path("/api/sessions/id-2/plan"))
+        .respond_with(
+            ResponseTemplate::new(404)
+                .set_body_json(json!({"error": "no plan written yet", "code": "no_plan"})),
+        )
+        .mount(&s)
+        .await;
+    let h = Harness::new();
+    assert_eq!(h.run(&["--url", &s.uri(), "plan", "task-2"]).await, 5);
+    assert!(h.err.text().contains("no plan written yet"));
+}

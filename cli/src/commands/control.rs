@@ -358,11 +358,25 @@ pub async fn resume(ctx: &mut Ctx<'_>, key: &str, force: bool) -> Result<()> {
     Ok(())
 }
 
-pub async fn go(ctx: &mut Ctx<'_>, key: &str) -> Result<()> {
+pub async fn go(ctx: &mut Ctx<'_>, key: &str, plan_hash: Option<String>) -> Result<()> {
     let check = VersionCheck::start(&ctx.client);
     let id = session_id(&ctx.client, key, GO).await?;
-    if let Err(e) = ctx.client.release_plan_gate().id(id.as_str()).send().await {
-        return Err(api_error(e, GO).await);
+    let result = ctx
+        .client
+        .release_plan_gate()
+        .id(id.as_str())
+        .body_map(|b| b.plan_hash(plan_hash))
+        .send()
+        .await;
+    if let Err(e) = result {
+        let changed = matches!(&e, progenitor_client::Error::ErrorResponse(rv)
+            if rv.code.as_deref() == Some("plan_changed"));
+        let mut err = api_error(e, GO).await;
+        if changed {
+            err.message
+                .push_str(&format!("; read it with `shepherd plan {key}`"));
+        }
+        return Err(err);
     }
     print_done(
         ctx,

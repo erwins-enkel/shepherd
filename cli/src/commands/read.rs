@@ -1,11 +1,11 @@
 //! Read verbs: `sessions list|show`, `status`, `holds`, `attention`, `question`, `git`, `reviews`,
-//! `messages`.
+//! `messages`, `plan`.
 
 use std::collections::BTreeMap;
 
 use serde_json::json;
 
-use super::{VersionCheck, label, list_sessions, warn_mismatch};
+use super::{VersionCheck, label, list_sessions, session_id, warn_mismatch};
 use crate::api::Client;
 use crate::api::types::{
     Session, SessionAttentionRequest, SessionAttentionSnapshot, SessionMessages,
@@ -31,6 +31,8 @@ const GIT: Op = Op::new("git", Scope::Read);
 const REVIEWS: Op = Op::new("reviews", Scope::Read);
 /// `GET /api/sessions/{id}/messages` is transcript text, so `full` only.
 const MESSAGES: Op = Op::new("messages", Scope::Full);
+/// `GET /api/sessions/{id}/plan` is agent-written text, so `full` only.
+const PLAN: Op = Op::new("plan", Scope::Full);
 /// The same route read by `sessions show` for `awaitingInput`/`pendingQuestion`.
 const SHOW_MESSAGES: Op = Op::new("sessions show", Scope::Full);
 
@@ -271,6 +273,24 @@ pub async fn messages(ctx: &mut Ctx<'_>, key: &str, limit: i64, include_user: bo
             output::line(out, &format!("── {} · {when} ──", msg.role))?;
             output::line(out, &msg.text)?;
         }
+    }
+    check.finish(ctx.io).await;
+    Ok(())
+}
+
+pub async fn plan(ctx: &mut Ctx<'_>, key: &str) -> Result<()> {
+    let check = VersionCheck::start(&ctx.client);
+    let id = session_id(&ctx.client, key, PLAN).await?;
+    let plan = match ctx.client.get_session_plan().id(id.as_str()).send().await {
+        Ok(p) => p.into_inner(),
+        Err(e) => return Err(api_error(e, PLAN).await),
+    };
+    let out = &mut ctx.io.stdout;
+    if ctx.mode == Mode::Json {
+        output::json(out, &plan)?;
+    } else {
+        output::line(out, &format!("plan hash: {}\n", plan.plan_hash))?;
+        output::line(out, &plan.plan)?;
     }
     check.finish(ctx.io).await;
     Ok(())

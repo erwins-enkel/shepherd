@@ -95,6 +95,7 @@ shepherd project create <name> --idea "<what it is>" [--remote [--owner <org>] [
 | `shepherd sessions list [--all]`                               | Active sessions (`--all` adds archived ones)                      |
 | `shepherd sessions show <session>`                             | One session: status, phase, PR, `pendingQuestion`                 |
 | `shepherd messages <session> [-n N] [--include-user]`          | The agent's last messages and the question it waits on            |
+| `shepherd plan <session>`                                      | The session's current plan and its hash                           |
 | `shepherd steer <session> <text\|->`                           | Send text to that session's agent (`-` reads stdin)               |
 | `shepherd wait <session> [--until <states>] [--timeout <dur>]` | Block until `needs-input`, `plan-ready`, `pr`, `done` or `halted` |
 | `shepherd archive <session>`                                   | Stop the agent and archive the session                            |

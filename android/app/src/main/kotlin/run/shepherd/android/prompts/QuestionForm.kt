@@ -5,6 +5,8 @@ import run.shepherd.android.api.models.AskOption
 import run.shepherd.android.api.models.AskQuestion
 import run.shepherd.android.api.models.BlockReason
 import run.shepherd.android.api.models.PendingAsk
+import run.shepherd.android.api.models.PlanQuestion
+import run.shepherd.android.api.models.QuestionKind
 import run.shepherd.android.api.models.RawAnswer
 
 /** Every open question request of a block, or the single one an older server sends. */
@@ -12,9 +14,19 @@ fun BlockReason?.requests(): List<PendingAsk> = this?.asks ?: listOfNotNull(this
 
 /**
  * The operator's answers to one request (`AskForm` and `QuestionFormModel.swift`): Claude's
- * AskUserQuestion or a Codex question. Snapshot state, so a text field doesn't lose characters.
+ * AskUserQuestion, a Codex question or a form in a plan. Snapshot state, so a text field doesn't lose
+ * characters.
  */
-class QuestionForm(val ask: PendingAsk) {
+class QuestionForm
+private constructor(
+    /** What the answers name: the question request, or the plan's block. */
+    private val request: String,
+    val questions: List<Question>,
+    /** Choosing nothing in a multiple choice is the answer "none". The server refuses that elsewhere. */
+    val emptyMulti: Boolean,
+) {
+    constructor(ask: PendingAsk) : this(ask.toolUseId, ask.questions.mapIndexed(::question), emptyMulti = false)
+
     enum class Kind {
         Single,
         Multi,
@@ -32,18 +44,6 @@ class QuestionForm(val ask: PendingAsk) {
         val options: List<AskOption>,
         val allowsOther: Boolean,
     )
-
-    val questions = ask.questions.mapIndexed { index, question ->
-        val kind = kind(question)
-        Question(
-            question.id ?: index.toString(),
-            question.header,
-            question.question,
-            kind,
-            question.options,
-            allowsOther = (kind == Kind.Single || kind == Kind.Multi) && question.allowOther != false,
-        )
-    }
 
     private val chosen = mutableStateMapOf<String, Set<Int>>()
     private val other = mutableStateMapOf<String, Boolean>()
@@ -82,6 +82,7 @@ class QuestionForm(val ask: PendingAsk) {
             when (question.kind) {
                 Kind.Freeform -> text(question).isNotBlank()
                 Kind.Unknown -> false
+                Kind.Multi if emptyMulti -> true
                 else ->
                     if (isOther(question)) text(question).isNotBlank() else chosen[question.id].orEmpty().isNotEmpty()
             }
@@ -89,20 +90,50 @@ class QuestionForm(val ask: PendingAsk) {
 
     fun answers(): List<RawAnswer> = questions.map { question ->
         if (question.kind == Kind.Freeform || question.kind == Kind.Unknown)
-            RawAnswer(ask.toolUseId, question.id, text = text(question))
+            RawAnswer(request, question.id, text = text(question))
         else
             RawAnswer(
-                ask.toolUseId,
+                request,
                 question.id,
                 chosen[question.id].orEmpty().sorted().map(Int::toLong),
                 text(question).trim().takeIf { isOther(question) },
             )
     }
 
-    private companion object {
-        const val OTHER_LENGTH = 500
+    companion object {
+        private const val OTHER_LENGTH = 500
 
-        fun kind(question: AskQuestion): Kind =
+        /** The form [block] of a plan. */
+        fun of(block: String, questions: List<PlanQuestion>) =
+            QuestionForm(
+                block,
+                questions.map {
+                    val kind =
+                        when (it.kind) {
+                            QuestionKind.single -> Kind.Single
+                            QuestionKind.multi -> Kind.Multi
+                            QuestionKind.freeform -> Kind.Freeform
+                            QuestionKind.unknown_default_open_api -> Kind.Unknown
+                        }
+                    val options = it.options.orEmpty().map { label -> AskOption(label, "") }
+                    Question(it.id, "", it.prompt, kind, options, allowsOther = false)
+                },
+                emptyMulti = true,
+            )
+
+        private fun question(index: Int, question: AskQuestion): Question {
+            val kind = kind(question)
+            return Question(
+                question.id ?: index.toString(),
+                question.header,
+                question.question,
+                kind,
+                question.options,
+                allowsOther = (kind == Kind.Single || kind == Kind.Multi) && question.allowOther != false,
+            )
+        }
+
+        private fun kind(question: AskQuestion): Kind =
             when (question.kind) {
                 AskQuestion.Kind.single -> Kind.Single
                 AskQuestion.Kind.multi -> Kind.Multi

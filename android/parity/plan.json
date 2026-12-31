@@ -11,19 +11,19 @@
         "Plan/IOSPlanApprovalStrip.swift",
         "Plan/IOSPlanStyle.swift"
       ],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "plan-steer",
       "feature": "Comment on and steer a plan",
       "ios": ["Plan/IOSPlanSteer.swift", "Plan/IOSPlanSteerView.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "visual-blocks",
       "feature": "Visual plan blocks",
       "ios": ["Plan/IOSVisualBlocksView.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "goal",
@@ -39,7 +39,8 @@
         "Plan/IOSBuildQueuePhoneState.swift",
         "Plan/IOSBuildQueueStepEditor.swift"
       ],
-      "status": "missing"
+      "status": "partial",
+      "reason": "The step editor has no voice input."
     }
   ]
 }

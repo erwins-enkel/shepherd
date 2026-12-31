@@ -24,6 +24,7 @@ import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SpawnProgressEvent
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.herd.HerdData
+import run.shepherd.android.herd.Reviewer
 
 private typealias Install = (HerdData) -> HerdData
 
@@ -39,9 +40,12 @@ private enum class Part(val read: suspend (DefaultApi) -> Install) {
     Blocks(part({ getBlocks() }) { copy(blocks = it) }),
     PlanGates(part({ listPlanGates() }) { copy(planGates = it) }),
     PlanReviewRunning(
-        part({ listPlanGatesInflight() }) { all -> copy(planReviewRunning = all.mapTo(mutableSetOf()) { it.id }) }
+        part({ listPlanGatesInflight() }) { all ->
+            copy(planReviewRunning = all.associate { it.id to Reviewer(it.provider, it.model, it.effort) })
+        }
     ),
     Recaps(part({ listRecaps() }) { copy(recaps = it) }),
+    Queues(part({ listBuildQueues() }) { withQueues(it) }),
 }
 
 /** @throws ServerProblemException or [SignInExpiredException] from the read it returns */

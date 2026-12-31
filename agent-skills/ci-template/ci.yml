@@ -25,6 +25,7 @@ jobs:
   # tests=skip alone when a pull request changes only documentation.
   quality:
     # A repository variable moves the tests to another Linux runner. Jobs with secrets never use it.
+    # That runner needs Docker, because the dependency scan steps are container actions.
     runs-on: ${{ vars.TEST_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:

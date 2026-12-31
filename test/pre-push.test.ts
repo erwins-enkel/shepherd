@@ -150,7 +150,7 @@ test("buildLanes: code changes keep type checks, i18n checks and builds", () => 
   }
 });
 
-test("buildLanes: lints workflows for a .github/ delta, deletions included, and whole-repo", () => {
+test("buildLanes: lints workflows for a .github/ or CI template delta, deletions included, and whole-repo", () => {
   const hasStep = (delta: boolean, allChanged: string[] | null, changed: string[] = []) =>
     buildLanes("/repo", { delta, changed, allChanged, codeChecks: true })
       .find((l) => l.name === "gates")!
@@ -159,6 +159,10 @@ test("buildLanes: lints workflows for a .github/ delta, deletions included, and 
   // A deleted file is in `allChanged` only: it can leave a dangling `uses:` or a stale ignore.
   expect(hasStep(true, [".github/workflows/gone.yml"])).toBe(true);
   expect(hasStep(true, ["scripts/check-workflows.ts"])).toBe(true);
+  // The script also renders and lints the bootstrap CI template.
+  expect(hasStep(true, ["agent-skills/ci-template/ci.yml"])).toBe(true);
+  expect(hasStep(true, ["src/ci-template.ts"])).toBe(true);
+  expect(hasStep(true, ["agent-skills/shepherd-cli/SKILL.md"])).toBe(false);
   expect(hasStep(true, null)).toBe(true);
   expect(hasStep(false, null)).toBe(true);
   expect(hasStep(true, ["src/server.ts"], ["src/server.ts"])).toBe(false);

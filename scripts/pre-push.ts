@@ -452,7 +452,13 @@ export function plannedLaneCount(delta: boolean, changed: string[], codeChecks: 
 
 /** Whether the delta (deletions included) can change what `scripts/check-workflows.ts` reports. */
 function touchesWorkflows(paths: string[]): boolean {
-  return paths.some((f) => f.startsWith(".github/") || f === "scripts/check-workflows.ts");
+  return paths.some(
+    (f) =>
+      f.startsWith(".github/") ||
+      f.startsWith("agent-skills/ci-template/") ||
+      f === "src/ci-template.ts" ||
+      f === "scripts/check-workflows.ts",
+  );
 }
 
 export function buildLanes(

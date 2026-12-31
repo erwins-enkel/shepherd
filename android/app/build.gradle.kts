@@ -19,8 +19,31 @@ android {
         // 37 blocks the local network until the operator grants ACCESS_LOCAL_NETWORK, so a server at a
         // LAN address would look unreachable. Raise this together with asking for that permission.
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // The Play workflow sets both. scripts/android-play.ts reads the commit back from the version name.
+        versionCode = providers.gradleProperty("buildNumber").orNull?.toInt() ?: 1
+        versionName = "0.1.0" + providers.gradleProperty("buildCommit").orNull?.let { "+$it" }.orEmpty()
+    }
+
+    // The upload key is never in the repository. Without it the release stays unsigned; see PLAYSTORE.md.
+    val uploadKey =
+        providers.environmentVariable("PLAY_UPLOAD_KEYSTORE_FILE").orNull?.let { path ->
+            signingConfigs.create("upload") {
+                storeFile = file(path)
+                storePassword = providers.environmentVariable("PLAY_UPLOAD_KEYSTORE_PASSWORD").get()
+                keyAlias = "upload"
+                keyPassword = storePassword
+            }
+        }
+
+    buildTypes {
+        release {
+            signingConfig = uploadKey
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+        // Installs next to the version from Google Play, as "Shepherd Dev" (src/debug/AndroidManifest.xml).
+        debug { applicationIdSuffix = ".dev" }
     }
 
     buildFeatures.compose = true

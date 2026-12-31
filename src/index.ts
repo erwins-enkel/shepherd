@@ -1212,6 +1212,7 @@ const sharedRepoGrants = new SharedRepoGrantService({
   sync: sharedRepoSync,
   refresher: ghHostsRefresher,
   appModeConfigured: () => agentGhAppConfigured(),
+  isClosing: (id): boolean => service.isClosing(id),
   addToProject: async (repoPath, repo) => {
     const current = store.getLocalRepoConfig(repoPath).sharedRepos ?? [];
     if (current.some((r) => sameRepo(r, repo))) return null;

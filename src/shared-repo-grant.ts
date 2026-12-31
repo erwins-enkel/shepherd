@@ -179,6 +179,7 @@ export type SharedRepoGrantResult =
       code:
         | "not-found"
         | "stale-request"
+        | "session-closing"
         | "not-sandboxed"
         | "app-mode-off"
         | "resume-needed"
@@ -222,6 +223,8 @@ export interface SharedRepoGrantServiceDeps {
   sync: Pick<SharedRepoSync, "isPrepared" | "status" | "forget">;
   refresher: Pick<GhHostsRefresher, "isRunning" | "refreshNow">;
   appModeConfigured: () => boolean;
+  /** Is the session's archive running? Its grants end partway through, before `archivedAt` is set. */
+  isClosing: (sessionId: string) => boolean;
   /** Add `repo` to the project's shared repositories and bring its other live sessions up to date;
    *  an error text when the list refused it. */
   addToProject: (repoPath: string, repo: string) => Promise<string | null>;
@@ -323,6 +326,9 @@ export class SharedRepoGrantService {
   #precheck(sessionId: string, access: RepoAccess): Refusal | null {
     const session = this.deps.store.get(sessionId);
     if (!session || session.archivedAt) return refuse(404, "not-found", "session not found");
+    // A grant stored after `endForArchive` would outlive the archive and come back on restore.
+    if (this.deps.isClosing(sessionId))
+      return refuse(409, "session-closing", "the session is being archived");
     if (session.sandboxApplied !== "standard" && session.sandboxApplied !== "autonomous")
       return refuse(409, "not-sandboxed", "only sandboxed sessions use the App token");
     if (!this.deps.appModeConfigured())
@@ -346,11 +352,8 @@ export class SharedRepoGrantService {
     if (!request || request.id !== requestId || request.access !== access) return staleRequest();
     if (always && access !== "read")
       return refuse(409, "session-only", "creating issues can only be allowed for one session");
-    const refused =
-      this.#precheck(sessionId, access) ?? (await this.#preflight(sessionId, request.repo, access));
+    const refused = await this.#refusal(sessionId, request);
     if (refused) return refused;
-    // Denied, or the session archived, while GitHub answered: grant nothing.
-    if (this.deps.requests.get(sessionId)?.id !== requestId) return staleRequest();
     const { repo, reason } = request;
     const repoPath = this.deps.store.get(sessionId)!.repoPath;
     if (always) {
@@ -367,6 +370,18 @@ export class SharedRepoGrantService {
     }
     this.deps.requests.resolve(sessionId, requestId, "granted");
     return { ok: true };
+  }
+
+  /** Why `request` can't be granted, checked again once GitHub answered; null when it can. */
+  async #refusal(sessionId: string, request: SharedRepoRequest): Promise<Refusal | null> {
+    const { id, repo, access } = request;
+    const refused =
+      this.#precheck(sessionId, access) ?? (await this.#preflight(sessionId, repo, access));
+    if (refused) return refused;
+    // Denied, or the session archived, while GitHub answered: grant nothing.
+    if (this.deps.requests.get(sessionId)?.id !== id) return staleRequest();
+    // The archive may have started meanwhile, with the request still open.
+    return this.#precheck(sessionId, access);
   }
 
   /** Bring a new read grant's token into the membrane, or say why it isn't there. */

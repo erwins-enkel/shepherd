@@ -76,6 +76,7 @@ function setup(over: Partial<SharedRepoGrantServiceDeps> = {}) {
     },
     refresher: { isRunning: () => true, refreshNow: async (id) => void refreshed.push(id) },
     appModeConfigured: () => true,
+    isClosing: () => false,
     addToProject: async (repoPath, repo) => (store.addSharedRepo(repoPath, repo), null),
     steer,
     now: () => 100,
@@ -401,6 +402,37 @@ describe("creating issues", () => {
     await h.grants.endForArchive(h.s.id);
     expect(log(h)).toContainEqual([`issues:${REPO}`, "archive", null]);
     expect(await h.grants.createIssue(h.s.id, REPO, ISSUE)).toMatchObject({ code: "not-granted" });
+  });
+
+  test("an answer after endForArchive, before the session is archived, grants nothing", async () => {
+    let closing = false;
+    let mints = 0;
+    const h = setup({
+      isClosing: () => closing,
+      source: { ...source, checkIssueAccess: async () => (mints++, true) },
+    });
+    const { id } = h.ask(REPO, "create_issues");
+    closing = true;
+    await h.grants.endForArchive(h.s.id);
+    expect(await h.grants.grant(h.s.id, id, false, "operator", "create_issues")).toMatchObject({
+      status: 409,
+      code: "session-closing",
+    });
+    expect(mints).toBe(0);
+    expect(h.store.get(h.s.id)?.sharedRepoGrants).toEqual([]);
+  });
+
+  test("an archive that starts while GitHub answers: nothing granted", async () => {
+    let closing = false;
+    const h = setup({
+      isClosing: () => closing,
+      source: { ...source, checkIssueAccess: async () => (closing = true) },
+    });
+    const { id } = h.ask(REPO, "create_issues");
+    expect(await h.grants.grant(h.s.id, id, false, "operator", "create_issues")).toMatchObject({
+      code: "session-closing",
+    });
+    expect(h.store.get(h.s.id)?.sharedRepoGrants).toEqual([]);
   });
 
   test("stored grants: no access means read, an unknown one is dropped", () => {

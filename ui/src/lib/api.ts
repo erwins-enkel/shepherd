@@ -135,6 +135,7 @@ import type {
   HoldReason,
   LoginRequest,
   GhPermissionRequest,
+  RepoAccess,
   SharedRepoRequest,
   GhOptInPermission,
   ActionRequest,
@@ -2720,7 +2721,12 @@ export async function sharedRepoRequestStates(): Promise<Record<string, SharedRe
  *  open (`stale-request`), throws an {@link ApiError} with the server's `code`. */
 export async function resolveSharedRepoRequest(
   sessionId: string,
-  answer: { requestId: string; outcome: "granted" | "denied"; remember?: boolean },
+  answer: {
+    requestId: string;
+    outcome: "granted" | "denied";
+    access?: RepoAccess;
+    remember?: boolean;
+  },
 ): Promise<void> {
   const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/shared-repo-request`, {
     method: "POST",
@@ -2730,10 +2736,15 @@ export async function resolveSharedRepoRequest(
   if (!r.ok) throw await failed(r, "shared repo request");
 }
 
-/** Take back a repo shared with a session; its token is revoked at GitHub. */
-export async function revokeSharedRepo(sessionId: string, repo: string): Promise<void> {
+/** Take back a session's access to a repo; its token is revoked at GitHub. */
+export async function revokeSharedRepo(
+  sessionId: string,
+  repo: string,
+  access: RepoAccess,
+): Promise<void> {
+  const query = new URLSearchParams({ repo, access });
   const r = await fetch(
-    `/api/sessions/${encodeURIComponent(sessionId)}/shared-repo-grants?repo=${encodeURIComponent(repo)}`,
+    `/api/sessions/${encodeURIComponent(sessionId)}/shared-repo-grants?${query}`,
     { method: "DELETE" },
   );
   if (!r.ok) throw await failed(r, "shared repo revoke");

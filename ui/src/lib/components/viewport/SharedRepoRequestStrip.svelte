@@ -3,15 +3,17 @@
   import { m } from "#lib/paraglide/messages.js";
   import {
     answerSharedRepoRequest,
+    sharedRepoRequestText,
     type SharedRepoAnswer,
     type SharedRepoAnswerError,
   } from "#lib/gh-grant.js";
 
-  // The sandboxed agent asks to read another GitHub repo. `reason` is agent text — plain text only.
+  // The sandboxed agent asks to read another GitHub repo, or to create issues there. `reason` is agent text — plain text only.
   // Every click answers the request it was rendered from, so a replaced one is never granted
   // unseen. Strip chrome (`auth-*`) is styled by ViewportTermBanners' `.top-strips`.
   let { request, sessionId }: { request: SharedRepoRequest; sessionId: string } = $props();
 
+  const text = $derived(sharedRepoRequestText(request));
   let answering = $state(false);
   let error = $state<SharedRepoAnswerError | null>(null);
 
@@ -20,7 +22,7 @@
     answering = true;
     error = null;
     // This instance is reused across sessions: another session's request is no replacement.
-    error = await answerSharedRepoRequest(answered, request.id, choice, () =>
+    error = await answerSharedRepoRequest(answered, request, choice, () =>
       sessionId === answered ? request.id : undefined,
     );
     answering = false;
@@ -30,10 +32,10 @@
 <div class="auth-banner shared-repo-banner" role="status">
   <span class="auth-icon" aria-hidden="true">⚿</span>
   <div class="auth-text">
-    <span class="auth-title">{m.shared_repo_request_title()}</span>
+    <span class="auth-title">{text.title}</span>
     <span class="repo">{request.repo}</span>
     <span class="line" title={request.reason}>{request.reason}</span>
-    <span class="line">{m.shared_repo_request_scope()}</span>
+    <span class="line">{text.scope}</span>
     {#if error && error.requestId === request.id}
       <span class="line error" role="alert">{error.text}</span>
     {/if}
@@ -47,9 +49,11 @@
     >
       {m.shared_repo_request_session()}
     </button>
-    <button class="auth-btn" type="button" disabled={answering} onclick={() => answer("always")}>
-      {m.shared_repo_request_always()}
-    </button>
+    {#if text.always}
+      <button class="auth-btn" type="button" disabled={answering} onclick={() => answer("always")}>
+        {m.shared_repo_request_always()}
+      </button>
+    {/if}
     <button class="auth-btn" type="button" disabled={answering} onclick={() => answer("deny")}>
       {m.gh_request_deny()}
     </button>

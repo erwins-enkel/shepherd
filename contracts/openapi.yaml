@@ -700,12 +700,17 @@ components:
         ghGrants:
           type: array
           items: { $ref: "#/components/schemas/GhGrant" }
+    RepoAccess:
+      type: string
+      enum: [read, create_issues]
+      description: What a session may do in another repository. Absent means read.
     SharedRepoGrant:
       type: object
       additionalProperties: true
       required: [repo, grantedAt, grantedBy]
       properties:
         repo: { type: string, description: "`owner/name`." }
+        access: { $ref: "#/components/schemas/RepoAccess" }
         grantedAt: { type: integer, description: Unix time in milliseconds. }
         grantedBy: { type: string }
     SharedRepoRequest:
@@ -714,7 +719,8 @@ components:
       required: [id, repo, reason, createdAt]
       properties:
         id: { type: string }
-        repo: { type: string, description: "`owner/name` the session asks to read." }
+        repo: { type: string, description: "`owner/name` the session asks for." }
+        access: { $ref: "#/components/schemas/RepoAccess" }
         reason: { type: string }
         createdAt: { type: integer, description: Unix time in milliseconds. }
     SharedRepoRequestMap:
@@ -729,9 +735,10 @@ components:
           type: string
           description: The `id` of the request shown to the operator; only that one is answered.
         outcome: { type: string, enum: [granted, denied] }
+        access: { $ref: "#/components/schemas/RepoAccess" }
         remember:
           type: boolean
-          description: Also add the repository to the project's shared repositories.
+          description: Also add the repository to the project's shared repositories. Read access only.
     SessionSharedRepoRequestEvent:
       type: object
       additionalProperties: true
@@ -4201,6 +4208,7 @@ components:
         steps: { type: integer }
         host: { type: string }
         repo: { type: string }
+        access: { $ref: "#/components/schemas/RepoAccess" }
         waitCode: { $ref: "#/components/schemas/MergeWaitCode" }
     HoldReason:
       type: object
@@ -11673,7 +11681,7 @@ paths:
   /api/shared-repo-requests:
     get:
       operationId: listSharedRepoRequests
-      description: Open requests to read another GitHub repository keyed by session ID, scoped to the caller's token.
+      description: Open requests for access to another GitHub repository keyed by session ID, scoped to the caller's token.
       parameters:
         - name: host
           in: query
@@ -11689,7 +11697,7 @@ paths:
   /api/sessions/{id}/shared-repo-request:
     post:
       operationId: answerSharedRepoRequest
-      description: Grant or deny exactly the request named by `requestId`.
+      description: Grant or deny exactly the request named by `requestId`. `access` must match it to grant.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -11737,10 +11745,13 @@ paths:
   /api/sessions/{id}/shared-repo-grants:
     delete:
       operationId: revokeSharedRepoGrant
-      description: Take back a repository shared with this session.
+      description: Take back this session's access to a repository.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: repo, in: query, required: true, schema: { type: string } }
+        - name: access
+          in: query
+          schema: { $ref: "#/components/schemas/RepoAccess" }
       responses:
         "200":
           description: Revoked.
@@ -11748,7 +11759,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Ok" }
         "400":
-          description: The repo parameter is not owner/name.
+          description: The repo parameter is not owner/name, or access is unknown.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

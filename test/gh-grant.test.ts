@@ -59,6 +59,8 @@ function setup(
       },
       botUserId: async () => null,
       sharedToken: async () => null,
+      checkIssueAccess: async () => true,
+      createIssue: async () => null,
       checkRepo: async () => {},
     },
   ) as AgentGhAppTokenSource;
@@ -306,6 +308,8 @@ describe("GhGrantService", () => {
       releaseSession: async (): Promise<ReleaseSessionResult> => ({ ok: true, revoked: 1 }),
       botUserId: async () => null,
       sharedToken: async () => null,
+      checkIssueAccess: async () => true,
+      createIssue: async () => null,
       checkRepo: async () => {},
     }) as AgentGhAppTokenSource;
     const svc = new GhGrantService({

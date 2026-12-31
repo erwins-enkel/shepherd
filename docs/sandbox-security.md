@@ -305,6 +305,32 @@ repos/…`) and otherwise runs the real `gh` unchanged. `GhHostsRefresher` renew
   - **Not covered**: reviewer and other aux roles, previews, plugin agents, and
     sessions started before this feature until their next resume.
 
+  **Issues in other repositories.** The same `gh_request_repo_access` tool with
+  access `create_issues` asks to create issues in one other repo. The operator
+  answers **This session** or **Deny**; there is no standing option. Neither
+  access includes the other.
+
+  - **No token in the sandbox**: GitHub has no create-only permission, so the
+    agent calls `gh_create_issue` and the server posts the issue as the App's bot,
+    with a token (`issues: write`, `metadata: read`, that repo only) that never
+    leaves the server. The tool takes a title and a body. It can't label, comment,
+    edit or close. The App must be installed on that repo's account.
+  - **No queued work**: autonomous drain trusts the App's bot as an author and
+    starts on a label. Because the tool sets none, an issue filed this way waits
+    until someone labels it. Workflows in that repo that run on `issues` still
+    fire.
+  - **Answering**: the operator's answer names the access it was shown. A client
+    that sends none can only grant read access.
+  - **Revoke** (the `issues:` badge in the session header) and **archive** end it.
+    A create already running finishes first; none starts afterwards.
+  - **Audit**: `gh_grant_log` records grants, revokes and every created issue's
+    URL as `issues:<owner/name>`. A timeout, 5xx or unreadable answer is
+    `issue-create-unknown`: the issue may exist, so the agent is told not to retry.
+
+  Accepted residual: a hijacked session can write what it knows into that repo's
+  issues, which may be public. Known secret values and common token shapes are
+  redacted from title and body first; nothing else is.
+
   Accepted residual: a hijacked session can leak every repo shared with it, and
   `standard` has open network. Share only what a repo's sessions need.
 

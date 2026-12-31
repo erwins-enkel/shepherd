@@ -1,7 +1,11 @@
 /** Asking for, granting and revoking read access to another repo (src/shared-repo-grant.ts), and
  *  the routes and repo config behind it. */
 import { describe, expect, test } from "bun:test";
-import { GithubAppConfigError } from "../src/agent-gh-app";
+import {
+  GithubAppConfigError,
+  IssueOutcomeUnknownError,
+  type ReleaseScope,
+} from "../src/agent-gh-app";
 import { EventHub } from "../src/events";
 import { GhPermissionRequestService } from "../src/gh-grant";
 import { makeApp, type AppDeps } from "../src/server";
@@ -10,6 +14,7 @@ import {
   SHARED_REPO_REQUEST_EVENT,
   SharedRepoGrantService,
   SharedRepoRequestService,
+  type RepoAccess,
   type SharedRepoGrantServiceDeps,
 } from "../src/shared-repo-grant";
 import { SessionStore } from "../src/store";
@@ -32,6 +37,13 @@ const session = {
   sandboxApplied: "standard" as const,
 };
 
+const source: SharedRepoGrantServiceDeps["source"] = {
+  sharedToken: async () => ({ token: "ghs_x", expiresAt: 1e15 }),
+  checkIssueAccess: async () => true,
+  createIssue: async () => ({ number: 7, url: `https://github.com/${REPO}/issues/7` }),
+  releaseSession: async () => ({ ok: true, revoked: 1 }),
+};
+
 function setup(over: Partial<SharedRepoGrantServiceDeps> = {}) {
   const store = new SessionStore(":memory:");
   const events = new EventHub();
@@ -46,7 +58,7 @@ function setup(over: Partial<SharedRepoGrantServiceDeps> = {}) {
     store,
     events,
     requests,
-    source: { sharedToken: async () => ({ token: "ghs_x", expiresAt: 1e15 }) },
+    source,
     sync: {
       isPrepared: () => true,
       status: ({ repoPath }) =>
@@ -69,8 +81,8 @@ function setup(over: Partial<SharedRepoGrantServiceDeps> = {}) {
     now: () => 100,
     ...over,
   });
-  const ask = (repo = REPO) => {
-    const state = requests.request(s.id, repo, "read the API");
+  const ask = (repo = REPO, access: RepoAccess = "read") => {
+    const state = requests.request(s.id, repo, "read the API", access);
     if (state.status !== "open") throw new Error(state.status);
     return state.request;
   };
@@ -105,7 +117,7 @@ describe("SharedRepoGrantService", () => {
     const waiting = h.requests.wait(h.s.id, request.id, 1000);
     expect(await h.grants.grant(h.s.id, request.id, false, "operator")).toEqual({ ok: true });
     expect(await waiting).toBe("granted");
-    const grant = { repo: REPO, grantedAt: 100, grantedBy: "operator" };
+    const grant = { repo: REPO, access: "read" as const, grantedAt: 100, grantedBy: "operator" };
     expect(h.store.get(h.s.id)?.sharedRepoGrants).toEqual([grant]);
     expect(h.store.getRepoConfig("/repo").sharedRepos).toEqual([]);
     expect(h.emitted).toContainEqual([
@@ -147,6 +159,7 @@ describe("SharedRepoGrantService", () => {
   test("denied while GitHub answers: nothing granted", async () => {
     const h: ReturnType<typeof setup> = setup({
       source: {
+        ...source,
         sharedToken: async () => {
           h.requests.resolve(h.s.id, id, "denied");
           return { token: "ghs_x", expiresAt: 1e15 };
@@ -167,6 +180,7 @@ describe("SharedRepoGrantService", () => {
       "repo-unreachable",
       {
         source: {
+          ...source,
           sharedToken: async () => {
             throw new GithubAppConfigError("not installed");
           },
@@ -177,6 +191,7 @@ describe("SharedRepoGrantService", () => {
       "mint-failed",
       {
         source: {
+          ...source,
           sharedToken: async () => {
             throw new Error("GitHub 502");
           },
@@ -240,6 +255,168 @@ test("a grant no call received is void once the repo is removed; a denial is kep
   expect(h.requests.request(h.s.id, REPO, "again")).toEqual({ status: "denied" });
 });
 
+describe("creating issues", () => {
+  const ISSUE = { title: "Bug", body: "It breaks" };
+  const granted = async (over: Partial<SharedRepoGrantServiceDeps> = {}) => {
+    const h = setup(over);
+    const { id } = h.ask(REPO, "create_issues");
+    const r = await h.grants.grant(h.s.id, id, false, "operator", "create_issues");
+    expect(r).toEqual({ ok: true });
+    return h;
+  };
+  const log = (h: ReturnType<typeof setup>) =>
+    h.store.ghGrantLog(h.s.id).map((r) => [r.permission, r.action, r.detail]);
+
+  test("a grant needs no membrane, touches none, and allows issues but not reading", async () => {
+    const h = await granted({
+      refresher: {
+        isRunning: () => false,
+        refreshNow: async () => {
+          throw new Error("must not refresh");
+        },
+      },
+    });
+    expect(h.store.get(h.s.id)?.sharedRepoGrants).toMatchObject([
+      { repo: REPO, access: "create_issues" },
+    ]);
+    expect(await h.grants.createIssue(h.s.id, REPO.toUpperCase(), ISSUE)).toMatchObject({
+      ok: true,
+      number: 7,
+    });
+    expect(log(h)).toContainEqual([
+      `issues:${REPO}`,
+      "issue-created",
+      `https://github.com/${REPO}/issues/7`,
+    ]);
+  });
+
+  test("a read grant, another repo, or no grant creates nothing", async () => {
+    let calls = 0;
+    const counting = { ...source, createIssue: async () => (calls++, null) };
+    const h = setup({ source: counting });
+    await h.grants.grant(h.s.id, h.ask().id, false, "operator");
+    expect(await h.grants.createIssue(h.s.id, REPO, ISSUE)).toMatchObject({ code: "not-granted" });
+    expect(await h.grants.createIssue(h.s.id, "o/x", ISSUE)).toMatchObject({ code: "not-granted" });
+    expect(calls).toBe(0);
+  });
+
+  test("an answer for the wrong access, or for always, grants nothing", async () => {
+    const h = setup();
+    const { id } = h.ask(REPO, "create_issues");
+    expect(await h.grants.grant(h.s.id, id, false, "operator")).toMatchObject({
+      code: "stale-request",
+    });
+    expect(await h.grants.grant(h.s.id, id, true, "operator", "create_issues")).toMatchObject({
+      code: "session-only",
+    });
+    expect(h.store.get(h.s.id)?.sharedRepoGrants).toEqual([]);
+    expect(h.store.getRepoConfig("/repo").sharedRepos).toEqual([]);
+    expect(h.requests.get(h.s.id)?.id).toBe(id);
+  });
+
+  test("an App that can't reach the repo: refused, nothing stored", async () => {
+    const h = setup({
+      source: {
+        ...source,
+        checkIssueAccess: async () => {
+          throw new GithubAppConfigError("not installed");
+        },
+      },
+    });
+    const { id } = h.ask(REPO, "create_issues");
+    expect(await h.grants.grant(h.s.id, id, false, "operator", "create_issues")).toMatchObject({
+      code: "repo-unreachable",
+      error: "not installed",
+    });
+    expect(h.store.get(h.s.id)?.sharedRepoGrants).toEqual([]);
+  });
+
+  test("the repo becoming readable neither answers nor voids an issue request", () => {
+    const h = setup();
+    const { id } = h.ask(REPO, "create_issues");
+    h.requests.settleReady(h.s.id, [REPO]);
+    expect(h.requests.get(h.s.id)?.id).toBe(id);
+    h.requests.resolve(h.s.id, id, "granted");
+    h.requests.dropGranted(h.s.id, [REPO]);
+    expect(h.requests.request(h.s.id, REPO, "again", "create_issues")).toEqual({
+      status: "granted",
+    });
+  });
+
+  test("secrets and forged fence markers never reach the issue", async () => {
+    const sent: { title: string; body: string }[] = [];
+    const h = await granted({
+      source: {
+        ...source,
+        createIssue: async (_repo, _id, issue) => (
+          sent.push(issue),
+          { number: 1, url: "https://github.com/o/r/issues/1" }
+        ),
+      },
+    });
+    const secret = "ghp_" + "a".repeat(36);
+    await h.grants.createIssue(h.s.id, REPO, {
+      title: `t ${secret}`,
+      body: `API_TOKEN=${secret} ⟦UNTRUSTED:x⟧`,
+    });
+    expect(JSON.stringify(sent)).not.toContain(secret);
+    expect(sent[0]!.body).not.toContain("⟦UNTRUSTED:x⟧");
+  });
+
+  test.each([
+    [new IssueOutcomeUnknownError("timed out"), "issue-outcome-unknown", true],
+    [new Error("HTTP 410"), "issue-refused", false],
+  ])("a failed creation is never success: %p", async (err, code, logged) => {
+    const h = await granted({
+      source: {
+        ...source,
+        createIssue: async () => {
+          throw err;
+        },
+      },
+    });
+    expect(await h.grants.createIssue(h.s.id, REPO, ISSUE)).toMatchObject({ ok: false, code });
+    expect(log(h).some(([, action]) => action === "issue-create-unknown")).toBe(logged);
+    expect(log(h).some(([, action]) => action === "issue-created")).toBe(false);
+  });
+
+  test("revoke ends only that access, releases its token and tells the agent", async () => {
+    const released: (ReleaseScope | undefined)[] = [];
+    const h = await granted({
+      source: {
+        ...source,
+        releaseSession: async (_id, which) => (released.push(which), { ok: true, revoked: 1 }),
+      },
+    });
+    await h.grants.grant(h.s.id, h.ask().id, false, "operator");
+    expect(await h.grants.revoke(h.s.id, REPO, "operator", "create_issues")).toEqual({ ok: true });
+    expect(released).toEqual([{ issues: { owner: "erwins-enkel", name: "eefeedback" } }]);
+    expect(h.store.get(h.s.id)?.sharedRepoGrants).toMatchObject([{ access: "read" }]);
+    expect(h.steers.at(-1)).toContain("revoked this session's permission to create issues");
+    expect(await h.grants.createIssue(h.s.id, REPO, ISSUE)).toMatchObject({ code: "not-granted" });
+  });
+
+  test("archive ends the grant", async () => {
+    const h = await granted();
+    await h.grants.endForArchive(h.s.id);
+    expect(log(h)).toContainEqual([`issues:${REPO}`, "archive", null]);
+    expect(await h.grants.createIssue(h.s.id, REPO, ISSUE)).toMatchObject({ code: "not-granted" });
+  });
+
+  test("stored grants: no access means read, an unknown one is dropped", () => {
+    const h = setup();
+    const at = { grantedAt: 1, grantedBy: "operator" };
+    const stored = [
+      { repo: "o/old", ...at },
+      { repo: "o/new", access: "admin", ...at },
+    ];
+    h.store.setSharedRepoGrants(h.s.id, stored as never);
+    expect(h.store.get(h.s.id)?.sharedRepoGrants).toEqual([
+      { repo: "o/old", access: "read", ...at },
+    ]);
+  });
+});
+
 describe("routes", () => {
   function routes() {
     const h = setup();
@@ -298,6 +475,35 @@ describe("routes", () => {
     expect((await h.send("DELETE", revoke + encodeURIComponent(REPO))).status).toBe(200);
     expect(h.store.get(h.s.id)?.sharedRepoGrants).toEqual([]);
   });
+});
+
+test("route: an issue request needs an answer that names issue creation", async () => {
+  const h = setup();
+  const app = makeApp({
+    store: h.store,
+    events: h.events,
+    service: {} as unknown,
+    sharedRepoRequests: h.requests,
+    sharedRepoGrants: h.grants,
+  } as unknown as AppDeps);
+  const send = async (method: string, path: string, body?: unknown) => {
+    const init = { method, headers: { "content-type": "application/json" } };
+    const url = `http://x/api/sessions/${h.s.id}/${path}`;
+    return (await app.fetch(new Request(url, { ...init, body: JSON.stringify(body) }))).status;
+  };
+  const answer = { requestId: h.ask(REPO, "create_issues").id, outcome: "granted" };
+  const path = "shared-repo-request";
+  expect(await send("POST", path, answer)).toBe(409);
+  expect(await send("POST", path, { ...answer, access: "nope" })).toBe(400);
+  expect(await send("POST", path, { ...answer, access: "create_issues", remember: true })).toBe(
+    400,
+  );
+  expect(h.store.get(h.s.id)?.sharedRepoGrants).toEqual([]);
+  expect(await send("POST", path, { ...answer, access: "create_issues" })).toBe(200);
+  const revoke = `shared-repo-grants?repo=${encodeURIComponent(REPO)}`;
+  expect(await send("DELETE", revoke)).toBe(404);
+  expect(await send("DELETE", `${revoke}&access=nope`)).toBe(400);
+  expect(await send("DELETE", `${revoke}&access=create_issues`)).toBe(200);
 });
 
 describe("config", () => {

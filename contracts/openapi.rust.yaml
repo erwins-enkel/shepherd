@@ -902,6 +902,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GhGrant"
+    RepoAccess:
+      type: string
+      enum:
+        - read
+        - create_issues
+      description: What a session may do in another repository. Absent means read.
     SharedRepoGrant:
       type: object
       additionalProperties: true
@@ -913,6 +919,8 @@ components:
         repo:
           type: string
           description: "`owner/name`."
+        access:
+          $ref: "#/components/schemas/RepoAccess"
         grantedAt:
           type: integer
           description: Unix time in milliseconds.
@@ -931,7 +939,9 @@ components:
           type: string
         repo:
           type: string
-          description: "`owner/name` the session asks to read."
+          description: "`owner/name` the session asks for."
+        access:
+          $ref: "#/components/schemas/RepoAccess"
         reason:
           type: string
         createdAt:
@@ -956,9 +966,11 @@ components:
           enum:
             - granted
             - denied
+        access:
+          $ref: "#/components/schemas/RepoAccess"
         remember:
           type: boolean
-          description: Also add the repository to the project's shared repositories.
+          description: Also add the repository to the project's shared repositories. Read access only.
     SessionSharedRepoRequestEvent:
       type: object
       additionalProperties: true
@@ -5320,6 +5332,8 @@ components:
           type: string
         repo:
           type: string
+        access:
+          $ref: "#/components/schemas/RepoAccess"
         waitCode:
           $ref: "#/components/schemas/MergeWaitCode"
     HoldReason:
@@ -14494,7 +14508,7 @@ paths:
   /api/shared-repo-requests:
     get:
       operationId: listSharedRepoRequests
-      description: Open requests to read another GitHub repository keyed by session ID, scoped to the caller's token.
+      description: Open requests for access to another GitHub repository keyed by session ID, scoped to the caller's token.
       parameters:
         - name: host
           in: query
@@ -14513,7 +14527,7 @@ paths:
   /api/sessions/{id}/shared-repo-request:
     post:
       operationId: answerSharedRepoRequest
-      description: Grant or deny exactly the request named by `requestId`.
+      description: Grant or deny exactly the request named by `requestId`. `access` must match it to grant.
       parameters:
         - name: id
           in: path
@@ -14574,7 +14588,7 @@ paths:
   /api/sessions/{id}/shared-repo-grants:
     delete:
       operationId: revokeSharedRepoGrant
-      description: Take back a repository shared with this session.
+      description: Take back this session's access to a repository.
       parameters:
         - name: id
           in: path
@@ -14586,6 +14600,10 @@ paths:
           required: true
           schema:
             type: string
+        - name: access
+          in: query
+          schema:
+            $ref: "#/components/schemas/RepoAccess"
       responses:
         "200":
           description: Revoked.
@@ -14594,7 +14612,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Ok"
         "400":
-          description: The repo parameter is not owner/name.
+          description: The repo parameter is not owner/name, or access is unknown.
           content:
             application/json:
               schema:

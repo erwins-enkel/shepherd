@@ -2,7 +2,7 @@ import type { CodexSpeed, CodexSpeedLaunch, CodexSpeedObservation } from "./code
 import type { HerdrRuntimeStatus } from "./herdr-runtime";
 import type { SandboxProfile } from "./sandbox";
 import type { GhGrant } from "./agent-gh-env";
-import type { SharedRepoGrant } from "./shared-repo-grant";
+import type { RepoAccess, SharedRepoGrant } from "./shared-repo-grant";
 import type { VisualBlock } from "./visual-blocks";
 import type { ManualStep } from "./manual-steps";
 import type { SessionArtifact } from "./session-artifacts";
@@ -301,7 +301,8 @@ export interface Session {
   manualStepsAckedAt: number | null;
   /** Opt-in gh permissions the operator granted this session (#4119); [] when none. */
   ghGrants?: GhGrant[];
-  /** Other GitHub repos the operator let this session read (src/shared-repo-grant.ts); the
+  /** Other GitHub repos the operator let this session read or create issues in, by `access`
+   *  (src/shared-repo-grant.ts); the
    *  project's own `sharedRepos` list is not repeated here. [] when none. */
   sharedRepoGrants?: SharedRepoGrant[];
   /** Artifacts the agent published with Claude Code's `Artifact` tool (#3875), first-seen order.
@@ -2312,7 +2313,8 @@ export interface HoldParams {
   steps?: number; // manual-steps: count of un-acked non-POST-MERGE manual operator steps
   host?: string; // login-request: host of the page the agent wants logged in
   permission?: string; // gh-permission-request: the opt-in gh permission asked for (#4119)
-  repo?: string; // shared-repo-request: the `owner/name` the agent wants to read
+  repo?: string; // shared-repo-request: the `owner/name` the agent wants access to
+  access?: RepoAccess; // shared-repo-request: `create_issues`; absent = read
   target?: string; // misrouted-target: the `owner/name` the ticket targets (#3245)
   epic?: number; // epic-run-stopped: the epic the session is a child of (#2735)
   leadEpic?: number; // epic-run-stopped: the paused epic that leads the repo, when one does

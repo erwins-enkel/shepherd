@@ -65,7 +65,14 @@ import type { LoginRequestService } from "./login-request";
 import { agentGhAppConfigured, agentGhModeConfigured, isGhOptInPermission } from "./agent-gh-env";
 import type { RequestWaitResult } from "./held-requests";
 import type { GhPermissionRequestService } from "./gh-grant";
-import { sharedRepoCloneUrl, type SharedRepoRequestService } from "./shared-repo-grant";
+import {
+  isRepoAccess,
+  issueRepos,
+  sharedRepoCloneUrl,
+  type RepoAccess,
+  type SharedRepoGrantService,
+  type SharedRepoRequestService,
+} from "./shared-repo-grant";
 import { normalizeSharedRepo, sameRepo, type SharedRepoSync } from "./shared-repos";
 import { isOperatorAssistant } from "./operator-assistant-core";
 import type { ActionRequestService } from "./action-request";
@@ -149,6 +156,8 @@ export interface AgentControlDeps {
     SharedRepoRequestService,
     "settleReady" | "dropGranted" | "request" | "wait" | "acknowledge"
   >;
+  /** Creates issues in another repo (`gh_create_issue`); absent ⇒ the tool answers "unavailable". */
+  createCrossRepoIssue?: SharedRepoGrantService["createIssue"];
   /** What a session may read beyond its own repo; absent ⇒ `self_status.sharedRepos` reads null. */
   sharedRepoStatus?: SharedRepoSync["status"];
   /** The repo behind `repoPath`'s origin (`owner/name`), which a session never needs to ask for. */
@@ -476,6 +485,7 @@ function applySelfStatus(deps: AgentControlDeps, sessionId: string): ApplyResult
       preview: deps.previewOf?.(sessionId) ?? null,
       egressBlocked: deps.egressBlocked?.(sessionId) ?? null,
       sharedRepos: sharedReposBlock(deps, s),
+      issueRepos: sessionGhRequestsAllowed(deps, s) ? issueRepos(s.sharedRepoGrants) : null,
       resources: resourcesBlock(deps, s, Date.now()),
     },
   };
@@ -831,7 +841,60 @@ const SHARED_REPO_PENDING_NEXT =
 const SHARED_REPO_DENIED_NEXT =
   "The operator declined. Do not ask again or look for other credentials: continue without it, or report what you are missing and stop.";
 
-/** Ask the operator for read access to another GitHub repo and wait one bounded window. */
+const issueGrantedNext = (repo: string) =>
+  `You can create issues in ${repo} for the rest of this session: call gh_create_issue with that repo.`;
+const ISSUE_PENDING_NEXT =
+  "The operator has not answered yet. Call gh_request_repo_access again with the same repo and access to keep waiting.";
+const ISSUE_DENIED_NEXT =
+  "The operator declined. Do not ask again or look for other credentials: report the issue text to the operator instead.";
+
+/** The agent's next step for each answer, per access. */
+const repoAccessNext = (access: RepoAccess, repo: string): Record<RequestWaitResult, string> =>
+  access === "read"
+    ? {
+        pending: SHARED_REPO_PENDING_NEXT,
+        granted: sharedRepoGrantedNext(repo),
+        denied: SHARED_REPO_DENIED_NEXT,
+      }
+    : { pending: ISSUE_PENDING_NEXT, granted: issueGrantedNext(repo), denied: ISSUE_DENIED_NEXT };
+
+/** Validated `gh_request_repo_access` arguments, or the error the agent should correct. */
+function repoAccessArgs(
+  args: Record<string, unknown>,
+): { repo: string; reason: string; access: RepoAccess } | string {
+  const repo = typeof args.repo === "string" ? normalizeSharedRepo(args.repo) : null;
+  if (!repo) return "repo must be a GitHub `owner/name`";
+  const reason = typeof args.reason === "string" ? args.reason.trim() : "";
+  if (!reason) return "reason is required";
+  const access = args.access ?? "read";
+  if (!isRepoAccess(access)) return "access must be `read` or `create_issues`";
+  return { repo, reason: reason.slice(0, MAX_GH_REASON_CHARS), access };
+}
+
+/** Is `repo` already readable? True, or an error when it is shared but its token is missing; false
+ *  when it isn't shared. */
+function alreadyReadable(
+  deps: Pick<AgentControlDeps, "sharedRepoRequests" | "sharedRepoStatus">,
+  session: Session,
+  repo: string,
+): boolean | { error: string } {
+  const shared = deps
+    .sharedRepoStatus?.({ sessionId: session.id, repoPath: session.repoPath })
+    .find((s) => sameRepo(s.repo, repo));
+  if (shared?.status === "ready") {
+    deps.sharedRepoRequests?.settleReady(session.id, [repo]);
+    return true;
+  }
+  if (shared)
+    return {
+      error: `${repo} is already shared with this session, but its token is not available: ${shared.reason}. Asking again won't help; tell the operator.`,
+    };
+  // Not shared now, so a held grant is from before a removal the sync may not have reached yet.
+  deps.sharedRepoRequests?.dropGranted(session.id, [repo]);
+  return false;
+}
+
+/** Ask the operator for access to another GitHub repo and wait one bounded window. */
 async function applyGhRequestRepoAccess(
   deps: AgentControlDeps,
   sessionId: string,
@@ -842,52 +905,81 @@ async function applyGhRequestRepoAccess(
   const { sharedRepoRequests: requests, sharedRepoStatus } = deps;
   if (!requests || !sharedRepoStatus || !session)
     return { ok: false, status: 503, error: "shared repositories unavailable" };
-  const repo = typeof args.repo === "string" ? normalizeSharedRepo(args.repo) : null;
-  if (!repo) return { ok: false, status: 400, error: "repo must be a GitHub `owner/name`" };
-  const reason = typeof args.reason === "string" ? args.reason.trim() : "";
-  if (!reason) return { ok: false, status: 400, error: "reason is required" };
+  const parsed = repoAccessArgs(args);
+  if (typeof parsed === "string") return { ok: false, status: 400, error: parsed };
+  const { repo, reason, access } = parsed;
 
-  const answer = (status: RequestWaitResult) => {
-    const next = {
-      pending: SHARED_REPO_PENDING_NEXT,
-      granted: sharedRepoGrantedNext(repo),
-      denied: SHARED_REPO_DENIED_NEXT,
-    }[status];
-    return { ok: true as const, data: { status, repo, next } };
-  };
+  const answer = (status: RequestWaitResult) => ({
+    ok: true as const,
+    data: { status, repo, access, next: repoAccessNext(access, repo)[status] },
+  });
   if (sameRepo((await deps.ownGithubRepo?.(session.repoPath)) ?? "", repo))
     return {
       ok: false,
       status: 409,
       error: `${repo} is this session's own repository: your credentials already cover it.`,
     };
-  const shared = sharedRepoStatus({ sessionId, repoPath: session.repoPath }).find((s) =>
-    sameRepo(s.repo, repo),
-  );
-  if (shared?.status === "ready") {
+  const has =
+    access === "read"
+      ? alreadyReadable(deps, session, repo)
+      : issueRepos(session.sharedRepoGrants).some((r) => sameRepo(r, repo));
+  if (typeof has === "object") return { ok: false, status: 409, error: has.error };
+  if (has) {
     // This answer delivers a grant made while no call waited, so no steer repeats it.
-    requests.settleReady(sessionId, [repo]);
-    requests.acknowledge(sessionId, repo);
+    requests.acknowledge(sessionId, repo, access);
     return answer("granted");
   }
-  if (shared)
-    return {
-      ok: false,
-      status: 409,
-      error: `${repo} is already shared with this session, but its token is not available: ${shared.reason}. Asking again won't help; tell the operator.`,
-    };
-  // Not shared now, so a held grant is from before a removal the sync may not have reached yet.
-  requests.dropGranted(sessionId, [repo]);
-  const state = requests.request(sessionId, repo, reason.slice(0, MAX_GH_REASON_CHARS));
+  const state = requests.request(sessionId, repo, reason, access);
   if (state.status === "busy")
     return {
       ok: false,
       status: 409,
-      error: `Your request for ${state.request.repo} is still open. Keep waiting for that one first, then ask for ${repo}.`,
+      error: `Your request for ${state.request.repo} is still open (access \`${state.request.access}\`). Keep waiting for that one first, then ask for ${repo}.`,
     };
   if (state.status !== "open") return answer(state.status);
   const waitMs = deps.ghPermissionWaitMs ?? GH_PERMISSION_WAIT_MS;
   return answer(await requests.wait(sessionId, state.request.id, waitMs, signal));
+}
+
+/** GitHub's own limits. */
+const MAX_ISSUE_TITLE_CHARS = 256;
+const MAX_ISSUE_BODY_CHARS = 65_536;
+
+/** Create an issue in another repo the operator allowed this session to create issues in. */
+async function applyGhCreateIssue(
+  deps: AgentControlDeps,
+  sessionId: string,
+  args: Record<string, unknown>,
+): Promise<ApplyResult<unknown>> {
+  const session = deps.store.get(sessionId);
+  if (!deps.createCrossRepoIssue || !session)
+    return { ok: false, status: 503, error: "creating issues in other repositories unavailable" };
+  const repo = typeof args.repo === "string" ? normalizeSharedRepo(args.repo) : null;
+  if (!repo) return { ok: false, status: 400, error: "repo must be a GitHub `owner/name`" };
+  const title = typeof args.title === "string" ? args.title.trim() : "";
+  if (!title || title.length > MAX_ISSUE_TITLE_CHARS)
+    return { ok: false, status: 400, error: `title must be 1-${MAX_ISSUE_TITLE_CHARS} characters` };
+  const body = typeof args.body === "string" ? args.body : "";
+  if (!body.trim() || body.length > MAX_ISSUE_BODY_CHARS)
+    return { ok: false, status: 400, error: `body must be 1-${MAX_ISSUE_BODY_CHARS} characters` };
+  if (sameRepo((await deps.ownGithubRepo?.(session.repoPath)) ?? "", repo))
+    return {
+      ok: false,
+      status: 409,
+      error: `${repo} is this session's own repository: use \`gh issue create\`.`,
+    };
+  const r = await deps.createCrossRepoIssue(sessionId, repo, { title, body });
+  if (r.ok) return { ok: true, data: { repo, number: r.number, url: r.url } };
+  return { ok: false, status: r.status, error: issueFailureText(r.code, repo, r.error) };
+}
+
+/** What a failed creation means for the agent. */
+function issueFailureText(code: string, repo: string, error: string): string {
+  if (code === "not-granted")
+    return `${error}. Call gh_request_repo_access with repo \`${repo}\` and access \`create_issues\` first.`;
+  if (code === "issue-outcome-unknown")
+    return `The issue may or may not exist in ${repo}: ${error}. Do not retry, that could file it twice; tell the operator to check.`;
+  return `No issue was created in ${repo}: ${error}`;
 }
 
 // ── review feedback addressed (#4139) ────────────────────────────────────────
@@ -1117,7 +1209,8 @@ const SELF_STATUS: McpTool = {
     "included); it lives on a Shepherd slot port, never your dev port. `egressBlocked` lists " +
     "hosts the sandbox egress allowlist blocked for you (null = no egress firewall): don't retry " +
     "them, ask the operator to allow them. `sharedRepos` lists the other GitHub repositories you " +
-    "can read, and why one is unavailable (null = not limited by Shepherd). `resources` shows how long you have run, that there " +
+    "can read, and why one is unavailable; `issueRepos` those `gh_create_issue` may create issues in " +
+    "(both null = not limited by Shepherd). `resources` shows how long you have run, that there " +
     "is no wall-clock deadline, any autopilot step cap or scheduled token budget, and the usage " +
     "window next to `holdPct`, where Shepherd stops starting new work." +
     READ_NOTE,
@@ -1238,22 +1331,53 @@ const GH_REQUEST_PERMISSION: McpTool = {
 const GH_REQUEST_REPO_ACCESS: McpTool = {
   name: "gh_request_repo_access",
   description:
-    "Ask the operator for read access to another GitHub repository, in any organization. Use it " +
+    "Ask the operator for access to another GitHub repository, in any organization. " +
+    "Access `create_issues` lets you call `gh_create_issue` for that repository (and nothing else; " +
+    "`self_status.issueRepos` lists where you already can). Access `read`, the default: use it " +
     "when `gh` or `git` answers 404 / `Could not resolve to a Repository` / `Repository not found` " +
     "for a repo other than your own (`self_status.sharedRepos` lists what you can already read). " +
-    "Don't look for another token. Access is read-only: code, issues and pull requests. Each call " +
-    "waits up to ~50s: `pending` means call it again with the same repo to keep waiting; " +
-    "`granted` means clone or read it now; `denied` means continue without it.",
+    "Don't look for another token. It covers code, issues and pull requests, read-only. Neither " +
+    "access includes the other. Each call waits up to ~50s: `pending` means call it again with the " +
+    "same repo and access to keep waiting; `granted` means use it now; `denied` means continue " +
+    "without it.",
   inputSchema: {
     type: "object",
     properties: {
       repo: { type: "string", description: "The repository as `owner/name`." },
       reason: {
         type: "string",
-        description: "One line for the operator: what you need from that repository.",
+        description:
+          "One line for the operator: what you need from that repository, or which issue you want " +
+          "to create there.",
+      },
+      access: {
+        type: "string",
+        enum: ["read", "create_issues"],
+        description: "What you need there; default `read`.",
       },
     },
     required: ["repo", "reason"],
+    additionalProperties: false,
+  },
+};
+
+const GH_CREATE_ISSUE: McpTool = {
+  name: "gh_create_issue",
+  description:
+    "Create an issue in ANOTHER GitHub repository; Shepherd files it for you. The operator must " +
+    "have allowed that repository first: call `gh_request_repo_access` with access " +
+    "`create_issues`. For this session's own repository use `gh issue create`. You can't set " +
+    "labels, comment on or edit the issue afterwards. Everyone who can read that repository sees " +
+    "it: include no secrets and no private details of this repository it doesn't need. Returns " +
+    "the issue's number and URL. If the outcome is unknown, don't retry; tell the operator.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      repo: { type: "string", description: "The repository as `owner/name`." },
+      title: { type: "string", description: "Issue title, at most 256 characters." },
+      body: { type: "string", description: "Issue body (GitHub Markdown)." },
+    },
+    required: ["repo", "title", "body"],
     additionalProperties: false,
   },
 };
@@ -1438,7 +1562,7 @@ export interface AgentCapabilities {
   scheduleNoop: boolean;
   /** `ci_download` — a non-plain, egress-confined (autonomous) Claude session in a forge repo. */
   ciDownload?: boolean;
-  /** `gh_request_permission` (#4119) and `gh_request_repo_access` — a non-plain, sandboxed Claude task session in a forge repo
+  /** `gh_request_permission` (#4119), `gh_request_repo_access` and `gh_create_issue` — a non-plain, sandboxed Claude task session in a forge repo
    *  while GitHub App mode is configured. */
   ghPermissionRequest?: boolean;
   /** `ci_rerun` — see {@link ciRerunAllowed}. */
@@ -1509,7 +1633,8 @@ function toolsFor(caps: AgentCapabilities): McpTool[] {
   if (caps.browserLogin) tools.push(BROWSER_REQUEST_LOGIN);
   if (caps.scheduleNoop) tools.push(SCHEDULE_NOOP);
   if (caps.ciDownload) tools.push(CI_DOWNLOAD);
-  if (caps.ghPermissionRequest) tools.push(GH_REQUEST_PERMISSION, GH_REQUEST_REPO_ACCESS);
+  if (caps.ghPermissionRequest)
+    tools.push(GH_REQUEST_PERMISSION, GH_REQUEST_REPO_ACCESS, GH_CREATE_ISSUE);
   if (caps.ciRerun) tools.push(CI_RERUN);
   if (caps.openPr) tools.push(OPEN_PR, EDIT_PR);
   if (caps.reviewFeedbackResolve) tools.push(REVIEW_FEEDBACK_ADDRESSED);
@@ -1913,6 +2038,7 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
     applyGhRequestPermission(deps, id, args, signal),
   gh_request_repo_access: (deps, id, args, signal) =>
     applyGhRequestRepoAccess(deps, id, args, signal),
+  gh_create_issue: (deps, id, args) => applyGhCreateIssue(deps, id, args),
   review_feedback_addressed: (deps, id, args) => applyReviewFeedbackAddressed(deps, id, args),
   postgres_request: (deps, id, _args, signal) => applyPostgresRequest(deps, id, signal),
   postgres_reset: (deps, id, _args, signal) => applyPostgresReset(deps, id, signal),

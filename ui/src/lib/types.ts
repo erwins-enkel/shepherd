@@ -920,7 +920,8 @@ export interface HoldParams {
   steps?: number; // manual-steps: count of un-acked non-POST-MERGE manual operator steps
   host?: string; // login-request: host of the page the agent wants logged in
   permission?: string; // gh-permission-request: the opt-in gh permission asked for (#4119)
-  repo?: string; // shared-repo-request: the `owner/name` the agent wants to read
+  repo?: string; // shared-repo-request: the `owner/name` the agent wants access to
+  access?: RepoAccess; // shared-repo-request: `create_issues`; absent = read
   target?: string; // misrouted-target: the `owner/name` the ticket targets (#3245)
   epic?: number; // epic-run-stopped: the epic the session is a child of (#2735)
   leadEpic?: number; // epic-run-stopped: the paused epic that leads the repo, when one does
@@ -949,19 +950,25 @@ export interface GhPermissionRequest {
   createdAt: number;
 }
 
-/** A sandboxed agent's open request to read another GitHub repo; it waits until the operator
+/** What a session may do in another GitHub repo: read it, or have Shepherd create issues there.
+ *  Absent (an older server) means `read`. */
+export type RepoAccess = "read" | "create_issues";
+
+/** A sandboxed agent's open request for access to another GitHub repo; it waits until the operator
  *  answers this exact `id`. `reason` is agent text — plain text only. */
 export interface SharedRepoRequest {
   id: string;
   /** `owner/name`. */
   repo: string;
+  access?: RepoAccess;
   reason: string;
   createdAt: number;
 }
 
-/** A GitHub repo shared read-only with one session. `grantedBy`: `operator` or `token:<name>`. */
+/** Access to a GitHub repo granted to one session. `grantedBy`: `operator` or `token:<name>`. */
 export interface SharedRepoGrant {
   repo: string;
+  access?: RepoAccess;
   grantedAt: number;
   grantedBy: string;
 }

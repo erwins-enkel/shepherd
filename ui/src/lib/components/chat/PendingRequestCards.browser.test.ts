@@ -95,6 +95,21 @@ describe("PendingRequestCards gh permission", () => {
 describe("PendingRequestCards shared repo", () => {
   const SHARED = { id: "r9", repo: "erwins/lib", reason: "Read <b>the</b> API", createdAt: 1 };
 
+  it("a request to create issues says so, offers no Always and answers for that access", async () => {
+    const issues = { ...SHARED, access: "create_issues" as const };
+    render(PendingRequestCards, { ...base, sharedRepoRequest: issues });
+    await expect.element(page.getByText(/asks to create issues/)).toBeVisible();
+    await expect.element(page.getByText(/^Covers this whole session/)).toBeVisible();
+    await expect.element(page.getByRole("button", { name: /^Always/ })).not.toBeInTheDocument();
+    await page.getByRole("button", { name: "This session" }).click();
+    expect(resolveSharedRepoRequest).toHaveBeenCalledWith("s1", {
+      requestId: "r9",
+      outcome: "granted",
+      access: "create_issues",
+      remember: false,
+    });
+  });
+
   it("names the repo and answers exactly this request", async () => {
     render(PendingRequestCards, { ...base, sharedRepoRequest: SHARED });
     await expect.element(page.getByText("erwins/lib")).toBeVisible();
@@ -103,12 +118,14 @@ describe("PendingRequestCards shared repo", () => {
     expect(resolveSharedRepoRequest).toHaveBeenLastCalledWith("s1", {
       requestId: "r9",
       outcome: "granted",
+      access: "read",
       remember: false,
     });
     await page.getByRole("button", { name: "Always for this repo" }).click();
     expect(resolveSharedRepoRequest).toHaveBeenLastCalledWith("s1", {
       requestId: "r9",
       outcome: "granted",
+      access: "read",
       remember: true,
     });
     await page.getByRole("button", { name: "Deny" }).click();

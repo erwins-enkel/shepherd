@@ -98,6 +98,9 @@ describe("holdLine shared-repo-request", () => {
       m.hold_shared_repo_request({ repo: "o/lib" }),
     );
     expect(holdLine({ code })).toBe(m.hold_shared_repo_request_generic());
+    expect(holdLine({ code, params: { repo: "o/lib", access: "create_issues" } })).toBe(
+      m.hold_shared_repo_request_issues({ repo: "o/lib" }),
+    );
   });
 });
 

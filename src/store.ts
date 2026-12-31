@@ -101,7 +101,7 @@ import {
 } from "./sandbox";
 import { normalizeRepoDefaultModelSetting } from "./default-model";
 import { isGhOptInPermission, type GhGrant } from "./agent-gh-env";
-import type { SharedRepoGrant } from "./shared-repo-grant";
+import { isRepoAccess, type SharedRepoGrant } from "./shared-repo-grant";
 import { normalizeRepoAgentProviderSetting, type RepoAgentProviderSetting } from "./agent-provider";
 import { normalizeRepoDefaultEffortSetting } from "./default-effort";
 import { isEgressIncludeStandard, type EgressIncludeStandard } from "./egress-settings";
@@ -1497,8 +1497,8 @@ function launchMetadataJson(value: SessionLaunchMetadata | null | undefined): st
 }
 
 /** One gh grant audit row (#4119). `permission` is an opt-in permission, or `repo:<owner/name>` for
- *  a shared repo. `action`: grant | grant-always (joined the project's list) | revoke | archive |
- *  github-revoke | github-revoke-failed. */
+ *  a shared repo, or `issues:<owner/name>` for creating issues there. `action`: grant | grant-always (joined the project's list) | revoke | archive |
+ *  github-revoke | github-revoke-failed | issue-created | issue-create-unknown. */
 export interface GhGrantLogRow {
   id: number;
   sessionId: string;
@@ -1523,17 +1523,25 @@ function parseGhGrantsJson(raw: string | null | undefined): GhGrant[] {
   );
 }
 
-/** Tolerantly parse the repos shared with a session. */
+/** Tolerantly parse the repos shared with a session. A grant without `access` predates it and means
+ *  `read`; one with an unknown access is dropped. */
 function parseSharedRepoGrantsJson(raw: string | null | undefined): SharedRepoGrant[] {
   const parsed = safeJsonParse<unknown>(raw ?? null, []);
   if (!Array.isArray(parsed)) return [];
-  return parsed.filter(
-    (g): g is SharedRepoGrant =>
-      !!g &&
-      typeof g === "object" &&
-      typeof g.repo === "string" &&
-      typeof g.grantedAt === "number" &&
-      typeof g.grantedBy === "string",
+  return parsed
+    .map((g: unknown) => (g && typeof g === "object" ? { access: "read", ...g } : g))
+    .filter(isSharedRepoGrant);
+}
+
+function isSharedRepoGrant(raw: unknown): raw is SharedRepoGrant {
+  const g = raw as Partial<Record<keyof SharedRepoGrant, unknown>> | null;
+  return (
+    !!g &&
+    typeof g === "object" &&
+    typeof g.repo === "string" &&
+    isRepoAccess(g.access) &&
+    typeof g.grantedAt === "number" &&
+    typeof g.grantedBy === "string"
   );
 }
 

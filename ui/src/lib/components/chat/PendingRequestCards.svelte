@@ -4,6 +4,7 @@
   import {
     answerGhPermissionRequest,
     answerSharedRepoRequest,
+    sharedRepoRequestText,
     type SharedRepoAnswer,
     type SharedRepoAnswerError,
   } from "#lib/gh-grant.js";
@@ -58,7 +59,7 @@
     sharedError = null;
     sharedError = await answerSharedRepoRequest(
       sessionId,
-      request.id,
+      request,
       answer,
       () => sharedRepoRequest?.id,
     );
@@ -135,12 +136,13 @@
 {/if}
 {#if sharedRepoRequest}
   {const request = $derived(sharedRepoRequest)}
+  {const text = $derived(sharedRepoRequestText(request))}
   <div class="ac-notice prc" role="alert">
     <div class="prc-text">
-      <p class="prc-title">{m.shared_repo_request_title()}</p>
+      <p class="prc-title">{text.title}</p>
       <span class="prc-mono">{request.repo}</span>
       <span class="prc-sub">{request.reason}</span>
-      <span class="prc-sub">{m.shared_repo_request_scope()}</span>
+      <span class="prc-sub">{text.scope}</span>
       {#if sharedError && sharedError.requestId === request.id}
         <span class="prc-error" role="alert">{sharedError.text}</span>
       {/if}
@@ -154,14 +156,16 @@
       >
         {m.shared_repo_request_session()}
       </button>
-      <button
-        type="button"
-        class="gbtn"
-        disabled={sharedBusy}
-        onclick={() => answerShared(request, "always")}
-      >
-        {m.shared_repo_request_always()}
-      </button>
+      {#if text.always}
+        <button
+          type="button"
+          class="gbtn"
+          disabled={sharedBusy}
+          onclick={() => answerShared(request, "always")}
+        >
+          {m.shared_repo_request_always()}
+        </button>
+      {/if}
       <button
         type="button"
         class="gbtn"

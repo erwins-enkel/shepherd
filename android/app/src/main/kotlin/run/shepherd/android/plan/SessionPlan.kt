@@ -13,6 +13,7 @@ import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.PlanQuotaStatus
 import run.shepherd.android.api.models.PlanReviewTrigger
 import run.shepherd.android.herd.PlanGateChip
+import run.shepherd.android.herd.ReviewBlock
 import run.shepherd.android.herd.Words
 import run.shepherd.android.herd.words
 import run.shepherd.android.server.PlanServer
@@ -152,10 +153,16 @@ class SessionPlan(
                 now.writable &&
                     !inFlight(now) &&
                     PlanGateChip.offersReview(now.session, now.gate) &&
-                    PlanGateChip.reviewBlock(now.session, now.gate, now.reviewing) == null
+                    reviewBlock(now) == null
             Action.Resume,
             Action.Dismiss ->
                 now.writable && !inFlight(now) && PlanGateChip.canResolveStall(now.session, now.gate, now.reviewing)
+        }
+
+    /** The list learns of an edit only when the agent settles. The plan on the screen may know it before. */
+    fun reviewBlock(now: PlanSituation): ReviewBlock? =
+        PlanGateChip.reviewBlock(now.session, now.gate, now.reviewing).takeUnless {
+            it == ReviewBlock.Approved && version(now).state == PlanVersion.State.ChangedAfterApproval
         }
 
     fun effortSwitch(now: PlanSituation): EffortSwitch? = EffortSwitch.of(now.session, now.gate, refusal)
@@ -279,6 +286,8 @@ class SessionPlan(
             sync()
         }
     }
+
+    fun dismissNotice() = say(null)
 
     /** Call it whenever the situation changed. */
     fun sync() {

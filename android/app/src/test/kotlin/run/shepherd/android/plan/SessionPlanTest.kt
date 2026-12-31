@@ -79,6 +79,7 @@ class SessionPlanTest {
         assertFalse(desk.plan.canAct(desk.now, Action.Go), "not while it is being read")
         runCurrent()
         assertEquals(PlanVersion(State.ChangedAfterApproval, "The edited plan", "edited"), desk.shown)
+        assertTrue(desk.plan.canAct(desk.now, Action.Review), "the list doesn't know of the edit yet")
         desk.plan.askGo(desk.shown)
         desk.plan.confirmGo()
         runCurrent()

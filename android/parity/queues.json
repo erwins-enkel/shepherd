@@ -1,0 +1,27 @@
+{
+  "area": "Queues",
+  "features": [
+    {
+      "id": "queues",
+      "feature": "Up Next, Done and Open lists",
+      "ios": ["Sessions/SessionQueueRows.swift", "MultiServer/IOSMergedQueueRows.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "up-next-filter",
+      "feature": "Filter for Up Next",
+      "ios": ["Sessions/IOSUpNextFilter.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "up-next-prs",
+      "feature": "Pull requests in Up Next with their actions",
+      "ios": [
+        "Sessions/IOSUpNextPrs.swift",
+        "Sessions/IOSUpNextPrRows.swift",
+        "Sessions/IOSUpNextPrSheet.swift"
+      ],
+      "status": "missing"
+    }
+  ]
+}

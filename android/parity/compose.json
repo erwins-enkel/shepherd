@@ -1,0 +1,29 @@
+{
+  "area": "New task",
+  "features": [
+    {
+      "id": "new-task",
+      "feature": "Start a task with prompt, repository and options",
+      "ios": ["Compose/IOSComposeSheet.swift", "Compose/ComposeOptionsSheets.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "shape",
+      "feature": "Shape a prompt before starting",
+      "ios": ["Compose/IOSShapeRound.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "run-on",
+      "feature": "Choose where the task runs",
+      "ios": ["Compose/IOSRunOnControls.swift", "MultiServer/IOSMultiServerComposeSheet.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "background-upload",
+      "feature": "Finish a started submission in the background",
+      "ios": ["Compose/IOSBackgroundGrace.swift"],
+      "status": "missing"
+    }
+  ]
+}

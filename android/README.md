@@ -1,0 +1,86 @@
+# Shepherd for Android
+
+A native app for running Shepherd from an Android phone, modelled on the iPhone app
+(`native/Apps/ShepherdIOS`). It is chat only: it has no terminal and never opens a `/pty`
+connection. Today it takes a server address and shows whether a Shepherd answers there and which
+version it runs. What else exists is in the [parity table](#parity-with-the-iphone-app).
+
+## Requirements
+
+- JDK 21. Gradle finds it even when another `java` comes first on the `PATH`.
+- Android SDK with `platforms;android-37.2` and `build-tools;37.0.0`, and `ANDROID_HOME` pointing at
+  it.
+
+Bun is not needed to build the app.
+
+## Layout
+
+| Path           | Contents                                                                             |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `app/`         | The Compose app: `server/` holds address rules and the connection, `ui/` the screens |
+| `client/`      | The generated API client, its JSON settings and helpers the contract can't express   |
+| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                       |
+| `parity/`      | What the iPhone app does and how far Android is, one file per area                   |
+
+## Build and test
+
+From `android/`:
+
+```bash
+./gradlew :app:assembleDebug                                     # app/build/outputs/apk/debug/
+./gradlew :app:testDebugUnitTest :client:test :build-logic:test  # all unit tests
+./gradlew :app:testDebugUnitTest --tests '*ServerAddressTest'    # one class
+./gradlew :app:lintDebug
+./gradlew :client:validateContract                               # OpenAPI Generator's validation
+```
+
+`.github/workflows/android.yml` runs all of it on pull requests that touch the app or the contract.
+
+## Try it against a server of your own
+
+Start a throwaway server as described in `.claude/skills/verify/SKILL.md`, then forward its port into
+the emulator. The app accepts plain http only for the device itself and for Tailscale names, so
+`10.0.2.2` doesn't work.
+
+```bash
+adb reverse tcp:<port> tcp:<port>
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n run.shepherd.android/.MainActivity         # then enter http://localhost:<port>
+```
+
+## The client
+
+`contracts/openapi.kotlin.yaml` is derived from `contracts/openapi.yaml` (`bun run gen:contract-kotlin`)
+and OpenAPI Generator turns it into Kotlin during the build. The generated code is not committed.
+
+- **Unknown fields** are ignored. **Unknown enum values** decode to `unknown_default_open_api`, so
+  handle that member in every `when` over a server enum.
+- **`createSession`** answers two different bodies. Use `createSessionResult`, which tells a created
+  session (201) from a held task (200).
+- **Values with several shapes** (plan blocks, attention entries, …) arrive as `JsonElement`. Decode
+  the generated model you need with `ShepherdJson.decodeFromJsonElement`.
+- **Optional request fields left unset are not sent.** The few patch fields where the server takes an
+  explicit `null` as "clear this" therefore need a request body of their own.
+
+## Texts
+
+Every key of `ui/messages/en.json` and `de.json` becomes a string resource: `R.string.<key>`.
+Placeholders are numbered in the order they appear in the English text: `"{count} of {total}"` is
+`stringResource(R.string.key, count, total)`. All of them are `%s`, so pass numbers as text.
+Glossary markers become their label. A missing key fails the build.
+
+Changes to `ui/messages` alone don't start the Android workflow. `bun run check:android-strings`
+covers them in the main CI.
+
+## Parity with the iPhone app
+
+`bun run check:android-parity` (from the repository root) prints the table. Each entry in
+`parity/<area>.json` names a feature, the Swift files that build it and a status:
+
+- `done`: works like on the iPhone.
+- `partial`: works in part. `reason` says what is missing.
+- `missing`: not built yet.
+- `omitted`: deliberately left out. `reason` says why.
+
+The check fails when a Swift file of the iPhone app belongs to no feature, so a new iPhone feature
+can't be forgotten here. Features recorded as `missing` don't fail it.

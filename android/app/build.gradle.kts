@@ -1,0 +1,67 @@
+import run.shepherd.android.gradle.GenerateStringsTask
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    id("run.shepherd.message-strings")
+}
+
+android {
+    namespace = "run.shepherd.android"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+
+    defaultConfig {
+        applicationId = "run.shepherd.android"
+        minSdk = 29
+        // 37 blocks the local network until the operator grants ACCESS_LOCAL_NETWORK, so a server at a
+        // LAN address would look unreachable. Raise this together with asking for that permission.
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    buildFeatures.compose = true
+
+    lint {
+        // The whole web catalog is generated into the app, so most strings are unused by design.
+        disable += "UnusedResources"
+    }
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+val messages = rootDir.resolve("../ui/messages")
+val generateStrings by tasks.registering(GenerateStringsTask::class) {
+    description = "Generates the string resources from ui/messages."
+    english.set(messages.resolve("en.json"))
+    german.set(messages.resolve("de.json"))
+}
+
+androidComponents.onVariants { variant ->
+    variant.sources.res?.addGeneratedSourceDirectory(generateStrings, GenerateStringsTask::outputDir)
+}
+
+tasks.withType<Test>().configureEach {
+    // PaletteTest compares the theme with the design tokens.
+    val design = rootDir.resolve("../DESIGN.json")
+    inputs.file(design).withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("shepherd.design", design.path)
+}
+
+dependencies {
+    implementation(project(":client"))
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.material3)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.coroutines.android)
+
+    testImplementation(libs.kotlin.test.junit)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockwebserver)
+}

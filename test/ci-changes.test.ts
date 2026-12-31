@@ -125,6 +125,7 @@ test.each([
   "ui/src/x.svelte",
   "extension/src/a.ts",
   "native/Package.swift",
+  "android/app/build.gradle.kts",
   "deploy/x",
   "ci/x",
   "examples/x",

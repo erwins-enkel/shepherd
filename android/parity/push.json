@@ -1,0 +1,23 @@
+{
+  "area": "Notifications",
+  "features": [
+    {
+      "id": "push",
+      "feature": "Push notifications for sessions that need the operator",
+      "ios": ["App/IOSPushRegistration.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "badge",
+      "feature": "App icon badge with the number of waiting sessions",
+      "ios": ["App/IOSAppBadge.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "push-relay",
+      "feature": "Notifications of connected machines",
+      "ios": ["MultiServer/IOSPushRelaySection.swift"],
+      "status": "missing"
+    }
+  ]
+}

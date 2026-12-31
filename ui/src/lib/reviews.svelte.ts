@@ -454,6 +454,7 @@ const OVERLAY_MAPS = {
   sharedRepos: "sharedRepos",
   egressIncludeStandard: "egressIncludeStandard",
   claudeAiConnectorsEnabled: "claudeAiConnectors",
+  androidSdkEnabled: "androidSdk",
   pluginAllowlist: "pluginAllowlist",
   skillAllowlist: "skillAllowlist",
   hidden: "hidden",
@@ -513,6 +514,7 @@ export class RepoConfigStore {
   egressExtraHosts = $state<Record<string, string[]>>({}); // extra hosts on the Autonomous egress allowlist (#3446)
   egressIncludeStandard = $state<Record<string, EgressIncludeStandard>>({}); // standard hosts on/off (default "inherit")
   egressStandard = $state<Record<string, { defaultOn: boolean; hosts: string[] }>>({}); // global standard hosts + default (server-derived)
+  androidSdk = $state<Record<string, boolean>>({}); // Android SDK in this repo's sandboxed sessions (default off)
   claudeAiConnectors = $state<Record<string, boolean>>({}); // claude.ai account connectors for this repo's Claude sessions (default off)
   pluginAllowlist = $state<Record<string, string[] | null>>({}); // plugins this repo's spawns keep (null = no list, #3780)
   skillAllowlist = $state<Record<string, string[] | null>>({}); // personal skills this repo's spawns keep (null = all, #3780)
@@ -614,6 +616,7 @@ export class RepoConfigStore {
       ...this.egressIncludeStandard,
       [repoPath]: c.egressIncludeStandard ?? "inherit",
     };
+    this.ingestAndroidSdk(repoPath, c);
     this.claudeAiConnectors = {
       ...this.claudeAiConnectors,
       [repoPath]: c.claudeAiConnectorsEnabled,
@@ -656,6 +659,11 @@ export class RepoConfigStore {
   /** An older server sends no `sharedRepos`. */
   private ingestSharedRepos(repoPath: string, list: string[] = []) {
     this.sharedRepos = { ...this.sharedRepos, [repoPath]: list };
+  }
+
+  /** An older server's absent `androidSdkEnabled` reads as off. */
+  private ingestAndroidSdk(repoPath: string, c: RepoConfigResponse) {
+    this.androidSdk = { ...this.androidSdk, [repoPath]: c.androidSdkEnabled ?? false };
   }
 
   /** #4232: an older server's absent `postgresMode` / `postgresBypassRls` reads as off. */
@@ -1012,6 +1020,10 @@ export class RepoConfigStore {
     await this.write(repoPath, { postgresBypassRls: on });
   }
 
+  async toggleAndroidSdk(repoPath: string) {
+    await this.write(repoPath, { androidSdkEnabled: !this.androidSdkOn(repoPath) });
+  }
+
   async toggleSharedBrowser(repoPath: string) {
     await this.write(repoPath, { sharedBrowserEnabled: !this.sharedBrowserOn(repoPath) });
   }
@@ -1211,6 +1223,10 @@ export class RepoConfigStore {
 
   postgresBypassRlsOn(repoPath: string): boolean {
     return this.postgresBypassRls[repoPath] ?? false;
+  }
+
+  androidSdkOn(repoPath: string): boolean {
+    return this.androidSdk[repoPath] ?? false;
   }
 
   sharedBrowserOn(repoPath: string): boolean {

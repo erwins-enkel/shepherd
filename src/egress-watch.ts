@@ -137,6 +137,8 @@ interface WatchOpts {
   repoPath: string;
   dnsLogPath: string;
   allowlist: string[];
+  /** Exact hosts muted in this session on top of the operator's (still blocked). */
+  mutedHosts?: readonly string[];
 }
 
 interface SessionState {
@@ -220,6 +222,7 @@ export class EgressWatcher {
       repoPath: opts.repoPath,
       dnsLogPath: opts.dnsLogPath,
       allowlist: opts.allowlist,
+      mutedHosts: opts.mutedHosts,
     };
     // `void`: #tick swallows all its own errors (see its doc), and the timer callback is
     // `() => void` — returning the promise would be a misused-promises violation, not a handler.
@@ -321,7 +324,7 @@ export class EgressWatcher {
     opts: { repoPath: string; allowlist: string[] },
   ): boolean {
     if (state.reported.has(host) || state.muted.has(host)) return false;
-    if (this.#muted(host)) {
+    if (state.opts.mutedHosts?.includes(host) || this.#muted(host)) {
       state.muted.add(host);
       return false;
     }

@@ -1822,6 +1822,7 @@ function buildRepoConfig(): Record<string, DemoRepoConfig> {
     sharedBrowserEnabled: false,
     browserAllowedHosts: [],
     claudeAiConnectorsEnabled: false,
+    androidSdkEnabled: false,
     pluginAllowlist: null,
     skillAllowlist: null,
     hidden: false,

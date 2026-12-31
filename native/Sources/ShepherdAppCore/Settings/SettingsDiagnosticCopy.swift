@@ -2,6 +2,8 @@ import Foundation
 public enum SettingsDiagnosticCopy {
     public static func label(_ id: String) -> String {
         switch id {
+        case "android_sdk": L.t("diagnostics_label_android_sdk")
+        case "host_adb_guard": L.t("diagnostics_label_host_adb_guard")
         case "bun": L.t("diagnostics_label_bun")
         case "chromium": L.t("diagnostics_label_chromium")
         case "claude": L.t("diagnostics_label_claude")
@@ -135,6 +137,18 @@ public enum SettingsDiagnosticCopy {
         case "diagnostics_hint_pwa_android": return L.t("diagnostics_hint_pwa_android")
         case "diagnostics_hint_pwa_ios": return L.t("diagnostics_hint_pwa_ios")
         case "diagnostics_hint_pwa_optional": return L.t("diagnostics_hint_pwa_optional")
+        case "diagnostics_label_android_sdk": return L.t("diagnostics_label_android_sdk")
+        case "diagnostics_hint_android_sdk_ok_seeded": return L.t("diagnostics_hint_android_sdk_ok_seeded")
+        case "diagnostics_hint_android_sdk_ok_unseeded": return L.t("diagnostics_hint_android_sdk_ok_unseeded")
+        case "diagnostics_hint_android_sdk_missing": return L.t("diagnostics_hint_android_sdk_missing", params["parts"] ?? "—", params["repos"] ?? "—")
+        case "diagnostics_hint_android_sdk_uninspectable": return L.t("diagnostics_hint_android_sdk_uninspectable")
+        case "diagnostics_label_host_adb_guard": return L.t("diagnostics_label_host_adb_guard")
+        case "diagnostics_hint_host_adb_guard_ok": return L.t("diagnostics_hint_host_adb_guard_ok")
+        case "diagnostics_hint_host_adb_guard_perl": return L.t("diagnostics_hint_host_adb_guard_perl")
+        case "diagnostics_hint_host_adb_guard_kernel": return L.t("diagnostics_hint_host_adb_guard_kernel")
+        case "diagnostics_hint_host_adb_guard_open": return L.t("diagnostics_hint_host_adb_guard_open", params["routes"] ?? "—")
+        case "diagnostics_hint_host_adb_guard_failed": return L.t("diagnostics_hint_host_adb_guard_failed")
+        case "diagnostics_hint_host_adb_guard_uninspectable": return L.t("diagnostics_hint_host_adb_guard_uninspectable")
         case "diagnostics_hint_sandbox_egress_missing": return L.t("diagnostics_hint_sandbox_egress_missing", params["tools"] ?? "—")
         case "diagnostics_hint_sandbox_egress_missing_blocking": return L.t("diagnostics_hint_sandbox_egress_missing_blocking", params["tools"] ?? "—", params["repos"] ?? "—")
         case "diagnostics_hint_sandbox_egress_ok": return L.t("diagnostics_hint_sandbox_egress_ok")

@@ -15,6 +15,7 @@ import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { androidSdkRoot } from "../android-sdk";
 import { config } from "../config";
 import { detectEgressBackend } from "../egress";
 import { detectBackend, safeRealpath } from "../sandbox";
@@ -170,11 +171,6 @@ async function probeAgent(
   if (auth.notFound) return fail("not_installed");
   if (auth.timedOut) return fail("timeout");
   return loggedIn(auth) ? OK : fail("not_logged_in");
-}
-
-function androidSdkRoot(deps: CapabilityProbeDeps): string {
-  const fallback = deps.platform === "macos" ? "Library/Android/sdk" : "Android/Sdk";
-  return deps.env.ANDROID_HOME || deps.env.ANDROID_SDK_ROOT || join(deps.home, fallback);
 }
 
 function hasEntries(deps: CapabilityProbeDeps, path: string): boolean {

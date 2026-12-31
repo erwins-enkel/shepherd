@@ -54,6 +54,16 @@ Shepherd can wrap each spawned `claude` process in an OS-level filesystem/proces
 
 **Auto-drain needs `autonomous` or `trusted`:** `standard` is interactive-only, so drain/epic spawns in a repo that resolves to it are held. The Automation panel says so under Auto-drain; switch the repo's Sandbox to `autonomous` (confined) or `trusted` (unconfined).
 
+**Android SDK in the sandbox** (repo settings → Agent, `androidSdkEnabled`, off by default) lets `standard` and `autonomous` task sessions build Android apps and run an emulator. The host needs a complete SDK (`platforms`, `build-tools`, `platform-tools`, `emulator`, `cmdline-tools/latest` and a system image for the host's CPU) at `ANDROID_HOME`, `ANDROID_SDK_ROOT` or `~/Android/Sdk`; JDK 17 or newer at `JAVA_HOME`, under `/usr/lib/jvm` or from mise; and read/write access to `/dev/kvm` for the user Shepherd runs as. If one is missing, sandboxed sessions of that repo are refused, and Settings → Diagnose names it. The switch applies from the next start or resume of a session. Under `autonomous` it also allows the Gradle and Android Maven hosts (`services.gradle.org`, `plugins.gradle.org`, `plugins-artifacts.gradle.org`, `dl.google.com`, `maven.google.com`, `repo.maven.apache.org`, `repo1.maven.org`) and `release-assets.githubusercontent.com`, where Gradle distributions are downloaded from. Blocked lookups the emulated Android system makes by itself (Google service hosts, `ANDROID_GUEST_HOSTS` in `src/egress-settings.ts`) are not reported; a request of your app to one of those hosts isn't either.
+
+Each session has its own Gradle home and downloads its dependencies into it. To save that, fill the shared read-only cache once, and again whenever dependencies changed much:
+
+```sh
+scripts/seed-gradle-ro-cache.sh   # copies the dependency cache of ~/.gradle, or of the Gradle home you pass
+```
+
+Gradle distributions are not part of it. Running sessions keep the copy they started with.
+
 **Known constraints:**
 
 - SSH-remote repos cannot `git push` from inside the membrane (the `~/.ssh` key dir is excluded). Use an HTTPS remote with the `gh` token instead.

@@ -9,6 +9,7 @@ import { apiKeyMembraneFields, apiKeyPassthroughEnv } from "./spawn-auth";
 import { PluginSpawnAborted, type SpawnDescriptor, type SpawnPatch } from "./plugins/types";
 import { toolGuardMembranePaths } from "./tool-guard-hook";
 import { agentSkillsMembranePaths } from "./agent-skills";
+import { hostAdbGuardPrefix } from "./host-adb-guard";
 import { prepareGitStore } from "./git-store-prep";
 import type { WorktreeAdmin } from "./worktree-admin";
 import {
@@ -146,6 +147,8 @@ export function resolveSpawnMembrane(args: {
   reviewer?: boolean;
   /** The worktree's git admin dir; null for a reviewer membrane. */
   gitAdminDir?: string | null;
+  /** The host adb guard ({@link hostAdbGuardPrefix}): these spawns are on the host network. */
+  adbGuard?: string[];
 }): { wrapped: string[]; backend: SandboxBackend } {
   const backend = resolveBackend(args.seams);
   const env = resolveMembraneEnv(args.seams);
@@ -188,7 +191,7 @@ export function resolveSpawnMembrane(args: {
     ...(args.reviewer ? { reviewer: true } : {}),
   };
   const wrapped = wrapArgv(args.argv, { profile: "standard", backend, membrane });
-  return { wrapped, backend };
+  return { wrapped: backend === null ? wrapped : [...(args.adbGuard ?? []), ...wrapped], backend };
 }
 
 /** Aux kinds that only READ untrusted input and hand a verdict/draft back to the server (audit
@@ -297,6 +300,8 @@ export interface AuxPatch {
   reviewer: boolean;
   /** The worktree's git admin dir ({@link prepareHelperGit}); null for a reviewer membrane. */
   gitAdminDir: string | null;
+  /** See {@link resolveSpawnMembrane}. */
+  adbGuard: string[];
 }
 
 export interface AuxSpawnArgs {
@@ -423,6 +428,7 @@ export async function resolveAuxPatch(
   }
   return {
     gitAdminDir,
+    adbGuard: backend === null ? [] : await hostAdbGuardPrefix(),
     backend,
     claudeJsonCopy,
     baseEnv,
@@ -534,6 +540,7 @@ export function assembleAuxSpawn(
     claudeJsonCopy: patch.claudeJsonCopy,
     reviewer: patch.reviewer,
     gitAdminDir: patch.gitAdminDir,
+    adbGuard: patch.adbGuard,
   });
 
   // Merge order lives in mergeAuxEnv — shared with resolveAuxPatch's trust seed.

@@ -1326,6 +1326,42 @@ but not pinned. In the session's own admin dir, `HEAD`, `index`, `logs/`,
 `refs/`, `gitdir` and `info/sparse-checkout` stay writable. Git reads none of
 them as config or attributes.
 
+## Android SDK switch
+
+`androidSdkEnabled` (per repo, off by default, never read from the repo's own config file) adds to a
+sandboxed task session, except the Operator Assistant (`src/android-sdk.ts`, `src/android-state.ts`):
+
+- **Read-only:** the host's SDK, a JDK, and a seeded Gradle dependency cache when there is one. All
+  three hold code that other sessions or the host run, so no session may write to them. The cache is
+  filled only by the operator running `scripts/seed-gradle-ro-cache.sh`, which refuses a session's
+  Gradle home as its source.
+- **`/dev/kvm`**, and no other device; there is no `/dev/bus/usb`.
+- **Private and writable:** `~/.android`, the AVD directory and the Gradle home, under
+  `~/.shepherd/android/<session>/`. The three are separate mounts and their parent is not mounted, so a
+  session can't replace them. The server never reads what is inside, and deletes without following
+  symlinks, once no process of the session has them mounted: the AVD directory when the session
+  stops, everything when it is archived.
+- **Its own adb server and emulator ports**, outside the range other adb servers scan.
+
+A missing SDK, JDK or `/dev/kvm`, or no free port, refuses the session. It never starts without what
+the switch promises. Reviewer roles, the doc agent, plugin agents and previews get none of this.
+
+Accepted residuals: `/dev/kvm` exposes the kernel's KVM interface to the session. A `standard`
+session's adb server and emulator listen on the host's loopback, like any other local port it opens.
+
+## Host adb server
+
+Sandboxed processes on the host network (`standard`, `autonomous` without its egress firewall,
+reviewer and other helper roles, previews) cannot reach the host's adb server: port 5037, and the port
+in the server's own `ANDROID_ADB_SERVER_PORT`. `scripts/host-adb-guard.pl` runs in front of `bwrap` and
+denies those ports with Landlock; a seccomp filter turns off MPTCP, SMC, TCP Fast Open and io_uring,
+which that rule does not cover. Programs see a kernel without these features. `autonomous` sessions
+with the firewall have their own network and don't need it.
+
+It needs perl and Linux 6.7 or newer on x86_64 or arm64. Shepherd tests it once at start against
+listeners of its own. If the test fails, sandboxed sessions start without it, and Settings → Diagnose
+warns that they can reach the host's adb server. Not covered: an adb server on any other port.
+
 ## State directory permissions (#3404)
 
 `shepherd.db` holds the cookie-signing secret, the password hash and tokens; `shepherd.log` can

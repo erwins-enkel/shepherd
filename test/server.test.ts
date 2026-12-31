@@ -2729,6 +2729,15 @@ test("PUT /api/repo-config rejects non-boolean claudeAiConnectorsEnabled", async
   expect(res.status).toBe(400);
 });
 
+test("PUT /api/repo-config stores androidSdkEnabled and rejects a non-boolean", async () => {
+  const deps = makeDeps();
+  const app = makeApp(deps);
+  const res = await putRepoConfig(app, validRepo, { androidSdkEnabled: true });
+  expect((await res.json()).androidSdkEnabled).toBe(true);
+  expect(deps.store.getRepoConfig(validRepo).androidSdkEnabled).toBe(true);
+  expect((await putRepoConfig(app, validRepo, { androidSdkEnabled: 1 })).status).toBe(400);
+});
+
 // ── epicStacksEnabled repo-config (#2069) ────────────────────────────────────
 test("PUT /api/repo-config accepts epicStacksEnabled true → 200 and GET reflects it", async () => {
   const deps = makeDeps();

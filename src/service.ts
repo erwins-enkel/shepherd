@@ -324,7 +324,19 @@ import {
   sweepEgressTmp,
   type EgressBackend,
 } from "./egress";
-import { readEgressGlobals, standardHostsFor } from "./egress-settings";
+import {
+  androidMutedHosts,
+  androidHostsFor,
+  readEgressGlobals,
+  standardHostsFor,
+} from "./egress-settings";
+import {
+  androidHoldReason,
+  type AndroidMembraneInputs,
+  type AndroidReadiness,
+} from "./android-sdk";
+import type { AndroidState } from "./android-state";
+import { hostAdbGuardPrefix, hostNetworkGuard } from "./host-adb-guard";
 import { egressAllowedNote, type EgressNoteChannel, type EgressWatcher } from "./egress-watch";
 import type { NetnsDevForwarder } from "./netns-dev-forward";
 import { foldSpawnPatch } from "./spawn-membrane";
@@ -739,6 +751,14 @@ export interface ServiceDeps {
   /** The host's real `gh` binary for a task membrane (#3975). Absent ⇒ none. Wired to
    *  `resolveMembraneGhBin` in index.ts. */
   resolveMembraneGhBin?: () => Promise<string | null>;
+  /** The host side of the Android SDK switch. Absent ⇒ sandboxed spawns of a repo with the switch
+   *  on are refused. */
+  android?: {
+    state: Pick<AndroidState, "prepare" | "removeArchived">;
+    toolchain: () => Promise<AndroidReadiness>;
+    /** The seeded Gradle dependency cache, or null. */
+    gradleRoCache: () => Promise<string | null>;
+  };
   /** Writable host log file for a sandboxed preview launch (seam); default `previewLogFile`. */
   previewLogFile?: (sessionId: string) => string;
   /** slirp host-loopback capability probe seam (tests inject `() => true` / `() => false`); defaults
@@ -4795,6 +4815,8 @@ export class SessionService {
     // wrapArgv ignores the membrane for trusted / no-backend (passthrough), so skipping the
     // git/realpath resolution avoids needless host work — and the placeholder is never read.
     const willWrap = profile !== "trusted" && backend !== null;
+    const { android, hold: androidHold } = await this.prepareAndroid(ctx, willWrap);
+    if (androidHold) return { ok: false, holdReason: androidHold };
     const nodeBinReal = willWrap ? safeRealpath(config.nodeBin) : config.nodeBin;
     const passthroughEnv = collectPassthroughEnv();
     const apiKeyPassthrough = apiKeyAuth.passthroughEnv(willWrap) ?? {};
@@ -4865,6 +4887,7 @@ export class SessionService {
           scratchpadBind: await this.membraneScratchpadBind(ctx),
           // #4122: this session's secret dir, bound RO and read by the launcher after `--`.
           secretEnvDir: secrets.dir,
+          android,
         }
       : ({} as MembraneInputs);
 
@@ -4881,6 +4904,7 @@ export class SessionService {
       repoPath: ctx.repoPath,
       connectorHosts: connectorEgressHosts(repoConfig.claudeAiConnectorsEnabled, ctx),
       agentProvider: ctx.agentProvider,
+      adbGuard: await hostNetworkGuard(willWrap, egressOn),
     });
     // api-key passthrough (trusted, or a sandboxed profile degraded to no-backend):
     // no membrane to mask the credential in place, so point the spawn at the
@@ -4916,14 +4940,10 @@ export class SessionService {
     this.startGhHostsRefresh(ctx, membrane);
     this.recordAgentSecretInjection(ctx.sessionId, secrets.repoKey, secrets.operatorNames);
     // Start the egress drop-watcher AFTER herdr.start (the agent is now running).
-    if (egressOn && egressAllowlist && egressDnsLog) {
-      this.deps.egressWatcher?.start(ctx.sessionId, {
-        repoPath: ctx.repoPath,
-        dnsLogPath: egressDnsLog,
-        allowlist: egressAllowlist,
-        noteChannel: this.egressNoteChannel(ctx, profile, backend, egressBackend),
-      });
-    }
+    this.watchEgress(ctx, egressAllowlist, egressDnsLog, {
+      mutedHosts: androidMutedHosts(android),
+      noteChannel: this.egressNoteChannel(ctx, profile, backend, egressBackend),
+    });
     return {
       ok: true,
       terminalId: agent.terminalId,
@@ -5081,7 +5101,7 @@ export class SessionService {
       extraMounts: ["--bind", log, log],
     }).filter((f) => f !== "--die-with-parent"); // detached: must outlive a server restart
     return {
-      argv: ["bwrap", ...flags, "--", ...script],
+      argv: [...(await hostAdbGuardPrefix()), "bwrap", ...flags, "--", ...script],
       env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
     };
   }
@@ -5341,6 +5361,42 @@ export class SessionService {
     };
   }
 
+  /** Watch an egress-confined session for blocked hosts; no-op without an allowlist and DNS log,
+   *  which only a confined spawn has. */
+  private watchEgress(
+    ctx: { sessionId: string; repoPath: string },
+    allowlist: string[] | undefined,
+    dnsLogPath: string | undefined,
+    opts: Pick<Parameters<EgressWatcher["start"]>[1], "mutedHosts" | "noteChannel">,
+  ): void {
+    if (!allowlist || !dnsLogPath) return;
+    const { sessionId, repoPath } = ctx;
+    this.deps.egressWatcher?.start(sessionId, { repoPath, dnsLogPath, allowlist, ...opts });
+  }
+
+  /** This spawn's part of the Android SDK switch (null when it gets none), or why it can't start: a session never starts
+   *  without what the switch promises. */
+  private async prepareAndroid(
+    ctx: { sessionId: string; repoPath: string; operatorAssistant?: boolean },
+    willWrap: boolean,
+  ): Promise<{ android: AndroidMembraneInputs | null; hold?: string }> {
+    const enabled = this.deps.store.getRepoConfig(ctx.repoPath).androidSdkEnabled;
+    if (!willWrap || !enabled || ctx.operatorAssistant) return { android: null };
+    const { android } = this.deps;
+    const refuse = (hold: string) => ({ android: null, hold });
+    if (!android) return refuse("Android SDK support is not available in this server");
+    try {
+      const readiness = await android.toolchain();
+      if (!readiness.ok) return refuse(androidHoldReason(readiness.missing));
+      const state = await android.state.prepare(ctx.sessionId);
+      const gradleRoCache = await android.gradleRoCache();
+      return { android: { ...readiness.toolchain, ...state, gradleRoCache } };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      return refuse(`Android SDK storage could not be prepared: ${reason}`);
+    }
+  }
+
   /** Build the final spawn argv for an egress-confined run (writes the per-session egress config +
    *  wraps the membrane bwrap argv in the egress-runner) or the plain membrane wrap otherwise.
    *  Returns the wrapped argv plus the drop-watcher inputs (allowlist + dns log path) when egress wrapped. */
@@ -5356,10 +5412,14 @@ export class SessionService {
     /** The claude.ai connector proxy when this spawn gets the connectors (connectorEgressHosts). */
     connectorHosts: string[];
     agentProvider: string | undefined;
+    /** The host adb guard for a wrapped spawn on the host network, else empty. */
+    adbGuard: string[];
   }): { wrapped: string[]; egressAllowlist?: string[]; egressDnsLog?: string } {
     const { innerArgv, profile, backend, egressBackend, membrane, egressOn } = args;
     if (!egressOn) {
-      return { wrapped: wrapArgv(innerArgv, { profile, backend, membrane }) };
+      return {
+        wrapped: [...args.adbGuard, ...wrapArgv(innerArgv, { profile, backend, membrane })],
+      };
     }
     // Egress path: write the per-session config artefacts, build the bwrap argv WITH the
     // egress override binds (as `extraMounts`), then wrap that in the egress-runner
@@ -5398,7 +5458,7 @@ export class SessionService {
   }
 
   /** The egress allowlist a session of `repoPath` gets right now: forges, env extras, the standard
-   *  hosts the repo includes, its Extra allowed hosts and the spawn's connector hosts. */
+   *  hosts the repo includes, the Android SDK switch's, its Extra allowed hosts and the spawn's connector hosts. */
   private egressAllowlistFor(repoPath: string, connectorHosts: string[]): string[] {
     const repo = this.deps.store.getRepoConfig(repoPath);
     return buildEgressAllowlist({
@@ -5406,6 +5466,7 @@ export class SessionService {
       extraHosts: [
         ...config.sandboxEgressExtraHosts,
         ...standardHostsFor(repo.egressIncludeStandard, readEgressGlobals(this.deps.store)),
+        ...androidHostsFor(repo.androidSdkEnabled),
         ...repo.egressExtraHosts,
         ...connectorHosts,
       ],
@@ -11730,6 +11791,11 @@ export class SessionService {
     );
     await this.removeAgentSecretDir(s.id);
     this.deps.store.archive(id, reason);
+    // After the archive above, which it checks for. Not awaited: it waits for the membrane to end.
+    // What it leaves, the sweep removes.
+    void this.deps.android?.state
+      .removeArchived(id)
+      .catch((err: unknown) => console.warn(`[android] state of ${id} not removed yet:`, err));
     this.#lastSteerAt.delete(id);
     publishUsagePause(s, null, this.deps.events);
     if (s.operatorAssistant) this.cleanupArchivedAssistant(s);

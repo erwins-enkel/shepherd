@@ -21,6 +21,7 @@
     egressRiskLabel,
     postgresExplanation,
     sharedBrowserExplanation,
+    androidSdkExplanation,
   } from "#lib/tooltips/explanations.js";
   import { classifyEgressHost } from "#lib/egress-trust.js";
   import { STANDARD_REGISTRY_HOSTS } from "../../../../../shared/egress-trusted-hosts";
@@ -473,6 +474,16 @@
     {/snippet}
   </RepoSettingRow>
 {/if}
+
+<RepoSettingRow
+  field="androidSdkEnabled"
+  glyph="▯"
+  name={m.automation_android_sdk_name()}
+  explanation={androidSdkExplanation()}
+  desc={m.automation_android_sdk_desc()}
+  checked={repoConfig.androidSdkOn(repoPath)}
+  ontoggle={() => void repoConfig.toggleAndroidSdk(repoPath)}
+/>
 
 <RepoSettingRow
   field="sharedBrowserEnabled"

@@ -1678,6 +1678,9 @@ export interface RepoConfig {
   /** Let this repo's Claude sessions load the operator's claude.ai account connectors (Docs, Gmail,
    *  Drive, Notion …). Default off. Flipping it restarts the repo's live Claude sessions. */
   claudeAiConnectorsEnabled: boolean;
+  /** Android SDK, a JDK and `/dev/kvm` in this repo's sandboxed sessions. Default off. Optional: an
+   *  older server does not send it. */
+  androidSdkEnabled?: boolean;
   /** Operator plugin ids this repo's non-drain Claude sessions keep (#3780); every other installed
    *  plugin is off. `null`/absent = no list: all stay on, except superpowers unless
    *  `attendedSuperpowers` is on; `[]` = all off. */

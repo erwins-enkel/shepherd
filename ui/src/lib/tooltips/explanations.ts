@@ -470,6 +470,20 @@ export function repoModeExplanation(): TooltipExplanation {
   };
 }
 
+/** Agent → "Android SDK in the sandbox": what a session gets, its cost, what the host needs. */
+export function androidSdkExplanation(): TooltipExplanation {
+  return {
+    title: m.automation_android_sdk_name(),
+    summary: m.tooltip_android_sdk_summary(),
+    sections: [
+      { label: m.tooltip_android_sdk_gets(), text: m.tooltip_android_sdk_gets_body() },
+      { label: m.tooltip_android_sdk_cost(), text: m.tooltip_android_sdk_cost_body() },
+      { label: m.tooltip_android_sdk_needs(), text: m.tooltip_android_sdk_needs_body() },
+      { label: m.tooltip_android_sdk_switch(), text: m.tooltip_android_sdk_switch_body() },
+    ],
+  };
+}
+
 /** Automation → "Shared browser": what the per-repo logged-in Chromium is for, who can read its
  *  logins, and what it needs. */
 export function sharedBrowserExplanation(): TooltipExplanation {

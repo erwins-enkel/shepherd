@@ -31,6 +31,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { AGENT_SHELL_MARKERS } from "./agent-shell-env";
+import {
+  androidEnvFlags,
+  androidMountFlags,
+  androidPathEntries,
+  type AndroidMembraneInputs,
+} from "./android-sdk";
 import { claudeConfigPath, dashify } from "./claude-trust";
 import { basename, dirname, join, resolve } from "node:path";
 import { execFileSync } from "./instrument";
@@ -447,6 +453,9 @@ export interface MembraneInputs {
    *  bound RO at the same paths; the operator's global git config includes the former. Task sessions
    *  of Entire repos only. Empty/absent → no flags. */
   entireGitPaths?: string[];
+  /** The repo's Android SDK switch: SDK and JDK RO, `/dev/kvm`, this session's own emulator and
+   *  Gradle dirs RW. Task sessions only. Absent → no flags. */
+  android?: AndroidMembraneInputs | null;
   /** Launch-specific mount flags (egress overrides, preview log), emitted after every other mount.
    *  Never append mounts to the built flags instead: the root is read-only by then, so bwrap can't
    *  create a missing mountpoint. */
@@ -1015,19 +1024,21 @@ function codexCliFlags(codex: CodexMembraneInputs | undefined): string[] {
 /** The sandbox PATH. The bun dir (#3351) follows node's; a codex/claude spawn appends the
  *  launcher's bin dir so the agent resolves by name. Each is skipped when it already is an entry.
  *  `toolBin` (a mounted `gh` #3975, the `git` wrapper or a codex/claude launcher link #4021) puts
- *  {@link MEMBRANE_TOOL_BIN} first. */
+ *  {@link MEMBRANE_TOOL_BIN} first.
+ *  `android` (the Android SDK switch) goes right before `/usr/bin`. */
 function sandboxPath(
   home: string,
   nodeBinDir: string,
   bunBinDir: string | null,
   launchers: { codex?: CodexMembraneInputs; claude?: ClaudeMembraneInputs },
   toolBin: boolean,
+  android: string[] = [],
 ): string {
   const { codex, claude } = launchers;
   const entries = toolBin ? [MEMBRANE_TOOL_BIN] : [];
   entries.push(`${home}/.local/bin`, nodeBinDir);
   if (bunBinDir && !entries.includes(bunBinDir)) entries.push(bunBinDir);
-  entries.push("/usr/bin", "/bin");
+  entries.push(...android, "/usr/bin", "/bin");
   if (codex && !entries.includes(codex.binDir)) entries.push(codex.binDir);
   if (claude && !entries.includes(claude.binDir)) entries.push(claude.binDir);
   return entries.join(":");
@@ -1448,6 +1459,7 @@ export function buildMembraneFlags(inputs: MembraneInputs, deps: PathProbeDeps =
   const toolBin = toolBinMountFlags(inputs);
   f.push(...toolBin);
   f.push(...scratchpadBindFlags(inputs.scratchpadBind));
+  f.push(...androidMountFlags(home, inputs.android));
 
   // ── codex CLI (codex spawns only — claude flags stay byte-identical) ─────
   // MUST sit after the `--tmpfs home` above so the RW CODEX_HOME bind punches
@@ -1503,7 +1515,18 @@ export function buildMembraneFlags(inputs: MembraneInputs, deps: PathProbeDeps =
   f.push("--clearenv");
   f.push("--setenv", "HOME", home);
   const bunBinDir = inputs.bunBinReal ? dirname(inputs.bunBinReal) : null;
-  f.push("--setenv", "PATH", sandboxPath(home, nodeBinDir, bunBinDir, inputs, toolBin.length > 0));
+  f.push(
+    "--setenv",
+    "PATH",
+    sandboxPath(
+      home,
+      nodeBinDir,
+      bunBinDir,
+      inputs,
+      toolBin.length > 0,
+      androidPathEntries(inputs.android),
+    ),
+  );
   f.push("--setenv", "TERM", term);
   // Prompts and scripts use `$TMPDIR`; unset, `"$TMPDIR/x"` would mean `/x`.
   f.push("--setenv", "TMPDIR", MEMBRANE_TMP);
@@ -1521,6 +1544,7 @@ export function buildMembraneFlags(inputs: MembraneInputs, deps: PathProbeDeps =
     f.push("--setenv", k, v);
   }
   f.push(...sharedReposEnvFlags(inputs.sharedReposDir));
+  f.push(...androidEnvFlags(inputs.android));
   f.push("--setenv", "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE", "1");
   f.push(
     "--die-with-parent",

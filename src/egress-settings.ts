@@ -5,7 +5,7 @@
  * package registries (STANDARD_REGISTRY_HOSTS) plus the operator's curated list.
  */
 
-import { STANDARD_REGISTRY_HOSTS } from "../shared/egress-trusted-hosts";
+import { ANDROID_REGISTRY_HOSTS, STANDARD_REGISTRY_HOSTS } from "../shared/egress-trusted-hosts";
 import { hostMatchesAllowlist, normalizeEgressEntry } from "./egress";
 
 export const EGRESS_STANDARD_HOSTS_SETTING = "egressStandardHosts";
@@ -92,6 +92,42 @@ export function standardHostsFor(
 ): string[] {
   if (!includesStandard(mode, globals)) return [];
   return [...new Set([...STANDARD_REGISTRY_HOSTS, ...globals.standardHosts])];
+}
+
+/** Hosts the Android SDK switch adds to a repo's egress allowlist. The release-assets host is where
+ *  services.gradle.org redirects a Gradle distribution download; it serves any GitHub release, so
+ *  it is not rated trusted. */
+export function androidHostsFor(enabled: boolean | undefined): string[] {
+  return enabled ? [...ANDROID_REGISTRY_HOSTS, "release-assets.githubusercontent.com"] : [];
+}
+
+/** What the emulated Android system itself looks up by itself. Muted in a session with the Android SDK
+ *  switch: they would use up most of the report cap. Still blocked. */
+export const ANDROID_GUEST_HOSTS: readonly string[] = [
+  "android-safebrowsing.google.com",
+  "android.googleapis.com",
+  "android.clients.google.com",
+  "app-measurement.com",
+  "connectivitycheck.gstatic.com",
+  "digitalassetlinks.googleapis.com",
+  "firebaseinstallations.googleapis.com",
+  "fonts.gstatic.com",
+  "geller-pa.googleapis.com",
+  "gmscompliance-pa.googleapis.com",
+  "pagead2.googlesyndication.com",
+  "play-fe.googleapis.com",
+  "play.googleapis.com",
+  "time.android.com",
+  "time.google.com",
+  "ts43.eas3.msg.t-mobile.com",
+  "www.google.com",
+  "www.googleapis.com",
+  "www.gstatic.com",
+];
+
+/** The hosts to mute in a session, given its part of the Android SDK switch. */
+export function androidMutedHosts(android: object | null): readonly string[] | undefined {
+  return android ? ANDROID_GUEST_HOSTS : undefined;
 }
 
 /** Whether a blocked `host` is muted (still blocked, never reported). */

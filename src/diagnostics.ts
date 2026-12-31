@@ -1,3 +1,5 @@
+import type { AndroidMissing, AndroidReadiness } from "./android-sdk";
+import type { HostAdbGuardStatus } from "./host-adb-guard";
 import { maintenance } from "./maintenance";
 import { probeHerdrRuntime } from "./herdr-runtime";
 import { spawn } from "node:child_process";
@@ -228,6 +230,11 @@ export interface DiagnosticsDeps {
    *  default (the real read spawns the firewall stack); unwired ⇒ `optional`/uninspectable. Wired in
    *  `index.ts`. */
   readSandboxEgress?: () => Promise<SandboxEgressFacts>;
+  /** Facts for the `android_sdk` row; absent ⇒ no row. */
+  readAndroidSdk?: () => Promise<AndroidSdkFacts>;
+  /** The host adb guard's self-test result for the `host_adb_guard` row, null when nothing is
+   *  sandboxed on this host; absent ⇒ no row. */
+  readHostAdbGuard?: () => Promise<HostAdbGuardStatus | null>;
   /** LIVE freshness of the reaper's snapshot cell — a pure read, never a spawn.
    *  `DIAGNOSTICS_PROBE_TIMEOUT_MS` (5s) exceeds the refresh bound (3s), so the
    *  standalone probe alone would report `ok` on a host whose cell is frozen by
@@ -388,11 +395,13 @@ function worstOf(checks: DiagnosticCheck[]): DiagnosticState {
 //  `bwrap` + `<agent> --version` spawn. Accelerating would fast-poll that forever with no path back.
 //  `sandbox_egress` (#3459) likewise: missing host packages never install themselves, and each
 //  re-check runs the full netns + slirp4netns + dnsmasq + nft self-test.
+//  `android_sdk` too: a missing SDK, JDK or `/dev/kvm` access stays missing until someone adds it.
 const STEADY_STATE_ERROR_CHECK_IDS = new Set<string>([
   "host_capacity",
   "tmp_inodes",
   "sandbox_membrane",
   "sandbox_egress",
+  "android_sdk",
 ]);
 
 /**
@@ -1159,6 +1168,57 @@ export function classifySandboxEgress(f: SandboxEgressFacts): DiagnosticCheck | 
   };
 }
 
+// ── android_sdk + host_adb_guard checks ──────────────────────────────────────
+
+/** `repos` are the NAMES of repos with the Android SDK switch on. */
+export interface AndroidSdkFacts {
+  repos: string[];
+  readiness: AndroidReadiness;
+  /** Whether `scripts/seed-gradle-ro-cache.sh` has filled the shared Gradle cache. */
+  gradleCacheSeeded: boolean;
+}
+
+const ANDROID_PART: Record<AndroidMissing, string> = {
+  sdk: "Android SDK",
+  cmdlineTools: "cmdline-tools/latest",
+  systemImage: "system-images",
+  kvm: "/dev/kvm",
+  jdk: "JDK 17+",
+};
+
+/** The `android_sdk` row: `error` when the host lacks something the switch needs, because every
+ *  sandboxed start of those repos is then refused. Null (no row) while no repo has it on. */
+export function classifyAndroidSdk(f: AndroidSdkFacts): DiagnosticCheck | null {
+  if (f.repos.length === 0) return null;
+  const id = "android_sdk";
+  if (f.readiness.ok) {
+    const cache = f.gradleCacheSeeded ? "seeded" : "unseeded";
+    return { id, state: "ok", hintKey: `diagnostics_hint_android_sdk_ok_${cache}` };
+  }
+  return {
+    id,
+    state: "error",
+    hintKey: "diagnostics_hint_android_sdk_missing",
+    hintParams: {
+      parts: f.readiness.missing.map((m) => ANDROID_PART[m]).join(", "),
+      repos: f.repos.join(", "),
+    },
+  };
+}
+
+/** The `host_adb_guard` row: whether sandboxed sessions are kept off the host's adb server. */
+export function classifyHostAdbGuard(s: HostAdbGuardStatus | null): DiagnosticCheck | null {
+  if (!s) return null;
+  const id = "host_adb_guard";
+  if (s.active) return { id, state: "ok", hintKey: "diagnostics_hint_host_adb_guard_ok" };
+  return {
+    id,
+    state: "warning",
+    hintKey: `diagnostics_hint_host_adb_guard_${s.cause}`,
+    ...(s.cause === "open" ? { hintParams: { routes: s.detail } } : {}),
+  };
+}
+
 // ── tmp_inodes check (#1862) ─────────────────────────────────────────────────
 // A tmpfs caps INODES independently of bytes, so an agent that puts a worktree + dependency
 // install on it can exhaust the table while `df -h` still shows the volume mostly empty. Every
@@ -1414,6 +1474,8 @@ export class DiagnosticsService {
   private readComposeOrphans: () => Promise<number | null>;
   private readPostgres: (() => Promise<PostgresStatus>) | undefined;
   private readEntireHosts: DiagnosticsDeps["readEntireHosts"];
+  private readAndroidSdk: DiagnosticsDeps["readAndroidSdk"];
+  private readHostAdbGuard: DiagnosticsDeps["readHostAdbGuard"];
   private readTmpInodes: () => Promise<TmpInodeFacts>;
   private readMembraneLaunch: () => Promise<MembraneLaunchFacts>;
   private readSandboxEgress: () => Promise<SandboxEgressFacts>;
@@ -1490,6 +1552,8 @@ export class DiagnosticsService {
     this.readComposeOrphans = reads.readComposeOrphans;
     this.readPostgres = deps.readPostgres;
     this.readEntireHosts = deps.readEntireHosts;
+    this.readAndroidSdk = deps.readAndroidSdk;
+    this.readHostAdbGuard = deps.readHostAdbGuard;
     this.readMembraneLaunch = reads.readMembraneLaunch;
     this.readSandboxEgress = reads.readSandboxEgress;
     this.applyHostLimits = deps.applyHostLimits ?? defaultApplyHostLimits;
@@ -1871,6 +1935,23 @@ export class DiagnosticsService {
     return check ? [check] : [];
   };
 
+  /** android_sdk and host_adb_guard: conditional rows. A failed read is "couldn't check". */
+  private androidProbe = async (): Promise<DiagnosticCheck[]> => {
+    const row = async (id: string, read: () => Promise<DiagnosticCheck | null>) =>
+      read().catch((): DiagnosticCheck => ({
+        id,
+        state: "optional",
+        hintKey: `diagnostics_hint_${id}_uninspectable`,
+      }));
+    const { readAndroidSdk, readHostAdbGuard } = this;
+    const rows = await Promise.all([
+      readAndroidSdk && row("android_sdk", async () => classifyAndroidSdk(await readAndroidSdk())),
+      readHostAdbGuard &&
+        row("host_adb_guard", async () => classifyHostAdbGuard(await readHostAdbGuard())),
+    ]);
+    return rows.filter((r) => !!r);
+  };
+
   /** postgres (#4232): conditional row, omitted while the feature is off or unwired. */
   private postgresProbe = async (): Promise<DiagnosticCheck[]> => {
     if (!this.readPostgres) return [];
@@ -2031,48 +2112,56 @@ export class DiagnosticsService {
   /** Force a fresh run of all probes; sets the TTL cache. A probe that throws /
    *  times out resolves to its defined non-OK fallback — the batch never rejects. */
   async check(now: number): Promise<DiagnosticsSnapshot> {
-    const [checks, agentCliChecks, membraneChecks, egressChecks, postgresChecks, entireChecks] =
-      await Promise.all([
-        Promise.all(this.probes().map(({ run, onTimeout }) => run().catch(() => onTimeout))),
-        this.agentCliProbes().catch((): DiagnosticCheck[] => [
-          { id: "claude", state: "error", hintKey: "diagnostics_hint_claude_missing" },
-          { id: "codex", state: "error", hintKey: "diagnostics_hint_codex_missing" },
-        ]),
-        // Conditional row (#2111), which is why it is not in `probes()` — that shape demands exactly
-        // one check per probe. Two distinct absences: the classifier returns null for NOT APPLICABLE
-        // (no agent CLI) and the row is omitted, while a REJECTED read — the
-        // unwired fail-safe, or a read that genuinely failed — is "tried and couldn't" and surfaces
-        // as `optional`. Never a false ok either way.
-        this.membraneLaunchProbe().catch((): DiagnosticCheck[] => [
-          {
-            id: "sandbox_membrane",
-            state: "optional",
-            hintKey: "diagnostics_hint_sandbox_membrane_uninspectable",
-          },
-        ]),
-        // Conditional for the same reason (#3459): omitted without a bwrap backend; a rejected read
-        // (unwired, or a probe that timed out) is "couldn't check" ⇒ `optional`, never a false ok.
-        this.sandboxEgressProbe().catch((): DiagnosticCheck[] => [
-          {
-            id: "sandbox_egress",
-            state: "optional",
-            hintKey: "diagnostics_hint_sandbox_egress_uninspectable",
-          },
-        ]),
-        // Conditional too (#4232): omitted while Postgres is off; a failed read is "couldn't check".
-        this.postgresProbe().catch((): DiagnosticCheck[] => [
-          { id: "postgres", state: "optional", hintKey: "diagnostics_hint_postgres_uninspectable" },
-        ]),
-        this.entireSecretProbe().catch((): DiagnosticCheck[] => [
-          {
-            id: "entire_secret",
-            state: "optional",
-            hintKey: "diagnostics_hint_entire_secret_uninspectable",
-          },
-        ]),
-      ]);
+    const [
+      checks,
+      agentCliChecks,
+      membraneChecks,
+      egressChecks,
+      postgresChecks,
+      entireChecks,
+      androidChecks,
+    ] = await Promise.all([
+      Promise.all(this.probes().map(({ run, onTimeout }) => run().catch(() => onTimeout))),
+      this.agentCliProbes().catch((): DiagnosticCheck[] => [
+        { id: "claude", state: "error", hintKey: "diagnostics_hint_claude_missing" },
+        { id: "codex", state: "error", hintKey: "diagnostics_hint_codex_missing" },
+      ]),
+      // Conditional row (#2111), which is why it is not in `probes()` — that shape demands exactly
+      // one check per probe. Two distinct absences: the classifier returns null for NOT APPLICABLE
+      // (no agent CLI) and the row is omitted, while a REJECTED read — the
+      // unwired fail-safe, or a read that genuinely failed — is "tried and couldn't" and surfaces
+      // as `optional`. Never a false ok either way.
+      this.membraneLaunchProbe().catch((): DiagnosticCheck[] => [
+        {
+          id: "sandbox_membrane",
+          state: "optional",
+          hintKey: "diagnostics_hint_sandbox_membrane_uninspectable",
+        },
+      ]),
+      // Conditional for the same reason (#3459): omitted without a bwrap backend; a rejected read
+      // (unwired, or a probe that timed out) is "couldn't check" ⇒ `optional`, never a false ok.
+      this.sandboxEgressProbe().catch((): DiagnosticCheck[] => [
+        {
+          id: "sandbox_egress",
+          state: "optional",
+          hintKey: "diagnostics_hint_sandbox_egress_uninspectable",
+        },
+      ]),
+      // Conditional too (#4232): omitted while Postgres is off; a failed read is "couldn't check".
+      this.postgresProbe().catch((): DiagnosticCheck[] => [
+        { id: "postgres", state: "optional", hintKey: "diagnostics_hint_postgres_uninspectable" },
+      ]),
+      this.entireSecretProbe().catch((): DiagnosticCheck[] => [
+        {
+          id: "entire_secret",
+          state: "optional",
+          hintKey: "diagnostics_hint_entire_secret_uninspectable",
+        },
+      ]),
+      this.androidProbe(),
+    ]);
     checks.splice(4, 0, ...agentCliChecks, ...membraneChecks, ...egressChecks);
-    checks.push(...postgresChecks, ...entireChecks);
+    checks.push(...postgresChecks, ...entireChecks, ...androidChecks);
     // Annotate each non-ok, auto-fixable check with its verbatim Fix command. Only
     // attach the key when a command exists (guidance-only / ok stay absent), so
     // payload-purity expectations hold.

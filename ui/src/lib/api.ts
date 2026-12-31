@@ -4004,6 +4004,7 @@ export type RepoConfigPatch = Partial<
     | "sharedBrowserEnabled"
     | "browserAllowedHosts"
     | "claudeAiConnectorsEnabled"
+    | "androidSdkEnabled"
     | "pluginAllowlist"
     | "skillAllowlist"
     | "hidden"

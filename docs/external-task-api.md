@@ -88,7 +88,8 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
      real capture POST would hit, and `/events` is the status bus, not a terminal
      (agent bytes ride `/pty/:id`). The two probes each return one row per run currently in
      flight: the session id plus that run's reviewer env (`provider`, `model`,
-     `effort`). A dashboard that loads mid-review therefore doesn't read an idle
+     `effort`, `startedAt` in epoch ms and, for the PR critic, its deadline `timeoutMs`
+     counted from `startedAt`), plus `held`, whether the operator is holding the run. A dashboard that loads mid-review therefore doesn't read an idle
      session with a green PR as the operator's turn
      ([#2421](https://github.com/erwins-enkel/shepherd/issues/2421)). Nothing
      new is disclosed by granting them: `/events` already pushes the same fact,

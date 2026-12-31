@@ -2,8 +2,8 @@
 
 A native app for running Shepherd from an Android phone, modelled on the iPhone app
 (`native/Apps/ShepherdIOS`). It is chat only: it has no terminal and never opens a `/pty`
-connection. Today it signs in to a server by QR code or password, stays signed in, and shows the
-server's address, state and version. What else exists is in the [parity table](#parity-with-the-iphone-app).
+connection. Today it signs in to a server by QR code or password, stays signed in, and shows its
+sessions live, grouped and marked as on the iPhone. What else exists is in the [parity table](#parity-with-the-iphone-app).
 
 ## Requirements
 
@@ -15,12 +15,12 @@ Bun is not needed to build the app.
 
 ## Layout
 
-| Path           | Contents                                                                             |
-| -------------- | ------------------------------------------------------------------------------------ |
-| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `ui/` the screens |
-| `client/`      | The generated API client, its JSON settings and helpers the contract can't express   |
-| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                       |
-| `parity/`      | What the iPhone app does and how far Android is, one file per area                   |
+| Path           | Contents                                                                                                                                |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `ui/` the screens |
+| `client/`      | The generated API client, its JSON settings and helpers the contract can't express                                                      |
+| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                                                                          |
+| `parity/`      | What the iPhone app does and how far Android is, one file per area                                                                      |
 
 ## Build and test
 
@@ -66,6 +66,19 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   the text they failed on.
 - **State belongs to a server:** `ServerConnection` owns everything known about one server and ends
   with it. `Servers` holds the list, although signing in accepts one server for now.
+
+## The live session list
+
+- **`EventStream`** keeps the `/events` socket: it reconnects by itself after 1 to 30 seconds and tells
+  the server whether the app is in use (presence).
+- **`SessionFeed`** turns it into the list. The socket opens first, then everything is read, and
+  events that arrive during a read are applied again on top of its answer. A new event belongs in
+  `FeedState.kt`.
+- **Only while visible:** in the background the socket is closed. Returning reads everything again.
+- **Failures show:** a first load that fails is an error, never an empty list. Later the old list stays,
+  marked as out of date.
+- **`herd/` is ported from Swift** (`native/Sources/ShepherdAppCore`), test cases included. Change a rule
+  on both sides.
 
 ## The client
 

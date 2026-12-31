@@ -3,7 +3,9 @@ package run.shepherd.android.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -16,9 +18,12 @@ import run.shepherd.android.server.ServerState
 
 /** The server this phone is signed in to, and the way out. */
 @Composable
-fun SettingsScreen(connection: ServerConnection, state: SettingsUiState, onSignOut: () -> Unit) {
+fun SettingsScreen(connection: ServerConnection, state: SettingsUiState, onBack: () -> Unit, onSignOut: () -> Unit) {
     val server by connection.state.collectAsStateWithLifecycle()
+    // What was found out at the start may be hours old.
+    LaunchedEffect(connection) { connection.check() }
     Page(connection.profile.name) {
+        TextButton(onBack) { Text(stringResource(R.string.settings_back_aria)) }
         when (val now = server) {
             ServerState.Checking -> StatusLine(stringResource(R.string.native_ios_connecting), Palette.Muted)
             is ServerState.Reachable -> StatusLine(stringResource(R.string.native_ios_server_connected), Palette.Green)

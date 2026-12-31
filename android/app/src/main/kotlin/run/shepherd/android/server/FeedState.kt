@@ -1,0 +1,136 @@
+package run.shepherd.android.server
+
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import run.shepherd.android.api.models.Session
+import run.shepherd.android.client.ShepherdJson
+import run.shepherd.android.herd.HerdData
+
+/** The session list of one server and how far it can be trusted. */
+data class FeedState(
+    val herd: HerdData = HerdData(),
+    /** False until the sessions were read once: [herd] says nothing yet. */
+    val loaded: Boolean = false,
+    /** The socket is open and everything was read since it opened. */
+    val live: Boolean = false,
+    /** Why the last attempt failed; null while the first one is still running. */
+    val problem: ServerProblem? = null,
+    /** Something besides the sessions was never read, so groups and badges may be wrong. */
+    val incomplete: Boolean = false,
+    /** Until when [herd] was current, once it no longer is. */
+    val lastContact: Long? = null,
+    /** The operator asked for fresh data and it isn't there yet. */
+    val refreshing: Boolean = false,
+)
+
+/**
+ * This list after one frame of `/events`. A field the frame leaves out keeps its value. Frames about
+ * something else change nothing. What a frame says about a session that isn't listed is kept, since the
+ * session may follow; [pruned] drops it if not.
+ *
+ * @throws IllegalArgumentException for a frame that isn't what its name says
+ */
+internal fun HerdData.after(frame: StreamEvent.Frame): HerdData {
+    val change = changes[frame.name] ?: return this
+    val data = frame.data as? JsonObject ?: throw IllegalArgumentException("${frame.name} is not an object")
+    return change(data.read("id"), data)
+}
+
+private typealias Change = HerdData.(id: String, data: JsonObject) -> HerdData
+
+private inline fun <reified T> decode(element: JsonElement): T =
+    try {
+        ShepherdJson.decodeFromJsonElement(element)
+    } catch (_: IndexOutOfBoundsException) {
+        // What kotlinx.serialization throws for an object where the model has an enum.
+        throw IllegalArgumentException("not a ${T::class.simpleName}")
+    }
+
+private inline fun <reified T> JsonObject.read(name: String): T =
+    decode(get(name) ?: throw IllegalArgumentException("$name is missing"))
+
+/** [otherwise] when the frame leaves [name] out; an explicit null is a value. */
+private inline fun <reified T> JsonObject.read(name: String, otherwise: T): T = if (name in this) read(name) else otherwise
+
+private fun <T> Map<String, T>.with(id: String, value: T?): Map<String, T> =
+    if (value == null) this - id else this + (id to value)
+
+private fun Set<String>.with(id: String, present: Boolean): Set<String> = if (present) this + id else this - id
+
+private fun patch(change: Session.(JsonObject) -> Session): Change = { id, data ->
+    if (sessions.none { it.id == id }) this
+    else copy(sessions = sessions.map { if (it.id == id) it.change(data) else it })
+}
+
+private fun HerdData.keep(id: (String) -> Boolean): HerdData =
+    copy(
+        sessions = sessions.filter { id(it.id) },
+        git = git.filterKeys(id),
+        activity = activity.filterKeys(id),
+        verdicts = verdicts.filterKeys(id),
+        criticRunning = criticRunning.filterTo(mutableSetOf(), id),
+        workingBlocked = workingBlocked.filterKeys(id),
+        blocks = blocks.filterKeys(id),
+        planGates = planGates.filterKeys(id),
+        planReviewRunning = planReviewRunning.filterTo(mutableSetOf(), id),
+        recaps = recaps.filterKeys(id),
+    )
+
+/** Without what is known about sessions that aren't listed. */
+internal fun HerdData.pruned(): HerdData {
+    val listed = sessions.mapTo(mutableSetOf()) { it.id }
+    return keep { it in listed }
+}
+
+private val changes: Map<String, Change> =
+    mapOf(
+        "session:new" to
+            { id, data ->
+                val session = decode<Session>(data)
+                // Sessions of connected machines come with their host; the list doesn't show them yet.
+                if (session.host != null || sessions.any { it.id == id }) this
+                else copy(sessions = sessions + session)
+            },
+        "session:archived" to { id, _ -> keep { it != id } },
+        "session:status" to patch { copy(status = it.read("status")) },
+        "session:renamed" to patch { copy(name = it.read("name"), branch = it.read("branch", branch)) },
+        "session:ready" to patch { copy(readyToMerge = it.read("ready")) },
+        "session:merging" to
+            patch { copy(mergingSince = it.read("since", mergingSince), mergingTrainId = it.read("trainId", mergingTrainId)) },
+        "session:autopilot" to
+            patch {
+                copy(
+                    autopilotPaused = it.read("paused", autopilotPaused),
+                    autopilotComplete = it.read("complete", autopilotComplete),
+                    autopilotQuestion = it.read("question", autopilotQuestion),
+                    autopilotEnabled = it.read("enabled", autopilotEnabled),
+                )
+            },
+        "session:manual-steps" to patch { copy(manualSteps = it.read("manualSteps", manualSteps)) },
+        "session:goal" to
+            patch { copy(goalCondition = it.read("goalCondition", goalCondition), goalState = it.read("goalState", goalState)) },
+        "session:halt" to
+            patch { copy(haltReason = it.read("haltReason", haltReason), haltedAt = it.read("haltedAt", haltedAt)) },
+        "session:plangate" to
+            { id, data ->
+                val phased =
+                    if (data["planPhase"].let { it == null || it is JsonNull }) this
+                    else patch { copy(planPhase = it.read("planPhase")) }(id, data)
+                phased.copy(planGates = planGates.with(id, data.read("gate", planGates[id])))
+            },
+        "session:plangate-reviewing" to
+            { id, data -> copy(planReviewRunning = planReviewRunning.with(id, data.read("reviewing"))) },
+        "session:block" to { id, data -> copy(blocks = blocks.with(id, data.read("block"))) },
+        "session:git" to { id, data -> copy(git = git.with(id, data.read("git"))) },
+        "session:activity" to { id, data -> copy(activity = activity.with(id, data.read("activity"))) },
+        // A verdict ends the review that reached it.
+        "session:review" to
+            { id, data -> copy(verdicts = verdicts.with(id, data.read("review")), criticRunning = criticRunning - id) },
+        "session:reviewing" to
+            { id, data -> copy(criticRunning = criticRunning.with(id, data.read("reviewing"))) },
+        "session:recap" to { id, data -> copy(recaps = recaps.with(id, data.read("recap"))) },
+        "session:working-blocked" to
+            { id, data -> copy(workingBlocked = workingBlocked.with(id, data.read("working"))) },
+    )

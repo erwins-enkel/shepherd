@@ -37,10 +37,23 @@ class ServerConnection(
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
-    private val api = shepherdApi(profile.baseUrl, http.signedIn(credential))
+    private val signedIn = http.signedIn(credential)
+    private val api = shepherdApi(profile.baseUrl, signedIn)
     private val mutableState = MutableStateFlow<ServerState>(ServerState.Checking)
     private var check: Job? = null
     val state: StateFlow<ServerState> = mutableState.asStateFlow()
+
+    /** Its session list. Stays empty until [follow]. */
+    val feed = SessionFeed(api, EventStream(profile.baseUrl, signedIn), scope) { signInExpired() }
+
+    /** Keeps the session list current while the app is visible. */
+    fun follow(phase: StateFlow<AppPhase>) = feed.follow(phase)
+
+    @Synchronized
+    private fun signInExpired() {
+        check?.cancel()
+        mutableState.value = ServerState.SignInExpired
+    }
 
     /** Asks the server whether the token still counts and which version it runs. */
     @Synchronized

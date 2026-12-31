@@ -17,7 +17,7 @@
       "id": "lifecycle",
       "feature": "Refresh on return, presence while the app is open",
       "ios": ["App/IOSAppLifecycle.swift", "App/ShepherdIOSApp.swift", "App/RootView.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "app-icon-menu",

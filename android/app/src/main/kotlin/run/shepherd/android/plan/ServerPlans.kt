@@ -23,10 +23,11 @@ class ServerPlans(
         works.getOrPut(id) {
             val current = { PlanSituation.of(feed.state.value, id) }
             val reply: suspend (String) -> SendProblem? = { sessions.reply(id, it) }
+            val lock = PlanLock()
             PlanWork(
-                SessionPlan(id, api, current, feed::refresh, scope),
-                PlanAnswers(id, api, current, feed::refresh, scope),
-                PlanSteer(reply, current, scope),
+                SessionPlan(id, api, current, feed::refresh, lock, scope),
+                PlanAnswers(id, api, current, feed::refresh, lock, scope),
+                PlanSteer(reply, current, lock, scope),
                 SessionQueue(id, api, reply, current, feed::refresh, scope),
             )
         }

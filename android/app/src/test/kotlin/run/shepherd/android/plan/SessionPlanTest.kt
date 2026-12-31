@@ -318,6 +318,8 @@ class SessionPlanTest {
         assertEquals(failed, resolve(Written.Refused(null)))
         assertEquals(failed, resolve(Written.Offline))
         assertNull(resolve(Written.Done(PlanQuotaStatus.dismissed), resume = false))
+        // That verdict is used up. The next one can be resolved again.
+        desk.change(stalled.copy(gate = stalled.gate!!.copy(updatedAt = 99)))
         assertEquals(words(R.string.android_plan_unconfirmed), resolve(Written.Lost))
     }
 

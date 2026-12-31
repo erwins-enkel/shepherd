@@ -22,6 +22,7 @@ class PlanAnswers(
     private val server: PlanServer,
     private val current: () -> PlanSituation?,
     private val refresh: () -> Unit,
+    private val lock: PlanLock,
     private val scope: CoroutineScope,
 ) {
     enum class Status {
@@ -55,8 +56,10 @@ class PlanAnswers(
     }
 
     private val statuses = mutableStateMapOf<String, Status>()
-    /** The questions each block was last sent with. */
-    private val sent = mutableMapOf<String, List<String>>()
+    /** What a block was last sent with. */
+    private class Sent(val questions: List<String>, val gate: PlanGate?)
+
+    private val sent = mutableMapOf<String, Sent>()
     private val forms = mutableMapOf<Pair<String, List<String>>, QuestionForm>()
 
     /** The block whose answers the operator is asked to confirm. */
@@ -66,13 +69,32 @@ class PlanAnswers(
     fun status(block: VisualBlockQuestionForm, gate: PlanGate?): Status {
         val own = statuses[block.id]
         val answered = own?.editable != false && open(block, gate).isEmpty()
+        val stuck = gate?.manualDelivery != null || gate?.decisionDelivery != null
         return when {
             !VERSIONED.matches(block.id) -> Status.Legacy
-            answered && (gate?.manualDelivery != null || gate?.decisionDelivery != null) -> Status.Undelivered
+            // The server may give up on a delivery it called pending.
+            stuck && (answered || own == Status.Pending || own == Status.Recorded) -> Status.Undelivered
             answered -> Status.Recorded
+            own == Status.Pending -> pending(sent[block.id]?.gate, gate)
             else -> own ?: Status.Open
         }
     }
+
+    /** What the gate says about a delivery that was pending when it was [before]. */
+    private fun pending(before: PlanGate?, gate: PlanGate?): Status =
+        when {
+            before == null || gate == null -> Status.Pending
+            // Another verdict, or the operator took over: this delivery ended without a word.
+            gate.updatedAt != before.updatedAt || gate.planHash != before.planHash || gate.dismissed == true ->
+                Status.Recorded
+            // The planner's receipt opens the next round of the same verdict.
+            gate.round > before.round -> Status.Delivered
+            else -> Status.Pending
+        }
+
+    /** The form can be filled in. */
+    fun editable(block: VisualBlockQuestionForm, now: PlanSituation): Boolean =
+        now.writable && now.planning && !lock.holds(now) && status(block, now.gate).editable
 
     /** The questions without an answer on the server. The draft outlives the screen. */
     fun form(block: VisualBlockQuestionForm, gate: PlanGate?): QuestionForm {
@@ -84,10 +106,7 @@ class PlanAnswers(
         block.questions.filter { key(block, it.id) !in gate?.answeredQuestionKeys.orEmpty() }
 
     fun canSend(block: VisualBlockQuestionForm, now: PlanSituation): Boolean =
-        now.writable &&
-            now.planning &&
-            !now.reviewing &&
-            status(block, now.gate).editable &&
+        editable(block, now) &&
             PlanBlock.of(now.gate?.blocks).any { it is PlanBlock.Form && it.block.id == block.id } &&
             form(block, now.gate).complete
 
@@ -106,7 +125,8 @@ class PlanAnswers(
         if (!canSend(block, now)) return
         val answers = form(block, now.gate).answers()
         statuses[block.id] = Status.Sending
-        sent[block.id] = answers.map { it.questionId }
+        sent[block.id] = Sent(answers.map { it.questionId }, now.gate)
+        lock.sending = true
         scope.launch {
             when (val result = server.answer(id, answers)) {
                 is Written.Done ->
@@ -123,6 +143,7 @@ class PlanAnswers(
                 Written.Offline -> statuses[block.id] = Status.Failed
                 Written.Lost -> check(block)
             }
+            lock.sending = false
         }
     }
 
@@ -143,7 +164,7 @@ class PlanAnswers(
         statuses[block.id] =
             when {
                 gate == null -> Status.Unconfirmed
-                sent[block.id].orEmpty().any { key(block, it) in keys } -> Status.Recorded
+                sent[block.id]?.questions.orEmpty().any { key(block, it) in keys } -> Status.Recorded
                 else -> Status.Failed
             }
         refresh()

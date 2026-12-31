@@ -12,11 +12,13 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import run.shepherd.android.api.models.AnswerPlanQuestionsResult
 import run.shepherd.android.api.models.PlanGate
+import run.shepherd.android.api.models.PlanGateDecisionDelivery
 import run.shepherd.android.api.models.PlanGateManualDelivery
 import run.shepherd.android.api.models.RawAnswer
 import run.shepherd.android.api.models.VisualBlockQuestionForm
 import run.shepherd.android.herd.Reviewer
 import run.shepherd.android.plan.PlanAnswers.Status
+import run.shepherd.android.plan.SessionPlan.Action
 import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.Written
 import run.shepherd.android.server.decode
@@ -94,6 +96,127 @@ class PlanAnswersTest {
             runCurrent()
             assertEquals(listOf("answer"), desk.server.calls)
         }
+    }
+
+    @Test
+    fun `a pending delivery follows the gate`() = runTest {
+        val desk = desk()
+        desk.server.answers = Written.Done(undelivered.copy(deliveryPending = true))
+        desk.fill()
+        desk.send()
+        runCurrent()
+        val pending = answered(*FORM_KEYS.toTypedArray()).gate!!
+        assertEquals(Status.Pending, desk.status(pending))
+        val manual = pending.copy(manualDelivery = PlanGateManualDelivery("d", "t", "m"))
+        assertEquals(Status.Undelivered, desk.status(manual), "the server gave up on it")
+        val uncertain = PlanGateDecisionDelivery("d", "t", PlanGateDecisionDelivery.Status.uncertain)
+        assertEquals(Status.Undelivered, desk.status(pending.copy(decisionDelivery = uncertain)))
+        assertEquals(Status.Delivered, desk.status(pending.copy(round = pending.round + 1)), "the planner's receipt")
+        assertEquals(Status.Recorded, desk.status(pending.copy(round = 2, updatedAt = 9)), "another verdict")
+        assertEquals(Status.Recorded, desk.status(pending.copy(dismissed = true)))
+        for (gate in listOf(manual, pending.copy(round = 2), pending.copy(dismissed = true)))
+            assertFalse(desk.answers.canSend(block, desk.now.copy(gate = gate)))
+    }
+
+    @Test
+    fun `a confirmed delivery stays delivered`() = runTest {
+        val desk = desk()
+        desk.fill()
+        desk.send()
+        runCurrent()
+        val other = asking.gate!!.copy(manualDelivery = PlanGateManualDelivery("d", "t", "m"))
+        assertEquals(Status.Delivered, desk.status(other), "that is another form's")
+    }
+
+    /** `testAnswersUseSharedPayloadProgressAndPreventDuplicateOrConcurrentActions` */
+    @Test
+    fun `while answers are sent or checked nothing else is`() = runTest {
+        val desk = desk()
+        desk.plan.load()
+        runCurrent()
+        desk.fill()
+        desk.server.hold = CompletableDeferred()
+        desk.server.answers = Written.Lost
+        desk.send()
+        runCurrent()
+        assertFalse(desk.plan.canAct(desk.now, Action.Go))
+        desk.plan.askGo(desk.shown)
+        desk.plan.confirmGo()
+        desk.plan.review()
+        runCurrent()
+        assertEquals(listOf("answer"), desk.server.calls)
+        desk.server.hold!!.complete(Unit)
+        runCurrent()
+        assertTrue(desk.plan.canAct(desk.now, Action.Go))
+    }
+
+    @Test
+    fun `no answer overtakes go, nor follows it before the list knows`() = runTest {
+        val desk = desk()
+        desk.plan.load()
+        runCurrent()
+        desk.fill()
+        desk.answers.ask(block)
+        desk.server.hold = CompletableDeferred()
+        desk.plan.askGo(desk.shown)
+        desk.plan.confirmGo()
+        desk.answers.confirm()
+        assertFalse(desk.answers.editable(block, desk.now))
+        desk.server.hold!!.complete(Unit)
+        runCurrent()
+        desk.send()
+        runCurrent()
+        assertEquals(listOf("go reviewed"), desk.server.calls)
+    }
+
+    /** `testQuotaProgressLocksFormsAndLateBackgroundCompletionIsIgnored` */
+    @Test
+    fun `resuming locks the form and the steer, and the findings go out once`() = runTest {
+        val desk = desk(PlanSituation(planning(), STALLED.copy(blocks = listOf(formJson()))))
+        desk.fill()
+        desk.steer.prepare("Fix it")
+        desk.server.hold = CompletableDeferred()
+        desk.plan.resolveStall(resume = true)
+        desk.send()
+        desk.steer.send()
+        runCurrent()
+        assertEquals(listOf("resume"), desk.server.calls)
+        desk.server.hold!!.complete(Unit)
+        runCurrent()
+        desk.steer.send()
+        desk.plan.resolveStall(resume = true)
+        runCurrent()
+        assertEquals(listOf("resume"), desk.server.calls, "the list still shows the stall")
+        desk.change(desk.now.copy(gate = desk.now.gate!!.copy(round = 0)))
+        assertTrue(desk.answers.canSend(block, desk.now))
+    }
+
+    @Test
+    fun `while the findings are sent the stall can't be resumed`() = runTest {
+        val desk = desk(PlanSituation(planning(), STALLED.copy(blocks = listOf(formJson()))))
+        desk.fill()
+        desk.steer.prepare("Fix it")
+        desk.server.hold = CompletableDeferred()
+        desk.steer.send()
+        desk.plan.resolveStall(resume = true)
+        desk.plan.review()
+        desk.send()
+        runCurrent()
+        assertEquals(listOf("reply Fix it"), desk.server.calls)
+        desk.server.hold!!.complete(Unit)
+        runCurrent()
+        assertTrue(desk.plan.canAct(desk.now, Action.Review))
+    }
+
+    @Test
+    fun `a review that just started locks the form`() = runTest {
+        val desk = desk(PlanSituation(planning(), STALLED.copy(blocks = listOf(formJson()))))
+        desk.fill()
+        desk.plan.review()
+        runCurrent()
+        desk.send()
+        runCurrent()
+        assertEquals(listOf("review"), desk.server.calls)
     }
 
     @Test

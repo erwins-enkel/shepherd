@@ -30,7 +30,17 @@ data class HerdData(
     val recaps: Map<String, Recap> = emptyMap(),
     /** Null until they were read once. */
     val queues: Map<String, BuildQueue>? = null,
+    /** How often each queue was heard of. A queue that changed back is equal, but not the same news. */
+    val queueNews: Map<String, Long> = emptyMap(),
 ) {
+    /** Every queue as it was just read. */
+    fun withQueues(all: Map<String, BuildQueue>): HerdData =
+        copy(queues = all, queueNews = (queueNews.keys + all.keys).associateWith { (queueNews[it] ?: 0) + 1 })
+
+    /** One queue as it was just announced. */
+    fun withQueue(id: String, queue: BuildQueue): HerdData =
+        copy(queues = queues.orEmpty() + (id to queue), queueNews = queueNews + (id to (queueNews[id] ?: 0) + 1))
+
     /** A critic or a plan review is in flight. */
     fun inReview(id: String): Boolean = id in criticRunning || id in planReviewRunning
 

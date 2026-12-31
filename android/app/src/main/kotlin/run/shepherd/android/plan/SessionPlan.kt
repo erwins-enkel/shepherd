@@ -9,7 +9,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import run.shepherd.android.R
-import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.PlanQuotaStatus
 import run.shepherd.android.api.models.PlanReviewTrigger
 import run.shepherd.android.herd.PlanGateChip
@@ -47,6 +46,7 @@ class SessionPlan(
     private val current: () -> PlanSituation?,
     /** Reads the session list again. */
     private val refresh: () -> Unit,
+    private val lock: PlanLock,
     private val scope: CoroutineScope,
 ) {
     enum class Action { Go, Review, Resume, Dismiss }
@@ -72,9 +72,6 @@ class SessionPlan(
     var busy by mutableStateOf<Action?>(null)
         private set
 
-    /** A started review that the session list doesn't show yet. */
-    private var awaitingReview by mutableStateOf(false)
-
     /** The hash the operator is asked to confirm. */
     var confirming by mutableStateOf<String?>(null)
         private set
@@ -90,8 +87,6 @@ class SessionPlan(
     /** Why the server just withheld Go. */
     private var refusal by mutableStateOf<String?>(null)
 
-    /** The approval that was used, until the list shows that execution began. */
-    private var released by mutableStateOf<PlanGate?>(null)
     private var reading: Job? = null
     private var bridge: Job? = null
     private var expiry: Job? = null
@@ -136,14 +131,14 @@ class SessionPlan(
         }
     }
 
-    fun inFlight(now: PlanSituation): Boolean = busy != null || awaitingReview || now.reviewing
+    fun inFlight(now: PlanSituation): Boolean = busy != null || lock.awaitingReview || now.reviewing
 
     /** Go is offered. */
     fun offersGo(now: PlanSituation): Boolean =
-        PlanGateChip.canRelease(now.session, now.gate) && released != now.gate
+        PlanGateChip.canRelease(now.session, now.gate) && lock.spent != now.gate
 
     private fun canGo(now: PlanSituation) =
-        offersGo(now) && now.writable && !inFlight(now) && !loading && !unknownEdit(now)
+        offersGo(now) && now.writable && !lock.holds(now) && !loading && !unknownEdit(now)
 
     /** The actions can be tapped. */
     fun canAct(now: PlanSituation, action: Action): Boolean =
@@ -151,12 +146,12 @@ class SessionPlan(
             Action.Go -> canGo(now)
             Action.Review ->
                 now.writable &&
-                    !inFlight(now) &&
+                    !lock.holds(now) &&
                     PlanGateChip.offersReview(now.session, now.gate) &&
                     reviewBlock(now) == null
             Action.Resume,
             Action.Dismiss ->
-                now.writable && !inFlight(now) && PlanGateChip.canResolveStall(now.session, now.gate, now.reviewing)
+                now.writable && !lock.holds(now) && PlanGateChip.canResolveStall(now.session, now.gate, now.reviewing)
         }
 
     /** The list learns of an edit only when the agent settles. The plan on the screen may know it before. */
@@ -198,7 +193,7 @@ class SessionPlan(
         refusal = null
         act(Action.Go, { server.go(id, hash, skipEffortSwitch) }, R.string.planpanel_native_go_failed) { result ->
             when (result) {
-                is Written.Done -> released = now.gate
+                is Written.Done -> lock.spent = now.gate
                 is Written.Refused ->
                     when (result.code) {
                         "plan_changed" -> changed()
@@ -258,7 +253,10 @@ class SessionPlan(
         act(action, { server.resolveStall(id, resume) }, R.string.planpanel_quota_failed) { result ->
             val status = (result as? Written.Done)?.value
             when {
-                status == (if (resume) PlanQuotaStatus.resumed else PlanQuotaStatus.dismissed) -> refresh()
+                status == (if (resume) PlanQuotaStatus.resumed else PlanQuotaStatus.dismissed) -> {
+                    lock.spent = now.gate
+                    refresh()
+                }
                 result is Written.Offline || result is Written.Lost -> {}
                 status == PlanQuotaStatus.unreachable -> say(words(R.string.planpanel_quota_unreachable))
                 status == PlanQuotaStatus.notMinusStalled -> say(words(R.string.planpanel_quota_not_stalled))
@@ -270,10 +268,12 @@ class SessionPlan(
     /** Sends once. That the request never left or got no answer is said here. */
     private fun <T> act(action: Action, send: suspend () -> Written<T>, failed: Int, done: (Written<T>) -> Unit) {
         busy = action
+        lock.sending = true
         say(null)
         scope.launch {
             val result = send()
             busy = null
+            lock.sending = false
             when (result) {
                 Written.Offline -> say(words(failed))
                 Written.Lost -> {
@@ -294,12 +294,12 @@ class SessionPlan(
         val now = current() ?: return
         if (now.reviewing) {
             bridge?.cancel()
-            awaitingReview = false
+            lock.awaitingReview = false
             say(null)
         }
         val gate = now.gate
         if (gate?.approved != false || gate.round < gate.cap) heldAtCap = false
-        if (!now.planning) released = null
+        if (!now.planning) lock.spent = null
         val asked = confirming ?: return
         if (version(now).hash != asked) changed() else if (!loading && !canGo(now)) confirming = null
     }
@@ -307,10 +307,10 @@ class SessionPlan(
     /** The list needs a moment to show a review that just started. */
     private fun await() {
         bridge?.cancel()
-        awaitingReview = true
+        lock.awaitingReview = true
         bridge = scope.launch {
             delay(4.seconds)
-            awaitingReview = false
+            lock.awaitingReview = false
         }
     }
 

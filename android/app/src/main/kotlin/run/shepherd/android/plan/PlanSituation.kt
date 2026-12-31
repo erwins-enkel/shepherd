@@ -21,6 +21,8 @@ data class PlanSituation(
     /** The agent waits at a question or prompt, which the Enter of a steer would answer. */
     val prompting: Boolean = false,
     val queue: BuildQueue? = null,
+    /** Rises whenever the server says what [queue] is. */
+    val queueNews: Long = 0,
 ) {
     val planning = session.planPhase == Session.PlanPhase.planning
     val reviewing = reviewer != null
@@ -39,6 +41,7 @@ data class PlanSituation(
                 writable = feed.live && session.archivedAt == null && session.status != SessionStatus.archived,
                 prompting = block.requests().isNotEmpty() || PromptCard.of(block)?.takesKeys == true,
                 herd.queues?.get(id),
+                herd.queueNews[id] ?: 0,
             )
         }
     }

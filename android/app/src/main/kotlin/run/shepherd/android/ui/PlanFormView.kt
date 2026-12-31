@@ -19,7 +19,7 @@ fun PlanFormView(answers: PlanAnswers, block: VisualBlockQuestionForm, now: Plan
         for (question in block.questions) {
             val shown = open[question.id]
             if (shown != null && !recorded)
-                QuestionView(form, shown, enabled = status.editable && now.writable && now.planning && !now.reviewing)
+                QuestionView(form, shown, enabled = answers.editable(block, now))
             else Title(question.prompt)
         }
         statusText(status)?.let { (text, color) -> StatusLine(stringResource(text), color) }

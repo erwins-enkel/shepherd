@@ -136,9 +136,12 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
 - **Answers are recorded before they are delivered** (`PlanAnswers`). A recorded answer is never sent
   again, delivered or not. After a lost one the server is asked what it recorded first. When the app was
   closed in between, it knows only that an answer was recorded, and says no more than that.
+- **One thing at a time** (`PlanLock`). Plan, answers and steer all end up as a message to the same agent,
+  so while one is sent the others wait. A used verdict stays locked until the list shows what came of it.
 - **Plan blocks** are an agent's text. Types the app doesn't know are left out, a broken one of a known
   type shows as missing, and HTML and diagrams are never run.
-- **Queue changes** apply to the newest queue by step id, and the whole list is saved.
+- **Queue changes** apply to the newest queue by step id, and the whole list is saved. The answer to a
+  save shows only until the server says anything about that queue (`queueNews`), even if it is the same again.
 - **`plan/` is ported from Swift**, test cases included. Change a rule on both sides.
 
 ## The client

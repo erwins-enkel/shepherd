@@ -45,7 +45,7 @@ private enum class Part(val read: suspend (DefaultApi) -> Install) {
         }
     ),
     Recaps(part({ listRecaps() }) { copy(recaps = it) }),
-    Queues(part({ listBuildQueues() }) { copy(queues = it) }),
+    Queues(part({ listBuildQueues() }) { withQueues(it) }),
 }
 
 /** @throws ServerProblemException or [SignInExpiredException] from the read it returns */

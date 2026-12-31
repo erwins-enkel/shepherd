@@ -28,8 +28,8 @@ class SessionQueue(
     /** The step being written. [step] is null for a new one. */
     data class Draft(val step: String?, val title: String, val detail: String)
 
-    /** The answer to a change, until the session list has something newer than [before]. */
-    private data class Answer(val before: BuildQueue?, val queue: BuildQueue)
+    /** The answer to a change, until the session list hears of the queue again after [news]. */
+    private data class Answer(val news: Long, val queue: BuildQueue)
 
     private var answer by mutableStateOf<Answer?>(null)
 
@@ -50,7 +50,7 @@ class SessionQueue(
 
     /** Null when the session has no queue. */
     fun rules(now: PlanSituation): QueueRules? {
-        val queue = answer?.takeIf { it.before == now.queue }?.queue ?: now.queue ?: return null
+        val queue = answer?.takeIf { it.news == now.queueNews }?.queue ?: now.queue ?: return null
         return QueueRules.of(now, queue)
     }
 
@@ -112,7 +112,7 @@ class SessionQueue(
         scope.launch {
             when (val result = request()) {
                 is Written.Done -> {
-                    answer = Answer(now.queue, result.value)
+                    answer = Answer(now.queueNews, result.value)
                     done()
                 }
                 is Written.Refused,

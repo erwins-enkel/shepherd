@@ -14,6 +14,7 @@ class PlanSteer(
     /** Null when it was delivered. */
     private val send: suspend (String) -> SendProblem?,
     private val current: () -> PlanSituation?,
+    private val lock: PlanLock,
     private val scope: CoroutineScope,
 ) {
     /** Null until the operator prepared it. */
@@ -54,17 +55,24 @@ class PlanSteer(
     }
 
     fun canSend(now: PlanSituation): Boolean =
-        now.writable && !now.prompting && !sending && offered(now) && isOpen(now) && !draft.isNullOrBlank()
+        now.writable &&
+            !now.prompting &&
+            !lock.holds(now) &&
+            offered(now) &&
+            isOpen(now) &&
+            !draft.isNullOrBlank()
 
     fun send() {
         val now = current() ?: return
         val text = draft ?: return
         if (!canSend(now)) return
         sending = true
+        lock.sending = true
         problem = null
         scope.launch {
             problem = send(text)
             sending = false
+            lock.sending = false
             if (problem == null) {
                 sentFor = now.gate
                 draft = null

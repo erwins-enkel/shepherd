@@ -67,9 +67,10 @@ class FakePlans : PlanServer {
 /** One session's work against [server], with a situation the test changes. */
 class Desk(scope: CoroutineScope, var now: PlanSituation, val server: FakePlans = FakePlans()) {
     var refreshes = 0
-    val plan = SessionPlan("s1", server, { now }, { refreshes++ }, scope)
-    val answers = PlanAnswers("s1", server, { now }, { refreshes++ }, scope)
-    val steer = PlanSteer(server::reply, { now }, scope)
+    private val lock = PlanLock()
+    val plan = SessionPlan("s1", server, { now }, { refreshes++ }, lock, scope)
+    val answers = PlanAnswers("s1", server, { now }, { refreshes++ }, lock, scope)
+    val steer = PlanSteer(server::reply, { now }, lock, scope)
     val queue = SessionQueue("s1", server, server::reply, { now }, { refreshes++ }, scope)
 
     val shown

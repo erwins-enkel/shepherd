@@ -4,7 +4,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
-import run.shepherd.android.api.models.BuildQueue
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.herd.HerdData
@@ -79,6 +78,7 @@ private fun HerdData.keep(id: (String) -> Boolean): HerdData =
         planReviewRunning = planReviewRunning.filterKeys(id),
         recaps = recaps.filterKeys(id),
         queues = queues?.filterKeys(id),
+        queueNews = queueNews.filterKeys(id),
     )
 
 /** Without what is known about sessions that aren't listed. */
@@ -145,7 +145,7 @@ private val changes: Map<String, Change> =
         "session:reviewing" to
             { id, data -> copy(criticRunning = criticRunning.with(id, data.read("reviewing"))) },
         // Before the queues were read there is nothing to change; the read has it.
-        "queue:update" to { id, data -> copy(queues = queues?.with(id, decode<BuildQueue>(data))) },
+        "queue:update" to { id, data -> if (queues == null) this else withQueue(id, decode(data)) },
         "session:recap" to { id, data -> copy(recaps = recaps.with(id, data.read("recap"))) },
         "session:working-blocked" to
             { id, data -> copy(workingBlocked = workingBlocked.with(id, data.read("working"))) },

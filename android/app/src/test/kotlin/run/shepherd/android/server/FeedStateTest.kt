@@ -141,6 +141,10 @@ class FeedStateTest {
         val queue = herd.copy(queues = emptyMap()).after(frame).queues?.get("s1")
         assertEquals(true, queue?.approved)
         assertEquals("One", queue?.steps?.single()?.title)
+        // The same queue again is news: it may have been something else in between.
+        val again = herd.withQueues(emptyMap()).after(frame).after(frame)
+        assertEquals(2, again.queueNews["s1"])
+        assertEquals(3, again.withQueues(emptyMap()).queueNews["s1"])
     }
 
     @Test

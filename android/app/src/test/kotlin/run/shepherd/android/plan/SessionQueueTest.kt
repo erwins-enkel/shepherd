@@ -53,8 +53,34 @@ class SessionQueueTest {
         runCurrent()
         assertEquals(listOf("step0"), desk.steps())
         assertEquals(listOf("save step1:Step 1, step0:Step 0", "save step0:Step 0"), desk.server.calls)
-        desk.now = waiting.copy(queue = queue(pending, pending, pending))
+        desk.now = waiting.copy(queue = queue(pending, pending, pending), queueNews = 1)
         assertEquals(3, desk.steps().size, "the list has something newer")
+    }
+
+    @Test
+    fun `a queue that was changed back shows as it is on the server`() = runTest {
+        val desk = desk()
+        desk.queue.remove("step0")
+        runCurrent()
+        assertEquals(listOf("step1"), desk.steps())
+        // The phone's own change is announced, then the agent writes the first queue back.
+        desk.now = waiting.copy(queueNews = 2)
+        assertEquals(listOf("step0", "step1"), desk.steps())
+        desk.queue.move("step0", 1)
+        runCurrent()
+        assertEquals("save step1:Step 1, step0:Step 0", desk.server.calls.last())
+    }
+
+    @Test
+    fun `a change announced before its answer needs no answer`() = runTest {
+        val desk = desk()
+        desk.server.hold = CompletableDeferred()
+        desk.queue.remove("step0")
+        runCurrent()
+        desk.now = waiting.copy(queue = queue(pending, pending, pending), queueNews = 1)
+        desk.server.hold!!.complete(Unit)
+        runCurrent()
+        assertEquals(3, desk.steps().size)
     }
 
     @Test

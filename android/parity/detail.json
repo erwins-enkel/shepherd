@@ -6,7 +6,7 @@
       "feature": "Session detail with tabs, header and info",
       "ios": ["Sessions/SessionDetailView.swift", "Actions/IOSSessionChromeActions.swift"],
       "status": "partial",
-      "reason": "The session actions, the plan and pull request tabs, the recap's visual blocks and sessions of connected machines are missing."
+      "reason": "The pull request tab, the recap's visual blocks and sessions of connected machines are missing."
     },
     {
       "id": "chat",

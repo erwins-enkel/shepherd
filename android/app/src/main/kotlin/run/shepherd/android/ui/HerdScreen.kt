@@ -16,6 +16,11 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -24,8 +29,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,7 +48,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
+import run.shepherd.android.actions.ClearMerged
+import run.shepherd.android.actions.SessionAction
+import run.shepherd.android.actions.SessionActions
 import run.shepherd.android.herd.HerdLens
+import run.shepherd.android.herd.HerdStage
 import run.shepherd.android.herd.HerdStatus
 import run.shepherd.android.server.ServerConnection
 
@@ -57,6 +68,13 @@ fun HerdScreen(
     val state by model.state.collectAsStateWithLifecycle()
     var pickingRepo by rememberSaveable { mutableStateOf(false) }
     val refresh = connection.feed::refresh
+    val merged = remember(connection) { connection.actions }.merged
+    OnLeave(merged, merged::cancel)
+    // The one card whose buttons are uncovered, and the one whose sheet is open.
+    var swiped by rememberSaveable { mutableStateOf<String?>(null) }
+    var ending by rememberSaveable { mutableStateOf<String?>(null) }
+    val list = rememberLazyListState()
+    LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) swiped = null }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -74,6 +92,7 @@ fun HerdScreen(
             PullToRefreshBox(state.refreshing, refresh, Modifier.fillMaxSize()) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
+                    list,
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -87,12 +106,34 @@ fun HerdScreen(
                     }
                     if (state.incomplete)
                         item("incomplete") { Notice(stringResource(R.string.android_details_missing)) }
-                    content(state, refresh, onOpen, onToggle = { section ->
+                    merged.feedback?.let { item("clear merged outcome") { FeedbackLine(it) { merged.feedback = null } } }
+                    val clear: @Composable () -> Unit = {
+                        ClearMergedButton(state, merged.busy) { merged.ask(state.merged) }
+                    }
+                    if (state.controls.layout.byRepo && state.merged.isNotEmpty()) item("clear merged") { clear() }
+                    content(state, refresh, clear, onToggle = { section ->
                         when (section) {
                             is HerdSection.Stage -> model.toggle(section.stage)
                             is HerdSection.Repo -> model.toggleRepo(connection, section.name)
                         }
-                    })
+                    }) { row ->
+                        val id = row.card.id
+                        val actions = remember(connection, id) { connection.actions.of(id) }
+                        SessionRow(
+                            row,
+                            actions,
+                            dimmed = state.freshness != Freshness.Live,
+                            swiped = swiped == id,
+                            onSwiped = { open -> if (open) swiped = id else if (swiped == id) swiped = null },
+                            onRefresh = refresh,
+                            onAction = { action ->
+                                swiped = null
+                                if (action == SessionAction.End) ending = id
+                                actions.choose(action)
+                            },
+                            onOpen = { onOpen(id) },
+                        )
+                    }
                 }
             }
         }
@@ -107,6 +148,79 @@ fun HerdScreen(
             },
             onDismiss = { pickingRepo = false },
         )
+    merged.question?.let { ClearMergedDialog(it, !merged.busy && state.freshness == Freshness.Live, merged::confirm, merged::cancel) }
+    // Here and not in the row, which leaves the screen when the list moves.
+    ending?.let { id ->
+        val feed by connection.feed.state.collectAsStateWithLifecycle()
+        val actions = remember(connection, id) { connection.actions.of(id) }
+        OnLeave(actions, actions::leave)
+        feed.herd.sessions.firstOrNull { it.id == id }?.let { ActionSheets(actions, it) }
+    }
+}
+
+@Composable
+private fun ClearMergedButton(state: HerdUiState, busy: Boolean, onClick: () -> Unit) {
+    val what = stringResource(R.string.herd_clear_merged_title)
+    val name = stringResource(R.string.herd_clear_merged_action)
+    // Without the heading above it, and without a filter, it has to say what it is about.
+    val scoped = state.controls.layout.byRepo && state.controls.repo == null
+    TextButton(onClick, enabled = !busy && state.freshness == Freshness.Live) {
+        Text(
+            if (scoped) "${stringResource(R.string.herd_repo_actions_scope)} · $name" else name,
+            Modifier.semantics { contentDescription = what },
+        )
+    }
+}
+
+@Composable
+private fun ClearMergedDialog(
+    question: ClearMerged.Question,
+    enabled: Boolean,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) =
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.clearmerged_title)) },
+        text = {
+            Text(question.lines.map { text(it) }.joinToString("\n\n"), Modifier.verticalScroll(rememberScrollState()))
+        },
+        confirmButton = {
+            TextButton(onConfirm, enabled = enabled, colors = ButtonDefaults.textButtonColors(contentColor = Palette.Red)) {
+                Text(stringResource(R.string.clearmerged_confirm, question.ids.size.toString()))
+            }
+        },
+        dismissButton = { TextButton(onCancel) { Text(stringResource(R.string.common_cancel)) } },
+    )
+
+/** A card with its actions behind it and what became of the last one below it. */
+@Composable
+private fun SessionRow(
+    row: HerdRow,
+    actions: SessionActions,
+    dimmed: Boolean,
+    swiped: Boolean,
+    onSwiped: (Boolean) -> Unit,
+    onRefresh: () -> Unit,
+    onAction: (SessionAction) -> Unit,
+    onOpen: () -> Unit,
+) {
+    var menu by rememberSaveable { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SwipeRow(swiped, onSwiped, enabled = row.actions.isNotEmpty(), actions = { SwipeActions(row, onAction) }) {
+            SessionCardView(
+                row,
+                // Still readable, but visibly not current.
+                Modifier.alpha(if (dimmed) 0.8f else 1f),
+                onRefresh,
+                onAction,
+                onLongPress = { menu = row.actions.isNotEmpty() },
+                onOpen = { if (swiped) onSwiped(false) else onOpen() },
+            )
+            QuickMenu(row, menu && row.actions.isNotEmpty(), { menu = false }, onAction)
+        }
+        ActionOutcome(actions, Modifier.padding(horizontal = 4.dp))
+    }
 }
 
 @Composable
@@ -192,8 +306,9 @@ fun Pick(text: String, selected: Boolean, description: String, enabled: Boolean 
 private fun LazyListScope.content(
     state: HerdUiState,
     onRefresh: () -> Unit,
-    onOpen: (String) -> Unit,
+    clearMerged: @Composable () -> Unit,
     onToggle: (HerdSection) -> Unit,
+    card: @Composable (HerdRow) -> Unit,
 ) {
     when (val content = state.content) {
         HerdContent.Loading ->
@@ -211,13 +326,12 @@ private fun LazyListScope.content(
                         is HerdSection.Stage -> "stage ${section.stage}"
                         is HerdSection.Repo -> "repo ${section.name}"
                     }
-                item(key, contentType = "heading") { SectionHeading(section) { onToggle(section) } }
+                item(key, contentType = "heading") {
+                    SectionHeading(section) { onToggle(section) }
+                    if ((section as? HerdSection.Stage)?.stage == HerdStage.Merged) clearMerged()
+                }
                 if (!section.collapsed)
-                    items(section.rows, key = { "session ${it.card.id}" }, contentType = { "card" }) { row ->
-                        // Still readable, but visibly not current.
-                        val dim = if (state.freshness == Freshness.Live) 1f else 0.8f
-                        SessionCardView(row, Modifier.alpha(dim), onRefresh) { onOpen(row.card.id) }
-                    }
+                    items(section.rows, key = { "session ${it.card.id}" }, contentType = { "card" }) { card(it) }
             }
     }
 }

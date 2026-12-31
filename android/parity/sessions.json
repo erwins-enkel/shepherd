@@ -25,13 +25,13 @@
       "id": "swipe-actions",
       "feature": "Swipe actions on a session",
       "ios": ["Actions/IOSSessionSwipeActions.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "clear-merged",
       "feature": "Decommission all merged sessions, with a warning",
       "ios": ["Sessions/IOSClearMergedCaution.swift"],
-      "status": "missing"
+      "status": "done"
     }
   ]
 }

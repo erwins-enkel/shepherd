@@ -142,36 +142,56 @@ private fun IssueSheet(task: NewTask, onDismiss: () -> Unit) {
 private fun EngineSheet(task: NewTask) {
     val run = task.run
     LazyColumn {
-        item("providers") {
-            FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (provider in listOf(AgentProvider.claude, AgentProvider.codex)) {
-                    val label = stringResource(providerLabel(provider))
-                    Pick(label, run.provider == provider, label) { task.pickProvider(provider) }
-                }
+        engine(
+            run.provider,
+            run.model ?: "default",
+            run.effort ?: "default",
+            task.mythosAvailable,
+            task::pickProvider,
+            task::pickModel,
+            task::pickEffort,
+        )
+    }
+}
+
+/** Which CLI works, with which model and effort. */
+fun LazyListScope.engine(
+    provider: AgentProvider?,
+    model: String,
+    effort: String,
+    mythosAvailable: Boolean,
+    onProvider: (AgentProvider) -> Unit,
+    onModel: (String) -> Unit,
+    onEffort: (String) -> Unit,
+) {
+    item("providers") {
+        FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (option in listOf(AgentProvider.claude, AgentProvider.codex)) {
+                val label = stringResource(providerLabel(option))
+                Pick(label, provider == option, label) { onProvider(option) }
             }
         }
-        // Without a CLI there is no telling which models it has.
-        val provider = run.provider ?: return@LazyColumn
-        val efforts = listOf("default") + RunConfig.efforts(provider, run.model ?: "default")
-        item("efforts") {
-            Heading(stringResource(R.string.newtask_effort_label))
-            FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (effort in efforts) {
-                    val label = effortText(effort)
-                    Pick(label, (run.effort ?: "default") == effort, label) { task.pickEffort(effort) }
-                }
+    }
+    // Without a CLI there is no telling which models it has.
+    if (provider == null) return
+    item("efforts") {
+        Heading(stringResource(R.string.newtask_effort_label))
+        FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (option in listOf("default") + RunConfig.efforts(provider, model)) {
+                val label = effortText(option)
+                Pick(label, effort == option, label) { onEffort(option) }
             }
         }
-        item("models") { Heading(stringResource(R.string.newtask_model_label)) }
-        items(listOf("default") + RunConfig.pickerModels(provider, run.model, task.mythosAvailable), key = { it }) { model ->
-            Choice(modelText(model, details = true), null, (run.model ?: "default") == model) { task.pickModel(model) }
-        }
+    }
+    item("models") { Heading(stringResource(R.string.newtask_model_label)) }
+    items(listOf("default") + RunConfig.pickerModels(provider, model, mythosAvailable), key = { it }) { option ->
+        Choice(modelText(option, details = true), null, model == option) { onModel(option) }
     }
 }
 
 /** A list under a search field. */
 @Composable
-private fun Searchable(title: String, content: LazyListScope.(search: String) -> Unit) {
+fun Searchable(title: String, content: LazyListScope.(search: String) -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     Heading(title)
     OutlinedTextField(
@@ -185,7 +205,7 @@ private fun Searchable(title: String, content: LazyListScope.(search: String) ->
 }
 
 @Composable
-private fun Heading(text: String) =
+fun Heading(text: String) =
     Text(
         text,
         Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() },
@@ -193,10 +213,10 @@ private fun Heading(text: String) =
         style = MaterialTheme.typography.titleMedium,
     )
 
-@Composable private fun Hint(text: String) = Text(text, Modifier.padding(20.dp), color = Palette.Muted)
+@Composable fun Hint(text: String) = Text(text, Modifier.padding(20.dp), color = Palette.Muted)
 
 @Composable
-private fun Choice(name: String, detail: String?, selected: Boolean, onClick: () -> Unit) =
+fun Choice(name: String, detail: String?, selected: Boolean, onClick: () -> Unit) =
     Column(
         Modifier.fillMaxWidth()
             .heightIn(min = 48.dp)

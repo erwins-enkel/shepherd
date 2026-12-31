@@ -1312,6 +1312,12 @@ components:
       properties:
         placement:
           $ref: "#/components/schemas/Placement"
+        submittedChoices:
+          type: object
+          properties:
+            sandboxProfile:
+              description: The sandbox chosen for this task; null when it took the repo's default.
+              $ref: "#/components/schemas/SandboxProfile"
     SessionList:
       type: array
       items:

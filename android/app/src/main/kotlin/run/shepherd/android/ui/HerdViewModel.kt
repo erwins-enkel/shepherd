@@ -23,6 +23,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import run.shepherd.android.R
+import run.shepherd.android.actions.ActionRules
+import run.shepherd.android.actions.ActionSituation
+import run.shepherd.android.actions.SessionAction
 import run.shepherd.android.herd.HerdLens
 import run.shepherd.android.herd.HerdPartition
 import run.shepherd.android.herd.HerdStage
@@ -78,7 +81,12 @@ sealed interface Freshness {
     data class Offline(val since: Long?) : Freshness
 }
 
-data class HerdRow(val card: SessionCard, val stageTag: Int? = null)
+data class HerdRow(
+    val card: SessionCard,
+    val stageTag: Int? = null,
+    /** What a swipe, a long press and TalkBack offer. */
+    val actions: List<SessionAction> = emptyList(),
+)
 
 sealed interface HerdSection {
     val rows: List<HerdRow>
@@ -118,6 +126,8 @@ data class HerdUiState(
     val freshness: Freshness = Freshness.Connecting,
     val incomplete: Boolean = false,
     val refreshing: Boolean = false,
+    /** The merged ones among the sessions shown. */
+    val merged: List<String> = emptyList(),
 )
 
 fun freshness(feed: FeedState): Freshness =
@@ -143,7 +153,11 @@ fun herdUiState(feed: FeedState, controls: HerdControls, now: Long): HerdUiState
         )
     val groups = HerdPartition.groups(shown) { stages.getValue(it.id) }
     val showCli = SessionBadges.showsCli(shown)
-    val cards = shown.associate { it.id to SessionCard.of(it, herd, showCli, now) }
+    val rows =
+        shown.associate {
+            val offered = ActionSituation.of(feed, it.id, now)?.let(ActionRules::quick).orEmpty()
+            it.id to HerdRow(SessionCard.of(it, herd, showCli, now), actions = offered)
+        }
     val content =
         when {
             !feed.loaded -> feed.problem?.let { HerdContent.Failed(it) } ?: HerdContent.Loading
@@ -161,7 +175,7 @@ fun herdUiState(feed: FeedState, controls: HerdControls, now: Long): HerdUiState
                         HerdSection.Repo(
                             section.name,
                             section.counts,
-                            section.rows.map { HerdRow(cards.getValue(it.session.id), it.stageTag) },
+                            section.rows.map { rows.getValue(it.session.id).copy(stageTag = it.stageTag) },
                             section.name in controls.layout.collapsedRepos,
                         )
                     }
@@ -173,7 +187,7 @@ fun herdUiState(feed: FeedState, controls: HerdControls, now: Long): HerdUiState
                         HerdSection.Stage(
                             group.stage,
                             heading,
-                            group.sessions.map { HerdRow(cards.getValue(it.id)) },
+                            group.sessions.map { rows.getValue(it.id) },
                             heading != null && group.stage in controls.collapsedStages,
                         )
                     }
@@ -186,6 +200,7 @@ fun herdUiState(feed: FeedState, controls: HerdControls, now: Long): HerdUiState
         freshness = freshness(feed),
         incomplete = feed.loaded && feed.incomplete,
         refreshing = feed.refreshing,
+        merged = groups.filter { it.stage == HerdStage.Merged }.flatMap { group -> group.sessions.map { it.id } },
     )
 }
 

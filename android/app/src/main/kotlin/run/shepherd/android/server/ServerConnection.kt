@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import run.shepherd.android.actions.ServerActions
 import run.shepherd.android.chat.ChatStore
 import run.shepherd.android.chat.SessionChats
 import run.shepherd.android.client.shepherdApi
@@ -68,6 +69,9 @@ class ServerConnection(
     /** For requests that must not be repeated. */
     private val once = shepherdApi(profile.baseUrl, signedIn.sendingOnce(REPLY_LIMIT))
 
+    /** For those that start or end an agent. */
+    private val slow = shepherdApi(profile.baseUrl, signedIn.sendingOnce(CREATE_LIMIT))
+
     val sessions = SessionApi(api, once) { signInExpired() }
 
     val push = PushRegistration(profile.id, api, phone, pushStore, scope) { signInExpired() }
@@ -83,7 +87,7 @@ class ServerConnection(
             server =
                 TaskApi(
                     api,
-                    shepherdApi(profile.baseUrl, signedIn.sendingOnce(CREATE_LIMIT)),
+                    slow,
                     shepherdApi(profile.baseUrl, signedIn.forUploads()),
                 ) {
                     signInExpired()
@@ -107,6 +111,13 @@ class ServerConnection(
 
     /** Used from the main thread only. */
     val plans by lazy { ServerPlans(PlanApi(api, once) { signInExpired() }, sessions, feed, mainScope) }
+
+    /** Used from the main thread only. */
+    val actions by lazy {
+        ServerActions(ActionApi(api, once, slow) { signInExpired() }, feed, profile.name, mainScope, System::currentTimeMillis) {
+            UUID.randomUUID().toString()
+        }
+    }
 
     /** Where the web app shows a session. */
     fun webAddress(session: String): String =

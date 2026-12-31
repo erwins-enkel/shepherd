@@ -37,7 +37,7 @@ class SessionFeedTest {
     private val feed = connection.feed
 
     private val maps =
-        listOf("git", "activity", "reviews", "working-blocked", "blocks", "plan-gates", "recaps").map { "GET /api/$it" }
+        listOf("git", "activity", "reviews", "working-blocked", "blocks", "plan-gates", "recaps", "queues").map { "GET /api/$it" }
 
     @BeforeTest
     fun setUp() {

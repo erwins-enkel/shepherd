@@ -99,13 +99,14 @@ data class SessionCard(
             return family.replaceFirstChar { it.titlecase(Locale.ROOT) } + " $major" + if (minor.isEmpty()) "" else ".$minor"
         }
 
-        private fun effortLabel(effort: String): Words =
+        fun effortLabel(effort: String): Words =
             when (effort) {
                 "low" -> words(R.string.effort_label_low)
                 "medium" -> words(R.string.effort_label_medium)
                 "high" -> words(R.string.effort_label_high)
                 "xhigh" -> words(R.string.effort_label_xhigh)
                 "max" -> words(R.string.effort_label_max)
+                "ultra" -> words(R.string.effort_label_ultra)
                 else -> Words.Plain(effort)
             }
 

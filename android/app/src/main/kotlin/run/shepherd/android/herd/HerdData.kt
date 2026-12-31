@@ -1,12 +1,19 @@
 package run.shepherd.android.herd
 
+import kotlinx.serialization.Serializable
+import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.BlockReason
+import run.shepherd.android.api.models.BuildQueue
 import run.shepherd.android.api.models.GitState
 import run.shepherd.android.api.models.PlanGate
 import run.shepherd.android.api.models.Recap
 import run.shepherd.android.api.models.ReviewVerdict
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionActivitySignal
+
+/** Who reviews a plan right now. All of it is null when the server doesn't know. */
+@Serializable
+data class Reviewer(val provider: AgentProvider? = null, val model: String? = null, val effort: String? = null)
 
 /** Everything one server says about its sessions. The maps and sets are keyed by session id. */
 data class HerdData(
@@ -19,8 +26,10 @@ data class HerdData(
     val workingBlocked: Map<String, Boolean> = emptyMap(),
     val blocks: Map<String, BlockReason> = emptyMap(),
     val planGates: Map<String, PlanGate> = emptyMap(),
-    val planReviewRunning: Set<String> = emptySet(),
+    val planReviewRunning: Map<String, Reviewer> = emptyMap(),
     val recaps: Map<String, Recap> = emptyMap(),
+    /** Null until they were read once. */
+    val queues: Map<String, BuildQueue>? = null,
 ) {
     /** A critic or a plan review is in flight. */
     fun inReview(id: String): Boolean = id in criticRunning || id in planReviewRunning

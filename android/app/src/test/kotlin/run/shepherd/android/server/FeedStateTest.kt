@@ -5,11 +5,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import run.shepherd.android.api.models.AgentProvider
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.Session
 import run.shepherd.android.api.models.SessionStatus
 import run.shepherd.android.client.ShepherdJson
 import run.shepherd.android.herd.HerdData
+import run.shepherd.android.herd.Reviewer
 import run.shepherd.android.herd.git
 import run.shepherd.android.herd.session
 import run.shepherd.android.herd.sessionJson
@@ -47,7 +49,7 @@ class FeedStateTest {
                 git = mapOf("s1" to git(), "s2" to git()),
                 verdicts = mapOf("s1" to verdict()),
                 criticRunning = setOf("s1"),
-                planReviewRunning = setOf("s1"),
+                planReviewRunning = mapOf("s1" to Reviewer()),
                 workingBlocked = mapOf("s1" to true),
             )
         val left = full.on("archived", """{"id":"s1"}""")
@@ -104,11 +106,41 @@ class FeedStateTest {
         assertEquals(emptyMap(), blocked.on("block", """{"id":"s1","block":null}""").blocks)
         val working = herd.on("working-blocked", """{"id":"s1","working":true}""")
         assertEquals(mapOf("s1" to true), working.workingBlocked)
-        assertEquals(setOf("s1"), herd.on("plangate-reviewing", """{"id":"s1","reviewing":true}""").planReviewRunning)
         val activity = """{"lastActivityTs":1,"summary":"Reading","recentTs":[],"recentErrTs":[]}"""
         assertEquals("Reading", herd.on("activity", """{"id":"s1","activity":$activity}""").activity["s1"]?.summary)
         val recap = """{"sessionId":"s1","state":"ready","headline":"Done","body":"","openItems":[],"updatedAt":1}"""
         assertEquals("Done", herd.on("recap", """{"id":"s1","recap":$recap}""").recaps["s1"]?.headline)
+    }
+
+    private val planGate =
+        """{"sessionId":"s1","planHash":"h","decision":"error","summary":"","body":"","findings":[],
+            "round":1,"cap":3,"approved":false,"plan":"","updatedAt":0}"""
+
+    @Test
+    fun `a running plan review names its reviewer until it ends or a verdict lands`() {
+        val env = """"env":{"provider":"codex","model":"m","effort":"low"}"""
+        val started = herd.on("plangate-reviewing", """{"id":"s1","reviewing":true}""")
+        assertEquals(mapOf("s1" to Reviewer()), started.planReviewRunning)
+        val named = started.on("plangate-reviewing", """{"id":"s1","reviewing":true,$env}""")
+        assertEquals(mapOf("s1" to Reviewer(AgentProvider.codex, "m", "low")), named.planReviewRunning)
+        assertEquals(named, named.on("plangate-reviewing", """{"id":"s1","reviewing":true}"""))
+        assertEquals(emptyMap(), named.on("plangate-reviewing", """{"id":"s1","reviewing":false}""").planReviewRunning)
+        assertEquals(emptyMap(), named.on("plangate", """{"id":"s1","gate":$planGate}""").planReviewRunning)
+        assertEquals(named.planReviewRunning, named.on("plangate", """{"id":"s1","planPhase":"planning"}""").planReviewRunning)
+    }
+
+    @Test
+    fun `a build queue follows its event once the queues were read`() {
+        val step = """{"id":"a","title":"One","detail":"","status":"later","position":0}"""
+        val frame =
+            StreamEvent.Frame(
+                "queue:update",
+                ShepherdJson.parseToJsonElement("""{"sessionId":"s1","steps":[$step],"approved":true}"""),
+            )
+        assertNull(herd.after(frame).queues)
+        val queue = herd.copy(queues = emptyMap()).after(frame).queues?.get("s1")
+        assertEquals(true, queue?.approved)
+        assertEquals("One", queue?.steps?.single()?.title)
     }
 
     @Test

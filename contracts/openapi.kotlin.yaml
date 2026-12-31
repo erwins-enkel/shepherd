@@ -7050,8 +7050,13 @@ components:
         - popover
         - panel
     WireframeSurface:
-      allOf:
-        - $ref: "#/components/schemas/WireframeSurfaceKnown"
+      type: string
+      enum:
+        - browser
+        - desktop
+        - mobile
+        - popover
+        - panel
     VisualBlockWireframe:
       type: object
       required:
@@ -7699,8 +7704,10 @@ components:
         - planning
         - executing
     PlanGatePhase:
-      allOf:
-        - $ref: "#/components/schemas/PlanGatePhaseKnown"
+      type: string
+      enum:
+        - planning
+        - executing
     SessionPlanGateEvent:
       type: object
       description: POLYMORPHIC. A fresh verdict carries `gate`; a phase flip carries `planPhase`. Both keys are optional and a client must handle each independently — requiring either would reject half the real traffic.

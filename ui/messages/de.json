@@ -10754,5 +10754,12 @@
   "planpanel_current_failed": "Der Plan wurde nach der Freigabe geändert, aber die aktuelle Fassung konnte nicht geladen werden. Du siehst den freigegebenen Text.",
   "feat_go_plan_check_title": "Start nur für den Plan, den du gelesen hast",
   "feat_go_plan_check_body": "Ändert der Agent einen Plan, nachdem du ihn geöffnet hast, startet er nicht mehr. Shepherd zeigt dir zuerst die aktuelle Fassung. Ein nach der Freigabe geänderter Plan erscheint jetzt mit seinem aktuellen Text.",
-  "planpanel_read_current": "Aktuellen Plan lesen"
+  "planpanel_read_current": "Aktuellen Plan lesen",
+  "android_pairing_expired": "Dieser QR-Code ist abgelaufen. Scanne den aktuellen Code in der Web-Oberfläche.",
+  "android_pairing_used": "Dieser QR-Code wurde bereits verwendet. Zeige in der Web-Oberfläche einen neuen Code an und scanne ihn.",
+  "android_pairing_already_connected": "Du bist bei {server} angemeldet. Melde dich zuerst ab und scanne dann einen neuen Code.",
+  "android_error_token_storage": "Der sichere Speicher dieses Telefons ist gerade nicht verfügbar. Versuche es erneut.",
+  "android_signin_expired": "Der Server akzeptiert die Anmeldung dieses Telefons nicht mehr. Melde dich erneut an.",
+  "android_signin_unreadable": "Die auf diesem Telefon gespeicherte Anmeldung ist nicht lesbar. Melde dich erneut an.",
+  "android_signout_failed": "Auf diesem Telefon abgemeldet, aber der Server hat den Widerruf des Tokens nicht bestätigt. Es kann gültig bleiben, bis du es in der Web-Oberfläche unter Einstellungen → Zugriff widerrufst. {reason}"
 }

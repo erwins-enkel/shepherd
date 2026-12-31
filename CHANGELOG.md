@@ -1,5 +1,68 @@
 # Changelog
 
+## [2.13.0](https://github.com/erwins-enkel/shepherd/compare/v2.12.0...v2.13.0) (2026-12-31)
+
+
+### Features
+
+* act on owed post-merge steps from the Owed lens ([#4707](https://github.com/erwins-enkel/shepherd/issues/4707)) ([640d08a](https://github.com/erwins-enkel/shepherd/commit/640d08a1358bf4cd76c6e32374a071fac964d2ea))
+* **bootstrap:** ask for concurrency that cancels superseded PR runs ([#4746](https://github.com/erwins-enkel/shepherd/issues/4746)) ([6c2cd7a](https://github.com/erwins-enkel/shepherd/commit/6c2cd7a2d4b9cf4fe205a14681b066ef242e82c0))
+* **forge:** add experimental Entire forge for pull requests ([#4760](https://github.com/erwins-enkel/shepherd/issues/4760)) ([ae16d21](https://github.com/erwins-enkel/shepherd/commit/ae16d212d1d6516db2aa994d2efd4caae51f3989))
+* keep PR-body manual steps and Owed in sync ([#4710](https://github.com/erwins-enkel/shepherd/issues/4710)) ([a04b084](https://github.com/erwins-enkel/shepherd/commit/a04b0842581abe1c4e800059497d2dc16f975235))
+* **prompts:** drop self-review step for Claude, retire experiment [no-feature-entry] ([#4756](https://github.com/erwins-enkel/shepherd/issues/4756)) ([6ef8ba2](https://github.com/erwins-enkel/shepherd/commit/6ef8ba2a5ef2b840e10aa3261b67c2dac5091fb2))
+* **readiness:** flag PR runs that pile up, never require skippable jobs ([#4740](https://github.com/erwins-enkel/shepherd/issues/4740)) ([7521e0f](https://github.com/erwins-enkel/shepherd/commit/7521e0f41d7e387cf2e0b9fc26710d3e9faf387b))
+* **readiness:** pre-push hooks stay light, heavy pushes take a check slot ([#4730](https://github.com/erwins-enkel/shepherd/issues/4730)) ([000075b](https://github.com/erwins-enkel/shepherd/commit/000075bb7dbb181af5dd00d8a1064379864fa94d))
+* **sandbox:** requestable cross-repo issue creation ([#4772](https://github.com/erwins-enkel/shepherd/issues/4772)) ([281c45e](https://github.com/erwins-enkel/shepherd/commit/281c45e57c8928dfbc16c7a7a7f3a5106fdf21a3))
+* **sessions:** superpowers off by default in attended Claude sessions ([#4759](https://github.com/erwins-enkel/shepherd/issues/4759)) ([ed4c865](https://github.com/erwins-enkel/shepherd/commit/ed4c865b950228f46ccb64b9e22719d0143948a3))
+* **settings:** connect, renew and disconnect Entire hosts ([#4767](https://github.com/erwins-enkel/shepherd/issues/4767)) ([b24ddc6](https://github.com/erwins-enkel/shepherd/commit/b24ddc6f661fb34fe5ff2320e611fa401871f6de))
+* **ui:** add ungrouped newest-first sort to Up Next ([#4750](https://github.com/erwins-enkel/shepherd/issues/4750)) ([38904d9](https://github.com/erwins-enkel/shepherd/commit/38904d97c8159a7c6de792491522f3c42901c040))
+* **ui:** collapse the compaction summary in the Chat ([#4732](https://github.com/erwins-enkel/shepherd/issues/4732)) ([e4212fb](https://github.com/erwins-enkel/shepherd/commit/e4212fb147c8579bf3faba4150e8d58979ab41ff))
+* **ui:** link the PR number on Owed cards ([#4736](https://github.com/erwins-enkel/shepherd/issues/4736)) ([17fdefe](https://github.com/erwins-enkel/shepherd/commit/17fdefe057e7f7a13ea6e30318eac48a368e7301))
+* **ui:** queue starts until there's room or a task merges ([#4743](https://github.com/erwins-enkel/shepherd/issues/4743)) ([aee75d6](https://github.com/erwins-enkel/shepherd/commit/aee75d699761e5779a94d3e5c6a2401f36adc406))
+* **ui:** swipe right to leave the assistant on phone ([#4725](https://github.com/erwins-enkel/shepherd/issues/4725)) ([1cd4bb6](https://github.com/erwins-enkel/shepherd/commit/1cd4bb652313849e132d55eeaa5cad4194c03c8f))
+* **ui:** tick elapsed time in review banner ([#1817](https://github.com/erwins-enkel/shepherd/issues/1817)) ([#4764](https://github.com/erwins-enkel/shepherd/issues/4764)) ([55aa39d](https://github.com/erwins-enkel/shepherd/commit/55aa39d9fe372c304af5ebd9570845c7ca1ab58b))
+
+
+### Bug Fixes
+
+* **create:** link + claim issue named in free-text prompt ([#4698](https://github.com/erwins-enkel/shepherd/issues/4698)) ([1e45b30](https://github.com/erwins-enkel/shepherd/commit/1e45b30be993dafb818085705633dbf3ffd9b609)), refs [#4697](https://github.com/erwins-enkel/shepherd/issues/4697)
+* **deps:** refresh locked dependency versions ([#4739](https://github.com/erwins-enkel/shepherd/issues/4739)) ([8092d6e](https://github.com/erwins-enkel/shepherd/commit/8092d6eb32af0f81fe396619e6b914657e4be2c6))
+* **deps:** refresh lockfiles ([#4737](https://github.com/erwins-enkel/shepherd/issues/4737)) ([0bcd786](https://github.com/erwins-enkel/shepherd/commit/0bcd786682567f444d5425e90cb83ebd197fa312))
+* **forge:** hold Entire merges over stale findings, add edit_pr ([#4765](https://github.com/erwins-enkel/shepherd/issues/4765)) ([aa77685](https://github.com/erwins-enkel/shepherd/commit/aa776856736001daf2c5a1ade4cc3fd3438999c3)), refs [#4762](https://github.com/erwins-enkel/shepherd/issues/4762)
+* **forge:** match PRs by branch within the repo only ([#4715](https://github.com/erwins-enkel/shepherd/issues/4715)) ([f70a39c](https://github.com/erwins-enkel/shepherd/commit/f70a39cc254afd5a13231521910c05bd9a3c4183))
+* **guard:** deny `gh event listen` on own PR ([#4705](https://github.com/erwins-enkel/shepherd/issues/4705)) ([0dc0787](https://github.com/erwins-enkel/shepherd/commit/0dc0787a791b1c361309fc481ce4617dba684469)), refs [#4704](https://github.com/erwins-enkel/shepherd/issues/4704)
+* **postgres:** raise max_connections to 500 ([#4729](https://github.com/erwins-enkel/shepherd/issues/4729)) ([14b03f6](https://github.com/erwins-enkel/shepherd/commit/14b03f671d946812435b98aca4f0af693863b20a))
+* **readiness:** never require jobs a failed dependency skips ([#4747](https://github.com/erwins-enkel/shepherd/issues/4747)) ([4fe89ef](https://github.com/erwins-enkel/shepherd/commit/4fe89eff3c6d5849a22ef91f661f91731335c78e)), refs [#4741](https://github.com/erwins-enkel/shepherd/issues/4741)
+* **readiness:** score remote default branch, not local checkout ([#4694](https://github.com/erwins-enkel/shepherd/issues/4694)) ([4ed112b](https://github.com/erwins-enkel/shepherd/commit/4ed112b6a45084436ac3c2130b7dcfb5787d46c1))
+* **repo-config:** keep picked autonomy level while its rules PR waits ([#4711](https://github.com/erwins-enkel/shepherd/issues/4711)) ([c04fabb](https://github.com/erwins-enkel/shepherd/commit/c04fabbaf6f4033bf744e88390be8f382b051e20))
+* **review:** dismiss critic's change request after clean re-review ([#4754](https://github.com/erwins-enkel/shepherd/issues/4754)) ([c1c70b6](https://github.com/erwins-enkel/shepherd/commit/c1c70b6c2d74f58fbc3c3d7bd0c9f60d8ebfe4f4))
+* **sandbox:** read-only root, set TMPDIR ([#4752](https://github.com/erwins-enkel/shepherd/issues/4752)) ([b58a533](https://github.com/erwins-enkel/shepherd/commit/b58a53351d0a2d3960821988eb5109cc61457083))
+* **site:** drop obsolete @emnapi/runtime pin ([#4719](https://github.com/erwins-enkel/shepherd/issues/4719)) ([98e3a2f](https://github.com/erwins-enkel/shepherd/commit/98e3a2f6c8d9f474784ba5baf74a3e04a0e78a49))
+* **ui:** keep corner prompts clear of the action bar ([#4706](https://github.com/erwins-enkel/shepherd/issues/4706)) ([e9baf79](https://github.com/erwins-enkel/shepherd/commit/e9baf79b20a997fc3c00acd5f64b5aa932cf641e))
+* **ui:** move New Task's When next to the submit button ([#4757](https://github.com/erwins-enkel/shepherd/issues/4757)) ([e2508a1](https://github.com/erwins-enkel/shepherd/commit/e2508a17d20b6147d0a0642713a21c020da39eb0))
+* **ui:** re-compact the top bar when its content grows ([#4748](https://github.com/erwins-enkel/shepherd/issues/4748)) ([7eec80c](https://github.com/erwins-enkel/shepherd/commit/7eec80cb6c634b21d4111338deabff0635acb670))
+* **ui:** restore Done and Owed in the phone menu ([#4708](https://github.com/erwins-enkel/shepherd/issues/4708)) ([5b89f0b](https://github.com/erwins-enkel/shepherd/commit/5b89f0b63abaa158d20a942c3a261297296e8a33))
+* **ui:** show sessions waiting on an operator request under Ready ([#4745](https://github.com/erwins-enkel/shepherd/issues/4745)) ([cc44371](https://github.com/erwins-enkel/shepherd/commit/cc443711649851e221bde2055c841a643d6f2a32))
+* **up-next:** list an issue shared by several epics once ([#4753](https://github.com/erwins-enkel/shepherd/issues/4753)) ([2050b99](https://github.com/erwins-enkel/shepherd/commit/2050b9919b8738e7a552c1543dd5fbd663eb1aed)), refs [#4751](https://github.com/erwins-enkel/shepherd/issues/4751)
+* **usage:** read /usage resets that carry a year ([#4744](https://github.com/erwins-enkel/shepherd/issues/4744)) ([d52bd0c](https://github.com/erwins-enkel/shepherd/commit/d52bd0cbfab14390159057ea3723911324f8cb4e))
+
+
+### Documentation
+
+* 2.13 release notes + homepage refresh ([#4773](https://github.com/erwins-enkel/shepherd/issues/4773)) ([0855f6d](https://github.com/erwins-enkel/shepherd/commit/0855f6d410d706f4f56471357071ae2e90d29274))
+* **research:** evaluate Entire as git forge ([#4755](https://github.com/erwins-enkel/shepherd/issues/4755)) ([1998512](https://github.com/erwins-enkel/shepherd/commit/1998512cb16f31fec6c1b5d9990a67c72bd431cc))
+* sync docs to recent source changes ([#4696](https://github.com/erwins-enkel/shepherd/issues/4696)) ([17993c9](https://github.com/erwins-enkel/shepherd/commit/17993c9cc29358c3866cee041ac5763a73427905))
+* sync docs to recent source changes ([#4702](https://github.com/erwins-enkel/shepherd/issues/4702)) ([8b29bfa](https://github.com/erwins-enkel/shepherd/commit/8b29bfa751d689f0b683c3b262ed46706e452969))
+* sync docs to recent source changes ([#4703](https://github.com/erwins-enkel/shepherd/issues/4703)) ([adc1015](https://github.com/erwins-enkel/shepherd/commit/adc1015323e32e6dac32369f60df634aea18025d))
+* sync docs to recent source changes ([#4709](https://github.com/erwins-enkel/shepherd/issues/4709)) ([7db3093](https://github.com/erwins-enkel/shepherd/commit/7db3093ba90d10f37e2d2e22dace53bac6f58afe))
+* sync docs to recent source changes ([#4721](https://github.com/erwins-enkel/shepherd/issues/4721)) ([7b7e2b4](https://github.com/erwins-enkel/shepherd/commit/7b7e2b49f34cb57ea7ed09182006b683c7a69831))
+* sync docs to recent source changes ([#4726](https://github.com/erwins-enkel/shepherd/issues/4726)) ([651d393](https://github.com/erwins-enkel/shepherd/commit/651d393dc3155aae2ecdb453512d821fc394eb1f))
+* sync docs to recent source changes ([#4731](https://github.com/erwins-enkel/shepherd/issues/4731)) ([ae4fa2e](https://github.com/erwins-enkel/shepherd/commit/ae4fa2e78721ac52145adfff7597e66ec3e30ac1))
+* sync docs to recent source changes ([#4749](https://github.com/erwins-enkel/shepherd/issues/4749)) ([a07116a](https://github.com/erwins-enkel/shepherd/commit/a07116ac5c2499aa85c7f8344c7ba505f8b2b95e))
+* sync docs to recent source changes ([#4761](https://github.com/erwins-enkel/shepherd/issues/4761)) ([3411747](https://github.com/erwins-enkel/shepherd/commit/3411747e75717b373753102d6cf526aa4b740dab))
+* sync docs to recent source changes ([#4766](https://github.com/erwins-enkel/shepherd/issues/4766)) ([59d5bbb](https://github.com/erwins-enkel/shepherd/commit/59d5bbb99380777864949718d39d3dda30daf53c))
+* sync docs to recent source changes ([#4771](https://github.com/erwins-enkel/shepherd/issues/4771)) ([008481d](https://github.com/erwins-enkel/shepherd/commit/008481d546662470512f83016e7319d9cb536925))
+
 ## [2.12.0](https://github.com/erwins-enkel/shepherd/compare/v2.11.0...v2.12.0) (2026-12-24)
 
 

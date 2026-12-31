@@ -136,7 +136,7 @@ struct ShepherdClientPlanTests {
     #expect(try await makeClient(server).releasePlanGate(sessionID: "s1"))
   }
 
-  @Test("go names the shown plan and tells a changed one from other refusals")
+  @Test("go names the shown plan and tells a changed one from other refusals", .timeLimit(.minutes(1)))
   func goNamesTheShownPlan() async throws {
     let server = FakeShepherdServer()
     defer { server.tearDown() }

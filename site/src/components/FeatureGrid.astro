@@ -1,5 +1,5 @@
 ---
-// Twenty-one-card feature grid — the capabilities you operate. The discipline GATES
+// Feature grid — the capabilities you operate. The discipline GATES
 // (plan gate, critic, merge train, hygiene) live in their own
 // Guardrails section below, so they are not duplicated here. Copy is faithful
 // to the README and the feature-announcement catalog
@@ -46,12 +46,16 @@ const features: Feature[] = [
     body: "Run a prompt or /skill in a repo on fixed weekdays and times. Each run starts a fresh, normal session, and a run with nothing to do closes itself without pinging you.",
   },
   {
+    title: "Queued starts",
+    body: "Enough agents working already? Queue the next tasks, one issue or a whole selection across repos. They start in order as agents finish, up to a limit you set. A new task can also wait until another task's PR has merged.",
+  },
+  {
     title: "Up Next",
     body: "The pull requests that wait on you lead the queue, sorted into ready to merge, review due, blocked and Dependabot. Each row offers its next step: merge, review, start a fix session, or ask Dependabot to rebase.",
   },
   {
     title: "Readiness",
-    body: "Scores a JS/TS, Rust, Swift, or Python repo before you point agents at it — typecheck, lint, tests, CI, branch rules, and the agent harness: a check entrypoint, protected paths, REVIEW.md, a secret-read deny rule. Gaps become an install task, or one Harden for unattended session.",
+    body: "Scores a JS/TS, Rust, Swift, or Python repo before you point agents at it — typecheck, lint, tests, CI, branch rules, and the agent harness: a check entrypoint, protected paths, REVIEW.md, a secret-read deny rule. Gaps become an install task, or one Harden for unattended session. One view across all repos shows which ones miss core checks.",
   },
   {
     title: "Autopilot",
@@ -67,7 +71,7 @@ const features: Feature[] = [
   },
   {
     title: "Sandbox and egress firewall",
-    body: "On Linux, Standard and Autonomous sessions run inside a bubblewrap membrane. Autonomous adds an exact-host egress allowlist, with blocked hosts one click from the list. Agents get per-repo secrets and, with a GitHub App, tokens scoped to their session's repo.",
+    body: "On Linux, Standard and Autonomous sessions run inside a bubblewrap membrane. Autonomous adds an exact-host egress allowlist, with blocked hosts one click from the list. Agents get per-repo secrets and, with a GitHub App, tokens scoped to their session's repo; a Claude agent can ask to read another repo or file issues there.",
   },
   {
     title: "On-demand Postgres",
@@ -78,12 +82,20 @@ const features: Feature[] = [
     body: "Keep a repo's Shepherd settings in .shepherd/config.json inside the repo, so every machine running Shepherd on it applies the same rules.",
   },
   {
+    title: "GitHub, Gitea and Entire",
+    body: "Open, review and merge pull requests on GitHub, or on your own Gitea or Forgejo server. Support for repos hosted on Entire is experimental and covers pull requests only.",
+  },
+  {
     title: "Dev-server preview",
     body: "When a session starts a dev server, Shepherd serves it over Tailscale and drops a preview into the session — open the agent's running app from your phone, with no setup.",
   },
   {
     title: "Usage-aware",
     body: "Run many agents on one subscription without burning it. When usage is high a new task holds and starts on its own when usage resets — submit anyway to override — and a session halted at a limit resumes in one click. A usage dashboard, timeline heatmap, and trends show where the tokens go.",
+  },
+  {
+    title: "Shepherd Wrapped",
+    body: "Your year with the herd as a full-screen story: tasks, tokens, the busiest day, reviews, merge speed and your shepherd type. The numbers come from your own database and go nowhere else.",
   },
   {
     title: "Command bar",

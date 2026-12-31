@@ -17,6 +17,7 @@
     "check:contract-rust": "bun run gen:contract-rust && git diff --exit-code -- contracts/openapi.rust.yaml",
     "gen:contract-kotlin": "bun run scripts/gen-contract-kotlin.ts",
     "check:contract-kotlin": "bun run gen:contract-kotlin && git diff --exit-code -- contracts/openapi.kotlin.yaml",
+    "check:android-notes": "bun run scripts/android-play.ts check-notes",
     "check:android-parity": "bun run scripts/android-parity.ts",
     "check:android-strings": "bun run scripts/check-android-strings.ts",
     "gen:strings": "bun run native/scripts/gen-strings.ts",

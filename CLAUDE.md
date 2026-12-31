@@ -76,6 +76,10 @@ on the iPhone app and chat only: no terminal, no `/pty` connection. Build and te
   `--tests`. Run `:app:lintDebug` for changed app code. Port the Swift test cases along with a rule.
 - **Parity:** a change to an Android feature updates its entry in `android/parity/`. A new Swift file
   in the iPhone app needs one too. `bun run check:android-parity` prints the table and fails on gaps.
+- **Release notes:** a `feat`, `fix` or `perf` pull request that changes the app adds
+  `android/release-notes/<topic>.json` with one sentence for testers, `en` and `de`, at most 110
+  characters each. CI fails without it.
+- **Builds for testers** come from `.github/workflows/android-play.yml`; see `android/PLAYSTORE.md`.
 
 ## Before you stop
 

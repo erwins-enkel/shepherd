@@ -10802,5 +10802,6 @@
   "android_push_blocked": "Android blockiert die Benachrichtigungen von Shepherd.",
   "android_push_open_settings": "Android-Einstellungen öffnen",
   "android_push_no_address": "Die Google-Dienste haben dieses Telefon nicht registriert. Prüfe die Internetverbindung und versuche es erneut.",
-  "android_push_not_saved": "Deine Auswahl wurde nicht gespeichert."
+  "android_push_not_saved": "Deine Auswahl wurde nicht gespeichert.",
+  "android_app_version": "App-Version"
 }

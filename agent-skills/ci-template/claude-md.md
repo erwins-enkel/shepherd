@@ -9,10 +9,13 @@ GitHub bills every job as at least one full minute, and a skipped job counts as 
   Below that, the extra setup and gate cost more than they save. Use the `#suite#` lines in
   `ci.yml`: the suite may be skipped, its gate always runs, and only the gate is a required check.
 - Shard a suite only above 10 minutes, as a matrix in the suite's job. The gate stays the same.
-- An expensive suite (browser, mobile, container image, second system) may be skipped when its inputs
-  did not change. List what is EXCLUDED, or read the real dependency graph, so that a new file runs it.
-  Decide it in a step of `quality`, and let the gate accept the skip only when `quality` succeeded and
-  its output says so. Then add a nightly run of everything.
+- The `#suite#` lines skip a suite (browser, mobile, container image, second system) when its inputs did
+  not change or already passed. All files are inputs, except those listed after
+  `ci-plan.sh --gate <name>`. List there only what can't change the suite's result, never what it needs,
+  so that a new file runs it.
+- The nightly run in the same lines runs everything, unless that tree already passed with no job skipped.
+  Keep it. A job that `ci.yml` skips on purpose, such as a deployment, makes every night a full run:
+  put it into its own workflow.
 - Every job has `timeout-minutes` and the fewest permissions. Jobs with secrets or deployments run on
   `ubuntu-latest`, never on `vars.TEST_RUNNER`, and never for pull request code.
 - `scripts/ci-plan.sh` is copied from Shepherd. Do not edit it.

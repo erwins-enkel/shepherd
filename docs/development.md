@@ -155,7 +155,9 @@ as per-repo automation:
   the scaffold-shaping decisions, and lands framework, guardrails and CI as one PR to `main`. The CI comes
   from a tested template (`agent-skills/ci-template/`): one always-running `quality` job that skips the
   tests of documentation-only PRs, and skips everything on `main` when the merged PR already passed on
-  the same git tree. The project's CLAUDE.md gets the rules for when a suite earns its own job. Once
+  the same git tree. The project's CLAUDE.md gets the rules for when a suite earns its own job. Such a
+  suite is skipped while its inputs (every file not excluded) are unchanged or already passed, and a
+  nightly run covers everything unless that tree already passed with no job skipped. Once
   that PR merges, the next Bootstrap task runs P3: it sweeps the PRD against `docs/design`, asks the
   open product decisions as one numbered list and lands them, with the M0 candidates for the
   backlog, as one docs-only PR. Each merged bootstrap PR moves the repo's phase on, and approving

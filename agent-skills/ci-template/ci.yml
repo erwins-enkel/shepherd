@@ -4,6 +4,10 @@ on:
   pull_request:
   push:
     branches: [main]
+  #suite# # The nightly run of everything. It skips itself when this tree already passed in full, which
+  #suite# # a run with a skipped job never did.
+  #suite# schedule:
+  #suite#   - cron: "17 2 * * *"
 
 permissions:
   contents: read
@@ -17,7 +21,7 @@ concurrency:
 jobs:
   # The required check. It always runs and has no `if` or `needs`, because GitHub counts a skipped
   # job as passed. Only its steps are skipped, by what scripts/ci-plan.sh prints:
-  # static=skip and tests=skip after a merge whose pull request already passed on the same git tree,
+  # static=skip and tests=skip on the default branch when the same git tree already passed,
   # tests=skip alone when a pull request changes only documentation.
   quality:
     # A repository variable moves the tests to another Linux runner. Jobs with secrets never use it.
@@ -28,7 +32,8 @@ jobs:
       contents: read
       pull-requests: read
     #suite# outputs:
-    #suite#   tests: ${{ steps.plan.outputs.tests }}
+    #suite#   suite: ${{ steps.plan.outputs.static == 'skip' && 'skip' || steps.suite.outputs.decision }}
+    #suite#   suite-record: ${{ steps.suite.outputs.record }}
     #db# services:
     #db#   postgres:
     #db#     # The same major version as production.
@@ -58,8 +63,22 @@ jobs:
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           # Only merged code gets the token.
-          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          GH_TOKEN: ${{ github.event_name != 'pull_request' && github.token || '' }}
         run: bash scripts/ci-plan.sh quality >> "$GITHUB_OUTPUT"
+
+      #suite# # If this step fails, its outputs are empty and the suite runs. After `--gate` come the name
+      #suite# # of the gate job and the files that can't change the suite's result. Every other file is an
+      #suite# # input of the suite. `static` is "skip" only when this whole tree already passed, while `tests`
+      #suite# # is also "skip" for documentation, which this suite may need.
+      #suite# - name: Decide whether the suite has to run
+      #suite#   id: suite
+      #suite#   if: steps.plan.outputs.static != 'skip'
+      #suite#   continue-on-error: true
+      #suite#   env:
+      #suite#     DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      #suite#     # Read-only, to look up earlier runs. Pull requests from forks don't get it.
+      #suite#     GH_TOKEN: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && github.token || '' }}
+      #suite#   run: bash scripts/ci-plan.sh --gate suite '*.md' 'docs/**/*.md' >> "$GITHUB_OUTPUT"
 
       # Dependency scan: red only for vulnerabilities that the pull request adds.
       - name: Check out the base
@@ -126,10 +145,11 @@ jobs:
         if: steps.plan.outputs.tests != 'skip'
         run: exit 1
 
-      # Keep this step last: it records that this tree passed, for ci-plan.sh on the default branch,
-      # which reads only the name. Without the record everything runs there, so a failed upload is fine.
+      # Keep this step last: it records that this tree passed, for later runs of ci-plan.sh on the
+      # default branch, which read only the name. Without the record everything runs there, so a failed
+      # upload is fine.
       - name: Record the tested tree
-        if: github.event_name == 'pull_request' && steps.plan.outputs.tests == 'run'
+        if: steps.plan.outputs.tests == 'run'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -139,12 +159,14 @@ jobs:
           overwrite: true
 
 # A suite with a job of its own, for when "CI cost rules" in CLAUDE.md says so. Remove every
-# leading "#suite# " in this file, rename `suite` in both jobs, and make the gate `suite` a required check, never
-# `suite-tests`. For macOS use `runs-on: ${{ vars.MACOS_TEST_RUNNER || 'macos-latest' }}`.
+# leading "#suite# " in this file and rename `suite` to the suite's name everywhere in those lines.
+# For another suite, copy the decision step, the outputs and the two jobs. Make the gate `suite` a
+# required check, never `suite-tests`.
+# For macOS use `runs-on: ${{ vars.MACOS_TEST_RUNNER || 'macos-latest' }}`.
 #suite#
 #suite#   suite-tests:
 #suite#     needs: quality
-#suite#     if: needs.quality.outputs.tests != 'skip'
+#suite#     if: needs.quality.outputs.suite != 'skip'
 #suite#     runs-on: ${{ vars.TEST_RUNNER || 'ubuntu-latest' }}
 #suite#     timeout-minutes: 30
 #suite#     steps:
@@ -165,10 +187,21 @@ jobs:
 #suite#       - name: The suite passed or was not needed
 #suite#         env:
 #suite#           QUALITY: ${{ needs.quality.result }}
-#suite#           TESTS: ${{ needs.quality.outputs.tests }}
+#suite#           SUITE: ${{ needs.quality.outputs.suite }}
 #suite#           RESULT: ${{ needs.suite-tests.result }}
 #suite#         run: |
-#suite#           if [[ $RESULT == success ]]; then exit 0; fi
-#suite#           if [[ $RESULT == skipped && $QUALITY == success && $TESTS == skip ]]; then exit 0; fi
-#suite#           echo "::error::suite-tests: $RESULT, quality: $QUALITY, tests: ${TESTS:-not decided}"
+#suite#           if [[ $RESULT == success ]]; then echo passed > passed.txt; exit 0; fi
+#suite#           if [[ $RESULT == skipped && $QUALITY == success && $SUITE == skip ]]; then exit 0; fi
+#suite#           echo "::error::suite-tests: $RESULT, quality: $QUALITY, decision: ${SUITE:-none}"
 #suite#           exit 1
+#suite#       # Records that the suite passed on these inputs. ci-plan.sh reads only the name. Without the
+#suite#       # record the suite runs again, so a failed upload is fine.
+#suite#       - name: Record the passed inputs
+#suite#         if: needs.suite-tests.result == 'success' && needs.quality.outputs.suite-record != ''
+#suite#         continue-on-error: true
+#suite#         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+#suite#         with:
+#suite#           name: ${{ needs.quality.outputs.suite-record }}
+#suite#           path: passed.txt
+#suite#           retention-days: 7
+#suite#           overwrite: true

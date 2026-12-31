@@ -1,10 +1,11 @@
 import { test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeApp, type AppDeps } from "../src/server";
 import { SessionStore } from "../src/store";
 import { EventHub } from "../src/events";
 import { config } from "../src/config";
+import { planHashOf } from "../src/plan-gate";
 import type { Session, PlanGate } from "../src/types";
 
 let tmpRoot: string;
@@ -146,6 +147,73 @@ test("POST /api/sessions/:id/go → 409 {code} when the effort switch withheld G
   expect(res.status).toBe(409);
   expect((await res.json()).code).toBe("unconfirmed");
   expect(seen).toEqual([{ skipEffortSwitch: true }]);
+});
+
+// #4785: `planHash` binds Go to the plan the operator read.
+function goHarness(livePlan: string | null) {
+  let released = 0;
+  const { app, store } = harness({ service: { releasePlanGate: () => !!++released } as any });
+  const { id } = store.create({
+    name: "x",
+    prompt: "p",
+    repoPath: repoDir,
+    baseBranch: "main",
+    branch: "b",
+    worktreePath: repoDir,
+    isolated: true,
+    herdrSession: "h",
+    herdrAgentId: "a",
+  } as any);
+  store.putPlanGate({
+    sessionId: id,
+    planHash: planHashOf("approved"),
+    decision: "approved",
+    summary: "",
+    body: "",
+    findings: [],
+    round: 0,
+    cap: 3,
+    approved: true,
+    plan: "approved",
+    updatedAt: 1,
+  });
+  if (livePlan !== null) writeFileSync(join(repoDir, ".shepherd-plan.md"), livePlan);
+  const go = async (planHash?: unknown) => {
+    const res = await app.fetch(
+      new Request(`http://x/api/sessions/${id}/go`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ planHash }),
+      }),
+    );
+    return { status: res.status, code: (await res.json()).code, released };
+  };
+  return go;
+}
+const STARTED = { status: 200, code: undefined, released: 1 };
+const CHANGED = { status: 409, code: "plan_changed", released: 0 };
+
+test("POST /api/sessions/:id/go releases the plan the operator read", async () => {
+  expect(await goHarness("approved\n")(planHashOf("approved"))).toEqual(STARTED);
+  // Edited after the approval: the edit can be released once it was read.
+  expect(await goHarness("edited")(planHashOf("edited"))).toEqual(STARTED);
+});
+
+test("POST /api/sessions/:id/go → 409 plan_changed for any other plan", async () => {
+  expect(await goHarness("edited")(planHashOf("approved"))).toEqual(CHANGED);
+  expect(await goHarness("approved")("stale")).toEqual(CHANGED);
+  expect(await goHarness("approved")(null)).toEqual(CHANGED);
+  expect(await goHarness("approved")(7)).toEqual(CHANGED);
+});
+
+test("POST /api/sessions/:id/go without a planHash checks nothing", async () => {
+  expect(await goHarness("edited")()).toEqual(STARTED);
+});
+
+test("POST /api/sessions/:id/go falls back to the gate's hash without a plan file", async () => {
+  expect(await goHarness(null)(planHashOf("approved"))).toEqual(STARTED);
+  rmSync(join(repoDir, ".shepherd-plan.md"), { force: true });
+  expect(await goHarness(null)("stale")).toEqual(CHANGED);
 });
 
 // ── POST /api/sessions/:id/review-plan ──────────────────────────────────────

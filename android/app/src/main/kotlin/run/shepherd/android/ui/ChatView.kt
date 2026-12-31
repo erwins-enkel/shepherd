@@ -32,6 +32,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -124,9 +125,11 @@ private fun Conversation(state: ChatState, log: ChatLog?, onOpen: (String) -> Un
     val newest = lines.firstOrNull()
     var shown by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(newest?.key) {
-        // The list holds on to what it shows, so a new line would stay out of sight below it.
+        // The list holds on to what it shows, so a new line stays out of sight below it. It does so when it
+        // is laid out; scrolling before that has no effect.
+        withFrameNanos {}
         val bottom = list.layoutInfo.visibleItemsInfo.firstOrNull()?.key
-        if (shown != null && (bottom == shown || newest is Line.Waiting)) list.animateScrollToItem(0)
+        if (shown != null && (bottom == shown || newest is Line.Waiting)) list.scrollToItem(0)
         shown = newest?.key
     }
     val description = stringResource(R.string.session_chat_log)

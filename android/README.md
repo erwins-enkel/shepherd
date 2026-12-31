@@ -3,7 +3,8 @@
 A native app for running Shepherd from an Android phone, modelled on the iPhone app
 (`native/Apps/ShepherdIOS`). It is chat only: it has no terminal and never opens a `/pty`
 connection. Today it signs in to a server by QR code or password, stays signed in, and shows its
-sessions live, grouped and marked as on the iPhone. What else exists is in the [parity table](#parity-with-the-iphone-app).
+sessions live, grouped and marked as on the iPhone. A session opens with its chat, activity and info,
+and takes replies. What else exists is in the [parity table](#parity-with-the-iphone-app).
 
 ## Requirements
 
@@ -15,12 +16,12 @@ Bun is not needed to build the app.
 
 ## Layout
 
-| Path           | Contents                                                                                                                                |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `ui/` the screens |
-| `client/`      | The generated API client, its JSON settings and helpers the contract can't express                                                      |
-| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                                                                          |
-| `parity/`      | What the iPhone app does and how far Android is, one file per area                                                                      |
+| Path           | Contents                                                                                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `ui/` the screens |
+| `client/`      | The generated API client, its JSON settings and helpers the contract can't express                                                                                                         |
+| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                                                                                                                             |
+| `parity/`      | What the iPhone app does and how far Android is, one file per area                                                                                                                         |
 
 ## Build and test
 
@@ -79,6 +80,18 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
   marked as out of date.
 - **`herd/` is ported from Swift** (`native/Sources/ShepherdAppCore`), test cases included. Change a rule
   on both sides.
+
+## The chat
+
+- **Polling:** `SessionChat.poll` reads every 2 seconds while the agent works, otherwise every 8, and
+  only while the Chat tab is on the screen.
+- **A reply is sent once.** It has an HTTP client of its own (`forReplies`) that never repeats a
+  request and waits 120 seconds, because the server may have to resume the session first.
+- **`SendProblem`** separates "not sent" from "may have arrived". Every failure keeps the draft. A
+  message that shows up in the transcript after all takes its notice and draft away.
+- **Drafts and waiting messages** are stored per server and session (`SavedChats`). Only signing out
+  or replacing the server deletes them.
+- **`ChatTimeline` is ported from Swift**, test cases included. Change a rule on both sides.
 
 ## The client
 

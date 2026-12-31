@@ -264,7 +264,8 @@ residuals it deliberately does not close are listed on the
 
 The network wall Shepherd puts around an agent on the **Autonomous** sandbox
 profile. The agent runs in its own network namespace (slirp4netns), names resolve
-only for allowed hosts (dnsmasq), and every other outbound connection is rejected
+only for allowed hosts (dnsmasq), a proxy checks the TLS server name of every
+connection on port 443 without decrypting it, and every other outbound connection is rejected
 (nftables). See [Security](/reference/security/).
 
 ### Shared browser

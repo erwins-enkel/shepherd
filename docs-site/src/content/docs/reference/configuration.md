@@ -844,8 +844,18 @@ uses the same Allow tiers. Hosts already allowed, or already under Blocked hosts
 A lockfile is repo content, so a host it names still goes through the normal or risky confirm
 unless it is a trusted registry.
 
+**HTTPS only on port 443.** Under `autonomous`, a per-session proxy checks the TLS server name of
+every port-443 connection against the allowlist, without decrypting it. Non-TLS traffic on 443 (SSH
+over 443, for example) and Encrypted Client Hello are refused even for an allowed host. Chromium
+always sends that extension, so Playwright's default headless shell can't open external HTTPS sites
+there; localhost works. Full Chromium can, with `channel: "chromium"` and
+`args: ["--ssl-version-max=tls1.2"]`. Entries with another port (`host:22`) don't go through the
+proxy.
+
 **Backend requirements:** `bwrap` installed + unprivileged user namespaces enabled.
 Shepherd self-tests at startup by running `node` and `git` through the real membrane.
+The `autonomous` egress firewall also needs `slirp4netns`, `nft`, `dnsmasq` and Bun 1.4.0 or newer;
+on an older Bun its self-test fails and unattended Autonomous sessions are refused.
 
 A **second, separate** check asks whether the agent binary itself starts inside that
 membrane — a launcher that dies there (a version manager rewriting its shims against
@@ -884,6 +894,30 @@ A few runtime toggles live in the SQLite `settings` table
 cleanup of merged local `shepherd/*` branches, on by default) and
 `sessionAutoArchiveEnabled` (the persisted override for
 `SHEPHERD_SESSION_AUTO_ARCHIVE` above; a stored `"0"`/`"1"` wins over the env seed).
+
+## Android SDK in the sandbox (per repo)
+
+**Android SDK in the sandbox** (repo settings → Agent, `androidSdkEnabled`, off by default) lets a
+repo's `standard` and `autonomous` task sessions build Android apps and run an emulator. A session
+gets the host's SDK read-only, a JDK, `/dev/kvm`, and its own adb server, emulator storage and
+Gradle home. The host needs:
+
+- a complete SDK (`platforms`, `build-tools`, `platform-tools`, `emulator`, `cmdline-tools/latest`
+  and a system image for the host's CPU) at `ANDROID_HOME`, `ANDROID_SDK_ROOT` or `~/Android/Sdk`;
+- JDK 17 or newer at `JAVA_HOME`, under `/usr/lib/jvm` or from mise;
+- read/write access to `/dev/kvm` for the user Shepherd runs as.
+
+If one is missing, sandboxed sessions of that repo are refused, and Settings → Diagnose names it.
+The switch applies from a session's next start or resume.
+
+Under `autonomous` it also allows the Gradle and Android Maven hosts and
+`release-assets.githubusercontent.com`, where Gradle distributions are downloaded from. Blocked
+lookups of the Google service hosts the emulated Android system contacts by itself are not reported,
+even when your app makes them.
+
+Each session downloads its dependencies into its own Gradle home. To save that, run
+`scripts/seed-gradle-ro-cache.sh` in the Shepherd folder: it fills a shared read-only cache from
+`~/.gradle`. Run it again when dependencies changed much.
 
 ## claude.ai connectors (per repo)
 

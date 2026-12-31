@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Lint `.github/` with a pinned arbitre (#4712): workflows, composite actions, dependabot.yml.
+ * Lint `.github/` with a pinned arbitre (#4712): workflows, composite actions, dependabot.yml. Then
+ * the same for the CI template that bootstrap sessions copy (`agent-skills/ci-template/`), rendered.
  *
  * Every finding of the default profile blocks. Accepted findings live in `.github/arbitre.yaml`
  * under `ignores:`, each with a `reason`.
@@ -13,8 +14,18 @@
  * `arbitre_<version>_checksums.txt`, after `gh attestation verify <archive> -R jdx/arbitre`.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { CI_TEMPLATE_DIR, ciTemplateCommands, withSuite } from "../src/ci-template";
 
 const ARBITRE_VERSION = "3.2.0";
 /** SHA-256 of each release archive, by `<process.platform>-<process.arch>`. */
@@ -97,8 +108,52 @@ async function main(): Promise<number> {
     stdio: "inherit",
   });
   if (r.error) throw r.error;
-  if (r.status === 0) console.log(`✓ workflows: arbitre ${ARBITRE_VERSION} found nothing`);
-  return r.status ?? 1;
+  if (r.status !== 0) return r.status ?? 1;
+  const template = lintCiTemplate(bin);
+  if (template !== 0) return template;
+  console.log(`✓ workflows: arbitre ${ARBITRE_VERSION} found nothing`);
+  return 0;
+}
+
+/** The template can't pin a digest: the project picks the Postgres major. */
+const TEMPLATE_DB_CONFIG = `ignores:
+  - rule: unpinned-images
+    file: .github/workflows/ci.yml
+    reason: The image is a placeholder for the major version the project picks.
+`;
+
+/** Renders every variant of the CI template into a temp repo and lints it like `.github/`. */
+function lintCiTemplate(bin: string): number {
+  const dir = mkdtempSync(join(tmpdir(), "ci-template-lint-"));
+  const run = (cmd: string, args: string[], cwd: string): number => {
+    const r = spawnSync(cmd, args, { cwd, stdio: "inherit" });
+    if (r.error) throw r.error;
+    return r.status ?? 1;
+  };
+  try {
+    for (const db of [false, true]) {
+      for (const suite of [false, true]) {
+        const cwd = join(dir, `${db ? "db" : "no-db"}${suite ? "-suite" : ""}`);
+        mkdirSync(join(cwd, ".git"), { recursive: true });
+        if (run("sh", ["-ec", ciTemplateCommands({ db }).join("\n")], cwd) !== 0) return 1;
+        const ci = join(cwd, ".github/workflows/ci.yml");
+        if (suite) writeFileSync(ci, withSuite(readFileSync(ci, "utf8")));
+        if (db) writeFileSync(join(cwd, ".github/arbitre.yaml"), TEMPLATE_DB_CONFIG);
+        const status = run(bin, ["--strict-exit", "--no-online"], cwd);
+        if (status !== 0) {
+          console.error(
+            `✗ CI template (${db ? "database" : "no database"}${suite ? ", suite" : ""})`,
+          );
+          return status;
+        }
+      }
+    }
+    return Bun.which("shellcheck")
+      ? run("shellcheck", [join(CI_TEMPLATE_DIR, "ci-plan.sh")], dir)
+      : 0;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 if (import.meta.main) {

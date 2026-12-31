@@ -152,7 +152,10 @@ as per-repo automation:
   A repo with no manifest yet gets a greenfield bootstrap checklist instead; its must-haves are the
   exit gate of project-bootstrap mode. A **Bootstrap** task (New Task → Bootstrap) builds that
   scaffold: one attended session pins the House Stack versions resolved from the registries, asks
-  the scaffold-shaping decisions, and lands framework, guardrails and CI as one PR to `main`. Once
+  the scaffold-shaping decisions, and lands framework, guardrails and CI as one PR to `main`. The CI comes
+  from a tested template (`agent-skills/ci-template/`): one always-running `quality` job that skips the
+  tests of documentation-only PRs, and skips everything on `main` when the merged PR already passed on
+  the same git tree. The project's CLAUDE.md gets the rules for when a suite earns its own job. Once
   that PR merges, the next Bootstrap task runs P3: it sweeps the PRD against `docs/design`, asks the
   open product decisions as one numbered list and lands them, with the M0 candidates for the
   backlog, as one docs-only PR. Each merged bootstrap PR moves the repo's phase on, and approving

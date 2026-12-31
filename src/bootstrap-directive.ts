@@ -10,6 +10,7 @@
  * other spawn directives).
  */
 import type { AgentProvider } from "./types";
+import { ciTemplateCommands } from "./ci-template";
 import { renderHouseStackRules, type ResolvedHouseStack } from "./house-stack";
 import {
   POSTGRES_APP_CONTRACT,
@@ -19,7 +20,6 @@ import {
 import {
   bootstrapGuardrailChecklist,
   GUARDRAIL_BLIND_SPOTS,
-  PR_SUPERSEDE_CONCURRENCY,
   PYTHON_PRE_PUSH_STEPS,
   PYTHON_VERIFY_STEPS,
   type PackageManager,
@@ -127,11 +127,29 @@ function databaseSection(postgres: PostgresAvailability): string {
       "VERBATIM into the project's CLAUDE.md under `## Database`:",
     indent(POSTGRES_APP_CONTRACT),
     "The scaffold carries the migration command and a first migration, `.env.example` with " +
-      "`DATABASE_URL`, `.env` in `.gitignore`, `DATABASE_URL` in the env schema, and the CI `db` " +
-      "job exporting its service container's URL as `DATABASE_URL`.",
+      "`DATABASE_URL`, `.env` in `.gitignore` and `DATABASE_URL` in the env schema. The CI " +
+      "template's `#db#` lines export the service container's URL as `DATABASE_URL`.",
     postgresStatusLine(postgres) +
       (postgres.tool ? " Run the migrations against it once to prove the seam." : ""),
   ].join("\n");
+}
+
+/** The P2 CI item: copy the tested template (src/ci-template.ts), then fill in the stack's steps. */
+function ciSection(branch: string | undefined): string[] {
+  return [
+    "- CI from Shepherd's tested template. Copy it with exactly these commands in the repository " +
+      "root, after CLAUDE.md exists, and never rewrite a file from memory. If a file is missing, " +
+      "stop and tell the operator. With a database:",
+    indent(ciTemplateCommands({ db: true, branch }).join("\n")),
+    "  Without a database, the same, but with this `sed` line:",
+    indent(ciTemplateCommands({ db: false, branch }).find((c) => c.startsWith("sed "))!),
+    "  Then, in `.github/workflows/ci.yml`: replace every step named TODO with the stack's real " +
+      "steps (keep each `if`), set the Postgres major from P1, and leave the rest as it is. Tests " +
+      "and database checks are steps of the one `quality` job; do not add a job unless the copied " +
+      "`## CI cost rules` ask for it. Leave `scripts/ci-plan.sh` unchanged.",
+    "  The actions in both workflow files are pinned by commit. Query each one's latest release " +
+      "(`gh api repos/<owner>/<repo>/releases/latest`) and update the pin and its version comment.",
+  ];
 }
 
 const NO_STACK =
@@ -143,6 +161,8 @@ export function bootstrapDirective(args: {
   stack: ResolvedHouseStack | null;
   agentProvider: AgentProvider;
   postgres?: PostgresAvailability;
+  /** The branch the PR goes to; `main` when absent. */
+  baseBranch?: string;
 }): string {
   if (!args.stack) return `You are running as an attended BOOTSTRAP task.\n${NO_STACK}`;
   const ask =
@@ -190,10 +210,7 @@ export function bootstrapDirective(args: {
       "and ONE default Open Graph/Twitter card (og:title, og:description, og:image). og:image must " +
       "be an absolute URL, so add a public-origin variable (e.g. `PUBLIC_ORIGIN`) to the env schema.",
     "- i18n catalog per P1 plus a drift gate (catalog key parity) in CI and the pre-push hook.",
-    "- A CI workflow with a `quality` job (lint, typecheck, test, dead-code audit) and, when there " +
-      "is a database, a `db` job on the P1 service container. Put this block at the workflow's top " +
-      "level, so a new push cancels the PR's older run and runs on `main` are never cancelled:",
-    indent(PR_SUPERSEDE_CONCURRENCY.join("\n")),
+    ...ciSection(args.baseBranch),
     "- A pre-push hook with the static checks only (lint, typecheck, consistency gates). Test, " +
       "database and end-to-end suites run in CI, never in the hook: every push would repeat them.",
     "- actionlint on `.github/workflows/` in the `quality` job AND the pre-push hook, on its " +

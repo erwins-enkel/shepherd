@@ -4,7 +4,7 @@ import { test, expect } from "bun:test";
 import { SessionStore } from "../src/store";
 import { SessionService, composeSystemPrompt } from "../src/service";
 import { bootstrapDirective, bootstrapP3Directive } from "../src/bootstrap-directive";
-import { cancelsOlderPrRun } from "../src/readiness-supersede";
+import { ciTemplateCommands } from "../src/ci-template";
 import { HouseStackUnresolvedError, type HouseStackResolution } from "../src/house-stack";
 import { POSTGRES_APP_CONTRACT } from "../src/postgres-contract";
 
@@ -278,21 +278,44 @@ test("bootstrapDirective: workflows are actionlinted and CI must really run (#34
   expect(text).toContain("`self_status` shows no checks for your pushed head");
 });
 
-test("bootstrapDirective: the CI workflow's concurrency block passes pr_supersede (#4742)", () => {
-  const lines = bootstrapDirective({
-    stack: RESOLVED as Extract<HouseStackResolution, { ok: true }>,
-    agentProvider: "claude",
-  }).split("\n");
-  const at = lines.findIndex((l) => l.trim() === "concurrency:");
-  const block = lines.slice(at, at + 3).map((l) => l.slice(4));
-  // Outside PRs the group is per commit and nothing is cancelled, so runs on main finish.
-  expect(block).toEqual([
-    "concurrency:",
-    "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}",
-    "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
-  ]);
-  const job = "jobs:\n  t:\n    steps:\n      - uses: actions/checkout@v7\n";
-  expect(cancelsOlderPrRun(`on: [push, pull_request]\n${block.join("\n")}\n${job}`)).toBe(true);
+test("bootstrapDirective: CI is copied from the template, for every stack, never written", () => {
+  const RESOLVED_STACK = RESOLVED as Extract<HouseStackResolution, { ok: true }>;
+  const text = bootstrapDirective({
+    stack: {
+      ...RESOLVED_STACK,
+      swift: [{ name: "apple/swift-nio", version: "2.70.1" }],
+      swiftToolchain: "6.4.2",
+      pypi: [{ name: "pytest", version: "9.0.2" }],
+      pythonToolchain: "3.14.2",
+    },
+    agentProvider: "codex",
+  });
+  // The printed commands are the ones test/ci-template.test.ts runs.
+  const block = ciTemplateCommands({ db: true })
+    .map((c) => `    ${c}`)
+    .join("\n");
+  expect(text.split(block)).toHaveLength(2);
+  expect(text).toContain(
+    `    ${ciTemplateCommands({ db: false }).find((c) => c.startsWith("sed "))}`,
+  );
+  // No checklist entry asks for a second, hand-written version of a copied file.
+  expect(text).not.toContain("Create `.github/workflows/");
+  expect(text).not.toContain("osv-scanner-reusable");
+  const fills = text.match(/is the copied template\. Fill its static steps.*/g) ?? [];
+  expect(fills).toHaveLength(4);
+  for (const command of ["type check", "`cargo test`", "`swift test`", "`uv run pytest`"])
+    expect(fills.some((f) => f.includes(command))).toBe(true);
+});
+
+test("bootstrapDirective: the template follows the session's base branch", () => {
+  const at = (baseBranch?: string) =>
+    bootstrapDirective({
+      stack: RESOLVED as Extract<HouseStackResolution, { ok: true }>,
+      agentProvider: "claude",
+      baseBranch,
+    });
+  expect(at("trunk")).toContain(ciTemplateCommands({ db: true, branch: "trunk" })[4]!);
+  expect(at("main")).toBe(at());
 });
 
 test("bootstrapDirective: web-UI scaffolds ship head metadata, not as a must-have", () => {

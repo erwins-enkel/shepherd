@@ -2086,19 +2086,57 @@ function adoptLine<Ctx extends FileScan>(
 /** A scan of a repo that has nothing yet — what a bootstrap (#3109) scaffolds into. */
 const emptyScan = { has: () => false, glob: () => [] };
 
+/** What fills the copied `ci.yml` (src/ci-template.ts), per ecosystem. */
+const BOOTSTRAP_CI_STEPS: Record<Ecosystem, string> = {
+  "js-ts":
+    "static steps: lint, format check, type check and dead-code audit; test steps: tests and build.",
+  rust: "static steps: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`; test steps: `cargo test`.",
+  swift:
+    "static steps: `swift format lint --strict -r Sources Tests`; test steps: `swift build`, `swift test`. " +
+    "When the package targets Apple platforms, everything that needs macOS goes into the `#suite#` job on a macOS runner instead, because a macOS minute costs a multiple of a Linux one.",
+  python: `static steps (astral-sh/setup-uv first): ${PYTHON_PRE_PUSH_STEPS.map((c) => `\`${c}\``).join(", ")}; test steps: ${PYTHON_VERIFY_STEPS.filter(
+    (c) => !(PYTHON_PRE_PUSH_STEPS as readonly string[]).includes(c),
+  )
+    .map((c) => `\`${c}\``)
+    .join(", ")}.`,
+};
+
+/** `profile` with the CI entries of a project that copied Shepherd's CI template. */
+function forBootstrap<Ctx extends FileScan>(
+  profile: EcosystemProfile<Ctx>,
+  ecosystem: Ecosystem,
+): EcosystemProfile<Ctx> {
+  const notes: Partial<Record<ProfileGuardrailId, string[]>> = {
+    ci: [
+      `\`.github/workflows/ci.yml\` is the copied template. Fill its ${BOOTSTRAP_CI_STEPS[ecosystem]}`,
+    ],
+    dependency_vuln_scan: [
+      "Already in the copied `ci.yml` (pull requests) and `vuln-scan.yml` (weekly). Add no other scan workflow.",
+    ],
+  };
+  return {
+    ...profile,
+    prescriptionNote: (ctx, id) => notes[id] ?? profile.prescriptionNote(ctx, id),
+    installSteps: (ctx, id) => (notes[id] ? [] : profile.installSteps(ctx, id)),
+  };
+}
+
 /**
  * The complete guardrail adopt-list for a NEW project of `ecosystem` (#3109): every guardrail of
- * the profile, in leverage order, rendered exactly as {@link generatePrescription} prescribes a
- * missing one — so the bootstrap directive and the Readiness artifact share one set of install steps.
+ * the profile, in leverage order, rendered as {@link generatePrescription} prescribes a missing one,
+ * so both share one set of install steps. Only the CI entries differ ({@link forBootstrap}): a new
+ * project copies its workflows from Shepherd's CI template instead of writing them.
  */
 export function bootstrapGuardrailChecklist(ecosystem: Ecosystem, pm: PackageManager): string {
   if (ecosystem === "python") {
     const ctx: PythonScan = { ...emptyScan, corpus: () => false, toolTable: () => false };
-    return PYTHON_GUARDRAILS.map((g) => adoptLine(pythonProfile, ctx, g.id)).join("\n");
+    const profile = forBootstrap(pythonProfile, "python");
+    return PYTHON_GUARDRAILS.map((g) => adoptLine(profile, ctx, g.id)).join("\n");
   }
   if (ecosystem === "swift") {
     const ctx: SwiftScan = { ...emptyScan, corpus: () => false, swiftlintConfig: "" };
-    return SWIFT_GUARDRAILS.map((g) => adoptLine(swiftProfile, ctx, g.id)).join("\n");
+    const profile = forBootstrap(swiftProfile, "swift");
+    return SWIFT_GUARDRAILS.map((g) => adoptLine(profile, ctx, g.id)).join("\n");
   }
   if (ecosystem === "rust") {
     const ctx: RustScan = {
@@ -2107,7 +2145,8 @@ export function bootstrapGuardrailChecklist(ecosystem: Ecosystem, pm: PackageMan
       devDeps: new Set(),
       lintsTable: false,
     };
-    return RUST_GUARDRAILS.map((g) => adoptLine(rustProfile, ctx, g.id)).join("\n");
+    const profile = forBootstrap(rustProfile, "rust");
+    return RUST_GUARDRAILS.map((g) => adoptLine(profile, ctx, g.id)).join("\n");
   }
   const ctx: RepoScan = {
     ...emptyScan,
@@ -2119,7 +2158,8 @@ export function bootstrapGuardrailChecklist(ecosystem: Ecosystem, pm: PackageMan
     tsconfigs: [],
     commandText: "",
   };
-  return GUARDRAILS.map((g) => adoptLine(jsProfile, ctx, g.id)).join("\n");
+  const profile = forBootstrap(jsProfile, "js-ts");
+  return GUARDRAILS.map((g) => adoptLine(profile, ctx, g.id)).join("\n");
 }
 
 /**

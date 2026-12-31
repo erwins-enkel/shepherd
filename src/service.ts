@@ -5713,7 +5713,7 @@ export class SessionService {
       | "bootstrapStack"
       | "bootstrapPhase"
       | "scheduleId"
-    > & { mergeTrainPrs?: number[] | null },
+    > & { mergeTrainPrs?: number[] | null; baseBranch?: string },
     ctx: {
       handoffDelivery?: boolean;
       sessionId: string;
@@ -5787,6 +5787,7 @@ export class SessionService {
             stack: input.bootstrapStack ?? this.deps.store.getBootstrapStack(sessionId),
             agentProvider: ctx.agentProvider,
             postgres,
+            baseBranch: input.baseBranch,
           });
     return composeSystemPromptBlocks(autopilotActive, {
       providerHandoffBootstrap:

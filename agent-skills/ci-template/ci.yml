@@ -1,0 +1,174 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push cancels the pull request's older run. Runs on the default branch are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# See "CI cost rules" in CLAUDE.md before you add a job.
+jobs:
+  # The required check. It always runs and has no `if` or `needs`, because GitHub counts a skipped
+  # job as passed. Only its steps are skipped, by what scripts/ci-plan.sh prints:
+  # static=skip and tests=skip after a merge whose pull request already passed on the same git tree,
+  # tests=skip alone when a pull request changes only documentation.
+  quality:
+    # A repository variable moves the tests to another Linux runner. Jobs with secrets never use it.
+    runs-on: ${{ vars.TEST_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    #suite# outputs:
+    #suite#   tests: ${{ steps.plan.outputs.tests }}
+    #db# services:
+    #db#   postgres:
+    #db#     # The same major version as production.
+    #db#     image: postgres:REPLACE_WITH_PRODUCTION_MAJOR
+    #db#     env:
+    #db#       POSTGRES_PASSWORD: postgres
+    #db#     ports:
+    #db#       - 5432:5432
+    #db#     options: >-
+    #db#       --health-cmd pg_isready
+    #db#       --health-interval 2s
+    #db#       --health-timeout 5s
+    #db#       --health-retries 30
+    #db# env:
+    #db#   DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge commit and its parents.
+          fetch-depth: 2
+          persist-credentials: false
+
+      # If this step fails, its outputs are empty and everything below runs.
+      - name: Decide what has to run
+        id: plan
+        continue-on-error: true
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          # Only merged code gets the token.
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+        run: bash scripts/ci-plan.sh quality >> "$GITHUB_OUTPUT"
+
+      # Dependency scan: red only for vulnerabilities that the pull request adds.
+      - name: Check out the base
+        if: github.event_name == 'pull_request' && steps.plan.outputs.tests != 'skip'
+        run: git checkout --quiet --detach 'HEAD^1'
+      - name: Scan the base
+        if: github.event_name == 'pull_request' && steps.plan.outputs.tests != 'skip'
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |-
+            --format=json
+            --output=/github/runner_temp/osv-old.json
+            --allow-no-lockfiles
+            --recursive
+            ./
+      - name: Check out the pull request again
+        if: github.event_name == 'pull_request' && steps.plan.outputs.tests != 'skip'
+        run: git checkout --quiet --detach "$GITHUB_SHA"
+      - name: Scan the pull request
+        if: github.event_name == 'pull_request' && steps.plan.outputs.tests != 'skip'
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |-
+            --format=json
+            --output=/github/runner_temp/osv-new.json
+            --allow-no-lockfiles
+            --recursive
+            ./
+      # The scanner also fails when it finds something. Without this step the report would read the
+      # missing result of a broken scan as "nothing found".
+      - name: Both scans finished
+        if: github.event_name == 'pull_request' && steps.plan.outputs.tests != 'skip'
+        run: |
+          for result in osv-old.json osv-new.json; do
+            if [[ ! -s "$RUNNER_TEMP/$result" ]]; then
+              echo "::error::The dependency scan wrote no $result. Re-run the job if the scan service was down."
+              exit 1
+            fi
+          done
+      - name: No new vulnerable dependency
+        if: github.event_name == 'pull_request' && steps.plan.outputs.tests != 'skip'
+        uses: google/osv-scanner-action/osv-reporter-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        with:
+          scan-args: |-
+            --output=/github/runner_temp/osv.sarif
+            --old=/github/runner_temp/osv-old.json
+            --new=/github/runner_temp/osv-new.json
+            --gh-annotations=true
+            --fail-on-vuln=true
+
+      # Replace every step named TODO. Split it into as many steps as you need, each with the same `if`.
+      - name: "TODO: set up the toolchain and install the dependencies"
+        if: steps.plan.outputs.static != 'skip'
+        run: exit 1
+      - name: "TODO: static checks (lint, types, dead code, actionlint, consistency)"
+        if: steps.plan.outputs.static != 'skip'
+        run: exit 1
+      #db# - name: "TODO: migrate the empty database"
+      #db#   if: steps.plan.outputs.tests != 'skip'
+      #db#   run: exit 1
+      - name: "TODO: tests and build"
+        if: steps.plan.outputs.tests != 'skip'
+        run: exit 1
+
+      # Keep this step last: it records that this tree passed, for ci-plan.sh on the default branch,
+      # which reads only the name. Without the record everything runs there, so a failed upload is fine.
+      - name: Record the tested tree
+        if: github.event_name == 'pull_request' && steps.plan.outputs.tests == 'run'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tested-tree-${{ steps.plan.outputs.tree }}
+          path: scripts/ci-plan.sh
+          retention-days: 7
+          overwrite: true
+
+# A suite with a job of its own, for when "CI cost rules" in CLAUDE.md says so. Remove every
+# leading "#suite# " in this file, rename `suite` in both jobs, and make the gate `suite` a required check, never
+# `suite-tests`. For macOS use `runs-on: ${{ vars.MACOS_TEST_RUNNER || 'macos-latest' }}`.
+#suite#
+#suite#   suite-tests:
+#suite#     needs: quality
+#suite#     if: needs.quality.outputs.tests != 'skip'
+#suite#     runs-on: ${{ vars.TEST_RUNNER || 'ubuntu-latest' }}
+#suite#     timeout-minutes: 30
+#suite#     steps:
+#suite#       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+#suite#         with:
+#suite#           persist-credentials: false
+#suite#       - name: "TODO: set up the toolchain and run the suite"
+#suite#         run: exit 1
+#suite#
+#suite#   # Always runs. Accepts a skipped suite only when `quality` succeeded and said so.
+#suite#   suite:
+#suite#     needs: [quality, suite-tests]
+#suite#     if: always()
+#suite#     runs-on: ubuntu-latest
+#suite#     timeout-minutes: 5
+#suite#     permissions: {}
+#suite#     steps:
+#suite#       - name: The suite passed or was not needed
+#suite#         env:
+#suite#           QUALITY: ${{ needs.quality.result }}
+#suite#           TESTS: ${{ needs.quality.outputs.tests }}
+#suite#           RESULT: ${{ needs.suite-tests.result }}
+#suite#         run: |
+#suite#           if [[ $RESULT == success ]]; then exit 0; fi
+#suite#           if [[ $RESULT == skipped && $QUALITY == success && $TESTS == skip ]]; then exit 0; fi
+#suite#           echo "::error::suite-tests: $RESULT, quality: $QUALITY, tests: ${TESTS:-not decided}"
+#suite#           exit 1

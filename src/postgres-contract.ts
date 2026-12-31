@@ -27,8 +27,8 @@ export const POSTGRES_APP_CONTRACT = [
   "- The app reads its Postgres connection from `DATABASE_URL` (libpq's `PGHOST`, `PGPORT`, " +
     "`PGUSER`, `PGPASSWORD`, `PGDATABASE` work too). Never hardcode a host, port or credential.",
   "- No Docker Compose file or container for Postgres. In an agent session Shepherd injects " +
-    "`DATABASE_URL` (or it comes from Shepherd's `postgres_request` tool); in CI it comes from the " +
-    "`db` job's service container, and in production from the deployment's environment.",
+    "`DATABASE_URL` (or it comes from Shepherd's `postgres_request` tool); in CI it comes from " +
+    "the workflow's Postgres service container, and in production from the deployment's environment.",
   "- Schema and seed data come only from migrations, run by ONE command (listed in the verify " +
     "commands) against `DATABASE_URL`. It brings an empty database to the current schema and is " +
     "safe to re-run.",
@@ -48,7 +48,7 @@ const NO_TOOL_NOTICE =
   "This repo uses Shepherd's on-demand Postgres, but this session has no `postgres_request` " +
   "tool. Never substitute PGlite, SQLite, an embedded or WASM Postgres, or a Postgres or Docker " +
   "container of your own. Use `DATABASE_URL` only when it is already set; otherwise leave the " +
-  "database-backed checks (migrations, DB tests, e2e) to CI's `db` job and say so in your report.";
+  "database-backed checks (migrations, DB tests, e2e) to CI and say so in your report.";
 
 /** #4264: app roles created by migrations are shared per repo; adoption lags a minute. #4270: a
  *  LOGIN role, or one that owns a database, stays this session's alone; and a session may create
@@ -77,10 +77,10 @@ function injectedNotice(tool: boolean): string {
       "while idle), call `postgres_request` (shepherd MCP server), then retry."
     : "If a connection is refused, retry after a short wait (the database may still be " +
       "starting); if it stays refused, leave the database-backed checks (migrations, DB tests, " +
-      "e2e) to CI's `db` job and say so in your report: the next resume restarts the server.";
+      "e2e) to CI and say so in your report: the next resume restarts the server.";
   const unset = tool
     ? "If `DATABASE_URL` is not set after all, get the connection from `postgres_request` instead."
-    : "If `DATABASE_URL` is not set after all, leave the database-backed checks to CI's `db` job " +
+    : "If `DATABASE_URL` is not set after all, leave the database-backed checks to CI " +
       "and say so in your report.";
   return (
     "This repo uses Shepherd's on-demand Postgres, and Shepherd already set this session's " +
@@ -159,7 +159,7 @@ export function postgresStatusLine(a: PostgresAvailability): string {
       "Shepherd's Postgres is ON for this repo, but this session has no `postgres_request` tool. " +
       `For a Codex session, ask the operator to tick ${AUTO_SWITCH} under ${REPO_SWITCH} and ` +
       "resume: every spawn then gets its database in the environment. Build against the contract " +
-      "anyway; CI's `db` job proves the migrations."
+      "anyway; CI proves the migrations."
     );
   }
   const off = [a.globalEnabled ? null : MACHINE_SWITCH, a.repoOn ? null : REPO_SWITCH]

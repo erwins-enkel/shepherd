@@ -18,4 +18,7 @@ GitHub bills every job as at least one full minute, and a skipped job counts as 
   put it into its own workflow.
 - Every job has `timeout-minutes` and the fewest permissions. Jobs with secrets or deployments run on
   `ubuntu-latest`, never on `vars.TEST_RUNNER`, and never for pull request code.
+- A run on the default branch that skips everything saves no dependency cache, and pull requests share
+  caches only through the default branch. So the first run of a new pull request may install from
+  scratch, mostly after a lockfile change. This is accepted: do not run the install step on skipped runs.
 - `scripts/ci-plan.sh` is copied from Shepherd. Do not edit it.

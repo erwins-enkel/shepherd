@@ -686,7 +686,7 @@ const POSTGRES_READY_NEXT =
 const POSTGRES_STARTING_NEXT =
   "The Postgres server is still starting (first use may pull the image). Call postgres_request again.";
 const POSTGRES_UNREACHABLE_NEXT =
-  "Postgres is not reachable from this session's sandbox: it was started before Postgres was opened for it, or it cannot reach the host. Ask the operator to resume this session, then call postgres_request again. Until then, never substitute PGlite, SQLite, an embedded Postgres or a Postgres of your own: leave the database-backed checks to CI's db job and say so in your report.";
+  "Postgres is not reachable from this session's sandbox: it was started before Postgres was opened for it, or it cannot reach the host. Ask the operator to resume this session, then call postgres_request again. Until then, never substitute PGlite, SQLite, an embedded Postgres or a Postgres of your own: leave the database-backed checks to CI and say so in your report.";
 
 const POSTGRES_RESET_STARTING_NEXT =
   "The reset is still running (the server may be starting). Call postgres_request (not postgres_reset) to pick up the result.";

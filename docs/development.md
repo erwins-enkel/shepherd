@@ -67,9 +67,10 @@ command. It runs no tests: run the affected test files explicitly.
 
 **Workflow lint.** `bun run check:workflows` runs a pinned
 [arbitre](https://github.com/jdx/arbitre) over the workflows, composite actions and
-`dependabot.yml`. CI's `static` job always runs it; `check.sh` and the hook run it when `.github/`
-changes. Any finding fails, and so does a failed download. Install `shellcheck` to get the
-findings in `run:` scripts locally too; CI requires it.
+`dependabot.yml`, then over the rendered bootstrap CI template (`agent-skills/ci-template/`). CI's
+`static` job always runs it; `check.sh` and the hook run it when `.github/`, the template or its
+renderer `src/ci-template.ts` changes. Any finding fails, and so does a failed download. Install
+`shellcheck` to get the findings in `run:` scripts locally too; CI requires it.
 
 - **Accept a finding** with an entry under `ignores:` in `.github/arbitre.yaml`, with a `reason`.
   Inline ignore comments fail a test, and an entry that no longer matches anything fails the lint.

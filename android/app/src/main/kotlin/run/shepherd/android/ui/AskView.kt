@@ -128,8 +128,9 @@ private fun AskSheet(
         }
     }
 
+/** One question with its answer, for the agent's questions and a plan's. */
 @Composable
-private fun QuestionView(form: QuestionForm, question: QuestionForm.Question) =
+fun QuestionView(form: QuestionForm, question: QuestionForm.Question, enabled: Boolean = true) =
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (question.header.isNotEmpty())
             Text(question.header.uppercase(), color = Palette.Amber, style = MaterialTheme.typography.labelMedium)
@@ -142,7 +143,7 @@ private fun QuestionView(form: QuestionForm, question: QuestionForm.Question) =
         )
         when (question.kind) {
             Kind.Single -> R.string.qform_kind_single
-            Kind.Multi -> R.string.qform_kind_multi
+            Kind.Multi -> if (form.emptyMulti) R.string.qform_kind_multi_optional else R.string.qform_kind_multi
             Kind.Freeform -> R.string.qform_kind_freeform
             Kind.Unknown -> R.string.android_unknown
         }.let { Text(stringResource(it), color = Palette.Muted, style = MaterialTheme.typography.bodySmall) }
@@ -150,16 +151,21 @@ private fun QuestionView(form: QuestionForm, question: QuestionForm.Question) =
         if (single || question.kind == Kind.Multi)
             question.options.forEachIndexed { index, option ->
                 val description = option.description.takeIf { it.isNotEmpty() && it != option.label }
-                Choice(option.label, description, single, form.isChosen(question, index)) { form.choose(question, index) }
+                Choice(option.label, description, single, form.isChosen(question, index), enabled) {
+                    form.choose(question, index)
+                }
             }
         if (question.allowsOther)
-            Choice(stringResource(R.string.qform_other), null, single, form.isOther(question)) { form.chooseOther(question) }
+            Choice(stringResource(R.string.qform_other), null, single, form.isOther(question), enabled) {
+                form.chooseOther(question)
+            }
         if (question.kind == Kind.Freeform || form.isOther(question)) {
             val freeform = question.kind == Kind.Freeform
             OutlinedTextField(
                 form.text(question),
                 { form.write(question, it) },
                 Modifier.fillMaxWidth().semantics { contentDescription = question.prompt },
+                enabled = enabled,
                 placeholder = {
                     Text(
                         stringResource(if (freeform) R.string.qform_freeform_placeholder else R.string.qform_other_placeholder)
@@ -172,10 +178,17 @@ private fun QuestionView(form: QuestionForm, question: QuestionForm.Question) =
     }
 
 @Composable
-private fun Choice(label: String, description: String?, single: Boolean, chosen: Boolean, onChoose: () -> Unit) {
+private fun Choice(
+    label: String,
+    description: String?,
+    single: Boolean,
+    chosen: Boolean,
+    enabled: Boolean,
+    onChoose: () -> Unit,
+) {
     val input =
-        if (single) Modifier.selectable(chosen, role = Role.RadioButton, onClick = onChoose)
-        else Modifier.toggleable(chosen, role = Role.Checkbox, onValueChange = { onChoose() })
+        if (single) Modifier.selectable(chosen, enabled, role = Role.RadioButton, onClick = onChoose)
+        else Modifier.toggleable(chosen, enabled, role = Role.Checkbox, onValueChange = { onChoose() })
     Column(
         Modifier.fillMaxWidth()
             .border(1.dp, if (chosen) Palette.Amber else Palette.Line, MaterialTheme.shapes.small)

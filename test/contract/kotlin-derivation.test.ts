@@ -85,8 +85,12 @@ describe("OpenAPI Generator (Kotlin) derivation", () => {
     const known = { type: "string", enum: ["a"] };
     const union = { anyOf: [{ $ref: "#/components/schemas/K" }, { type: "string" }] };
     expect(await deriveSchema(union, { K: known })).toEqual({
-      allOf: [{ $ref: "#/components/schemas/K" }],
+      type: "string",
+      enum: ["a"],
     });
+    expect(
+      await deriveSchema({ type: "object", properties: { k: union } }, { K: known }),
+    ).toMatchObject({ properties: { k: { allOf: [{ $ref: "#/components/schemas/K" }] } } });
   });
 
   test("literals: string const → enum, anything else → its plain type", async () => {

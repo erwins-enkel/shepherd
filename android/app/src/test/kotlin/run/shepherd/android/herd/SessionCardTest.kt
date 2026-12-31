@@ -55,7 +55,7 @@ class SessionCardTest {
     fun `a plan review is not the critic's`() {
         val waiting = planning.copy(autopilotPaused = true)
         val before = card(waiting)
-        val during = card(waiting, HerdData(planReviewRunning = setOf("s1")))
+        val during = card(waiting, HerdData(planReviewRunning = mapOf("s1" to Reviewer())))
         assertEquals(before.progress, during.progress)
         val ids = during.badges.map { it.id }
         assertTrue("needs-you" in ids && "plan" in ids && "critic" !in ids, "$ids")

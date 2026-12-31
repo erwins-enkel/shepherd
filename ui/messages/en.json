@@ -10782,5 +10782,17 @@
   "android_newtask_no_branches": "No branches",
   "android_prompt_partial": "The start of this prompt may be missing here. The browser shows all of it.",
   "android_prompt_unreachable": "The server can't reach this session's terminal right now. Check in the browser whether your answer arrived.",
-  "android_prompt_update_server": "This server is too old to take the answer from the app. Update Shepherd on the server, or answer in the browser."
+  "android_prompt_update_server": "This server is too old to take the answer from the app. Update Shepherd on the server, or answer in the browser.",
+  "android_plan_changed": "The plan changed since you opened it. Nothing was started. Read the current version before you start it.",
+  "android_plan_current_unreviewed": "This is the current plan. It was changed after the approval and hasn't been reviewed.",
+  "android_plan_current_failed": "The plan was changed after the approval, but its current version couldn't be loaded. You can start it once you have read it.",
+  "android_plan_unconfirmed": "The server didn't confirm this. It may have happened anyway: check the current state before you try again.",
+  "android_plan_answers_recorded": "Answers recorded. The app can't tell whether they reached the planner.",
+  "android_plan_answers_checking": "Checking whether your answers were recorded…",
+  "android_plan_answers_unconfirmed": "The server didn't confirm your answers. Check whether they were recorded before you send them again.",
+  "android_plan_check_again": "Check again",
+  "android_plan_block_broken": "A part of the plan couldn't be shown here. Open the plan in the browser to see all of it.",
+  "android_plan_steer_waiting": "The agent is waiting for an answer in the chat. Answer it first.",
+  "android_queue_load_failed": "The build queue couldn't be loaded.",
+  "android_queue_not_saved": "The change wasn't saved. Try again."
 }

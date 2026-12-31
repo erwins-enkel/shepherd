@@ -10782,5 +10782,17 @@
   "android_newtask_no_branches": "Keine Branches",
   "android_prompt_partial": "Der Anfang dieser Abfrage fehlt hier vielleicht. Der Browser zeigt sie ganz.",
   "android_prompt_unreachable": "Der Server erreicht das Terminal dieser Session gerade nicht. Prüfe im Browser, ob deine Antwort angekommen ist.",
-  "android_prompt_update_server": "Dieser Server ist zu alt, um die Antwort aus der App anzunehmen. Aktualisiere Shepherd auf dem Server oder antworte im Browser."
+  "android_prompt_update_server": "Dieser Server ist zu alt, um die Antwort aus der App anzunehmen. Aktualisiere Shepherd auf dem Server oder antworte im Browser.",
+  "android_plan_changed": "Der Plan hat sich geändert, seit du ihn geöffnet hast. Es wurde nichts gestartet. Lies die aktuelle Fassung, bevor du sie startest.",
+  "android_plan_current_unreviewed": "Das ist der aktuelle Plan. Er wurde nach der Freigabe geändert und nicht erneut geprüft.",
+  "android_plan_current_failed": "Der Plan wurde nach der Freigabe geändert, die aktuelle Fassung konnte aber nicht geladen werden. Du kannst ihn starten, sobald du sie gelesen hast.",
+  "android_plan_unconfirmed": "Der Server hat das nicht bestätigt. Es kann trotzdem passiert sein: Prüfe den aktuellen Stand, bevor du es erneut versuchst.",
+  "android_plan_answers_recorded": "Antworten gespeichert. Die App kann nicht erkennen, ob sie beim Planer angekommen sind.",
+  "android_plan_answers_checking": "Es wird geprüft, ob deine Antworten gespeichert wurden …",
+  "android_plan_answers_unconfirmed": "Der Server hat deine Antworten nicht bestätigt. Prüfe, ob sie gespeichert wurden, bevor du sie erneut sendest.",
+  "android_plan_check_again": "Erneut prüfen",
+  "android_plan_block_broken": "Ein Teil des Plans konnte hier nicht angezeigt werden. Im Browser siehst du den ganzen Plan.",
+  "android_plan_steer_waiting": "Der Agent wartet im Chat auf eine Antwort. Beantworte sie zuerst.",
+  "android_queue_load_failed": "Die Build-Queue konnte nicht geladen werden.",
+  "android_queue_not_saved": "Die Änderung wurde nicht gespeichert. Versuche es erneut."
 }

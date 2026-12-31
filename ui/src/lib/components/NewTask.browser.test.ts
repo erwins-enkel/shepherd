@@ -4500,17 +4500,19 @@ describe("NewTask mobile sources sheet", () => {
     const r = body.getBoundingClientRect();
     const x = r.left + r.width / 2;
     const y = r.bottom - 20;
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x, y }],
-    });
-    for (const dy of [20, 40, 60, 80]) {
-      await session.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{ x, y: y - dy }],
-      });
-    }
-    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    // Queue the whole swipe without awaiting in between: each await is a round trip through
+    // vitest's server, and a stall of ~500ms before the first move makes Chromium treat the
+    // touch as a long press, which never scrolls.
+    await Promise.all([
+      session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }),
+      ...[20, 40, 60, 80].map((dy) =>
+        session.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [{ x, y: y - dy }],
+        }),
+      ),
+      session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }),
+    ]);
     await expect.poll(() => body.scrollTop).toBeGreaterThan(0);
     expect(psWrap()).not.toBeNull();
     expect(document.querySelector(".issue-ref, [role=menu]")).toBeNull();

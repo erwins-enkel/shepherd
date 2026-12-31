@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import run.shepherd.android.R
 import run.shepherd.android.server.AddressError
+import run.shepherd.android.server.SendProblem
 import run.shepherd.android.server.ServerProblem
 import run.shepherd.android.server.ServersNotice
 import run.shepherd.android.server.SignInProblem
@@ -44,6 +45,26 @@ fun message(problem: SignInProblem): Message =
             Message(R.string.android_pairing_already_connected, listOf(problem.server))
         is SignInProblem.Server -> message(problem.problem)
     }
+
+/** Says whether the message was sent, and what to do about the draft. */
+@Composable
+fun problemText(problem: SendProblem): String {
+    fun withReason(reason: String, outcome: String) = "$reason $outcome"
+    return when (problem) {
+        SendProblem.NotReached -> stringResource(R.string.android_chat_not_reached)
+        SendProblem.NotSubmitted -> stringResource(R.string.android_chat_not_submitted)
+        SendProblem.Unconfirmed -> stringResource(R.string.android_chat_unconfirmed)
+        is SendProblem.Refused -> withReason(problem.reason, stringResource(R.string.native_ios_chat_send_failed))
+        is SendProblem.Server ->
+            withReason(
+                messageText(message(problem.problem)),
+                stringResource(
+                    if (problem.mayHaveArrived) R.string.android_chat_unconfirmed
+                    else R.string.native_ios_chat_send_failed
+                ),
+            )
+    }
+}
 
 @Composable
 fun messageText(message: Message): String = stringResource(message.text, *message.arguments.toTypedArray())

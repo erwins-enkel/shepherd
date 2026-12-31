@@ -5,13 +5,15 @@
       "id": "detail",
       "feature": "Session detail with tabs, header and info",
       "ios": ["Sessions/SessionDetailView.swift", "Actions/IOSSessionChromeActions.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "The session actions, the plan and pull request tabs, the recap's visual blocks and sessions of connected machines are missing."
     },
     {
       "id": "chat",
       "feature": "Read the conversation and reply",
       "ios": ["Sessions/IOSChatModel.swift", "Sessions/IOSChatView.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "Saved steers, answering the agent's questions and the jump from an activity entry into the chat are missing."
     },
     {
       "id": "reply-attachments",
@@ -27,7 +29,8 @@
         "Sessions/IOSSubagentSection.swift",
         "Sessions/IOSVisibleActivityRecovery.swift"
       ],
-      "status": "missing"
+      "status": "partial",
+      "reason": "Subagents are missing."
     },
     {
       "id": "handoff",

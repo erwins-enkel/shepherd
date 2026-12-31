@@ -120,6 +120,13 @@ data class HerdUiState(
     val refreshing: Boolean = false,
 )
 
+fun freshness(feed: FeedState): Freshness =
+    when {
+        feed.live -> Freshness.Live
+        feed.problem != null -> Freshness.Offline(feed.lastContact)
+        else -> Freshness.Connecting
+    }
+
 fun herdUiState(feed: FeedState, controls: HerdControls, now: Long): HerdUiState {
     val herd = feed.herd
     val repos = HerdPartition.repoChips(herd.sessions)
@@ -176,12 +183,7 @@ fun herdUiState(feed: FeedState, controls: HerdControls, now: Long): HerdUiState
         controls = controls.copy(repo = repo?.name),
         repos = repos,
         content = content,
-        freshness =
-            when {
-                feed.live -> Freshness.Live
-                feed.problem != null -> Freshness.Offline(feed.lastContact)
-                else -> Freshness.Connecting
-            },
+        freshness = freshness(feed),
         incomplete = feed.loaded && feed.incomplete,
         refreshing = feed.refreshing,
     )

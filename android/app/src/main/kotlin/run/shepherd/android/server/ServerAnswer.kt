@@ -42,10 +42,27 @@ internal suspend fun <T> answer(request: suspend () -> Response<T>): Response<T>
     return response
 }
 
+/** Shepherd refused the token. */
+internal class SignInExpiredException : Exception()
+
+/**
+ * What a read delivered.
+ *
+ * @throws ServerProblemException or [SignInExpiredException]
+ */
+internal suspend fun <T> read(request: suspend () -> Response<T>): T {
+    val response = answer(request)
+    if (response.code() == 401 && response.shepherdError() != null) throw SignInExpiredException()
+    return response.body()?.takeIf { response.isSuccessful } ?: throw ServerProblemException(ServerProblem.NotShepherd)
+}
+
 /** The `error` of a refusal, or null when it isn't one of Shepherd's. */
-internal fun Response<*>.shepherdError(): String? =
+internal fun Response<*>.shepherdError(): String? = refusal()?.error
+
+/** The refusal with its code, or null when it isn't one of Shepherd's. It can be read only once. */
+internal fun Response<*>.refusal(): Error? =
     try {
-        errorBody()?.string()?.let { ShepherdJson.decodeFromString<Error>(it).error }
+        errorBody()?.string()?.let { ShepherdJson.decodeFromString<Error>(it) }
     } catch (_: SerializationException) {
         null
     } catch (_: IOException) {

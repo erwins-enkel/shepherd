@@ -22,14 +22,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,7 +49,7 @@ private val Chip = RoundedCornerShape(3.dp)
 
 /** A session in the list. A screen reader reads it as one stop and offers its links as actions. */
 @Composable
-fun SessionCardView(row: HerdRow, modifier: Modifier = Modifier, onRefresh: () -> Unit) {
+fun SessionCardView(row: HerdRow, modifier: Modifier = Modifier, onRefresh: () -> Unit, onOpen: () -> Unit) {
     val card = row.card
     val tag = row.stageTag?.let { stringResource(it) }
     val open = rememberLinkOpener()
@@ -68,8 +72,15 @@ fun SessionCardView(row: HerdRow, modifier: Modifier = Modifier, onRefresh: () -
             .fillMaxWidth()
             .background(Palette.Panel, MaterialTheme.shapes.small)
             .border(1.dp, Palette.Line, MaterialTheme.shapes.small)
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onOpen)
             .clearAndSetSemantics {
                 contentDescription = description
+                role = Role.Button
+                onClick {
+                    onOpen()
+                    true
+                }
                 customActions = actions
             }
             .padding(12.dp),
@@ -84,12 +95,7 @@ fun SessionCardView(row: HerdRow, modifier: Modifier = Modifier, onRefresh: () -
             overflow = TextOverflow.Ellipsis,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                "${statusGlyph(card)} ${text(card.statusWords)}",
-                color = statusColor(card),
-                fontWeight = FontWeight.Medium,
-                style = MaterialTheme.typography.labelLarge,
-            )
+            StatusText(card)
             tag?.let { Text(it, color = Palette.Muted, style = MaterialTheme.typography.labelLarge) }
             Text(card.age, color = Palette.Ink, style = MaterialTheme.typography.labelLarge)
         }
@@ -147,6 +153,16 @@ private fun description(card: SessionCard, tag: String?): String {
         .filter { it.isNotEmpty() }
         .joinToString(". ")
 }
+
+/** The status with its colour and sign. */
+@Composable
+fun StatusText(card: SessionCard) =
+    Text(
+        "${statusGlyph(card)} ${text(card.statusWords)}",
+        color = statusColor(card),
+        fontWeight = FontWeight.Medium,
+        style = MaterialTheme.typography.labelLarge,
+    )
 
 private fun statusGlyph(card: SessionCard): String =
     when {
@@ -220,7 +236,7 @@ private fun Progress(stepper: HerdStepper) =
 
 /** Opens a web address in the browser. */
 @Composable
-private fun rememberLinkOpener(): (String) -> Unit {
+fun rememberLinkOpener(): (String) -> Unit {
     val context = LocalContext.current
     return remember(context) {
         { url ->

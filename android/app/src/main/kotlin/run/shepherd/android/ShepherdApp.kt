@@ -14,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import okhttp3.OkHttpClient
+import run.shepherd.android.chat.SavedChats
 import run.shepherd.android.server.AppPhase
 import run.shepherd.android.server.EncryptedCredentialStore
 import run.shepherd.android.server.KeystoreKey
@@ -34,6 +35,7 @@ class ShepherdApp : Application() {
             Servers(
                 profiles = ProfileStore(File(dir, "profiles.json")),
                 credentials = EncryptedCredentialStore(dir, KeystoreKey::get),
+                chats = SavedChats(getSharedPreferences("chats", MODE_PRIVATE)),
                 signIn = SignIn(http, deviceName()),
                 http = http,
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),

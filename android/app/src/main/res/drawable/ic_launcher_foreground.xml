@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ui/static/icons/v2/icon-maskable.svg, scaled into the safe zone of an adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="1.2"
+        android:scaleY="1.2"
+        android:translateX="15.6"
+        android:translateY="15.6">
+        <path android:fillColor="#E9F1EC" android:pathData="M13,24a9,9 0 1,0 18,0a9,9 0 1,0 -18,0z" />
+        <path android:fillColor="#E9F1EC" android:pathData="M22,19a10,10 0 1,0 20,0a10,10 0 1,0 -20,0z" />
+        <path android:fillColor="#E9F1EC" android:pathData="M34,24a9,9 0 1,0 18,0a9,9 0 1,0 -18,0z" />
+        <path android:fillColor="#E9F1EC" android:pathData="M11,34a9,9 0 1,0 18,0a9,9 0 1,0 -18,0z" />
+        <path android:fillColor="#E9F1EC" android:pathData="M21,36a11,11 0 1,0 22,0a11,11 0 1,0 -22,0z" />
+        <path android:fillColor="#E9F1EC" android:pathData="M35,34a9,9 0 1,0 18,0a9,9 0 1,0 -18,0z" />
+        <group android:pivotX="20" android:pivotY="38" android:rotation="-22">
+            <path android:fillColor="#0A0D0C" android:pathData="M16,38a4,6 0 1,0 8,0a4,6 0 1,0 -8,0z" />
+        </group>
+        <group android:pivotX="44" android:pivotY="38" android:rotation="22">
+            <path android:fillColor="#0A0D0C" android:pathData="M40,38a4,6 0 1,0 8,0a4,6 0 1,0 -8,0z" />
+        </group>
+        <path android:fillColor="#0A0D0C" android:pathData="M21,41a11,12 0 1,0 22,0a11,12 0 1,0 -22,0z" />
+        <path android:fillColor="#E8A13A" android:pathData="M25.4,39a2.1,2.1 0 1,0 4.2,0a2.1,2.1 0 1,0 -4.2,0z" />
+        <path android:fillColor="#E8A13A" android:pathData="M34.4,39a2.1,2.1 0 1,0 4.2,0a2.1,2.1 0 1,0 -4.2,0z" />
+        <path android:fillColor="#5D6C67" android:pathData="M28.6,47.5a3.4,2.6 0 1,0 6.8,0a3.4,2.6 0 1,0 -6.8,0z" />
+    </group>
+</vector>

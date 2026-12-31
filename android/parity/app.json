@@ -1,0 +1,48 @@
+{
+  "area": "App shell",
+  "features": [
+    {
+      "id": "dark-theme",
+      "feature": "Dark theme with Shepherd's colours",
+      "ios": ["Compose/ComposePalette.swift", "Sessions/SessionListStyle.swift"],
+      "status": "done"
+    },
+    {
+      "id": "languages",
+      "feature": "English and German texts from the web catalog",
+      "ios": [],
+      "status": "done"
+    },
+    {
+      "id": "lifecycle",
+      "feature": "Refresh on return, presence while the app is open",
+      "ios": ["App/IOSAppLifecycle.swift", "App/ShepherdIOSApp.swift", "App/RootView.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "app-icon-menu",
+      "feature": "App icon long-press menu",
+      "ios": ["App/IOSQuickActions.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "ios-test-harness",
+      "feature": "Isolated launch, fixtures and live-test cleanup",
+      "ios": [
+        "App/IOSLaunchEnvironment.swift",
+        "App/IOSLiveCleanup.swift",
+        "App/IOSNotificationEnvironment.swift",
+        "Compose/IOSComposeFixture.swift"
+      ],
+      "status": "omitted",
+      "reason": "Test plumbing of the iPhone app, no feature."
+    },
+    {
+      "id": "ios-menu-workaround",
+      "feature": "Menu that keeps its place while open",
+      "ios": ["Compose/StableMenu.swift"],
+      "status": "omitted",
+      "reason": "Works around a SwiftUI behaviour that Compose doesn't have."
+    }
+  ]
+}

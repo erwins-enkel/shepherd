@@ -1582,7 +1582,10 @@ components:
       required: [path, tier, prs]
       properties:
         path:
-          { type: string, description: A repo-relative file path, valid as a protectedPaths entry. }
+          {
+            type: string,
+            description: "A repo-relative file path, valid as a protectedPaths entry.",
+          }
         tier:
           type: string
           enum: [docs, ordinary, riskiest]
@@ -2255,7 +2258,7 @@ components:
       required: [number, url, title, body]
       properties:
         number: { type: integer, description: Positive. }
-        url: { type: string, description: An http(s) URL, at most 2048 characters. }
+        url: { type: string, description: "An http(s) URL, at most 2048 characters." }
         title: { type: string, maxLength: 500 }
         body:
           type: string
@@ -2824,7 +2827,7 @@ components:
       required: [desig, type, style]
       properties:
         desig: { type: string }
-        type: { type: string, description: Short kebab-case prompt type (feature, bugfix, …). }
+        type: { type: string, description: "Short kebab-case prompt type (feature, bugfix, …)." }
         style: { $ref: "#/components/schemas/SteeringPromptStyle" }
     SteeringSteerLabel:
       type: object
@@ -2865,7 +2868,7 @@ components:
       required:
         [
           key,
-          n,
+          "n",
           thin,
           mergedShare,
           medianOperatorSteers,
@@ -2876,7 +2879,7 @@ components:
         ]
       properties:
         key: { type: string }
-        n: { type: integer }
+        "n": { type: integer }
         thin: { type: boolean, description: Fewer than 3 sessions in the row. }
         mergedShare: { type: number, description: "0..1: outcome merged or a merged steer." }
         medianOperatorSteers: { type: number }
@@ -2949,7 +2952,7 @@ components:
           reportId,
           createdAt,
           windowEnd,
-          n,
+          "n",
           prescribingShare,
           medianCorrections,
           medianReview,
@@ -2959,7 +2962,7 @@ components:
         reportId: { type: string }
         createdAt: { type: integer }
         windowEnd: { type: integer }
-        n: { type: integer, minimum: 0 }
+        "n": { type: integer, minimum: 0 }
         prescribingShare: { type: [number, "null"], minimum: 0, maximum: 1 }
         medianCorrections: { type: [number, "null"], minimum: 0 }
         medianReview: { type: [number, "null"], minimum: 0 }
@@ -5708,7 +5711,7 @@ components:
         and `after` is empty, the text does not change. `before` and `after` default to "".
       required: [id, kind, section]
       properties:
-        id: { type: string, description: Chosen by the client, unique within the request. }
+        id: { type: string, description: "Chosen by the client, unique within the request." }
         kind: { $ref: "#/components/schemas/PlanEditKind" }
         section: { type: string, description: The heading the change sits under; "" for none. }
         before: { type: string }
@@ -5744,7 +5747,7 @@ components:
         section: { type: string, description: The heading the change sits under; "" for none. }
         before: { type: string }
         after: { type: string }
-        reason: { type: string, description: Why. For a comment, the note itself. }
+        reason: { type: string, description: "Why. For a comment, the note itself." }
         revision: { type: integer, description: The revision that made this edit. }
         createdAt: { type: integer }
         inPlan:
@@ -7538,21 +7541,18 @@ components:
           {
             type: array,
             items: { type: string },
-            description: Distinct non-viewer authors of those in-flight child PRs,
-            sorted.,
+            description: "Distinct non-viewer authors of those in-flight child PRs, sorted.",
           }
         assignedOthers:
           {
             type: array,
             items: { type: string },
-            description: Parent assignees other than the viewer,
-            sorted.,
+            description: "Parent assignees other than the viewer, sorted.",
           }
         authoredByOther:
           {
             type: [string, "null"],
-            description: Parent author when it is not the viewer,
-            else null.,
+            description: "Parent author when it is not the viewer, else null.",
           }
     EpicListing:
       type: object
@@ -9091,9 +9091,9 @@ components:
     RepoBootstrapOverride:
       type: object
       additionalProperties: false
-      required: [on]
+      required: ["on"]
       properties:
-        on:
+        "on":
           type: boolean
     RepoLeitrechnerStatus:
       type: object
@@ -9414,7 +9414,7 @@ components:
             Default false. When on (forge repos only), a task agent that pushed the fix for a steered inline review comment can declare it addressed; Shepherd then replies on the thread with the agent's note and the fixing commit and resolves it. Sessions pick up the tool at their next spawn or resume.
         postgresMode:
           type: string
-          enum: [off, on-request, auto]
+          enum: ["off", on-request, auto]
           description: >-
             Machine-local, default off. Needs Settings → Resources → Postgres on; every database is a session's own clone on Shepherd's shared on-demand Postgres server (any sandbox profile; Autonomous reaches it through the slirp gateway). on-request offers Claude task sessions the postgres_request MCP tool, which provisions the clone on demand; sessions pick up the tool at their next spawn or resume, and an on-request session that holds a database also gets its connection injected as env at its next resume. auto provisions a clone at every task-session spawn (Claude and Codex) and injects the connection into the agent's environment as DATABASE_URL plus PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE (the values postgres_request returns); Claude sessions keep the tool.
         postgresBypassRls:
@@ -9753,7 +9753,7 @@ components:
           description: Resolve addressed review threads (see RepoConfig.reviewFeedbackResolve). A non-boolean is 400.
         postgresMode:
           type: string
-          enum: [off, on-request, auto]
+          enum: ["off", on-request, auto]
           description: On-demand Postgres for this repo's sessions — off, on-request (the postgres_request tool) or auto (a clone at every spawn, its connection injected as DATABASE_URL + PG* env); see RepoConfig.postgresMode. Another value is 400.
         postgresBypassRls:
           type: boolean
@@ -11171,7 +11171,7 @@ components:
           type: number
         postgresMode:
           type: string
-          enum: [off, on-request, auto]
+          enum: ["off", on-request, auto]
           description: On-demand Postgres for this repo's sessions — off, on-request (the postgres_request tool) or auto (a clone at every spawn, its connection injected as DATABASE_URL + PG* env); see RepoConfig.postgresMode. Another value is 400.
         postgresBypassRls:
           type: boolean

@@ -1,0 +1,49 @@
+{
+  "area": "Session actions",
+  "features": [
+    {
+      "id": "session-actions",
+      "feature": "Rename, stop, resume, archive and other session actions",
+      "ios": [
+        "Actions/IOSSessionActions.swift",
+        "Actions/IOSSessionActionBar.swift",
+        "Actions/IOSActionEditorSheet.swift"
+      ],
+      "status": "missing"
+    },
+    {
+      "id": "decommission",
+      "feature": "Decommission a session with a confirmation",
+      "ios": ["Actions/IOSDecommissionSheet.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "continue-with",
+      "feature": "Continue with another agent or in a new session",
+      "ios": ["Actions/IOSContinueWithSheet.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "pulse",
+      "feature": "Suggested next actions",
+      "ios": ["Actions/IOSPulseActions.swift", "Actions/IOSPulseActionStrip.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "progress",
+      "feature": "Progress strip",
+      "ios": ["Actions/IOSProgressStrip.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "steers",
+      "feature": "Saved steers: send, edit, reorder",
+      "ios": [
+        "Steers/IOSSteerEditorSheet.swift",
+        "Steers/IOSSteerSwipe.swift",
+        "Steers/IOSSteerViews.swift"
+      ],
+      "status": "missing"
+    }
+  ]
+}

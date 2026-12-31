@@ -1,0 +1,55 @@
+{
+  "area": "Session detail and chat",
+  "features": [
+    {
+      "id": "detail",
+      "feature": "Session detail with tabs, header and info",
+      "ios": ["Sessions/SessionDetailView.swift", "Actions/IOSSessionChromeActions.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "chat",
+      "feature": "Read the conversation and reply",
+      "ios": ["Sessions/IOSChatModel.swift", "Sessions/IOSChatView.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "reply-attachments",
+      "feature": "Attach photos to a reply",
+      "ios": ["Terminal/IOSReplyAttachments.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "activity",
+      "feature": "Activity tab with subagents",
+      "ios": [
+        "Sessions/ActivityView.swift",
+        "Sessions/IOSSubagentSection.swift",
+        "Sessions/IOSVisibleActivityRecovery.swift"
+      ],
+      "status": "missing"
+    },
+    {
+      "id": "handoff",
+      "feature": "CLI handoff status",
+      "ios": ["Sessions/IOSProviderHandoffStrip.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "integrated-note",
+      "feature": "Note on work merged into an epic",
+      "ios": ["Sessions/IOSIntegratedNote.swift"],
+      "status": "missing"
+    },
+    {
+      "id": "codex-speed",
+      "feature": "Codex speed control",
+      "ios": [
+        "Sessions/IOSCodexSpeedControl.swift",
+        "Sessions/IOSCodexSpeedSheet.swift",
+        "Sessions/IOSCodexSpeedStrip.swift"
+      ],
+      "status": "missing"
+    }
+  ]
+}

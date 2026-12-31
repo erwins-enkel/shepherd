@@ -57,7 +57,7 @@ const UNION_ANNOTATIONS = new Set(["description", "title", "deprecated"]);
 
 /** Keywords OpenAPI 3.0 does not have (or has with another meaning) and this derivation has no
  *  rule for. Meeting one is a hard error rather than a verbatim copy progenitor would misread. */
-const UNHANDLED_SCHEMA_KEYWORDS = new Set([
+export const UNHANDLED_SCHEMA_KEYWORDS = new Set([
   "patternProperties",
   "propertyNames",
   "prefixItems",
@@ -75,27 +75,27 @@ const UNHANDLED_SCHEMA_KEYWORDS = new Set([
   "contentEncoding",
 ]);
 
-type Obj = Record<string, unknown>;
+export type Obj = Record<string, unknown>;
 
-function isObj(v: unknown): v is Obj {
+export function isObj(v: unknown): v is Obj {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function isAnnotation(key: string): boolean {
+export function isAnnotation(key: string): boolean {
   return UNION_ANNOTATIONS.has(key) || key.startsWith("x-");
 }
 
 /** RFC 6901 escaping, so the pointer in an error message is copy-pasteable. */
-function ptr(base: string, token: string): string {
+export function ptr(base: string, token: string): string {
   return `${base}/${token.replace(/~/g, "~0").replace(/\//g, "~1")}`;
 }
 
-function isNullBranch(v: unknown): boolean {
+export function isNullBranch(v: unknown): boolean {
   return isObj(v) && Object.keys(v).length === 1 && v.type === "null";
 }
 
 /** For `{oneOf|anyOf: [X, {type: "null"}]}` returns the union keyword and X; null otherwise. */
-function nullableUnion(node: Obj): { keyword: string; inner: Obj } | null {
+export function nullableUnion(node: Obj): { keyword: string; inner: Obj } | null {
   for (const keyword of ["oneOf", "anyOf"]) {
     const branches = node[keyword];
     if (!Array.isArray(branches) || branches.length !== 2) continue;
@@ -109,7 +109,7 @@ function nullableUnion(node: Obj): { keyword: string; inner: Obj } | null {
 }
 
 /** Rule (b): `[T, "null"]` → `{type: T, nullable: true}`; any other array is unrepresentable. */
-function typeArray(types: unknown[], pointer: string): { type: unknown; nullable: boolean } {
+export function typeArray(types: unknown[], pointer: string): { type: unknown; nullable: boolean } {
   const rest = types.filter((t) => t !== "null");
   if (rest.length !== 1 || typeof rest[0] !== "string") {
     throw new Error(
@@ -120,7 +120,11 @@ function typeArray(types: unknown[], pointer: string): { type: unknown; nullable
 }
 
 /** Rule (c): collapse a nullable union into the non-null schema plus `nullable: true`. */
-function collapseUnion(node: Obj, union: { keyword: string; inner: Obj }, pointer: string): Obj {
+export function collapseUnion(
+  node: Obj,
+  union: { keyword: string; inner: Obj },
+  pointer: string,
+): Obj {
   const offenders = Object.keys(node).filter((k) => k !== union.keyword && !isAnnotation(k));
   if (offenders.length > 0) {
     throw new Error(
@@ -247,7 +251,7 @@ const GENERIC_ERROR_REF = "#/components/schemas/Error";
 
 type ResponseGroup = { suffix: "Success" | "Error"; statuses: string[] };
 
-function resolveResponse(doc: Obj, resp: unknown, pointer: string): Obj {
+export function resolveResponse(doc: Obj, resp: unknown, pointer: string): Obj {
   if (!isObj(resp)) throw new Error(`unsupported response at ${pointer}`);
   if (typeof resp.$ref !== "string") return resp;
   const name = resp.$ref.replace("#/components/responses/", "");
@@ -365,7 +369,7 @@ export function responseTypeConflicts(doc: Obj): string[] {
   return out;
 }
 
-function isStringEnumRef(branch: unknown, schemas: Obj): boolean {
+export function isStringEnumRef(branch: unknown, schemas: Obj): boolean {
   if (!isObj(branch) || Object.keys(branch).length !== 1 || typeof branch.$ref !== "string")
     return false;
   const name = /^#\/components\/schemas\/(.+)$/.exec(branch.$ref)?.[1];
@@ -373,7 +377,7 @@ function isStringEnumRef(branch: unknown, schemas: Obj): boolean {
   return isObj(target) && target.type === "string" && Array.isArray(target.enum);
 }
 
-function isPlainString(branch: unknown): boolean {
+export function isPlainString(branch: unknown): boolean {
   return isObj(branch) && Object.keys(branch).length === 1 && branch.type === "string";
 }
 

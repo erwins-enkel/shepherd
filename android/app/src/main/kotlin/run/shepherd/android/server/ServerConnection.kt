@@ -16,6 +16,7 @@ import okhttp3.OkHttpClient
 import run.shepherd.android.chat.ChatStore
 import run.shepherd.android.chat.SessionChats
 import run.shepherd.android.client.shepherdApi
+import run.shepherd.android.prompts.ServerPrompts
 import run.shepherd.android.task.DraftStore
 import run.shepherd.android.task.NewTask
 
@@ -85,6 +86,9 @@ class ServerConnection(
             newId = { UUID.randomUUID().toString() },
         )
     }
+
+    /** Used from the main thread only. */
+    val prompts by lazy { ServerPrompts(sessions, mainScope) }
 
     /** Where the web app shows a session. */
     fun webAddress(session: String): String =

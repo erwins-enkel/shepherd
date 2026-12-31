@@ -36,7 +36,27 @@ export interface BlockReason {
   /** #2779: the ExitPlanMode approval dialog on screen, as data from the PreToolUse hook — its plan
    *  text for display; the options above still come from the PTY. Attached by `emitBlock`. */
   plan?: PendingPlan;
+  /** #4782: what a client names to answer this prompt through `answer-prompt`. Only on a `menu` or
+   *  `yes-no` read from the pane; the poller's `emitBlock` gives it its id. */
+  prompt?: BlockPrompt;
 }
+
+/** What a prompt asks, as far as the pane shows it. */
+export interface PromptText {
+  text: string[];
+  /** The start of the prompt may be out of view. */
+  partial: boolean;
+}
+
+export interface BlockPrompt extends PromptText {
+  /** One occurrence: a changed prompt, or the same one asked again, gets a new id. */
+  id: string;
+  /** Whether `answer-prompt` types this prompt's options. */
+  answerable: boolean;
+}
+
+/** A block before the poller gave its prompt an id. */
+export type UnidentifiedBlock = Omit<BlockReason, "prompt"> & { prompt?: PromptText };
 
 const TAIL_LINES = 15;
 // Matches "1. Yes", "❯ 2. No", "│  3) Foo", AND the fullscreen renderer's zero-space packing
@@ -204,6 +224,13 @@ function hasDialogChrome(tail: string[]): boolean {
   return tail.some((l) => CARET_OPTION_RE.test(l) || DIALOG_FOOTER_RE.test(l));
 }
 
+function rendersOption({ send, label }: BlockOption): (line: string) => boolean {
+  return (line) => {
+    const m = OPTION_RE.exec(line);
+    return m?.[1] === send && m[3] === label;
+  };
+}
+
 /** A tall dialog's options and question, recovered from the whole pane: `tail` lost option 1. Null
  *  unless the run ends just above the footer, since a run ending higher is a list that scrolled
  *  past, not this dialog's options. */
@@ -214,14 +241,8 @@ function recoverTallDialog(
   const lines = tailLines(text, Infinity);
   const options = captureOptionRun(lines);
   if (options.length < 2) return null;
-  const renders = ({ send, label }: BlockOption) => {
-    return (l: string) => {
-      const m = OPTION_RE.exec(l);
-      return m?.[1] === send && m[3] === label;
-    };
-  };
-  if (!tail.slice(-LAST_OPTION_LINES).some(renders(options.at(-1)!))) return null;
-  const first = lines.findLastIndex(renders(options[0]!));
+  if (!tail.slice(-LAST_OPTION_LINES).some(rendersOption(options.at(-1)!))) return null;
+  const first = lines.findLastIndex(rendersOption(options[0]!));
   const context = lines.slice(Math.max(0, first - CONTEXT_LINES), first);
   return context.length > 0 ? { options, context } : { options };
 }
@@ -303,6 +324,49 @@ export function classifyBlocked(text: string): BlockReason {
   }
 
   return { shape: "awaiting-input", options: [], tail };
+}
+
+// The rule a dialog draws above itself. Its content is indented, so a rule inside a command or a file
+// it shows never starts at column 0.
+const DIALOG_RULE_RE = /^─{3,}$/;
+// A (y/n) line nothing was typed after: at most a bracketed default and punctuation follow.
+const WAITING_YES_NO_RE =
+  /(?:\(\s*y\s*\/\s*n\s*\)|\[\s*y\s*\/\s*n\s*\])\s*(?:\([^()]*\)|\[[^[\]]*\])?\s*[:?>]?$/i;
+
+/** What the prompt `reason` was classified from asks. Null for a block that is no such prompt. */
+export function promptText(visible: string, reason: UnidentifiedBlock): PromptText | null {
+  const lines = tailLines(visible, Infinity);
+  if (reason.shape === "yes-no") {
+    const asked = lines.findLastIndex((l) => YES_NO_RE.test(l));
+    return { text: lines.slice(0, asked + 1), partial: false };
+  }
+  if (reason.shape !== "menu") return null;
+  const option = reason.options[0];
+  const first = option ? lines.findLastIndex(rendersOption(option)) : -1;
+  if (first < 0) {
+    const footer = lines.findLastIndex((l) => DIALOG_FOOTER_RE.test(l));
+    return { text: footer < 0 ? lines : lines.slice(0, footer), partial: true };
+  }
+  const rule = lines.slice(0, first).findLastIndex((l) => DIALOG_RULE_RE.test(l));
+  return { text: lines.slice(rule + 1, first), partial: rule < 0 };
+}
+
+/** Whether typing one of the options answers this block. A question has its own route, a menu selects
+ *  on the first digit, and a (y/n) line must still wait for its answer. */
+export function promptAnswerable(block: UnidentifiedBlock): boolean {
+  if (!block.prompt || block.ask || block.asks?.length || block.recheckAsks?.length) return false;
+  if (block.shape === "yes-no") return WAITING_YES_NO_RE.test(block.tail.at(-1) ?? "");
+  return block.options.length > 0 && block.options.every(({ send }) => /^[1-9]$/.test(send));
+}
+
+/** Equal for two reads of the same prompt, wherever its caret is. */
+export function promptFingerprint(block: UnidentifiedBlock): string {
+  return JSON.stringify([
+    block.shape,
+    block.options,
+    block.prompt?.text,
+    block.plan?.toolUseId ?? null,
+  ]);
 }
 
 const CLAUDE_MENU_RULE = /^[\s│|─]+$/;

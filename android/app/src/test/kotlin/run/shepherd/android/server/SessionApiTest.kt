@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
+import run.shepherd.android.api.models.RawAnswer
 import run.shepherd.android.client.shepherdApi
 
 class SessionApiTest {
@@ -107,5 +108,84 @@ class SessionApiTest {
         assertEquals(0, expired)
         failure(401, refusal("unauthorized"))
         assertEquals(1, expired)
+    }
+
+    private val asks = "POST /api/sessions/s1/answer-ask"
+    private val prompts = "POST /api/sessions/s1/answer-prompt"
+
+    private fun answerAsk() = runBlocking { api().answerAsk("s1", "tu1", listOf(RawAnswer("tu1", "0", listOf(1)))) }
+
+    private fun answerPrompt() = runBlocking { api().answerPrompt("s1", "p1", 1) }
+
+    @Test
+    fun `an answer names the question or the prompt, never keys`() {
+        server.on(asks, 200, """{"result":"verified"}""")
+        server.on(prompts, 200, """{"result":"answered"}""")
+        assertEquals(AnswerOutcome.Delivered to AnswerOutcome.Delivered, answerAsk() to answerPrompt())
+        assertEquals(
+            listOf(
+                """{"toolUseId":"tu1","answers":[{"blockId":"tu1","questionId":"0","optionIndices":[1]}]}""",
+                """{"promptId":"p1","optionIndex":1}""",
+            ),
+            server.requests().map { it.second.body?.utf8() },
+        )
+    }
+
+    @Test
+    fun `what became of an answer is told apart`() {
+        fun coded(code: String) = """{"error":"$code","code":"$code"}"""
+        fun check(route: String, answer: () -> AnswerOutcome, cases: List<Triple<Int, String, AnswerOutcome>>) {
+            for ((status, body, outcome) in cases) {
+                server.on(route, status, body)
+                assertEquals(outcome, answer(), "$status $body")
+            }
+        }
+        val both =
+            listOf(
+                Triple(200, """{"result":"unverified"}""", AnswerOutcome.Unverified),
+                Triple(200, """{"result":"something new"}""", AnswerOutcome.Unverified),
+                Triple(400, refusal("invalid"), AnswerOutcome.Invalid),
+                Triple(404, refusal("not found"), AnswerOutcome.SessionGone),
+                Triple(403, refusal("forbidden"), AnswerOutcome.Refused),
+                Triple(502, "bad gateway", AnswerOutcome.Lost),
+                Triple(200, "<html>hotel wifi</html>", AnswerOutcome.Lost),
+                Triple(404, "<html>nothing here</html>", AnswerOutcome.Lost),
+            )
+        check(
+            asks,
+            ::answerAsk,
+            both +
+                listOf(
+                    Triple(200, """{"result":"mismatch"}""", AnswerOutcome.Mismatch),
+                    Triple(409, coded("ask_not_open"), AnswerOutcome.Stale),
+                    Triple(409, refusal("ask_not_open"), AnswerOutcome.Stale),
+                    Triple(409, coded("ask_in_flight"), AnswerOutcome.InFlight),
+                    Triple(409, coded("ask_interrupted"), AnswerOutcome.Interrupted),
+                ),
+        )
+        check(
+            prompts,
+            ::answerPrompt,
+            both +
+                listOf(
+                    Triple(409, coded("prompt_not_open"), AnswerOutcome.Stale),
+                    Triple(409, coded("prompt_in_flight"), AnswerOutcome.InFlight),
+                    Triple(409, coded("terminal_unreachable"), AnswerOutcome.TerminalUnreachable),
+                    Triple(400, coded("option_not_offered"), AnswerOutcome.Invalid),
+                ),
+        )
+        assertEquals(0, expired)
+        server.on(prompts, 401, refusal("unauthorized"))
+        assertEquals(AnswerOutcome.Refused to 1, answerPrompt() to expired)
+    }
+
+    @Test
+    fun `a lost answer is not repeated, and one that never left is told apart`() {
+        for (route in listOf(asks, prompts))
+            server.on(route) { MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build() }
+        assertEquals(AnswerOutcome.Lost to AnswerOutcome.Lost, answerAsk() to answerPrompt())
+        assertEquals(listOf(asks, prompts), server.requests().map { it.first })
+        server.close()
+        assertEquals(AnswerOutcome.Offline, answerPrompt())
     }
 }

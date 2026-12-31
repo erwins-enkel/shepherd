@@ -1,0 +1,243 @@
+package run.shepherd.android.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import run.shepherd.android.R
+import run.shepherd.android.api.models.AgentProvider
+import run.shepherd.android.api.models.Repo
+import run.shepherd.android.server.StartProblem
+import run.shepherd.android.task.NewTask
+import run.shepherd.android.task.Repositories
+import run.shepherd.android.task.RunConfig
+import run.shepherd.android.task.modelName
+
+/** Changes one choice of the new task. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NewTaskSheet(sheet: NewTaskSheet, task: NewTask, onDismiss: () -> Unit) =
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Palette.Panel) {
+        when (sheet) {
+            NewTaskSheet.Repo -> RepoSheet(task, onDismiss)
+            NewTaskSheet.Branch -> BranchSheet(task, onDismiss)
+            NewTaskSheet.Issue -> IssueSheet(task, onDismiss)
+            NewTaskSheet.Engine -> EngineSheet(task)
+        }
+    }
+
+@Composable
+private fun RepoSheet(task: NewTask, onDismiss: () -> Unit) {
+    val repos = task.repos.value.orEmpty()
+    val recent = Repositories.recent(repos, task.knownSessions)
+    Searchable(stringResource(R.string.newtask_repo_label)) { search ->
+        fun repo(repo: Repo, group: String) =
+            item("$group ${repo.path}") {
+                Choice(repo.name, repo.display, repo.path == task.draft.repo) {
+                    task.pickRepo(repo.path)
+                    onDismiss()
+                }
+            }
+        if (search.isBlank() && recent.isNotEmpty()) {
+            item("recent") { Heading(stringResource(R.string.native_compose_repo_recent)) }
+            recent.forEach { repo(it, "recent") }
+            item("all") { Heading(stringResource(R.string.native_compose_repo_all)) }
+        }
+        val found = Repositories.alphabetical(repos).filter { it.name.contains(search.trim(), ignoreCase = true) }
+        found.forEach { repo(it, "all") }
+        if (found.isEmpty()) item("none") { Hint(stringResource(R.string.backlog_filter_none_match)) }
+    }
+}
+
+@Composable
+private fun BranchSheet(task: NewTask, onDismiss: () -> Unit) {
+    val branches = task.branches.value?.branches.orEmpty()
+    Searchable(stringResource(R.string.newtask_branch_label)) { search ->
+        val found = branches.filter { it.contains(search.trim(), ignoreCase = true) }
+        items(found, key = { it }) { branch ->
+            Choice(branch, null, branch == task.baseBranch) {
+                task.pickBaseBranch(branch)
+                onDismiss()
+            }
+        }
+        if (found.isEmpty())
+            item("none") {
+                Hint(
+                    stringResource(
+                        if (branches.isEmpty()) R.string.android_newtask_no_branches else R.string.commandbar_no_matches
+                    )
+                )
+            }
+    }
+}
+
+@Composable
+private fun IssueSheet(task: NewTask, onDismiss: () -> Unit) {
+    LaunchedEffect(task.draft.repo) { task.loadIssues() }
+    val resources = LocalResources.current
+    val problem = task.issues.problem
+    val issues = task.issues.value
+    Searchable(stringResource(R.string.tasktip_issue)) { search ->
+        when {
+            problem != null -> item("failed") { Failure(problem, Modifier.padding(20.dp), retry = task::loadIssues) }
+            task.issuesFailed ->
+                item("failed") {
+                    Column(Modifier.padding(20.dp)) {
+                        StatusLine(stringResource(R.string.common_issues_load_failed), Palette.Red)
+                        TextButton(task::loadIssues) { Text(stringResource(R.string.common_retry)) }
+                    }
+                }
+            issues == null -> item("loading") { Loading() }
+            else -> {
+                val wanted = search.trim().removePrefix("#")
+                val found =
+                    issues.filter { it.title.contains(wanted, ignoreCase = true) || it.number.toString().startsWith(wanted) }
+                items(found, key = { it.number }) { issue ->
+                    Choice("#${issue.number} ${issue.title}", null, issue.number == task.draft.issue?.ref?.number) {
+                        val prompt =
+                            resources.getString(R.string.newtask_issue_prompt_template, issue.number.toString(), issue.title)
+                        task.link(issue, prompt)
+                        onDismiss()
+                    }
+                }
+                if (found.isEmpty())
+                    item("none") {
+                        Hint(
+                            stringResource(
+                                if (issues.isEmpty()) R.string.android_newtask_no_issues else R.string.commandbar_no_matches
+                            )
+                        )
+                    }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EngineSheet(task: NewTask) {
+    val run = task.run
+    LazyColumn {
+        item("providers") {
+            FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (provider in listOf(AgentProvider.claude, AgentProvider.codex)) {
+                    val label = stringResource(providerLabel(provider))
+                    Pick(label, run.provider == provider, label) { task.pickProvider(provider) }
+                }
+            }
+        }
+        // Without a CLI there is no telling which models it has.
+        val provider = run.provider ?: return@LazyColumn
+        val efforts = listOf("default") + RunConfig.efforts(provider, run.model ?: "default")
+        item("efforts") {
+            Heading(stringResource(R.string.newtask_effort_label))
+            FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (effort in efforts) {
+                    val label = effortText(effort)
+                    Pick(label, (run.effort ?: "default") == effort, label) { task.pickEffort(effort) }
+                }
+            }
+        }
+        item("models") { Heading(stringResource(R.string.newtask_model_label)) }
+        items(listOf("default") + RunConfig.pickerModels(provider, run.model, task.mythosAvailable), key = { it }) { model ->
+            Choice(modelText(model, details = true), null, (run.model ?: "default") == model) { task.pickModel(model) }
+        }
+    }
+}
+
+/** A list under a search field. */
+@Composable
+private fun Searchable(title: String, content: LazyListScope.(search: String) -> Unit) {
+    var search by rememberSaveable { mutableStateOf("") }
+    Heading(title)
+    OutlinedTextField(
+        search,
+        { search = it },
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        label = { Text(stringResource(R.string.settings_search_placeholder)) },
+        singleLine = true,
+    )
+    LazyColumn(Modifier.fillMaxWidth()) { content(search) }
+}
+
+@Composable
+private fun Heading(text: String) =
+    Text(
+        text,
+        Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() },
+        color = Palette.Bright,
+        style = MaterialTheme.typography.titleMedium,
+    )
+
+@Composable private fun Hint(text: String) = Text(text, Modifier.padding(20.dp), color = Palette.Muted)
+
+@Composable
+private fun Choice(name: String, detail: String?, selected: Boolean, onClick: () -> Unit) =
+    Column(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
+    ) {
+        Text(if (selected) "✓ $name" else name, color = if (selected) Palette.Amber else Palette.Ink)
+        if (detail != null) Text(detail, color = Palette.Muted, style = MaterialTheme.typography.bodySmall)
+    }
+
+fun providerLabel(provider: AgentProvider): Int =
+    if (provider == AgentProvider.codex) R.string.agent_provider_codex else R.string.agent_provider_claude
+
+/** [details]: with what it is good for and what it costs. */
+@Composable
+fun modelText(model: String, details: Boolean): String {
+    val name = modelName(model)
+    val label = name.label?.let { stringResource(it) } ?: model
+    return if (details && name.tag != null) "$label · ${stringResource(name.tag)} · ${name.cost}" else label
+}
+
+@Composable
+fun effortText(effort: String): String =
+    when (effort) {
+        "default" -> stringResource(R.string.newtask_model_default)
+        "low" -> stringResource(R.string.effort_label_low)
+        "medium" -> stringResource(R.string.effort_label_medium)
+        "high" -> stringResource(R.string.effort_label_high)
+        "xhigh" -> stringResource(R.string.effort_label_xhigh)
+        "max" -> stringResource(R.string.effort_label_max)
+        "ultra" -> stringResource(R.string.effort_label_ultra)
+        else -> effort
+    }
+
+@Composable
+fun repairText(problem: StartProblem): String {
+    val reason =
+        when (problem) {
+            is StartProblem.Refused -> problem.reason
+            is StartProblem.NotReached -> messageText(message(problem.problem))
+            else -> stringResource(R.string.newtask_init_commit_unknown_reason)
+        }
+    return stringResource(R.string.newtask_init_commit_failed, reason)
+}

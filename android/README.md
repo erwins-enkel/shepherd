@@ -4,7 +4,7 @@ A native app for running Shepherd from an Android phone, modelled on the iPhone 
 (`native/Apps/ShepherdIOS`). It is chat only: it has no terminal and never opens a `/pty`
 connection. Today it signs in to a server by QR code or password, stays signed in, and shows its
 sessions live, grouped and marked as on the iPhone. A session opens with its chat, activity and info,
-and takes replies. What else exists is in the [parity table](#parity-with-the-iphone-app).
+and takes replies. A new task starts with a prompt, options and attachments. What else exists is in the [parity table](#parity-with-the-iphone-app).
 
 ## Requirements
 
@@ -16,12 +16,12 @@ Bun is not needed to build the app.
 
 ## Layout
 
-| Path           | Contents                                                                                                                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `ui/` the screens |
-| `client/`      | The generated API client, its JSON settings and helpers the contract can't express                                                                                                         |
-| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                                                                                                                             |
-| `parity/`      | What the iPhone app does and how far Android is, one file per area                                                                                                                         |
+| Path           | Contents                                                                                                                                                                                                                                        |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`         | The Compose app: `server/` holds sign-in, storage and connections, `herd/` the rules for groups, badges and progress, `chat/` the conversation, its Markdown and drafts, `task/` the new task with its draft and attachments, `ui/` the screens |
+| `client/`      | The generated API client, its JSON settings and helpers the contract can't express                                                                                                                                                              |
+| `build-logic/` | The Gradle task that turns `ui/messages` into string resources                                                                                                                                                                                  |
+| `parity/`      | What the iPhone app does and how far Android is, one file per area                                                                                                                                                                              |
 
 ## Build and test
 
@@ -92,6 +92,24 @@ adb shell "am start -a android.intent.action.VIEW -d 'shepherd://pair?server=<en
 - **Drafts and waiting messages** are stored per server and session (`SavedChats`). Only signing out
   or replacing the server deletes them.
 - **`ChatTimeline` is ported from Swift**, test cases included. Change a rule on both sides.
+
+## New task
+
+- **`NewTask`** holds the draft and its rules. It belongs to the server connection, so an upload or a
+  start goes on when the screen closes.
+- **One start per draft.** The request and its `Idempotency-Key` are stored before they are sent.
+  Without a clear answer, an unchanged draft repeats exactly that request, so the server can't start it
+  twice. Any edit makes a new request. Servers that don't know the key yet can't promise this, so the
+  text asks to check the list first.
+- **`StartProblem`** separates "refused", "not reached", "may have started" and "interrupted" (it may
+  be running, but its key is used up). All of them keep the
+  prompt and the attachments. A held task isn't a failure and isn't a session.
+- **Attachments are copied at once** into `noBackupFilesDir`, because access to a picked file ends with
+  the process. Start stays blocked until every upload is done.
+- **Drafts** are stored per server (`SavedDrafts`) until the task starts, the draft is discarded or the
+  server is removed.
+- **Models and efforts** in `RunConfig` mirror the server's lists. `bun run check:model-mirror` compares
+  them.
 
 ## The client
 

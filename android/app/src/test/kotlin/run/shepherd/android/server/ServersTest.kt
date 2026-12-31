@@ -22,6 +22,8 @@ import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.MemoryChats
 import run.shepherd.android.chat.SavedChat
+import run.shepherd.android.task.MemoryDrafts
+import run.shepherd.android.task.TaskDraft
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 
@@ -52,10 +54,11 @@ class ServersTest {
 
     /** What a start of the app builds. */
     private val chats = MemoryChats()
+    private val drafts = MemoryDrafts()
 
     private fun start(): Servers {
         val http = OkHttpClient()
-        val servers = Servers(profiles, credentials, chats, SignIn(http, "Pixel 9"), http, scope, Dispatchers.IO)
+        val servers = Servers(profiles, credentials, chats, drafts, SignIn(http, "Pixel 9"), http, scope, Dispatchers.IO)
         servers.await { it.restored }
         return servers
     }
@@ -188,10 +191,12 @@ class ServersTest {
         val draft = SavedChat("not sent yet")
         val profile = servers.connection().profile.id
         chats.save(profile, "s1", draft)
+        drafts.save(profile, TaskDraft("a new task"))
         server.on("GET /api/me", 401, refusal("unauthorized"))
         servers.connection().check()
         servers.await { it.connections.isEmpty() }
         assertEquals(draft, chats.load(profile, "s1"))
+        assertEquals("a new task", drafts.load(profile).prompt)
 
         server.on("GET /api/me", 200, """{"authenticated":true}""")
         runBlocking {
@@ -200,6 +205,7 @@ class ServersTest {
             servers.signOut(servers.connection())
         }
         assertEquals(SavedChat(), chats.load(profile, "s1"))
+        assertEquals(TaskDraft(), drafts.load(profile))
     }
 
     @Test

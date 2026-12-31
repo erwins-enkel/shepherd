@@ -10779,5 +10779,8 @@
   "android_newtask_too_many_files": "Eine Aufgabe nimmt höchstens {limit} Dateien an. Nicht angehängt: {count}.",
   "android_newtask_file_unreadable": "Die Datei konnte nicht kopiert werden. Prüfe den freien Speicher auf diesem Handy und hänge sie erneut an.",
   "android_newtask_no_issues": "Keine offenen Issues",
-  "android_newtask_no_branches": "Keine Branches"
+  "android_newtask_no_branches": "Keine Branches",
+  "android_prompt_partial": "Der Anfang dieser Abfrage fehlt hier vielleicht. Der Browser zeigt sie ganz.",
+  "android_prompt_unreachable": "Der Server erreicht das Terminal dieser Session gerade nicht. Prüfe im Browser, ob deine Antwort angekommen ist.",
+  "android_prompt_update_server": "Dieser Server ist zu alt, um die Antwort aus der App anzunehmen. Aktualisiere Shepherd auf dem Server oder antworte im Browser."
 }

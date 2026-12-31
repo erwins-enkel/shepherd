@@ -10779,5 +10779,8 @@
   "android_newtask_too_many_files": "A task takes at most {limit} files. Not attached: {count}.",
   "android_newtask_file_unreadable": "The file couldn't be copied. Check the free space on this phone and attach it again.",
   "android_newtask_no_issues": "No open issues",
-  "android_newtask_no_branches": "No branches"
+  "android_newtask_no_branches": "No branches",
+  "android_prompt_partial": "The start of this prompt may be missing here. The browser shows all of it.",
+  "android_prompt_unreachable": "The server can't reach this session's terminal right now. Check in the browser whether your answer arrived.",
+  "android_prompt_update_server": "This server is too old to take the answer from the app. Update Shepherd on the server, or answer in the browser."
 }

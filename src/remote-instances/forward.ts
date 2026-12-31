@@ -82,6 +82,7 @@ const FORWARDED: ReadonlySet<string> = new Set([
   "GET plan/revisions",
   "POST plan-edits",
   "POST answer-ask",
+  "POST answer-prompt",
   "POST gh-permission-request",
   "DELETE gh-grants/workflows",
   "POST shared-repo-request",

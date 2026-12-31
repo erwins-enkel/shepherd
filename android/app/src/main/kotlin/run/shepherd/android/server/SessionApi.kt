@@ -10,6 +10,11 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 import run.shepherd.android.api.apis.DefaultApi
 import run.shepherd.android.api.models.ActivityEntry
+import run.shepherd.android.api.models.AnswerAskRequest
+import run.shepherd.android.api.models.AnswerAskResult
+import run.shepherd.android.api.models.AnswerPromptRequest
+import run.shepherd.android.api.models.AnswerPromptResult
+import run.shepherd.android.api.models.RawAnswer
 import run.shepherd.android.api.models.ReplyRequest
 import run.shepherd.android.api.models.SessionMessages
 import run.shepherd.android.api.models.SessionReplyResult
@@ -40,6 +45,42 @@ sealed interface SendProblem {
                 is Refused -> false
                 is Server -> problem != ServerProblem.Unreachable
             }
+}
+
+/** What became of an answer to an agent's question or a terminal prompt. */
+enum class AnswerOutcome {
+    Delivered,
+
+    /** What the agent got differs from what was chosen. */
+    Mismatch,
+
+    /** It was typed, and nothing shows that it counted. */
+    Unverified,
+
+    /** The question or prompt is no longer open. Nothing was typed. */
+    Stale,
+
+    /** Another answer for this session is being typed. */
+    InFlight,
+
+    /** Typing stopped partway. */
+    Interrupted,
+
+    /** The answer doesn't fit what is being asked. */
+    Invalid,
+    SessionGone,
+
+    /** Shepherd said no. Nothing was typed. */
+    Refused,
+
+    /** The server doesn't reach the session's terminal. */
+    TerminalUnreachable,
+
+    /** The request never left. */
+    Offline,
+
+    /** The request left, and no usable answer came back. */
+    Lost,
 }
 
 /** What the app reads from and sends to one session. */
@@ -77,6 +118,57 @@ internal constructor(
                 return if (e.answerLost()) SendProblem.Unconfirmed else SendProblem.Server(ServerProblem.Unreachable)
             }
         return problem(response)
+    }
+
+    /** Answers the open question request [toolUseId]. */
+    suspend fun answerAsk(id: String, toolUseId: String, answers: List<RawAnswer>): AnswerOutcome =
+        answering({ replies.answerAsk(id, AnswerAskRequest(toolUseId, answers)) }) {
+            when (it.result) {
+                AnswerAskResult.Result.verified -> AnswerOutcome.Delivered
+                AnswerAskResult.Result.mismatch -> AnswerOutcome.Mismatch
+                AnswerAskResult.Result.unverified,
+                AnswerAskResult.Result.unknown_default_open_api -> AnswerOutcome.Unverified
+            }
+        }
+
+    /** Types the option at index [option] into the open prompt [promptId]. */
+    suspend fun answerPrompt(id: String, promptId: String, option: Int): AnswerOutcome =
+        answering({ replies.answerPrompt(id, AnswerPromptRequest(promptId, option.toLong())) }) {
+            when (it.result) {
+                AnswerPromptResult.Result.answered -> AnswerOutcome.Delivered
+                AnswerPromptResult.Result.unverified,
+                AnswerPromptResult.Result.unknown_default_open_api -> AnswerOutcome.Unverified
+            }
+        }
+
+    private suspend fun <T> answering(request: suspend () -> Response<T>, outcome: (T) -> AnswerOutcome): AnswerOutcome {
+        val response =
+            try {
+                request()
+            } catch (_: SerializationException) {
+                return AnswerOutcome.Lost
+            } catch (e: IOException) {
+                return if (e.answerLost()) AnswerOutcome.Lost else AnswerOutcome.Offline
+            }
+        response.body()?.let { return outcome(it) }
+        // Only Shepherd's own refusal says that nothing was typed.
+        val refusal = response.takeIf { it.code() < 500 }?.refusal() ?: return AnswerOutcome.Lost
+        if (response.code() == 401) onSignInExpired()
+        // An older server sends the code as the error only.
+        return when (refusal.code ?: refusal.error) {
+            "ask_not_open",
+            "prompt_not_open" -> AnswerOutcome.Stale
+            "ask_in_flight",
+            "prompt_in_flight" -> AnswerOutcome.InFlight
+            "ask_interrupted" -> AnswerOutcome.Interrupted
+            "terminal_unreachable" -> AnswerOutcome.TerminalUnreachable
+            else ->
+                when (response.code()) {
+                    400 -> AnswerOutcome.Invalid
+                    404 -> AnswerOutcome.SessionGone
+                    else -> AnswerOutcome.Refused
+                }
+        }
     }
 
     private fun problem(response: Response<SessionReplyResult>): SendProblem? {

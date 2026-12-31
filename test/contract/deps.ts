@@ -10,6 +10,7 @@ import type { AppDeps } from "../../src/server";
 import { config } from "../../src/config";
 import { CapabilityService } from "../../src/remote-instances/capability-probe";
 import type { AnswerAskOutcome } from "../../src/ask-answer-service";
+import type { PromptAnswerOutcome } from "../../src/prompt-answer-service";
 
 /** A seedable snapshot dep: the harness hands the route a live read of `rows`, and a test mutates
  *  `rows` in place for the duration of one request. Same contract as `stubs.herdr` — mutate, make
@@ -57,6 +58,8 @@ export interface ContractDeps {
     shapeTask: { impl: ((...args: never[]) => Promise<unknown>) | null };
     /** #3165: what POST answer-ask's service answers. null (the default) is "no open dialog". */
     askAnswers: { outcome: AnswerAskOutcome | null };
+    /** #4782: what POST answer-prompt's service answers. null (the default) is "no open prompt". */
+    promptAnswers: { outcome: PromptAnswerOutcome | null };
   };
   /** Overrides MAX_UPLOAD_BYTES for POST /api/uploads so the 413 path is testable without
    *  allocating a 250 MB fixture. Assigned on `deps` directly, not through a closure, because
@@ -168,6 +171,7 @@ export function makeContractDeps(): ContractDeps {
   const resolveForge = { forge: null as unknown | null };
   const shapeTask = { impl: null as ((...args: never[]) => Promise<unknown>) | null };
   const askAnswers = { outcome: null as AnswerAskOutcome | null };
+  const promptAnswers = { outcome: null as PromptAnswerOutcome | null };
   // A fixed Linux host for the capability probe (#2770): claude installed and logged in, nothing
   // else. Every seam is injected, so no binary is spawned and no sandbox self-test runs.
   const capabilities = new CapabilityService({
@@ -231,6 +235,10 @@ export function makeContractDeps(): ContractDeps {
     resolveForge: () => resolveForge.forge as never,
     shapeTask: (async (...args: never[]) =>
       shapeTask.impl ? await shapeTask.impl(...args) : { error: "unavailable" }) as never,
+    promptAnswers: {
+      answer: async () =>
+        promptAnswers.outcome ?? { ok: false, status: 409, error: "prompt_not_open" },
+    },
     askAnswers: {
       answer: async () => askAnswers.outcome ?? { ok: false, status: 409, error: "ask_not_open" },
     },
@@ -271,6 +279,7 @@ export function makeContractDeps(): ContractDeps {
       resolveForge,
       shapeTask,
       askAnswers,
+      promptAnswers,
     },
     setMaxUploadBytes(bytes) {
       deps.maxUploadBytes = bytes;

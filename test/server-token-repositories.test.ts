@@ -367,6 +367,7 @@ test("#4352: an answer token answers and reads receipts only in its granted repo
     [`/api/sessions/${own}/reply`, "POST"],
     [`/api/sessions/${own}/go`, "POST"],
     [`/api/sessions/${own}/answer-ask`, "POST"],
+    [`/api/sessions/${own}/answer-prompt`, "POST"],
     ["/api/sessions", "POST"],
     [`/pty/${own}`, "GET"],
   ] as const)

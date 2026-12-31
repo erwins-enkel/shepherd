@@ -370,6 +370,7 @@ import {
 } from "./plan-gate";
 import { operatorEditsBetween, standingOperatorEdits } from "./plan-provenance";
 import type { AnswerAskOutcome } from "./ask-answer-service";
+import type { PromptAnswerOutcome } from "./prompt-answer-service";
 import { slugifyManual } from "./namer";
 import {
   listRepos,
@@ -1261,6 +1262,11 @@ export interface AppDeps {
       requestId?: string,
       onKeys?: (keys: { sent: number; total: number }) => void,
     ): Promise<AnswerAskOutcome>;
+  };
+  /** #4782: types one offered option into an open menu or (y/n) prompt. Absent in tests/envs that
+   *  skip it → `answer-prompt` answers 409. */
+  promptAnswers?: {
+    answer(id: string, promptId: string, optionIndex: number): Promise<PromptAnswerOutcome>;
   };
   /** Snapshot of critic verdicts keyed by session id (+ in-flight run ids); absent in tests that skip it. */
   reviewCache?: {
@@ -8752,6 +8758,31 @@ async function handleSessionAnswerAsk({ req, parts, deps }: Ctx): Promise<Respon
     : json({ error: out.error, code: out.error }, out.status);
 }
 
+// POST /api/sessions/:id/answer-prompt {promptId, optionIndex} — type one option of the open menu or
+// (y/n) prompt (#4782). `promptId` is the announced `BlockReason.prompt.id`. 409 with nothing typed
+// when that prompt is no longer open or an answer is already being typed. Full scope only, and never
+// on the agent ingress: an agent must not approve its own prompt.
+async function handleSessionAnswerPrompt({ req, parts, deps }: Ctx): Promise<Response | null> {
+  if (!(req.method === "POST" && parts[2] && parts[3] === "answer-prompt" && !parts[4]))
+    return null;
+  const ctErr = requireJsonContentType(req);
+  if (ctErr) return ctErr;
+  const body = (await readJsonBody(req)) as { promptId?: unknown; optionIndex?: unknown } | null;
+  if (
+    typeof body?.promptId !== "string" ||
+    typeof body.optionIndex !== "number" ||
+    !Number.isInteger(body.optionIndex)
+  )
+    return json({ error: "body must be {promptId: string, optionIndex: integer}" }, 400);
+  const s = deps.store.get(parts[2]);
+  if (!s) return json({ error: "not found" }, 404);
+  if (!deps.promptAnswers) return json({ error: "prompt_not_open", code: "prompt_not_open" }, 409);
+  const out = await deps.promptAnswers.answer(s.id, body.promptId, body.optionIndex);
+  return out.ok
+    ? json({ result: out.result })
+    : json({ error: out.error, code: out.error }, out.status);
+}
+
 // POST /api/sessions/:id/question-answers {key, decisionRef, revision, optionIndex} — answer exactly
 // one open single-select native question under a client-chosen key (#4352, src/question-answer.ts).
 // The reference and revision come from the attention snapshot; anything that no longer matches is a
@@ -12010,6 +12041,7 @@ async function handleSessions(ctx: Ctx): Promise<Response | null> {
     handleSessionPlanEdits,
     handleSessionPlanRevisions,
     handleSessionAnswerAsk,
+    handleSessionAnswerPrompt,
     handleSessionQuestionAnswer,
     handleSessionQuestionAnswerReceipt,
     handleSessionReviewPlan,
@@ -18996,7 +19028,9 @@ export const slowRequestTimeoutSec = (req: Request, url: URL): number | null => 
   // answer-ask (#3165) types up to ~4 questions × ~8 keys at ASK_KEY_GAP_MS each (plus a queued
   // steer ahead of it on the serializer), then waits up to 10 s for the verifying PostToolUse.
   // question-answers (#4352) types one single-select question under the same bound.
-  if (/^\/api\/sessions\/[^/]+\/(?:answer-ask|question-answers)$/.test(url.pathname)) return 60;
+  // answer-prompt (#4782) types one key and watches the pane, behind the same steer queue.
+  if (/^\/api\/sessions\/[^/]+\/(?:answer-ask|answer-prompt|question-answers)$/.test(url.pathname))
+    return 60;
   // browser_request_login long-polls up to LOGIN_WAIT_MS (50s) inside one MCP call (#2882).
   // Research publication resolves a credential, creates the issue and verifies it in GitHub.
   if (/^\/api\/sessions\/[^/]+\/(?:mcp|research-report-issue\/?)$/.test(url.pathname)) return 60;

@@ -107,7 +107,7 @@ its hostname to `SHEPHERD_ALLOWED_HOSTS`.
      plus exactly one write: `POST /api/sessions/:id/question-answers`, a bound answer to one
      open single-select native question, and `GET /api/sessions/:id/question-answers/:key`, its
      receipt (see [Answer one question](#answer-one-question-from-the-originating-chat)). It
-     reaches no steer, start, plan Go, `answer-ask` or terminal route, and its `/events` are
+     reaches no steer, start, plan Go, `answer-ask`, `answer-prompt` or terminal route, and its `/events` are
      **Read**'s. **Submit** adds
      handing work in — `POST /api/sessions`, `GET /api/held`,
      `POST /api/held/:id/spawn`, `PATCH`/`DELETE /api/held/:id`,

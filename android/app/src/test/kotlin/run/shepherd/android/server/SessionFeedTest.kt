@@ -22,6 +22,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.MemoryChats
+import run.shepherd.android.push.FakePhone
+import run.shepherd.android.push.MemoryPush
 import run.shepherd.android.task.MemoryDrafts
 import run.shepherd.android.api.models.PrState
 import run.shepherd.android.api.models.SessionStatus
@@ -33,7 +35,7 @@ class SessionFeedTest {
     private val server = FakeShepherd()
     private val phase = MutableStateFlow(AppPhase.Active)
     private val connection =
-        ServerConnection(ServerProfile(server.url), StoredCredential(TOKEN, "tok_1"), OkHttpClient(), MemoryChats(), MemoryDrafts())
+        ServerConnection(ServerProfile(server.url), StoredCredential(TOKEN, "tok_1"), OkHttpClient(), MemoryChats(), MemoryDrafts(), FakePhone(), MemoryPush())
     private val feed = connection.feed
 
     private val maps =
@@ -300,12 +302,25 @@ class SessionFeedTest {
     @Test
     fun `a refused token ends the sign-in, from a read or the socket`() {
         for (route in listOf("GET /api/sessions", "GET /api/git", "GET /events")) {
-            val other = ServerConnection(connection.profile, connection.credential, OkHttpClient(), MemoryChats(), MemoryDrafts())
+            val other = ServerConnection(connection.profile, connection.credential, OkHttpClient(), MemoryChats(), MemoryDrafts(), FakePhone(), MemoryPush())
             setUp()
             server.on(route, 401, refusal("unauthorized"))
             other.follow(phase)
             runBlocking { withTimeout(5_000) { other.state.first { it == ServerState.SignInExpired } } }
             other.close()
         }
+    }
+
+    @Test
+    fun `a list that gets through repeats a check that failed before the network was up`() {
+        server.on("GET /api/me", 502)
+        runBlocking { connection.check().join() }
+        assertEquals(ServerState.Failed(ServerProblem.ServerFailure(502)), connection.state.value)
+        server.on("GET /api/me", 200, """{"authenticated":true}""")
+        server.acceptPush()
+        live()
+        runBlocking { withTimeout(5_000) { connection.state.first { it is ServerState.Reachable } } }
+        // Push starts with it.
+        server.awaitRequest("GET /api/push/vapid")
     }
 }

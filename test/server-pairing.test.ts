@@ -5,7 +5,7 @@ import { EventHub } from "../src/events";
 import { makeApp, type AppDeps } from "../src/server";
 import { config } from "../src/config";
 import { signCookie, SESSION_COOKIE } from "../src/operator-auth";
-import { PairingCodeService, PAIRING_TTL_MS } from "../src/pairing-codes";
+import { MAX_SPENT, PairingCodeService, PAIRING_TTL_MS, SPENT_TTL_MS } from "../src/pairing-codes";
 import { AccessTokenService } from "../src/access-tokens";
 const SECRET = "pairing-test-secret";
 function makeDeps(): AppDeps {
@@ -84,7 +84,7 @@ test("only an operator session mints invitations; paired full token authenticate
   expect((await app.fetch(post("pairing-codes", undefined, bearer))).status).toBe(403);
   const replay = await app.fetch(post("pair", { code }));
   expect(replay.status).toBe(401);
-  expect(await replay.json()).toEqual({ error: "pairing_code_invalid" });
+  expect(await replay.json()).toEqual({ error: "pairing_code_used" });
 });
 
 test("expiry, malformed bodies and name limits do not mint tokens", async () => {
@@ -94,7 +94,12 @@ test("expiry, malformed bodies and name limits do not mint tokens", async () => 
   const app = makeApp(deps);
   const { code } = deps.pairingCodes.mint();
   now = PAIRING_TTL_MS;
-  expect((await app.fetch(post("pair", { code }))).status).toBe(401);
+  const expired = await app.fetch(post("pair", { code }));
+  expect(expired.status).toBe(401);
+  expect(await expired.json()).toEqual({ error: "pairing_code_expired" });
+  const unknown = await app.fetch(post("pair", { code: `shpp_${"a".repeat(43)}` }));
+  expect(unknown.status).toBe(401);
+  expect(await unknown.json()).toEqual({ error: "pairing_code_invalid" });
   expect((await app.fetch(post("pair", null))).status).toBe(400);
   const fresh = deps.pairingCodes.mint();
   expect(
@@ -155,6 +160,8 @@ test("concurrent redemption yields only one token", async () => {
     Array.from({ length: 3 }, () => app.fetch(post("pair", { code }))),
   );
   expect(responses.map((r) => r.status).sort()).toEqual([201, 401, 401]);
+  for (const lost of responses.filter((r) => r.status === 401))
+    expect(await lost.json()).toEqual({ error: "pairing_code_used" });
   expect(deps.store.listAccessTokens()).toHaveLength(1);
 });
 
@@ -177,12 +184,47 @@ test("outstanding codes are capped and attempts are bounded across all peers", (
   const svc = new PairingCodeService(() => now);
   const oldest = svc.mint();
   const next = Array.from({ length: 5 }, () => svc.mint());
-  expect(svc.consume(oldest.code)).toBe(false);
-  expect(svc.consume(next[0]!.code)).toBe(true);
+  expect(svc.consume(oldest.code)).toBe("expired");
+  expect(svc.consume(next[0]!.code)).toBe("ok");
   // 30 attempts a minute in total (#3338), however many distinct peers make them.
   for (let i = 0; i < 30; i++)
     expect(svc.allowAttempt({ proxied: false, key: `peer-${i}` })).toBe(true);
   expect(svc.allowAttempt({ proxied: false, key: "extra" })).toBe(false);
   now = 60_000;
   expect(svc.allowAttempt({ proxied: false, key: "extra" })).toBe(true);
+});
+
+test("pair: the token is named after the app's platform", async () => {
+  const deps = makeDeps();
+  deps.pairingCodes = new PairingCodeService();
+  const app = makeApp(deps);
+  const pairWith = (extra: object) =>
+    app.fetch(post("pair", { code: deps.pairingCodes!.mint().code, ...extra }));
+  const nameFor = async (extra: object) => (await (await pairWith(extra)).json()).entry.name;
+  expect(await nameFor({ platform: "android", deviceName: "Pixel 9" })).toBe(
+    "Shepherd for Android (Pixel 9)",
+  );
+  expect(await nameFor({ platform: "android" })).toBe("Shepherd for Android (Android)");
+  expect(await nameFor({ platform: "ios", deviceName: "Mine" })).toBe("Shepherd for iOS (Mine)");
+  expect(await nameFor({})).toBe("Shepherd for iOS (iPhone)");
+  expect((await pairWith({ platform: "symbian" })).status).toBe(400);
+});
+
+test("spent codes are remembered for a bounded time and number", () => {
+  let now = 0;
+  const svc = new PairingCodeService(() => now);
+  const used = svc.mint().code;
+  expect(svc.consume(used)).toBe("ok");
+  now = SPENT_TTL_MS - 1;
+  expect(svc.consume(used)).toBe("used");
+  now = SPENT_TTL_MS;
+  expect(svc.consume(used)).toBe("invalid");
+
+  const codes = Array.from({ length: MAX_SPENT + 1 }, () => {
+    const { code } = svc.mint();
+    svc.consume(code);
+    return code;
+  });
+  expect(svc.consume(codes[0])).toBe("invalid");
+  expect(svc.consume(codes[1])).toBe("used");
 });

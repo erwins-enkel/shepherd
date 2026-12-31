@@ -120,7 +120,7 @@ describe("pairing", () => {
       fetch(`${s.baseUrl}/api/pair`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ code, deviceName: "Contract iPhone" }),
+        body: JSON.stringify({ code, deviceName: "Contract phone", platform: "android" }),
       });
     const paired = await pair();
     const body = (await validateResponse("POST", "/api/pair", paired)) as {

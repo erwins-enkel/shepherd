@@ -1,0 +1,47 @@
+package run.shepherd.android.server
+
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+
+/** One Shepherd the app talks to. */
+data class ServerProfile(
+    val baseUrl: HttpUrl,
+    val name: String = baseUrl.host,
+    val id: UUID = UUID.randomUUID(),
+) {
+    /** The address as the operator would type it. */
+    val address: String
+        get() = baseUrl.toString().removeSuffix("/")
+}
+
+/** The known servers, without their tokens. */
+class ProfileStore(private val file: File) {
+    @Serializable private data class Entry(val id: String, val name: String, val address: String)
+
+    /** @throws StorageException when the file exists but can't be read, never an empty list instead */
+    fun load(): List<ServerProfile> {
+        if (!file.exists()) return emptyList()
+        return try {
+            Json.decodeFromString<List<Entry>>(file.readText()).map {
+                ServerProfile(ServerAddress.parse(it.address), it.name, UUID.fromString(it.id))
+            }
+        } catch (e: IOException) {
+            throw StorageException("could not read ${file.name}", e)
+        } catch (e: IllegalArgumentException) {
+            // Also what a JSON error is.
+            throw StorageException("${file.name} is damaged", e)
+        } catch (e: AddressException) {
+            throw StorageException("${file.name} holds an address that is not allowed", e)
+        }
+    }
+
+    /** @throws StorageException */
+    fun save(profiles: List<ServerProfile>) {
+        val entries = profiles.map { Entry(it.id.toString(), it.name, it.address) }
+        file.replaceWith(Json.encodeToString(entries).encodeToByteArray())
+    }
+}

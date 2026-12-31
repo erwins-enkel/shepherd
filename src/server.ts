@@ -2243,15 +2243,19 @@ async function readPairBody(req: Request): Promise<{ code: unknown; name: string
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return json({ error: "invalid body" }, 400);
   }
-  const { code, deviceName } = body as Record<string, unknown>;
+  const { code, deviceName, platform = "ios" } = body as Record<string, unknown>;
   if (deviceName !== undefined && (typeof deviceName !== "string" || deviceName.length > 64)) {
     return json({ error: "deviceName must be at most 64 characters" }, 400);
   }
+  if (platform !== "ios" && platform !== "android") {
+    return json({ error: "platform must be ios or android" }, 400);
+  }
+  const [app, fallback] = platform === "android" ? ["Android", "Android"] : ["iOS", "iPhone"];
   const device =
     String(deviceName ?? "")
       .replace(/[\p{Cc}\p{Cf}]/gu, "")
-      .trim() || "iPhone";
-  return { code, name: `Shepherd for iOS (${device})`.slice(0, ACCESS_TOKEN_NAME_MAX) };
+      .trim() || fallback;
+  return { code, name: `Shepherd for ${app} (${device})`.slice(0, ACCESS_TOKEN_NAME_MAX) };
 }
 
 async function handlePairing({ req, parts, deps }: Ctx): Promise<Response | null> {
@@ -2268,7 +2272,8 @@ async function handlePairing({ req, parts, deps }: Ctx): Promise<Response | null
   if (ctErr) return ctErr;
   const parsed = await readPairBody(req);
   if (parsed instanceof Response) return parsed;
-  if (!svc.consume(parsed.code)) return json({ error: "pairing_code_invalid" }, 401);
+  const outcome = svc.consume(parsed.code);
+  if (outcome !== "ok") return json({ error: `pairing_code_${outcome}` }, 401);
   return json(accessTokens(deps).mint(parsed.name, null, "full"), 201, NO_STORE);
 }
 

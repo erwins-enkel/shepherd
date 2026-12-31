@@ -1,67 +1,72 @@
 package run.shepherd.android.server
 
-import java.io.IOException
-import java.net.ProtocolException
-import java.util.UUID
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.SerializationException
-import okhttp3.HttpUrl
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import run.shepherd.android.client.shepherdApi
 
-/** One Shepherd the app talks to. */
-data class ServerProfile(val baseUrl: HttpUrl, val id: UUID = UUID.randomUUID())
-
-/** What the app knows about a server. */
+/** What the app knows about a server it is signed in to. */
 sealed interface ServerState {
     data object Checking : ServerState
 
-    /** A Shepherd answered. */
+    /** The server accepts the token. */
     data class Reachable(val version: String) : ServerState
 
     data class Failed(val problem: ServerProblem) : ServerState
-}
 
-sealed interface ServerProblem {
-    /** No answer: refused, timed out, unknown host, TLS failure. */
-    data object Unreachable : ServerProblem
-
-    /** Something answered, but not a Shepherd. */
-    data object NotShepherd : ServerProblem
-
-    data class ServerFailure(val status: Int) : ServerProblem
+    /** The server no longer accepts the token. */
+    data object SignInExpired : ServerState
 }
 
 /**
- * The one connection to one server. Everything known about that server belongs here, not to the
- * app, so that several servers can sit side by side.
+ * The one signed-in connection to one server. Everything known about that server belongs here, not
+ * to the app, so that several servers can sit side by side. [close] ends all its work.
  */
-class ServerConnection(val profile: ServerProfile, http: OkHttpClient) {
-    private val api = shepherdApi(profile.baseUrl, http)
+class ServerConnection(
+    val profile: ServerProfile,
+    internal val credential: StoredCredential,
+    http: OkHttpClient,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+) {
+    internal val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val api = shepherdApi(profile.baseUrl, http.signedIn(credential))
     private val mutableState = MutableStateFlow<ServerState>(ServerState.Checking)
+    private var check: Job? = null
     val state: StateFlow<ServerState> = mutableState.asStateFlow()
 
-    /** Asks the server who it is. Only a complete health answer counts as reachable. */
-    suspend fun check() {
+    /** Asks the server whether the token still counts and which version it runs. */
+    @Synchronized
+    fun check(): Job {
+        check?.cancel()
         mutableState.value = ServerState.Checking
-        mutableState.value =
-            try {
-                val response = api.getHealth()
-                val health = response.body()
-                when {
-                    response.code() >= 500 -> ServerState.Failed(ServerProblem.ServerFailure(response.code()))
-                    health == null || !health.ok || health.version.isBlank() -> ServerState.Failed(ServerProblem.NotShepherd)
-                    else -> ServerState.Reachable(health.version)
-                }
-            } catch (_: SerializationException) {
-                ServerState.Failed(ServerProblem.NotShepherd)
-            } catch (_: ProtocolException) {
-                // Whatever listens there does not speak HTTP.
-                ServerState.Failed(ServerProblem.NotShepherd)
-            } catch (_: IOException) {
-                ServerState.Failed(ServerProblem.Unreachable)
+        return scope
+            .launch {
+                mutableState.value =
+                    try {
+                        ask()
+                    } catch (e: ServerProblemException) {
+                        ServerState.Failed(e.problem)
+                    }
             }
+            .also { check = it }
     }
+
+    private suspend fun ask(): ServerState {
+        val me = answer { api.getAuthenticatedIdentity() }
+        // Only a Shepherd's own refusal costs the sign-in, not that of something in between.
+        if (me.code() == 401 && me.shepherdError() != null) return ServerState.SignInExpired
+        val health = if (me.body()?.authenticated == true) answer { api.getHealth() }.body() else null
+        return if (health == null || !health.ok || health.version.isBlank()) ServerState.Failed(ServerProblem.NotShepherd)
+        else ServerState.Reachable(health.version)
+    }
+
+    fun close() = scope.cancel()
 }

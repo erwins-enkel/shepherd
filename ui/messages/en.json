@@ -10748,5 +10748,12 @@
   "diagnostics_hint_entire_secret_unknown": "Shepherd doesn't know when the secret for {host} expires. Replace it under Settings → Workspace → Entire to be warned in time.",
   "diagnostics_hint_entire_secret_uninspectable": "Shepherd's git host file (forges.json) can't be read or isn't valid JSON, so the Entire secret couldn't be checked.",
   "feat_entire_connect_title": "Connect Entire in Settings",
-  "feat_entire_connect_body": "Under Settings → Workspace → Entire you enter the host and the service account secret. Shepherd tests the login first, shows which repos it reaches, and warns you 14 days before the secret expires."
+  "feat_entire_connect_body": "Under Settings → Workspace → Entire you enter the host and the service account secret. Shepherd tests the login first, shows which repos it reaches, and warns you 14 days before the secret expires.",
+  "android_pairing_expired": "This QR code has expired. Scan the current code in the web app.",
+  "android_pairing_used": "This QR code was already used. Show a new code in the web app and scan it.",
+  "android_pairing_already_connected": "You are signed in to {server}. Sign out first, then scan a new code.",
+  "android_error_token_storage": "The secure storage on this phone can't be used right now. Try again.",
+  "android_signin_expired": "The server no longer accepts this phone's sign-in. Sign in again.",
+  "android_signin_unreadable": "The sign-in saved on this phone can't be read. Sign in again.",
+  "android_signout_failed": "Signed out on this phone, but the server didn't confirm that the token was revoked. It may still be valid until you revoke it under Settings → Access in the web app. {reason}"
 }

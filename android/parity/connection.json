@@ -6,25 +6,26 @@
       "feature": "Enter a server address, see whether it is reachable and its version",
       "ios": ["Welcome/RemoteServerFormView.swift", "Connection/ConnectionStatusView.swift"],
       "status": "partial",
-      "reason": "Checks the address only: no server name, sign-in or saved server yet."
+      "reason": "No name of your own for the server; it is called by its host."
     },
     {
       "id": "sign-in",
       "feature": "Sign in with the operator password",
       "ios": ["Welcome/LoginSheet.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "pairing",
       "feature": "Connect by scanning the pairing QR code",
       "ios": ["Welcome/PairingSheet.swift"],
-      "status": "missing"
+      "status": "done"
     },
     {
       "id": "saved-servers",
       "feature": "List, reconnect and remove saved servers",
       "ios": ["Welcome/ServerListView.swift"],
-      "status": "missing"
+      "status": "partial",
+      "reason": "One server: it stays saved after signing out, but there is no list and no removal."
     },
     {
       "id": "reconnect",

@@ -36,7 +36,11 @@
   let error = $state("");
 
   const name = $derived(
-    device.kind === "ios" ? m.settings_notify_kind_ios() : m.settings_notify_kind_web(),
+    device.kind === "ios"
+      ? m.settings_notify_kind_ios()
+      : device.platform === "android"
+        ? m.settings_notify_kind_android()
+        : m.settings_notify_kind_web(),
   );
   const refused = $derived(result === "failed" || (result !== null && !result.delivered));
 

@@ -7,14 +7,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import run.shepherd.android.chat.SavedChats
+import run.shepherd.android.push.AndroidPushPhone
+import run.shepherd.android.push.PushRegistration
+import run.shepherd.android.push.PushStore
+import run.shepherd.android.push.SavedPush
 import run.shepherd.android.server.AppPhase
 import run.shepherd.android.server.EncryptedCredentialStore
 import run.shepherd.android.server.KeystoreKey
@@ -27,9 +33,23 @@ class ShepherdApp : Application() {
     lateinit var servers: Servers
         private set
 
+    lateinit var pushes: PushStore
+        private set
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    // One after the other, so a newer notification isn't replaced by an older one.
+    private val messages = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+
     override fun onCreate() {
         super.onCreate()
-        val http = OkHttpClient.Builder().callTimeout(10, TimeUnit.SECONDS).build()
+        val userAgent = userAgent(packageManager.getPackageInfo(packageName, 0).versionName, Build.MODEL, Build.VERSION.RELEASE)
+        val http =
+            OkHttpClient.Builder()
+                .callTimeout(10, TimeUnit.SECONDS)
+                .addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", userAgent).build()) }
+                .build()
+        pushes = SavedPush(getSharedPreferences("push", MODE_PRIVATE))
         // Never part of a backup; see also the rules in res/xml.
         val dir = File(noBackupFilesDir, "servers")
         servers =
@@ -38,12 +58,19 @@ class ShepherdApp : Application() {
                 credentials = EncryptedCredentialStore(dir, KeystoreKey::get),
                 chats = SavedChats(getSharedPreferences("chats", MODE_PRIVATE)),
                 drafts = SavedDrafts(getSharedPreferences("drafts", MODE_PRIVATE), File(noBackupFilesDir, "attachments")),
+                phone = AndroidPushPhone(this),
+                pushes = pushes,
                 signIn = SignIn(http, deviceName()),
                 http = http,
-                scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                scope = scope,
                 io = Dispatchers.IO,
                 phase = appPhase(),
             )
+    }
+
+    /** Hands something from Google to the registration with [server]; dropped when signed out there. */
+    fun withPush(server: UUID, use: (PushRegistration) -> Unit) {
+        messages.launch { servers.connection(server)?.let { use(it.push) } }
     }
 
     private fun appPhase(): StateFlow<AppPhase> {
@@ -68,3 +95,7 @@ class ShepherdApp : Application() {
     private fun deviceName(): String =
         Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.trim()?.ifEmpty { null } ?: Build.MODEL
 }
+
+/** How the server tells this app from a browser (`ANDROID_APP_UA` in src/server.ts). A header takes plain ASCII only. */
+internal fun userAgent(version: String?, model: String, android: String): String =
+    "ShepherdAndroid/${version ?: "0"} ($model; Android $android)".filter { it in ' '..'~' }

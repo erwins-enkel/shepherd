@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
 import run.shepherd.android.api.models.PlanGate
@@ -69,6 +70,10 @@ fun SessionScreen(connection: ServerConnection, id: String, onBack: () -> Unit, 
     val feed by connection.feed.state.collectAsStateWithLifecycle()
     val session = feed.herd.sessions.firstOrNull { it.id == id }
     val problem = feed.problem
+    LifecycleResumeEffect(connection, id) {
+        connection.push.opened(id)
+        onPauseOrDispose { connection.push.closed(id) }
+    }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
             Header(session, feed.herd, onBack)

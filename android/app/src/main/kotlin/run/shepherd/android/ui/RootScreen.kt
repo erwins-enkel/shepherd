@@ -7,6 +7,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,14 +17,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import run.shepherd.android.R
+import run.shepherd.android.push.PushStore
 import run.shepherd.android.server.Servers
 
 /** Signed out: the form or the scanner. Signed in: the session list, and over it a session, a new task or the settings. */
 @Composable
-fun RootScreen(servers: Servers, connect: ConnectViewModel, herd: HerdViewModel, settings: SettingsViewModel) {
+fun RootScreen(
+    servers: Servers,
+    pushes: PushStore,
+    noteTarget: NoteTargetViewModel,
+    connect: ConnectViewModel,
+    herd: HerdViewModel,
+    settings: SettingsViewModel,
+) {
     val known by servers.state.collectAsStateWithLifecycle()
     val form by connect.state.collectAsStateWithLifecycle()
     val settingsState by settings.state.collectAsStateWithLifecycle()
+    val tapped by noteTarget.target.collectAsStateWithLifecycle()
     val connection = known.connections.firstOrNull()
     when {
         !known.restored -> Surface(Modifier.fillMaxSize()) {}
@@ -35,6 +45,16 @@ fun RootScreen(servers: Servers, connect: ConnectViewModel, herd: HerdViewModel,
             val session = sessions.lastOrNull()
             // Keeps where a screen was scrolled to while another one covers it.
             val screens = rememberSaveableStateHolder()
+            LaunchedEffect(tapped) {
+                val target = tapped ?: return@LaunchedEffect
+                noteTarget.target.value = null
+                if (target.server == connection.profile.id && target.session != null) {
+                    inSettings = false
+                    composing = false
+                    sessions = listOf(target.session)
+                }
+            }
+            NotificationPermission(connection, pushes)
             when {
                 inSettings -> {
                     BackHandler { inSettings = false }
@@ -75,6 +95,8 @@ fun RootScreen(servers: Servers, connect: ConnectViewModel, herd: HerdViewModel,
                 )
             }
         }
+        // Signed out since: the notification has nowhere to lead.
+        tapped != null -> LaunchedEffect(tapped) { noteTarget.target.value = null }
         form.scanning -> ScanScreen(onCode = connect::openLink, onCancel = connect::closeScanner)
         else -> ConnectScreen(form, known.notice, connect)
     }

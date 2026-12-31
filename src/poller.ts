@@ -2490,6 +2490,10 @@ export class StatusPoller {
     if (announced?.[field]) {
       const rest = { ...announced };
       delete rest[field];
+      // Still the same prompt on screen: with a new id it would look like another one to answer, and
+      // settling the answer that ended it would miss it.
+      const known = this.prompts.get(id);
+      if (known) known.fingerprint = promptFingerprint(rest);
       this.emitBlock(id, rest);
     }
   }

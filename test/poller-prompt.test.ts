@@ -155,6 +155,27 @@ test("an open question makes its menu unanswerable here", async () => {
   expect(r.prompt()?.answerable).toBe(false);
 });
 
+test("approving a plan clears its block, although the hook ends the plan before the answer settles", async () => {
+  const r = rig(menu("plan"));
+  r.poller.ingestPlan(r.id, "toolu_p", { plan: "# Plan", truncated: false });
+  await r.tick();
+  const { id } = r.prompt()!;
+  expect(r.blocks.at(-1)?.plan?.plan).toBe("# Plan");
+  r.poller.resolvePlan(r.id, "toolu_p", true);
+  expect(r.blocks.at(-1)?.plan).toBeUndefined();
+  expect(r.prompt()?.id).toBe(id);
+  await r.tick(); // the pane hasn't redrawn yet
+  expect(r.prompt()?.id).toBe(id);
+  r.poller.settlePrompt(r.id, id, true);
+  expect(r.blocks.at(-1)).toBeNull();
+  expect(r.prompt()).toBeNull();
+  // The next plan in the same dialog is another prompt.
+  r.poller.ingestPlan(r.id, "toolu_q", { plan: "# Plan", truncated: false });
+  await r.tick();
+  expect(r.prompt()?.id).toBeString();
+  expect(r.prompt()?.id).not.toBe(id);
+});
+
 test("a stall or an ended prompt carries none", async () => {
   const r = rig("just waiting");
   await r.tick();
